@@ -1,0 +1,21 @@
+FROM mcr.microsoft.com/playwright:v1.61.1-noble
+
+ENV NODE_ENV=production \
+    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+
+WORKDIR /opt/pip-browser
+
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts \
+    && npm cache clean --force
+
+COPY server.mjs security.mjs ./
+
+RUN useradd --create-home --uid 10001 pipworker \
+    && chown -R pipworker:pipworker /opt/pip-browser
+
+USER pipworker
+
+EXPOSE 8090
+
+CMD ["node", "server.mjs"]

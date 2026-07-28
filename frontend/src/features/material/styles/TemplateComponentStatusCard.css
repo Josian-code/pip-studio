@@ -1,0 +1,37 @@
+.page-panel {
+  border: 0;
+  border-radius: var(--studio-card-radius);
+  color: #1d1d1f;
+  background: var(--studio-card-surface);
+  box-shadow: var(--studio-card-shadow);
+}
+
+.template-summary {
+  display: grid;
+  gap: 18px;
+}
+
+.template-summary article {
+  padding: 16px 18px;
+  border: 0;
+  border-radius: var(--studio-card-radius);
+  color: #1d1d1f;
+  background: var(--studio-card-surface);
+  box-shadow: var(--studio-card-shadow);
+}
+
+.template-summary strong {
+  display: block;
+  margin-bottom: 6px;
+  color: #1d1d1f;
+}
+
+.template-summary p {
+  margin: 0;
+  color: rgb(29 29 31 / 58%);
+  line-height: 1.7;
+}
+
+.template-actions {
+  margin-top: 18px;
+}

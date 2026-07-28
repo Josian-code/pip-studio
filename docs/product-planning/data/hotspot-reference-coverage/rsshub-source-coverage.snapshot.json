@@ -1,0 +1,68 @@
+{
+  "schemaVersion": "rsshub-source-coverage-v1",
+  "sourceDir": "/Users/burningice/Desktop/热点/RSSHub",
+  "sourceRevision": "00eb86272ed8b722a702632f4f86998316b8808d",
+  "snapshotPath": "/Users/burningice/IdeaProjects/pip-studio/docs/product-planning/data/hotspot-reference-coverage/rsshub-routes.snapshot.json",
+  "catalogPath": "/Users/burningice/IdeaProjects/pip-studio/docs/product-planning/data/hotspot-reference-coverage/canonical-channel-catalog.json",
+  "source": {
+    "namespacesWithMetadata": 1665,
+    "routeDefinitions": 3240,
+    "staticallyResolvedRoutes": 3238,
+    "unresolvedRouteFiles": [
+      "lib/routes/buaa/lib/space/newbook.tsx",
+      "lib/routes/kurogames/wutheringwaves/news.ts"
+    ]
+  },
+  "snapshot": {
+    "namespaces": 1679,
+    "routes": 3251
+  },
+  "catalog": {
+    "distinctRsshubRoutes": 3252
+  },
+  "coverage": {
+    "missingIdentitiesFromSnapshot": [],
+    "additionalIdentitiesInSnapshot": [
+      "cugb:jwc.ts",
+      "cugb:news.ts",
+      "hnmuseum:exhibitions.tsx",
+      "hnmuseum:hnmnews.ts",
+      "lnmuseum:information.ts",
+      "lnmuseum:temporary.tsx",
+      "ltn:def.ts",
+      "njmuseum:exhibitionindex.tsx",
+      "sxhm:announcement.ts",
+      "sxhm:temporary.tsx",
+      "zjmuseum:temporaryexhibition.tsx"
+    ],
+    "missingSnapshotRoutesFromCatalog": [],
+    "routeSignatureChanges": [
+      {
+        "identity": "hackernews:index.ts",
+        "sourceRoute": "/hackernews/:section?/:type?/:user?",
+        "coveredRoute": "/hackernews/:section?/:type?/:value?"
+      }
+    ],
+    "routePathOnlyDifferences": {
+      "missingFromSnapshot": [
+        "/hackernews/:section?/:type?/:user?"
+      ],
+      "additionalInSnapshot": [
+        "/buaa/lib/space/:path{newbook.*}",
+        "/cugb/jwc/:channel?",
+        "/cugb/news/:channel?",
+        "/hackernews/:section?/:type?/:value?",
+        "/hnmuseum/current-exhibitions/:type?",
+        "/hnmuseum/hnmnews",
+        "/kurogames/wutheringwaves/news/:language?",
+        "/lnmuseum/exhibition/temporary/:type?",
+        "/lnmuseum/information",
+        "/ltn/def/:channel{.+}?",
+        "/njmuseum/exhibitionIndex/:type?",
+        "/sxhm/announcement",
+        "/sxhm/temporary",
+        "/zjmuseum/exhibition/:type?"
+      ]
+    }
+  }
+}

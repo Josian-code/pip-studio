@@ -1,0 +1,14 @@
+{
+  "items": [
+    {
+      "externalId": "adapter-1",
+      "title": "Adapter discovery item",
+      "url": "https://fixture.example/adapter-1",
+      "description": "Standard adapter evidence",
+      "publishedAt": "2026-07-14T11:00:00Z",
+      "rankNo": 1,
+      "hot": 1000,
+      "author": "Adapter Fixture"
+    }
+  ]
+}

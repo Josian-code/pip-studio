@@ -1,0 +1,2495 @@
+[
+  {
+    "template_id": "tpl_3f6e0f43e0ad",
+    "source_file": "健康养生/t1.html",
+    "quality_score": {
+      "overall": 0.99,
+      "component_completeness": 1.0,
+      "slot_quality": 0.91,
+      "asset_preservation": 1.0,
+      "style_consistency": 1.0,
+      "reusability": 1.0,
+      "wechat_compatibility": 1.0
+    },
+    "extraction_validation": {
+      "passed": true,
+      "issues": [],
+      "warnings": [],
+      "missing_components": [],
+      "compatibility_warnings": [],
+      "checks": {
+        "unique_template_id": true,
+        "unique_component_ids": true,
+        "component_template_scope": true,
+        "raw_html_saved": true,
+        "normalized_html_saved": true,
+        "assets_saved": true,
+        "slots_registered": true,
+        "composition_blueprint_saved": true
+      }
+    },
+    "extraction_report": {
+      "component_count": 79,
+      "asset_count": 18,
+      "svg_count": 7,
+      "animation_count": 0,
+      "gradient_count": 0,
+      "image_module_count": 1,
+      "data_card_count": 0,
+      "chart_count": 0,
+      "slot_count": 203,
+      "component_type_counts": {
+        "page_container": 1,
+        "cover": 1,
+        "section_header": 8,
+        "image_card": 1,
+        "intro": 1,
+        "paragraph_block": 31,
+        "list_card": 12,
+        "svg_decoration": 7,
+        "warning": 5,
+        "key_point": 8,
+        "section_card": 2,
+        "quote": 1,
+        "footer": 1
+      },
+      "asset_type_counts": {
+        "svg_decoration": 7,
+        "image_layout": 1,
+        "shadow": 4,
+        "radius": 4,
+        "decorative_line": 2
+      },
+      "warnings": []
+    }
+  },
+  {
+    "template_id": "tpl_e95810277889",
+    "source_file": "其他/template10.html",
+    "quality_score": {
+      "overall": 0.96,
+      "component_completeness": 0.83,
+      "slot_quality": 0.93,
+      "asset_preservation": 1.0,
+      "style_consistency": 1.0,
+      "reusability": 1.0,
+      "wechat_compatibility": 1.0
+    },
+    "extraction_validation": {
+      "passed": true,
+      "issues": [],
+      "warnings": [],
+      "missing_components": [
+        "intro"
+      ],
+      "compatibility_warnings": [],
+      "checks": {
+        "unique_template_id": true,
+        "unique_component_ids": true,
+        "component_template_scope": true,
+        "raw_html_saved": true,
+        "normalized_html_saved": true,
+        "assets_saved": true,
+        "slots_registered": true,
+        "composition_blueprint_saved": true
+      }
+    },
+    "extraction_report": {
+      "component_count": 91,
+      "asset_count": 21,
+      "svg_count": 3,
+      "animation_count": 0,
+      "gradient_count": 4,
+      "image_module_count": 0,
+      "data_card_count": 0,
+      "chart_count": 0,
+      "slot_count": 270,
+      "component_type_counts": {
+        "page_container": 1,
+        "cover": 1,
+        "section_card": 5,
+        "section_header": 13,
+        "svg_decoration": 7,
+        "paragraph_block": 37,
+        "key_point": 19,
+        "quote": 5,
+        "footer": 1,
+        "warning": 2
+      },
+      "asset_type_counts": {
+        "svg_decoration": 1,
+        "svg_icon": 2,
+        "gradient": 4,
+        "radius": 6,
+        "shadow": 4,
+        "decorative_line": 4
+      },
+      "warnings": []
+    }
+  },
+  {
+    "template_id": "tpl_6ad32358eaa8",
+    "source_file": "其他/template2.html",
+    "quality_score": {
+      "overall": 0.98,
+      "component_completeness": 1.0,
+      "slot_quality": 0.89,
+      "asset_preservation": 1.0,
+      "style_consistency": 1.0,
+      "reusability": 1.0,
+      "wechat_compatibility": 1.0
+    },
+    "extraction_validation": {
+      "passed": true,
+      "issues": [],
+      "warnings": [],
+      "missing_components": [],
+      "compatibility_warnings": [],
+      "checks": {
+        "unique_template_id": true,
+        "unique_component_ids": true,
+        "component_template_scope": true,
+        "raw_html_saved": true,
+        "normalized_html_saved": true,
+        "assets_saved": true,
+        "slots_registered": true,
+        "composition_blueprint_saved": true
+      }
+    },
+    "extraction_report": {
+      "component_count": 47,
+      "asset_count": 22,
+      "svg_count": 5,
+      "animation_count": 0,
+      "gradient_count": 3,
+      "image_module_count": 0,
+      "data_card_count": 0,
+      "chart_count": 0,
+      "slot_count": 109,
+      "component_type_counts": {
+        "page_container": 1,
+        "cover": 1,
+        "paragraph_block": 13,
+        "intro": 1,
+        "svg_decoration": 5,
+        "key_point": 5,
+        "section_card": 6,
+        "section_header": 9,
+        "quote": 4,
+        "conclusion": 1,
+        "footer": 1
+      },
+      "asset_type_counts": {
+        "svg_decoration": 5,
+        "gradient": 3,
+        "radius": 7,
+        "shadow": 4,
+        "decorative_line": 3
+      },
+      "warnings": []
+    }
+  },
+  {
+    "template_id": "tpl_d5294fdead46",
+    "source_file": "其他/template3.html",
+    "quality_score": {
+      "overall": 0.94,
+      "component_completeness": 0.67,
+      "slot_quality": 0.98,
+      "asset_preservation": 1.0,
+      "style_consistency": 1.0,
+      "reusability": 1.0,
+      "wechat_compatibility": 1.0
+    },
+    "extraction_validation": {
+      "passed": true,
+      "issues": [],
+      "warnings": [],
+      "missing_components": [
+        "footer",
+        "intro"
+      ],
+      "compatibility_warnings": [],
+      "checks": {
+        "unique_template_id": true,
+        "unique_component_ids": true,
+        "component_template_scope": true,
+        "raw_html_saved": true,
+        "normalized_html_saved": true,
+        "assets_saved": true,
+        "slots_registered": true,
+        "composition_blueprint_saved": true
+      }
+    },
+    "extraction_report": {
+      "component_count": 60,
+      "asset_count": 23,
+      "svg_count": 2,
+      "animation_count": 0,
+      "gradient_count": 2,
+      "image_module_count": 0,
+      "data_card_count": 1,
+      "chart_count": 2,
+      "slot_count": 193,
+      "component_type_counts": {
+        "page_container": 1,
+        "cover": 1,
+        "paragraph_block": 17,
+        "section_card": 7,
+        "section_header": 12,
+        "svg_decoration": 1,
+        "quote": 2,
+        "key_point": 6,
+        "list_card": 11,
+        "data_card": 1,
+        "chart": 1
+      },
+      "asset_type_counts": {
+        "svg_decoration": 1,
+        "svg_chart": 1,
+        "gradient": 2,
+        "radius": 8,
+        "shadow": 7,
+        "decorative_line": 4
+      },
+      "warnings": []
+    }
+  },
+  {
+    "template_id": "tpl_4f65944c9db9",
+    "source_file": "其他/template4.html",
+    "quality_score": {
+      "overall": 0.93,
+      "component_completeness": 0.67,
+      "slot_quality": 0.94,
+      "asset_preservation": 1.0,
+      "style_consistency": 1.0,
+      "reusability": 1.0,
+      "wechat_compatibility": 1.0
+    },
+    "extraction_validation": {
+      "passed": true,
+      "issues": [],
+      "warnings": [],
+      "missing_components": [
+        "footer",
+        "intro"
+      ],
+      "compatibility_warnings": [],
+      "checks": {
+        "unique_template_id": true,
+        "unique_component_ids": true,
+        "component_template_scope": true,
+        "raw_html_saved": true,
+        "normalized_html_saved": true,
+        "assets_saved": true,
+        "slots_registered": true,
+        "composition_blueprint_saved": true
+      }
+    },
+    "extraction_report": {
+      "component_count": 69,
+      "asset_count": 24,
+      "svg_count": 1,
+      "animation_count": 1,
+      "gradient_count": 1,
+      "image_module_count": 6,
+      "data_card_count": 0,
+      "chart_count": 0,
+      "slot_count": 159,
+      "component_type_counts": {
+        "page_container": 1,
+        "cover": 1,
+        "section_header": 20,
+        "image_card": 6,
+        "key_point": 2,
+        "section_card": 10,
+        "animation": 1,
+        "paragraph_block": 21,
+        "list_card": 4,
+        "quote": 3
+      },
+      "asset_type_counts": {
+        "svg_decoration": 1,
+        "animation": 1,
+        "image_layout": 3,
+        "shadow": 5,
+        "radius": 7,
+        "decorative_line": 6,
+        "gradient": 1
+      },
+      "warnings": []
+    }
+  },
+  {
+    "template_id": "tpl_76932ee44b06",
+    "source_file": "其他/template5.html",
+    "quality_score": {
+      "overall": 0.97,
+      "component_completeness": 1.0,
+      "slot_quality": 0.93,
+      "asset_preservation": 1.0,
+      "style_consistency": 1.0,
+      "reusability": 1.0,
+      "wechat_compatibility": 0.88
+    },
+    "extraction_validation": {
+      "passed": true,
+      "issues": [],
+      "warnings": [
+        "存在外部 <link> 依赖，微信公众号正文环境不可依赖外部 CSS。"
+      ],
+      "missing_components": [],
+      "compatibility_warnings": [
+        "存在外部 <link> 依赖，微信公众号正文环境不可依赖外部 CSS。"
+      ],
+      "checks": {
+        "unique_template_id": true,
+        "unique_component_ids": true,
+        "component_template_scope": true,
+        "raw_html_saved": true,
+        "normalized_html_saved": true,
+        "assets_saved": true,
+        "slots_registered": true,
+        "composition_blueprint_saved": true
+      }
+    },
+    "extraction_report": {
+      "component_count": 45,
+      "asset_count": 19,
+      "svg_count": 3,
+      "animation_count": 4,
+      "gradient_count": 5,
+      "image_module_count": 3,
+      "data_card_count": 0,
+      "chart_count": 0,
+      "slot_count": 90,
+      "component_type_counts": {
+        "page_container": 1,
+        "cover": 1,
+        "paragraph_block": 16,
+        "intro": 1,
+        "section_card": 6,
+        "section_header": 8,
+        "key_point": 3,
+        "animation": 2,
+        "image_card": 3,
+        "footer": 1,
+        "svg_decoration": 1,
+        "quote": 1,
+        "conclusion": 1
+      },
+      "asset_type_counts": {
+        "svg_decoration": 1,
+        "animation": 4,
+        "svg_icon": 2,
+        "image_layout": 1,
+        "gradient": 5,
+        "radius": 4,
+        "shadow": 1,
+        "decorative_line": 1
+      },
+      "warnings": [
+        "存在外部 <link> 依赖，微信公众号正文环境不可依赖外部 CSS。"
+      ]
+    }
+  },
+  {
+    "template_id": "tpl_df2f3e1d3b27",
+    "source_file": "其他/template6.html",
+    "quality_score": {
+      "overall": 0.96,
+      "component_completeness": 0.83,
+      "slot_quality": 0.9,
+      "asset_preservation": 1.0,
+      "style_consistency": 1.0,
+      "reusability": 1.0,
+      "wechat_compatibility": 1.0
+    },
+    "extraction_validation": {
+      "passed": true,
+      "issues": [],
+      "warnings": [],
+      "missing_components": [
+        "intro"
+      ],
+      "compatibility_warnings": [],
+      "checks": {
+        "unique_template_id": true,
+        "unique_component_ids": true,
+        "component_template_scope": true,
+        "raw_html_saved": true,
+        "normalized_html_saved": true,
+        "assets_saved": true,
+        "slots_registered": true,
+        "composition_blueprint_saved": true
+      }
+    },
+    "extraction_report": {
+      "component_count": 81,
+      "asset_count": 25,
+      "svg_count": 3,
+      "animation_count": 4,
+      "gradient_count": 4,
+      "image_module_count": 2,
+      "data_card_count": 0,
+      "chart_count": 0,
+      "slot_count": 385,
+      "component_type_counts": {
+        "page_container": 1,
+        "cover": 1,
+        "animation": 2,
+        "paragraph_block": 21,
+        "image_card": 2,
+        "section_header": 19,
+        "warning": 12,
+        "quote": 2,
+        "list_card": 7,
+        "svg_decoration": 6,
+        "section_card": 7,
+        "footer": 1
+      },
+      "asset_type_counts": {
+        "svg_icon": 2,
+        "animation": 4,
+        "svg_decoration": 1,
+        "image_layout": 1,
+        "gradient": 4,
+        "radius": 5,
+        "shadow": 4,
+        "decorative_line": 4
+      },
+      "warnings": []
+    }
+  },
+  {
+    "template_id": "tpl_a4739624b79f",
+    "source_file": "其他/template7.html",
+    "quality_score": {
+      "overall": 0.95,
+      "component_completeness": 0.83,
+      "slot_quality": 0.88,
+      "asset_preservation": 1.0,
+      "style_consistency": 1.0,
+      "reusability": 1.0,
+      "wechat_compatibility": 1.0
+    },
+    "extraction_validation": {
+      "passed": true,
+      "issues": [],
+      "warnings": [],
+      "missing_components": [
+        "footer"
+      ],
+      "compatibility_warnings": [],
+      "checks": {
+        "unique_template_id": true,
+        "unique_component_ids": true,
+        "component_template_scope": true,
+        "raw_html_saved": true,
+        "normalized_html_saved": true,
+        "assets_saved": true,
+        "slots_registered": true,
+        "composition_blueprint_saved": true
+      }
+    },
+    "extraction_report": {
+      "component_count": 59,
+      "asset_count": 23,
+      "svg_count": 6,
+      "animation_count": 3,
+      "gradient_count": 2,
+      "image_module_count": 2,
+      "data_card_count": 0,
+      "chart_count": 0,
+      "slot_count": 98,
+      "component_type_counts": {
+        "page_container": 1,
+        "cover": 1,
+        "svg_decoration": 5,
+        "paragraph_block": 28,
+        "intro": 1,
+        "animation": 1,
+        "image_card": 2,
+        "section_header": 5,
+        "key_point": 6,
+        "section_card": 4,
+        "quote": 5
+      },
+      "asset_type_counts": {
+        "svg_decoration": 4,
+        "animation": 3,
+        "svg_icon": 2,
+        "image_layout": 1,
+        "gradient": 2,
+        "radius": 7,
+        "shadow": 2,
+        "decorative_line": 2
+      },
+      "warnings": []
+    }
+  },
+  {
+    "template_id": "tpl_f27bd518eb0a",
+    "source_file": "其他/template8.html",
+    "quality_score": {
+      "overall": 0.94,
+      "component_completeness": 0.67,
+      "slot_quality": 0.99,
+      "asset_preservation": 1.0,
+      "style_consistency": 1.0,
+      "reusability": 1.0,
+      "wechat_compatibility": 1.0
+    },
+    "extraction_validation": {
+      "passed": true,
+      "issues": [],
+      "warnings": [],
+      "missing_components": [
+        "footer",
+        "intro"
+      ],
+      "compatibility_warnings": [],
+      "checks": {
+        "unique_template_id": true,
+        "unique_component_ids": true,
+        "component_template_scope": true,
+        "raw_html_saved": true,
+        "normalized_html_saved": true,
+        "assets_saved": true,
+        "slots_registered": true,
+        "composition_blueprint_saved": true
+      }
+    },
+    "extraction_report": {
+      "component_count": 82,
+      "asset_count": 18,
+      "svg_count": 2,
+      "animation_count": 2,
+      "gradient_count": 2,
+      "image_module_count": 0,
+      "data_card_count": 0,
+      "chart_count": 0,
+      "slot_count": 271,
+      "component_type_counts": {
+        "page_container": 1,
+        "cover": 1,
+        "animation": 2,
+        "quote": 3,
+        "section_card": 7,
+        "section_header": 16,
+        "paragraph_block": 26,
+        "list_card": 10,
+        "key_point": 16
+      },
+      "asset_type_counts": {
+        "svg_decoration": 2,
+        "animation": 2,
+        "gradient": 2,
+        "radius": 6,
+        "shadow": 3,
+        "decorative_line": 3
+      },
+      "warnings": []
+    }
+  },
+  {
+    "template_id": "tpl_a5e56c03ccbf",
+    "source_file": "其他/template9.html",
+    "quality_score": {
+      "overall": 0.94,
+      "component_completeness": 0.67,
+      "slot_quality": 1.0,
+      "asset_preservation": 1.0,
+      "style_consistency": 1.0,
+      "reusability": 1.0,
+      "wechat_compatibility": 1.0
+    },
+    "extraction_validation": {
+      "passed": true,
+      "issues": [],
+      "warnings": [],
+      "missing_components": [
+        "footer",
+        "intro"
+      ],
+      "compatibility_warnings": [],
+      "checks": {
+        "unique_template_id": true,
+        "unique_component_ids": true,
+        "component_template_scope": true,
+        "raw_html_saved": true,
+        "normalized_html_saved": true,
+        "assets_saved": true,
+        "slots_registered": true,
+        "composition_blueprint_saved": true
+      }
+    },
+    "extraction_report": {
+      "component_count": 93,
+      "asset_count": 15,
+      "svg_count": 1,
+      "animation_count": 0,
+      "gradient_count": 1,
+      "image_module_count": 0,
+      "data_card_count": 3,
+      "chart_count": 0,
+      "slot_count": 294,
+      "component_type_counts": {
+        "page_container": 1,
+        "cover": 1,
+        "section_card": 6,
+        "section_header": 20,
+        "paragraph_block": 40,
+        "key_point": 14,
+        "quote": 4,
+        "data_card": 3,
+        "warning": 1,
+        "conclusion": 2,
+        "svg_decoration": 1
+      },
+      "asset_type_counts": {
+        "svg_decoration": 1,
+        "gradient": 1,
+        "radius": 8,
+        "shadow": 2,
+        "decorative_line": 3
+      },
+      "warnings": []
+    }
+  },
+  {
+    "template_id": "tpl_4b657e3353a3",
+    "source_file": "尚未适配/template13.html",
+    "quality_score": {
+      "overall": 0.96,
+      "component_completeness": 0.83,
+      "slot_quality": 0.93,
+      "asset_preservation": 1.0,
+      "style_consistency": 1.0,
+      "reusability": 1.0,
+      "wechat_compatibility": 1.0
+    },
+    "extraction_validation": {
+      "passed": true,
+      "issues": [],
+      "warnings": [],
+      "missing_components": [
+        "intro"
+      ],
+      "compatibility_warnings": [],
+      "checks": {
+        "unique_template_id": true,
+        "unique_component_ids": true,
+        "component_template_scope": true,
+        "raw_html_saved": true,
+        "normalized_html_saved": true,
+        "assets_saved": true,
+        "slots_registered": true,
+        "composition_blueprint_saved": true
+      }
+    },
+    "extraction_report": {
+      "component_count": 41,
+      "asset_count": 18,
+      "svg_count": 2,
+      "animation_count": 4,
+      "gradient_count": 2,
+      "image_module_count": 1,
+      "data_card_count": 0,
+      "chart_count": 0,
+      "slot_count": 97,
+      "component_type_counts": {
+        "page_container": 1,
+        "cover": 1,
+        "section_header": 5,
+        "animation": 2,
+        "section_card": 3,
+        "paragraph_block": 19,
+        "quote": 2,
+        "key_point": 5,
+        "conclusion": 1,
+        "image_card": 1,
+        "footer": 1
+      },
+      "asset_type_counts": {
+        "svg_decoration": 2,
+        "animation": 4,
+        "image_layout": 1,
+        "gradient": 2,
+        "radius": 4,
+        "shadow": 3,
+        "decorative_line": 2
+      },
+      "warnings": []
+    }
+  },
+  {
+    "template_id": "tpl_60d0d91c66cd",
+    "source_file": "尚未适配/template15.html",
+    "quality_score": {
+      "overall": 0.88,
+      "component_completeness": 0.67,
+      "slot_quality": 0.85,
+      "asset_preservation": 1.0,
+      "style_consistency": 1.0,
+      "reusability": 1.0,
+      "wechat_compatibility": 0.76
+    },
+    "extraction_validation": {
+      "passed": true,
+      "issues": [],
+      "warnings": [
+        "存在 backdrop-filter，部分微信环境可能不稳定。",
+        "存在 CSS filter，部分微信环境可能不稳定。"
+      ],
+      "missing_components": [
+        "footer",
+        "intro"
+      ],
+      "compatibility_warnings": [
+        "存在 backdrop-filter，部分微信环境可能不稳定。",
+        "存在 CSS filter，部分微信环境可能不稳定。"
+      ],
+      "checks": {
+        "unique_template_id": true,
+        "unique_component_ids": true,
+        "component_template_scope": true,
+        "raw_html_saved": true,
+        "normalized_html_saved": true,
+        "assets_saved": true,
+        "slots_registered": true,
+        "composition_blueprint_saved": true
+      }
+    },
+    "extraction_report": {
+      "component_count": 48,
+      "asset_count": 20,
+      "svg_count": 7,
+      "animation_count": 0,
+      "gradient_count": 1,
+      "image_module_count": 0,
+      "data_card_count": 0,
+      "chart_count": 0,
+      "slot_count": 115,
+      "component_type_counts": {
+        "page_container": 1,
+        "cover": 1,
+        "svg_decoration": 7,
+        "paragraph_block": 11,
+        "section_card": 3,
+        "section_header": 11,
+        "list_card": 5,
+        "key_point": 4,
+        "quote": 4,
+        "conclusion": 1
+      },
+      "asset_type_counts": {
+        "svg_decoration": 1,
+        "svg_icon": 6,
+        "radius": 5,
+        "shadow": 3,
+        "decorative_line": 4,
+        "gradient": 1
+      },
+      "warnings": [
+        "存在 backdrop-filter，部分微信环境可能不稳定。",
+        "存在 CSS filter，部分微信环境可能不稳定。"
+      ]
+    }
+  },
+  {
+    "template_id": "tpl_3702f7ec3a2c",
+    "source_file": "尚未适配/template16.html",
+    "quality_score": {
+      "overall": 0.96,
+      "component_completeness": 0.83,
+      "slot_quality": 0.94,
+      "asset_preservation": 1.0,
+      "style_consistency": 1.0,
+      "reusability": 1.0,
+      "wechat_compatibility": 1.0
+    },
+    "extraction_validation": {
+      "passed": true,
+      "issues": [],
+      "warnings": [],
+      "missing_components": [
+        "footer"
+      ],
+      "compatibility_warnings": [],
+      "checks": {
+        "unique_template_id": true,
+        "unique_component_ids": true,
+        "component_template_scope": true,
+        "raw_html_saved": true,
+        "normalized_html_saved": true,
+        "assets_saved": true,
+        "slots_registered": true,
+        "composition_blueprint_saved": true
+      }
+    },
+    "extraction_report": {
+      "component_count": 88,
+      "asset_count": 25,
+      "svg_count": 4,
+      "animation_count": 0,
+      "gradient_count": 5,
+      "image_module_count": 0,
+      "data_card_count": 0,
+      "chart_count": 0,
+      "slot_count": 207,
+      "component_type_counts": {
+        "page_container": 1,
+        "cover": 1,
+        "svg_decoration": 5,
+        "paragraph_block": 31,
+        "intro": 1,
+        "quote": 1,
+        "section_card": 6,
+        "section_header": 16,
+        "key_point": 15,
+        "list_card": 9,
+        "warning": 2
+      },
+      "asset_type_counts": {
+        "svg_decoration": 2,
+        "svg_icon": 2,
+        "radius": 7,
+        "shadow": 4,
+        "decorative_line": 5,
+        "gradient": 5
+      },
+      "warnings": []
+    }
+  },
+  {
+    "template_id": "tpl_34d4ee9511e2",
+    "source_file": "尚未适配/template17.html",
+    "quality_score": {
+      "overall": 0.95,
+      "component_completeness": 0.83,
+      "slot_quality": 0.84,
+      "asset_preservation": 1.0,
+      "style_consistency": 1.0,
+      "reusability": 1.0,
+      "wechat_compatibility": 1.0
+    },
+    "extraction_validation": {
+      "passed": true,
+      "issues": [],
+      "warnings": [],
+      "missing_components": [
+        "footer"
+      ],
+      "compatibility_warnings": [],
+      "checks": {
+        "unique_template_id": true,
+        "unique_component_ids": true,
+        "component_template_scope": true,
+        "raw_html_saved": true,
+        "normalized_html_saved": true,
+        "assets_saved": true,
+        "slots_registered": true,
+        "composition_blueprint_saved": true
+      }
+    },
+    "extraction_report": {
+      "component_count": 44,
+      "asset_count": 18,
+      "svg_count": 8,
+      "animation_count": 0,
+      "gradient_count": 2,
+      "image_module_count": 0,
+      "data_card_count": 0,
+      "chart_count": 0,
+      "slot_count": 104,
+      "component_type_counts": {
+        "page_container": 1,
+        "cover": 1,
+        "section_header": 9,
+        "svg_decoration": 7,
+        "intro": 1,
+        "paragraph_block": 9,
+        "section_card": 7,
+        "key_point": 8,
+        "conclusion": 1
+      },
+      "asset_type_counts": {
+        "svg_decoration": 2,
+        "svg_icon": 6,
+        "gradient": 2,
+        "radius": 4,
+        "shadow": 3,
+        "decorative_line": 1
+      },
+      "warnings": []
+    }
+  },
+  {
+    "template_id": "tpl_9e97e9c2b349",
+    "source_file": "尚未适配/template18.html",
+    "quality_score": {
+      "overall": 0.92,
+      "component_completeness": 0.67,
+      "slot_quality": 0.86,
+      "asset_preservation": 1.0,
+      "style_consistency": 1.0,
+      "reusability": 1.0,
+      "wechat_compatibility": 1.0
+    },
+    "extraction_validation": {
+      "passed": true,
+      "issues": [],
+      "warnings": [],
+      "missing_components": [
+        "footer",
+        "intro"
+      ],
+      "compatibility_warnings": [],
+      "checks": {
+        "unique_template_id": true,
+        "unique_component_ids": true,
+        "component_template_scope": true,
+        "raw_html_saved": true,
+        "normalized_html_saved": true,
+        "assets_saved": true,
+        "slots_registered": true,
+        "composition_blueprint_saved": true
+      }
+    },
+    "extraction_report": {
+      "component_count": 50,
+      "asset_count": 21,
+      "svg_count": 6,
+      "animation_count": 3,
+      "gradient_count": 2,
+      "image_module_count": 2,
+      "data_card_count": 0,
+      "chart_count": 0,
+      "slot_count": 75,
+      "component_type_counts": {
+        "page_container": 1,
+        "cover": 1,
+        "svg_decoration": 5,
+        "section_card": 5,
+        "section_header": 17,
+        "paragraph_block": 17,
+        "image_card": 2,
+        "animation": 1,
+        "key_point": 1
+      },
+      "asset_type_counts": {
+        "svg_icon": 5,
+        "svg_decoration": 1,
+        "animation": 3,
+        "image_layout": 1,
+        "gradient": 2,
+        "radius": 3,
+        "shadow": 5,
+        "decorative_line": 1
+      },
+      "warnings": []
+    }
+  },
+  {
+    "template_id": "tpl_f316598d42b2",
+    "source_file": "尚未适配/template19-deepseek0528.html",
+    "quality_score": {
+      "overall": 0.87,
+      "component_completeness": 0.67,
+      "slot_quality": 0.82,
+      "asset_preservation": 1.0,
+      "style_consistency": 1.0,
+      "reusability": 1.0,
+      "wechat_compatibility": 0.76
+    },
+    "extraction_validation": {
+      "passed": true,
+      "issues": [],
+      "warnings": [
+        "存在 backdrop-filter，部分微信环境可能不稳定。",
+        "存在 CSS filter，部分微信环境可能不稳定。"
+      ],
+      "missing_components": [
+        "footer",
+        "intro"
+      ],
+      "compatibility_warnings": [
+        "存在 backdrop-filter，部分微信环境可能不稳定。",
+        "存在 CSS filter，部分微信环境可能不稳定。"
+      ],
+      "checks": {
+        "unique_template_id": true,
+        "unique_component_ids": true,
+        "component_template_scope": true,
+        "raw_html_saved": true,
+        "normalized_html_saved": true,
+        "assets_saved": true,
+        "slots_registered": true,
+        "composition_blueprint_saved": true
+      }
+    },
+    "extraction_report": {
+      "component_count": 61,
+      "asset_count": 44,
+      "svg_count": 14,
+      "animation_count": 0,
+      "gradient_count": 8,
+      "image_module_count": 0,
+      "data_card_count": 0,
+      "chart_count": 0,
+      "slot_count": 124,
+      "component_type_counts": {
+        "page_container": 1,
+        "cover": 2,
+        "section_card": 12,
+        "section_header": 12,
+        "svg_decoration": 14,
+        "paragraph_block": 12,
+        "key_point": 7,
+        "quote": 1
+      },
+      "asset_type_counts": {
+        "svg_decoration": 14,
+        "gradient": 8,
+        "radius": 9,
+        "shadow": 10,
+        "decorative_line": 3
+      },
+      "warnings": [
+        "存在 backdrop-filter，部分微信环境可能不稳定。",
+        "存在 CSS filter，部分微信环境可能不稳定。"
+      ]
+    }
+  },
+  {
+    "template_id": "tpl_24295f17a167",
+    "source_file": "尚未适配/template21.html",
+    "quality_score": {
+      "overall": 0.92,
+      "component_completeness": 0.67,
+      "slot_quality": 0.83,
+      "asset_preservation": 1.0,
+      "style_consistency": 1.0,
+      "reusability": 1.0,
+      "wechat_compatibility": 1.0
+    },
+    "extraction_validation": {
+      "passed": true,
+      "issues": [],
+      "warnings": [],
+      "missing_components": [
+        "footer",
+        "intro"
+      ],
+      "compatibility_warnings": [],
+      "checks": {
+        "unique_template_id": true,
+        "unique_component_ids": true,
+        "component_template_scope": true,
+        "raw_html_saved": true,
+        "normalized_html_saved": true,
+        "assets_saved": true,
+        "slots_registered": true,
+        "composition_blueprint_saved": true
+      }
+    },
+    "extraction_report": {
+      "component_count": 59,
+      "asset_count": 17,
+      "svg_count": 10,
+      "animation_count": 0,
+      "gradient_count": 2,
+      "image_module_count": 0,
+      "data_card_count": 0,
+      "chart_count": 0,
+      "slot_count": 157,
+      "component_type_counts": {
+        "page_container": 1,
+        "cover": 1,
+        "svg_decoration": 10,
+        "section_card": 6,
+        "section_header": 16,
+        "paragraph_block": 12,
+        "quote": 3,
+        "key_point": 4,
+        "list_card": 5,
+        "conclusion": 1
+      },
+      "asset_type_counts": {
+        "svg_icon": 9,
+        "svg_decoration": 1,
+        "gradient": 2,
+        "radius": 3,
+        "shadow": 1,
+        "decorative_line": 1
+      },
+      "warnings": []
+    }
+  },
+  {
+    "template_id": "tpl_d29c2d1502a3",
+    "source_file": "尚未适配/template22.html",
+    "quality_score": {
+      "overall": 0.92,
+      "component_completeness": 0.67,
+      "slot_quality": 0.85,
+      "asset_preservation": 1.0,
+      "style_consistency": 1.0,
+      "reusability": 1.0,
+      "wechat_compatibility": 1.0
+    },
+    "extraction_validation": {
+      "passed": true,
+      "issues": [],
+      "warnings": [],
+      "missing_components": [
+        "footer",
+        "intro"
+      ],
+      "compatibility_warnings": [],
+      "checks": {
+        "unique_template_id": true,
+        "unique_component_ids": true,
+        "component_template_scope": true,
+        "raw_html_saved": true,
+        "normalized_html_saved": true,
+        "assets_saved": true,
+        "slots_registered": true,
+        "composition_blueprint_saved": true
+      }
+    },
+    "extraction_report": {
+      "component_count": 60,
+      "asset_count": 28,
+      "svg_count": 10,
+      "animation_count": 2,
+      "gradient_count": 5,
+      "image_module_count": 0,
+      "data_card_count": 1,
+      "chart_count": 1,
+      "slot_count": 209,
+      "component_type_counts": {
+        "page_container": 1,
+        "cover": 1,
+        "section_header": 10,
+        "svg_decoration": 9,
+        "animation": 1,
+        "paragraph_block": 20,
+        "warning": 3,
+        "section_card": 6,
+        "key_point": 5,
+        "quote": 3,
+        "data_card": 1
+      },
+      "asset_type_counts": {
+        "svg_icon": 8,
+        "svg_decoration": 1,
+        "svg_chart": 1,
+        "animation": 2,
+        "gradient": 5,
+        "radius": 4,
+        "shadow": 4,
+        "decorative_line": 3
+      },
+      "warnings": []
+    }
+  },
+  {
+    "template_id": "tpl_c780f6d90770",
+    "source_file": "尚未适配/template23.html",
+    "quality_score": {
+      "overall": 0.9,
+      "component_completeness": 0.67,
+      "slot_quality": 0.95,
+      "asset_preservation": 1.0,
+      "style_consistency": 1.0,
+      "reusability": 1.0,
+      "wechat_compatibility": 0.76
+    },
+    "extraction_validation": {
+      "passed": true,
+      "issues": [],
+      "warnings": [
+        "存在 backdrop-filter，部分微信环境可能不稳定。",
+        "存在 CSS filter，部分微信环境可能不稳定。"
+      ],
+      "missing_components": [
+        "footer",
+        "intro"
+      ],
+      "compatibility_warnings": [
+        "存在 backdrop-filter，部分微信环境可能不稳定。",
+        "存在 CSS filter，部分微信环境可能不稳定。"
+      ],
+      "checks": {
+        "unique_template_id": true,
+        "unique_component_ids": true,
+        "component_template_scope": true,
+        "raw_html_saved": true,
+        "normalized_html_saved": true,
+        "assets_saved": true,
+        "slots_registered": true,
+        "composition_blueprint_saved": true
+      }
+    },
+    "extraction_report": {
+      "component_count": 67,
+      "asset_count": 22,
+      "svg_count": 2,
+      "animation_count": 1,
+      "gradient_count": 3,
+      "image_module_count": 2,
+      "data_card_count": 0,
+      "chart_count": 0,
+      "slot_count": 189,
+      "component_type_counts": {
+        "page_container": 1,
+        "cover": 1,
+        "animation": 1,
+        "list_card": 14,
+        "section_header": 11,
+        "paragraph_block": 22,
+        "warning": 1,
+        "key_point": 9,
+        "image_card": 2,
+        "section_card": 4,
+        "svg_decoration": 1
+      },
+      "asset_type_counts": {
+        "svg_decoration": 1,
+        "animation": 1,
+        "svg_icon": 1,
+        "image_layout": 1,
+        "gradient": 3,
+        "radius": 8,
+        "shadow": 4,
+        "decorative_line": 3
+      },
+      "warnings": [
+        "存在 backdrop-filter，部分微信环境可能不稳定。",
+        "存在 CSS filter，部分微信环境可能不稳定。"
+      ]
+    }
+  },
+  {
+    "template_id": "tpl_0dcfbd7bef74",
+    "source_file": "尚未适配/template25.html",
+    "quality_score": {
+      "overall": 0.91,
+      "component_completeness": 0.67,
+      "slot_quality": 0.8,
+      "asset_preservation": 1.0,
+      "style_consistency": 1.0,
+      "reusability": 1.0,
+      "wechat_compatibility": 1.0
+    },
+    "extraction_validation": {
+      "passed": true,
+      "issues": [],
+      "warnings": [],
+      "missing_components": [
+        "footer",
+        "intro"
+      ],
+      "compatibility_warnings": [],
+      "checks": {
+        "unique_template_id": true,
+        "unique_component_ids": true,
+        "component_template_scope": true,
+        "raw_html_saved": true,
+        "normalized_html_saved": true,
+        "assets_saved": true,
+        "slots_registered": true,
+        "composition_blueprint_saved": true
+      }
+    },
+    "extraction_report": {
+      "component_count": 45,
+      "asset_count": 18,
+      "svg_count": 6,
+      "animation_count": 0,
+      "gradient_count": 2,
+      "image_module_count": 2,
+      "data_card_count": 0,
+      "chart_count": 0,
+      "slot_count": 84,
+      "component_type_counts": {
+        "page_container": 1,
+        "cover": 1,
+        "svg_decoration": 8,
+        "section_card": 3,
+        "section_header": 14,
+        "paragraph_block": 12,
+        "timeline": 1,
+        "quote": 1,
+        "image_card": 2,
+        "warning": 1,
+        "conclusion": 1
+      },
+      "asset_type_counts": {
+        "svg_icon": 6,
+        "image_layout": 1,
+        "gradient": 2,
+        "radius": 4,
+        "shadow": 4,
+        "decorative_line": 1
+      },
+      "warnings": []
+    }
+  },
+  {
+    "template_id": "tpl_5b4564bacf0f",
+    "source_file": "尚未适配/template26.html",
+    "quality_score": {
+      "overall": 0.88,
+      "component_completeness": 0.5,
+      "slot_quality": 0.78,
+      "asset_preservation": 1.0,
+      "style_consistency": 1.0,
+      "reusability": 1.0,
+      "wechat_compatibility": 1.0
+    },
+    "extraction_validation": {
+      "passed": true,
+      "issues": [],
+      "warnings": [],
+      "missing_components": [
+        "footer",
+        "intro",
+        "section_card"
+      ],
+      "compatibility_warnings": [],
+      "checks": {
+        "unique_template_id": true,
+        "unique_component_ids": true,
+        "component_template_scope": true,
+        "raw_html_saved": true,
+        "normalized_html_saved": true,
+        "assets_saved": true,
+        "slots_registered": true,
+        "composition_blueprint_saved": true
+      }
+    },
+    "extraction_report": {
+      "component_count": 38,
+      "asset_count": 29,
+      "svg_count": 5,
+      "animation_count": 2,
+      "gradient_count": 7,
+      "image_module_count": 10,
+      "data_card_count": 0,
+      "chart_count": 0,
+      "slot_count": 114,
+      "component_type_counts": {
+        "page_container": 1,
+        "cover": 1,
+        "animation": 2,
+        "image_card": 9,
+        "quote": 4,
+        "key_point": 14,
+        "svg_decoration": 3,
+        "image_grid": 1,
+        "paragraph_block": 1,
+        "conclusion": 2
+      },
+      "asset_type_counts": {
+        "svg_decoration": 2,
+        "animation": 2,
+        "svg_icon": 3,
+        "image_layout": 4,
+        "gradient": 7,
+        "radius": 4,
+        "shadow": 3,
+        "decorative_line": 4
+      },
+      "warnings": []
+    }
+  },
+  {
+    "template_id": "tpl_12fc140c56bb",
+    "source_file": "时尚生活/t1.html",
+    "quality_score": {
+      "overall": 0.95,
+      "component_completeness": 0.83,
+      "slot_quality": 0.89,
+      "asset_preservation": 1.0,
+      "style_consistency": 1.0,
+      "reusability": 1.0,
+      "wechat_compatibility": 1.0
+    },
+    "extraction_validation": {
+      "passed": true,
+      "issues": [],
+      "warnings": [],
+      "missing_components": [
+        "footer"
+      ],
+      "compatibility_warnings": [],
+      "checks": {
+        "unique_template_id": true,
+        "unique_component_ids": true,
+        "component_template_scope": true,
+        "raw_html_saved": true,
+        "normalized_html_saved": true,
+        "assets_saved": true,
+        "slots_registered": true,
+        "composition_blueprint_saved": true
+      }
+    },
+    "extraction_report": {
+      "component_count": 101,
+      "asset_count": 31,
+      "svg_count": 8,
+      "animation_count": 2,
+      "gradient_count": 2,
+      "image_module_count": 10,
+      "data_card_count": 0,
+      "chart_count": 0,
+      "slot_count": 215,
+      "component_type_counts": {
+        "page_container": 1,
+        "cover": 1,
+        "svg_decoration": 7,
+        "intro": 1,
+        "paragraph_block": 32,
+        "image_card": 8,
+        "key_point": 19,
+        "section_card": 10,
+        "section_header": 15,
+        "quote": 1,
+        "warning": 3,
+        "image_grid": 2,
+        "animation": 1
+      },
+      "asset_type_counts": {
+        "svg_icon": 7,
+        "svg_decoration": 1,
+        "animation": 2,
+        "image_layout": 4,
+        "gradient": 2,
+        "radius": 7,
+        "shadow": 6,
+        "decorative_line": 2
+      },
+      "warnings": []
+    }
+  },
+  {
+    "template_id": "tpl_332d28a6934b",
+    "source_file": "用户上传/purple-learning-exact-check.html",
+    "quality_score": {
+      "overall": 0.93,
+      "component_completeness": 0.67,
+      "slot_quality": 0.92,
+      "asset_preservation": 1.0,
+      "style_consistency": 1.0,
+      "reusability": 1.0,
+      "wechat_compatibility": 1.0
+    },
+    "extraction_validation": {
+      "passed": true,
+      "issues": [],
+      "warnings": [],
+      "missing_components": [
+        "footer",
+        "intro"
+      ],
+      "compatibility_warnings": [],
+      "checks": {
+        "unique_template_id": true,
+        "unique_component_ids": true,
+        "component_template_scope": true,
+        "raw_html_saved": true,
+        "normalized_html_saved": true,
+        "assets_saved": true,
+        "slots_registered": true,
+        "composition_blueprint_saved": true
+      }
+    },
+    "extraction_report": {
+      "component_count": 92,
+      "asset_count": 22,
+      "svg_count": 7,
+      "animation_count": 3,
+      "gradient_count": 2,
+      "image_module_count": 0,
+      "data_card_count": 0,
+      "chart_count": 0,
+      "slot_count": 186,
+      "component_type_counts": {
+        "page_container": 1,
+        "cover": 1,
+        "paragraph_block": 39,
+        "section_card": 8,
+        "section_header": 22,
+        "animation": 2,
+        "warning": 7,
+        "svg_decoration": 5,
+        "quote": 1,
+        "key_point": 5,
+        "conclusion": 1
+      },
+      "asset_type_counts": {
+        "svg_decoration": 7,
+        "animation": 3,
+        "gradient": 2,
+        "radius": 6,
+        "shadow": 3,
+        "decorative_line": 1
+      },
+      "warnings": []
+    }
+  },
+  {
+    "template_id": "tpl_693db37c172b",
+    "source_file": "用户上传/t1-ai-v4-check.html",
+    "quality_score": {
+      "overall": 0.93,
+      "component_completeness": 0.67,
+      "slot_quality": 0.92,
+      "asset_preservation": 1.0,
+      "style_consistency": 1.0,
+      "reusability": 1.0,
+      "wechat_compatibility": 1.0
+    },
+    "extraction_validation": {
+      "passed": true,
+      "issues": [],
+      "warnings": [],
+      "missing_components": [
+        "footer",
+        "intro"
+      ],
+      "compatibility_warnings": [],
+      "checks": {
+        "unique_template_id": true,
+        "unique_component_ids": true,
+        "component_template_scope": true,
+        "raw_html_saved": true,
+        "normalized_html_saved": true,
+        "assets_saved": true,
+        "slots_registered": true,
+        "composition_blueprint_saved": true
+      }
+    },
+    "extraction_report": {
+      "component_count": 92,
+      "asset_count": 22,
+      "svg_count": 7,
+      "animation_count": 3,
+      "gradient_count": 2,
+      "image_module_count": 0,
+      "data_card_count": 0,
+      "chart_count": 0,
+      "slot_count": 186,
+      "component_type_counts": {
+        "page_container": 1,
+        "cover": 1,
+        "paragraph_block": 39,
+        "section_card": 8,
+        "section_header": 22,
+        "animation": 2,
+        "warning": 7,
+        "svg_decoration": 5,
+        "quote": 1,
+        "key_point": 5,
+        "conclusion": 1
+      },
+      "asset_type_counts": {
+        "svg_decoration": 7,
+        "animation": 3,
+        "gradient": 2,
+        "radius": 6,
+        "shadow": 3,
+        "decorative_line": 1
+      },
+      "warnings": []
+    }
+  },
+  {
+    "template_id": "tpl_5b6c09cd9823",
+    "source_file": "用户上传/t1-ai-v5-multistage-check-8766.html",
+    "quality_score": {
+      "overall": 0.93,
+      "component_completeness": 0.67,
+      "slot_quality": 0.92,
+      "asset_preservation": 1.0,
+      "style_consistency": 1.0,
+      "reusability": 1.0,
+      "wechat_compatibility": 1.0
+    },
+    "extraction_validation": {
+      "passed": true,
+      "issues": [],
+      "warnings": [],
+      "missing_components": [
+        "footer",
+        "intro"
+      ],
+      "compatibility_warnings": [],
+      "checks": {
+        "unique_template_id": true,
+        "unique_component_ids": true,
+        "component_template_scope": true,
+        "raw_html_saved": true,
+        "normalized_html_saved": true,
+        "assets_saved": true,
+        "slots_registered": true,
+        "composition_blueprint_saved": true
+      }
+    },
+    "extraction_report": {
+      "component_count": 92,
+      "asset_count": 22,
+      "svg_count": 7,
+      "animation_count": 3,
+      "gradient_count": 2,
+      "image_module_count": 0,
+      "data_card_count": 0,
+      "chart_count": 0,
+      "slot_count": 186,
+      "component_type_counts": {
+        "page_container": 1,
+        "cover": 1,
+        "paragraph_block": 39,
+        "section_card": 8,
+        "section_header": 22,
+        "animation": 2,
+        "warning": 7,
+        "svg_decoration": 5,
+        "quote": 1,
+        "key_point": 5,
+        "conclusion": 1
+      },
+      "asset_type_counts": {
+        "svg_decoration": 7,
+        "animation": 3,
+        "gradient": 2,
+        "radius": 6,
+        "shadow": 3,
+        "decorative_line": 1
+      },
+      "warnings": []
+    }
+  },
+  {
+    "template_id": "tpl_b45a17781227",
+    "source_file": "用户上传/t1-ai-v5-multistage-check-8767.html",
+    "quality_score": {
+      "overall": 0.93,
+      "component_completeness": 0.67,
+      "slot_quality": 0.92,
+      "asset_preservation": 1.0,
+      "style_consistency": 1.0,
+      "reusability": 1.0,
+      "wechat_compatibility": 1.0
+    },
+    "extraction_validation": {
+      "passed": true,
+      "issues": [],
+      "warnings": [],
+      "missing_components": [
+        "footer",
+        "intro"
+      ],
+      "compatibility_warnings": [],
+      "checks": {
+        "unique_template_id": true,
+        "unique_component_ids": true,
+        "component_template_scope": true,
+        "raw_html_saved": true,
+        "normalized_html_saved": true,
+        "assets_saved": true,
+        "slots_registered": true,
+        "composition_blueprint_saved": true
+      }
+    },
+    "extraction_report": {
+      "component_count": 92,
+      "asset_count": 22,
+      "svg_count": 7,
+      "animation_count": 3,
+      "gradient_count": 2,
+      "image_module_count": 0,
+      "data_card_count": 0,
+      "chart_count": 0,
+      "slot_count": 186,
+      "component_type_counts": {
+        "page_container": 1,
+        "cover": 1,
+        "paragraph_block": 39,
+        "section_card": 8,
+        "section_header": 22,
+        "animation": 2,
+        "warning": 7,
+        "svg_decoration": 5,
+        "quote": 1,
+        "key_point": 5,
+        "conclusion": 1
+      },
+      "asset_type_counts": {
+        "svg_decoration": 7,
+        "animation": 3,
+        "gradient": 2,
+        "radius": 6,
+        "shadow": 3,
+        "decorative_line": 1
+      },
+      "warnings": []
+    }
+  },
+  {
+    "template_id": "tpl_7a7cc01254c9",
+    "source_file": "用户上传/t1-ai-v5-multistage-check.html",
+    "quality_score": {
+      "overall": 0.93,
+      "component_completeness": 0.67,
+      "slot_quality": 0.92,
+      "asset_preservation": 1.0,
+      "style_consistency": 1.0,
+      "reusability": 1.0,
+      "wechat_compatibility": 1.0
+    },
+    "extraction_validation": {
+      "passed": true,
+      "issues": [],
+      "warnings": [],
+      "missing_components": [
+        "footer",
+        "intro"
+      ],
+      "compatibility_warnings": [],
+      "checks": {
+        "unique_template_id": true,
+        "unique_component_ids": true,
+        "component_template_scope": true,
+        "raw_html_saved": true,
+        "normalized_html_saved": true,
+        "assets_saved": true,
+        "slots_registered": true,
+        "composition_blueprint_saved": true
+      }
+    },
+    "extraction_report": {
+      "component_count": 92,
+      "asset_count": 22,
+      "svg_count": 7,
+      "animation_count": 3,
+      "gradient_count": 2,
+      "image_module_count": 0,
+      "data_card_count": 0,
+      "chart_count": 0,
+      "slot_count": 186,
+      "component_type_counts": {
+        "page_container": 1,
+        "cover": 1,
+        "paragraph_block": 39,
+        "section_card": 8,
+        "section_header": 22,
+        "animation": 2,
+        "warning": 7,
+        "svg_decoration": 5,
+        "quote": 1,
+        "key_point": 5,
+        "conclusion": 1
+      },
+      "asset_type_counts": {
+        "svg_decoration": 7,
+        "animation": 3,
+        "gradient": 2,
+        "radius": 6,
+        "shadow": 3,
+        "decorative_line": 1
+      },
+      "warnings": []
+    }
+  },
+  {
+    "template_id": "tpl_3fac2f9593ed",
+    "source_file": "科技数码/t1.html",
+    "quality_score": {
+      "overall": 0.94,
+      "component_completeness": 1.0,
+      "slot_quality": 0.89,
+      "asset_preservation": 1.0,
+      "style_consistency": 1.0,
+      "reusability": 1.0,
+      "wechat_compatibility": 0.76
+    },
+    "extraction_validation": {
+      "passed": true,
+      "issues": [],
+      "warnings": [
+        "存在 backdrop-filter，部分微信环境可能不稳定。",
+        "存在 CSS filter，部分微信环境可能不稳定。"
+      ],
+      "missing_components": [],
+      "compatibility_warnings": [
+        "存在 backdrop-filter，部分微信环境可能不稳定。",
+        "存在 CSS filter，部分微信环境可能不稳定。"
+      ],
+      "checks": {
+        "unique_template_id": true,
+        "unique_component_ids": true,
+        "component_template_scope": true,
+        "raw_html_saved": true,
+        "normalized_html_saved": true,
+        "assets_saved": true,
+        "slots_registered": true,
+        "composition_blueprint_saved": true
+      }
+    },
+    "extraction_report": {
+      "component_count": 91,
+      "asset_count": 23,
+      "svg_count": 10,
+      "animation_count": 0,
+      "gradient_count": 4,
+      "image_module_count": 2,
+      "data_card_count": 0,
+      "chart_count": 0,
+      "slot_count": 175,
+      "component_type_counts": {
+        "page_container": 1,
+        "cover": 1,
+        "intro": 1,
+        "svg_decoration": 10,
+        "paragraph_block": 25,
+        "key_point": 1,
+        "section_card": 11,
+        "section_header": 24,
+        "quote": 6,
+        "image_card": 2,
+        "warning": 7,
+        "conclusion": 1,
+        "footer": 1
+      },
+      "asset_type_counts": {
+        "svg_icon": 9,
+        "svg_decoration": 1,
+        "image_layout": 1,
+        "gradient": 4,
+        "radius": 4,
+        "shadow": 2,
+        "decorative_line": 2
+      },
+      "warnings": [
+        "存在 backdrop-filter，部分微信环境可能不稳定。",
+        "存在 CSS filter，部分微信环境可能不稳定。"
+      ]
+    }
+  },
+  {
+    "template_id": "tpl_a8a42d55f16d",
+    "source_file": "美食旅行/t1.html",
+    "quality_score": {
+      "overall": 0.94,
+      "component_completeness": 0.83,
+      "slot_quality": 0.81,
+      "asset_preservation": 1.0,
+      "style_consistency": 1.0,
+      "reusability": 1.0,
+      "wechat_compatibility": 1.0
+    },
+    "extraction_validation": {
+      "passed": true,
+      "issues": [],
+      "warnings": [],
+      "missing_components": [
+        "footer"
+      ],
+      "compatibility_warnings": [],
+      "checks": {
+        "unique_template_id": true,
+        "unique_component_ids": true,
+        "component_template_scope": true,
+        "raw_html_saved": true,
+        "normalized_html_saved": true,
+        "assets_saved": true,
+        "slots_registered": true,
+        "composition_blueprint_saved": true
+      }
+    },
+    "extraction_report": {
+      "component_count": 60,
+      "asset_count": 26,
+      "svg_count": 8,
+      "animation_count": 3,
+      "gradient_count": 0,
+      "image_module_count": 6,
+      "data_card_count": 0,
+      "chart_count": 0,
+      "slot_count": 139,
+      "component_type_counts": {
+        "page_container": 1,
+        "cover": 1,
+        "section_header": 7,
+        "animation": 2,
+        "intro": 1,
+        "svg_decoration": 6,
+        "paragraph_block": 22,
+        "image_card": 6,
+        "key_point": 11,
+        "section_card": 3
+      },
+      "asset_type_counts": {
+        "svg_decoration": 7,
+        "animation": 3,
+        "svg_icon": 1,
+        "image_layout": 3,
+        "radius": 6,
+        "shadow": 6
+      },
+      "warnings": []
+    }
+  },
+  {
+    "template_id": "tpl_4cbbb9395539",
+    "source_file": "美食旅行/t2_0.html",
+    "quality_score": {
+      "overall": 0.95,
+      "component_completeness": 0.83,
+      "slot_quality": 0.88,
+      "asset_preservation": 1.0,
+      "style_consistency": 1.0,
+      "reusability": 1.0,
+      "wechat_compatibility": 1.0
+    },
+    "extraction_validation": {
+      "passed": true,
+      "issues": [],
+      "warnings": [],
+      "missing_components": [
+        "intro"
+      ],
+      "compatibility_warnings": [],
+      "checks": {
+        "unique_template_id": true,
+        "unique_component_ids": true,
+        "component_template_scope": true,
+        "raw_html_saved": true,
+        "normalized_html_saved": true,
+        "assets_saved": true,
+        "slots_registered": true,
+        "composition_blueprint_saved": true
+      }
+    },
+    "extraction_report": {
+      "component_count": 42,
+      "asset_count": 23,
+      "svg_count": 2,
+      "animation_count": 2,
+      "gradient_count": 3,
+      "image_module_count": 11,
+      "data_card_count": 0,
+      "chart_count": 0,
+      "slot_count": 97,
+      "component_type_counts": {
+        "page_container": 1,
+        "cover": 1,
+        "section_header": 11,
+        "animation": 1,
+        "section_card": 4,
+        "paragraph_block": 10,
+        "image_card": 9,
+        "image_grid": 2,
+        "conclusion": 1,
+        "footer": 1,
+        "svg_decoration": 1
+      },
+      "asset_type_counts": {
+        "svg_decoration": 2,
+        "animation": 2,
+        "image_layout": 4,
+        "gradient": 3,
+        "shadow": 4,
+        "radius": 6,
+        "decorative_line": 2
+      },
+      "warnings": []
+    }
+  },
+  {
+    "template_id": "tpl_14d11ae0f619",
+    "source_file": "美食旅行/t2_1.html",
+    "quality_score": {
+      "overall": 0.95,
+      "component_completeness": 0.83,
+      "slot_quality": 0.88,
+      "asset_preservation": 1.0,
+      "style_consistency": 1.0,
+      "reusability": 1.0,
+      "wechat_compatibility": 1.0
+    },
+    "extraction_validation": {
+      "passed": true,
+      "issues": [],
+      "warnings": [],
+      "missing_components": [
+        "intro"
+      ],
+      "compatibility_warnings": [],
+      "checks": {
+        "unique_template_id": true,
+        "unique_component_ids": true,
+        "component_template_scope": true,
+        "raw_html_saved": true,
+        "normalized_html_saved": true,
+        "assets_saved": true,
+        "slots_registered": true,
+        "composition_blueprint_saved": true
+      }
+    },
+    "extraction_report": {
+      "component_count": 42,
+      "asset_count": 23,
+      "svg_count": 2,
+      "animation_count": 2,
+      "gradient_count": 3,
+      "image_module_count": 11,
+      "data_card_count": 0,
+      "chart_count": 0,
+      "slot_count": 97,
+      "component_type_counts": {
+        "page_container": 1,
+        "cover": 1,
+        "section_header": 11,
+        "animation": 1,
+        "section_card": 4,
+        "paragraph_block": 10,
+        "image_card": 9,
+        "image_grid": 2,
+        "conclusion": 1,
+        "footer": 1,
+        "svg_decoration": 1
+      },
+      "asset_type_counts": {
+        "svg_decoration": 2,
+        "animation": 2,
+        "image_layout": 4,
+        "gradient": 3,
+        "shadow": 4,
+        "radius": 6,
+        "decorative_line": 2
+      },
+      "warnings": []
+    }
+  },
+  {
+    "template_id": "tpl_6aed1dd718a8",
+    "source_file": "美食旅行/t2_2.html",
+    "quality_score": {
+      "overall": 0.95,
+      "component_completeness": 0.83,
+      "slot_quality": 0.88,
+      "asset_preservation": 1.0,
+      "style_consistency": 1.0,
+      "reusability": 1.0,
+      "wechat_compatibility": 1.0
+    },
+    "extraction_validation": {
+      "passed": true,
+      "issues": [],
+      "warnings": [],
+      "missing_components": [
+        "intro"
+      ],
+      "compatibility_warnings": [],
+      "checks": {
+        "unique_template_id": true,
+        "unique_component_ids": true,
+        "component_template_scope": true,
+        "raw_html_saved": true,
+        "normalized_html_saved": true,
+        "assets_saved": true,
+        "slots_registered": true,
+        "composition_blueprint_saved": true
+      }
+    },
+    "extraction_report": {
+      "component_count": 42,
+      "asset_count": 22,
+      "svg_count": 2,
+      "animation_count": 2,
+      "gradient_count": 3,
+      "image_module_count": 11,
+      "data_card_count": 0,
+      "chart_count": 0,
+      "slot_count": 97,
+      "component_type_counts": {
+        "page_container": 1,
+        "cover": 1,
+        "section_header": 11,
+        "animation": 1,
+        "section_card": 4,
+        "paragraph_block": 10,
+        "image_card": 9,
+        "image_grid": 2,
+        "conclusion": 1,
+        "footer": 1,
+        "svg_decoration": 1
+      },
+      "asset_type_counts": {
+        "svg_decoration": 2,
+        "animation": 2,
+        "image_layout": 4,
+        "gradient": 3,
+        "shadow": 3,
+        "radius": 6,
+        "decorative_line": 2
+      },
+      "warnings": []
+    }
+  },
+  {
+    "template_id": "tpl_ba365ccf7442",
+    "source_file": "职场发展/t1.html",
+    "quality_score": {
+      "overall": 0.92,
+      "component_completeness": 0.67,
+      "slot_quality": 0.85,
+      "asset_preservation": 1.0,
+      "style_consistency": 1.0,
+      "reusability": 1.0,
+      "wechat_compatibility": 1.0
+    },
+    "extraction_validation": {
+      "passed": true,
+      "issues": [],
+      "warnings": [],
+      "missing_components": [
+        "footer",
+        "section_card"
+      ],
+      "compatibility_warnings": [],
+      "checks": {
+        "unique_template_id": true,
+        "unique_component_ids": true,
+        "component_template_scope": true,
+        "raw_html_saved": true,
+        "normalized_html_saved": true,
+        "assets_saved": true,
+        "slots_registered": true,
+        "composition_blueprint_saved": true
+      }
+    },
+    "extraction_report": {
+      "component_count": 42,
+      "asset_count": 20,
+      "svg_count": 8,
+      "animation_count": 0,
+      "gradient_count": 1,
+      "image_module_count": 0,
+      "data_card_count": 0,
+      "chart_count": 0,
+      "slot_count": 127,
+      "component_type_counts": {
+        "page_container": 1,
+        "cover": 1,
+        "svg_decoration": 8,
+        "intro": 1,
+        "key_point": 12,
+        "paragraph_block": 14,
+        "quote": 2,
+        "list_card": 3
+      },
+      "asset_type_counts": {
+        "svg_icon": 5,
+        "svg_decoration": 3,
+        "gradient": 1,
+        "radius": 6,
+        "shadow": 3,
+        "decorative_line": 2
+      },
+      "warnings": []
+    }
+  },
+  {
+    "template_id": "tpl_0342efc64689",
+    "source_file": "财经投资/t1.html",
+    "quality_score": {
+      "overall": 0.92,
+      "component_completeness": 0.67,
+      "slot_quality": 0.85,
+      "asset_preservation": 1.0,
+      "style_consistency": 1.0,
+      "reusability": 1.0,
+      "wechat_compatibility": 1.0
+    },
+    "extraction_validation": {
+      "passed": true,
+      "issues": [],
+      "warnings": [],
+      "missing_components": [
+        "footer",
+        "intro"
+      ],
+      "compatibility_warnings": [],
+      "checks": {
+        "unique_template_id": true,
+        "unique_component_ids": true,
+        "component_template_scope": true,
+        "raw_html_saved": true,
+        "normalized_html_saved": true,
+        "assets_saved": true,
+        "slots_registered": true,
+        "composition_blueprint_saved": true
+      }
+    },
+    "extraction_report": {
+      "component_count": 68,
+      "asset_count": 22,
+      "svg_count": 6,
+      "animation_count": 0,
+      "gradient_count": 1,
+      "image_module_count": 2,
+      "data_card_count": 1,
+      "chart_count": 2,
+      "slot_count": 159,
+      "component_type_counts": {
+        "page_container": 1,
+        "cover": 1,
+        "section_header": 11,
+        "svg_decoration": 9,
+        "warning": 8,
+        "paragraph_block": 22,
+        "quote": 1,
+        "image_card": 2,
+        "list_card": 2,
+        "data_card": 1,
+        "chart": 1,
+        "section_card": 5,
+        "key_point": 3,
+        "conclusion": 1
+      },
+      "asset_type_counts": {
+        "svg_icon": 5,
+        "svg_chart": 1,
+        "image_layout": 1,
+        "gradient": 1,
+        "radius": 7,
+        "shadow": 4,
+        "decorative_line": 3
+      },
+      "warnings": []
+    }
+  },
+  {
+    "template_id": "tpl_ee4f85de8fa3",
+    "source_file": "教育学习/t1.html",
+    "quality_score": {
+      "overall": 1.0,
+      "component_completeness": 1.0,
+      "slot_quality": 1.0,
+      "asset_preservation": 1.0,
+      "style_consistency": 1.0,
+      "reusability": 1.0,
+      "wechat_compatibility": 1.0
+    },
+    "extraction_validation": {
+      "passed": true,
+      "issues": [],
+      "warnings": [],
+      "missing_components": [],
+      "compatibility_warnings": [],
+      "checks": {
+        "unique_template_id": true,
+        "unique_component_ids": true,
+        "component_template_scope": true,
+        "raw_html_saved": true,
+        "normalized_html_saved": true,
+        "assets_saved": true,
+        "slots_registered": true,
+        "composition_blueprint_saved": true
+      }
+    },
+    "extraction_report": {
+      "component_count": 13,
+      "asset_count": 22,
+      "svg_count": 7,
+      "animation_count": 3,
+      "gradient_count": 2,
+      "image_module_count": 0,
+      "data_card_count": 0,
+      "chart_count": 0,
+      "slot_count": 28,
+      "component_type_counts": {
+        "page_container": 1,
+        "cover": 1,
+        "intro": 1,
+        "section_header": 4,
+        "quote": 1,
+        "key_point": 1,
+        "list_card": 1,
+        "warning": 1,
+        "conclusion": 1,
+        "subsection_header": 1
+      },
+      "asset_type_counts": {
+        "svg_decoration": 7,
+        "animation": 3,
+        "gradient": 2,
+        "radius": 6,
+        "shadow": 3,
+        "decorative_line": 1
+      },
+      "warnings": []
+    }
+  },
+  {
+    "template_id": "tpl_3392166798d7",
+    "source_file": "情感心理/散文连环画.html",
+    "quality_score": {
+      "overall": 0.87,
+      "component_completeness": 1.0,
+      "slot_quality": 0.2,
+      "asset_preservation": 1.0,
+      "style_consistency": 1.0,
+      "reusability": 1.0,
+      "wechat_compatibility": 1.0
+    },
+    "extraction_validation": {
+      "passed": true,
+      "issues": [],
+      "warnings": [],
+      "missing_components": [],
+      "compatibility_warnings": [],
+      "checks": {
+        "unique_template_id": true,
+        "unique_component_ids": true,
+        "component_template_scope": true,
+        "raw_html_saved": true,
+        "normalized_html_saved": true,
+        "assets_saved": true,
+        "slots_registered": true,
+        "composition_blueprint_saved": true
+      }
+    },
+    "extraction_report": {
+      "component_count": 47,
+      "asset_count": 64,
+      "svg_count": 2,
+      "animation_count": 0,
+      "gradient_count": 2,
+      "image_module_count": 43,
+      "data_card_count": 0,
+      "chart_count": 0,
+      "slot_count": 75,
+      "component_type_counts": {
+        "page_container": 1,
+        "cover": 1,
+        "intro": 1,
+        "image_card": 43,
+        "key_point": 1
+      },
+      "asset_type_counts": {
+        "svg_icon": 2,
+        "image_layout": 38,
+        "gradient": 2,
+        "radius": 6,
+        "shadow": 9,
+        "decorative_line": 7
+      },
+      "warnings": []
+    }
+  },
+  {
+    "template_id": "tpl_4c58c116fa8d",
+    "source_file": "新闻时事/t1.html",
+    "quality_score": {
+      "overall": 0.96,
+      "component_completeness": 1.0,
+      "slot_quality": 0.79,
+      "asset_preservation": 1.0,
+      "style_consistency": 1.0,
+      "reusability": 1.0,
+      "wechat_compatibility": 1.0
+    },
+    "extraction_validation": {
+      "passed": true,
+      "issues": [],
+      "warnings": [],
+      "missing_components": [],
+      "compatibility_warnings": [],
+      "checks": {
+        "unique_template_id": true,
+        "unique_component_ids": true,
+        "component_template_scope": true,
+        "raw_html_saved": true,
+        "normalized_html_saved": true,
+        "assets_saved": true,
+        "slots_registered": true,
+        "composition_blueprint_saved": true
+      }
+    },
+    "extraction_report": {
+      "component_count": 15,
+      "asset_count": 26,
+      "svg_count": 10,
+      "animation_count": 0,
+      "gradient_count": 2,
+      "image_module_count": 6,
+      "data_card_count": 1,
+      "chart_count": 2,
+      "slot_count": 46,
+      "component_type_counts": {
+        "page_container": 1,
+        "cover": 1,
+        "intro": 1,
+        "section_header": 1,
+        "chart": 1,
+        "image_card": 5,
+        "key_point": 2,
+        "data_card": 1,
+        "paragraph_block": 1,
+        "image_grid": 1
+      },
+      "asset_type_counts": {
+        "svg_icon": 9,
+        "svg_chart": 1,
+        "image_layout": 4,
+        "gradient": 2,
+        "radius": 3,
+        "shadow": 6,
+        "decorative_line": 1
+      },
+      "warnings": []
+    }
+  },
+  {
+    "template_id": "tpl_502089fcf185",
+    "source_file": "情感心理/t1.html",
+    "quality_score": {
+      "overall": 0.97,
+      "preview_ready": 1.0,
+      "has_page_container": 1.0
+    },
+    "extraction_validation": {
+      "passed": true,
+      "warnings": [
+        "源模板存在渐变问题卡，但没有抽出 warning 组件。",
+        "源模板存在重复白底圆角章节卡，但没有抽出 section_card 父组件。",
+        "部分 AI worker 失败，已用规划清单和本地切片补齐：core_components、repeatable_components"
+      ],
+      "stats": {
+        "component_count": 13,
+        "asset_count": 6,
+        "slot_count": 57,
+        "top_level_block_count": 10,
+        "fragment_count": 20
+      }
+    },
+    "extraction_report": {
+      "component_count": 13,
+      "asset_count": 6,
+      "slot_count": 57,
+      "svg_count": 10,
+      "animation_count": 0,
+      "gradient_count": 3,
+      "planner_family_count": 17,
+      "worker_error_count": 2
+    }
+  }
+]

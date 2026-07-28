@@ -1,0 +1,549 @@
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { storeToRefs } from "pinia";
+import type { RouteLocationRaw } from "vue-router";
+
+import {
+  buildCommandIdempotencyKey,
+  commandJson,
+  confirmCommandForExecution,
+  createCommand,
+  resolveCommandContext,
+} from "@/features/execution/command";
+import {
+  clearPublishCover,
+  generatePublishCover,
+  getPublishConfirmation,
+  getPublishSuggestions,
+  getTitleCandidates,
+  submitWechatArticleDraft,
+} from "../../api";
+import { getTask } from "@/features/execution/task";
+import type { RequestError } from "@/shared/api/request";
+import { usePublishConfirmationStore } from "../state";
+import {
+  buildCroppedCoverFileItem,
+  buildUploadedCoverFileItem,
+  normalizeCroppedCoverFile,
+  type CoverFileListItem,
+  type CoverUploadFileLike,
+} from "../../lib/publishCoverSelection";
+import { resolvePublishCoverTaskState, type PublishCoverTaskPayload } from "../../lib/publishCoverTaskState";
+import {
+  buildPublishHydrationState,
+  clearPersistedPublishCoverPayload,
+  type PublishHydrationOptions,
+  type PublishPayload,
+  restorePublishCoverPayload,
+  snapshotPublishCoverPayload,
+} from "../../lib/publishPayloadState";
+import { normalizePublishPreviewDocument } from "../../lib/publishPreviewDocument";
+import { applyPublishSuggestionsState, applyTitleCandidatesState } from "../../lib/publishSuggestionState";
+import {
+  buildTitleSelectOptions,
+  defaultPublishRequirements,
+  resolveCoverCropSourceUrl,
+  resolveCoverPreviewStateLabel,
+  resolveCoverPreviewUrl,
+} from "../../lib/publishUiState";
+import { buildPublishSubmitFormData } from "../../lib/publishSubmitPayload";
+
+const noopRefreshSession = async () => {};
+const noopNotify = {
+  error: () => {},
+  info: () => {},
+  success: () => {},
+  warning: () => {},
+};
+
+type ContentItemId = string | number;
+
+type NotifyApi = {
+  error: (message: string) => void;
+  info: (message: string) => void;
+  success: (message: string) => void;
+  warning: (message: string) => void;
+};
+
+type RuntimeOptions = {
+  notify?: NotifyApi | undefined;
+  refreshShellSession?: (() => Promise<unknown>) | undefined;
+  shellSession?: unknown | undefined;
+};
+
+type PublishRequirements = {
+  accountId?: string | number | null | undefined;
+  accountName?: string | undefined;
+  blockers?: unknown[] | undefined;
+  message?: string | undefined;
+  ready?: boolean | undefined;
+};
+
+type PublishState = {
+  error: string;
+  generatingCover: boolean;
+  generatingPublishSuggestions: boolean;
+  generatingTitles: boolean;
+  loading: boolean;
+  payload: PublishPayload | null;
+  submitting: boolean;
+  titleCandidateError: string;
+};
+
+type PublishForm = {
+  summary: string;
+  title: string;
+};
+
+type PublishFormField = keyof PublishForm;
+
+type ResetCoverSelectionOptions = {
+  preserveCropSource?: boolean | undefined;
+};
+
+type SuggestionLoadOptions = {
+  manual?: boolean | undefined;
+};
+
+function requestError(error: unknown): RequestError {
+  return error as RequestError;
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error || "");
+}
+
+export function usePublishConfirmationRuntime(options: RuntimeOptions = {}) {
+  const route = useRoute();
+  const router = useRouter();
+  const refreshShellSession = options.refreshShellSession || noopRefreshSession;
+  const notify = options.notify || noopNotify;
+  const shellSession = options.shellSession || null;
+
+  const publishConfirmationStore = usePublishConfirmationStore();
+  publishConfirmationStore.resetPublishState();
+  const { coverCleared, coverPrompt, publishForm, publishState, titleCandidateRows } =
+    storeToRefs(publishConfirmationStore);
+  const coverFileList = ref<CoverFileListItem[]>([]);
+  const localCoverPreviewUrl = ref("");
+  const localCoverCropSourceUrl = ref("");
+  const state = publishState.value as PublishState;
+  const form = publishForm.value as PublishForm;
+  let coverTaskDisposed = false;
+  let titleCandidatesRequestSeq = 0;
+  let publishSuggestionsRequestSeq = 0;
+
+  const article = computed(() => state.payload?.article || null);
+  const account = computed(() => state.payload?.account || null);
+  const isReadOnlyView = computed(
+    () => route.query["mode"] === "view" || state.payload?.article?.["status"] === "published"
+  );
+  const publishCardTitle = computed(() => (isReadOnlyView.value ? "发布详情" : "发布确认"));
+  const titleCandidates = computed(() => titleCandidateRows.value || []);
+  const titleSelectOptions = computed(() =>
+    buildTitleSelectOptions(titleCandidates.value, form.title, article.value?.title)
+  );
+  const coverPreviewUrl = computed(() =>
+    resolveCoverPreviewUrl({
+      localCoverPreviewUrl: localCoverPreviewUrl.value,
+      coverCleared: coverCleared.value,
+      coverUrl: state.payload?.coverUrl,
+    })
+  );
+  const coverCropSourceUrl = computed(() =>
+    resolveCoverCropSourceUrl({
+      localCoverCropSourceUrl: localCoverCropSourceUrl.value,
+      coverUrl: state.payload?.coverUrl,
+      coverPreviewUrl: coverPreviewUrl.value,
+    })
+  );
+  const coverPreviewStateLabel = computed(() =>
+    resolveCoverPreviewStateLabel({
+      localCoverPreviewUrl: localCoverPreviewUrl.value,
+      coverCleared: coverCleared.value,
+      coverUrl: state.payload?.coverUrl,
+    })
+  );
+  const publishRequirements = computed<PublishRequirements>(
+    () => (state.payload?.publishRequirements as PublishRequirements | null) || defaultPublishRequirements()
+  );
+  const publishPackage = computed(() => state.payload?.publishPackage || null);
+  const publishPreviewDoc = computed(() => normalizePublishPreviewDocument(state.payload?.previewDoc || ""));
+
+  function currentContentItemId(): ContentItemId {
+    return String(route.query["contentItemId"] || "");
+  }
+
+  function replaceRoute(target: RouteLocationRaw) {
+    return router.replace(target);
+  }
+
+  function hydrate(data: PublishPayload, hydrateOptions: PublishHydrationOptions = {}) {
+    const nextState = buildPublishHydrationState(data, hydrateOptions, { titleCandidates: titleCandidateRows.value });
+    state.payload = nextState.payload;
+    coverCleared.value = nextState.coverCleared;
+    state.titleCandidateError = nextState.titleCandidateError;
+    titleCandidateRows.value = nextState.titleCandidates;
+    if (nextState.form) {
+      form.title = nextState.form.title;
+      form.summary = nextState.form.summary;
+    }
+  }
+
+  function updatePublishFormField(field: PublishFormField, value: unknown) {
+    form[field] = String(value ?? "");
+  }
+
+  function revokeLocalCoverPreview() {
+    if (!localCoverPreviewUrl.value) return;
+    URL.revokeObjectURL(localCoverPreviewUrl.value);
+    localCoverPreviewUrl.value = "";
+  }
+
+  function revokeLocalCoverCropSource() {
+    if (!localCoverCropSourceUrl.value) return;
+    URL.revokeObjectURL(localCoverCropSourceUrl.value);
+    localCoverCropSourceUrl.value = "";
+  }
+
+  function resetLocalCoverSelection(options: ResetCoverSelectionOptions = {}) {
+    const preserveCropSource = Boolean(options.preserveCropSource);
+    coverFileList.value = [];
+    revokeLocalCoverPreview();
+    if (!preserveCropSource) {
+      revokeLocalCoverCropSource();
+    }
+  }
+
+  async function load(loadOptions: PublishHydrationOptions = {}) {
+    titleCandidatesRequestSeq += 1;
+    state.generatingTitles = false;
+    state.loading = true;
+    state.error = "";
+    try {
+      const data = await getPublishConfirmation(currentContentItemId());
+      hydrate(data, loadOptions);
+      await refreshShellSession();
+    } catch (error) {
+      const err = requestError(error);
+      if (err.redirectTo) {
+        replaceRoute(err.redirectTo);
+        return;
+      }
+      state.error = errorMessage(error) || "发布页加载失败";
+    } finally {
+      state.loading = false;
+      if (!state.error && state.payload && !isReadOnlyView.value) {
+        void loadPublishSuggestions();
+      }
+    }
+  }
+
+  async function loadPublishSuggestions(loadOptions: SuggestionLoadOptions = {}) {
+    if (!article.value || isReadOnlyView.value) return;
+    if (state.generatingPublishSuggestions) return;
+    const requestSeq = (publishSuggestionsRequestSeq += 1);
+    const manual = Boolean(loadOptions.manual);
+    const titleBeforeRequest = String(form.title || "");
+    const summaryBeforeRequest = String(form.summary || "");
+    state.generatingPublishSuggestions = true;
+    state.generatingTitles = true;
+    state.titleCandidateError = "";
+    try {
+      const result = await getPublishSuggestions(currentContentItemId(), { force: manual });
+      if (requestSeq !== publishSuggestionsRequestSeq) return;
+      const nextState = applyPublishSuggestionsState({
+        currentSummary: form.summary,
+        currentTitle: form.title,
+        manual,
+        result,
+        summaryBeforeRequest,
+        titleBeforeRequest,
+      });
+      titleCandidateRows.value = nextState.titleCandidates;
+      if (nextState.shouldApplyTitle) {
+        form.title = nextState.nextTitle;
+      }
+      if (nextState.shouldApplySummary) {
+        form.summary = nextState.nextSummary;
+      }
+      if (manual) {
+        notify.success(
+          nextState.titleCandidates.length || nextState.nextSummary
+            ? "爆款标题和摘要已重新生成"
+            : "暂时没有生成新的发布建议"
+        );
+      }
+    } catch (error) {
+      const err = requestError(error);
+      if (err.redirectTo) {
+        replaceRoute(err.redirectTo);
+        return;
+      }
+      if (requestSeq !== publishSuggestionsRequestSeq) return;
+      state.titleCandidateError = errorMessage(error) || "发布建议生成失败";
+      if (manual) {
+        notify.error(state.titleCandidateError);
+      }
+    } finally {
+      if (requestSeq === publishSuggestionsRequestSeq) {
+        state.generatingPublishSuggestions = false;
+        state.generatingTitles = false;
+      }
+    }
+  }
+
+  async function loadTitleCandidates(loadOptions: SuggestionLoadOptions = {}) {
+    if (loadOptions.manual) {
+      await loadPublishSuggestions(loadOptions);
+      return;
+    }
+    if (!article.value || isReadOnlyView.value) return;
+    if (state.generatingTitles) return;
+    const requestSeq = (titleCandidatesRequestSeq += 1);
+    const manual = Boolean(loadOptions.manual);
+    state.generatingTitles = true;
+    state.titleCandidateError = "";
+    try {
+      const result = await getTitleCandidates(currentContentItemId(), { force: manual });
+      if (requestSeq !== titleCandidatesRequestSeq) return;
+      const nextState = applyTitleCandidatesState({ manual, result });
+      titleCandidateRows.value = nextState.titleCandidates;
+      if (nextState.shouldApplyTitle) {
+        form.title = nextState.nextTitle;
+      }
+      if (manual) {
+        notify.success(titleCandidateRows.value.length ? "爆款标题已重新生成" : "暂时没有生成新的标题候选");
+      }
+    } catch (error) {
+      const err = requestError(error);
+      if (err.redirectTo) {
+        replaceRoute(err.redirectTo);
+        return;
+      }
+      if (requestSeq !== titleCandidatesRequestSeq) return;
+      state.titleCandidateError = errorMessage(error) || "标题候选生成失败";
+      if (manual) {
+        notify.error(state.titleCandidateError);
+      }
+    } finally {
+      if (requestSeq === titleCandidatesRequestSeq) {
+        state.generatingTitles = false;
+      }
+    }
+  }
+
+  function goBackFromPublish() {
+    if (isReadOnlyView.value) {
+      router.push({ path: "/publish", query: { section: "records" } });
+      return;
+    }
+    router.push({ path: "/articles/edit", query: { contentItemId: String(currentContentItemId()) } });
+  }
+
+  function beforeUploadCover(file: CoverUploadFileLike) {
+    resetLocalCoverSelection();
+    coverCleared.value = false;
+    coverFileList.value = [buildUploadedCoverFileItem(file, file.uid || String(Date.now()))];
+    localCoverCropSourceUrl.value = URL.createObjectURL(file);
+    localCoverPreviewUrl.value = URL.createObjectURL(file);
+    return false;
+  }
+
+  function applyCroppedCover(fileLike: Blob | File | null | undefined) {
+    if (isReadOnlyView.value || !fileLike) return;
+    resetLocalCoverSelection({ preserveCropSource: true });
+    coverCleared.value = false;
+    const file = normalizeCroppedCoverFile(fileLike, { getLastModified: Date.now });
+    coverFileList.value = [buildCroppedCoverFileItem(file, `cover-crop-${Date.now()}`)];
+    localCoverPreviewUrl.value = URL.createObjectURL(file);
+    notify.success("封面已裁切为 900 × 383");
+  }
+
+  async function clearCover() {
+    if (isReadOnlyView.value) return;
+    if (!coverPreviewUrl.value) return;
+    const hadPersistedCover = Boolean(state.payload?.coverUrl);
+    const cachedPayload = snapshotPublishCoverPayload(state.payload);
+
+    resetLocalCoverSelection();
+    coverCleared.value = true;
+
+    if (!hadPersistedCover) return;
+
+    try {
+      await clearPublishCover(currentContentItemId());
+      clearPersistedPublishCoverPayload(state.payload);
+      notify.success("封面已删除");
+    } catch (error) {
+      coverCleared.value = false;
+      restorePublishCoverPayload(state.payload, cachedPayload);
+      notify.error(errorMessage(error) || "删除封面失败");
+    }
+  }
+
+  function openPublishSettings() {
+    const accountId = publishRequirements.value.accountId;
+    router.push(accountId ? { path: "/settings", query: { accountId: String(accountId) } } : { path: "/settings" });
+  }
+
+  async function submitPublish() {
+    if (isReadOnlyView.value) {
+      notify.info("发布记录只支持查看，不能在这里再次提交。");
+      return;
+    }
+    if (!publishRequirements.value.ready) {
+      notify.warning(publishRequirements.value.message || "请先补全当前公众号的微信配置");
+      openPublishSettings();
+      return;
+    }
+    if (!coverPreviewUrl.value) {
+      notify.warning("请先生成或上传封面");
+      return;
+    }
+    const formData = buildPublishSubmitFormData(form, coverFileList.value);
+    state.submitting = true;
+    try {
+      const commandContext = resolveCommandContext(shellSession);
+      if (commandContext) {
+        const command = await createCommand({
+          ...commandContext,
+          commandType: "publish.create_wechat_draft",
+          commandSource: "web",
+          idempotencyKey: buildCommandIdempotencyKey("article-publish"),
+          requestJson: commandJson({
+            contentItemId: currentContentItemId(),
+            hasCoverFile: Boolean(coverFileList.value.length),
+            publishPackageId: publishPackage.value?.publishPackageId || null,
+            summaryLength: form.summary.length,
+            title: form.title,
+          }),
+          riskLevel: "high",
+          requiresConfirmation: false,
+          metaJson: commandJson({
+            publishEntry: "/publish/package/submitDraft",
+          }),
+        });
+        const executableCommand = await confirmCommandForExecution(commandContext, command, {
+          confirmedBy: "publishSubmit",
+          publishEntry: "/publish/package/submitDraft",
+        });
+        formData.append("commandId", String(executableCommand.commandId));
+      }
+      const result = await submitWechatArticleDraft(currentContentItemId(), formData);
+      if (state.payload && result.publishPackageId) {
+        state.payload.publishPackage = {
+          ...(state.payload.publishPackage || {}),
+          publishPackageId: result.publishPackageId,
+          status: "submitted",
+        };
+      }
+      notify.success(result.message || "发布任务已提交");
+      await router.push({ path: "/tasks/detail", query: { jobId: String(result.taskId) } });
+    } catch (error) {
+      const err = requestError(error);
+      if (err.redirectTo) {
+        notify.warning(errorMessage(error) || "请先补全当前公众号配置");
+        router.push(err.redirectTo);
+        return;
+      }
+      notify.error(errorMessage(error) || "发送到草稿箱失败");
+    } finally {
+      state.submitting = false;
+    }
+  }
+
+  async function generateCover() {
+    if (isReadOnlyView.value) {
+      notify.info("发布记录只支持查看，不能在这里重新生成封面。");
+      return;
+    }
+    const effectiveTitle = String(form.title || "").trim();
+    if (!effectiveTitle) {
+      notify.warning("请先确定标题，再生成封面。");
+      return;
+    }
+    if (!coverPrompt.value.trim() && coverPreviewUrl.value) {
+      notify.info("当前已经有封面了，想换一张的话可以补一句风格提示再生成。");
+    }
+    state.generatingCover = true;
+    try {
+      const result = await generatePublishCover(currentContentItemId(), {
+        title: effectiveTitle,
+        promptHint: coverPrompt.value,
+      });
+      notify.success(result.message || "封面生成任务已提交，正在当前页生成。");
+      if (!result.taskId) {
+        throw new Error("封面生成任务未返回任务 ID。");
+      }
+      const startedAt = Date.now();
+      while (!coverTaskDisposed && Date.now() - startedAt < 180000) {
+        const taskPayload = await getTask(result.taskId as string | number);
+        const taskState = resolvePublishCoverTaskState(taskPayload as PublishCoverTaskPayload);
+        if (taskState.completed) {
+          resetLocalCoverSelection();
+          coverCleared.value = false;
+          await load({ preserveForm: true });
+          notify.success("AI 封面已生成并回填到当前页面。");
+          return;
+        }
+        if (taskState.failed) {
+          throw new Error(taskState.failureMessage);
+        }
+        await new Promise((resolve) => window.setTimeout(resolve, 1500));
+      }
+      if (!coverTaskDisposed) {
+        notify.info("AI 封面还在生成中，你可以稍后刷新当前页继续查看。");
+      }
+    } catch (error) {
+      const err = requestError(error);
+      if (err.redirectTo) {
+        replaceRoute(err.redirectTo);
+        return;
+      }
+      notify.error(errorMessage(error) || "提交封面生成任务失败");
+    } finally {
+      state.generatingCover = false;
+    }
+  }
+
+  watch(
+    () => route.query["contentItemId"],
+    () => {
+      load();
+    }
+  );
+
+  onMounted(load);
+  onBeforeUnmount(() => {
+    coverTaskDisposed = true;
+    resetLocalCoverSelection();
+  });
+
+  return {
+    account,
+    applyCroppedCover,
+    article,
+    beforeUploadCover,
+    clearCover,
+    coverCropSourceUrl,
+    coverFileList,
+    coverPreviewStateLabel,
+    coverPreviewUrl,
+    coverPrompt,
+    form,
+    generateCover,
+    goBackFromPublish,
+    isReadOnlyView,
+    loadTitleCandidates,
+    openPublishSettings,
+    publishCardTitle,
+    publishPackage,
+    publishPreviewDoc,
+    publishRequirements,
+    state,
+    submitPublish,
+    titleSelectOptions,
+    updatePublishFormField,
+  };
+}

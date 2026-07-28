@@ -1,0 +1,658 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pip Studio 菜单骨架</title>
+    <style>
+      :root {
+        --bg: #f5f6f8;
+        --rail: #fbfbfc;
+        --panel: #f8f8fa;
+        --surface: #ffffff;
+        --ink: #111216;
+        --soft-ink: #2c2f36;
+        --muted: #727887;
+        --faint: #a5abb7;
+        --line: #e4e7ee;
+        --line-strong: #d7dbe4;
+        --gold: #c99025;
+        --cyan: #00a7b7;
+        --shadow: 0 24px 70px rgba(17, 18, 22, 0.1);
+        --tight-shadow: 0 12px 32px rgba(17, 18, 22, 0.08);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        min-width: 1180px;
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family:
+          Inter,
+          "SF Pro Display",
+          "PingFang SC",
+          "Microsoft YaHei",
+          system-ui,
+          -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          sans-serif;
+        letter-spacing: 0;
+      }
+
+      button,
+      input {
+        font: inherit;
+      }
+
+      button {
+        cursor: pointer;
+      }
+
+      button:focus-visible,
+      input:focus-visible {
+        outline: 2px solid rgba(17, 18, 22, 0.55);
+        outline-offset: 2px;
+      }
+
+      svg {
+        display: block;
+      }
+
+      .app-shell {
+        display: grid;
+        grid-template-columns: 80px 286px minmax(0, 1fr);
+        min-height: 100vh;
+      }
+
+      .rail {
+        position: sticky;
+        top: 0;
+        display: flex;
+        height: 100vh;
+        flex-direction: column;
+        align-items: center;
+        border-right: 1px solid var(--line);
+        background: var(--rail);
+        padding: 18px 8px 16px;
+      }
+
+      .brand {
+        display: grid;
+        width: 42px;
+        height: 42px;
+        place-items: center;
+        margin-bottom: 16px;
+        border-radius: 14px;
+        background: #111216;
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.16),
+          0 12px 24px rgba(17, 18, 22, 0.16);
+      }
+
+      .brand img {
+        width: 27px;
+        height: 27px;
+        object-fit: contain;
+      }
+
+      .rail-nav {
+        display: grid;
+        width: 100%;
+        gap: 8px;
+        overflow-y: auto;
+        scrollbar-width: none;
+      }
+
+      .rail-nav::-webkit-scrollbar {
+        display: none;
+      }
+
+      .rail-item {
+        position: relative;
+        display: grid;
+        min-height: 54px;
+        place-items: center;
+        gap: 4px;
+        border: 0;
+        background: transparent;
+        color: #282b31;
+        padding: 4px 0;
+      }
+
+      .rail-item::before {
+        position: absolute;
+        left: 0;
+        width: 3px;
+        height: 26px;
+        border-radius: 999px;
+        background: var(--ink);
+        content: "";
+        opacity: 0;
+        transform: scaleY(0.4);
+        transition:
+          opacity 160ms ease,
+          transform 160ms ease;
+      }
+
+      .rail-icon {
+        display: grid;
+        width: 27px;
+        height: 27px;
+        place-items: center;
+        color: #25282f;
+        filter:
+          drop-shadow(0 1px 0 rgba(255, 255, 255, 0.92))
+          drop-shadow(0 5px 10px rgba(17, 18, 22, 0.08));
+      }
+
+      .rail-icon svg {
+        width: 21px;
+        height: 21px;
+        stroke-width: 2.35;
+      }
+
+      .rail-item span {
+        color: #737987;
+        font-size: 12px;
+        font-weight: 850;
+        line-height: 1;
+      }
+
+      .rail-item:hover .rail-icon,
+      .rail-item.active .rail-icon {
+        color: var(--ink);
+      }
+
+      .rail-item:hover span,
+      .rail-item.active span {
+        color: var(--ink);
+      }
+
+      .rail-item.active::before {
+        opacity: 1;
+        transform: scaleY(1);
+      }
+
+      .rail-footer {
+        display: grid;
+        width: 100%;
+        gap: 12px;
+        margin-top: auto;
+        place-items: center;
+      }
+
+      .message-btn {
+        display: grid;
+        width: 46px;
+        height: 46px;
+        place-items: center;
+        border: 0;
+        border-radius: 15px;
+        background: transparent;
+        color: #25282f;
+      }
+
+      .message-btn:hover {
+        background: #fff;
+        box-shadow: var(--tight-shadow);
+      }
+
+      .message-btn svg {
+        width: 24px;
+        height: 24px;
+        stroke-width: 2.35;
+      }
+
+      .avatar {
+        display: grid;
+        width: 46px;
+        height: 46px;
+        place-items: center;
+        border-radius: 999px;
+        background: #18191f;
+        color: #fff;
+        font-size: 18px;
+        font-weight: 950;
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.12),
+          0 16px 34px rgba(17, 18, 22, 0.2);
+      }
+
+      .menu-panel {
+        position: sticky;
+        top: 0;
+        height: 100vh;
+        border-right: 1px solid var(--line);
+        background:
+          linear-gradient(180deg, rgba(255, 255, 255, 0.76), rgba(248, 248, 250, 0.96)),
+          var(--panel);
+        padding: 22px 18px;
+      }
+
+      .menu-brand {
+        margin-bottom: 28px;
+      }
+
+      .menu-brand strong {
+        display: block;
+        color: var(--ink);
+        font-size: 22px;
+        font-weight: 900;
+        letter-spacing: -0.02em;
+      }
+
+      .menu-brand span {
+        display: block;
+        margin-top: 5px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .menu-title {
+        margin-bottom: 14px;
+      }
+
+      .menu-title h1 {
+        margin: 0;
+        color: var(--ink);
+        font-size: 20px;
+        font-weight: 900;
+      }
+
+      .menu-title p {
+        margin: 5px 0 0;
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .panel-search {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 38px;
+        margin-bottom: 16px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: #fff;
+        padding: 0 11px;
+        color: var(--muted);
+      }
+
+      .panel-search svg {
+        width: 17px;
+        height: 17px;
+        stroke-width: 2.2;
+      }
+
+      .panel-search input {
+        width: 100%;
+        border: 0;
+        outline: 0;
+        background: transparent;
+        color: var(--ink);
+        font-size: 13px;
+      }
+
+      .subnav-label {
+        margin: 0 8px 8px;
+        color: var(--faint);
+        font-size: 12px;
+        font-weight: 850;
+      }
+
+      .subnav {
+        display: grid;
+        gap: 5px;
+      }
+
+      .subnav-btn {
+        display: grid;
+        grid-template-columns: 28px minmax(0, 1fr);
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        min-height: 42px;
+        border: 0;
+        border-radius: 12px;
+        background: transparent;
+        color: var(--soft-ink);
+        padding: 7px 9px;
+        text-align: left;
+      }
+
+      .subnav-btn:hover,
+      .subnav-btn.active {
+        background: #fff;
+      }
+
+      .subnav-btn svg {
+        width: 20px;
+        height: 20px;
+        stroke-width: 2.3;
+      }
+
+      .subnav-btn strong {
+        display: block;
+        color: var(--soft-ink);
+        font-size: 14px;
+        font-weight: 820;
+      }
+
+      .subnav-btn span {
+        display: block;
+        margin-top: 2px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .work-area {
+        position: relative;
+        min-width: 0;
+        padding: 14px;
+      }
+
+      .stage {
+        position: relative;
+        min-height: calc(100vh - 28px);
+        overflow: hidden;
+        border: 1px solid rgba(228, 231, 238, 0.9);
+        border-radius: 22px;
+        background:
+          linear-gradient(120deg, rgba(223, 250, 252, 0.78), rgba(246, 247, 251, 0.98) 34%, #fff 64%),
+          #fff;
+        box-shadow: var(--shadow);
+      }
+
+      .topbar {
+        position: relative;
+        z-index: 1;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 18px;
+        padding: 20px 24px;
+      }
+
+      .global-search {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: min(720px, 54vw);
+        min-height: 46px;
+        border: 1px solid var(--line-strong);
+        border-radius: 15px;
+        background: rgba(255, 255, 255, 0.9);
+        padding: 0 14px;
+        color: var(--muted);
+        box-shadow: 0 16px 42px rgba(17, 18, 22, 0.05);
+      }
+
+      .global-search svg {
+        width: 19px;
+        height: 19px;
+        stroke-width: 2.3;
+      }
+
+      .global-search input {
+        width: 100%;
+        border: 0;
+        outline: 0;
+        background: transparent;
+        color: var(--ink);
+        font-size: 14px;
+      }
+
+      .account-status {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+      }
+
+      .status-pill,
+      .recharge-btn {
+        display: inline-flex;
+        min-height: 38px;
+        align-items: center;
+        gap: 7px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.9);
+        color: var(--ink);
+        padding: 0 12px;
+        font-size: 13px;
+        font-weight: 820;
+        box-shadow: 0 10px 24px rgba(17, 18, 22, 0.04);
+      }
+
+      .status-pill.gold {
+        border-color: rgba(201, 144, 37, 0.24);
+        background: #fffaf0;
+      }
+
+      .status-pill.gold svg {
+        color: var(--gold);
+      }
+
+      .recharge-btn {
+        border-color: #18191f;
+        background: #18191f;
+        color: #fff;
+      }
+
+      .content-placeholder {
+        min-height: calc(100vh - 126px);
+        margin: 0 24px 24px;
+        border: 1px dashed rgba(165, 171, 183, 0.36);
+        border-radius: 18px;
+        background:
+          linear-gradient(rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0.6)),
+          repeating-linear-gradient(
+            135deg,
+            rgba(17, 18, 22, 0.025) 0,
+            rgba(17, 18, 22, 0.025) 1px,
+            transparent 1px,
+            transparent 18px
+          );
+      }
+
+      .floating-ai {
+        position: fixed;
+        right: 32px;
+        bottom: 28px;
+        z-index: 30;
+        display: grid;
+        width: 54px;
+        height: 54px;
+        place-items: center;
+        border: 0;
+        border-radius: 18px;
+        background: #18191f;
+        color: #fff;
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.12),
+          0 18px 42px rgba(17, 18, 22, 0.24);
+      }
+
+      .floating-ai svg {
+        width: 25px;
+        height: 25px;
+        stroke-width: 2.4;
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" aria-hidden="true" focusable="false" style="position: absolute">
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-linecap="round" /></symbol>
+      <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 11 9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1Z" fill="currentColor" /></symbol>
+      <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 2.5c1.9 4.7 4.8 7.6 9.5 9.5-4.7 1.9-7.6 4.8-9.5 9.5-1.9-4.7-4.8-7.6-9.5-9.5 4.7-1.9 7.6-4.8 9.5-9.5Z" fill="none" stroke="currentColor" stroke-linejoin="round" /></symbol>
+      <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 22h4M8 14c-1.7-1.2-3-3.1-3-5.4A7 7 0 0 1 19 8.5c0 2.4-1.2 4.3-3 5.5-.8.6-1 1.2-1 2H9c0-.8-.2-1.4-1-2Z" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" /></symbol>
+      <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z" fill="none" stroke="currentColor" stroke-linejoin="round" /><path d="M14 3v5h5M8 13h8M8 17h5" fill="none" stroke="currentColor" stroke-linecap="round" /></symbol>
+      <symbol id="i-send" viewBox="0 0 24 24"><path d="m3 4 18 8-18 8 3.4-7L14 12l-7.6-1Z" fill="none" stroke="currentColor" stroke-linejoin="round" /></symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7h7l2 2h9v10H3Z" fill="none" stroke="currentColor" stroke-linejoin="round" /><path d="M3 10h18" fill="none" stroke="currentColor" /></symbol>
+      <symbol id="i-users" viewBox="0 0 24 24"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM2 21v-2a7 7 0 0 1 14 0v2M22 21v-2a6 6 0 0 0-4.2-5.7M16 3.2a4 4 0 0 1 0 7.6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" /></symbol>
+      <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V4M4 20h17M8 17V9M13 17V6M18 17v-5" fill="none" stroke="currentColor" stroke-linecap="round" /></symbol>
+      <symbol id="i-tool" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0 3 5.8l-7.6 7.6a2.2 2.2 0 0 1-3.1-3.1l7.6-7.6a4 4 0 0 0 .1-2.7Z" fill="none" stroke="currentColor" stroke-linejoin="round" /></symbol>
+      <symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="3" /></symbol>
+      <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 7 3 9H3c0-2 3-2 3-9M10 21h4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" /></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" /><path d="m20 20-4-4" fill="none" stroke="currentColor" stroke-linecap="round" /></symbol>
+      <symbol id="i-crown" viewBox="0 0 24 24"><path d="m3 8 5 5 4-8 4 8 5-5-2 11H5Z" fill="none" stroke="currentColor" stroke-linejoin="round" /></symbol>
+      <symbol id="i-coin" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="3" fill="none" stroke="currentColor" /><path d="M5 6v8c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 10c0 1.7 3.1 3 7 3s7-1.3 7-3" fill="none" stroke="currentColor" /></symbol>
+      <symbol id="i-bot" viewBox="0 0 24 24"><rect x="5" y="8" width="14" height="11" rx="3" fill="none" stroke="currentColor" /><path d="M12 4v4M9 13h.01M15 13h.01M9 17h6" fill="none" stroke="currentColor" stroke-linecap="round" /></symbol>
+    </svg>
+
+    <div class="app-shell">
+      <aside class="rail">
+        <div class="brand"><img src="../public/pip-brand-icon.png" alt="" /></div>
+        <nav class="rail-nav" aria-label="一级菜单">
+          <button class="rail-item" type="button" data-menu="create"><span class="rail-icon"><svg><use href="#i-plus"></use></svg></span><span>+创作</span></button>
+          <button class="rail-item active" type="button" data-menu="home"><span class="rail-icon"><svg><use href="#i-home"></use></svg></span><span>主页</span></button>
+          <button class="rail-item" type="button" data-menu="ideas"><span class="rail-icon"><svg><use href="#i-bulb"></use></svg></span><span>灵感</span></button>
+          <button class="rail-item" type="button" data-menu="works"><span class="rail-icon"><svg><use href="#i-file"></use></svg></span><span>作品</span></button>
+          <button class="rail-item" type="button" data-menu="publish"><span class="rail-icon"><svg><use href="#i-send"></use></svg></span><span>发布</span></button>
+          <button class="rail-item" type="button" data-menu="materials"><span class="rail-icon"><svg><use href="#i-folder"></use></svg></span><span>素材</span></button>
+          <button class="rail-item" type="button" data-menu="accounts"><span class="rail-icon"><svg><use href="#i-users"></use></svg></span><span>账号</span></button>
+          <button class="rail-item" type="button" data-menu="operation"><span class="rail-icon"><svg><use href="#i-chart"></use></svg></span><span>运营</span></button>
+          <button class="rail-item" type="button" data-menu="tools"><span class="rail-icon"><svg><use href="#i-tool"></use></svg></span><span>工具</span></button>
+          <button class="rail-item" type="button" data-menu="more"><span class="rail-icon"><svg><use href="#i-more"></use></svg></span><span>更多</span></button>
+        </nav>
+        <div class="rail-footer">
+          <button class="message-btn" type="button" aria-label="消息中心"><svg><use href="#i-bell"></use></svg></button>
+          <div class="avatar" aria-label="个人中心">A</div>
+        </div>
+      </aside>
+
+      <aside class="menu-panel">
+        <div class="menu-brand">
+          <strong>Pip Studio</strong>
+          <span>AI 个人 IP 运营台</span>
+        </div>
+        <div class="menu-title">
+          <h1 id="menuTitle">主页</h1>
+          <p id="menuDesc">今日概览和待处理事项</p>
+        </div>
+        <label class="panel-search" aria-label="搜索当前菜单">
+          <svg><use href="#i-search"></use></svg>
+          <input type="search" placeholder="搜索菜单" />
+        </label>
+        <p class="subnav-label">二级菜单</p>
+        <nav class="subnav" id="subnav"></nav>
+      </aside>
+
+      <main class="work-area">
+        <section class="stage">
+          <header class="topbar">
+            <label class="global-search" aria-label="搜索">
+              <svg><use href="#i-search"></use></svg>
+              <input type="search" placeholder="搜索作品、账号、素材或问智能助手" />
+            </label>
+            <div class="account-status">
+              <span class="status-pill gold"><svg width="17" height="17"><use href="#i-crown"></use></svg>Pro 会员</span>
+              <span class="status-pill"><svg width="17" height="17"><use href="#i-coin"></use></svg>12,480 积分</span>
+              <button class="recharge-btn" type="button">充值</button>
+            </div>
+          </header>
+          <div class="content-placeholder" aria-label="内容区占位"></div>
+        </section>
+      </main>
+    </div>
+
+    <button class="floating-ai" type="button" aria-label="智能助手">
+      <svg><use href="#i-bot"></use></svg>
+    </button>
+
+    <script>
+      const menus = {
+        home: {
+          title: "主页",
+          desc: "今日概览和待处理事项",
+          children: ["今日概览", "最近创作", "待处理", "数据速览"]
+        },
+        create: {
+          title: "创作",
+          desc: "打开创作弹窗，选择场景和账号",
+          children: ["最近使用", "精选推荐", "图文", "贴图", "视频", "音乐"]
+        },
+        ideas: {
+          title: "灵感",
+          desc: "热点、选题、收藏和导入",
+          children: ["热点", "选题", "收藏", "导入链接"]
+        },
+        works: {
+          title: "作品",
+          desc: "所有创作内容和发布状态",
+          children: ["全部作品", "文件夹", "草稿", "待发布", "已发布", "发布失败", "发布记录"]
+        },
+        publish: {
+          title: "发布",
+          desc: "待发布队列和发布记录",
+          children: ["待发布", "发布中", "已发布", "失败重试", "发布记录"]
+        },
+        materials: {
+          title: "素材",
+          desc: "图片、视频、音频、模板和上传",
+          children: ["全部素材", "图片", "视频", "音频", "模板", "我的上传"]
+        },
+        accounts: {
+          title: "账号",
+          desc: "平台账号、账号组和授权",
+          children: ["平台账号", "账号组", "账号方向", "授权状态", "发布设置"]
+        },
+        operation: {
+          title: "运营",
+          desc: "数据、互动和复盘",
+          children: ["数据概览", "作品数据", "账号数据", "账号组数据", "评论私信", "复盘建议"]
+        },
+        tools: {
+          title: "工具",
+          desc: "各种 AI 工具",
+          children: ["AI 写作", "AI 改写", "AI 配图", "AI 贴图", "AI 视频", "AI 音乐", "格式转换"]
+        },
+        more: {
+          title: "更多",
+          desc: "低频系统入口",
+          children: ["任务记录", "用量明细", "帮助中心", "设置入口"]
+        }
+      };
+
+      const railItems = document.querySelectorAll(".rail-item");
+      const menuTitle = document.querySelector("#menuTitle");
+      const menuDesc = document.querySelector("#menuDesc");
+      const subnav = document.querySelector("#subnav");
+
+      function render(menuKey) {
+        const menu = menus[menuKey];
+        railItems.forEach((item) => item.classList.toggle("active", item.dataset.menu === menuKey));
+        menuTitle.textContent = menu.title;
+        menuDesc.textContent = menu.desc;
+        subnav.innerHTML = menu.children
+          .map(
+            (item, index) => `
+              <button class="subnav-btn ${index === 0 ? "active" : ""}" type="button">
+                <svg><use href="${index % 2 === 0 ? "#i-file" : "#i-folder"}"></use></svg>
+                <span><strong>${item}</strong><span>菜单入口</span></span>
+              </button>
+            `
+          )
+          .join("");
+      }
+
+      railItems.forEach((item) => {
+        item.addEventListener("click", () => render(item.dataset.menu));
+      });
+
+      subnav.addEventListener("click", (event) => {
+        const button = event.target.closest(".subnav-btn");
+        if (!button) return;
+        subnav.querySelectorAll(".subnav-btn").forEach((item) => item.classList.remove("active"));
+        button.classList.add("active");
+      });
+
+      render("home");
+    </script>
+  </body>
+</html>

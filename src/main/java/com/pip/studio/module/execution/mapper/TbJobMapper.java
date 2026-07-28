@@ -1,0 +1,71 @@
+package com.pip.studio.module.execution.mapper;
+
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.pip.studio.module.execution.entity.TbJob;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+
+import java.util.Collection;
+import java.util.List;
+
+/**
+ * Job 执行事实 Mapper，提供执行状态数据访问能力。
+ */
+@Mapper
+public interface TbJobMapper extends BaseMapper<TbJob> {
+
+    /**
+     * 批量插入排队 Job，幂等冲突由数据库唯一约束忽略。
+     */
+    int insertBatchIgnoreDuplicate(@Param("jobs") Collection<TbJob> jobs);
+
+    /**
+     * 对热点渠道 Job 创建加事务级锁，避免多实例同时穿透活跃任务检查。
+     *
+     * @param lockKey 渠道 Job 锁 key
+     * @return 固定值
+     */
+    Integer lockHotspotChannelJob(@Param("lockKey") String lockKey);
+
+    /**
+     * 批量查询排队或执行中的热点采集渠道，避免调度扫描对每个渠道执行一次 count 查询。
+     *
+     * @param channelKeys 候选渠道 key
+     * @return 已有活跃热点采集 Job 的渠道 key
+     */
+    List<String> selectActiveHotspotChannelKeys(@Param("channelKeys") Collection<String> channelKeys);
+
+    /**
+     * 统计整个集群当前排队或执行中的热点刷新 Job 数量。
+     *
+     * @return 活跃热点刷新 Job 数量
+     */
+    Long countActiveHotspotJobs();
+
+    /**
+     * 取消指定热点渠道尚未执行的 Job。Redis 残留唤醒消息会因状态非 queued 自动失效。
+     *
+     * @param channelKey 渠道 key
+     * @param finishedAt UTC 完成时间
+     * @param message    取消原因
+     * @return 更新数量
+     */
+    int cancelQueuedHotspotChannelJobs(
+            @Param("channelKey") String channelKey,
+            @Param("finishedAt") String finishedAt,
+            @Param("message") String message
+    );
+
+    /**
+     * 仅允许当前 Worker 持有的同一执行令牌把热点 Job 收敛到终态。
+     */
+    int finishRunningHotspotJob(
+            @Param("jobId") Long jobId,
+            @Param("workerId") String workerId,
+            @Param("executionToken") String executionToken,
+            @Param("status") String status,
+            @Param("outputJson") String outputJson,
+            @Param("message") String message,
+            @Param("finishedAt") String finishedAt
+    );
+}

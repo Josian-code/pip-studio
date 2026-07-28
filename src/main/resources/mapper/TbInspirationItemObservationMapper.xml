@@ -1,0 +1,277 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.inspiration.mapper.TbInspirationItemObservationMapper">
+
+    <insert id="upsertBatch">
+        INSERT INTO tb_inspiration_item_observation (
+            f_observation_date,
+            f_id,
+            f_workspace_id,
+            f_collect_record_id,
+            f_channel_item_id,
+            f_hotspot_item_id,
+            f_captured_time,
+            f_hit_in_record,
+            f_rank_no,
+            f_heat_source,
+            f_raw_heat_text,
+            f_raw_heat_value,
+            f_heat_score,
+            f_channel_coverage_count,
+            f_platform_coverage_count,
+            f_trend_status,
+            f_observation_status,
+            f_observation_reason,
+            f_miss_count,
+            f_heat_confidence,
+            f_heat_reason,
+            f_metric_json,
+            f_tracking_tier,
+            f_tracking_until,
+            f_create_time
+        ) VALUES
+        <foreach collection="observations" item="observation" separator=",">
+            (
+                #{observation.observationDate},
+                #{observation.id},
+                #{observation.workspaceId},
+                #{observation.collectRecordId},
+                #{observation.channelItemId},
+                #{observation.hotspotItemId},
+                #{observation.capturedTime},
+                #{observation.hitInRecord},
+                #{observation.rankNo},
+                #{observation.heatSource},
+                #{observation.rawHeatText},
+                #{observation.rawHeatValue},
+                #{observation.heatScore},
+                #{observation.channelCoverageCount},
+                #{observation.platformCoverageCount},
+                #{observation.trendStatus},
+                #{observation.observationStatus},
+                #{observation.observationReason},
+                #{observation.missCount},
+                #{observation.heatConfidence},
+                #{observation.heatReason},
+                #{observation.metricJson,typeHandler=com.pip.studio.config.mybatis.handler.PostgresJsonbTypeHandler},
+                #{observation.trackingTier},
+                #{observation.trackingUntil},
+                #{observation.createTime}
+            )
+        </foreach>
+        ON CONFLICT (
+            f_observation_date,
+            f_collect_record_id,
+            f_channel_item_id
+        )
+        DO UPDATE SET
+            f_workspace_id = EXCLUDED.f_workspace_id,
+            f_hotspot_item_id = EXCLUDED.f_hotspot_item_id,
+            f_captured_time = EXCLUDED.f_captured_time,
+            f_hit_in_record = EXCLUDED.f_hit_in_record,
+            f_rank_no = EXCLUDED.f_rank_no,
+            f_heat_source = EXCLUDED.f_heat_source,
+            f_raw_heat_text = EXCLUDED.f_raw_heat_text,
+            f_raw_heat_value = EXCLUDED.f_raw_heat_value,
+            f_heat_score = EXCLUDED.f_heat_score,
+            f_channel_coverage_count = EXCLUDED.f_channel_coverage_count,
+            f_platform_coverage_count = EXCLUDED.f_platform_coverage_count,
+            f_trend_status = EXCLUDED.f_trend_status,
+            f_observation_status = EXCLUDED.f_observation_status,
+            f_observation_reason = EXCLUDED.f_observation_reason,
+            f_miss_count = EXCLUDED.f_miss_count,
+            f_heat_confidence = EXCLUDED.f_heat_confidence,
+            f_heat_reason = EXCLUDED.f_heat_reason,
+            f_metric_json = EXCLUDED.f_metric_json,
+            f_tracking_tier = EXCLUDED.f_tracking_tier,
+            f_tracking_until = EXCLUDED.f_tracking_until
+    </insert>
+
+    <select id="ensurePartition" resultType="java.lang.String">
+        SELECT fn_inspiration_ensure_item_observation_partition(#{observationDate})
+    </select>
+
+    <select id="dropExpiredPartitions" resultType="java.lang.Integer">
+        SELECT fn_inspiration_drop_expired_item_observation_partitions(#{cutoffDate})
+    </select>
+
+    <select id="selectLatestByChannelItemIds"
+            resultType="com.pip.studio.module.inspiration.entity.TbInspirationItemObservation">
+        SELECT DISTINCT ON (observation.f_channel_item_id)
+            observation.f_observation_date AS "observationDate",
+            observation.f_id AS "id",
+            observation.f_workspace_id AS "workspaceId",
+            observation.f_collect_record_id AS "collectRecordId",
+            observation.f_channel_item_id AS "channelItemId",
+            observation.f_hotspot_item_id AS "hotspotItemId",
+            observation.f_captured_time AS "capturedTime",
+            observation.f_hit_in_record AS "hitInRecord",
+            observation.f_rank_no AS "rankNo",
+            observation.f_heat_source AS "heatSource",
+            observation.f_raw_heat_text AS "rawHeatText",
+            observation.f_raw_heat_value AS "rawHeatValue",
+            observation.f_heat_score AS "heatScore",
+            observation.f_channel_coverage_count AS "channelCoverageCount",
+            observation.f_platform_coverage_count AS "platformCoverageCount",
+            observation.f_trend_status AS "trendStatus",
+            observation.f_observation_status AS "observationStatus",
+            observation.f_observation_reason AS "observationReason",
+            observation.f_miss_count AS "missCount",
+            observation.f_heat_confidence AS "heatConfidence",
+            observation.f_heat_reason AS "heatReason",
+            CAST(observation.f_metric_json AS text) AS "metricJson",
+            observation.f_tracking_tier AS "trackingTier",
+            observation.f_tracking_until AS "trackingUntil",
+            observation.f_create_time AS "createTime"
+        FROM tb_inspiration_item_observation observation
+        WHERE observation.f_channel_item_id IN
+        <foreach collection="channelItemIds" item="channelItemId"
+                 open="(" separator="," close=")">
+            #{channelItemId}
+        </foreach>
+        ORDER BY
+            observation.f_channel_item_id,
+            observation.f_captured_time DESC,
+            observation.f_id DESC
+    </select>
+
+    <select id="selectLatestByHotspotItemIds"
+            resultType="com.pip.studio.module.inspiration.entity.TbInspirationItemObservation">
+        SELECT DISTINCT ON (observation.f_hotspot_item_id)
+            observation.f_observation_date AS "observationDate",
+            observation.f_id AS "id",
+            observation.f_workspace_id AS "workspaceId",
+            observation.f_collect_record_id AS "collectRecordId",
+            observation.f_channel_item_id AS "channelItemId",
+            observation.f_hotspot_item_id AS "hotspotItemId",
+            observation.f_captured_time AS "capturedTime",
+            observation.f_hit_in_record AS "hitInRecord",
+            observation.f_rank_no AS "rankNo",
+            observation.f_heat_source AS "heatSource",
+            observation.f_raw_heat_text AS "rawHeatText",
+            observation.f_raw_heat_value AS "rawHeatValue",
+            observation.f_heat_score AS "heatScore",
+            observation.f_channel_coverage_count AS "channelCoverageCount",
+            observation.f_platform_coverage_count AS "platformCoverageCount",
+            observation.f_trend_status AS "trendStatus",
+            observation.f_observation_status AS "observationStatus",
+            observation.f_observation_reason AS "observationReason",
+            observation.f_miss_count AS "missCount",
+            observation.f_heat_confidence AS "heatConfidence",
+            observation.f_heat_reason AS "heatReason",
+            CAST(observation.f_metric_json AS text) AS "metricJson",
+            observation.f_tracking_tier AS "trackingTier",
+            observation.f_tracking_until AS "trackingUntil",
+            observation.f_create_time AS "createTime"
+        FROM tb_inspiration_item_observation observation
+        WHERE observation.f_hotspot_item_id IN
+        <foreach collection="hotspotItemIds" item="hotspotItemId"
+                 open="(" separator="," close=")">
+            #{hotspotItemId}
+        </foreach>
+        <if test="excludedCollectRecordId != null">
+            AND observation.f_collect_record_id &lt;&gt; #{excludedCollectRecordId}
+        </if>
+        ORDER BY
+            observation.f_hotspot_item_id,
+            observation.f_captured_time DESC,
+            observation.f_id DESC
+    </select>
+
+    <select id="listTrendObservations"
+            resultType="com.pip.studio.module.inspiration.entity.TbInspirationItemObservation">
+        SELECT
+            observation.f_observation_date AS "observationDate",
+            observation.f_id AS "id",
+            observation.f_workspace_id AS "workspaceId",
+            observation.f_collect_record_id AS "collectRecordId",
+            observation.f_channel_item_id AS "channelItemId",
+            observation.f_hotspot_item_id AS "hotspotItemId",
+            observation.f_captured_time AS "capturedTime",
+            observation.f_hit_in_record AS "hitInRecord",
+            observation.f_rank_no AS "rankNo",
+            observation.f_heat_source AS "heatSource",
+            observation.f_raw_heat_text AS "rawHeatText",
+            observation.f_raw_heat_value AS "rawHeatValue",
+            observation.f_heat_score AS "heatScore",
+            observation.f_channel_coverage_count AS "channelCoverageCount",
+            observation.f_platform_coverage_count AS "platformCoverageCount",
+            observation.f_trend_status AS "trendStatus",
+            observation.f_observation_status AS "observationStatus",
+            observation.f_observation_reason AS "observationReason",
+            observation.f_miss_count AS "missCount",
+            observation.f_heat_confidence AS "heatConfidence",
+            observation.f_heat_reason AS "heatReason",
+            CAST(observation.f_metric_json AS text) AS "metricJson",
+            observation.f_tracking_tier AS "trackingTier",
+            observation.f_tracking_until AS "trackingUntil",
+            observation.f_create_time AS "createTime"
+        FROM (
+            SELECT DISTINCT ON (f_captured_time) *
+            FROM tb_inspiration_item_observation
+            WHERE f_hotspot_item_id = #{hotspotItemId}
+              AND f_captured_time &gt;= #{sinceTime}
+            ORDER BY f_captured_time DESC, f_id DESC
+        ) observation
+        ORDER BY observation.f_captured_time DESC, observation.f_id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="listRecordItems"
+            resultType="com.pip.studio.module.inspiration.model.dto.InspirationCollectRecordItemRow">
+        SELECT
+            observation.f_id AS observation_id,
+            observation.f_collect_record_id AS collect_record_id,
+            observation.f_channel_item_id AS channel_item_id,
+            item.f_workspace_id AS item_workspace_id,
+            observation.f_hotspot_item_id AS hotspot_item_id,
+            channel.f_id AS channel_id,
+            channel.f_channel_key AS channel_key,
+            channel.f_channel_name AS channel_name,
+            channel.f_source_kind AS source_kind,
+            channel.f_hotlist_enabled AS hotlist_enabled,
+            channel.f_subscription_enabled AS subscription_enabled,
+            platform.f_platform_key AS platform_key,
+            platform.f_platform_name AS platform_name,
+            item.f_title AS title,
+            item.f_summary AS summary,
+            item.f_author AS author,
+            item.f_content_language AS content_language,
+            item.f_source_url AS source_url,
+            item.f_canonical_url AS canonical_url,
+            item.f_cover_source_url AS cover_source_url,
+            item.f_cover_storage_key AS cover_storage_key,
+            item.f_published_time AS published_time,
+            item.f_feed_time AS feed_time,
+            observation.f_captured_time AS captured_time,
+            observation.f_rank_no AS rank_no,
+            observation.f_raw_heat_text AS raw_heat_text,
+            observation.f_raw_heat_value AS raw_heat_value,
+            observation.f_heat_score AS heat_score
+        FROM tb_inspiration_item_observation observation
+        JOIN tb_inspiration_collect_record record
+          ON record.f_id = observation.f_collect_record_id
+         AND record.f_deleted = 0
+        JOIN tb_inspiration_channel_item item
+          ON item.f_id = observation.f_channel_item_id
+         AND item.f_deleted = 0
+        JOIN tb_inspiration_channel channel
+          ON channel.f_id = record.f_channel_id
+         AND channel.f_id = item.f_channel_id
+         AND channel.f_deleted = 0
+        LEFT JOIN tb_inspiration_platform platform
+          ON platform.f_id = channel.f_platform_id
+         AND platform.f_deleted = 0
+        WHERE observation.f_collect_record_id = #{collectRecordId}
+          AND observation.f_hit_in_record = true
+          AND (record.f_workspace_id IS NULL OR record.f_workspace_id = #{workspaceId})
+          AND (channel.f_workspace_id IS NULL OR channel.f_workspace_id = #{workspaceId})
+          AND (item.f_workspace_id IS NULL OR item.f_workspace_id = #{workspaceId})
+        ORDER BY
+            observation.f_rank_no ASC NULLS LAST,
+            observation.f_captured_time ASC,
+            observation.f_id ASC
+    </select>
+</mapper>

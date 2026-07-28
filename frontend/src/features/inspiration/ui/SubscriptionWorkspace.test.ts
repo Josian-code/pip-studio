@@ -1,0 +1,501 @@
+import { createApp, h, nextTick, type App } from "vue";
+import { createPinia, setActivePinia } from "pinia";
+import { createMemoryHistory, createRouter, type Router } from "vue-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import {
+  getInspirationSubscriptionDetail,
+  listInspirationImageMedia,
+  listInspirationSubscriptions,
+  readInspirationChannel,
+} from "../api/inspiration.api";
+import SubscriptionWorkspace from "./SubscriptionWorkspace.vue";
+
+vi.mock("../api/inspiration.api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../api/inspiration.api")>()),
+  getInspirationSubscriptionDetail: vi.fn(),
+  listInspirationImageMedia: vi.fn(),
+  listInspirationSubscriptions: vi.fn(),
+  readInspirationChannel: vi.fn(),
+}));
+
+const getDetailMock = vi.mocked(getInspirationSubscriptionDetail);
+const listImageMediaMock = vi.mocked(listInspirationImageMedia);
+const listSubscriptionsMock = vi.mocked(listInspirationSubscriptions);
+const readChannelMock = vi.mocked(readInspirationChannel);
+
+interface MountedWorkspace {
+  app: App;
+  host: HTMLDivElement;
+  router: Router;
+  scrollHost: HTMLDivElement;
+}
+
+describe("SubscriptionWorkspace detail routing", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    listSubscriptionsMock.mockResolvedValue({
+      hasMore: false,
+      items: [
+        {
+          author: "设计作者",
+          channelId: 71,
+          channelKey: "design-feed",
+          channelName: "设计订阅",
+          heatAvailable: true,
+          industryJson: '[{"key":"design","label":"设计"}]',
+          inspirationType: "image",
+          itemId: 501,
+          lastSeenTime: "2026-07-18T16:20:00+08:00",
+          metricJson: '{"views":12800,"likes":320}',
+          platformLogoSourceUrl: "/platform-logos/catalog/design.svg",
+          platformName: "设计平台",
+          publishedTime: "2026-07-18T12:30:00+08:00",
+          publishedTimeReliable: true,
+          sourceUrl: "https://example.com/design/501",
+          sourceUpdatedTime: "2026-07-18T14:45:00+08:00",
+          summary: "产品界面与交互设计案例。",
+          title: "产品界面灵感",
+          unread: true,
+        },
+      ],
+    });
+    listImageMediaMock.mockResolvedValue({
+      hasMore: false,
+      items: [
+        {
+          author: "设计作者",
+          channelId: 71,
+          channelKey: "design-feed",
+          channelName: "设计订阅",
+          itemId: 501,
+          media: {
+            mediaKey: "image-501",
+            playbackAvailable: false,
+            playbackMode: "external",
+            type: "image",
+          },
+          mediaPosition: 1,
+          platformLogoSourceUrl: "/platform-logos/catalog/design.svg",
+          platformName: "设计平台",
+          publishedTime: "2026-07-18T12:30:00+08:00",
+          sameItemMediaCount: 1,
+          sourceUrl: "https://example.com/design/501",
+          summary: "产品界面与交互设计案例。",
+          title: "产品界面灵感",
+          unread: true,
+        },
+      ],
+    });
+    getDetailMock.mockResolvedValue({
+      channelId: 71,
+      channelKey: "design-feed",
+      channelName: "设计订阅",
+      contentBody: "<p>订阅正文</p>",
+      contentFormat: "html",
+      contentSizeBytes: 16,
+      contentStatus: "ready",
+      inspirationType: "image",
+      itemId: 501,
+      media: [{
+        mediaKey: "image-detail-501",
+        playbackAvailable: false,
+        playbackMode: "external",
+        sourceUrl: "https://example.com/image-detail-501.jpg",
+        type: "image",
+      }],
+      title: "产品界面灵感",
+      unread: true,
+    });
+    readChannelMock.mockResolvedValue({
+      channelId: 71,
+      followId: 801,
+      followScene: "subscription",
+      inspirationType: "image",
+      key: "channel:71",
+      name: "设计订阅",
+      pinned: false,
+      sortWeight: 0,
+      targetId: 71,
+      targetType: "channel",
+      unreadCount: 0,
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    document.body.innerHTML = "";
+  });
+
+  it("restores channel and item detail from the URL and keeps the channel when closing", async () => {
+    const mounted = await mountWorkspace(
+      "/ideas?type=hotlist&view=subscription&channelId=71&itemId=501&subscriptionType=image"
+    );
+
+    try {
+      await vi.waitFor(() => {
+        expect(getDetailMock).toHaveBeenCalledWith("501");
+      });
+      expect(listImageMediaMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          channelId: "71",
+          inspirationType: "image",
+        })
+      );
+      expect(readChannelMock).toHaveBeenCalledWith(71, 501);
+      expect(
+        document.body.querySelector<HTMLImageElement>(
+          'img[src="https://example.com/image-detail-501.jpg"]'
+        )
+      ).not.toBeNull();
+
+      const closeButton = document.body.querySelector<HTMLButtonElement>(
+        'button[aria-label="关闭抽屉"]'
+      );
+      closeButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+      await vi.waitFor(() => {
+        expect(mounted.router.currentRoute.value.query["itemId"]).toBeUndefined();
+      });
+      expect(mounted.router.currentRoute.value.query["channelId"]).toBe("71");
+      expect(mounted.router.currentRoute.value.query["type"]).toBe("hotlist");
+      expect(mounted.router.currentRoute.value.query["subscriptionType"]).toBe("image");
+      expect(mounted.router.currentRoute.value.query["view"]).toBe("subscription");
+      expect(mounted.host.querySelector(".inspiration-filter-panel")).not.toBeNull();
+      expect(mounted.host.querySelector(".inspiration-search-control")).not.toBeNull();
+      expect(mounted.host.querySelector(".inspiration-image-grid")).not.toBeNull();
+      expect(mounted.host.querySelector(".inspiration-news-row")).toBeNull();
+      expect(
+        mounted.host.querySelector<HTMLImageElement>(
+          'img[src="/platform-logos/catalog/design.svg"]'
+        )
+      ).not.toBeNull();
+      expect(mounted.host.textContent).toContain("2026");
+
+      const topicButton = mounted.host.querySelector<HTMLButtonElement>(
+        'button[aria-label="话题拓展"]'
+      );
+      topicButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+      await vi.waitFor(() => {
+        expect(mounted.router.currentRoute.value.path).toBe("/articles/new");
+      });
+      expect(mounted.router.currentRoute.value.query).toMatchObject({
+        sourceType: "link",
+        sourceUrl: "https://example.com/design/501",
+        summary: "产品界面与交互设计案例。",
+        title: "产品界面灵感",
+      });
+    } finally {
+      mounted.app.unmount();
+    }
+  });
+
+  it.each([
+    ["article", ".inspiration-news-list"],
+    ["social", ".inspiration-social-feed"],
+    ["audio", ".inspiration-audio-list"],
+    ["video", ".inspiration-video-grid"],
+  ])("renders the %s subscription with its dedicated feed layout", async (type, selector) => {
+    const mounted = await mountWorkspace(`/ideas?type=${type}&view=subscription&channelId=71`);
+
+    try {
+      await vi.waitFor(() => {
+        expect(mounted.host.querySelector(selector)).not.toBeNull();
+      });
+    } finally {
+      mounted.app.unmount();
+    }
+  });
+
+  it("queries all subscribed channels under the selected platform and refreshes the current list", async () => {
+    const mounted = await mountWorkspace(
+      "/ideas?type=image&view=subscription&platformId=301"
+    );
+
+    try {
+      await vi.waitFor(() => {
+        expect(listImageMediaMock).toHaveBeenCalledWith(
+          expect.objectContaining({
+            inspirationType: "image",
+            platformId: "301",
+          })
+        );
+      });
+      const refreshButton = Array.from(mounted.host.querySelectorAll<HTMLButtonElement>("button"))
+        .find((button) => button.textContent?.includes("刷新列表"));
+      refreshButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+      await vi.waitFor(() => {
+        expect(listImageMediaMock).toHaveBeenCalledTimes(2);
+      });
+      expect(refreshButton).toBeTruthy();
+      expect(mounted.host.textContent).not.toContain("查看全部订阅");
+    } finally {
+      mounted.app.unmount();
+    }
+  });
+
+  it("loads the next cursor page after the user scrolls to the list bottom", async () => {
+    let observerCallback: IntersectionObserverCallback | undefined;
+    let observerRoot: Element | Document | null | undefined;
+    class MockIntersectionObserver {
+      disconnect = vi.fn();
+      observe = vi.fn();
+      unobserve = vi.fn();
+      root = null;
+      rootMargin = "360px";
+      thresholds = [0];
+
+      constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+        observerCallback = callback;
+        observerRoot = options?.root;
+      }
+
+      takeRecords() {
+        return [];
+      }
+    }
+    vi.stubGlobal("IntersectionObserver", MockIntersectionObserver);
+    listImageMediaMock
+      .mockResolvedValueOnce({
+        hasMore: true,
+        items: [
+          {
+            channelId: 71,
+            channelKey: "design-feed",
+            channelName: "设计订阅",
+            itemId: 501,
+            media: {
+              mediaKey: "image-501",
+              playbackAvailable: false,
+              playbackMode: "external",
+              sourceUrl: "https://example.com/image-501.jpg",
+              type: "image",
+            },
+            mediaPosition: 1,
+            sameItemMediaCount: 1,
+            title: "第一页订阅",
+          },
+        ],
+        nextCursorFeedTime: "2026-07-18T12:30:00+08:00",
+        nextCursorItemId: 501,
+        nextCursorMediaKey: "image-501",
+      })
+      .mockResolvedValueOnce({
+        hasMore: false,
+        items: [
+          {
+            channelId: 71,
+            channelKey: "design-feed",
+            channelName: "设计订阅",
+            itemId: 502,
+            media: {
+              mediaKey: "image-502",
+              playbackAvailable: false,
+              playbackMode: "external",
+              sourceUrl: "https://example.com/image-502.jpg",
+              type: "image",
+            },
+            mediaPosition: 1,
+            sameItemMediaCount: 1,
+            title: "第二页订阅",
+          },
+        ],
+      });
+
+    const mounted = await mountWorkspace(
+      "/ideas?type=image&view=subscription&channelId=71"
+    );
+
+    try {
+      await vi.waitFor(() => {
+        expect(listImageMediaMock).toHaveBeenCalledTimes(1);
+      });
+      expect(observerRoot).toBe(document.querySelector(".studio-content"));
+      expect(mounted.host.textContent).not.toContain("加载更多");
+      mounted.scrollHost.scrollTop = 640;
+      window.dispatchEvent(new Event("wheel"));
+      observerCallback?.(
+        [{ isIntersecting: true } as IntersectionObserverEntry],
+        {} as IntersectionObserver
+      );
+
+      await vi.waitFor(() => {
+        expect(listImageMediaMock).toHaveBeenCalledTimes(2);
+      });
+      expect(listImageMediaMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          channelId: "71",
+          cursorFeedTime: "2026-07-18T12:30:00+08:00",
+          cursorItemId: 501,
+          cursorMediaKey: "image-501",
+          inspirationType: "image",
+        })
+      );
+      expect(mounted.host.textContent).toContain("第一页订阅");
+      await vi.waitFor(() => {
+        expect(mounted.host.textContent).toContain("第二页订阅");
+      });
+      expect(mounted.scrollHost.scrollTop).toBe(640);
+    } finally {
+      mounted.app.unmount();
+    }
+  });
+
+  it("automatically refreshes the current subscription list without reloading the page", async () => {
+    vi.useFakeTimers();
+    listImageMediaMock
+      .mockResolvedValueOnce({
+        hasMore: false,
+        items: [
+          {
+            channelId: 71,
+            channelKey: "design-feed",
+            channelName: "设计订阅",
+            itemId: 501,
+            media: {
+              mediaKey: "image-501",
+              playbackAvailable: false,
+              playbackMode: "external",
+              sourceUrl: "https://example.com/image-501.jpg",
+              type: "image",
+            },
+            mediaPosition: 1,
+            sameItemMediaCount: 1,
+            title: "已有订阅",
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        hasMore: false,
+        items: [
+          {
+            channelId: 71,
+            channelKey: "design-feed",
+            channelName: "设计订阅",
+            itemId: 502,
+            media: {
+              mediaKey: "image-502",
+              playbackAvailable: false,
+              playbackMode: "external",
+              sourceUrl: "https://example.com/image-502.jpg",
+              type: "image",
+            },
+            mediaPosition: 1,
+            sameItemMediaCount: 1,
+            title: "自动刷新新增",
+          },
+        ],
+      });
+
+    const mounted = await mountWorkspace(
+      "/ideas?type=image&view=subscription&channelId=71"
+    );
+
+    try {
+      expect(listImageMediaMock).toHaveBeenCalledTimes(1);
+      expect(mounted.host.textContent).toContain("已有订阅");
+
+      await vi.advanceTimersByTimeAsync(30_000);
+      await flushUi();
+
+      expect(listImageMediaMock).toHaveBeenCalledTimes(2);
+      expect(mounted.host.textContent).toContain("自动刷新新增");
+      expect(mounted.host.textContent).toContain("已有订阅");
+      expect(mounted.router.currentRoute.value.query["channelId"]).toBe("71");
+    } finally {
+      mounted.app.unmount();
+      vi.useRealTimers();
+    }
+  });
+
+  it("defers automatic refresh while the user is browsing below the first screen", async () => {
+    vi.useFakeTimers();
+    listImageMediaMock
+      .mockResolvedValueOnce({
+        hasMore: false,
+        items: [
+          {
+            channelId: 71,
+            channelKey: "design-feed",
+            channelName: "设计订阅",
+            itemId: 501,
+            media: {
+              mediaKey: "image-501",
+              playbackAvailable: false,
+              playbackMode: "external",
+              sourceUrl: "https://example.com/image-501.jpg",
+              type: "image",
+            },
+            mediaPosition: 1,
+            sameItemMediaCount: 1,
+            title: "已有订阅",
+          },
+        ],
+      })
+      .mockResolvedValue({
+        hasMore: false,
+        items: [],
+      });
+
+    const mounted = await mountWorkspace(
+      "/ideas?type=image&view=subscription&channelId=71"
+    );
+
+    try {
+      expect(listImageMediaMock).toHaveBeenCalledTimes(1);
+      mounted.scrollHost.scrollTop = 640;
+
+      await vi.advanceTimersByTimeAsync(30_000);
+      await flushUi();
+
+      expect(listImageMediaMock).toHaveBeenCalledTimes(1);
+      expect(mounted.scrollHost.scrollTop).toBe(640);
+
+      mounted.scrollHost.scrollTop = 0;
+      await vi.advanceTimersByTimeAsync(30_000);
+      await flushUi();
+
+      expect(listImageMediaMock).toHaveBeenCalledTimes(2);
+    } finally {
+      mounted.app.unmount();
+      vi.useRealTimers();
+    }
+  });
+});
+
+async function mountWorkspace(path: string): Promise<MountedWorkspace> {
+  const scrollHost = document.createElement("div");
+  scrollHost.className = "studio-content";
+  const host = document.createElement("div");
+  const pinia = createPinia();
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: "/ideas", component: { render: () => null } },
+      { path: "/articles/new", component: { render: () => null } },
+    ],
+  });
+  setActivePinia(pinia);
+  await router.push(path);
+  await router.isReady();
+
+  const app = createApp({
+    render: () => h(SubscriptionWorkspace),
+  });
+  app.use(pinia);
+  app.use(router);
+  scrollHost.appendChild(host);
+  document.body.appendChild(scrollHost);
+  app.mount(host);
+  await flushUi();
+  return { app, host, router, scrollHost };
+}
+
+async function flushUi() {
+  await Promise.resolve();
+  await nextTick();
+  await Promise.resolve();
+  await nextTick();
+}

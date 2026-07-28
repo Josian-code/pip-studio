@@ -1,0 +1,178 @@
+import { fileURLToPath, URL } from "node:url";
+import { cp } from "node:fs/promises";
+import path from "node:path";
+import { defineConfig, loadEnv, type Plugin, type ProxyOptions, type ViteDevServer } from "vite";
+import type { PreRenderedAsset } from "rollup";
+import vue from "@vitejs/plugin-vue";
+import { API_PROXY_PREFIXES } from "./src/shared/config/api-prefixes";
+
+const frontendRoot = fileURLToPath(new URL(".", import.meta.url));
+const publicRoot = path.resolve(frontendRoot, "public");
+
+function studioManualChunks(id: string) {
+  const normalizedId = id.replace(/\\/g, "/");
+
+  if (normalizedId.includes("/node_modules/@tiptap/") || normalizedId.includes("/node_modules/prosemirror-")) {
+    return "vendor-editor-prosemirror";
+  }
+
+  if (normalizedId.includes("/node_modules/gsap/")) {
+    return "vendor-motion";
+  }
+
+  if (
+    normalizedId.includes("/node_modules/vue/") ||
+    normalizedId.includes("/node_modules/vue-router/") ||
+    normalizedId.includes("/node_modules/pinia/")
+  ) {
+    return "vendor-vue";
+  }
+
+  return undefined;
+}
+
+function normalizeAssetName(assetInfo: PreRenderedAsset) {
+  const sourceName = assetInfo.names?.[0] || assetInfo.originalFileNames?.[0] || "asset";
+  return sourceName.replace(/\\/g, "/");
+}
+
+function studioAssetFileNames(assetInfo: PreRenderedAsset) {
+  const assetName = normalizeAssetName(assetInfo);
+  const extension = assetName.split(".").pop()?.toLowerCase() || "";
+
+  if (extension === "css") {
+    return "assets/css/[name]-[hash][extname]";
+  }
+
+  if (["woff", "woff2", "ttf", "otf", "eot"].includes(extension)) {
+    return "assets/fonts/[name]-[hash][extname]";
+  }
+
+  if (/\.(png|jpe?g|webp|gif|avif|svg|ico)$/i.test(assetName)) {
+    return "assets/images/[name]-[hash][extname]";
+  }
+
+  return "assets/misc/[name]-[hash][extname]";
+}
+
+const backendProxy = {
+  target: "http://127.0.0.1:8080",
+  changeOrigin: true,
+} satisfies ProxyOptions;
+
+function normalizeAppBase(value: string | undefined, fallback = "/pip/") {
+  const rawValue = (value || fallback).trim() || fallback;
+  if (/^https?:\/\//i.test(rawValue)) return rawValue.endsWith("/") ? rawValue : `${rawValue}/`;
+  if (rawValue === "/") return "/";
+  return `/${rawValue.replace(/^\/+|\/+$/g, "")}/`;
+}
+
+function createDevProxy(base: string) {
+  const contextPath = base === "/" || /^https?:\/\//i.test(base) ? "" : base.replace(/\/+$/, "");
+  const entries = API_PROXY_PREFIXES.flatMap((prefix) => {
+    const prefixedPath = contextPath ? `${contextPath}${prefix}` : prefix;
+    return prefixedPath === prefix ? [[prefix, backendProxy]] : [[prefix, backendProxy], [prefixedPath, backendProxy]];
+  });
+  return Object.fromEntries(entries);
+}
+
+function studioPublicAssetsPlugin() {
+  return {
+    name: "studio-public-assets",
+    apply: "build" as const,
+    async writeBundle() {
+      const distRoot = path.resolve(frontendRoot, "dist");
+      await cp(path.join(publicRoot, "brand-assets/pip-brand-icon.png"), path.join(distRoot, "assets/images/brand-assets/pip-brand-icon.png"), {
+        force: true,
+      });
+      await cp(path.join(publicRoot, "portal-assets"), path.join(distRoot, "assets/images/portal-assets"), {
+        force: true,
+        recursive: true,
+      });
+      await cp(path.join(publicRoot, "platform-logos"), path.join(distRoot, "assets/images/platform-logos"), {
+        force: true,
+        recursive: true,
+      });
+      await cp(path.join(publicRoot, "model-provider-logos"), path.join(distRoot, "assets/images/model-provider-logos"), {
+        force: true,
+        recursive: true,
+      });
+      await cp(path.join(publicRoot, "work-cover-presets"), path.join(distRoot, "assets/images/work-cover-presets"), {
+        force: true,
+        recursive: true,
+      });
+      await cp(path.join(publicRoot, "account-assets"), path.join(distRoot, "assets/images/account-assets"), {
+        force: true,
+        recursive: true,
+      });
+      await cp(path.join(publicRoot, "ai-tool-logos"), path.join(distRoot, "assets/images/ai-tool-logos"), {
+        force: true,
+        recursive: true,
+      });
+    },
+  };
+}
+
+function studioDevPublicAssetsPlugin(base: string): Plugin {
+  const basePath = base === "/" || /^https?:\/\//i.test(base) ? "" : base.replace(/\/+$/, "");
+  const imageAliases = [
+    ["/assets/images/brand-assets/", "/brand-assets/"],
+    ["/assets/images/portal-assets/", "/portal-assets/"],
+    ["/assets/images/platform-logos/", "/platform-logos/"],
+    ["/assets/images/model-provider-logos/", "/model-provider-logos/"],
+    ["/assets/images/work-cover-presets/", "/work-cover-presets/"],
+    ["/assets/images/account-assets/", "/account-assets/"],
+    ["/assets/images/ai-tool-logos/", "/ai-tool-logos/"],
+  ] as const;
+  const aliases = basePath
+    ? imageAliases.flatMap(([source, target]) => [[`${basePath}${source}`, target], [source, target]] as const)
+    : imageAliases;
+
+  return {
+    name: "studio-dev-public-assets",
+    apply: "serve",
+    configureServer(server: ViteDevServer) {
+      server.middlewares.use((request, _response, next) => {
+        const url = request.url || "";
+        const alias = aliases.find(([prefix]) => url.startsWith(prefix));
+        if (alias) {
+          request.url = `${alias[1]}${url.slice(alias[0].length)}`;
+        }
+        next();
+      });
+    },
+  };
+}
+
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), "");
+  const base = normalizeAppBase(env["VITE_PUBLIC_PATH"] || env["VITE_BASE_PATH"]);
+
+  return {
+    base,
+    plugins: [vue(), studioDevPublicAssetsPlugin(base), studioPublicAssetsPlugin()],
+    resolve: {
+      alias: {
+        "@": fileURLToPath(new URL("./src", import.meta.url)),
+      },
+    },
+    server: {
+      proxy: createDevProxy(base),
+    },
+    build: {
+      outDir: "dist",
+      emptyOutDir: true,
+      copyPublicDir: false,
+      assetsDir: "assets",
+      chunkSizeWarningLimit: 850,
+      rollupOptions: {
+        output: {
+          assetFileNames: studioAssetFileNames,
+          chunkFileNames: "assets/js/[name]-[hash].js",
+          entryFileNames: "assets/js/[name]-[hash].js",
+          manualChunks: studioManualChunks,
+        },
+      },
+    },
+  };
+});

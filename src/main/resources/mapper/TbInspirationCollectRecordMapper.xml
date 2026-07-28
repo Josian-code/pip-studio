@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.inspiration.mapper.TbInspirationCollectRecordMapper">
+
+    <select id="lockJobExecution" resultType="java.lang.Long">
+        SELECT f_id
+        FROM tb_job
+        WHERE f_id = #{jobId}
+          AND f_status = 'running'
+          AND f_execution_token = #{executionToken}
+          AND f_deleted = 0
+        FOR UPDATE
+    </select>
+
+    <select id="lockCollectExecution" resultType="java.lang.Long">
+        SELECT record.f_id
+        FROM tb_inspiration_collect_record record
+        JOIN tb_job job
+          ON job.f_id = record.f_job_id
+         AND job.f_deleted = 0
+        WHERE record.f_id = #{recordId}
+          AND record.f_job_id = #{jobId}
+          AND record.f_execution_token = #{executionToken}
+          AND record.f_status = 'running'
+          AND record.f_deleted = 0
+          AND job.f_status = 'running'
+          AND job.f_execution_token = #{executionToken}
+        FOR UPDATE OF job, record
+    </select>
+
+    <delete id="physicalDeleteExpired">
+        DELETE FROM tb_inspiration_collect_record record
+        WHERE COALESCE(record.f_finished_time, record.f_started_time, record.f_create_time) &lt; #{cutoff}
+          AND NOT EXISTS (
+              SELECT 1
+              FROM tb_inspiration_channel channel
+              WHERE channel.f_deleted = 0
+                AND (
+                    channel.f_last_collect_record_id = record.f_id
+                    OR channel.f_last_snapshot_collect_record_id = record.f_id
+                )
+          )
+    </delete>
+
+    <select id="selectExpiredFailureEvidenceStorageKeys" resultType="java.lang.String">
+        SELECT DISTINCT record.f_diagnostic_json #>> '{failureEvidence,storageKey}'
+        FROM tb_inspiration_collect_record record
+        WHERE COALESCE(record.f_finished_time, record.f_started_time, record.f_create_time) &lt; #{cutoff}
+          AND COALESCE(record.f_diagnostic_json #>> '{failureEvidence,storageKey}', '') &lt;&gt; ''
+        ORDER BY record.f_diagnostic_json #>> '{failureEvidence,storageKey}'
+        LIMIT #{limit}
+    </select>
+</mapper>

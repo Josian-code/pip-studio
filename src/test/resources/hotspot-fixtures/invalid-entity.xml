@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Invalid Entity Fixture</title>
+    <link>https://fixture.example/invalid-entity</link>
+    <description>Invalid entity fixture</description>
+    <item>
+      <guid>invalid-entity-1</guid>
+      <title>Research & Development discovery item</title>
+      <link>https://fixture.example/invalid-entity-1</link>
+      <description>Loose ampersand recovery</description>
+    </item>
+  </channel>
+</rss>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom"
+      xmlns:yt="http://www.youtube.com/xml/schemas/2015"
+      xmlns:media="http://search.yahoo.com/mrss/">
+  <id>yt:channel:fixture</id>
+  <title>YouTube Fixture</title>
+  <updated>2026-07-14T10:30:00Z</updated>
+  <entry>
+    <id>yt:video:fixture-video-1</id>
+    <yt:videoId>fixture-video-1</yt:videoId>
+    <title>YouTube discovery item</title>
+    <link rel="alternate" href="https://www.youtube.com/watch?v=fixture-video-1"/>
+    <published>2026-07-14T10:25:00Z</published>
+    <updated>2026-07-14T10:30:00Z</updated>
+    <author><name>Fixture Channel</name></author>
+    <media:group>
+      <media:title>YouTube discovery item</media:title>
+      <media:thumbnail url="https://fixture.example/media/youtube-cover.jpg"/>
+      <media:description>YouTube summary</media:description>
+    </media:group>
+  </entry>
+</feed>

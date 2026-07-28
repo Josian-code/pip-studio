@@ -1,0 +1,12 @@
+.identity-settings-column {
+  display: grid !important;
+  align-content: start;
+  gap: 18px;
+}
+
+.identity-save-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  width: 100%;
+}

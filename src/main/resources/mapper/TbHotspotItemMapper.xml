@@ -1,0 +1,1418 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.inspiration.mapper.TbHotspotItemMapper">
+
+    <resultMap id="hotspotItemResultMap"
+               type="com.pip.studio.module.inspiration.entity.TbHotspotItem">
+        <id property="id" column="f_id"/>
+        <result property="hotspotKey" column="f_hotspot_key"/>
+        <result property="itemFingerprint" column="f_item_fingerprint"/>
+        <result property="titleFingerprint" column="f_title_fingerprint"/>
+        <result property="title" column="f_title"/>
+        <result property="summary" column="f_summary"/>
+        <result property="primaryChannelItemId" column="f_primary_channel_item_id"/>
+        <result property="sourceChannelItemIdsJson"
+                column="f_source_channel_item_ids_json"
+                typeHandler="com.pip.studio.config.mybatis.handler.PostgresJsonbTypeHandler"/>
+        <result property="heatScore" column="f_heat_score"/>
+        <result property="heatChange" column="f_heat_change"/>
+        <result property="heatScoreTime" column="f_heat_score_time"/>
+        <result property="channelCoverageCount" column="f_channel_coverage_count"/>
+        <result property="platformCoverageCount" column="f_platform_coverage_count"/>
+        <result property="trendStatus" column="f_trend_status"/>
+        <result property="firstSeenTime" column="f_first_seen_time"/>
+        <result property="lastSeenTime" column="f_last_seen_time"/>
+        <result property="displayStatus" column="f_display_status"/>
+        <result property="suppressionReason" column="f_suppression_reason"/>
+        <result property="mergeEvidenceJson"
+                column="f_merge_evidence_json"
+                typeHandler="com.pip.studio.config.mybatis.handler.PostgresJsonbTypeHandler"/>
+        <result property="refreshTime" column="f_refresh_time"/>
+        <result property="version" column="f_version"/>
+        <result property="deleted" column="f_deleted"/>
+        <result property="createTime" column="f_create_time"/>
+        <result property="updateTime" column="f_update_time"/>
+    </resultMap>
+
+    <!-- 公共热榜只允许进入可执行、已验证且无需人工参数的渠道。 -->
+    <sql id="executableHotlistChannelConditions">
+        AND c.f_hotlist_enabled = true
+        AND c.f_lifecycle_status = 'active'
+        AND c.f_entry_type = 'executable_channel'
+        AND c.f_config_status = 'ready'
+        AND c.f_compliance_status = 'allowed'
+        AND c.f_collect_policy &lt;&gt; 'manual'
+        AND c.f_manual_required = false
+        AND c.f_deleted = 0
+    </sql>
+
+    <!-- 归一化热点显式字段列表，供相关度搜索查询复用。 -->
+    <sql id="globalHotspotColumns">
+        h.f_id,
+        h.f_hotspot_key,
+        h.f_item_fingerprint,
+        h.f_title_fingerprint,
+        h.f_title,
+        h.f_summary,
+        h.f_primary_channel_item_id,
+        h.f_source_channel_item_ids_json,
+        h.f_heat_score,
+        h.f_heat_change,
+        h.f_heat_score_time,
+        h.f_channel_coverage_count,
+        h.f_platform_coverage_count,
+        h.f_trend_status,
+        h.f_first_seen_time,
+        h.f_last_seen_time,
+        h.f_display_status,
+        h.f_suppression_reason,
+        h.f_merge_evidence_json,
+        h.f_refresh_time,
+        h.f_version,
+        h.f_deleted,
+        h.f_create_time,
+        h.f_update_time
+    </sql>
+
+    <!-- 标题优先、概述次之的可解释搜索相关度，范围 1-100。 -->
+    <sql id="globalHotspotSearchRank">
+        CASE
+            WHEN LOWER(BTRIM(COALESCE(h.f_title, ''))) = LOWER(BTRIM(#{keyword})) THEN 100
+            WHEN BTRIM(COALESCE(h.f_title, '')) ILIKE CONCAT(#{keyword}, '%') THEN 90
+            WHEN COALESCE(h.f_title, '') ILIKE CONCAT('%', #{keyword}, '%') THEN 80
+            WHEN CHAR_LENGTH(#{keyword}) &gt;= 3
+                 AND similarity(COALESCE(h.f_title, ''), #{keyword}) &gt;= 0.3
+                THEN 60 + LEAST(
+                    19,
+                    FLOOR(similarity(COALESCE(h.f_title, ''), #{keyword}) * 20)::integer
+                )
+            WHEN COALESCE(h.f_summary, '') ILIKE CONCAT('%', #{keyword}, '%') THEN 40
+            WHEN CHAR_LENGTH(#{keyword}) &gt;= 3
+                 AND similarity(COALESCE(h.f_summary, ''), #{keyword}) &gt;= 0.3
+                THEN 20 + LEAST(
+                    19,
+                    FLOOR(similarity(COALESCE(h.f_summary, ''), #{keyword}) * 20)::integer
+                )
+            ELSE 1
+        END
+    </sql>
+
+    <!-- 平台和渠道热榜沿用同一套标题优先、概述次之的相关度规则。 -->
+    <sql id="channelHotspotSearchRank">
+        CASE
+            WHEN LOWER(BTRIM(COALESCE(ci.f_title, ''))) = LOWER(BTRIM(#{keyword})) THEN 100
+            WHEN BTRIM(COALESCE(ci.f_title, '')) ILIKE CONCAT(#{keyword}, '%') THEN 90
+            WHEN COALESCE(ci.f_title, '') ILIKE CONCAT('%', #{keyword}, '%') THEN 80
+            WHEN CHAR_LENGTH(#{keyword}) &gt;= 3
+                 AND similarity(COALESCE(ci.f_title, ''), #{keyword}) &gt;= 0.3
+                THEN 60 + LEAST(
+                    19,
+                    FLOOR(similarity(COALESCE(ci.f_title, ''), #{keyword}) * 20)::integer
+                )
+            WHEN COALESCE(ci.f_summary, '') ILIKE CONCAT('%', #{keyword}, '%') THEN 40
+            WHEN CHAR_LENGTH(#{keyword}) &gt;= 3
+                 AND similarity(COALESCE(ci.f_summary, ''), #{keyword}) &gt;= 0.3
+                THEN 20 + LEAST(
+                    19,
+                    FLOOR(similarity(COALESCE(ci.f_summary, ''), #{keyword}) * 20)::integer
+                )
+            ELSE 1
+        END
+    </sql>
+
+    <!-- 全部热榜搜索必须仍然满足可执行热榜、行业和发布时间边界。 -->
+    <sql id="globalHotspotSearchWhere">
+        WHERE h.f_display_status = 'active'
+          AND h.f_last_seen_time &gt;= #{cutoffTime}
+          AND h.f_deleted = 0
+          AND EXISTS (
+              SELECT 1
+              FROM jsonb_array_elements_text(
+                  CASE
+                      WHEN jsonb_typeof(h.f_source_channel_item_ids_json) = 'array'
+                          THEN h.f_source_channel_item_ids_json
+                      ELSE '[]'::jsonb
+                  END
+              ) source_id
+              JOIN tb_inspiration_channel_item ci
+                ON ci.f_id = CASE
+                    WHEN source_id ~ '^[0-9]+$' THEN source_id::bigint
+                    ELSE NULL
+                END
+               AND ci.f_deleted = 0
+              JOIN tb_inspiration_channel c
+                ON c.f_id = ci.f_channel_id
+              <include refid="executableHotlistChannelConditions"/>
+              JOIN tb_inspiration_platform p
+                ON p.f_id = c.f_platform_id
+               AND p.f_lifecycle_status = 'active'
+               AND p.f_deleted = 0
+          )
+          AND (
+              (
+                  COALESCE(h.f_title, '')
+                  || ' '
+                  || COALESCE(h.f_summary, '')
+              ) ILIKE CONCAT('%', #{keyword}, '%')
+              OR (
+                  CHAR_LENGTH(#{keyword}) &gt;= 3
+                  AND (
+                      COALESCE(h.f_title, '')
+                      || ' '
+                      || COALESCE(h.f_summary, '')
+                  ) % #{keyword}
+              )
+          )
+        <if test="industryKey != null and industryKey != '' and industryKey != 'all'">
+            AND EXISTS (
+                SELECT 1
+                FROM tb_inspiration_industry_relation relation
+                JOIN tb_inspiration_industry industry
+                  ON industry.f_id = relation.f_industry_id
+                 AND industry.f_classification_scope = 'content'
+                 AND industry.f_deleted = 0
+                WHERE relation.f_target_type = 'hotspot_item'
+                  AND relation.f_target_id = h.f_id
+                  AND relation.f_deleted = 0
+                  AND (relation.f_match_type = 'manual' OR relation.f_is_primary = true)
+                  AND industry.f_industry_key = #{industryKey}
+            )
+        </if>
+        <if test="publishedStart != null or publishedEnd != null">
+            AND EXISTS (
+                SELECT 1
+                FROM tb_inspiration_channel_item ci
+                JOIN tb_inspiration_channel c
+                  ON c.f_id = ci.f_channel_id
+                <include refid="executableHotlistChannelConditions"/>
+                JOIN tb_inspiration_platform p
+                  ON p.f_id = c.f_platform_id
+                 AND p.f_lifecycle_status = 'active'
+                 AND p.f_deleted = 0
+                WHERE ci.f_id = h.f_primary_channel_item_id
+                  AND ci.f_deleted = 0
+                  AND ci.f_published_time &gt;= COALESCE(#{publishedStart}, '-infinity'::timestamp)
+                  AND ci.f_published_time &lt; COALESCE(#{publishedEnd}, 'infinity'::timestamp)
+            )
+        </if>
+    </sql>
+
+    <select id="lockChannelItemKeys" resultType="java.lang.Integer">
+        SELECT COUNT(*)::integer
+        FROM (
+            SELECT pg_advisory_xact_lock(hashtext(lock_key))
+            FROM (
+                SELECT DISTINCT channel_item_key AS lock_key
+                FROM (
+                    <foreach collection="channelItemKeys" item="channelItemKey" separator=" UNION ALL ">
+                        SELECT #{channelItemKey}::text AS channel_item_key
+                    </foreach>
+                ) requested
+                ORDER BY channel_item_key
+            ) ordered_keys
+        ) locked
+    </select>
+
+    <select id="lockFingerprints" resultType="java.lang.Integer">
+        SELECT COUNT(*)::integer
+        FROM (
+            SELECT pg_advisory_xact_lock(hashtext(lock_key))
+            FROM (
+                SELECT DISTINCT fingerprint AS lock_key
+                FROM (
+                    <foreach collection="fingerprints" item="fingerprint" separator=" UNION ALL ">
+                        SELECT #{fingerprint}::text AS fingerprint
+                    </foreach>
+                ) requested
+                ORDER BY fingerprint
+            ) ordered_keys
+        ) locked
+    </select>
+
+    <select id="lockChannelItems" resultType="java.lang.Integer">
+        SELECT COUNT(*)::integer
+        FROM (
+            SELECT pg_advisory_xact_lock(lock_id)
+            FROM (
+                SELECT DISTINCT channel_item_id AS lock_id
+                FROM (
+                    <foreach collection="channelItemIds" item="channelItemId" separator=" UNION ALL ">
+                        SELECT #{channelItemId}::bigint AS channel_item_id
+                    </foreach>
+                ) requested
+                ORDER BY channel_item_id
+            ) ordered_ids
+        ) locked
+    </select>
+
+    <insert id="insertIgnoreDuplicateHotspotKey"
+            parameterType="com.pip.studio.module.inspiration.entity.TbHotspotItem">
+        INSERT INTO tb_hotspot_item (
+            f_id,
+            f_hotspot_key,
+            f_item_fingerprint,
+            f_title_fingerprint,
+            f_title,
+            f_summary,
+            f_primary_channel_item_id,
+            f_source_channel_item_ids_json,
+            f_heat_score,
+            f_heat_change,
+            f_heat_score_time,
+            f_channel_coverage_count,
+            f_platform_coverage_count,
+            f_trend_status,
+            f_first_seen_time,
+            f_last_seen_time,
+            f_display_status,
+            f_suppression_reason,
+            f_merge_evidence_json
+        ) VALUES (
+            #{id},
+            #{hotspotKey},
+            #{itemFingerprint},
+            #{titleFingerprint},
+            #{title},
+            #{summary},
+            #{primaryChannelItemId},
+            #{sourceChannelItemIdsJson,typeHandler=com.pip.studio.config.mybatis.handler.PostgresJsonbTypeHandler},
+            #{heatScore},
+            #{heatChange},
+            #{heatScoreTime},
+            #{channelCoverageCount},
+            #{platformCoverageCount},
+            #{trendStatus},
+            #{firstSeenTime},
+            #{lastSeenTime},
+            #{displayStatus},
+            #{suppressionReason},
+            #{mergeEvidenceJson,typeHandler=com.pip.studio.config.mybatis.handler.PostgresJsonbTypeHandler}
+        )
+        ON CONFLICT (f_hotspot_key)
+        WHERE f_deleted = 0
+        DO NOTHING
+    </insert>
+
+    <select id="upsertBatch"
+            resultType="com.pip.studio.module.inspiration.entity.TbHotspotItem"
+            affectData="true"
+            flushCache="true">
+        INSERT INTO tb_hotspot_item (
+            f_id,
+            f_hotspot_key,
+            f_item_fingerprint,
+            f_title_fingerprint,
+            f_title,
+            f_summary,
+            f_primary_channel_item_id,
+            f_source_channel_item_ids_json,
+            f_heat_score,
+            f_heat_change,
+            f_heat_score_time,
+            f_channel_coverage_count,
+            f_platform_coverage_count,
+            f_trend_status,
+            f_first_seen_time,
+            f_last_seen_time,
+            f_display_status,
+            f_suppression_reason,
+            f_merge_evidence_json
+        ) VALUES
+        <foreach collection="items" item="item" separator=",">
+            (
+                #{item.id},
+                #{item.hotspotKey},
+                #{item.itemFingerprint},
+                #{item.titleFingerprint},
+                #{item.title},
+                #{item.summary},
+                #{item.primaryChannelItemId},
+                #{item.sourceChannelItemIdsJson,typeHandler=com.pip.studio.config.mybatis.handler.PostgresJsonbTypeHandler},
+                #{item.heatScore},
+                #{item.heatChange},
+                #{item.heatScoreTime},
+                #{item.channelCoverageCount},
+                #{item.platformCoverageCount},
+                #{item.trendStatus},
+                #{item.firstSeenTime},
+                #{item.lastSeenTime},
+                #{item.displayStatus},
+                #{item.suppressionReason},
+                #{item.mergeEvidenceJson,typeHandler=com.pip.studio.config.mybatis.handler.PostgresJsonbTypeHandler}
+            )
+        </foreach>
+        ON CONFLICT (f_hotspot_key)
+        WHERE f_deleted = 0
+        DO UPDATE SET
+            f_item_fingerprint = EXCLUDED.f_item_fingerprint,
+            f_title_fingerprint = EXCLUDED.f_title_fingerprint,
+            f_title = EXCLUDED.f_title,
+            f_summary = EXCLUDED.f_summary,
+            f_primary_channel_item_id = EXCLUDED.f_primary_channel_item_id,
+            f_source_channel_item_ids_json = EXCLUDED.f_source_channel_item_ids_json,
+            f_heat_score = EXCLUDED.f_heat_score,
+            f_heat_change = CASE
+                WHEN EXCLUDED.f_display_status = 'active' THEN tb_hotspot_item.f_heat_change
+                ELSE EXCLUDED.f_heat_change
+            END,
+            f_heat_score_time = EXCLUDED.f_heat_score_time,
+            f_channel_coverage_count = EXCLUDED.f_channel_coverage_count,
+            f_platform_coverage_count = EXCLUDED.f_platform_coverage_count,
+            f_trend_status = EXCLUDED.f_trend_status,
+            f_first_seen_time = LEAST(
+                tb_hotspot_item.f_first_seen_time,
+                EXCLUDED.f_first_seen_time
+            ),
+            f_last_seen_time = EXCLUDED.f_last_seen_time,
+            f_display_status = EXCLUDED.f_display_status,
+            f_suppression_reason = EXCLUDED.f_suppression_reason,
+            f_merge_evidence_json = EXCLUDED.f_merge_evidence_json,
+            f_version = tb_hotspot_item.f_version + 1,
+            f_update_time = CURRENT_TIMESTAMP
+        RETURNING
+            f_id AS "id",
+            f_item_fingerprint AS "itemFingerprint"
+    </select>
+
+    <select id="selectLatestBySourceChannelItemId"
+            resultMap="hotspotItemResultMap">
+        SELECT
+            f_id,
+            f_hotspot_key,
+            f_item_fingerprint,
+            f_title_fingerprint,
+            f_title,
+            f_summary,
+            f_primary_channel_item_id,
+            f_source_channel_item_ids_json,
+            f_heat_score,
+            f_heat_change,
+            f_heat_score_time,
+            f_channel_coverage_count,
+            f_platform_coverage_count,
+            f_trend_status,
+            f_first_seen_time,
+            f_last_seen_time,
+            f_display_status,
+            f_suppression_reason,
+            f_merge_evidence_json,
+            f_create_time,
+            f_update_time,
+            f_version,
+            f_deleted
+        FROM tb_hotspot_item
+        WHERE f_deleted = 0
+          AND f_source_channel_item_ids_json @&gt; jsonb_build_array(#{channelItemId})
+        ORDER BY f_last_seen_time DESC, f_id DESC
+        LIMIT 1
+    </select>
+
+    <select id="tryLockGlobalHeatRecalculation" resultType="java.lang.Boolean">
+        SELECT pg_try_advisory_xact_lock(hashtext('pip-studio:inspiration:global-heat-recalculation'))
+    </select>
+
+    <select id="hasGlobalHeatRecalculationDue" resultType="java.lang.Boolean">
+        SELECT EXISTS (
+            SELECT 1
+            FROM tb_hotspot_item
+            WHERE f_display_status = 'active'
+              AND f_last_seen_time &gt;= #{cutoffTime}
+              AND f_deleted = 0
+              AND (
+                  f_heat_score_time &lt; #{windowStart}
+                  OR COALESCE(f_merge_evidence_json -&gt;&gt; 'heatVersion', '') &lt;&gt; #{heatVersion}
+                  OR COALESCE(
+                      jsonb_typeof(f_merge_evidence_json -&gt; 'platformContributions'),
+                      'missing'
+                  ) &lt;&gt; 'array'
+              )
+        )
+    </select>
+
+    <update id="recalculateGlobalHeat">
+        <![CDATA[
+        WITH active_hotspots AS MATERIALIZED (
+            SELECT
+                h.f_id,
+                h.f_heat_score,
+                h.f_last_seen_time,
+                h.f_source_channel_item_ids_json,
+                h.f_merge_evidence_json
+            FROM tb_hotspot_item h
+            WHERE h.f_display_status = 'active'
+              AND h.f_last_seen_time >= #{cutoffTime}
+              AND h.f_deleted = 0
+        ),
+        source_ids AS (
+            SELECT DISTINCT
+                h.f_id AS hotspot_item_id,
+                source_id::bigint AS channel_item_id
+            FROM active_hotspots h
+            CROSS JOIN LATERAL jsonb_array_elements_text(
+                CASE
+                    WHEN jsonb_typeof(h.f_source_channel_item_ids_json) = 'array'
+                        THEN h.f_source_channel_item_ids_json
+                    ELSE '[]'::jsonb
+                END
+            ) source(source_id)
+            WHERE source_id ~ '^[0-9]+$'
+        ),
+        source_raw AS (
+            SELECT
+                source.hotspot_item_id,
+                source.channel_item_id,
+                ci.f_channel_id,
+                c.f_platform_id,
+                ci.f_heat_score,
+                ci.f_last_seen_time,
+                ci.f_current_rank_no,
+                ci.f_current_raw_heat_value,
+                ci.f_presence_status,
+                CASE
+                    WHEN ci.f_current_rank_no BETWEEN 1 AND 100
+                        THEN ci.f_current_rank_no
+                    WHEN latest_observation.f_rank_no BETWEEN 1 AND 100
+                        THEN latest_observation.f_rank_no
+                    ELSE NULL
+                END AS declared_rank_no,
+                latest_observation.f_id AS latest_observation_id,
+                CASE
+                    WHEN c.f_refresh_interval_seconds IS NULL
+                         OR c.f_refresh_interval_seconds <= 0 THEN 1800
+                    ELSE c.f_refresh_interval_seconds
+                END AS f_refresh_interval_seconds,
+                CASE
+                    WHEN COALESCE(ci.f_meta_json #>> '{heatEvidence,heatVersion}', '') = 'heat-v8'
+                         AND (ci.f_meta_json #>> '{heatEvidence,rankScore}')
+                             ~ '^[+-]?[0-9]+([.][0-9]+)?$'
+                        THEN LEAST(
+                            80::numeric,
+                            GREATEST(
+                                0::numeric,
+                                (ci.f_meta_json #>> '{heatEvidence,rankScore}')::numeric
+                            )
+                        )
+                    ELSE 0::numeric
+                END AS rank_score,
+                CASE
+                    WHEN (ci.f_meta_json #>> '{heatEvidence,sourceTopN}') ~ '^[0-9]+$'
+                        THEN LEAST(
+                            100,
+                            GREATEST(
+                                1,
+                                (ci.f_meta_json #>> '{heatEvidence,sourceTopN}')::integer
+                            )
+                        )
+                    ELSE 30
+                END AS configured_source_top_n,
+                CASE
+                    WHEN (c.f_meta_json ->> 'heatCredibility') ~ '^[+-]?[0-9]+([.][0-9]+)?$'
+                        THEN LEAST(1::numeric, GREATEST(0.5::numeric,
+                            (c.f_meta_json ->> 'heatCredibility')::numeric))
+                    WHEN c.f_collect_mode = 'adapter' THEN 1.0000::numeric
+                    WHEN c.f_collect_mode = 'json' THEN 0.9700::numeric
+                    WHEN c.f_collect_mode = 'html' THEN 0.9000::numeric
+                    WHEN c.f_collect_mode = 'rss' THEN 0.8500::numeric
+                    ELSE 0.8000::numeric
+                END AS composite_confidence,
+                CASE
+                    WHEN p.f_heat_weight IS NULL OR p.f_heat_weight <= 0 THEN 1::numeric
+                    ELSE p.f_heat_weight
+                END AS platform_weight,
+                CASE
+                    WHEN c.f_heat_weight IS NULL OR c.f_heat_weight <= 0 THEN 1::numeric
+                    ELSE c.f_heat_weight
+                END AS channel_weight
+            FROM source_ids source
+            JOIN tb_inspiration_channel_item ci
+              ON ci.f_id = source.channel_item_id
+             AND ci.f_deleted = 0
+            JOIN tb_inspiration_channel c
+              ON c.f_id = ci.f_channel_id
+        ]]>
+             <include refid="executableHotlistChannelConditions"/>
+        <![CDATA[
+            JOIN tb_inspiration_platform p
+              ON p.f_id = c.f_platform_id
+             AND p.f_lifecycle_status = 'active'
+             AND p.f_deleted = 0
+            LEFT JOIN LATERAL (
+                SELECT
+                    observation.f_id,
+                    observation.f_rank_no
+                FROM tb_inspiration_item_observation observation
+                WHERE observation.f_channel_item_id = ci.f_id
+                  AND observation.f_hit_in_record = true
+                  AND observation.f_observation_status = 'observed'
+                ORDER BY
+                    CASE
+                        WHEN c.f_last_snapshot_collect_record_id IS NOT NULL
+                             AND observation.f_collect_record_id =
+                                 c.f_last_snapshot_collect_record_id
+                            THEN 0
+                        ELSE 1
+                    END,
+                    observation.f_captured_time DESC,
+                    observation.f_id DESC
+                LIMIT 1
+            ) latest_observation ON true
+            WHERE (
+                ci.f_presence_status = 'active'
+                OR (
+                    ci.f_presence_status IN ('off_board', 'stale')
+                    AND ci.f_heat_score > 0
+                )
+            )
+        ),
+        active_rank_candidates AS (
+            SELECT DISTINCT ON (source.channel_item_id)
+                source.*
+            FROM source_raw source
+            WHERE source.f_presence_status = 'active'
+            ORDER BY source.channel_item_id, source.hotspot_item_id
+        ),
+        active_rank_quality AS (
+            SELECT
+                source.f_channel_id,
+                COUNT(*)::integer AS active_item_count,
+                COUNT(source.declared_rank_no)::integer AS valid_rank_count,
+                COUNT(DISTINCT source.declared_rank_no)::integer AS distinct_rank_count
+            FROM active_rank_candidates source
+            GROUP BY source.f_channel_id
+        ),
+        active_rank_positions AS (
+            SELECT
+                source.channel_item_id,
+                quality.active_item_count,
+                (
+                    quality.valid_rank_count <> quality.active_item_count
+                    OR quality.distinct_rank_count <> quality.valid_rank_count
+                ) AS requires_rank_recovery,
+                ROW_NUMBER() OVER (
+                    PARTITION BY source.f_channel_id
+                    ORDER BY
+                        source.declared_rank_no ASC NULLS LAST,
+                        source.latest_observation_id ASC NULLS LAST,
+                        source.f_last_seen_time DESC,
+                        source.channel_item_id ASC
+                )::integer AS returned_position
+            FROM active_rank_candidates source
+            JOIN active_rank_quality quality
+              ON quality.f_channel_id = source.f_channel_id
+        ),
+        source_base AS (
+            SELECT
+                source.*,
+                CASE
+                    WHEN source.f_presence_status = 'active'
+                         AND position.requires_rank_recovery
+                        THEN position.returned_position
+                    ELSE source.declared_rank_no
+                END AS effective_rank_no,
+                LEAST(
+                    100,
+                    GREATEST(
+                        MAX(source.configured_source_top_n) OVER (
+                            PARTITION BY source.f_channel_id
+                        ),
+                        COALESCE(position.active_item_count, 1)
+                    )
+                ) AS source_top_n
+            FROM source_raw source
+            LEFT JOIN active_rank_positions position
+              ON position.channel_item_id = source.channel_item_id
+        ),
+        source_ranked AS (
+            SELECT
+                source.*,
+                LEAST(1::numeric, GREATEST(0.25::numeric,
+                    source.platform_weight * source.channel_weight
+                )) AS combined_weight,
+                CASE
+                    WHEN source.f_presence_status = 'active'
+                         AND source.effective_rank_no BETWEEN 1 AND 100
+                        THEN 80::numeric * (
+                            0.70::numeric * EXP(
+                                -0.08::numeric * (source.effective_rank_no - 1)
+                            )
+                            + 0.30::numeric * CASE
+                                WHEN source.source_top_n <= 1 THEN 1::numeric
+                                ELSE LEAST(
+                                    1::numeric,
+                                    GREATEST(
+                                        0::numeric,
+                                        (source.source_top_n - source.effective_rank_no)::numeric
+                                        / (source.source_top_n - 1)::numeric
+                                    )
+                                )
+                            END
+                        )
+                    ELSE GREATEST(0::numeric, source.rank_score)
+                END AS effective_rank_score
+            FROM source_base source
+        ),
+        source_scored AS (
+            SELECT
+                source.*,
+                ROUND(
+                    LEAST(
+                        80::numeric,
+                        GREATEST(
+                            0::numeric,
+                            source.effective_rank_score
+                            * source.combined_weight
+                            * source.composite_confidence
+                        )
+                    ),
+                    4
+                ) AS source_heat_score
+            FROM source_ranked source
+        ),
+        source_with_freshness AS (
+            SELECT
+                source.*,
+                CASE
+                    WHEN source.f_presence_status = 'active'
+                         AND source.effective_rank_no BETWEEN 1 AND 100
+                        THEN 1::numeric
+                    WHEN source.f_last_seen_time IS NULL
+                         OR source.f_last_seen_time >= #{calculatedAt}
+                        THEN 1::numeric
+                    ELSE power(
+                        2::numeric,
+                        -(
+                            GREATEST(
+                                0::numeric,
+                                EXTRACT(EPOCH FROM (#{calculatedAt} - source.f_last_seen_time))
+                                - LEAST(
+                                    86400::numeric,
+                                    GREATEST(
+                                        600::numeric,
+                                        COALESCE(source.f_refresh_interval_seconds, 1800)::numeric * 2
+                                    )
+                                )
+                            )
+                            / LEAST(
+                                172800::numeric,
+                                GREATEST(
+                                    1800::numeric,
+                                    COALESCE(source.f_refresh_interval_seconds, 1800)::numeric * 6
+                                )
+                            )
+                        )
+                    )
+                END AS freshness_factor
+            FROM source_scored source
+        ),
+        observation_history AS MATERIALIZED (
+            SELECT
+                observation.f_channel_item_id,
+                CASE
+                    WHEN observation.f_rank_no BETWEEN 1 AND 100
+                        THEN observation.f_rank_no
+                    ELSE NULL
+                END AS f_rank_no,
+                observation.f_raw_heat_value,
+                ROW_NUMBER() OVER (
+                    PARTITION BY observation.f_channel_item_id
+                    ORDER BY observation.f_captured_time DESC, observation.f_id DESC
+                ) AS observation_no
+            FROM tb_inspiration_item_observation observation
+            JOIN (
+                SELECT DISTINCT channel_item_id
+                FROM source_with_freshness
+            ) source
+              ON source.channel_item_id = observation.f_channel_item_id
+            WHERE observation.f_observation_date >= CAST(#{cutoffTime} AS date)
+              AND observation.f_hit_in_record = true
+              AND observation.f_observation_status = 'observed'
+        ),
+        observation_signals AS (
+            SELECT
+                observation.f_channel_item_id AS channel_item_id,
+                MAX(observation.f_raw_heat_value)
+                    FILTER (WHERE observation.observation_no = 1) AS latest_raw_heat_value,
+                MAX(observation.f_rank_no)
+                    FILTER (WHERE observation.observation_no = 1) AS latest_rank_no,
+                MAX(observation.f_rank_no)
+                    FILTER (WHERE observation.observation_no = 2) AS previous_rank_no
+            FROM observation_history observation
+            WHERE observation.observation_no <= 2
+            GROUP BY observation.f_channel_item_id
+        ),
+        source_signal_base AS (
+            SELECT
+                source.*,
+                signals.latest_raw_heat_value,
+                signals.latest_rank_no,
+                signals.previous_rank_no,
+                CASE
+                    WHEN source.f_presence_status = 'active'
+                         AND signals.latest_rank_no > 0
+                         AND signals.previous_rank_no > 0
+                        THEN LEAST(
+                            1::numeric,
+                            GREATEST(
+                                0::numeric,
+                                (signals.previous_rank_no - signals.latest_rank_no)::numeric
+                                / GREATEST(
+                                    1::numeric,
+                                    LEAST(10::numeric, (source.source_top_n - 1)::numeric)
+                                )
+                            )
+                        )
+                    ELSE 0::numeric
+                END AS momentum
+            FROM source_with_freshness source
+            LEFT JOIN observation_signals signals
+              ON signals.channel_item_id = source.channel_item_id
+        ),
+        metric_percentiles AS (
+            SELECT
+                source.channel_item_id,
+                CASE
+                    WHEN COUNT(*) OVER (
+                        PARTITION BY source.f_channel_id
+                    ) <= 1 THEN 0.5000::numeric
+                    ELSE (PERCENT_RANK() OVER (
+                        PARTITION BY source.f_channel_id
+                        ORDER BY source.latest_raw_heat_value
+                    ))::numeric
+                END AS metric_percentile
+            FROM source_signal_base source
+            WHERE source.f_presence_status = 'active'
+              AND source.latest_raw_heat_value > 0
+        ),
+        source_contributions AS (
+            SELECT
+                source.*,
+                COALESCE(metric.metric_percentile, 0::numeric) AS metric_percentile,
+                source.source_heat_score * source.freshness_factor AS contribution
+            FROM source_signal_base source
+            LEFT JOIN metric_percentiles metric
+              ON metric.channel_item_id = source.channel_item_id
+            WHERE source.source_heat_score > 0
+        ),
+        selected_platform_sources AS (
+            SELECT ranked.*
+            FROM (
+                SELECT
+                    source.*,
+                    ROW_NUMBER() OVER (
+                        PARTITION BY source.hotspot_item_id, source.f_platform_id
+                        ORDER BY source.contribution DESC,
+                                 source.source_heat_score DESC,
+                                 source.effective_rank_no ASC NULLS LAST,
+                                 source.f_channel_id ASC,
+                                 source.channel_item_id ASC
+                    ) AS platform_source_rank
+                FROM source_contributions source
+            ) ranked
+            WHERE ranked.platform_source_rank = 1
+        ),
+        source_counts AS (
+            SELECT
+                source.hotspot_item_id,
+                COUNT(DISTINCT source.f_channel_id)::integer AS channel_count
+            FROM source_contributions source
+            GROUP BY source.hotspot_item_id
+        ),
+        platform_rollup AS (
+            SELECT
+                source.hotspot_item_id,
+                COUNT(*)::integer AS platform_count,
+                MAX(source.contribution) AS base_contribution,
+                CASE
+                    WHEN BOOL_AND(source.composite_confidence > 0)
+                        THEN EXP(AVG(LN(source.composite_confidence)))
+                    ELSE 0::numeric
+                END AS merge_confidence,
+                MAX(source.metric_percentile) AS metric_percentile,
+                MAX(source.momentum) AS momentum,
+                MAX(source.f_refresh_interval_seconds)::bigint AS max_refresh_interval_seconds,
+                MIN(source.f_last_seen_time) AS earliest_seen_time,
+                MAX(source.f_last_seen_time) AS latest_seen_time,
+                jsonb_agg(
+                    jsonb_build_object(
+                        'platformId', source.f_platform_id,
+                        'channelId', source.f_channel_id,
+                        'freshnessFactor', ROUND(source.freshness_factor, 4),
+                        'platformWeight', ROUND(source.platform_weight, 4),
+                        'channelWeight', ROUND(source.channel_weight, 4),
+                        'rankNo', source.effective_rank_no,
+                        'mergeConfidence', ROUND(source.composite_confidence, 4),
+                        'metricPercentile', ROUND(source.metric_percentile, 4),
+                        'momentum', ROUND(source.momentum, 4),
+                        'lastSeenTime', TO_CHAR(source.f_last_seen_time, 'YYYY-MM-DD"T"HH24:MI:SS'),
+                        'refreshIntervalSeconds', COALESCE(source.f_refresh_interval_seconds, 1800)
+                    )
+                    ORDER BY source.f_platform_id, source.f_channel_id
+                ) AS platform_contributions
+            FROM selected_platform_sources source
+            GROUP BY source.hotspot_item_id
+        ),
+        platform_scores AS (
+            SELECT
+                rollup.*,
+                CASE
+                    WHEN rollup.platform_count <= 1 THEN 1::numeric
+                    ELSE power(
+                        2::numeric,
+                        -(
+                            EXTRACT(EPOCH FROM (
+                                rollup.latest_seen_time - rollup.earliest_seen_time
+                            ))
+                            / LEAST(
+                                86400::numeric,
+                                GREATEST(
+                                    600::numeric,
+                                    COALESCE(rollup.max_refresh_interval_seconds, 1800)::numeric * 2
+                                )
+                            )
+                        )
+                    )
+                END AS time_alignment
+            FROM platform_rollup rollup
+        ),
+        scored_hotspots AS (
+            SELECT
+                active.f_id AS hotspot_item_id,
+                active.f_heat_score AS previous_heat_score,
+                active.f_last_seen_time,
+                active.f_merge_evidence_json,
+                COALESCE(counts.channel_count, 0)::integer AS channel_count,
+                COALESCE(scores.platform_count, 0)::integer AS platform_count,
+                COALESCE(scores.base_contribution, 0::numeric) AS base_contribution,
+                COALESCE(scores.merge_confidence, 0::numeric) AS merge_confidence,
+                COALESCE(scores.time_alignment, 1::numeric) AS time_alignment,
+                COALESCE(scores.metric_percentile, 0::numeric) AS metric_percentile,
+                COALESCE(scores.momentum, 0::numeric) AS momentum,
+                CASE
+                    WHEN COALESCE(scores.platform_count, 0) <= 1 THEN 0::numeric
+                    ELSE (
+                        1::numeric
+                        - EXP(-0.7::numeric * (scores.platform_count - 1)::numeric)
+                    )
+                    * COALESCE(scores.merge_confidence, 0::numeric)
+                    * COALESCE(scores.time_alignment, 1::numeric)
+                END AS resonance_factor,
+                COALESCE(scores.platform_contributions, '[]'::jsonb) AS platform_contributions
+            FROM active_hotspots active
+            LEFT JOIN source_counts counts
+              ON counts.hotspot_item_id = active.f_id
+            LEFT JOIN platform_scores scores
+              ON scores.hotspot_item_id = active.f_id
+        ),
+        heat_scored AS (
+            SELECT
+                scored.*,
+                ROUND(
+                    LEAST(
+                        100::numeric,
+                        GREATEST(
+                            0::numeric,
+                            scored.base_contribution
+                            + 15::numeric * scored.resonance_factor
+                            + 3::numeric * scored.metric_percentile
+                            + 2::numeric * scored.momentum
+                        )
+                    ),
+                    4
+                ) AS heat_score
+            FROM scored_hotspots scored
+        ),
+        old_ranks AS (
+            SELECT
+                active.f_id AS hotspot_item_id,
+                ROW_NUMBER() OVER (
+                    ORDER BY active.f_heat_score DESC,
+                             active.f_last_seen_time DESC,
+                             active.f_id DESC
+                )::integer AS heat_rank_no
+            FROM active_hotspots active
+            WHERE active.f_heat_score > 0
+        ),
+        final_values AS (
+            SELECT
+                scored.*,
+                old.heat_rank_no AS old_rank_no,
+                ROW_NUMBER() OVER (
+                    ORDER BY scored.heat_score DESC,
+                             scored.f_last_seen_time DESC,
+                             scored.hotspot_item_id DESC
+                )::integer AS new_rank_no
+            FROM heat_scored scored
+            LEFT JOIN old_ranks old
+              ON old.hotspot_item_id = scored.hotspot_item_id
+        ),
+        ranked_values AS (
+            SELECT
+                values.*,
+                CASE
+                    WHEN values.old_rank_no IS NULL OR values.new_rank_no IS NULL THEN 0
+                    ELSE values.old_rank_no - values.new_rank_no
+                END AS rank_delta
+            FROM final_values values
+        )
+        UPDATE tb_hotspot_item hotspot
+        SET
+            f_heat_score = ROUND(final.heat_score, 4),
+            f_heat_change = ROUND(
+                final.heat_score - COALESCE(final.previous_heat_score, 0::numeric),
+                4
+            ),
+            f_heat_score_time = #{calculatedAt},
+            f_channel_coverage_count = final.channel_count,
+            f_platform_coverage_count = final.platform_count,
+            f_trend_status = CASE
+                WHEN final.heat_score - COALESCE(final.previous_heat_score, 0::numeric) >= 15
+                     OR (
+                         final.heat_score - COALESCE(final.previous_heat_score, 0::numeric) >= 8
+                         AND final.rank_delta >= 10
+                     ) THEN 'burst'
+                WHEN final.heat_score - COALESCE(final.previous_heat_score, 0::numeric) >= 3
+                     OR final.rank_delta >= 3 THEN 'rising'
+                WHEN final.heat_score - COALESCE(final.previous_heat_score, 0::numeric) <= -3
+                     OR final.rank_delta <= -3 THEN 'falling'
+                ELSE 'stable'
+            END,
+            f_merge_evidence_json = COALESCE(final.f_merge_evidence_json, '{}'::jsonb)
+                || jsonb_build_object(
+                    'channelCount', final.channel_count,
+                    'platformCount', final.platform_count,
+                    'heatScore', ROUND(final.heat_score, 4),
+                    'resonanceFactor', ROUND(final.resonance_factor, 4),
+                    'mergeConfidence', ROUND(final.merge_confidence, 4),
+                    'timeAlignment', ROUND(final.time_alignment, 4),
+                    'metricPercentile', ROUND(final.metric_percentile, 4),
+                    'momentum', ROUND(final.momentum, 4),
+                    'platformContributions', final.platform_contributions,
+                    'heatVersion', #{heatVersion},
+                    'calculatedAt', TO_CHAR(
+                        #{calculatedAt},
+                        'YYYY-MM-DD"T"HH24:MI:SS'
+                    )
+                ),
+            f_version = hotspot.f_version + 1,
+            f_update_time = CURRENT_TIMESTAMP
+        FROM ranked_values final
+        WHERE hotspot.f_id = final.hotspot_item_id
+          AND (
+              hotspot.f_heat_score IS DISTINCT FROM ROUND(final.heat_score, 4)
+              OR hotspot.f_heat_score_time IS DISTINCT FROM #{calculatedAt}
+              OR hotspot.f_heat_change IS DISTINCT FROM ROUND(
+                  final.heat_score - COALESCE(final.previous_heat_score, 0::numeric),
+                  4
+              )
+              OR hotspot.f_trend_status IS DISTINCT FROM CASE
+                  WHEN final.heat_score - COALESCE(final.previous_heat_score, 0::numeric) >= 15
+                       OR (
+                           final.heat_score - COALESCE(final.previous_heat_score, 0::numeric) >= 8
+                           AND final.rank_delta >= 10
+                       ) THEN 'burst'
+                  WHEN final.heat_score - COALESCE(final.previous_heat_score, 0::numeric) >= 3
+                       OR final.rank_delta >= 3 THEN 'rising'
+                  WHEN final.heat_score - COALESCE(final.previous_heat_score, 0::numeric) <= -3
+                       OR final.rank_delta <= -3 THEN 'falling'
+                  ELSE 'stable'
+              END
+              OR hotspot.f_merge_evidence_json IS DISTINCT FROM (
+                  COALESCE(final.f_merge_evidence_json, '{}'::jsonb)
+                  || jsonb_build_object(
+                      'channelCount', final.channel_count,
+                      'platformCount', final.platform_count,
+                      'heatScore', ROUND(final.heat_score, 4),
+                      'resonanceFactor', ROUND(final.resonance_factor, 4),
+                      'mergeConfidence', ROUND(final.merge_confidence, 4),
+                      'timeAlignment', ROUND(final.time_alignment, 4),
+                      'metricPercentile', ROUND(final.metric_percentile, 4),
+                      'momentum', ROUND(final.momentum, 4),
+                      'platformContributions', final.platform_contributions,
+                      'heatVersion', #{heatVersion},
+                      'calculatedAt', TO_CHAR(
+                          #{calculatedAt},
+                          'YYYY-MM-DD"T"HH24:MI:SS'
+                      )
+                  )
+              )
+          )
+        ]]>
+    </update>
+
+    <update id="updateTrendFacts">
+        UPDATE tb_hotspot_item hotspot
+        SET
+            f_heat_change = facts.heat_change,
+            f_trend_status = facts.trend_status,
+            f_version = hotspot.f_version + 1,
+            f_update_time = CURRENT_TIMESTAMP
+        FROM (
+            VALUES
+            <foreach collection="items" item="item" separator=",">
+                (
+                    #{item.id}::bigint,
+                    #{item.heatChange}::numeric,
+                    #{item.trendStatus}::varchar
+                )
+            </foreach>
+        ) AS facts(hotspot_item_id, heat_change, trend_status)
+        WHERE hotspot.f_id = facts.hotspot_item_id
+          AND (
+              hotspot.f_heat_change IS DISTINCT FROM facts.heat_change
+              OR hotspot.f_trend_status IS DISTINCT FROM facts.trend_status
+          )
+    </update>
+
+    <select id="selectBySourceChannelItemIds"
+            resultMap="hotspotItemResultMap">
+        SELECT
+            hotspot.f_id,
+            hotspot.f_hotspot_key,
+            hotspot.f_item_fingerprint,
+            hotspot.f_title_fingerprint,
+            hotspot.f_title,
+            hotspot.f_summary,
+            hotspot.f_primary_channel_item_id,
+            hotspot.f_source_channel_item_ids_json,
+            hotspot.f_heat_score,
+            hotspot.f_heat_change,
+            hotspot.f_heat_score_time,
+            hotspot.f_channel_coverage_count,
+            hotspot.f_platform_coverage_count,
+            hotspot.f_trend_status,
+            hotspot.f_first_seen_time,
+            hotspot.f_last_seen_time,
+            hotspot.f_display_status,
+            hotspot.f_suppression_reason,
+            hotspot.f_merge_evidence_json,
+            hotspot.f_create_time,
+            hotspot.f_update_time,
+            hotspot.f_version,
+            hotspot.f_deleted
+        FROM tb_hotspot_item hotspot
+        WHERE hotspot.f_deleted = 0
+          AND EXISTS (
+              SELECT 1
+              FROM jsonb_array_elements_text(hotspot.f_source_channel_item_ids_json) source_id
+              WHERE source_id::bigint IN
+              <foreach collection="channelItemIds" item="channelItemId"
+                       open="(" separator="," close=")">
+                  #{channelItemId}
+              </foreach>
+          )
+        ORDER BY hotspot.f_last_seen_time DESC, hotspot.f_id DESC
+    </select>
+
+    <select id="listGlobalSearchHotspots" resultMap="hotspotItemResultMap">
+        SELECT
+            <include refid="globalHotspotColumns"/>,
+            <include refid="globalHotspotSearchRank"/> AS search_rank
+        FROM tb_hotspot_item h
+        <include refid="globalHotspotSearchWhere"/>
+        ORDER BY
+            search_rank DESC,
+            h.f_heat_score DESC NULLS LAST,
+            h.f_last_seen_time DESC NULLS LAST,
+            h.f_id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countGlobalSearchHotspots" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM tb_hotspot_item h
+        <include refid="globalHotspotSearchWhere"/>
+    </select>
+
+    <sql id="channelFactRowsCte">
+        selected_channels AS (
+            SELECT
+                c.f_id AS channel_id,
+                c.f_is_primary_hotlist AS primary_hotlist
+            FROM tb_inspiration_channel c
+            JOIN tb_inspiration_platform p
+              ON p.f_id = c.f_platform_id
+             AND p.f_lifecycle_status = 'active'
+             AND p.f_deleted = 0
+            WHERE c.f_hotlist_enabled = true
+              AND c.f_lifecycle_status = 'active'
+              AND c.f_entry_type = 'executable_channel'
+              AND c.f_config_status = 'ready'
+              AND c.f_compliance_status = 'allowed'
+              AND c.f_collect_policy &lt;&gt; 'manual'
+              AND c.f_manual_required = false
+              AND c.f_deleted = 0
+            <if test="platformId != null">
+                AND p.f_id = #{platformId}
+            </if>
+            <if test="channelId != null">
+                AND c.f_id = #{channelId}
+            </if>
+            <if test="platformKey != null and platformKey != ''">
+                AND p.f_platform_key = #{platformKey}
+            </if>
+            <if test="channelKey != null and channelKey != ''">
+                AND c.f_channel_key = #{channelKey}
+            </if>
+            <if test="followed">
+                AND EXISTS (
+                    SELECT 1
+                    FROM tb_inspiration_user_follow f
+                    WHERE f.f_workspace_id = #{workspaceId}
+                      AND f.f_user_id = #{userId}
+                      AND f.f_follow_scene = 'hotlist'
+                      AND f.f_inspiration_type = 'hotlist'
+                      AND f.f_follow_status = 'active'
+                      AND f.f_deleted = 0
+                      AND (
+                          (f.f_target_type = 'platform' AND f.f_target_id = p.f_id)
+                          OR (f.f_target_type = 'channel' AND f.f_target_id = c.f_id)
+                      )
+                )
+            </if>
+        ),
+        channel_rows AS (
+            SELECT
+                COALESCE(
+                    'hotspot:' || latest_observation.f_hotspot_item_id::text,
+                    'channel-item:' || ci.f_id::text
+                ) AS dedup_key,
+                latest_observation.f_hotspot_item_id AS hotspot_item_id,
+                ci.f_id AS channel_item_id,
+                ci.f_current_raw_heat_text AS raw_heat_text,
+                ci.f_current_raw_heat_value AS raw_heat_value,
+                ci.f_heat_score AS heat_score,
+                <choose>
+                    <when test="keyword != null and keyword != ''">
+                        <include refid="channelHotspotSearchRank"/>
+                    </when>
+                    <otherwise>0</otherwise>
+                </choose> AS search_rank,
+                selected.channel_id AS channel_id,
+                selected.primary_hotlist AS primary_hotlist,
+                ci.f_last_seen_time AS snapshot_time
+            FROM selected_channels selected
+            JOIN tb_inspiration_channel_item ci
+              ON ci.f_channel_id = selected.channel_id
+             AND ci.f_last_seen_time &gt;= #{cutoffTime}
+             AND ci.f_presence_status IN ('active', 'off_board', 'stale')
+             AND ci.f_deleted = 0
+            LEFT JOIN LATERAL (
+                SELECT
+                    observation.f_hotspot_item_id
+                FROM tb_inspiration_item_observation observation
+                WHERE observation.f_channel_item_id = ci.f_id
+                  AND observation.f_observation_date &gt;= CAST(#{cutoffTime} AS date)
+                  AND observation.f_hotspot_item_id IS NOT NULL
+                ORDER BY observation.f_captured_time DESC, observation.f_id DESC
+                LIMIT 1
+            ) latest_observation ON true
+            LEFT JOIN tb_hotspot_item h
+              ON h.f_id = latest_observation.f_hotspot_item_id
+             AND h.f_deleted = 0
+            WHERE 1 = 1
+            <if test="keyword != null and keyword != ''">
+                AND (
+                    (
+                        COALESCE(ci.f_title, '')
+                        || ' '
+                        || COALESCE(ci.f_summary, '')
+                    ) ILIKE CONCAT('%', #{keyword}, '%')
+                    OR (
+                        CHAR_LENGTH(#{keyword}) &gt;= 3
+                        AND (
+                            COALESCE(ci.f_title, '')
+                            || ' '
+                            || COALESCE(ci.f_summary, '')
+                        ) % #{keyword}
+                    )
+                )
+            </if>
+            <if test="publishedStart != null">
+                AND ci.f_published_time &gt;= #{publishedStart}
+            </if>
+            <if test="publishedEnd != null">
+                AND ci.f_published_time &lt; #{publishedEnd}
+            </if>
+            <if test="industryKey != null and industryKey != ''">
+                AND (
+                    EXISTS (
+                        SELECT 1
+                        FROM tb_inspiration_industry_relation iii
+                        JOIN tb_inspiration_industry ii
+                          ON ii.f_id = iii.f_industry_id
+                         AND ii.f_classification_scope = 'content'
+                         AND ii.f_deleted = 0
+                        WHERE iii.f_target_type = 'channel_item'
+                          AND iii.f_target_id = ci.f_id
+                          AND iii.f_deleted = 0
+                          AND (iii.f_match_type = 'manual' OR iii.f_is_primary = true)
+                          AND ii.f_industry_key = #{industryKey}
+                    )
+                    OR EXISTS (
+                        SELECT 1
+                        FROM tb_inspiration_industry_relation iii
+                        JOIN tb_inspiration_industry ii
+                          ON ii.f_id = iii.f_industry_id
+                         AND ii.f_classification_scope = 'content'
+                         AND ii.f_deleted = 0
+                        WHERE iii.f_target_type = 'hotspot_item'
+                          AND iii.f_target_id = h.f_id
+                          AND iii.f_deleted = 0
+                          AND (iii.f_match_type = 'manual' OR iii.f_is_primary = true)
+                          AND ii.f_industry_key = #{industryKey}
+                    )
+                )
+            </if>
+        )
+    </sql>
+
+    <select id="listChannelHotspots"
+            resultType="com.pip.studio.module.inspiration.model.dto.HotspotChannelItemRow">
+        WITH
+        <include refid="channelFactRowsCte"/>,
+        aggregated AS (
+            SELECT
+                dedup_key,
+                MAX(hotspot_item_id) AS hotspot_item_id,
+                MAX(heat_score) AS heat_score,
+                MAX(search_rank) AS search_rank,
+                COUNT(DISTINCT channel_id) AS channel_count,
+                MAX(snapshot_time) AS snapshot_time
+            FROM channel_rows
+            GROUP BY dedup_key
+        ),
+        representative AS (
+            SELECT DISTINCT ON (dedup_key)
+                dedup_key,
+                hotspot_item_id,
+                channel_item_id,
+                raw_heat_text,
+                raw_heat_value
+            FROM channel_rows
+            ORDER BY
+                dedup_key,
+                heat_score DESC NULLS LAST,
+                primary_hotlist DESC,
+                channel_id ASC
+        )
+        SELECT
+            a.hotspot_item_id AS hotspot_item_id,
+            representative.channel_item_id AS channel_item_id,
+            representative.raw_heat_text AS raw_heat_text,
+            representative.raw_heat_value AS raw_heat_value,
+            a.heat_score AS heat_score,
+            a.channel_count AS channel_count,
+            a.snapshot_time AS snapshot_time
+        FROM aggregated a
+        JOIN representative
+          ON representative.dedup_key = a.dedup_key
+        ORDER BY
+            <if test="keyword != null and keyword != ''">
+                a.search_rank DESC,
+            </if>
+            a.heat_score DESC NULLS LAST,
+            a.snapshot_time DESC,
+            representative.channel_item_id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countChannelHotspots" resultType="java.lang.Long">
+        WITH
+        <include refid="channelFactRowsCte"/>
+        SELECT COUNT(DISTINCT dedup_key)
+        FROM channel_rows
+    </select>
+
+    <select id="listGlobalHeatRanks"
+            resultType="com.pip.studio.module.inspiration.model.dto.HotspotHeatRankRow">
+        WITH ranked_hotspots AS (
+            SELECT
+                f_id AS hotspot_item_id,
+                CAST(ROW_NUMBER() OVER (
+                    ORDER BY
+                        f_heat_score DESC,
+                        f_last_seen_time DESC,
+                        f_id DESC
+                ) AS INTEGER) AS heat_rank_no,
+                f_heat_score AS heat_score
+            FROM tb_hotspot_item
+            WHERE f_display_status = 'active'
+              AND f_heat_score &gt; 0
+              AND f_last_seen_time &gt;= #{cutoffTime}
+              AND f_deleted = 0
+              AND EXISTS (
+                  SELECT 1
+                  FROM jsonb_array_elements_text(
+                      CASE
+                          WHEN jsonb_typeof(tb_hotspot_item.f_source_channel_item_ids_json) = 'array'
+                              THEN tb_hotspot_item.f_source_channel_item_ids_json
+                          ELSE '[]'::jsonb
+                      END
+                  ) source_id
+                  JOIN tb_inspiration_channel_item ci
+                    ON ci.f_id = source_id::bigint
+                   AND ci.f_deleted = 0
+                  JOIN tb_inspiration_channel c
+                    ON c.f_id = ci.f_channel_id
+                  JOIN tb_inspiration_platform p
+                    ON p.f_id = c.f_platform_id
+                   AND p.f_lifecycle_status = 'active'
+                   AND p.f_deleted = 0
+                  WHERE source_id ~ '^[0-9]+$'
+                  <include refid="executableHotlistChannelConditions"/>
+              )
+        )
+        SELECT
+            hotspot_item_id,
+            heat_rank_no,
+            heat_score
+        FROM ranked_hotspots
+        WHERE hotspot_item_id IN
+        <foreach collection="hotspotItemIds" item="hotspotItemId" open="(" separator="," close=")">
+            #{hotspotItemId}
+        </foreach>
+    </select>
+
+    <select id="snapshotState"
+            resultType="com.pip.studio.module.inspiration.model.dto.HotspotSnapshotStateRow">
+        SELECT
+            COUNT(DISTINCT c.f_id) AS active_channel_count,
+            COUNT(DISTINCT c.f_id) FILTER (
+                WHERE r.f_snapshot_authoritative = true
+                  AND r.f_status = 'succeeded'
+                  AND COALESCE(r.f_finished_time, r.f_started_time) &gt;= #{cutoffTime}
+            ) AS fresh_channel_count,
+            MAX(COALESCE(r.f_finished_time, r.f_started_time)) AS latest_snapshot_time
+        FROM tb_inspiration_channel c
+        JOIN tb_inspiration_platform p
+          ON p.f_id = c.f_platform_id
+         AND p.f_lifecycle_status = 'active'
+         AND p.f_deleted = 0
+        LEFT JOIN tb_inspiration_collect_record r
+          ON r.f_id = c.f_last_snapshot_collect_record_id
+         AND r.f_channel_id = c.f_id
+         AND r.f_deleted = 0
+        WHERE c.f_hotlist_enabled = true
+          AND c.f_lifecycle_status = 'active'
+          AND c.f_entry_type = 'executable_channel'
+          AND c.f_config_status = 'ready'
+          AND c.f_compliance_status = 'allowed'
+          AND c.f_collect_policy &lt;&gt; 'manual'
+          AND c.f_manual_required = false
+          AND c.f_deleted = 0
+        <if test="platformId != null">
+            AND p.f_id = #{platformId}
+        </if>
+        <if test="channelId != null">
+            AND c.f_id = #{channelId}
+        </if>
+        <if test="platformKey != null and platformKey != ''">
+            AND p.f_platform_key = #{platformKey}
+        </if>
+        <if test="channelKey != null and channelKey != ''">
+            AND c.f_channel_key = #{channelKey}
+        </if>
+    </select>
+</mapper>

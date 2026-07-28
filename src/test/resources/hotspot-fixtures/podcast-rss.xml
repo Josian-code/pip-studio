@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+  <channel>
+    <title>Podcast Fixture</title>
+    <link>https://fixture.example/podcast</link>
+    <description>Podcast fixture</description>
+    <item>
+      <guid>podcast-1</guid>
+      <title>Podcast discovery item</title>
+      <link>https://fixture.example/podcast-1</link>
+      <description>Podcast episode summary</description>
+      <itunes:author>Podcast Host</itunes:author>
+      <enclosure url="https://fixture.example/media/podcast-1.mp3" type="audio/mpeg" length="1024"/>
+      <pubDate>Tue, 14 Jul 2026 10:15:00 GMT</pubDate>
+    </item>
+  </channel>
+</rss>

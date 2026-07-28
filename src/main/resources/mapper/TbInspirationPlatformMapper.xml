@@ -1,0 +1,369 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.inspiration.mapper.TbInspirationPlatformMapper">
+
+    <sql id="adminPlatformSummaryCtes">
+        WITH filtered_channels AS (
+            SELECT
+                p.f_id AS platform_id,
+                p.f_platform_key AS platform_key,
+                p.f_platform_name AS platform_name,
+                p.f_default_region AS region,
+                p.f_default_language AS language,
+                p.f_platform_type AS content_type,
+                p.f_sort_weight AS platform_sort_weight,
+                c.f_id AS channel_id,
+                c.f_channel_key AS channel_key,
+                c.f_collect_mode AS collect_mode,
+                c.f_auth_mode AS auth_mode,
+                c.f_lifecycle_status AS lifecycle_status,
+                c.f_compliance_status AS compliance_status,
+                c.f_refresh_interval_seconds AS refresh_interval_seconds,
+                r.f_status AS last_status,
+                r.f_stage AS last_stage,
+                r.f_trigger_type AS last_trigger_type,
+                r.f_started_time AS last_started_time,
+                r.f_finished_time AS last_finished_time,
+                r.f_quality_score AS last_quality_score,
+                r.f_quality_level AS last_quality_level,
+                r.f_quality_reason AS last_quality_reason,
+                r.f_risk_level AS last_risk_level,
+                r.f_error_code AS last_error_code,
+                r.f_error_message AS last_error_message
+            FROM tb_inspiration_platform p
+            JOIN tb_inspiration_channel c
+              ON c.f_platform_id = p.f_id
+             AND c.f_deleted = 0
+            LEFT JOIN tb_inspiration_collect_record r
+              ON r.f_id = c.f_last_collect_record_id
+             AND r.f_channel_id = c.f_id
+             AND r.f_deleted = 0
+            WHERE p.f_deleted = 0
+            <if test="platformKey != null and platformKey != ''">
+                AND p.f_platform_key = #{platformKey}
+            </if>
+            <if test="status != null and status != ''">
+                AND c.f_lifecycle_status = #{status}
+            </if>
+            <if test="region != null and region != ''">
+                AND p.f_default_region = #{region}
+            </if>
+            <if test="contentType != null and contentType != ''">
+                AND p.f_platform_type = #{contentType}
+            </if>
+            <if test="collectMode != null and collectMode != ''">
+                AND c.f_collect_mode = #{collectMode}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (
+                    p.f_platform_key ILIKE CONCAT('%', #{keyword}, '%')
+                    OR p.f_platform_name ILIKE CONCAT('%', #{keyword}, '%')
+                    OR c.f_channel_key ILIKE CONCAT('%', #{keyword}, '%')
+                    OR c.f_channel_name ILIKE CONCAT('%', #{keyword}, '%')
+                )
+            </if>
+        ),
+        channel_summary AS (
+            SELECT
+                platform_id,
+                MAX(platform_key) AS platform_key,
+                MAX(platform_name) AS platform_name,
+                MAX(region) AS region,
+                MAX(language) AS language,
+                MAX(content_type) AS content_type,
+                MAX(platform_sort_weight) AS platform_sort_weight,
+                CAST(jsonb_agg(DISTINCT channel_key ORDER BY channel_key) AS text) AS channel_keys_json,
+                CAST(jsonb_agg(DISTINCT collect_mode ORDER BY collect_mode) AS text) AS collect_modes_json,
+                CAST(jsonb_build_array(MAX(content_type)) AS text) AS channel_types_json,
+                COUNT(*)::integer AS channel_count,
+                COUNT(*) FILTER (WHERE lifecycle_status = 'active')::integer AS active_channel_count,
+                COUNT(*) FILTER (WHERE lifecycle_status = 'paused')::integer AS paused_channel_count,
+                COUNT(*) FILTER (WHERE lifecycle_status = 'restricted')::integer AS restricted_channel_count,
+                COUNT(*) FILTER (
+                    WHERE COALESCE(auth_mode, 'none') NOT IN ('', 'none')
+                )::integer AS auth_required_channel_count,
+                COUNT(*) FILTER (WHERE lifecycle_status = 'disabled')::integer AS disabled_channel_count,
+                COUNT(*) FILTER (
+                    WHERE lifecycle_status = 'active'
+                      AND compliance_status != 'blocked'
+                )::integer AS collectable_channel_count,
+                MAX(
+                    CASE
+                        WHEN COALESCE(last_risk_level, 'normal') = 'blocked' THEN 5
+                        WHEN COALESCE(last_risk_level, 'normal') != 'normal'
+                             OR last_status IN ('failed', 'timeout') THEN 3
+                        WHEN last_status IN ('success', 'succeeded') THEN 1
+                        WHEN lifecycle_status = 'active' THEN 1
+                        WHEN lifecycle_status IN ('restricted', 'paused') THEN 3
+                        WHEN lifecycle_status = 'disabled' THEN 5
+                        ELSE 2
+                    END
+                ) AS health_rank,
+                ROUND(AVG(last_quality_score))::integer AS quality_score,
+                MAX(
+                    CASE COALESCE(
+                        NULLIF(last_quality_level, ''),
+                        CASE
+                            WHEN lifecycle_status = 'active' AND compliance_status != 'blocked' THEN 'stable'
+                            ELSE 'warning'
+                        END
+                    )
+                        WHEN 'excellent' THEN 1
+                        WHEN 'stable' THEN 2
+                        WHEN 'pending' THEN 3
+                        WHEN 'warning' THEN 4
+                        WHEN 'risk' THEN 5
+                        WHEN 'blocked' THEN 6
+                        WHEN 'disabled' THEN 7
+                        ELSE 3
+                    END
+                ) AS quality_rank,
+                STRING_AGG(
+                    DISTINCT COALESCE(
+                        NULLIF(last_quality_reason, ''),
+                        CASE
+                            WHEN lifecycle_status = 'active' AND compliance_status != 'blocked'
+                                THEN '渠道配置可采集'
+                            WHEN compliance_status = 'blocked'
+                                THEN '渠道合规状态为 blocked'
+                            ELSE '渠道生命周期状态为 ' || lifecycle_status
+                        END
+                    ),
+                    '；'
+                ) AS quality_reason,
+                MIN(
+                    COALESCE(last_finished_time, last_started_time, #{now})
+                    + make_interval(secs =&gt; GREATEST(refresh_interval_seconds, 1))
+                ) AS next_collect_time
+            FROM filtered_channels
+            GROUP BY platform_id
+        ),
+        latest_run AS (
+            SELECT DISTINCT ON (platform_id)
+                platform_id,
+                last_trigger_type,
+                last_status,
+                last_started_time,
+                last_finished_time,
+                last_error_code,
+                last_error_message
+            FROM filtered_channels
+            WHERE last_started_time IS NOT NULL OR last_finished_time IS NOT NULL
+            ORDER BY
+                platform_id,
+                COALESCE(last_finished_time, last_started_time) DESC,
+                channel_id DESC
+        ),
+        recent_stats AS (
+            SELECT
+                fc.platform_id,
+                COUNT(*)::integer AS recent_record_count,
+                COALESCE(SUM(r.f_fetched_count), 0)::integer AS fetched_count_24h,
+                COALESCE(SUM(r.f_inserted_count), 0)::integer AS inserted_count_24h,
+                COALESCE(SUM(r.f_updated_count), 0)::integer AS updated_count_24h,
+                COALESCE(SUM(r.f_failed_count), 0)::integer AS failed_count_24h
+            FROM filtered_channels fc
+            JOIN tb_inspiration_collect_record r
+              ON r.f_channel_id = fc.channel_id
+             AND r.f_started_time &gt;= #{runSince}
+             AND r.f_deleted = 0
+            GROUP BY fc.platform_id
+        ),
+        item_stats AS (
+            SELECT
+                fc.platform_id,
+                COUNT(*)::integer AS active_hotspot_count,
+                COUNT(*) FILTER (
+                    WHERE NULLIF(COALESCE(i.f_cover_source_url, i.f_cover_storage_key, ''), '') IS NOT NULL
+                )::integer AS cover_count,
+                COUNT(*) FILTER (WHERE i.f_published_time IS NOT NULL)::integer AS published_count,
+                COUNT(*) FILTER (
+                    WHERE i.f_current_rank_no &gt; 0
+                       OR i.f_heat_available = true
+                       OR i.f_current_raw_heat_text NOT IN ('', 'unavailable')
+                       OR i.f_metric_json != '{}'::jsonb
+                )::integer AS heat_evidence_count,
+                BOOL_OR(i.f_current_rank_no &gt; 0) AS has_rank_evidence,
+                BOOL_OR(
+                    i.f_heat_available = true
+                    OR i.f_current_raw_heat_text NOT IN ('', 'unavailable')
+                    OR i.f_metric_json != '{}'::jsonb
+                ) AS has_metric_evidence
+            FROM filtered_channels fc
+            JOIN tb_inspiration_channel_item i
+              ON i.f_channel_id = fc.channel_id
+             AND i.f_last_seen_time &gt;= #{itemSince}
+             AND i.f_deleted = 0
+            GROUP BY fc.platform_id
+        ),
+        risk_stats AS (
+            SELECT
+                fc.platform_id,
+                COUNT(*)::integer AS open_risk_count,
+                MAX(
+                    CASE r.f_risk_level
+                        WHEN 'blocked' THEN 4
+                        WHEN 'risk' THEN 3
+                        WHEN 'high' THEN 3
+                        WHEN 'warning' THEN 2
+                        WHEN 'medium' THEN 2
+                        WHEN 'low' THEN 1
+                        ELSE 0
+                    END
+                ) AS highest_risk_rank
+            FROM filtered_channels fc
+            JOIN tb_inspiration_collect_record r
+              ON r.f_channel_id = fc.channel_id
+             AND r.f_risk_level != 'normal'
+             AND r.f_deleted = 0
+            GROUP BY fc.platform_id
+        ),
+        platform_summary AS (
+            SELECT
+                cs.platform_key,
+                cs.platform_name,
+                cs.region,
+                cs.language,
+                cs.content_type,
+                cs.platform_sort_weight,
+                cs.channel_keys_json,
+                cs.collect_modes_json,
+                cs.channel_types_json,
+                cs.channel_count,
+                cs.active_channel_count,
+                cs.paused_channel_count,
+                cs.restricted_channel_count,
+                cs.auth_required_channel_count,
+                cs.disabled_channel_count,
+                cs.collectable_channel_count,
+                CASE cs.health_rank
+                    WHEN 5 THEN 'blocked'
+                    WHEN 4 THEN 'risk'
+                    WHEN 3 THEN 'warning'
+                    WHEN 2 THEN 'unknown'
+                    ELSE 'healthy'
+                END AS health_status,
+                cs.quality_score,
+                CASE cs.quality_rank
+                    WHEN 7 THEN 'disabled'
+                    WHEN 6 THEN 'blocked'
+                    WHEN 5 THEN 'risk'
+                    WHEN 4 THEN 'warning'
+                    WHEN 3 THEN 'pending'
+                    WHEN 2 THEN 'stable'
+                    ELSE 'excellent'
+                END AS quality_level,
+                COALESCE(cs.quality_reason, '') AS quality_reason,
+                CASE
+                    WHEN cs.disabled_channel_count = cs.channel_count THEN 'disabled'
+                    WHEN COALESCE(risks.open_risk_count, 0) &gt; 0 THEN 'risk'
+                    WHEN latest.last_status IN ('failed', 'timeout') THEN 'failed'
+                    WHEN latest.last_status = 'partial_failed' THEN 'partial_failed'
+                    WHEN cs.restricted_channel_count &gt; 0 THEN 'restricted'
+                    WHEN COALESCE(recent.recent_record_count, 0) = 0 THEN 'no_data'
+                    ELSE 'normal'
+                END AS collection_status,
+                COALESCE(latest.last_trigger_type, '') AS last_run_trigger_type,
+                COALESCE(latest.last_status, '') AS last_run_status,
+                latest.last_started_time AS last_run_started_time,
+                latest.last_finished_time AS last_run_finished_time,
+                cs.next_collect_time,
+                COALESCE(recent.fetched_count_24h, 0) AS fetched_count_24h,
+                COALESCE(recent.inserted_count_24h, 0) AS inserted_count_24h,
+                COALESCE(recent.updated_count_24h, 0) AS updated_count_24h,
+                COALESCE(recent.failed_count_24h, 0) AS failed_count_24h,
+                COALESCE(items.active_hotspot_count, 0) AS active_hotspot_count,
+                CASE
+                    WHEN COALESCE(items.active_hotspot_count, 0) = 0 THEN 0
+                    ELSE ROUND(items.cover_count * 100.0 / items.active_hotspot_count)::integer
+                END AS cover_coverage_rate,
+                CASE
+                    WHEN COALESCE(items.active_hotspot_count, 0) = 0 THEN 0
+                    ELSE ROUND(items.published_count * 100.0 / items.active_hotspot_count)::integer
+                END AS published_at_coverage_rate,
+                CASE
+                    WHEN COALESCE(items.active_hotspot_count, 0) = 0 THEN 0
+                    ELSE ROUND(items.heat_evidence_count * 100.0 / items.active_hotspot_count)::integer
+                END AS heat_evidence_coverage_rate,
+                COALESCE(items.has_rank_evidence, false) AS has_rank_evidence,
+                COALESCE(items.has_metric_evidence, false) AS has_metric_evidence,
+                COALESCE(risks.open_risk_count, 0) AS open_risk_count,
+                CASE COALESCE(risks.highest_risk_rank, 0)
+                    WHEN 4 THEN 'blocked'
+                    WHEN 3 THEN 'high'
+                    WHEN 2 THEN 'warning'
+                    WHEN 1 THEN 'low'
+                    ELSE 'none'
+                END AS highest_risk_level,
+                COALESCE(latest.last_error_code, '') AS latest_error_code,
+                COALESCE(latest.last_error_message, '') AS latest_error_message
+            FROM channel_summary cs
+            LEFT JOIN latest_run latest ON latest.platform_id = cs.platform_id
+            LEFT JOIN recent_stats recent ON recent.platform_id = cs.platform_id
+            LEFT JOIN item_stats items ON items.platform_id = cs.platform_id
+            LEFT JOIN risk_stats risks ON risks.platform_id = cs.platform_id
+        )
+    </sql>
+
+    <select id="listAdminPlatformSummaries"
+            resultType="com.pip.studio.module.inspiration.model.dto.InspirationNewsPlatformSummaryRow">
+        <include refid="adminPlatformSummaryCtes"/>
+        SELECT
+            platform_key,
+            platform_name,
+            region,
+            language,
+            content_type,
+            channel_keys_json,
+            collect_modes_json,
+            channel_types_json,
+            channel_count,
+            active_channel_count,
+            paused_channel_count,
+            restricted_channel_count,
+            auth_required_channel_count,
+            disabled_channel_count,
+            collectable_channel_count,
+            health_status,
+            quality_score,
+            quality_level,
+            quality_reason,
+            collection_status,
+            last_run_trigger_type,
+            last_run_status,
+            last_run_started_time,
+            last_run_finished_time,
+            next_collect_time,
+            fetched_count_24h,
+            inserted_count_24h,
+            updated_count_24h,
+            failed_count_24h,
+            active_hotspot_count,
+            cover_coverage_rate,
+            published_at_coverage_rate,
+            heat_evidence_coverage_rate,
+            has_rank_evidence,
+            has_metric_evidence,
+            open_risk_count,
+            highest_risk_level,
+            latest_error_code,
+            latest_error_message
+        FROM platform_summary
+        <if test="collectionStatus != null and collectionStatus != ''">
+            WHERE collection_status = #{collectionStatus}
+        </if>
+        ORDER BY platform_sort_weight ASC, platform_name ASC, platform_key ASC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countAdminPlatformSummaries" resultType="java.lang.Long">
+        <include refid="adminPlatformSummaryCtes"/>
+        SELECT COUNT(*)
+        FROM platform_summary
+        <if test="collectionStatus != null and collectionStatus != ''">
+            WHERE collection_status = #{collectionStatus}
+        </if>
+    </select>
+</mapper>

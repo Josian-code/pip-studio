@@ -1,0 +1,4218 @@
+{
+  "template_meta": {
+    "template_id": "tpl_4c58c116fa8d",
+    "template_name": "气候变化峰会达成突破性协议：全球承诺2035年前减排50%",
+    "source_file": "新闻时事/t1.html",
+    "source_kind": "local_html",
+    "source_format": "html",
+    "source_url": "",
+    "source_hash": "ad04a9f0a415c630c983619f4a5e9254f3334b2d",
+    "style_name": "新闻时事模板组件",
+    "template_type": "wechat_article_html",
+    "visual_summary": "主色 #333, #2c3e50, #34495e，包含渐变背景，有卡片阴影，圆角组件明显，版式为 image_story",
+    "suitable_for": [
+      "新闻时事"
+    ],
+    "avoid_for": [],
+    "content_density": "medium",
+    "layout_type": "image_story",
+    "has_animation": false,
+    "has_svg": true,
+    "has_image": true,
+    "has_chart": true,
+    "wechat_compatibility": "high",
+    "extracted_at": "2026-05-30T14:26:34Z",
+    "engine_version": "template-asset-engine-v1"
+  },
+  "design_dna": {
+    "primary_colors": [
+      "#333",
+      "#2c3e50",
+      "#34495e"
+    ],
+    "secondary_colors": [
+      "white",
+      "rgba(0,0,0,0.1)",
+      "#ecf0f1"
+    ],
+    "accent_colors": [
+      "white",
+      "rgba(0,0,0,0.1)",
+      "#ecf0f1",
+      "#3498db",
+      "#2980b9"
+    ],
+    "background_colors": [
+      "#2c3e50",
+      "#34495e",
+      "#3498db",
+      "#2980b9",
+      "#f8f9fa",
+      "rgba(44,62,80,0.85)"
+    ],
+    "gradients": [
+      "linear-gradient(135deg, #2c3e50, #34495e)",
+      "linear-gradient(135deg, #3498db, #2980b9)"
+    ],
+    "font_families": [
+      "'Noto Sans SC',sans-serif"
+    ],
+    "font_scale": {
+      "h1": "28px",
+      "h2": "22px",
+      "h3": "15px",
+      "body": "16px",
+      "caption": "15px"
+    },
+    "font_weight_scale": {
+      "title": "700",
+      "subtitle": "700",
+      "section_title": "700",
+      "body": "600",
+      "strong": ""
+    },
+    "radius_scale": [
+      "0 0 25px 25px",
+      "12px",
+      "10px"
+    ],
+    "shadow_styles": [
+      "0 4px 12px rgba(0,0,0,0.1)",
+      "0 4px 12px rgba(52,152,219,0.2)",
+      "0 4px 15px rgba(0,0,0,0.08)",
+      "0 4px 12px rgba(0,0,0,0.15)",
+      "0 3px 10px rgba(0,0,0,0.08)",
+      "0 2px 8px rgba(0,0,0,0.06)"
+    ],
+    "spacing_scale": [
+      "margin: 0 auto",
+      "padding: 20px 16px",
+      "margin-bottom: 20px",
+      "margin-bottom: 6px",
+      "margin: 0 0 12px 0",
+      "margin-bottom: 12px",
+      "margin-right: 6px",
+      "padding: 0 0",
+      "margin-bottom: 24px",
+      "padding-left: 16px",
+      "margin: 0",
+      "margin-bottom: 28px",
+      "margin-bottom: 16px",
+      "margin-right: 8px",
+      "padding: 20px",
+      "margin: 24px 0",
+      "margin-bottom: 10px",
+      "margin: 0 0 10px 0",
+      "margin: 20px 0",
+      "margin: 0 0 15px 0",
+      "margin-top: 10px",
+      "padding: 12px 16px",
+      "margin-top: -5px",
+      "gap: 15px",
+      "padding: 12px 15px",
+      "padding: 15px",
+      "margin-right: 10px",
+      "padding: 0 0 30px 0",
+      "gap: 14px",
+      "padding: 10px 12px",
+      "margin: 0 0 6px 0"
+    ],
+    "border_styles": [
+      "border-radius: 0 0 25px 25px",
+      "border-left: 4px solid #3498db",
+      "border-radius: 12px",
+      "border-top-left-radius: 12px",
+      "border-top-right-radius: 12px",
+      "border-bottom-left-radius: 0",
+      "border-bottom-right-radius: 0",
+      "border-bottom-left-radius: 12px",
+      "border-bottom-right-radius: 12px",
+      "border-radius: 10px"
+    ],
+    "card_styles": [
+      "linear-gradient(135deg, #2c3e50, #34495e)",
+      "0 0 25px 25px",
+      "0 4px 12px rgba(0,0,0,0.1)",
+      "linear-gradient(135deg, #3498db, #2980b9)",
+      "12px",
+      "0 4px 12px rgba(52,152,219,0.2)",
+      "#f8f9fa",
+      "0 4px 15px rgba(0,0,0,0.08)",
+      "0 4px 12px rgba(0,0,0,0.15)",
+      "rgba(44,62,80,0.85)",
+      "0 3px 10px rgba(0,0,0,0.08)",
+      "#3498db",
+      "10px",
+      "0 2px 8px rgba(0,0,0,0.06)"
+    ],
+    "title_styles": [
+      "font-size:28px; font-weight:700; margin:0 0 12px 0; line-height:1.2;",
+      "font-size:22px; font-weight:700; color:#2c3e50; margin-bottom:16px; position:relative;",
+      "font-size:18px; margin:0 0 15px 0; color:#2c3e50; font-weight:600;",
+      "font-size:18px; font-weight:600; color:#2c3e50; margin-bottom:16px; display:flex; align-items:center;"
+    ],
+    "paragraph_styles": [
+      "font-size:18px; line-height:1.7; color:#2c3e50; font-weight:500; border-left:4px solid #3498db; padding-left:16px; margin:0;",
+      "font-size:16px; line-height:1.8; margin-bottom:16px; color:#333;",
+      "font-size:18px; line-height:1.5; margin:0 0 10px 0; font-style:italic;",
+      "font-size:16px; line-height:1.8; color:#333;"
+    ],
+    "image_styles": [
+      "width:100%; height:auto; display:block; border-top-left-radius:12px; border-top-right-radius:12px; border-bottom-left-radius:0; border-bottom-right-radius:0; box-shadow:0 4px 12px rgba(0,0,0,0.15);",
+      "width:100%; height:100%; object-fit:cover;"
+    ],
+    "icon_styles": [
+      "margin-right:6px; fill:currentColor;",
+      "vertical-align:middle; margin-right:8px; fill:#3498db;",
+      "fill:white; opacity:0.8; margin-bottom:10px;",
+      "overflow:visible;",
+      "fill:#2c3e50; margin-right:10px;",
+      "fill:#3498db; margin-right:8px;"
+    ],
+    "svg_styles": [
+      "margin-right:6px; fill:currentColor;",
+      "vertical-align:middle; margin-right:8px; fill:#3498db;",
+      "fill:white; opacity:0.8; margin-bottom:10px;",
+      "overflow:visible;",
+      "fill:#2c3e50; margin-right:10px;",
+      "fill:#3498db; margin-right:8px;"
+    ],
+    "animation_styles": [],
+    "decoration_styles": [
+      "border-radius: 0 0 25px 25px",
+      "border-left: 4px solid #3498db",
+      "border-radius: 12px",
+      "border-top-left-radius: 12px",
+      "border-top-right-radius: 12px",
+      "border-bottom-left-radius: 0",
+      "border-bottom-right-radius: 0",
+      "border-bottom-left-radius: 12px",
+      "border-bottom-right-radius: 12px",
+      "border-radius: 10px",
+      "linear-gradient(135deg, #2c3e50, #34495e)",
+      "linear-gradient(135deg, #3498db, #2980b9)",
+      "0 4px 12px rgba(0,0,0,0.1)",
+      "0 4px 12px rgba(52,152,219,0.2)",
+      "0 4px 15px rgba(0,0,0,0.08)",
+      "0 4px 12px rgba(0,0,0,0.15)",
+      "0 3px 10px rgba(0,0,0,0.08)",
+      "0 2px 8px rgba(0,0,0,0.06)"
+    ],
+    "layout_patterns": [
+      "display: flex",
+      "align-items: center",
+      "position: relative",
+      "overflow: visible",
+      "display: block",
+      "flex-direction: column",
+      "gap: 15px",
+      "overflow: hidden",
+      "gap: 14px"
+    ],
+    "visual_mood": [
+      "gradient",
+      "card_shadow",
+      "high_contrast",
+      "新闻时事"
+    ],
+    "content_density": "medium",
+    "wechat_compatibility_notes": []
+  },
+  "components": [
+    {
+      "component_id": "tpl_4c58c116fa8d_page_container_001",
+      "template_id": "tpl_4c58c116fa8d",
+      "component_type": "page_container",
+      "component_name": "整页容器",
+      "component_role": "承载整篇文章的外层排版、字体、背景和全局间距。",
+      "raw_html": "<section style=\"max-width:100%; margin:0 auto; font-family:'Noto Sans SC',sans-serif; color:#333; line-height:1.6; overflow-x:hidden;\">{{content}}</section>",
+      "normalized_html": "<section style=\"max-width:100%; margin:0 auto; font-family:'Noto Sans SC',sans-serif; color:#333; line-height:1.6; overflow-x:hidden;\">{{content}}</section>",
+      "slots": {
+        "content": {
+          "type": "html",
+          "kind": "content",
+          "original": ""
+        }
+      },
+      "item_template": null,
+      "style_tokens": {
+        "colors": [
+          "#333",
+          "#2c3e50",
+          "#34495e",
+          "white",
+          "rgba(0,0,0,0.1)",
+          "#ecf0f1",
+          "#3498db",
+          "#2980b9",
+          "rgba(52,152,219,0.2)",
+          "#f8f9fa",
+          "rgba(0,0,0,0.08)",
+          "#666",
+          "rgba(0,0,0,0.15)",
+          "rgba(44,62,80,0.85)",
+          "rgba(0,0,0,0.06)",
+          "#7f8c8d"
+        ],
+        "gradients": [
+          "linear-gradient(135deg, #2c3e50, #34495e)",
+          "linear-gradient(135deg, #3498db, #2980b9)"
+        ],
+        "font_sizes": [
+          "14px",
+          "28px",
+          "15px",
+          "18px",
+          "22px",
+          "16px",
+          "12px"
+        ],
+        "font_weights": [
+          "700",
+          "500",
+          "600"
+        ],
+        "font_families": [
+          "'Noto Sans SC',sans-serif"
+        ],
+        "radius": [
+          "0 0 25px 25px",
+          "12px",
+          "10px"
+        ],
+        "shadows": [
+          "0 4px 12px rgba(0,0,0,0.1)",
+          "0 4px 12px rgba(52,152,219,0.2)",
+          "0 4px 15px rgba(0,0,0,0.08)",
+          "0 4px 12px rgba(0,0,0,0.15)",
+          "0 3px 10px rgba(0,0,0,0.08)",
+          "0 2px 8px rgba(0,0,0,0.06)"
+        ],
+        "spacing": [
+          "margin: 0 auto",
+          "padding: 20px 16px",
+          "margin-bottom: 20px",
+          "margin-bottom: 6px",
+          "margin: 0 0 12px 0",
+          "margin-bottom: 12px",
+          "margin-right: 6px",
+          "padding: 0 0",
+          "margin-bottom: 24px",
+          "padding-left: 16px",
+          "margin: 0",
+          "margin-bottom: 28px",
+          "margin-bottom: 16px",
+          "margin-right: 8px",
+          "padding: 20px",
+          "margin: 24px 0",
+          "margin-bottom: 10px",
+          "margin: 0 0 10px 0",
+          "margin: 20px 0",
+          "margin: 0 0 15px 0",
+          "margin-top: 10px",
+          "padding: 12px 16px",
+          "margin-top: -5px",
+          "gap: 15px",
+          "padding: 12px 15px",
+          "padding: 15px",
+          "margin-right: 10px",
+          "padding: 0 0 30px 0",
+          "gap: 14px",
+          "padding: 10px 12px",
+          "margin: 0 0 6px 0"
+        ],
+        "borders": [
+          "border-radius: 0 0 25px 25px",
+          "border-left: 4px solid #3498db",
+          "border-radius: 12px",
+          "border-top-left-radius: 12px",
+          "border-top-right-radius: 12px",
+          "border-bottom-left-radius: 0",
+          "border-bottom-right-radius: 0",
+          "border-bottom-left-radius: 12px",
+          "border-bottom-right-radius: 12px",
+          "border-radius: 10px"
+        ],
+        "layout": [
+          "display: flex",
+          "align-items: center",
+          "position: relative",
+          "overflow: visible",
+          "display: block",
+          "flex-direction: column",
+          "gap: 15px",
+          "overflow: hidden",
+          "gap: 14px"
+        ]
+      },
+      "assets_used": [],
+      "visual_weight": "high",
+      "content_density": "medium",
+      "repeatable": false,
+      "max_usage_per_article": 1,
+      "allowed_positions": [
+        "start"
+      ],
+      "required_position": "start",
+      "suitable_for_sections": [],
+      "not_suitable_for_sections": [],
+      "compatible_with": [],
+      "incompatible_with": [],
+      "lock_rules": {
+        "locked": [
+          "style",
+          "layout",
+          "structure"
+        ],
+        "editable": [
+          "text",
+          "image_url",
+          "alt"
+        ]
+      },
+      "usage_rules": {
+        "repeatable": false,
+        "max_usage_per_article": 1,
+        "allowed_positions": [
+          "start"
+        ],
+        "required_before": [],
+        "required_after": [],
+        "avoid_adjacent_same_type": true,
+        "min_text_length": 0,
+        "max_text_length": 900
+      },
+      "mock_data": {
+        "content": "这里插入正文内容。"
+      },
+      "wechat_compatibility": "high",
+      "compatibility_warnings": [],
+      "quality_score": {
+        "overall": 1.0,
+        "has_clear_role": true,
+        "has_slots": true,
+        "has_complete_raw_html": true,
+        "has_complete_normalized_html": true,
+        "has_assets_preserved": true,
+        "is_reusable": true,
+        "is_style_consistent": true
+      },
+      "dom_order": 0,
+      "component_origin": "template",
+      "insertable": false,
+      "wechat_safe_html": "<section data-darkmode-bgcolor=\"transparent\" data-darkmode-color=\"#c8c8c8\" style=\"max-width:100%; margin:0 auto; font-family:'Noto Sans SC',sans-serif; color:#333; line-height:1.6; overflow-x:hidden;\">{{content}}</section>",
+      "ai_schema": {
+        "component_id": "tpl_4c58c116fa8d_page_container_001",
+        "component_type": "page_container",
+        "component_name": "整页容器",
+        "content_shape": "generic",
+        "use_when": "承载整篇文章的外层排版、字体、背景和全局间距。",
+        "avoid_when": "",
+        "allowed_positions": [
+          "start"
+        ],
+        "repeatable": false,
+        "visual_weight": "high",
+        "slot_schema": [
+          {
+            "slot_key": "content",
+            "kind": "content",
+            "type": "html"
+          }
+        ],
+        "wechat_safe": true,
+        "compatibility_warnings": []
+      }
+    },
+    {
+      "component_id": "tpl_4c58c116fa8d_cover_001",
+      "template_id": "tpl_4c58c116fa8d",
+      "component_type": "cover",
+      "component_name": "封面模块",
+      "component_role": "适用于文章开篇主标题和主题引入。",
+      "raw_html": "<section style=\"padding:20px 16px; background:linear-gradient(135deg, #2c3e50, #34495e); color:white; margin-bottom:20px; border-radius:0 0 25px 25px; box-shadow:0 4px 12px rgba(0,0,0,0.1);\">\n<section style=\"font-size:14px; text-transform:uppercase; letter-spacing:1.5px; margin-bottom:6px; color:#ecf0f1;\">{{tpl_4c58c116fa8d_cover_001_label_1}}</section>\n<h1 style=\"font-size:28px; font-weight:700; margin:0 0 12px 0; line-height:1.2;\">{{tpl_4c58c116fa8d_cover_001_title_1}}</h1>\n<section style=\"font-size:15px; color:#ecf0f1; display:flex; align-items:center; margin-bottom:12px;\">\n<svg height=\"16\" style=\"margin-right:6px; fill:currentColor;\" viewBox=\"0 0 24 24\" width=\"16\">\n<path d=\"M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M16.2,16.2L11,13V7H12.5V12.2L17,14.9L16.2,16.2Z\"></path>\n</svg>{{tpl_4c58c116fa8d_cover_001_label_2}}</section>\n</section>",
+      "normalized_html": "<section style=\"padding:20px 16px; background:linear-gradient(135deg, #2c3e50, #34495e); color:white; margin-bottom:20px; border-radius:0 0 25px 25px; box-shadow:0 4px 12px rgba(0,0,0,0.1);\">\n<section style=\"font-size:14px; text-transform:uppercase; letter-spacing:1.5px; margin-bottom:6px; color:#ecf0f1;\">{{tpl_4c58c116fa8d_cover_001_label_1}}</section>\n<h1 style=\"font-size:28px; font-weight:700; margin:0 0 12px 0; line-height:1.2;\">{{tpl_4c58c116fa8d_cover_001_title_1}}</h1>\n<section style=\"font-size:15px; color:#ecf0f1; display:flex; align-items:center; margin-bottom:12px;\">\n<svg height=\"16\" style=\"margin-right:6px; fill:currentColor;\" viewBox=\"0 0 24 24\" width=\"16\">\n<path d=\"M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M16.2,16.2L11,13V7H12.5V12.2L17,14.9L16.2,16.2Z\"></path>\n</svg>{{tpl_4c58c116fa8d_cover_001_label_2}}</section>\n</section>",
+      "slots": {
+        "tpl_4c58c116fa8d_cover_001_label_1": {
+          "type": "string",
+          "kind": "label",
+          "original": "焦点新闻"
+        },
+        "tpl_4c58c116fa8d_cover_001_title_1": {
+          "type": "string",
+          "kind": "title",
+          "original": "气候变化峰会达成突破性协议：全球承诺2035年前减排50%"
+        },
+        "tpl_4c58c116fa8d_cover_001_label_2": {
+          "type": "string",
+          "kind": "label",
+          "original": "2025年7月1日"
+        }
+      },
+      "item_template": null,
+      "style_tokens": {
+        "colors": [
+          "#2c3e50",
+          "#34495e",
+          "white",
+          "rgba(0,0,0,0.1)",
+          "#ecf0f1"
+        ],
+        "gradients": [
+          "linear-gradient(135deg, #2c3e50, #34495e)"
+        ],
+        "font_sizes": [
+          "14px",
+          "28px",
+          "15px"
+        ],
+        "font_weights": [
+          "700"
+        ],
+        "font_families": [],
+        "radius": [
+          "0 0 25px 25px"
+        ],
+        "shadows": [
+          "0 4px 12px rgba(0,0,0,0.1)"
+        ],
+        "spacing": [
+          "padding: 20px 16px",
+          "margin-bottom: 20px",
+          "margin-bottom: 6px",
+          "margin: 0 0 12px 0",
+          "margin-bottom: 12px",
+          "margin-right: 6px"
+        ],
+        "borders": [
+          "border-radius: 0 0 25px 25px"
+        ],
+        "layout": [
+          "display: flex",
+          "align-items: center"
+        ]
+      },
+      "assets_used": [
+        "tpl_4c58c116fa8d_gradient_001",
+        "tpl_4c58c116fa8d_radius_001",
+        "tpl_4c58c116fa8d_shadow_001",
+        "tpl_4c58c116fa8d_radius_002"
+      ],
+      "visual_weight": "high",
+      "content_density": "low",
+      "repeatable": false,
+      "max_usage_per_article": 1,
+      "allowed_positions": [
+        "start"
+      ],
+      "required_position": "start",
+      "suitable_for_sections": [],
+      "not_suitable_for_sections": [],
+      "compatible_with": [],
+      "incompatible_with": [],
+      "lock_rules": {
+        "locked": [
+          "style",
+          "svg",
+          "layout",
+          "animation",
+          "decoration",
+          "structure"
+        ],
+        "editable": [
+          "text",
+          "image_url",
+          "alt",
+          "date",
+          "data_value",
+          "tags",
+          "list_items"
+        ]
+      },
+      "usage_rules": {
+        "repeatable": false,
+        "max_usage_per_article": 1,
+        "allowed_positions": [
+          "start"
+        ],
+        "required_before": [],
+        "required_after": [],
+        "avoid_adjacent_same_type": true,
+        "min_text_length": 0,
+        "max_text_length": 900
+      },
+      "mock_data": {
+        "tpl_4c58c116fa8d_cover_001_label_1": "标签",
+        "tpl_4c58c116fa8d_cover_001_title_1": "主标题",
+        "tpl_4c58c116fa8d_cover_001_label_2": "标签 2"
+      },
+      "wechat_compatibility": "high",
+      "compatibility_warnings": [],
+      "quality_score": {
+        "overall": 1.0,
+        "has_clear_role": true,
+        "has_slots": true,
+        "has_complete_raw_html": true,
+        "has_complete_normalized_html": true,
+        "has_assets_preserved": true,
+        "is_reusable": true,
+        "is_style_consistent": true
+      },
+      "dom_order": 0,
+      "source_text_excerpt": "焦点新闻 气候变化峰会达成突破性协议：全球承诺2035年前减排50% 2025年7月1日",
+      "slot_keys": [
+        "tpl_4c58c116fa8d_cover_001_label_1",
+        "tpl_4c58c116fa8d_cover_001_title_1",
+        "tpl_4c58c116fa8d_cover_001_label_2"
+      ],
+      "wechat_safe_html": "<section style=\"padding:20px 16px; background:linear-gradient(135deg, #2c3e50, #34495e); color:white; margin-bottom:20px; border-radius:0 0 25px 25px; box-shadow:0 4px 12px rgba(0,0,0,0.1);\">\n<section style=\"font-size:14px; text-transform:uppercase; letter-spacing:1.5px; margin-bottom:6px; color:#ecf0f1;\">{{tpl_4c58c116fa8d_cover_001_label_1}}</section>\n<h1 style=\"font-size:28px; font-weight:700; margin:0 0 12px 0; line-height:1.2;\">{{tpl_4c58c116fa8d_cover_001_title_1}}</h1>\n<section style=\"font-size:15px; color:#ecf0f1; display:flex; align-items:center; margin-bottom:12px;\">\n<svg height=\"16\" style=\"margin-right:6px; fill:currentColor;\" viewBox=\"0 0 24 24\" width=\"16\">\n<path d=\"M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M16.2,16.2L11,13V7H12.5V12.2L17,14.9L16.2,16.2Z\"></path>\n</svg>{{tpl_4c58c116fa8d_cover_001_label_2}}</section>\n</section>",
+      "component_origin": "template",
+      "component_shape": "template_preserved",
+      "insertable": true,
+      "style_contract": {
+        "accent_color": "rgba(0,0,0,0.1)",
+        "text_color": "#ecf0f1",
+        "background": "#2c3e50",
+        "soft_background": "linear-gradient(135deg, #2c3e50, #34495e)",
+        "radius": "0 0 25px 25px",
+        "shadow": "0 4px 12px rgba(0,0,0,0.1)",
+        "has_inline_icon": true
+      },
+      "prototype_signature": "fb076c9713d9232c655f",
+      "prototype_usage_count": 1,
+      "prototype_occurrences": [
+        {
+          "component_id": "tpl_4c58c116fa8d_cover_001",
+          "dom_order": 0,
+          "component_type": "cover",
+          "text_excerpt": "焦点新闻 气候变化峰会达成突破性协议：全球承诺2035年前减排50% 2025年7月1日"
+        }
+      ],
+      "ai_schema": {
+        "component_id": "tpl_4c58c116fa8d_cover_001",
+        "component_type": "cover",
+        "component_name": "封面模块",
+        "content_shape": "hero",
+        "use_when": "适用于文章开篇主标题和主题引入。",
+        "avoid_when": "短讯快报、极简无封面场景",
+        "allowed_positions": [
+          "start"
+        ],
+        "repeatable": false,
+        "visual_weight": "high",
+        "slot_schema": [
+          {
+            "slot_key": "tpl_4c58c116fa8d_cover_001_label_1",
+            "kind": "label",
+            "type": "string",
+            "example": "焦点新闻"
+          },
+          {
+            "slot_key": "tpl_4c58c116fa8d_cover_001_title_1",
+            "kind": "title",
+            "type": "string",
+            "example": "气候变化峰会达成突破性协议：全球承诺2035年前减排50%"
+          },
+          {
+            "slot_key": "tpl_4c58c116fa8d_cover_001_label_2",
+            "kind": "label",
+            "type": "string",
+            "example": "2025年7月1日"
+          }
+        ],
+        "wechat_safe": true,
+        "compatibility_warnings": []
+      }
+    },
+    {
+      "component_id": "tpl_4c58c116fa8d_intro_001",
+      "template_id": "tpl_4c58c116fa8d",
+      "component_type": "intro",
+      "component_name": "导语模块",
+      "component_role": "适用于正文开头的背景交代、问题引入或摘要说明。",
+      "raw_html": "<section style=\"padding:0 0; margin-bottom:24px;\">\n<p style=\"font-size:18px; line-height:1.7; color:#2c3e50; font-weight:500; border-left:4px solid #3498db; padding-left:16px; margin:0;\">{{tpl_4c58c116fa8d_intro_001_paragraph_1}}</p>\n</section>",
+      "normalized_html": "<section style=\"padding:0 0; margin-bottom:24px;\">\n<p style=\"font-size:18px; line-height:1.7; color:#2c3e50; font-weight:500; border-left:4px solid #3498db; padding-left:16px; margin:0;\">{{tpl_4c58c116fa8d_intro_001_paragraph_1}}</p>\n</section>",
+      "slots": {
+        "tpl_4c58c116fa8d_intro_001_paragraph_1": {
+          "type": "string",
+          "kind": "paragraph",
+          "original": "在为期两周的紧张谈判后，第32届联合国气候变化大会在日内瓦落下帷幕，与会各国一致通过了被称为\"日内瓦协议\"的历史性文件，承诺在2035年前将全球碳排放量减少50%，并为发展中国家提供1.2万亿美元的气候适应基金。这一里程碑式的协议被专家誉为\"人类应对气候危机最为坚定的一步\"。"
+        }
+      },
+      "item_template": null,
+      "style_tokens": {
+        "colors": [
+          "#2c3e50",
+          "#3498db"
+        ],
+        "gradients": [],
+        "font_sizes": [
+          "18px"
+        ],
+        "font_weights": [
+          "500"
+        ],
+        "font_families": [],
+        "radius": [],
+        "shadows": [],
+        "spacing": [
+          "padding: 0 0",
+          "margin-bottom: 24px",
+          "padding-left: 16px",
+          "margin: 0"
+        ],
+        "borders": [
+          "border-left: 4px solid #3498db"
+        ],
+        "layout": []
+      },
+      "assets_used": [],
+      "visual_weight": "low",
+      "content_density": "low",
+      "repeatable": false,
+      "max_usage_per_article": 1,
+      "allowed_positions": [
+        "start"
+      ],
+      "required_position": "",
+      "suitable_for_sections": [],
+      "not_suitable_for_sections": [],
+      "compatible_with": [],
+      "incompatible_with": [],
+      "lock_rules": {
+        "locked": [
+          "style",
+          "svg",
+          "layout",
+          "animation",
+          "decoration",
+          "structure"
+        ],
+        "editable": [
+          "text",
+          "image_url",
+          "alt",
+          "date",
+          "data_value",
+          "tags",
+          "list_items"
+        ]
+      },
+      "usage_rules": {
+        "repeatable": false,
+        "max_usage_per_article": 1,
+        "allowed_positions": [
+          "start"
+        ],
+        "required_before": [],
+        "required_after": [],
+        "avoid_adjacent_same_type": true,
+        "min_text_length": 0,
+        "max_text_length": 900
+      },
+      "mock_data": {
+        "tpl_4c58c116fa8d_intro_001_paragraph_1": "导语正文"
+      },
+      "wechat_compatibility": "high",
+      "compatibility_warnings": [],
+      "quality_score": {
+        "overall": 1.0,
+        "has_clear_role": true,
+        "has_slots": true,
+        "has_complete_raw_html": true,
+        "has_complete_normalized_html": true,
+        "has_assets_preserved": true,
+        "is_reusable": true,
+        "is_style_consistent": true
+      },
+      "dom_order": 100,
+      "source_text_excerpt": "在为期两周的紧张谈判后，第32届联合国气候变化大会在日内瓦落下帷幕，与会各国一致通过了被称为\"日内瓦协议\"的历史性文件，承诺在2035年前将全球碳排放量减少50%，并为发展中国家提供1.2万亿美元的气候适应基金。这一里程碑式的协议被专家誉为\"人类应对气候危机最为坚定的一步\"。",
+      "slot_keys": [
+        "tpl_4c58c116fa8d_intro_001_paragraph_1"
+      ],
+      "wechat_safe_html": "<section style=\"padding:0 0; margin-bottom:24px;\">\n<p style=\"font-size:18px; line-height:1.7; color:#2c3e50; font-weight:500; border-left:4px solid #3498db; padding-left:16px; margin:0;\">{{tpl_4c58c116fa8d_intro_001_paragraph_1}}</p>\n</section>",
+      "component_origin": "template",
+      "component_shape": "template_preserved",
+      "insertable": true,
+      "style_contract": {
+        "accent_color": "#3498db",
+        "text_color": "#2c3e50",
+        "background": "#ffffff",
+        "soft_background": "#f8f9ff",
+        "radius": "14px",
+        "shadow": "0 8px 22px rgba(15, 23, 42, 0.08)",
+        "has_inline_icon": false
+      },
+      "prototype_signature": "cbbdeaea3008434690ad",
+      "prototype_usage_count": 1,
+      "prototype_occurrences": [
+        {
+          "component_id": "tpl_4c58c116fa8d_intro_001",
+          "dom_order": 100,
+          "component_type": "intro",
+          "text_excerpt": "在为期两周的紧张谈判后，第32届联合国气候变化大会在日内瓦落下帷幕，与会各国一致通过了被称为\"日内瓦协议\"的历史性文件，承诺在2035年前将全球碳排放量减少50%，并为发展中国家提供1.2万亿美元的气候适应基金。这一里程碑式的协议被专家誉为\"人类应对气候危机最为坚定的一步\"。"
+        }
+      ],
+      "ai_schema": {
+        "component_id": "tpl_4c58c116fa8d_intro_001",
+        "component_type": "intro",
+        "component_name": "导语模块",
+        "content_shape": "intro_paragraphs",
+        "use_when": "适用于正文开头的背景交代、问题引入或摘要说明。",
+        "avoid_when": "纯列表快讯",
+        "allowed_positions": [
+          "start"
+        ],
+        "repeatable": false,
+        "visual_weight": "low",
+        "slot_schema": [
+          {
+            "slot_key": "tpl_4c58c116fa8d_intro_001_paragraph_1",
+            "kind": "paragraph",
+            "type": "string",
+            "example": "在为期两周的紧张谈判后，第32届联合国气候变化大会在日内瓦落下帷幕，与会各国一致通过了被称为\"日内瓦协议\"的历史性文件，承诺在2035年前将全球碳排放量减少50"
+          }
+        ],
+        "wechat_safe": true,
+        "compatibility_warnings": []
+      }
+    },
+    {
+      "component_id": "tpl_4c58c116fa8d_section_header_001",
+      "template_id": "tpl_4c58c116fa8d",
+      "component_type": "section_header",
+      "component_name": "圆形图标章节标题",
+      "component_role": "适合开启一个大章节。",
+      "raw_html": "<section data-template-fragment=\"section-icon-header\" style=\" background-color:#f8f9fa;  border-radius:12px; padding:20px; margin:20px 0; box-shadow:0 4px 15px rgba(0,0,0,0.08);\">\n<h3 style=\"font-size:18px; margin:0 0 15px 0; color:#2c3e50; font-weight:600;\">{{tpl_4c58c116fa8d_section_header_001_section_title_1}}</h3>\n<svg height=\"220\" style=\"overflow:visible;\" viewBox=\"0 0 300 200\" width=\"100%\">\n<rect fill=\"#3498db\" height=\"30\" width=\"60\" x=\"0\" y=\"30\"></rect>\n<text fill=\"#333\" font-size=\"12\" x=\"65\" y=\"50\">{{tpl_4c58c116fa8d_section_header_001_chart_label_1}}</text>\n<rect fill=\"#3498db\" height=\"30\" width=\"52\" x=\"0\" y=\"70\"></rect>\n<text fill=\"#333\" font-size=\"12\" x=\"57\" y=\"90\">{{tpl_4c58c116fa8d_section_header_001_chart_label_2}}</text>\n<rect fill=\"#3498db\" height=\"30\" width=\"40\" x=\"0\" y=\"110\"></rect>\n<text fill=\"#333\" font-size=\"12\" x=\"45\" y=\"130\">{{tpl_4c58c116fa8d_section_header_001_chart_label_3}}</text>\n<rect fill=\"#3498db\" height=\"30\" width=\"30\" x=\"0\" y=\"150\"></rect>\n<text fill=\"#333\" font-size=\"12\" x=\"35\" y=\"170\">{{tpl_4c58c116fa8d_section_header_001_chart_label_4}}</text>\n</svg>\n<section style=\"font-size:14px; color:#666; margin-top:10px;\">{{tpl_4c58c116fa8d_section_header_001_paragraph_1}}</section>\n</section>",
+      "normalized_html": "<section data-template-fragment=\"section-icon-header\" style=\" background-color:#f8f9fa;  border-radius:12px; padding:20px; margin:20px 0; box-shadow:0 4px 15px rgba(0,0,0,0.08);\">\n<h3 style=\"font-size:18px; margin:0 0 15px 0; color:#2c3e50; font-weight:600;\">{{tpl_4c58c116fa8d_section_header_001_section_title_1}}</h3>\n<svg height=\"220\" style=\"overflow:visible;\" viewBox=\"0 0 300 200\" width=\"100%\">\n<rect fill=\"#3498db\" height=\"30\" width=\"60\" x=\"0\" y=\"30\"></rect>\n<text fill=\"#333\" font-size=\"12\" x=\"65\" y=\"50\">{{tpl_4c58c116fa8d_section_header_001_chart_label_1}}</text>\n<rect fill=\"#3498db\" height=\"30\" width=\"52\" x=\"0\" y=\"70\"></rect>\n<text fill=\"#333\" font-size=\"12\" x=\"57\" y=\"90\">{{tpl_4c58c116fa8d_section_header_001_chart_label_2}}</text>\n<rect fill=\"#3498db\" height=\"30\" width=\"40\" x=\"0\" y=\"110\"></rect>\n<text fill=\"#333\" font-size=\"12\" x=\"45\" y=\"130\">{{tpl_4c58c116fa8d_section_header_001_chart_label_3}}</text>\n<rect fill=\"#3498db\" height=\"30\" width=\"30\" x=\"0\" y=\"150\"></rect>\n<text fill=\"#333\" font-size=\"12\" x=\"35\" y=\"170\">{{tpl_4c58c116fa8d_section_header_001_chart_label_4}}</text>\n</svg>\n<section style=\"font-size:14px; color:#666; margin-top:10px;\">{{tpl_4c58c116fa8d_section_header_001_paragraph_1}}</section>\n</section>",
+      "slots": {
+        "tpl_4c58c116fa8d_section_header_001_section_title_1": {
+          "type": "string",
+          "kind": "section_title",
+          "original": "各国减排承诺比例"
+        },
+        "tpl_4c58c116fa8d_section_header_001_chart_label_1": {
+          "type": "string",
+          "kind": "chart_label",
+          "original": "美国 (50%)"
+        },
+        "tpl_4c58c116fa8d_section_header_001_chart_label_2": {
+          "type": "string",
+          "kind": "chart_label",
+          "original": "欧盟 (55%)"
+        },
+        "tpl_4c58c116fa8d_section_header_001_chart_label_3": {
+          "type": "string",
+          "kind": "chart_label",
+          "original": "中国 (45%)"
+        },
+        "tpl_4c58c116fa8d_section_header_001_chart_label_4": {
+          "type": "string",
+          "kind": "chart_label",
+          "original": "印度 (35%)"
+        },
+        "tpl_4c58c116fa8d_section_header_001_paragraph_1": {
+          "type": "string",
+          "kind": "paragraph",
+          "original": "数据来源：联合国气候变化框架公约秘书处"
+        }
+      },
+      "item_template": null,
+      "style_tokens": {
+        "colors": [
+          "#f8f9fa",
+          "rgba(0,0,0,0.08)",
+          "#2c3e50",
+          "#666"
+        ],
+        "gradients": [],
+        "font_sizes": [
+          "18px",
+          "14px"
+        ],
+        "font_weights": [
+          "600"
+        ],
+        "font_families": [],
+        "radius": [
+          "12px"
+        ],
+        "shadows": [
+          "0 4px 15px rgba(0,0,0,0.08)"
+        ],
+        "spacing": [
+          "padding: 20px",
+          "margin: 20px 0",
+          "margin: 0 0 15px 0",
+          "margin-top: 10px"
+        ],
+        "borders": [
+          "border-radius: 12px"
+        ],
+        "layout": [
+          "overflow: visible"
+        ]
+      },
+      "assets_used": [
+        "tpl_4c58c116fa8d_radius_002",
+        "tpl_4c58c116fa8d_shadow_003",
+        "tpl_4c58c116fa8d_radius_003"
+      ],
+      "visual_weight": "high",
+      "content_density": "low",
+      "repeatable": true,
+      "max_usage_per_article": 1,
+      "allowed_positions": [
+        "middle"
+      ],
+      "required_position": "",
+      "suitable_for_sections": [],
+      "not_suitable_for_sections": [],
+      "compatible_with": [],
+      "incompatible_with": [],
+      "lock_rules": {
+        "locked": [
+          "style",
+          "svg",
+          "layout",
+          "animation",
+          "decoration",
+          "structure"
+        ],
+        "editable": [
+          "text",
+          "image_url",
+          "alt",
+          "date",
+          "data_value",
+          "tags",
+          "list_items"
+        ]
+      },
+      "usage_rules": {
+        "repeatable": true,
+        "max_usage_per_article": 3,
+        "allowed_positions": [
+          "middle"
+        ],
+        "required_before": [],
+        "required_after": [],
+        "avoid_adjacent_same_type": true,
+        "min_text_length": 0,
+        "max_text_length": 900
+      },
+      "mock_data": {
+        "tpl_4c58c116fa8d_section_header_001_section_title_1": "章节标题",
+        "tpl_4c58c116fa8d_section_header_001_chart_label_1": "图表标签",
+        "tpl_4c58c116fa8d_section_header_001_chart_label_2": "图表标签",
+        "tpl_4c58c116fa8d_section_header_001_chart_label_3": "图表标签",
+        "tpl_4c58c116fa8d_section_header_001_chart_label_4": "图表标签",
+        "tpl_4c58c116fa8d_section_header_001_paragraph_1": "正文内容"
+      },
+      "wechat_compatibility": "high",
+      "compatibility_warnings": [],
+      "quality_score": {
+        "overall": 1.0,
+        "has_clear_role": true,
+        "has_slots": true,
+        "has_complete_raw_html": true,
+        "has_complete_normalized_html": true,
+        "has_assets_preserved": true,
+        "is_reusable": true,
+        "is_style_consistent": true
+      },
+      "dom_order": 200,
+      "source_text_excerpt": "各国减排承诺比例 美国 (50%) 欧盟 (55%) 中国 (45%) 印度 (35%) 数据来源：联合国气候变化框架公约秘书处",
+      "slot_keys": [
+        "tpl_4c58c116fa8d_section_header_001_section_title_1",
+        "tpl_4c58c116fa8d_section_header_001_chart_label_1",
+        "tpl_4c58c116fa8d_section_header_001_chart_label_2",
+        "tpl_4c58c116fa8d_section_header_001_chart_label_3",
+        "tpl_4c58c116fa8d_section_header_001_chart_label_4",
+        "tpl_4c58c116fa8d_section_header_001_paragraph_1"
+      ],
+      "wechat_safe_html": "<section data-template-fragment=\"section-icon-header\" style=\" background-color:#f8f9fa;  border-radius:12px; padding:20px; margin:20px 0; box-shadow:0 4px 15px rgba(0,0,0,0.08);\">\n<h3 style=\"font-size:18px; margin:0 0 15px 0; color:#2c3e50; font-weight:600;\">{{tpl_4c58c116fa8d_section_header_001_section_title_1}}</h3>\n<svg height=\"220\" style=\"overflow:visible;\" viewBox=\"0 0 300 200\" width=\"100%\">\n<rect fill=\"#3498db\" height=\"30\" width=\"60\" x=\"0\" y=\"30\"></rect>\n<text fill=\"#333\" font-size=\"12\" x=\"65\" y=\"50\">{{tpl_4c58c116fa8d_section_header_001_chart_label_1}}</text>\n<rect fill=\"#3498db\" height=\"30\" width=\"52\" x=\"0\" y=\"70\"></rect>\n<text fill=\"#333\" font-size=\"12\" x=\"57\" y=\"90\">{{tpl_4c58c116fa8d_section_header_001_chart_label_2}}</text>\n<rect fill=\"#3498db\" height=\"30\" width=\"40\" x=\"0\" y=\"110\"></rect>\n<text fill=\"#333\" font-size=\"12\" x=\"45\" y=\"130\">{{tpl_4c58c116fa8d_section_header_001_chart_label_3}}</text>\n<rect fill=\"#3498db\" height=\"30\" width=\"30\" x=\"0\" y=\"150\"></rect>\n<text fill=\"#333\" font-size=\"12\" x=\"35\" y=\"170\">{{tpl_4c58c116fa8d_section_header_001_chart_label_4}}</text>\n</svg>\n<section style=\"font-size:14px; color:#666; margin-top:10px;\">{{tpl_4c58c116fa8d_section_header_001_paragraph_1}}</section>\n</section>",
+      "component_origin": "template",
+      "component_shape": "template_preserved",
+      "insertable": true,
+      "style_contract": {
+        "accent_color": "rgba(0,0,0,0.08)",
+        "text_color": "#2c3e50",
+        "background": "#f8f9fa",
+        "soft_background": "#f8f9ff",
+        "radius": "12px",
+        "shadow": "0 4px 15px rgba(0,0,0,0.08)",
+        "has_inline_icon": true
+      },
+      "prototype_signature": "f59e2a2923950a366b73",
+      "prototype_usage_count": 1,
+      "prototype_occurrences": [
+        {
+          "component_id": "tpl_4c58c116fa8d_section_header_001",
+          "dom_order": 200,
+          "component_type": "section_header",
+          "text_excerpt": "各国减排承诺比例 美国 (50%) 欧盟 (55%) 中国 (45%) 印度 (35%) 数据来源：联合国气候变化框架公约秘书处"
+        }
+      ],
+      "ai_schema": {
+        "component_id": "tpl_4c58c116fa8d_section_header_001",
+        "component_type": "section_header",
+        "component_name": "圆形图标章节标题",
+        "content_shape": "heading",
+        "use_when": "适合开启一个大章节。",
+        "avoid_when": "连续长段正文中间",
+        "allowed_positions": [
+          "middle"
+        ],
+        "repeatable": true,
+        "visual_weight": "high",
+        "slot_schema": [
+          {
+            "slot_key": "tpl_4c58c116fa8d_section_header_001_section_title_1",
+            "kind": "section_title",
+            "type": "string",
+            "example": "各国减排承诺比例"
+          },
+          {
+            "slot_key": "tpl_4c58c116fa8d_section_header_001_chart_label_1",
+            "kind": "chart_label",
+            "type": "string",
+            "example": "美国 (50%)"
+          },
+          {
+            "slot_key": "tpl_4c58c116fa8d_section_header_001_chart_label_2",
+            "kind": "chart_label",
+            "type": "string",
+            "example": "欧盟 (55%)"
+          },
+          {
+            "slot_key": "tpl_4c58c116fa8d_section_header_001_chart_label_3",
+            "kind": "chart_label",
+            "type": "string",
+            "example": "中国 (45%)"
+          },
+          {
+            "slot_key": "tpl_4c58c116fa8d_section_header_001_chart_label_4",
+            "kind": "chart_label",
+            "type": "string",
+            "example": "印度 (35%)"
+          },
+          {
+            "slot_key": "tpl_4c58c116fa8d_section_header_001_paragraph_1",
+            "kind": "paragraph",
+            "type": "string",
+            "example": "数据来源：联合国气候变化框架公约秘书处"
+          }
+        ],
+        "wechat_safe": true,
+        "compatibility_warnings": []
+      }
+    },
+    {
+      "component_id": "tpl_4c58c116fa8d_chart_001",
+      "template_id": "tpl_4c58c116fa8d",
+      "component_type": "chart",
+      "component_name": "图表卡",
+      "component_role": "SVG 图表组件。",
+      "raw_html": "<svg height=\"220\" style=\"overflow:visible;\" viewBox=\"0 0 300 200\" width=\"100%\">\n<rect fill=\"#3498db\" height=\"30\" width=\"60\" x=\"0\" y=\"30\"></rect>\n<text fill=\"#333\" font-size=\"12\" x=\"65\" y=\"50\">{{tpl_4c58c116fa8d_chart_001_chart_label_1}}</text>\n<rect fill=\"#3498db\" height=\"30\" width=\"52\" x=\"0\" y=\"70\"></rect>\n<text fill=\"#333\" font-size=\"12\" x=\"57\" y=\"90\">{{tpl_4c58c116fa8d_chart_001_chart_label_2}}</text>\n<rect fill=\"#3498db\" height=\"30\" width=\"40\" x=\"0\" y=\"110\"></rect>\n<text fill=\"#333\" font-size=\"12\" x=\"45\" y=\"130\">{{tpl_4c58c116fa8d_chart_001_chart_label_3}}</text>\n<rect fill=\"#3498db\" height=\"30\" width=\"30\" x=\"0\" y=\"150\"></rect>\n<text fill=\"#333\" font-size=\"12\" x=\"35\" y=\"170\">{{tpl_4c58c116fa8d_chart_001_chart_label_4}}</text>\n</svg>",
+      "normalized_html": "<svg height=\"220\" style=\"overflow:visible;\" viewBox=\"0 0 300 200\" width=\"100%\">\n<rect fill=\"#3498db\" height=\"30\" width=\"60\" x=\"0\" y=\"30\"></rect>\n<text fill=\"#333\" font-size=\"12\" x=\"65\" y=\"50\">{{tpl_4c58c116fa8d_chart_001_chart_label_1}}</text>\n<rect fill=\"#3498db\" height=\"30\" width=\"52\" x=\"0\" y=\"70\"></rect>\n<text fill=\"#333\" font-size=\"12\" x=\"57\" y=\"90\">{{tpl_4c58c116fa8d_chart_001_chart_label_2}}</text>\n<rect fill=\"#3498db\" height=\"30\" width=\"40\" x=\"0\" y=\"110\"></rect>\n<text fill=\"#333\" font-size=\"12\" x=\"45\" y=\"130\">{{tpl_4c58c116fa8d_chart_001_chart_label_3}}</text>\n<rect fill=\"#3498db\" height=\"30\" width=\"30\" x=\"0\" y=\"150\"></rect>\n<text fill=\"#333\" font-size=\"12\" x=\"35\" y=\"170\">{{tpl_4c58c116fa8d_chart_001_chart_label_4}}</text>\n</svg>",
+      "slots": {
+        "tpl_4c58c116fa8d_chart_001_chart_label_1": {
+          "type": "string",
+          "kind": "chart_label",
+          "original": "美国 (50%)"
+        },
+        "tpl_4c58c116fa8d_chart_001_chart_label_2": {
+          "type": "string",
+          "kind": "chart_label",
+          "original": "欧盟 (55%)"
+        },
+        "tpl_4c58c116fa8d_chart_001_chart_label_3": {
+          "type": "string",
+          "kind": "chart_label",
+          "original": "中国 (45%)"
+        },
+        "tpl_4c58c116fa8d_chart_001_chart_label_4": {
+          "type": "string",
+          "kind": "chart_label",
+          "original": "印度 (35%)"
+        }
+      },
+      "item_template": null,
+      "style_tokens": {
+        "colors": [],
+        "gradients": [],
+        "font_sizes": [],
+        "font_weights": [],
+        "font_families": [],
+        "radius": [],
+        "shadows": [],
+        "spacing": [],
+        "borders": [],
+        "layout": [
+          "overflow: visible"
+        ]
+      },
+      "assets_used": [],
+      "visual_weight": "high",
+      "content_density": "low",
+      "repeatable": true,
+      "max_usage_per_article": 3,
+      "allowed_positions": [
+        "middle"
+      ],
+      "required_position": "",
+      "suitable_for_sections": [],
+      "not_suitable_for_sections": [],
+      "compatible_with": [],
+      "incompatible_with": [],
+      "lock_rules": {
+        "locked": [
+          "style",
+          "svg",
+          "layout",
+          "animation",
+          "decoration",
+          "structure"
+        ],
+        "editable": [
+          "text",
+          "image_url",
+          "alt",
+          "date",
+          "data_value",
+          "tags",
+          "list_items"
+        ]
+      },
+      "usage_rules": {
+        "repeatable": true,
+        "max_usage_per_article": 3,
+        "allowed_positions": [
+          "middle"
+        ],
+        "required_before": [],
+        "required_after": [],
+        "avoid_adjacent_same_type": true,
+        "min_text_length": 0,
+        "max_text_length": 900
+      },
+      "mock_data": {
+        "tpl_4c58c116fa8d_chart_001_chart_label_1": "图表标签",
+        "tpl_4c58c116fa8d_chart_001_chart_label_2": "图表标签",
+        "tpl_4c58c116fa8d_chart_001_chart_label_3": "图表标签",
+        "tpl_4c58c116fa8d_chart_001_chart_label_4": "图表标签"
+      },
+      "wechat_compatibility": "high",
+      "compatibility_warnings": [],
+      "quality_score": {
+        "overall": 0.9,
+        "has_clear_role": true,
+        "has_slots": true,
+        "has_complete_raw_html": true,
+        "has_complete_normalized_html": true,
+        "has_assets_preserved": false,
+        "is_reusable": true,
+        "is_style_consistent": true
+      },
+      "dom_order": 250,
+      "source_text_excerpt": "美国 (50%) 欧盟 (55%) 中国 (45%) 印度 (35%)",
+      "slot_keys": [
+        "tpl_4c58c116fa8d_chart_001_chart_label_1",
+        "tpl_4c58c116fa8d_chart_001_chart_label_2",
+        "tpl_4c58c116fa8d_chart_001_chart_label_3",
+        "tpl_4c58c116fa8d_chart_001_chart_label_4"
+      ],
+      "wechat_safe_html": "<svg height=\"220\" style=\"overflow:visible;\" viewBox=\"0 0 300 200\" width=\"100%\">\n<rect fill=\"#3498db\" height=\"30\" width=\"60\" x=\"0\" y=\"30\"></rect>\n<text fill=\"#333\" font-size=\"12\" x=\"65\" y=\"50\">{{tpl_4c58c116fa8d_chart_001_chart_label_1}}</text>\n<rect fill=\"#3498db\" height=\"30\" width=\"52\" x=\"0\" y=\"70\"></rect>\n<text fill=\"#333\" font-size=\"12\" x=\"57\" y=\"90\">{{tpl_4c58c116fa8d_chart_001_chart_label_2}}</text>\n<rect fill=\"#3498db\" height=\"30\" width=\"40\" x=\"0\" y=\"110\"></rect>\n<text fill=\"#333\" font-size=\"12\" x=\"45\" y=\"130\">{{tpl_4c58c116fa8d_chart_001_chart_label_3}}</text>\n<rect fill=\"#3498db\" height=\"30\" width=\"30\" x=\"0\" y=\"150\"></rect>\n<text fill=\"#333\" font-size=\"12\" x=\"35\" y=\"170\">{{tpl_4c58c116fa8d_chart_001_chart_label_4}}</text>\n</svg>",
+      "component_origin": "template",
+      "component_shape": "template_preserved",
+      "insertable": true,
+      "style_contract": {
+        "accent_color": "#4e54c8",
+        "text_color": "#333333",
+        "background": "#ffffff",
+        "soft_background": "#f8f9ff",
+        "radius": "14px",
+        "shadow": "0 8px 22px rgba(15, 23, 42, 0.08)",
+        "has_inline_icon": true
+      },
+      "prototype_signature": "199ee3a7253571c6dd57",
+      "prototype_usage_count": 1,
+      "prototype_occurrences": [
+        {
+          "component_id": "tpl_4c58c116fa8d_chart_001",
+          "dom_order": 250,
+          "component_type": "chart",
+          "text_excerpt": "美国 (50%) 欧盟 (55%) 中国 (45%) 印度 (35%)"
+        }
+      ],
+      "ai_schema": {
+        "component_id": "tpl_4c58c116fa8d_chart_001",
+        "component_type": "chart",
+        "component_name": "图表卡",
+        "content_shape": "generic",
+        "use_when": "SVG 图表组件。",
+        "avoid_when": "",
+        "allowed_positions": [
+          "middle"
+        ],
+        "repeatable": true,
+        "visual_weight": "high",
+        "slot_schema": [
+          {
+            "slot_key": "tpl_4c58c116fa8d_chart_001_chart_label_1",
+            "kind": "chart_label",
+            "type": "string",
+            "example": "美国 (50%)"
+          },
+          {
+            "slot_key": "tpl_4c58c116fa8d_chart_001_chart_label_2",
+            "kind": "chart_label",
+            "type": "string",
+            "example": "欧盟 (55%)"
+          },
+          {
+            "slot_key": "tpl_4c58c116fa8d_chart_001_chart_label_3",
+            "kind": "chart_label",
+            "type": "string",
+            "example": "中国 (45%)"
+          },
+          {
+            "slot_key": "tpl_4c58c116fa8d_chart_001_chart_label_4",
+            "kind": "chart_label",
+            "type": "string",
+            "example": "印度 (35%)"
+          }
+        ],
+        "wechat_safe": true,
+        "compatibility_warnings": []
+      }
+    },
+    {
+      "component_id": "tpl_4c58c116fa8d_image_card_001",
+      "template_id": "tpl_4c58c116fa8d",
+      "component_type": "image_card",
+      "component_name": "image_card",
+      "component_role": "单图或图文卡片。",
+      "raw_html": "<img alt=\"气候变化影响\" src=\"https://picsum.photos/600/300?random=2\" style=\"width:100%; height:auto; display:block; border-top-left-radius:12px; border-top-right-radius:12px; border-bottom-left-radius:0; border-bottom-right-radius:0; box-shadow:0 4px 12px rgba(0,0,0,0.15);\"/>",
+      "normalized_html": "<img alt=\"气候变化影响\" src=\"https://picsum.photos/600/300?random=2\" style=\"width:100%; height:auto; display:block; border-top-left-radius:12px; border-top-right-radius:12px; border-bottom-left-radius:0; border-bottom-right-radius:0; box-shadow:0 4px 12px rgba(0,0,0,0.15);\"/>",
+      "slots": {},
+      "item_template": null,
+      "style_tokens": {
+        "colors": [
+          "rgba(0,0,0,0.15)"
+        ],
+        "gradients": [],
+        "font_sizes": [],
+        "font_weights": [],
+        "font_families": [],
+        "radius": [],
+        "shadows": [
+          "0 4px 12px rgba(0,0,0,0.15)"
+        ],
+        "spacing": [],
+        "borders": [
+          "border-top-left-radius: 12px",
+          "border-top-right-radius: 12px",
+          "border-bottom-left-radius: 0",
+          "border-bottom-right-radius: 0"
+        ],
+        "layout": [
+          "display: block"
+        ]
+      },
+      "assets_used": [
+        "tpl_4c58c116fa8d_image_layout_001",
+        "tpl_4c58c116fa8d_radius_002",
+        "tpl_4c58c116fa8d_shadow_004"
+      ],
+      "visual_weight": "high",
+      "content_density": "low",
+      "repeatable": true,
+      "max_usage_per_article": 3,
+      "allowed_positions": [
+        "middle"
+      ],
+      "required_position": "",
+      "suitable_for_sections": [],
+      "not_suitable_for_sections": [],
+      "compatible_with": [],
+      "incompatible_with": [],
+      "lock_rules": {
+        "locked": [
+          "style",
+          "svg",
+          "layout",
+          "animation",
+          "decoration",
+          "structure"
+        ],
+        "editable": [
+          "text",
+          "image_url",
+          "alt",
+          "date",
+          "data_value",
+          "tags",
+          "list_items"
+        ]
+      },
+      "usage_rules": {
+        "repeatable": true,
+        "max_usage_per_article": 3,
+        "allowed_positions": [
+          "middle"
+        ],
+        "required_before": [],
+        "required_after": [],
+        "avoid_adjacent_same_type": true,
+        "min_text_length": 0,
+        "max_text_length": 900
+      },
+      "mock_data": {},
+      "wechat_compatibility": "high",
+      "compatibility_warnings": [],
+      "quality_score": {
+        "overall": 0.8,
+        "has_clear_role": true,
+        "has_slots": false,
+        "has_complete_raw_html": true,
+        "has_complete_normalized_html": true,
+        "has_assets_preserved": true,
+        "is_reusable": true,
+        "is_style_consistent": true
+      },
+      "dom_order": 250,
+      "source_text_excerpt": "",
+      "wechat_safe_html": "<img alt=\"气候变化影响\" src=\"https://picsum.photos/600/300?random=2\" style=\"width:100%; height:auto; display:block; border-top-left-radius:12px; border-top-right-radius:12px; border-bottom-left-radius:0; border-bottom-right-radius:0; box-shadow:0 4px 12px rgba(0,0,0,0.15);\"/>",
+      "component_origin": "template",
+      "component_shape": "template_preserved",
+      "insertable": true,
+      "style_contract": {
+        "accent_color": "rgba(0,0,0,0.15)",
+        "text_color": "#333333",
+        "background": "#ffffff",
+        "soft_background": "#f8f9ff",
+        "radius": "14px",
+        "shadow": "0 4px 12px rgba(0,0,0,0.15)",
+        "has_inline_icon": false
+      },
+      "prototype_signature": "f15e483fed073aca76e5",
+      "prototype_usage_count": 1,
+      "prototype_occurrences": [
+        {
+          "component_id": "tpl_4c58c116fa8d_image_card_001",
+          "dom_order": 250,
+          "component_type": "image_card",
+          "text_excerpt": ""
+        }
+      ],
+      "ai_schema": {
+        "component_id": "tpl_4c58c116fa8d_image_card_001",
+        "component_type": "image_card",
+        "component_name": "image_card",
+        "content_shape": "image_card",
+        "use_when": "单图或图文卡片。",
+        "avoid_when": "纯文本总结",
+        "allowed_positions": [
+          "middle"
+        ],
+        "repeatable": true,
+        "visual_weight": "high",
+        "slot_schema": [],
+        "wechat_safe": true,
+        "compatibility_warnings": []
+      }
+    },
+    {
+      "component_id": "tpl_4c58c116fa8d_key_point_002",
+      "template_id": "tpl_4c58c116fa8d",
+      "component_type": "key_point",
+      "component_name": "图标重点提示卡",
+      "component_role": "适用于强调一句核心判断、结论或提醒。",
+      "raw_html": "<section style=\" background-color:#f8f9fa;  border-radius:12px; overflow:hidden; box-shadow:0 3px 10px rgba(0,0,0,0.08);\">\n<section style=\"background:#3498db; color:white; padding:12px 15px; font-weight:600; font-size:16px;\">{{tpl_4c58c116fa8d_key_point_002_label_1}}</section>\n<section style=\"padding:15px;\">\n<section style=\"display:flex; align-items:center; margin-bottom:10px;\">\n<svg height=\"20\" style=\"fill:#2c3e50; margin-right:10px;\" viewBox=\"0 0 24 24\" width=\"20\">\n<path d=\"M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z\"></path>\n</svg>\n<span style=\"font-size:15px; color:#333;\">{{tpl_4c58c116fa8d_key_point_002_key_point_1}}</span>\n</section>\n<section style=\"display:flex; align-items:center; margin-bottom:10px;\">\n<svg height=\"20\" style=\"fill:#2c3e50; margin-right:10px;\" viewBox=\"0 0 24 24\" width=\"20\">\n<path d=\"M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z\"></path>\n</svg>\n<span style=\"font-size:15px; color:#333;\">{{tpl_4c58c116fa8d_key_point_002_key_point_2}}</span>\n</section>\n<section style=\"display:flex; align-items:center; margin-bottom:10px;\">\n<svg height=\"20\" style=\"fill:#2c3e50; margin-right:10px;\" viewBox=\"0 0 24 24\" width=\"20\">\n<path d=\"M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z\"></path>\n</svg>\n<span style=\"font-size:15px; color:#333;\">{{tpl_4c58c116fa8d_key_point_002_key_point_3}}</span>\n</section>\n<section style=\"display:flex; align-items:center;\">\n<svg height=\"20\" style=\"fill:#2c3e50; margin-right:10px;\" viewBox=\"0 0 24 24\" width=\"20\">\n<path d=\"M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z\"></path>\n</svg>\n<span style=\"font-size:15px; color:#333;\">{{tpl_4c58c116fa8d_key_point_002_key_point_4}}</span>\n</section>\n</section>\n</section>",
+      "normalized_html": "<section style=\" background-color:#f8f9fa;  border-radius:12px; overflow:hidden; box-shadow:0 3px 10px rgba(0,0,0,0.08);\">\n<section style=\"background:#3498db; color:white; padding:12px 15px; font-weight:600; font-size:16px;\">{{tpl_4c58c116fa8d_key_point_002_label_1}}</section>\n<section style=\"padding:15px;\">\n<section style=\"display:flex; align-items:center; margin-bottom:10px;\">\n<svg height=\"20\" style=\"fill:#2c3e50; margin-right:10px;\" viewBox=\"0 0 24 24\" width=\"20\">\n<path d=\"M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z\"></path>\n</svg>\n<span style=\"font-size:15px; color:#333;\">{{tpl_4c58c116fa8d_key_point_002_key_point_1}}</span>\n</section>\n<section style=\"display:flex; align-items:center; margin-bottom:10px;\">\n<svg height=\"20\" style=\"fill:#2c3e50; margin-right:10px;\" viewBox=\"0 0 24 24\" width=\"20\">\n<path d=\"M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z\"></path>\n</svg>\n<span style=\"font-size:15px; color:#333;\">{{tpl_4c58c116fa8d_key_point_002_key_point_2}}</span>\n</section>\n<section style=\"display:flex; align-items:center; margin-bottom:10px;\">\n<svg height=\"20\" style=\"fill:#2c3e50; margin-right:10px;\" viewBox=\"0 0 24 24\" width=\"20\">\n<path d=\"M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z\"></path>\n</svg>\n<span style=\"font-size:15px; color:#333;\">{{tpl_4c58c116fa8d_key_point_002_key_point_3}}</span>\n</section>\n<section style=\"display:flex; align-items:center;\">\n<svg height=\"20\" style=\"fill:#2c3e50; margin-right:10px;\" viewBox=\"0 0 24 24\" width=\"20\">\n<path d=\"M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z\"></path>\n</svg>\n<span style=\"font-size:15px; color:#333;\">{{tpl_4c58c116fa8d_key_point_002_key_point_4}}</span>\n</section>\n</section>\n</section>",
+      "slots": {
+        "tpl_4c58c116fa8d_key_point_002_label_1": {
+          "type": "string",
+          "kind": "label",
+          "original": "清洁能源转型关键目标"
+        },
+        "tpl_4c58c116fa8d_key_point_002_key_point_1": {
+          "type": "string",
+          "kind": "key_point",
+          "original": "2030年前可再生能源占比达40%"
+        },
+        "tpl_4c58c116fa8d_key_point_002_key_point_2": {
+          "type": "string",
+          "kind": "key_point",
+          "original": "2032年前淘汰80%煤电装机"
+        },
+        "tpl_4c58c116fa8d_key_point_002_key_point_3": {
+          "type": "string",
+          "kind": "key_point",
+          "original": "2035年前电动汽车销量占比达75%"
+        },
+        "tpl_4c58c116fa8d_key_point_002_key_point_4": {
+          "type": "string",
+          "kind": "key_point",
+          "original": "2027年前禁止新建化石燃料基础设施"
+        }
+      },
+      "item_template": null,
+      "style_tokens": {
+        "colors": [
+          "#f8f9fa",
+          "rgba(0,0,0,0.08)",
+          "#3498db",
+          "white",
+          "#333"
+        ],
+        "gradients": [],
+        "font_sizes": [
+          "16px",
+          "15px"
+        ],
+        "font_weights": [
+          "600"
+        ],
+        "font_families": [],
+        "radius": [
+          "12px"
+        ],
+        "shadows": [
+          "0 3px 10px rgba(0,0,0,0.08)"
+        ],
+        "spacing": [
+          "padding: 12px 15px",
+          "padding: 15px",
+          "margin-bottom: 10px",
+          "margin-right: 10px"
+        ],
+        "borders": [
+          "border-radius: 12px"
+        ],
+        "layout": [
+          "overflow: hidden",
+          "display: flex",
+          "align-items: center"
+        ]
+      },
+      "assets_used": [
+        "tpl_4c58c116fa8d_radius_002",
+        "tpl_4c58c116fa8d_shadow_005",
+        "tpl_4c58c116fa8d_radius_003"
+      ],
+      "visual_weight": "high",
+      "content_density": "low",
+      "repeatable": true,
+      "max_usage_per_article": 3,
+      "allowed_positions": [
+        "middle"
+      ],
+      "required_position": "",
+      "suitable_for_sections": [],
+      "not_suitable_for_sections": [],
+      "compatible_with": [],
+      "incompatible_with": [],
+      "lock_rules": {
+        "locked": [
+          "style",
+          "svg",
+          "layout",
+          "animation",
+          "decoration",
+          "structure"
+        ],
+        "editable": [
+          "text",
+          "image_url",
+          "alt",
+          "date",
+          "data_value",
+          "tags",
+          "list_items"
+        ]
+      },
+      "usage_rules": {
+        "repeatable": true,
+        "max_usage_per_article": 3,
+        "allowed_positions": [
+          "middle"
+        ],
+        "required_before": [],
+        "required_after": [],
+        "avoid_adjacent_same_type": true,
+        "min_text_length": 0,
+        "max_text_length": 300
+      },
+      "mock_data": {
+        "tpl_4c58c116fa8d_key_point_002_label_1": "标签",
+        "tpl_4c58c116fa8d_key_point_002_key_point_1": "重点内容",
+        "tpl_4c58c116fa8d_key_point_002_key_point_2": "重点内容 2",
+        "tpl_4c58c116fa8d_key_point_002_key_point_3": "重点内容 3",
+        "tpl_4c58c116fa8d_key_point_002_key_point_4": "重点内容 4"
+      },
+      "wechat_compatibility": "high",
+      "compatibility_warnings": [],
+      "quality_score": {
+        "overall": 1.0,
+        "has_clear_role": true,
+        "has_slots": true,
+        "has_complete_raw_html": true,
+        "has_complete_normalized_html": true,
+        "has_assets_preserved": true,
+        "is_reusable": true,
+        "is_style_consistent": true
+      },
+      "dom_order": 260,
+      "source_text_excerpt": "清洁能源转型关键目标 2030年前可再生能源占比达40% 2032年前淘汰80%煤电装机 2035年前电动汽车销量占比达75% 2027年前禁止新建化石燃料基础设施",
+      "slot_keys": [
+        "tpl_4c58c116fa8d_key_point_002_label_1",
+        "tpl_4c58c116fa8d_key_point_002_key_point_1",
+        "tpl_4c58c116fa8d_key_point_002_key_point_2",
+        "tpl_4c58c116fa8d_key_point_002_key_point_3",
+        "tpl_4c58c116fa8d_key_point_002_key_point_4"
+      ],
+      "wechat_safe_html": "<section style=\" background-color:#f8f9fa;  border-radius:12px; overflow:hidden; box-shadow:0 3px 10px rgba(0,0,0,0.08);\">\n<section style=\"background:#3498db; color:white; padding:12px 15px; font-weight:600; font-size:16px;\">{{tpl_4c58c116fa8d_key_point_002_label_1}}</section>\n<section style=\"padding:15px;\">\n<section style=\"display:flex; align-items:center; margin-bottom:10px;\">\n<svg height=\"20\" style=\"fill:#2c3e50; margin-right:10px;\" viewBox=\"0 0 24 24\" width=\"20\">\n<path d=\"M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z\"></path>\n</svg>\n<span style=\"font-size:15px; color:#333;\">{{tpl_4c58c116fa8d_key_point_002_key_point_1}}</span>\n</section>\n<section style=\"display:flex; align-items:center; margin-bottom:10px;\">\n<svg height=\"20\" style=\"fill:#2c3e50; margin-right:10px;\" viewBox=\"0 0 24 24\" width=\"20\">\n<path d=\"M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z\"></path>\n</svg>\n<span style=\"font-size:15px; color:#333;\">{{tpl_4c58c116fa8d_key_point_002_key_point_2}}</span>\n</section>\n<section style=\"display:flex; align-items:center; margin-bottom:10px;\">\n<svg height=\"20\" style=\"fill:#2c3e50; margin-right:10px;\" viewBox=\"0 0 24 24\" width=\"20\">\n<path d=\"M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z\"></path>\n</svg>\n<span style=\"font-size:15px; color:#333;\">{{tpl_4c58c116fa8d_key_point_002_key_point_3}}</span>\n</section>\n<section style=\"display:flex; align-items:center;\">\n<svg height=\"20\" style=\"fill:#2c3e50; margin-right:10px;\" viewBox=\"0 0 24 24\" width=\"20\">\n<path d=\"M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z\"></path>\n</svg>\n<span style=\"font-size:15px; color:#333;\">{{tpl_4c58c116fa8d_key_point_002_key_point_4}}</span>\n</section>\n</section>\n</section>",
+      "component_origin": "template",
+      "component_shape": "template_preserved",
+      "insertable": true,
+      "style_contract": {
+        "accent_color": "rgba(0,0,0,0.08)",
+        "text_color": "#333",
+        "background": "#f8f9fa",
+        "soft_background": "#f8f9ff",
+        "radius": "12px",
+        "shadow": "0 3px 10px rgba(0,0,0,0.08)",
+        "has_inline_icon": true
+      },
+      "prototype_signature": "452dc446923adcecdcea",
+      "prototype_usage_count": 1,
+      "prototype_occurrences": [
+        {
+          "component_id": "tpl_4c58c116fa8d_key_point_002",
+          "dom_order": 260,
+          "component_type": "key_point",
+          "text_excerpt": "清洁能源转型关键目标 2030年前可再生能源占比达40% 2032年前淘汰80%煤电装机 2035年前电动汽车销量占比达75% 2027年前禁止新建化石燃料基础设施"
+        }
+      ],
+      "ai_schema": {
+        "component_id": "tpl_4c58c116fa8d_key_point_002",
+        "component_type": "key_point",
+        "component_name": "图标重点提示卡",
+        "content_shape": "single_highlight",
+        "use_when": "适用于强调一句核心判断、结论或提醒。",
+        "avoid_when": "长段落铺陈",
+        "allowed_positions": [
+          "middle"
+        ],
+        "repeatable": true,
+        "visual_weight": "high",
+        "slot_schema": [
+          {
+            "slot_key": "tpl_4c58c116fa8d_key_point_002_label_1",
+            "kind": "label",
+            "type": "string",
+            "example": "清洁能源转型关键目标"
+          },
+          {
+            "slot_key": "tpl_4c58c116fa8d_key_point_002_key_point_1",
+            "kind": "key_point",
+            "type": "string",
+            "example": "2030年前可再生能源占比达40%"
+          },
+          {
+            "slot_key": "tpl_4c58c116fa8d_key_point_002_key_point_2",
+            "kind": "key_point",
+            "type": "string",
+            "example": "2032年前淘汰80%煤电装机"
+          },
+          {
+            "slot_key": "tpl_4c58c116fa8d_key_point_002_key_point_3",
+            "kind": "key_point",
+            "type": "string",
+            "example": "2035年前电动汽车销量占比达75%"
+          },
+          {
+            "slot_key": "tpl_4c58c116fa8d_key_point_002_key_point_4",
+            "kind": "key_point",
+            "type": "string",
+            "example": "2027年前禁止新建化石燃料基础设施"
+          }
+        ],
+        "wechat_safe": true,
+        "compatibility_warnings": []
+      }
+    },
+    {
+      "component_id": "tpl_4c58c116fa8d_key_point_001",
+      "template_id": "tpl_4c58c116fa8d",
+      "component_type": "key_point",
+      "component_name": "图标重点提示卡",
+      "component_role": "适用于强调一句核心判断、结论或提醒。",
+      "raw_html": "<section style=\"background:linear-gradient(135deg, #3498db, #2980b9); border-radius:12px; padding:20px; color:white; margin:24px 0; box-shadow:0 4px 12px rgba(52,152,219,0.2);\">\n<svg height=\"28\" style=\"fill:white; opacity:0.8; margin-bottom:10px;\" viewBox=\"0 0 24 24\" width=\"28\">\n<path d=\"M6.5,10C8.15,10 9.5,8.65 9.5,7H7.5C7.5,7.57 7.07,8 6.5,8C5.93,8 5.5,7.57 5.5,7H3.5C3.5,8.65 4.85,10 6.5,10M4.5,14.5C4.5,13.67 5.17,13 6,13C6.83,13 7.5,13.67 7.5,14.5C7.5,15.33 6.83,16 6,16C5.17,16 4.5,15.33 4.5,14.5M9,11.75A1.25,1.25 0 0,0 7.75,13A1.25,1.25 0 0,0 9,14.25A1.25,1.25 0 0,0 10.25,13A1.25,1.25 0 0,0 9,11.75M15,11.75A1.25,1.25 0 0,0 13.75,13A1.25,1.25 0 0,0 15,14.25A1.25,1.25 0 0,0 16.25,13A1.25,1.25 0 0,0 15,11.75M12,9C13.5,9 15.07,9.57 16.24,10.75C16.5,11 16.5,11.5 16.24,11.75L14.83,13.25C14.57,13.5 14.07,13.5 13.81,13.25C13.27,12.71 12.66,12.5 12,12.5C11.34,12.5 10.73,12.71 10.19,13.25C9.93,13.5 9.43,13.5 9.17,13.25L7.76,11.75C7.5,11.5 7.5,11 7.76,10.75C8.93,9.57 10.5,9 12,9M12,2A10,10 0 0,1 22,12A10,10 0 0,1 12,22A10,10 0 0,1 2,12A10,10 0 0,1 12,2M12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20A8,8 0 0,0 20,12A8,8 0 0,0 12,4Z\"></path>\n</svg>\n<p style=\"font-size:18px; line-height:1.5; margin:0 0 10px 0; font-style:italic;\">{{tpl_4c58c116fa8d_key_point_001_key_point_1}}</p>\n<section style=\"font-size:14px; font-weight:600; text-align:right;\">{{tpl_4c58c116fa8d_key_point_001_key_point_2}}</section>\n</section>",
+      "normalized_html": "<section style=\"background:linear-gradient(135deg, #3498db, #2980b9); border-radius:12px; padding:20px; color:white; margin:24px 0; box-shadow:0 4px 12px rgba(52,152,219,0.2);\">\n<svg height=\"28\" style=\"fill:white; opacity:0.8; margin-bottom:10px;\" viewBox=\"0 0 24 24\" width=\"28\">\n<path d=\"M6.5,10C8.15,10 9.5,8.65 9.5,7H7.5C7.5,7.57 7.07,8 6.5,8C5.93,8 5.5,7.57 5.5,7H3.5C3.5,8.65 4.85,10 6.5,10M4.5,14.5C4.5,13.67 5.17,13 6,13C6.83,13 7.5,13.67 7.5,14.5C7.5,15.33 6.83,16 6,16C5.17,16 4.5,15.33 4.5,14.5M9,11.75A1.25,1.25 0 0,0 7.75,13A1.25,1.25 0 0,0 9,14.25A1.25,1.25 0 0,0 10.25,13A1.25,1.25 0 0,0 9,11.75M15,11.75A1.25,1.25 0 0,0 13.75,13A1.25,1.25 0 0,0 15,14.25A1.25,1.25 0 0,0 16.25,13A1.25,1.25 0 0,0 15,11.75M12,9C13.5,9 15.07,9.57 16.24,10.75C16.5,11 16.5,11.5 16.24,11.75L14.83,13.25C14.57,13.5 14.07,13.5 13.81,13.25C13.27,12.71 12.66,12.5 12,12.5C11.34,12.5 10.73,12.71 10.19,13.25C9.93,13.5 9.43,13.5 9.17,13.25L7.76,11.75C7.5,11.5 7.5,11 7.76,10.75C8.93,9.57 10.5,9 12,9M12,2A10,10 0 0,1 22,12A10,10 0 0,1 12,22A10,10 0 0,1 2,12A10,10 0 0,1 12,2M12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20A8,8 0 0,0 20,12A8,8 0 0,0 12,4Z\"></path>\n</svg>\n<p style=\"font-size:18px; line-height:1.5; margin:0 0 10px 0; font-style:italic;\">{{tpl_4c58c116fa8d_key_point_001_key_point_1}}</p>\n<section style=\"font-size:14px; font-weight:600; text-align:right;\">{{tpl_4c58c116fa8d_key_point_001_key_point_2}}</section>\n</section>",
+      "slots": {
+        "tpl_4c58c116fa8d_key_point_001_key_point_1": {
+          "type": "string",
+          "kind": "key_point",
+          "original": "\"我们不能再拖延，气候危机已经敲响警钟。这份协议是迈向可持续未来的关键一步，但真正的挑战在于落实。每个国家、每个企业、每个公民都需要行动起来。\""
+        },
+        "tpl_4c58c116fa8d_key_point_001_key_point_2": {
+          "type": "string",
+          "kind": "key_point",
+          "original": "— 中国气候变化特使 吴志恒"
+        }
+      },
+      "item_template": null,
+      "style_tokens": {
+        "colors": [
+          "#3498db",
+          "#2980b9",
+          "white",
+          "rgba(52,152,219,0.2)"
+        ],
+        "gradients": [
+          "linear-gradient(135deg, #3498db, #2980b9)"
+        ],
+        "font_sizes": [
+          "18px",
+          "14px"
+        ],
+        "font_weights": [
+          "600"
+        ],
+        "font_families": [],
+        "radius": [
+          "12px"
+        ],
+        "shadows": [
+          "0 4px 12px rgba(52,152,219,0.2)"
+        ],
+        "spacing": [
+          "padding: 20px",
+          "margin: 24px 0",
+          "margin-bottom: 10px",
+          "margin: 0 0 10px 0"
+        ],
+        "borders": [
+          "border-radius: 12px"
+        ],
+        "layout": []
+      },
+      "assets_used": [
+        "tpl_4c58c116fa8d_gradient_002",
+        "tpl_4c58c116fa8d_radius_002",
+        "tpl_4c58c116fa8d_shadow_002",
+        "tpl_4c58c116fa8d_radius_003"
+      ],
+      "visual_weight": "high",
+      "content_density": "low",
+      "repeatable": true,
+      "max_usage_per_article": 3,
+      "allowed_positions": [
+        "middle"
+      ],
+      "required_position": "",
+      "suitable_for_sections": [],
+      "not_suitable_for_sections": [],
+      "compatible_with": [],
+      "incompatible_with": [],
+      "lock_rules": {
+        "locked": [
+          "style",
+          "svg",
+          "layout",
+          "animation",
+          "decoration",
+          "structure"
+        ],
+        "editable": [
+          "text",
+          "image_url",
+          "alt",
+          "date",
+          "data_value",
+          "tags",
+          "list_items"
+        ]
+      },
+      "usage_rules": {
+        "repeatable": true,
+        "max_usage_per_article": 3,
+        "allowed_positions": [
+          "middle"
+        ],
+        "required_before": [],
+        "required_after": [],
+        "avoid_adjacent_same_type": true,
+        "min_text_length": 0,
+        "max_text_length": 300
+      },
+      "mock_data": {
+        "tpl_4c58c116fa8d_key_point_001_key_point_1": "重点内容",
+        "tpl_4c58c116fa8d_key_point_001_key_point_2": "重点内容 2"
+      },
+      "wechat_compatibility": "high",
+      "compatibility_warnings": [],
+      "quality_score": {
+        "overall": 1.0,
+        "has_clear_role": true,
+        "has_slots": true,
+        "has_complete_raw_html": true,
+        "has_complete_normalized_html": true,
+        "has_assets_preserved": true,
+        "is_reusable": true,
+        "is_style_consistent": true
+      },
+      "dom_order": 260,
+      "source_text_excerpt": "\"我们不能再拖延，气候危机已经敲响警钟。这份协议是迈向可持续未来的关键一步，但真正的挑战在于落实。每个国家、每个企业、每个公民都需要行动起来。\" — 中国气候变化特使 吴志恒",
+      "slot_keys": [
+        "tpl_4c58c116fa8d_key_point_001_key_point_1",
+        "tpl_4c58c116fa8d_key_point_001_key_point_2"
+      ],
+      "wechat_safe_html": "<section style=\"background:linear-gradient(135deg, #3498db, #2980b9); border-radius:12px; padding:20px; color:white; margin:24px 0; box-shadow:0 4px 12px rgba(52,152,219,0.2);\">\n<svg height=\"28\" style=\"fill:white; opacity:0.8; margin-bottom:10px;\" viewBox=\"0 0 24 24\" width=\"28\">\n<path d=\"M6.5,10C8.15,10 9.5,8.65 9.5,7H7.5C7.5,7.57 7.07,8 6.5,8C5.93,8 5.5,7.57 5.5,7H3.5C3.5,8.65 4.85,10 6.5,10M4.5,14.5C4.5,13.67 5.17,13 6,13C6.83,13 7.5,13.67 7.5,14.5C7.5,15.33 6.83,16 6,16C5.17,16 4.5,15.33 4.5,14.5M9,11.75A1.25,1.25 0 0,0 7.75,13A1.25,1.25 0 0,0 9,14.25A1.25,1.25 0 0,0 10.25,13A1.25,1.25 0 0,0 9,11.75M15,11.75A1.25,1.25 0 0,0 13.75,13A1.25,1.25 0 0,0 15,14.25A1.25,1.25 0 0,0 16.25,13A1.25,1.25 0 0,0 15,11.75M12,9C13.5,9 15.07,9.57 16.24,10.75C16.5,11 16.5,11.5 16.24,11.75L14.83,13.25C14.57,13.5 14.07,13.5 13.81,13.25C13.27,12.71 12.66,12.5 12,12.5C11.34,12.5 10.73,12.71 10.19,13.25C9.93,13.5 9.43,13.5 9.17,13.25L7.76,11.75C7.5,11.5 7.5,11 7.76,10.75C8.93,9.57 10.5,9 12,9M12,2A10,10 0 0,1 22,12A10,10 0 0,1 12,22A10,10 0 0,1 2,12A10,10 0 0,1 12,2M12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20A8,8 0 0,0 20,12A8,8 0 0,0 12,4Z\"></path>\n</svg>\n<p style=\"font-size:18px; line-height:1.5; margin:0 0 10px 0; font-style:italic;\">{{tpl_4c58c116fa8d_key_point_001_key_point_1}}</p>\n<section style=\"font-size:14px; font-weight:600; text-align:right;\">{{tpl_4c58c116fa8d_key_point_001_key_point_2}}</section>\n</section>",
+      "component_origin": "template",
+      "component_shape": "template_preserved",
+      "insertable": true,
+      "style_contract": {
+        "accent_color": "rgba(52,152,219,0.2)",
+        "text_color": "#333333",
+        "background": "#3498db",
+        "soft_background": "linear-gradient(135deg, #3498db, #2980b9)",
+        "radius": "12px",
+        "shadow": "0 4px 12px rgba(52,152,219,0.2)",
+        "has_inline_icon": true
+      },
+      "prototype_signature": "751357b7cba9f1453951",
+      "prototype_usage_count": 1,
+      "prototype_occurrences": [
+        {
+          "component_id": "tpl_4c58c116fa8d_key_point_001",
+          "dom_order": 260,
+          "component_type": "key_point",
+          "text_excerpt": "\"我们不能再拖延，气候危机已经敲响警钟。这份协议是迈向可持续未来的关键一步，但真正的挑战在于落实。每个国家、每个企业、每个公民都需要行动起来。\" — 中国气候变化特使 吴志恒"
+        }
+      ],
+      "ai_schema": {
+        "component_id": "tpl_4c58c116fa8d_key_point_001",
+        "component_type": "key_point",
+        "component_name": "图标重点提示卡",
+        "content_shape": "single_highlight",
+        "use_when": "适用于强调一句核心判断、结论或提醒。",
+        "avoid_when": "长段落铺陈",
+        "allowed_positions": [
+          "middle"
+        ],
+        "repeatable": true,
+        "visual_weight": "high",
+        "slot_schema": [
+          {
+            "slot_key": "tpl_4c58c116fa8d_key_point_001_key_point_1",
+            "kind": "key_point",
+            "type": "string",
+            "example": "\"我们不能再拖延，气候危机已经敲响警钟。这份协议是迈向可持续未来的关键一步，但真正的挑战在于落实。每个国家、每个企业、每个公民都需要行动起来。\""
+          },
+          {
+            "slot_key": "tpl_4c58c116fa8d_key_point_001_key_point_2",
+            "kind": "key_point",
+            "type": "string",
+            "example": "— 中国气候变化特使 吴志恒"
+          }
+        ],
+        "wechat_safe": true,
+        "compatibility_warnings": []
+      }
+    },
+    {
+      "component_id": "tpl_4c58c116fa8d_data_card_001",
+      "template_id": "tpl_4c58c116fa8d",
+      "component_type": "data_card",
+      "component_name": "数据卡",
+      "component_role": "适用于数据指标、数值对比、表格和事实快照。",
+      "raw_html": "<section style=\" background-color:#f8f9fa;  border-radius:12px; padding:20px; margin:20px 0; box-shadow:0 4px 15px rgba(0,0,0,0.08);\">\n<h3 style=\"font-size:18px; margin:0 0 15px 0; color:#2c3e50; font-weight:600;\">{{tpl_4c58c116fa8d_data_card_001_section_title_1}}</h3>\n<svg height=\"220\" style=\"overflow:visible;\" viewBox=\"0 0 300 200\" width=\"100%\">\n<rect fill=\"#3498db\" height=\"30\" width=\"60\" x=\"0\" y=\"30\"></rect>\n<text fill=\"#333\" font-size=\"12\" x=\"65\" y=\"50\">{{tpl_4c58c116fa8d_data_card_001_chart_label_1}}</text>\n<rect fill=\"#3498db\" height=\"30\" width=\"52\" x=\"0\" y=\"70\"></rect>\n<text fill=\"#333\" font-size=\"12\" x=\"57\" y=\"90\">{{tpl_4c58c116fa8d_data_card_001_chart_label_2}}</text>\n<rect fill=\"#3498db\" height=\"30\" width=\"40\" x=\"0\" y=\"110\"></rect>\n<text fill=\"#333\" font-size=\"12\" x=\"45\" y=\"130\">{{tpl_4c58c116fa8d_data_card_001_chart_label_3}}</text>\n<rect fill=\"#3498db\" height=\"30\" width=\"30\" x=\"0\" y=\"150\"></rect>\n<text fill=\"#333\" font-size=\"12\" x=\"35\" y=\"170\">{{tpl_4c58c116fa8d_data_card_001_chart_label_4}}</text>\n</svg>\n<section style=\"font-size:14px; color:#666; margin-top:10px;\">{{tpl_4c58c116fa8d_data_card_001_paragraph_1}}</section>\n</section>",
+      "normalized_html": "<section style=\" background-color:#f8f9fa;  border-radius:12px; padding:20px; margin:20px 0; box-shadow:0 4px 15px rgba(0,0,0,0.08);\">\n<h3 style=\"font-size:18px; margin:0 0 15px 0; color:#2c3e50; font-weight:600;\">{{tpl_4c58c116fa8d_data_card_001_section_title_1}}</h3>\n<svg height=\"220\" style=\"overflow:visible;\" viewBox=\"0 0 300 200\" width=\"100%\">\n<rect fill=\"#3498db\" height=\"30\" width=\"60\" x=\"0\" y=\"30\"></rect>\n<text fill=\"#333\" font-size=\"12\" x=\"65\" y=\"50\">{{tpl_4c58c116fa8d_data_card_001_chart_label_1}}</text>\n<rect fill=\"#3498db\" height=\"30\" width=\"52\" x=\"0\" y=\"70\"></rect>\n<text fill=\"#333\" font-size=\"12\" x=\"57\" y=\"90\">{{tpl_4c58c116fa8d_data_card_001_chart_label_2}}</text>\n<rect fill=\"#3498db\" height=\"30\" width=\"40\" x=\"0\" y=\"110\"></rect>\n<text fill=\"#333\" font-size=\"12\" x=\"45\" y=\"130\">{{tpl_4c58c116fa8d_data_card_001_chart_label_3}}</text>\n<rect fill=\"#3498db\" height=\"30\" width=\"30\" x=\"0\" y=\"150\"></rect>\n<text fill=\"#333\" font-size=\"12\" x=\"35\" y=\"170\">{{tpl_4c58c116fa8d_data_card_001_chart_label_4}}</text>\n</svg>\n<section style=\"font-size:14px; color:#666; margin-top:10px;\">{{tpl_4c58c116fa8d_data_card_001_paragraph_1}}</section>\n</section>",
+      "slots": {
+        "tpl_4c58c116fa8d_data_card_001_section_title_1": {
+          "type": "string",
+          "kind": "section_title",
+          "original": "各国减排承诺比例"
+        },
+        "tpl_4c58c116fa8d_data_card_001_chart_label_1": {
+          "type": "string",
+          "kind": "chart_label",
+          "original": "美国 (50%)"
+        },
+        "tpl_4c58c116fa8d_data_card_001_chart_label_2": {
+          "type": "string",
+          "kind": "chart_label",
+          "original": "欧盟 (55%)"
+        },
+        "tpl_4c58c116fa8d_data_card_001_chart_label_3": {
+          "type": "string",
+          "kind": "chart_label",
+          "original": "中国 (45%)"
+        },
+        "tpl_4c58c116fa8d_data_card_001_chart_label_4": {
+          "type": "string",
+          "kind": "chart_label",
+          "original": "印度 (35%)"
+        },
+        "tpl_4c58c116fa8d_data_card_001_paragraph_1": {
+          "type": "string",
+          "kind": "paragraph",
+          "original": "数据来源：联合国气候变化框架公约秘书处"
+        }
+      },
+      "item_template": null,
+      "style_tokens": {
+        "colors": [
+          "#f8f9fa",
+          "rgba(0,0,0,0.08)",
+          "#2c3e50",
+          "#666"
+        ],
+        "gradients": [],
+        "font_sizes": [
+          "18px",
+          "14px"
+        ],
+        "font_weights": [
+          "600"
+        ],
+        "font_families": [],
+        "radius": [
+          "12px"
+        ],
+        "shadows": [
+          "0 4px 15px rgba(0,0,0,0.08)"
+        ],
+        "spacing": [
+          "padding: 20px",
+          "margin: 20px 0",
+          "margin: 0 0 15px 0",
+          "margin-top: 10px"
+        ],
+        "borders": [
+          "border-radius: 12px"
+        ],
+        "layout": [
+          "overflow: visible"
+        ]
+      },
+      "assets_used": [
+        "tpl_4c58c116fa8d_radius_002",
+        "tpl_4c58c116fa8d_shadow_003",
+        "tpl_4c58c116fa8d_radius_003"
+      ],
+      "visual_weight": "high",
+      "content_density": "low",
+      "repeatable": true,
+      "max_usage_per_article": 3,
+      "allowed_positions": [
+        "middle"
+      ],
+      "required_position": "",
+      "suitable_for_sections": [],
+      "not_suitable_for_sections": [],
+      "compatible_with": [],
+      "incompatible_with": [],
+      "lock_rules": {
+        "locked": [
+          "style",
+          "svg",
+          "layout",
+          "animation",
+          "decoration",
+          "structure"
+        ],
+        "editable": [
+          "text",
+          "image_url",
+          "alt",
+          "date",
+          "data_value",
+          "tags",
+          "list_items"
+        ]
+      },
+      "usage_rules": {
+        "repeatable": true,
+        "max_usage_per_article": 3,
+        "allowed_positions": [
+          "middle"
+        ],
+        "required_before": [],
+        "required_after": [],
+        "avoid_adjacent_same_type": true,
+        "min_text_length": 0,
+        "max_text_length": 900
+      },
+      "mock_data": {
+        "tpl_4c58c116fa8d_data_card_001_section_title_1": "章节标题",
+        "tpl_4c58c116fa8d_data_card_001_chart_label_1": "图表标签",
+        "tpl_4c58c116fa8d_data_card_001_chart_label_2": "图表标签",
+        "tpl_4c58c116fa8d_data_card_001_chart_label_3": "图表标签",
+        "tpl_4c58c116fa8d_data_card_001_chart_label_4": "图表标签",
+        "tpl_4c58c116fa8d_data_card_001_paragraph_1": "正文内容"
+      },
+      "wechat_compatibility": "high",
+      "compatibility_warnings": [],
+      "quality_score": {
+        "overall": 1.0,
+        "has_clear_role": true,
+        "has_slots": true,
+        "has_complete_raw_html": true,
+        "has_complete_normalized_html": true,
+        "has_assets_preserved": true,
+        "is_reusable": true,
+        "is_style_consistent": true
+      },
+      "dom_order": 260,
+      "source_text_excerpt": "各国减排承诺比例 美国 (50%) 欧盟 (55%) 中国 (45%) 印度 (35%) 数据来源：联合国气候变化框架公约秘书处",
+      "slot_keys": [
+        "tpl_4c58c116fa8d_data_card_001_section_title_1",
+        "tpl_4c58c116fa8d_data_card_001_chart_label_1",
+        "tpl_4c58c116fa8d_data_card_001_chart_label_2",
+        "tpl_4c58c116fa8d_data_card_001_chart_label_3",
+        "tpl_4c58c116fa8d_data_card_001_chart_label_4",
+        "tpl_4c58c116fa8d_data_card_001_paragraph_1"
+      ],
+      "wechat_safe_html": "<section style=\" background-color:#f8f9fa;  border-radius:12px; padding:20px; margin:20px 0; box-shadow:0 4px 15px rgba(0,0,0,0.08);\">\n<h3 style=\"font-size:18px; margin:0 0 15px 0; color:#2c3e50; font-weight:600;\">{{tpl_4c58c116fa8d_data_card_001_section_title_1}}</h3>\n<svg height=\"220\" style=\"overflow:visible;\" viewBox=\"0 0 300 200\" width=\"100%\">\n<rect fill=\"#3498db\" height=\"30\" width=\"60\" x=\"0\" y=\"30\"></rect>\n<text fill=\"#333\" font-size=\"12\" x=\"65\" y=\"50\">{{tpl_4c58c116fa8d_data_card_001_chart_label_1}}</text>\n<rect fill=\"#3498db\" height=\"30\" width=\"52\" x=\"0\" y=\"70\"></rect>\n<text fill=\"#333\" font-size=\"12\" x=\"57\" y=\"90\">{{tpl_4c58c116fa8d_data_card_001_chart_label_2}}</text>\n<rect fill=\"#3498db\" height=\"30\" width=\"40\" x=\"0\" y=\"110\"></rect>\n<text fill=\"#333\" font-size=\"12\" x=\"45\" y=\"130\">{{tpl_4c58c116fa8d_data_card_001_chart_label_3}}</text>\n<rect fill=\"#3498db\" height=\"30\" width=\"30\" x=\"0\" y=\"150\"></rect>\n<text fill=\"#333\" font-size=\"12\" x=\"35\" y=\"170\">{{tpl_4c58c116fa8d_data_card_001_chart_label_4}}</text>\n</svg>\n<section style=\"font-size:14px; color:#666; margin-top:10px;\">{{tpl_4c58c116fa8d_data_card_001_paragraph_1}}</section>\n</section>",
+      "component_origin": "template",
+      "component_shape": "template_preserved",
+      "insertable": true,
+      "style_contract": {
+        "accent_color": "rgba(0,0,0,0.08)",
+        "text_color": "#2c3e50",
+        "background": "#f8f9fa",
+        "soft_background": "#f8f9ff",
+        "radius": "12px",
+        "shadow": "0 4px 15px rgba(0,0,0,0.08)",
+        "has_inline_icon": true
+      },
+      "prototype_signature": "8b79bb6e1c4a416723b5",
+      "prototype_usage_count": 1,
+      "prototype_occurrences": [
+        {
+          "component_id": "tpl_4c58c116fa8d_data_card_001",
+          "dom_order": 260,
+          "component_type": "data_card",
+          "text_excerpt": "各国减排承诺比例 美国 (50%) 欧盟 (55%) 中国 (45%) 印度 (35%) 数据来源：联合国气候变化框架公约秘书处"
+        }
+      ],
+      "ai_schema": {
+        "component_id": "tpl_4c58c116fa8d_data_card_001",
+        "component_type": "data_card",
+        "component_name": "数据卡",
+        "content_shape": "data_snapshot",
+        "use_when": "适用于数据指标、数值对比、表格和事实快照。",
+        "avoid_when": "纯抒情段落",
+        "allowed_positions": [
+          "middle"
+        ],
+        "repeatable": true,
+        "visual_weight": "high",
+        "slot_schema": [
+          {
+            "slot_key": "tpl_4c58c116fa8d_data_card_001_section_title_1",
+            "kind": "section_title",
+            "type": "string",
+            "example": "各国减排承诺比例"
+          },
+          {
+            "slot_key": "tpl_4c58c116fa8d_data_card_001_chart_label_1",
+            "kind": "chart_label",
+            "type": "string",
+            "example": "美国 (50%)"
+          },
+          {
+            "slot_key": "tpl_4c58c116fa8d_data_card_001_chart_label_2",
+            "kind": "chart_label",
+            "type": "string",
+            "example": "欧盟 (55%)"
+          },
+          {
+            "slot_key": "tpl_4c58c116fa8d_data_card_001_chart_label_3",
+            "kind": "chart_label",
+            "type": "string",
+            "example": "中国 (45%)"
+          },
+          {
+            "slot_key": "tpl_4c58c116fa8d_data_card_001_chart_label_4",
+            "kind": "chart_label",
+            "type": "string",
+            "example": "印度 (35%)"
+          },
+          {
+            "slot_key": "tpl_4c58c116fa8d_data_card_001_paragraph_1",
+            "kind": "paragraph",
+            "type": "string",
+            "example": "数据来源：联合国气候变化框架公约秘书处"
+          }
+        ],
+        "wechat_safe": true,
+        "compatibility_warnings": []
+      }
+    },
+    {
+      "component_id": "tpl_4c58c116fa8d_paragraph_block_001",
+      "template_id": "tpl_4c58c116fa8d",
+      "component_type": "paragraph_block",
+      "component_name": "正文段落",
+      "component_role": "适合承载普通正文段落。",
+      "raw_html": "<section style=\"display:flex; align-items:center; margin-bottom:10px;\">\n<svg height=\"20\" style=\"fill:#2c3e50; margin-right:10px;\" viewBox=\"0 0 24 24\" width=\"20\">\n<path d=\"M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z\"></path>\n</svg>\n<span style=\"font-size:15px; color:#333;\">{{tpl_4c58c116fa8d_paragraph_block_001_paragraph_1}}</span>\n</section>",
+      "normalized_html": "<section style=\"display:flex; align-items:center; margin-bottom:10px;\">\n<svg height=\"20\" style=\"fill:#2c3e50; margin-right:10px;\" viewBox=\"0 0 24 24\" width=\"20\">\n<path d=\"M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z\"></path>\n</svg>\n<span style=\"font-size:15px; color:#333;\">{{tpl_4c58c116fa8d_paragraph_block_001_paragraph_1}}</span>\n</section>",
+      "slots": {
+        "tpl_4c58c116fa8d_paragraph_block_001_paragraph_1": {
+          "type": "string",
+          "kind": "paragraph",
+          "original": "2030年前可再生能源占比达40%"
+        }
+      },
+      "item_template": null,
+      "style_tokens": {
+        "colors": [
+          "#333"
+        ],
+        "gradients": [],
+        "font_sizes": [
+          "15px"
+        ],
+        "font_weights": [],
+        "font_families": [],
+        "radius": [],
+        "shadows": [],
+        "spacing": [
+          "margin-bottom: 10px",
+          "margin-right: 10px"
+        ],
+        "borders": [],
+        "layout": [
+          "display: flex",
+          "align-items: center"
+        ]
+      },
+      "assets_used": [
+        "tpl_4c58c116fa8d_radius_003"
+      ],
+      "visual_weight": "high",
+      "content_density": "low",
+      "repeatable": true,
+      "max_usage_per_article": 8,
+      "allowed_positions": [
+        "middle"
+      ],
+      "required_position": "",
+      "suitable_for_sections": [],
+      "not_suitable_for_sections": [],
+      "compatible_with": [],
+      "incompatible_with": [],
+      "lock_rules": {
+        "locked": [
+          "style",
+          "svg",
+          "layout",
+          "animation",
+          "decoration",
+          "structure"
+        ],
+        "editable": [
+          "text",
+          "image_url",
+          "alt",
+          "date",
+          "data_value",
+          "tags",
+          "list_items"
+        ]
+      },
+      "usage_rules": {
+        "repeatable": true,
+        "max_usage_per_article": 8,
+        "allowed_positions": [
+          "middle"
+        ],
+        "required_before": [],
+        "required_after": [],
+        "avoid_adjacent_same_type": false,
+        "min_text_length": 0,
+        "max_text_length": 900
+      },
+      "mock_data": {
+        "tpl_4c58c116fa8d_paragraph_block_001_paragraph_1": "正文内容"
+      },
+      "wechat_compatibility": "high",
+      "compatibility_warnings": [],
+      "quality_score": {
+        "overall": 1.0,
+        "has_clear_role": true,
+        "has_slots": true,
+        "has_complete_raw_html": true,
+        "has_complete_normalized_html": true,
+        "has_assets_preserved": true,
+        "is_reusable": true,
+        "is_style_consistent": true
+      },
+      "dom_order": 270,
+      "source_text_excerpt": "2030年前可再生能源占比达40%",
+      "slot_keys": [
+        "tpl_4c58c116fa8d_paragraph_block_001_paragraph_1"
+      ],
+      "wechat_safe_html": "<section style=\"display:flex; align-items:center; margin-bottom:10px;\">\n<svg height=\"20\" style=\"fill:#2c3e50; margin-right:10px;\" viewBox=\"0 0 24 24\" width=\"20\">\n<path d=\"M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z\"></path>\n</svg>\n<span style=\"font-size:15px; color:#333;\">{{tpl_4c58c116fa8d_paragraph_block_001_paragraph_1}}</span>\n</section>",
+      "component_origin": "template",
+      "component_shape": "template_preserved",
+      "insertable": true,
+      "style_contract": {
+        "accent_color": "#2c3e50",
+        "text_color": "#333",
+        "background": "#ffffff",
+        "soft_background": "#f8f9ff",
+        "radius": "14px",
+        "shadow": "0 8px 22px rgba(15, 23, 42, 0.08)",
+        "has_inline_icon": true
+      },
+      "prototype_signature": "c1169f4bb961a0d17297",
+      "prototype_usage_count": 1,
+      "prototype_occurrences": [
+        {
+          "component_id": "tpl_4c58c116fa8d_paragraph_block_001",
+          "dom_order": 270,
+          "component_type": "paragraph_block",
+          "text_excerpt": "2030年前可再生能源占比达40%"
+        }
+      ],
+      "ai_schema": {
+        "component_id": "tpl_4c58c116fa8d_paragraph_block_001",
+        "component_type": "paragraph_block",
+        "component_name": "正文段落",
+        "content_shape": "body_paragraph",
+        "use_when": "适合承载普通正文段落。",
+        "avoid_when": "封面主视觉",
+        "allowed_positions": [
+          "middle"
+        ],
+        "repeatable": true,
+        "visual_weight": "high",
+        "slot_schema": [
+          {
+            "slot_key": "tpl_4c58c116fa8d_paragraph_block_001_paragraph_1",
+            "kind": "paragraph",
+            "type": "string",
+            "example": "2030年前可再生能源占比达40%"
+          }
+        ],
+        "wechat_safe": true,
+        "compatibility_warnings": []
+      }
+    },
+    {
+      "component_id": "tpl_4c58c116fa8d_image_grid_001",
+      "template_id": "tpl_4c58c116fa8d",
+      "component_type": "image_grid",
+      "component_name": "图片组",
+      "component_role": "多图组合布局。",
+      "raw_html": "<section style=\"padding:0 0 30px 0;\">\n<h3 style=\"font-size:18px; font-weight:600; color:#2c3e50; margin-bottom:16px; display:flex; align-items:center;\">\n<svg height=\"20\" style=\"fill:#3498db; margin-right:8px;\" viewBox=\"0 0 24 24\" width=\"20\">\n<path d=\"M19,18H9A2,2 0 0,1 7,16V4A2,2 0 0,1 9,2H19A2,2 0 0,1 21,4V16A2,2 0 0,1 19,18M15,6V11H19V6M7,6A2,2 0 0,0 5,8V18A2,2 0 0,0 7,20H17V18H7V6Z\"></path>\n</svg>{{tpl_4c58c116fa8d_image_grid_001_section_title_1}}</h3>\n<section style=\"display:flex; flex-direction:column; gap:14px;\">\n<section style=\" background-color:#f8f9fa;  border-radius:10px; overflow:hidden; box-shadow:0 2px 8px rgba(0,0,0,0.06); display:flex; align-items:center;\">\n<section style=\"width:30%; height:80px; overflow:hidden;\">\n<img alt=\"{{tpl_4c58c116fa8d_image_grid_001_image_alt_1}}\" src=\"{{tpl_4c58c116fa8d_image_grid_001_image_url_1}}\" style=\"width:100%; height:100%; object-fit:cover;\"/>\n</section>\n<section style=\"padding:10px 12px; width:70%;\">\n<h4 style=\"font-size:15px; margin:0 0 6px 0; font-weight:600; color:#2c3e50;\">{{tpl_4c58c116fa8d_image_grid_001_item_title_1}}</h4>\n<section style=\"font-size:12px; color:#7f8c8d;\">{{tpl_4c58c116fa8d_image_grid_001_label_1}}</section>\n</section>\n</section>\n<section style=\" background-color:#f8f9fa;  border-radius:10px; overflow:hidden; box-shadow:0 2px 8px rgba(0,0,0,0.06); display:flex; align-items:center;\">\n<section style=\"width:30%; height:80px; overflow:hidden;\">\n<img alt=\"{{tpl_4c58c116fa8d_image_grid_001_image_alt_2}}\" src=\"{{tpl_4c58c116fa8d_image_grid_001_image_url_2}}\" style=\"width:100%; height:100%; object-fit:cover;\"/>\n</section>\n<section style=\"padding:10px 12px; width:70%;\">\n<h4 style=\"font-size:15px; margin:0 0 6px 0; font-weight:600; color:#2c3e50;\">{{tpl_4c58c116fa8d_image_grid_001_item_title_2}}</h4>\n<section style=\"font-size:12px; color:#7f8c8d;\">{{tpl_4c58c116fa8d_image_grid_001_label_2}}</section>\n</section>\n</section>\n<section style=\" background-color:#f8f9fa;  border-radius:10px; overflow:hidden; box-shadow:0 2px 8px rgba(0,0,0,0.06); display:flex; align-items:center;\">\n<section style=\"width:30%; height:80px; overflow:hidden;\">\n<img alt=\"{{tpl_4c58c116fa8d_image_grid_001_image_alt_3}}\" src=\"{{tpl_4c58c116fa8d_image_grid_001_image_url_3}}\" style=\"width:100%; height:100%; object-fit:cover;\"/>\n</section>\n<section style=\"padding:10px 12px; width:70%;\">\n<h4 style=\"font-size:15px; margin:0 0 6px 0; font-weight:600; color:#2c3e50;\">{{tpl_4c58c116fa8d_image_grid_001_item_title_3}}</h4>\n<section style=\"font-size:12px; color:#7f8c8d;\">{{tpl_4c58c116fa8d_image_grid_001_label_3}}</section>\n</section>\n</section>\n</section>\n</section>",
+      "normalized_html": "<section style=\"padding:0 0 30px 0;\">\n<h3 style=\"font-size:18px; font-weight:600; color:#2c3e50; margin-bottom:16px; display:flex; align-items:center;\">\n<svg height=\"20\" style=\"fill:#3498db; margin-right:8px;\" viewBox=\"0 0 24 24\" width=\"20\">\n<path d=\"M19,18H9A2,2 0 0,1 7,16V4A2,2 0 0,1 9,2H19A2,2 0 0,1 21,4V16A2,2 0 0,1 19,18M15,6V11H19V6M7,6A2,2 0 0,0 5,8V18A2,2 0 0,0 7,20H17V18H7V6Z\"></path>\n</svg>{{tpl_4c58c116fa8d_image_grid_001_section_title_1}}</h3>\n<section style=\"display:flex; flex-direction:column; gap:14px;\">\n<section style=\" background-color:#f8f9fa;  border-radius:10px; overflow:hidden; box-shadow:0 2px 8px rgba(0,0,0,0.06); display:flex; align-items:center;\">\n<section style=\"width:30%; height:80px; overflow:hidden;\">\n<img alt=\"{{tpl_4c58c116fa8d_image_grid_001_image_alt_1}}\" src=\"{{tpl_4c58c116fa8d_image_grid_001_image_url_1}}\" style=\"width:100%; height:100%; object-fit:cover;\"/>\n</section>\n<section style=\"padding:10px 12px; width:70%;\">\n<h4 style=\"font-size:15px; margin:0 0 6px 0; font-weight:600; color:#2c3e50;\">{{tpl_4c58c116fa8d_image_grid_001_item_title_1}}</h4>\n<section style=\"font-size:12px; color:#7f8c8d;\">{{tpl_4c58c116fa8d_image_grid_001_label_1}}</section>\n</section>\n</section>\n<section style=\" background-color:#f8f9fa;  border-radius:10px; overflow:hidden; box-shadow:0 2px 8px rgba(0,0,0,0.06); display:flex; align-items:center;\">\n<section style=\"width:30%; height:80px; overflow:hidden;\">\n<img alt=\"{{tpl_4c58c116fa8d_image_grid_001_image_alt_2}}\" src=\"{{tpl_4c58c116fa8d_image_grid_001_image_url_2}}\" style=\"width:100%; height:100%; object-fit:cover;\"/>\n</section>\n<section style=\"padding:10px 12px; width:70%;\">\n<h4 style=\"font-size:15px; margin:0 0 6px 0; font-weight:600; color:#2c3e50;\">{{tpl_4c58c116fa8d_image_grid_001_item_title_2}}</h4>\n<section style=\"font-size:12px; color:#7f8c8d;\">{{tpl_4c58c116fa8d_image_grid_001_label_2}}</section>\n</section>\n</section>\n<section style=\" background-color:#f8f9fa;  border-radius:10px; overflow:hidden; box-shadow:0 2px 8px rgba(0,0,0,0.06); display:flex; align-items:center;\">\n<section style=\"width:30%; height:80px; overflow:hidden;\">\n<img alt=\"{{tpl_4c58c116fa8d_image_grid_001_image_alt_3}}\" src=\"{{tpl_4c58c116fa8d_image_grid_001_image_url_3}}\" style=\"width:100%; height:100%; object-fit:cover;\"/>\n</section>\n<section style=\"padding:10px 12px; width:70%;\">\n<h4 style=\"font-size:15px; margin:0 0 6px 0; font-weight:600; color:#2c3e50;\">{{tpl_4c58c116fa8d_image_grid_001_item_title_3}}</h4>\n<section style=\"font-size:12px; color:#7f8c8d;\">{{tpl_4c58c116fa8d_image_grid_001_label_3}}</section>\n</section>\n</section>\n</section>\n</section>",
+      "slots": {
+        "tpl_4c58c116fa8d_image_grid_001_image_url_1": {
+          "type": "image_url",
+          "kind": "image_url",
+          "original": "https://picsum.photos/100/80?random=3"
+        },
+        "tpl_4c58c116fa8d_image_grid_001_image_alt_1": {
+          "type": "string",
+          "kind": "image_alt",
+          "original": "相关新闻图片"
+        },
+        "tpl_4c58c116fa8d_image_grid_001_image_url_2": {
+          "type": "image_url",
+          "kind": "image_url",
+          "original": "https://picsum.photos/100/80?random=4"
+        },
+        "tpl_4c58c116fa8d_image_grid_001_image_alt_2": {
+          "type": "string",
+          "kind": "image_alt",
+          "original": "相关新闻图片"
+        },
+        "tpl_4c58c116fa8d_image_grid_001_image_url_3": {
+          "type": "image_url",
+          "kind": "image_url",
+          "original": "https://picsum.photos/100/80?random=5"
+        },
+        "tpl_4c58c116fa8d_image_grid_001_image_alt_3": {
+          "type": "string",
+          "kind": "image_alt",
+          "original": "相关新闻图片"
+        },
+        "tpl_4c58c116fa8d_image_grid_001_section_title_1": {
+          "type": "string",
+          "kind": "section_title",
+          "original": "相关阅读"
+        },
+        "tpl_4c58c116fa8d_image_grid_001_item_title_1": {
+          "type": "string",
+          "kind": "item_title",
+          "original": "美欧中三方气候特使举行闭门会谈，磋商减排技术合作"
+        },
+        "tpl_4c58c116fa8d_image_grid_001_label_1": {
+          "type": "string",
+          "kind": "label",
+          "original": "2025-06-28"
+        },
+        "tpl_4c58c116fa8d_image_grid_001_item_title_2": {
+          "type": "string",
+          "kind": "item_title",
+          "original": "全球碳价格机制统一在即，碳交易市场将迎来爆发式增长"
+        },
+        "tpl_4c58c116fa8d_image_grid_001_label_2": {
+          "type": "string",
+          "kind": "label",
+          "original": "2025-06-24"
+        },
+        "tpl_4c58c116fa8d_image_grid_001_item_title_3": {
+          "type": "string",
+          "kind": "item_title",
+          "original": "小岛国联盟发表联合声明：气候适应资金需立即到位"
+        },
+        "tpl_4c58c116fa8d_image_grid_001_label_3": {
+          "type": "string",
+          "kind": "label",
+          "original": "2025-06-20"
+        }
+      },
+      "item_template": null,
+      "style_tokens": {
+        "colors": [
+          "#2c3e50",
+          "#f8f9fa",
+          "rgba(0,0,0,0.06)",
+          "#7f8c8d"
+        ],
+        "gradients": [],
+        "font_sizes": [
+          "18px",
+          "15px",
+          "12px"
+        ],
+        "font_weights": [
+          "600"
+        ],
+        "font_families": [],
+        "radius": [
+          "10px"
+        ],
+        "shadows": [
+          "0 2px 8px rgba(0,0,0,0.06)"
+        ],
+        "spacing": [
+          "padding: 0 0 30px 0",
+          "margin-bottom: 16px",
+          "margin-right: 8px",
+          "gap: 14px",
+          "padding: 10px 12px",
+          "margin: 0 0 6px 0"
+        ],
+        "borders": [
+          "border-radius: 10px"
+        ],
+        "layout": [
+          "display: flex",
+          "align-items: center",
+          "flex-direction: column",
+          "gap: 14px",
+          "overflow: hidden"
+        ]
+      },
+      "assets_used": [
+        "tpl_4c58c116fa8d_image_layout_002",
+        "tpl_4c58c116fa8d_image_layout_003",
+        "tpl_4c58c116fa8d_image_layout_004",
+        "tpl_4c58c116fa8d_radius_002",
+        "tpl_4c58c116fa8d_radius_003",
+        "tpl_4c58c116fa8d_shadow_006"
+      ],
+      "visual_weight": "high",
+      "content_density": "low",
+      "repeatable": true,
+      "max_usage_per_article": 1,
+      "allowed_positions": [
+        "middle"
+      ],
+      "required_position": "",
+      "suitable_for_sections": [],
+      "not_suitable_for_sections": [],
+      "compatible_with": [],
+      "incompatible_with": [],
+      "lock_rules": {
+        "locked": [
+          "style",
+          "svg",
+          "layout",
+          "animation",
+          "decoration",
+          "structure"
+        ],
+        "editable": [
+          "text",
+          "image_url",
+          "alt",
+          "date",
+          "data_value",
+          "tags",
+          "list_items"
+        ]
+      },
+      "usage_rules": {
+        "repeatable": true,
+        "max_usage_per_article": 3,
+        "allowed_positions": [
+          "middle"
+        ],
+        "required_before": [],
+        "required_after": [],
+        "avoid_adjacent_same_type": true,
+        "min_text_length": 0,
+        "max_text_length": 900
+      },
+      "mock_data": {
+        "tpl_4c58c116fa8d_image_grid_001_image_url_1": "https://picsum.photos/800/420",
+        "tpl_4c58c116fa8d_image_grid_001_image_alt_1": "图片说明",
+        "tpl_4c58c116fa8d_image_grid_001_image_url_2": "https://picsum.photos/800/420",
+        "tpl_4c58c116fa8d_image_grid_001_image_alt_2": "图片说明",
+        "tpl_4c58c116fa8d_image_grid_001_image_url_3": "https://picsum.photos/800/420",
+        "tpl_4c58c116fa8d_image_grid_001_image_alt_3": "图片说明",
+        "tpl_4c58c116fa8d_image_grid_001_section_title_1": "章节标题",
+        "tpl_4c58c116fa8d_image_grid_001_item_title_1": "条目标题",
+        "tpl_4c58c116fa8d_image_grid_001_label_1": "标签",
+        "tpl_4c58c116fa8d_image_grid_001_item_title_2": "条目标题",
+        "tpl_4c58c116fa8d_image_grid_001_label_2": "标签 2",
+        "tpl_4c58c116fa8d_image_grid_001_item_title_3": "条目标题",
+        "tpl_4c58c116fa8d_image_grid_001_label_3": "标签 3"
+      },
+      "wechat_compatibility": "high",
+      "compatibility_warnings": [],
+      "quality_score": {
+        "overall": 1.0,
+        "has_clear_role": true,
+        "has_slots": true,
+        "has_complete_raw_html": true,
+        "has_complete_normalized_html": true,
+        "has_assets_preserved": true,
+        "is_reusable": true,
+        "is_style_consistent": true
+      },
+      "dom_order": 300,
+      "source_text_excerpt": "相关阅读 美欧中三方气候特使举行闭门会谈，磋商减排技术合作 2025-06-28 全球碳价格机制统一在即，碳交易市场将迎来爆发式增长 2025-06-24 小岛国联盟发表联合声明：气候适应资金需立即到位 2025-06-20",
+      "slot_keys": [
+        "tpl_4c58c116fa8d_image_grid_001_image_url_1",
+        "tpl_4c58c116fa8d_image_grid_001_image_alt_1",
+        "tpl_4c58c116fa8d_image_grid_001_image_url_2",
+        "tpl_4c58c116fa8d_image_grid_001_image_alt_2",
+        "tpl_4c58c116fa8d_image_grid_001_image_url_3",
+        "tpl_4c58c116fa8d_image_grid_001_image_alt_3",
+        "tpl_4c58c116fa8d_image_grid_001_section_title_1",
+        "tpl_4c58c116fa8d_image_grid_001_item_title_1",
+        "tpl_4c58c116fa8d_image_grid_001_label_1",
+        "tpl_4c58c116fa8d_image_grid_001_item_title_2",
+        "tpl_4c58c116fa8d_image_grid_001_label_2",
+        "tpl_4c58c116fa8d_image_grid_001_item_title_3",
+        "tpl_4c58c116fa8d_image_grid_001_label_3"
+      ],
+      "wechat_safe_html": "<section style=\"padding:0 0 30px 0;\">\n<h3 style=\"font-size:18px; font-weight:600; color:#2c3e50; margin-bottom:16px; display:flex; align-items:center;\">\n<svg height=\"20\" style=\"fill:#3498db; margin-right:8px;\" viewBox=\"0 0 24 24\" width=\"20\">\n<path d=\"M19,18H9A2,2 0 0,1 7,16V4A2,2 0 0,1 9,2H19A2,2 0 0,1 21,4V16A2,2 0 0,1 19,18M15,6V11H19V6M7,6A2,2 0 0,0 5,8V18A2,2 0 0,0 7,20H17V18H7V6Z\"></path>\n</svg>{{tpl_4c58c116fa8d_image_grid_001_section_title_1}}</h3>\n<section style=\"display:flex; flex-direction:column; gap:14px;\">\n<section style=\" background-color:#f8f9fa;  border-radius:10px; overflow:hidden; box-shadow:0 2px 8px rgba(0,0,0,0.06); display:flex; align-items:center;\">\n<section style=\"width:30%; height:80px; overflow:hidden;\">\n<img alt=\"{{tpl_4c58c116fa8d_image_grid_001_image_alt_1}}\" src=\"{{tpl_4c58c116fa8d_image_grid_001_image_url_1}}\" style=\"width:100%; height:100%; object-fit:cover;\"/>\n</section>\n<section style=\"padding:10px 12px; width:70%;\">\n<h4 style=\"font-size:15px; margin:0 0 6px 0; font-weight:600; color:#2c3e50;\">{{tpl_4c58c116fa8d_image_grid_001_item_title_1}}</h4>\n<section style=\"font-size:12px; color:#7f8c8d;\">{{tpl_4c58c116fa8d_image_grid_001_label_1}}</section>\n</section>\n</section>\n<section style=\" background-color:#f8f9fa;  border-radius:10px; overflow:hidden; box-shadow:0 2px 8px rgba(0,0,0,0.06); display:flex; align-items:center;\">\n<section style=\"width:30%; height:80px; overflow:hidden;\">\n<img alt=\"{{tpl_4c58c116fa8d_image_grid_001_image_alt_2}}\" src=\"{{tpl_4c58c116fa8d_image_grid_001_image_url_2}}\" style=\"width:100%; height:100%; object-fit:cover;\"/>\n</section>\n<section style=\"padding:10px 12px; width:70%;\">\n<h4 style=\"font-size:15px; margin:0 0 6px 0; font-weight:600; color:#2c3e50;\">{{tpl_4c58c116fa8d_image_grid_001_item_title_2}}</h4>\n<section style=\"font-size:12px; color:#7f8c8d;\">{{tpl_4c58c116fa8d_image_grid_001_label_2}}</section>\n</section>\n</section>\n<section style=\" background-color:#f8f9fa;  border-radius:10px; overflow:hidden; box-shadow:0 2px 8px rgba(0,0,0,0.06); display:flex; align-items:center;\">\n<section style=\"width:30%; height:80px; overflow:hidden;\">\n<img alt=\"{{tpl_4c58c116fa8d_image_grid_001_image_alt_3}}\" src=\"{{tpl_4c58c116fa8d_image_grid_001_image_url_3}}\" style=\"width:100%; height:100%; object-fit:cover;\"/>\n</section>\n<section style=\"padding:10px 12px; width:70%;\">\n<h4 style=\"font-size:15px; margin:0 0 6px 0; font-weight:600; color:#2c3e50;\">{{tpl_4c58c116fa8d_image_grid_001_item_title_3}}</h4>\n<section style=\"font-size:12px; color:#7f8c8d;\">{{tpl_4c58c116fa8d_image_grid_001_label_3}}</section>\n</section>\n</section>\n</section>\n</section>",
+      "component_origin": "template",
+      "component_shape": "template_preserved",
+      "insertable": true,
+      "style_contract": {
+        "accent_color": "#3498db",
+        "text_color": "#2c3e50",
+        "background": "#f8f9fa",
+        "soft_background": "#f8f9ff",
+        "radius": "10px",
+        "shadow": "0 2px 8px rgba(0,0,0,0.06)",
+        "has_inline_icon": true
+      },
+      "prototype_signature": "87502f2760d7bf37d82e",
+      "prototype_usage_count": 1,
+      "prototype_occurrences": [
+        {
+          "component_id": "tpl_4c58c116fa8d_image_grid_001",
+          "dom_order": 300,
+          "component_type": "image_grid",
+          "text_excerpt": "相关阅读 美欧中三方气候特使举行闭门会谈，磋商减排技术合作 2025-06-28 全球碳价格机制统一在即，碳交易市场将迎来爆发式增长 2025-06-24 小岛国联盟发表联合声明：气候适应资金需立即到位 2025-06-20"
+        }
+      ],
+      "ai_schema": {
+        "component_id": "tpl_4c58c116fa8d_image_grid_001",
+        "component_type": "image_grid",
+        "component_name": "图片组",
+        "content_shape": "grid_list",
+        "use_when": "多图组合布局。",
+        "avoid_when": "线性叙事段落",
+        "allowed_positions": [
+          "middle"
+        ],
+        "repeatable": true,
+        "visual_weight": "high",
+        "slot_schema": [
+          {
+            "slot_key": "tpl_4c58c116fa8d_image_grid_001_image_url_1",
+            "kind": "image_url",
+            "type": "image_url",
+            "example": "https://picsum.photos/100/80?random=3"
+          },
+          {
+            "slot_key": "tpl_4c58c116fa8d_image_grid_001_image_alt_1",
+            "kind": "image_alt",
+            "type": "string",
+            "example": "相关新闻图片"
+          },
+          {
+            "slot_key": "tpl_4c58c116fa8d_image_grid_001_image_url_2",
+            "kind": "image_url",
+            "type": "image_url",
+            "example": "https://picsum.photos/100/80?random=4"
+          },
+          {
+            "slot_key": "tpl_4c58c116fa8d_image_grid_001_image_alt_2",
+            "kind": "image_alt",
+            "type": "string",
+            "example": "相关新闻图片"
+          },
+          {
+            "slot_key": "tpl_4c58c116fa8d_image_grid_001_image_url_3",
+            "kind": "image_url",
+            "type": "image_url",
+            "example": "https://picsum.photos/100/80?random=5"
+          },
+          {
+            "slot_key": "tpl_4c58c116fa8d_image_grid_001_image_alt_3",
+            "kind": "image_alt",
+            "type": "string",
+            "example": "相关新闻图片"
+          },
+          {
+            "slot_key": "tpl_4c58c116fa8d_image_grid_001_section_title_1",
+            "kind": "section_title",
+            "type": "string",
+            "example": "相关阅读"
+          },
+          {
+            "slot_key": "tpl_4c58c116fa8d_image_grid_001_item_title_1",
+            "kind": "item_title",
+            "type": "string",
+            "example": "美欧中三方气候特使举行闭门会谈，磋商减排技术合作"
+          },
+          {
+            "slot_key": "tpl_4c58c116fa8d_image_grid_001_label_1",
+            "kind": "label",
+            "type": "string",
+            "example": "2025-06-28"
+          },
+          {
+            "slot_key": "tpl_4c58c116fa8d_image_grid_001_item_title_2",
+            "kind": "item_title",
+            "type": "string",
+            "example": "全球碳价格机制统一在即，碳交易市场将迎来爆发式增长"
+          },
+          {
+            "slot_key": "tpl_4c58c116fa8d_image_grid_001_label_2",
+            "kind": "label",
+            "type": "string",
+            "example": "2025-06-24"
+          },
+          {
+            "slot_key": "tpl_4c58c116fa8d_image_grid_001_item_title_3",
+            "kind": "item_title",
+            "type": "string",
+            "example": "小岛国联盟发表联合声明：气候适应资金需立即到位"
+          }
+        ],
+        "wechat_safe": true,
+        "compatibility_warnings": []
+      }
+    },
+    {
+      "component_id": "tpl_4c58c116fa8d_image_card_002",
+      "template_id": "tpl_4c58c116fa8d",
+      "component_type": "image_card",
+      "component_name": "image_card",
+      "component_role": "单图或图文卡片。",
+      "raw_html": "<img alt=\"相关新闻图片\" src=\"https://picsum.photos/100/80?random=3\" style=\"width:100%; height:100%; object-fit:cover;\"/>",
+      "normalized_html": "<img alt=\"相关新闻图片\" src=\"https://picsum.photos/100/80?random=3\" style=\"width:100%; height:100%; object-fit:cover;\"/>",
+      "slots": {},
+      "item_template": null,
+      "style_tokens": {
+        "colors": [],
+        "gradients": [],
+        "font_sizes": [],
+        "font_weights": [],
+        "font_families": [],
+        "radius": [],
+        "shadows": [],
+        "spacing": [],
+        "borders": [],
+        "layout": []
+      },
+      "assets_used": [
+        "tpl_4c58c116fa8d_image_layout_002"
+      ],
+      "visual_weight": "high",
+      "content_density": "low",
+      "repeatable": true,
+      "max_usage_per_article": 3,
+      "allowed_positions": [
+        "middle"
+      ],
+      "required_position": "",
+      "suitable_for_sections": [],
+      "not_suitable_for_sections": [],
+      "compatible_with": [],
+      "incompatible_with": [],
+      "lock_rules": {
+        "locked": [
+          "style",
+          "svg",
+          "layout",
+          "animation",
+          "decoration",
+          "structure"
+        ],
+        "editable": [
+          "text",
+          "image_url",
+          "alt",
+          "date",
+          "data_value",
+          "tags",
+          "list_items"
+        ]
+      },
+      "usage_rules": {
+        "repeatable": true,
+        "max_usage_per_article": 3,
+        "allowed_positions": [
+          "middle"
+        ],
+        "required_before": [],
+        "required_after": [],
+        "avoid_adjacent_same_type": true,
+        "min_text_length": 0,
+        "max_text_length": 900
+      },
+      "mock_data": {},
+      "wechat_compatibility": "high",
+      "compatibility_warnings": [],
+      "quality_score": {
+        "overall": 0.8,
+        "has_clear_role": true,
+        "has_slots": false,
+        "has_complete_raw_html": true,
+        "has_complete_normalized_html": true,
+        "has_assets_preserved": true,
+        "is_reusable": true,
+        "is_style_consistent": true
+      },
+      "dom_order": 350,
+      "source_text_excerpt": "",
+      "wechat_safe_html": "<img alt=\"相关新闻图片\" src=\"https://picsum.photos/100/80?random=3\" style=\"width:100%; height:100%; object-fit:cover;\"/>",
+      "component_origin": "template",
+      "component_shape": "template_preserved",
+      "insertable": true,
+      "style_contract": {
+        "accent_color": "#4e54c8",
+        "text_color": "#333333",
+        "background": "#ffffff",
+        "soft_background": "#f8f9ff",
+        "radius": "14px",
+        "shadow": "0 8px 22px rgba(15, 23, 42, 0.08)",
+        "has_inline_icon": false
+      },
+      "prototype_signature": "b2aa61e1e4aedcf2397d",
+      "prototype_usage_count": 1,
+      "prototype_occurrences": [
+        {
+          "component_id": "tpl_4c58c116fa8d_image_card_002",
+          "dom_order": 350,
+          "component_type": "image_card",
+          "text_excerpt": ""
+        }
+      ],
+      "ai_schema": {
+        "component_id": "tpl_4c58c116fa8d_image_card_002",
+        "component_type": "image_card",
+        "component_name": "image_card",
+        "content_shape": "image_card",
+        "use_when": "单图或图文卡片。",
+        "avoid_when": "纯文本总结",
+        "allowed_positions": [
+          "middle"
+        ],
+        "repeatable": true,
+        "visual_weight": "high",
+        "slot_schema": [],
+        "wechat_safe": true,
+        "compatibility_warnings": []
+      }
+    },
+    {
+      "component_id": "tpl_4c58c116fa8d_image_card_003",
+      "template_id": "tpl_4c58c116fa8d",
+      "component_type": "image_card",
+      "component_name": "image_card",
+      "component_role": "单图或图文卡片。",
+      "raw_html": "<img alt=\"相关新闻图片\" src=\"https://picsum.photos/100/80?random=4\" style=\"width:100%; height:100%; object-fit:cover;\"/>",
+      "normalized_html": "<img alt=\"相关新闻图片\" src=\"https://picsum.photos/100/80?random=4\" style=\"width:100%; height:100%; object-fit:cover;\"/>",
+      "slots": {},
+      "item_template": null,
+      "style_tokens": {
+        "colors": [],
+        "gradients": [],
+        "font_sizes": [],
+        "font_weights": [],
+        "font_families": [],
+        "radius": [],
+        "shadows": [],
+        "spacing": [],
+        "borders": [],
+        "layout": []
+      },
+      "assets_used": [
+        "tpl_4c58c116fa8d_image_layout_003"
+      ],
+      "visual_weight": "high",
+      "content_density": "low",
+      "repeatable": true,
+      "max_usage_per_article": 3,
+      "allowed_positions": [
+        "middle"
+      ],
+      "required_position": "",
+      "suitable_for_sections": [],
+      "not_suitable_for_sections": [],
+      "compatible_with": [],
+      "incompatible_with": [],
+      "lock_rules": {
+        "locked": [
+          "style",
+          "svg",
+          "layout",
+          "animation",
+          "decoration",
+          "structure"
+        ],
+        "editable": [
+          "text",
+          "image_url",
+          "alt",
+          "date",
+          "data_value",
+          "tags",
+          "list_items"
+        ]
+      },
+      "usage_rules": {
+        "repeatable": true,
+        "max_usage_per_article": 3,
+        "allowed_positions": [
+          "middle"
+        ],
+        "required_before": [],
+        "required_after": [],
+        "avoid_adjacent_same_type": true,
+        "min_text_length": 0,
+        "max_text_length": 900
+      },
+      "mock_data": {},
+      "wechat_compatibility": "high",
+      "compatibility_warnings": [],
+      "quality_score": {
+        "overall": 0.8,
+        "has_clear_role": true,
+        "has_slots": false,
+        "has_complete_raw_html": true,
+        "has_complete_normalized_html": true,
+        "has_assets_preserved": true,
+        "is_reusable": true,
+        "is_style_consistent": true
+      },
+      "dom_order": 350,
+      "source_text_excerpt": "",
+      "wechat_safe_html": "<img alt=\"相关新闻图片\" src=\"https://picsum.photos/100/80?random=4\" style=\"width:100%; height:100%; object-fit:cover;\"/>",
+      "component_origin": "template",
+      "component_shape": "template_preserved",
+      "insertable": true,
+      "style_contract": {
+        "accent_color": "#4e54c8",
+        "text_color": "#333333",
+        "background": "#ffffff",
+        "soft_background": "#f8f9ff",
+        "radius": "14px",
+        "shadow": "0 8px 22px rgba(15, 23, 42, 0.08)",
+        "has_inline_icon": false
+      },
+      "prototype_signature": "104a02965c8b4bc88b9f",
+      "prototype_usage_count": 1,
+      "prototype_occurrences": [
+        {
+          "component_id": "tpl_4c58c116fa8d_image_card_003",
+          "dom_order": 350,
+          "component_type": "image_card",
+          "text_excerpt": ""
+        }
+      ],
+      "ai_schema": {
+        "component_id": "tpl_4c58c116fa8d_image_card_003",
+        "component_type": "image_card",
+        "component_name": "image_card",
+        "content_shape": "image_card",
+        "use_when": "单图或图文卡片。",
+        "avoid_when": "纯文本总结",
+        "allowed_positions": [
+          "middle"
+        ],
+        "repeatable": true,
+        "visual_weight": "high",
+        "slot_schema": [],
+        "wechat_safe": true,
+        "compatibility_warnings": []
+      }
+    },
+    {
+      "component_id": "tpl_4c58c116fa8d_image_card_004",
+      "template_id": "tpl_4c58c116fa8d",
+      "component_type": "image_card",
+      "component_name": "image_card",
+      "component_role": "单图或图文卡片。",
+      "raw_html": "<img alt=\"相关新闻图片\" src=\"https://picsum.photos/100/80?random=5\" style=\"width:100%; height:100%; object-fit:cover;\"/>",
+      "normalized_html": "<img alt=\"相关新闻图片\" src=\"https://picsum.photos/100/80?random=5\" style=\"width:100%; height:100%; object-fit:cover;\"/>",
+      "slots": {},
+      "item_template": null,
+      "style_tokens": {
+        "colors": [],
+        "gradients": [],
+        "font_sizes": [],
+        "font_weights": [],
+        "font_families": [],
+        "radius": [],
+        "shadows": [],
+        "spacing": [],
+        "borders": [],
+        "layout": []
+      },
+      "assets_used": [
+        "tpl_4c58c116fa8d_image_layout_004"
+      ],
+      "visual_weight": "high",
+      "content_density": "low",
+      "repeatable": true,
+      "max_usage_per_article": 3,
+      "allowed_positions": [
+        "middle"
+      ],
+      "required_position": "",
+      "suitable_for_sections": [],
+      "not_suitable_for_sections": [],
+      "compatible_with": [],
+      "incompatible_with": [],
+      "lock_rules": {
+        "locked": [
+          "style",
+          "svg",
+          "layout",
+          "animation",
+          "decoration",
+          "structure"
+        ],
+        "editable": [
+          "text",
+          "image_url",
+          "alt",
+          "date",
+          "data_value",
+          "tags",
+          "list_items"
+        ]
+      },
+      "usage_rules": {
+        "repeatable": true,
+        "max_usage_per_article": 3,
+        "allowed_positions": [
+          "middle"
+        ],
+        "required_before": [],
+        "required_after": [],
+        "avoid_adjacent_same_type": true,
+        "min_text_length": 0,
+        "max_text_length": 900
+      },
+      "mock_data": {},
+      "wechat_compatibility": "high",
+      "compatibility_warnings": [],
+      "quality_score": {
+        "overall": 0.8,
+        "has_clear_role": true,
+        "has_slots": false,
+        "has_complete_raw_html": true,
+        "has_complete_normalized_html": true,
+        "has_assets_preserved": true,
+        "is_reusable": true,
+        "is_style_consistent": true
+      },
+      "dom_order": 350,
+      "source_text_excerpt": "",
+      "wechat_safe_html": "<img alt=\"相关新闻图片\" src=\"https://picsum.photos/100/80?random=5\" style=\"width:100%; height:100%; object-fit:cover;\"/>",
+      "component_origin": "template",
+      "component_shape": "template_preserved",
+      "insertable": true,
+      "style_contract": {
+        "accent_color": "#4e54c8",
+        "text_color": "#333333",
+        "background": "#ffffff",
+        "soft_background": "#f8f9ff",
+        "radius": "14px",
+        "shadow": "0 8px 22px rgba(15, 23, 42, 0.08)",
+        "has_inline_icon": false
+      },
+      "prototype_signature": "30a221ba1e14aad8ea02",
+      "prototype_usage_count": 1,
+      "prototype_occurrences": [
+        {
+          "component_id": "tpl_4c58c116fa8d_image_card_004",
+          "dom_order": 350,
+          "component_type": "image_card",
+          "text_excerpt": ""
+        }
+      ],
+      "ai_schema": {
+        "component_id": "tpl_4c58c116fa8d_image_card_004",
+        "component_type": "image_card",
+        "component_name": "image_card",
+        "content_shape": "image_card",
+        "use_when": "单图或图文卡片。",
+        "avoid_when": "纯文本总结",
+        "allowed_positions": [
+          "middle"
+        ],
+        "repeatable": true,
+        "visual_weight": "high",
+        "slot_schema": [],
+        "wechat_safe": true,
+        "compatibility_warnings": []
+      }
+    },
+    {
+      "component_id": "tpl_4c58c116fa8d_image_card_005",
+      "template_id": "tpl_4c58c116fa8d",
+      "component_type": "image_card",
+      "component_name": "image_card",
+      "component_role": "单图或图文卡片。",
+      "raw_html": "<section style=\" background-color:#f8f9fa;  border-radius:10px; overflow:hidden; box-shadow:0 2px 8px rgba(0,0,0,0.06); display:flex; align-items:center;\">\n<section style=\"width:30%; height:80px; overflow:hidden;\">\n<img alt=\"{{tpl_4c58c116fa8d_image_card_005_image_alt_1}}\" src=\"{{tpl_4c58c116fa8d_image_card_005_image_url_1}}\" style=\"width:100%; height:100%; object-fit:cover;\"/>\n</section>\n<section style=\"padding:10px 12px; width:70%;\">\n<h4 style=\"font-size:15px; margin:0 0 6px 0; font-weight:600; color:#2c3e50;\">{{tpl_4c58c116fa8d_image_card_005_item_title_1}}</h4>\n<section style=\"font-size:12px; color:#7f8c8d;\">{{tpl_4c58c116fa8d_image_card_005_label_1}}</section>\n</section>\n</section>",
+      "normalized_html": "<section style=\" background-color:#f8f9fa;  border-radius:10px; overflow:hidden; box-shadow:0 2px 8px rgba(0,0,0,0.06); display:flex; align-items:center;\">\n<section style=\"width:30%; height:80px; overflow:hidden;\">\n<img alt=\"{{tpl_4c58c116fa8d_image_card_005_image_alt_1}}\" src=\"{{tpl_4c58c116fa8d_image_card_005_image_url_1}}\" style=\"width:100%; height:100%; object-fit:cover;\"/>\n</section>\n<section style=\"padding:10px 12px; width:70%;\">\n<h4 style=\"font-size:15px; margin:0 0 6px 0; font-weight:600; color:#2c3e50;\">{{tpl_4c58c116fa8d_image_card_005_item_title_1}}</h4>\n<section style=\"font-size:12px; color:#7f8c8d;\">{{tpl_4c58c116fa8d_image_card_005_label_1}}</section>\n</section>\n</section>",
+      "slots": {
+        "tpl_4c58c116fa8d_image_card_005_image_url_1": {
+          "type": "image_url",
+          "kind": "image_url",
+          "original": "https://picsum.photos/100/80?random=3"
+        },
+        "tpl_4c58c116fa8d_image_card_005_image_alt_1": {
+          "type": "string",
+          "kind": "image_alt",
+          "original": "相关新闻图片"
+        },
+        "tpl_4c58c116fa8d_image_card_005_item_title_1": {
+          "type": "string",
+          "kind": "item_title",
+          "original": "美欧中三方气候特使举行闭门会谈，磋商减排技术合作"
+        },
+        "tpl_4c58c116fa8d_image_card_005_label_1": {
+          "type": "string",
+          "kind": "label",
+          "original": "2025-06-28"
+        }
+      },
+      "item_template": null,
+      "style_tokens": {
+        "colors": [
+          "#f8f9fa",
+          "rgba(0,0,0,0.06)",
+          "#2c3e50",
+          "#7f8c8d"
+        ],
+        "gradients": [],
+        "font_sizes": [
+          "15px",
+          "12px"
+        ],
+        "font_weights": [
+          "600"
+        ],
+        "font_families": [],
+        "radius": [
+          "10px"
+        ],
+        "shadows": [
+          "0 2px 8px rgba(0,0,0,0.06)"
+        ],
+        "spacing": [
+          "padding: 10px 12px",
+          "margin: 0 0 6px 0"
+        ],
+        "borders": [
+          "border-radius: 10px"
+        ],
+        "layout": [
+          "overflow: hidden",
+          "display: flex",
+          "align-items: center"
+        ]
+      },
+      "assets_used": [
+        "tpl_4c58c116fa8d_image_layout_002",
+        "tpl_4c58c116fa8d_radius_002",
+        "tpl_4c58c116fa8d_radius_003",
+        "tpl_4c58c116fa8d_shadow_006"
+      ],
+      "visual_weight": "high",
+      "content_density": "low",
+      "repeatable": true,
+      "max_usage_per_article": 3,
+      "allowed_positions": [
+        "middle"
+      ],
+      "required_position": "",
+      "suitable_for_sections": [],
+      "not_suitable_for_sections": [],
+      "compatible_with": [],
+      "incompatible_with": [],
+      "lock_rules": {
+        "locked": [
+          "style",
+          "svg",
+          "layout",
+          "animation",
+          "decoration",
+          "structure"
+        ],
+        "editable": [
+          "text",
+          "image_url",
+          "alt",
+          "date",
+          "data_value",
+          "tags",
+          "list_items"
+        ]
+      },
+      "usage_rules": {
+        "repeatable": true,
+        "max_usage_per_article": 3,
+        "allowed_positions": [
+          "middle"
+        ],
+        "required_before": [],
+        "required_after": [],
+        "avoid_adjacent_same_type": true,
+        "min_text_length": 0,
+        "max_text_length": 900
+      },
+      "mock_data": {
+        "tpl_4c58c116fa8d_image_card_005_image_url_1": "https://picsum.photos/800/420",
+        "tpl_4c58c116fa8d_image_card_005_image_alt_1": "图片说明",
+        "tpl_4c58c116fa8d_image_card_005_item_title_1": "条目标题",
+        "tpl_4c58c116fa8d_image_card_005_label_1": "标签"
+      },
+      "wechat_compatibility": "high",
+      "compatibility_warnings": [],
+      "quality_score": {
+        "overall": 1.0,
+        "has_clear_role": true,
+        "has_slots": true,
+        "has_complete_raw_html": true,
+        "has_complete_normalized_html": true,
+        "has_assets_preserved": true,
+        "is_reusable": true,
+        "is_style_consistent": true
+      },
+      "dom_order": 370,
+      "source_text_excerpt": "美欧中三方气候特使举行闭门会谈，磋商减排技术合作 2025-06-28",
+      "slot_keys": [
+        "tpl_4c58c116fa8d_image_card_005_image_url_1",
+        "tpl_4c58c116fa8d_image_card_005_image_alt_1",
+        "tpl_4c58c116fa8d_image_card_005_item_title_1",
+        "tpl_4c58c116fa8d_image_card_005_label_1"
+      ],
+      "wechat_safe_html": "<section style=\" background-color:#f8f9fa;  border-radius:10px; overflow:hidden; box-shadow:0 2px 8px rgba(0,0,0,0.06); display:flex; align-items:center;\">\n<section style=\"width:30%; height:80px; overflow:hidden;\">\n<img alt=\"{{tpl_4c58c116fa8d_image_card_005_image_alt_1}}\" src=\"{{tpl_4c58c116fa8d_image_card_005_image_url_1}}\" style=\"width:100%; height:100%; object-fit:cover;\"/>\n</section>\n<section style=\"padding:10px 12px; width:70%;\">\n<h4 style=\"font-size:15px; margin:0 0 6px 0; font-weight:600; color:#2c3e50;\">{{tpl_4c58c116fa8d_image_card_005_item_title_1}}</h4>\n<section style=\"font-size:12px; color:#7f8c8d;\">{{tpl_4c58c116fa8d_image_card_005_label_1}}</section>\n</section>\n</section>",
+      "component_origin": "template",
+      "component_shape": "template_preserved",
+      "insertable": true,
+      "style_contract": {
+        "accent_color": "rgba(0,0,0,0.06)",
+        "text_color": "#2c3e50",
+        "background": "#f8f9fa",
+        "soft_background": "#f8f9ff",
+        "radius": "10px",
+        "shadow": "0 2px 8px rgba(0,0,0,0.06)",
+        "has_inline_icon": false
+      },
+      "prototype_signature": "2729b95fb541c5648c38",
+      "prototype_usage_count": 1,
+      "prototype_occurrences": [
+        {
+          "component_id": "tpl_4c58c116fa8d_image_card_005",
+          "dom_order": 370,
+          "component_type": "image_card",
+          "text_excerpt": "美欧中三方气候特使举行闭门会谈，磋商减排技术合作 2025-06-28"
+        }
+      ],
+      "ai_schema": {
+        "component_id": "tpl_4c58c116fa8d_image_card_005",
+        "component_type": "image_card",
+        "component_name": "image_card",
+        "content_shape": "image_card",
+        "use_when": "单图或图文卡片。",
+        "avoid_when": "纯文本总结",
+        "allowed_positions": [
+          "middle"
+        ],
+        "repeatable": true,
+        "visual_weight": "high",
+        "slot_schema": [
+          {
+            "slot_key": "tpl_4c58c116fa8d_image_card_005_image_url_1",
+            "kind": "image_url",
+            "type": "image_url",
+            "example": "https://picsum.photos/100/80?random=3"
+          },
+          {
+            "slot_key": "tpl_4c58c116fa8d_image_card_005_image_alt_1",
+            "kind": "image_alt",
+            "type": "string",
+            "example": "相关新闻图片"
+          },
+          {
+            "slot_key": "tpl_4c58c116fa8d_image_card_005_item_title_1",
+            "kind": "item_title",
+            "type": "string",
+            "example": "美欧中三方气候特使举行闭门会谈，磋商减排技术合作"
+          },
+          {
+            "slot_key": "tpl_4c58c116fa8d_image_card_005_label_1",
+            "kind": "label",
+            "type": "string",
+            "example": "2025-06-28"
+          }
+        ],
+        "wechat_safe": true,
+        "compatibility_warnings": []
+      }
+    }
+  ],
+  "assets": [
+    {
+      "asset_id": "tpl_4c58c116fa8d_svg_icon_001",
+      "template_id": "tpl_4c58c116fa8d",
+      "asset_type": "svg_icon",
+      "raw_code": "<svg height=\"16\" style=\"margin-right:6px; fill:currentColor;\" viewBox=\"0 0 24 24\" width=\"16\">\n<path d=\"M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M16.2,16.2L11,13V7H12.5V12.2L17,14.9L16.2,16.2Z\"></path>\n</svg>",
+      "used_by_components": [
+        "tpl_4c58c116fa8d_cover_001"
+      ],
+      "style_tokens": {
+        "colors": [],
+        "gradients": [],
+        "font_sizes": [],
+        "font_weights": [],
+        "font_families": [],
+        "radius": [],
+        "shadows": [],
+        "spacing": [
+          "margin-right: 6px"
+        ],
+        "borders": [],
+        "layout": []
+      },
+      "description": "模板内嵌 SVG 资产，必须完整保留。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_4c58c116fa8d_svg_icon_002",
+      "template_id": "tpl_4c58c116fa8d",
+      "asset_type": "svg_icon",
+      "raw_code": "<svg height=\"24\" style=\"vertical-align:middle; margin-right:8px; fill:#3498db;\" viewBox=\"0 0 24 24\" width=\"24\">\n<path d=\"M12,2C6.47,2 2,6.47 2,12C2,17.53 6.47,22 12,22A10,10 0 0,0 22,12C22,6.47 17.53,2 12,2M15.1,7.07L14.07,8.1C15.24,9.36 15.24,11.3 14.07,12.56L15.1,13.59C16.78,11.91 16.78,8.75 15.1,7.07M13,9.17L11.97,10.2C12.17,10.77 12.17,11.4 11.97,11.97L13,13C13.57,12.17 13.57,10 13,9.17M12,15A3,3 0 0,1 9,12A3,3 0 0,1 12,9A3,3 0 0,1 15,12A3,3 0 0,1 12,15Z\"></path>\n</svg>",
+      "used_by_components": [],
+      "style_tokens": {
+        "colors": [],
+        "gradients": [],
+        "font_sizes": [],
+        "font_weights": [],
+        "font_families": [],
+        "radius": [],
+        "shadows": [],
+        "spacing": [
+          "margin-right: 8px"
+        ],
+        "borders": [],
+        "layout": []
+      },
+      "description": "模板内嵌 SVG 资产，必须完整保留。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_4c58c116fa8d_svg_icon_003",
+      "template_id": "tpl_4c58c116fa8d",
+      "asset_type": "svg_icon",
+      "raw_code": "<svg height=\"28\" style=\"fill:white; opacity:0.8; margin-bottom:10px;\" viewBox=\"0 0 24 24\" width=\"28\">\n<path d=\"M6.5,10C8.15,10 9.5,8.65 9.5,7H7.5C7.5,7.57 7.07,8 6.5,8C5.93,8 5.5,7.57 5.5,7H3.5C3.5,8.65 4.85,10 6.5,10M4.5,14.5C4.5,13.67 5.17,13 6,13C6.83,13 7.5,13.67 7.5,14.5C7.5,15.33 6.83,16 6,16C5.17,16 4.5,15.33 4.5,14.5M9,11.75A1.25,1.25 0 0,0 7.75,13A1.25,1.25 0 0,0 9,14.25A1.25,1.25 0 0,0 10.25,13A1.25,1.25 0 0,0 9,11.75M15,11.75A1.25,1.25 0 0,0 13.75,13A1.25,1.25 0 0,0 15,14.25A1.25,1.25 0 0,0 16.25,13A1.25,1.25 0 0,0 15,11.75M12,9C13.5,9 15.07,9.57 16.24,10.75C16.5,11 16.5,11.5 16.24,11.75L14.83,13.25C14.57,13.5 14.07,13.5 13.81,13.25C13.27,12.71 12.66,12.5 12,12.5C11.34,12.5 10.73,12.71 10.19,13.25C9.93,13.5 9.43,13.5 9.17,13.25L7.76,11.75C7.5,11.5 7.5,11 7.76,10.75C8.93,9.57 10.5,9 12,9M12,2A10,10 0 0,1 22,12A10,10 0 0,1 12,22A10,10 0 0,1 2,12A10,10 0 0,1 12,2M12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20A8,8 0 0,0 20,12A8,8 0 0,0 12,4Z\"></path>\n</svg>",
+      "used_by_components": [
+        "tpl_4c58c116fa8d_key_point_001"
+      ],
+      "style_tokens": {
+        "colors": [],
+        "gradients": [],
+        "font_sizes": [],
+        "font_weights": [],
+        "font_families": [],
+        "radius": [],
+        "shadows": [],
+        "spacing": [
+          "margin-bottom: 10px"
+        ],
+        "borders": [],
+        "layout": []
+      },
+      "description": "模板内嵌 SVG 资产，必须完整保留。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_4c58c116fa8d_svg_icon_004",
+      "template_id": "tpl_4c58c116fa8d",
+      "asset_type": "svg_icon",
+      "raw_code": "<svg height=\"24\" style=\"vertical-align:middle; margin-right:8px; fill:#3498db;\" viewBox=\"0 0 24 24\" width=\"24\">\n<path d=\"M12,3L1,9L12,15L21,10.09V17H23V9M5,13.18V17.18L12,21L19,17.18V13.18L12,17L5,13.18Z\"></path>\n</svg>",
+      "used_by_components": [],
+      "style_tokens": {
+        "colors": [],
+        "gradients": [],
+        "font_sizes": [],
+        "font_weights": [],
+        "font_families": [],
+        "radius": [],
+        "shadows": [],
+        "spacing": [
+          "margin-right: 8px"
+        ],
+        "borders": [],
+        "layout": []
+      },
+      "description": "模板内嵌 SVG 资产，必须完整保留。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_4c58c116fa8d_svg_chart_001",
+      "template_id": "tpl_4c58c116fa8d",
+      "asset_type": "svg_chart",
+      "raw_code": "<svg height=\"220\" style=\"overflow:visible;\" viewBox=\"0 0 300 200\" width=\"100%\">\n<rect fill=\"#3498db\" height=\"30\" width=\"60\" x=\"0\" y=\"30\"></rect>\n<text fill=\"#333\" font-size=\"12\" x=\"65\" y=\"50\">美国 (50%)</text>\n<rect fill=\"#3498db\" height=\"30\" width=\"52\" x=\"0\" y=\"70\"></rect>\n<text fill=\"#333\" font-size=\"12\" x=\"57\" y=\"90\">欧盟 (55%)</text>\n<rect fill=\"#3498db\" height=\"30\" width=\"40\" x=\"0\" y=\"110\"></rect>\n<text fill=\"#333\" font-size=\"12\" x=\"45\" y=\"130\">中国 (45%)</text>\n<rect fill=\"#3498db\" height=\"30\" width=\"30\" x=\"0\" y=\"150\"></rect>\n<text fill=\"#333\" font-size=\"12\" x=\"35\" y=\"170\">印度 (35%)</text>\n</svg>",
+      "used_by_components": [],
+      "style_tokens": {
+        "colors": [],
+        "gradients": [],
+        "font_sizes": [],
+        "font_weights": [],
+        "font_families": [],
+        "radius": [],
+        "shadows": [],
+        "spacing": [],
+        "borders": [],
+        "layout": [
+          "overflow: visible"
+        ]
+      },
+      "description": "模板内嵌 SVG 资产，必须完整保留。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_4c58c116fa8d_svg_icon_005",
+      "template_id": "tpl_4c58c116fa8d",
+      "asset_type": "svg_icon",
+      "raw_code": "<svg height=\"24\" style=\"vertical-align:middle; margin-right:8px; fill:#3498db;\" viewBox=\"0 0 24 24\" width=\"24\">\n<path d=\"M3,3H21V5H3V3M3,7H21V9H3V7M3,11H21V13H3V11M3,15H21V17H3V15M3,19H21V21H3V19Z\"></path>\n</svg>",
+      "used_by_components": [],
+      "style_tokens": {
+        "colors": [],
+        "gradients": [],
+        "font_sizes": [],
+        "font_weights": [],
+        "font_families": [],
+        "radius": [],
+        "shadows": [],
+        "spacing": [
+          "margin-right: 8px"
+        ],
+        "borders": [],
+        "layout": []
+      },
+      "description": "模板内嵌 SVG 资产，必须完整保留。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_4c58c116fa8d_svg_icon_006",
+      "template_id": "tpl_4c58c116fa8d",
+      "asset_type": "svg_icon",
+      "raw_code": "<svg height=\"24\" style=\"vertical-align:middle; margin-right:8px; fill:#3498db;\" viewBox=\"0 0 24 24\" width=\"24\">\n<path d=\"M17.66 11.2C17.43 10.9 17.15 10.64 16.89 10.38C16.22 9.78 15.46 9.35 14.82 8.72C13.33 7.26 13 4.85 13.95 3C13 3.23 12.17 3.75 11.46 4.32C8.87 6.4 7.85 10.07 9.07 13.22C9.11 13.32 9.15 13.42 9.15 13.55C9.15 13.77 9 13.97 8.8 14.05C8.57 14.15 8.33 14.09 8.14 13.93C8.08 13.88 8.04 13.83 8 13.76C6.87 12.33 6.69 10.28 7.45 8.64C5.78 10 4.87 12.3 5 14.47C5.06 14.97 5.12 15.47 5.29 15.97C5.43 16.57 5.7 17.17 6 17.7C7.08 19.43 8.95 20.67 10.96 20.92C13.1 21.19 15.39 20.8 17.03 19.32C18.86 17.66 19.5 15 18.56 12.72L18.43 12.46C18.22 12 17.66 11.2 17.66 11.2M14.5 17.5C14.22 17.74 13.76 18 13.4 18.1C12.28 18.5 11.16 17.94 10.5 17.28C11.69 17 12.4 16.12 12.61 15.23C12.78 14.43 12.46 13.77 12.33 13C12.21 12.26 12.23 11.63 12.5 10.94C12.69 11.32 12.89 11.7 13.13 12C13.9 13 15.11 13.44 15.37 14.8C15.41 14.94 15.43 15.08 15.43 15.23C15.46 16.05 15.1 16.95 14.5 17.5H14.5Z\"></path>\n</svg>",
+      "used_by_components": [],
+      "style_tokens": {
+        "colors": [],
+        "gradients": [],
+        "font_sizes": [],
+        "font_weights": [],
+        "font_families": [],
+        "radius": [],
+        "shadows": [],
+        "spacing": [
+          "margin-right: 8px"
+        ],
+        "borders": [],
+        "layout": []
+      },
+      "description": "模板内嵌 SVG 资产，必须完整保留。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_4c58c116fa8d_svg_icon_007",
+      "template_id": "tpl_4c58c116fa8d",
+      "asset_type": "svg_icon",
+      "raw_code": "<svg height=\"20\" style=\"fill:#2c3e50; margin-right:10px;\" viewBox=\"0 0 24 24\" width=\"20\">\n<path d=\"M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z\"></path>\n</svg>",
+      "used_by_components": [
+        "tpl_4c58c116fa8d_key_point_002",
+        "tpl_4c58c116fa8d_paragraph_block_001"
+      ],
+      "style_tokens": {
+        "colors": [],
+        "gradients": [],
+        "font_sizes": [],
+        "font_weights": [],
+        "font_families": [],
+        "radius": [],
+        "shadows": [],
+        "spacing": [
+          "margin-right: 10px"
+        ],
+        "borders": [],
+        "layout": []
+      },
+      "description": "模板内嵌 SVG 资产，必须完整保留。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_4c58c116fa8d_svg_icon_008",
+      "template_id": "tpl_4c58c116fa8d",
+      "asset_type": "svg_icon",
+      "raw_code": "<svg height=\"24\" style=\"vertical-align:middle; margin-right:8px; fill:#3498db;\" viewBox=\"0 0 24 24\" width=\"24\">\n<path d=\"M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12,4A8,8 0 0,1 20,12A8,8 0 0,1 12,20A8,8 0 0,1 4,12A8,8 0 0,1 12,4M10,17L15,12L10,7V17Z\"></path>\n</svg>",
+      "used_by_components": [],
+      "style_tokens": {
+        "colors": [],
+        "gradients": [],
+        "font_sizes": [],
+        "font_weights": [],
+        "font_families": [],
+        "radius": [],
+        "shadows": [],
+        "spacing": [
+          "margin-right: 8px"
+        ],
+        "borders": [],
+        "layout": []
+      },
+      "description": "模板内嵌 SVG 资产，必须完整保留。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_4c58c116fa8d_svg_icon_009",
+      "template_id": "tpl_4c58c116fa8d",
+      "asset_type": "svg_icon",
+      "raw_code": "<svg height=\"20\" style=\"fill:#3498db; margin-right:8px;\" viewBox=\"0 0 24 24\" width=\"20\">\n<path d=\"M19,18H9A2,2 0 0,1 7,16V4A2,2 0 0,1 9,2H19A2,2 0 0,1 21,4V16A2,2 0 0,1 19,18M15,6V11H19V6M7,6A2,2 0 0,0 5,8V18A2,2 0 0,0 7,20H17V18H7V6Z\"></path>\n</svg>",
+      "used_by_components": [
+        "tpl_4c58c116fa8d_image_grid_001"
+      ],
+      "style_tokens": {
+        "colors": [],
+        "gradients": [],
+        "font_sizes": [],
+        "font_weights": [],
+        "font_families": [],
+        "radius": [],
+        "shadows": [],
+        "spacing": [
+          "margin-right: 8px"
+        ],
+        "borders": [],
+        "layout": []
+      },
+      "description": "模板内嵌 SVG 资产，必须完整保留。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_4c58c116fa8d_image_layout_001",
+      "template_id": "tpl_4c58c116fa8d",
+      "asset_type": "image_layout",
+      "raw_code": "<img alt=\"气候变化影响\" src=\"https://picsum.photos/600/300?random=2\" style=\"width:100%; height:auto; display:block; border-top-left-radius:12px; border-top-right-radius:12px; border-bottom-left-radius:0; border-bottom-right-radius:0; box-shadow:0 4px 12px rgba(0,0,0,0.15);\"/>",
+      "used_by_components": [
+        "tpl_4c58c116fa8d_image_card_001"
+      ],
+      "style_tokens": {
+        "colors": [
+          "rgba(0,0,0,0.15)"
+        ],
+        "gradients": [],
+        "font_sizes": [],
+        "font_weights": [],
+        "font_families": [],
+        "radius": [],
+        "shadows": [
+          "0 4px 12px rgba(0,0,0,0.15)"
+        ],
+        "spacing": [],
+        "borders": [
+          "border-top-left-radius: 12px",
+          "border-top-right-radius: 12px",
+          "border-bottom-left-radius: 0",
+          "border-bottom-right-radius: 0"
+        ],
+        "layout": [
+          "display: block"
+        ]
+      },
+      "description": "图片位布局资产，src 应在生成时作为 image_url 插槽替换。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_4c58c116fa8d_image_layout_002",
+      "template_id": "tpl_4c58c116fa8d",
+      "asset_type": "image_layout",
+      "raw_code": "<img alt=\"相关新闻图片\" src=\"https://picsum.photos/100/80?random=3\" style=\"width:100%; height:100%; object-fit:cover;\"/>",
+      "used_by_components": [
+        "tpl_4c58c116fa8d_image_card_002"
+      ],
+      "style_tokens": {
+        "colors": [],
+        "gradients": [],
+        "font_sizes": [],
+        "font_weights": [],
+        "font_families": [],
+        "radius": [],
+        "shadows": [],
+        "spacing": [],
+        "borders": [],
+        "layout": []
+      },
+      "description": "图片位布局资产，src 应在生成时作为 image_url 插槽替换。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_4c58c116fa8d_image_layout_003",
+      "template_id": "tpl_4c58c116fa8d",
+      "asset_type": "image_layout",
+      "raw_code": "<img alt=\"相关新闻图片\" src=\"https://picsum.photos/100/80?random=4\" style=\"width:100%; height:100%; object-fit:cover;\"/>",
+      "used_by_components": [
+        "tpl_4c58c116fa8d_image_card_003"
+      ],
+      "style_tokens": {
+        "colors": [],
+        "gradients": [],
+        "font_sizes": [],
+        "font_weights": [],
+        "font_families": [],
+        "radius": [],
+        "shadows": [],
+        "spacing": [],
+        "borders": [],
+        "layout": []
+      },
+      "description": "图片位布局资产，src 应在生成时作为 image_url 插槽替换。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_4c58c116fa8d_image_layout_004",
+      "template_id": "tpl_4c58c116fa8d",
+      "asset_type": "image_layout",
+      "raw_code": "<img alt=\"相关新闻图片\" src=\"https://picsum.photos/100/80?random=5\" style=\"width:100%; height:100%; object-fit:cover;\"/>",
+      "used_by_components": [
+        "tpl_4c58c116fa8d_image_card_004"
+      ],
+      "style_tokens": {
+        "colors": [],
+        "gradients": [],
+        "font_sizes": [],
+        "font_weights": [],
+        "font_families": [],
+        "radius": [],
+        "shadows": [],
+        "spacing": [],
+        "borders": [],
+        "layout": []
+      },
+      "description": "图片位布局资产，src 应在生成时作为 image_url 插槽替换。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_4c58c116fa8d_gradient_001",
+      "template_id": "tpl_4c58c116fa8d",
+      "asset_type": "gradient",
+      "raw_code": "linear-gradient(135deg, #2c3e50, #34495e)",
+      "used_by_components": [
+        "tpl_4c58c116fa8d_cover_001"
+      ],
+      "style_tokens": {
+        "colors": [
+          "#2c3e50",
+          "#34495e"
+        ],
+        "gradients": [
+          "linear-gradient(135deg, #2c3e50, #34495e)"
+        ],
+        "font_sizes": [],
+        "font_weights": [],
+        "font_families": [],
+        "radius": [],
+        "shadows": [],
+        "spacing": [],
+        "borders": [],
+        "layout": []
+      },
+      "description": "section 上的渐变样式：background",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_4c58c116fa8d_radius_001",
+      "template_id": "tpl_4c58c116fa8d",
+      "asset_type": "radius",
+      "raw_code": "0 0 25px 25px",
+      "used_by_components": [
+        "tpl_4c58c116fa8d_cover_001"
+      ],
+      "style_tokens": {
+        "radius": [
+          "0 0 25px 25px"
+        ]
+      },
+      "description": "section 上的圆角样式。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_4c58c116fa8d_shadow_001",
+      "template_id": "tpl_4c58c116fa8d",
+      "asset_type": "shadow",
+      "raw_code": "0 4px 12px rgba(0,0,0,0.1)",
+      "used_by_components": [
+        "tpl_4c58c116fa8d_cover_001"
+      ],
+      "style_tokens": {
+        "shadows": [
+          "0 4px 12px rgba(0,0,0,0.1)"
+        ]
+      },
+      "description": "section 上的阴影样式。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_4c58c116fa8d_decorative_line_001",
+      "template_id": "tpl_4c58c116fa8d",
+      "asset_type": "decorative_line",
+      "raw_code": "border-left: 4px solid #3498db",
+      "used_by_components": [],
+      "style_tokens": {
+        "borders": [
+          "border-left: 4px solid #3498db"
+        ]
+      },
+      "description": "p 上的装饰线或边框。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_4c58c116fa8d_gradient_002",
+      "template_id": "tpl_4c58c116fa8d",
+      "asset_type": "gradient",
+      "raw_code": "linear-gradient(135deg, #3498db, #2980b9)",
+      "used_by_components": [
+        "tpl_4c58c116fa8d_key_point_001"
+      ],
+      "style_tokens": {
+        "colors": [
+          "#3498db",
+          "#2980b9"
+        ],
+        "gradients": [
+          "linear-gradient(135deg, #3498db, #2980b9)"
+        ],
+        "font_sizes": [],
+        "font_weights": [],
+        "font_families": [],
+        "radius": [],
+        "shadows": [],
+        "spacing": [],
+        "borders": [],
+        "layout": []
+      },
+      "description": "section 上的渐变样式：background",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_4c58c116fa8d_radius_002",
+      "template_id": "tpl_4c58c116fa8d",
+      "asset_type": "radius",
+      "raw_code": "12px",
+      "used_by_components": [
+        "tpl_4c58c116fa8d_cover_001",
+        "tpl_4c58c116fa8d_section_header_001",
+        "tpl_4c58c116fa8d_image_card_001",
+        "tpl_4c58c116fa8d_key_point_002",
+        "tpl_4c58c116fa8d_key_point_001",
+        "tpl_4c58c116fa8d_data_card_001",
+        "tpl_4c58c116fa8d_image_grid_001",
+        "tpl_4c58c116fa8d_image_card_005"
+      ],
+      "style_tokens": {
+        "radius": [
+          "12px"
+        ]
+      },
+      "description": "section 上的圆角样式。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_4c58c116fa8d_shadow_002",
+      "template_id": "tpl_4c58c116fa8d",
+      "asset_type": "shadow",
+      "raw_code": "0 4px 12px rgba(52,152,219,0.2)",
+      "used_by_components": [
+        "tpl_4c58c116fa8d_key_point_001"
+      ],
+      "style_tokens": {
+        "shadows": [
+          "0 4px 12px rgba(52,152,219,0.2)"
+        ]
+      },
+      "description": "section 上的阴影样式。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_4c58c116fa8d_shadow_003",
+      "template_id": "tpl_4c58c116fa8d",
+      "asset_type": "shadow",
+      "raw_code": "0 4px 15px rgba(0,0,0,0.08)",
+      "used_by_components": [
+        "tpl_4c58c116fa8d_section_header_001",
+        "tpl_4c58c116fa8d_data_card_001"
+      ],
+      "style_tokens": {
+        "shadows": [
+          "0 4px 15px rgba(0,0,0,0.08)"
+        ]
+      },
+      "description": "section 上的阴影样式。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_4c58c116fa8d_shadow_004",
+      "template_id": "tpl_4c58c116fa8d",
+      "asset_type": "shadow",
+      "raw_code": "0 4px 12px rgba(0,0,0,0.15)",
+      "used_by_components": [
+        "tpl_4c58c116fa8d_image_card_001"
+      ],
+      "style_tokens": {
+        "shadows": [
+          "0 4px 12px rgba(0,0,0,0.15)"
+        ]
+      },
+      "description": "img 上的阴影样式。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_4c58c116fa8d_shadow_005",
+      "template_id": "tpl_4c58c116fa8d",
+      "asset_type": "shadow",
+      "raw_code": "0 3px 10px rgba(0,0,0,0.08)",
+      "used_by_components": [
+        "tpl_4c58c116fa8d_key_point_002"
+      ],
+      "style_tokens": {
+        "shadows": [
+          "0 3px 10px rgba(0,0,0,0.08)"
+        ]
+      },
+      "description": "section 上的阴影样式。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_4c58c116fa8d_radius_003",
+      "template_id": "tpl_4c58c116fa8d",
+      "asset_type": "radius",
+      "raw_code": "10px",
+      "used_by_components": [
+        "tpl_4c58c116fa8d_section_header_001",
+        "tpl_4c58c116fa8d_key_point_002",
+        "tpl_4c58c116fa8d_key_point_001",
+        "tpl_4c58c116fa8d_data_card_001",
+        "tpl_4c58c116fa8d_paragraph_block_001",
+        "tpl_4c58c116fa8d_image_grid_001",
+        "tpl_4c58c116fa8d_image_card_005"
+      ],
+      "style_tokens": {
+        "radius": [
+          "10px"
+        ]
+      },
+      "description": "section 上的圆角样式。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_4c58c116fa8d_shadow_006",
+      "template_id": "tpl_4c58c116fa8d",
+      "asset_type": "shadow",
+      "raw_code": "0 2px 8px rgba(0,0,0,0.06)",
+      "used_by_components": [
+        "tpl_4c58c116fa8d_image_grid_001",
+        "tpl_4c58c116fa8d_image_card_005"
+      ],
+      "style_tokens": {
+        "shadows": [
+          "0 2px 8px rgba(0,0,0,0.06)"
+        ]
+      },
+      "description": "section 上的阴影样式。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    }
+  ],
+  "slots": {
+    "content": {
+      "type": "html",
+      "kind": "content",
+      "original": "",
+      "component_id": "tpl_4c58c116fa8d_page_container_001",
+      "component_type": "page_container"
+    },
+    "tpl_4c58c116fa8d_cover_001_label_1": {
+      "type": "string",
+      "kind": "label",
+      "original": "焦点新闻",
+      "component_id": "tpl_4c58c116fa8d_cover_001",
+      "component_type": "cover"
+    },
+    "tpl_4c58c116fa8d_cover_001_title_1": {
+      "type": "string",
+      "kind": "title",
+      "original": "气候变化峰会达成突破性协议：全球承诺2035年前减排50%",
+      "component_id": "tpl_4c58c116fa8d_cover_001",
+      "component_type": "cover"
+    },
+    "tpl_4c58c116fa8d_cover_001_label_2": {
+      "type": "string",
+      "kind": "label",
+      "original": "2025年7月1日",
+      "component_id": "tpl_4c58c116fa8d_cover_001",
+      "component_type": "cover"
+    },
+    "tpl_4c58c116fa8d_intro_001_paragraph_1": {
+      "type": "string",
+      "kind": "paragraph",
+      "original": "在为期两周的紧张谈判后，第32届联合国气候变化大会在日内瓦落下帷幕，与会各国一致通过了被称为\"日内瓦协议\"的历史性文件，承诺在2035年前将全球碳排放量减少50%，并为发展中国家提供1.2万亿美元的气候适应基金。这一里程碑式的协议被专家誉为\"人类应对气候危机最为坚定的一步\"。",
+      "component_id": "tpl_4c58c116fa8d_intro_001",
+      "component_type": "intro"
+    },
+    "tpl_4c58c116fa8d_section_header_001_section_title_1": {
+      "type": "string",
+      "kind": "section_title",
+      "original": "各国减排承诺比例",
+      "component_id": "tpl_4c58c116fa8d_section_header_001",
+      "component_type": "section_header"
+    },
+    "tpl_4c58c116fa8d_section_header_001_chart_label_1": {
+      "type": "string",
+      "kind": "chart_label",
+      "original": "美国 (50%)",
+      "component_id": "tpl_4c58c116fa8d_section_header_001",
+      "component_type": "section_header"
+    },
+    "tpl_4c58c116fa8d_section_header_001_chart_label_2": {
+      "type": "string",
+      "kind": "chart_label",
+      "original": "欧盟 (55%)",
+      "component_id": "tpl_4c58c116fa8d_section_header_001",
+      "component_type": "section_header"
+    },
+    "tpl_4c58c116fa8d_section_header_001_chart_label_3": {
+      "type": "string",
+      "kind": "chart_label",
+      "original": "中国 (45%)",
+      "component_id": "tpl_4c58c116fa8d_section_header_001",
+      "component_type": "section_header"
+    },
+    "tpl_4c58c116fa8d_section_header_001_chart_label_4": {
+      "type": "string",
+      "kind": "chart_label",
+      "original": "印度 (35%)",
+      "component_id": "tpl_4c58c116fa8d_section_header_001",
+      "component_type": "section_header"
+    },
+    "tpl_4c58c116fa8d_section_header_001_paragraph_1": {
+      "type": "string",
+      "kind": "paragraph",
+      "original": "数据来源：联合国气候变化框架公约秘书处",
+      "component_id": "tpl_4c58c116fa8d_section_header_001",
+      "component_type": "section_header"
+    },
+    "tpl_4c58c116fa8d_chart_001_chart_label_1": {
+      "type": "string",
+      "kind": "chart_label",
+      "original": "美国 (50%)",
+      "component_id": "tpl_4c58c116fa8d_chart_001",
+      "component_type": "chart"
+    },
+    "tpl_4c58c116fa8d_chart_001_chart_label_2": {
+      "type": "string",
+      "kind": "chart_label",
+      "original": "欧盟 (55%)",
+      "component_id": "tpl_4c58c116fa8d_chart_001",
+      "component_type": "chart"
+    },
+    "tpl_4c58c116fa8d_chart_001_chart_label_3": {
+      "type": "string",
+      "kind": "chart_label",
+      "original": "中国 (45%)",
+      "component_id": "tpl_4c58c116fa8d_chart_001",
+      "component_type": "chart"
+    },
+    "tpl_4c58c116fa8d_chart_001_chart_label_4": {
+      "type": "string",
+      "kind": "chart_label",
+      "original": "印度 (35%)",
+      "component_id": "tpl_4c58c116fa8d_chart_001",
+      "component_type": "chart"
+    },
+    "tpl_4c58c116fa8d_key_point_002_label_1": {
+      "type": "string",
+      "kind": "label",
+      "original": "清洁能源转型关键目标",
+      "component_id": "tpl_4c58c116fa8d_key_point_002",
+      "component_type": "key_point"
+    },
+    "tpl_4c58c116fa8d_key_point_002_key_point_1": {
+      "type": "string",
+      "kind": "key_point",
+      "original": "2030年前可再生能源占比达40%",
+      "component_id": "tpl_4c58c116fa8d_key_point_002",
+      "component_type": "key_point"
+    },
+    "tpl_4c58c116fa8d_key_point_002_key_point_2": {
+      "type": "string",
+      "kind": "key_point",
+      "original": "2032年前淘汰80%煤电装机",
+      "component_id": "tpl_4c58c116fa8d_key_point_002",
+      "component_type": "key_point"
+    },
+    "tpl_4c58c116fa8d_key_point_002_key_point_3": {
+      "type": "string",
+      "kind": "key_point",
+      "original": "2035年前电动汽车销量占比达75%",
+      "component_id": "tpl_4c58c116fa8d_key_point_002",
+      "component_type": "key_point"
+    },
+    "tpl_4c58c116fa8d_key_point_002_key_point_4": {
+      "type": "string",
+      "kind": "key_point",
+      "original": "2027年前禁止新建化石燃料基础设施",
+      "component_id": "tpl_4c58c116fa8d_key_point_002",
+      "component_type": "key_point"
+    },
+    "tpl_4c58c116fa8d_key_point_001_key_point_1": {
+      "type": "string",
+      "kind": "key_point",
+      "original": "\"我们不能再拖延，气候危机已经敲响警钟。这份协议是迈向可持续未来的关键一步，但真正的挑战在于落实。每个国家、每个企业、每个公民都需要行动起来。\"",
+      "component_id": "tpl_4c58c116fa8d_key_point_001",
+      "component_type": "key_point"
+    },
+    "tpl_4c58c116fa8d_key_point_001_key_point_2": {
+      "type": "string",
+      "kind": "key_point",
+      "original": "— 中国气候变化特使 吴志恒",
+      "component_id": "tpl_4c58c116fa8d_key_point_001",
+      "component_type": "key_point"
+    },
+    "tpl_4c58c116fa8d_data_card_001_section_title_1": {
+      "type": "string",
+      "kind": "section_title",
+      "original": "各国减排承诺比例",
+      "component_id": "tpl_4c58c116fa8d_data_card_001",
+      "component_type": "data_card"
+    },
+    "tpl_4c58c116fa8d_data_card_001_chart_label_1": {
+      "type": "string",
+      "kind": "chart_label",
+      "original": "美国 (50%)",
+      "component_id": "tpl_4c58c116fa8d_data_card_001",
+      "component_type": "data_card"
+    },
+    "tpl_4c58c116fa8d_data_card_001_chart_label_2": {
+      "type": "string",
+      "kind": "chart_label",
+      "original": "欧盟 (55%)",
+      "component_id": "tpl_4c58c116fa8d_data_card_001",
+      "component_type": "data_card"
+    },
+    "tpl_4c58c116fa8d_data_card_001_chart_label_3": {
+      "type": "string",
+      "kind": "chart_label",
+      "original": "中国 (45%)",
+      "component_id": "tpl_4c58c116fa8d_data_card_001",
+      "component_type": "data_card"
+    },
+    "tpl_4c58c116fa8d_data_card_001_chart_label_4": {
+      "type": "string",
+      "kind": "chart_label",
+      "original": "印度 (35%)",
+      "component_id": "tpl_4c58c116fa8d_data_card_001",
+      "component_type": "data_card"
+    },
+    "tpl_4c58c116fa8d_data_card_001_paragraph_1": {
+      "type": "string",
+      "kind": "paragraph",
+      "original": "数据来源：联合国气候变化框架公约秘书处",
+      "component_id": "tpl_4c58c116fa8d_data_card_001",
+      "component_type": "data_card"
+    },
+    "tpl_4c58c116fa8d_paragraph_block_001_paragraph_1": {
+      "type": "string",
+      "kind": "paragraph",
+      "original": "2030年前可再生能源占比达40%",
+      "component_id": "tpl_4c58c116fa8d_paragraph_block_001",
+      "component_type": "paragraph_block"
+    },
+    "tpl_4c58c116fa8d_image_grid_001_image_url_1": {
+      "type": "image_url",
+      "kind": "image_url",
+      "original": "https://picsum.photos/100/80?random=3",
+      "component_id": "tpl_4c58c116fa8d_image_grid_001",
+      "component_type": "image_grid"
+    },
+    "tpl_4c58c116fa8d_image_grid_001_image_alt_1": {
+      "type": "string",
+      "kind": "image_alt",
+      "original": "相关新闻图片",
+      "component_id": "tpl_4c58c116fa8d_image_grid_001",
+      "component_type": "image_grid"
+    },
+    "tpl_4c58c116fa8d_image_grid_001_image_url_2": {
+      "type": "image_url",
+      "kind": "image_url",
+      "original": "https://picsum.photos/100/80?random=4",
+      "component_id": "tpl_4c58c116fa8d_image_grid_001",
+      "component_type": "image_grid"
+    },
+    "tpl_4c58c116fa8d_image_grid_001_image_alt_2": {
+      "type": "string",
+      "kind": "image_alt",
+      "original": "相关新闻图片",
+      "component_id": "tpl_4c58c116fa8d_image_grid_001",
+      "component_type": "image_grid"
+    },
+    "tpl_4c58c116fa8d_image_grid_001_image_url_3": {
+      "type": "image_url",
+      "kind": "image_url",
+      "original": "https://picsum.photos/100/80?random=5",
+      "component_id": "tpl_4c58c116fa8d_image_grid_001",
+      "component_type": "image_grid"
+    },
+    "tpl_4c58c116fa8d_image_grid_001_image_alt_3": {
+      "type": "string",
+      "kind": "image_alt",
+      "original": "相关新闻图片",
+      "component_id": "tpl_4c58c116fa8d_image_grid_001",
+      "component_type": "image_grid"
+    },
+    "tpl_4c58c116fa8d_image_grid_001_section_title_1": {
+      "type": "string",
+      "kind": "section_title",
+      "original": "相关阅读",
+      "component_id": "tpl_4c58c116fa8d_image_grid_001",
+      "component_type": "image_grid"
+    },
+    "tpl_4c58c116fa8d_image_grid_001_item_title_1": {
+      "type": "string",
+      "kind": "item_title",
+      "original": "美欧中三方气候特使举行闭门会谈，磋商减排技术合作",
+      "component_id": "tpl_4c58c116fa8d_image_grid_001",
+      "component_type": "image_grid"
+    },
+    "tpl_4c58c116fa8d_image_grid_001_label_1": {
+      "type": "string",
+      "kind": "label",
+      "original": "2025-06-28",
+      "component_id": "tpl_4c58c116fa8d_image_grid_001",
+      "component_type": "image_grid"
+    },
+    "tpl_4c58c116fa8d_image_grid_001_item_title_2": {
+      "type": "string",
+      "kind": "item_title",
+      "original": "全球碳价格机制统一在即，碳交易市场将迎来爆发式增长",
+      "component_id": "tpl_4c58c116fa8d_image_grid_001",
+      "component_type": "image_grid"
+    },
+    "tpl_4c58c116fa8d_image_grid_001_label_2": {
+      "type": "string",
+      "kind": "label",
+      "original": "2025-06-24",
+      "component_id": "tpl_4c58c116fa8d_image_grid_001",
+      "component_type": "image_grid"
+    },
+    "tpl_4c58c116fa8d_image_grid_001_item_title_3": {
+      "type": "string",
+      "kind": "item_title",
+      "original": "小岛国联盟发表联合声明：气候适应资金需立即到位",
+      "component_id": "tpl_4c58c116fa8d_image_grid_001",
+      "component_type": "image_grid"
+    },
+    "tpl_4c58c116fa8d_image_grid_001_label_3": {
+      "type": "string",
+      "kind": "label",
+      "original": "2025-06-20",
+      "component_id": "tpl_4c58c116fa8d_image_grid_001",
+      "component_type": "image_grid"
+    },
+    "tpl_4c58c116fa8d_image_card_005_image_url_1": {
+      "type": "image_url",
+      "kind": "image_url",
+      "original": "https://picsum.photos/100/80?random=3",
+      "component_id": "tpl_4c58c116fa8d_image_card_005",
+      "component_type": "image_card"
+    },
+    "tpl_4c58c116fa8d_image_card_005_image_alt_1": {
+      "type": "string",
+      "kind": "image_alt",
+      "original": "相关新闻图片",
+      "component_id": "tpl_4c58c116fa8d_image_card_005",
+      "component_type": "image_card"
+    },
+    "tpl_4c58c116fa8d_image_card_005_item_title_1": {
+      "type": "string",
+      "kind": "item_title",
+      "original": "美欧中三方气候特使举行闭门会谈，磋商减排技术合作",
+      "component_id": "tpl_4c58c116fa8d_image_card_005",
+      "component_type": "image_card"
+    },
+    "tpl_4c58c116fa8d_image_card_005_label_1": {
+      "type": "string",
+      "kind": "label",
+      "original": "2025-06-28",
+      "component_id": "tpl_4c58c116fa8d_image_card_005",
+      "component_type": "image_card"
+    }
+  },
+  "usage_rules": {
+    "must_keep_same_template": true,
+    "allow_cross_template_components": false,
+    "max_cover_count": 1,
+    "max_intro_count": 1,
+    "max_animation_count": 3,
+    "max_high_visual_weight_components": 4,
+    "style_consistency_required": true,
+    "recommended_section_count": "3-6",
+    "fallback_component_rule": "如果当前模板缺少必要组件，只能基于当前模板 design_dna 生成临时组件",
+    "forbidden_operations": [
+      "跨模板混用组件",
+      "删除 SVG",
+      "删除 animate",
+      "删除 inline style",
+      "删除渐变",
+      "删除阴影",
+      "删除圆角",
+      "将所有内容改成普通 p 标签",
+      "重新设计页面"
+    ]
+  },
+  "composition_blueprint": [
+    {
+      "position": 1,
+      "component_type": "page_container",
+      "required": true,
+      "repeatable": false
+    },
+    {
+      "position": 2,
+      "component_type": "cover",
+      "component_id": "tpl_4c58c116fa8d_cover_001",
+      "required": true,
+      "repeatable": false,
+      "recommended_count": ""
+    },
+    {
+      "position": 3,
+      "component_type": "intro",
+      "component_id": "tpl_4c58c116fa8d_intro_001",
+      "required": false,
+      "repeatable": false,
+      "recommended_count": ""
+    },
+    {
+      "position": 4,
+      "component_type": "section_header",
+      "component_id": "tpl_4c58c116fa8d_section_header_001",
+      "required": false,
+      "repeatable": true,
+      "recommended_count": ""
+    },
+    {
+      "position": 5,
+      "component_type": "chart",
+      "component_id": "tpl_4c58c116fa8d_chart_001",
+      "required": false,
+      "repeatable": true,
+      "recommended_count": ""
+    },
+    {
+      "position": 6,
+      "component_type": "image_card",
+      "component_id": "tpl_4c58c116fa8d_image_card_001",
+      "required": false,
+      "repeatable": true,
+      "recommended_count": ""
+    },
+    {
+      "position": 7,
+      "component_type": "key_point",
+      "component_id": "tpl_4c58c116fa8d_key_point_002",
+      "required": false,
+      "repeatable": true,
+      "recommended_count": ""
+    },
+    {
+      "position": 8,
+      "component_type": "key_point",
+      "component_id": "tpl_4c58c116fa8d_key_point_001",
+      "required": false,
+      "repeatable": true,
+      "recommended_count": ""
+    },
+    {
+      "position": 9,
+      "component_type": "data_card",
+      "component_id": "tpl_4c58c116fa8d_data_card_001",
+      "required": false,
+      "repeatable": true,
+      "recommended_count": ""
+    },
+    {
+      "position": 10,
+      "component_type": "paragraph_block",
+      "component_id": "tpl_4c58c116fa8d_paragraph_block_001",
+      "required": false,
+      "repeatable": true,
+      "recommended_count": ""
+    },
+    {
+      "position": 11,
+      "component_type": "image_grid",
+      "component_id": "tpl_4c58c116fa8d_image_grid_001",
+      "required": false,
+      "repeatable": true,
+      "recommended_count": ""
+    },
+    {
+      "position": 12,
+      "component_type": "image_card",
+      "component_id": "tpl_4c58c116fa8d_image_card_002",
+      "required": false,
+      "repeatable": true,
+      "recommended_count": ""
+    },
+    {
+      "position": 13,
+      "component_type": "image_card",
+      "component_id": "tpl_4c58c116fa8d_image_card_003",
+      "required": false,
+      "repeatable": true,
+      "recommended_count": ""
+    },
+    {
+      "position": 14,
+      "component_type": "image_card",
+      "component_id": "tpl_4c58c116fa8d_image_card_004",
+      "required": false,
+      "repeatable": true,
+      "recommended_count": ""
+    },
+    {
+      "position": 15,
+      "component_type": "image_card",
+      "component_id": "tpl_4c58c116fa8d_image_card_005",
+      "required": false,
+      "repeatable": true,
+      "recommended_count": ""
+    }
+  ],
+  "quality_score": {
+    "overall": 0.96,
+    "component_completeness": 1.0,
+    "slot_quality": 0.79,
+    "asset_preservation": 1.0,
+    "style_consistency": 1.0,
+    "reusability": 1.0,
+    "wechat_compatibility": 1.0
+  },
+  "extraction_validation": {
+    "passed": true,
+    "issues": [],
+    "warnings": [],
+    "missing_components": [],
+    "compatibility_warnings": [],
+    "checks": {
+      "unique_template_id": true,
+      "unique_component_ids": true,
+      "component_template_scope": true,
+      "raw_html_saved": true,
+      "normalized_html_saved": true,
+      "assets_saved": true,
+      "slots_registered": true,
+      "composition_blueprint_saved": true
+    }
+  },
+  "extraction_report": {
+    "component_count": 15,
+    "asset_count": 26,
+    "svg_count": 10,
+    "animation_count": 0,
+    "gradient_count": 2,
+    "image_module_count": 6,
+    "data_card_count": 1,
+    "chart_count": 2,
+    "slot_count": 46,
+    "component_type_counts": {
+      "page_container": 1,
+      "cover": 1,
+      "intro": 1,
+      "section_header": 1,
+      "chart": 1,
+      "image_card": 5,
+      "key_point": 2,
+      "data_card": 1,
+      "paragraph_block": 1,
+      "image_grid": 1
+    },
+    "asset_type_counts": {
+      "svg_icon": 9,
+      "svg_chart": 1,
+      "image_layout": 4,
+      "gradient": 2,
+      "radius": 3,
+      "shadow": 6,
+      "decorative_line": 1
+    },
+    "warnings": []
+  },
+  "storage": {
+    "style_pack_path": "style_packs/tpl_4c58c116fa8d.json",
+    "registry_dir": "design_asset_registry"
+  }
+}

@@ -1,0 +1,930 @@
+import { createApp, h, nextTick, type App } from "vue";
+import { afterEach, describe, expect, it } from "vitest";
+
+import type { InspirationIdea } from "@/entities/inspiration";
+import type { HotspotItem } from "../api";
+import type { IdeasState } from "../model/types";
+import IdeasPageView from "./IdeasPageView.vue";
+
+interface MountedView {
+  app: App;
+  host: HTMLDivElement;
+}
+
+describe("IdeasPageView hotspot detail actions", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("opens hotspot detail by clicking the whole news row", () => {
+    const opened: InspirationIdea[] = [];
+    const idea: InspirationIdea = {
+      id: 101,
+      title: "OpenAI releases agent workflow",
+      summary: "Agent workflow coverage across platforms.",
+      source: "Hacker News",
+      tags: ["AI"],
+    };
+    const { host } = mountView(idea, (item) => opened.push(item));
+
+    const newsRow = host.querySelector<HTMLElement>(".ideas-news-row");
+    newsRow?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+    expect(newsRow?.getAttribute("role")).toBe("button");
+    expect(newsRow?.getAttribute("tabindex")).toBe("0");
+    expect(opened).toHaveLength(1);
+    expect(opened[0]?.id).toBe(101);
+  });
+
+  it("shows only real hotspot industries and never falls back to channel tags", () => {
+    const { host } = mountView({
+      id: 101,
+      title: "热点标题",
+      platformName: "微博",
+      channelName: "热搜榜",
+      tags: ["热榜"],
+      industries: [],
+    }, () => {});
+
+    const industryValue = host.querySelector(".ideas-card-facts .is-industry dd");
+    expect(industryValue?.textContent?.trim()).toBe("未分类");
+  });
+
+  it("emits refresh-hotspots from the news result header list reload action", () => {
+    let refreshed = false;
+    const idea: InspirationIdea = {
+      id: 101,
+      title: "OpenAI releases agent workflow",
+      summary: "Agent workflow coverage across platforms.",
+      source: "Hacker News",
+      tags: ["AI"],
+    };
+    const { host } = mountView(idea, () => {}, {}, () => {}, () => {
+      refreshed = true;
+    });
+
+    const refreshButton = Array.from(host.querySelectorAll("button")).find((button) =>
+      button.textContent?.includes("刷新列表")
+    );
+    refreshButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+    expect(refreshButton).toBeTruthy();
+    expect(refreshed).toBe(true);
+  });
+
+  it("does not render hotspot cache notices or the topic ranking block on the ordinary page", () => {
+    const idea: InspirationIdea = {
+      id: 101,
+      title: "OpenAI releases agent workflow",
+      summary: "Agent workflow coverage across platforms.",
+      source: "Hacker News",
+      tags: ["AI"],
+    };
+
+    mountView(idea, () => {}, {
+      hotspotCacheStatus: "empty",
+      hotspotRefreshRecommended: true,
+    });
+
+    expect(document.body.textContent).not.toContain("建议刷新热点来源");
+    expect(document.body.textContent).not.toContain("缓存状态 empty");
+    expect(document.body.textContent).not.toContain("话题榜");
+    expect(document.body.textContent).not.toContain("8 个话题");
+  });
+
+  it("does not invent static news platforms when the backend returns none", () => {
+    const idea: InspirationIdea = {
+      id: 101,
+      title: "OpenAI releases agent workflow",
+      summary: "Agent workflow coverage across platforms.",
+      source: "Hacker News",
+      tags: ["AI"],
+    };
+
+    mountView(idea, () => {}, {}, () => {}, () => {}, () => {}, {
+      channelOptions: [],
+      industryOptions: [],
+      platformOptions: [],
+    });
+
+    expect(document.body.textContent).toContain("平台");
+    expect(document.body.textContent).toContain("行业");
+    expect(document.body.textContent).toContain("全部");
+    expect(document.body.textContent).not.toContain("今日头条");
+    expect(document.body.textContent).not.toContain("搜狐网");
+    expect(document.body.textContent).not.toContain("网易号");
+  });
+
+  it("renders backend hotspot source filters instead of static platform guesses", () => {
+    const idea: InspirationIdea = {
+      id: 101,
+      title: "OpenAI releases agent workflow",
+      summary: "Agent workflow coverage across platforms.",
+      source: "Hacker News",
+      tags: ["AI"],
+    };
+
+    mountView(idea, () => {}, {}, () => {}, () => {}, () => {}, {
+      channelOptions: [],
+      platformOptions: [
+        { key: "all", label: "全部" },
+        {
+          key: "platform:1",
+          label: "Hacker News",
+          platformLogoUrl: "assets/images/platform-logos/hacker-news.png",
+        },
+        {
+          key: "platform:2",
+          label: "GitHub",
+          platformLogoUrl: "assets/images/model-provider-logos/GitHub.svg",
+        },
+      ],
+      industryOptions: [
+        { key: "all", label: "全部" },
+        { key: "ai", label: "AI" },
+      ],
+    });
+
+    expect(document.body.textContent).toContain("Hacker News");
+    expect(document.body.textContent).toContain("GitHub");
+    expect(document.body.textContent).toContain("AI");
+    expect(
+      document.body.querySelector<HTMLImageElement>(".ideas-filter-chips .platform-avatar img")
+        ?.getAttribute("src")
+    ).toBe("/assets/images/platform-logos/hacker-news.png");
+    expect(document.body.textContent).not.toContain("今日头条");
+    expect(document.body.textContent).not.toContain("搜狐网");
+  });
+
+  it("renders backend hotspot platforms as one flat filter list", () => {
+    const idea: InspirationIdea = {
+      id: 101,
+      title: "OpenAI releases agent workflow",
+      summary: "Agent workflow coverage across platforms.",
+      source: "Hacker News",
+      tags: ["AI"],
+    };
+
+    mountView(idea, () => {}, {}, () => {}, () => {}, () => {}, {
+      activeChannel: "channel:11",
+      activePlatform: "platform:1",
+      channelOptions: [
+        { key: "channel:11", label: "实时热搜", platformId: 1 },
+      ],
+      platformOptions: [
+        { key: "all", label: "全部平台", region: "all" },
+        { key: "platform:1", label: "微博", region: "domestic" },
+        { key: "platform:2", label: "Hacker News", region: "international" },
+        { key: "platform:3", label: "GitHub", region: "global" },
+      ],
+      industryOptions: [{ key: "all", label: "全部" }],
+    });
+
+    const platformRow = Array.from(
+      document.body.querySelectorAll<HTMLElement>(".ideas-filter-row")
+    ).find((row) => row.querySelector(".ideas-filter-label")?.textContent === "平台");
+    const platformLabels = Array.from(
+      platformRow?.querySelectorAll<HTMLButtonElement>(".ideas-filter-chips button") || []
+    ).map((button) => button.querySelector(":scope > span:last-child")?.textContent?.trim() || "");
+    const channelRow = Array.from(
+      document.body.querySelectorAll<HTMLElement>(".ideas-filter-row")
+    ).find((row) => row.querySelector(".ideas-filter-label")?.textContent === "热榜");
+    const channelLabels = Array.from(
+      channelRow?.querySelectorAll<HTMLButtonElement>(".ideas-filter-chips button") || []
+    ).map((button) => button.textContent?.trim());
+    const filterPanel = document.body.querySelector<HTMLElement>(".ideas-filter-panel");
+    const filterLabels = Array.from(
+      filterPanel?.querySelectorAll<HTMLElement>(".ideas-filter-label") || []
+    ).map((label) => label.textContent?.trim());
+
+    expect(platformLabels).toEqual(["全部平台", "微博", "Hacker News", "GitHub"]);
+    expect(channelLabels).toEqual(["实时热搜"]);
+    expect(filterLabels).not.toContain("排序");
+    expect(filterPanel?.textContent).not.toContain("热度分");
+    expect(document.body.textContent).not.toContain("国内平台");
+    expect(document.body.textContent).not.toContain("国外平台");
+    expect(document.body.textContent).not.toContain(
+      "热度与变化会随可采集字段变化，列表中会标记当前使用的数据来源。"
+    );
+    expect(document.body.textContent).toContain("实时热搜");
+  });
+
+  it("submits publication dates and keyword only after clicking search", async () => {
+    const submissions: Array<{ end: string; keyword: string; start: string }> = [];
+    const { host } = mountView(
+      { id: 101, title: "热点标题" },
+      () => {},
+      {},
+      () => {},
+      () => {},
+      () => {},
+      {
+        publishedEnd: "2026-07-21T08:00:00",
+        publishedStart: "2026-07-20T08:00:00",
+        "onSubmit-search": (payload: { end: string; keyword: string; start: string }) => submissions.push(payload),
+      }
+    );
+
+    const timeRow = Array.from(host.querySelectorAll<HTMLElement>(".ideas-filter-row")).find(
+      (row) => row.querySelector(".ideas-filter-label")?.textContent === "发布时间"
+    );
+    timeRow?.querySelector<HTMLButtonElement>("button")?.click();
+    const input = host.querySelector<HTMLInputElement>(".ideas-search-input input");
+    expect(input?.placeholder).toBe("搜索热点标题或概述");
+    if (input) {
+      input.value = "人工智能";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    await nextTick();
+
+    expect(submissions).toHaveLength(0);
+
+    Array.from(host.querySelectorAll<HTMLButtonElement>("button"))
+      .find((button) => button.textContent?.trim() === "搜索")
+      ?.click();
+
+    expect(submissions).toEqual([{ end: "", keyword: "人工智能", start: "" }]);
+  });
+
+  it("renders backend hotspot detail facts in the detail modal", async () => {
+    const idea: InspirationIdea = {
+      id: 101,
+      title: "OpenAI releases agent workflow",
+      summary: "Agent workflow coverage across platforms.",
+      source: "Hacker News",
+      tags: ["AI"],
+    };
+    mountView(idea, () => {}, {
+      hotspotDetailOpen: true,
+      hotspotDetail: {
+        item: {
+          id: 101,
+          title: "OpenAI releases agent workflow",
+          summary: "Agent workflow coverage across platforms.",
+          platformName: "Hacker News",
+          channelName: "Top",
+          url: "https://news.ycombinator.com/item?id=101",
+        },
+        industries: [{ key: "ai", label: "AI", confidence: 0.94, evidence: "模型发布" }],
+        channelOccurrences: [
+          {
+            channelKey: "hacker-news",
+            channelName: "Hacker News",
+            platformName: "Hacker News",
+            latestRank: 1,
+            heatScore: 0.88,
+            lastSeenAt: "2026-07-01T08:16:00",
+            channelUrl: "https://news.ycombinator.com/item?id=101",
+          },
+        ],
+      },
+      hotspotTrend: {
+        cacheStatus: "fresh",
+        empty: false,
+        hotspotKey: "hotspot:101",
+        latestPoint: {
+          capturedAt: "2026-07-01T08:15:00",
+          rankNo: 1,
+          heatScore: 0.9,
+          rankDelta: -3,
+          trendStatus: "rising",
+        },
+        points: [
+          {
+            capturedAt: "2026-07-01T06:15:00",
+            rankNo: 5,
+            heatScore: 0.42,
+            rankDelta: 0,
+            trendStatus: "stable",
+          },
+          {
+            capturedAt: "2026-07-01T07:15:00",
+            rankNo: 3,
+            heatScore: 0.68,
+            rankDelta: 2,
+            trendStatus: "rising",
+          },
+          {
+            capturedAt: "2026-07-01T08:15:00",
+            rankNo: 1,
+            heatScore: 0.9,
+            rankDelta: -3,
+            trendStatus: "rising",
+          },
+        ],
+        timeRange: "24h",
+        trendStatus: "rising",
+      },
+    });
+
+    await nextTick();
+
+    expect(document.body.textContent).toContain("OpenAI releases agent workflow");
+    expect(document.body.textContent).toContain("AI");
+    expect(document.body.textContent).toContain("Hacker News");
+    expect(document.body.textContent).toContain("0.9");
+    expect(document.body.textContent).toContain("趋势记录");
+    expect(document.body.textContent).toContain("话题拓展");
+    expect(document.body.textContent).toContain("来源分布");
+    expect(document.body.textContent).not.toContain("渠道记录");
+    expect(document.body.querySelector(".ideas-detail-header-context")?.textContent).toContain("Hacker News");
+    expect(document.body.querySelector(".ideas-detail-header-context")?.textContent).toContain("Top");
+    expect(document.body.querySelector(".ideas-detail-header-actions")).toBeNull();
+    expect(document.body.querySelector(".ideas-detail-row-metrics")?.textContent).not.toContain("2026-07-01");
+    expect(document.body.querySelector(".ideas-detail-help")).toBeTruthy();
+    expect(document.body.querySelectorAll(".ideas-detail-list article")).toHaveLength(1);
+    expect(document.body.querySelector(".ideas-detail-list article")?.textContent).toContain("排名 #1");
+    expect(document.body.querySelector(".ideas-detail-list article")?.textContent).not.toContain("热度 0.88");
+    expect(document.body.querySelector(".ideas-trend-line")).toBeTruthy();
+    expect(document.body.querySelectorAll(".ideas-trend-point")).toHaveLength(0);
+    expect(document.body.querySelectorAll(".ideas-trend-point-halo")).toHaveLength(0);
+    expect(document.body.querySelector(".ideas-trend-area")).toBeNull();
+
+    const hoverAreas = document.body.querySelectorAll<SVGRectElement>(".ideas-trend-hit-area");
+    expect(hoverAreas).toHaveLength(3);
+    hoverAreas[0]?.dispatchEvent(new MouseEvent("mouseenter"));
+    await nextTick();
+
+    expect(document.body.querySelector(".ideas-trend-hover-card")?.textContent).toContain("热度 0.42");
+    expect(document.body.querySelector(".ideas-trend-hover-card")?.textContent).toContain("平台排名 #5");
+    expect(document.body.querySelector(".ideas-trend-tooltip")).toBeNull();
+    expect(document.body.querySelector(".ideas-trend-chart title")).toBeNull();
+  });
+
+  it("renders a duplicated detail title and summary only once", async () => {
+    const repeatedText = "同一条热点标题";
+    const idea: InspirationIdea = {
+      id: 101,
+      title: repeatedText,
+      summary: repeatedText,
+      source: "Hacker News",
+      tags: ["AI"],
+    };
+    mountView(idea, () => {}, {
+      hotspotDetailOpen: true,
+      hotspotDetail: {
+        item: {
+          id: 101,
+          title: repeatedText,
+          summary: repeatedText,
+          platformName: "Hacker News",
+          channelName: "Top",
+        },
+        industries: [],
+        channelOccurrences: [],
+      },
+    });
+
+    await nextTick();
+
+    const detailText = document.body.querySelector(".ideas-detail-modal-body")?.textContent || "";
+    expect(detailText.match(new RegExp(repeatedText, "g"))).toHaveLength(1);
+  });
+
+  it("renders hotspot v2 source evidence in the news row and detail modal", async () => {
+    const idea: InspirationIdea = {
+      id: 101,
+      title: "OpenAI releases agent workflow",
+      summary: "Agent workflow coverage across platforms.",
+      source: "Hacker News",
+      platformLogoUrl: "assets/images/platform-logos/hacker-news.png",
+      tags: ["AI"],
+      platformChannels: [
+        {
+          platformName: "Hacker News",
+          platformLogoUrl: "assets/images/platform-logos/hacker-news.png",
+          channelName: "Top",
+          channelKey: "hacker-news-top",
+          rankNo: 3,
+          rawHeatText: "128 points",
+          metricType: "points",
+          metricJson: "{\"points\":128,\"views\":2048}",
+          coverUrl: "https://img.example.com/hn.png",
+        },
+      ],
+      heatEvidence: {
+        rankNo: 3,
+        rawHeatText: "128 points",
+        rawHeatValue: 128,
+        metricType: "points",
+        metricUnit: "count",
+        metricJson: "{\"points\":128,\"views\":2048}",
+        sourceWeight: 1.25,
+        heatConfidence: 0.88,
+        heatReason: "realMetric rawHeat=128",
+        heatVersion: "heat-v2",
+      },
+      timeEvidence: {
+        displayTime: "2026-07-01T08:00:00",
+        displaySource: "publishedAt",
+        publishedAt: "2026-07-01T08:00:00",
+        publishedAtRawText: "2 hours ago",
+        publishedAtPrecision: "relative",
+        publishedAtConfidence: 0.88,
+      },
+      coverEvidence: {
+        coverUrl: "https://img.example.com/hn.png",
+        coverSource: "platform_cover",
+        coverConfidence: 0.95,
+      },
+      heatScore: 92.6,
+      lastSeenAt: "2026-07-02T09:15:00",
+      rankDelta1h: 6,
+      trendStatus: "rising",
+      fieldCoverage: {
+        coverCoverage: 80,
+        metricCoverage: 90,
+        publishedAtCoverage: 70,
+      },
+      cacheStatus: "fallback",
+      partial: false,
+    };
+    mountView(idea, () => {}, {
+      hotspotDetailOpen: true,
+      hotspotDetail: {
+        item: idea as HotspotItem,
+        industries: [],
+        channelOccurrences: [],
+      },
+    });
+
+    await nextTick();
+
+    expect(document.body.textContent).toContain("平台");
+    expect(document.body.textContent).toContain("Hacker News");
+    expect(document.body.textContent).toContain("热榜");
+    expect(document.body.textContent).toContain("Top");
+    expect(document.body.textContent).toContain("发布时间");
+    expect(document.body.textContent).toContain("更新时间");
+    expect(document.body.querySelector(".ideas-card-facts .is-updated dd")?.textContent)
+      .toContain("2026-07-02");
+    expect(document.body.textContent).toContain("原始热度");
+    expect(document.body.textContent).toContain("积分");
+    expect(document.body.textContent).toContain("128");
+    expect(document.body.textContent).toContain("浏览");
+    expect(document.body.textContent).toContain("2,048");
+    expect(document.body.textContent).toContain("2026-07-01");
+    expect(document.body.textContent).toContain("全网热度 92.6");
+    expect(document.body.textContent).not.toContain("平台热度");
+    expect(
+      document.body.querySelector<HTMLImageElement>(".ideas-platform-fact .platform-avatar img")
+        ?.getAttribute("src")
+    ).toBe("/assets/images/platform-logos/hacker-news.png");
+    expect(
+      document.body.querySelector<HTMLImageElement>(".ideas-detail-header-context .platform-avatar img")
+        ?.getAttribute("src")
+    ).toBe("/assets/images/platform-logos/hacker-news.png");
+    expect(document.body.textContent).toContain("近 1 小时上升 6 位");
+    const rawSignalText = document.body
+      .querySelector(".ideas-detail-signal-raw")
+      ?.textContent?.replace(/\s+/g, "");
+    expect(rawSignalText).not.toContain("原始热度原始热度");
+    expect(document.body.querySelector(".ideas-news-cover img")).toBeTruthy();
+    expect(document.body.textContent).not.toContain("封面覆盖");
+    expect(document.body.textContent).not.toContain("缓存 fallback");
+  });
+
+  it("qualifies a generic heat metric with the platform name", async () => {
+    mountView(
+      {
+        id: 101,
+        title: "微博实时热搜",
+        summary: "微博平台热点。",
+        source: "微博",
+        platformChannels: [
+          {
+            platformName: "微博",
+            channelName: "实时热搜",
+            metricJson: "{\"hot\":1380000}",
+          },
+        ],
+      },
+      () => {}
+    );
+
+    await nextTick();
+
+    const rawMetrics = document.body.querySelector(".ideas-raw-metrics");
+    const text = rawMetrics?.textContent?.replace(/\s+/g, "") || "";
+    expect(text).toContain("原始热度微博热度138万");
+    expect(text).not.toContain("hot");
+    expect(text.match(/原始热度/g)).toHaveLength(1);
+  });
+
+  it("renders raw heat metric names and units in Chinese", async () => {
+    mountView(
+      {
+        id: 101,
+        title: "Hacker News 热点",
+        summary: "英文来源指标。",
+        source: "Hacker News",
+        platformChannels: [
+          {
+            platformName: "Hacker News",
+            channelName: "Top",
+            metricType: "points",
+            rawHeatText: "128 points",
+          },
+        ],
+      },
+      () => {}
+    );
+
+    await nextTick();
+
+    const rawMetricsText = document.body.querySelector(".ideas-raw-metrics")?.textContent || "";
+    expect(rawMetricsText).toContain("积分");
+    expect(rawMetricsText).toContain("128");
+    expect(rawMetricsText).not.toContain("points");
+  });
+
+  it("labels a raw numeric fallback instead of rendering a bare number", async () => {
+    mountView(
+      {
+        id: 101,
+        title: "未声明指标的热点",
+        summary: "来源只返回了原始数值。",
+        source: "测试平台",
+        platformChannels: [
+          {
+            platformName: "测试平台",
+            channelName: "热榜",
+            rawHeatValue: 128,
+          },
+        ],
+      },
+      () => {}
+    );
+
+    await nextTick();
+
+    const rawMetricsText = document.body.querySelector(".ideas-raw-metrics")?.textContent || "";
+    expect(rawMetricsText).toContain("测试平台热度");
+    expect(rawMetricsText).toContain("128");
+  });
+
+  it("does not expose custom fallback metric labels", async () => {
+    mountView(
+      {
+        id: 101,
+        title: "自定义热度指标",
+        summary: "未知指标也使用中文兜底。",
+        source: "测试平台",
+        platformChannels: [
+          {
+            platformName: "测试平台",
+            channelName: "热榜",
+            metricJson: "{\"custom_score\":256}",
+          },
+        ],
+      },
+      () => {}
+    );
+
+    await nextTick();
+
+    const rawMetricsText = document.body.querySelector(".ideas-raw-metrics")?.textContent || "";
+    expect(rawMetricsText).toContain("暂无原始指标");
+    expect(rawMetricsText).not.toContain("自定义");
+    expect(rawMetricsText).not.toContain("256");
+    expect(rawMetricsText).not.toContain("custom_score");
+  });
+
+  it("keeps original and topic actions separate from the card detail click", async () => {
+    const details: InspirationIdea[] = [];
+    const originals: InspirationIdea[] = [];
+    const expansions: InspirationIdea[] = [];
+    const idea: InspirationIdea = {
+      id: 101,
+      title: "OpenAI releases agent workflow",
+      summary: "Agent workflow coverage across platforms.",
+      source: "Hacker News",
+      tags: ["AI"],
+    };
+    const { host } = mountView(
+      idea,
+      (item) => details.push(item),
+      {},
+      () => {},
+      () => {},
+      () => {},
+      {},
+      (item) => originals.push(item),
+      (item) => expansions.push(item)
+    );
+
+    const originalButton = Array.from(host.querySelectorAll("button")).find((button) =>
+      button.textContent?.includes("查看原文")
+    );
+    const topicButton = Array.from(host.querySelectorAll("button")).find((button) =>
+      button.textContent?.includes("话题拓展")
+    );
+    originalButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    topicButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await nextTick();
+
+    expect(originalButton).toBeTruthy();
+    expect(topicButton).toBeTruthy();
+    expect(originals).toHaveLength(1);
+    expect(expansions).toHaveLength(1);
+    expect(details).toHaveLength(0);
+  });
+
+  it("does not render fabricated change or ranking labels for untracked news items", async () => {
+    mountView(
+      {
+        id: 101,
+        title: "罗马仕再变更股东",
+        summary: "工商信息更新。",
+        source: "36氪快讯",
+        heatScore: 65.3112,
+        fitLabel: "科技",
+        rankNo: 3,
+        rankDelta: 0,
+        rankDelta1h: 0,
+        channelCoverageCount: 1,
+        tags: ["科技"],
+      },
+      () => {},
+      {}
+    );
+
+    await nextTick();
+
+    expect(document.body.textContent).toContain("观察");
+    expect(document.body.textContent).toContain("暂未形成趋势");
+    expect(document.body.textContent).toContain("平台排名");
+    expect(document.body.querySelector(".ideas-news-signal .is-rank")?.textContent).toContain("未记录");
+    expect(document.body.querySelector(".ideas-news-signal .is-rank")?.textContent).not.toContain("#3");
+    expect(document.body.textContent).not.toContain("+5%");
+    expect(document.body.textContent).not.toContain("+9%");
+    expect(document.body.textContent).not.toContain("排名信号");
+    expect(document.body.textContent).not.toContain("估算趋势");
+  });
+
+  it("uses the Pip Studio global heat rank in the all-platform hotlist", async () => {
+    mountView(
+      {
+        id: 101,
+        title: "全网热点",
+        summary: "跨平台归一化后的热点。",
+        source: "Hacker News",
+        heatRankNo: 17,
+        rankNo: 3,
+        platformChannels: [{ platformName: "Hacker News", channelName: "Top", rankNo: 3 }],
+      },
+      () => {}
+    );
+
+    await nextTick();
+
+    const rankSignal = document.body.querySelector(".ideas-news-signal .is-rank");
+    expect(rankSignal?.textContent).toContain("平台排名");
+    expect(rankSignal?.textContent).toContain("#17");
+    expect(rankSignal?.textContent).not.toContain("#3");
+  });
+
+  it("uses the selected platform rank instead of the global heat rank", async () => {
+    mountView(
+      {
+        id: 101,
+        title: "平台热点",
+        summary: "平台权威快照中的热点。",
+        source: "Hacker News",
+        heatRankNo: 17,
+        rankNo: 3,
+        platformChannels: [{ platformName: "Hacker News", channelName: "Top", rankNo: 3 }],
+      },
+      () => {},
+      {},
+      () => {},
+      () => {},
+      () => {},
+      {
+        activePlatform: "platform:1011",
+      }
+    );
+
+    await nextTick();
+
+    const rankSignal = document.body.querySelector(".ideas-news-signal .is-rank");
+    expect(rankSignal?.textContent).toContain("平台排名");
+    expect(rankSignal?.textContent).toContain("#3");
+    expect(rankSignal?.textContent).not.toContain("#17");
+  });
+
+  it("renders article preview without detail header action buttons", async () => {
+    const idea: InspirationIdea = {
+      id: 101,
+      title: "OpenAI releases agent workflow",
+      summary: "Agent workflow coverage across platforms.",
+      source: "Hacker News",
+      tags: ["AI"],
+    };
+    mountView(
+      idea,
+      () => {},
+      {
+        hotspotDetailOpen: true,
+        hotspotDetail: {
+          item: {
+            id: 101,
+            title: "OpenAI releases agent workflow",
+            summary: "Agent workflow coverage across platforms.",
+            channelName: "Hacker News",
+            url: "https://news.ycombinator.com/item?id=101",
+          },
+          industries: [],
+          channelOccurrences: [],
+        },
+        hotspotArticlePreview: {
+          itemId: 101,
+          title: "OpenAI releases agent workflow",
+          summary: "原文摘要",
+          excerpts: ["可引用片段"],
+          riskTips: ["核对原文事实"],
+          extractStatus: "success",
+          extractConfidence: 0.91,
+          cacheStatus: "miss",
+        },
+      },
+      () => {},
+      () => {},
+      () => {},
+    );
+
+    await nextTick();
+
+    expect(document.body.textContent).toContain("原文摘要");
+    expect(document.body.textContent).toContain("可引用片段");
+    expect(document.body.textContent).not.toContain("缓存 miss");
+    expect(document.body.textContent).not.toContain("抽取 success");
+    expect(document.body.textContent).not.toContain("置信度 91%");
+    expect(document.body.querySelector(".ideas-detail-header-actions")).toBeNull();
+    expect(document.body.querySelector("[aria-label='查看热点原文']")).toBeNull();
+    expect(document.body.querySelector("[aria-label='拓展热点话题']")).toBeNull();
+  });
+
+  it("renders backend expansion options and emits selected expansion item", async () => {
+    const selected: unknown[] = [];
+    const idea: InspirationIdea = {
+      id: 101,
+      title: "OpenAI releases agent workflow",
+      summary: "Agent workflow coverage across platforms.",
+      source: "Hacker News",
+      tags: ["AI"],
+    };
+    mountView(
+      idea,
+      () => {},
+      {
+        hotspotDetailOpen: true,
+        hotspotDetail: {
+          item: {
+            id: 101,
+            title: "OpenAI releases agent workflow",
+            summary: "Agent workflow coverage across platforms.",
+            channelName: "Hacker News",
+            url: "https://news.ycombinator.com/item?id=101",
+          },
+          industries: [],
+          channelOccurrences: [],
+        },
+        hotspotExpansions: [
+          {
+            sessionId: "session-001",
+            generationStatus: "completed",
+            items: [
+              {
+                sessionItemId: 1,
+                topicTitle: "AI Agent 会改写内容团队分工吗",
+                angleType: "行业解读",
+                recommendedPlatformKey: "wechat",
+                contentForm: "公众号文章",
+                targetAudience: "内容团队负责人",
+                coreViewpoint: "Agent 会先改变内容生产协作方式。",
+                outline: ["先讲事件", "再讲影响"],
+                riskTips: ["避免夸大模型能力"],
+                selected: false,
+              },
+            ],
+          },
+        ],
+      },
+      (payload) => selected.push(payload)
+    );
+
+    await nextTick();
+    const expansionButton = Array.from(
+      document.body.querySelectorAll<HTMLButtonElement>(".ideas-news-actions button")
+    ).find((button) => button.textContent?.includes("话题拓展"));
+    expect(expansionButton?.disabled).toBe(false);
+    expansionButton?.click();
+    await nextTick();
+    await nextTick();
+
+    expect(document.body.textContent).toContain("AI Agent 会改写内容团队分工吗");
+    expect(document.body.textContent).toContain("Agent 会先改变内容生产协作方式。");
+    expect(document.body.textContent).toContain("先讲事件");
+
+    const createButton = Array.from(document.body.querySelectorAll("button")).find((button) =>
+      button.textContent?.includes("保存选题")
+    );
+    createButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+    expect(createButton).toBeTruthy();
+    expect(selected[0]).toMatchObject({ sessionId: "session-001", sessionItemId: 1 });
+  });
+});
+
+function mountView(
+  idea: InspirationIdea,
+  onOpenHotspotDetail: (item: InspirationIdea) => void,
+  stateOverrides: Partial<IdeasState> = {},
+  onSelectHotspotExpansionItem: (payload: unknown) => void = () => {},
+  onRefreshHotspots: () => void = () => {},
+  onPreviewHotspotArticle: () => void = () => {},
+  propOverrides: Partial<InstanceType<typeof IdeasPageView>["$props"]> = {},
+  onOpenIdea: (item: InspirationIdea) => void = () => {},
+  onOpenHotspotExpansion: (item: InspirationIdea) => void = () => {}
+): MountedView {
+  const host = document.createElement("div");
+  const state: IdeasState = {
+    loading: false,
+    loadingMore: false,
+    shuffling: false,
+    filling: false,
+    error: "",
+    items: [idea],
+    channels: [],
+    industries: [],
+    pagination: { hasMore: false, limit: 10, nextOffset: 1, offset: 0, total: 1 },
+    hotspotCacheStatus: "",
+    hotspotFetchedAt: "",
+    hotspotPartial: false,
+    hotspotStaleAt: "",
+    hotspotFailedChannels: [],
+    hotspotRefreshRecommended: false,
+    hotspotRefreshLoading: false,
+    hotspotNextRefreshAt: "",
+    hotspotRateLimited: false,
+    hotspotCooldownSeconds: 0,
+    hotspotRetryAfterAt: "",
+    hotspotChannelHealthSummary: {},
+    hotspotLastRefreshSummary: {},
+    hotspotDetailOpen: false,
+    hotspotDetailLoading: false,
+    hotspotDetailError: "",
+    hotspotDetail: null,
+    hotspotArticlePreviewLoading: false,
+    hotspotArticlePreviewError: "",
+    hotspotArticlePreview: null,
+    hotspotTrendLoading: false,
+    hotspotTrendError: "",
+    hotspotTrend: null,
+    hotspotExpansionLoading: false,
+    hotspotExpansionError: "",
+    hotspotExpansions: [],
+    hotspotExpansionGenerating: false,
+    hotspotExpansionSelecting: false,
+    ...stateOverrides,
+  };
+  const app = createApp({
+    render: () =>
+      h(IdeasPageView, {
+        activeChannel: "all",
+        activeIndustry: "all",
+        activePlatform: "all",
+        activeSort: "heatChange",
+        channelOptions: [],
+        hasItems: true,
+        heatLabel: () => "88",
+        heatSourceLabel: () => "来源排名",
+        ideaColumns: [[{ item: idea, index: 0 }]],
+        ideaImage: () => "",
+        ideaTags: () => ["AI"],
+        ideaTime: () => "刚刚",
+        ideaTitle: (item: InspirationIdea) => String(item.title || ""),
+        ideaUrl: () => "https://news.ycombinator.com/item?id=101",
+        industryOptions: [],
+        searchKeyword: "",
+        sourceLabel: () => "Hacker News",
+        state,
+        platformOptions: [],
+        publishedEnd: "",
+        publishedStart: "",
+        onCloseHotspotDetail: () => {},
+        onOpenIdea,
+        onOpenHotspotDetail,
+        onOpenHotspotExpansion,
+        onGenerateHotspotExpansion: () => {},
+        onPreviewHotspotArticle,
+        onRefreshHotspots,
+        onSelectHotspotExpansionItem,
+        ...propOverrides,
+      }),
+  });
+  document.body.appendChild(host);
+  app.mount(host);
+  return { app, host };
+}

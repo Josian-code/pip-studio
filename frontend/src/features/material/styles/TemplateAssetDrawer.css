@@ -1,0 +1,67 @@
+.asset-drawer-stack {
+  display: grid;
+  gap: 16px;
+}
+
+.asset-drawer-head {
+  display: grid;
+  gap: 4px;
+}
+
+.asset-drawer-head strong {
+  color: #1d1d1f;
+  font-size: 16px;
+}
+
+.asset-drawer-head span {
+  color: rgb(29 29 31 / 58%);
+  line-height: 1.6;
+}
+
+.asset-drawer-mode-switch {
+  width: 100%;
+}
+
+.asset-drawer-phone-zone {
+  display: grid;
+  min-height: calc(100vh - 280px);
+  padding: 38px 0 44px;
+  place-items: center;
+}
+
+.asset-drawer-stack :deep(.app-phone-preview) {
+  width: min(430px, calc(78vh * 9 / 19.5), 100%);
+  height: auto;
+  margin: 0 auto;
+  aspect-ratio: 9 / 19.5;
+}
+
+.asset-drawer-preview-frame {
+  display: block;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  height: auto;
+  margin: 0;
+  border: 0 !important;
+  border-radius: 0 0 46px 46px;
+  background: #fff !important;
+  box-shadow: none !important;
+  overflow: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.asset-drawer-preview-frame::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}
+
+.template-error {
+  padding: 14px 18px;
+  border: 1px solid #fecdd3;
+  border-radius: 20px;
+  color: #b42318;
+  background: #fff1f3;
+}

@@ -1,0 +1,107 @@
+<script setup lang="ts">
+import { computed, provide } from "vue";
+import { useRoute, useRouter } from "vue-router";
+
+import AppShell from "@/app/layouts/DefaultLayout.vue";
+import { getSettingsNavKey, getShellHeader } from "@/app/config/header";
+import { navGroups, resolveShellNavGroups } from "@/app/config/navigation";
+import { PortalAuthModal, usePortalAuthRuntime } from "@/features/portal";
+import { useShellRuntime } from "@/features/shell";
+import { appMessage } from "@/shared/lib/notification";
+import { MotionProvider } from "@/shared/ui";
+
+const route = useRoute();
+const router = useRouter();
+let refreshShellSessionForAuth: () => Promise<unknown> | unknown = async () => {};
+const accountAddAuth = usePortalAuthRuntime({
+  flow: "accountAdd",
+  onAccountAdded: () => appMessage.success("账号已添加"),
+  refreshShellSession: () => refreshShellSessionForAuth(),
+  replaceRoute: (target) => router.replace(target),
+});
+const accountAddAuthMode = computed(() => accountAddAuth.mode.value);
+const accountAddAuthOpen = computed(() => accountAddAuth.open.value);
+const accountAddAuthSubmitting = computed(() => accountAddAuth.submitting.value);
+
+const {
+  activeNavKey,
+  alertCount,
+  alerts,
+  assistantPanelOpen,
+  chromeHidden,
+  creationLauncherOpen,
+  dismissAlert,
+  go,
+  handleNavClick,
+  handleUtilityMenu,
+  menuPanelOpen,
+  mobileNavOpen,
+  openAlert,
+  refreshDashboardAlerts,
+  refreshSession,
+  session,
+  startNewChatFromRail,
+  toggleMenuPanel,
+} = useShellRuntime({
+  route,
+  router,
+  navGroups,
+  getSettingsNavKey,
+  getShellHeader,
+  notify: appMessage,
+  openAccountAdd: () => accountAddAuth.openAuthModal("register"),
+});
+
+refreshShellSessionForAuth = refreshSession;
+const shellNavGroups = computed(() => resolveShellNavGroups(session.value));
+
+provide("shellSession", session);
+provide("refreshShellSession", refreshSession);
+provide("refreshDashboardAlerts", refreshDashboardAlerts);
+provide("openCreationLauncher", () => {
+  creationLauncherOpen.value = true;
+});
+</script>
+
+<template>
+  <MotionProvider v-if="chromeHidden">
+    <router-view />
+  </MotionProvider>
+
+  <MotionProvider v-else>
+    <AppShell
+      v-model:assistant-panel-open="assistantPanelOpen"
+      v-model:creation-launcher-open="creationLauncherOpen"
+      v-model:menu-panel-open="menuPanelOpen"
+      v-model:mobile-nav-open="mobileNavOpen"
+      :nav-groups="shellNavGroups"
+      :active-nav-key="activeNavKey"
+      :session="session"
+      :alerts="alerts"
+      :alert-count="alertCount"
+      :is-home="route.path === '/dashboard'"
+      :route-query="route.query"
+      @go="go"
+      @start-new-chat="startNewChatFromRail"
+      @nav-click="handleNavClick"
+      @dismiss-alert="dismissAlert"
+      @open-alert="openAlert"
+      @toggle-menu-panel="toggleMenuPanel"
+      @utility-menu="handleUtilityMenu"
+    />
+
+    <div class="portal-home studio-account-auth-host">
+      <PortalAuthModal
+        :errors="accountAddAuth.errors"
+        :form="accountAddAuth.form"
+        :mode="accountAddAuthMode"
+        :open="accountAddAuthOpen"
+        :submitting="accountAddAuthSubmitting"
+        @close="accountAddAuth.closeAuthModal"
+        @submit="accountAddAuth.submitAuth"
+        @switch-mode="accountAddAuth.switchAuthMode"
+        @update-field="accountAddAuth.updateAuthField"
+      />
+    </div>
+  </MotionProvider>
+</template>

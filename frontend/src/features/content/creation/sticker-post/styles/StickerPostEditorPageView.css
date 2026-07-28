@@ -1,0 +1,38 @@
+.sticker-editor-page {
+  display: grid;
+  grid-template-rows: auto auto auto auto;
+  gap: 18px;
+  height: auto;
+  min-height: 0;
+  overflow: visible;
+}
+
+.sticker-editor-layout {
+  display: grid;
+  grid-template-columns: minmax(280px, 0.78fr) minmax(500px, 1.42fr) minmax(280px, 0.78fr);
+  gap: 18px;
+  height: 1120px;
+  min-height: 1120px;
+  max-height: 1120px;
+  overflow: hidden;
+  align-items: stretch;
+}
+
+.sticker-hidden-input {
+  display: none;
+}
+
+@media (width <= 1180px) {
+  .sticker-editor-page {
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+  }
+
+  .sticker-editor-layout {
+    grid-template-columns: 1fr;
+    height: auto;
+    max-height: none;
+    overflow: visible;
+  }
+}

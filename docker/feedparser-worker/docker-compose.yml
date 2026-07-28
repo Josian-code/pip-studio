@@ -1,0 +1,35 @@
+name: pip-studio-feedparser
+
+services:
+  feedparser-worker:
+    build:
+      context: ../../workers/hotspot-feedparser
+    image: pip/studio-feedparser-worker:1.0.1
+    container_name: pip-studio-feedparser-worker
+    restart: unless-stopped
+    ports:
+      # 仅供宿主机上的 Spring Boot 开发进程访问。
+      - "127.0.0.1:19092:8090"
+    environment:
+      # 内部接口令牌，必须与应用 Compose 中的 Feedparser 令牌一致。
+      PIP_FEEDPARSER_AUTH_TOKEN: pip-studio-feedparser-internal
+      # 单实例允许并行解析的最大请求数。
+      PIP_FEEDPARSER_MAX_CONCURRENCY: "8"
+      # 等待并发槽位的最长时间，单位毫秒。
+      PIP_FEEDPARSER_ACQUIRE_TIMEOUT_MILLIS: "100"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=2)"
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - pip-studio-bridge
+
+networks:
+  pip-studio-bridge:
+    name: pip-studio-bridge
+    external: true

@@ -1,0 +1,63 @@
+package com.pip.studio.module.inspiration.model.dto;
+
+import lombok.Data;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+
+/**
+ * 后台渠道治理数据库查询行。
+ */
+@Data
+public class HotspotChannelGovernanceRow {
+
+    private Long channelId;
+    private String channelKey;
+    private String channelName;
+    private String sourceKind;
+    private Boolean hotlistEnabled;
+    private Boolean subscriptionEnabled;
+    private String entryType;
+    private String collectPolicy;
+    private String collectMode;
+    private String authMode;
+    private Integer priority;
+    private String platformKey;
+    private String platformName;
+    private String region;
+    private String language;
+    private String contentType;
+    private String configSchemaVersion;
+    private String configJson;
+    private String metaJson;
+    private String configStatus;
+    private String lifecycleStatus;
+    private String complianceStatus;
+    private String homeUrl;
+    private Integer refreshIntervalSeconds;
+    private LocalDateTime nextCollectTime;
+    private Boolean manualRequired;
+    private String manualRequiredReason;
+    private LocalDateTime manualRequiredTime;
+    private Long lastCollectRecordId;
+    private LocalDateTime lastSuccessTime;
+    private LocalDateTime lastFailureTime;
+    private String lastStage;
+    private String lastStatus;
+    private String lastStatusReason;
+    private String lastRiskLevel;
+    private BigDecimal lastQualityScore;
+    private String lastQualityLevel;
+    private String lastQualityReason;
+    private String lastErrorCode;
+    private String lastErrorMessage;
+    private String lastTriggerType;
+    private LocalDateTime lastStartedTime;
+    private LocalDateTime lastFinishedTime;
+    private Integer lastFetchedCount;
+    private Integer lastInsertedCount;
+    private Integer lastUpdatedCount;
+    private Integer lastFailedCount;
+    private String lastNextAction;
+    private String lastDiagnosticJson;
+}

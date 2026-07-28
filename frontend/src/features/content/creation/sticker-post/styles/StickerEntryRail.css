@@ -1,0 +1,62 @@
+.sticker-entry-rail {
+  position: sticky;
+  top: 24px;
+  display: grid;
+  gap: 12px;
+}
+
+.sticker-entry-card {
+  display: grid;
+  gap: 8px;
+  padding: 18px;
+  border: 0;
+  border-radius: var(--studio-card-radius);
+  background: var(--studio-card-surface);
+  box-shadow: var(--studio-card-shadow);
+  color: #1d1d1f;
+  cursor: pointer;
+  text-align: left;
+  transition:
+    transform var(--studio-card-hover-transition),
+    box-shadow var(--studio-card-hover-transition);
+}
+
+.sticker-entry-card:hover {
+  box-shadow: var(--studio-card-shadow-hover);
+  transform: var(--studio-card-hover-transform);
+}
+
+.sticker-entry-card svg {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+  color: #1d1d1f;
+  font-size: 22px;
+}
+
+.sticker-entry-card strong {
+  font-size: 15px;
+}
+
+.sticker-entry-card span {
+  color: rgb(29 29 31 / 58%);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.sticker-entry-card.active {
+  box-shadow: var(--studio-card-shadow-active);
+}
+
+@media (width <= 1180px) {
+  .sticker-entry-rail {
+    position: static;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (width <= 720px) {
+  .sticker-entry-rail {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,0 +1,74 @@
+package com.pip.studio.module.account.entity;
+
+import com.baomidou.mybatisplus.annotation.TableField;
+import com.baomidou.mybatisplus.annotation.TableName;
+import com.pip.studio.common.entity.BaseEntity;
+import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Data;
+import lombok.EqualsAndHashCode;
+
+/**
+ * 平台账号画像表实体。
+ */
+@Data
+@EqualsAndHashCode(callSuper = true)
+@TableName("tb_account_profile")
+@Schema(name = "TbAccountProfile", description = "平台账号画像表")
+public class TbAccountProfile extends BaseEntity {
+
+    @Schema(description = "工作空间 ID")
+    @TableField("f_workspace_id")
+    private Long workspaceId;
+
+    @Schema(description = "平台账号 ID")
+    @TableField("f_platform_account_id")
+    private Long platformAccountId;
+
+    @Schema(description = "IP 定位")
+    @TableField("f_ip_positioning")
+    private String ipPositioning;
+
+    @Schema(description = "领域")
+    @TableField("f_domain")
+    private String domain;
+
+    @Schema(description = "主题方向 JSON")
+    @TableField("f_content_columns_json")
+    private String topicsJson;
+
+    @Schema(description = "目标读者")
+    @TableField("f_target_audience")
+    private String audience;
+
+    @Schema(description = "写作人格")
+    @TableField("f_persona")
+    private String writingPersona;
+
+    @Schema(description = "写作风格说明")
+    @TableField("f_writing_style")
+    private String styleProfile;
+
+    @Schema(description = "视觉风格")
+    @TableField("f_visual_style")
+    private String visualStyle;
+
+    @Schema(description = "表达约束 JSON")
+    @TableField("f_constraint_json")
+    private String constraintJson;
+
+    @Schema(description = "记录状态")
+    @TableField(exist = false)
+    private String status;
+
+    @Schema(description = "扩展元数据 JSON")
+    @TableField("f_meta_json")
+    private String metaJson;
+
+    @Schema(description = "创建用户 ID")
+    @TableField("f_create_user_id")
+    private Long createUserId;
+
+    @Schema(description = "更新用户 ID")
+    @TableField("f_update_user_id")
+    private Long updateUserId;
+}

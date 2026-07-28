@@ -1,0 +1,296 @@
+/* Ability rail */
+
+.portal-home #abilities {
+  --section-text: var(--ink);
+  --section-bg: #fff;
+  --section-glow-a: transparent;
+  --section-glow-b: transparent;
+  --text-soft: #000;
+  --text-dim: rgb(0 0 0 / 62%);
+  --ability-gap: 18px;
+  --ability-side-pad: var(--portal-stage-side-pad);
+
+  position: relative;
+  display: grid;
+  align-content: center;
+  min-height: clamp(760px, 54vw, 920px);
+  padding: clamp(52px, 5vw, 78px) 0 clamp(54px, 5.2vw, 82px);
+  overflow: hidden;
+  color: var(--section-text, var(--text));
+  background: var(--section-bg, #000);
+}
+
+.portal-home #abilities::before {
+  display: none;
+}
+
+.portal-home #abilities > .ability-wrap {
+  width: min(1460px, calc(100vw - 64px));
+  margin: 0 auto;
+}
+
+.portal-home #abilities .ability-head {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  width: min(900px, 100%);
+  margin: 0 auto clamp(22px, 2.6vw, 36px);
+  text-align: center;
+}
+
+.portal-home #abilities .ability-head h2 {
+  margin: 0;
+  font-size: var(--portal-section-title-font-size);
+  line-height: 1.06;
+  font-weight: 800;
+  letter-spacing: -0.018em;
+}
+
+.portal-home #abilities .ability-head p {
+  max-width: 660px;
+  margin: 0;
+  color: var(--text-soft);
+  font-size: var(--portal-section-copy-font-size);
+  line-height: 1.58;
+}
+
+.portal-home .ability-rail {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: clamp(316px, 20vw, 390px);
+  gap: var(--ability-gap, 18px);
+  width: 100vw;
+  margin-left: calc((100vw - min(1460px, calc(100vw - 64px))) / -2);
+  padding: 8px var(--ability-side-pad, clamp(40px, 4.5vw, 68px)) 4px;
+  overflow: scroll visible;
+  overscroll-behavior-x: contain;
+  background: transparent;
+  cursor: grab;
+  scrollbar-width: none;
+  touch-action: pan-x pan-y;
+  user-select: none;
+}
+
+.portal-home .ability-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.portal-home .ability-rail.is-pointer-down,
+.portal-home .ability-rail.is-dragging {
+  cursor: grabbing;
+}
+
+.portal-home .ability-rail.is-dragging {
+  scroll-behavior: auto;
+}
+
+.portal-home .ability-card {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  min-height: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 32px;
+  color: var(--ability-ink, var(--text));
+  outline: 0;
+  background:
+    var(--ability-image, radial-gradient(circle at 50% 30%, rgb(155 92 255 / 34%), transparent 34%)),
+    linear-gradient(145deg, #130026, #000 62%);
+  background-repeat: no-repeat;
+  background-position: center top;
+  background-size: cover;
+  box-shadow: none;
+  transition: transform 520ms var(--ease);
+}
+
+.portal-home .ability-card:hover {
+  box-shadow: none;
+  transform: translateY(-4px);
+}
+
+.portal-home .ability-rail.is-dragging .ability-card {
+  transform: none;
+}
+
+.portal-home .ability-card .card-content {
+  position: relative;
+  z-index: 2;
+  height: 100%;
+  min-height: 0;
+  padding: clamp(24px, 2vw, 34px);
+}
+
+.portal-home .ability-copy {
+  position: relative;
+  z-index: 2;
+  width: min(360px, 88%);
+  padding: 0;
+  text-shadow: none;
+}
+
+.portal-home .ability-card h3 {
+  margin: 0 0 12px;
+  color: var(--ability-title, #fff);
+  font-size: 30px;
+  font-weight: 620;
+  line-height: 1.04;
+  letter-spacing: 0;
+}
+
+.portal-home .ability-card p {
+  max-width: 320px;
+  margin: 0;
+  color: var(--ability-muted, rgb(255 255 255 / 86%));
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.42;
+}
+
+.portal-home .mini-scene {
+  display: none;
+}
+
+.portal-home .ability-card .card-content > :not(.mini-scene) {
+  position: relative;
+  z-index: 2;
+}
+
+.portal-home .ability-meta {
+  display: none;
+  gap: 10px;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px;
+  color: var(--ability-meta, rgb(255 255 255 / 88%));
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  background: var(--ability-meta-bg, rgb(0 0 0 / 20%));
+  border-radius: 999px;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 22%),
+    0 14px 34px rgb(0 0 0 / 18%);
+  backdrop-filter: blur(18px) saturate(130%);
+}
+
+.portal-home .ability-meta span {
+  display: inline-flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: 0 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: rgb(255 255 255 / 14%);
+  border-radius: inherit;
+}
+
+.portal-home .ability-card:nth-child(3n + 1) {
+  --ability-title: #fff;
+  --ability-muted: rgb(255 255 255 / 88%);
+  --ability-meta: rgb(255 255 255 / 90%);
+  --ability-meta-bg: rgb(0 31 96 / 34%);
+  --ability-base: #0035d8;
+  --ability-wash: radial-gradient(circle at 86% 16%, rgb(94 145 255 / 20%), transparent 36%);
+}
+
+.portal-home .ability-card:nth-child(3n + 2) {
+  --ability-title: #f9fbff;
+  --ability-muted: rgb(249 251 255 / 76%);
+  --ability-meta: rgb(249 251 255 / 62%);
+  --ability-base: linear-gradient(145deg, #4f8fff, #7b3dff 62%, #180033);
+}
+
+.portal-home .ability-card:nth-child(3n) {
+  --ability-title: #fff;
+  --ability-muted: rgb(255 255 255 / 82%);
+  --ability-meta: rgb(255 255 255 / 86%);
+  --ability-meta-bg: rgb(0 0 0 / 22%);
+  --ability-base: linear-gradient(145deg, #fff, #e9efff 62%, #e9e0ff);
+  --ability-wash: radial-gradient(circle at 82% 16%, rgb(155 92 255 / 22%), transparent 34%);
+}
+
+.portal-home .ability-card.is-text-dark {
+  --ability-title: #050008;
+  --ability-muted: rgb(0 0 0 / 68%);
+  --ability-meta: rgb(0 0 0 / 78%);
+  --ability-meta-bg: rgb(255 255 255 / 36%);
+}
+
+.portal-home .ability-pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  width: 100vw;
+  margin-top: 18px;
+  margin-left: calc((100vw - min(1460px, calc(100vw - 64px))) / -2);
+  padding: 0 var(--ability-side-pad, clamp(40px, 4.5vw, 68px));
+}
+
+.portal-home .ability-page-count {
+  color: var(--ink-dim);
+  font-size: 14px;
+  font-weight: 760;
+}
+
+.portal-home .ability-page-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 50px;
+  height: 50px;
+  border: 1px solid rgb(0 0 0 / 10%);
+  border-radius: 999px;
+  color: #000;
+  background: rgb(255 255 255 / 88%);
+  background-clip: border-box;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 94%),
+    0 8px 18px rgb(0 0 0 / 10%);
+  transition:
+    transform 220ms var(--ease),
+    box-shadow 220ms var(--ease);
+}
+
+.portal-home .ability-page-btn:hover {
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 100%),
+    0 10px 22px rgb(0 0 0 / 14%);
+}
+
+.portal-home .ability-page-btn[disabled] {
+  opacity: 0.42;
+  cursor: default;
+  transform: none;
+}
+
+@media (width <= 720px) {
+  .portal-home #abilities {
+    padding: 72px 0;
+  }
+
+  .portal-home #abilities > .ability-wrap {
+    width: min(100vw - 32px, 540px);
+  }
+
+  .portal-home .ability-rail {
+    grid-auto-columns: minmax(290px, 82vw);
+    margin-left: -16px;
+    padding-inline: 24px;
+  }
+
+  .portal-home .ability-pager {
+    padding-inline: 24px;
+  }
+
+  .portal-home .ability-card,
+  .portal-home .ability-card .card-content {
+    min-height: 0;
+  }
+}

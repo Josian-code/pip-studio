@@ -1,0 +1,682 @@
+[
+  {
+    "asset_id": "tpl_7a7cc01254c9_svg_decoration_001",
+    "template_id": "tpl_7a7cc01254c9",
+    "asset_type": "svg_decoration",
+    "raw_code": "<svg fill=\"none\" stroke=\"#4e54c8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\" style=\"width: 65px; height: 65px; display: block; margin: 0 auto 15px;\" viewbox=\"0 0 24 24\">\n<path d=\"M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72 12.84 12.84 0 00.7 2.81 2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45 12.84 12.84 0 002.81.7A2 2 0 0122 16.92z\" stroke-dasharray=\"100\" stroke-dashoffset=\"100\">\n<animate attributename=\"stroke-dashoffset\" begin=\"0s\" dur=\"1.5s\" fill=\"freeze\" from=\"100\" to=\"0\"></animate>\n</path>\n</svg>",
+    "used_by_components": [
+      "tpl_7a7cc01254c9_page_container_001",
+      "tpl_7a7cc01254c9_section_card_001",
+      "tpl_7a7cc01254c9_animation_001"
+    ],
+    "style_tokens": {
+      "colors": [],
+      "gradients": [],
+      "font_sizes": [],
+      "font_weights": [],
+      "font_families": [],
+      "radius": [],
+      "shadows": [],
+      "spacing": [
+        "margin: 0 auto 15px"
+      ],
+      "borders": [],
+      "layout": [
+        "display: block"
+      ]
+    },
+    "description": "模板内嵌 SVG 资产，必须完整保留。",
+    "can_reuse": true,
+    "usage_rules": [
+      "只能在当前 template_id 内复用",
+      "保留原始结构和 inline style"
+    ]
+  },
+  {
+    "asset_id": "tpl_7a7cc01254c9_animation_001",
+    "template_id": "tpl_7a7cc01254c9",
+    "asset_type": "animation",
+    "raw_code": "<animate attributename=\"stroke-dashoffset\" begin=\"0s\" dur=\"1.5s\" fill=\"freeze\" from=\"100\" to=\"0\"></animate>",
+    "used_by_components": [
+      "tpl_7a7cc01254c9_page_container_001",
+      "tpl_7a7cc01254c9_section_card_001",
+      "tpl_7a7cc01254c9_animation_001"
+    ],
+    "style_tokens": {
+      "colors": [],
+      "gradients": [],
+      "font_sizes": [],
+      "font_weights": [],
+      "font_families": [],
+      "radius": [],
+      "shadows": [],
+      "spacing": [],
+      "borders": [],
+      "layout": []
+    },
+    "description": "SVG animate 动画资产，必须完整保留。",
+    "can_reuse": true,
+    "usage_rules": [
+      "只能在当前 template_id 内复用",
+      "保留原始结构和 inline style"
+    ]
+  },
+  {
+    "asset_id": "tpl_7a7cc01254c9_svg_decoration_002",
+    "template_id": "tpl_7a7cc01254c9",
+    "asset_type": "svg_decoration",
+    "raw_code": "<svg fill=\"white\" style=\"width: 24px; height: 24px;\" viewbox=\"0 0 24 24\">\n<path d=\"M12 3L1 9l11 6 11-6-11-6zM1 9v6l11 6 11-6V9\"></path>\n</svg>",
+    "used_by_components": [
+      "tpl_7a7cc01254c9_page_container_001",
+      "tpl_7a7cc01254c9_warning_001",
+      "tpl_7a7cc01254c9_svg_decoration_001"
+    ],
+    "style_tokens": {
+      "colors": [],
+      "gradients": [],
+      "font_sizes": [],
+      "font_weights": [],
+      "font_families": [],
+      "radius": [],
+      "shadows": [],
+      "spacing": [],
+      "borders": [],
+      "layout": []
+    },
+    "description": "模板内嵌 SVG 资产，必须完整保留。",
+    "can_reuse": true,
+    "usage_rules": [
+      "只能在当前 template_id 内复用",
+      "保留原始结构和 inline style"
+    ]
+  },
+  {
+    "asset_id": "tpl_7a7cc01254c9_svg_decoration_003",
+    "template_id": "tpl_7a7cc01254c9",
+    "asset_type": "svg_decoration",
+    "raw_code": "<svg fill=\"white\" style=\"width: 24px; height: 24px;\" viewbox=\"0 0 24 24\">\n<path d=\"M17 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-1 9h-2v2h-2v-2H9V9h3V7h2v2h3v3z\"></path>\n</svg>",
+    "used_by_components": [
+      "tpl_7a7cc01254c9_page_container_001",
+      "tpl_7a7cc01254c9_section_card_002",
+      "tpl_7a7cc01254c9_svg_decoration_002"
+    ],
+    "style_tokens": {
+      "colors": [],
+      "gradients": [],
+      "font_sizes": [],
+      "font_weights": [],
+      "font_families": [],
+      "radius": [],
+      "shadows": [],
+      "spacing": [],
+      "borders": [],
+      "layout": []
+    },
+    "description": "模板内嵌 SVG 资产，必须完整保留。",
+    "can_reuse": true,
+    "usage_rules": [
+      "只能在当前 template_id 内复用",
+      "保留原始结构和 inline style"
+    ]
+  },
+  {
+    "asset_id": "tpl_7a7cc01254c9_svg_decoration_004",
+    "template_id": "tpl_7a7cc01254c9",
+    "asset_type": "svg_decoration",
+    "raw_code": "<svg fill=\"none\" style=\"width: 50px; height: 50px; margin-right: 15px;\" viewbox=\"0 0 24 24\">\n<path d=\"M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4\" stroke=\"#4e54c8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"></path>\n<path d=\"M16 17l5-5-5-5\" stroke=\"#4e54c8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"></path>\n<path d=\"M21 12H9\" stroke=\"#4e54c8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"></path>\n</svg>",
+    "used_by_components": [
+      "tpl_7a7cc01254c9_page_container_001",
+      "tpl_7a7cc01254c9_section_card_002",
+      "tpl_7a7cc01254c9_svg_decoration_003",
+      "tpl_7a7cc01254c9_key_point_001"
+    ],
+    "style_tokens": {
+      "colors": [],
+      "gradients": [],
+      "font_sizes": [],
+      "font_weights": [],
+      "font_families": [],
+      "radius": [],
+      "shadows": [],
+      "spacing": [
+        "margin-right: 15px"
+      ],
+      "borders": [],
+      "layout": []
+    },
+    "description": "模板内嵌 SVG 资产，必须完整保留。",
+    "can_reuse": true,
+    "usage_rules": [
+      "只能在当前 template_id 内复用",
+      "保留原始结构和 inline style"
+    ]
+  },
+  {
+    "asset_id": "tpl_7a7cc01254c9_svg_decoration_005",
+    "template_id": "tpl_7a7cc01254c9",
+    "asset_type": "svg_decoration",
+    "raw_code": "<svg fill=\"white\" style=\"width: 24px; height: 24px;\" viewbox=\"0 0 24 24\">\n<path d=\"M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5\"></path>\n</svg>",
+    "used_by_components": [
+      "tpl_7a7cc01254c9_page_container_001",
+      "tpl_7a7cc01254c9_section_card_003",
+      "tpl_7a7cc01254c9_svg_decoration_004"
+    ],
+    "style_tokens": {
+      "colors": [],
+      "gradients": [],
+      "font_sizes": [],
+      "font_weights": [],
+      "font_families": [],
+      "radius": [],
+      "shadows": [],
+      "spacing": [],
+      "borders": [],
+      "layout": []
+    },
+    "description": "模板内嵌 SVG 资产，必须完整保留。",
+    "can_reuse": true,
+    "usage_rules": [
+      "只能在当前 template_id 内复用",
+      "保留原始结构和 inline style"
+    ]
+  },
+  {
+    "asset_id": "tpl_7a7cc01254c9_svg_decoration_006",
+    "template_id": "tpl_7a7cc01254c9",
+    "asset_type": "svg_decoration",
+    "raw_code": "<svg fill=\"white\" style=\"width: 24px; height: 24px;\" viewbox=\"0 0 24 24\">\n<path d=\"M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z\"></path>\n</svg>",
+    "used_by_components": [
+      "tpl_7a7cc01254c9_page_container_001",
+      "tpl_7a7cc01254c9_warning_003",
+      "tpl_7a7cc01254c9_svg_decoration_005"
+    ],
+    "style_tokens": {
+      "colors": [],
+      "gradients": [],
+      "font_sizes": [],
+      "font_weights": [],
+      "font_families": [],
+      "radius": [],
+      "shadows": [],
+      "spacing": [],
+      "borders": [],
+      "layout": []
+    },
+    "description": "模板内嵌 SVG 资产，必须完整保留。",
+    "can_reuse": true,
+    "usage_rules": [
+      "只能在当前 template_id 内复用",
+      "保留原始结构和 inline style"
+    ]
+  },
+  {
+    "asset_id": "tpl_7a7cc01254c9_svg_decoration_007",
+    "template_id": "tpl_7a7cc01254c9",
+    "asset_type": "svg_decoration",
+    "raw_code": "<svg fill=\"none\" style=\"width: 60px; height: 60px;\" viewbox=\"0 0 24 24\">\n<path d=\"M12 2v20M2 12h20\" stroke=\"white\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\">\n<animate attributename=\"stroke-dasharray\" begin=\"0s\" dur=\"1s\" fill=\"freeze\" from=\"0 44\" to=\"44 44\"></animate>\n</path>\n<circle cx=\"12\" cy=\"12\" fill=\"none\" r=\"10\" stroke=\"white\" stroke-width=\"2\">\n<animate attributename=\"stroke-dasharray\" begin=\"0s\" dur=\"1.5s\" fill=\"freeze\" from=\"0 63\" to=\"63 63\"></animate>\n</circle>\n</svg>",
+    "used_by_components": [
+      "tpl_7a7cc01254c9_page_container_001",
+      "tpl_7a7cc01254c9_conclusion_001",
+      "tpl_7a7cc01254c9_animation_002"
+    ],
+    "style_tokens": {
+      "colors": [],
+      "gradients": [],
+      "font_sizes": [],
+      "font_weights": [],
+      "font_families": [],
+      "radius": [],
+      "shadows": [],
+      "spacing": [],
+      "borders": [],
+      "layout": []
+    },
+    "description": "模板内嵌 SVG 资产，必须完整保留。",
+    "can_reuse": true,
+    "usage_rules": [
+      "只能在当前 template_id 内复用",
+      "保留原始结构和 inline style"
+    ]
+  },
+  {
+    "asset_id": "tpl_7a7cc01254c9_animation_002",
+    "template_id": "tpl_7a7cc01254c9",
+    "asset_type": "animation",
+    "raw_code": "<animate attributename=\"stroke-dasharray\" begin=\"0s\" dur=\"1s\" fill=\"freeze\" from=\"0 44\" to=\"44 44\"></animate>",
+    "used_by_components": [
+      "tpl_7a7cc01254c9_page_container_001",
+      "tpl_7a7cc01254c9_conclusion_001",
+      "tpl_7a7cc01254c9_animation_002"
+    ],
+    "style_tokens": {
+      "colors": [],
+      "gradients": [],
+      "font_sizes": [],
+      "font_weights": [],
+      "font_families": [],
+      "radius": [],
+      "shadows": [],
+      "spacing": [],
+      "borders": [],
+      "layout": []
+    },
+    "description": "SVG animate 动画资产，必须完整保留。",
+    "can_reuse": true,
+    "usage_rules": [
+      "只能在当前 template_id 内复用",
+      "保留原始结构和 inline style"
+    ]
+  },
+  {
+    "asset_id": "tpl_7a7cc01254c9_animation_003",
+    "template_id": "tpl_7a7cc01254c9",
+    "asset_type": "animation",
+    "raw_code": "<animate attributename=\"stroke-dasharray\" begin=\"0s\" dur=\"1.5s\" fill=\"freeze\" from=\"0 63\" to=\"63 63\"></animate>",
+    "used_by_components": [
+      "tpl_7a7cc01254c9_page_container_001",
+      "tpl_7a7cc01254c9_conclusion_001",
+      "tpl_7a7cc01254c9_animation_002"
+    ],
+    "style_tokens": {
+      "colors": [],
+      "gradients": [],
+      "font_sizes": [],
+      "font_weights": [],
+      "font_families": [],
+      "radius": [],
+      "shadows": [],
+      "spacing": [],
+      "borders": [],
+      "layout": []
+    },
+    "description": "SVG animate 动画资产，必须完整保留。",
+    "can_reuse": true,
+    "usage_rules": [
+      "只能在当前 template_id 内复用",
+      "保留原始结构和 inline style"
+    ]
+  },
+  {
+    "asset_id": "tpl_7a7cc01254c9_gradient_001",
+    "template_id": "tpl_7a7cc01254c9",
+    "asset_type": "gradient",
+    "raw_code": "linear-gradient(160deg, #4e54c8 0%, #8f94fb 100%)",
+    "used_by_components": [
+      "tpl_7a7cc01254c9_page_container_001",
+      "tpl_7a7cc01254c9_cover_001",
+      "tpl_7a7cc01254c9_conclusion_001"
+    ],
+    "style_tokens": {
+      "colors": [
+        "#4e54c8",
+        "#8f94fb"
+      ],
+      "gradients": [
+        "linear-gradient(160deg, #4e54c8 0%, #8f94fb 100%)"
+      ],
+      "font_sizes": [],
+      "font_weights": [],
+      "font_families": [],
+      "radius": [],
+      "shadows": [],
+      "spacing": [],
+      "borders": [],
+      "layout": []
+    },
+    "description": "section 上的渐变样式：background",
+    "can_reuse": true,
+    "usage_rules": [
+      "只能在当前 template_id 内复用",
+      "保留原始结构和 inline style"
+    ]
+  },
+  {
+    "asset_id": "tpl_7a7cc01254c9_radius_001",
+    "template_id": "tpl_7a7cc01254c9",
+    "asset_type": "radius",
+    "raw_code": "0 0 25px 25px",
+    "used_by_components": [
+      "tpl_7a7cc01254c9_page_container_001",
+      "tpl_7a7cc01254c9_cover_001"
+    ],
+    "style_tokens": {
+      "radius": [
+        "0 0 25px 25px"
+      ]
+    },
+    "description": "section 上的圆角样式。",
+    "can_reuse": true,
+    "usage_rules": [
+      "只能在当前 template_id 内复用",
+      "保留原始结构和 inline style"
+    ]
+  },
+  {
+    "asset_id": "tpl_7a7cc01254c9_shadow_001",
+    "template_id": "tpl_7a7cc01254c9",
+    "asset_type": "shadow",
+    "raw_code": "0 4px 15px rgba(78, 84, 200, 0.3)",
+    "used_by_components": [
+      "tpl_7a7cc01254c9_page_container_001",
+      "tpl_7a7cc01254c9_cover_001"
+    ],
+    "style_tokens": {
+      "shadows": [
+        "0 4px 15px rgba(78, 84, 200, 0.3)"
+      ]
+    },
+    "description": "section 上的阴影样式。",
+    "can_reuse": true,
+    "usage_rules": [
+      "只能在当前 template_id 内复用",
+      "保留原始结构和 inline style"
+    ]
+  },
+  {
+    "asset_id": "tpl_7a7cc01254c9_radius_002",
+    "template_id": "tpl_7a7cc01254c9",
+    "asset_type": "radius",
+    "raw_code": "18px",
+    "used_by_components": [
+      "tpl_7a7cc01254c9_page_container_001",
+      "tpl_7a7cc01254c9_section_card_001",
+      "tpl_7a7cc01254c9_warning_001",
+      "tpl_7a7cc01254c9_section_card_002",
+      "tpl_7a7cc01254c9_section_card_003",
+      "tpl_7a7cc01254c9_warning_003",
+      "tpl_7a7cc01254c9_conclusion_001"
+    ],
+    "style_tokens": {
+      "radius": [
+        "18px"
+      ]
+    },
+    "description": "section 上的圆角样式。",
+    "can_reuse": true,
+    "usage_rules": [
+      "只能在当前 template_id 内复用",
+      "保留原始结构和 inline style"
+    ]
+  },
+  {
+    "asset_id": "tpl_7a7cc01254c9_shadow_002",
+    "template_id": "tpl_7a7cc01254c9",
+    "asset_type": "shadow",
+    "raw_code": "0 5px 15px rgba(0, 0, 0, 0.05)",
+    "used_by_components": [
+      "tpl_7a7cc01254c9_page_container_001",
+      "tpl_7a7cc01254c9_section_card_001",
+      "tpl_7a7cc01254c9_warning_001",
+      "tpl_7a7cc01254c9_section_card_002",
+      "tpl_7a7cc01254c9_section_card_003",
+      "tpl_7a7cc01254c9_warning_003"
+    ],
+    "style_tokens": {
+      "shadows": [
+        "0 5px 15px rgba(0, 0, 0, 0.05)"
+      ]
+    },
+    "description": "section 上的阴影样式。",
+    "can_reuse": true,
+    "usage_rules": [
+      "只能在当前 template_id 内复用",
+      "保留原始结构和 inline style"
+    ]
+  },
+  {
+    "asset_id": "tpl_7a7cc01254c9_radius_003",
+    "template_id": "tpl_7a7cc01254c9",
+    "asset_type": "radius",
+    "raw_code": "50%",
+    "used_by_components": [
+      "tpl_7a7cc01254c9_page_container_001",
+      "tpl_7a7cc01254c9_warning_001",
+      "tpl_7a7cc01254c9_section_card_002",
+      "tpl_7a7cc01254c9_section_header_006",
+      "tpl_7a7cc01254c9_section_header_007",
+      "tpl_7a7cc01254c9_section_header_008",
+      "tpl_7a7cc01254c9_section_header_009",
+      "tpl_7a7cc01254c9_section_header_010",
+      "tpl_7a7cc01254c9_section_card_003",
+      "tpl_7a7cc01254c9_warning_003"
+    ],
+    "style_tokens": {
+      "radius": [
+        "50%"
+      ]
+    },
+    "description": "section 上的圆角样式。",
+    "can_reuse": true,
+    "usage_rules": [
+      "只能在当前 template_id 内复用",
+      "保留原始结构和 inline style"
+    ]
+  },
+  {
+    "asset_id": "tpl_7a7cc01254c9_radius_004",
+    "template_id": "tpl_7a7cc01254c9",
+    "asset_type": "radius",
+    "raw_code": "12px",
+    "used_by_components": [
+      "tpl_7a7cc01254c9_page_container_001",
+      "tpl_7a7cc01254c9_warning_001",
+      "tpl_7a7cc01254c9_section_header_003",
+      "tpl_7a7cc01254c9_section_header_004",
+      "tpl_7a7cc01254c9_quote_001",
+      "tpl_7a7cc01254c9_section_card_002",
+      "tpl_7a7cc01254c9_section_header_006",
+      "tpl_7a7cc01254c9_section_header_007",
+      "tpl_7a7cc01254c9_section_header_008",
+      "tpl_7a7cc01254c9_section_header_009",
+      "tpl_7a7cc01254c9_section_header_010",
+      "tpl_7a7cc01254c9_key_point_001",
+      "tpl_7a7cc01254c9_section_card_003",
+      "tpl_7a7cc01254c9_paragraph_block_031",
+      "tpl_7a7cc01254c9_key_point_002",
+      "tpl_7a7cc01254c9_key_point_003",
+      "tpl_7a7cc01254c9_key_point_004",
+      "tpl_7a7cc01254c9_key_point_005",
+      "tpl_7a7cc01254c9_warning_003",
+      "tpl_7a7cc01254c9_section_card_005",
+      "tpl_7a7cc01254c9_section_card_006",
+      "tpl_7a7cc01254c9_warning_006",
+      "tpl_7a7cc01254c9_warning_007",
+      "tpl_7a7cc01254c9_section_card_007",
+      "tpl_7a7cc01254c9_section_card_008"
+    ],
+    "style_tokens": {
+      "radius": [
+        "12px"
+      ]
+    },
+    "description": "section 上的圆角样式。",
+    "can_reuse": true,
+    "usage_rules": [
+      "只能在当前 template_id 内复用",
+      "保留原始结构和 inline style"
+    ]
+  },
+  {
+    "asset_id": "tpl_7a7cc01254c9_decorative_line_001",
+    "template_id": "tpl_7a7cc01254c9",
+    "asset_type": "decorative_line",
+    "raw_code": "border-left: 4px solid #4e54c8",
+    "used_by_components": [
+      "tpl_7a7cc01254c9_page_container_001",
+      "tpl_7a7cc01254c9_warning_001",
+      "tpl_7a7cc01254c9_quote_001"
+    ],
+    "style_tokens": {
+      "borders": [
+        "border-left: 4px solid #4e54c8"
+      ]
+    },
+    "description": "section 上的装饰线或边框。",
+    "can_reuse": true,
+    "usage_rules": [
+      "只能在当前 template_id 内复用",
+      "保留原始结构和 inline style"
+    ]
+  },
+  {
+    "asset_id": "tpl_7a7cc01254c9_radius_005",
+    "template_id": "tpl_7a7cc01254c9",
+    "asset_type": "radius",
+    "raw_code": "15px",
+    "used_by_components": [
+      "tpl_7a7cc01254c9_page_container_001",
+      "tpl_7a7cc01254c9_cover_001",
+      "tpl_7a7cc01254c9_paragraph_block_001",
+      "tpl_7a7cc01254c9_section_card_001",
+      "tpl_7a7cc01254c9_section_header_001",
+      "tpl_7a7cc01254c9_animation_001",
+      "tpl_7a7cc01254c9_paragraph_block_002",
+      "tpl_7a7cc01254c9_warning_001",
+      "tpl_7a7cc01254c9_paragraph_block_004",
+      "tpl_7a7cc01254c9_warning_002",
+      "tpl_7a7cc01254c9_quote_001",
+      "tpl_7a7cc01254c9_section_card_002",
+      "tpl_7a7cc01254c9_svg_decoration_003",
+      "tpl_7a7cc01254c9_paragraph_block_006",
+      "tpl_7a7cc01254c9_paragraph_block_007",
+      "tpl_7a7cc01254c9_paragraph_block_008",
+      "tpl_7a7cc01254c9_paragraph_block_009",
+      "tpl_7a7cc01254c9_paragraph_block_010",
+      "tpl_7a7cc01254c9_paragraph_block_011",
+      "tpl_7a7cc01254c9_paragraph_block_013",
+      "tpl_7a7cc01254c9_paragraph_block_014",
+      "tpl_7a7cc01254c9_paragraph_block_015",
+      "tpl_7a7cc01254c9_key_point_001",
+      "tpl_7a7cc01254c9_section_card_003",
+      "tpl_7a7cc01254c9_section_header_012",
+      "tpl_7a7cc01254c9_section_header_013",
+      "tpl_7a7cc01254c9_paragraph_block_022",
+      "tpl_7a7cc01254c9_section_card_004",
+      "tpl_7a7cc01254c9_paragraph_block_031",
+      "tpl_7a7cc01254c9_warning_003",
+      "tpl_7a7cc01254c9_section_card_005",
+      "tpl_7a7cc01254c9_section_card_006",
+      "tpl_7a7cc01254c9_warning_006",
+      "tpl_7a7cc01254c9_warning_007",
+      "tpl_7a7cc01254c9_section_card_007",
+      "tpl_7a7cc01254c9_section_card_008",
+      "tpl_7a7cc01254c9_conclusion_001",
+      "tpl_7a7cc01254c9_paragraph_block_037",
+      "tpl_7a7cc01254c9_paragraph_block_039"
+    ],
+    "style_tokens": {
+      "radius": [
+        "15px"
+      ]
+    },
+    "description": "section 上的圆角样式。",
+    "can_reuse": true,
+    "usage_rules": [
+      "只能在当前 template_id 内复用",
+      "保留原始结构和 inline style"
+    ]
+  },
+  {
+    "asset_id": "tpl_7a7cc01254c9_radius_006",
+    "template_id": "tpl_7a7cc01254c9",
+    "asset_type": "radius",
+    "raw_code": "10px",
+    "used_by_components": [
+      "tpl_7a7cc01254c9_page_container_001",
+      "tpl_7a7cc01254c9_warning_001",
+      "tpl_7a7cc01254c9_section_card_002",
+      "tpl_7a7cc01254c9_section_header_006",
+      "tpl_7a7cc01254c9_section_header_007",
+      "tpl_7a7cc01254c9_section_header_008",
+      "tpl_7a7cc01254c9_section_header_009",
+      "tpl_7a7cc01254c9_section_header_010",
+      "tpl_7a7cc01254c9_section_card_003",
+      "tpl_7a7cc01254c9_paragraph_block_031",
+      "tpl_7a7cc01254c9_key_point_002",
+      "tpl_7a7cc01254c9_key_point_003",
+      "tpl_7a7cc01254c9_key_point_004",
+      "tpl_7a7cc01254c9_key_point_005",
+      "tpl_7a7cc01254c9_warning_003",
+      "tpl_7a7cc01254c9_section_header_019",
+      "tpl_7a7cc01254c9_section_header_020",
+      "tpl_7a7cc01254c9_section_header_021",
+      "tpl_7a7cc01254c9_paragraph_block_033",
+      "tpl_7a7cc01254c9_warning_004",
+      "tpl_7a7cc01254c9_paragraph_block_035",
+      "tpl_7a7cc01254c9_section_card_005",
+      "tpl_7a7cc01254c9_section_card_006",
+      "tpl_7a7cc01254c9_warning_006",
+      "tpl_7a7cc01254c9_warning_007",
+      "tpl_7a7cc01254c9_section_card_007",
+      "tpl_7a7cc01254c9_section_card_008"
+    ],
+    "style_tokens": {
+      "radius": [
+        "10px"
+      ]
+    },
+    "description": "section 上的圆角样式。",
+    "can_reuse": true,
+    "usage_rules": [
+      "只能在当前 template_id 内复用",
+      "保留原始结构和 inline style"
+    ]
+  },
+  {
+    "asset_id": "tpl_7a7cc01254c9_gradient_002",
+    "template_id": "tpl_7a7cc01254c9",
+    "asset_type": "gradient",
+    "raw_code": "linear-gradient(135deg, #f5f7fa 0%, #e4e8f0 100%)",
+    "used_by_components": [
+      "tpl_7a7cc01254c9_page_container_001",
+      "tpl_7a7cc01254c9_warning_003",
+      "tpl_7a7cc01254c9_section_card_005",
+      "tpl_7a7cc01254c9_warning_006",
+      "tpl_7a7cc01254c9_section_card_007"
+    ],
+    "style_tokens": {
+      "colors": [
+        "#f5f7fa",
+        "#e4e8f0"
+      ],
+      "gradients": [
+        "linear-gradient(135deg, #f5f7fa 0%, #e4e8f0 100%)"
+      ],
+      "font_sizes": [],
+      "font_weights": [],
+      "font_families": [],
+      "radius": [],
+      "shadows": [],
+      "spacing": [],
+      "borders": [],
+      "layout": []
+    },
+    "description": "section 上的渐变样式：background",
+    "can_reuse": true,
+    "usage_rules": [
+      "只能在当前 template_id 内复用",
+      "保留原始结构和 inline style"
+    ]
+  },
+  {
+    "asset_id": "tpl_7a7cc01254c9_shadow_003",
+    "template_id": "tpl_7a7cc01254c9",
+    "asset_type": "shadow",
+    "raw_code": "0 5px 15px rgba(78, 84, 200, 0.3)",
+    "used_by_components": [
+      "tpl_7a7cc01254c9_page_container_001",
+      "tpl_7a7cc01254c9_conclusion_001"
+    ],
+    "style_tokens": {
+      "shadows": [
+        "0 5px 15px rgba(78, 84, 200, 0.3)"
+      ]
+    },
+    "description": "section 上的阴影样式。",
+    "can_reuse": true,
+    "usage_rules": [
+      "只能在当前 template_id 内复用",
+      "保留原始结构和 inline style"
+    ]
+  }
+]

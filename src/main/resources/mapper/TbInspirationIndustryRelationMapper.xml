@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.inspiration.mapper.TbInspirationIndustryRelationMapper">
+
+    <insert id="upsertBatch">
+        INSERT INTO tb_inspiration_industry_relation (
+            f_id,
+            f_workspace_id,
+            f_target_type,
+            f_target_id,
+            f_target_fingerprint,
+            f_industry_id,
+            f_is_primary,
+            f_match_type,
+            f_confidence,
+            f_evidence_json,
+            f_classifier_version,
+            f_industry_profile_id,
+            f_operator_user_id,
+            f_corrected_time,
+            f_correction_reason
+        ) VALUES
+        <foreach collection="relations" item="relation" separator=",">
+            (
+                #{relation.id},
+                #{relation.workspaceId},
+                #{relation.targetType},
+                #{relation.targetId},
+                #{relation.targetFingerprint},
+                #{relation.industryId},
+                #{relation.primary},
+                #{relation.matchType},
+                #{relation.confidence},
+                #{relation.evidenceJson,typeHandler=com.pip.studio.config.mybatis.handler.PostgresJsonbTypeHandler},
+                #{relation.classifierVersion},
+                #{relation.industryProfileId},
+                #{relation.operatorUserId},
+                #{relation.correctedTime},
+                #{relation.correctionReason}
+            )
+        </foreach>
+        ON CONFLICT (f_target_type, f_target_id, f_industry_id)
+        WHERE f_deleted = 0
+        DO UPDATE SET
+            f_workspace_id = EXCLUDED.f_workspace_id,
+            f_target_fingerprint = EXCLUDED.f_target_fingerprint,
+            f_is_primary = EXCLUDED.f_is_primary,
+            f_match_type = EXCLUDED.f_match_type,
+            f_confidence = EXCLUDED.f_confidence,
+            f_evidence_json = EXCLUDED.f_evidence_json,
+            f_classifier_version = EXCLUDED.f_classifier_version,
+            f_industry_profile_id = EXCLUDED.f_industry_profile_id,
+            f_operator_user_id = EXCLUDED.f_operator_user_id,
+            f_corrected_time = EXCLUDED.f_corrected_time,
+            f_correction_reason = EXCLUDED.f_correction_reason,
+            f_version = tb_inspiration_industry_relation.f_version + 1,
+            f_update_time = CURRENT_TIMESTAMP
+    </insert>
+
+    <update id="clearAutomaticPrimaryIndustries">
+        UPDATE tb_inspiration_industry_relation
+        SET f_is_primary = false,
+            f_update_time = CURRENT_TIMESTAMP
+        WHERE f_target_type = #{targetType}
+          AND f_target_id IN
+          <foreach collection="targetIds" item="targetId"
+                   open="(" separator="," close=")">
+              #{targetId}
+          </foreach>
+          AND f_is_primary = true
+          AND f_match_type &lt;&gt; 'manual'
+          AND f_deleted = 0
+    </update>
+
+</mapper>

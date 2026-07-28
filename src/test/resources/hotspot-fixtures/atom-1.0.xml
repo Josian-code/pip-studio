@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <id>https://fixture.example/atom10</id>
+  <title>Atom 1.0 Fixture</title>
+  <updated>2026-07-14T09:00:00Z</updated>
+  <link rel="alternate" type="text/html" href="https://fixture.example/atom10"/>
+  <entry>
+    <id>tag:fixture.example,2026:atom10-1</id>
+    <title>Atom 1.0 discovery item</title>
+    <updated>2026-07-14T09:00:00Z</updated>
+    <published>2026-07-14T08:55:00Z</published>
+    <link rel="alternate" type="text/html" href="https://fixture.example/atom10-1"/>
+    <summary type="html">&lt;p&gt;Atom 1.0 summary&lt;/p&gt;</summary>
+    <author><name>Atom 1.0 Editor</name></author>
+  </entry>
+</feed>

@@ -1,0 +1,55 @@
+.sticker-page-vue {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.sticker-account-switch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.sticker-account-switch > span {
+  color: rgb(29 29 31 / 58%);
+  font-size: 13px;
+}
+
+.sticker-workspace {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.sticker-main {
+  display: grid;
+  gap: 18px;
+}
+
+.sticker-result-grid {
+  display: grid;
+  grid-template-columns: minmax(280px, 0.42fr) minmax(0, 0.58fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.sticker-result-grid.is-upload-edit {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (width <= 1180px) {
+  .sticker-workspace,
+  .sticker-result-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (width <= 720px) {
+  .sticker-account-switch {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}

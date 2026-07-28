@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.execution.mapper.TbJobEventMapper">
+
+    <insert id="insertBatch">
+        INSERT INTO tb_job_event (
+            f_id,
+            f_workspace_id,
+            f_command_id,
+            f_job_id,
+            f_event_seq,
+            f_type,
+            f_stage,
+            f_message,
+            f_payload_json,
+            f_visibility,
+            f_trace_id,
+            f_status,
+            f_meta_json,
+            f_create_user_id,
+            f_update_user_id,
+            f_refresh_time,
+            f_version,
+            f_deleted,
+            f_create_time,
+            f_update_time
+        )
+        VALUES
+        <foreach collection="events" item="event" separator=",">
+            (
+                #{event.id},
+                #{event.workspaceId},
+                #{event.commandId},
+                #{event.jobId},
+                #{event.eventSeq},
+                #{event.type},
+                #{event.stage},
+                #{event.message},
+                #{event.payloadJson},
+                #{event.visibility},
+                #{event.traceId},
+                #{event.status},
+                #{event.metaJson},
+                #{event.createUserId},
+                #{event.updateUserId},
+                0,
+                0,
+                0,
+                CURRENT_TIMESTAMP,
+                CURRENT_TIMESTAMP
+            )
+        </foreach>
+    </insert>
+</mapper>

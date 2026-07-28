@@ -1,0 +1,164 @@
+.sticker-image-plan-panel {
+  min-width: 0;
+  min-height: 0;
+  align-self: stretch;
+}
+
+.sticker-image-plan-panel .page-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 1120px;
+  min-height: 1120px;
+  max-height: 1120px;
+  overflow: hidden;
+}
+
+.sticker-side-image-tabs {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+}
+
+.sticker-side-image-tab {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  border: 1px solid rgb(29 29 31 / 12%);
+  border-radius: 999px;
+  background: #fff;
+  color: rgb(29 29 31 / 70%);
+  cursor: pointer;
+}
+
+.sticker-side-image-tab.active {
+  border-color: #1d1d1f;
+  background: #1d1d1f;
+  color: #fff;
+}
+
+.sticker-current-image-form {
+  min-width: 0;
+  display: grid;
+  gap: 14px;
+}
+
+.sticker-current-image-form :deep(textarea) {
+  line-height: 1.65;
+}
+
+.sticker-image-prompt-panel,
+.sticker-copy-panel {
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 0;
+  border-radius: var(--studio-card-radius);
+  background: var(--studio-card-surface);
+  box-shadow: var(--studio-card-shadow);
+}
+
+.sticker-copy-panel {
+  margin-top: 4px;
+}
+
+.sticker-current-image-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #f5f5f7;
+}
+
+.sticker-current-image-head span {
+  color: rgb(29 29 31 / 58%);
+  font-size: 13px;
+}
+
+.sticker-current-image-head strong,
+.sticker-copy-panel-head label {
+  color: #1d1d1f;
+}
+
+.sticker-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.sticker-copy-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sticker-copy-panel-head label {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.sticker-copy-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-width: 0;
+  gap: 10px;
+}
+
+.sticker-copy-label-row > span {
+  min-width: 0;
+  color: rgb(29 29 31 / 56%);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.sticker-copy-panel :deep(textarea) {
+  resize: vertical;
+}
+
+.sticker-title-option {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:global(.sticker-title-select-popup) {
+  max-width: min(520px, calc(100vw - 32px));
+}
+
+:global(.sticker-title-select-popup .sticker-title-option) {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sticker-inline-empty {
+  padding: 18px 0 6px;
+}
+
+@media (width <= 1180px) {
+  .sticker-image-plan-panel .page-panel {
+    height: auto;
+    min-height: auto;
+    max-height: none;
+  }
+}
+
+@media (width <= 720px) {
+  .sticker-card-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}

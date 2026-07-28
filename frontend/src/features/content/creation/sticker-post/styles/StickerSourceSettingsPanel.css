@@ -1,0 +1,96 @@
+.sticker-field-hint {
+  margin: 8px 0 0;
+  color: rgb(29 29 31 / 52%);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.sticker-upload-panel {
+  display: grid;
+  gap: 16px;
+}
+
+.sticker-upload-text-stack {
+  display: grid;
+  gap: 14px;
+  max-width: 760px;
+}
+
+.sticker-hidden-input {
+  display: none;
+}
+
+.sticker-upload-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  gap: 12px;
+}
+
+.sticker-upload-list.empty {
+  grid-template-columns: minmax(180px, 240px);
+}
+
+.sticker-upload-item,
+.sticker-upload-slot {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid rgb(29 29 31 / 8%);
+  border-radius: 12px;
+  background: #fafafa;
+  cursor: pointer;
+  aspect-ratio: 1280 / 1707;
+}
+
+.sticker-upload-slot {
+  display: grid;
+  place-items: center;
+  border-style: dashed;
+  color: rgb(29 29 31 / 45%);
+}
+
+.sticker-upload-slot svg {
+  font-size: 28px;
+}
+
+.sticker-upload-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.sticker-upload-item button {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 26px;
+  height: 26px;
+  border: 1px solid rgb(255 255 255 / 78%);
+  border-radius: 50%;
+  background: #1d1d1f;
+  color: #fff;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.sticker-size-config-grid {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid rgb(29 29 31 / 8%);
+}
+
+.sticker-custom-size-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.sticker-config-grid {
+  margin-top: 0;
+}
+
+@media (width <= 720px) {
+  .sticker-upload-list {
+    grid-template-columns: 1fr;
+  }
+}

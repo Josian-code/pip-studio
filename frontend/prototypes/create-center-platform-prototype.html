@@ -1,0 +1,1351 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pip Studio 创作入口原型 V4</title>
+    <style>
+      :root {
+        --bg: #f4f7fb;
+        --surface: #ffffff;
+        --soft: #f8fafc;
+        --soft-2: #eef3f8;
+        --ink: #111827;
+        --muted: #64748b;
+        --muted-2: #94a3b8;
+        --line: #dce5ef;
+        --line-soft: #e8eef5;
+        --primary: #4f46e5;
+        --primary-soft: #eef2ff;
+        --primary-ink: #3730a3;
+        --green: #0f9f6e;
+        --green-soft: #e8f8f0;
+        --orange: #d97706;
+        --orange-soft: #fff7ed;
+        --red: #dc2626;
+        --red-soft: #fff1f2;
+        --blue: #2563eb;
+        --blue-soft: #eff6ff;
+        --shadow: 0 28px 72px rgba(15, 23, 42, 0.18);
+        --radius: 8px;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        min-width: 1180px;
+        margin: 0;
+        color: var(--ink);
+        background:
+          radial-gradient(circle at 24% 0%, rgba(79, 70, 229, 0.12), transparent 360px),
+          radial-gradient(circle at 90% 8%, rgba(37, 99, 235, 0.1), transparent 360px),
+          var(--bg);
+        font-family:
+          Inter,
+          "SF Pro Display",
+          "PingFang SC",
+          "Microsoft YaHei",
+          system-ui,
+          -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          sans-serif;
+        letter-spacing: 0;
+      }
+
+      button,
+      input {
+        font: inherit;
+      }
+
+      button {
+        cursor: pointer;
+      }
+
+      button:focus-visible,
+      input:focus-visible {
+        outline: 2px solid rgba(79, 70, 229, 0.78);
+        outline-offset: 2px;
+      }
+
+      .page {
+        display: grid;
+        grid-template-columns: 232px minmax(0, 1fr);
+        min-height: 100vh;
+      }
+
+      .sidebar {
+        padding: 20px 16px;
+        border-right: 1px solid var(--line-soft);
+        background: rgba(255, 255, 255, 0.74);
+        backdrop-filter: blur(12px);
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        height: 40px;
+        margin-bottom: 18px;
+        font-weight: 850;
+      }
+
+      .brand-mark {
+        display: grid;
+        place-items: center;
+        width: 32px;
+        height: 32px;
+        border-radius: var(--radius);
+        color: #fff;
+        background: #111827;
+      }
+
+      .create-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 44px;
+        border: 0;
+        border-radius: var(--radius);
+        color: #fff;
+        background: var(--primary);
+        font-weight: 850;
+      }
+
+      .sidebar .create-btn {
+        width: 100%;
+        margin-bottom: 16px;
+      }
+
+      .nav {
+        display: grid;
+        gap: 4px;
+      }
+
+      .nav-item {
+        display: flex;
+        align-items: center;
+        height: 40px;
+        padding: 0 12px;
+        border-radius: var(--radius);
+        color: #334155;
+        font-size: 14px;
+      }
+
+      .nav-item.active {
+        color: var(--primary-ink);
+        background: var(--primary-soft);
+        font-weight: 800;
+      }
+
+      .main {
+        padding: 32px;
+      }
+
+      .topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 28px;
+      }
+
+      .topbar h1 {
+        margin: 0;
+        font-size: 26px;
+      }
+
+      .quota {
+        padding: 8px 12px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: #fff;
+        color: #334155;
+        font-size: 13px;
+      }
+
+      .workspace {
+        min-height: 560px;
+        padding: 30px;
+        border: 1px solid var(--line-soft);
+        border-radius: 14px;
+        background: rgba(255, 255, 255, 0.84);
+      }
+
+      .workspace-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        margin-bottom: 28px;
+      }
+
+      .workspace-head p {
+        margin: 6px 0 0;
+        color: var(--muted);
+        font-size: 14px;
+      }
+
+      .empty {
+        padding: 24px;
+        border: 1px dashed var(--line);
+        border-radius: var(--radius);
+        color: var(--muted);
+        background: var(--soft);
+        text-align: center;
+        font-size: 13px;
+        line-height: 1.6;
+      }
+
+      .modal-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 20;
+        display: grid;
+        place-items: center;
+        padding: 28px;
+        background: rgba(15, 23, 42, 0.46);
+      }
+
+      .modal-backdrop.hidden {
+        display: none;
+      }
+
+      .modal {
+        width: min(1380px, calc(100vw - 56px));
+        height: min(860px, calc(100vh - 56px));
+        overflow: hidden;
+        border-radius: 18px;
+        background: var(--surface);
+        box-shadow: var(--shadow);
+      }
+
+      .modal-header {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 40px;
+        align-items: center;
+        gap: 16px;
+        height: 78px;
+        padding: 18px 18px 16px 24px;
+        border-bottom: 1px solid var(--line-soft);
+      }
+
+      .modal-title {
+        margin: 0;
+        font-size: 22px;
+      }
+
+      .modal-subtitle {
+        margin: 5px 0 0;
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      .icon-btn {
+        display: grid;
+        place-items: center;
+        width: 40px;
+        height: 40px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background: #fff;
+        color: #334155;
+      }
+
+      .modal-body {
+        display: grid;
+        grid-template-columns: 252px minmax(0, 1fr);
+        height: calc(100% - 78px);
+        min-height: 0;
+      }
+
+      .scene-menu,
+      .target-pane {
+        min-height: 0;
+        overflow: auto;
+      }
+
+      .scene-menu {
+        padding: 18px 14px;
+        border-right: 1px solid var(--line-soft);
+        background: #fbfcff;
+      }
+
+      .target-pane {
+        display: flex;
+        flex-direction: column;
+        padding: 22px 24px;
+      }
+
+      .menu-section + .menu-section {
+        margin-top: 18px;
+      }
+
+      .section-label {
+        margin: 0 10px 8px;
+        color: var(--muted-2);
+        font-size: 12px;
+        font-weight: 850;
+      }
+
+      .scene-btn,
+      .tab-btn,
+      .platform-btn,
+      .account-option,
+      .group-card {
+        border: 1px solid transparent;
+        border-radius: var(--radius);
+        background: transparent;
+        transition:
+          border-color 150ms ease,
+          background 150ms ease,
+          box-shadow 150ms ease;
+      }
+
+      .scene-btn:hover,
+      .tab-btn:hover,
+      .platform-btn:hover,
+      .account-option:hover,
+      .group-card:hover {
+        border-color: #bcc9f8;
+        background: #fff;
+      }
+
+      .scene-btn.active,
+      .tab-btn.active,
+      .platform-btn.active,
+      .account-option.active,
+      .group-card.active {
+        border-color: var(--primary);
+        background: var(--primary-soft);
+        color: var(--primary-ink);
+      }
+
+      .scene-btn {
+        display: grid;
+        grid-template-columns: 28px minmax(0, 1fr);
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        min-height: 44px;
+        margin-bottom: 5px;
+        padding: 8px 10px;
+        color: #334155;
+        text-align: left;
+      }
+
+      .scene-icon {
+        display: grid;
+        place-items: center;
+        width: 28px;
+        height: 28px;
+        border-radius: 7px;
+        color: var(--primary);
+        background: var(--primary-soft);
+        font-size: 12px;
+        font-weight: 900;
+      }
+
+      .scene-name {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-weight: 850;
+      }
+
+      .scene-desc {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .target-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 16px;
+        margin-bottom: 16px;
+      }
+
+      .target-title {
+        margin: 0;
+        font-size: 22px;
+      }
+
+      .target-desc {
+        margin: 6px 0 0;
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      .target-count {
+        flex: 0 0 auto;
+        min-width: 104px;
+        padding: 8px 10px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background: #fff;
+        text-align: center;
+      }
+
+      .target-count strong {
+        display: block;
+        font-size: 20px;
+      }
+
+      .target-count span {
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .tab-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        margin-bottom: 16px;
+        padding: 5px;
+        border-radius: 12px;
+        background: var(--soft);
+      }
+
+      .tab-btn {
+        min-height: 44px;
+        color: #475569;
+        font-weight: 850;
+      }
+
+      .tab-btn.active {
+        background: #fff;
+        box-shadow: 0 8px 18px rgba(15, 23, 42, 0.08);
+      }
+
+      .search-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 10px;
+        margin-bottom: 14px;
+      }
+
+      .search-box {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 42px;
+        padding: 0 12px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background: #fff;
+      }
+
+      .search-box input {
+        width: 100%;
+        border: 0;
+        outline: 0;
+        background: transparent;
+        font-size: 13px;
+      }
+
+      .small-btn {
+        min-height: 42px;
+        padding: 0 12px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background: #fff;
+        color: #475569;
+        font-size: 13px;
+        font-weight: 800;
+      }
+
+      .notice {
+        margin-bottom: 14px;
+        padding: 10px 12px;
+        border-radius: var(--radius);
+        color: #334155;
+        background: var(--soft);
+        font-size: 13px;
+        line-height: 1.55;
+      }
+
+      .single-selector {
+        display: grid;
+        grid-template-columns: 300px minmax(0, 1fr);
+        gap: 16px;
+        min-height: 0;
+        flex: 1;
+      }
+
+      .platform-list,
+      .account-list,
+      .group-list {
+        min-height: 0;
+        overflow: auto;
+      }
+
+      .platform-list {
+        display: grid;
+        align-content: start;
+        gap: 8px;
+        padding-right: 2px;
+      }
+
+      .platform-btn {
+        display: grid;
+        grid-template-columns: 36px minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        min-height: 62px;
+        padding: 10px;
+        border-color: var(--line);
+        background: #fff;
+        text-align: left;
+      }
+
+      .platform-logo,
+      .account-logo {
+        display: grid;
+        place-items: center;
+        width: 36px;
+        height: 36px;
+        border-radius: var(--radius);
+        color: #fff;
+        background: #1f2937;
+        font-size: 12px;
+        font-weight: 900;
+      }
+
+      .platform-name,
+      .account-name,
+      .group-name {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-weight: 850;
+      }
+
+      .platform-meta,
+      .account-meta,
+      .group-meta {
+        display: block;
+        margin-top: 2px;
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 1.45;
+      }
+
+      .arrow {
+        color: var(--muted-2);
+        font-weight: 900;
+      }
+
+      .account-panel {
+        min-height: 0;
+        border: 1px solid var(--line-soft);
+        border-radius: 12px;
+        background: #fff;
+        overflow: hidden;
+      }
+
+      .account-panel-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 14px 16px;
+        border-bottom: 1px solid var(--line-soft);
+      }
+
+      .account-panel-title {
+        margin: 0;
+        font-size: 16px;
+      }
+
+      .account-list {
+        display: grid;
+        align-content: start;
+        gap: 8px;
+        max-height: 510px;
+        padding: 14px;
+      }
+
+      .account-option {
+        display: grid;
+        grid-template-columns: 36px minmax(0, 1fr) 22px;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        min-height: 64px;
+        padding: 9px 10px;
+        border-color: var(--line);
+        background: #fff;
+        color: #1f2937;
+        text-align: left;
+      }
+
+      .check {
+        display: grid;
+        place-items: center;
+        width: 22px;
+        height: 22px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        color: transparent;
+        background: #fff;
+      }
+
+      .account-option.active .check,
+      .group-card.active .check {
+        border-color: var(--primary);
+        color: #fff;
+        background: var(--primary);
+      }
+
+      .tag-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 6px;
+      }
+
+      .tag {
+        display: inline-flex;
+        align-items: center;
+        min-height: 21px;
+        padding: 0 7px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 800;
+      }
+
+      .tag.education {
+        color: #1d4ed8;
+        background: var(--blue-soft);
+      }
+
+      .tag.medical {
+        color: #047857;
+        background: var(--green-soft);
+      }
+
+      .tag.finance {
+        color: #b45309;
+        background: var(--orange-soft);
+      }
+
+      .tag.sports {
+        color: #be123c;
+        background: var(--red-soft);
+      }
+
+      .tag.tech {
+        color: var(--primary-ink);
+        background: var(--primary-soft);
+      }
+
+      .group-list {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-content: start;
+        gap: 12px;
+        flex: 1;
+      }
+
+      .group-card {
+        display: grid;
+        gap: 10px;
+        width: 100%;
+        min-height: 150px;
+        padding: 14px;
+        border-color: var(--line);
+        background: #fff;
+        color: #1f2937;
+        text-align: left;
+      }
+
+      .group-head {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 22px;
+        gap: 10px;
+      }
+
+      .group-accounts {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .account-chip {
+        display: inline-flex;
+        align-items: center;
+        max-width: 100%;
+        min-height: 24px;
+        padding: 0 8px;
+        border-radius: 999px;
+        background: var(--soft-2);
+        color: #334155;
+        font-size: 12px;
+      }
+
+      .bottom-bar {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 16px;
+        margin-top: 16px;
+        padding: 14px 16px;
+        border: 1px solid var(--line-soft);
+        border-radius: 12px;
+        background: #fbfcff;
+      }
+
+      .selected-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .selected-pill {
+        display: inline-flex;
+        align-items: center;
+        max-width: 280px;
+        min-height: 28px;
+        padding: 0 9px;
+        border-radius: 999px;
+        background: var(--soft-2);
+        color: #334155;
+        font-size: 12px;
+      }
+
+      .next-btn {
+        min-width: 120px;
+        min-height: 42px;
+        border: 0;
+        border-radius: var(--radius);
+        color: #fff;
+        background: var(--primary);
+        font-weight: 850;
+      }
+
+      .next-btn:disabled {
+        cursor: not-allowed;
+        opacity: 0.46;
+      }
+
+      .toast {
+        position: fixed;
+        right: 24px;
+        bottom: 24px;
+        z-index: 50;
+        display: none;
+        max-width: 480px;
+        padding: 14px 16px;
+        border: 1px solid #cfd8ff;
+        border-radius: var(--radius);
+        background: #fff;
+        box-shadow: 0 18px 40px rgba(15, 23, 42, 0.16);
+        color: #1f2937;
+        font-size: 14px;
+      }
+
+      .toast.visible {
+        display: block;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <aside class="sidebar">
+        <div class="brand">
+          <span class="brand-mark">P</span>
+          <span>Pip Studio</span>
+        </div>
+        <button class="create-btn" type="button" id="openCreate">+ 创作</button>
+        <nav class="nav" aria-label="主导航">
+          <div class="nav-item active">主页</div>
+          <div class="nav-item">灵感</div>
+          <div class="nav-item">作品</div>
+          <div class="nav-item">账号</div>
+          <div class="nav-item">素材</div>
+          <div class="nav-item">运营</div>
+          <div class="nav-item">工具</div>
+          <div class="nav-item">更多</div>
+        </nav>
+      </aside>
+
+      <main class="main">
+        <header class="topbar">
+          <h1>创作入口 V4</h1>
+          <div class="quota">积分 12,480</div>
+        </header>
+        <section class="workspace">
+          <div class="workspace-head">
+            <div>
+              <h2 style="margin: 0">大弹窗：左侧场景，中间选账号</h2>
+              <p>左侧是内容形态和常用场景；中间选择单号创作或群发创作，群发直接选账号组。</p>
+            </div>
+            <button class="create-btn" type="button" id="openCreate2" style="padding: 0 16px">+ 创作</button>
+          </div>
+          <div class="empty">创作方式、字数、链接、材料等参数不放在弹窗里，下一步进入创作页再填写。</div>
+        </section>
+      </main>
+    </div>
+
+    <div class="modal-backdrop" id="backdrop">
+      <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+        <header class="modal-header">
+          <div>
+            <h2 class="modal-title" id="modalTitle">新建创作</h2>
+            <p class="modal-subtitle">先选场景，再选目标账号。下一步进入创作页填写生成方式、字数和材料。</p>
+          </div>
+          <button class="icon-btn" type="button" id="closeCreate" aria-label="关闭">×</button>
+        </header>
+
+        <div class="modal-body">
+          <aside class="scene-menu" aria-label="创作场景">
+            <div class="menu-section">
+              <p class="section-label">最近使用</p>
+              <button class="scene-btn active" type="button" data-scene="wechatArticle">
+                <span class="scene-icon">文</span>
+                <span>
+                  <span class="scene-name">公众号图文</span>
+                  <span class="scene-desc">最近常用</span>
+                </span>
+              </button>
+              <button class="scene-btn" type="button" data-scene="xhsSticker">
+                <span class="scene-icon">图</span>
+                <span>
+                  <span class="scene-name">小红书贴图</span>
+                  <span class="scene-desc">封面和多图</span>
+                </span>
+              </button>
+            </div>
+
+            <div class="menu-section">
+              <p class="section-label">精选推荐</p>
+              <button class="scene-btn" type="button" data-scene="multiArticle">
+                <span class="scene-icon">发</span>
+                <span>
+                  <span class="scene-name">一文多发</span>
+                  <span class="scene-desc">图文群发</span>
+                </span>
+              </button>
+              <button class="scene-btn" type="button" data-scene="videoBatch">
+                <span class="scene-icon">视</span>
+                <span>
+                  <span class="scene-name">短视频群发</span>
+                  <span class="scene-desc">多平台视频</span>
+                </span>
+              </button>
+            </div>
+
+            <div class="menu-section">
+              <p class="section-label">内容形态</p>
+              <button class="scene-btn" type="button" data-scene="article">
+                <span class="scene-icon">文</span>
+                <span>
+                  <span class="scene-name">图文</span>
+                  <span class="scene-desc">文章、笔记、长文</span>
+                </span>
+              </button>
+              <button class="scene-btn" type="button" data-scene="sticker">
+                <span class="scene-icon">图</span>
+                <span>
+                  <span class="scene-name">贴图</span>
+                  <span class="scene-desc">封面、海报、多图</span>
+                </span>
+              </button>
+              <button class="scene-btn" type="button" data-scene="video">
+                <span class="scene-icon">视</span>
+                <span>
+                  <span class="scene-name">视频</span>
+                  <span class="scene-desc">短视频、视频号</span>
+                </span>
+              </button>
+              <button class="scene-btn" type="button" data-scene="music">
+                <span class="scene-icon">音</span>
+                <span>
+                  <span class="scene-name">音乐</span>
+                  <span class="scene-desc">配乐、音频素材</span>
+                </span>
+              </button>
+            </div>
+          </aside>
+
+          <section class="target-pane">
+            <div class="target-head">
+              <div>
+                <h3 class="target-title" id="targetTitle">公众号图文</h3>
+                <p class="target-desc" id="targetDesc">选择要创作的目标账号。</p>
+              </div>
+              <div class="target-count" aria-label="已选账号数量">
+                <strong id="selectedCount">1</strong>
+                <span id="selectedCountLabel">已选账号</span>
+              </div>
+            </div>
+
+            <div class="tab-row" aria-label="目标账号类型">
+              <button class="tab-btn active" type="button" data-mode="single">单号创作</button>
+              <button class="tab-btn" type="button" data-mode="bulk">群发创作</button>
+            </div>
+
+            <div class="notice" id="ruleNotice">单号创作只选择一个平台账号。</div>
+
+            <div class="search-row">
+              <label class="search-box" aria-label="搜索">
+                <span aria-hidden="true">⌕</span>
+                <input id="targetSearch" type="search" placeholder="搜索平台、账号、方向或账号组" />
+              </label>
+              <button class="small-btn" type="button" id="clearTargets">清空</button>
+            </div>
+
+            <div class="single-selector" id="singleSelector">
+              <div class="platform-list" id="platformList"></div>
+              <section class="account-panel">
+                <div class="account-panel-head">
+                  <h4 class="account-panel-title" id="accountPanelTitle">公众号账号</h4>
+                  <span class="platform-meta" id="accountPanelMeta">10 个账号</span>
+                </div>
+                <div class="account-list" id="accountList"></div>
+              </section>
+            </div>
+
+            <div class="group-list" id="groupList" style="display: none"></div>
+
+            <div class="bottom-bar">
+              <div class="selected-list" id="selectedList"></div>
+              <button class="next-btn" type="button" id="nextStep">下一步</button>
+            </div>
+          </section>
+        </div>
+      </section>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script>
+      const directions = [
+        { key: "教育", className: "education" },
+        { key: "医疗", className: "medical" },
+        { key: "财经", className: "finance" },
+        { key: "体育", className: "sports" },
+        { key: "科技", className: "tech" }
+      ];
+
+      const scenes = {
+        wechatArticle: { title: "公众号图文", type: "图文", mode: "single", preferredPlatform: "公众号", desc: "适合公众号长文、观点文和排版文章。" },
+        xhsSticker: { title: "小红书贴图", type: "贴图", mode: "single", preferredPlatform: "小红书", desc: "适合小红书封面、多图和种草图。" },
+        multiArticle: { title: "一文多发", type: "图文", mode: "bulk", preferredGroup: "article-growth", desc: "同一篇图文，按账号组进入群发创作。" },
+        videoBatch: { title: "短视频群发", type: "视频", mode: "bulk", preferredGroup: "sports-video", desc: "视频内容按多个平台账号组准备。" },
+        article: { title: "图文", type: "图文", mode: "single", preferredPlatform: "公众号", desc: "文章、笔记、长文内容。" },
+        sticker: { title: "贴图", type: "贴图", mode: "single", preferredPlatform: "小红书", desc: "封面、海报、多图内容。" },
+        video: { title: "视频", type: "视频", mode: "single", preferredPlatform: "抖音", desc: "短视频、视频号、B站内容。" },
+        music: { title: "音乐", type: "音乐", mode: "single", preferredPlatform: "抖音", desc: "配乐、音频素材和音乐内容。" }
+      };
+
+      const basePlatforms = [
+        ["公众号", ["图文", "贴图"]],
+        ["百家号", ["图文"]],
+        ["头条号", ["图文"]],
+        ["小红书", ["贴图", "视频"]],
+        ["抖音", ["视频", "音乐"]],
+        ["视频号", ["视频"]],
+        ["知乎", ["图文"]],
+        ["贴吧", ["图文"]],
+        ["B站", ["视频", "音乐"]],
+        ["快手", ["视频"]],
+        ["微博", ["图文", "贴图"]],
+        ["搜狐号", ["图文"]],
+        ["网易号", ["图文"]],
+        ["企鹅号", ["图文"]],
+        ["大鱼号", ["图文"]],
+        ["一点号", ["图文"]],
+        ["简书", ["图文"]],
+        ["CSDN", ["图文"]],
+        ["豆瓣", ["图文"]],
+        ["得物", ["贴图"]]
+      ];
+
+      while (basePlatforms.length < 70) {
+        const index = basePlatforms.length + 1;
+        const type = index % 6 === 0 ? "音乐" : index % 5 === 0 ? "视频" : index % 4 === 0 ? "贴图" : "图文";
+        basePlatforms.push([`行业平台${index}`, [type]]);
+      }
+
+      const platforms = basePlatforms.map(([name, types], index) => ({
+        id: `p-${index}`,
+        name,
+        types,
+        short: name.slice(0, 2)
+      }));
+
+      const accounts = platforms.flatMap((platform) => {
+        return Array.from({ length: 10 }, (_, index) => {
+          const direction = directions[index % directions.length];
+          return {
+            id: `${platform.id}-a-${index}`,
+            platformId: platform.id,
+            platformName: platform.name,
+            name: `${platform.name}${direction.key}号${index + 1}`,
+            direction: direction.key,
+            directionClass: direction.className,
+            desc: `${direction.key}方向 / ${platform.types.join("、")}内容`,
+            short: direction.key.slice(0, 1)
+          };
+        });
+      });
+
+      const groups = [
+        {
+          id: "article-growth",
+          name: "图文增长账号组",
+          desc: "公众号、百家号、头条号、知乎各 1 个账号",
+          type: "图文",
+          accountIds: ["p-0-a-0", "p-1-a-0", "p-2-a-0", "p-6-a-0"]
+        },
+        {
+          id: "medical-article",
+          name: "医疗科普账号组",
+          desc: "医疗方向图文分发组合",
+          type: "图文",
+          accountIds: ["p-0-a-1", "p-1-a-1", "p-7-a-1", "p-10-a-1"]
+        },
+        {
+          id: "xhs-cover",
+          name: "贴图种草账号组",
+          desc: "小红书、微博、得物贴图组合",
+          type: "贴图",
+          accountIds: ["p-3-a-2", "p-10-a-2", "p-19-a-2"]
+        },
+        {
+          id: "sports-video",
+          name: "体育视频账号组",
+          desc: "抖音、视频号、B站、快手各 1 个账号",
+          type: "视频",
+          accountIds: ["p-4-a-3", "p-5-a-3", "p-8-a-3", "p-9-a-3"]
+        },
+        {
+          id: "music-release",
+          name: "音乐发布账号组",
+          desc: "抖音、B站和行业音乐平台组合",
+          type: "音乐",
+          accountIds: ["p-4-a-4", "p-8-a-4", "p-23-a-4"]
+        }
+      ];
+
+      const state = {
+        sceneId: "wechatArticle",
+        type: "图文",
+        mode: "single",
+        platformId: platforms.find((platform) => platform.name === "公众号").id,
+        selectedAccountId: "p-0-a-0",
+        groupId: "",
+        query: ""
+      };
+
+      const byId = (id) => accounts.find((account) => account.id === id);
+      const platformById = (id) => platforms.find((platform) => platform.id === id);
+      const groupById = (id) => groups.find((group) => group.id === id);
+
+      const els = {
+        backdrop: document.querySelector("#backdrop"),
+        openCreate: document.querySelector("#openCreate"),
+        openCreate2: document.querySelector("#openCreate2"),
+        closeCreate: document.querySelector("#closeCreate"),
+        targetSearch: document.querySelector("#targetSearch"),
+        clearTargets: document.querySelector("#clearTargets"),
+        platformList: document.querySelector("#platformList"),
+        accountList: document.querySelector("#accountList"),
+        groupList: document.querySelector("#groupList"),
+        singleSelector: document.querySelector("#singleSelector"),
+        targetTitle: document.querySelector("#targetTitle"),
+        targetDesc: document.querySelector("#targetDesc"),
+        selectedCount: document.querySelector("#selectedCount"),
+        selectedCountLabel: document.querySelector("#selectedCountLabel"),
+        ruleNotice: document.querySelector("#ruleNotice"),
+        accountPanelTitle: document.querySelector("#accountPanelTitle"),
+        accountPanelMeta: document.querySelector("#accountPanelMeta"),
+        selectedList: document.querySelector("#selectedList"),
+        nextStep: document.querySelector("#nextStep"),
+        toast: document.querySelector("#toast")
+      };
+
+      function supportsCurrentType(platform) {
+        return platform.types.includes(state.type);
+      }
+
+      function platformAccounts(platformId) {
+        return accounts.filter((account) => account.platformId === platformId);
+      }
+
+      function selectedTargets() {
+        if (state.mode === "bulk") {
+          const group = groupById(state.groupId);
+          return group ? group.accountIds.map(byId).filter(Boolean) : [];
+        }
+        return state.selectedAccountId ? [byId(state.selectedAccountId)].filter(Boolean) : [];
+      }
+
+      function visiblePlatforms() {
+        const query = state.query.trim().toLowerCase();
+        return platforms.filter((platform) => {
+          if (!supportsCurrentType(platform)) return false;
+          if (!query) return true;
+          const accountText = platformAccounts(platform.id)
+            .map((account) => `${account.name} ${account.direction} ${account.desc}`)
+            .join(" ");
+          return `${platform.name} ${accountText}`.toLowerCase().includes(query);
+        });
+      }
+
+      function visibleAccounts() {
+        const query = state.query.trim().toLowerCase();
+        return platformAccounts(state.platformId).filter((account) => {
+          if (!query) return true;
+          return `${account.name} ${account.direction} ${account.desc}`.toLowerCase().includes(query);
+        });
+      }
+
+      function visibleGroups() {
+        const query = state.query.trim().toLowerCase();
+        return groups.filter((group) => {
+          if (group.type !== state.type) return false;
+          const accountText = group.accountIds
+            .map(byId)
+            .filter(Boolean)
+            .map((account) => `${account.platformName} ${account.name} ${account.direction}`)
+            .join(" ");
+          const haystack = `${group.name} ${group.desc} ${accountText}`.toLowerCase();
+          return !query || haystack.includes(query);
+        });
+      }
+
+      function firstPlatformForType(type, preferredName) {
+        return platforms.find((platform) => platform.name === preferredName && platform.types.includes(type)) || platforms.find((platform) => platform.types.includes(type));
+      }
+
+      function firstGroupForType(type, preferredGroupId) {
+        return groups.find((group) => group.id === preferredGroupId && group.type === type) || groups.find((group) => group.type === type);
+      }
+
+      function ensureValidSelection() {
+        const platform = platformById(state.platformId);
+        if (!platform || !supportsCurrentType(platform)) {
+          const first = firstPlatformForType(state.type);
+          state.platformId = first?.id || "";
+        }
+
+        if (state.mode === "single") {
+          const account = byId(state.selectedAccountId);
+          if (!account || account.platformId !== state.platformId) {
+            state.selectedAccountId = platformAccounts(state.platformId)[0]?.id || "";
+          }
+        } else {
+          const group = groupById(state.groupId);
+          if (!group || group.type !== state.type) {
+            state.groupId = firstGroupForType(state.type)?.id || "";
+          }
+        }
+      }
+
+      function accountHtml(account) {
+        const active = state.selectedAccountId === account.id;
+        return `
+          <button class="account-option ${active ? "active" : ""}" type="button" data-account="${account.id}">
+            <span class="account-logo">${account.short}</span>
+            <span>
+              <span class="account-name">${account.name}</span>
+              <span class="account-meta">${account.desc}</span>
+              <span class="tag-row"><span class="tag ${account.directionClass}">${account.direction}</span></span>
+            </span>
+            <span class="check">✓</span>
+          </button>
+        `;
+      }
+
+      function renderSceneButtons() {
+        document.querySelectorAll("[data-scene]").forEach((button) => {
+          button.classList.toggle("active", button.dataset.scene === state.sceneId);
+        });
+      }
+
+      function renderTabs() {
+        document.querySelectorAll("[data-mode]").forEach((button) => {
+          button.classList.toggle("active", button.dataset.mode === state.mode);
+        });
+        els.singleSelector.style.display = state.mode === "single" ? "" : "none";
+        els.groupList.style.display = state.mode === "bulk" ? "" : "none";
+      }
+
+      function renderPlatforms() {
+        const visible = visiblePlatforms();
+        els.platformList.innerHTML = visible.length
+          ? visible
+              .map(
+                (platform) => `
+                  <button class="platform-btn ${state.platformId === platform.id ? "active" : ""}" type="button" data-platform="${platform.id}">
+                    <span class="platform-logo">${platform.short}</span>
+                    <span>
+                      <span class="platform-name">${platform.name}</span>
+                      <span class="platform-meta">10 个账号 · 支持 ${platform.types.join("、")}</span>
+                    </span>
+                    <span class="arrow">›</span>
+                  </button>
+                `
+              )
+              .join("")
+          : `<div class="empty">没有匹配的平台。</div>`;
+      }
+
+      function renderAccounts() {
+        const platform = platformById(state.platformId);
+        els.accountPanelTitle.textContent = platform ? `${platform.name}账号` : "平台账号";
+        els.accountPanelMeta.textContent = platform ? "10 个账号" : "";
+        const visible = visibleAccounts();
+        els.accountList.innerHTML = visible.length ? visible.map(accountHtml).join("") : `<div class="empty">没有匹配账号。</div>`;
+      }
+
+      function renderGroups() {
+        const visible = visibleGroups();
+        els.groupList.innerHTML = visible.length
+          ? visible
+              .map((group) => {
+                const targets = group.accountIds.map(byId).filter(Boolean);
+                return `
+                  <button class="group-card ${state.groupId === group.id ? "active" : ""}" type="button" data-group="${group.id}">
+                    <span class="group-head">
+                      <span>
+                        <span class="group-name">${group.name}</span>
+                        <span class="group-meta">${group.desc}</span>
+                      </span>
+                      <span class="check">✓</span>
+                    </span>
+                    <span class="group-accounts">
+                      ${targets.map((account) => `<span class="account-chip">${account.platformName} · ${account.name}</span>`).join("")}
+                    </span>
+                  </button>
+                `;
+              })
+              .join("")
+          : `<div class="empty">没有匹配账号组。</div>`;
+      }
+
+      function renderSummary() {
+        const scene = scenes[state.sceneId];
+        const targets = selectedTargets();
+        els.targetTitle.textContent = scene.title;
+        els.targetDesc.textContent = scene.desc;
+        els.selectedCount.textContent = targets.length;
+        els.selectedCountLabel.textContent = state.mode === "bulk" ? "组内账号" : "已选账号";
+        els.ruleNotice.textContent = state.mode === "bulk" ? "群发创作直接选择账号组。每个账号组预先保证每个平台最多一个账号。" : "单号创作只选择一个平台账号。";
+        els.selectedList.innerHTML = targets.length
+          ? targets.map((account) => `<span class="selected-pill">${account.platformName} · ${account.name}</span>`).join("")
+          : `<span style="color: var(--muted); font-size: 13px">还没有选择账号</span>`;
+        els.nextStep.disabled = targets.length === 0;
+      }
+
+      function render() {
+        ensureValidSelection();
+        renderSceneButtons();
+        renderTabs();
+        renderPlatforms();
+        renderAccounts();
+        renderGroups();
+        renderSummary();
+      }
+
+      function applyScene(sceneId) {
+        const scene = scenes[sceneId];
+        state.sceneId = sceneId;
+        state.type = scene.type;
+        state.mode = scene.mode;
+        state.query = "";
+        els.targetSearch.value = "";
+        const platform = firstPlatformForType(scene.type, scene.preferredPlatform);
+        state.platformId = platform?.id || "";
+        state.selectedAccountId = platformAccounts(state.platformId)[0]?.id || "";
+        state.groupId = firstGroupForType(scene.type, scene.preferredGroup)?.id || "";
+        render();
+      }
+
+      document.querySelectorAll("[data-scene]").forEach((button) => {
+        button.addEventListener("click", () => applyScene(button.dataset.scene));
+      });
+
+      document.querySelectorAll("[data-mode]").forEach((button) => {
+        button.addEventListener("click", () => {
+          state.mode = button.dataset.mode;
+          render();
+        });
+      });
+
+      els.platformList.addEventListener("click", (event) => {
+        const button = event.target.closest("[data-platform]");
+        if (!button) return;
+        state.platformId = button.dataset.platform;
+        state.selectedAccountId = platformAccounts(state.platformId)[0]?.id || "";
+        render();
+      });
+
+      els.accountList.addEventListener("click", (event) => {
+        const button = event.target.closest("[data-account]");
+        if (!button) return;
+        state.selectedAccountId = button.dataset.account;
+        render();
+      });
+
+      els.groupList.addEventListener("click", (event) => {
+        const button = event.target.closest("[data-group]");
+        if (!button) return;
+        state.groupId = button.dataset.group;
+        render();
+      });
+
+      els.targetSearch.addEventListener("input", () => {
+        state.query = els.targetSearch.value;
+        render();
+      });
+
+      els.clearTargets.addEventListener("click", () => {
+        state.selectedAccountId = "";
+        state.groupId = "";
+        renderSummary();
+        renderAccounts();
+        renderGroups();
+      });
+
+      function showCreate() {
+        els.backdrop.classList.remove("hidden");
+        els.targetSearch.focus();
+      }
+
+      function hideCreate() {
+        els.backdrop.classList.add("hidden");
+      }
+
+      els.openCreate.addEventListener("click", showCreate);
+      els.openCreate2.addEventListener("click", showCreate);
+      els.closeCreate.addEventListener("click", hideCreate);
+
+      els.nextStep.addEventListener("click", () => {
+        const targets = selectedTargets();
+        const modeText = state.mode === "bulk" ? "群发创作" : "单号创作";
+        els.toast.textContent = `下一步进入${scenes[state.sceneId].title}创作页，模式：${modeText}，已带入 ${targets.length} 个账号。`;
+        els.toast.classList.add("visible");
+        window.clearTimeout(window.__toastTimer);
+        window.__toastTimer = window.setTimeout(() => els.toast.classList.remove("visible"), 4200);
+      });
+
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") hideCreate();
+      });
+
+      render();
+    </script>
+  </body>
+</html>

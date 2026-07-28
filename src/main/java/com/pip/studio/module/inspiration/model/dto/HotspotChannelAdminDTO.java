@@ -1,0 +1,221 @@
+package com.pip.studio.module.inspiration.model.dto;
+
+import lombok.Builder;
+import lombok.Value;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+/**
+ * 后台热点渠道管理快照。
+ */
+@Value
+@Builder
+public class HotspotChannelAdminDTO {
+
+    Long channelId;
+
+    String channelKey;
+
+    String channelName;
+
+    String sourceKind;
+
+    Boolean hotlistEnabled;
+
+    Boolean subscriptionEnabled;
+
+    List<String> channelProjectRefs;
+
+    String channelProjectRefsJson;
+
+    String collectMode;
+
+    String authMode;
+
+    Integer priority;
+
+    String platformKey;
+
+    String platformName;
+
+    String region;
+
+    String language;
+
+    String contentType;
+
+    String defaultIndustry;
+
+    String profileVersion;
+
+    String profileJson;
+
+    String boardKey;
+
+    String collectionMode;
+
+    String timeWindow;
+
+    String mediaType;
+
+    Integer sourceTopN;
+
+    String sourceTimezone;
+
+    String catalogStatus;
+
+    String runtimeStatus;
+
+    Boolean collectionAllowed;
+
+    String robotsPolicy;
+
+    String termsRisk;
+
+    Boolean commercialUseAllowed;
+
+    Boolean legalBlocked;
+
+    String allowedCollectionModesJson;
+
+    String runtimeBudgetJson;
+
+    Integer refreshIntervalSeconds;
+
+    String adaptiveRefreshAlgorithmVersion;
+
+    String refreshReasonCode;
+
+    Integer effectiveRefreshIntervalSeconds;
+
+    Integer previousRefreshIntervalSeconds;
+
+    Long changeIntervalEwmaSeconds;
+
+    Integer unchangedStreak;
+
+    Integer sourceHintSeconds;
+
+    LocalDateTime refreshDecisionTime;
+
+    LocalDateTime nextCollectTime;
+
+    Long dataStalenessSeconds;
+
+    Long maxStalenessSeconds;
+
+    String dataStalenessStatus;
+
+    LocalDateTime dataFreshnessTime;
+
+    String activationStatus;
+
+    Boolean manualRequired;
+
+    String manualRequiredReason;
+
+    LocalDateTime manualRequiredTime;
+
+    Long lastCollectRecordId;
+
+    Boolean failureEvidenceAvailable;
+
+    String failureEvidenceContentType;
+
+    Long failureEvidenceSizeBytes;
+
+    LocalDateTime failureEvidenceExpiresTime;
+
+    Boolean recoveryAvailable;
+
+    Integer manualWeight;
+
+    Boolean authRequired;
+
+    String antiBotLevel;
+
+    String status;
+
+    String licenseRisk;
+
+    String healthStatus;
+
+    String homeUrl;
+
+    String rawConfigJson;
+
+    String parserPrimaryEngine;
+
+    String parserFallbackEngine;
+
+    String parserShadowEngine;
+
+    String parserSelectedEngine;
+
+    String parserSelectedEngineVersion;
+
+    Boolean parserFallbackAttempted;
+
+    Boolean parserFallbackSucceeded;
+
+    Boolean parserShadowAttempted;
+
+    Boolean parserShadowSucceeded;
+
+    Integer parserShadowDifferenceCount;
+
+    Integer parserShadowSevereDifferenceCount;
+
+    Boolean parserCandidateReady;
+
+    Boolean parserRollbackRecommended;
+
+    String parserDiagnosticJson;
+
+    Boolean collectable;
+
+    String collectBlockReason;
+
+    Integer consecutiveSuccessCount;
+
+    Integer consecutiveFailureCount;
+
+    LocalDateTime lastSuccessTime;
+
+    LocalDateTime lastFailureTime;
+
+    String lastErrorCode;
+
+    String lastErrorMessage;
+
+    Long avgLatencyMillis;
+
+    String lastRunTriggerType;
+
+    String lastRunStatus;
+
+    LocalDateTime lastRunStartedTime;
+
+    LocalDateTime lastRunFinishedTime;
+
+    Integer lastFetchedCount;
+
+    Integer lastInsertedCount;
+
+    Integer lastUpdatedCount;
+
+    Integer lastFailedCount;
+
+    String lastRunErrorCode;
+
+    String lastRunErrorMessage;
+
+    Long lastRunLatencyMillis;
+
+    Integer qualityScore;
+
+    String qualityLevel;
+
+    String qualityReason;
+}

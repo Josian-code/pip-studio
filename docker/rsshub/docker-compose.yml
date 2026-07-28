@@ -1,0 +1,77 @@
+name: pip-studio-rsshub
+
+services:
+  rsshub:
+    # 基于固定版本 Chromium bundled 镜像补充 Pip Studio 自维护路由。
+    build:
+      context: .
+      args:
+        # 固定上游镜像 digest，避免重新构建时版本漂移。
+        RSSHUB_BASE_IMAGE: diygod/rsshub@sha256:35f0de12bad7250c90aa8416081dc8b3eb87903306e81c1a5f5cc112ae860212
+    image: pip/studio-rsshub:1.0.0
+    container_name: pip-studio-rsshub
+    restart: unless-stopped
+    ports:
+      # 仅供宿主机调试；应用容器通过共享网络访问 1200 端口。
+      - "127.0.0.1:1200:1200"
+    environment:
+      # 固定为生产运行模式。
+      NODE_ENV: production
+      # RSSHub 缓存使用 Redis。
+      CACHE_TYPE: redis
+      # RSSHub 使用独立 Redis DB，避免与 Pip Studio 业务缓存混用 key。
+      REDIS_URL: redis://:pip_studio_redis_dev@pip-studio-redis:6379/2
+      # 容器访问外网需要代理时，应填写容器可达地址，例如 http://host.docker.internal:7890。
+      HTTP_PROXY: ""
+      HTTPS_PROXY: ""
+      # 以下地址始终直连，不经过代理。
+      NO_PROXY: localhost,127.0.0.1,pip-studio-redis
+      # RSSHub 的 ofetch/got 请求层读取 PROXY_URI；仅配置 HTTP_PROXY/HTTPS_PROXY 不会代理路由请求。
+      PROXY_URI: ""
+      # 所有目标地址都允许进入代理匹配。
+      PROXY_URL_REGEX: ".*"
+      # 命中规则后代理全部 RSSHub 上游请求。
+      PROXY_STRATEGY: all
+      # RSSHub 必须在 Pip Studio 的单次渠道抓取总截止时间内结束，避免客户端超时后路由仍长期占用资源。
+      REQUEST_TIMEOUT: "10000"
+      # 避免 RSSHub 内部重试与 Pip Studio 重试叠加。
+      REQUEST_RETRY: "0"
+      # X / Twitter 路由至少配置一种认证方式。优先使用 AUTH_TOKEN；OAuth 与第三方 API 作为替代方案。
+      TWITTER_AUTH_TOKEN: ""
+      TWITTER_CONSUMER_KEY: ""
+      TWITTER_CONSUMER_SECRET: ""
+      TWITTER_ACCESS_TOKEN: ""
+      TWITTER_ACCESS_SECRET: ""
+      TWITTER_THIRD_PARTY_API: ""
+      # GitHub、Pixiv 和什么值得买路由需要对应凭据。
+      GITHUB_ACCESS_TOKEN: ""
+      PIXIV_REFRESHTOKEN: ""
+      # Pixiv 图片反代，避免前端直接访问受限图片域名。
+      PIXIV_IMG_PROXY: https://i.pixiv.re
+      SMZDM_COOKIE: ""
+      # 以下配置不是所有路由都强制要求，但可降低匿名访问限流和空结果概率。
+      BILIBILI_COOKIE_0: ""
+      YOUTUBE_KEY: ""
+      TELEGRAM_SESSION: ""
+      TELEGRAM_API_ID: ""
+      TELEGRAM_API_HASH: ""
+      TOPHUB_COOKIE: ""
+      WEIBO_COOKIES: ""
+      ZHIHU_COOKIES: ""
+      XSIJISHE_COOKIE: ""
+      XSIJISHE_USER_AGENT: ""
+      # 禁止用户模板直接热链第三方资源。
+      ALLOW_USER_HOTLINK_TEMPLATE: "false"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:1200/healthz"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+    networks:
+      - pip-studio-bridge
+
+networks:
+  pip-studio-bridge:
+    name: pip-studio-bridge
+    external: true

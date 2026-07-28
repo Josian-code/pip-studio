@@ -1,0 +1,39 @@
+name: pip-studio-readability
+
+services:
+  readability-worker:
+    build:
+      context: ../../workers/hotspot-readability
+    image: pip/studio-readability-worker:1.0.0
+    container_name: pip-studio-readability-worker
+    restart: unless-stopped
+    ports:
+      # 仅供宿主机上的 Spring Boot 开发进程访问。
+      - "127.0.0.1:19093:8090"
+    environment:
+      # 内部接口令牌，必须与应用 Compose 中的 Readability 令牌一致。
+      PIP_READABILITY_AUTH_TOKEN: pip-studio-readability-internal
+      # 单实例允许并行提取正文的最大请求数。
+      PIP_READABILITY_MAX_CONCURRENCY: "4"
+      # 单次请求体上限，单位字节，当前为 2 MiB。
+      PIP_READABILITY_MAX_REQUEST_BYTES: "2097152"
+      # 单次正文提取超时，单位毫秒。
+      PIP_READABILITY_REQUEST_TIMEOUT_MILLIS: "8000"
+    healthcheck:
+      test:
+        - CMD
+        - wget
+        - -q
+        - -O
+        - /dev/null
+        - http://127.0.0.1:8090/health
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - pip-studio-bridge
+
+networks:
+  pip-studio-bridge:
+    name: pip-studio-bridge
+    external: true

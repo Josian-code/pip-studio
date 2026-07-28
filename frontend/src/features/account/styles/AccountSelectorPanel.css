@@ -1,0 +1,80 @@
+.account-selector-panel-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.account-selector-panel-card {
+  min-height: 138px;
+  padding: 18px;
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  border: 0;
+  border-radius: var(--studio-card-radius);
+  background: var(--studio-card-surface);
+  box-shadow: var(--studio-card-shadow);
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  transition:
+    transform var(--studio-card-hover-transition),
+    box-shadow var(--studio-card-hover-transition),
+    background var(--studio-card-hover-transition);
+}
+
+.account-selector-panel-card:hover {
+  transform: var(--studio-card-hover-transform);
+  box-shadow: var(--studio-card-shadow-hover);
+}
+
+.account-selector-panel-card.active {
+  background: var(--studio-card-surface);
+  box-shadow: var(--studio-card-shadow-active);
+}
+
+.account-selector-panel-card strong {
+  color: #111827;
+}
+
+.account-selector-panel-card span,
+.account-selector-panel-card small {
+  color: rgb(15 23 42 / 58%);
+  line-height: 1.7;
+}
+
+.account-selector-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.account-selector-panel-tags {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.account-selector-panel-card.add-card {
+  place-items: center;
+  align-content: center;
+  text-align: center;
+  border: 1px dashed rgb(15 23 42 / 14%);
+  background: var(--studio-card-surface);
+}
+
+.account-selector-panel-card.add-card svg {
+  width: 22px;
+  height: 22px;
+  color: #111827;
+}
+
+.account-selector-panel-empty {
+  margin-top: 14px;
+  color: rgb(15 23 42 / 58%);
+  line-height: 1.7;
+}

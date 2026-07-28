@@ -1,0 +1,3713 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Pip Studio 是面向个人创作者和小型团队的 AI 内容创作与个人 IP 运营平台，支持文章、图片、视频、音频、音乐方向、发布包和多平台内容适配。"
+    />
+    <link rel="icon" href="data:," />
+    <title>Pip Studio - AI 内容创作与个人 IP 运营助手</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --black: #07070d;
+        --black-2: #10101b;
+        --graphite: #19152a;
+        --violet-deep: #17102d;
+        --violet-mid: #20144a;
+        --violet-ink: #292073;
+        --accent: #9b5cff;
+        --accent-hot: #ec46ff;
+        --electric: #4aa3ff;
+        --violet: #9b5cff;
+        --magenta: #ec46ff;
+        --blue: #4aa3ff;
+        --paper: #f7f9fc;
+        --paper-2: #edf3f8;
+        --paper-3: #ffffff;
+        --ink: #07070d;
+        --ink-soft: rgba(7, 17, 31, 0.68);
+        --ink-dim: rgba(7, 17, 31, 0.48);
+        --text: #f8fbff;
+        --text-soft: rgba(248, 251, 255, 0.72);
+        --text-dim: rgba(248, 251, 255, 0.52);
+        --line: rgba(255, 255, 255, 0.14);
+        --line-strong: rgba(255, 255, 255, 0.24);
+        --glass: rgba(255, 255, 255, 0.075);
+        --glass-strong: rgba(255, 255, 255, 0.12);
+        --pill-brand: linear-gradient(120deg, #4aa3ff 0%, #6657ff 48%, #7b3dff 100%);
+        --pill-brand-hover: linear-gradient(120deg, #58adff 0%, #705fff 48%, #8849ff 100%);
+        --pill-edge-brand: inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 0 -1px 0 rgba(4, 10, 28, 0.26), inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+        --pill-shadow-dark: 0 10px 24px rgba(0, 0, 0, 0.22);
+        --pill-shadow-light: 0 10px 22px rgba(16, 34, 53, 0.09);
+        --pill-shadow-light-hover: 0 12px 26px rgba(16, 34, 53, 0.12);
+        --radius-xl: 38px;
+        --radius-lg: 28px;
+        --radius-md: 20px;
+        --ease: cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        min-width: 320px;
+        background: var(--paper);
+        scroll-behavior: smooth;
+      }
+
+      body {
+        margin: 0;
+        min-width: 320px;
+        overflow-x: clip;
+        color: var(--ink);
+        background:
+          radial-gradient(circle at 50% -10%, rgba(155, 92, 255, 0.16), transparent 34rem),
+          radial-gradient(circle at 78% 14%, rgba(74, 163, 255, 0.08), transparent 30rem),
+          linear-gradient(180deg, var(--black), #10101b 42rem, var(--paper) 82rem);
+        font-family:
+          "SF Pro Display",
+          "PingFang SC",
+          "Hiragino Sans GB",
+          "Microsoft YaHei",
+          ui-sans-serif,
+          system-ui,
+          -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          sans-serif;
+        letter-spacing: 0;
+      }
+
+      body::before {
+        position: fixed;
+        inset: 0;
+        z-index: 0;
+        pointer-events: none;
+        content: "";
+        opacity: 0.08;
+        background-image:
+          linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+        background-size: 88px 88px;
+        mask-image: radial-gradient(circle at 50% 20%, #000 0, transparent 64%);
+      }
+
+      body::after {
+        position: fixed;
+        inset: 0;
+        z-index: 0;
+        pointer-events: none;
+        content: "";
+        opacity: 0.08;
+        background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.45'/%3E%3C/svg%3E");
+        mix-blend-mode: soft-light;
+      }
+
+      body.is-dragging {
+        cursor: grabbing;
+        user-select: none;
+      }
+
+      body.is-dragging::after {
+        opacity: 0;
+      }
+
+      body.reduce-motion *,
+      body.reduce-motion *::before,
+      body.reduce-motion *::after {
+        animation: none !important;
+        scroll-behavior: auto !important;
+        transition-duration: 1ms !important;
+      }
+
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+
+      button,
+      summary {
+        font: inherit;
+      }
+
+      button {
+        border: 0;
+        color: inherit;
+        cursor: pointer;
+      }
+
+      button:focus-visible,
+      a:focus-visible,
+      [tabindex]:focus-visible,
+      summary:focus-visible {
+        outline: 2px solid rgba(7, 17, 31, 0.42);
+        outline-offset: 4px;
+        box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.32);
+      }
+
+      .portal {
+        position: relative;
+        z-index: 1;
+        width: 100%;
+        max-width: 100%;
+        overflow-x: clip;
+      }
+
+      .site-nav {
+        position: fixed;
+        top: 22px;
+        left: 50%;
+        z-index: 100;
+        display: grid;
+        grid-template-columns: minmax(150px, 1fr) auto minmax(150px, 1fr);
+        align-items: center;
+        width: min(1450px, calc(100vw - 64px));
+        color: rgba(251, 248, 255, 0.9);
+        pointer-events: none;
+        transform: translate3d(-50%, 0, 0);
+        transition:
+          transform 340ms var(--ease),
+          opacity 280ms var(--ease),
+          color 260ms var(--ease);
+      }
+
+      .site-nav > * {
+        pointer-events: auto;
+      }
+
+      .site-nav.is-hidden {
+        opacity: 0;
+        pointer-events: none;
+        transform: translate3d(-50%, -120%, 0);
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 12px;
+        width: fit-content;
+        font-size: 18px;
+        font-weight: 850;
+        white-space: nowrap;
+      }
+
+      .brand-mark {
+        position: relative;
+        width: 34px;
+        height: 34px;
+        overflow: hidden;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        border-radius: 14px;
+        background:
+          linear-gradient(145deg, rgba(255, 255, 255, 0.16), transparent 32%),
+          radial-gradient(circle at 70% 82%, rgba(74, 163, 255, 0.16), transparent 34%),
+          #05050b;
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.28),
+          inset 0 -1px 0 rgba(255, 255, 255, 0.06),
+          0 16px 44px rgba(0, 0, 0, 0.34),
+          0 0 34px rgba(155, 92, 255, 0.22);
+      }
+
+      .brand-mark::before {
+        position: absolute;
+        inset: 4px;
+        display: grid;
+        place-items: center;
+        content: "P";
+        border-radius: 10px;
+        background: linear-gradient(150deg, var(--magenta), var(--violet) 48%, var(--blue));
+        background-clip: text;
+        color: transparent;
+        font-size: 20px;
+        font-weight: 900;
+        line-height: 1;
+        -webkit-background-clip: text;
+      }
+
+      .brand-mark::after {
+        position: absolute;
+        inset: 1px;
+        content: "";
+        border-radius: 13px;
+        box-shadow:
+          inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+          inset 0 14px 18px rgba(255, 255, 255, 0.08);
+      }
+
+      .nav-links {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 28px;
+        min-height: 48px;
+        padding: 0 22px;
+        border: 1px solid transparent;
+        border-radius: 22px;
+        color: rgba(251, 248, 255, 0.72);
+        font-size: 14px;
+        font-weight: 680;
+        white-space: nowrap;
+        transition:
+          background 260ms var(--ease),
+          border-color 260ms var(--ease),
+          box-shadow 260ms var(--ease),
+          color 260ms var(--ease);
+      }
+
+      .site-nav.is-glass .nav-links,
+      .site-nav.is-glass .nav-menu {
+        border-color: rgba(255, 255, 255, 0.16);
+        background: rgba(7, 17, 31, 0.62);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.08),
+          0 22px 80px rgba(0, 0, 0, 0.38);
+        backdrop-filter: blur(18px);
+      }
+
+      .site-nav.is-light {
+        color: var(--ink);
+      }
+
+      .site-nav.is-light .nav-links,
+      .site-nav.is-light .nav-menu {
+        color: rgba(7, 17, 31, 0.72);
+        border-color: rgba(7, 17, 31, 0.11);
+        background: rgba(255, 255, 255, 0.82);
+        box-shadow: 0 20px 70px rgba(16, 34, 53, 0.14);
+        backdrop-filter: blur(20px);
+      }
+
+      .nav-links a {
+        transition:
+          color 220ms var(--ease),
+          transform 220ms var(--ease);
+      }
+
+      .nav-links a:hover {
+        color: #fff;
+        transform: translateY(-1px);
+      }
+
+      .site-nav.is-light .nav-links a:hover {
+        color: var(--ink);
+      }
+
+      .nav-actions {
+        display: flex;
+        justify-content: flex-end;
+      }
+
+      .nav-menu {
+        display: none;
+        align-items: center;
+        justify-content: center;
+        width: 46px;
+        height: 46px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 16px;
+        background: rgba(255, 255, 255, 0.08);
+      }
+
+      .nav-menu span,
+      .nav-menu span::before,
+      .nav-menu span::after {
+        display: block;
+        width: 18px;
+        height: 2px;
+        border-radius: 999px;
+        background: currentcolor;
+        content: "";
+      }
+
+      .nav-menu span::before {
+        transform: translateY(-6px);
+      }
+
+      .nav-menu span::after {
+        transform: translateY(4px);
+      }
+
+      .hero {
+        position: relative;
+        min-height: 238svh;
+        color: var(--text);
+        isolation: isolate;
+      }
+
+      .hero::before {
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        content: "";
+        background:
+          radial-gradient(circle at 50% 16%, rgba(155, 92, 255, 0.28), transparent 34%),
+          radial-gradient(circle at 18% 46%, rgba(74, 163, 255, 0.14), transparent 28%),
+          radial-gradient(circle at 86% 42%, rgba(236, 70, 255, 0.13), transparent 32%),
+          linear-gradient(180deg, #05050b 0%, #07070d 60%, #11111b 100%);
+      }
+
+      .hero-sticky {
+        position: sticky;
+        top: 0;
+        height: 100svh;
+        min-height: 760px;
+        overflow: hidden;
+      }
+
+      .hero-copy {
+        position: absolute;
+        top: clamp(112px, 13.2svh, 154px);
+        left: 50%;
+        z-index: 20;
+        display: grid;
+        justify-items: center;
+        width: min(92vw, 1480px);
+        text-align: center;
+        opacity: var(--hero-copy-opacity, 1);
+        transform: translate3d(-50%, var(--hero-copy-y, 0px), 0);
+        will-change: transform, opacity;
+      }
+
+      .hero h1 {
+        margin: 0;
+        font-size: clamp(58px, 7.2vw, 126px);
+        line-height: 0.96;
+        font-weight: 880;
+        letter-spacing: -0.02em;
+      }
+
+      .hero-kicker {
+        margin: 14px 0 0;
+        color: rgba(251, 248, 255, 0.76);
+        font-size: clamp(16px, 1.18vw, 22px);
+        line-height: 1.45;
+        font-weight: 650;
+      }
+
+      .hero-stage {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        z-index: 10;
+        width: 100%;
+        height: min(70svh, 840px);
+        transform: translate3d(-50%, calc(-50% + var(--stage-y, 10svh)), 0);
+        will-change: transform;
+      }
+
+      .hero-cards {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        cursor: grab;
+        perspective: 1500px;
+        transform-style: preserve-3d;
+        touch-action: pan-y;
+      }
+
+      .hero-cards.is-dragging {
+        cursor: grabbing;
+      }
+
+      .hero-card {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: var(--card-w, 40vw);
+        height: var(--card-h, 44svh);
+        min-width: 0;
+        max-width: none;
+        min-height: 0;
+        overflow: hidden;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        border-radius: var(--radius-xl);
+        background:
+          radial-gradient(circle at 18% 18%, rgba(236, 70, 255, 0.24), transparent 26%),
+          radial-gradient(circle at 78% 22%, rgba(74, 163, 255, 0.22), transparent 28%),
+          linear-gradient(145deg, #211538, #101021 52%, #07070d);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.18),
+          inset 0 -1px 0 rgba(255, 255, 255, 0.08),
+          0 34px 100px rgba(0, 0, 0, 0.5),
+          0 18px 70px rgba(21, 14, 45, 0.28);
+        transform: translate3d(-50%, -50%, 0);
+        transform-origin: center center;
+        transition:
+          transform 680ms var(--ease),
+          opacity 520ms var(--ease),
+          box-shadow 520ms var(--ease);
+        backface-visibility: hidden;
+        contain: layout paint;
+        will-change: transform, opacity;
+      }
+
+      .hero-card[data-depth="2"] .card-head h2,
+      .hero-card[data-depth="3"] .card-head h2 {
+        font-size: clamp(20px, 1.8vw, 34px);
+      }
+
+      .hero-card[data-depth="3"] .card-head p {
+        opacity: 0;
+      }
+
+      .hero-card.is-active-card .card-shell {
+        padding: clamp(24px, 2.8vw, 46px);
+        gap: clamp(18px, 2.1vw, 30px);
+      }
+
+      .hero-card.is-active-card .card-head h2 {
+        max-width: 680px;
+        font-size: clamp(34px, 3.8vw, 64px);
+        line-height: 1.02;
+        letter-spacing: -0.025em;
+      }
+
+      .hero-card.is-active-card .card-head p {
+        max-width: 340px;
+        margin-top: 8px;
+        font-size: clamp(16px, 1.18vw, 21px);
+        line-height: 1.38;
+        font-weight: 680;
+      }
+
+      .hero-card.is-active-card .product-scene {
+        border-color: rgba(255, 255, 255, 0.16);
+        border-radius: calc(var(--radius-xl) - 10px);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.12),
+          inset 0 -44px 88px rgba(0, 0, 0, 0.25),
+          0 18px 70px rgba(0, 0, 0, 0.18);
+      }
+
+      .hero-card.is-active-card .ui-panel {
+        border-radius: 24px;
+      }
+
+      .hero-card.is-active-card .ui-panel::before,
+      .hero-card.is-active-card .ui-panel::after {
+        left: 20px;
+        right: 20px;
+        height: 10px;
+      }
+
+      .hero-card.is-active-card .ui-panel::before {
+        top: 21px;
+      }
+
+      .hero-card.is-active-card .ui-panel::after {
+        top: 45px;
+      }
+
+      .hero-cards.is-dragging .hero-card {
+        transition-duration: 0ms;
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.12),
+          0 24px 72px rgba(0, 0, 0, 0.4);
+      }
+
+      .hero-cards.is-dragging .hero-card::before,
+      .hero-cards.is-dragging .hero-card::after {
+        opacity: 0.34;
+      }
+
+      .hero-cards.is-dragging .ui-panel,
+      .hero-cards.is-dragging .detail-chip {
+        backdrop-filter: none;
+      }
+
+      .hero.is-scrubbing .hero-card {
+        transition-duration: 0ms;
+      }
+
+      .hero.is-scrubbing .card-shell {
+        transition-duration: 0ms;
+      }
+
+      .hero-card::before {
+        position: absolute;
+        inset: 0;
+        content: "";
+        opacity: 0.58;
+        pointer-events: none;
+        background:
+          linear-gradient(120deg, rgba(255, 255, 255, 0.2), transparent 18%, transparent 70%, rgba(74, 163, 255, 0.12)),
+          radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.12), transparent 34%);
+      }
+
+      .hero-card::after {
+        position: absolute;
+        inset: 1px;
+        border-radius: calc(var(--radius-xl) - 1px);
+        pointer-events: none;
+        content: "";
+        box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+      }
+
+      .card-shell {
+        position: relative;
+        z-index: 2;
+        display: grid;
+        grid-template-rows: auto 1fr;
+        height: 100%;
+        padding: clamp(22px, 2.55vw, 40px);
+        gap: 20px;
+        opacity: var(--shell-opacity, 1);
+        transform: translate3d(0, calc(-8px * var(--detail-opacity, 0)), 0);
+        transition: opacity 260ms linear;
+        will-change: opacity, transform;
+      }
+
+      .card-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 18px;
+      }
+
+      .card-head h2 {
+        max-width: 560px;
+        margin: 0;
+        font-size: clamp(28px, 3vw, 52px);
+        line-height: 1.06;
+        font-weight: 820;
+        letter-spacing: -0.02em;
+      }
+
+      .card-head p {
+        max-width: 260px;
+        margin: 7px 0 0;
+        color: var(--text-soft);
+        font-size: clamp(15px, 1.08vw, 19px);
+        line-height: 1.45;
+        text-align: right;
+      }
+
+      .product-scene {
+        position: relative;
+        min-height: 0;
+        overflow: hidden;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: calc(var(--radius-xl) - 12px);
+        background:
+          radial-gradient(circle at 18% 20%, rgba(236, 70, 255, 0.2), transparent 28%),
+          radial-gradient(circle at 84% 72%, rgba(74, 163, 255, 0.2), transparent 26%),
+          linear-gradient(145deg, rgba(18, 14, 36, 0.58), rgba(5, 5, 11, 0.34)),
+          rgba(255, 255, 255, 0.045);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.1),
+          inset 0 -40px 80px rgba(0, 0, 0, 0.26);
+      }
+
+      .product-scene.has-asset {
+        background:
+          linear-gradient(180deg, rgba(5, 5, 11, 0.04), rgba(5, 5, 11, 0.42)),
+          var(--scene-image),
+          radial-gradient(circle at 18% 20%, rgba(236, 70, 255, 0.18), transparent 28%),
+          radial-gradient(circle at 84% 72%, rgba(74, 163, 255, 0.18), transparent 26%),
+          #08080f;
+        background-position: center;
+        background-size: cover;
+      }
+
+      .scene-grid {
+        position: absolute;
+        inset: 0;
+        opacity: 0.18;
+        background-image:
+          linear-gradient(rgba(255, 255, 255, 0.14) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(255, 255, 255, 0.14) 1px, transparent 1px);
+        background-size: 42px 42px;
+      }
+
+      .ui-panel {
+        position: absolute;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 20px;
+        background: rgba(8, 8, 15, 0.72);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.12),
+          0 18px 60px rgba(0, 0, 0, 0.34);
+        backdrop-filter: blur(12px);
+      }
+
+      .ui-panel.main {
+        top: 12%;
+        left: 9%;
+        width: 46%;
+        height: 44%;
+      }
+
+      .ui-panel.side-a {
+        top: 13%;
+        right: 8%;
+        width: 30%;
+        height: 22%;
+      }
+
+      .ui-panel.side-b {
+        right: 9%;
+        bottom: 15%;
+        width: 34%;
+        height: 34%;
+      }
+
+      .ui-panel.bottom {
+        bottom: 12%;
+        left: 10%;
+        width: 42%;
+        height: 21%;
+      }
+
+      .product-scene.scene-experience .ui-panel.main {
+        top: 14%;
+        left: 12%;
+        width: 34%;
+        height: 56%;
+      }
+
+      .product-scene.scene-experience .ui-panel.side-a {
+        top: 13%;
+        right: 10%;
+        width: 38%;
+        height: 25%;
+      }
+
+      .product-scene.scene-experience .ui-panel.side-b {
+        right: 11%;
+        bottom: 16%;
+        width: 42%;
+        height: 28%;
+      }
+
+      .product-scene.scene-experience .ui-panel.bottom {
+        bottom: 10%;
+        left: 16%;
+        width: 26%;
+        height: 18%;
+      }
+
+      .product-scene.scene-multimodal .ui-panel.main {
+        top: 10%;
+        left: 8%;
+        width: 34%;
+        height: 37%;
+      }
+
+      .product-scene.scene-multimodal .ui-panel.side-a {
+        top: 10%;
+        right: 8%;
+        width: 40%;
+        height: 34%;
+      }
+
+      .product-scene.scene-multimodal .ui-panel.side-b {
+        right: 9%;
+        bottom: 13%;
+        width: 30%;
+        height: 30%;
+      }
+
+      .product-scene.scene-multimodal .ui-panel.bottom {
+        bottom: 12%;
+        left: 9%;
+        width: 46%;
+        height: 26%;
+      }
+
+      .product-scene.scene-platform .ui-panel.main {
+        top: 14%;
+        left: 8%;
+        width: 32%;
+        height: 58%;
+      }
+
+      .product-scene.scene-platform .ui-panel.side-a {
+        top: 12%;
+        left: 44%;
+        width: 24%;
+        height: 31%;
+      }
+
+      .product-scene.scene-platform .ui-panel.side-b {
+        top: 18%;
+        right: 7%;
+        width: 22%;
+        height: 42%;
+      }
+
+      .product-scene.scene-platform .ui-panel.bottom {
+        right: 12%;
+        bottom: 12%;
+        left: auto;
+        width: 44%;
+        height: 19%;
+      }
+
+      .product-scene.scene-memory .ui-panel.main {
+        top: 10%;
+        left: 10%;
+        width: 76%;
+        height: 30%;
+      }
+
+      .product-scene.scene-memory .ui-panel.side-a {
+        top: 49%;
+        left: 10%;
+        width: 33%;
+        height: 34%;
+      }
+
+      .product-scene.scene-memory .ui-panel.side-b {
+        top: 49%;
+        right: 10%;
+        width: 33%;
+        height: 34%;
+      }
+
+      .product-scene.scene-memory .ui-panel.bottom {
+        bottom: 9%;
+        left: 33%;
+        width: 34%;
+        height: 14%;
+      }
+
+      .product-scene.scene-hotspot .ui-panel.main {
+        top: 12%;
+        left: 9%;
+        width: 40%;
+        height: 32%;
+      }
+
+      .product-scene.scene-hotspot .ui-panel.side-a {
+        top: 15%;
+        right: 8%;
+        width: 32%;
+        height: 50%;
+      }
+
+      .product-scene.scene-hotspot .ui-panel.side-b {
+        bottom: 12%;
+        left: 13%;
+        width: 33%;
+        height: 30%;
+      }
+
+      .product-scene.scene-hotspot .ui-panel.bottom {
+        right: 12%;
+        bottom: 11%;
+        left: auto;
+        width: 33%;
+        height: 18%;
+      }
+
+      .product-scene.scene-matrix .ui-panel.main {
+        top: 13%;
+        left: 13%;
+        width: 26%;
+        height: 50%;
+      }
+
+      .product-scene.scene-matrix .ui-panel.side-a {
+        top: 14%;
+        left: 45%;
+        width: 23%;
+        height: 31%;
+      }
+
+      .product-scene.scene-matrix .ui-panel.side-b {
+        right: 9%;
+        bottom: 18%;
+        width: 27%;
+        height: 44%;
+      }
+
+      .product-scene.scene-matrix .ui-panel.bottom {
+        bottom: 10%;
+        left: 18%;
+        width: 49%;
+        height: 17%;
+      }
+
+      .ui-panel::before,
+      .ui-panel::after {
+        position: absolute;
+        left: 16px;
+        right: 16px;
+        height: 9px;
+        border-radius: 999px;
+        content: "";
+        background: rgba(255, 255, 255, 0.18);
+      }
+
+      .ui-panel::before {
+        top: 17px;
+        width: 58%;
+      }
+
+      .ui-panel::after {
+        top: 36px;
+        width: 78%;
+        background: linear-gradient(90deg, rgba(236, 70, 255, 0.42), rgba(74, 163, 255, 0.4));
+      }
+
+      .node-web {
+        position: absolute;
+        inset: 14% 11%;
+      }
+
+      .node-web i {
+        position: absolute;
+        width: 13px;
+        height: 13px;
+        border-radius: 50%;
+        background: var(--electric);
+        box-shadow: 0 0 24px rgba(74, 163, 255, 0.68);
+      }
+
+      .node-web i:nth-child(1) {
+        top: 8%;
+        left: 12%;
+      }
+
+      .node-web i:nth-child(2) {
+        top: 24%;
+        right: 14%;
+      }
+
+      .node-web i:nth-child(3) {
+        bottom: 18%;
+        left: 34%;
+        background: var(--magenta);
+        box-shadow: 0 0 24px rgba(236, 70, 255, 0.58);
+      }
+
+      .node-web i:nth-child(4) {
+        right: 26%;
+        bottom: 7%;
+      }
+
+      .wave {
+        position: absolute;
+        right: 9%;
+        bottom: 13%;
+        left: 10%;
+        display: flex;
+        align-items: end;
+        gap: 6px;
+        height: 54px;
+      }
+
+      .wave i {
+        display: block;
+        width: 7px;
+        height: var(--h, 24px);
+        border-radius: 999px;
+        background: linear-gradient(180deg, var(--magenta), var(--violet) 48%, var(--blue));
+        box-shadow: 0 0 18px rgba(74, 163, 255, 0.38);
+      }
+
+      .detail-layer {
+        position: absolute;
+        inset: clamp(22px, 3vw, 46px);
+        z-index: 5;
+        display: grid;
+        grid-template-columns: minmax(260px, 0.85fr) minmax(360px, 1.15fr);
+        gap: clamp(20px, 3vw, 44px);
+        align-items: end;
+        opacity: var(--detail-opacity, 0);
+        pointer-events: none;
+        transform: translate3d(0, calc(16px * (1 - var(--detail-opacity, 0))), 0);
+        will-change: opacity, transform;
+      }
+
+      .detail-copy {
+        display: grid;
+        align-self: center;
+        gap: 16px;
+      }
+
+      .detail-copy h3 {
+        margin: 0;
+        font-size: clamp(30px, 3.35vw, 62px);
+        line-height: 1.06;
+        font-weight: 820;
+        letter-spacing: -0.025em;
+      }
+
+      .detail-copy p {
+        margin: 0;
+        color: var(--text-soft);
+        font-size: clamp(16px, 1.2vw, 20px);
+        line-height: 1.7;
+      }
+
+      .detail-link {
+        position: relative;
+        overflow: hidden;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        justify-self: start;
+        min-height: 50px;
+        padding: 0 24px;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        border-radius: 999px;
+        color: #fff;
+        background: var(--pill-brand);
+        background-clip: padding-box;
+        font-weight: 820;
+        box-shadow:
+          var(--pill-edge-brand),
+          var(--pill-shadow-dark);
+        transition:
+          transform 260ms var(--ease),
+          background 260ms var(--ease),
+          box-shadow 260ms var(--ease);
+      }
+
+      .detail-link::after {
+        display: inline-block;
+        margin-left: 10px;
+        content: "→";
+        color: rgba(255, 255, 255, 0.88);
+        line-height: 1;
+        transition: transform 260ms var(--ease);
+      }
+
+      .detail-link:hover {
+        background: var(--pill-brand-hover);
+        box-shadow:
+          var(--pill-edge-brand),
+          0 12px 28px rgba(0, 0, 0, 0.26);
+        transform: translateY(-1px);
+      }
+
+      .detail-link:hover::after {
+        transform: translateX(2px);
+      }
+
+      .detail-board {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 13px;
+      }
+
+      .detail-chip {
+        min-height: 104px;
+        padding: 16px;
+        border: 1px solid rgba(255, 255, 255, 0.13);
+        border-radius: 22px;
+        background: rgba(255, 255, 255, 0.075);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+        backdrop-filter: blur(12px);
+      }
+
+      .detail-chip strong {
+        display: block;
+        margin-bottom: 8px;
+        font-size: 15px;
+      }
+
+      .detail-chip span {
+        color: var(--text-soft);
+        font-size: 13px;
+        line-height: 1.5;
+      }
+
+      .hero-slogan {
+        position: absolute;
+        bottom: clamp(58px, 9svh, 104px);
+        left: 50%;
+        z-index: 18;
+        width: min(92vw, 1100px);
+        margin: 0;
+        color: rgba(251, 248, 255, 0.82);
+        font-size: clamp(16px, 1.28vw, 24px);
+        font-weight: 680;
+        letter-spacing: -0.02em;
+        text-align: center;
+        opacity: var(--slogan-opacity, 1);
+        transform: translate3d(-50%, var(--slogan-y, 0px), 0);
+      }
+
+      .section {
+        position: relative;
+        padding: clamp(104px, 12vw, 176px) 0;
+        overflow: hidden;
+        color: var(--section-text, var(--text));
+        background: var(--section-bg, #10101b);
+      }
+
+      .section::before {
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        pointer-events: none;
+        content: "";
+        background:
+          radial-gradient(circle at 14% 18%, var(--section-glow-a, rgba(155, 92, 255, 0.1)), transparent 28rem),
+          radial-gradient(circle at 88% 34%, var(--section-glow-b, rgba(74, 163, 255, 0.08)), transparent 24rem);
+      }
+
+      .section.is-light {
+        --section-text: var(--ink);
+        --section-bg: var(--paper);
+        --section-glow-a: rgba(155, 92, 255, 0.16);
+        --section-glow-b: rgba(74, 163, 255, 0.1);
+        --text-soft: rgba(7, 17, 31, 0.62);
+        --text-dim: rgba(7, 17, 31, 0.46);
+      }
+
+      .section.is-soft {
+        --section-bg: var(--paper-2);
+      }
+
+      .section.is-deep {
+        --section-text: var(--text);
+        --section-bg: linear-gradient(180deg, #10101b, #07070d);
+        --section-glow-a: rgba(155, 92, 255, 0.12);
+        --section-glow-b: rgba(74, 163, 255, 0.1);
+      }
+
+      .wrap {
+        width: min(1460px, calc(100vw - 64px));
+        margin: 0 auto;
+      }
+
+      #workbench .wrap {
+        width: min(1600px, calc(100vw - 48px));
+      }
+
+      .section-head {
+        display: grid;
+        justify-items: center;
+        gap: 12px;
+        width: min(900px, 100%);
+        margin: 0 auto clamp(34px, 4.6vw, 62px);
+        text-align: center;
+      }
+
+      .section-head h2 {
+        margin: 0;
+        font-size: clamp(34px, 3.45vw, 62px);
+        line-height: 1.06;
+        font-weight: 800;
+        letter-spacing: -0.018em;
+      }
+
+      .section-head p {
+        max-width: 660px;
+        margin: 0;
+        color: var(--text-soft);
+        font-size: clamp(15px, 1vw, 18px);
+        line-height: 1.58;
+      }
+
+      .rail {
+        display: grid;
+        grid-auto-flow: column;
+        grid-auto-columns: clamp(316px, 19vw, 384px);
+        gap: var(--ability-gap, 18px);
+        width: 100vw;
+        margin-left: calc((100vw - min(1460px, calc(100vw - 64px))) / -2);
+        padding: 8px var(--ability-side-pad, clamp(40px, 4.5vw, 68px)) 4px;
+        overflow-x: scroll;
+        overflow-y: visible;
+        overscroll-behavior-x: contain;
+        background: transparent;
+        scrollbar-width: none;
+      }
+
+      .rail::-webkit-scrollbar {
+        display: none;
+      }
+
+      .ability-card {
+        position: relative;
+        aspect-ratio: 3 / 4;
+        min-height: 0;
+        overflow: hidden;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        border-radius: 34px;
+        color: var(--ability-ink, var(--text));
+        background:
+          var(--ability-wash, radial-gradient(circle at 70% 18%, rgba(74, 163, 255, 0.28), transparent 32%)),
+          var(--ability-base, linear-gradient(145deg, #161026, #07070d 68%));
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.16),
+          inset 0 -1px 0 rgba(255, 255, 255, 0.06),
+          0 1px 2px rgba(16, 34, 53, 0.05);
+        transition:
+          transform 520ms var(--ease),
+          border-color 520ms var(--ease),
+          box-shadow 520ms var(--ease);
+      }
+
+      .ability-card::before {
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        content: "";
+        pointer-events: none;
+        background:
+          var(--ability-scrim, linear-gradient(180deg, rgba(5, 5, 11, 0.12), rgba(5, 5, 11, 0.08) 34%, rgba(5, 5, 11, 0.68))),
+          radial-gradient(circle at 20% 0%, rgba(255, 255, 255, 0.18), transparent 30%);
+      }
+
+      .ability-card::after {
+        position: absolute;
+        inset: 1px;
+        z-index: 3;
+        content: "";
+        pointer-events: none;
+        border-radius: 33px;
+        box-shadow:
+          inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+          inset 0 28px 46px rgba(255, 255, 255, 0.06),
+          inset 0 -44px 70px rgba(0, 0, 0, 0.26);
+      }
+
+      .ability-card:hover {
+        border-color: rgba(255, 255, 255, 0.3);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.2),
+          inset 0 -1px 0 rgba(255, 255, 255, 0.08),
+          0 18px 44px rgba(16, 34, 53, 0.14);
+        transform: translateY(-4px);
+      }
+
+      .ability-card .card-content {
+        position: relative;
+        z-index: 2;
+        display: grid;
+        grid-template-rows: auto 1fr auto;
+        height: 100%;
+        min-height: 0;
+        padding: clamp(22px, 2vw, 30px);
+      }
+
+      .ability-card h3 {
+        margin: 0 0 10px;
+        color: var(--ability-ink, #fff);
+        font-size: clamp(25px, 2vw, 34px);
+        line-height: 1.05;
+        letter-spacing: -0.02em;
+      }
+
+      .ability-card p {
+        max-width: 270px;
+        margin: 0;
+        color: var(--ability-muted, rgba(248, 251, 255, 0.72));
+        line-height: 1.5;
+      }
+
+      .mini-scene {
+        position: absolute;
+        inset: 0;
+        z-index: 0;
+        pointer-events: none;
+        overflow: hidden;
+        border-radius: inherit;
+        background:
+          linear-gradient(180deg, rgba(5, 5, 11, 0.02), rgba(5, 5, 11, 0.24)),
+          var(--ability-image, radial-gradient(circle at 50% 30%, rgba(155, 92, 255, 0.34), transparent 34%)),
+          radial-gradient(circle at 18% 20%, rgba(236, 70, 255, 0.24), transparent 30%),
+          radial-gradient(circle at 84% 72%, rgba(74, 163, 255, 0.26), transparent 30%),
+          linear-gradient(145deg, #17102d, #07070d 62%);
+        background-position: center;
+        background-size: cover;
+      }
+
+      .ability-card .card-content > :not(.mini-scene) {
+        position: relative;
+        z-index: 2;
+      }
+
+      .mini-scene span {
+        position: absolute;
+        display: block;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        border-radius: 22px;
+        background: rgba(255, 255, 255, 0.16);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.2),
+          0 18px 48px rgba(7, 17, 31, 0.12);
+        backdrop-filter: blur(10px);
+      }
+
+      .mini-scene span:nth-child(1) {
+        top: 28px;
+        left: 28px;
+        width: 42%;
+        height: 34%;
+      }
+
+      .mini-scene span:nth-child(2) {
+        right: 24px;
+        top: 48px;
+        width: 35%;
+        height: 48%;
+      }
+
+      .mini-scene span:nth-child(3) {
+        bottom: 26px;
+        left: 54px;
+        width: 54%;
+        height: 22%;
+      }
+
+      .ability-meta {
+        display: flex;
+        justify-content: space-between;
+        color: var(--ability-meta, rgba(248, 251, 255, 0.56));
+        font-size: 13px;
+      }
+
+      .ability-card:nth-child(3n + 1) {
+        --ability-base: linear-gradient(145deg, #1a1234, #07070d 66%);
+        --ability-wash: radial-gradient(circle at 82% 14%, rgba(74, 163, 255, 0.26), transparent 34%);
+      }
+
+      .ability-card:nth-child(3n + 2) {
+        --ability-ink: #f9fbff;
+        --ability-muted: rgba(249, 251, 255, 0.76);
+        --ability-meta: rgba(249, 251, 255, 0.62);
+        --ability-base: linear-gradient(145deg, #4f8fff, #7b3dff 64%, #2b185a);
+        --ability-scrim: linear-gradient(180deg, rgba(5, 5, 11, 0.05), rgba(5, 5, 11, 0.18) 40%, rgba(5, 5, 11, 0.5));
+      }
+
+      .ability-card:nth-child(3n) {
+        --ability-ink: #0a1020;
+        --ability-muted: rgba(10, 16, 32, 0.66);
+        --ability-meta: rgba(10, 16, 32, 0.52);
+        --ability-base: linear-gradient(145deg, #ffffff, #e9efff 62%, #e9e0ff);
+        --ability-wash: radial-gradient(circle at 82% 16%, rgba(155, 92, 255, 0.22), transparent 34%);
+        --ability-scrim: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.0) 38%, rgba(255, 255, 255, 0.74));
+      }
+
+      #abilities {
+        --section-bg: #fff;
+        --section-glow-a: transparent;
+        --section-glow-b: transparent;
+        --ability-gap: 18px;
+        --ability-side-pad: clamp(128px, 13vw, 286px);
+      }
+
+      #abilities::before {
+        display: none;
+      }
+
+      .ability-pager {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 10px;
+        width: 100vw;
+        margin-top: 18px;
+        margin-left: calc((100vw - min(1460px, calc(100vw - 64px))) / -2);
+        padding: 0 var(--ability-side-pad, clamp(40px, 4.5vw, 68px));
+      }
+
+      .ability-page-count {
+        color: var(--ink-dim);
+        font-size: 14px;
+        font-weight: 760;
+      }
+
+      .workbench-shell {
+        width: min(1540px, 96vw);
+        margin: 0 auto;
+        padding: 10px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 44px;
+        background: rgba(255, 255, 255, 0.06);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.08),
+          0 40px 120px rgba(0, 0, 0, 0.38);
+      }
+
+      .tabs {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 6px;
+        width: fit-content;
+        max-width: 100%;
+        padding: 8px;
+        margin: 0 auto 28px;
+        border: 1px solid rgba(255, 255, 255, 0.13);
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.08);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.1),
+          0 18px 52px rgba(0, 0, 0, 0.22);
+        backdrop-filter: blur(18px);
+      }
+
+      .tab {
+        min-height: 50px;
+        padding: 0 clamp(20px, 2.2vw, 34px);
+        border: 1px solid transparent;
+        border-radius: 999px;
+        color: rgba(248, 251, 255, 0.72);
+        background: transparent;
+        font-size: clamp(15px, 1.05vw, 18px);
+        font-weight: 760;
+        white-space: nowrap;
+        transition:
+          transform 220ms var(--ease),
+          border-color 220ms var(--ease),
+          box-shadow 220ms var(--ease),
+          background 220ms var(--ease),
+          color 220ms var(--ease);
+      }
+
+      .tab.is-active {
+        color: #fff;
+        border-color: rgba(255, 255, 255, 0.18);
+        background: var(--pill-brand);
+        background-clip: padding-box;
+        box-shadow:
+          var(--pill-edge-brand),
+          0 10px 24px rgba(0, 0, 0, 0.22);
+      }
+
+      .tab.is-active:hover {
+        border-color: rgba(255, 255, 255, 0.18);
+        background: var(--pill-brand-hover);
+      }
+
+      .tab:hover {
+        border-color: rgba(255, 255, 255, 0.24);
+        transform: translateY(-1px);
+      }
+
+      .section.is-light .tab {
+        color: rgba(7, 17, 31, 0.84);
+        border-color: transparent;
+        background: transparent;
+        box-shadow: none;
+      }
+
+      .section.is-light .tab.is-active {
+        color: #fff;
+        border-color: rgba(255, 255, 255, 0.18);
+        background: var(--pill-brand);
+        background-clip: padding-box;
+        box-shadow:
+          var(--pill-edge-brand),
+          var(--pill-shadow-light);
+      }
+
+      .section.is-light .tab.is-active:hover {
+        border-color: rgba(255, 255, 255, 0.18);
+        background: var(--pill-brand-hover);
+      }
+
+      .workbench-stage {
+        position: relative;
+        display: grid;
+        grid-template-columns: 0.58fr 1.42fr;
+        gap: clamp(30px, 4vw, 68px);
+        min-height: 760px;
+        padding: clamp(36px, 4.2vw, 72px);
+        overflow: hidden;
+        border-radius: 34px;
+        background:
+          radial-gradient(circle at 70% 22%, rgba(155, 92, 255, 0.2), transparent 34%),
+          radial-gradient(circle at 22% 74%, rgba(74, 163, 255, 0.12), transparent 28%),
+          linear-gradient(145deg, rgba(29, 20, 52, 0.88), rgba(7, 7, 13, 0.96));
+      }
+
+      .workbench-copy {
+        display: grid;
+        align-content: end;
+        gap: 14px;
+      }
+
+      .workbench-copy h3 {
+        margin: 0;
+        font-size: clamp(30px, 3.1vw, 56px);
+        line-height: 1.06;
+        letter-spacing: -0.025em;
+      }
+
+      .workbench-copy p {
+        margin: 0;
+        color: var(--text-soft);
+        font-size: 17px;
+        line-height: 1.7;
+      }
+
+      .workbench-visual {
+        position: relative;
+        min-height: 630px;
+      }
+
+      .floating-panel {
+        position: absolute;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 24px;
+        background: rgba(255, 255, 255, 0.075);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.12),
+          0 30px 80px rgba(0, 0, 0, 0.28);
+        backdrop-filter: blur(16px);
+      }
+
+      .floating-panel.one {
+        top: 5%;
+        left: 3%;
+        width: 48%;
+        height: 42%;
+      }
+
+      .floating-panel.two {
+        top: 18%;
+        right: 2%;
+        width: 38%;
+        height: 58%;
+      }
+
+      .floating-panel.three {
+        bottom: 4%;
+        left: 15%;
+        width: 54%;
+        height: 28%;
+      }
+
+      .tools-panel {
+        position: relative;
+        width: min(1460px, 96vw);
+        margin: 0 auto;
+        padding: 10px 0 78px;
+        overflow: visible;
+      }
+
+      .tool-cats {
+        display: flex;
+        width: fit-content;
+        max-width: 100%;
+        justify-content: center;
+        gap: 6px;
+        padding: 8px;
+        margin: 0 auto 34px;
+        overflow-x: auto;
+        overflow-y: visible;
+        border: 1px solid rgba(7, 17, 31, 0.08);
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.86);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.95),
+          0 18px 46px rgba(16, 34, 53, 0.1);
+        scrollbar-width: none;
+      }
+
+      .tool-cats::-webkit-scrollbar {
+        display: none;
+      }
+
+      .tool-cat {
+        flex: 0 0 auto;
+        min-height: 50px;
+        padding: 0 clamp(20px, 2vw, 32px);
+        border: 1px solid transparent;
+        border-radius: 999px;
+        color: rgba(7, 17, 31, 0.84);
+        background: transparent;
+        font-size: clamp(15px, 1.05vw, 18px);
+        font-weight: 760;
+        white-space: nowrap;
+        transition:
+          transform 220ms var(--ease),
+          border-color 220ms var(--ease),
+          background 220ms var(--ease),
+          color 220ms var(--ease),
+          box-shadow 220ms var(--ease);
+      }
+
+      .tool-cat.is-active {
+        color: #fff;
+        border-color: rgba(255, 255, 255, 0.18);
+        background: var(--pill-brand);
+        background-clip: padding-box;
+        box-shadow:
+          var(--pill-edge-brand),
+          var(--pill-shadow-light);
+      }
+
+      .tool-cat.is-active:hover {
+        background: var(--pill-brand-hover);
+      }
+
+      .tool-cat:hover {
+        transform: translateY(-1px);
+      }
+
+      .tool-grid {
+        display: grid;
+        grid-template-columns: repeat(12, minmax(0, 1fr));
+        grid-template-rows: repeat(4, minmax(116px, 1fr));
+        gap: 16px;
+        aspect-ratio: 16 / 8.2;
+        overflow: visible;
+        padding: 6px 0 10px;
+      }
+
+      .tool-card {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        min-height: 0;
+        padding: 20px;
+        overflow: hidden;
+        border: 1px solid rgba(7, 17, 31, 0.07);
+        border-radius: 30px;
+        background:
+          var(--tool-wash, radial-gradient(circle at 80% 18%, rgba(74, 163, 255, 0.1), transparent 30%)),
+          var(--tool-base, linear-gradient(145deg, rgba(255, 255, 255, 0.92), rgba(240, 246, 255, 0.78)));
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.82),
+          0 18px 52px rgba(16, 34, 53, 0.08);
+        transition:
+          transform 360ms var(--ease),
+          border-color 360ms var(--ease),
+          box-shadow 360ms var(--ease),
+          background 360ms var(--ease);
+      }
+
+      .tool-card::after {
+        position: absolute;
+        right: -24px;
+        bottom: -28px;
+        width: 128px;
+        height: 128px;
+        content: "";
+        border-radius: 34px;
+        background:
+          linear-gradient(145deg, rgba(255, 255, 255, 0.54), rgba(255, 255, 255, 0.12)),
+          radial-gradient(circle at 30% 20%, var(--tool-accent, rgba(155, 92, 255, 0.2)), transparent 56%);
+        transform: rotate(-10deg);
+      }
+
+      .tool-card.tone-ink {
+        --tool-accent: rgba(123, 61, 255, 0.24);
+        border-color: rgba(123, 61, 255, 0.12);
+        background:
+          radial-gradient(circle at 78% 18%, rgba(74, 163, 255, 0.16), transparent 34%),
+          radial-gradient(circle at 18% 84%, rgba(155, 92, 255, 0.18), transparent 30%),
+          linear-gradient(145deg, rgba(246, 247, 255, 0.96), rgba(230, 237, 255, 0.9));
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.92),
+          0 22px 64px rgba(16, 34, 53, 0.11);
+      }
+
+      .tool-card.tone-blue {
+        --tool-accent: rgba(74, 163, 255, 0.28);
+        background:
+          radial-gradient(circle at 78% 18%, rgba(74, 163, 255, 0.18), transparent 34%),
+          linear-gradient(145deg, rgba(255, 255, 255, 0.9), rgba(229, 239, 250, 0.78));
+      }
+
+      .tool-card.tone-violet {
+        --tool-accent: rgba(155, 92, 255, 0.26);
+        background:
+          radial-gradient(circle at 18% 18%, rgba(155, 92, 255, 0.18), transparent 34%),
+          linear-gradient(145deg, rgba(255, 255, 255, 0.88), rgba(238, 231, 255, 0.76));
+      }
+
+      .tool-card.tone-line {
+        --tool-accent: rgba(7, 17, 31, 0.12);
+        border-style: dashed;
+        background: rgba(255, 255, 255, 0.72);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72);
+      }
+
+      .tool-card:hover {
+        border-color: rgba(155, 92, 255, 0.22);
+        background:
+          radial-gradient(circle at 80% 18%, rgba(74, 163, 255, 0.14), transparent 30%),
+          radial-gradient(circle at 20% 90%, rgba(155, 92, 255, 0.1), transparent 30%),
+          rgba(255, 255, 255, 0.9);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.94),
+          0 28px 76px rgba(16, 34, 53, 0.12),
+          0 0 34px rgba(155, 92, 255, 0.07);
+        transform: translateY(-5px);
+      }
+
+      .tool-card.tone-ink:hover {
+        border-color: rgba(123, 61, 255, 0.18);
+        background:
+          radial-gradient(circle at 78% 18%, rgba(74, 163, 255, 0.2), transparent 34%),
+          radial-gradient(circle at 18% 84%, rgba(155, 92, 255, 0.2), transparent 30%),
+          linear-gradient(145deg, rgba(250, 251, 255, 0.98), rgba(232, 239, 255, 0.96));
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.96),
+          0 28px 76px rgba(16, 34, 53, 0.14);
+      }
+
+      .tool-card.big {
+        min-height: 0;
+      }
+
+      .tool-card.wide {
+        min-height: 0;
+      }
+
+      .tool-card.tall {
+        min-height: 0;
+      }
+
+      .tool-grid.layout-0 .tool-card:nth-child(1) {
+        grid-column: 1 / 5;
+        grid-row: 1 / 3;
+      }
+
+      .tool-grid.layout-0 .tool-card:nth-child(2) {
+        grid-column: 5 / 8;
+        grid-row: 1 / 2;
+      }
+
+      .tool-grid.layout-0 .tool-card:nth-child(3) {
+        grid-column: 8 / 10;
+        grid-row: 1 / 2;
+      }
+
+      .tool-grid.layout-0 .tool-card:nth-child(4) {
+        grid-column: 10 / 13;
+        grid-row: 1 / 3;
+      }
+
+      .tool-grid.layout-0 .tool-card:nth-child(5) {
+        grid-column: 5 / 8;
+        grid-row: 2 / 3;
+      }
+
+      .tool-grid.layout-0 .tool-card:nth-child(6) {
+        grid-column: 8 / 10;
+        grid-row: 2 / 3;
+      }
+
+      .tool-grid.layout-0 .tool-card:nth-child(7) {
+        grid-column: 1 / 4;
+        grid-row: 3 / 4;
+      }
+
+      .tool-grid.layout-0 .tool-card:nth-child(8) {
+        grid-column: 4 / 7;
+        grid-row: 3 / 4;
+      }
+
+      .tool-grid.layout-0 .tool-card:nth-child(9) {
+        grid-column: 7 / 10;
+        grid-row: 3 / 4;
+      }
+
+      .tool-grid.layout-0 .tool-card:nth-child(10) {
+        grid-column: 10 / 13;
+        grid-row: 3 / 4;
+      }
+
+      .tool-grid.layout-0 .tool-card:nth-child(11) {
+        grid-column: 1 / 7;
+        grid-row: 4 / 5;
+      }
+
+      .tool-grid.layout-0 .tool-card:nth-child(12) {
+        grid-column: 7 / 13;
+        grid-row: 4 / 5;
+      }
+
+      .tool-grid.layout-1 .tool-card:nth-child(1) {
+        grid-column: 1 / 4;
+        grid-row: 1 / 3;
+      }
+
+      .tool-grid.layout-1 .tool-card:nth-child(2) {
+        grid-column: 4 / 8;
+        grid-row: 1 / 2;
+      }
+
+      .tool-grid.layout-1 .tool-card:nth-child(3) {
+        grid-column: 8 / 13;
+        grid-row: 1 / 2;
+      }
+
+      .tool-grid.layout-1 .tool-card:nth-child(4) {
+        grid-column: 4 / 6;
+        grid-row: 2 / 3;
+      }
+
+      .tool-grid.layout-1 .tool-card:nth-child(5) {
+        grid-column: 6 / 9;
+        grid-row: 2 / 3;
+      }
+
+      .tool-grid.layout-1 .tool-card:nth-child(6) {
+        grid-column: 9 / 13;
+        grid-row: 2 / 4;
+      }
+
+      .tool-grid.layout-1 .tool-card:nth-child(7) {
+        grid-column: 1 / 4;
+        grid-row: 3 / 4;
+      }
+
+      .tool-grid.layout-1 .tool-card:nth-child(8) {
+        grid-column: 4 / 7;
+        grid-row: 3 / 4;
+      }
+
+      .tool-grid.layout-1 .tool-card:nth-child(9) {
+        grid-column: 7 / 9;
+        grid-row: 3 / 4;
+      }
+
+      .tool-grid.layout-1 .tool-card:nth-child(10) {
+        grid-column: 1 / 5;
+        grid-row: 4 / 5;
+      }
+
+      .tool-grid.layout-1 .tool-card:nth-child(11) {
+        grid-column: 5 / 9;
+        grid-row: 4 / 5;
+      }
+
+      .tool-grid.layout-1 .tool-card:nth-child(12) {
+        grid-column: 9 / 13;
+        grid-row: 4 / 5;
+      }
+
+      .tool-grid.layout-2 .tool-card:nth-child(1) {
+        grid-column: 1 / 7;
+        grid-row: 1 / 2;
+      }
+
+      .tool-grid.layout-2 .tool-card:nth-child(2) {
+        grid-column: 7 / 10;
+        grid-row: 1 / 2;
+      }
+
+      .tool-grid.layout-2 .tool-card:nth-child(3) {
+        grid-column: 10 / 13;
+        grid-row: 1 / 3;
+      }
+
+      .tool-grid.layout-2 .tool-card:nth-child(4) {
+        grid-column: 1 / 4;
+        grid-row: 2 / 4;
+      }
+
+      .tool-grid.layout-2 .tool-card:nth-child(5) {
+        grid-column: 4 / 7;
+        grid-row: 2 / 3;
+      }
+
+      .tool-grid.layout-2 .tool-card:nth-child(6) {
+        grid-column: 7 / 10;
+        grid-row: 2 / 3;
+      }
+
+      .tool-grid.layout-2 .tool-card:nth-child(7) {
+        grid-column: 4 / 7;
+        grid-row: 3 / 4;
+      }
+
+      .tool-grid.layout-2 .tool-card:nth-child(8) {
+        grid-column: 7 / 10;
+        grid-row: 3 / 4;
+      }
+
+      .tool-grid.layout-2 .tool-card:nth-child(9) {
+        grid-column: 10 / 13;
+        grid-row: 3 / 4;
+      }
+
+      .tool-grid.layout-2 .tool-card:nth-child(10) {
+        grid-column: 1 / 5;
+        grid-row: 4 / 5;
+      }
+
+      .tool-grid.layout-2 .tool-card:nth-child(11) {
+        grid-column: 5 / 9;
+        grid-row: 4 / 5;
+      }
+
+      .tool-grid.layout-2 .tool-card:nth-child(12) {
+        grid-column: 9 / 13;
+        grid-row: 4 / 5;
+      }
+
+      .tool-grid.layout-3 .tool-card:nth-child(1) {
+        grid-column: 1 / 4;
+        grid-row: 1 / 2;
+      }
+
+      .tool-grid.layout-3 .tool-card:nth-child(2) {
+        grid-column: 4 / 7;
+        grid-row: 1 / 2;
+      }
+
+      .tool-grid.layout-3 .tool-card:nth-child(3) {
+        grid-column: 7 / 13;
+        grid-row: 1 / 3;
+      }
+
+      .tool-grid.layout-3 .tool-card:nth-child(4) {
+        grid-column: 1 / 4;
+        grid-row: 2 / 3;
+      }
+
+      .tool-grid.layout-3 .tool-card:nth-child(5) {
+        grid-column: 4 / 7;
+        grid-row: 2 / 3;
+      }
+
+      .tool-grid.layout-3 .tool-card:nth-child(6) {
+        grid-column: 1 / 5;
+        grid-row: 3 / 5;
+      }
+
+      .tool-grid.layout-3 .tool-card:nth-child(7) {
+        grid-column: 5 / 9;
+        grid-row: 3 / 4;
+      }
+
+      .tool-grid.layout-3 .tool-card:nth-child(8) {
+        grid-column: 9 / 13;
+        grid-row: 3 / 4;
+      }
+
+      .tool-grid.layout-3 .tool-card:nth-child(9) {
+        grid-column: 5 / 7;
+        grid-row: 4 / 5;
+      }
+
+      .tool-grid.layout-3 .tool-card:nth-child(10) {
+        grid-column: 7 / 9;
+        grid-row: 4 / 5;
+      }
+
+      .tool-grid.layout-3 .tool-card:nth-child(11) {
+        grid-column: 9 / 11;
+        grid-row: 4 / 5;
+      }
+
+      .tool-grid.layout-3 .tool-card:nth-child(12) {
+        grid-column: 11 / 13;
+        grid-row: 4 / 5;
+      }
+
+      .tool-grid.layout-4 .tool-card:nth-child(1) {
+        grid-column: 1 / 5;
+        grid-row: 1 / 2;
+      }
+
+      .tool-grid.layout-4 .tool-card:nth-child(2) {
+        grid-column: 5 / 9;
+        grid-row: 1 / 3;
+      }
+
+      .tool-grid.layout-4 .tool-card:nth-child(3) {
+        grid-column: 9 / 13;
+        grid-row: 1 / 2;
+      }
+
+      .tool-grid.layout-4 .tool-card:nth-child(4) {
+        grid-column: 1 / 3;
+        grid-row: 2 / 3;
+      }
+
+      .tool-grid.layout-4 .tool-card:nth-child(5) {
+        grid-column: 3 / 5;
+        grid-row: 2 / 3;
+      }
+
+      .tool-grid.layout-4 .tool-card:nth-child(6) {
+        grid-column: 9 / 13;
+        grid-row: 2 / 4;
+      }
+
+      .tool-grid.layout-4 .tool-card:nth-child(7) {
+        grid-column: 1 / 5;
+        grid-row: 3 / 5;
+      }
+
+      .tool-grid.layout-4 .tool-card:nth-child(8) {
+        grid-column: 5 / 7;
+        grid-row: 3 / 4;
+      }
+
+      .tool-grid.layout-4 .tool-card:nth-child(9) {
+        grid-column: 7 / 9;
+        grid-row: 3 / 4;
+      }
+
+      .tool-grid.layout-4 .tool-card:nth-child(10) {
+        grid-column: 5 / 8;
+        grid-row: 4 / 5;
+      }
+
+      .tool-grid.layout-4 .tool-card:nth-child(11) {
+        grid-column: 8 / 10;
+        grid-row: 4 / 5;
+      }
+
+      .tool-grid.layout-4 .tool-card:nth-child(12) {
+        grid-column: 10 / 13;
+        grid-row: 4 / 5;
+      }
+
+      .tool-grid.layout-5 .tool-card:nth-child(1) {
+        grid-column: 1 / 4;
+        grid-row: 1 / 2;
+      }
+
+      .tool-grid.layout-5 .tool-card:nth-child(2) {
+        grid-column: 4 / 10;
+        grid-row: 1 / 3;
+      }
+
+      .tool-grid.layout-5 .tool-card:nth-child(3) {
+        grid-column: 10 / 13;
+        grid-row: 1 / 2;
+      }
+
+      .tool-grid.layout-5 .tool-card:nth-child(4) {
+        grid-column: 1 / 4;
+        grid-row: 2 / 4;
+      }
+
+      .tool-grid.layout-5 .tool-card:nth-child(5) {
+        grid-column: 10 / 13;
+        grid-row: 2 / 3;
+      }
+
+      .tool-grid.layout-5 .tool-card:nth-child(6) {
+        grid-column: 4 / 7;
+        grid-row: 3 / 4;
+      }
+
+      .tool-grid.layout-5 .tool-card:nth-child(7) {
+        grid-column: 7 / 10;
+        grid-row: 3 / 4;
+      }
+
+      .tool-grid.layout-5 .tool-card:nth-child(8) {
+        grid-column: 10 / 13;
+        grid-row: 3 / 4;
+      }
+
+      .tool-grid.layout-5 .tool-card:nth-child(9) {
+        grid-column: 1 / 5;
+        grid-row: 4 / 5;
+      }
+
+      .tool-grid.layout-5 .tool-card:nth-child(10) {
+        grid-column: 5 / 8;
+        grid-row: 4 / 5;
+      }
+
+      .tool-grid.layout-5 .tool-card:nth-child(11) {
+        grid-column: 8 / 10;
+        grid-row: 4 / 5;
+      }
+
+      .tool-grid.layout-5 .tool-card:nth-child(12) {
+        grid-column: 10 / 13;
+        grid-row: 4 / 5;
+      }
+
+      .tool-grid.layout-6 .tool-card:nth-child(1) {
+        grid-column: 1 / 7;
+        grid-row: 1 / 3;
+      }
+
+      .tool-grid.layout-6 .tool-card:nth-child(2) {
+        grid-column: 7 / 10;
+        grid-row: 1 / 2;
+      }
+
+      .tool-grid.layout-6 .tool-card:nth-child(3) {
+        grid-column: 10 / 13;
+        grid-row: 1 / 2;
+      }
+
+      .tool-grid.layout-6 .tool-card:nth-child(4) {
+        grid-column: 7 / 9;
+        grid-row: 2 / 3;
+      }
+
+      .tool-grid.layout-6 .tool-card:nth-child(5) {
+        grid-column: 9 / 13;
+        grid-row: 2 / 3;
+      }
+
+      .tool-grid.layout-6 .tool-card:nth-child(6) {
+        grid-column: 1 / 4;
+        grid-row: 3 / 4;
+      }
+
+      .tool-grid.layout-6 .tool-card:nth-child(7) {
+        grid-column: 4 / 7;
+        grid-row: 3 / 4;
+      }
+
+      .tool-grid.layout-6 .tool-card:nth-child(8) {
+        grid-column: 7 / 10;
+        grid-row: 3 / 4;
+      }
+
+      .tool-grid.layout-6 .tool-card:nth-child(9) {
+        grid-column: 10 / 13;
+        grid-row: 3 / 4;
+      }
+
+      .tool-grid.layout-6 .tool-card:nth-child(10) {
+        grid-column: 1 / 5;
+        grid-row: 4 / 5;
+      }
+
+      .tool-grid.layout-6 .tool-card:nth-child(11) {
+        grid-column: 5 / 9;
+        grid-row: 4 / 5;
+      }
+
+      .tool-grid.layout-6 .tool-card:nth-child(12) {
+        grid-column: 9 / 13;
+        grid-row: 4 / 5;
+      }
+
+      .tool-card h3 {
+        position: relative;
+        z-index: 1;
+        margin: 0 0 10px;
+        color: var(--ink);
+        font-size: 22px;
+      }
+
+      .tool-card p {
+        position: relative;
+        z-index: 1;
+        margin: 0;
+        color: var(--ink-soft);
+        line-height: 1.55;
+      }
+
+      .tool-card.tone-ink h3,
+      .tool-card.tone-ink p {
+        color: var(--ink);
+      }
+
+      .tool-card.tone-ink p {
+        color: var(--ink-soft);
+      }
+
+      .tool-pager {
+        position: absolute;
+        right: 12px;
+        bottom: 8px;
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .tool-page-count {
+        color: var(--ink-dim);
+        font-size: 14px;
+        font-weight: 760;
+      }
+
+      .tool-page-btn {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 50px;
+        height: 50px;
+        border: 1px solid rgba(7, 17, 31, 0.08);
+        border-radius: 999px;
+        color: rgba(7, 17, 31, 0.86);
+        background: rgba(255, 255, 255, 0.88);
+        background-clip: padding-box;
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.94),
+          0 8px 18px rgba(16, 34, 53, 0.09);
+        transition:
+          transform 220ms var(--ease),
+          box-shadow 220ms var(--ease);
+      }
+
+      .tool-page-btn:hover {
+        transform: translateY(-1px);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 1),
+          0 10px 22px rgba(16, 34, 53, 0.12);
+      }
+
+      .tool-page-btn[disabled] {
+        opacity: 0.42;
+        cursor: default;
+        transform: none;
+      }
+
+      .audience-layout {
+        display: grid;
+        grid-template-columns: minmax(320px, 0.5fr) minmax(640px, 1.5fr);
+        gap: clamp(34px, 4.4vw, 84px);
+        align-items: center;
+      }
+
+      .audience-copy {
+        display: grid;
+        align-self: center;
+      }
+
+      .audience-tabs {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 10px;
+      }
+
+      .audience-tab {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 14px;
+        align-items: center;
+        width: 100%;
+        min-height: 70px;
+        padding: 15px 18px;
+        border: 1px solid rgba(7, 17, 31, 0.08);
+        border-radius: 22px;
+        color: rgba(7, 17, 31, 0.82);
+        text-align: left;
+        background: rgba(255, 255, 255, 0.72);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.88),
+          0 14px 34px rgba(16, 34, 53, 0.08);
+        transition:
+          transform 220ms var(--ease),
+          background 220ms var(--ease),
+          color 220ms var(--ease),
+          box-shadow 220ms var(--ease);
+      }
+
+      .audience-tab strong {
+        display: block;
+        font-size: 18px;
+        line-height: 1.2;
+      }
+
+      .audience-tab span {
+        display: block;
+        margin-top: 6px;
+        color: var(--ink-dim);
+        font-size: 13px;
+        line-height: 1.35;
+      }
+
+      .audience-tab::after {
+        content: "→";
+        color: currentcolor;
+        opacity: 0.42;
+        font-weight: 800;
+      }
+
+      .audience-tab.is-active {
+        color: #fff;
+        border-color: rgba(255, 255, 255, 0.18);
+        background: var(--pill-brand);
+        background-clip: padding-box;
+        box-shadow:
+          var(--pill-edge-brand),
+          0 12px 28px rgba(16, 34, 53, 0.12);
+        transform: none;
+      }
+
+      .audience-tab.is-active:hover {
+        background: var(--pill-brand-hover);
+        border-color: rgba(255, 255, 255, 0.2);
+        box-shadow:
+          var(--pill-edge-brand),
+          0 12px 28px rgba(16, 34, 53, 0.12);
+        transform: none;
+      }
+
+      .audience-tab.is-active span {
+        color: rgba(255, 255, 255, 0.74);
+      }
+
+      .audience-tab:hover {
+        transform: translateY(-1px);
+      }
+
+      .audience-result {
+        display: grid;
+        gap: 12px;
+      }
+
+      .result-row {
+        padding: 20px 22px;
+        border: 1px solid rgba(7, 17, 31, 0.08);
+        border-radius: 26px;
+        background: rgba(255, 255, 255, 0.78);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.88),
+          0 12px 32px rgba(16, 34, 53, 0.07);
+      }
+
+      .result-row span {
+        display: block;
+        margin-bottom: 6px;
+        color: var(--electric);
+        font-size: 13px;
+        font-weight: 800;
+      }
+
+      .result-row strong {
+        font-size: 19px;
+        line-height: 1.4;
+      }
+
+      .audience-visual {
+        position: relative;
+        min-height: 620px;
+        padding: clamp(28px, 4vw, 54px);
+        overflow: hidden;
+        border: 1px solid rgba(7, 17, 31, 0.08);
+        border-radius: 40px;
+        background:
+          radial-gradient(circle at 28% 20%, rgba(155, 92, 255, 0.16), transparent 28%),
+          radial-gradient(circle at 74% 78%, rgba(74, 163, 255, 0.16), transparent 30%),
+          linear-gradient(145deg, rgba(255, 255, 255, 0.9), rgba(239, 246, 251, 0.78));
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.94),
+          0 34px 96px rgba(16, 34, 53, 0.12);
+      }
+
+      .audience-card-content {
+        position: relative;
+        z-index: 3;
+        display: grid;
+        grid-template-columns: minmax(250px, 0.82fr) minmax(320px, 1.18fr);
+        gap: clamp(18px, 2.5vw, 36px);
+        height: 100%;
+        align-items: end;
+      }
+
+      .audience-card-copy {
+        display: grid;
+        gap: 14px;
+        align-self: end;
+        max-width: 370px;
+        padding: clamp(24px, 2.8vw, 34px);
+        border: 1px solid rgba(7, 17, 31, 0.08);
+        border-radius: 32px;
+        background: rgba(255, 255, 255, 0.76);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.9),
+          0 20px 54px rgba(16, 34, 53, 0.1);
+      }
+
+      .audience-role-label {
+        color: var(--electric);
+        font-size: 13px;
+        font-weight: 840;
+      }
+
+      .audience-card-copy h3 {
+        margin: 0;
+        color: var(--ink);
+        font-size: clamp(26px, 2.3vw, 42px);
+        line-height: 1.08;
+        letter-spacing: -0.03em;
+      }
+
+      .audience-card-copy p {
+        margin: 0;
+        color: var(--ink-soft);
+        font-size: 15px;
+        line-height: 1.65;
+      }
+
+      .audience-result-panel {
+        align-self: end;
+      }
+
+      .persona-orb {
+        position: absolute;
+        z-index: 1;
+        border: 1px solid rgba(255, 255, 255, 0.5);
+        border-radius: 34px;
+        background:
+          linear-gradient(145deg, rgba(255, 255, 255, 0.88), rgba(255, 255, 255, 0.42)),
+          radial-gradient(circle at 76% 18%, rgba(155, 92, 255, 0.2), transparent 38%),
+          radial-gradient(circle at 18% 86%, rgba(74, 163, 255, 0.18), transparent 42%);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.72),
+          0 24px 64px rgba(16, 34, 53, 0.14);
+      }
+
+      .persona-orb.one {
+        top: 15%;
+        left: 16%;
+        width: 160px;
+        height: 160px;
+      }
+
+      .persona-orb.two {
+        right: 13%;
+        bottom: 15%;
+        width: 220px;
+        height: 220px;
+      }
+
+      .persona-card {
+        position: absolute;
+        z-index: 1;
+        width: 310px;
+        height: 150px;
+        border: 1px solid rgba(7, 17, 31, 0.08);
+        border-radius: 26px;
+        background:
+          linear-gradient(145deg, rgba(255, 255, 255, 0.86), rgba(255, 255, 255, 0.42)),
+          radial-gradient(circle at 78% 20%, rgba(155, 92, 255, 0.16), transparent 42%);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.84),
+          0 22px 60px rgba(16, 34, 53, 0.12);
+      }
+
+      .persona-card.a {
+        top: 17%;
+        right: 16%;
+      }
+
+      .persona-card.b {
+        bottom: 17%;
+        left: 14%;
+      }
+
+      .security-grid {
+        display: grid;
+        grid-template-columns: repeat(6, 1fr);
+        gap: 16px;
+      }
+
+      .security-card {
+        grid-column: span 2;
+        min-height: 280px;
+        padding: 26px;
+        border: 1px solid rgba(255, 255, 255, 0.13);
+        border-radius: 30px;
+        background:
+          radial-gradient(circle at 26% 18%, rgba(74, 163, 255, 0.1), transparent 26%),
+          rgba(255, 255, 255, 0.06);
+      }
+
+      .security-card.small {
+        grid-column: span 3;
+        min-height: 190px;
+      }
+
+      .security-card h3 {
+        margin: 0 0 12px;
+        font-size: 24px;
+      }
+
+      .security-card p {
+        margin: 0;
+        color: var(--text-soft);
+        line-height: 1.65;
+      }
+
+      .plan-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 16px;
+      }
+
+      .plan-card {
+        min-height: 420px;
+        padding: 28px;
+        border: 1px solid rgba(7, 17, 31, 0.1);
+        border-radius: 34px;
+        background:
+          linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(239, 246, 251, 0.88)),
+          rgba(255, 255, 255, 0.8);
+        box-shadow: 0 28px 90px rgba(16, 34, 53, 0.11);
+      }
+
+      .plan-card h3 {
+        margin: 0 0 12px;
+        font-size: 28px;
+      }
+
+      .plan-card p {
+        margin: 0 0 24px;
+        color: var(--text-soft);
+        line-height: 1.6;
+      }
+
+      .plan-card ul {
+        display: grid;
+        gap: 12px;
+        padding: 0;
+        margin: 0;
+        color: var(--ink-soft);
+        list-style: none;
+      }
+
+      .plan-card li {
+        padding-left: 18px;
+        background: linear-gradient(var(--violet), var(--violet)) 0 0.75em / 6px 6px no-repeat;
+      }
+
+      .finale {
+        padding-bottom: 64px;
+      }
+
+      .cta-panel {
+        display: grid;
+        justify-items: center;
+        gap: 22px;
+        padding: clamp(58px, 8vw, 112px);
+        margin-bottom: 70px;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        border-radius: 46px;
+        text-align: center;
+        background:
+          radial-gradient(circle at 50% 0%, rgba(155, 92, 255, 0.25), transparent 34%),
+          rgba(255, 255, 255, 0.07);
+      }
+
+      .cta-panel h2 {
+        max-width: 880px;
+        margin: 0;
+        font-size: clamp(34px, 3.45vw, 62px);
+        line-height: 1.06;
+        letter-spacing: -0.018em;
+      }
+
+      .cta-panel p {
+        max-width: 680px;
+        margin: 0;
+        color: var(--text-soft);
+        font-size: clamp(15px, 1vw, 18px);
+        line-height: 1.58;
+      }
+
+      .primary-cta {
+        position: relative;
+        overflow: hidden;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 56px;
+        padding: 0 30px;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        border-radius: 999px;
+        color: #fff;
+        background: var(--pill-brand);
+        background-clip: padding-box;
+        font-weight: 820;
+        box-shadow:
+          var(--pill-edge-brand),
+          var(--pill-shadow-dark);
+        transition:
+          transform 260ms var(--ease),
+          background 260ms var(--ease),
+          box-shadow 260ms var(--ease);
+      }
+
+      .primary-cta::after {
+        display: inline-block;
+        margin-left: 10px;
+        content: "→";
+        color: rgba(255, 255, 255, 0.88);
+        transition: transform 260ms var(--ease);
+      }
+
+      .primary-cta:hover {
+        background: var(--pill-brand-hover);
+        box-shadow:
+          var(--pill-edge-brand),
+          0 14px 30px rgba(0, 0, 0, 0.28);
+        transform: translateY(-1px);
+      }
+
+      .primary-cta:hover::after {
+        transform: translateX(2px);
+      }
+
+      .faq-layout {
+        display: grid;
+        grid-template-columns: 0.6fr 1fr;
+        gap: 42px;
+      }
+
+      .faq-title h2 {
+        margin: 0;
+        font-size: clamp(34px, 3.45vw, 62px);
+        line-height: 1.06;
+        letter-spacing: -0.018em;
+      }
+
+      details {
+        border-top: 1px solid rgba(255, 255, 255, 0.13);
+      }
+
+      details:last-child {
+        border-bottom: 1px solid rgba(255, 255, 255, 0.13);
+      }
+
+      summary {
+        padding: 24px 0;
+        color: rgba(251, 248, 255, 0.92);
+        font-size: 22px;
+        font-weight: 780;
+        cursor: pointer;
+      }
+
+      details p {
+        margin: -8px 0 24px;
+        color: var(--text-soft);
+        font-size: 17px;
+        line-height: 1.75;
+      }
+
+      .footer {
+        display: grid;
+        grid-template-columns: 1fr 2fr;
+        gap: 40px;
+        padding-top: 60px;
+        color: var(--text-dim);
+      }
+
+      .footer-links {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 18px;
+      }
+
+      .footer strong {
+        display: block;
+        margin-bottom: 14px;
+        color: rgba(251, 248, 255, 0.9);
+      }
+
+      .footer a {
+        display: block;
+        margin: 10px 0;
+      }
+
+      .reveal {
+        opacity: 0;
+        transform: translate3d(0, 42px, 0);
+        transition:
+          opacity 800ms var(--ease),
+          transform 800ms var(--ease);
+      }
+
+      .reveal.is-visible {
+        opacity: 1;
+        transform: translate3d(0, 0, 0);
+      }
+
+      @media (max-width: 1100px) {
+        .site-nav {
+          grid-template-columns: 1fr auto;
+          width: min(100vw - 32px, 760px);
+        }
+
+        .nav-links {
+          display: none;
+        }
+
+        .nav-menu {
+          display: inline-flex;
+        }
+
+        .hero h1 {
+          font-size: clamp(58px, 16vw, 110px);
+        }
+
+        .hero-card {
+          width: var(--card-w, 88vw);
+          min-height: 0;
+        }
+
+        .card-head {
+          display: grid;
+        }
+
+        .card-head p {
+          max-width: 430px;
+          text-align: left;
+        }
+
+        .detail-layer,
+        .workbench-stage,
+        .audience-layout,
+        .faq-layout,
+        .footer {
+          grid-template-columns: 1fr;
+        }
+
+        .tool-grid {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          grid-template-rows: repeat(4, minmax(0, 1fr));
+          aspect-ratio: 3 / 4;
+        }
+
+        .tool-card {
+          grid-column: auto !important;
+          grid-row: auto !important;
+        }
+
+        .security-card,
+        .security-card.small {
+          grid-column: span 3;
+        }
+
+        .audience-tabs {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .plan-grid {
+          grid-template-columns: 1fr;
+        }
+
+        .footer-links {
+          grid-template-columns: repeat(2, 1fr);
+        }
+      }
+
+      @media (max-width: 720px) {
+        .wrap {
+          width: min(100vw - 32px, 540px);
+        }
+
+        .hero-sticky {
+          min-height: 700px;
+        }
+
+        .hero-copy {
+          top: 104px;
+        }
+
+        .hero-kicker {
+          width: 86vw;
+        }
+
+        .hero-stage {
+          top: var(--stage-top, 55%);
+          height: 52svh;
+        }
+
+        .hero-card {
+          min-width: 0;
+          min-height: 390px;
+          border-radius: 30px;
+        }
+
+        .card-shell {
+          padding: 20px;
+        }
+
+        .product-scene {
+          border-radius: 22px;
+        }
+
+        .detail-layer {
+          inset: 20px;
+          grid-template-columns: 1fr;
+          align-content: end;
+        }
+
+        .detail-board {
+          grid-template-columns: 1fr;
+        }
+
+        .detail-chip {
+          min-height: 82px;
+        }
+
+        .hero-slogan {
+          bottom: 56px;
+          font-size: 17px;
+        }
+
+        .section {
+          padding: 96px 0;
+        }
+
+        .rail {
+          grid-auto-columns: minmax(290px, 82vw);
+          margin-left: -16px;
+          padding-inline: 24px;
+        }
+
+        .ability-pager {
+          padding-inline: 24px;
+        }
+
+        .ability-card,
+        .ability-card .card-content {
+          min-height: 0;
+        }
+
+        .workbench-stage {
+          min-height: 700px;
+          padding: 20px;
+        }
+
+        .workbench-visual {
+          min-height: 400px;
+        }
+
+        .tool-grid {
+          grid-template-columns: 1fr;
+          grid-template-rows: none;
+          aspect-ratio: auto;
+        }
+
+        .tool-card,
+        .tool-card.big,
+        .tool-card.wide,
+        .tool-card.tall {
+          grid-column: auto;
+          grid-row: auto;
+          min-height: 170px;
+        }
+
+        .audience-visual {
+          min-height: auto;
+          padding: 24px;
+        }
+
+        .audience-card-content {
+          grid-template-columns: 1fr;
+          height: auto;
+        }
+
+        .audience-card-copy {
+          max-width: none;
+          padding: 24px;
+        }
+
+        .audience-tabs {
+          grid-template-columns: 1fr;
+        }
+
+        .persona-card {
+          width: 220px;
+          opacity: 0.42;
+        }
+
+        .persona-orb {
+          opacity: 0.5;
+        }
+
+        .security-grid {
+          grid-template-columns: 1fr;
+        }
+
+        .security-card,
+        .security-card.small {
+          grid-column: auto;
+        }
+
+        .footer-links {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <nav class="site-nav" id="siteNav" aria-label="主导航">
+      <a class="brand" href="#top" aria-label="Pip Studio 首页">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span>Pip Studio</span>
+      </a>
+      <div class="nav-links">
+        <a href="#abilities">平台能力</a>
+        <a href="#workbench">AI 工作台</a>
+        <a href="#tools">工具库</a>
+        <a href="#audience">适合谁</a>
+        <a href="#security">安全</a>
+        <a href="#plan">计划</a>
+      </div>
+      <div class="nav-actions">
+        <button class="nav-menu" type="button" aria-label="打开菜单"><span></span></button>
+      </div>
+    </nav>
+
+    <main class="portal" id="top">
+      <section class="hero" id="hero" data-nav="dark">
+        <div class="hero-sticky">
+          <div class="hero-copy" id="heroCopy">
+            <h1>Pip Studio</h1>
+            <p class="hero-kicker">AI 个人 IP 创作运营工作室</p>
+          </div>
+
+          <div class="hero-stage" id="heroStage">
+            <div class="hero-cards" id="heroCards" aria-label="内容身份卡片舞台">
+              <article class="hero-card" tabindex="0" data-index="0">
+                <div class="card-shell">
+                  <header class="card-head">
+                    <h2>一句话起步</h2>
+                    <p>不会写，也能开始</p>
+                  </header>
+                  <div class="product-scene scene-idea has-asset" style="--scene-image: url('/portal-assets/hero-card-idea.png')">
+                    <div class="scene-grid"></div>
+                    <div class="ui-panel main"></div>
+                    <div class="ui-panel side-a"></div>
+                    <div class="ui-panel side-b"></div>
+                    <div class="ui-panel bottom"></div>
+                    <div class="wave">
+                      <i style="--h: 24px"></i><i style="--h: 38px"></i><i style="--h: 18px"></i><i style="--h: 48px"></i><i style="--h: 30px"></i><i style="--h: 54px"></i>
+                    </div>
+                  </div>
+                </div>
+                <div class="detail-layer">
+                  <div class="detail-copy">
+                    <h3>从想法到第一组内容</h3>
+                    <p>输入一句话，助手会理解你的方向、受众和平台，再生成选题、草稿、封面和发布包。</p>
+                    <a class="detail-link" href="#abilities">进入创作入口</a>
+                  </div>
+                  <div class="detail-board">
+                    <div class="detail-chip"><strong>用户输入</strong><span>想法、语音、素材、主题都可以先丢进来。</span></div>
+                    <div class="detail-chip"><strong>助手理解</strong><span>自动梳理 IP 方向、内容形式和平台目标。</span></div>
+                    <div class="detail-chip"><strong>生成结果</strong><span>选题、文章、封面草图和发布材料一起准备。</span></div>
+                    <div class="detail-chip"><strong>下一步</strong><span>继续编辑、换风格、适配平台或打开发布包。</span></div>
+                  </div>
+                </div>
+              </article>
+
+              <article class="hero-card" tabindex="0" data-index="1">
+                <div class="card-shell">
+                  <header class="card-head"><h2>经验变栏目</h2><p>把经历变成持续选题</p></header>
+                  <div class="product-scene scene-experience has-asset" style="--scene-image: url('/portal-assets/hero-card-experience.png')">
+                    <div class="scene-grid"></div><div class="ui-panel main"></div><div class="ui-panel side-a"></div><div class="ui-panel side-b"></div><div class="ui-panel bottom"></div><div class="node-web"><i></i><i></i><i></i><i></i></div>
+                  </div>
+                </div>
+                <div class="detail-layer">
+                  <div class="detail-copy"><h3>把经历变成栏目</h3><p>口述记录会被拆成经历标签、栏目树、案例拆解、口播提纲和内容日历。</p><a class="detail-link" href="#workbench">了解 AI 工作台</a></div>
+                  <div class="detail-board">
+                    <div class="detail-chip"><strong>输入</strong><span>真实经历、手艺、项目、观点和故事。</span></div>
+                    <div class="detail-chip"><strong>结构</strong><span>沉淀成栏目、案例库和可复用表达方式。</span></div>
+                    <div class="detail-chip"><strong>产出</strong><span>图文、文章、口播和短视频脚本。</span></div>
+                    <div class="detail-chip"><strong>复用</strong><span>持续形成自己的内容资产。</span></div>
+                  </div>
+                </div>
+              </article>
+
+              <article class="hero-card" tabindex="0" data-index="2">
+                <div class="card-shell">
+                  <header class="card-head"><h2>多模态工坊</h2><p>文章、图像、视频、音频一起生成</p></header>
+                  <div class="product-scene scene-multimodal has-asset" style="--scene-image: url('/portal-assets/hero-card-multimodal.png')">
+                    <div class="scene-grid"></div><div class="ui-panel main"></div><div class="ui-panel side-a"></div><div class="ui-panel side-b"></div><div class="ui-panel bottom"></div><div class="wave"><i style="--h: 42px"></i><i style="--h: 21px"></i><i style="--h: 58px"></i><i style="--h: 36px"></i><i style="--h: 48px"></i></div>
+                  </div>
+                </div>
+                <div class="detail-layer">
+                  <div class="detail-copy"><h3>一个主题，多种内容</h3><p>同一个主题可以同时变成文章、图文、封面、视频分镜、音频脚本和音乐方向。</p><a class="detail-link" href="#tools">打开工具库</a></div>
+                  <div class="detail-board">
+                    <div class="detail-chip"><strong>文章</strong><span>提纲、正文、标题和摘要。</span></div>
+                    <div class="detail-chip"><strong>视觉</strong><span>封面、配图、海报和图文版式。</span></div>
+                    <div class="detail-chip"><strong>视频</strong><span>分镜、字幕方向和口播脚本。</span></div>
+                    <div class="detail-chip"><strong>音频音乐</strong><span>播客结构、音频脚本和 BGM 描述。</span></div>
+                  </div>
+                </div>
+              </article>
+
+              <article class="hero-card" tabindex="0" data-index="3">
+                <div class="card-shell">
+                  <header class="card-head"><h2>多平台发布包</h2><p>一次创作，适配多个平台</p></header>
+                  <div class="product-scene scene-platform has-asset" style="--scene-image: url('/portal-assets/hero-card-platforms.png')"><div class="scene-grid"></div><div class="ui-panel main"></div><div class="ui-panel side-a"></div><div class="ui-panel side-b"></div><div class="ui-panel bottom"></div><div class="node-web"><i></i><i></i><i></i><i></i></div></div>
+                </div>
+                <div class="detail-layer">
+                  <div class="detail-copy"><h3>一次创作，多处发布</h3><p>把中立内容改成不同平台版本，标题、标签、封面、口吻和确认状态都放进发布包。</p><a class="detail-link" href="#security">查看发布边界</a></div>
+                  <div class="detail-board">
+                    <div class="detail-chip"><strong>平台版本</strong><span>长文、图文、短视频和视频频道版本。</span></div>
+                    <div class="detail-chip"><strong>素材准备</strong><span>封面、标签、简介和注意事项。</span></div>
+                    <div class="detail-chip"><strong>确认状态</strong><span>默认先生成发布包，授权后再发布。</span></div>
+                    <div class="detail-chip"><strong>可追踪</strong><span>每次动作都有任务和审计记录。</span></div>
+                  </div>
+                </div>
+              </article>
+
+              <article class="hero-card" tabindex="0" data-index="4">
+                <div class="card-shell">
+                  <header class="card-head"><h2>越用越像你</h2><p>作品和风格沉淀成资产</p></header>
+                  <div class="product-scene scene-memory has-asset" style="--scene-image: url('/portal-assets/hero-card-memory.png')"><div class="scene-grid"></div><div class="ui-panel main"></div><div class="ui-panel side-a"></div><div class="ui-panel side-b"></div><div class="ui-panel bottom"></div></div>
+                </div>
+                <div class="detail-layer">
+                  <div class="detail-copy"><h3>形成你的 IP 资产</h3><p>作品库、素材库、风格库、账号表现和复盘建议，会让下一次创作更接近你的表达。</p><a class="detail-link" href="#audience">看看适合谁</a></div>
+                  <div class="detail-board">
+                    <div class="detail-chip"><strong>作品库</strong><span>草稿、版本、平台变体持续沉淀。</span></div>
+                    <div class="detail-chip"><strong>素材库</strong><span>封面、配图、模板和风格资产。</span></div>
+                    <div class="detail-chip"><strong>表现复盘</strong><span>把数据反哺选题和表达。</span></div>
+                    <div class="detail-chip"><strong>下一轮</strong><span>继续生成更像你的内容方向。</span></div>
+                  </div>
+                </div>
+              </article>
+
+              <article class="hero-card" tabindex="0" data-index="5">
+                <div class="card-shell">
+                  <header class="card-head"><h2>热点变选题</h2><p>不知道写什么，也能找到方向</p></header>
+                  <div class="product-scene scene-hotspot has-asset" style="--scene-image: url('/portal-assets/hero-card-hotspot.png')"><div class="scene-grid"></div><div class="ui-panel main"></div><div class="ui-panel side-a"></div><div class="ui-panel side-b"></div><div class="ui-panel bottom"></div><div class="node-web"><i></i><i></i><i></i><i></i></div></div>
+                </div>
+                <div class="detail-layer">
+                  <div class="detail-copy"><h3>把热点变成你的选题</h3><p>热点不是照搬，平台会按你的领域匹配可写角度、标题方向和内容形式。</p><a class="detail-link" href="#abilities">看热门能力</a></div>
+                  <div class="detail-board">
+                    <div class="detail-chip"><strong>热点来源</strong><span>趋势、灵感和外部来源聚合。</span></div>
+                    <div class="detail-chip"><strong>领域匹配</strong><span>找到和你内容身份相关的角度。</span></div>
+                    <div class="detail-chip"><strong>选题池</strong><span>可写方向进入持续选题。</span></div>
+                    <div class="detail-chip"><strong>内容计划</strong><span>生成下一组图文、文章或视频脚本。</span></div>
+                  </div>
+                </div>
+              </article>
+
+              <article class="hero-card" tabindex="0" data-index="6">
+                <div class="card-shell">
+                  <header class="card-head"><h2>账号矩阵助手</h2><p>多个平台，也能有条理</p></header>
+                  <div class="product-scene scene-matrix has-asset" style="--scene-image: url('/portal-assets/hero-card-matrix.png')"><div class="scene-grid"></div><div class="ui-panel main"></div><div class="ui-panel side-a"></div><div class="ui-panel side-b"></div><div class="ui-panel bottom"></div><div class="node-web"><i></i><i></i><i></i><i></i></div></div>
+                </div>
+                <div class="detail-layer">
+                  <div class="detail-copy"><h3>多账号也能有节奏</h3><p>账号分组、内容方向、发布节奏、风险提醒和矩阵复盘，会帮你把多个账号管理清楚。</p><a class="detail-link" href="#plan">查看计划</a></div>
+                  <div class="detail-board">
+                    <div class="detail-chip"><strong>账号分组</strong><span>按平台、领域和矩阵目标组织。</span></div>
+                    <div class="detail-chip"><strong>发布节奏</strong><span>不同账号有不同内容方向和节奏。</span></div>
+                    <div class="detail-chip"><strong>风险提醒</strong><span>授权和发布状态可见。</span></div>
+                    <div class="detail-chip"><strong>矩阵复盘</strong><span>看整体表现，再改下一轮策略。</span></div>
+                  </div>
+                </div>
+              </article>
+            </div>
+          </div>
+          <p class="hero-slogan" id="heroSlogan">让藏在人群里的光，被世界看见</p>
+        </div>
+      </section>
+
+      <section class="section is-light" id="abilities" data-nav="light">
+        <div class="wrap">
+          <header class="section-head reveal">
+            <h2>想做什么，直接对它说</h2>
+            <p>热点、文章、图片、视频、音乐和发布包，都能由助手带你开始。</p>
+          </header>
+          <div class="rail reveal" id="abilityRail" aria-label="平台能力快捷入口">
+            <article class="ability-card"><div class="card-content"><div><h3>热点灵感</h3><p>看今天适合写什么</p></div><div class="mini-scene" style="--ability-image: url('/portal-assets/capability-hotspots.png')"><span></span><span></span><span></span></div><div class="ability-meta"><span>入口</span><span>灵感池</span></div></div></article>
+            <article class="ability-card"><div class="card-content"><div><h3>IP 定位</h3><p>找到你的内容方向</p></div><div class="mini-scene" style="--ability-image: url('/portal-assets/capability-positioning.png')"><span></span><span></span><span></span></div><div class="ability-meta"><span>入口</span><span>定位卡</span></div></div></article>
+            <article class="ability-card"><div class="card-content"><div><h3>写文章</h3><p>从想法生成长文</p></div><div class="mini-scene" style="--ability-image: url('/portal-assets/capability-article.png')"><span></span><span></span><span></span></div><div class="ability-meta"><span>入口</span><span>编辑器</span></div></div></article>
+            <article class="ability-card"><div class="card-content"><div><h3>做图文</h3><p>生成图文和配图</p></div><div class="mini-scene" style="--ability-image: url('/portal-assets/capability-graphic.png')"><span></span><span></span><span></span></div><div class="ability-meta"><span>入口</span><span>画布</span></div></div></article>
+            <article class="ability-card"><div class="card-content"><div><h3>视频脚本</h3><p>生成分镜和口播稿</p></div><div class="mini-scene" style="--ability-image: url('/portal-assets/capability-video.png')"><span></span><span></span><span></span></div><div class="ability-meta"><span>入口</span><span>分镜</span></div></div></article>
+            <article class="ability-card"><div class="card-content"><div><h3>音频音乐</h3><p>生成口述稿和音乐方向</p></div><div class="mini-scene" style="--ability-image: url('/portal-assets/capability-audio-music.png')"><span></span><span></span><span></span></div><div class="ability-meta"><span>入口</span><span>声波</span></div></div></article>
+            <article class="ability-card"><div class="card-content"><div><h3>工具菜单</h3><p>打开全部创作小工具</p></div><div class="mini-scene" style="--ability-image: url('/portal-assets/capability-tools.png')"><span></span><span></span><span></span></div><div class="ability-meta"><span>入口</span><span>工具库</span></div></div></article>
+            <article class="ability-card"><div class="card-content"><div><h3>账号矩阵</h3><p>管理多个账号和方向</p></div><div class="mini-scene" style="--ability-image: url('/portal-assets/capability-account-matrix.png')"><span></span><span></span><span></span></div><div class="ability-meta"><span>入口</span><span>矩阵</span></div></div></article>
+            <article class="ability-card"><div class="card-content"><div><h3>发布包</h3><p>整理发布材料</p></div><div class="mini-scene" style="--ability-image: url('/portal-assets/capability-publish-package.png')"><span></span><span></span><span></span></div><div class="ability-meta"><span>入口</span><span>确认</span></div></div></article>
+            <article class="ability-card"><div class="card-content"><div><h3>数据复盘</h3><p>看表现，改下一轮策略</p></div><div class="mini-scene" style="--ability-image: url('/portal-assets/capability-review.png')"><span></span><span></span><span></span></div><div class="ability-meta"><span>入口</span><span>洞察</span></div></div></article>
+          </div>
+          <div class="ability-pager reveal" aria-label="能力分页">
+            <button class="tool-page-btn" id="abilityPrev" type="button" aria-label="上一页能力">←</button>
+            <span class="ability-page-count" id="abilityPageCount">1 / 2</span>
+            <button class="tool-page-btn" id="abilityNext" type="button" aria-label="下一页能力">→</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="section is-deep" id="workbench" data-nav="dark">
+        <div class="wrap">
+          <header class="section-head reveal">
+            <h2>Pip Studio AI 怎么工作</h2>
+            <p>它会理解你的定位、内容、平台和历史表现。</p>
+          </header>
+          <div class="tabs reveal" id="workbenchTabs">
+            <button class="tab is-active" type="button" data-tab="0">定位</button>
+            <button class="tab" type="button" data-tab="1">创作</button>
+            <button class="tab" type="button" data-tab="2">多模态</button>
+            <button class="tab" type="button" data-tab="3">发布</button>
+            <button class="tab" type="button" data-tab="4">复盘</button>
+          </div>
+          <div class="workbench-shell reveal">
+            <div class="workbench-stage">
+              <div class="workbench-copy">
+                <h3 id="workbenchTitle">先理解你是谁</h3>
+                <p id="workbenchText">找到领域、受众、栏目和语气，让后面的创作不再像随机生成。</p>
+              </div>
+              <div class="workbench-visual" aria-hidden="true">
+                <div class="floating-panel one"></div>
+                <div class="floating-panel two"></div>
+                <div class="floating-panel three"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section is-light is-soft" id="tools" data-nav="light">
+        <div class="wrap">
+          <header class="section-head reveal">
+            <h2>创作小工具，都在这里</h2>
+            <p>写作、图片、视频、音频、音乐和发布工具，按类型快速进入。</p>
+          </header>
+          <div class="tools-panel reveal">
+            <div class="tool-cats" id="toolCats">
+              <button class="tool-cat is-active" type="button">写作</button>
+              <button class="tool-cat" type="button">视觉</button>
+              <button class="tool-cat" type="button">视频</button>
+              <button class="tool-cat" type="button">音频</button>
+              <button class="tool-cat" type="button">音乐</button>
+              <button class="tool-cat" type="button">发布</button>
+              <button class="tool-cat" type="button">复盘</button>
+            </div>
+            <div class="tool-grid layout-0" id="toolGrid">
+              <article class="tool-card big tone-ink"><h3>定位内容身份</h3><p>找到领域、受众和栏目。</p></article>
+              <article class="tool-card tone-blue"><h3>选题助手</h3><p>从热点和经历里找主题。</p></article>
+              <article class="tool-card tone-violet"><h3>文章创作</h3><p>公众号、知乎、专栏都能用。</p></article>
+              <article class="tool-card tall tone-blue"><h3>标题生成</h3><p>一组内容多套标题方向。</p></article>
+              <article class="tool-card tone-line"><h3>摘要改写</h3><p>长内容变成短平台表达。</p></article>
+              <article class="tool-card"><h3>栏目规划</h3><p>把经验整理成持续栏目。</p></article>
+              <article class="tool-card wide tone-ink"><h3>观点打磨</h3><p>让表达更清楚、更像你。</p></article>
+              <article class="tool-card tall tone-violet"><h3>风格记忆</h3><p>沉淀你的表达方式和常用素材。</p></article>
+              <article class="tool-card tone-blue"><h3>灵感收集</h3><p>把碎片想法放进选题池。</p></article>
+              <article class="tool-card tone-violet"><h3>金句提炼</h3><p>从内容里提炼可传播表达。</p></article>
+              <article class="tool-card tone-line"><h3>结构重写</h3><p>把凌乱想法整理成清晰结构。</p></article>
+              <article class="tool-card tone-blue"><h3>平台口吻</h3><p>同一主题适配不同平台语气。</p></article>
+            </div>
+            <div class="tool-pager" aria-label="工具分页">
+              <button class="tool-page-btn" id="toolPrev" type="button" aria-label="上一页工具">←</button>
+              <span class="tool-page-count" id="toolPageCount">1 / 7</span>
+              <button class="tool-page-btn" id="toolNext" type="button" aria-label="下一页工具">→</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section is-light" id="audience" data-nav="light">
+        <div class="wrap">
+          <header class="section-head reveal">
+            <h2>起点不同，平台不限</h2>
+            <p>不管你几岁、做什么、想发到哪里，都可以从自己的想法开始。</p>
+          </header>
+          <div class="audience-layout reveal">
+            <div class="audience-copy">
+              <div class="audience-tabs" id="audienceTabs">
+                <button class="audience-tab is-active" type="button" data-audience="0"><strong>普通个人</strong><span>日常、兴趣和真实感受</span></button>
+                <button class="audience-tab" type="button" data-audience="1"><strong>年轻用户</strong><span>学习、作品和兴趣项目</span></button>
+                <button class="audience-tab" type="button" data-audience="2"><strong>职业人群</strong><span>经验、案例和方法论</span></button>
+                <button class="audience-tab" type="button" data-audience="3"><strong>长辈用户</strong><span>故事、手艺和人生经验</span></button>
+                <button class="audience-tab" type="button" data-audience="4"><strong>创作者</strong><span>多账号、多平台、多主题</span></button>
+              </div>
+            </div>
+            <div class="audience-visual" aria-live="polite">
+              <div class="persona-orb one"></div>
+              <div class="persona-orb two"></div>
+              <div class="persona-card a"></div>
+              <div class="persona-card b"></div>
+              <div class="audience-card-content">
+                <div class="audience-card-copy">
+                  <span class="audience-role-label" id="audienceRoleLabel">普通个人</span>
+                  <h3 id="audienceRoleTitle">从日常想法开始</h3>
+                  <p id="audienceRoleText">不用先懂平台规则，把真实经历、兴趣和感受说出来，系统会帮你找到合适的表达形式。</p>
+                </div>
+                <div class="audience-result audience-result-panel">
+                  <div class="result-row"><span>输入</span><strong id="audienceInput">日常经历、兴趣、真实感受</strong></div>
+                  <div class="result-row"><span>变成</span><strong id="audienceOutput">图文主题、短视频脚本、音频记录</strong></div>
+                  <div class="result-row"><span>平台支持</span><strong id="audienceSupport">帮你选择表达形式和平台版本</strong></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section is-deep" id="security" data-nav="dark">
+        <div class="wrap">
+          <header class="section-head reveal">
+            <h2>授权和发布，都由你控制</h2>
+            <p>账号、素材、作品、任务和复盘，都按 Workspace 边界管理。</p>
+          </header>
+          <div class="security-grid reveal">
+            <article class="security-card"><h3>授权后才发布</h3><p>未授权账号只生成发布包，不自动发布。</p></article>
+            <article class="security-card"><h3>重要操作先确认</h3><p>删除、支付、授权变更、自动发布都要确认。</p></article>
+            <article class="security-card"><h3>数据归 Workspace</h3><p>账号、素材、作品和任务按空间隔离。</p></article>
+            <article class="security-card small"><h3>模型数据可控</h3><p>敏感内容和训练使用遵循隐私设置。</p></article>
+            <article class="security-card small"><h3>全链路可审计</h3><p>操作、任务、发布和用量都有记录。</p></article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section is-light is-soft" id="plan" data-nav="light">
+        <div class="wrap">
+          <header class="section-head reveal">
+            <h2>先开始，再按规模升级</h2>
+            <p>个人先验证方向，创作者和团队再扩展账号、额度和协作。</p>
+          </header>
+          <div class="plan-grid reveal">
+            <article class="plan-card"><h3>个人版</h3><p>刚开始打造 IP 的个人。</p><ul><li>想法输入</li><li>基础创作</li><li>少量发布包</li><li>内测开放</li></ul></article>
+            <article class="plan-card"><h3>创作者版</h3><p>有稳定发布节奏的人。</p><ul><li>多模态创作</li><li>平台适配</li><li>数据复盘</li><li>即将开放</li></ul></article>
+            <article class="plan-card"><h3>工作室版</h3><p>小团队和多账号运营。</p><ul><li>Workspace 协作</li><li>账号矩阵</li><li>批量计划</li><li>联系开通</li></ul></article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section finale is-deep" data-nav="dark">
+        <div class="wrap">
+          <div class="cta-panel reveal">
+            <h2>说出第一个想法，让它长成你的 IP</h2>
+            <p>不用先学工具。先开始，系统会帮你整理方向、生成内容、准备发布。</p>
+            <a class="primary-cta" href="#top">开始打造我的 IP</a>
+          </div>
+          <div class="faq-layout reveal">
+            <div class="faq-title"><h2>常见问题</h2></div>
+            <div>
+              <details open><summary>Pip Studio 是什么？</summary><p>Pip Studio 是一个 AI 个人 IP 创作运营工作室。你可以用对话开始，把想法、经历、兴趣或专业经验变成文章、图片、图文、视频脚本、音频脚本、音乐方向和多平台发布包。</p></details>
+              <details><summary>我不会写内容可以用吗？</summary><p>可以。你先说想法、经历或目标，系统会帮你整理表达、生成内容和发布材料。</p></details>
+              <details><summary>Pip Studio 只能写文章吗？</summary><p>不是。它覆盖文章、图片、图文、视频脚本、音频脚本、音乐方向和多平台发布包。</p></details>
+              <details><summary>会自动帮我发布吗？</summary><p>默认先生成发布包。自动发布需要账号授权、风险规则通过，并在重要动作前确认。</p></details>
+              <details><summary>我的账号和内容安全吗？</summary><p>账号、作品、素材、任务和复盘按 Workspace 管理，重要操作有确认和审计记录。</p></details>
+            </div>
+          </div>
+          <footer class="footer">
+            <div>
+              <strong>Pip Studio</strong>
+              <p>AI 个人 IP 创作运营工作室</p>
+            </div>
+            <div class="footer-links">
+              <div><strong>产品</strong><a href="#abilities">平台能力</a><a href="#workbench">AI 工作台</a><a href="#tools">工具库</a></div>
+              <div><strong>创作</strong><a>文章</a><a>图片</a><a>视频</a><a>音乐内容</a></div>
+              <div><strong>平台</strong><a>公众号</a><a>小红书</a><a>视频号</a><a>B 站</a></div>
+              <div><strong>安全</strong><a href="#security">授权</a><a>确认</a><a>Workspace</a><a>审计</a></div>
+              <div><strong>公司</strong><a>关于</a><a>帮助</a><a>隐私</a><a>条款</a></div>
+            </div>
+          </footer>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (reduceMotion) document.body.classList.add("reduce-motion");
+
+      const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const smooth = (t) => t * t * (3 - 2 * t);
+
+      const hero = document.getElementById("hero");
+      const heroStage = document.getElementById("heroStage");
+      const heroCopy = document.getElementById("heroCopy");
+      const heroSlogan = document.getElementById("heroSlogan");
+      const heroCards = document.getElementById("heroCards");
+      const cards = [...document.querySelectorAll(".hero-card")];
+      const nav = document.getElementById("siteNav");
+
+      let activeIndex = 3;
+      let dragStartX = 0;
+      let dragDelta = 0;
+      let dragging = false;
+      let didDragHero = false;
+      let lastScrollY = window.scrollY;
+      let ticking = false;
+      let scrubTimer = 0;
+      let lastHeroFinal = false;
+
+      function heroProgress() {
+        const range = hero.offsetHeight - window.innerHeight;
+        return range <= 0 ? 0 : clamp(window.scrollY / range, 0, 1);
+      }
+
+      function cardOffset(index) {
+        const total = cards.length;
+        let offset = index - activeIndex;
+        if (offset > total / 2) offset -= total;
+        if (offset < -total / 2) offset += total;
+        return offset;
+      }
+
+      function mixPose(from, to, amount) {
+        return {
+          x: lerp(from.x, to.x, amount),
+          y: lerp(from.y, to.y, amount),
+          rotate: lerp(from.rotate, to.rotate, amount),
+          opacity: lerp(from.opacity, to.opacity, amount),
+          z: lerp(from.z, to.z, amount),
+          width: lerp(from.width, to.width, amount),
+          height: lerp(from.height, to.height, amount),
+        };
+      }
+
+      function getHeroPose(relative, isMobile) {
+        const vw = window.innerWidth;
+        const sign = relative < 0 ? -1 : 1;
+        const abs = Math.abs(relative);
+        const centerW = 38;
+        const sideW1 = 31.5;
+        const sideW2 = 28.5;
+        const sideW3 = 25.5;
+        const centerHalf = centerW / 2;
+        const sideX1 = (centerHalf + 14 - sideW1 / 2) / 100;
+        const sideX2 = (centerHalf + 24 - sideW2 / 2) / 100;
+        const sideX3 = (centerHalf + 31 - sideW3 / 2) / 100;
+        const desktop = [
+          { x: 0, y: 0, rotate: 0, opacity: 1, z: 90, width: centerW, height: 44 },
+          { x: vw * sideX1, y: 0, rotate: 0, opacity: 1, z: 64, width: sideW1, height: 38 },
+          { x: vw * sideX2, y: 0, rotate: 0, opacity: 1, z: 40, width: sideW2, height: 34 },
+          { x: vw * sideX3, y: 0, rotate: 0, opacity: 1, z: 18, width: sideW3, height: 31 },
+          { x: vw * 0.54, y: 0, rotate: 0, opacity: 0, z: 4, width: 22, height: 26 },
+        ];
+        const mobile = [
+          { x: 0, y: 0, rotate: 0, opacity: 1, z: 90, width: 88, height: 52 },
+          { x: vw * 0.54, y: 28, rotate: 0, opacity: 0.82, z: 58, width: 54, height: 42 },
+          { x: vw * 0.82, y: 42, rotate: 0, opacity: 0.48, z: 34, width: 42, height: 34 },
+          { x: vw * 1.08, y: 56, rotate: 0, opacity: 0, z: 12, width: 34, height: 28 },
+          { x: vw * 1.24, y: 64, rotate: 0, opacity: 0, z: 4, width: 28, height: 24 },
+        ];
+        const poses = isMobile ? mobile : desktop;
+        const baseIndex = Math.min(poses.length - 1, Math.floor(abs));
+        const nextIndex = Math.min(poses.length - 1, baseIndex + 1);
+        const pose = mixPose(poses[baseIndex], poses[nextIndex], abs - baseIndex);
+        pose.x *= sign;
+        return pose;
+      }
+
+      function layoutCards() {
+        const progress = heroProgress();
+        const vw = window.innerWidth;
+        const isMobile = vw < 720;
+        const expand = clamp(progress / 0.82, 0, 1);
+        const sizeEase = smooth(clamp((expand - 0.06) / 0.72, 0, 1));
+        const floatEase = smooth(clamp((expand - 0.2) / 0.62, 0, 1));
+        const fadeSide = smooth(clamp((expand - 0.12) / 0.46, 0, 1));
+        const sideExit = smooth(clamp((expand - 0.04) / 0.5, 0, 1));
+        const dragStep = isMobile ? Math.max(vw * 0.42, 190) : Math.max(vw * 0.18, 220);
+        const dragProgress = dragging ? clamp(dragDelta / dragStep, -0.86, 0.86) : 0;
+        const initialStageY = isMobile ? 5 : 6.5;
+        const copyExit = smooth(clamp((expand - 0.04) / 0.52, 0, 1));
+        const copyFade = smooth(clamp((expand - 0.1) / 0.48, 0, 1));
+        const sloganFade = smooth(clamp((expand - 0.08) / 0.42, 0, 1));
+        const activeFloat = -window.innerHeight * (isMobile ? 0.035 : 0.075);
+        const sideLift = -window.innerHeight * (isMobile ? 0.16 : 0.3);
+        const activeWidth = isMobile ? 94 : 66;
+        const activeHeight = isMobile ? 68 : 62;
+
+        heroStage.style.setProperty("--stage-y", `${initialStageY}svh`);
+        heroCopy.style.setProperty("--hero-copy-opacity", String(1 - copyFade));
+        heroCopy.style.setProperty("--hero-copy-y", `${sideLift * copyExit}px`);
+        heroSlogan.style.setProperty("--slogan-opacity", String(1 - sloganFade));
+        heroSlogan.style.setProperty("--slogan-y", `${sideLift * 0.42 * sloganFade}px`);
+
+        cards.forEach((card, index) => {
+          const baseOffset = cardOffset(index);
+          const rawOffset = baseOffset + dragProgress;
+          const distance = Math.abs(rawOffset);
+          const pose = getHeroPose(rawOffset, isMobile);
+          const lockedPose = getHeroPose(baseOffset, isMobile);
+          const isActive = Math.abs(baseOffset) < 0.42;
+          const visiblePose = dragging ? pose : lockedPose;
+          const x = isActive ? (dragging ? pose.x : 0) : visiblePose.x;
+          const y = isActive ? lerp(0, activeFloat, floatEase) : lockedPose.y + sideLift * sideExit;
+          const sideOpacity = clamp(lockedPose.opacity * (1 - fadeSide), 0, lockedPose.opacity);
+          const opacity = isActive ? 1 : sideOpacity;
+          const detailOpacity = isActive ? smooth(clamp((expand - 0.46) / 0.24, 0, 1)) : 0;
+          const shellOpacity = isActive ? 1 - smooth(clamp((expand - 0.34) / 0.28, 0, 1)) : 1;
+          const baseWidth = isActive ? lerp(lockedPose.width, activeWidth, sizeEase) : lockedPose.width;
+          const baseHeight = isActive ? lerp(lockedPose.height, activeHeight, sizeEase) : lockedPose.height;
+          const dragScale = dragging && !isActive ? 1 - Math.min(Math.abs(dragProgress) * 0.01, 0.018) : 1;
+          const scale = isActive ? "" : ` scale(${dragScale})`;
+          card.classList.toggle("is-active-card", isActive);
+          card.dataset.depth = String(Math.min(3, Math.round(Math.abs(baseOffset))));
+          card.style.setProperty("--detail-opacity", String(detailOpacity));
+          card.style.setProperty("--shell-opacity", String(shellOpacity));
+          card.style.setProperty("--card-w", `${baseWidth}vw`);
+          card.style.setProperty("--card-h", `${baseHeight}svh`);
+          card.style.zIndex = String(Math.round((dragging ? pose.z : lockedPose.z) + (isActive ? 24 : 0)));
+          card.style.opacity = opacity;
+          card.style.pointerEvents = Math.abs(baseOffset) < 1.25 && expand < 0.5 ? "auto" : isActive ? "auto" : "none";
+          card.style.transform = `translate3d(calc(-50% + ${x}px), calc(-50% + ${y}px), 0)${scale}`;
+        });
+      }
+
+      function updateNav() {
+        const y = window.scrollY;
+        const goingDown = y > lastScrollY + 6;
+        const goingUp = y < lastScrollY - 6;
+        const progress = heroProgress();
+        const firstLight = document.getElementById("abilities");
+        const isLight = firstLight ? y > firstLight.offsetTop - 120 : false;
+
+        if (goingDown && y > 80) {
+          nav.classList.add("is-hidden");
+        } else if (goingUp || y < 80) {
+          nav.classList.remove("is-hidden");
+        }
+
+        nav.classList.toggle("is-glass", y > 90);
+        nav.classList.toggle("is-light", isLight);
+        if (progress > 0.12) nav.classList.add("is-glass");
+        lastScrollY = y;
+      }
+
+      function updateAll() {
+        const inHeroRange = window.scrollY <= hero.offsetHeight - window.innerHeight;
+        if (inHeroRange) {
+          lastHeroFinal = false;
+          layoutCards();
+        } else {
+          if (!lastHeroFinal) {
+            layoutCards();
+            lastHeroFinal = true;
+          }
+          hero.classList.remove("is-scrubbing");
+        }
+        updateNav();
+        ticking = false;
+      }
+
+      function requestUpdate() {
+        const inHeroRange = window.scrollY <= hero.offsetHeight - window.innerHeight;
+        if (inHeroRange) {
+          hero.classList.add("is-scrubbing");
+          window.clearTimeout(scrubTimer);
+          scrubTimer = window.setTimeout(() => {
+            hero.classList.remove("is-scrubbing");
+          }, 80);
+        }
+        if (!ticking) {
+          window.requestAnimationFrame(updateAll);
+          ticking = true;
+        }
+      }
+
+      heroCards.addEventListener("pointerdown", (event) => {
+        dragging = true;
+        didDragHero = false;
+        dragStartX = event.clientX;
+        dragDelta = 0;
+        heroCards.classList.add("is-dragging");
+        document.body.classList.add("is-dragging");
+        heroCards.setPointerCapture(event.pointerId);
+      });
+
+      heroCards.addEventListener("pointermove", (event) => {
+        if (!dragging) return;
+        const vw = window.innerWidth;
+        const isMobile = vw < 720;
+        const dragLimit = isMobile ? Math.max(vw * 0.5, 200) : Math.max(vw * 0.34, 360);
+        dragDelta = clamp(event.clientX - dragStartX, -dragLimit, dragLimit);
+        if (Math.abs(dragDelta) > 4) didDragHero = true;
+        if (didDragHero) event.preventDefault();
+        requestUpdate();
+      });
+
+      function finishDrag(event) {
+        if (!dragging) return;
+        const threshold = Math.max(window.innerWidth * 0.07, 72);
+        if (dragDelta < -threshold) activeIndex = (activeIndex + 1) % cards.length;
+        if (dragDelta > threshold) activeIndex = (activeIndex - 1 + cards.length) % cards.length;
+        dragging = false;
+        dragDelta = 0;
+        heroCards.classList.remove("is-dragging");
+        document.body.classList.remove("is-dragging");
+        heroCards.releasePointerCapture?.(event.pointerId);
+        requestUpdate();
+        setTimeout(() => {
+          didDragHero = false;
+        }, 80);
+      }
+
+      heroCards.addEventListener("pointerup", finishDrag);
+      heroCards.addEventListener("pointercancel", finishDrag);
+
+      cards.forEach((card, index) => {
+        card.addEventListener("click", (event) => {
+          if (didDragHero) {
+            event.preventDefault();
+            return;
+          }
+          activeIndex = index;
+          requestUpdate();
+        });
+      });
+
+      window.addEventListener("keydown", (event) => {
+        if (event.key === "ArrowRight") {
+          activeIndex = (activeIndex + 1) % cards.length;
+          requestUpdate();
+        }
+        if (event.key === "ArrowLeft") {
+          activeIndex = (activeIndex - 1 + cards.length) % cards.length;
+          requestUpdate();
+        }
+      });
+
+      window.addEventListener("scroll", requestUpdate, { passive: true });
+      window.addEventListener("resize", requestUpdate);
+
+      const abilityRail = document.getElementById("abilityRail");
+      const abilityPrev = document.getElementById("abilityPrev");
+      const abilityNext = document.getElementById("abilityNext");
+      const abilityPageCount = document.getElementById("abilityPageCount");
+
+      function abilityPageTotal() {
+        return Math.max(1, Math.ceil(abilityRail.scrollWidth / Math.max(1, abilityRail.clientWidth)));
+      }
+
+      function abilityPageStep() {
+        return Math.max(1, abilityRail.clientWidth * 0.82);
+      }
+
+      function updateAbilityPager() {
+        const total = abilityPageTotal();
+        const page = Math.min(total - 1, Math.round(abilityRail.scrollLeft / abilityPageStep()));
+        abilityPageCount.textContent = `${page + 1} / ${total}`;
+      }
+
+      abilityPrev.addEventListener("click", () => {
+        const total = abilityPageTotal();
+        const current = Math.min(total - 1, Math.round(abilityRail.scrollLeft / abilityPageStep()));
+        const prev = current - 1 < 0 ? total - 1 : current - 1;
+        abilityRail.scrollTo({
+          left: prev * abilityPageStep(),
+          behavior: "smooth",
+        });
+      });
+
+      abilityNext.addEventListener("click", () => {
+        const total = abilityPageTotal();
+        const current = Math.min(total - 1, Math.round(abilityRail.scrollLeft / abilityPageStep()));
+        const next = current + 1 >= total ? 0 : current + 1;
+        abilityRail.scrollTo({
+          left: next * abilityPageStep(),
+          behavior: "smooth",
+        });
+      });
+
+      abilityRail.addEventListener("scroll", () => {
+        window.requestAnimationFrame(updateAbilityPager);
+      }, { passive: true });
+      window.addEventListener("resize", updateAbilityPager);
+      updateAbilityPager();
+
+      const workbenchData = [
+        ["先理解你是谁", "找到领域、受众、栏目和语气，让后面的创作不再像随机生成。"],
+        ["把想法变作品", "文章、图文、脚本和封面可以围绕同一个主题一起准备。"],
+        ["不只写文章", "图片、视频、音频、音乐方向都能参与内容创作。"],
+        ["变成平台版本", "标题、标签、尺寸、口吻和确认状态都会进入发布包。"],
+        ["下一次更准", "数据表现会反哺选题、表达、节奏和账号矩阵策略。"],
+      ];
+      document.getElementById("workbenchTabs").addEventListener("click", (event) => {
+        const button = event.target.closest("[data-tab]");
+        if (!button) return;
+        document.querySelectorAll("#workbenchTabs .tab").forEach((tab) => tab.classList.remove("is-active"));
+        button.classList.add("is-active");
+        const [title, text] = workbenchData[Number(button.dataset.tab)];
+        document.getElementById("workbenchTitle").textContent = title;
+        document.getElementById("workbenchText").textContent = text;
+      });
+
+      const audienceData = [
+        ["普通个人", "从日常想法开始", "不用先懂平台规则，把真实经历、兴趣和感受说出来，系统会帮你找到合适的表达形式。", "日常经历、兴趣、真实感受", "图文主题、短视频脚本、音频记录", "帮你选择表达形式和平台版本"],
+        ["年轻用户", "把兴趣做成作品", "学习笔记、作品和兴趣项目都可以被整理成内容资产，先表达，再慢慢形成自己的方向。", "学习笔记、作品、兴趣项目", "图文作品集、视频脚本、音乐内容", "帮你把兴趣包装成可发布作品"],
+        ["职业人群", "把经验变成影响力", "项目经验、行业观点和方法论不再只停在工作里，可以被拆成稳定栏目和专业内容。", "行业经验、项目案例、方法论", "专业文章、案例拆解、口播提纲", "帮你把经验转成影响力内容"],
+        ["长辈用户", "让故事被听见", "口述故事、手艺和人生经验可以先用最简单的方式输入，再由平台整理成可发布内容。", "口述故事、手艺、人生经验", "故事稿、音频脚本、家庭影像脚本", "帮你跨过工具和平台规则门槛"],
+        ["创作者", "让矩阵更有节奏", "已经有多个账号和主题时，平台帮你组织计划、发布包和复盘建议，而不是只多生成几篇内容。", "多账号、多平台、多主题", "内容计划、批量发布包、复盘建议", "帮你提升矩阵效率和差异化适配"],
+      ];
+      document.getElementById("audienceTabs").addEventListener("click", (event) => {
+        const button = event.target.closest("[data-audience]");
+        if (!button) return;
+        document.querySelectorAll("#audienceTabs .audience-tab").forEach((tab) => tab.classList.remove("is-active"));
+        button.classList.add("is-active");
+        const [role, title, text, input, output, support] = audienceData[Number(button.dataset.audience)];
+        document.getElementById("audienceRoleLabel").textContent = role;
+        document.getElementById("audienceRoleTitle").textContent = title;
+        document.getElementById("audienceRoleText").textContent = text;
+        document.getElementById("audienceInput").textContent = input;
+        document.getElementById("audienceOutput").textContent = output;
+        document.getElementById("audienceSupport").textContent = support;
+      });
+
+      const toolGroups = [
+        {
+          cat: "写作",
+          layout: "layout-0",
+          cards: [
+            ["定位内容身份", "找到领域、受众和栏目。", "big tone-ink"],
+            ["选题助手", "从热点和经历里找主题。", "tone-blue"],
+            ["文章创作", "公众号、知乎、专栏都能用。", "tone-violet"],
+            ["标题生成", "一组内容多套标题方向。", "tall tone-blue"],
+            ["摘要改写", "长内容变成短平台表达。", "tone-line"],
+            ["栏目规划", "把经验整理成持续栏目。", ""],
+            ["观点打磨", "让表达更清楚、更像你。", "wide tone-ink"],
+            ["风格记忆", "沉淀你的表达方式和常用素材。", "tall tone-violet"],
+            ["灵感收集", "把碎片想法放进选题池。", "tone-blue"],
+            ["金句提炼", "从内容里提炼可传播表达。", "tone-violet"],
+            ["结构重写", "把凌乱想法整理成清晰结构。", "tone-line"],
+            ["平台口吻", "同一主题适配不同平台语气。", "tone-blue"],
+          ],
+        },
+        {
+          cat: "视觉",
+          layout: "layout-1",
+          cards: [
+            ["封面生成", "封面、海报、配图和图文视觉。", "big tone-ink"],
+            ["配图生成", "给文章和笔记补齐画面。", "tone-violet"],
+            ["海报版式", "把主题变成一张可发布图。", "tone-blue"],
+            ["贴图素材", "生成内容里的小视觉元素。", "tall tone-violet"],
+            ["图文排版", "小红书、朋友圈、图集都能用。", "tone-line"],
+            ["风格参考", "沉淀你的视觉语言。", ""],
+            ["素材库", "图片、模板、风格统一管理。", "wide tone-ink"],
+            ["尺寸适配", "一套视觉适配多个平台尺寸。", "tall tone-blue"],
+            ["背景生成", "给内容补一张高级背景图。", "tone-violet"],
+            ["图集脚本", "把主题拆成一组图文页。", "tone-blue"],
+            ["色彩方案", "按 IP 风格生成配色建议。", "tone-line"],
+            ["视觉提示词", "给 GPT Image2 准备画面描述。", "tone-violet"],
+          ],
+        },
+        {
+          cat: "视频",
+          layout: "layout-2",
+          cards: [
+            ["视频脚本", "短视频脚本和字幕方向。", "big tone-ink"],
+            ["分镜规划", "把内容拆成镜头和节奏。", "tone-blue"],
+            ["口播提纲", "把想法变成能说出口的稿。", ""],
+            ["视频包装", "标题、封面、简介一起准备。", "tall tone-violet"],
+            ["字幕标题", "生成字幕层级和重点句。", "tone-line"],
+            ["发布简介", "适配不同视频平台。", "tone-blue"],
+            ["系列计划", "把单条视频变成连续栏目。", "wide tone-ink"],
+            ["视频封面", "封面标题和画面重点一起准备。", "tall tone-blue"],
+            ["镜头节奏", "把脚本变成可拍摄节奏。", "tone-violet"],
+            ["开场钩子", "前 3 秒先抓住注意力。", "tone-blue"],
+            ["字幕拆分", "把长句拆成屏幕字幕节奏。", "tone-line"],
+            ["剪辑提示", "生成镜头、转场和节奏建议。", "tone-violet"],
+          ],
+        },
+        {
+          cat: "音频",
+          layout: "layout-3",
+          cards: [
+            ["口述成稿", "把语音整理成可发布文本。", "big tone-ink"],
+            ["播客脚本", "生成开场、段落和收尾。", "tone-blue"],
+            ["音频标题", "给音频内容准备标题方向。", "tone-violet"],
+            ["声音栏目", "把观点变成固定音频栏目。", "tall tone-blue"],
+            ["逐字稿整理", "提取重点句和结构。", "tone-line"],
+            ["音频简介", "生成平台简介和标签。", ""],
+            ["内容拆条", "长音频拆成短内容。", "wide tone-ink"],
+            ["听感优化", "调整节奏、语气和表达密度。", "tall tone-violet"],
+            ["声纹风格", "沉淀适合你的口述语气。", "tone-blue"],
+            ["口播润色", "让稿子更像自然表达。", "tone-violet"],
+            ["章节拆分", "把长音频拆成清晰段落。", "tone-line"],
+            ["音频封面文案", "生成封面标题和简介。", "tone-blue"],
+          ],
+        },
+        {
+          cat: "音乐",
+          layout: "layout-4",
+          cards: [
+            ["音乐方向", "BGM、歌词、短视频音乐方向。", "big tone-ink"],
+            ["歌词草稿", "按主题生成歌词初稿。", "tone-violet"],
+            ["风格描述", "把情绪变成音乐提示词。", "tone-blue"],
+            ["短视频配乐", "匹配内容节奏和氛围。", "tall tone-violet"],
+            ["片头音效", "生成开场声音方向。", "tone-line"],
+            ["音乐封面", "给音频作品准备视觉方向。", ""],
+            ["系列声音", "为栏目沉淀统一听觉风格。", "wide tone-ink"],
+            ["发布说明", "整理音乐用途和授权提示。", "tall tone-blue"],
+            ["情绪标签", "把画面情绪转成音乐词。", "tone-violet"],
+            ["歌词润色", "调整押韵、节奏和表达。", "tone-blue"],
+            ["节奏提示", "生成速度、段落和氛围建议。", "tone-line"],
+            ["音乐素材管理", "整理 BGM、歌词和版本。", "tone-violet"],
+          ],
+        },
+        {
+          cat: "发布",
+          layout: "layout-5",
+          cards: [
+            ["发布包", "正文、封面、标签和注意事项。", "big tone-ink"],
+            ["平台适配", "同一内容生成不同平台版本。", "tone-blue"],
+            ["标签建议", "生成话题、标签和摘要。", "tone-violet"],
+            ["确认清单", "发布前检查封面、正文和风险。", "tall tone-blue"],
+            ["草稿整理", "把素材整理成可确认草稿。", "tone-line"],
+            ["发布时间", "建议发布节奏和时间窗口。", ""],
+            ["多账号版本", "按账号方向生成差异化版本。", "wide tone-ink"],
+            ["风险提示", "提醒授权、敏感词和平台规则。", "tall tone-violet"],
+            ["发布回执", "记录草稿、失败和下一步。", "tone-blue"],
+            ["平台检查", "发布前核对尺寸、标题和标签。", "tone-violet"],
+            ["授权提醒", "确认账号权限和自动发布边界。", "tone-line"],
+            ["发布任务", "把确认动作变成可追踪任务。", "tone-blue"],
+          ],
+        },
+        {
+          cat: "复盘",
+          layout: "layout-6",
+          cards: [
+            ["内容复盘", "看表现，改下一轮策略。", "big tone-ink"],
+            ["爆点提取", "找到被用户记住的表达。", "tone-violet"],
+            ["账号诊断", "观察定位、频率和内容结构。", "tone-blue"],
+            ["选题回收", "把好内容变成新选题。", "tall tone-violet"],
+            ["平台对比", "看不同平台的反馈差异。", "tone-line"],
+            ["素材沉淀", "把有效素材放回资产库。", ""],
+            ["下一轮计划", "生成下一组内容节奏。", "wide tone-ink"],
+            ["长期记忆", "让助手越来越懂你的 IP。", "tall tone-blue"],
+            ["栏目优化", "让持续输出更有方向。", "tone-violet"],
+            ["数据看板", "集中查看作品和账号表现。", "tone-blue"],
+            ["内容归档", "把有效素材沉淀回资产库。", "tone-line"],
+            ["复盘报告", "生成下一轮策略摘要。", "tone-violet"],
+          ],
+        },
+      ];
+
+      const toolGrid = document.getElementById("toolGrid");
+      const toolCats = document.getElementById("toolCats");
+      const toolPageCount = document.getElementById("toolPageCount");
+      const toolPrev = document.getElementById("toolPrev");
+      const toolNext = document.getElementById("toolNext");
+      let toolPage = 0;
+
+      function renderTools(pageIndex) {
+        const normalized = (pageIndex + toolGroups.length) % toolGroups.length;
+        toolPage = normalized;
+        const group = toolGroups[normalized];
+        toolGrid.style.opacity = "0";
+        window.setTimeout(() => {
+          toolGrid.className = `tool-grid ${group.layout}`;
+          toolGrid.innerHTML = group.cards
+            .map(([title, desc, size]) => `<article class="tool-card ${size}"><h3>${title}</h3><p>${desc}</p></article>`)
+            .join("");
+          document.querySelectorAll("#toolCats .tool-cat").forEach((tab) => {
+            tab.classList.toggle("is-active", tab.textContent.trim() === group.cat);
+          });
+          toolPageCount.textContent = `${normalized + 1} / ${toolGroups.length}`;
+          toolGrid.style.opacity = "1";
+        }, 120);
+      }
+
+      toolCats.addEventListener("click", (event) => {
+        const button = event.target.closest(".tool-cat");
+        if (!button) return;
+        const index = toolGroups.findIndex((group) => group.cat === button.textContent.trim());
+        if (index >= 0) renderTools(index);
+      });
+
+      toolPrev.addEventListener("click", () => renderTools(toolPage - 1));
+      toolNext.addEventListener("click", () => renderTools(toolPage + 1));
+
+      const observer = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) entry.target.classList.add("is-visible");
+          });
+        },
+        { threshold: 0.18 },
+      );
+      document.querySelectorAll(".reveal").forEach((element) => observer.observe(element));
+
+      updateAll();
+    </script>
+  </body>
+</html>

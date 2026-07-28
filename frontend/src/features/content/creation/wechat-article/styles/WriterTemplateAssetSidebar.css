@@ -1,0 +1,10 @@
+.template-asset-sidebar-empty {
+  padding: 16px 14px;
+  border: 1px dashed rgb(29 29 31 / 7.5%);
+  border-radius: 14px;
+  background: #fff;
+  color: #1d1d1f;
+  font-size: 13px;
+  line-height: 1.7;
+  box-shadow: none;
+}

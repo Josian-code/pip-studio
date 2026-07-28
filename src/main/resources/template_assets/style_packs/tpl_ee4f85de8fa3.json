@@ -1,0 +1,3575 @@
+{
+  "template_meta": {
+    "template_id": "tpl_ee4f85de8fa3",
+    "template_name": "有效学习的 科学方法论",
+    "source_file": "教育学习/t1.html",
+    "source_kind": "local_html",
+    "source_format": "html",
+    "source_url": "",
+    "source_hash": "cd3ea1f7cf169ab1235491b3a4e4914a01263848",
+    "style_name": "教育学习模板组件",
+    "template_type": "wechat_article_html",
+    "visual_summary": "主色 #333, #4e54c8, #8f94fb，包含渐变背景，有卡片阴影，圆角组件明显，版式为 card_stack",
+    "suitable_for": [
+      "教育学习"
+    ],
+    "avoid_for": [],
+    "content_density": "high",
+    "layout_type": "card_stack",
+    "has_animation": true,
+    "has_svg": true,
+    "has_image": false,
+    "has_chart": false,
+    "wechat_compatibility": "high",
+    "extracted_at": "2026-05-30T06:49:41Z",
+    "engine_version": "template-asset-engine-v1"
+  },
+  "design_dna": {
+    "primary_colors": [
+      "#333",
+      "#4e54c8",
+      "#8f94fb"
+    ],
+    "secondary_colors": [
+      "white",
+      "rgba(78, 84, 200, 0.3)",
+      "rgba(0, 0, 0, 0.05)"
+    ],
+    "accent_colors": [
+      "white",
+      "rgba(78, 84, 200, 0.3)",
+      "rgba(0, 0, 0, 0.05)",
+      "#444",
+      "#f1f2ff"
+    ],
+    "background_colors": [
+      "#4e54c8",
+      "#8f94fb",
+      "white",
+      "#f1f2ff",
+      "#f8f9ff",
+      "#f5f7fa",
+      "#e4e8f0"
+    ],
+    "gradients": [
+      "linear-gradient(160deg, #4e54c8 0%, #8f94fb 100%)",
+      "linear-gradient(135deg, #f5f7fa 0%, #e4e8f0 100%)"
+    ],
+    "font_families": [
+      "'PingFang SC', 'Microsoft YaHei', sans-serif"
+    ],
+    "font_scale": {
+      "h1": "2.2rem",
+      "h2": "1.5rem",
+      "h3": "1.2rem",
+      "body": "1rem",
+      "caption": "0.9rem"
+    },
+    "font_weight_scale": {
+      "title": "700",
+      "subtitle": "600",
+      "section_title": "600",
+      "body": "600",
+      "strong": "800"
+    },
+    "radius_scale": [
+      "0 0 25px 25px",
+      "18px",
+      "50%",
+      "12px",
+      "15px",
+      "10px"
+    ],
+    "shadow_styles": [
+      "0 4px 15px rgba(78, 84, 200, 0.3)",
+      "0 5px 15px rgba(0, 0, 0, 0.05)",
+      "0 5px 15px rgba(78, 84, 200, 0.3)"
+    ],
+    "spacing_scale": [
+      "margin: 0",
+      "padding: 0",
+      "padding: 28px 20px",
+      "margin-bottom: 25px",
+      "margin: 15px 0 0",
+      "padding: 20px",
+      "margin: 0 0 25px",
+      "margin: 0 auto 15px",
+      "margin: 0 0 15px",
+      "padding: 25px 20px 10px",
+      "margin-bottom: 20px",
+      "margin-right: 15px",
+      "margin: 20px 0 12px",
+      "padding: 15px",
+      "margin: 20px 0",
+      "padding: 25px 20px",
+      "margin: 25px 0 12px",
+      "margin-right: 10px",
+      "margin: 0 0 12px",
+      "margin: 0 0 20px",
+      "margin-bottom: 15px",
+      "margin: 0 0 8px",
+      "margin: 25px 0 15px",
+      "gap: 10px",
+      "margin: 15px 0",
+      "padding: 12px",
+      "margin: 0 0 5px",
+      "padding: 5px",
+      "margin: 0 0 10px",
+      "padding: 25px 20px 20px",
+      "margin-top: 25px"
+    ],
+    "border_styles": [
+      "border-radius: 0 0 25px 25px",
+      "border-radius: 18px",
+      "border-radius: 50%",
+      "border-radius: 12px",
+      "border-left: 4px solid #4e54c8",
+      "border-radius: 15px",
+      "border-radius: 10px"
+    ],
+    "card_styles": [
+      "linear-gradient(160deg, #4e54c8 0%, #8f94fb 100%)",
+      "0 0 25px 25px",
+      "0 4px 15px rgba(78, 84, 200, 0.3)",
+      "white",
+      "18px",
+      "0 5px 15px rgba(0, 0, 0, 0.05)",
+      "50%",
+      "#4e54c8",
+      "#f1f2ff",
+      "12px",
+      "#8f94fb",
+      "#f8f9ff",
+      "#f5f7fa",
+      "15px",
+      "10px",
+      "linear-gradient(135deg, #f5f7fa 0%, #e4e8f0 100%)",
+      "0 5px 15px rgba(78, 84, 200, 0.3)"
+    ],
+    "title_styles": [
+      "font-size: 2.2rem; margin: 0; font-weight: 700; letter-spacing: -0.5px; line-height: 1.2;",
+      "font-size: 1.5rem; margin: 0 0 15px; text-align: center; color: #4e54c8; font-weight: 600;",
+      "font-size: 1.5rem; margin: 0; font-weight: 600; color: #333;",
+      "font-size: 1.2rem; margin: 20px 0 12px; color: #4e54c8; font-weight: 600;",
+      "font-size: 1.2rem; margin: 25px 0 12px; color: #8f94fb; font-weight: 600; display: flex; align-items: center;",
+      "font-size: 1.2rem; margin: 0 0 12px; color: #8f94fb; font-weight: 600; display: flex; align-items: center;",
+      "font-size: 1.1rem; margin: 0 0 15px; color: #4e54c8; font-weight: 600;",
+      "font-size: 1.2rem; margin: 25px 0 15px; color: #4e54c8; font-weight: 600;",
+      "font-size: 1.1rem; margin: 0 0 10px; color: #8f94fb; font-weight: 600;",
+      "font-size: 1.5rem; margin: 0 0 20px; font-weight: 600; text-align: center;"
+    ],
+    "paragraph_styles": [
+      "font-size: 1.1rem; margin: 15px 0 0; opacity: 0.9; font-weight: 300; letter-spacing: 0.5px;",
+      "margin: 0 0 15px; font-size: 1rem; text-align: justify; text-indent: 2em; color: #444;",
+      "margin: 0; font-size: 1rem; text-align: justify; text-indent: 2em; color: #444;",
+      "margin: 0; font-size: 0.95rem; font-weight: 500; color: #333;",
+      "margin: 0; font-size: 0.95rem; color: #555; font-style: italic;",
+      "margin: 0 0 20px; font-size: 1rem; text-align: justify; text-indent: 2em; color: #444;",
+      "margin: 0; font-size: 0.95rem; color: #555;",
+      "margin: 0 0 5px; font-size: 0.9rem; font-weight: 600; color: #4e54c8;",
+      "margin: 0; font-size: 0.85rem; color: #555;",
+      "margin: 0 0 10px; font-size: 0.95rem; color: #444;",
+      "margin: 0; font-size: 0.95rem; color: #444; font-weight: 500;",
+      "margin: 0 0 15px; font-size: 1rem; text-align: justify; text-indent: 2em; opacity: 0.9;",
+      "margin: 0 0 20px; font-size: 1rem; text-align: justify; text-indent: 2em; opacity: 0.9;",
+      "margin: 15px 0 0; font-size: 1.1rem; font-weight: 600; letter-spacing: 1px;"
+    ],
+    "image_styles": [],
+    "icon_styles": [
+      "width: 65px; height: 65px; display: block; margin: 0 auto 15px;",
+      "width: 24px; height: 24px;",
+      "width: 50px; height: 50px; margin-right: 15px;",
+      "width: 60px; height: 60px;"
+    ],
+    "svg_styles": [
+      "width: 65px; height: 65px; display: block; margin: 0 auto 15px;",
+      "width: 24px; height: 24px;",
+      "width: 50px; height: 50px; margin-right: 15px;",
+      "width: 60px; height: 60px;"
+    ],
+    "animation_styles": [
+      "<animate attributeName=\"stroke-dashoffset\" begin=\"0s\" dur=\"1.5s\" fill=\"freeze\" from=\"100\" to=\"0\"></animate>",
+      "<animate attributeName=\"stroke-dasharray\" begin=\"0s\" dur=\"1s\" fill=\"freeze\" from=\"0 44\" to=\"44 44\"></animate>",
+      "<animate attributeName=\"stroke-dasharray\" begin=\"0s\" dur=\"1.5s\" fill=\"freeze\" from=\"0 63\" to=\"63 63\"></animate>"
+    ],
+    "decoration_styles": [
+      "border-radius: 0 0 25px 25px",
+      "border-radius: 18px",
+      "border-radius: 50%",
+      "border-radius: 12px",
+      "border-left: 4px solid #4e54c8",
+      "border-radius: 15px",
+      "border-radius: 10px",
+      "linear-gradient(160deg, #4e54c8 0%, #8f94fb 100%)",
+      "linear-gradient(135deg, #f5f7fa 0%, #e4e8f0 100%)",
+      "0 4px 15px rgba(78, 84, 200, 0.3)",
+      "0 5px 15px rgba(0, 0, 0, 0.05)",
+      "0 5px 15px rgba(78, 84, 200, 0.3)"
+    ],
+    "layout_patterns": [
+      "display: block",
+      "display: flex",
+      "align-items: center",
+      "justify-content: center",
+      "display: inline-flex",
+      "display: grid",
+      "grid-template-columns: repeat(auto-fit, minmax(140px, 1fr))",
+      "gap: 10px"
+    ],
+    "visual_mood": [
+      "gradient",
+      "card_shadow",
+      "high_contrast",
+      "教育学习"
+    ],
+    "content_density": "high",
+    "wechat_compatibility_notes": []
+  },
+  "components": [
+    {
+      "component_id": "tpl_ee4f85de8fa3_page_container_001",
+      "template_id": "tpl_ee4f85de8fa3",
+      "component_type": "page_container",
+      "component_name": "整页容器",
+      "component_role": "承载整篇文章的外层排版、字体、背景和全局间距。",
+      "raw_html": "<section style=\"font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif; color: #333; line-height: 1.6; margin: 0; padding: 0; font-size: 16px;\">{{content}}</section>",
+      "normalized_html": "<section style=\"font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif; color: #333; line-height: 1.6; margin: 0; padding: 0; font-size: 16px;\">{{content}}</section>",
+      "slots": {
+        "content": {
+          "type": "html",
+          "kind": "content",
+          "original": ""
+        }
+      },
+      "item_template": null,
+      "style_tokens": {
+        "colors": [
+          "#333",
+          "#4e54c8",
+          "#8f94fb",
+          "white",
+          "rgba(78, 84, 200, 0.3)",
+          "rgba(0, 0, 0, 0.05)",
+          "#444",
+          "#f1f2ff",
+          "#f8f9ff",
+          "#555",
+          "#f5f7fa",
+          "#e4e8f0"
+        ],
+        "gradients": [
+          "linear-gradient(160deg, #4e54c8 0%, #8f94fb 100%)",
+          "linear-gradient(135deg, #f5f7fa 0%, #e4e8f0 100%)"
+        ],
+        "font_sizes": [
+          "16px",
+          "2.2rem",
+          "2.5rem",
+          "1.1rem",
+          "1.5rem",
+          "1rem",
+          "1.2rem",
+          "0.95rem",
+          "0.9rem",
+          "0.85rem"
+        ],
+        "font_weights": [
+          "700",
+          "800",
+          "300",
+          "600",
+          "500"
+        ],
+        "font_families": [
+          "'PingFang SC', 'Microsoft YaHei', sans-serif"
+        ],
+        "radius": [
+          "0 0 25px 25px",
+          "18px",
+          "50%",
+          "12px",
+          "15px",
+          "10px"
+        ],
+        "shadows": [
+          "0 4px 15px rgba(78, 84, 200, 0.3)",
+          "0 5px 15px rgba(0, 0, 0, 0.05)",
+          "0 5px 15px rgba(78, 84, 200, 0.3)"
+        ],
+        "spacing": [
+          "margin: 0",
+          "padding: 0",
+          "padding: 28px 20px",
+          "margin-bottom: 25px",
+          "margin: 15px 0 0",
+          "padding: 20px",
+          "margin: 0 0 25px",
+          "margin: 0 auto 15px",
+          "margin: 0 0 15px",
+          "padding: 25px 20px 10px",
+          "margin-bottom: 20px",
+          "margin-right: 15px",
+          "margin: 20px 0 12px",
+          "padding: 15px",
+          "margin: 20px 0",
+          "padding: 25px 20px",
+          "margin: 25px 0 12px",
+          "margin-right: 10px",
+          "margin: 0 0 12px",
+          "margin: 0 0 20px",
+          "margin-bottom: 15px",
+          "margin: 0 0 8px",
+          "margin: 25px 0 15px",
+          "gap: 10px",
+          "margin: 15px 0",
+          "padding: 12px",
+          "margin: 0 0 5px",
+          "padding: 5px",
+          "margin: 0 0 10px",
+          "padding: 25px 20px 20px",
+          "margin-top: 25px"
+        ],
+        "borders": [
+          "border-radius: 0 0 25px 25px",
+          "border-radius: 18px",
+          "border-radius: 50%",
+          "border-radius: 12px",
+          "border-left: 4px solid #4e54c8",
+          "border-radius: 15px",
+          "border-radius: 10px"
+        ],
+        "layout": [
+          "display: block",
+          "display: flex",
+          "align-items: center",
+          "justify-content: center",
+          "display: inline-flex",
+          "display: grid",
+          "grid-template-columns: repeat(auto-fit, minmax(140px, 1fr))",
+          "gap: 10px"
+        ]
+      },
+      "assets_used": [],
+      "visual_weight": "high",
+      "content_density": "high",
+      "repeatable": false,
+      "max_usage_per_article": 1,
+      "allowed_positions": [
+        "start"
+      ],
+      "required_position": "start",
+      "suitable_for_sections": [],
+      "not_suitable_for_sections": [],
+      "compatible_with": [],
+      "incompatible_with": [],
+      "lock_rules": {
+        "locked": [
+          "style",
+          "layout",
+          "structure"
+        ],
+        "editable": [
+          "text",
+          "image_url",
+          "alt"
+        ]
+      },
+      "usage_rules": {
+        "repeatable": false,
+        "max_usage_per_article": 1,
+        "allowed_positions": [
+          "start"
+        ],
+        "required_before": [],
+        "required_after": [],
+        "avoid_adjacent_same_type": true,
+        "min_text_length": 0,
+        "max_text_length": 900
+      },
+      "mock_data": {
+        "content": "这里插入正文内容。"
+      },
+      "wechat_compatibility": "high",
+      "compatibility_warnings": [],
+      "quality_score": {
+        "overall": 1.0,
+        "has_clear_role": true,
+        "has_slots": true,
+        "has_complete_raw_html": true,
+        "has_complete_normalized_html": true,
+        "has_assets_preserved": true,
+        "is_reusable": true,
+        "is_style_consistent": true
+      },
+      "dom_order": 0,
+      "component_origin": "template",
+      "insertable": false,
+      "wechat_safe_html": "<section data-darkmode-bgcolor=\"transparent\" data-darkmode-color=\"#c8c8c8\" style=\"font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif; color: #333; line-height: 1.6; margin: 0; padding: 0; font-size: 16px;\">{{content}}</section>",
+      "ai_schema": {
+        "component_id": "tpl_ee4f85de8fa3_page_container_001",
+        "component_type": "page_container",
+        "component_name": "整页容器",
+        "content_shape": "generic",
+        "use_when": "承载整篇文章的外层排版、字体、背景和全局间距。",
+        "avoid_when": "",
+        "allowed_positions": [
+          "start"
+        ],
+        "repeatable": false,
+        "visual_weight": "high",
+        "slot_schema": [
+          {
+            "slot_key": "content",
+            "kind": "content",
+            "type": "html"
+          }
+        ],
+        "wechat_safe": true,
+        "compatibility_warnings": []
+      }
+    },
+    {
+      "component_id": "tpl_ee4f85de8fa3_cover_001",
+      "template_id": "tpl_ee4f85de8fa3",
+      "component_type": "cover",
+      "component_name": "封面模块",
+      "component_role": "适用于文章开篇主标题和主题引入。",
+      "raw_html": "<section style=\"padding: 28px 20px; background: linear-gradient(160deg, #4e54c8 0%, #8f94fb 100%); color: white; border-radius: 0 0 25px 25px; box-shadow: 0 4px 15px rgba(78, 84, 200, 0.3); margin-bottom: 25px;\">\n<h1 style=\"font-size: 2.2rem; margin: 0; font-weight: 700; letter-spacing: -0.5px; line-height: 1.2;\">{{tpl_ee4f85de8fa3_cover_001_title_1}}<br/><span style=\"font-size: 2.5rem; font-weight: 800;\">{{tpl_ee4f85de8fa3_cover_001_label_1}}</span></h1>\n<p style=\"font-size: 1.1rem; margin: 15px 0 0; opacity: 0.9; font-weight: 300; letter-spacing: 0.5px;\">{{tpl_ee4f85de8fa3_cover_001_paragraph_1}}</p>\n</section>",
+      "normalized_html": "<section style=\"padding: 28px 20px; background: linear-gradient(160deg, #4e54c8 0%, #8f94fb 100%); color: white; border-radius: 0 0 25px 25px; box-shadow: 0 4px 15px rgba(78, 84, 200, 0.3); margin-bottom: 25px;\">\n<h1 style=\"font-size: 2.2rem; margin: 0; font-weight: 700; letter-spacing: -0.5px; line-height: 1.2;\">{{tpl_ee4f85de8fa3_cover_001_title_1}}<br/><span style=\"font-size: 2.5rem; font-weight: 800;\">{{tpl_ee4f85de8fa3_cover_001_label_1}}</span></h1>\n<p style=\"font-size: 1.1rem; margin: 15px 0 0; opacity: 0.9; font-weight: 300; letter-spacing: 0.5px;\">{{tpl_ee4f85de8fa3_cover_001_paragraph_1}}</p>\n</section>",
+      "slots": {
+        "tpl_ee4f85de8fa3_cover_001_title_1": {
+          "type": "string",
+          "kind": "title",
+          "original": "有效学习的"
+        },
+        "tpl_ee4f85de8fa3_cover_001_label_1": {
+          "type": "string",
+          "kind": "label",
+          "original": "科学方法论"
+        },
+        "tpl_ee4f85de8fa3_cover_001_paragraph_1": {
+          "type": "string",
+          "kind": "paragraph",
+          "original": "解锁高效学习的关键策略"
+        }
+      },
+      "item_template": null,
+      "style_tokens": {
+        "colors": [
+          "#4e54c8",
+          "#8f94fb",
+          "white",
+          "rgba(78, 84, 200, 0.3)"
+        ],
+        "gradients": [
+          "linear-gradient(160deg, #4e54c8 0%, #8f94fb 100%)"
+        ],
+        "font_sizes": [
+          "2.2rem",
+          "2.5rem",
+          "1.1rem"
+        ],
+        "font_weights": [
+          "700",
+          "800",
+          "300"
+        ],
+        "font_families": [],
+        "radius": [
+          "0 0 25px 25px"
+        ],
+        "shadows": [
+          "0 4px 15px rgba(78, 84, 200, 0.3)"
+        ],
+        "spacing": [
+          "padding: 28px 20px",
+          "margin-bottom: 25px",
+          "margin: 0",
+          "margin: 15px 0 0"
+        ],
+        "borders": [
+          "border-radius: 0 0 25px 25px"
+        ],
+        "layout": []
+      },
+      "assets_used": [
+        "tpl_ee4f85de8fa3_gradient_001",
+        "tpl_ee4f85de8fa3_radius_001",
+        "tpl_ee4f85de8fa3_shadow_001",
+        "tpl_ee4f85de8fa3_radius_005"
+      ],
+      "visual_weight": "high",
+      "content_density": "low",
+      "repeatable": false,
+      "max_usage_per_article": 1,
+      "allowed_positions": [
+        "start"
+      ],
+      "required_position": "start",
+      "suitable_for_sections": [],
+      "not_suitable_for_sections": [],
+      "compatible_with": [],
+      "incompatible_with": [],
+      "lock_rules": {
+        "locked": [
+          "style",
+          "svg",
+          "layout",
+          "animation",
+          "decoration",
+          "structure"
+        ],
+        "editable": [
+          "text",
+          "image_url",
+          "alt",
+          "date",
+          "data_value",
+          "tags",
+          "list_items"
+        ]
+      },
+      "usage_rules": {
+        "repeatable": false,
+        "max_usage_per_article": 1,
+        "allowed_positions": [
+          "start"
+        ],
+        "required_before": [],
+        "required_after": [],
+        "avoid_adjacent_same_type": true,
+        "min_text_length": 0,
+        "max_text_length": 900
+      },
+      "mock_data": {
+        "tpl_ee4f85de8fa3_cover_001_title_1": "主标题",
+        "tpl_ee4f85de8fa3_cover_001_label_1": "标签",
+        "tpl_ee4f85de8fa3_cover_001_paragraph_1": "正文内容"
+      },
+      "wechat_compatibility": "high",
+      "compatibility_warnings": [],
+      "quality_score": {
+        "overall": 1.0,
+        "has_clear_role": true,
+        "has_slots": true,
+        "has_complete_raw_html": true,
+        "has_complete_normalized_html": true,
+        "has_assets_preserved": true,
+        "is_reusable": true,
+        "is_style_consistent": true
+      },
+      "dom_order": 0,
+      "source_text_excerpt": "有效学习的 科学方法论 解锁高效学习的关键策略",
+      "slot_keys": [
+        "tpl_ee4f85de8fa3_cover_001_title_1",
+        "tpl_ee4f85de8fa3_cover_001_label_1",
+        "tpl_ee4f85de8fa3_cover_001_paragraph_1"
+      ],
+      "wechat_safe_html": "<section style=\"padding: 28px 20px; background: linear-gradient(160deg, #4e54c8 0%, #8f94fb 100%); color: white; border-radius: 0 0 25px 25px; box-shadow: 0 4px 15px rgba(78, 84, 200, 0.3); margin-bottom: 25px;\">\n<h1 style=\"font-size: 2.2rem; margin: 0; font-weight: 700; letter-spacing: -0.5px; line-height: 1.2;\">{{tpl_ee4f85de8fa3_cover_001_title_1}}<br/><span style=\"font-size: 2.5rem; font-weight: 800;\">{{tpl_ee4f85de8fa3_cover_001_label_1}}</span></h1>\n<p style=\"font-size: 1.1rem; margin: 15px 0 0; opacity: 0.9; font-weight: 300; letter-spacing: 0.5px;\">{{tpl_ee4f85de8fa3_cover_001_paragraph_1}}</p>\n</section>",
+      "component_origin": "template",
+      "component_shape": "template_preserved",
+      "insertable": true,
+      "style_contract": {
+        "accent_color": "rgba(78, 84, 200, 0.3)",
+        "text_color": "#333333",
+        "background": "#4e54c8",
+        "soft_background": "linear-gradient(160deg, #4e54c8 0%, #8f94fb 100%)",
+        "radius": "0 0 25px 25px",
+        "shadow": "0 4px 15px rgba(78, 84, 200, 0.3)",
+        "has_inline_icon": false
+      },
+      "prototype_signature": "4b033b53e7172152c54d",
+      "prototype_usage_count": 1,
+      "prototype_occurrences": [
+        {
+          "component_id": "tpl_ee4f85de8fa3_cover_001",
+          "dom_order": 0,
+          "component_type": "cover",
+          "text_excerpt": "有效学习的 科学方法论 解锁高效学习的关键策略"
+        }
+      ],
+      "ai_schema": {
+        "component_id": "tpl_ee4f85de8fa3_cover_001",
+        "component_type": "cover",
+        "component_name": "封面模块",
+        "content_shape": "hero",
+        "use_when": "适用于文章开篇主标题和主题引入。",
+        "avoid_when": "短讯快报、极简无封面场景",
+        "allowed_positions": [
+          "start"
+        ],
+        "repeatable": false,
+        "visual_weight": "high",
+        "slot_schema": [
+          {
+            "slot_key": "tpl_ee4f85de8fa3_cover_001_title_1",
+            "kind": "title",
+            "type": "string",
+            "example": "有效学习的"
+          },
+          {
+            "slot_key": "tpl_ee4f85de8fa3_cover_001_label_1",
+            "kind": "label",
+            "type": "string",
+            "example": "科学方法论"
+          },
+          {
+            "slot_key": "tpl_ee4f85de8fa3_cover_001_paragraph_1",
+            "kind": "paragraph",
+            "type": "string",
+            "example": "解锁高效学习的关键策略"
+          }
+        ],
+        "wechat_safe": true,
+        "compatibility_warnings": []
+      }
+    },
+    {
+      "component_id": "tpl_ee4f85de8fa3_intro_001",
+      "template_id": "tpl_ee4f85de8fa3",
+      "component_type": "intro",
+      "component_name": "导语模块",
+      "component_role": "适用于正文开头的背景交代、问题引入或摘要说明。",
+      "raw_html": "<section data-template-fragment=\"intro-visual\" style=\"padding: 20px; margin: 0 0 25px; background: white; border-radius: 18px; box-shadow: 0 5px 15px rgba(0, 0, 0, 0.05);\">\n<svg fill=\"none\" stroke=\"#4e54c8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\" style=\"width: 65px; height: 65px; display: block; margin: 0 auto 15px;\" viewBox=\"0 0 24 24\">\n<path d=\"M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72 12.84 12.84 0 00.7 2.81 2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45 12.84 12.84 0 002.81.7A2 2 0 0122 16.92z\" stroke-dasharray=\"100\" stroke-dashoffset=\"100\">\n<animate attributeName=\"stroke-dashoffset\" begin=\"0s\" dur=\"1.5s\" fill=\"freeze\" from=\"100\" to=\"0\"></animate>\n</path>\n</svg>\n<h2 style=\"font-size: 1.5rem; margin: 0 0 15px; text-align: center; color: #4e54c8; font-weight: 600;\">{{tpl_ee4f85de8fa3_intro_001_section_title_1}}</h2>\n</section>",
+      "normalized_html": "<section data-template-fragment=\"intro-visual\" style=\"padding: 20px; margin: 0 0 25px; background: white; border-radius: 18px; box-shadow: 0 5px 15px rgba(0, 0, 0, 0.05);\">\n<svg fill=\"none\" stroke=\"#4e54c8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\" style=\"width: 65px; height: 65px; display: block; margin: 0 auto 15px;\" viewBox=\"0 0 24 24\">\n<path d=\"M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72 12.84 12.84 0 00.7 2.81 2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45 12.84 12.84 0 002.81.7A2 2 0 0122 16.92z\" stroke-dasharray=\"100\" stroke-dashoffset=\"100\">\n<animate attributeName=\"stroke-dashoffset\" begin=\"0s\" dur=\"1.5s\" fill=\"freeze\" from=\"100\" to=\"0\"></animate>\n</path>\n</svg>\n<h2 style=\"font-size: 1.5rem; margin: 0 0 15px; text-align: center; color: #4e54c8; font-weight: 600;\">{{tpl_ee4f85de8fa3_intro_001_section_title_1}}</h2>\n</section>",
+      "slots": {
+        "tpl_ee4f85de8fa3_intro_001_section_title_1": {
+          "type": "string",
+          "kind": "section_title",
+          "original": "前言"
+        }
+      },
+      "item_template": null,
+      "style_tokens": {
+        "colors": [
+          "white",
+          "rgba(0, 0, 0, 0.05)",
+          "#4e54c8"
+        ],
+        "gradients": [],
+        "font_sizes": [
+          "1.5rem"
+        ],
+        "font_weights": [
+          "600"
+        ],
+        "font_families": [],
+        "radius": [
+          "18px"
+        ],
+        "shadows": [
+          "0 5px 15px rgba(0, 0, 0, 0.05)"
+        ],
+        "spacing": [
+          "padding: 20px",
+          "margin: 0 0 25px",
+          "margin: 0 auto 15px",
+          "margin: 0 0 15px"
+        ],
+        "borders": [
+          "border-radius: 18px"
+        ],
+        "layout": [
+          "display: block"
+        ]
+      },
+      "assets_used": [
+        "tpl_ee4f85de8fa3_radius_002",
+        "tpl_ee4f85de8fa3_shadow_002",
+        "tpl_ee4f85de8fa3_radius_005"
+      ],
+      "visual_weight": "high",
+      "content_density": "low",
+      "repeatable": false,
+      "max_usage_per_article": 1,
+      "allowed_positions": [
+        "start"
+      ],
+      "required_position": "",
+      "suitable_for_sections": [],
+      "not_suitable_for_sections": [],
+      "compatible_with": [],
+      "incompatible_with": [],
+      "lock_rules": {
+        "locked": [
+          "style",
+          "svg",
+          "layout",
+          "animation",
+          "decoration",
+          "structure"
+        ],
+        "editable": [
+          "text",
+          "image_url",
+          "alt",
+          "date",
+          "data_value",
+          "tags",
+          "list_items"
+        ]
+      },
+      "usage_rules": {
+        "repeatable": false,
+        "max_usage_per_article": 1,
+        "allowed_positions": [
+          "start"
+        ],
+        "required_before": [],
+        "required_after": [],
+        "avoid_adjacent_same_type": true,
+        "min_text_length": 0,
+        "max_text_length": 900
+      },
+      "mock_data": {
+        "tpl_ee4f85de8fa3_intro_001_section_title_1": "章节标题"
+      },
+      "wechat_compatibility": "high",
+      "compatibility_warnings": [],
+      "quality_score": {
+        "overall": 1.0,
+        "has_clear_role": true,
+        "has_slots": true,
+        "has_complete_raw_html": true,
+        "has_complete_normalized_html": true,
+        "has_assets_preserved": true,
+        "is_reusable": true,
+        "is_style_consistent": true
+      },
+      "dom_order": 100,
+      "source_text_excerpt": "前言",
+      "slot_keys": [
+        "tpl_ee4f85de8fa3_intro_001_section_title_1"
+      ],
+      "wechat_safe_html": "<section data-template-fragment=\"intro-visual\" style=\"padding: 20px; margin: 0 0 25px; background: white; border-radius: 18px; box-shadow: 0 5px 15px rgba(0, 0, 0, 0.05);\">\n<svg fill=\"none\" stroke=\"#4e54c8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\" style=\"width: 65px; height: 65px; display: block; margin: 0 auto 15px;\" viewBox=\"0 0 24 24\">\n<path d=\"M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72 12.84 12.84 0 00.7 2.81 2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45 12.84 12.84 0 002.81.7A2 2 0 0122 16.92z\" stroke-dasharray=\"100\" stroke-dashoffset=\"100\">\n<animate attributeName=\"stroke-dashoffset\" begin=\"0s\" dur=\"1.5s\" fill=\"freeze\" from=\"100\" to=\"0\"></animate>\n</path>\n</svg>\n<h2 style=\"font-size: 1.5rem; margin: 0 0 15px; text-align: center; color: #4e54c8; font-weight: 600;\">{{tpl_ee4f85de8fa3_intro_001_section_title_1}}</h2>\n</section>",
+      "component_origin": "template",
+      "component_shape": "template_preserved",
+      "insertable": true,
+      "style_contract": {
+        "accent_color": "rgba(0, 0, 0, 0.05)",
+        "text_color": "#4e54c8",
+        "background": "white",
+        "soft_background": "#f8f9ff",
+        "radius": "18px",
+        "shadow": "0 5px 15px rgba(0, 0, 0, 0.05)",
+        "has_inline_icon": true
+      },
+      "prototype_signature": "598b4c84f587336e486f",
+      "prototype_usage_count": 1,
+      "prototype_occurrences": [
+        {
+          "component_id": "tpl_ee4f85de8fa3_intro_001",
+          "dom_order": 100,
+          "component_type": "intro",
+          "text_excerpt": "前言"
+        }
+      ],
+      "ai_schema": {
+        "component_id": "tpl_ee4f85de8fa3_intro_001",
+        "component_type": "intro",
+        "component_name": "导语模块",
+        "content_shape": "intro_paragraphs",
+        "use_when": "适用于正文开头的背景交代、问题引入或摘要说明。",
+        "avoid_when": "纯列表快讯",
+        "allowed_positions": [
+          "start"
+        ],
+        "repeatable": false,
+        "visual_weight": "high",
+        "slot_schema": [
+          {
+            "slot_key": "tpl_ee4f85de8fa3_intro_001_section_title_1",
+            "kind": "section_title",
+            "type": "string",
+            "example": "前言"
+          }
+        ],
+        "wechat_safe": true,
+        "compatibility_warnings": []
+      }
+    },
+    {
+      "component_id": "tpl_ee4f85de8fa3_section_header_001",
+      "template_id": "tpl_ee4f85de8fa3",
+      "component_type": "section_header",
+      "component_name": "圆形图标章节标题",
+      "component_role": "适合开启一个大章节。",
+      "raw_html": "<section data-template-fragment=\"section-icon-header\" style=\"display: flex; align-items: center; margin-bottom: 20px;\">\n<section style=\"width: 40px; height: 40px; border-radius: 50%; background: #4e54c8; display: flex; justify-content: center; align-items: center; margin-right: 15px;\">\n<svg fill=\"white\" style=\"width: 24px; height: 24px;\" viewBox=\"0 0 24 24\">\n<path d=\"M12 3L1 9l11 6 11-6-11-6zM1 9v6l11 6 11-6V9\"></path>\n</svg>\n</section>\n<h2 style=\"font-size: 1.5rem; margin: 0; font-weight: 600; color: #333;\">{{tpl_ee4f85de8fa3_section_header_001_section_title_1}}</h2>\n</section>",
+      "normalized_html": "<section data-template-fragment=\"section-icon-header\" style=\"display: flex; align-items: center; margin-bottom: 20px;\">\n<section style=\"width: 40px; height: 40px; border-radius: 50%; background: #4e54c8; display: flex; justify-content: center; align-items: center; margin-right: 15px;\">\n<svg fill=\"white\" style=\"width: 24px; height: 24px;\" viewBox=\"0 0 24 24\">\n<path d=\"M12 3L1 9l11 6 11-6-11-6zM1 9v6l11 6 11-6V9\"></path>\n</svg>\n</section>\n<h2 style=\"font-size: 1.5rem; margin: 0; font-weight: 600; color: #333;\">{{tpl_ee4f85de8fa3_section_header_001_section_title_1}}</h2>\n</section>",
+      "slots": {
+        "tpl_ee4f85de8fa3_section_header_001_section_title_1": {
+          "type": "string",
+          "kind": "section_title",
+          "original": "学习的认知基础"
+        }
+      },
+      "item_template": null,
+      "style_tokens": {
+        "colors": [
+          "#4e54c8",
+          "#333"
+        ],
+        "gradients": [],
+        "font_sizes": [
+          "1.5rem"
+        ],
+        "font_weights": [
+          "600"
+        ],
+        "font_families": [],
+        "radius": [
+          "50%"
+        ],
+        "shadows": [],
+        "spacing": [
+          "margin-bottom: 20px",
+          "margin-right: 15px",
+          "margin: 0"
+        ],
+        "borders": [
+          "border-radius: 50%"
+        ],
+        "layout": [
+          "display: flex",
+          "align-items: center",
+          "justify-content: center"
+        ]
+      },
+      "assets_used": [
+        "tpl_ee4f85de8fa3_radius_003",
+        "tpl_ee4f85de8fa3_radius_005"
+      ],
+      "visual_weight": "high",
+      "content_density": "low",
+      "repeatable": true,
+      "max_usage_per_article": 1,
+      "allowed_positions": [
+        "middle"
+      ],
+      "required_position": "",
+      "suitable_for_sections": [],
+      "not_suitable_for_sections": [],
+      "compatible_with": [],
+      "incompatible_with": [],
+      "lock_rules": {
+        "locked": [
+          "style",
+          "svg",
+          "layout",
+          "animation",
+          "decoration",
+          "structure"
+        ],
+        "editable": [
+          "text",
+          "image_url",
+          "alt",
+          "date",
+          "data_value",
+          "tags",
+          "list_items"
+        ]
+      },
+      "usage_rules": {
+        "repeatable": true,
+        "max_usage_per_article": 3,
+        "allowed_positions": [
+          "middle"
+        ],
+        "required_before": [],
+        "required_after": [],
+        "avoid_adjacent_same_type": true,
+        "min_text_length": 0,
+        "max_text_length": 900
+      },
+      "mock_data": {
+        "tpl_ee4f85de8fa3_section_header_001_section_title_1": "章节标题"
+      },
+      "wechat_compatibility": "high",
+      "compatibility_warnings": [],
+      "quality_score": {
+        "overall": 1.0,
+        "has_clear_role": true,
+        "has_slots": true,
+        "has_complete_raw_html": true,
+        "has_complete_normalized_html": true,
+        "has_assets_preserved": true,
+        "is_reusable": true,
+        "is_style_consistent": true
+      },
+      "dom_order": 200,
+      "source_text_excerpt": "学习的认知基础",
+      "slot_keys": [
+        "tpl_ee4f85de8fa3_section_header_001_section_title_1"
+      ],
+      "wechat_safe_html": "<section data-template-fragment=\"section-icon-header\" style=\"display: flex; align-items: center; margin-bottom: 20px;\">\n<section style=\"width: 40px; height: 40px; border-radius: 50%; background: #4e54c8; display: flex; justify-content: center; align-items: center; margin-right: 15px;\">\n<svg fill=\"white\" style=\"width: 24px; height: 24px;\" viewBox=\"0 0 24 24\">\n<path d=\"M12 3L1 9l11 6 11-6-11-6zM1 9v6l11 6 11-6V9\"></path>\n</svg>\n</section>\n<h2 style=\"font-size: 1.5rem; margin: 0; font-weight: 600; color: #333;\">{{tpl_ee4f85de8fa3_section_header_001_section_title_1}}</h2>\n</section>",
+      "component_origin": "template",
+      "component_shape": "template_preserved",
+      "insertable": true,
+      "style_contract": {
+        "accent_color": "#333",
+        "text_color": "#333",
+        "background": "#4e54c8",
+        "soft_background": "#f8f9ff",
+        "radius": "50%",
+        "shadow": "0 8px 22px rgba(15, 23, 42, 0.08)",
+        "has_inline_icon": true
+      },
+      "prototype_signature": "11654c78c4c6d95497de",
+      "prototype_usage_count": 1,
+      "prototype_occurrences": [
+        {
+          "component_id": "tpl_ee4f85de8fa3_section_header_001",
+          "dom_order": 200,
+          "component_type": "section_header",
+          "text_excerpt": "学习的认知基础"
+        }
+      ],
+      "ai_schema": {
+        "component_id": "tpl_ee4f85de8fa3_section_header_001",
+        "component_type": "section_header",
+        "component_name": "圆形图标章节标题",
+        "content_shape": "heading",
+        "use_when": "适合开启一个大章节。",
+        "avoid_when": "连续长段正文中间",
+        "allowed_positions": [
+          "middle"
+        ],
+        "repeatable": true,
+        "visual_weight": "high",
+        "slot_schema": [
+          {
+            "slot_key": "tpl_ee4f85de8fa3_section_header_001_section_title_1",
+            "kind": "section_title",
+            "type": "string",
+            "example": "学习的认知基础"
+          }
+        ],
+        "wechat_safe": true,
+        "compatibility_warnings": []
+      }
+    },
+    {
+      "component_id": "tpl_ee4f85de8fa3_quote_001",
+      "template_id": "tpl_ee4f85de8fa3",
+      "component_type": "quote",
+      "component_name": "引用卡",
+      "component_role": "适用于引用、金句、外部观点或需要凸显的原话。",
+      "raw_html": "<section style=\"background: #f1f2ff; padding: 15px; border-radius: 12px; margin: 20px 0; border-left: 4px solid #4e54c8;\">\n<p style=\"margin: 0; font-size: 0.95rem; font-weight: 500; color: #333;\">{{tpl_ee4f85de8fa3_quote_001_quote_1}}</p>\n</section>",
+      "normalized_html": "<section style=\"background: #f1f2ff; padding: 15px; border-radius: 12px; margin: 20px 0; border-left: 4px solid #4e54c8;\">\n<p style=\"margin: 0; font-size: 0.95rem; font-weight: 500; color: #333;\">{{tpl_ee4f85de8fa3_quote_001_quote_1}}</p>\n</section>",
+      "slots": {
+        "tpl_ee4f85de8fa3_quote_001_quote_1": {
+          "type": "string",
+          "kind": "quote",
+          "original": "认知负荷理论提醒我们：学习内容的复杂度应与个人认知能力相匹配，过高或过低都会影响学习效果。"
+        }
+      },
+      "item_template": null,
+      "style_tokens": {
+        "colors": [
+          "#f1f2ff",
+          "#4e54c8",
+          "#333"
+        ],
+        "gradients": [],
+        "font_sizes": [
+          "0.95rem"
+        ],
+        "font_weights": [
+          "500"
+        ],
+        "font_families": [],
+        "radius": [
+          "12px"
+        ],
+        "shadows": [],
+        "spacing": [
+          "padding: 15px",
+          "margin: 20px 0",
+          "margin: 0"
+        ],
+        "borders": [
+          "border-radius: 12px",
+          "border-left: 4px solid #4e54c8"
+        ],
+        "layout": []
+      },
+      "assets_used": [
+        "tpl_ee4f85de8fa3_radius_004",
+        "tpl_ee4f85de8fa3_decorative_line_001",
+        "tpl_ee4f85de8fa3_radius_005"
+      ],
+      "visual_weight": "medium",
+      "content_density": "low",
+      "repeatable": true,
+      "max_usage_per_article": 3,
+      "allowed_positions": [
+        "middle"
+      ],
+      "required_position": "",
+      "suitable_for_sections": [],
+      "not_suitable_for_sections": [],
+      "compatible_with": [],
+      "incompatible_with": [],
+      "lock_rules": {
+        "locked": [
+          "style",
+          "svg",
+          "layout",
+          "animation",
+          "decoration",
+          "structure"
+        ],
+        "editable": [
+          "text",
+          "image_url",
+          "alt",
+          "date",
+          "data_value",
+          "tags",
+          "list_items"
+        ]
+      },
+      "usage_rules": {
+        "repeatable": true,
+        "max_usage_per_article": 3,
+        "allowed_positions": [
+          "middle"
+        ],
+        "required_before": [],
+        "required_after": [],
+        "avoid_adjacent_same_type": true,
+        "min_text_length": 0,
+        "max_text_length": 300
+      },
+      "mock_data": {
+        "tpl_ee4f85de8fa3_quote_001_quote_1": "引用内容"
+      },
+      "wechat_compatibility": "high",
+      "compatibility_warnings": [],
+      "quality_score": {
+        "overall": 1.0,
+        "has_clear_role": true,
+        "has_slots": true,
+        "has_complete_raw_html": true,
+        "has_complete_normalized_html": true,
+        "has_assets_preserved": true,
+        "is_reusable": true,
+        "is_style_consistent": true
+      },
+      "dom_order": 260,
+      "source_text_excerpt": "认知负荷理论提醒我们：学习内容的复杂度应与个人认知能力相匹配，过高或过低都会影响学习效果。",
+      "slot_keys": [
+        "tpl_ee4f85de8fa3_quote_001_quote_1"
+      ],
+      "wechat_safe_html": "<section style=\"background: #f1f2ff; padding: 15px; border-radius: 12px; margin: 20px 0; border-left: 4px solid #4e54c8;\">\n<p style=\"margin: 0; font-size: 0.95rem; font-weight: 500; color: #333;\">{{tpl_ee4f85de8fa3_quote_001_quote_1}}</p>\n</section>",
+      "component_origin": "template",
+      "component_shape": "template_preserved",
+      "insertable": true,
+      "style_contract": {
+        "accent_color": "#4e54c8",
+        "text_color": "#333",
+        "background": "#f1f2ff",
+        "soft_background": "#f8f9ff",
+        "radius": "12px",
+        "shadow": "0 8px 22px rgba(15, 23, 42, 0.08)",
+        "has_inline_icon": false
+      },
+      "prototype_signature": "36c519269ca249058007",
+      "prototype_usage_count": 1,
+      "prototype_occurrences": [
+        {
+          "component_id": "tpl_ee4f85de8fa3_quote_001",
+          "dom_order": 260,
+          "component_type": "quote",
+          "text_excerpt": "认知负荷理论提醒我们：学习内容的复杂度应与个人认知能力相匹配，过高或过低都会影响学习效果。"
+        }
+      ],
+      "ai_schema": {
+        "component_id": "tpl_ee4f85de8fa3_quote_001",
+        "component_type": "quote",
+        "component_name": "引用卡",
+        "content_shape": "quote_callout",
+        "use_when": "适用于引用、金句、外部观点或需要凸显的原话。",
+        "avoid_when": "无观点来源的说明段",
+        "allowed_positions": [
+          "middle"
+        ],
+        "repeatable": true,
+        "visual_weight": "medium",
+        "slot_schema": [
+          {
+            "slot_key": "tpl_ee4f85de8fa3_quote_001_quote_1",
+            "kind": "quote",
+            "type": "string",
+            "example": "认知负荷理论提醒我们：学习内容的复杂度应与个人认知能力相匹配，过高或过低都会影响学习效果。"
+          }
+        ],
+        "wechat_safe": true,
+        "compatibility_warnings": []
+      }
+    },
+    {
+      "component_id": "tpl_ee4f85de8fa3_section_header_002",
+      "template_id": "tpl_ee4f85de8fa3",
+      "component_type": "section_header",
+      "component_name": "圆形图标章节标题",
+      "component_role": "适合开启一个大章节。",
+      "raw_html": "<section data-template-fragment=\"section-icon-header\" style=\"display: flex; align-items: center; margin-bottom: 20px;\">\n<section style=\"width: 40px; height: 40px; border-radius: 50%; background: #8f94fb; display: flex; justify-content: center; align-items: center; margin-right: 15px;\">\n<svg fill=\"white\" style=\"width: 24px; height: 24px;\" viewBox=\"0 0 24 24\">\n<path d=\"M17 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-1 9h-2v2h-2v-2H9V9h3V7h2v2h3v3z\"></path>\n</svg>\n</section>\n<h2 style=\"font-size: 1.5rem; margin: 0; font-weight: 600; color: #333;\">{{tpl_ee4f85de8fa3_section_header_002_section_title_1}}</h2>\n</section>",
+      "normalized_html": "<section data-template-fragment=\"section-icon-header\" style=\"display: flex; align-items: center; margin-bottom: 20px;\">\n<section style=\"width: 40px; height: 40px; border-radius: 50%; background: #8f94fb; display: flex; justify-content: center; align-items: center; margin-right: 15px;\">\n<svg fill=\"white\" style=\"width: 24px; height: 24px;\" viewBox=\"0 0 24 24\">\n<path d=\"M17 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-1 9h-2v2h-2v-2H9V9h3V7h2v2h3v3z\"></path>\n</svg>\n</section>\n<h2 style=\"font-size: 1.5rem; margin: 0; font-weight: 600; color: #333;\">{{tpl_ee4f85de8fa3_section_header_002_section_title_1}}</h2>\n</section>",
+      "slots": {
+        "tpl_ee4f85de8fa3_section_header_002_section_title_1": {
+          "type": "string",
+          "kind": "section_title",
+          "original": "高效学习的五大核心策略"
+        }
+      },
+      "item_template": null,
+      "style_tokens": {
+        "colors": [
+          "#8f94fb",
+          "#333"
+        ],
+        "gradients": [],
+        "font_sizes": [
+          "1.5rem"
+        ],
+        "font_weights": [
+          "600"
+        ],
+        "font_families": [],
+        "radius": [
+          "50%"
+        ],
+        "shadows": [],
+        "spacing": [
+          "margin-bottom: 20px",
+          "margin-right: 15px",
+          "margin: 0"
+        ],
+        "borders": [
+          "border-radius: 50%"
+        ],
+        "layout": [
+          "display: flex",
+          "align-items: center",
+          "justify-content: center"
+        ]
+      },
+      "assets_used": [
+        "tpl_ee4f85de8fa3_radius_003",
+        "tpl_ee4f85de8fa3_radius_005"
+      ],
+      "visual_weight": "high",
+      "content_density": "low",
+      "repeatable": true,
+      "max_usage_per_article": 1,
+      "allowed_positions": [
+        "middle"
+      ],
+      "required_position": "",
+      "suitable_for_sections": [],
+      "not_suitable_for_sections": [],
+      "compatible_with": [],
+      "incompatible_with": [],
+      "lock_rules": {
+        "locked": [
+          "style",
+          "svg",
+          "layout",
+          "animation",
+          "decoration",
+          "structure"
+        ],
+        "editable": [
+          "text",
+          "image_url",
+          "alt",
+          "date",
+          "data_value",
+          "tags",
+          "list_items"
+        ]
+      },
+      "usage_rules": {
+        "repeatable": true,
+        "max_usage_per_article": 3,
+        "allowed_positions": [
+          "middle"
+        ],
+        "required_before": [],
+        "required_after": [],
+        "avoid_adjacent_same_type": true,
+        "min_text_length": 0,
+        "max_text_length": 900
+      },
+      "mock_data": {
+        "tpl_ee4f85de8fa3_section_header_002_section_title_1": "章节标题"
+      },
+      "wechat_compatibility": "high",
+      "compatibility_warnings": [],
+      "quality_score": {
+        "overall": 1.0,
+        "has_clear_role": true,
+        "has_slots": true,
+        "has_complete_raw_html": true,
+        "has_complete_normalized_html": true,
+        "has_assets_preserved": true,
+        "is_reusable": true,
+        "is_style_consistent": true
+      },
+      "dom_order": 300,
+      "source_text_excerpt": "高效学习的五大核心策略",
+      "slot_keys": [
+        "tpl_ee4f85de8fa3_section_header_002_section_title_1"
+      ],
+      "wechat_safe_html": "<section data-template-fragment=\"section-icon-header\" style=\"display: flex; align-items: center; margin-bottom: 20px;\">\n<section style=\"width: 40px; height: 40px; border-radius: 50%; background: #8f94fb; display: flex; justify-content: center; align-items: center; margin-right: 15px;\">\n<svg fill=\"white\" style=\"width: 24px; height: 24px;\" viewBox=\"0 0 24 24\">\n<path d=\"M17 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-1 9h-2v2h-2v-2H9V9h3V7h2v2h3v3z\"></path>\n</svg>\n</section>\n<h2 style=\"font-size: 1.5rem; margin: 0; font-weight: 600; color: #333;\">{{tpl_ee4f85de8fa3_section_header_002_section_title_1}}</h2>\n</section>",
+      "component_origin": "template",
+      "component_shape": "template_preserved",
+      "insertable": true,
+      "style_contract": {
+        "accent_color": "#333",
+        "text_color": "#333",
+        "background": "#8f94fb",
+        "soft_background": "#f8f9ff",
+        "radius": "50%",
+        "shadow": "0 8px 22px rgba(15, 23, 42, 0.08)",
+        "has_inline_icon": true
+      },
+      "prototype_signature": "5a42293f30ff36de85a3",
+      "prototype_usage_count": 1,
+      "prototype_occurrences": [
+        {
+          "component_id": "tpl_ee4f85de8fa3_section_header_002",
+          "dom_order": 300,
+          "component_type": "section_header",
+          "text_excerpt": "高效学习的五大核心策略"
+        }
+      ],
+      "ai_schema": {
+        "component_id": "tpl_ee4f85de8fa3_section_header_002",
+        "component_type": "section_header",
+        "component_name": "圆形图标章节标题",
+        "content_shape": "heading",
+        "use_when": "适合开启一个大章节。",
+        "avoid_when": "连续长段正文中间",
+        "allowed_positions": [
+          "middle"
+        ],
+        "repeatable": true,
+        "visual_weight": "high",
+        "slot_schema": [
+          {
+            "slot_key": "tpl_ee4f85de8fa3_section_header_002_section_title_1",
+            "kind": "section_title",
+            "type": "string",
+            "example": "高效学习的五大核心策略"
+          }
+        ],
+        "wechat_safe": true,
+        "compatibility_warnings": []
+      }
+    },
+    {
+      "component_id": "tpl_ee4f85de8fa3_key_point_001",
+      "template_id": "tpl_ee4f85de8fa3",
+      "component_type": "key_point",
+      "component_name": "图标重点提示卡",
+      "component_role": "适用于强调一句核心判断、结论或提醒。",
+      "raw_html": "<section style=\"background: #f8f9ff; border-radius: 12px; padding: 15px; margin: 20px 0; display: flex; align-items: center;\">\n<svg fill=\"none\" style=\"width: 50px; height: 50px; margin-right: 15px;\" viewBox=\"0 0 24 24\">\n<path d=\"M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4\" stroke=\"#4e54c8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"></path>\n<path d=\"M16 17l5-5-5-5\" stroke=\"#4e54c8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"></path>\n<path d=\"M21 12H9\" stroke=\"#4e54c8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"></path>\n</svg>\n<p style=\"margin: 0; font-size: 0.95rem; color: #555; font-style: italic;\">{{tpl_ee4f85de8fa3_key_point_001_key_point_1}}</p>\n</section>",
+      "normalized_html": "<section style=\"background: #f8f9ff; border-radius: 12px; padding: 15px; margin: 20px 0; display: flex; align-items: center;\">\n<svg fill=\"none\" style=\"width: 50px; height: 50px; margin-right: 15px;\" viewBox=\"0 0 24 24\">\n<path d=\"M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4\" stroke=\"#4e54c8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"></path>\n<path d=\"M16 17l5-5-5-5\" stroke=\"#4e54c8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"></path>\n<path d=\"M21 12H9\" stroke=\"#4e54c8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"></path>\n</svg>\n<p style=\"margin: 0; font-size: 0.95rem; color: #555; font-style: italic;\">{{tpl_ee4f85de8fa3_key_point_001_key_point_1}}</p>\n</section>",
+      "slots": {
+        "tpl_ee4f85de8fa3_key_point_001_key_point_1": {
+          "type": "string",
+          "kind": "key_point",
+          "original": "\"不是孤立的事实，而是相互关联的概念网络，才是真正的知识。\" — 认知科学家戴维·奥苏贝尔"
+        }
+      },
+      "item_template": null,
+      "style_tokens": {
+        "colors": [
+          "#f8f9ff",
+          "#555"
+        ],
+        "gradients": [],
+        "font_sizes": [
+          "0.95rem"
+        ],
+        "font_weights": [],
+        "font_families": [],
+        "radius": [
+          "12px"
+        ],
+        "shadows": [],
+        "spacing": [
+          "padding: 15px",
+          "margin: 20px 0",
+          "margin-right: 15px",
+          "margin: 0"
+        ],
+        "borders": [
+          "border-radius: 12px"
+        ],
+        "layout": [
+          "display: flex",
+          "align-items: center"
+        ]
+      },
+      "assets_used": [
+        "tpl_ee4f85de8fa3_radius_004",
+        "tpl_ee4f85de8fa3_radius_005"
+      ],
+      "visual_weight": "high",
+      "content_density": "low",
+      "repeatable": true,
+      "max_usage_per_article": 3,
+      "allowed_positions": [
+        "middle"
+      ],
+      "required_position": "",
+      "suitable_for_sections": [],
+      "not_suitable_for_sections": [],
+      "compatible_with": [],
+      "incompatible_with": [],
+      "lock_rules": {
+        "locked": [
+          "style",
+          "svg",
+          "layout",
+          "animation",
+          "decoration",
+          "structure"
+        ],
+        "editable": [
+          "text",
+          "image_url",
+          "alt",
+          "date",
+          "data_value",
+          "tags",
+          "list_items"
+        ]
+      },
+      "usage_rules": {
+        "repeatable": true,
+        "max_usage_per_article": 3,
+        "allowed_positions": [
+          "middle"
+        ],
+        "required_before": [],
+        "required_after": [],
+        "avoid_adjacent_same_type": true,
+        "min_text_length": 0,
+        "max_text_length": 300
+      },
+      "mock_data": {
+        "tpl_ee4f85de8fa3_key_point_001_key_point_1": "重点内容"
+      },
+      "wechat_compatibility": "high",
+      "compatibility_warnings": [],
+      "quality_score": {
+        "overall": 1.0,
+        "has_clear_role": true,
+        "has_slots": true,
+        "has_complete_raw_html": true,
+        "has_complete_normalized_html": true,
+        "has_assets_preserved": true,
+        "is_reusable": true,
+        "is_style_consistent": true
+      },
+      "dom_order": 360,
+      "source_text_excerpt": "\"不是孤立的事实，而是相互关联的概念网络，才是真正的知识。\" — 认知科学家戴维·奥苏贝尔",
+      "slot_keys": [
+        "tpl_ee4f85de8fa3_key_point_001_key_point_1"
+      ],
+      "wechat_safe_html": "<section style=\"background: #f8f9ff; border-radius: 12px; padding: 15px; margin: 20px 0; display: flex; align-items: center;\">\n<svg fill=\"none\" style=\"width: 50px; height: 50px; margin-right: 15px;\" viewBox=\"0 0 24 24\">\n<path d=\"M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4\" stroke=\"#4e54c8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"></path>\n<path d=\"M16 17l5-5-5-5\" stroke=\"#4e54c8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"></path>\n<path d=\"M21 12H9\" stroke=\"#4e54c8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"></path>\n</svg>\n<p style=\"margin: 0; font-size: 0.95rem; color: #555; font-style: italic;\">{{tpl_ee4f85de8fa3_key_point_001_key_point_1}}</p>\n</section>",
+      "component_origin": "template",
+      "component_shape": "template_preserved",
+      "insertable": true,
+      "style_contract": {
+        "accent_color": "#555",
+        "text_color": "#555",
+        "background": "#f8f9ff",
+        "soft_background": "#f8f9ff",
+        "radius": "12px",
+        "shadow": "0 8px 22px rgba(15, 23, 42, 0.08)",
+        "has_inline_icon": true
+      },
+      "prototype_signature": "5a6778a7b36fd2088df0",
+      "prototype_usage_count": 1,
+      "prototype_occurrences": [
+        {
+          "component_id": "tpl_ee4f85de8fa3_key_point_001",
+          "dom_order": 360,
+          "component_type": "key_point",
+          "text_excerpt": "\"不是孤立的事实，而是相互关联的概念网络，才是真正的知识。\" — 认知科学家戴维·奥苏贝尔"
+        }
+      ],
+      "ai_schema": {
+        "component_id": "tpl_ee4f85de8fa3_key_point_001",
+        "component_type": "key_point",
+        "component_name": "图标重点提示卡",
+        "content_shape": "single_highlight",
+        "use_when": "适用于强调一句核心判断、结论或提醒。",
+        "avoid_when": "长段落铺陈",
+        "allowed_positions": [
+          "middle"
+        ],
+        "repeatable": true,
+        "visual_weight": "high",
+        "slot_schema": [
+          {
+            "slot_key": "tpl_ee4f85de8fa3_key_point_001_key_point_1",
+            "kind": "key_point",
+            "type": "string",
+            "example": "\"不是孤立的事实，而是相互关联的概念网络，才是真正的知识。\" — 认知科学家戴维·奥苏贝尔"
+          }
+        ],
+        "wechat_safe": true,
+        "compatibility_warnings": []
+      }
+    },
+    {
+      "component_id": "tpl_ee4f85de8fa3_section_header_003",
+      "template_id": "tpl_ee4f85de8fa3",
+      "component_type": "section_header",
+      "component_name": "圆形图标章节标题",
+      "component_role": "适合开启一个大章节。",
+      "raw_html": "<section data-template-fragment=\"section-icon-header\" style=\"display: flex; align-items: center; margin-bottom: 20px;\">\n<section style=\"width: 40px; height: 40px; border-radius: 50%; background: #4e54c8; display: flex; justify-content: center; align-items: center; margin-right: 15px;\">\n<svg fill=\"white\" style=\"width: 24px; height: 24px;\" viewBox=\"0 0 24 24\">\n<path d=\"M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5\"></path>\n</svg>\n</section>\n<h2 style=\"font-size: 1.5rem; margin: 0; font-weight: 600; color: #333;\">{{tpl_ee4f85de8fa3_section_header_003_section_title_1}}</h2>\n</section>",
+      "normalized_html": "<section data-template-fragment=\"section-icon-header\" style=\"display: flex; align-items: center; margin-bottom: 20px;\">\n<section style=\"width: 40px; height: 40px; border-radius: 50%; background: #4e54c8; display: flex; justify-content: center; align-items: center; margin-right: 15px;\">\n<svg fill=\"white\" style=\"width: 24px; height: 24px;\" viewBox=\"0 0 24 24\">\n<path d=\"M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5\"></path>\n</svg>\n</section>\n<h2 style=\"font-size: 1.5rem; margin: 0; font-weight: 600; color: #333;\">{{tpl_ee4f85de8fa3_section_header_003_section_title_1}}</h2>\n</section>",
+      "slots": {
+        "tpl_ee4f85de8fa3_section_header_003_section_title_1": {
+          "type": "string",
+          "kind": "section_title",
+          "original": "构建个人学习系统"
+        }
+      },
+      "item_template": null,
+      "style_tokens": {
+        "colors": [
+          "#4e54c8",
+          "#333"
+        ],
+        "gradients": [],
+        "font_sizes": [
+          "1.5rem"
+        ],
+        "font_weights": [
+          "600"
+        ],
+        "font_families": [],
+        "radius": [
+          "50%"
+        ],
+        "shadows": [],
+        "spacing": [
+          "margin-bottom: 20px",
+          "margin-right: 15px",
+          "margin: 0"
+        ],
+        "borders": [
+          "border-radius: 50%"
+        ],
+        "layout": [
+          "display: flex",
+          "align-items: center",
+          "justify-content: center"
+        ]
+      },
+      "assets_used": [
+        "tpl_ee4f85de8fa3_radius_003",
+        "tpl_ee4f85de8fa3_radius_005"
+      ],
+      "visual_weight": "high",
+      "content_density": "low",
+      "repeatable": true,
+      "max_usage_per_article": 1,
+      "allowed_positions": [
+        "middle"
+      ],
+      "required_position": "",
+      "suitable_for_sections": [],
+      "not_suitable_for_sections": [],
+      "compatible_with": [],
+      "incompatible_with": [],
+      "lock_rules": {
+        "locked": [
+          "style",
+          "svg",
+          "layout",
+          "animation",
+          "decoration",
+          "structure"
+        ],
+        "editable": [
+          "text",
+          "image_url",
+          "alt",
+          "date",
+          "data_value",
+          "tags",
+          "list_items"
+        ]
+      },
+      "usage_rules": {
+        "repeatable": true,
+        "max_usage_per_article": 3,
+        "allowed_positions": [
+          "middle"
+        ],
+        "required_before": [],
+        "required_after": [],
+        "avoid_adjacent_same_type": true,
+        "min_text_length": 0,
+        "max_text_length": 900
+      },
+      "mock_data": {
+        "tpl_ee4f85de8fa3_section_header_003_section_title_1": "章节标题"
+      },
+      "wechat_compatibility": "high",
+      "compatibility_warnings": [],
+      "quality_score": {
+        "overall": 1.0,
+        "has_clear_role": true,
+        "has_slots": true,
+        "has_complete_raw_html": true,
+        "has_complete_normalized_html": true,
+        "has_assets_preserved": true,
+        "is_reusable": true,
+        "is_style_consistent": true
+      },
+      "dom_order": 400,
+      "source_text_excerpt": "构建个人学习系统",
+      "slot_keys": [
+        "tpl_ee4f85de8fa3_section_header_003_section_title_1"
+      ],
+      "wechat_safe_html": "<section data-template-fragment=\"section-icon-header\" style=\"display: flex; align-items: center; margin-bottom: 20px;\">\n<section style=\"width: 40px; height: 40px; border-radius: 50%; background: #4e54c8; display: flex; justify-content: center; align-items: center; margin-right: 15px;\">\n<svg fill=\"white\" style=\"width: 24px; height: 24px;\" viewBox=\"0 0 24 24\">\n<path d=\"M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5\"></path>\n</svg>\n</section>\n<h2 style=\"font-size: 1.5rem; margin: 0; font-weight: 600; color: #333;\">{{tpl_ee4f85de8fa3_section_header_003_section_title_1}}</h2>\n</section>",
+      "component_origin": "template",
+      "component_shape": "template_preserved",
+      "insertable": true,
+      "style_contract": {
+        "accent_color": "#333",
+        "text_color": "#333",
+        "background": "#4e54c8",
+        "soft_background": "#f8f9ff",
+        "radius": "50%",
+        "shadow": "0 8px 22px rgba(15, 23, 42, 0.08)",
+        "has_inline_icon": true
+      },
+      "prototype_signature": "a5e50d9b2652ead91b4f",
+      "prototype_usage_count": 1,
+      "prototype_occurrences": [
+        {
+          "component_id": "tpl_ee4f85de8fa3_section_header_003",
+          "dom_order": 400,
+          "component_type": "section_header",
+          "text_excerpt": "构建个人学习系统"
+        }
+      ],
+      "ai_schema": {
+        "component_id": "tpl_ee4f85de8fa3_section_header_003",
+        "component_type": "section_header",
+        "component_name": "圆形图标章节标题",
+        "content_shape": "heading",
+        "use_when": "适合开启一个大章节。",
+        "avoid_when": "连续长段正文中间",
+        "allowed_positions": [
+          "middle"
+        ],
+        "repeatable": true,
+        "visual_weight": "high",
+        "slot_schema": [
+          {
+            "slot_key": "tpl_ee4f85de8fa3_section_header_003_section_title_1",
+            "kind": "section_title",
+            "type": "string",
+            "example": "构建个人学习系统"
+          }
+        ],
+        "wechat_safe": true,
+        "compatibility_warnings": []
+      }
+    },
+    {
+      "component_id": "tpl_ee4f85de8fa3_list_card_001",
+      "template_id": "tpl_ee4f85de8fa3",
+      "component_type": "list_card",
+      "component_name": "标签重点提示卡",
+      "component_role": "适用于一组标签式重点提示，整块拖入后替换文字。",
+      "raw_html": "<section style=\"display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 15px 0;\">\n<section style=\"padding: 12px; background: #f5f7fa; border-radius: 10px; text-align: center;\">\n<p style=\"margin: 0 0 5px; font-size: 0.9rem; font-weight: 600; color: #4e54c8;\">{{tpl_ee4f85de8fa3_list_card_001_label_1}}</p>\n<p style=\"margin: 0; font-size: 0.85rem; color: #555;\">{{tpl_ee4f85de8fa3_list_card_001_paragraph_1}}</p>\n</section>\n<section style=\"padding: 12px; background: #f5f7fa; border-radius: 10px; text-align: center;\">\n<p style=\"margin: 0 0 5px; font-size: 0.9rem; font-weight: 600; color: #4e54c8;\">{{tpl_ee4f85de8fa3_list_card_001_label_2}}</p>\n<p style=\"margin: 0; font-size: 0.85rem; color: #555;\">{{tpl_ee4f85de8fa3_list_card_001_paragraph_2}}</p>\n</section>\n<section style=\"padding: 12px; background: #f5f7fa; border-radius: 10px; text-align: center;\">\n<p style=\"margin: 0 0 5px; font-size: 0.9rem; font-weight: 600; color: #4e54c8;\">{{tpl_ee4f85de8fa3_list_card_001_label_3}}</p>\n<p style=\"margin: 0; font-size: 0.85rem; color: #555;\">{{tpl_ee4f85de8fa3_list_card_001_paragraph_3}}</p>\n</section>\n<section style=\"padding: 12px; background: #f5f7fa; border-radius: 10px; text-align: center;\">\n<p style=\"margin: 0 0 5px; font-size: 0.9rem; font-weight: 600; color: #4e54c8;\">{{tpl_ee4f85de8fa3_list_card_001_label_4}}</p>\n<p style=\"margin: 0; font-size: 0.85rem; color: #555;\">{{tpl_ee4f85de8fa3_list_card_001_paragraph_4}}</p>\n</section>\n</section>",
+      "normalized_html": "<section style=\"display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 15px 0;\">\n<section style=\"padding: 12px; background: #f5f7fa; border-radius: 10px; text-align: center;\">\n<p style=\"margin: 0 0 5px; font-size: 0.9rem; font-weight: 600; color: #4e54c8;\">{{tpl_ee4f85de8fa3_list_card_001_label_1}}</p>\n<p style=\"margin: 0; font-size: 0.85rem; color: #555;\">{{tpl_ee4f85de8fa3_list_card_001_paragraph_1}}</p>\n</section>\n<section style=\"padding: 12px; background: #f5f7fa; border-radius: 10px; text-align: center;\">\n<p style=\"margin: 0 0 5px; font-size: 0.9rem; font-weight: 600; color: #4e54c8;\">{{tpl_ee4f85de8fa3_list_card_001_label_2}}</p>\n<p style=\"margin: 0; font-size: 0.85rem; color: #555;\">{{tpl_ee4f85de8fa3_list_card_001_paragraph_2}}</p>\n</section>\n<section style=\"padding: 12px; background: #f5f7fa; border-radius: 10px; text-align: center;\">\n<p style=\"margin: 0 0 5px; font-size: 0.9rem; font-weight: 600; color: #4e54c8;\">{{tpl_ee4f85de8fa3_list_card_001_label_3}}</p>\n<p style=\"margin: 0; font-size: 0.85rem; color: #555;\">{{tpl_ee4f85de8fa3_list_card_001_paragraph_3}}</p>\n</section>\n<section style=\"padding: 12px; background: #f5f7fa; border-radius: 10px; text-align: center;\">\n<p style=\"margin: 0 0 5px; font-size: 0.9rem; font-weight: 600; color: #4e54c8;\">{{tpl_ee4f85de8fa3_list_card_001_label_4}}</p>\n<p style=\"margin: 0; font-size: 0.85rem; color: #555;\">{{tpl_ee4f85de8fa3_list_card_001_paragraph_4}}</p>\n</section>\n</section>",
+      "slots": {
+        "tpl_ee4f85de8fa3_list_card_001_label_1": {
+          "type": "string",
+          "kind": "label",
+          "original": "笔记工具"
+        },
+        "tpl_ee4f85de8fa3_list_card_001_paragraph_1": {
+          "type": "string",
+          "kind": "paragraph",
+          "original": "Notion, Obsidian, Evernote"
+        },
+        "tpl_ee4f85de8fa3_list_card_001_label_2": {
+          "type": "string",
+          "kind": "label",
+          "original": "闪卡工具"
+        },
+        "tpl_ee4f85de8fa3_list_card_001_paragraph_2": {
+          "type": "string",
+          "kind": "paragraph",
+          "original": "Anki, Quizlet, RemNote"
+        },
+        "tpl_ee4f85de8fa3_list_card_001_label_3": {
+          "type": "string",
+          "kind": "label",
+          "original": "思维导图"
+        },
+        "tpl_ee4f85de8fa3_list_card_001_paragraph_3": {
+          "type": "string",
+          "kind": "paragraph",
+          "original": "XMind, MindMeister"
+        },
+        "tpl_ee4f85de8fa3_list_card_001_label_4": {
+          "type": "string",
+          "kind": "label",
+          "original": "时间管理"
+        },
+        "tpl_ee4f85de8fa3_list_card_001_paragraph_4": {
+          "type": "string",
+          "kind": "paragraph",
+          "original": "Todoist, Forest, Pomodoro"
+        }
+      },
+      "item_template": {
+        "item_type": "repeated_item",
+        "normalized_html": "<section style=\"padding: 12px; background: #f5f7fa; border-radius: 10px; text-align: center;\">\n<p style=\"margin: 0 0 5px; font-size: 0.9rem; font-weight: 600; color: #4e54c8;\">{{tpl_ee4f85de8fa3_list_card_001_item_label_1}}</p>\n<p style=\"margin: 0; font-size: 0.85rem; color: #555;\">{{tpl_ee4f85de8fa3_list_card_001_item_paragraph_1}}</p>\n</section>",
+        "slots": {
+          "tpl_ee4f85de8fa3_list_card_001_item_label_1": {
+            "type": "string",
+            "kind": "label",
+            "original": "笔记工具"
+          },
+          "tpl_ee4f85de8fa3_list_card_001_item_paragraph_1": {
+            "type": "string",
+            "kind": "paragraph",
+            "original": "Notion, Obsidian, Evernote"
+          }
+        },
+        "mock_data": {
+          "tpl_ee4f85de8fa3_list_card_001_item_label_1": "标签",
+          "tpl_ee4f85de8fa3_list_card_001_item_paragraph_1": "正文内容"
+        },
+        "wechat_safe_html": "<section style=\"padding: 12px; background: #f5f7fa; border-radius: 10px; text-align: center;\">\n<p data-darkmode-bgcolor=\"transparent\" data-darkmode-color=\"#c8c8c8\" style=\"margin: 0 0 5px; font-size: 0.9rem; font-weight: 600; color: #4e54c8; line-height: 1.8\">{{tpl_ee4f85de8fa3_list_card_001_item_label_1}}</p>\n<p data-darkmode-bgcolor=\"transparent\" data-darkmode-color=\"#c8c8c8\" style=\"margin: 0; font-size: 0.85rem; color: #555; line-height: 1.8\">{{tpl_ee4f85de8fa3_list_card_001_item_paragraph_1}}</p>\n</section>"
+      },
+      "style_tokens": {
+        "colors": [
+          "#f5f7fa",
+          "#4e54c8",
+          "#555"
+        ],
+        "gradients": [],
+        "font_sizes": [
+          "0.9rem",
+          "0.85rem"
+        ],
+        "font_weights": [
+          "600"
+        ],
+        "font_families": [],
+        "radius": [
+          "10px"
+        ],
+        "shadows": [],
+        "spacing": [
+          "gap: 10px",
+          "margin: 15px 0",
+          "padding: 12px",
+          "margin: 0 0 5px",
+          "margin: 0"
+        ],
+        "borders": [
+          "border-radius: 10px"
+        ],
+        "layout": [
+          "display: grid",
+          "grid-template-columns: repeat(auto-fit, minmax(140px, 1fr))",
+          "gap: 10px"
+        ]
+      },
+      "assets_used": [
+        "tpl_ee4f85de8fa3_radius_004",
+        "tpl_ee4f85de8fa3_radius_005",
+        "tpl_ee4f85de8fa3_radius_006"
+      ],
+      "visual_weight": "medium",
+      "content_density": "medium",
+      "repeatable": true,
+      "max_usage_per_article": 3,
+      "allowed_positions": [
+        "middle"
+      ],
+      "required_position": "",
+      "suitable_for_sections": [],
+      "not_suitable_for_sections": [],
+      "compatible_with": [],
+      "incompatible_with": [],
+      "lock_rules": {
+        "locked": [
+          "style",
+          "svg",
+          "layout",
+          "animation",
+          "decoration",
+          "structure"
+        ],
+        "editable": [
+          "text",
+          "image_url",
+          "alt",
+          "date",
+          "data_value",
+          "tags",
+          "list_items"
+        ]
+      },
+      "usage_rules": {
+        "repeatable": true,
+        "max_usage_per_article": 3,
+        "allowed_positions": [
+          "middle"
+        ],
+        "required_before": [],
+        "required_after": [],
+        "avoid_adjacent_same_type": true,
+        "min_text_length": 0,
+        "max_text_length": 300
+      },
+      "mock_data": {
+        "tpl_ee4f85de8fa3_list_card_001_label_1": "标签",
+        "tpl_ee4f85de8fa3_list_card_001_paragraph_1": "正文内容",
+        "tpl_ee4f85de8fa3_list_card_001_label_2": "标签 2",
+        "tpl_ee4f85de8fa3_list_card_001_paragraph_2": "正文内容 2",
+        "tpl_ee4f85de8fa3_list_card_001_label_3": "标签 3",
+        "tpl_ee4f85de8fa3_list_card_001_paragraph_3": "正文内容 3",
+        "tpl_ee4f85de8fa3_list_card_001_label_4": "标签 4",
+        "tpl_ee4f85de8fa3_list_card_001_paragraph_4": "正文内容 4"
+      },
+      "wechat_compatibility": "high",
+      "compatibility_warnings": [],
+      "quality_score": {
+        "overall": 1.0,
+        "has_clear_role": true,
+        "has_slots": true,
+        "has_complete_raw_html": true,
+        "has_complete_normalized_html": true,
+        "has_assets_preserved": true,
+        "is_reusable": true,
+        "is_style_consistent": true
+      },
+      "dom_order": 470,
+      "source_text_excerpt": "笔记工具 Notion, Obsidian, Evernote 闪卡工具 Anki, Quizlet, RemNote 思维导图 XMind, MindMeister 时间管理 Todoist, Forest, Pomodoro",
+      "slot_keys": [
+        "tpl_ee4f85de8fa3_list_card_001_label_1",
+        "tpl_ee4f85de8fa3_list_card_001_paragraph_1",
+        "tpl_ee4f85de8fa3_list_card_001_label_2",
+        "tpl_ee4f85de8fa3_list_card_001_paragraph_2",
+        "tpl_ee4f85de8fa3_list_card_001_label_3",
+        "tpl_ee4f85de8fa3_list_card_001_paragraph_3",
+        "tpl_ee4f85de8fa3_list_card_001_label_4",
+        "tpl_ee4f85de8fa3_list_card_001_paragraph_4"
+      ],
+      "wechat_safe_html": "<section style=\"display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 15px 0;\">\n<section style=\"padding: 12px; background: #f5f7fa; border-radius: 10px; text-align: center;\">\n<p style=\"margin: 0 0 5px; font-size: 0.9rem; font-weight: 600; color: #4e54c8;\">{{tpl_ee4f85de8fa3_list_card_001_label_1}}</p>\n<p style=\"margin: 0; font-size: 0.85rem; color: #555;\">{{tpl_ee4f85de8fa3_list_card_001_paragraph_1}}</p>\n</section>\n<section style=\"padding: 12px; background: #f5f7fa; border-radius: 10px; text-align: center;\">\n<p style=\"margin: 0 0 5px; font-size: 0.9rem; font-weight: 600; color: #4e54c8;\">{{tpl_ee4f85de8fa3_list_card_001_label_2}}</p>\n<p style=\"margin: 0; font-size: 0.85rem; color: #555;\">{{tpl_ee4f85de8fa3_list_card_001_paragraph_2}}</p>\n</section>\n<section style=\"padding: 12px; background: #f5f7fa; border-radius: 10px; text-align: center;\">\n<p style=\"margin: 0 0 5px; font-size: 0.9rem; font-weight: 600; color: #4e54c8;\">{{tpl_ee4f85de8fa3_list_card_001_label_3}}</p>\n<p style=\"margin: 0; font-size: 0.85rem; color: #555;\">{{tpl_ee4f85de8fa3_list_card_001_paragraph_3}}</p>\n</section>\n<section style=\"padding: 12px; background: #f5f7fa; border-radius: 10px; text-align: center;\">\n<p style=\"margin: 0 0 5px; font-size: 0.9rem; font-weight: 600; color: #4e54c8;\">{{tpl_ee4f85de8fa3_list_card_001_label_4}}</p>\n<p style=\"margin: 0; font-size: 0.85rem; color: #555;\">{{tpl_ee4f85de8fa3_list_card_001_paragraph_4}}</p>\n</section>\n</section>",
+      "component_origin": "template",
+      "component_shape": "template_preserved",
+      "insertable": true,
+      "style_contract": {
+        "accent_color": "#4e54c8",
+        "text_color": "#4e54c8",
+        "background": "#f5f7fa",
+        "soft_background": "#f8f9ff",
+        "radius": "10px",
+        "shadow": "0 8px 22px rgba(15, 23, 42, 0.08)",
+        "has_inline_icon": false
+      },
+      "prototype_signature": "9dadc2379364e2b1b634",
+      "prototype_usage_count": 1,
+      "prototype_occurrences": [
+        {
+          "component_id": "tpl_ee4f85de8fa3_list_card_001",
+          "dom_order": 470,
+          "component_type": "list_card",
+          "text_excerpt": "笔记工具 Notion, Obsidian, Evernote 闪卡工具 Anki, Quizlet, RemNote 思维导图 XMind, MindMeister 时间管理 Todoist, Forest, Pomodoro"
+        }
+      ],
+      "ai_schema": {
+        "component_id": "tpl_ee4f85de8fa3_list_card_001",
+        "component_type": "list_card",
+        "component_name": "标签重点提示卡",
+        "content_shape": "bullet_list",
+        "use_when": "适用于一组标签式重点提示，整块拖入后替换文字。",
+        "avoid_when": "需要完整论证的长段",
+        "allowed_positions": [
+          "middle"
+        ],
+        "repeatable": true,
+        "visual_weight": "medium",
+        "slot_schema": [
+          {
+            "slot_key": "tpl_ee4f85de8fa3_list_card_001_label_1",
+            "kind": "label",
+            "type": "string",
+            "example": "笔记工具"
+          },
+          {
+            "slot_key": "tpl_ee4f85de8fa3_list_card_001_paragraph_1",
+            "kind": "paragraph",
+            "type": "string",
+            "example": "Notion, Obsidian, Evernote"
+          },
+          {
+            "slot_key": "tpl_ee4f85de8fa3_list_card_001_label_2",
+            "kind": "label",
+            "type": "string",
+            "example": "闪卡工具"
+          },
+          {
+            "slot_key": "tpl_ee4f85de8fa3_list_card_001_paragraph_2",
+            "kind": "paragraph",
+            "type": "string",
+            "example": "Anki, Quizlet, RemNote"
+          },
+          {
+            "slot_key": "tpl_ee4f85de8fa3_list_card_001_label_3",
+            "kind": "label",
+            "type": "string",
+            "example": "思维导图"
+          },
+          {
+            "slot_key": "tpl_ee4f85de8fa3_list_card_001_paragraph_3",
+            "kind": "paragraph",
+            "type": "string",
+            "example": "XMind, MindMeister"
+          },
+          {
+            "slot_key": "tpl_ee4f85de8fa3_list_card_001_label_4",
+            "kind": "label",
+            "type": "string",
+            "example": "时间管理"
+          },
+          {
+            "slot_key": "tpl_ee4f85de8fa3_list_card_001_paragraph_4",
+            "kind": "paragraph",
+            "type": "string",
+            "example": "Todoist, Forest, Pomodoro"
+          }
+        ],
+        "wechat_safe": true,
+        "compatibility_warnings": []
+      }
+    },
+    {
+      "component_id": "tpl_ee4f85de8fa3_section_header_004",
+      "template_id": "tpl_ee4f85de8fa3",
+      "component_type": "section_header",
+      "component_name": "圆形图标章节标题",
+      "component_role": "适合开启一个大章节。",
+      "raw_html": "<section data-template-fragment=\"section-icon-header\" style=\"display: flex; align-items: center; margin-bottom: 20px;\">\n<section style=\"width: 40px; height: 40px; border-radius: 50%; background: #8f94fb; display: flex; justify-content: center; align-items: center; margin-right: 15px;\">\n<svg fill=\"white\" style=\"width: 24px; height: 24px;\" viewBox=\"0 0 24 24\">\n<path d=\"M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z\"></path>\n</svg>\n</section>\n<h2 style=\"font-size: 1.5rem; margin: 0; font-weight: 600; color: #333;\">{{tpl_ee4f85de8fa3_section_header_004_section_title_1}}</h2>\n</section>",
+      "normalized_html": "<section data-template-fragment=\"section-icon-header\" style=\"display: flex; align-items: center; margin-bottom: 20px;\">\n<section style=\"width: 40px; height: 40px; border-radius: 50%; background: #8f94fb; display: flex; justify-content: center; align-items: center; margin-right: 15px;\">\n<svg fill=\"white\" style=\"width: 24px; height: 24px;\" viewBox=\"0 0 24 24\">\n<path d=\"M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z\"></path>\n</svg>\n</section>\n<h2 style=\"font-size: 1.5rem; margin: 0; font-weight: 600; color: #333;\">{{tpl_ee4f85de8fa3_section_header_004_section_title_1}}</h2>\n</section>",
+      "slots": {
+        "tpl_ee4f85de8fa3_section_header_004_section_title_1": {
+          "type": "string",
+          "kind": "section_title",
+          "original": "克服学习障碍"
+        }
+      },
+      "item_template": null,
+      "style_tokens": {
+        "colors": [
+          "#8f94fb",
+          "#333"
+        ],
+        "gradients": [],
+        "font_sizes": [
+          "1.5rem"
+        ],
+        "font_weights": [
+          "600"
+        ],
+        "font_families": [],
+        "radius": [
+          "50%"
+        ],
+        "shadows": [],
+        "spacing": [
+          "margin-bottom: 20px",
+          "margin-right: 15px",
+          "margin: 0"
+        ],
+        "borders": [
+          "border-radius: 50%"
+        ],
+        "layout": [
+          "display: flex",
+          "align-items: center",
+          "justify-content: center"
+        ]
+      },
+      "assets_used": [
+        "tpl_ee4f85de8fa3_radius_003",
+        "tpl_ee4f85de8fa3_radius_005"
+      ],
+      "visual_weight": "high",
+      "content_density": "low",
+      "repeatable": true,
+      "max_usage_per_article": 1,
+      "allowed_positions": [
+        "middle"
+      ],
+      "required_position": "",
+      "suitable_for_sections": [],
+      "not_suitable_for_sections": [],
+      "compatible_with": [],
+      "incompatible_with": [],
+      "lock_rules": {
+        "locked": [
+          "style",
+          "svg",
+          "layout",
+          "animation",
+          "decoration",
+          "structure"
+        ],
+        "editable": [
+          "text",
+          "image_url",
+          "alt",
+          "date",
+          "data_value",
+          "tags",
+          "list_items"
+        ]
+      },
+      "usage_rules": {
+        "repeatable": true,
+        "max_usage_per_article": 3,
+        "allowed_positions": [
+          "middle"
+        ],
+        "required_before": [],
+        "required_after": [],
+        "avoid_adjacent_same_type": true,
+        "min_text_length": 0,
+        "max_text_length": 900
+      },
+      "mock_data": {
+        "tpl_ee4f85de8fa3_section_header_004_section_title_1": "章节标题"
+      },
+      "wechat_compatibility": "high",
+      "compatibility_warnings": [],
+      "quality_score": {
+        "overall": 1.0,
+        "has_clear_role": true,
+        "has_slots": true,
+        "has_complete_raw_html": true,
+        "has_complete_normalized_html": true,
+        "has_assets_preserved": true,
+        "is_reusable": true,
+        "is_style_consistent": true
+      },
+      "dom_order": 500,
+      "source_text_excerpt": "克服学习障碍",
+      "slot_keys": [
+        "tpl_ee4f85de8fa3_section_header_004_section_title_1"
+      ],
+      "wechat_safe_html": "<section data-template-fragment=\"section-icon-header\" style=\"display: flex; align-items: center; margin-bottom: 20px;\">\n<section style=\"width: 40px; height: 40px; border-radius: 50%; background: #8f94fb; display: flex; justify-content: center; align-items: center; margin-right: 15px;\">\n<svg fill=\"white\" style=\"width: 24px; height: 24px;\" viewBox=\"0 0 24 24\">\n<path d=\"M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z\"></path>\n</svg>\n</section>\n<h2 style=\"font-size: 1.5rem; margin: 0; font-weight: 600; color: #333;\">{{tpl_ee4f85de8fa3_section_header_004_section_title_1}}</h2>\n</section>",
+      "component_origin": "template",
+      "component_shape": "template_preserved",
+      "insertable": true,
+      "style_contract": {
+        "accent_color": "#333",
+        "text_color": "#333",
+        "background": "#8f94fb",
+        "soft_background": "#f8f9ff",
+        "radius": "50%",
+        "shadow": "0 8px 22px rgba(15, 23, 42, 0.08)",
+        "has_inline_icon": true
+      },
+      "prototype_signature": "27505c4b66553e4fb5f4",
+      "prototype_usage_count": 1,
+      "prototype_occurrences": [
+        {
+          "component_id": "tpl_ee4f85de8fa3_section_header_004",
+          "dom_order": 500,
+          "component_type": "section_header",
+          "text_excerpt": "克服学习障碍"
+        }
+      ],
+      "ai_schema": {
+        "component_id": "tpl_ee4f85de8fa3_section_header_004",
+        "component_type": "section_header",
+        "component_name": "圆形图标章节标题",
+        "content_shape": "heading",
+        "use_when": "适合开启一个大章节。",
+        "avoid_when": "连续长段正文中间",
+        "allowed_positions": [
+          "middle"
+        ],
+        "repeatable": true,
+        "visual_weight": "high",
+        "slot_schema": [
+          {
+            "slot_key": "tpl_ee4f85de8fa3_section_header_004_section_title_1",
+            "kind": "section_title",
+            "type": "string",
+            "example": "克服学习障碍"
+          }
+        ],
+        "wechat_safe": true,
+        "compatibility_warnings": []
+      }
+    },
+    {
+      "component_id": "tpl_ee4f85de8fa3_section_card_002",
+      "template_id": "tpl_ee4f85de8fa3",
+      "component_type": "warning",
+      "component_name": "单项问题策略卡",
+      "component_role": "适用于误区、风险、障碍、注意事项或问题-对策说明。",
+      "raw_html": "<section style=\"background: linear-gradient(135deg, #f5f7fa 0%, #e4e8f0 100%); border-radius: 15px; padding: 5px; margin: 20px 0;\">\n<section style=\"background: white; border-radius: 12px; padding: 15px;\">\n<h3 style=\"font-size: 1.1rem; margin: 0 0 10px; color: #8f94fb; font-weight: 600;\">{{tpl_ee4f85de8fa3_section_card_002_section_title_1}}</h3>\n<p style=\"margin: 0 0 10px; font-size: 0.95rem; color: #444;\">{{tpl_ee4f85de8fa3_section_card_002_key_point_1}}</p>\n<p style=\"margin: 0; font-size: 0.95rem; color: #444; font-weight: 500;\">{{tpl_ee4f85de8fa3_section_card_002_key_point_2}}</p>\n</section>\n</section>",
+      "normalized_html": "<section style=\"background: linear-gradient(135deg, #f5f7fa 0%, #e4e8f0 100%); border-radius: 15px; padding: 5px; margin: 20px 0;\">\n<section style=\"background: white; border-radius: 12px; padding: 15px;\">\n<h3 style=\"font-size: 1.1rem; margin: 0 0 10px; color: #8f94fb; font-weight: 600;\">{{tpl_ee4f85de8fa3_section_card_002_section_title_1}}</h3>\n<p style=\"margin: 0 0 10px; font-size: 0.95rem; color: #444;\">{{tpl_ee4f85de8fa3_section_card_002_key_point_1}}</p>\n<p style=\"margin: 0; font-size: 0.95rem; color: #444; font-weight: 500;\">{{tpl_ee4f85de8fa3_section_card_002_key_point_2}}</p>\n</section>\n</section>",
+      "slots": {
+        "tpl_ee4f85de8fa3_section_card_002_section_title_1": {
+          "type": "string",
+          "kind": "section_title",
+          "original": "拖延症"
+        },
+        "tpl_ee4f85de8fa3_section_card_002_key_point_1": {
+          "type": "string",
+          "kind": "key_point",
+          "original": "拖延往往源于对任务的恐惧或对完美的追求。"
+        },
+        "tpl_ee4f85de8fa3_section_card_002_key_point_2": {
+          "type": "string",
+          "kind": "key_point",
+          "original": "解决策略：使用\"番茄工作法\"，将任务分解为25分钟的小段；设置明确的起止时间；采用\"先糟糕，再完善\"的策略开始工作。"
+        }
+      },
+      "item_template": null,
+      "style_tokens": {
+        "colors": [
+          "#f5f7fa",
+          "#e4e8f0",
+          "white",
+          "#8f94fb",
+          "#444"
+        ],
+        "gradients": [
+          "linear-gradient(135deg, #f5f7fa 0%, #e4e8f0 100%)"
+        ],
+        "font_sizes": [
+          "1.1rem",
+          "0.95rem"
+        ],
+        "font_weights": [
+          "600",
+          "500"
+        ],
+        "font_families": [],
+        "radius": [
+          "15px",
+          "12px"
+        ],
+        "shadows": [],
+        "spacing": [
+          "padding: 5px",
+          "margin: 20px 0",
+          "padding: 15px",
+          "margin: 0 0 10px",
+          "margin: 0"
+        ],
+        "borders": [
+          "border-radius: 15px",
+          "border-radius: 12px"
+        ],
+        "layout": []
+      },
+      "assets_used": [
+        "tpl_ee4f85de8fa3_radius_004",
+        "tpl_ee4f85de8fa3_radius_005",
+        "tpl_ee4f85de8fa3_radius_006",
+        "tpl_ee4f85de8fa3_gradient_002"
+      ],
+      "visual_weight": "high",
+      "content_density": "low",
+      "repeatable": true,
+      "max_usage_per_article": 8,
+      "allowed_positions": [
+        "middle"
+      ],
+      "required_position": "",
+      "suitable_for_sections": [],
+      "not_suitable_for_sections": [],
+      "compatible_with": [],
+      "incompatible_with": [],
+      "lock_rules": {
+        "locked": [
+          "style",
+          "svg",
+          "layout",
+          "animation",
+          "decoration",
+          "structure"
+        ],
+        "editable": [
+          "text",
+          "image_url",
+          "alt",
+          "date",
+          "data_value",
+          "tags",
+          "list_items"
+        ]
+      },
+      "usage_rules": {
+        "repeatable": true,
+        "max_usage_per_article": 3,
+        "allowed_positions": [
+          "middle"
+        ],
+        "required_before": [],
+        "required_after": [],
+        "avoid_adjacent_same_type": true,
+        "min_text_length": 0,
+        "max_text_length": 900
+      },
+      "mock_data": {
+        "tpl_ee4f85de8fa3_section_card_002_section_title_1": "问题标题",
+        "tpl_ee4f85de8fa3_section_card_002_key_point_1": "问题说明",
+        "tpl_ee4f85de8fa3_section_card_002_key_point_2": "解决策略"
+      },
+      "wechat_compatibility": "high",
+      "compatibility_warnings": [],
+      "quality_score": {
+        "overall": 1.0,
+        "has_clear_role": true,
+        "has_slots": true,
+        "has_complete_raw_html": true,
+        "has_complete_normalized_html": true,
+        "has_assets_preserved": true,
+        "is_reusable": true,
+        "is_style_consistent": true
+      },
+      "dom_order": 560,
+      "source_text_excerpt": "拖延症 拖延往往源于对任务的恐惧或对完美的追求。 解决策略：使用\"番茄工作法\"，将任务分解为25分钟的小段；设置明确的起止时间；采用\"先糟糕，再完善\"的策略开始工作。",
+      "slot_keys": [
+        "tpl_ee4f85de8fa3_section_card_002_section_title_1",
+        "tpl_ee4f85de8fa3_section_card_002_key_point_1",
+        "tpl_ee4f85de8fa3_section_card_002_key_point_2"
+      ],
+      "wechat_safe_html": "<section style=\"background: linear-gradient(135deg, #f5f7fa 0%, #e4e8f0 100%); border-radius: 15px; padding: 5px; margin: 20px 0;\">\n<section style=\"background: white; border-radius: 12px; padding: 15px;\">\n<h3 style=\"font-size: 1.1rem; margin: 0 0 10px; color: #8f94fb; font-weight: 600;\">{{tpl_ee4f85de8fa3_section_card_002_section_title_1}}</h3>\n<p style=\"margin: 0 0 10px; font-size: 0.95rem; color: #444;\">{{tpl_ee4f85de8fa3_section_card_002_key_point_1}}</p>\n<p style=\"margin: 0; font-size: 0.95rem; color: #444; font-weight: 500;\">{{tpl_ee4f85de8fa3_section_card_002_key_point_2}}</p>\n</section>\n</section>",
+      "component_origin": "template",
+      "component_shape": "template_preserved",
+      "insertable": true,
+      "style_contract": {
+        "accent_color": "#8f94fb",
+        "text_color": "#8f94fb",
+        "background": "#f5f7fa",
+        "soft_background": "linear-gradient(135deg, #f5f7fa 0%, #e4e8f0 100%)",
+        "radius": "15px",
+        "shadow": "0 8px 22px rgba(15, 23, 42, 0.08)",
+        "has_inline_icon": false
+      },
+      "prototype_signature": "67b7e2437fad3f3b63bd",
+      "prototype_usage_count": 3,
+      "prototype_occurrences": [
+        {
+          "component_id": "tpl_ee4f85de8fa3_section_card_002",
+          "dom_order": 560,
+          "component_type": "warning",
+          "text_excerpt": "拖延症 拖延往往源于对任务的恐惧或对完美的追求。 解决策略：使用\"番茄工作法\"，将任务分解为25分钟的小段；设置明确的起止时间；采用\"先糟糕，再完善\"的策略开始工作。"
+        },
+        {
+          "component_id": "tpl_ee4f85de8fa3_section_card_004",
+          "dom_order": 560,
+          "component_type": "warning",
+          "text_excerpt": "注意力分散 数字时代，我们面临前所未有的注意力挑战。 解决策略：创建专注环境，消除手机等干扰源；使用\"深度工作\"时段，集中精力于单一任务；定期进行正念训练，提升注意力控制能力。"
+        },
+        {
+          "component_id": "tpl_ee4f85de8fa3_section_card_006",
+          "dom_order": 560,
+          "component_type": "warning",
+          "text_excerpt": "动力不足 长期学习过程中保持动力是一大挑战。 解决策略：明确学习目标与个人意义的连接；设定小型可达成的里程碑；建立学习社区，获得社交支持；定期奖励自己的学习成果。"
+        }
+      ],
+      "ai_schema": {
+        "component_id": "tpl_ee4f85de8fa3_section_card_002",
+        "component_type": "warning",
+        "component_name": "单项问题策略卡",
+        "content_shape": "warning_callout",
+        "use_when": "适用于误区、风险、障碍、注意事项或问题-对策说明。",
+        "avoid_when": "轻松故事文",
+        "allowed_positions": [
+          "middle"
+        ],
+        "repeatable": true,
+        "visual_weight": "high",
+        "slot_schema": [
+          {
+            "slot_key": "tpl_ee4f85de8fa3_section_card_002_section_title_1",
+            "kind": "section_title",
+            "type": "string",
+            "example": "拖延症"
+          },
+          {
+            "slot_key": "tpl_ee4f85de8fa3_section_card_002_key_point_1",
+            "kind": "key_point",
+            "type": "string",
+            "example": "拖延往往源于对任务的恐惧或对完美的追求。"
+          },
+          {
+            "slot_key": "tpl_ee4f85de8fa3_section_card_002_key_point_2",
+            "kind": "key_point",
+            "type": "string",
+            "example": "解决策略：使用\"番茄工作法\"，将任务分解为25分钟的小段；设置明确的起止时间；采用\"先糟糕，再完善\"的策略开始工作。"
+          }
+        ],
+        "wechat_safe": true,
+        "compatibility_warnings": []
+      }
+    },
+    {
+      "component_id": "tpl_ee4f85de8fa3_conclusion_001",
+      "template_id": "tpl_ee4f85de8fa3",
+      "component_type": "conclusion",
+      "component_name": "结尾卡",
+      "component_role": "适用于文章结尾的收束、总结或行动提示。",
+      "raw_html": "<section style=\"padding: 25px 20px 20px; margin: 0 0 25px; background: linear-gradient(160deg, #4e54c8 0%, #8f94fb 100%); color: white; border-radius: 18px; box-shadow: 0 5px 15px rgba(78, 84, 200, 0.3);\">\n<h2 style=\"font-size: 1.5rem; margin: 0 0 20px; font-weight: 600; text-align: center;\">{{tpl_ee4f85de8fa3_conclusion_001_section_title_1}}</h2>\n<p style=\"margin: 0 0 15px; font-size: 1rem; text-align: justify; text-indent: 2em; opacity: 0.9;\">{{tpl_ee4f85de8fa3_conclusion_001_paragraph_1}}</p>\n<p style=\"margin: 0 0 20px; font-size: 1rem; text-align: justify; text-indent: 2em; opacity: 0.9;\">{{tpl_ee4f85de8fa3_conclusion_001_paragraph_2}}</p>\n<section style=\"text-align: center; margin-top: 25px;\">\n<svg fill=\"none\" style=\"width: 60px; height: 60px;\" viewBox=\"0 0 24 24\">\n<path d=\"M12 2v20M2 12h20\" stroke=\"white\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\">\n<animate attributeName=\"stroke-dasharray\" begin=\"0s\" dur=\"1s\" fill=\"freeze\" from=\"0 44\" to=\"44 44\"></animate>\n</path>\n<circle cx=\"12\" cy=\"12\" fill=\"none\" r=\"10\" stroke=\"white\" stroke-width=\"2\">\n<animate attributeName=\"stroke-dasharray\" begin=\"0s\" dur=\"1.5s\" fill=\"freeze\" from=\"0 63\" to=\"63 63\"></animate>\n</circle>\n</svg>\n<p style=\"margin: 15px 0 0; font-size: 1.1rem; font-weight: 600; letter-spacing: 1px;\">{{tpl_ee4f85de8fa3_conclusion_001_paragraph_3}}</p>\n</section>\n</section>",
+      "normalized_html": "<section style=\"padding: 25px 20px 20px; margin: 0 0 25px; background: linear-gradient(160deg, #4e54c8 0%, #8f94fb 100%); color: white; border-radius: 18px; box-shadow: 0 5px 15px rgba(78, 84, 200, 0.3);\">\n<h2 style=\"font-size: 1.5rem; margin: 0 0 20px; font-weight: 600; text-align: center;\">{{tpl_ee4f85de8fa3_conclusion_001_section_title_1}}</h2>\n<p style=\"margin: 0 0 15px; font-size: 1rem; text-align: justify; text-indent: 2em; opacity: 0.9;\">{{tpl_ee4f85de8fa3_conclusion_001_paragraph_1}}</p>\n<p style=\"margin: 0 0 20px; font-size: 1rem; text-align: justify; text-indent: 2em; opacity: 0.9;\">{{tpl_ee4f85de8fa3_conclusion_001_paragraph_2}}</p>\n<section style=\"text-align: center; margin-top: 25px;\">\n<svg fill=\"none\" style=\"width: 60px; height: 60px;\" viewBox=\"0 0 24 24\">\n<path d=\"M12 2v20M2 12h20\" stroke=\"white\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\">\n<animate attributeName=\"stroke-dasharray\" begin=\"0s\" dur=\"1s\" fill=\"freeze\" from=\"0 44\" to=\"44 44\"></animate>\n</path>\n<circle cx=\"12\" cy=\"12\" fill=\"none\" r=\"10\" stroke=\"white\" stroke-width=\"2\">\n<animate attributeName=\"stroke-dasharray\" begin=\"0s\" dur=\"1.5s\" fill=\"freeze\" from=\"0 63\" to=\"63 63\"></animate>\n</circle>\n</svg>\n<p style=\"margin: 15px 0 0; font-size: 1.1rem; font-weight: 600; letter-spacing: 1px;\">{{tpl_ee4f85de8fa3_conclusion_001_paragraph_3}}</p>\n</section>\n</section>",
+      "slots": {
+        "tpl_ee4f85de8fa3_conclusion_001_section_title_1": {
+          "type": "string",
+          "kind": "section_title",
+          "original": "结语：学习是一生的旅程"
+        },
+        "tpl_ee4f85de8fa3_conclusion_001_paragraph_1": {
+          "type": "string",
+          "kind": "paragraph",
+          "original": "掌握科学的学习方法不仅能提高学习效率，更能让学习变成一种享受。在信息爆炸的时代，高效学习已成为最重要的元技能之一。"
+        },
+        "tpl_ee4f85de8fa3_conclusion_001_paragraph_2": {
+          "type": "string",
+          "kind": "paragraph",
+          "original": "记住，学习不只是为了应对考试或完成任务，而是一个持续成长、拓展认知边界的终身过程。愿每个人都能找到适合自己的学习方法，享受知识探索的乐趣。"
+        },
+        "tpl_ee4f85de8fa3_conclusion_001_paragraph_3": {
+          "type": "string",
+          "kind": "paragraph",
+          "original": "KEEP LEARNING"
+        }
+      },
+      "item_template": null,
+      "style_tokens": {
+        "colors": [
+          "#4e54c8",
+          "#8f94fb",
+          "white",
+          "rgba(78, 84, 200, 0.3)"
+        ],
+        "gradients": [
+          "linear-gradient(160deg, #4e54c8 0%, #8f94fb 100%)"
+        ],
+        "font_sizes": [
+          "1.5rem",
+          "1rem",
+          "1.1rem"
+        ],
+        "font_weights": [
+          "600"
+        ],
+        "font_families": [],
+        "radius": [
+          "18px"
+        ],
+        "shadows": [
+          "0 5px 15px rgba(78, 84, 200, 0.3)"
+        ],
+        "spacing": [
+          "padding: 25px 20px 20px",
+          "margin: 0 0 25px",
+          "margin: 0 0 20px",
+          "margin: 0 0 15px",
+          "margin-top: 25px",
+          "margin: 15px 0 0"
+        ],
+        "borders": [
+          "border-radius: 18px"
+        ],
+        "layout": []
+      },
+      "assets_used": [
+        "tpl_ee4f85de8fa3_gradient_001",
+        "tpl_ee4f85de8fa3_radius_002",
+        "tpl_ee4f85de8fa3_radius_005",
+        "tpl_ee4f85de8fa3_shadow_003"
+      ],
+      "visual_weight": "high",
+      "content_density": "low",
+      "repeatable": false,
+      "max_usage_per_article": 1,
+      "allowed_positions": [
+        "end"
+      ],
+      "required_position": "end",
+      "suitable_for_sections": [],
+      "not_suitable_for_sections": [],
+      "compatible_with": [],
+      "incompatible_with": [],
+      "lock_rules": {
+        "locked": [
+          "style",
+          "svg",
+          "layout",
+          "animation",
+          "decoration",
+          "structure"
+        ],
+        "editable": [
+          "text",
+          "image_url",
+          "alt",
+          "date",
+          "data_value",
+          "tags",
+          "list_items"
+        ]
+      },
+      "usage_rules": {
+        "repeatable": false,
+        "max_usage_per_article": 1,
+        "allowed_positions": [
+          "end"
+        ],
+        "required_before": [],
+        "required_after": [],
+        "avoid_adjacent_same_type": true,
+        "min_text_length": 0,
+        "max_text_length": 900
+      },
+      "mock_data": {
+        "tpl_ee4f85de8fa3_conclusion_001_section_title_1": "结尾标题",
+        "tpl_ee4f85de8fa3_conclusion_001_paragraph_1": "总结正文",
+        "tpl_ee4f85de8fa3_conclusion_001_paragraph_2": "补充正文",
+        "tpl_ee4f85de8fa3_conclusion_001_paragraph_3": "结尾提示"
+      },
+      "wechat_compatibility": "high",
+      "compatibility_warnings": [],
+      "quality_score": {
+        "overall": 1.0,
+        "has_clear_role": true,
+        "has_slots": true,
+        "has_complete_raw_html": true,
+        "has_complete_normalized_html": true,
+        "has_assets_preserved": true,
+        "is_reusable": true,
+        "is_style_consistent": true
+      },
+      "dom_order": 600,
+      "source_text_excerpt": "结语：学习是一生的旅程 掌握科学的学习方法不仅能提高学习效率，更能让学习变成一种享受。在信息爆炸的时代，高效学习已成为最重要的元技能之一。 记住，学习不只是为了应对考试或完成任务，而是一个持续成长、拓展认知边界的终身过程。愿每个人都能找到适合自己的学习方法，享受知识探索的乐趣。 KEEP LEARNING",
+      "slot_keys": [
+        "tpl_ee4f85de8fa3_conclusion_001_section_title_1",
+        "tpl_ee4f85de8fa3_conclusion_001_paragraph_1",
+        "tpl_ee4f85de8fa3_conclusion_001_paragraph_2",
+        "tpl_ee4f85de8fa3_conclusion_001_paragraph_3"
+      ],
+      "wechat_safe_html": "<section style=\"padding: 25px 20px 20px; margin: 0 0 25px; background: linear-gradient(160deg, #4e54c8 0%, #8f94fb 100%); color: white; border-radius: 18px; box-shadow: 0 5px 15px rgba(78, 84, 200, 0.3);\">\n<h2 style=\"font-size: 1.5rem; margin: 0 0 20px; font-weight: 600; text-align: center;\">{{tpl_ee4f85de8fa3_conclusion_001_section_title_1}}</h2>\n<p style=\"margin: 0 0 15px; font-size: 1rem; text-align: justify; text-indent: 2em; opacity: 0.9;\">{{tpl_ee4f85de8fa3_conclusion_001_paragraph_1}}</p>\n<p style=\"margin: 0 0 20px; font-size: 1rem; text-align: justify; text-indent: 2em; opacity: 0.9;\">{{tpl_ee4f85de8fa3_conclusion_001_paragraph_2}}</p>\n<section style=\"text-align: center; margin-top: 25px;\">\n<svg fill=\"none\" style=\"width: 60px; height: 60px;\" viewBox=\"0 0 24 24\">\n<path d=\"M12 2v20M2 12h20\" stroke=\"white\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\">\n<animate attributeName=\"stroke-dasharray\" begin=\"0s\" dur=\"1s\" fill=\"freeze\" from=\"0 44\" to=\"44 44\"></animate>\n</path>\n<circle cx=\"12\" cy=\"12\" fill=\"none\" r=\"10\" stroke=\"white\" stroke-width=\"2\">\n<animate attributeName=\"stroke-dasharray\" begin=\"0s\" dur=\"1.5s\" fill=\"freeze\" from=\"0 63\" to=\"63 63\"></animate>\n</circle>\n</svg>\n<p style=\"margin: 15px 0 0; font-size: 1.1rem; font-weight: 600; letter-spacing: 1px;\">{{tpl_ee4f85de8fa3_conclusion_001_paragraph_3}}</p>\n</section>\n</section>",
+      "component_origin": "template",
+      "component_shape": "template_preserved",
+      "insertable": true,
+      "style_contract": {
+        "accent_color": "rgba(78, 84, 200, 0.3)",
+        "text_color": "#333333",
+        "background": "#4e54c8",
+        "soft_background": "linear-gradient(160deg, #4e54c8 0%, #8f94fb 100%)",
+        "radius": "18px",
+        "shadow": "0 5px 15px rgba(78, 84, 200, 0.3)",
+        "has_inline_icon": true
+      },
+      "prototype_signature": "db1cd06c7854c8a0f74c",
+      "prototype_usage_count": 1,
+      "prototype_occurrences": [
+        {
+          "component_id": "tpl_ee4f85de8fa3_conclusion_001",
+          "dom_order": 600,
+          "component_type": "conclusion",
+          "text_excerpt": "结语：学习是一生的旅程 掌握科学的学习方法不仅能提高学习效率，更能让学习变成一种享受。在信息爆炸的时代，高效学习已成为最重要的元技能之一。 记住，学习不只是为了应对考试或完成任务，而是一个持续成长、拓展认知边界的终身过程。愿每个人都能找到适合自己的学习方法，享受知识探索的乐趣。 KEEP LEARNING"
+        }
+      ],
+      "ai_schema": {
+        "component_id": "tpl_ee4f85de8fa3_conclusion_001",
+        "component_type": "conclusion",
+        "component_name": "结尾卡",
+        "content_shape": "closing",
+        "use_when": "适用于文章结尾的收束、总结或行动提示。",
+        "avoid_when": "中部正文",
+        "allowed_positions": [
+          "end"
+        ],
+        "repeatable": false,
+        "visual_weight": "high",
+        "slot_schema": [
+          {
+            "slot_key": "tpl_ee4f85de8fa3_conclusion_001_section_title_1",
+            "kind": "section_title",
+            "type": "string",
+            "example": "结语：学习是一生的旅程"
+          },
+          {
+            "slot_key": "tpl_ee4f85de8fa3_conclusion_001_paragraph_1",
+            "kind": "paragraph",
+            "type": "string",
+            "example": "掌握科学的学习方法不仅能提高学习效率，更能让学习变成一种享受。在信息爆炸的时代，高效学习已成为最重要的元技能之一。"
+          },
+          {
+            "slot_key": "tpl_ee4f85de8fa3_conclusion_001_paragraph_2",
+            "kind": "paragraph",
+            "type": "string",
+            "example": "记住，学习不只是为了应对考试或完成任务，而是一个持续成长、拓展认知边界的终身过程。愿每个人都能找到适合自己的学习方法，享受知识探索的乐趣。"
+          },
+          {
+            "slot_key": "tpl_ee4f85de8fa3_conclusion_001_paragraph_3",
+            "kind": "paragraph",
+            "type": "string",
+            "example": "KEEP LEARNING"
+          }
+        ],
+        "wechat_safe": true,
+        "compatibility_warnings": []
+      }
+    },
+    {
+      "component_id": "tpl_ee4f85de8fa3_subsection_header_001",
+      "template_id": "tpl_ee4f85de8fa3",
+      "component_type": "subsection_header",
+      "component_name": "编号小标题",
+      "component_role": "适合章节内部的小节标题。",
+      "raw_html": "<h3 style=\"font-size: 1.2rem; margin: 25px 0 12px; color: #8f94fb; font-weight: 600; display: flex; align-items: center;\">\n<span style=\"display: inline-flex; justify-content: center; align-items: center; width: 28px; height: 28px; background: #8f94fb; color: white; border-radius: 50%; margin-right: 10px; font-size: 0.9rem;\">{{tpl_ee4f85de8fa3_subsection_header_001_label_1}}</span>{{tpl_ee4f85de8fa3_subsection_header_001_section_title_1}}</h3>",
+      "normalized_html": "<h3 style=\"font-size: 1.2rem; margin: 25px 0 12px; color: #8f94fb; font-weight: 600; display: flex; align-items: center;\">\n<span style=\"display: inline-flex; justify-content: center; align-items: center; width: 28px; height: 28px; background: #8f94fb; color: white; border-radius: 50%; margin-right: 10px; font-size: 0.9rem;\">{{tpl_ee4f85de8fa3_subsection_header_001_label_1}}</span>{{tpl_ee4f85de8fa3_subsection_header_001_section_title_1}}</h3>",
+      "slots": {
+        "tpl_ee4f85de8fa3_subsection_header_001_label_1": {
+          "type": "string",
+          "kind": "label",
+          "original": "1"
+        },
+        "tpl_ee4f85de8fa3_subsection_header_001_section_title_1": {
+          "type": "string",
+          "kind": "section_title",
+          "original": "主动回顾"
+        }
+      },
+      "item_template": null,
+      "style_tokens": {
+        "colors": [
+          "#8f94fb",
+          "white"
+        ],
+        "gradients": [],
+        "font_sizes": [
+          "1.2rem",
+          "0.9rem"
+        ],
+        "font_weights": [
+          "600"
+        ],
+        "font_families": [],
+        "radius": [
+          "50%"
+        ],
+        "shadows": [],
+        "spacing": [
+          "margin: 25px 0 12px",
+          "margin-right: 10px"
+        ],
+        "borders": [
+          "border-radius: 50%"
+        ],
+        "layout": [
+          "display: flex",
+          "align-items: center",
+          "display: inline-flex",
+          "justify-content: center"
+        ]
+      },
+      "assets_used": [
+        "tpl_ee4f85de8fa3_radius_003",
+        "tpl_ee4f85de8fa3_radius_004",
+        "tpl_ee4f85de8fa3_radius_006"
+      ],
+      "visual_weight": "low",
+      "content_density": "low",
+      "repeatable": true,
+      "max_usage_per_article": 1,
+      "allowed_positions": [
+        "middle"
+      ],
+      "required_position": "",
+      "suitable_for_sections": [],
+      "not_suitable_for_sections": [],
+      "compatible_with": [],
+      "incompatible_with": [],
+      "lock_rules": {
+        "locked": [
+          "style",
+          "svg",
+          "layout",
+          "animation",
+          "decoration",
+          "structure"
+        ],
+        "editable": [
+          "text",
+          "image_url",
+          "alt",
+          "date",
+          "data_value",
+          "tags",
+          "list_items"
+        ]
+      },
+      "usage_rules": {
+        "repeatable": true,
+        "max_usage_per_article": 3,
+        "allowed_positions": [
+          "middle"
+        ],
+        "required_before": [],
+        "required_after": [],
+        "avoid_adjacent_same_type": true,
+        "min_text_length": 0,
+        "max_text_length": 900
+      },
+      "mock_data": {
+        "tpl_ee4f85de8fa3_subsection_header_001_label_1": "1",
+        "tpl_ee4f85de8fa3_subsection_header_001_section_title_1": "章节标题"
+      },
+      "wechat_compatibility": "high",
+      "compatibility_warnings": [],
+      "quality_score": {
+        "overall": 1.0,
+        "has_clear_role": true,
+        "has_slots": true,
+        "has_complete_raw_html": true,
+        "has_complete_normalized_html": true,
+        "has_assets_preserved": true,
+        "is_reusable": true,
+        "is_style_consistent": true
+      },
+      "dom_order": 903,
+      "source_text_excerpt": "1 主动回顾",
+      "slot_keys": [
+        "tpl_ee4f85de8fa3_subsection_header_001_label_1",
+        "tpl_ee4f85de8fa3_subsection_header_001_section_title_1"
+      ],
+      "wechat_safe_html": "<h3 style=\"font-size: 1.2rem; margin: 25px 0 12px; color: #8f94fb; font-weight: 600; display: flex; align-items: center;\">\n<span style=\"display: inline-flex; justify-content: center; align-items: center; width: 28px; height: 28px; background: #8f94fb; color: white; border-radius: 50%; margin-right: 10px; font-size: 0.9rem;\">{{tpl_ee4f85de8fa3_subsection_header_001_label_1}}</span>{{tpl_ee4f85de8fa3_subsection_header_001_section_title_1}}</h3>",
+      "component_origin": "template",
+      "component_shape": "template_preserved",
+      "insertable": true,
+      "style_contract": {
+        "accent_color": "#8f94fb",
+        "text_color": "#8f94fb",
+        "background": "#8f94fb",
+        "soft_background": "#f8f9ff",
+        "radius": "50%",
+        "shadow": "0 8px 22px rgba(15, 23, 42, 0.08)",
+        "has_inline_icon": false
+      },
+      "prototype_signature": "71f6856442e4a168e1b6",
+      "prototype_usage_count": 1,
+      "prototype_occurrences": [
+        {
+          "component_id": "tpl_ee4f85de8fa3_subsection_header_001",
+          "dom_order": 903,
+          "component_type": "subsection_header",
+          "text_excerpt": "1 主动回顾"
+        }
+      ],
+      "ai_schema": {
+        "component_id": "tpl_ee4f85de8fa3_subsection_header_001",
+        "component_type": "subsection_header",
+        "component_name": "编号小标题",
+        "content_shape": "subheading",
+        "use_when": "适合章节内部的小节标题。",
+        "avoid_when": "开启大章节",
+        "allowed_positions": [
+          "middle"
+        ],
+        "repeatable": true,
+        "visual_weight": "low",
+        "slot_schema": [
+          {
+            "slot_key": "tpl_ee4f85de8fa3_subsection_header_001_label_1",
+            "kind": "label",
+            "type": "string",
+            "example": "1"
+          },
+          {
+            "slot_key": "tpl_ee4f85de8fa3_subsection_header_001_section_title_1",
+            "kind": "section_title",
+            "type": "string",
+            "example": "主动回顾"
+          }
+        ],
+        "wechat_safe": true,
+        "compatibility_warnings": []
+      }
+    }
+  ],
+  "assets": [
+    {
+      "asset_id": "tpl_ee4f85de8fa3_svg_decoration_001",
+      "template_id": "tpl_ee4f85de8fa3",
+      "asset_type": "svg_decoration",
+      "raw_code": "<svg fill=\"none\" stroke=\"#4e54c8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\" style=\"width: 65px; height: 65px; display: block; margin: 0 auto 15px;\" viewBox=\"0 0 24 24\">\n<path d=\"M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72 12.84 12.84 0 00.7 2.81 2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45 12.84 12.84 0 002.81.7A2 2 0 0122 16.92z\" stroke-dasharray=\"100\" stroke-dashoffset=\"100\">\n<animate attributeName=\"stroke-dashoffset\" begin=\"0s\" dur=\"1.5s\" fill=\"freeze\" from=\"100\" to=\"0\"></animate>\n</path>\n</svg>",
+      "used_by_components": [
+        "tpl_ee4f85de8fa3_intro_001"
+      ],
+      "style_tokens": {
+        "colors": [],
+        "gradients": [],
+        "font_sizes": [],
+        "font_weights": [],
+        "font_families": [],
+        "radius": [],
+        "shadows": [],
+        "spacing": [
+          "margin: 0 auto 15px"
+        ],
+        "borders": [],
+        "layout": [
+          "display: block"
+        ]
+      },
+      "description": "模板内嵌 SVG 资产，必须完整保留。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_ee4f85de8fa3_animation_001",
+      "template_id": "tpl_ee4f85de8fa3",
+      "asset_type": "animation",
+      "raw_code": "<animate attributeName=\"stroke-dashoffset\" begin=\"0s\" dur=\"1.5s\" fill=\"freeze\" from=\"100\" to=\"0\"></animate>",
+      "used_by_components": [
+        "tpl_ee4f85de8fa3_intro_001"
+      ],
+      "style_tokens": {
+        "colors": [],
+        "gradients": [],
+        "font_sizes": [],
+        "font_weights": [],
+        "font_families": [],
+        "radius": [],
+        "shadows": [],
+        "spacing": [],
+        "borders": [],
+        "layout": []
+      },
+      "description": "SVG animate 动画资产，必须完整保留。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_ee4f85de8fa3_svg_decoration_002",
+      "template_id": "tpl_ee4f85de8fa3",
+      "asset_type": "svg_decoration",
+      "raw_code": "<svg fill=\"white\" style=\"width: 24px; height: 24px;\" viewBox=\"0 0 24 24\">\n<path d=\"M12 3L1 9l11 6 11-6-11-6zM1 9v6l11 6 11-6V9\"></path>\n</svg>",
+      "used_by_components": [
+        "tpl_ee4f85de8fa3_section_header_001"
+      ],
+      "style_tokens": {
+        "colors": [],
+        "gradients": [],
+        "font_sizes": [],
+        "font_weights": [],
+        "font_families": [],
+        "radius": [],
+        "shadows": [],
+        "spacing": [],
+        "borders": [],
+        "layout": []
+      },
+      "description": "模板内嵌 SVG 资产，必须完整保留。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_ee4f85de8fa3_svg_decoration_003",
+      "template_id": "tpl_ee4f85de8fa3",
+      "asset_type": "svg_decoration",
+      "raw_code": "<svg fill=\"white\" style=\"width: 24px; height: 24px;\" viewBox=\"0 0 24 24\">\n<path d=\"M17 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-1 9h-2v2h-2v-2H9V9h3V7h2v2h3v3z\"></path>\n</svg>",
+      "used_by_components": [
+        "tpl_ee4f85de8fa3_section_header_002"
+      ],
+      "style_tokens": {
+        "colors": [],
+        "gradients": [],
+        "font_sizes": [],
+        "font_weights": [],
+        "font_families": [],
+        "radius": [],
+        "shadows": [],
+        "spacing": [],
+        "borders": [],
+        "layout": []
+      },
+      "description": "模板内嵌 SVG 资产，必须完整保留。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_ee4f85de8fa3_svg_decoration_004",
+      "template_id": "tpl_ee4f85de8fa3",
+      "asset_type": "svg_decoration",
+      "raw_code": "<svg fill=\"none\" style=\"width: 50px; height: 50px; margin-right: 15px;\" viewBox=\"0 0 24 24\">\n<path d=\"M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4\" stroke=\"#4e54c8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"></path>\n<path d=\"M16 17l5-5-5-5\" stroke=\"#4e54c8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"></path>\n<path d=\"M21 12H9\" stroke=\"#4e54c8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"></path>\n</svg>",
+      "used_by_components": [
+        "tpl_ee4f85de8fa3_key_point_001"
+      ],
+      "style_tokens": {
+        "colors": [],
+        "gradients": [],
+        "font_sizes": [],
+        "font_weights": [],
+        "font_families": [],
+        "radius": [],
+        "shadows": [],
+        "spacing": [
+          "margin-right: 15px"
+        ],
+        "borders": [],
+        "layout": []
+      },
+      "description": "模板内嵌 SVG 资产，必须完整保留。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_ee4f85de8fa3_svg_decoration_005",
+      "template_id": "tpl_ee4f85de8fa3",
+      "asset_type": "svg_decoration",
+      "raw_code": "<svg fill=\"white\" style=\"width: 24px; height: 24px;\" viewBox=\"0 0 24 24\">\n<path d=\"M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5\"></path>\n</svg>",
+      "used_by_components": [
+        "tpl_ee4f85de8fa3_section_header_003"
+      ],
+      "style_tokens": {
+        "colors": [],
+        "gradients": [],
+        "font_sizes": [],
+        "font_weights": [],
+        "font_families": [],
+        "radius": [],
+        "shadows": [],
+        "spacing": [],
+        "borders": [],
+        "layout": []
+      },
+      "description": "模板内嵌 SVG 资产，必须完整保留。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_ee4f85de8fa3_svg_decoration_006",
+      "template_id": "tpl_ee4f85de8fa3",
+      "asset_type": "svg_decoration",
+      "raw_code": "<svg fill=\"white\" style=\"width: 24px; height: 24px;\" viewBox=\"0 0 24 24\">\n<path d=\"M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z\"></path>\n</svg>",
+      "used_by_components": [
+        "tpl_ee4f85de8fa3_section_header_004"
+      ],
+      "style_tokens": {
+        "colors": [],
+        "gradients": [],
+        "font_sizes": [],
+        "font_weights": [],
+        "font_families": [],
+        "radius": [],
+        "shadows": [],
+        "spacing": [],
+        "borders": [],
+        "layout": []
+      },
+      "description": "模板内嵌 SVG 资产，必须完整保留。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_ee4f85de8fa3_svg_decoration_007",
+      "template_id": "tpl_ee4f85de8fa3",
+      "asset_type": "svg_decoration",
+      "raw_code": "<svg fill=\"none\" style=\"width: 60px; height: 60px;\" viewBox=\"0 0 24 24\">\n<path d=\"M12 2v20M2 12h20\" stroke=\"white\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\">\n<animate attributeName=\"stroke-dasharray\" begin=\"0s\" dur=\"1s\" fill=\"freeze\" from=\"0 44\" to=\"44 44\"></animate>\n</path>\n<circle cx=\"12\" cy=\"12\" fill=\"none\" r=\"10\" stroke=\"white\" stroke-width=\"2\">\n<animate attributeName=\"stroke-dasharray\" begin=\"0s\" dur=\"1.5s\" fill=\"freeze\" from=\"0 63\" to=\"63 63\"></animate>\n</circle>\n</svg>",
+      "used_by_components": [
+        "tpl_ee4f85de8fa3_conclusion_001"
+      ],
+      "style_tokens": {
+        "colors": [],
+        "gradients": [],
+        "font_sizes": [],
+        "font_weights": [],
+        "font_families": [],
+        "radius": [],
+        "shadows": [],
+        "spacing": [],
+        "borders": [],
+        "layout": []
+      },
+      "description": "模板内嵌 SVG 资产，必须完整保留。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_ee4f85de8fa3_animation_002",
+      "template_id": "tpl_ee4f85de8fa3",
+      "asset_type": "animation",
+      "raw_code": "<animate attributeName=\"stroke-dasharray\" begin=\"0s\" dur=\"1s\" fill=\"freeze\" from=\"0 44\" to=\"44 44\"></animate>",
+      "used_by_components": [
+        "tpl_ee4f85de8fa3_conclusion_001"
+      ],
+      "style_tokens": {
+        "colors": [],
+        "gradients": [],
+        "font_sizes": [],
+        "font_weights": [],
+        "font_families": [],
+        "radius": [],
+        "shadows": [],
+        "spacing": [],
+        "borders": [],
+        "layout": []
+      },
+      "description": "SVG animate 动画资产，必须完整保留。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_ee4f85de8fa3_animation_003",
+      "template_id": "tpl_ee4f85de8fa3",
+      "asset_type": "animation",
+      "raw_code": "<animate attributeName=\"stroke-dasharray\" begin=\"0s\" dur=\"1.5s\" fill=\"freeze\" from=\"0 63\" to=\"63 63\"></animate>",
+      "used_by_components": [
+        "tpl_ee4f85de8fa3_conclusion_001"
+      ],
+      "style_tokens": {
+        "colors": [],
+        "gradients": [],
+        "font_sizes": [],
+        "font_weights": [],
+        "font_families": [],
+        "radius": [],
+        "shadows": [],
+        "spacing": [],
+        "borders": [],
+        "layout": []
+      },
+      "description": "SVG animate 动画资产，必须完整保留。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_ee4f85de8fa3_gradient_001",
+      "template_id": "tpl_ee4f85de8fa3",
+      "asset_type": "gradient",
+      "raw_code": "linear-gradient(160deg, #4e54c8 0%, #8f94fb 100%)",
+      "used_by_components": [
+        "tpl_ee4f85de8fa3_cover_001",
+        "tpl_ee4f85de8fa3_conclusion_001"
+      ],
+      "style_tokens": {
+        "colors": [
+          "#4e54c8",
+          "#8f94fb"
+        ],
+        "gradients": [
+          "linear-gradient(160deg, #4e54c8 0%, #8f94fb 100%)"
+        ],
+        "font_sizes": [],
+        "font_weights": [],
+        "font_families": [],
+        "radius": [],
+        "shadows": [],
+        "spacing": [],
+        "borders": [],
+        "layout": []
+      },
+      "description": "section 上的渐变样式：background",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_ee4f85de8fa3_radius_001",
+      "template_id": "tpl_ee4f85de8fa3",
+      "asset_type": "radius",
+      "raw_code": "0 0 25px 25px",
+      "used_by_components": [
+        "tpl_ee4f85de8fa3_cover_001"
+      ],
+      "style_tokens": {
+        "radius": [
+          "0 0 25px 25px"
+        ]
+      },
+      "description": "section 上的圆角样式。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_ee4f85de8fa3_shadow_001",
+      "template_id": "tpl_ee4f85de8fa3",
+      "asset_type": "shadow",
+      "raw_code": "0 4px 15px rgba(78, 84, 200, 0.3)",
+      "used_by_components": [
+        "tpl_ee4f85de8fa3_cover_001"
+      ],
+      "style_tokens": {
+        "shadows": [
+          "0 4px 15px rgba(78, 84, 200, 0.3)"
+        ]
+      },
+      "description": "section 上的阴影样式。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_ee4f85de8fa3_radius_002",
+      "template_id": "tpl_ee4f85de8fa3",
+      "asset_type": "radius",
+      "raw_code": "18px",
+      "used_by_components": [
+        "tpl_ee4f85de8fa3_intro_001",
+        "tpl_ee4f85de8fa3_conclusion_001"
+      ],
+      "style_tokens": {
+        "radius": [
+          "18px"
+        ]
+      },
+      "description": "section 上的圆角样式。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_ee4f85de8fa3_shadow_002",
+      "template_id": "tpl_ee4f85de8fa3",
+      "asset_type": "shadow",
+      "raw_code": "0 5px 15px rgba(0, 0, 0, 0.05)",
+      "used_by_components": [
+        "tpl_ee4f85de8fa3_intro_001"
+      ],
+      "style_tokens": {
+        "shadows": [
+          "0 5px 15px rgba(0, 0, 0, 0.05)"
+        ]
+      },
+      "description": "section 上的阴影样式。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_ee4f85de8fa3_radius_003",
+      "template_id": "tpl_ee4f85de8fa3",
+      "asset_type": "radius",
+      "raw_code": "50%",
+      "used_by_components": [
+        "tpl_ee4f85de8fa3_section_header_001",
+        "tpl_ee4f85de8fa3_section_header_002",
+        "tpl_ee4f85de8fa3_section_header_003",
+        "tpl_ee4f85de8fa3_section_header_004",
+        "tpl_ee4f85de8fa3_subsection_header_001"
+      ],
+      "style_tokens": {
+        "radius": [
+          "50%"
+        ]
+      },
+      "description": "section 上的圆角样式。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_ee4f85de8fa3_radius_004",
+      "template_id": "tpl_ee4f85de8fa3",
+      "asset_type": "radius",
+      "raw_code": "12px",
+      "used_by_components": [
+        "tpl_ee4f85de8fa3_quote_001",
+        "tpl_ee4f85de8fa3_key_point_001",
+        "tpl_ee4f85de8fa3_list_card_001",
+        "tpl_ee4f85de8fa3_section_card_002",
+        "tpl_ee4f85de8fa3_subsection_header_001"
+      ],
+      "style_tokens": {
+        "radius": [
+          "12px"
+        ]
+      },
+      "description": "section 上的圆角样式。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_ee4f85de8fa3_decorative_line_001",
+      "template_id": "tpl_ee4f85de8fa3",
+      "asset_type": "decorative_line",
+      "raw_code": "border-left: 4px solid #4e54c8",
+      "used_by_components": [
+        "tpl_ee4f85de8fa3_quote_001"
+      ],
+      "style_tokens": {
+        "borders": [
+          "border-left: 4px solid #4e54c8"
+        ]
+      },
+      "description": "section 上的装饰线或边框。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_ee4f85de8fa3_radius_005",
+      "template_id": "tpl_ee4f85de8fa3",
+      "asset_type": "radius",
+      "raw_code": "15px",
+      "used_by_components": [
+        "tpl_ee4f85de8fa3_cover_001",
+        "tpl_ee4f85de8fa3_intro_001",
+        "tpl_ee4f85de8fa3_section_header_001",
+        "tpl_ee4f85de8fa3_quote_001",
+        "tpl_ee4f85de8fa3_section_header_002",
+        "tpl_ee4f85de8fa3_key_point_001",
+        "tpl_ee4f85de8fa3_section_header_003",
+        "tpl_ee4f85de8fa3_list_card_001",
+        "tpl_ee4f85de8fa3_section_header_004",
+        "tpl_ee4f85de8fa3_section_card_002",
+        "tpl_ee4f85de8fa3_conclusion_001"
+      ],
+      "style_tokens": {
+        "radius": [
+          "15px"
+        ]
+      },
+      "description": "section 上的圆角样式。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_ee4f85de8fa3_radius_006",
+      "template_id": "tpl_ee4f85de8fa3",
+      "asset_type": "radius",
+      "raw_code": "10px",
+      "used_by_components": [
+        "tpl_ee4f85de8fa3_list_card_001",
+        "tpl_ee4f85de8fa3_section_card_002",
+        "tpl_ee4f85de8fa3_subsection_header_001"
+      ],
+      "style_tokens": {
+        "radius": [
+          "10px"
+        ]
+      },
+      "description": "section 上的圆角样式。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_ee4f85de8fa3_gradient_002",
+      "template_id": "tpl_ee4f85de8fa3",
+      "asset_type": "gradient",
+      "raw_code": "linear-gradient(135deg, #f5f7fa 0%, #e4e8f0 100%)",
+      "used_by_components": [
+        "tpl_ee4f85de8fa3_section_card_002"
+      ],
+      "style_tokens": {
+        "colors": [
+          "#f5f7fa",
+          "#e4e8f0"
+        ],
+        "gradients": [
+          "linear-gradient(135deg, #f5f7fa 0%, #e4e8f0 100%)"
+        ],
+        "font_sizes": [],
+        "font_weights": [],
+        "font_families": [],
+        "radius": [],
+        "shadows": [],
+        "spacing": [],
+        "borders": [],
+        "layout": []
+      },
+      "description": "section 上的渐变样式：background",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    },
+    {
+      "asset_id": "tpl_ee4f85de8fa3_shadow_003",
+      "template_id": "tpl_ee4f85de8fa3",
+      "asset_type": "shadow",
+      "raw_code": "0 5px 15px rgba(78, 84, 200, 0.3)",
+      "used_by_components": [
+        "tpl_ee4f85de8fa3_conclusion_001"
+      ],
+      "style_tokens": {
+        "shadows": [
+          "0 5px 15px rgba(78, 84, 200, 0.3)"
+        ]
+      },
+      "description": "section 上的阴影样式。",
+      "can_reuse": true,
+      "usage_rules": [
+        "只能在当前 template_id 内复用",
+        "保留原始结构和 inline style"
+      ]
+    }
+  ],
+  "slots": {
+    "content": {
+      "type": "html",
+      "kind": "content",
+      "original": "",
+      "component_id": "tpl_ee4f85de8fa3_page_container_001",
+      "component_type": "page_container"
+    },
+    "tpl_ee4f85de8fa3_cover_001_title_1": {
+      "type": "string",
+      "kind": "title",
+      "original": "有效学习的",
+      "component_id": "tpl_ee4f85de8fa3_cover_001",
+      "component_type": "cover"
+    },
+    "tpl_ee4f85de8fa3_cover_001_label_1": {
+      "type": "string",
+      "kind": "label",
+      "original": "科学方法论",
+      "component_id": "tpl_ee4f85de8fa3_cover_001",
+      "component_type": "cover"
+    },
+    "tpl_ee4f85de8fa3_cover_001_paragraph_1": {
+      "type": "string",
+      "kind": "paragraph",
+      "original": "解锁高效学习的关键策略",
+      "component_id": "tpl_ee4f85de8fa3_cover_001",
+      "component_type": "cover"
+    },
+    "tpl_ee4f85de8fa3_intro_001_section_title_1": {
+      "type": "string",
+      "kind": "section_title",
+      "original": "前言",
+      "component_id": "tpl_ee4f85de8fa3_intro_001",
+      "component_type": "intro"
+    },
+    "tpl_ee4f85de8fa3_section_header_001_section_title_1": {
+      "type": "string",
+      "kind": "section_title",
+      "original": "学习的认知基础",
+      "component_id": "tpl_ee4f85de8fa3_section_header_001",
+      "component_type": "section_header"
+    },
+    "tpl_ee4f85de8fa3_quote_001_quote_1": {
+      "type": "string",
+      "kind": "quote",
+      "original": "认知负荷理论提醒我们：学习内容的复杂度应与个人认知能力相匹配，过高或过低都会影响学习效果。",
+      "component_id": "tpl_ee4f85de8fa3_quote_001",
+      "component_type": "quote"
+    },
+    "tpl_ee4f85de8fa3_section_header_002_section_title_1": {
+      "type": "string",
+      "kind": "section_title",
+      "original": "高效学习的五大核心策略",
+      "component_id": "tpl_ee4f85de8fa3_section_header_002",
+      "component_type": "section_header"
+    },
+    "tpl_ee4f85de8fa3_key_point_001_key_point_1": {
+      "type": "string",
+      "kind": "key_point",
+      "original": "\"不是孤立的事实，而是相互关联的概念网络，才是真正的知识。\" — 认知科学家戴维·奥苏贝尔",
+      "component_id": "tpl_ee4f85de8fa3_key_point_001",
+      "component_type": "key_point"
+    },
+    "tpl_ee4f85de8fa3_section_header_003_section_title_1": {
+      "type": "string",
+      "kind": "section_title",
+      "original": "构建个人学习系统",
+      "component_id": "tpl_ee4f85de8fa3_section_header_003",
+      "component_type": "section_header"
+    },
+    "tpl_ee4f85de8fa3_list_card_001_label_1": {
+      "type": "string",
+      "kind": "label",
+      "original": "笔记工具",
+      "component_id": "tpl_ee4f85de8fa3_list_card_001",
+      "component_type": "list_card"
+    },
+    "tpl_ee4f85de8fa3_list_card_001_paragraph_1": {
+      "type": "string",
+      "kind": "paragraph",
+      "original": "Notion, Obsidian, Evernote",
+      "component_id": "tpl_ee4f85de8fa3_list_card_001",
+      "component_type": "list_card"
+    },
+    "tpl_ee4f85de8fa3_list_card_001_label_2": {
+      "type": "string",
+      "kind": "label",
+      "original": "闪卡工具",
+      "component_id": "tpl_ee4f85de8fa3_list_card_001",
+      "component_type": "list_card"
+    },
+    "tpl_ee4f85de8fa3_list_card_001_paragraph_2": {
+      "type": "string",
+      "kind": "paragraph",
+      "original": "Anki, Quizlet, RemNote",
+      "component_id": "tpl_ee4f85de8fa3_list_card_001",
+      "component_type": "list_card"
+    },
+    "tpl_ee4f85de8fa3_list_card_001_label_3": {
+      "type": "string",
+      "kind": "label",
+      "original": "思维导图",
+      "component_id": "tpl_ee4f85de8fa3_list_card_001",
+      "component_type": "list_card"
+    },
+    "tpl_ee4f85de8fa3_list_card_001_paragraph_3": {
+      "type": "string",
+      "kind": "paragraph",
+      "original": "XMind, MindMeister",
+      "component_id": "tpl_ee4f85de8fa3_list_card_001",
+      "component_type": "list_card"
+    },
+    "tpl_ee4f85de8fa3_list_card_001_label_4": {
+      "type": "string",
+      "kind": "label",
+      "original": "时间管理",
+      "component_id": "tpl_ee4f85de8fa3_list_card_001",
+      "component_type": "list_card"
+    },
+    "tpl_ee4f85de8fa3_list_card_001_paragraph_4": {
+      "type": "string",
+      "kind": "paragraph",
+      "original": "Todoist, Forest, Pomodoro",
+      "component_id": "tpl_ee4f85de8fa3_list_card_001",
+      "component_type": "list_card"
+    },
+    "tpl_ee4f85de8fa3_section_header_004_section_title_1": {
+      "type": "string",
+      "kind": "section_title",
+      "original": "克服学习障碍",
+      "component_id": "tpl_ee4f85de8fa3_section_header_004",
+      "component_type": "section_header"
+    },
+    "tpl_ee4f85de8fa3_section_card_002_section_title_1": {
+      "type": "string",
+      "kind": "section_title",
+      "original": "拖延症",
+      "component_id": "tpl_ee4f85de8fa3_section_card_002",
+      "component_type": "warning"
+    },
+    "tpl_ee4f85de8fa3_section_card_002_key_point_1": {
+      "type": "string",
+      "kind": "key_point",
+      "original": "拖延往往源于对任务的恐惧或对完美的追求。",
+      "component_id": "tpl_ee4f85de8fa3_section_card_002",
+      "component_type": "warning"
+    },
+    "tpl_ee4f85de8fa3_section_card_002_key_point_2": {
+      "type": "string",
+      "kind": "key_point",
+      "original": "解决策略：使用\"番茄工作法\"，将任务分解为25分钟的小段；设置明确的起止时间；采用\"先糟糕，再完善\"的策略开始工作。",
+      "component_id": "tpl_ee4f85de8fa3_section_card_002",
+      "component_type": "warning"
+    },
+    "tpl_ee4f85de8fa3_conclusion_001_section_title_1": {
+      "type": "string",
+      "kind": "section_title",
+      "original": "结语：学习是一生的旅程",
+      "component_id": "tpl_ee4f85de8fa3_conclusion_001",
+      "component_type": "conclusion"
+    },
+    "tpl_ee4f85de8fa3_conclusion_001_paragraph_1": {
+      "type": "string",
+      "kind": "paragraph",
+      "original": "掌握科学的学习方法不仅能提高学习效率，更能让学习变成一种享受。在信息爆炸的时代，高效学习已成为最重要的元技能之一。",
+      "component_id": "tpl_ee4f85de8fa3_conclusion_001",
+      "component_type": "conclusion"
+    },
+    "tpl_ee4f85de8fa3_conclusion_001_paragraph_2": {
+      "type": "string",
+      "kind": "paragraph",
+      "original": "记住，学习不只是为了应对考试或完成任务，而是一个持续成长、拓展认知边界的终身过程。愿每个人都能找到适合自己的学习方法，享受知识探索的乐趣。",
+      "component_id": "tpl_ee4f85de8fa3_conclusion_001",
+      "component_type": "conclusion"
+    },
+    "tpl_ee4f85de8fa3_conclusion_001_paragraph_3": {
+      "type": "string",
+      "kind": "paragraph",
+      "original": "KEEP LEARNING",
+      "component_id": "tpl_ee4f85de8fa3_conclusion_001",
+      "component_type": "conclusion"
+    },
+    "tpl_ee4f85de8fa3_subsection_header_001_label_1": {
+      "type": "string",
+      "kind": "label",
+      "original": "1",
+      "component_id": "tpl_ee4f85de8fa3_subsection_header_001",
+      "component_type": "subsection_header"
+    },
+    "tpl_ee4f85de8fa3_subsection_header_001_section_title_1": {
+      "type": "string",
+      "kind": "section_title",
+      "original": "主动回顾",
+      "component_id": "tpl_ee4f85de8fa3_subsection_header_001",
+      "component_type": "subsection_header"
+    }
+  },
+  "usage_rules": {
+    "must_keep_same_template": true,
+    "allow_cross_template_components": false,
+    "max_cover_count": 1,
+    "max_intro_count": 1,
+    "max_animation_count": 3,
+    "max_high_visual_weight_components": 4,
+    "style_consistency_required": true,
+    "recommended_section_count": "3-6",
+    "fallback_component_rule": "如果当前模板缺少必要组件，只能基于当前模板 design_dna 生成临时组件",
+    "forbidden_operations": [
+      "跨模板混用组件",
+      "删除 SVG",
+      "删除 animate",
+      "删除 inline style",
+      "删除渐变",
+      "删除阴影",
+      "删除圆角",
+      "将所有内容改成普通 p 标签",
+      "重新设计页面"
+    ]
+  },
+  "composition_blueprint": [
+    {
+      "position": 1,
+      "component_type": "page_container",
+      "required": true,
+      "repeatable": false
+    },
+    {
+      "position": 2,
+      "component_type": "cover",
+      "component_id": "tpl_ee4f85de8fa3_cover_001",
+      "required": true,
+      "repeatable": false,
+      "recommended_count": ""
+    },
+    {
+      "position": 3,
+      "component_type": "intro",
+      "component_id": "tpl_ee4f85de8fa3_intro_001",
+      "required": false,
+      "repeatable": false,
+      "recommended_count": ""
+    },
+    {
+      "position": 4,
+      "component_type": "section_header",
+      "component_id": "tpl_ee4f85de8fa3_section_header_001",
+      "required": false,
+      "repeatable": true,
+      "recommended_count": ""
+    },
+    {
+      "position": 5,
+      "component_type": "quote",
+      "component_id": "tpl_ee4f85de8fa3_quote_001",
+      "required": false,
+      "repeatable": true,
+      "recommended_count": ""
+    },
+    {
+      "position": 6,
+      "component_type": "section_header",
+      "component_id": "tpl_ee4f85de8fa3_section_header_002",
+      "required": false,
+      "repeatable": true,
+      "recommended_count": ""
+    },
+    {
+      "position": 7,
+      "component_type": "key_point",
+      "component_id": "tpl_ee4f85de8fa3_key_point_001",
+      "required": false,
+      "repeatable": true,
+      "recommended_count": ""
+    },
+    {
+      "position": 8,
+      "component_type": "section_header",
+      "component_id": "tpl_ee4f85de8fa3_section_header_003",
+      "required": false,
+      "repeatable": true,
+      "recommended_count": ""
+    },
+    {
+      "position": 9,
+      "component_type": "list_card",
+      "component_id": "tpl_ee4f85de8fa3_list_card_001",
+      "required": false,
+      "repeatable": true,
+      "recommended_count": ""
+    },
+    {
+      "position": 10,
+      "component_type": "section_header",
+      "component_id": "tpl_ee4f85de8fa3_section_header_004",
+      "required": false,
+      "repeatable": true,
+      "recommended_count": ""
+    },
+    {
+      "position": 11,
+      "component_type": "warning",
+      "component_id": "tpl_ee4f85de8fa3_section_card_002",
+      "required": false,
+      "repeatable": true,
+      "recommended_count": ""
+    },
+    {
+      "position": 12,
+      "component_type": "conclusion",
+      "component_id": "tpl_ee4f85de8fa3_conclusion_001",
+      "required": false,
+      "repeatable": false,
+      "recommended_count": ""
+    },
+    {
+      "position": 13,
+      "component_type": "subsection_header",
+      "component_id": "tpl_ee4f85de8fa3_subsection_header_001",
+      "required": false,
+      "repeatable": true,
+      "recommended_count": ""
+    }
+  ],
+  "quality_score": {
+    "overall": 1.0,
+    "component_completeness": 1.0,
+    "slot_quality": 1.0,
+    "asset_preservation": 1.0,
+    "style_consistency": 1.0,
+    "reusability": 1.0,
+    "wechat_compatibility": 1.0
+  },
+  "extraction_validation": {
+    "passed": true,
+    "issues": [],
+    "warnings": [],
+    "missing_components": [],
+    "compatibility_warnings": [],
+    "checks": {
+      "unique_template_id": true,
+      "unique_component_ids": true,
+      "component_template_scope": true,
+      "raw_html_saved": true,
+      "normalized_html_saved": true,
+      "assets_saved": true,
+      "slots_registered": true,
+      "composition_blueprint_saved": true
+    }
+  },
+  "extraction_report": {
+    "component_count": 13,
+    "asset_count": 22,
+    "svg_count": 7,
+    "animation_count": 3,
+    "gradient_count": 2,
+    "image_module_count": 0,
+    "data_card_count": 0,
+    "chart_count": 0,
+    "slot_count": 28,
+    "component_type_counts": {
+      "page_container": 1,
+      "cover": 1,
+      "intro": 1,
+      "section_header": 4,
+      "quote": 1,
+      "key_point": 1,
+      "list_card": 1,
+      "warning": 1,
+      "conclusion": 1,
+      "subsection_header": 1
+    },
+    "asset_type_counts": {
+      "svg_decoration": 7,
+      "animation": 3,
+      "gradient": 2,
+      "radius": 6,
+      "shadow": 3,
+      "decorative_line": 1
+    },
+    "warnings": []
+  },
+  "storage": {
+    "style_pack_path": "style_packs/tpl_ee4f85de8fa3.json",
+    "registry_dir": "design_asset_registry"
+  }
+}

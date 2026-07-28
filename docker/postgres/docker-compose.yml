@@ -1,0 +1,35 @@
+name: pip-studio
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: pip-studio-postgres
+    restart: unless-stopped
+    ports:
+      - "${POSTGRES_PORT:-15432}:5432"
+    environment:
+      # 首次初始化时创建的业务数据库。
+      POSTGRES_DB: ${POSTGRES_DB:-pip_studio}
+      # PostgreSQL 管理用户。
+      POSTGRES_USER: ${POSTGRES_USER:-pip_studio}
+      # PostgreSQL 管理密码；生产部署应通过外部环境覆盖默认值。
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pip_studio_dev}
+      # 将数据写入挂载目录下的独立子目录。
+      PGDATA: /var/lib/postgresql/data/pgdata
+      # 数据库日志和时间函数使用北京时间。
+      TZ: Asia/Shanghai
+    volumes:
+      - ${PIP_STUDIO_DATA_ROOT:-/Users/burningice/Desktop/pip-data}/postgres/data:/var/lib/postgresql/data
+      - ../postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - pip-studio-bridge
+
+networks:
+  pip-studio-bridge:
+    name: pip-studio-bridge
+    driver: bridge

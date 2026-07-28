@@ -1,0 +1,166 @@
+# 所有环境共享且不随部署地址、账号或密钥变化的基础配置。
+spring:
+  mvc:
+    pathmatch:
+      # 使用 Ant 风格路径匹配，兼容项目现有的 /** 等 Controller 路径规则。
+      matching-strategy: ANT_PATH_MATCHER
+    async:
+      # MVC 异步请求超时时间；长文本流式生成最多保持 30 分钟。
+      request-timeout: 30m
+  application:
+    # Spring 应用名称，用于日志、监控和服务标识。
+    name: pip-studio
+  profiles:
+    # 本地默认启用 dev；生产部署必须通过 SPRING_PROFILES_ACTIVE=prod 覆盖。
+    active: dev
+  datasource:
+    # PostgreSQL JDBC 驱动。
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      # 从连接池获取连接的最大等待时间，单位毫秒。
+      connection-timeout: 10000
+      # Hikari 校验数据库连接的最大等待时间，单位毫秒。
+      validation-timeout: 3000
+      # 空闲连接在池中的最大保留时间，单位毫秒。
+      idle-timeout: 60000
+      # JDBC 驱动建立数据库连接的登录超时，单位秒。
+      login-timeout: 5
+      # 单个数据库连接的最大生命周期，单位毫秒，应小于数据库或代理的连接回收时间。
+      max-lifetime: 500000
+      # 关闭 PostgreSQL JIT；热点列表是高频短查询，避免即时编译增加首查延迟。
+      connection-init-sql: SET jit = off
+      # 单实例数据库连接池最大连接数；多实例部署时需结合 PostgreSQL 总连接数评估。
+      maximum-pool-size: 30
+      # 连接池最小空闲连接数。
+      minimum-idle: 5
+      # false 表示连接默认允许读写事务。
+      read-only: false
+  servlet:
+    multipart:
+      # 启用 multipart 文件上传。
+      enabled: true
+      # 单个上传文件最大值。
+      max-file-size: 1024MB
+      # 单次 multipart 请求全部文件和表单内容的最大值。
+      max-request-size: 1024MB
+
+# MyBatis-Plus 通用持久化配置。
+mybatis-plus:
+  global-config:
+    db-config:
+      # 未手工指定主键时使用 MyBatis-Plus 分布式 ID。
+      id-type: assign_id
+      # 实体逻辑删除属性名；数据库列按 MyBatis-Plus命名规则映射为 f_deleted。
+      logic-delete-field: deleted
+      # 逻辑删除后的字段值。
+      logic-delete-value: 1
+      # 正常有效数据的逻辑删除字段值。
+      logic-not-delete-value: 0
+  # XML Mapper 文件扫描位置。
+  mapper-locations: classpath:mapper/*.xml
+  configuration:
+    # 枚举字段统一使用 MyBatis-Plus 枚举类型处理器。
+    default-enum-type-handler: com.baomidou.mybatisplus.core.handlers.MybatisEnumTypeHandler
+    # 禁止 MyBatis 将 SQL 直接输出到 stdout，避免 INSERT/UPDATE 日志刷屏。
+    log-impl: org.apache.ibatis.logging.nologging.NoLoggingImpl
+
+# 应用日志级别配置。
+logging:
+  level:
+    # 全局默认日志级别；具体包可在环境配置中单独覆盖。
+    root: info
+
+# Knife4j/OpenAPI 文档配置。
+knife4j:
+  # 启用 Knife4j 增强功能；生产展示策略由 application-prod.yml 控制。
+  enable: true
+
+# Sa-Token 登录会话配置。
+sa-token:
+  # 前端请求头中携带的登录 Token 名称。
+  token-name: pip_studio_token
+  # Token 有效期，单位秒；默认 30 天。
+  timeout: ${SA_TOKEN_TIMEOUT:2592000}
+  # 最长无操作有效期，单位秒；-1 表示不单独限制活跃超时。
+  active-timeout: ${SA_TOKEN_ACTIVE_TIMEOUT:-1}
+  # true 表示同一账号允许多个设备同时登录。
+  is-concurrent: true
+  # true 表示同一账号多次登录共享同一个 Token。
+  is-share: true
+  # 不从 Cookie 读取 Token，避免浏览器 Cookie 与请求头认证混用。
+  is-read-cookie: false
+  # 从请求头读取 Token。
+  is-read-header: true
+  # 登录后不自动把 Token 写入响应头，Token 由登录接口响应体返回。
+  is-write-header: false
+  # Token 使用 UUID 风格随机值。
+  token-style: uuid
+  # 关闭 Sa-Token 操作日志，避免高频认证日志刷屏。
+  is-log: false
+  # 关闭 Sa-Token 启动 Banner。
+  is-print: false
+  cookie:
+    # 如未来启用 Cookie Token，该 Cookie 对整个站点路径生效。
+    path: /
+    # 如未来启用 Cookie Token，Lax 可降低跨站请求携带 Cookie 的风险。
+    same-site: Lax
+
+# HTTP 输入和文件上传安全检查。
+security:
+  xss:
+    # 安全过滤总开关；关闭后 XSS 和 SQL 注入检测均不执行。
+    enabled: true
+    # 是否检测请求中的 XSS 特征。
+    enableXssDetection: true
+    # 是否检测请求中的 SQL 注入特征。
+    enableSqlInjectionDetection: true
+    # 是否检查 URL 查询参数和表单参数。
+    checkUrlParameters: true
+    # 是否检查 JSON、文本等请求体。
+    checkRequestBody: true
+    # 是否检查请求头；默认关闭，避免误判常规 User-Agent、Cookie 等头信息。
+    checkHeaders: false
+    # 需要执行安全检查的 URL 路径，默认覆盖全部接口。
+    includeUrlPatterns:
+      - /**
+    # 不进入通用文本安全检查的接口；上传接口由 file-upload 规则单独处理。
+    excludeUrlPatterns:
+      - /v3/api-docs
+      - /**/upload
+      - /**/uploadFile
+      - /**/uploadEncrypt
+      # WebSub XML/Feed 回调由专用签名、限长和协议校验处理，不进入通用文本 XSS 扫描。
+      - /**/inspiration/hotspot/websub/callback
+    # 不进行文本特征检查的敏感参数名，避免密码内容被误判。
+    excludeParameterNames:
+      - password
+      - oldPassword
+      - newPassword
+  file-upload:
+    # 文件上传安全检查总开关。
+    enabled: true
+    # 需要执行文件安全扫描的上传接口路径。
+    scanUrlPatterns:
+      - /**/upload
+      - /**/uploadFile
+    # 是否扫描文件内容中的 XSS 特征。
+    checkFileContentForXss: true
+    # 允许上传的文件扩展名白名单，匹配时统一按小写处理。
+    allowedExtensions:
+      - jpg
+      - jpeg
+      - png
+      - gif
+      - pdf
+      - doc
+      - docx
+      - xls
+      - xlsx
+      - txt
+  trusted-proxy:
+    # 是否解析可信代理转发的客户端 IP 请求头。
+    enabled: true
+    # 信任内网代理地址；Nginx或Gateway部署在私网时可开启。
+    trust-private-ip: true
+    # 可选的公网负载均衡器 IP 白名单，确有公网代理时再显式配置。
+    # ip-list: []

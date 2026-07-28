@@ -1,0 +1,36 @@
+.template-stats {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 18px;
+  grid-auto-flow: dense;
+}
+
+.stat-card {
+  overflow: hidden;
+  padding: 20px 22px;
+  border: 0;
+  border-radius: var(--studio-card-radius);
+  color: #1d1d1f;
+  background: var(--studio-card-surface);
+  box-shadow: var(--studio-card-shadow);
+}
+
+.stat-card span {
+  display: block;
+  font-size: 13px;
+  color: rgb(29 29 31 / 58%);
+}
+
+.stat-card strong {
+  display: block;
+  margin-top: 10px;
+  color: #1d1d1f;
+  font-size: 30px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (width <= 1200px) {
+  .template-stats {
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  }
+}

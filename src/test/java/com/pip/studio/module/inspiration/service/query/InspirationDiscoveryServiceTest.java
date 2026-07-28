@@ -1,0 +1,267 @@
+package com.pip.studio.module.inspiration.service.query;
+
+import com.pip.studio.module.inspiration.entity.TbInspirationPlatform;
+import com.pip.studio.module.inspiration.mapper.TbInspirationChannelMapper;
+import com.pip.studio.module.inspiration.mapper.TbInspirationPlatformMapper;
+import com.pip.studio.module.inspiration.model.dto.InspirationDiscoveryCategoryRow;
+import com.pip.studio.module.inspiration.model.dto.InspirationDiscoveryChannelRow;
+import com.pip.studio.module.inspiration.model.dto.InspirationDiscoveryPlatformRow;
+import com.pip.studio.module.inspiration.model.form.InspirationDiscoveryForm;
+import com.pip.studio.module.inspiration.model.vo.InspirationDiscoveryCategoryVO;
+import com.pip.studio.module.inspiration.model.vo.InspirationDiscoveryChannelPageVO;
+import com.pip.studio.module.inspiration.model.vo.InspirationDiscoveryPlatformPageVO;
+import com.pip.studio.module.material.service.ObjectStorageService;
+import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
+import com.pip.studio.module.workspace.service.WorkspaceService;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class InspirationDiscoveryServiceTest {
+
+    @Mock
+    private TbInspirationChannelMapper channelMapper;
+    @Mock
+    private TbInspirationPlatformMapper platformMapper;
+    @Mock
+    private WorkspaceService workspaceService;
+    @Mock
+    private ObjectStorageService objectStorageService;
+
+    @Test
+    void categoriesReturnStoredSourceCategoriesWithoutLegacyAliases() {
+        when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
+        when(channelMapper.listDiscoveryCategories()).thenReturn(List.of(
+                categoryRow("social", "社交社区", 8L),
+                categoryRow("technology", "科技互联网", 5L),
+                categoryRow("sport", "体育赛事", 2L),
+                categoryRow("consumer", "电商消费", 1L)
+        ));
+
+        List<InspirationDiscoveryCategoryVO> result = service().categories(context());
+
+        assertThat(result)
+                .extracting("key", "label", "platformCount")
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("social", "社交社区", 8L),
+                        org.assertj.core.groups.Tuple.tuple("technology", "科技互联网", 5L),
+                        org.assertj.core.groups.Tuple.tuple("sport", "体育赛事", 2L),
+                        org.assertj.core.groups.Tuple.tuple("consumer", "电商消费", 1L)
+                );
+    }
+
+    @Test
+    void categoriesUseChineseLabelsForEverySupportedType() {
+        when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
+        Map<String, String> expectedLabels = Map.ofEntries(
+                Map.entry("news", "新闻资讯"),
+                Map.entry("ai", "人工智能"),
+                Map.entry("technology", "科技互联网"),
+                Map.entry("programming", "编程开发"),
+                Map.entry("security", "网络安全"),
+                Map.entry("finance", "财经投资"),
+                Map.entry("business", "创业商业"),
+                Map.entry("education", "教育学术"),
+                Map.entry("science", "科学研究"),
+                Map.entry("public", "政府公共"),
+                Map.entry("society", "社会公共议题"),
+                Map.entry("international", "国际关系"),
+                Map.entry("history", "历史文化"),
+                Map.entry("reading", "阅读写作"),
+                Map.entry("comic", "漫画"),
+                Map.entry("anime", "动漫"),
+                Map.entry("game", "游戏"),
+                Map.entry("film_tv", "影视剧集"),
+                Map.entry("music", "音乐"),
+                Map.entry("podcast", "播客"),
+                Map.entry("video", "视频创作"),
+                Map.entry("photo", "摄影图片"),
+                Map.entry("design", "设计创意"),
+                Map.entry("fashion", "时尚美妆"),
+                Map.entry("mobility", "交通出行"),
+                Map.entry("travel", "旅游户外"),
+                Map.entry("food", "美食烹饪"),
+                Map.entry("home", "家居生活"),
+                Map.entry("health", "健康医疗"),
+                Map.entry("parenting", "育儿家庭"),
+                Map.entry("consumer", "电商消费"),
+                Map.entry("sport", "体育赛事"),
+                Map.entry("social", "社交社区"),
+                Map.entry("blog", "个人博客"),
+                Map.entry("general", "综合资讯")
+        );
+        when(channelMapper.listDiscoveryCategories()).thenReturn(expectedLabels.keySet().stream()
+                .map(typeKey -> categoryRow(typeKey, expectedLabels.get(typeKey), 1L))
+                .toList());
+
+        Map<String, String> actualLabels = service().categories(context()).stream()
+                .collect(Collectors.toMap(
+                        InspirationDiscoveryCategoryVO::getKey,
+                        InspirationDiscoveryCategoryVO::getLabel
+                ));
+
+        assertThat(actualLabels).containsExactlyInAnyOrderEntriesOf(expectedLabels);
+        assertThat(actualLabels.values()).allMatch(label -> !label.matches(".*[A-Za-z].*"));
+    }
+
+    @Test
+    void platformsUseDatabasePaginationAndSourceCategoryFilter() {
+        when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
+        when(channelMapper.countDiscoveryPlatforms("B站", "video", "")).thenReturn(1L);
+        when(channelMapper.listDiscoveryPlatforms("B站", "video", "", "hot", 20, 20))
+                .thenReturn(List.of(platformRow()));
+        InspirationDiscoveryForm form = new InspirationDiscoveryForm();
+        form.setKeyword("B站");
+        form.setSubscriptionTypeKey("video");
+        form.setPageNo(2);
+        form.setPageSize(20);
+
+        InspirationDiscoveryPlatformPageVO result = service().platforms(context(), form);
+
+        assertThat(result.getItems()).singleElement()
+                .extracting("platformId", "platformName", "channelCount", "subscriberCount")
+                .containsExactly(101L, "哔哩哔哩", 6L, 12L);
+        assertThat(result.getPageNo()).isEqualTo(2);
+        assertThat(result.getTotal()).isEqualTo(1L);
+        assertThat(result.getHasMore()).isFalse();
+    }
+
+    @Test
+    void channelsReturnOnePlatformCatalogPageForCurrentWorkspace() {
+        when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
+        when(platformMapper.selectById(101L)).thenReturn(platform());
+        when(channelMapper.countDiscoveryChannels(101L, "UP主", "video")).thenReturn(1L);
+        when(channelMapper.listDiscoveryChannels(10L, 20L, 101L, "UP主", "video", "catalog", 30, 0))
+                .thenReturn(List.of(channelRow()));
+        InspirationDiscoveryForm form = new InspirationDiscoveryForm();
+        form.setPlatformId(101L);
+        form.setKeyword("UP主");
+        form.setSort("catalog");
+        form.setInspirationType("video");
+
+        InspirationDiscoveryChannelPageVO result = service().channels(context(), form);
+
+        assertThat(result.getItems()).singleElement()
+                .extracting(
+                        "channelId",
+                        "channelName",
+                        "entryType",
+                        "templateRoute",
+                        "templateProviderType",
+                        "recommendedType",
+                        "recommendationReason",
+                        "homeUrl",
+                        "followed"
+                )
+                .containsExactly(
+                        501L,
+                        "UP主投稿",
+                        "account_template",
+                        "/bilibili/user/video/:uid/:embed?",
+                        "rsshub",
+                        "video",
+                        "频道内容以视频节目为主",
+                        "https://space.bilibili.com/",
+                        false
+                );
+        assertThat(result.getPlatformId()).isEqualTo(101L);
+        assertThat(result.getPlatformName()).isEqualTo("哔哩哔哩");
+        verify(channelMapper).listDiscoveryChannels(10L, 20L, 101L, "UP主", "video", "catalog", 30, 0);
+    }
+
+    @Test
+    void popularChannelsReturnRssChannelsInsteadOfPlatformCards() {
+        when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
+        when(channelMapper.countDiscoveryChannels(null, "", "article")).thenReturn(1L);
+        when(channelMapper.listDiscoveryChannels(10L, 20L, null, "", "article", "hot", 20, 0))
+                .thenReturn(List.of(channelRow()));
+        InspirationDiscoveryForm form = new InspirationDiscoveryForm();
+        form.setPageSize(20);
+        form.setInspirationType("article");
+
+        InspirationDiscoveryChannelPageVO result = service().popularChannels(context(), form);
+
+        assertThat(result.getItems()).singleElement()
+                .extracting("channelId", "channelName", "platformName")
+                .containsExactly(501L, "UP主投稿", "哔哩哔哩");
+        assertThat(result.getPlatformId()).isNull();
+        assertThat(result.getTotal()).isEqualTo(1L);
+        verify(channelMapper).listDiscoveryChannels(10L, 20L, null, "", "article", "hot", 20, 0);
+    }
+
+    private InspirationDiscoveryService service() {
+        return new InspirationDiscoveryService(
+                channelMapper,
+                platformMapper,
+                workspaceService,
+                objectStorageService
+        );
+    }
+
+    private WorkspaceRequestContext context() {
+        return WorkspaceRequestContext.builder()
+                .workspaceId(10L)
+                .operatorUserId(20L)
+                .build();
+    }
+
+    private InspirationDiscoveryPlatformRow platformRow() {
+        InspirationDiscoveryPlatformRow row = new InspirationDiscoveryPlatformRow();
+        row.setPlatformId(101L);
+        row.setPlatformKey("bilibili");
+        row.setPlatformName("哔哩哔哩");
+        row.setPlatformType("video");
+        row.setSubscriptionTypeKeys("[\"social\",\"video\"]");
+        row.setChannelCount(6L);
+        row.setSubscriberCount(12L);
+        return row;
+    }
+
+    private InspirationDiscoveryCategoryRow categoryRow(String typeKey, String typeLabel, long platformCount) {
+        InspirationDiscoveryCategoryRow row = new InspirationDiscoveryCategoryRow();
+        row.setTypeKey(typeKey);
+        row.setTypeLabel(typeLabel);
+        row.setPlatformCount(platformCount);
+        return row;
+    }
+
+    private InspirationDiscoveryChannelRow channelRow() {
+        InspirationDiscoveryChannelRow row = new InspirationDiscoveryChannelRow();
+        row.setChannelId(501L);
+        row.setPlatformId(101L);
+        row.setChannelKey("bilibili-up-posts");
+        row.setChannelName("UP主投稿");
+        row.setEntryType("account_template");
+        row.setFollowable(false);
+        row.setTemplateSchemaJson("{\"uid\":\"string\"}");
+        row.setTemplateVersion("v1");
+        row.setTemplateRoute("/bilibili/user/video/:uid/:embed?");
+        row.setTemplateProviderType("rsshub");
+        row.setHomeUrl("https://space.bilibili.com/");
+        row.setPlatformKey("bilibili");
+        row.setPlatformName("哔哩哔哩");
+        row.setRecommendedType("video");
+        row.setSubscriberCount(0L);
+        row.setFollowed(false);
+        return row;
+    }
+
+    private TbInspirationPlatform platform() {
+        TbInspirationPlatform platform = new TbInspirationPlatform();
+        platform.setId(101L);
+        platform.setPlatformKey("bilibili");
+        platform.setPlatformName("哔哩哔哩");
+        platform.setLifecycleStatus("active");
+        return platform;
+    }
+}

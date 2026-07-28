@@ -1,0 +1,232 @@
+/* Portal shell tokens and global reset */
+.portal-home {
+  color-scheme: light;
+
+  --black: #000;
+  --black-2: #050008;
+  --graphite: #08000f;
+  --violet-deep: #0b0018;
+  --violet-mid: #170033;
+  --violet-ink: #270066;
+  --accent: #9b5cff;
+  --accent-hot: #ec46ff;
+  --electric: #4aa3ff;
+  --violet: #9b5cff;
+  --magenta: #ec46ff;
+  --blue: #4aa3ff;
+  --paper: #fff;
+  --paper-2: #f3f6fb;
+  --paper-3: #fff;
+  --ink: #000;
+  --ink-soft: #000;
+  --ink-dim: rgb(0 0 0 / 62%);
+  --text: #fff;
+  --text-soft: rgb(255 255 255 / 78%);
+  --text-dim: rgb(255 255 255 / 58%);
+  --line: rgb(255 255 255 / 14%);
+  --line-strong: rgb(255 255 255 / 24%);
+  --glass: rgb(255 255 255 / 7.5%);
+  --glass-strong: rgb(255 255 255 / 12%);
+  --pill-brand: linear-gradient(120deg, #4aa3ff 0%, #6657ff 48%, #7b3dff 100%);
+  --pill-brand-hover: linear-gradient(120deg, #58adff 0%, #705fff 48%, #8849ff 100%);
+  --pill-edge-brand: inset 0 1px 0 rgb(255 255 255 / 30%), inset 0 -1px 0 rgb(0 0 0 / 24%);
+  --pill-shadow-dark: 0 12px 26px rgb(0 0 0 / 32%);
+  --pill-shadow-light: 0 10px 22px rgb(0 0 0 / 10%);
+  --pill-shadow-light-hover: 0 12px 26px rgb(0 0 0 / 14%);
+  --portal-stage-side-pad: clamp(128px, 13vw, 286px);
+  --portal-stage-width: calc(100vw - var(--portal-stage-side-pad) - var(--portal-stage-side-pad));
+  --portal-section-width: min(1460px, calc(100vw - clamp(32px, 4vw, 64px)));
+  --portal-main-section-height: clamp(1040px, 72vw, 1180px);
+  --portal-hero-title-font-size: 104px;
+  --portal-hero-kicker-font-size: 18px;
+  --portal-section-title-font-size: 50px;
+  --portal-section-copy-font-size: 16px;
+  --portal-section-control-font-size: 16px;
+  --radius-xl: 38px;
+  --radius-lg: 28px;
+  --radius-md: 20px;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.portal-home * {
+  box-sizing: border-box;
+}
+
+html {
+  min-width: 320px;
+  background: #fff;
+  scroll-behavior: smooth;
+}
+
+html.portal-page-scrollbar-hidden,
+html.portal-page-scrollbar-hidden body {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+html.portal-page-scrollbar-hidden::-webkit-scrollbar,
+html.portal-page-scrollbar-hidden body::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+html.portal-auth-modal-open,
+html.portal-auth-modal-open body {
+  overflow: hidden;
+}
+
+html.portal-auth-modal-open body {
+  width: 100vw;
+}
+
+@supports not (scrollbar-gutter: stable) {
+  html.portal-auth-modal-open body {
+    width: calc(100vw - var(--portal-auth-scrollbar-compensation, 0px));
+  }
+}
+
+.portal-home {
+  margin: 0;
+  min-width: 320px;
+  overflow-x: clip;
+  color: var(--ink);
+  background:
+    radial-gradient(circle at 50% -10%, rgb(123 61 255 / 16%), transparent 34rem),
+    radial-gradient(circle at 78% 14%, rgb(74 163 255 / 7%), transparent 30rem),
+    linear-gradient(180deg, var(--black), var(--black-2) 42rem, var(--paper) 82rem);
+  font-family:
+    "SF Pro Display",
+    "PingFang SC",
+    "Hiragino Sans GB",
+    "Microsoft YaHei",
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+  letter-spacing: 0;
+}
+
+.portal-home::before {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  content: "";
+  opacity: 0.08;
+  background-image:
+    linear-gradient(rgb(255 255 255 / 4.5%) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(255 255 255 / 4.5%) 1px, transparent 1px);
+  background-size: 88px 88px;
+  mask-image: radial-gradient(circle at 50% 20%, #000 0, transparent 64%);
+}
+
+.portal-home::after {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  content: "";
+  opacity: 0.08;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.45'/%3E%3C/svg%3E");
+  mix-blend-mode: soft-light;
+}
+
+.portal-home.is-dragging {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.portal-home.is-dragging::after {
+  opacity: 0;
+}
+
+.portal-home.reduce-motion *,
+.portal-home.reduce-motion *::before,
+.portal-home.reduce-motion *::after {
+  animation: none !important;
+  scroll-behavior: auto !important;
+  transition-duration: 1ms !important;
+}
+
+.portal-home a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.portal-home button,
+.portal-home summary {
+  font: inherit;
+}
+
+.portal-home button {
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+}
+
+.portal-home button:focus-visible,
+.portal-home a:focus-visible,
+.portal-home [tabindex]:focus-visible,
+.portal-home summary:focus-visible {
+  outline: 2px solid rgb(0 0 0 / 48%);
+  outline-offset: 4px;
+  box-shadow: 0 0 0 4px rgb(255 255 255 / 32%);
+}
+
+.portal-home .portal {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+.portal-home .reveal {
+  opacity: 0;
+  transform: translate3d(0, 42px, 0);
+  transition:
+    opacity 800ms var(--ease),
+    transform 800ms var(--ease);
+}
+
+.portal-home .reveal.is-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.portal-home {
+  position: relative;
+  min-height: 100svh;
+  isolation: isolate;
+}
+
+@media (width >= 1600px) {
+  .portal-home {
+    --portal-hero-title-font-size: 126px;
+    --portal-hero-kicker-font-size: 22px;
+    --portal-section-title-font-size: 62px;
+    --portal-section-copy-font-size: 18px;
+    --portal-section-control-font-size: 18px;
+  }
+}
+
+@media (width <= 1100px) {
+  .portal-home {
+    --portal-stage-side-pad: 16px;
+    --portal-stage-width: calc(100vw - 32px);
+    --portal-hero-title-font-size: 110px;
+    --portal-section-title-font-size: 38px;
+  }
+}
+
+@media (width <= 720px) {
+  .portal-home {
+    --portal-stage-width: calc(100vw - 32px);
+    --portal-hero-title-font-size: 58px;
+    --portal-hero-kicker-font-size: 16px;
+    --portal-section-title-font-size: 34px;
+  }
+}

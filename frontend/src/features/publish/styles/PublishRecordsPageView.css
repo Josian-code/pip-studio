@@ -1,0 +1,126 @@
+.records-panel-vue {
+  padding: 16px;
+  display: grid;
+  gap: 14px;
+}
+
+.records-panel-head {
+  min-height: 42px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+}
+
+.records-kind-switch {
+  grid-column: 2;
+  justify-self: center;
+  padding: 4px;
+  border: 1px solid rgb(17 24 39 / 8%);
+  border-radius: 999px;
+  display: inline-flex;
+  gap: 4px;
+  background: rgb(255 255 255 / 76%);
+  box-shadow: 0 12px 28px rgb(15 23 42 / 5.5%);
+}
+
+.records-delete-all-btn {
+  grid-column: 3;
+  justify-self: end;
+}
+
+.records-kind-switch button {
+  min-height: 34px;
+  min-width: 96px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  color: rgb(17 24 39 / 66%);
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 850;
+  letter-spacing: 0;
+  cursor: pointer;
+  transition:
+    color 0.18s ease,
+    background 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.records-kind-switch button:hover {
+  color: #111827;
+}
+
+.records-kind-switch button.active {
+  color: #111827;
+  background: #fff;
+  box-shadow: 0 8px 18px rgb(15 23 42 / 10%);
+}
+
+.record-row-vue {
+  position: relative;
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-height: 0;
+  padding: 16px 20px;
+  gap: 14px;
+  align-items: end;
+}
+
+.record-row-main {
+  min-width: 0;
+  padding-right: 46px;
+  display: grid;
+  gap: 7px;
+}
+
+.record-delete-btn {
+  position: absolute;
+  top: 15px;
+  right: 18px;
+  z-index: 1;
+}
+
+.record-row-actions {
+  place-self: end end;
+  margin-bottom: 1px;
+}
+
+@media (width <= 640px) {
+  .records-panel-head {
+    grid-template-columns: 1fr;
+  }
+
+  .records-kind-switch {
+    grid-column: auto;
+    justify-self: stretch;
+    width: 100%;
+  }
+
+  .records-delete-all-btn {
+    grid-column: auto;
+    justify-self: stretch;
+  }
+
+  .records-kind-switch button {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .record-row-vue {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+    padding: 16px;
+    align-items: stretch;
+  }
+
+  .record-row-main {
+    padding-right: 42px;
+  }
+
+  .record-delete-btn {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+  }
+}

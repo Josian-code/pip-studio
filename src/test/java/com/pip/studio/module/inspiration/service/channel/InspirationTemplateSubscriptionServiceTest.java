@@ -1,0 +1,638 @@
+package com.pip.studio.module.inspiration.service.channel;
+
+import com.pip.studio.module.inspiration.model.dto.HotspotFetchChannelDTO;
+import com.pip.studio.module.inspiration.service.collect.HotspotSourceFetchService;
+import com.pip.studio.module.inspiration.model.dto.HotspotFetchResult;
+import com.pip.studio.module.inspiration.model.dto.HotspotFetchedItem;
+import com.pip.studio.module.inspiration.entity.TbInspirationChannel;
+import com.pip.studio.module.inspiration.mapper.TbInspirationChannelMapper;
+import com.pip.studio.module.inspiration.model.form.InspirationTemplateSubscriptionForm;
+import com.pip.studio.module.inspiration.model.vo.InspirationFollowVO;
+import com.pip.studio.module.inspiration.service.identity.HotspotIdentityService;
+import com.pip.studio.module.inspiration.support.HotspotTestFixtures;
+import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
+import com.pip.studio.module.workspace.service.WorkspaceService;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class InspirationTemplateSubscriptionServiceTest {
+
+    @Mock
+    private TbInspirationChannelMapper channelMapper;
+    @Mock
+    private HotspotSourceFetchService fetchService;
+    @Mock
+    private HotspotIdentityService identityService;
+    @Mock
+    private InspirationCustomSubscriptionPersistenceService persistenceService;
+    @Mock
+    private WorkspaceService workspaceService;
+
+    @Test
+    void rendersValidatesAndPersistsSharedTemplateInstance() {
+        InspirationTemplateSubscriptionService service = new InspirationTemplateSubscriptionService(
+                channelMapper,
+                fetchService,
+                identityService,
+                persistenceService,
+                workspaceService,
+                new HotspotSubscriptionProviderProperties()
+        );
+        WorkspaceRequestContext context = WorkspaceRequestContext.builder()
+                .workspaceId(10L)
+                .operatorUserId(20L)
+                .build();
+        InspirationTemplateSubscriptionForm form = new InspirationTemplateSubscriptionForm();
+        form.setTemplateChannelId(3202L);
+        form.setInspirationType("article");
+        form.setParameters(Map.of("repo", "openai-python", "owner", "openai"));
+        TbInspirationChannel template = template();
+        InspirationFollowVO expected = InspirationFollowVO.builder().followId(100L).build();
+        String feedUrl = "https://github.com/openai/openai-python/releases.atom";
+        String parametersJson = "{\"owner\":\"openai\",\"repo\":\"openai-python\"}";
+        String parameterHash = "a".repeat(64);
+
+        when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
+        when(channelMapper.selectById(3202L)).thenReturn(template);
+        when(identityService.canonicalUrl(feedUrl)).thenReturn(feedUrl);
+        when(fetchService.fetchResult(any(), eq(5))).thenReturn(
+                new HotspotFetchResult(
+                        "template-rss-validation-3202",
+                        "GitHub Releases",
+                        "",
+                        List.of(HotspotTestFixtures.sourceItem(
+                                "release",
+                                "Release",
+                                "https://github.com/openai/openai-python/releases/tag/v1",
+                                "",
+                                0,
+                                "",
+                                "",
+                                false,
+                                "",
+                                0,
+                                "",
+                                "{}",
+                                "",
+                                "",
+                                ""
+                        )),
+                        false,
+                        false,
+                        "",
+                        "",
+                        "",
+                        "",
+                        "{\"finalRequestUrl\":\"" + feedUrl + "\"}"
+                )
+        );
+        when(identityService.sha256(parametersJson)).thenReturn(parameterHash);
+        when(persistenceService.createOrReuseTemplateInstance(
+                context,
+                template,
+                feedUrl,
+                "GitHub Releases · openai/openai-python",
+                "article",
+                "https://github.com/",
+                parameterHash,
+                parametersJson
+        )).thenReturn(expected);
+
+        InspirationFollowVO actual = service.createSubscription(context, form);
+
+        ArgumentCaptor<HotspotFetchChannelDTO> channelCaptor =
+                ArgumentCaptor.forClass(HotspotFetchChannelDTO.class);
+        verify(fetchService).fetchResult(channelCaptor.capture(), eq(5));
+        assertThat(channelCaptor.getValue().rawConfigJson())
+                .contains("\"feedUrl\":\"" + feedUrl + "\"")
+                .contains("\"sourceName\":\"GitHub Releases · openai/openai-python\"");
+        assertThat(actual).isSameAs(expected);
+    }
+
+    private TbInspirationChannel template() {
+        TbInspirationChannel template = new TbInspirationChannel();
+        template.setId(3202L);
+        template.setSourceScope("system");
+        template.setPlatformId(2005L);
+        template.setChannelKey("github-releases-rss-template");
+        template.setChannelName("仓库版本模板");
+        template.setSourceKind("rss");
+        template.setHotlistEnabled(false);
+        template.setSubscriptionEnabled(true);
+        template.setEntryType("route_template");
+        template.setSubscriptionCatalogVisible(true);
+        template.setFollowable(false);
+        template.setCollectPolicy("manual");
+        template.setCollectMode("rss");
+        template.setAdapterCode("generic_rss");
+        template.setTemplateVersion("v1");
+        template.setTemplateSchemaJson("""
+                {"type":"object","required":["owner","repo"],"properties":{
+                  "owner":{"type":"string","minLength":1,"title":"仓库所有者"},
+                  "repo":{"type":"string","minLength":1,"title":"仓库名"}
+                }}
+                """);
+        template.setConfigStatus("ready");
+        template.setConfigJson("""
+                {"feedUrlTemplate":"https://github.com/:owner/:repo/releases.atom",
+                 "providerType":"direct",
+                 "sourceName":"GitHub Releases","requiresInstantiation":true}
+                """);
+        template.setHomeUrl("https://github.com/");
+        template.setLifecycleStatus("paused");
+        template.setComplianceStatus("allowed");
+        return template;
+    }
+
+    @Test
+    void usesConfiguredRsshubBaseUrlAndOmitsEmptyOptionalParameters() {
+        HotspotSubscriptionProviderProperties properties = new HotspotSubscriptionProviderProperties();
+        properties.setRsshubBaseUrl("https://rsshub.example.com/");
+        InspirationTemplateSubscriptionService service = new InspirationTemplateSubscriptionService(
+                channelMapper,
+                fetchService,
+                identityService,
+                persistenceService,
+                workspaceService,
+                properties
+        );
+        WorkspaceRequestContext context = WorkspaceRequestContext.builder()
+                .workspaceId(10L)
+                .operatorUserId(20L)
+                .build();
+        InspirationTemplateSubscriptionForm form = new InspirationTemplateSubscriptionForm();
+        form.setTemplateChannelId(3203L);
+        form.setInspirationType("video");
+        form.setParameters(Map.of("uid", "123456"));
+        TbInspirationChannel template = template();
+        template.setId(3203L);
+        template.setChannelName("用户动态");
+        template.setTemplateSchemaJson("""
+                {"type":"object","required":["uid"],"properties":{
+                  "uid":{"type":"string","minLength":1},
+                  "type":{"type":"string","minLength":1}
+                }}
+                """);
+        template.setConfigJson("""
+                {"routeTemplate":"/bilibili/user/dynamic/:uid/:type?",
+                 "providerType":"rsshub","sourceName":"Bilibili 用户动态"}
+                """);
+        String feedUrl = "https://rsshub.example.com/bilibili/user/dynamic/123456";
+        String parametersJson = """
+                {"providerType":"rsshub","providerBaseUrl":"https://rsshub.example.com/","uid":"123456"}\
+                """;
+        String parameterHash = "b".repeat(64);
+        InspirationFollowVO expected = InspirationFollowVO.builder().followId(101L).build();
+
+        when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
+        when(channelMapper.selectById(3203L)).thenReturn(template);
+        when(identityService.canonicalUrl("https://rsshub.example.com/"))
+                .thenReturn("https://rsshub.example.com/");
+        when(identityService.canonicalUrl(feedUrl)).thenReturn(feedUrl);
+        when(fetchService.fetchResult(any(), eq(5))).thenReturn(
+                new HotspotFetchResult(
+                        "template-rss-validation-3203",
+                        "Bilibili 用户动态",
+                        "",
+                        List.of(HotspotTestFixtures.sourceItem(
+                                "dynamic",
+                                "动态",
+                                "https://www.bilibili.com/opus/1",
+                                "",
+                                0,
+                                "",
+                                "",
+                                false,
+                                "",
+                                0,
+                                "",
+                                "{}",
+                                "",
+                                "",
+                                ""
+                        )),
+                        false,
+                        false,
+                        "",
+                        "",
+                        "",
+                        "",
+                        "{\"finalRequestUrl\":\"" + feedUrl + "\"}"
+                )
+        );
+        when(identityService.sha256(parametersJson)).thenReturn(parameterHash);
+        when(persistenceService.createOrReuseTemplateInstance(
+                context,
+                template,
+                feedUrl,
+                "Bilibili 用户动态 · 123456",
+                "video",
+                "https://github.com/",
+                parameterHash,
+                parametersJson
+        )).thenReturn(expected);
+
+        InspirationFollowVO actual = service.createSubscription(context, form);
+
+        ArgumentCaptor<HotspotFetchChannelDTO> channelCaptor =
+                ArgumentCaptor.forClass(HotspotFetchChannelDTO.class);
+        verify(fetchService).fetchResult(channelCaptor.capture(), eq(5));
+        assertThat(channelCaptor.getValue().rawConfigJson()).contains("\"feedUrl\":\"" + feedUrl + "\"");
+        assertThat(actual).isSameAs(expected);
+    }
+
+    @Test
+    void rejectsLaterOptionalRouteParameterWhenPreviousSegmentIsEmpty() {
+        HotspotSubscriptionProviderProperties properties = new HotspotSubscriptionProviderProperties();
+        properties.setRsshubBaseUrl("https://rsshub.example.com/");
+        InspirationTemplateSubscriptionService service = new InspirationTemplateSubscriptionService(
+                channelMapper,
+                fetchService,
+                identityService,
+                persistenceService,
+                workspaceService,
+                properties
+        );
+        WorkspaceRequestContext context = WorkspaceRequestContext.builder()
+                .workspaceId(10L)
+                .operatorUserId(20L)
+                .build();
+        InspirationTemplateSubscriptionForm form = new InspirationTemplateSubscriptionForm();
+        form.setTemplateChannelId(3204L);
+        form.setInspirationType("article");
+        form.setParameters(Map.of("day", "2026-07-18"));
+        TbInspirationChannel template = template();
+        template.setId(3204L);
+        template.setChannelName("榜单历史");
+        template.setTemplateSchemaJson("""
+                {"type":"object","properties":{
+                  "rid":{"type":"string","minLength":0},
+                  "day":{"type":"string","minLength":0}
+                }}
+                """);
+        template.setConfigJson("""
+                {"routeTemplate":"/ranking/:rid?/:day?",
+                 "providerType":"rsshub","sourceName":"榜单历史"}
+                """);
+
+        when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
+        when(channelMapper.selectById(3204L)).thenReturn(template);
+        when(identityService.canonicalUrl("https://rsshub.example.com/"))
+                .thenReturn("https://rsshub.example.com/");
+
+        assertThatThrownBy(() -> service.createSubscription(context, form))
+                .isInstanceOf(com.pip.studio.common.exception.BusinessException.class);
+    }
+
+    @Test
+    void rendersExpandedRsshubRouteParametersAsOnePathSegment() {
+        HotspotSubscriptionProviderProperties properties = new HotspotSubscriptionProviderProperties();
+        properties.setRsshubBaseUrl("https://rsshub.example.com/");
+        InspirationTemplateSubscriptionService service = new InspirationTemplateSubscriptionService(
+                channelMapper,
+                fetchService,
+                identityService,
+                persistenceService,
+                workspaceService,
+                properties
+        );
+        WorkspaceRequestContext context = WorkspaceRequestContext.builder()
+                .workspaceId(10L)
+                .operatorUserId(20L)
+                .build();
+        InspirationTemplateSubscriptionForm form = new InspirationTemplateSubscriptionForm();
+        form.setTemplateChannelId(3205L);
+        form.setInspirationType("social");
+        form.setParameters(Map.of(
+                "id", "durov",
+                "readable", "1",
+                "includeReplies", "true"
+        ));
+        TbInspirationChannel template = template();
+        template.setId(3205L);
+        template.setChannelName("Twitter 用户");
+        template.setTemplateSchemaJson("""
+                {"type":"object","required":["id"],"properties":{
+                  "id":{"type":"string","minLength":1,"transport":"path"},
+                  "readable":{"type":"string","minLength":0,"transport":"routeParams"},
+                  "includeReplies":{"type":"string","minLength":0,"transport":"routeParams"}
+                },"routeParameterKeys":["readable","includeReplies"],
+                  "routeParameterRequired":false}
+                """);
+        template.setConfigJson("""
+                {"routeTemplate":"/twitter/user/:id/:routeParams?",
+                 "providerType":"rsshub","sourceName":"Twitter 用户"}
+                """);
+        String feedUrl = "https://rsshub.example.com/twitter/user/durov/readable=1&includeReplies=true";
+        InspirationFollowVO expected = InspirationFollowVO.builder().followId(102L).build();
+
+        when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
+        when(channelMapper.selectById(3205L)).thenReturn(template);
+        when(identityService.canonicalUrl("https://rsshub.example.com/"))
+                .thenReturn("https://rsshub.example.com/");
+        when(identityService.canonicalUrl(feedUrl)).thenReturn(feedUrl);
+        when(fetchService.fetchResult(any(), eq(5))).thenReturn(
+                new HotspotFetchResult(
+                        "template-rss-validation-3205",
+                        "Twitter 用户",
+                        "",
+                        List.of(HotspotTestFixtures.sourceItem(
+                                "tweet",
+                                "Tweet",
+                                "https://x.com/durov/status/1",
+                                "",
+                                0,
+                                "",
+                                "",
+                                false,
+                                "",
+                                0,
+                                "",
+                                "{}",
+                                "",
+                                "",
+                                ""
+                        )),
+                        false,
+                        false,
+                        "",
+                        "",
+                        "",
+                        "",
+                        "{\"finalRequestUrl\":\"" + feedUrl + "\"}"
+                )
+        );
+        when(identityService.sha256(any())).thenReturn("c".repeat(64));
+        when(persistenceService.createOrReuseTemplateInstance(
+                eq(context),
+                eq(template),
+                eq(feedUrl),
+                any(),
+                eq("social"),
+                any(),
+                eq("c".repeat(64)),
+                any()
+        )).thenReturn(expected);
+
+        InspirationFollowVO actual = service.createSubscription(context, form);
+
+        ArgumentCaptor<HotspotFetchChannelDTO> channelCaptor =
+                ArgumentCaptor.forClass(HotspotFetchChannelDTO.class);
+        verify(fetchService).fetchResult(channelCaptor.capture(), eq(5));
+        assertThat(channelCaptor.getValue().rawConfigJson())
+                .contains("\"feedUrl\":\"" + feedUrl + "\"");
+        assertThat(actual).isSameAs(expected);
+    }
+
+    @Test
+    void rendersRepairedRssBridgeTemplateWithRuntimeRsshubProvider() {
+        HotspotSubscriptionProviderProperties properties = new HotspotSubscriptionProviderProperties();
+        properties.setRsshubBaseUrl("https://rsshub.example.com/");
+        InspirationTemplateSubscriptionService service = service(properties);
+        WorkspaceRequestContext context = context();
+        InspirationTemplateSubscriptionForm form = form(3206L, "article", Map.of());
+        TbInspirationChannel template = template();
+        template.setId(3206L);
+        template.setEntryType("bridge_template");
+        template.setChannelName("Blizzard News");
+        template.setTemplateSchemaJson("""
+                {"type":"object","required":[],"properties":{}}
+                """);
+        template.setConfigJson("""
+                {"providerType":"rss-bridge","runtimeProviderType":"rsshub",
+                 "routeTemplate":"/blizzard/news/en-US","sourceName":"Blizzard News"}
+                """);
+        String feedUrl = "https://rsshub.example.com/blizzard/news/en-US";
+        InspirationFollowVO expected = InspirationFollowVO.builder().followId(103L).build();
+
+        stubSuccessfulCreation(context, template, feedUrl, "article", "d".repeat(64), expected);
+
+        InspirationFollowVO actual = service.createSubscription(context, form);
+
+        ArgumentCaptor<HotspotFetchChannelDTO> channelCaptor =
+                ArgumentCaptor.forClass(HotspotFetchChannelDTO.class);
+        verify(fetchService).fetchResult(channelCaptor.capture(), eq(5));
+        assertThat(channelCaptor.getValue().rawConfigJson())
+                .contains("\"feedUrl\":\"" + feedUrl + "\"");
+        assertThat(actual).isSameAs(expected);
+    }
+
+    @Test
+    void acceptsOneEnabledAnyOfRequiredParameter() {
+        HotspotSubscriptionProviderProperties properties = new HotspotSubscriptionProviderProperties();
+        properties.setRssBridgeBaseUrl("https://rssbridge.example.com/");
+        InspirationTemplateSubscriptionService service = service(properties);
+        WorkspaceRequestContext context = context();
+        InspirationTemplateSubscriptionForm form = form(
+                3207L,
+                "audio",
+                Map.of("suis", "true")
+        );
+        TbInspirationChannel template = template();
+        template.setId(3207L);
+        template.setEntryType("bridge_template");
+        template.setChannelName("Yorushika");
+        template.setTemplateSchemaJson("""
+                {"type":"object","required":[],"anyOfRequired":["n-buna","suis","yorushika"],
+                 "properties":{"n-buna":{"type":"string"},"suis":{"type":"string"},
+                 "yorushika":{"type":"string","default":"true"}}}
+                """);
+        template.setConfigJson("""
+                {"providerType":"rss-bridge","route":"YorushikaBridge",
+                 "bridgeName":"YorushikaBridge",
+                 "bridgeContext":"Only selected categories","sourceName":"Yorushika"}
+                """);
+        String feedUrl = "https://rssbridge.example.com/?action=display&bridge=YorushikaBridge"
+                + "&context=Only%20selected%20categories&suis=true&format=Atom";
+        InspirationFollowVO expected = InspirationFollowVO.builder().followId(104L).build();
+
+        stubSuccessfulCreation(context, template, feedUrl, "audio", "e".repeat(64), expected);
+
+        assertThat(service.createSubscription(context, form)).isSameAs(expected);
+    }
+
+    @Test
+    void rejectsMissingAnyOfRequiredParameters() {
+        InspirationTemplateSubscriptionService service = service(new HotspotSubscriptionProviderProperties());
+        WorkspaceRequestContext context = context();
+        InspirationTemplateSubscriptionForm form = form(
+                3208L,
+                "audio",
+                Map.of("n-buna", "false", "suis", "0")
+        );
+        TbInspirationChannel template = template();
+        template.setId(3208L);
+        template.setEntryType("bridge_template");
+        template.setTemplateSchemaJson("""
+                {"type":"object","required":[],"anyOfRequired":["n-buna","suis","yorushika"],
+                 "properties":{"n-buna":{"type":"string"},"suis":{"type":"string"},
+                 "yorushika":{"type":"string"}}}
+                """);
+
+        when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
+        when(channelMapper.selectById(3208L)).thenReturn(template);
+
+        assertThatThrownBy(() -> service.createSubscription(context, form))
+                .isInstanceOf(com.pip.studio.common.exception.BusinessException.class);
+    }
+
+    @Test
+    void rejectsMissingRequiredParameterEvenWhenSchemaContainsDefault() {
+        InspirationTemplateSubscriptionService service = service(new HotspotSubscriptionProviderProperties());
+        WorkspaceRequestContext context = context();
+        InspirationTemplateSubscriptionForm form = form(3209L, "article", Map.of());
+        TbInspirationChannel template = template();
+        template.setId(3209L);
+        template.setTemplateSchemaJson("""
+                {"type":"object","required":["language"],"properties":{
+                  "language":{"type":"string","minLength":1,"default":"en"}
+                }}
+                """);
+
+        when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
+        when(channelMapper.selectById(3209L)).thenReturn(template);
+
+        assertThatThrownBy(() -> service.createSubscription(context, form))
+                .isInstanceOf(com.pip.studio.common.exception.BusinessException.class);
+    }
+
+    @Test
+    void rendersOfficialFeedUrlTemplateWithNestedPathParameter() {
+        InspirationTemplateSubscriptionService service = service(new HotspotSubscriptionProviderProperties());
+        WorkspaceRequestContext context = context();
+        InspirationTemplateSubscriptionForm form = form(
+                3210L,
+                "article",
+                Map.of("feed", "high-tech/actualites")
+        );
+        TbInspirationChannel template = template();
+        template.setId(3210L);
+        template.setEntryType("bridge_template");
+        template.setChannelName("Futura-Sciences");
+        template.setTemplateSchemaJson("""
+                {"type":"object","required":["feed"],"properties":{
+                  "feed":{"type":"string","minLength":1}
+                }}
+                """);
+        template.setConfigJson("""
+                {"providerType":"rss-bridge","runtimeProviderType":"direct",
+                 "feedUrlTemplate":"https://www.futura-sciences.com/rss/{feed}.xml",
+                 "sourceName":"Futura-Sciences"}
+                """);
+        String feedUrl = "https://www.futura-sciences.com/rss/high-tech/actualites.xml";
+        InspirationFollowVO expected = InspirationFollowVO.builder().followId(105L).build();
+
+        stubSuccessfulCreation(context, template, feedUrl, "article", "f".repeat(64), expected);
+
+        assertThat(service.createSubscription(context, form)).isSameAs(expected);
+    }
+
+    private InspirationTemplateSubscriptionService service(HotspotSubscriptionProviderProperties properties) {
+        return new InspirationTemplateSubscriptionService(
+                channelMapper,
+                fetchService,
+                identityService,
+                persistenceService,
+                workspaceService,
+                properties
+        );
+    }
+
+    private WorkspaceRequestContext context() {
+        return WorkspaceRequestContext.builder()
+                .workspaceId(10L)
+                .operatorUserId(20L)
+                .build();
+    }
+
+    private InspirationTemplateSubscriptionForm form(
+            Long templateChannelId,
+            String inspirationType,
+            Map<String, String> parameters
+    ) {
+        InspirationTemplateSubscriptionForm form = new InspirationTemplateSubscriptionForm();
+        form.setTemplateChannelId(templateChannelId);
+        form.setInspirationType(inspirationType);
+        form.setParameters(parameters);
+        return form;
+    }
+
+    private void stubSuccessfulCreation(
+            WorkspaceRequestContext context,
+            TbInspirationChannel template,
+            String feedUrl,
+            String inspirationType,
+            String parameterHash,
+            InspirationFollowVO expected
+    ) {
+        when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
+        when(channelMapper.selectById(template.getId())).thenReturn(template);
+        if (template.getConfigJson().contains("runtimeProviderType\":\"rsshub")) {
+            when(identityService.canonicalUrl("https://rsshub.example.com/"))
+                    .thenReturn("https://rsshub.example.com/");
+        } else if (template.getConfigJson().contains("providerType\":\"rss-bridge")
+                && !template.getConfigJson().contains("runtimeProviderType\":\"direct")) {
+            when(identityService.canonicalUrl("https://rssbridge.example.com/"))
+                    .thenReturn("https://rssbridge.example.com/");
+        }
+        when(identityService.canonicalUrl(feedUrl)).thenReturn(feedUrl);
+        when(fetchService.fetchResult(any(), eq(5))).thenReturn(successfulResult(template.getId(), feedUrl));
+        when(identityService.sha256(any())).thenReturn(parameterHash);
+        when(persistenceService.createOrReuseTemplateInstance(
+                eq(context),
+                eq(template),
+                eq(feedUrl),
+                any(),
+                eq(inspirationType),
+                any(),
+                eq(parameterHash),
+                any()
+        )).thenReturn(expected);
+    }
+
+    private HotspotFetchResult successfulResult(Long templateId, String feedUrl) {
+        return new HotspotFetchResult(
+                "template-rss-validation-" + templateId,
+                "RSS",
+                "",
+                List.of(HotspotTestFixtures.sourceItem(
+                        "item",
+                        "Item",
+                        "https://example.com/item",
+                        "",
+                        0,
+                        "",
+                        "",
+                        false,
+                        "",
+                        0,
+                        "",
+                        "{}",
+                        "",
+                        "",
+                        ""
+                )),
+                false,
+                false,
+                "",
+                "",
+                "",
+                "",
+                "{\"finalRequestUrl\":\"" + feedUrl + "\"}"
+        );
+    }
+}

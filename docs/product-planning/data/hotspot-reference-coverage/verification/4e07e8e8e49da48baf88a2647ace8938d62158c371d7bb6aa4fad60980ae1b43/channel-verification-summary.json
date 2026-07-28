@@ -1,0 +1,104 @@
+{
+  "schemaVersion": "hotspot-channel-verification-summary-v3",
+  "workbook": {
+    "path": "docs/product-planning/data/hotspot-reference-coverage/V1.2.1平台热榜与RSS渠道梳理.xlsx",
+    "sha256": "4e07e8e8e49da48baf88a2647ace8938d62158c371d7bb6aa4fad60980ae1b43",
+    "generatedAt": "2026-07-16T02:55:02.053743Z"
+  },
+  "inventory": {
+    "platformCount": 7491,
+    "hotlistChannelCount": 150,
+    "rssChannelCount": 10820,
+    "totalChannelCount": 10970,
+    "stableKeyEmptyCount": 0,
+    "stableKeyDuplicateCount": 0,
+    "directProbeCandidateCount": 0,
+    "executableChannelCount": 6854,
+    "runtimeEvidenceCount": 9524,
+    "executableWithoutRuntimeEvidenceCount": 0,
+    "templateCompiledCount": 3009
+  },
+  "standardValidationDistribution": {
+    "ANTI_BOT_RESTRICTED": 2201,
+    "NETWORK_RESTRICTED": 1003,
+    "PASS": 4860,
+    "PASS_WITH_FALLBACK": 1,
+    "REFERENCE_OBSOLETE": 1174,
+    "REQUIRES_AUTH": 10,
+    "REQUIRES_CONFIGURATION": 1478,
+    "UPSTREAM_EMPTY": 79,
+    "UPSTREAM_UNAVAILABLE": 164
+  },
+  "releaseAcceptance": {
+    "schemaVersion": "hotspot-release-acceptance-v1",
+    "manifestPresent": true,
+    "workbookHashMatched": true,
+    "acceptedAt": "2026-07-15T13:17:10.308464Z",
+    "testWindowWithinLimit": true,
+    "testWindow": {
+      "totalDurationSeconds": 110,
+      "maximumDurationSeconds": 1800
+    },
+    "capacityAcceptancePassed": true,
+    "feedParserAcceptancePassed": true,
+    "multiInstanceAcceptancePassed": true,
+    "webSubProtocolAcceptancePassed": true,
+    "webSubEnabledByDefault": false,
+    "webSubDeploymentValidated": false,
+    "webSubReleaseCompatible": true,
+    "evidence": [
+      {
+        "name": "5,000/8,000基础设施容量验收",
+        "source": "src/test/java/com/pip/studio/module/inspiration/service/collect/HotspotInfrastructureCapacityAcceptanceIT.java",
+        "result": "PASS",
+        "durationSeconds": 9.572
+      },
+      {
+        "name": "5,000渠道真实业务链路短时验收",
+        "source": "src/test/java/com/pip/studio/module/external/hotspot/HotspotBusinessSteadyStateAcceptanceIT.java",
+        "result": "PASS",
+        "durationSeconds": 50.01
+      },
+      {
+        "name": "Feedparser真实Feed灰度与回滚验收",
+        "source": "src/test/java/com/pip/studio/module/external/hotspot/HotspotFeedParserProductionAcceptanceIT.java",
+        "result": "PASS",
+        "durationSeconds": 14
+      },
+      {
+        "name": "独立JVM多实例故障恢复验收",
+        "source": "src/test/java/com/pip/studio/module/inspiration/service/collect/HotspotMultiInstanceAcceptanceIT.java",
+        "result": "PASS",
+        "durationSeconds": 11
+      },
+      {
+        "name": "WebSub协议与轮询兜底回归",
+        "source": "src/test/java/com/pip/studio/module/inspiration/service/websub",
+        "result": "PASS",
+        "durationSeconds": 18
+      }
+    ]
+  },
+  "releaseGate": {
+    "inventoryIdentityValid": true,
+    "allChannelsClassified": true,
+    "allExecutableChannelsHaveRuntimeEvidence": true,
+    "activeOrCoveredNotTestedCount": 0,
+    "activeConfigurationGapCount": 0,
+    "collectorDefectCount": 0,
+    "capacityAcceptancePassed": true,
+    "feedParserAcceptancePassed": true,
+    "multiInstanceAcceptancePassed": true,
+    "webSubProtocolAcceptancePassed": true,
+    "webSubEnabledByDefault": false,
+    "webSubDeploymentValidated": false,
+    "webSubReleaseCompatible": true,
+    "releaseReady": true,
+    "blockingReasons": []
+  },
+  "notes": [
+    "REQUIRES_CONFIGURATION means the catalog identity is known but a parser, adapter, Provider instance, route instance, credential, or representative runtime configuration is still required.",
+    "Active REQUIRES_CONFIGURATION channels remain a release blocker; candidate, template, and disabled catalog entries may remain configuration-dependent.",
+    "PASS and other runtime statuses must be produced by the bounded Live Probe runner and merged into this baseline."
+  ]
+}

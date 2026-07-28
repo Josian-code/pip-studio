@@ -1,0 +1,98 @@
+package com.pip.studio.module.inspiration.mapper;
+
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.pip.studio.module.inspiration.entity.TbInspirationChannelItem;
+import com.pip.studio.module.inspiration.model.dto.HotspotSourceContext;
+import com.pip.studio.module.inspiration.model.dto.InspirationLatestCursorRow;
+import com.pip.studio.module.inspiration.model.dto.InspirationSubscriptionDetailRow;
+import com.pip.studio.module.inspiration.model.dto.InspirationSubscriptionItemRow;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+
+import java.util.Collection;
+import java.time.LocalDateTime;
+import java.util.List;
+
+/**
+ * 灵感渠道内容事实 Mapper。
+ */
+@Mapper
+public interface TbInspirationChannelItemMapper extends BaseMapper<TbInspirationChannelItem> {
+
+    /**
+     * 批量写入渠道内容事实；同一渠道稳定条目已存在时更新当前事实并返回实际数据库主键。
+     *
+     * @param items 待写入渠道事实
+     * @return 已写入事实，至少包含主键和渠道条目 key
+     */
+    List<TbInspirationChannelItem> upsertBatch(
+            @Param("items") Collection<TbInspirationChannelItem> items
+    );
+
+    /**
+     * 按来源明确删除或撤回信号中的稳定身份查询已有渠道事实。
+     * 空身份集合不会命中任何记录，调用方不得据此创建占位事实。
+     */
+    List<TbInspirationChannelItem> selectRemovalCandidates(
+            @Param("channelId") Long channelId,
+            @Param("channelItemKeys") Collection<String> channelItemKeys,
+            @Param("externalIds") Collection<String> externalIds,
+            @Param("canonicalUrlHashes") Collection<String> canonicalUrlHashes
+    );
+
+    /**
+     * 按渠道内容事实 ID 查询热点来源上下文。
+     *
+     * @param channelItemId 渠道内容事实 ID
+     * @return 来源渠道、平台和展示字段快照
+     */
+    HotspotSourceContext selectHotspotSourceContext(@Param("channelItemId") Long channelItemId);
+
+    /**
+     * 查询当前用户已关注订阅频道的混合时间流。
+     *
+     * @return 订阅时间流
+     */
+    List<InspirationSubscriptionItemRow> listSubscriptionTimeline(
+            @Param("workspaceId") Long workspaceId,
+            @Param("userId") Long userId,
+            @Param("channelId") Long channelId,
+            @Param("platformId") Long platformId,
+            @Param("inspirationType") String inspirationType,
+            @Param("keyword") String keyword,
+            @Param("cursorFeedTime") LocalDateTime cursorFeedTime,
+            @Param("cursorItemId") Long cursorItemId,
+            @Param("limit") Integer limit
+    );
+
+    /**
+     * 查询系统订阅目录频道最近的公开内容，用于订阅前预览。
+     *
+     * @return 最近公开内容
+     */
+    List<InspirationSubscriptionItemRow> listDiscoveryChannelPreview(
+            @Param("channelId") Long channelId,
+            @Param("limit") Integer limit
+    );
+
+    /**
+     * 按条目 ID 查询当前用户可阅读的订阅详情。
+     *
+     * @return 订阅详情
+     */
+    InspirationSubscriptionDetailRow selectReadableSubscriptionDetail(
+            @Param("workspaceId") Long workspaceId,
+            @Param("userId") Long userId,
+            @Param("itemId") Long itemId
+    );
+
+    /**
+     * 查询每个 active 订阅频道的最新稳定游标。
+     *
+     * @return 频道最新游标
+     */
+    List<InspirationLatestCursorRow> listLatestSubscriptionCursors(
+            @Param("workspaceId") Long workspaceId,
+            @Param("userId") Long userId
+    );
+}

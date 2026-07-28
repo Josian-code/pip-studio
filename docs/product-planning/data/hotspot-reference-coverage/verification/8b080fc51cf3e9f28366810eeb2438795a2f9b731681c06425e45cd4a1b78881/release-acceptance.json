@@ -1,0 +1,78 @@
+{
+  "schemaVersion": "hotspot-release-acceptance-v1",
+  "workbookSha256": "8b080fc51cf3e9f28366810eeb2438795a2f9b731681c06425e45cd4a1b78881",
+  "acceptedAt": "2026-07-15T13:17:10.308464Z",
+  "testWindow": {
+    "passed": true,
+    "totalDurationSeconds": 110,
+    "maximumDurationSeconds": 1800,
+    "longRunningAcceptanceRequired": false
+  },
+  "capacity": {
+    "passed": true,
+    "minimumActiveChannelCount": 5000,
+    "headroomActiveChannelCount": 8000,
+    "firstActivationChannelCount": 5000,
+    "infrastructureDuplicateJobCount": 0,
+    "businessDuplicateFactCount": 0,
+    "activeJobResidueCount": 0
+  },
+  "feedParser": {
+    "passed": true,
+    "realFeedValidated": true,
+    "promotionValidated": true,
+    "rollbackValidated": true,
+    "romeItemCount": 10,
+    "feedparserItemCount": 10,
+    "severeDifferenceCount": 0
+  },
+  "multiInstance": {
+    "passed": true,
+    "normalInstanceCount": 3,
+    "failureRecoveryValidated": true,
+    "fencingValidated": true,
+    "idempotencyValidated": true,
+    "completedJobCount": 42,
+    "duplicateChannelJobCount": 0,
+    "activeJobResidueCount": 0
+  },
+  "webSub": {
+    "localProtocolTestsPassed": true,
+    "pollingFallbackValidated": true,
+    "enabledByDefault": false,
+    "deploymentValidated": false,
+    "deploymentValidationRequiredBeforeEnable": true
+  },
+  "evidence": [
+    {
+      "name": "5,000/8,000基础设施容量验收",
+      "source": "src/test/java/com/pip/studio/module/inspiration/service/collect/HotspotInfrastructureCapacityAcceptanceIT.java",
+      "result": "PASS",
+      "durationSeconds": 9.572
+    },
+    {
+      "name": "5,000渠道真实业务链路短时验收",
+      "source": "src/test/java/com/pip/studio/module/external/hotspot/HotspotBusinessSteadyStateAcceptanceIT.java",
+      "result": "PASS",
+      "durationSeconds": 50.01
+    },
+    {
+      "name": "Feedparser真实Feed灰度与回滚验收",
+      "source": "src/test/java/com/pip/studio/module/external/hotspot/HotspotFeedParserProductionAcceptanceIT.java",
+      "result": "PASS",
+      "durationSeconds": 14
+    },
+    {
+      "name": "独立JVM多实例故障恢复验收",
+      "source": "src/test/java/com/pip/studio/module/inspiration/service/collect/HotspotMultiInstanceAcceptanceIT.java",
+      "result": "PASS",
+      "durationSeconds": 11
+    },
+    {
+      "name": "WebSub协议与轮询兜底回归",
+      "source": "src/test/java/com/pip/studio/module/inspiration/service/websub",
+      "result": "PASS",
+      "durationSeconds": 18
+    }
+  ]
+}

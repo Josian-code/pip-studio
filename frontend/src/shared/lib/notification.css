@@ -1,0 +1,147 @@
+.pip-message-host {
+  position: fixed;
+  top: calc(18px + env(safe-area-inset-top));
+  left: 50%;
+  z-index: 9999;
+  display: grid;
+  width: min(560px, calc(100vw - 32px));
+  gap: 8px;
+  justify-items: center;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.pip-message {
+  --pip-message-accent: #2563eb;
+  --pip-message-border: rgb(37 99 235 / 18%);
+  --pip-message-icon-bg: rgb(37 99 235 / 10%);
+
+  box-sizing: border-box;
+  display: grid;
+  width: fit-content;
+  min-width: min(280px, calc(100vw - 32px));
+  max-width: 100%;
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--pip-message-border);
+  border-radius: 12px;
+  background: rgb(255 255 255 / 96%);
+  box-shadow: 0 18px 48px rgb(29 29 31 / 13%);
+  color: #1d1d1f;
+  pointer-events: auto;
+  transform-origin: top center;
+  backdrop-filter: saturate(180%) blur(16px);
+}
+
+.pip-message[data-message-kind="success"] {
+  --pip-message-accent: #16a34a;
+  --pip-message-border: rgb(22 163 74 / 18%);
+  --pip-message-icon-bg: rgb(22 163 74 / 10%);
+}
+
+.pip-message[data-message-kind="error"] {
+  --pip-message-accent: #dc2626;
+  --pip-message-border: rgb(220 38 38 / 20%);
+  --pip-message-icon-bg: rgb(220 38 38 / 10%);
+}
+
+.pip-message[data-message-kind="warning"] {
+  --pip-message-accent: #d97706;
+  --pip-message-border: rgb(217 119 6 / 20%);
+  --pip-message-icon-bg: rgb(217 119 6 / 10%);
+}
+
+.pip-message[data-message-kind="info"],
+.pip-message[data-message-kind="loading"] {
+  --pip-message-accent: #2563eb;
+  --pip-message-border: rgb(37 99 235 / 18%);
+  --pip-message-icon-bg: rgb(37 99 235 / 10%);
+}
+
+.pip-message[data-state="open"] {
+  animation: pip-message-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.pip-message[data-state="closed"] {
+  animation: pip-message-out 140ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.pip-message-icon {
+  display: inline-grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--pip-message-icon-bg);
+  color: var(--pip-message-accent);
+}
+
+.pip-message-icon svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.4;
+}
+
+.pip-message-icon.is-loading svg {
+  animation: pip-message-spin 760ms linear infinite;
+}
+
+.pip-message-content {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  color: #1d1d1f;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+@keyframes pip-message-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes pip-message-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+
+  to {
+    opacity: 0;
+    transform: translate3d(0, -4px, 0) scale(0.98);
+  }
+}
+
+@keyframes pip-message-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pip-message[data-state="open"],
+  .pip-message[data-state="closed"],
+  .pip-message-icon.is-loading svg {
+    animation: none;
+  }
+}

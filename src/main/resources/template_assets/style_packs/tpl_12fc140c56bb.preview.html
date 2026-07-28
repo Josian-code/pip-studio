@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>t1</title>
+</head>
+<body style="margin:0;background:#eef0fb;font-family:'PingFang SC','Microsoft YaHei',sans-serif;">
+  <section style="max-width:760px;margin:0 auto;padding:24px 14px 50px;">
+    <section style="margin-bottom:24px;padding:18px 16px;background:white;border-radius:18px;box-shadow:0 8px 24px rgba(0,0,0,0.08);">
+      <h1 style="margin:0 0 8px;font-size:24px;color:#333;">t1</h1>
+      <p style="margin:0;color:#666;line-height:1.7;">紫蓝渐变封面、圆角卡片、SVG图标、引用块、渐变背景、动画SVG装饰</p>
+    </section>
+    <section style="margin:0 0 26px;">
+  <h2 style="font-size:18px;color:#4e54c8;margin:0 0 10px;">1. 整页容器｜整页容器</h2>
+  <p style="margin:0 0 12px;color:#667085;line-height:1.7;">承载整篇文章的外层排版、字体、背景和全局间距。</p>
+  <div style="margin:0 0 10px;"><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">high</span><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">单次使用</span><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">start</span></div>
+  <p style="margin:0 0 8px;color:#475467;font-size:12px;line-height:1.6;"><strong>slots:</strong> content</p>
+  <section style="padding:16px;background:white;border-radius:18px;box-shadow:0 8px 24px rgba(15,23,42,0.08);overflow:auto;">
+    <section style="color: #333; font-family: 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; margin: 0; padding: 0; max-width: 100vw; overflow-x: hidden;">{{content}}</section>
+  </section>
+</section><section style="margin:0 0 26px;">
+  <h2 style="font-size:18px;color:#4e54c8;margin:0 0 10px;">2. 封面模块｜封面</h2>
+  <p style="margin:0 0 12px;color:#667085;line-height:1.7;">文章首屏封面，展示标题、副标题、分类标签和元信息</p>
+  <div style="margin:0 0 10px;"><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">high</span><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">单次使用</span><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">start</span></div>
+  <p style="margin:0 0 8px;color:#475467;font-size:12px;line-height:1.6;"><strong>slots:</strong> category, title, subtitle, meta_info</p><p style="margin:0 0 8px;color:#475467;font-size:12px;line-height:1.6;"><strong>assets:</strong> tpl_12fc140c56bb_asset_001, tpl_12fc140c56bb_asset_003</p>
+  <section style="padding:16px;background:white;border-radius:18px;box-shadow:0 8px 24px rgba(15,23,42,0.08);overflow:auto;">
+    <section style="padding: 28px 20px; background: linear-gradient(135deg, #6a11cb 0%, #2575fc 100%); color: white; margin-bottom: 20px; border-radius: 0 0 25px 25px; box-shadow: 0 4px 15px rgba(37, 117, 252, 0.2);">
+<section style="font-size: 12px; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 8px; opacity: 0.9;">{{category}}</section>
+<h1 style="font-size: 28px; font-weight: 800; margin: 0 0 12px 0; line-height: 1.2; letter-spacing: -0.5px;">{{title}}</h1>
+<section style="font-size: 14px; opacity: 0.9; margin-bottom: 10px;">{{subtitle}}</section>
+<section style="display: flex; align-items: center; margin-top: 18px;">
+<section style="width: 36px; height: 36px; border-radius: 50%; background-color: #f8f9fa; display: flex; justify-content: center; align-items: center;">
+<svg fill="#2575fc" height="20" viewbox="0 0 24 24" width="20">
+<path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-1-13h2v6h-2zm0 8h2v2h-2z">
+</path>
+</svg>
+</section>
+<section style="margin-left: 10px; font-size: 14px;">{{meta_info}}</section>
+</section>
+</section>
+  </section>
+</section><section style="margin:0 0 26px;">
+  <h2 style="font-size:18px;color:#4e54c8;margin:0 0 10px;">3. 导语模块｜引言</h2>
+  <p style="margin:0 0 12px;color:#667085;line-height:1.7;">文章开头的引言段落，以白色圆角卡片呈现</p>
+  <div style="margin:0 0 10px;"><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">medium</span><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">单次使用</span><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">start</span></div>
+  <p style="margin:0 0 8px;color:#475467;font-size:12px;line-height:1.6;"><strong>slots:</strong> intro_text</p>
+  <section style="padding:16px;background:white;border-radius:18px;box-shadow:0 8px 24px rgba(15,23,42,0.08);overflow:auto;">
+    <section style="margin: 0 0 24px; padding: 16px; background-color: white; border-radius: 16px; box-shadow: 0 5px 15px rgba(0,0,0,0.05);">
+<p style="font-size: 18px; font-weight: 500; line-height: 1.6; margin: 0; color: #333; letter-spacing: -0.3px;">{{intro_text}}</p>
+</section>
+  </section>
+</section><section style="margin:0 0 26px;">
+  <h2 style="font-size:18px;color:#4e54c8;margin:0 0 10px;">4. 章节卡片｜全宽图片</h2>
+  <p style="margin:0 0 12px;color:#667085;line-height:1.7;">全宽图片展示，用于视觉分隔或内容配图</p>
+  <div style="margin:0 0 10px;"><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">high</span><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">单次使用</span><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">middle</span></div>
+  <p style="margin:0 0 8px;color:#475467;font-size:12px;line-height:1.6;"><strong>slots:</strong> image_url, image_alt</p><p style="margin:0 0 8px;color:#475467;font-size:12px;line-height:1.6;"><strong>assets:</strong> tpl_12fc140c56bb_asset_015</p>
+  <section style="padding:16px;background:white;border-radius:18px;box-shadow:0 8px 24px rgba(15,23,42,0.08);overflow:auto;">
+    <section style="margin: 0; position: relative;">
+<img alt="{{image_alt}}" src="{{image_url}}" style="width: 100%; height: auto; display: block; border-radius: 0; object-fit: cover; position: relative;"/>
+</section>
+  </section>
+</section><section style="margin:0 0 26px;">
+  <h2 style="font-size:18px;color:#4e54c8;margin:0 0 10px;">5. 引用模块｜引用卡片</h2>
+  <p style="margin:0 0 12px;color:#667085;line-height:1.7;">用于展示引用或观点，可带标题和图标</p>
+  <div style="margin:0 0 10px;"><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">medium</span><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">可重复</span><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">middle</span></div>
+  <p style="margin:0 0 8px;color:#475467;font-size:12px;line-height:1.6;"><strong>slots:</strong> svg_icon, title, quote_text</p><p style="margin:0 0 8px;color:#475467;font-size:12px;line-height:1.6;"><strong>assets:</strong> tpl_12fc140c56bb_asset_006</p>
+  <section style="padding:16px;background:white;border-radius:18px;box-shadow:0 8px 24px rgba(15,23,42,0.08);overflow:auto;">
+    <section style="background-color: white; border-radius: 16px; padding: 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.05);">
+<section style="display: flex; align-items: center; margin-bottom: 12px;">
+{{svg_icon}}
+<h3 style="margin: 0 0 0 12px; font-size: 18px; font-weight: 600; color: #333;">{{title}}</h3>
+</section>
+<p style="font-size: 15px; line-height: 1.7; margin: 0; color: #555;">
+{{quote_text}}
+</p>
+</section>
+  </section>
+</section><section style="margin:0 0 26px;">
+  <h2 style="font-size:18px;color:#4e54c8;margin:0 0 10px;">6. 重点提示｜重点强调</h2>
+  <p style="margin:0 0 12px;color:#667085;line-height:1.7;">用于突出显示关键观点或引用，左侧带蓝色边框</p>
+  <div style="margin:0 0 10px;"><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">medium</span><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">可重复</span><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">middle</span></div>
+  <p style="margin:0 0 8px;color:#475467;font-size:12px;line-height:1.6;"><strong>slots:</strong> key_text</p><p style="margin:0 0 8px;color:#475467;font-size:12px;line-height:1.6;"><strong>assets:</strong> tpl_12fc140c56bb_asset_013</p>
+  <section style="padding:16px;background:white;border-radius:18px;box-shadow:0 8px 24px rgba(15,23,42,0.08);overflow:auto;">
+    <section style="padding: 16px; background-color: #f8f9fa; border-left: 4px solid #2575fc; border-radius: 0 8px 8px 0; margin: 25px 0;">
+<p style="font-size: 16px; font-weight: 500; margin: 0; color: #333;">
+{{key_text}}
+</p>
+</section>
+  </section>
+</section><section style="margin:0 0 26px;">
+  <h2 style="font-size:18px;color:#4e54c8;margin:0 0 10px;">7. 步骤模块｜步骤流程</h2>
+  <p style="margin:0 0 12px;color:#667085;line-height:1.7;">展示带编号的步骤列表，用于指南或流程说明</p>
+  <div style="margin:0 0 10px;"><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">high</span><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">单次使用</span><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">middle</span></div>
+  <p style="margin:0 0 8px;color:#475467;font-size:12px;line-height:1.6;"><strong>slots:</strong> svg_icon, title, steps, step_number, step_title, step_desc</p><p style="margin:0 0 8px;color:#475467;font-size:12px;line-height:1.6;"><strong>assets:</strong> tpl_12fc140c56bb_asset_002, tpl_12fc140c56bb_asset_007</p>
+  <section style="padding:16px;background:white;border-radius:18px;box-shadow:0 8px 24px rgba(15,23,42,0.08);overflow:auto;">
+    <section style="margin: 0 0 24px; padding: 16px; background: linear-gradient(135deg, #f5f7fa 0%, #e8eaed 100%); border-radius: 16px;">
+<h2 style="font-size: 22px; font-weight: 700; margin: 0 0 20px; color: #2575fc; display: flex; align-items: center;">
+{{svg_icon}}
+{{title}}
+</h2>
+<section style="display: flex; flex-direction: column; gap: 16px;">
+{{#steps}}
+<section style="display: flex; align-items: flex-start;">
+<section style="width: 24px; height: 24px; border-radius: 50%; background-color: #2575fc; color: white; display: flex; justify-content: center; align-items: center; margin-right: 12px; flex-shrink: 0; margin-top: 2px;">
+{{step_number}}
+</section>
+<section>
+<h4 style="margin: 0 0 6px; font-size: 16px; font-weight: 600; color: #333;">{{step_title}}</h4>
+<p style="font-size: 15px; line-height: 1.6; margin: 0; color: #555;">
+{{step_desc}}
+</p>
+</section>
+</section>
+{{/steps}}
+</section>
+</section>
+  </section>
+</section><section style="margin:0 0 26px;">
+  <h2 style="font-size:18px;color:#4e54c8;margin:0 0 10px;">8. 图片组｜图片网格</h2>
+  <p style="margin:0 0 12px;color:#667085;line-height:1.7;">展示一组带标题和描述的图片卡片，垂直排列</p>
+  <div style="margin:0 0 10px;"><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">medium</span><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">单次使用</span><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">middle</span></div>
+  <p style="margin:0 0 8px;color:#475467;font-size:12px;line-height:1.6;"><strong>slots:</strong> section_title, section_desc, cards, footer_text, image_alt, image_url, card_title, card_desc</p><p style="margin:0 0 8px;color:#475467;font-size:12px;line-height:1.6;"><strong>assets:</strong> tpl_12fc140c56bb_120px, tpl_12fc140c56bb_tpl_12fc140c56bb_image_layout_003, tpl_12fc140c56bb_tpl_12fc140c56bb_image_layout_004</p>
+  <section style="padding:16px;background:white;border-radius:18px;box-shadow:0 8px 24px rgba(15,23,42,0.08);overflow:auto;">
+    <section style="margin: 0; padding: 16px;">
+<h2 style="font-size: 24px; font-weight: 700; margin: 0 0 20px; color: #2575fc; letter-spacing: -0.5px;">
+{{section_title}}
+</h2>
+<p style="font-size: 16px; line-height: 1.8; margin-bottom: 20px; color: #333;">
+{{section_desc}}
+</p>
+<section style="display: flex; flex-direction: column; gap: 12px; margin-bottom: 20px; width: 100%;">
+{{#cards}}
+<section style="width: 100%; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.08);">
+<img alt="{{image_alt}}" src="{{image_url}}" style="width: 100%; height: 120px; object-fit: cover;"/>
+<section style="padding: 12px; background-color: white;">
+<h4 style="margin: 0 0 5px; font-size: 14px; font-weight: 600; color: #333;">{{card_title}}</h4>
+<p style="font-size: 12px; margin: 0; color: #666;">{{card_desc}}</p>
+</section>
+</section>
+{{/cards}}
+</section>
+<p style="font-size: 16px; line-height: 1.8; color: #333;">
+{{footer_text}}
+</p>
+</section>
+  </section>
+</section><section style="margin:0 0 26px;">
+  <h2 style="font-size:18px;color:#4e54c8;margin:0 0 10px;">9. 结语模块｜结语</h2>
+  <p style="margin:0 0 12px;color:#667085;line-height:1.7;">文章末尾总结与收束区域</p>
+  <div style="margin:0 0 10px;"><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">high</span><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">单次使用</span><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">end</span></div>
+  <p style="margin:0 0 8px;color:#475467;font-size:12px;line-height:1.6;"><strong>slots:</strong> section_title, paragraphs, highlight_text, closing_text, paragraph_text</p><p style="margin:0 0 8px;color:#475467;font-size:12px;line-height:1.6;"><strong>assets:</strong> tpl_12fc140c56bb_asset_009</p>
+  <section style="padding:16px;background:white;border-radius:18px;box-shadow:0 8px 24px rgba(15,23,42,0.08);overflow:auto;">
+    <section style="margin: 0; padding: 16px;">
+<h2 style="font-size: 24px; font-weight: 700; margin: 0 0 20px; color: #2575fc; letter-spacing: -0.5px;">{{section_title}}</h2>
+{{#paragraphs}}
+<p style="font-size: 16px; line-height: 1.8; margin-bottom: 20px; color: #333;">{{paragraph_text}}</p>
+{{/paragraphs}}
+<section style="margin: 25px 0; padding: 20px; background-color: #f5f7fa; border-radius: 12px; display: flex; align-items: center;">
+<svg fill="#2575fc" height="50" style="margin-right: 15px; flex-shrink: 0;" viewbox="0 0 24 24" width="50">
+<path d="M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.86-3.14-7-7-7zm2.85 11.1l-.85.6V16h-4v-2.3l-.85-.6C7.8 12.16 7 10.63 7 9c0-2.76 2.24-5 5-5s5 2.24 5 5c0 1.63-.8 3.16-2.15 4.1z">
+</path>
+</svg>
+<p style="font-size: 16px; line-height: 1.6; margin: 0; font-weight: 500; color: #333;">{{highlight_text}}</p>
+</section>
+<p style="font-size: 16px; line-height: 1.8; color: #333;">{{closing_text}}</p>
+</section>
+  </section>
+</section>
+  </section>
+</body>
+</html>

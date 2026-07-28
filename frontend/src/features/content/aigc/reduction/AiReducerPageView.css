@@ -1,0 +1,14 @@
+.ai-reducer-page {
+  gap: 18px;
+}
+
+.ai-reducer-result {
+  margin: 0;
+}
+
+.ai-reducer-hero-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}

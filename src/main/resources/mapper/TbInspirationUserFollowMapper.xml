@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.inspiration.mapper.TbInspirationUserFollowMapper">
+
+    <select id="lockFollowTarget" resultType="java.lang.Integer">
+        SELECT 1
+        FROM (SELECT pg_advisory_xact_lock(hashtext(#{lockKey}))) locked
+    </select>
+
+    <select id="countActiveSubscriptionWorkspaces" resultType="java.lang.Long">
+        SELECT COUNT(DISTINCT f_workspace_id)
+        FROM tb_inspiration_user_follow
+        WHERE f_target_type = 'channel'
+          AND f_target_id = #{channelId}
+          AND f_follow_scene = 'subscription'
+          AND f_follow_status = 'active'
+          AND f_deleted = 0
+    </select>
+
+    <select id="listActivationPlanRows"
+            resultType="com.pip.studio.module.inspiration.model.dto.InspirationActivationPlanRow">
+        SELECT
+            follow.f_id AS follow_id,
+            follow.f_target_id AS channel_id,
+            follow.f_follow_status AS follow_status,
+            follow.f_followed_time AS followed_time,
+            channel.f_channel_key AS channel_key,
+            channel.f_manual_required AS manual_required,
+            channel.f_meta_json::text AS channel_meta_json,
+            collect_record.f_id AS collect_record_id,
+            collect_record.f_status AS collect_status,
+            collect_record.f_finished_time AS collect_finished_time
+        FROM tb_inspiration_user_follow follow
+        JOIN tb_inspiration_channel channel
+          ON channel.f_id = follow.f_target_id
+         AND channel.f_deleted = 0
+        LEFT JOIN tb_inspiration_collect_record collect_record
+          ON collect_record.f_id = channel.f_last_collect_record_id
+         AND collect_record.f_deleted = 0
+        WHERE follow.f_workspace_id = #{workspaceId}
+          AND follow.f_user_id = #{userId}
+          AND follow.f_follow_scene = 'subscription'
+          AND follow.f_target_type = 'channel'
+          AND follow.f_activation_plan_id = #{activationPlanId}
+          AND follow.f_deleted = 0
+        ORDER BY follow.f_id ASC
+    </select>
+
+    <select id="listUnreadCounts"
+            resultType="com.pip.studio.module.inspiration.model.dto.InspirationUnreadCountRow">
+        SELECT
+            f.f_target_id AS channel_id,
+            COUNT(i.f_id) AS unread_count
+        FROM tb_inspiration_user_follow f
+        JOIN tb_inspiration_channel c
+         ON c.f_id = f.f_target_id
+         AND c.f_deleted = 0
+         AND (
+             c.f_source_kind = 'rss'
+             OR (
+                 c.f_source_kind = 'html'
+                 AND c.f_collect_mode = 'html'
+                 AND c.f_adapter_code = 'generic_html'
+                 AND c.f_source_scope = 'workspace'
+                 AND COALESCE(c.f_meta_json::jsonb ->> 'htmlToRss', 'false') = 'true'
+             )
+         )
+         AND c.f_subscription_enabled = true
+        LEFT JOIN tb_inspiration_channel_item i
+          ON i.f_channel_id = f.f_target_id
+         AND i.f_deleted = 0
+         AND i.f_presence_status = 'active'
+         AND (
+             (
+                 c.f_source_scope = 'system'
+                 AND c.f_workspace_id IS NULL
+                 AND i.f_workspace_id IS NULL
+             )
+             OR (
+                 c.f_source_scope = 'workspace'
+                 AND c.f_workspace_id = #{workspaceId}
+                 AND i.f_workspace_id = #{workspaceId}
+             )
+         )
+         AND (
+             f.f_last_read_feed_time IS NULL
+             OR (i.f_feed_time, i.f_id) &gt;
+                (f.f_last_read_feed_time, f.f_last_read_channel_item_id)
+         )
+        WHERE f.f_workspace_id = #{workspaceId}
+          AND f.f_user_id = #{userId}
+          AND f.f_follow_scene = 'subscription'
+          AND f.f_target_type = 'channel'
+          AND f.f_follow_status = 'active'
+          AND f.f_deleted = 0
+        GROUP BY f.f_target_id
+    </select>
+</mapper>

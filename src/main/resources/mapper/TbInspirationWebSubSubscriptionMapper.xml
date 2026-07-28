@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.inspiration.mapper.TbInspirationWebSubSubscriptionMapper">
+
+    <update id="markIneligibleSubscriptionsDue">
+        WITH ineligible_subscription AS (
+            SELECT subscription.f_id
+            FROM tb_inspiration_websub_subscription subscription
+            LEFT JOIN tb_inspiration_channel channel
+              ON channel.f_id = subscription.f_channel_id
+             AND channel.f_deleted = 0
+            WHERE subscription.f_status IN ('discovered', 'subscribing', 'subscribed', 'failed')
+              AND subscription.f_deleted = 0
+              AND (
+                  channel.f_id IS NULL
+                  OR channel.f_source_kind != 'rss'
+                  OR channel.f_subscription_enabled != true
+                  OR channel.f_entry_type != 'executable_channel'
+                  OR channel.f_lifecycle_status != 'active'
+                  OR channel.f_config_status != 'ready'
+                  OR channel.f_compliance_status != 'allowed'
+                  OR channel.f_collect_policy = 'manual'
+                  OR channel.f_manual_required = true
+                  OR (
+                      channel.f_collect_policy = 'on_follow'
+                      AND NOT EXISTS (
+                          SELECT 1
+                          FROM tb_inspiration_user_follow follow
+                          WHERE follow.f_target_type = 'channel'
+                            AND follow.f_target_id = channel.f_id
+                            AND follow.f_follow_scene = 'subscription'
+                            AND follow.f_follow_status = 'active'
+                            AND follow.f_deleted = 0
+                      )
+                  )
+            )
+            ORDER BY subscription.f_id ASC
+            FOR UPDATE OF subscription SKIP LOCKED
+            LIMIT #{limit}
+        )
+        UPDATE tb_inspiration_websub_subscription subscription
+        SET f_status = 'unsubscribing',
+            f_verification_status = 'pending',
+            f_next_action_time = #{referenceTime},
+            f_last_error_code = 'none',
+            f_last_error_message = '',
+            f_update_time = CURRENT_TIMESTAMP
+        FROM ineligible_subscription
+        WHERE subscription.f_id = ineligible_subscription.f_id
+    </update>
+
+    <select id="claimDueSubscriptionIds"
+            resultType="java.lang.Long"
+            affectData="true"
+            flushCache="true">
+        WITH due_subscription AS (
+            SELECT subscription.f_id
+            FROM tb_inspiration_websub_subscription subscription
+            WHERE subscription.f_status IN (
+                'discovered',
+                'subscribing',
+                'subscribed',
+                'unsubscribing',
+                'failed'
+            )
+              AND subscription.f_next_action_time &lt;= #{referenceTime}
+              AND subscription.f_deleted = 0
+            ORDER BY subscription.f_next_action_time ASC, subscription.f_id ASC
+            FOR UPDATE OF subscription SKIP LOCKED
+            LIMIT #{limit}
+        )
+        UPDATE tb_inspiration_websub_subscription subscription
+        SET f_next_action_time = #{reservedUntil},
+            f_update_time = CURRENT_TIMESTAMP
+        FROM due_subscription
+        WHERE subscription.f_id = due_subscription.f_id
+        RETURNING subscription.f_id
+    </select>
+
+    <update id="confirmSubscription">
+        UPDATE tb_inspiration_websub_subscription
+        SET f_status = 'subscribed',
+            f_verification_status = 'verified',
+            f_lease_seconds = #{leaseSeconds},
+            f_lease_expires_at = #{leaseExpiresAt},
+            f_renew_at = #{renewAt},
+            f_next_action_time = #{renewAt},
+            f_last_verification_time = #{verifiedAt},
+            f_last_success_time = #{verifiedAt},
+            f_failure_count = 0,
+            f_last_error_code = 'none',
+            f_last_error_message = '',
+            f_diagnostic_json = CAST(#{diagnosticJson} AS jsonb),
+            f_update_time = CURRENT_TIMESTAMP
+        WHERE f_id = #{id}
+          AND f_topic_url = #{topicUrl}
+          AND f_status IN ('subscribing', 'subscribed', 'failed')
+          AND f_deleted = 0
+    </update>
+
+    <update id="confirmUnsubscribe">
+        UPDATE tb_inspiration_websub_subscription
+        SET f_status = 'unsubscribed',
+            f_verification_status = 'verified',
+            f_lease_seconds = 0,
+            f_lease_expires_at = NULL,
+            f_renew_at = NULL,
+            f_next_action_time = #{verifiedAt},
+            f_last_verification_time = #{verifiedAt},
+            f_last_success_time = #{verifiedAt},
+            f_failure_count = 0,
+            f_last_error_code = 'none',
+            f_last_error_message = '',
+            f_diagnostic_json = CAST(#{diagnosticJson} AS jsonb),
+            f_update_time = CURRENT_TIMESTAMP
+        WHERE f_id = #{id}
+          AND f_topic_url = #{topicUrl}
+          AND f_status IN ('unsubscribing', 'subscribing', 'subscribed', 'failed')
+          AND f_deleted = 0
+    </update>
+
+    <update id="markRequestAccepted">
+        UPDATE tb_inspiration_websub_subscription
+        SET f_last_request_time = #{requestedAt},
+            f_next_action_time = #{nextActionTime},
+            f_diagnostic_json = CAST(#{diagnosticJson} AS jsonb),
+            f_update_time = CURRENT_TIMESTAMP
+        WHERE f_id = #{id}
+          AND f_status = #{expectedStatus}
+          AND f_deleted = 0
+    </update>
+
+    <update id="markCallbackAccepted">
+        UPDATE tb_inspiration_websub_subscription
+        SET f_last_callback_time = #{callbackAt},
+            f_last_success_time = #{callbackAt},
+            f_failure_count = 0,
+            f_last_error_code = 'none',
+            f_last_error_message = '',
+            f_diagnostic_json = CAST(#{diagnosticJson} AS jsonb),
+            f_update_time = CURRENT_TIMESTAMP
+        WHERE f_id = #{id}
+          AND f_status IN ('subscribing', 'subscribed')
+          AND f_verification_status IN ('pending', 'verified')
+          AND f_deleted = 0
+    </update>
+
+</mapper>

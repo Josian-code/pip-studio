@@ -1,0 +1,12 @@
+package com.pip.studio.module.operation.mapper;
+
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.pip.studio.module.operation.entity.TbTopicIdea;
+import org.apache.ibatis.annotations.Mapper;
+
+/**
+ * 选题池表 Mapper。
+ */
+@Mapper
+public interface TbTopicIdeaMapper extends BaseMapper<TbTopicIdea> {
+}

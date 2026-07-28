@@ -1,0 +1,170 @@
+[
+  {
+    "asset_id": "tpl_502089fcf185_asset_001",
+    "template_id": "tpl_502089fcf185",
+    "asset_key": "asset_001",
+    "asset_type": "gradient",
+    "asset_name": "主视觉蓝紫疗愈渐变",
+    "description": "模板核心蓝紫渐变色，用于封面、重点练习卡、结语卡等大面积视觉区，形成温和、清爽、心理疗愈感的统一主视觉。",
+    "raw_html": "linear-gradient(rgb(94, 114, 228), rgb(130, 94, 228))",
+    "raw_code": "linear-gradient(rgb(94, 114, 228), rgb(130, 94, 228))",
+    "style_tokens": {
+      "colors": [
+        "rgb(94, 114, 228)",
+        "rgb(130, 94, 228)"
+      ],
+      "gradients": [
+        "linear-gradient(rgb(94, 114, 228), rgb(130, 94, 228))"
+      ]
+    },
+    "used_by_components": [
+      "tpl_502089fcf185_cover_001"
+    ],
+    "can_reuse": true,
+    "usage_rules": [
+      "适合用于文章首屏封面、章节重点模块、结尾总结卡。",
+      "搭配白色文字或半透明白色装饰使用，保证对比度。",
+      "建议与圆角、轻阴影组合，保持柔和疗愈风格。",
+      "只能在当前 template_id 内复用",
+      "保留原始结构和 inline style"
+    ]
+  },
+  {
+    "asset_id": "tpl_502089fcf185_asset_002",
+    "template_id": "tpl_502089fcf185",
+    "asset_key": "asset_002",
+    "asset_type": "gradient",
+    "asset_name": "情绪分类小卡渐变组",
+    "description": "绿色、红色、蓝色三组高饱和渐变，用于并列展示情绪类型、分类标签、小知识点或多项概念卡片。",
+    "raw_html": "linear-gradient(135deg, #43a047, #1de9b6)",
+    "raw_code": "linear-gradient(135deg, #43a047, #1de9b6)",
+    "style_tokens": {
+      "colors": [
+        "#43a047",
+        "#1de9b6"
+      ],
+      "gradients": [
+        "linear-gradient(135deg, #43a047, #1de9b6)"
+      ]
+    },
+    "used_by_components": [
+      "tpl_502089fcf185_data_card_005"
+    ],
+    "can_reuse": true,
+    "usage_rules": [
+      "适合用于2到4项横向或网格信息卡。",
+      "卡片文字建议使用白色，图标使用白色线性或面性图标。",
+      "不建议大面积铺满全文，宜作为局部视觉节奏点。",
+      "只能在当前 template_id 内复用",
+      "保留原始结构和 inline style"
+    ]
+  },
+  {
+    "asset_id": "tpl_502089fcf185_asset_007",
+    "template_id": "tpl_502089fcf185",
+    "asset_key": "asset_007",
+    "asset_type": "decorative_line",
+    "asset_name": "左侧重点强调线",
+    "description": "蓝色左侧竖向强调线，用于浅色重点框、金句框或概念定义框，帮助读者快速识别核心观点。",
+    "raw_html": "border-left: 4px solid #5e72e4",
+    "raw_code": "border-left: 4px solid #5e72e4",
+    "style_tokens": {
+      "borders": [
+        "border-left: 4px solid #5e72e4"
+      ]
+    },
+    "used_by_components": [
+      "tpl_502089fcf185_intro_003",
+      "tpl_502089fcf185_key_point_004"
+    ],
+    "can_reuse": true,
+    "usage_rules": [
+      "适合搭配浅蓝紫低透明背景使用。",
+      "用于短句、定义、关键提醒，不建议承载过长正文。",
+      "可放在章节正文之间，作为阅读节奏停顿点。",
+      "只能在当前 template_id 内复用",
+      "保留原始结构和 inline style"
+    ]
+  },
+  {
+    "asset_id": "tpl_502089fcf185_tpl_502089fcf185_gradient_003",
+    "template_id": "tpl_502089fcf185",
+    "asset_key": "tpl_502089fcf185_gradient_003",
+    "asset_type": "gradient",
+    "asset_name": "asset_026",
+    "description": "section 上的渐变样式：background",
+    "raw_html": "linear-gradient(135deg, #e53935, #ff5252)",
+    "raw_code": "linear-gradient(135deg, #e53935, #ff5252)",
+    "style_tokens": {
+      "colors": [
+        "#e53935",
+        "#ff5252"
+      ],
+      "gradients": [
+        "linear-gradient(135deg, #e53935, #ff5252)"
+      ]
+    },
+    "used_by_components": [
+      "tpl_502089fcf185_data_card_005"
+    ],
+    "can_reuse": true,
+    "usage_rules": [
+      "只能在当前 template_id 内复用",
+      "保留原始结构和 inline style"
+    ]
+  },
+  {
+    "asset_id": "tpl_502089fcf185_tpl_502089fcf185_gradient_004",
+    "template_id": "tpl_502089fcf185",
+    "asset_key": "tpl_502089fcf185_gradient_004",
+    "asset_type": "gradient",
+    "asset_name": "asset_028",
+    "description": "section 上的渐变样式：background",
+    "raw_html": "linear-gradient(135deg, #1e88e5, #42a5f5)",
+    "raw_code": "linear-gradient(135deg, #1e88e5, #42a5f5)",
+    "style_tokens": {
+      "colors": [
+        "#1e88e5",
+        "#42a5f5"
+      ],
+      "gradients": [
+        "linear-gradient(135deg, #1e88e5, #42a5f5)"
+      ]
+    },
+    "used_by_components": [
+      "tpl_502089fcf185_data_card_005"
+    ],
+    "can_reuse": true,
+    "usage_rules": [
+      "只能在当前 template_id 内复用",
+      "保留原始结构和 inline style"
+    ]
+  },
+  {
+    "asset_id": "tpl_502089fcf185_tpl_502089fcf185_gradient_006",
+    "template_id": "tpl_502089fcf185",
+    "asset_key": "tpl_502089fcf185_gradient_006",
+    "asset_type": "gradient",
+    "asset_name": "asset_035",
+    "description": "section 上的渐变样式：background",
+    "raw_html": "linear-gradient(135deg, #5e72e4, #825ee4)",
+    "raw_code": "linear-gradient(135deg, #5e72e4, #825ee4)",
+    "style_tokens": {
+      "colors": [
+        "#5e72e4",
+        "#825ee4"
+      ],
+      "gradients": [
+        "linear-gradient(135deg, #5e72e4, #825ee4)"
+      ]
+    },
+    "used_by_components": [
+      "tpl_502089fcf185_conclusion_011"
+    ],
+    "can_reuse": true,
+    "usage_rules": [
+      "只能在当前 template_id 内复用",
+      "保留原始结构和 inline style"
+    ]
+  }
+]

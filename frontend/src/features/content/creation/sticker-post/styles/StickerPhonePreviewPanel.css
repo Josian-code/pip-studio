@@ -1,0 +1,441 @@
+.sticker-preview-panel {
+  position: static;
+  min-width: 0;
+  min-height: 0;
+  align-self: stretch;
+}
+
+.sticker-preview-panel .page-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 1120px;
+  min-height: 1120px;
+  max-height: 1120px;
+  overflow: hidden;
+}
+
+.sticker-preview-head-actions {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  min-height: 0;
+  max-height: 42px;
+}
+
+.sticker-preview-head-actions :deep(.sticker-stop-generation-button),
+.sticker-preview-head-actions :deep(.sticker-continue-generation-button) {
+  min-width: 0;
+  height: 40px;
+  padding-inline: 15px !important;
+  border-color: transparent !important;
+  border-radius: 14px !important;
+  background: var(--studio-ui-primary-gradient) !important;
+  color: #fff !important;
+  box-shadow: var(--studio-ui-primary-gradient-shadow) !important;
+  font-weight: 700 !important;
+}
+
+.sticker-preview-head-actions :deep(.sticker-stop-generation-button:hover),
+.sticker-preview-head-actions :deep(.sticker-stop-generation-button:focus-visible),
+.sticker-preview-head-actions :deep(.sticker-continue-generation-button:hover),
+.sticker-preview-head-actions :deep(.sticker-continue-generation-button:focus-visible) {
+  border-color: transparent !important;
+  background: var(--studio-ui-primary-gradient-hover) !important;
+  color: #fff !important;
+  box-shadow: var(--studio-ui-primary-gradient-shadow-hover) !important;
+}
+
+.sticker-phone {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+  padding: 0;
+}
+
+.sticker-phone :deep(.app-phone-preview) {
+  flex: 0 0 auto;
+  width: min(430px, 100%);
+  height: 931.67px;
+  max-height: 100%;
+}
+
+.sticker-phone-viewport {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden auto;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+  padding: 14px 0 18px;
+  border-radius: 0 0 46px 46px;
+  background: #fff;
+  scrollbar-width: none;
+  touch-action: pan-y;
+}
+
+.sticker-phone-viewport::-webkit-scrollbar {
+  display: none;
+}
+
+.sticker-phone-image {
+  position: relative;
+  isolation: isolate;
+  width: min(calc(100% - 32px), 360px);
+  aspect-ratio: 3 / 4;
+  display: grid;
+  place-items: center;
+  margin: 0 auto;
+  border: 1px solid rgb(29 29 31 / 8%);
+  border-radius: 12px;
+  background: #f7f7f8;
+  cursor: zoom-in;
+  overflow: hidden;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.sticker-phone-image.is-generating {
+  border-color: rgb(37 99 235 / 24%);
+  cursor: progress;
+  box-shadow:
+    0 0 0 1px rgb(37 99 235 / 12%),
+    0 16px 44px rgb(37 99 235 / 14%);
+}
+
+.sticker-phone-image.is-generating::before {
+  content: "";
+  position: absolute;
+  inset: -38%;
+  z-index: 0;
+  background: conic-gradient(
+    from var(--sticker-image-glow-angle, 0deg),
+    rgb(37 99 235 / 0%),
+    rgb(37 99 235 / 34%),
+    rgb(168 85 247 / 28%),
+    rgb(244 114 182 / 30%),
+    rgb(45 212 191 / 28%),
+    rgb(250 204 21 / 22%),
+    rgb(37 99 235 / 0%)
+  );
+  filter: blur(18px) saturate(1.35);
+  opacity: 0.7;
+  pointer-events: none;
+  animation: sticker-image-glow-orbit 1.3s linear infinite;
+}
+
+.sticker-phone-image.is-dragging {
+  cursor: grabbing;
+}
+
+.sticker-phone-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center center;
+  background: #f7f7f8;
+  pointer-events: none;
+  position: relative;
+  z-index: 1;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.sticker-phone-empty {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  gap: 10px;
+  color: rgb(29 29 31 / 52%);
+}
+
+.sticker-phone-empty svg {
+  font-size: 34px;
+}
+
+.sticker-generate-shimmer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 18px;
+  background: linear-gradient(180deg, rgb(247 250 255 / 94%), rgb(255 255 255 / 88%)), #f7faff;
+  color: #334155;
+  font-size: 13px;
+  line-height: 1.7;
+  text-align: center;
+}
+
+.sticker-generate-shimmer::before,
+.sticker-generate-shimmer::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+
+.sticker-generate-shimmer::before {
+  inset: -28%;
+  background:
+    radial-gradient(circle at 22% 18%, rgb(37 99 235 / 18%), transparent 34%),
+    radial-gradient(circle at 86% 24%, rgb(168 85 247 / 16%), transparent 32%),
+    radial-gradient(circle at 80% 84%, rgb(45 212 191 / 15%), transparent 34%),
+    radial-gradient(circle at 18% 84%, rgb(250 204 21 / 12%), transparent 34%);
+  filter: blur(16px) saturate(1.24);
+  opacity: 0.92;
+  animation: sticker-generate-ambient-glow 1.8s ease-in-out infinite;
+}
+
+.sticker-generate-shimmer::after {
+  inset: 0;
+  background: linear-gradient(112deg, transparent 0 26%, rgb(255 255 255 / 82%) 45%, transparent 64% 100%);
+  transform: translateX(-110%);
+  animation: sticker-generate-sweep 1.35s ease-in-out infinite;
+}
+
+.sticker-generate-shimmer > * {
+  position: relative;
+  z-index: 1;
+}
+
+.sticker-generate-spinner {
+  display: block;
+  width: 28px;
+  height: 28px;
+  margin: 0 auto 8px;
+  border: 3px solid rgb(37 99 235 / 18%);
+  border-top-color: #2563eb;
+  border-radius: 999px;
+  animation: sticker-spin 0.9s linear infinite;
+  box-shadow: none;
+  will-change: transform;
+}
+
+.sticker-generate-shimmer strong {
+  display: block;
+  color: #2563eb;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.sticker-generate-shimmer span:last-child {
+  display: block;
+  max-width: 220px;
+  margin-top: 4px;
+  color: #64748b;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.sticker-phone-counter {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  min-width: 46px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgb(29 29 31 / 42%);
+  color: #fff;
+  font-size: 12px;
+  text-align: center;
+}
+
+.sticker-phone-strip {
+  display: flex;
+  justify-content: flex-start;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 8px 16px 6px;
+}
+
+.sticker-phone-thumb {
+  width: 42px;
+  height: 56px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgb(29 29 31 / 12%);
+  border-radius: 10px;
+  background: #fff;
+  color: rgb(29 29 31 / 55%);
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.sticker-phone-thumb.active {
+  border-color: #1d1d1f;
+}
+
+.sticker-phone-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #f7f7f8;
+}
+
+.sticker-phone-dots {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  padding-bottom: 12px;
+}
+
+.sticker-phone-dots span {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: rgb(29 29 31 / 12%);
+}
+
+.sticker-phone-dots span.active {
+  width: 18px;
+  background: #1d1d1f;
+}
+
+.sticker-phone-text {
+  padding: 2px 22px 26px;
+  overflow-anchor: none;
+}
+
+.sticker-phone-title-input,
+.sticker-phone-caption-input,
+.sticker-phone-tags-input {
+  width: 100%;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #1d1d1f;
+  font: inherit;
+  resize: none;
+}
+
+.sticker-phone-title-input {
+  display: block;
+  margin-bottom: 8px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-size: 19px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.sticker-phone-caption-input {
+  min-height: 0;
+  max-height: none;
+  overflow: hidden;
+  overflow-anchor: none;
+  color: rgb(29 29 31 / 82%);
+  font-size: 14.5px;
+  line-height: 1.75;
+  scrollbar-width: none;
+}
+
+.sticker-phone-caption-input.is-streaming {
+  caret-color: transparent;
+}
+
+.sticker-phone-caption-input::-webkit-scrollbar {
+  display: none;
+}
+
+.sticker-phone-tags-input {
+  margin-top: 6px;
+  color: #245ec7;
+  font-size: 14px;
+}
+
+.sticker-preview-selectable {
+  position: relative;
+  box-sizing: border-box;
+  outline: 0 solid transparent;
+  outline-offset: 2px;
+  transition:
+    outline-color 0.16s ease,
+    box-shadow 0.16s ease,
+    background-color 0.16s ease;
+}
+
+.sticker-preview-selectable:focus,
+.sticker-preview-selectable:focus-visible {
+  box-shadow: none !important;
+}
+
+.sticker-preview-selectable:hover:not(.is-preview-active) {
+  outline: 1px solid rgb(102 112 133 / 36%);
+}
+
+.sticker-preview-selectable.is-preview-active {
+  outline: 1px solid rgb(102 112 133 / 64%);
+  background-color: rgb(102 112 133 / 3.5%);
+}
+
+.sticker-phone-image.sticker-preview-selectable.is-preview-active {
+  background-color: #f7f7f8;
+}
+
+@keyframes sticker-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@property --sticker-image-glow-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes sticker-image-glow-orbit {
+  to {
+    --sticker-image-glow-angle: 360deg;
+  }
+}
+
+@keyframes sticker-generate-ambient-glow {
+  0%,
+  100% {
+    filter: blur(16px) saturate(1.08);
+    opacity: 0.76;
+  }
+
+  50% {
+    filter: blur(22px) saturate(1.45);
+    opacity: 1;
+  }
+}
+
+@keyframes sticker-generate-sweep {
+  0% {
+    transform: translateX(-112%);
+    opacity: 0;
+  }
+
+  22% {
+    opacity: 0.95;
+  }
+
+  100% {
+    transform: translateX(112%);
+    opacity: 0;
+  }
+}
+
+@media (width <= 1180px) {
+  .sticker-preview-panel .page-panel {
+    height: auto;
+    min-height: auto;
+    max-height: none;
+  }
+}

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Raw less-than Atom Feed</title>
+  <id>https://fixture.example/</id>
+  <updated>2026-07-15T00:00:00Z</updated>
+  <entry>
+    <title><<A raw title marker>> is recovered</title>
+    <link href="https://fixture.example/posts/raw-less-than"/>
+    <id>https://fixture.example/posts/<<raw-less-than>></id>
+    <updated>2026-07-15T00:00:00Z</updated>
+    <content type="html">&lt;p&gt;Valid encoded HTML remains unchanged.&lt;/p&gt;</content>
+  </entry>
+</feed>

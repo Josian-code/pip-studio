@@ -1,0 +1,97 @@
+.writer-result-panel {
+  min-width: 0;
+  height: var(--workbench-preview-height, 840px);
+  min-height: var(--workbench-preview-height, 840px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--studio-card-radius);
+  background: var(--studio-card-surface);
+  box-shadow: var(--studio-card-shadow);
+}
+
+.writer-plan-result-panel {
+  order: 1;
+}
+
+.writer-preview-result-panel {
+  order: 2;
+}
+
+.writer-components-result-panel {
+  order: 3;
+}
+
+.writer-result-panel-head {
+  flex: 0 0 64px;
+  height: 64px;
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid rgb(29 29 31 / 7%);
+  box-sizing: border-box;
+}
+
+.writer-result-panel-head > div {
+  min-width: 0;
+  display: grid;
+  align-content: center;
+  gap: 3px;
+}
+
+.writer-result-panel-head strong {
+  color: #1d1d1f;
+  font-size: 15px;
+  line-height: 1.25;
+}
+
+.writer-result-panel-head span {
+  color: rgb(29 29 31 / 56%);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.writer-result-panel-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding: 14px;
+  overflow: hidden;
+}
+
+.writer-plan-result-panel .writer-result-panel-body,
+.writer-components-result-panel .writer-result-panel-body {
+  padding-bottom: 14px;
+  overflow-y: auto;
+  overscroll-behavior-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(29 29 31 / 22%) transparent;
+}
+
+.writer-plan-result-panel .writer-result-panel-body::-webkit-scrollbar,
+.writer-components-result-panel .writer-result-panel-body::-webkit-scrollbar {
+  width: 8px;
+}
+
+.writer-plan-result-panel .writer-result-panel-body::-webkit-scrollbar-track,
+.writer-components-result-panel .writer-result-panel-body::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.writer-plan-result-panel .writer-result-panel-body::-webkit-scrollbar-thumb,
+.writer-components-result-panel .writer-result-panel-body::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: rgb(29 29 31 / 20%);
+  background-clip: content-box;
+}
+
+.writer-preview-result-body {
+  gap: 12px;
+}

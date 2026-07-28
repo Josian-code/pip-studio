@@ -1,0 +1,32 @@
+name: pip-studio
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: pip-studio-redis
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --requirepass
+      - ${REDIS_PASSWORD:-pip_studio_redis_dev}
+    ports:
+      - "${REDIS_PORT:-16379}:6379"
+    environment:
+      # Redis 日志和容器时间使用北京时间。
+      TZ: Asia/Shanghai
+    volumes:
+      - ${PIP_STUDIO_DATA_ROOT:-/Users/burningice/Desktop/pip-data}/redis/data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$${REDIS_PASSWORD:-pip_studio_redis_dev}\" ping | grep PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - pip-studio-bridge
+
+networks:
+  pip-studio-bridge:
+    name: pip-studio-bridge
+    driver: bridge

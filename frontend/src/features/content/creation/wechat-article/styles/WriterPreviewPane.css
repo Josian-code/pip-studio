@@ -1,0 +1,97 @@
+.writer-preview-pane {
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  max-height: none;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: hidden;
+  color: #1d1d1f;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.desktop-template-preview-pane,
+.composed-template-preview-pane {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  background: transparent;
+}
+
+.desktop-template-preview-pane :deep(.app-phone-preview),
+.composed-template-preview-pane :deep(.app-phone-preview) {
+  flex: 0 0 auto;
+}
+
+.desktop-template-preview-pane :deep(.writer-phone-preview-body .stream-preview-frame),
+.composed-template-preview-pane :deep(.writer-phone-preview-body .stream-preview-frame) {
+  width: 100%;
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  border: 0;
+  border-radius: 0 0 46px 46px;
+  background: #fff;
+  box-shadow: none;
+  overflow: hidden;
+  scrollbar-width: none;
+}
+
+.desktop-template-preview-pane :deep(.writer-phone-preview-body .stream-preview-frame::-webkit-scrollbar),
+.composed-template-preview-pane :deep(.writer-phone-preview-body .stream-preview-frame::-webkit-scrollbar) {
+  display: none;
+}
+
+.stream-first-token-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 0;
+  border-radius: 0 0 46px 46px;
+  background:
+    radial-gradient(circle at 50% 28%, rgb(96 165 250 / 12%), transparent 34%), linear-gradient(180deg, #fff, #fbfbfd);
+  color: #1d1d1f;
+  box-shadow: none;
+}
+
+.stream-first-token-mask strong {
+  color: #1d1d1f;
+  font-size: 18px;
+}
+
+.stream-first-token-mask span {
+  color: #6e6e73;
+  font-size: 14px;
+}
+
+@media (width <= 760px) {
+  .writer-preview-pane,
+  .composed-template-preview-pane {
+    flex-basis: auto;
+    height: 680px;
+    max-height: 680px;
+  }
+
+  .desktop-template-preview-pane :deep(.app-phone-preview),
+  .composed-template-preview-pane :deep(.app-phone-preview) {
+    width: min(360px, 100%);
+    height: 100%;
+  }
+}

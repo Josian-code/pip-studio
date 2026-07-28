@@ -1,0 +1,2876 @@
+[
+  {
+    "component_id": "tpl_502089fcf185_page_container_001",
+    "template_id": "tpl_502089fcf185",
+    "component_type": "page_container",
+    "component_name": "整页容器",
+    "component_role": "承载整篇文章的外层排版、字体、背景和全局间距。",
+    "raw_html": "<section style=\"padding: 0; margin: 0; font-family: 'Noto Sans SC', sans-serif; color: #333;line-height: 1.6;\">{{content}}</section>",
+    "normalized_html": "<section style=\"padding: 0; margin: 0; font-family: 'Noto Sans SC', sans-serif; color: #333;line-height: 1.6;\">{{content}}</section>",
+    "visual_weight": "high",
+    "content_density": "high",
+    "repeatable": false,
+    "max_usage_per_article": 1,
+    "allowed_positions": [
+      "start"
+    ],
+    "required_position": "start",
+    "slots": {
+      "content": "页面内容"
+    },
+    "slot_keys": [
+      "content"
+    ],
+    "assets_used": [],
+    "item_template": null,
+    "style_tokens": {
+      "colors": [
+        "#333",
+        "rgb(94, 114, 228)",
+        "rgb(130, 94, 228)",
+        "rgba(94, 114, 228, 0.3)",
+        "white",
+        "rgba(255, 255, 255, 0.85)",
+        "rgba(0,0,0,0.05)",
+        "#444",
+        "#825ee4",
+        "#666",
+        "#5e72e4",
+        "rgba(94, 114, 228, 0.08)",
+        "#43a047",
+        "#1de9b6",
+        "rgba(29, 233, 182, 0.3)",
+        "#e53935",
+        "#ff5252",
+        "rgba(255, 82, 82, 0.3)",
+        "#1e88e5",
+        "#42a5f5",
+        "rgba(66, 165, 245, 0.3)",
+        "rgba(130, 94, 228, 0.3)",
+        "#f7f9fc",
+        "#555",
+        "rgba(94, 114, 228, 0.25)",
+        "rgba(255,255,255,0.9)",
+        "rgba(0,0,0,0.03)",
+        "rgba(130, 94, 228, 0.08)"
+      ],
+      "gradients": [
+        "linear-gradient(rgb(94, 114, 228), rgb(130, 94, 228))",
+        "linear-gradient(135deg, #43a047, #1de9b6)",
+        "linear-gradient(135deg, #e53935, #ff5252)",
+        "linear-gradient(135deg, #1e88e5, #42a5f5)",
+        "linear-gradient(135deg, #5e72e4 0%, #825ee4 100%)",
+        "linear-gradient(135deg, #5e72e4, #825ee4)"
+      ],
+      "font_sizes": [
+        "2.2rem",
+        "1rem",
+        "1.15rem",
+        "1.5rem",
+        "1.05rem",
+        "0.95rem",
+        "0.8rem",
+        "1.2rem",
+        "1.1rem",
+        "0.9rem",
+        "1.4rem"
+      ],
+      "font_weights": [
+        "700",
+        "300",
+        "500",
+        "600"
+      ],
+      "font_families": [
+        "'Noto Sans SC', sans-serif"
+      ],
+      "radius": [
+        "0px 0px 30px 30px",
+        "20px",
+        "50%",
+        "16px",
+        "0 8px 8px 0",
+        "12px"
+      ],
+      "shadows": [
+        "rgba(94, 114, 228, 0.3) 0px 4px 15px",
+        "0 5px 15px rgba(0,0,0,0.05)",
+        "0 4px 10px rgba(94, 114, 228, 0.3)",
+        "0 4px 12px rgba(0,0,0,0.05)",
+        "0 4px 12px rgba(29, 233, 182, 0.3)",
+        "0 4px 12px rgba(255, 82, 82, 0.3)",
+        "0 4px 12px rgba(66, 165, 245, 0.3)",
+        "0 4px 10px rgba(130, 94, 228, 0.3)",
+        "0 5px 15px rgba(94, 114, 228, 0.25)",
+        "0 4px 12px rgba(0,0,0,0.03)"
+      ],
+      "spacing": [
+        "padding: 0",
+        "margin: 0",
+        "padding: 20px 15px 35px",
+        "margin-bottom: -25px",
+        "margin: 20px 5px 10px",
+        "margin: 5px 0px 10px",
+        "margin: 0px",
+        "padding: 25px 20px",
+        "margin: 0 0 20px",
+        "margin: 0 0 15px",
+        "margin-bottom: 0",
+        "margin: 30px 0 25px",
+        "margin-bottom: 15px",
+        "margin-right: 12px",
+        "padding: 22px",
+        "padding: 15px",
+        "margin: 20px 0",
+        "margin: 15px 0 0",
+        "margin: 0 0 25px",
+        "gap: 10px",
+        "padding: 5px 0",
+        "padding: 12px",
+        "margin-bottom: 6px",
+        "margin: 0 0 4px",
+        "padding: 22px 22px 10px",
+        "margin: 15px 0",
+        "margin: 20px 0 10px",
+        "margin-right: 15px",
+        "margin: 0 0 8px",
+        "padding-left: 20px",
+        "margin-bottom: 10px",
+        "margin-top: 20px",
+        "padding: 18px",
+        "margin: 0 0 12px",
+        "padding-left: 18px",
+        "margin-bottom: 8px",
+        "margin: 20px 0 0",
+        "margin: 25px 0",
+        "padding: 25px",
+        "margin: 15px 0 10px"
+      ],
+      "borders": [
+        "border-radius: 0px 0px 30px 30px",
+        "border-radius: 20px",
+        "border-radius: 50%",
+        "border-radius: 16px",
+        "border-left: 4px solid #5e72e4",
+        "border-radius: 0 8px 8px 0",
+        "border-radius: 12px"
+      ],
+      "layout": [
+        "position: relative",
+        "display: flex",
+        "align-items: center",
+        "justify-content: center",
+        "gap: 10px",
+        "flex: 1 1 0",
+        "position: absolute",
+        "gap: 12px",
+        "flex: 1"
+      ]
+    },
+    "suitable_for_sections": [],
+    "not_suitable_for_sections": [],
+    "compatible_with": [],
+    "incompatible_with": [],
+    "lock_rules": {
+      "locked": [
+        "style",
+        "layout",
+        "structure"
+      ],
+      "editable": [
+        "text",
+        "image_url",
+        "alt"
+      ]
+    },
+    "usage_rules": {
+      "repeatable": false,
+      "max_usage_per_article": 1,
+      "allowed_positions": [
+        "start"
+      ],
+      "required_before": [],
+      "required_after": [],
+      "avoid_adjacent_same_type": true,
+      "min_text_length": 0,
+      "max_text_length": 900
+    },
+    "mock_data": {
+      "content": "这里插入页面内容。"
+    },
+    "wechat_compatibility": "high",
+    "compatibility_warnings": [],
+    "notes": "",
+    "dedupe_reason": "整页容器由系统在 AI 提取结果上强制补齐。",
+    "quality_score": {
+      "overall": 1.0,
+      "has_clear_role": true,
+      "has_slots": true,
+      "has_complete_raw_html": true,
+      "has_complete_normalized_html": true,
+      "has_assets_preserved": true,
+      "is_reusable": true,
+      "is_style_consistent": true
+    },
+    "dom_order": 0,
+    "component_level": 0,
+    "parent_component_id": "",
+    "child_component_ids": [
+      "tpl_502089fcf185_cover_001",
+      "tpl_502089fcf185_intro_002",
+      "tpl_502089fcf185_intro_003",
+      "tpl_502089fcf185_key_point_004",
+      "tpl_502089fcf185_data_card_005",
+      "tpl_502089fcf185_key_point_006",
+      "tpl_502089fcf185_quote_012",
+      "tpl_502089fcf185_list_card_007",
+      "tpl_502089fcf185_process_008",
+      "tpl_502089fcf185_quote_009",
+      "tpl_502089fcf185_list_card_010",
+      "tpl_502089fcf185_conclusion_011"
+    ],
+    "contains_component_types": [
+      "cover",
+      "intro",
+      "intro",
+      "key_point",
+      "data_card",
+      "key_point",
+      "quote",
+      "list_card",
+      "process",
+      "quote",
+      "list_card",
+      "conclusion"
+    ],
+    "component_origin": "template",
+    "insertable": false,
+    "wechat_safe_html": "<section data-darkmode-bgcolor=\"transparent\" data-darkmode-color=\"#c8c8c8\" style=\"padding: 0; margin: 0; font-family: 'Noto Sans SC', sans-serif; color: #333;line-height: 1.6;\">{{content}}</section>",
+    "ai_schema": {
+      "component_id": "tpl_502089fcf185_page_container_001",
+      "component_type": "page_container",
+      "component_name": "整页容器",
+      "content_shape": "generic",
+      "use_when": "承载整篇文章的外层排版、字体、背景和全局间距。",
+      "avoid_when": "",
+      "allowed_positions": [
+        "start"
+      ],
+      "repeatable": false,
+      "visual_weight": "high",
+      "slot_schema": [
+        {
+          "slot_key": "content",
+          "kind": "text",
+          "type": "string"
+        }
+      ],
+      "wechat_safe": true,
+      "compatibility_warnings": []
+    }
+  },
+  {
+    "component_id": "tpl_502089fcf185_cover_001",
+    "template_id": "tpl_502089fcf185",
+    "component_type": "cover",
+    "component_name": "封面模块",
+    "component_role": "适用于文章开篇主标题和主题引入。",
+    "raw_html": "<section style=\"background: linear-gradient(rgb(94, 114, 228), rgb(130, 94, 228)); padding: 20px 15px 35px; border-radius: 0px 0px 30px 30px; margin-bottom: -25px; box-shadow: rgba(94, 114, 228, 0.3) 0px 4px 15px; visibility: visible;\">\n<section style=\"margin: 20px 5px 10px; visibility: visible;\">\n<svg height=\"40\" style=\"fill: rgba(255, 255, 255, 0.9); visibility: visible;\" viewBox=\"0 0 24 24\" width=\"40\">\n<path d=\"M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z\" style=\"visibility: visible;\"></path>\n</svg>\n</section>\n<h1 style=\"color: white; font-size: 2.2rem; font-weight: 700; margin: 5px 0px 10px; letter-spacing: -0.5px; line-height: 1.2; visibility: visible;\">{{tpl_502089fcf185_cover_001_title_1}}<br style=\"visibility: visible;\"/>{{tpl_502089fcf185_cover_001_title_2}}</h1>\n<p style=\"color: rgba(255, 255, 255, 0.85); font-size: 1rem; margin: 0px; font-weight: 300; visibility: visible;\">{{tpl_502089fcf185_cover_001_label_1}}</p>\n</section>",
+    "normalized_html": "<section style=\"background: linear-gradient(rgb(94, 114, 228), rgb(130, 94, 228)); padding: 20px 15px 35px; border-radius: 0px 0px 30px 30px; margin-bottom: -25px; box-shadow: rgba(94, 114, 228, 0.3) 0px 4px 15px; visibility: visible;\">\n<section style=\"margin: 20px 5px 10px; visibility: visible;\">\n<svg height=\"40\" style=\"fill: rgba(255, 255, 255, 0.9); visibility: visible;\" viewBox=\"0 0 24 24\" width=\"40\">\n<path d=\"M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z\" style=\"visibility: visible;\"></path>\n</svg>\n</section>\n<h1 style=\"color: white; font-size: 2.2rem; font-weight: 700; margin: 5px 0px 10px; letter-spacing: -0.5px; line-height: 1.2; visibility: visible;\">{{tpl_502089fcf185_cover_001_title_1}}<br style=\"visibility: visible;\"/>{{tpl_502089fcf185_cover_001_title_2}}</h1>\n<p style=\"color: rgba(255, 255, 255, 0.85); font-size: 1rem; margin: 0px; font-weight: 300; visibility: visible;\">{{tpl_502089fcf185_cover_001_label_1}}</p>\n</section>",
+    "visual_weight": "high",
+    "content_density": "low",
+    "repeatable": false,
+    "max_usage_per_article": 1,
+    "allowed_positions": [
+      "start"
+    ],
+    "required_position": "start",
+    "slots": {
+      "tpl_502089fcf185_cover_001_title_1": {
+        "type": "string",
+        "kind": "title",
+        "original": "情感与心理的"
+      },
+      "tpl_502089fcf185_cover_001_title_2": {
+        "type": "string",
+        "kind": "title",
+        "original": "平衡艺术"
+      },
+      "tpl_502089fcf185_cover_001_label_1": {
+        "type": "string",
+        "kind": "label",
+        "original": "探索内心的疗愈之旅"
+      }
+    },
+    "slot_keys": [
+      "tpl_502089fcf185_cover_001_title_1",
+      "tpl_502089fcf185_cover_001_title_2",
+      "tpl_502089fcf185_cover_001_label_1"
+    ],
+    "assets_used": [
+      "tpl_502089fcf185_asset_001"
+    ],
+    "item_template": null,
+    "style_tokens": {
+      "colors": [
+        "rgb(94, 114, 228)",
+        "rgb(130, 94, 228)",
+        "rgba(94, 114, 228, 0.3)",
+        "white",
+        "rgba(255, 255, 255, 0.85)"
+      ],
+      "gradients": [
+        "linear-gradient(rgb(94, 114, 228), rgb(130, 94, 228))"
+      ],
+      "font_sizes": [
+        "2.2rem",
+        "1rem"
+      ],
+      "font_weights": [
+        "700",
+        "300"
+      ],
+      "radius": [
+        "0px 0px 30px 30px"
+      ],
+      "shadows": [
+        "rgba(94, 114, 228, 0.3) 0px 4px 15px"
+      ],
+      "spacing": [
+        "padding: 20px 15px 35px",
+        "margin-bottom: -25px",
+        "margin: 20px 5px 10px",
+        "margin: 5px 0px 10px",
+        "margin: 0px"
+      ],
+      "borders": [
+        "border-radius: 0px 0px 30px 30px"
+      ]
+    },
+    "suitable_for_sections": [],
+    "not_suitable_for_sections": [],
+    "compatible_with": [],
+    "incompatible_with": [],
+    "lock_rules": {
+      "locked": [
+        "style",
+        "svg",
+        "layout",
+        "animation",
+        "decoration",
+        "structure"
+      ],
+      "editable": [
+        "text",
+        "image_url",
+        "alt",
+        "date",
+        "data_value",
+        "tags",
+        "list_items"
+      ]
+    },
+    "usage_rules": {
+      "repeatable": false,
+      "max_usage_per_article": 1,
+      "allowed_positions": [
+        "start"
+      ],
+      "required_before": [],
+      "required_after": [],
+      "avoid_adjacent_same_type": true,
+      "min_text_length": 0,
+      "max_text_length": 900
+    },
+    "mock_data": {
+      "tpl_502089fcf185_cover_001_title_1": "主标题",
+      "tpl_502089fcf185_cover_001_title_2": "主标题",
+      "tpl_502089fcf185_cover_001_label_1": "标签"
+    },
+    "wechat_compatibility": "high",
+    "compatibility_warnings": [],
+    "notes": "适合文章开头作为封面标题区使用。背景采用蓝紫纵向渐变，文字使用白色，副标题透明度降低，顶部可配一个情绪、心理、爱心类白色图标作为主题符号。",
+    "dedupe_reason": "",
+    "quality_score": {
+      "overall": 0.9,
+      "has_clear_role": true,
+      "has_slots": true,
+      "has_complete_raw_html": true,
+      "has_complete_normalized_html": true,
+      "has_assets_preserved": false,
+      "is_reusable": true,
+      "is_style_consistent": true
+    },
+    "dom_order": 1,
+    "component_level": 1,
+    "parent_component_id": "tpl_502089fcf185_page_container_001",
+    "child_component_ids": [],
+    "contains_component_types": [],
+    "source_text_excerpt": "情感与心理的 平衡艺术 探索内心的疗愈之旅",
+    "wechat_safe_html": "<section style=\"background: linear-gradient(rgb(94, 114, 228), rgb(130, 94, 228)); padding: 20px 15px 35px; border-radius: 0px 0px 30px 30px; margin-bottom: -25px; box-shadow: rgba(94, 114, 228, 0.3) 0px 4px 15px; visibility: visible;\">\n<section style=\"margin: 20px 5px 10px; visibility: visible;\">\n<svg height=\"40\" style=\"fill: rgba(255, 255, 255, 0.9); visibility: visible;\" viewBox=\"0 0 24 24\" width=\"40\">\n<path d=\"M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z\" style=\"visibility: visible;\"></path>\n</svg>\n</section>\n<h1 style=\"color: white; font-size: 2.2rem; font-weight: 700; margin: 5px 0px 10px; letter-spacing: -0.5px; line-height: 1.2; visibility: visible;\">{{tpl_502089fcf185_cover_001_title_1}}<br style=\"visibility: visible;\"/>{{tpl_502089fcf185_cover_001_title_2}}</h1>\n<p style=\"color: rgba(255, 255, 255, 0.85); font-size: 1rem; margin: 0px; font-weight: 300; visibility: visible;\">{{tpl_502089fcf185_cover_001_label_1}}</p>\n</section>",
+    "component_origin": "template",
+    "component_shape": "template_preserved",
+    "insertable": true,
+    "style_contract": {
+      "accent_color": "rgba(94, 114, 228, 0.3)",
+      "text_color": "rgba(255, 255, 255, 0.85)",
+      "background": "rgb(94, 114, 228)",
+      "soft_background": "linear-gradient(rgb(94, 114, 228), rgb(130, 94, 228))",
+      "radius": "0px 0px 30px 30px",
+      "shadow": "rgba(94, 114, 228, 0.3) 0px 4px 15px",
+      "has_inline_icon": true
+    },
+    "prototype_signature": "81a10ea6902583dd64ad",
+    "prototype_usage_count": 1,
+    "prototype_occurrences": [
+      {
+        "component_id": "tpl_502089fcf185_cover_001",
+        "dom_order": 1,
+        "component_type": "cover",
+        "text_excerpt": "情感与心理的 平衡艺术 探索内心的疗愈之旅"
+      }
+    ],
+    "ai_schema": {
+      "component_id": "tpl_502089fcf185_cover_001",
+      "component_type": "cover",
+      "component_name": "封面模块",
+      "content_shape": "hero",
+      "use_when": "适用于文章开篇主标题和主题引入。",
+      "avoid_when": "短讯快报、极简无封面场景",
+      "allowed_positions": [
+        "start"
+      ],
+      "repeatable": false,
+      "visual_weight": "high",
+      "slot_schema": [
+        {
+          "slot_key": "tpl_502089fcf185_cover_001_title_1",
+          "kind": "title",
+          "type": "string",
+          "example": "情感与心理的"
+        },
+        {
+          "slot_key": "tpl_502089fcf185_cover_001_title_2",
+          "kind": "title",
+          "type": "string",
+          "example": "平衡艺术"
+        },
+        {
+          "slot_key": "tpl_502089fcf185_cover_001_label_1",
+          "kind": "label",
+          "type": "string",
+          "example": "探索内心的疗愈之旅"
+        }
+      ],
+      "wechat_safe": true,
+      "compatibility_warnings": []
+    }
+  },
+  {
+    "component_id": "tpl_502089fcf185_intro_002",
+    "template_id": "tpl_502089fcf185",
+    "component_type": "intro",
+    "component_name": "导语模块",
+    "component_role": "适用于正文开头的背景交代、问题引入或摘要说明。",
+    "raw_html": "<section style=\"background: white; border-radius: 20px; padding: 25px 20px; margin: 0 0 20px; box-shadow: 0 5px 15px rgba(0,0,0,0.05);\">\n<p style=\"font-size: 1.15rem; line-height: 1.7; color: #444; font-weight: 500; margin: 0 0 15px;\">{{tpl_502089fcf185_intro_002_paragraph_1}}<span style=\"color: #825ee4; font-weight: 600;\">{{tpl_502089fcf185_intro_002_paragraph_2}}</span></p>\n<p style=\"font-size: 1rem; color: #666; line-height: 1.7; margin-bottom: 0;\">{{tpl_502089fcf185_intro_002_paragraph_3}}</p>\n</section>",
+    "normalized_html": "<section style=\"background: white; border-radius: 20px; padding: 25px 20px; margin: 0 0 20px; box-shadow: 0 5px 15px rgba(0,0,0,0.05);\">\n<p style=\"font-size: 1.15rem; line-height: 1.7; color: #444; font-weight: 500; margin: 0 0 15px;\">{{tpl_502089fcf185_intro_002_paragraph_1}}<span style=\"color: #825ee4; font-weight: 600;\">{{tpl_502089fcf185_intro_002_paragraph_2}}</span></p>\n<p style=\"font-size: 1rem; color: #666; line-height: 1.7; margin-bottom: 0;\">{{tpl_502089fcf185_intro_002_paragraph_3}}</p>\n</section>",
+    "visual_weight": "high",
+    "content_density": "low",
+    "repeatable": false,
+    "max_usage_per_article": 1,
+    "allowed_positions": [
+      "start"
+    ],
+    "required_position": "",
+    "slots": {
+      "tpl_502089fcf185_intro_002_paragraph_1": {
+        "type": "string",
+        "kind": "paragraph",
+        "original": "在这个信息过载的时代，我们经常被各种情绪所淹没，却很少有时间去真正理解它们。"
+      },
+      "tpl_502089fcf185_intro_002_paragraph_2": {
+        "type": "string",
+        "kind": "paragraph",
+        "original": "情感并非敌人，而是心灵的信使。"
+      },
+      "tpl_502089fcf185_intro_002_paragraph_3": {
+        "type": "string",
+        "kind": "paragraph",
+        "original": "当我们学会倾听内心的声音，便能发现通往内在平静的路径。这篇文章将带你探索如何与自己的情感和解，建立健康的心理状态。"
+      }
+    },
+    "slot_keys": [
+      "tpl_502089fcf185_intro_002_paragraph_1",
+      "tpl_502089fcf185_intro_002_paragraph_2",
+      "tpl_502089fcf185_intro_002_paragraph_3"
+    ],
+    "assets_used": [],
+    "item_template": null,
+    "style_tokens": {
+      "colors": [
+        "white",
+        "rgba(0,0,0,0.05)",
+        "#444",
+        "#825ee4",
+        "#666"
+      ],
+      "font_sizes": [
+        "1.15rem",
+        "1rem"
+      ],
+      "font_weights": [
+        "500",
+        "600"
+      ],
+      "radius": [
+        "20px"
+      ],
+      "shadows": [
+        "0 5px 15px rgba(0,0,0,0.05)"
+      ],
+      "spacing": [
+        "padding: 25px 20px",
+        "margin: 0 0 20px",
+        "margin: 0 0 15px",
+        "margin-bottom: 0"
+      ],
+      "borders": [
+        "border-radius: 20px"
+      ]
+    },
+    "suitable_for_sections": [],
+    "not_suitable_for_sections": [],
+    "compatible_with": [],
+    "incompatible_with": [],
+    "lock_rules": {
+      "locked": [
+        "style",
+        "svg",
+        "layout",
+        "animation",
+        "decoration",
+        "structure"
+      ],
+      "editable": [
+        "text",
+        "image_url",
+        "alt",
+        "date",
+        "data_value",
+        "tags",
+        "list_items"
+      ]
+    },
+    "usage_rules": {
+      "repeatable": false,
+      "max_usage_per_article": 1,
+      "allowed_positions": [
+        "start"
+      ],
+      "required_before": [],
+      "required_after": [],
+      "avoid_adjacent_same_type": true,
+      "min_text_length": 0,
+      "max_text_length": 900
+    },
+    "mock_data": {
+      "tpl_502089fcf185_intro_002_paragraph_1": "导语正文",
+      "tpl_502089fcf185_intro_002_paragraph_2": "导语正文 2",
+      "tpl_502089fcf185_intro_002_paragraph_3": "导语正文 3"
+    },
+    "wechat_compatibility": "high",
+    "compatibility_warnings": [],
+    "notes": "适合放在封面后承接主题，作为文章导语或摘要。白底、20px 大圆角、轻阴影，正文深灰，关键句使用紫色加粗强调，与顶部渐变形成柔和衔接。",
+    "dedupe_reason": "",
+    "quality_score": {
+      "overall": 1.0,
+      "has_clear_role": true,
+      "has_slots": true,
+      "has_complete_raw_html": true,
+      "has_complete_normalized_html": true,
+      "has_assets_preserved": true,
+      "is_reusable": true,
+      "is_style_consistent": true
+    },
+    "dom_order": 2,
+    "component_level": 1,
+    "parent_component_id": "tpl_502089fcf185_page_container_001",
+    "child_component_ids": [],
+    "contains_component_types": [],
+    "source_text_excerpt": "在这个信息过载的时代，我们经常被各种情绪所淹没，却很少有时间去真正理解它们。 情感并非敌人，而是心灵的信使。 当我们学会倾听内心的声音，便能发现通往内在平静的路径。这篇文章将带你探索如何与自己的情感和解，建立健康的心理状态。",
+    "wechat_safe_html": "<section style=\"background: white; border-radius: 20px; padding: 25px 20px; margin: 0 0 20px; box-shadow: 0 5px 15px rgba(0,0,0,0.05);\">\n<p style=\"font-size: 1.15rem; line-height: 1.7; color: #444; font-weight: 500; margin: 0 0 15px;\">{{tpl_502089fcf185_intro_002_paragraph_1}}<span style=\"color: #825ee4; font-weight: 600;\">{{tpl_502089fcf185_intro_002_paragraph_2}}</span></p>\n<p style=\"font-size: 1rem; color: #666; line-height: 1.7; margin-bottom: 0;\">{{tpl_502089fcf185_intro_002_paragraph_3}}</p>\n</section>",
+    "component_origin": "template",
+    "component_shape": "template_preserved",
+    "insertable": true,
+    "style_contract": {
+      "accent_color": "rgba(0,0,0,0.05)",
+      "text_color": "#444",
+      "background": "white",
+      "soft_background": "#f8f9ff",
+      "radius": "20px",
+      "shadow": "0 5px 15px rgba(0,0,0,0.05)",
+      "has_inline_icon": false
+    },
+    "prototype_signature": "2e62ebbcb670c5c03f8b",
+    "prototype_usage_count": 1,
+    "prototype_occurrences": [
+      {
+        "component_id": "tpl_502089fcf185_intro_002",
+        "dom_order": 2,
+        "component_type": "intro",
+        "text_excerpt": "在这个信息过载的时代，我们经常被各种情绪所淹没，却很少有时间去真正理解它们。 情感并非敌人，而是心灵的信使。 当我们学会倾听内心的声音，便能发现通往内在平静的路径。这篇文章将带你探索如何与自己的情感和解，建立健康的心理状态。"
+      }
+    ],
+    "ai_schema": {
+      "component_id": "tpl_502089fcf185_intro_002",
+      "component_type": "intro",
+      "component_name": "导语模块",
+      "content_shape": "intro_paragraphs",
+      "use_when": "适用于正文开头的背景交代、问题引入或摘要说明。",
+      "avoid_when": "纯列表快讯",
+      "allowed_positions": [
+        "start"
+      ],
+      "repeatable": false,
+      "visual_weight": "high",
+      "slot_schema": [
+        {
+          "slot_key": "tpl_502089fcf185_intro_002_paragraph_1",
+          "kind": "paragraph",
+          "type": "string",
+          "example": "在这个信息过载的时代，我们经常被各种情绪所淹没，却很少有时间去真正理解它们。"
+        },
+        {
+          "slot_key": "tpl_502089fcf185_intro_002_paragraph_2",
+          "kind": "paragraph",
+          "type": "string",
+          "example": "情感并非敌人，而是心灵的信使。"
+        },
+        {
+          "slot_key": "tpl_502089fcf185_intro_002_paragraph_3",
+          "kind": "paragraph",
+          "type": "string",
+          "example": "当我们学会倾听内心的声音，便能发现通往内在平静的路径。这篇文章将带你探索如何与自己的情感和解，建立健康的心理状态。"
+        }
+      ],
+      "wechat_safe": true,
+      "compatibility_warnings": []
+    }
+  },
+  {
+    "component_id": "tpl_502089fcf185_intro_003",
+    "template_id": "tpl_502089fcf185",
+    "component_type": "intro",
+    "component_name": "导语模块",
+    "component_role": "适用于正文开头的背景交代、问题引入或摘要说明。",
+    "raw_html": "<section style=\"margin: 30px 0 25px; position: relative;\">\n<section style=\"display: flex; align-items: center; margin-bottom: 15px;\">\n<section style=\"width: 40px; height: 40px; border-radius: 50%; background: #5e72e4; display: flex; justify-content: center; align-items: center; margin-right: 12px; box-shadow: 0 4px 10px rgba(94, 114, 228, 0.3);\">\n<svg height=\"22\" style=\"fill: white;\" viewBox=\"0 0 24 24\" width=\"22\">\n<path d=\"M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm3.5-9c.83 0 1.5-.67 1.5-1.5S16.33 8 15.5 8 14 8.67 14 9.5s.67 1.5 1.5 1.5zm-7 0c.83 0 1.5-.67 1.5-1.5S9.33 8 8.5 8 7 8.67 7 9.5 7.67 11 8.5 11zm3.5 6.5c2.33 0 4.31-1.46 5.11-3.5H6.89c.8 2.04 2.78 3.5 5.11 3.5z\"></path>\n</svg>\n</section>\n<h2 style=\"font-size: 1.5rem; font-weight: 700; color: #333; margin: 0;\">{{tpl_502089fcf185_intro_003_section_title_1}}</h2>\n</section>\n<section style=\"background: white; border-radius: 16px; padding: 22px; box-shadow: 0 4px 12px rgba(0,0,0,0.05);\">\n<p style=\"font-size: 1rem; line-height: 1.75; color: #444; margin: 0 0 15px;\">{{tpl_502089fcf185_intro_003_paragraph_1}}</p>\n<section style=\"background: rgba(94, 114, 228, 0.08); border-left: 4px solid #5e72e4; padding: 15px; border-radius: 0 8px 8px 0; margin: 20px 0;\">\n<p style=\"font-size: 1.05rem; font-style: italic; color: #444; margin: 0; line-height: 1.6;\">{{tpl_502089fcf185_intro_003_paragraph_2}}</p>\n</section>\n<p style=\"font-size: 1rem; line-height: 1.75; color: #444; margin: 15px 0 0;\">{{tpl_502089fcf185_intro_003_paragraph_3}}</p>\n</section>\n</section>",
+    "normalized_html": "<section style=\"margin: 30px 0 25px; position: relative;\">\n<section style=\"display: flex; align-items: center; margin-bottom: 15px;\">\n<section style=\"width: 40px; height: 40px; border-radius: 50%; background: #5e72e4; display: flex; justify-content: center; align-items: center; margin-right: 12px; box-shadow: 0 4px 10px rgba(94, 114, 228, 0.3);\">\n<svg height=\"22\" style=\"fill: white;\" viewBox=\"0 0 24 24\" width=\"22\">\n<path d=\"M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm3.5-9c.83 0 1.5-.67 1.5-1.5S16.33 8 15.5 8 14 8.67 14 9.5s.67 1.5 1.5 1.5zm-7 0c.83 0 1.5-.67 1.5-1.5S9.33 8 8.5 8 7 8.67 7 9.5 7.67 11 8.5 11zm3.5 6.5c2.33 0 4.31-1.46 5.11-3.5H6.89c.8 2.04 2.78 3.5 5.11 3.5z\"></path>\n</svg>\n</section>\n<h2 style=\"font-size: 1.5rem; font-weight: 700; color: #333; margin: 0;\">{{tpl_502089fcf185_intro_003_section_title_1}}</h2>\n</section>\n<section style=\"background: white; border-radius: 16px; padding: 22px; box-shadow: 0 4px 12px rgba(0,0,0,0.05);\">\n<p style=\"font-size: 1rem; line-height: 1.75; color: #444; margin: 0 0 15px;\">{{tpl_502089fcf185_intro_003_paragraph_1}}</p>\n<section style=\"background: rgba(94, 114, 228, 0.08); border-left: 4px solid #5e72e4; padding: 15px; border-radius: 0 8px 8px 0; margin: 20px 0;\">\n<p style=\"font-size: 1.05rem; font-style: italic; color: #444; margin: 0; line-height: 1.6;\">{{tpl_502089fcf185_intro_003_paragraph_2}}</p>\n</section>\n<p style=\"font-size: 1rem; line-height: 1.75; color: #444; margin: 15px 0 0;\">{{tpl_502089fcf185_intro_003_paragraph_3}}</p>\n</section>\n</section>",
+    "visual_weight": "high",
+    "content_density": "low",
+    "repeatable": false,
+    "max_usage_per_article": 1,
+    "allowed_positions": [
+      "start"
+    ],
+    "required_position": "",
+    "slots": {
+      "tpl_502089fcf185_intro_003_section_title_1": {
+        "type": "string",
+        "kind": "section_title",
+        "original": "情感觉察"
+      },
+      "tpl_502089fcf185_intro_003_paragraph_1": {
+        "type": "string",
+        "kind": "paragraph",
+        "original": "很多人习惯性地压抑情绪，尤其是那些被标签为\"负面\"的情感，如愤怒、悲伤或恐惧。然而，每种情感都有其存在的价值和意义。"
+      },
+      "tpl_502089fcf185_intro_003_paragraph_2": {
+        "type": "string",
+        "kind": "paragraph",
+        "original": "情感就像身体的警报系统，提醒我们内心深处的需求和界限。学会倾听这些信号，是情感健康的第一步。"
+      },
+      "tpl_502089fcf185_intro_003_paragraph_3": {
+        "type": "string",
+        "kind": "paragraph",
+        "original": "情感觉察不仅仅是识别情绪，更是理解情绪背后的原因。当你感到焦虑时，问问自己：这种感觉从何而来？它想告诉我什么？通过这种内省，我们可以逐渐建立起与情感的健康对话。"
+      }
+    },
+    "slot_keys": [
+      "tpl_502089fcf185_intro_003_section_title_1",
+      "tpl_502089fcf185_intro_003_paragraph_1",
+      "tpl_502089fcf185_intro_003_paragraph_2",
+      "tpl_502089fcf185_intro_003_paragraph_3"
+    ],
+    "assets_used": [
+      "tpl_502089fcf185_asset_007"
+    ],
+    "item_template": null,
+    "style_tokens": {
+      "colors": [
+        "#5e72e4",
+        "rgba(94, 114, 228, 0.3)",
+        "#333",
+        "white",
+        "rgba(0,0,0,0.05)",
+        "#444",
+        "rgba(94, 114, 228, 0.08)"
+      ],
+      "font_sizes": [
+        "1.5rem",
+        "1rem",
+        "1.05rem"
+      ],
+      "font_weights": [
+        "700"
+      ],
+      "radius": [
+        "50%",
+        "16px",
+        "0 8px 8px 0"
+      ],
+      "shadows": [
+        "0 4px 10px rgba(94, 114, 228, 0.3)",
+        "0 4px 12px rgba(0,0,0,0.05)"
+      ],
+      "spacing": [
+        "margin: 30px 0 25px",
+        "margin-bottom: 15px",
+        "margin-right: 12px",
+        "margin: 0",
+        "padding: 22px",
+        "margin: 0 0 15px",
+        "padding: 15px",
+        "margin: 20px 0",
+        "margin: 15px 0 0"
+      ],
+      "borders": [
+        "border-radius: 50%",
+        "border-radius: 16px",
+        "border-left: 4px solid #5e72e4",
+        "border-radius: 0 8px 8px 0"
+      ],
+      "layout": [
+        "position: relative",
+        "display: flex",
+        "align-items: center",
+        "justify-content: center"
+      ]
+    },
+    "suitable_for_sections": [],
+    "not_suitable_for_sections": [],
+    "compatible_with": [],
+    "incompatible_with": [],
+    "lock_rules": {
+      "locked": [
+        "style",
+        "svg",
+        "layout",
+        "animation",
+        "decoration",
+        "structure"
+      ],
+      "editable": [
+        "text",
+        "image_url",
+        "alt",
+        "date",
+        "data_value",
+        "tags",
+        "list_items"
+      ]
+    },
+    "usage_rules": {
+      "repeatable": false,
+      "max_usage_per_article": 1,
+      "allowed_positions": [
+        "start"
+      ],
+      "required_before": [],
+      "required_after": [],
+      "avoid_adjacent_same_type": true,
+      "min_text_length": 0,
+      "max_text_length": 900
+    },
+    "mock_data": {
+      "tpl_502089fcf185_intro_003_section_title_1": "章节标题",
+      "tpl_502089fcf185_intro_003_paragraph_1": "导语正文",
+      "tpl_502089fcf185_intro_003_paragraph_2": "导语正文 2",
+      "tpl_502089fcf185_intro_003_paragraph_3": "导语正文 3"
+    },
+    "wechat_compatibility": "high",
+    "compatibility_warnings": [],
+    "notes": "前言或导语区域。",
+    "dedupe_reason": "",
+    "quality_score": {
+      "overall": 0.9,
+      "has_clear_role": true,
+      "has_slots": true,
+      "has_complete_raw_html": true,
+      "has_complete_normalized_html": true,
+      "has_assets_preserved": false,
+      "is_reusable": true,
+      "is_style_consistent": true
+    },
+    "dom_order": 3,
+    "component_level": 1,
+    "parent_component_id": "tpl_502089fcf185_page_container_001",
+    "child_component_ids": [],
+    "contains_component_types": [],
+    "source_text_excerpt": "情感觉察 很多人习惯性地压抑情绪，尤其是那些被标签为\"负面\"的情感，如愤怒、悲伤或恐惧。然而，每种情感都有其存在的价值和意义。 情感就像身体的警报系统，提醒我们内心深处的需求和界限。学会倾听这些信号，是情感健康的第一步。 情感觉察不仅仅是识别情绪，更是理解情绪背后的原因。当你感到焦虑时，问问自己：这种感觉从何而来？它想...",
+    "wechat_safe_html": "<section style=\"margin: 30px 0 25px; position: relative;\">\n<section style=\"display: flex; align-items: center; margin-bottom: 15px;\">\n<section style=\"width: 40px; height: 40px; border-radius: 50%; background: #5e72e4; display: flex; justify-content: center; align-items: center; margin-right: 12px; box-shadow: 0 4px 10px rgba(94, 114, 228, 0.3);\">\n<svg height=\"22\" style=\"fill: white;\" viewBox=\"0 0 24 24\" width=\"22\">\n<path d=\"M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm3.5-9c.83 0 1.5-.67 1.5-1.5S16.33 8 15.5 8 14 8.67 14 9.5s.67 1.5 1.5 1.5zm-7 0c.83 0 1.5-.67 1.5-1.5S9.33 8 8.5 8 7 8.67 7 9.5 7.67 11 8.5 11zm3.5 6.5c2.33 0 4.31-1.46 5.11-3.5H6.89c.8 2.04 2.78 3.5 5.11 3.5z\"></path>\n</svg>\n</section>\n<h2 style=\"font-size: 1.5rem; font-weight: 700; color: #333; margin: 0;\">{{tpl_502089fcf185_intro_003_section_title_1}}</h2>\n</section>\n<section style=\"background: white; border-radius: 16px; padding: 22px; box-shadow: 0 4px 12px rgba(0,0,0,0.05);\">\n<p style=\"font-size: 1rem; line-height: 1.75; color: #444; margin: 0 0 15px;\">{{tpl_502089fcf185_intro_003_paragraph_1}}</p>\n<section style=\"background: rgba(94, 114, 228, 0.08); border-left: 4px solid #5e72e4; padding: 15px; border-radius: 0 8px 8px 0; margin: 20px 0;\">\n<p style=\"font-size: 1.05rem; font-style: italic; color: #444; margin: 0; line-height: 1.6;\">{{tpl_502089fcf185_intro_003_paragraph_2}}</p>\n</section>\n<p style=\"font-size: 1rem; line-height: 1.75; color: #444; margin: 15px 0 0;\">{{tpl_502089fcf185_intro_003_paragraph_3}}</p>\n</section>\n</section>",
+    "component_origin": "template",
+    "component_shape": "template_preserved",
+    "insertable": true,
+    "style_contract": {
+      "accent_color": "rgba(94, 114, 228, 0.3)",
+      "text_color": "#333",
+      "background": "#5e72e4",
+      "soft_background": "#f8f9ff",
+      "radius": "50%",
+      "shadow": "0 4px 10px rgba(94, 114, 228, 0.3)",
+      "has_inline_icon": true
+    },
+    "prototype_signature": "8fd6522cb44e98113866",
+    "prototype_usage_count": 1,
+    "prototype_occurrences": [
+      {
+        "component_id": "tpl_502089fcf185_intro_003",
+        "dom_order": 3,
+        "component_type": "intro",
+        "text_excerpt": "情感觉察 很多人习惯性地压抑情绪，尤其是那些被标签为\"负面\"的情感，如愤怒、悲伤或恐惧。然而，每种情感都有其存在的价值和意义。 情感就像身体的警报系统，提醒我们内心深处的需求和界限。学会倾听这些信号，是情感健康的第一步。 情感觉察不仅仅是识别情绪，更是理解情绪背后的原因。当你感到焦虑时，问问自己：这种感觉从何而来？它想..."
+      }
+    ],
+    "ai_schema": {
+      "component_id": "tpl_502089fcf185_intro_003",
+      "component_type": "intro",
+      "component_name": "导语模块",
+      "content_shape": "intro_paragraphs",
+      "use_when": "适用于正文开头的背景交代、问题引入或摘要说明。",
+      "avoid_when": "纯列表快讯",
+      "allowed_positions": [
+        "start"
+      ],
+      "repeatable": false,
+      "visual_weight": "high",
+      "slot_schema": [
+        {
+          "slot_key": "tpl_502089fcf185_intro_003_section_title_1",
+          "kind": "section_title",
+          "type": "string",
+          "example": "情感觉察"
+        },
+        {
+          "slot_key": "tpl_502089fcf185_intro_003_paragraph_1",
+          "kind": "paragraph",
+          "type": "string",
+          "example": "很多人习惯性地压抑情绪，尤其是那些被标签为\"负面\"的情感，如愤怒、悲伤或恐惧。然而，每种情感都有其存在的价值和意义。"
+        },
+        {
+          "slot_key": "tpl_502089fcf185_intro_003_paragraph_2",
+          "kind": "paragraph",
+          "type": "string",
+          "example": "情感就像身体的警报系统，提醒我们内心深处的需求和界限。学会倾听这些信号，是情感健康的第一步。"
+        },
+        {
+          "slot_key": "tpl_502089fcf185_intro_003_paragraph_3",
+          "kind": "paragraph",
+          "type": "string",
+          "example": "情感觉察不仅仅是识别情绪，更是理解情绪背后的原因。当你感到焦虑时，问问自己：这种感觉从何而来？它想告诉我什么？通过这种内省，我们可以逐渐建立起与情感的健康对话。"
+        }
+      ],
+      "wechat_safe": true,
+      "compatibility_warnings": []
+    }
+  },
+  {
+    "component_id": "tpl_502089fcf185_key_point_004",
+    "template_id": "tpl_502089fcf185",
+    "component_type": "key_point",
+    "component_name": "重点提示",
+    "component_role": "适用于强调一句核心判断、结论或提醒。",
+    "raw_html": "<section style=\"background: rgba(94, 114, 228, 0.08); border-left: 4px solid #5e72e4; padding: 15px; border-radius: 0 8px 8px 0; margin: 20px 0;\">\n<p style=\"font-size: 1.05rem; font-style: italic; color: #444; margin: 0; line-height: 1.6;\">{{tpl_502089fcf185_key_point_004_key_point_1}}</p>\n</section>",
+    "normalized_html": "<section style=\"background: rgba(94, 114, 228, 0.08); border-left: 4px solid #5e72e4; padding: 15px; border-radius: 0 8px 8px 0; margin: 20px 0;\">\n<p style=\"font-size: 1.05rem; font-style: italic; color: #444; margin: 0; line-height: 1.6;\">{{tpl_502089fcf185_key_point_004_key_point_1}}</p>\n</section>",
+    "visual_weight": "medium",
+    "content_density": "low",
+    "repeatable": true,
+    "max_usage_per_article": 3,
+    "allowed_positions": [
+      "middle"
+    ],
+    "required_position": "",
+    "slots": {
+      "tpl_502089fcf185_key_point_004_key_point_1": {
+        "type": "string",
+        "kind": "key_point",
+        "original": "情感就像身体的警报系统，提醒我们内心深处的需求和界限。学会倾听这些信号，是情感健康的第一步。"
+      }
+    },
+    "slot_keys": [
+      "tpl_502089fcf185_key_point_004_key_point_1"
+    ],
+    "assets_used": [
+      "tpl_502089fcf185_asset_007"
+    ],
+    "item_template": null,
+    "style_tokens": {
+      "colors": [
+        "rgba(94, 114, 228, 0.08)",
+        "#5e72e4",
+        "#444"
+      ],
+      "font_sizes": [
+        "1.05rem"
+      ],
+      "radius": [
+        "0 8px 8px 0"
+      ],
+      "spacing": [
+        "padding: 15px",
+        "margin: 20px 0",
+        "margin: 0"
+      ],
+      "borders": [
+        "border-left: 4px solid #5e72e4",
+        "border-radius: 0 8px 8px 0"
+      ]
+    },
+    "suitable_for_sections": [],
+    "not_suitable_for_sections": [],
+    "compatible_with": [],
+    "incompatible_with": [],
+    "lock_rules": {
+      "locked": [
+        "style",
+        "svg",
+        "layout",
+        "animation",
+        "decoration",
+        "structure"
+      ],
+      "editable": [
+        "text",
+        "image_url",
+        "alt",
+        "date",
+        "data_value",
+        "tags",
+        "list_items"
+      ]
+    },
+    "usage_rules": {
+      "repeatable": true,
+      "max_usage_per_article": 3,
+      "allowed_positions": [
+        "middle"
+      ],
+      "required_before": [],
+      "required_after": [],
+      "avoid_adjacent_same_type": true,
+      "min_text_length": 0,
+      "max_text_length": 300
+    },
+    "mock_data": {
+      "tpl_502089fcf185_key_point_004_key_point_1": "重点内容"
+    },
+    "wechat_compatibility": "high",
+    "compatibility_warnings": [],
+    "notes": "适合嵌入章节正文中，用于突出核心观点、金句或定义。背景使用主色低透明度，左侧实线为主色，文字深灰并可使用斜体，建议放在两段正文之间。",
+    "dedupe_reason": "",
+    "quality_score": {
+      "overall": 1.0,
+      "has_clear_role": true,
+      "has_slots": true,
+      "has_complete_raw_html": true,
+      "has_complete_normalized_html": true,
+      "has_assets_preserved": true,
+      "is_reusable": true,
+      "is_style_consistent": true
+    },
+    "dom_order": 3,
+    "component_level": 1,
+    "parent_component_id": "tpl_502089fcf185_page_container_001",
+    "child_component_ids": [],
+    "contains_component_types": [],
+    "source_text_excerpt": "情感就像身体的警报系统，提醒我们内心深处的需求和界限。学会倾听这些信号，是情感健康的第一步。",
+    "wechat_safe_html": "<section style=\"background: rgba(94, 114, 228, 0.08); border-left: 4px solid #5e72e4; padding: 15px; border-radius: 0 8px 8px 0; margin: 20px 0;\">\n<p style=\"font-size: 1.05rem; font-style: italic; color: #444; margin: 0; line-height: 1.6;\">{{tpl_502089fcf185_key_point_004_key_point_1}}</p>\n</section>",
+    "component_origin": "template",
+    "component_shape": "template_preserved",
+    "insertable": true,
+    "style_contract": {
+      "accent_color": "#5e72e4",
+      "text_color": "#444",
+      "background": "rgba(94, 114, 228, 0.08)",
+      "soft_background": "#f8f9ff",
+      "radius": "0 8px 8px 0",
+      "shadow": "0 8px 22px rgba(15, 23, 42, 0.08)",
+      "has_inline_icon": false
+    },
+    "prototype_signature": "10f38a89e3ea53811141",
+    "prototype_usage_count": 1,
+    "prototype_occurrences": [
+      {
+        "component_id": "tpl_502089fcf185_key_point_004",
+        "dom_order": 3,
+        "component_type": "key_point",
+        "text_excerpt": "情感就像身体的警报系统，提醒我们内心深处的需求和界限。学会倾听这些信号，是情感健康的第一步。"
+      }
+    ],
+    "ai_schema": {
+      "component_id": "tpl_502089fcf185_key_point_004",
+      "component_type": "key_point",
+      "component_name": "重点提示",
+      "content_shape": "single_highlight",
+      "use_when": "适用于强调一句核心判断、结论或提醒。",
+      "avoid_when": "长段落铺陈",
+      "allowed_positions": [
+        "middle"
+      ],
+      "repeatable": true,
+      "visual_weight": "medium",
+      "slot_schema": [
+        {
+          "slot_key": "tpl_502089fcf185_key_point_004_key_point_1",
+          "kind": "key_point",
+          "type": "string",
+          "example": "情感就像身体的警报系统，提醒我们内心深处的需求和界限。学会倾听这些信号，是情感健康的第一步。"
+        }
+      ],
+      "wechat_safe": true,
+      "compatibility_warnings": []
+    }
+  },
+  {
+    "component_id": "tpl_502089fcf185_data_card_005",
+    "template_id": "tpl_502089fcf185",
+    "component_type": "data_card",
+    "component_name": "数据卡片",
+    "component_role": "适用于数据指标、数值对比、表格和事实快照。",
+    "raw_html": "<section style=\"display: flex; flex-wrap: nowrap; gap: 10px; padding: 5px 0; width: 100%;\">\n<section style=\"flex: 1 1 0; min-width: 80px; background: linear-gradient(135deg, #43a047, #1de9b6); border-radius: 16px; padding: 12px; color: white; box-shadow: 0 4px 12px rgba(29, 233, 182, 0.3);\">\n<svg height=\"20\" style=\"fill: white; margin-bottom: 6px;\" viewBox=\"0 0 24 24\" width=\"20\">\n<path d=\"M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm3.5-9c.83 0 1.5-.67 1.5-1.5S16.33 8 15.5 8 14 8.67 14 9.5s.67 1.5 1.5 1.5zm-7 0c.83 0 1.5-.67 1.5-1.5S9.33 8 8.5 8 7 8.67 7 9.5 7.67 11 8.5 11zm3.5 3c-2.33 0-4.31 1.46-5.11 3.5h10.22c-.8-2.04-2.78-3.5-5.11-3.5z\"></path>\n</svg>\n<h3 style=\"margin: 0 0 4px; font-size: 0.95rem; font-weight: 600;\">{{tpl_502089fcf185_data_card_005_section_title_1}}</h3>\n<p style=\"margin: 0; font-size: 0.8rem; opacity: 0.9;\">{{tpl_502089fcf185_data_card_005_label_1}}</p>\n</section>\n<section style=\"flex: 1 1 0; min-width: 80px; background: linear-gradient(135deg, #e53935, #ff5252); border-radius: 16px; padding: 12px; color: white; box-shadow: 0 4px 12px rgba(255, 82, 82, 0.3);\">\n<svg height=\"20\" style=\"fill: white; margin-bottom: 6px;\" viewBox=\"0 0 24 24\" width=\"20\">\n<path d=\"M12 2C6.47 2 2 6.47 2 12s4.47 10 10 10 10-4.47 10-10S17.53 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm3.59-13L12 10.59 8.41 7 7 8.41 10.59 12 7 15.59 8.41 17 12 13.41 15.59 17 17 15.59 13.41 12 17 8.41z\"></path>\n</svg>\n<h3 style=\"margin: 0 0 4px; font-size: 0.95rem; font-weight: 600;\">{{tpl_502089fcf185_data_card_005_section_title_2}}</h3>\n<p style=\"margin: 0; font-size: 0.8rem; opacity: 0.9;\">{{tpl_502089fcf185_data_card_005_label_2}}</p>\n</section>\n<section style=\"flex: 1 1 0; min-width: 80px; background: linear-gradient(135deg, #1e88e5, #42a5f5); border-radius: 16px; padding: 12px; color: white; box-shadow: 0 4px 12px rgba(66, 165, 245, 0.3);\">\n<svg height=\"20\" style=\"fill: white; margin-bottom: 6px;\" viewBox=\"0 0 24 24\" width=\"20\">\n<path d=\"M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm-5-6c.78 2.34 2.72 4 5 4s4.22-1.66 5-4H7z\"></path>\n</svg>\n<h3 style=\"margin: 0 0 4px; font-size: 0.95rem; font-weight: 600;\">{{tpl_502089fcf185_data_card_005_section_title_3}}</h3>\n<p style=\"margin: 0; font-size: 0.8rem; opacity: 0.9;\">{{tpl_502089fcf185_data_card_005_label_3}}</p>\n</section>\n</section>",
+    "normalized_html": "<section style=\"display: flex; flex-wrap: nowrap; gap: 10px; padding: 5px 0; width: 100%;\">\n<section style=\"flex: 1 1 0; min-width: 80px; background: linear-gradient(135deg, #43a047, #1de9b6); border-radius: 16px; padding: 12px; color: white; box-shadow: 0 4px 12px rgba(29, 233, 182, 0.3);\">\n<svg height=\"20\" style=\"fill: white; margin-bottom: 6px;\" viewBox=\"0 0 24 24\" width=\"20\">\n<path d=\"M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm3.5-9c.83 0 1.5-.67 1.5-1.5S16.33 8 15.5 8 14 8.67 14 9.5s.67 1.5 1.5 1.5zm-7 0c.83 0 1.5-.67 1.5-1.5S9.33 8 8.5 8 7 8.67 7 9.5 7.67 11 8.5 11zm3.5 3c-2.33 0-4.31 1.46-5.11 3.5h10.22c-.8-2.04-2.78-3.5-5.11-3.5z\"></path>\n</svg>\n<h3 style=\"margin: 0 0 4px; font-size: 0.95rem; font-weight: 600;\">{{tpl_502089fcf185_data_card_005_section_title_1}}</h3>\n<p style=\"margin: 0; font-size: 0.8rem; opacity: 0.9;\">{{tpl_502089fcf185_data_card_005_label_1}}</p>\n</section>\n<section style=\"flex: 1 1 0; min-width: 80px; background: linear-gradient(135deg, #e53935, #ff5252); border-radius: 16px; padding: 12px; color: white; box-shadow: 0 4px 12px rgba(255, 82, 82, 0.3);\">\n<svg height=\"20\" style=\"fill: white; margin-bottom: 6px;\" viewBox=\"0 0 24 24\" width=\"20\">\n<path d=\"M12 2C6.47 2 2 6.47 2 12s4.47 10 10 10 10-4.47 10-10S17.53 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm3.59-13L12 10.59 8.41 7 7 8.41 10.59 12 7 15.59 8.41 17 12 13.41 15.59 17 17 15.59 13.41 12 17 8.41z\"></path>\n</svg>\n<h3 style=\"margin: 0 0 4px; font-size: 0.95rem; font-weight: 600;\">{{tpl_502089fcf185_data_card_005_section_title_2}}</h3>\n<p style=\"margin: 0; font-size: 0.8rem; opacity: 0.9;\">{{tpl_502089fcf185_data_card_005_label_2}}</p>\n</section>\n<section style=\"flex: 1 1 0; min-width: 80px; background: linear-gradient(135deg, #1e88e5, #42a5f5); border-radius: 16px; padding: 12px; color: white; box-shadow: 0 4px 12px rgba(66, 165, 245, 0.3);\">\n<svg height=\"20\" style=\"fill: white; margin-bottom: 6px;\" viewBox=\"0 0 24 24\" width=\"20\">\n<path d=\"M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm-5-6c.78 2.34 2.72 4 5 4s4.22-1.66 5-4H7z\"></path>\n</svg>\n<h3 style=\"margin: 0 0 4px; font-size: 0.95rem; font-weight: 600;\">{{tpl_502089fcf185_data_card_005_section_title_3}}</h3>\n<p style=\"margin: 0; font-size: 0.8rem; opacity: 0.9;\">{{tpl_502089fcf185_data_card_005_label_3}}</p>\n</section>\n</section>",
+    "visual_weight": "high",
+    "content_density": "low",
+    "repeatable": true,
+    "max_usage_per_article": 3,
+    "allowed_positions": [
+      "middle"
+    ],
+    "required_position": "",
+    "slots": {
+      "tpl_502089fcf185_data_card_005_section_title_1": {
+        "type": "string",
+        "kind": "section_title",
+        "original": "喜悦"
+      },
+      "tpl_502089fcf185_data_card_005_label_1": {
+        "type": "string",
+        "kind": "label",
+        "original": "激发创造力与开放心态"
+      },
+      "tpl_502089fcf185_data_card_005_section_title_2": {
+        "type": "string",
+        "kind": "section_title",
+        "original": "愤怒"
+      },
+      "tpl_502089fcf185_data_card_005_label_2": {
+        "type": "string",
+        "kind": "label",
+        "original": "指示界限被侵犯"
+      },
+      "tpl_502089fcf185_data_card_005_section_title_3": {
+        "type": "string",
+        "kind": "section_title",
+        "original": "悲伤"
+      },
+      "tpl_502089fcf185_data_card_005_label_3": {
+        "type": "string",
+        "kind": "label",
+        "original": "帮助接纳失去"
+      }
+    },
+    "slot_keys": [
+      "tpl_502089fcf185_data_card_005_section_title_1",
+      "tpl_502089fcf185_data_card_005_label_1",
+      "tpl_502089fcf185_data_card_005_section_title_2",
+      "tpl_502089fcf185_data_card_005_label_2",
+      "tpl_502089fcf185_data_card_005_section_title_3",
+      "tpl_502089fcf185_data_card_005_label_3"
+    ],
+    "assets_used": [
+      "tpl_502089fcf185_asset_002",
+      "tpl_502089fcf185_tpl_502089fcf185_gradient_003",
+      "tpl_502089fcf185_tpl_502089fcf185_gradient_004"
+    ],
+    "item_template": null,
+    "style_tokens": {
+      "colors": [
+        "#43a047",
+        "#1de9b6",
+        "white",
+        "rgba(29, 233, 182, 0.3)",
+        "#e53935",
+        "#ff5252",
+        "rgba(255, 82, 82, 0.3)",
+        "#1e88e5",
+        "#42a5f5",
+        "rgba(66, 165, 245, 0.3)"
+      ],
+      "gradients": [
+        "linear-gradient(135deg, #43a047, #1de9b6)",
+        "linear-gradient(135deg, #e53935, #ff5252)",
+        "linear-gradient(135deg, #1e88e5, #42a5f5)"
+      ],
+      "font_sizes": [
+        "0.95rem",
+        "0.8rem"
+      ],
+      "font_weights": [
+        "600"
+      ],
+      "radius": [
+        "16px"
+      ],
+      "shadows": [
+        "0 4px 12px rgba(29, 233, 182, 0.3)",
+        "0 4px 12px rgba(255, 82, 82, 0.3)",
+        "0 4px 12px rgba(66, 165, 245, 0.3)"
+      ],
+      "spacing": [
+        "gap: 10px",
+        "padding: 5px 0",
+        "padding: 12px",
+        "margin-bottom: 6px",
+        "margin: 0 0 4px",
+        "margin: 0"
+      ],
+      "borders": [
+        "border-radius: 16px"
+      ],
+      "layout": [
+        "display: flex",
+        "gap: 10px",
+        "flex: 1 1 0"
+      ]
+    },
+    "suitable_for_sections": [],
+    "not_suitable_for_sections": [],
+    "compatible_with": [],
+    "incompatible_with": [],
+    "lock_rules": {
+      "locked": [
+        "style",
+        "svg",
+        "layout",
+        "animation",
+        "decoration",
+        "structure"
+      ],
+      "editable": [
+        "text",
+        "image_url",
+        "alt",
+        "date",
+        "data_value",
+        "tags",
+        "list_items"
+      ]
+    },
+    "usage_rules": {
+      "repeatable": true,
+      "max_usage_per_article": 3,
+      "allowed_positions": [
+        "middle"
+      ],
+      "required_before": [],
+      "required_after": [],
+      "avoid_adjacent_same_type": true,
+      "min_text_length": 0,
+      "max_text_length": 900
+    },
+    "mock_data": {
+      "tpl_502089fcf185_data_card_005_section_title_1": "章节标题",
+      "tpl_502089fcf185_data_card_005_label_1": "标签",
+      "tpl_502089fcf185_data_card_005_section_title_2": "章节标题",
+      "tpl_502089fcf185_data_card_005_label_2": "标签 2",
+      "tpl_502089fcf185_data_card_005_section_title_3": "章节标题",
+      "tpl_502089fcf185_data_card_005_label_3": "标签 3"
+    },
+    "wechat_compatibility": "high",
+    "compatibility_warnings": [],
+    "notes": "适合展示并列概念、情绪类型、分类标签或小知识点。每个小卡使用不同渐变色，白色文字与图标，适合放在相关章节后作为视觉化总结。可扩展为 2-4 项，但移动端需注意宽度。",
+    "dedupe_reason": "",
+    "quality_score": {
+      "overall": 0.9,
+      "has_clear_role": true,
+      "has_slots": true,
+      "has_complete_raw_html": true,
+      "has_complete_normalized_html": true,
+      "has_assets_preserved": false,
+      "is_reusable": true,
+      "is_style_consistent": true
+    },
+    "dom_order": 4,
+    "component_level": 1,
+    "parent_component_id": "tpl_502089fcf185_page_container_001",
+    "child_component_ids": [],
+    "contains_component_types": [],
+    "source_text_excerpt": "喜悦 激发创造力与开放心态 愤怒 指示界限被侵犯 悲伤 帮助接纳失去",
+    "wechat_safe_html": "<section style=\"display: flex; flex-wrap: nowrap; gap: 10px; padding: 5px 0; width: 100%;\">\n<section style=\"flex: 1 1 0; min-width: 80px; background: linear-gradient(135deg, #43a047, #1de9b6); border-radius: 16px; padding: 12px; color: white; box-shadow: 0 4px 12px rgba(29, 233, 182, 0.3);\">\n<svg height=\"20\" style=\"fill: white; margin-bottom: 6px;\" viewBox=\"0 0 24 24\" width=\"20\">\n<path d=\"M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm3.5-9c.83 0 1.5-.67 1.5-1.5S16.33 8 15.5 8 14 8.67 14 9.5s.67 1.5 1.5 1.5zm-7 0c.83 0 1.5-.67 1.5-1.5S9.33 8 8.5 8 7 8.67 7 9.5 7.67 11 8.5 11zm3.5 3c-2.33 0-4.31 1.46-5.11 3.5h10.22c-.8-2.04-2.78-3.5-5.11-3.5z\"></path>\n</svg>\n<h3 style=\"margin: 0 0 4px; font-size: 0.95rem; font-weight: 600;\">{{tpl_502089fcf185_data_card_005_section_title_1}}</h3>\n<p style=\"margin: 0; font-size: 0.8rem; opacity: 0.9;\">{{tpl_502089fcf185_data_card_005_label_1}}</p>\n</section>\n<section style=\"flex: 1 1 0; min-width: 80px; background: linear-gradient(135deg, #e53935, #ff5252); border-radius: 16px; padding: 12px; color: white; box-shadow: 0 4px 12px rgba(255, 82, 82, 0.3);\">\n<svg height=\"20\" style=\"fill: white; margin-bottom: 6px;\" viewBox=\"0 0 24 24\" width=\"20\">\n<path d=\"M12 2C6.47 2 2 6.47 2 12s4.47 10 10 10 10-4.47 10-10S17.53 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm3.59-13L12 10.59 8.41 7 7 8.41 10.59 12 7 15.59 8.41 17 12 13.41 15.59 17 17 15.59 13.41 12 17 8.41z\"></path>\n</svg>\n<h3 style=\"margin: 0 0 4px; font-size: 0.95rem; font-weight: 600;\">{{tpl_502089fcf185_data_card_005_section_title_2}}</h3>\n<p style=\"margin: 0; font-size: 0.8rem; opacity: 0.9;\">{{tpl_502089fcf185_data_card_005_label_2}}</p>\n</section>\n<section style=\"flex: 1 1 0; min-width: 80px; background: linear-gradient(135deg, #1e88e5, #42a5f5); border-radius: 16px; padding: 12px; color: white; box-shadow: 0 4px 12px rgba(66, 165, 245, 0.3);\">\n<svg height=\"20\" style=\"fill: white; margin-bottom: 6px;\" viewBox=\"0 0 24 24\" width=\"20\">\n<path d=\"M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm-5-6c.78 2.34 2.72 4 5 4s4.22-1.66 5-4H7z\"></path>\n</svg>\n<h3 style=\"margin: 0 0 4px; font-size: 0.95rem; font-weight: 600;\">{{tpl_502089fcf185_data_card_005_section_title_3}}</h3>\n<p style=\"margin: 0; font-size: 0.8rem; opacity: 0.9;\">{{tpl_502089fcf185_data_card_005_label_3}}</p>\n</section>\n</section>",
+    "component_origin": "template",
+    "component_shape": "template_preserved",
+    "insertable": true,
+    "style_contract": {
+      "accent_color": "rgba(29, 233, 182, 0.3)",
+      "text_color": "#333333",
+      "background": "#43a047",
+      "soft_background": "linear-gradient(135deg, #43a047, #1de9b6)",
+      "radius": "16px",
+      "shadow": "0 4px 12px rgba(29, 233, 182, 0.3)",
+      "has_inline_icon": true
+    },
+    "prototype_signature": "a539536de5a021940f9c",
+    "prototype_usage_count": 1,
+    "prototype_occurrences": [
+      {
+        "component_id": "tpl_502089fcf185_data_card_005",
+        "dom_order": 4,
+        "component_type": "data_card",
+        "text_excerpt": "喜悦 激发创造力与开放心态 愤怒 指示界限被侵犯 悲伤 帮助接纳失去"
+      }
+    ],
+    "ai_schema": {
+      "component_id": "tpl_502089fcf185_data_card_005",
+      "component_type": "data_card",
+      "component_name": "数据卡片",
+      "content_shape": "data_snapshot",
+      "use_when": "适用于数据指标、数值对比、表格和事实快照。",
+      "avoid_when": "纯抒情段落",
+      "allowed_positions": [
+        "middle"
+      ],
+      "repeatable": true,
+      "visual_weight": "high",
+      "slot_schema": [
+        {
+          "slot_key": "tpl_502089fcf185_data_card_005_section_title_1",
+          "kind": "section_title",
+          "type": "string",
+          "example": "喜悦"
+        },
+        {
+          "slot_key": "tpl_502089fcf185_data_card_005_label_1",
+          "kind": "label",
+          "type": "string",
+          "example": "激发创造力与开放心态"
+        },
+        {
+          "slot_key": "tpl_502089fcf185_data_card_005_section_title_2",
+          "kind": "section_title",
+          "type": "string",
+          "example": "愤怒"
+        },
+        {
+          "slot_key": "tpl_502089fcf185_data_card_005_label_2",
+          "kind": "label",
+          "type": "string",
+          "example": "指示界限被侵犯"
+        },
+        {
+          "slot_key": "tpl_502089fcf185_data_card_005_section_title_3",
+          "kind": "section_title",
+          "type": "string",
+          "example": "悲伤"
+        },
+        {
+          "slot_key": "tpl_502089fcf185_data_card_005_label_3",
+          "kind": "label",
+          "type": "string",
+          "example": "帮助接纳失去"
+        }
+      ],
+      "wechat_safe": true,
+      "compatibility_warnings": []
+    }
+  },
+  {
+    "component_id": "tpl_502089fcf185_key_point_006",
+    "template_id": "tpl_502089fcf185",
+    "component_type": "key_point",
+    "component_name": "重点提示",
+    "component_role": "适用于强调一句核心判断、结论或提醒。",
+    "raw_html": "<section style=\"display: flex; background: #f7f9fc; border-radius: 12px; padding: 15px; margin: 20px 0 10px;\">\n<section style=\"margin-right: 15px; flex-shrink: 0;\">\n<svg height=\"35\" style=\"fill: #825ee4;\" viewBox=\"0 0 24 24\" width=\"35\">\n<path d=\"M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H5.17L4 17.17V4h16v12zM7 9h2v2H7zm4 0h2v2h-2zm4 0h2v2h-2z\"></path>\n</svg>\n</section>\n<section>\n<h3 style=\"margin: 0 0 8px; font-size: 1.05rem; color: #333;\">{{tpl_502089fcf185_key_point_006_section_title_1}}</h3>\n<p style=\"margin: 0; font-size: 0.95rem; color: #555; line-height: 1.6;\">{{tpl_502089fcf185_key_point_006_key_point_1}}</p>\n</section>\n</section>",
+    "normalized_html": "<section style=\"display: flex; background: #f7f9fc; border-radius: 12px; padding: 15px; margin: 20px 0 10px;\">\n<section style=\"margin-right: 15px; flex-shrink: 0;\">\n<svg height=\"35\" style=\"fill: #825ee4;\" viewBox=\"0 0 24 24\" width=\"35\">\n<path d=\"M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H5.17L4 17.17V4h16v12zM7 9h2v2H7zm4 0h2v2h-2zm4 0h2v2h-2z\"></path>\n</svg>\n</section>\n<section>\n<h3 style=\"margin: 0 0 8px; font-size: 1.05rem; color: #333;\">{{tpl_502089fcf185_key_point_006_section_title_1}}</h3>\n<p style=\"margin: 0; font-size: 0.95rem; color: #555; line-height: 1.6;\">{{tpl_502089fcf185_key_point_006_key_point_1}}</p>\n</section>\n</section>",
+    "visual_weight": "medium",
+    "content_density": "low",
+    "repeatable": true,
+    "max_usage_per_article": 3,
+    "allowed_positions": [
+      "middle"
+    ],
+    "required_position": "",
+    "slots": {
+      "tpl_502089fcf185_key_point_006_section_title_1": {
+        "type": "string",
+        "kind": "section_title",
+        "original": "自我对话练习"
+      },
+      "tpl_502089fcf185_key_point_006_key_point_1": {
+        "type": "string",
+        "kind": "key_point",
+        "original": "当感到难过时，试着对自己说：\"我现在感到悲伤，这很正常。我允许自己感受这种情绪，它会像云一样逐渐散去。\""
+      }
+    },
+    "slot_keys": [
+      "tpl_502089fcf185_key_point_006_section_title_1",
+      "tpl_502089fcf185_key_point_006_key_point_1"
+    ],
+    "assets_used": [],
+    "item_template": null,
+    "style_tokens": {
+      "colors": [
+        "#f7f9fc",
+        "#333",
+        "#555"
+      ],
+      "font_sizes": [
+        "1.05rem",
+        "0.95rem"
+      ],
+      "radius": [
+        "12px"
+      ],
+      "spacing": [
+        "padding: 15px",
+        "margin: 20px 0 10px",
+        "margin-right: 15px",
+        "margin: 0 0 8px",
+        "margin: 0"
+      ],
+      "borders": [
+        "border-radius: 12px"
+      ],
+      "layout": [
+        "display: flex"
+      ]
+    },
+    "suitable_for_sections": [],
+    "not_suitable_for_sections": [],
+    "compatible_with": [],
+    "incompatible_with": [],
+    "lock_rules": {
+      "locked": [
+        "style",
+        "svg",
+        "layout",
+        "animation",
+        "decoration",
+        "structure"
+      ],
+      "editable": [
+        "text",
+        "image_url",
+        "alt",
+        "date",
+        "data_value",
+        "tags",
+        "list_items"
+      ]
+    },
+    "usage_rules": {
+      "repeatable": true,
+      "max_usage_per_article": 3,
+      "allowed_positions": [
+        "middle"
+      ],
+      "required_before": [],
+      "required_after": [],
+      "avoid_adjacent_same_type": true,
+      "min_text_length": 0,
+      "max_text_length": 300
+    },
+    "mock_data": {
+      "tpl_502089fcf185_key_point_006_section_title_1": "章节标题",
+      "tpl_502089fcf185_key_point_006_key_point_1": "重点内容"
+    },
+    "wechat_compatibility": "high",
+    "compatibility_warnings": [],
+    "notes": "适合放在章节卡内部，用于补充练习、行动建议、案例提示或小工具。背景为 #f7f9fc，左侧图标使用紫色，右侧标题深色加粗，正文灰色，整体比普通段落更醒目但不突兀。",
+    "dedupe_reason": "",
+    "quality_score": {
+      "overall": 0.9,
+      "has_clear_role": true,
+      "has_slots": true,
+      "has_complete_raw_html": true,
+      "has_complete_normalized_html": true,
+      "has_assets_preserved": false,
+      "is_reusable": true,
+      "is_style_consistent": true
+    },
+    "dom_order": 5,
+    "component_level": 1,
+    "parent_component_id": "tpl_502089fcf185_page_container_001",
+    "child_component_ids": [],
+    "contains_component_types": [],
+    "source_text_excerpt": "自我对话练习 当感到难过时，试着对自己说：\"我现在感到悲伤，这很正常。我允许自己感受这种情绪，它会像云一样逐渐散去。\"",
+    "wechat_safe_html": "<section style=\"display: flex; background: #f7f9fc; border-radius: 12px; padding: 15px; margin: 20px 0 10px;\">\n<section style=\"margin-right: 15px; flex-shrink: 0;\">\n<svg height=\"35\" style=\"fill: #825ee4;\" viewBox=\"0 0 24 24\" width=\"35\">\n<path d=\"M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H5.17L4 17.17V4h16v12zM7 9h2v2H7zm4 0h2v2h-2zm4 0h2v2h-2z\"></path>\n</svg>\n</section>\n<section>\n<h3 style=\"margin: 0 0 8px; font-size: 1.05rem; color: #333;\">{{tpl_502089fcf185_key_point_006_section_title_1}}</h3>\n<p style=\"margin: 0; font-size: 0.95rem; color: #555; line-height: 1.6;\">{{tpl_502089fcf185_key_point_006_key_point_1}}</p>\n</section>\n</section>",
+    "component_origin": "template",
+    "component_shape": "template_preserved",
+    "insertable": true,
+    "style_contract": {
+      "accent_color": "#825ee4",
+      "text_color": "#333",
+      "background": "#f7f9fc",
+      "soft_background": "#f8f9ff",
+      "radius": "12px",
+      "shadow": "0 8px 22px rgba(15, 23, 42, 0.08)",
+      "has_inline_icon": true
+    },
+    "prototype_signature": "c24016b02af4ab109983",
+    "prototype_usage_count": 1,
+    "prototype_occurrences": [
+      {
+        "component_id": "tpl_502089fcf185_key_point_006",
+        "dom_order": 5,
+        "component_type": "key_point",
+        "text_excerpt": "自我对话练习 当感到难过时，试着对自己说：\"我现在感到悲伤，这很正常。我允许自己感受这种情绪，它会像云一样逐渐散去。\""
+      }
+    ],
+    "ai_schema": {
+      "component_id": "tpl_502089fcf185_key_point_006",
+      "component_type": "key_point",
+      "component_name": "重点提示",
+      "content_shape": "single_highlight",
+      "use_when": "适用于强调一句核心判断、结论或提醒。",
+      "avoid_when": "长段落铺陈",
+      "allowed_positions": [
+        "middle"
+      ],
+      "repeatable": true,
+      "visual_weight": "medium",
+      "slot_schema": [
+        {
+          "slot_key": "tpl_502089fcf185_key_point_006_section_title_1",
+          "kind": "section_title",
+          "type": "string",
+          "example": "自我对话练习"
+        },
+        {
+          "slot_key": "tpl_502089fcf185_key_point_006_key_point_1",
+          "kind": "key_point",
+          "type": "string",
+          "example": "当感到难过时，试着对自己说：\"我现在感到悲伤，这很正常。我允许自己感受这种情绪，它会像云一样逐渐散去。\""
+        }
+      ],
+      "wechat_safe": true,
+      "compatibility_warnings": []
+    }
+  },
+  {
+    "component_id": "tpl_502089fcf185_quote_012",
+    "template_id": "tpl_502089fcf185",
+    "component_type": "quote",
+    "component_name": "引用模块",
+    "component_role": "适用于引用、金句、外部观点或需要凸显的原话。",
+    "raw_html": "<section style=\"background: white; border-radius: 16px; padding: 22px 22px 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.05);\">\n<p style=\"font-size: 1rem; line-height: 1.75; color: #444; margin: 0 0 15px;\">{{tpl_502089fcf185_quote_012_quote_1}}<span style=\"font-weight: 600; color: #333;\">{{tpl_502089fcf185_quote_012_quote_2}}</span></p>\n<p style=\"font-size: 1rem; line-height: 1.75; color: #444; margin: 15px 0;\">{{tpl_502089fcf185_quote_012_quote_3}}</p>\n<section style=\"display: flex; background: #f7f9fc; border-radius: 12px; padding: 15px; margin: 20px 0 10px;\">\n<section style=\"margin-right: 15px; flex-shrink: 0;\">\n<svg height=\"35\" style=\"fill: #825ee4;\" viewBox=\"0 0 24 24\" width=\"35\">\n<path d=\"M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H5.17L4 17.17V4h16v12zM7 9h2v2H7zm4 0h2v2h-2zm4 0h2v2h-2z\"></path>\n</svg>\n</section>\n<section>\n<h3 style=\"margin: 0 0 8px; font-size: 1.05rem; color: #333;\">{{tpl_502089fcf185_quote_012_section_title_1}}</h3>\n<p style=\"margin: 0; font-size: 0.95rem; color: #555; line-height: 1.6;\">{{tpl_502089fcf185_quote_012_quote_4}}</p>\n</section>\n</section>\n</section>",
+    "normalized_html": "<section style=\"background: white; border-radius: 16px; padding: 22px 22px 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.05);\">\n<p style=\"font-size: 1rem; line-height: 1.75; color: #444; margin: 0 0 15px;\">{{tpl_502089fcf185_quote_012_quote_1}}<span style=\"font-weight: 600; color: #333;\">{{tpl_502089fcf185_quote_012_quote_2}}</span></p>\n<p style=\"font-size: 1rem; line-height: 1.75; color: #444; margin: 15px 0;\">{{tpl_502089fcf185_quote_012_quote_3}}</p>\n<section style=\"display: flex; background: #f7f9fc; border-radius: 12px; padding: 15px; margin: 20px 0 10px;\">\n<section style=\"margin-right: 15px; flex-shrink: 0;\">\n<svg height=\"35\" style=\"fill: #825ee4;\" viewBox=\"0 0 24 24\" width=\"35\">\n<path d=\"M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H5.17L4 17.17V4h16v12zM7 9h2v2H7zm4 0h2v2h-2zm4 0h2v2h-2z\"></path>\n</svg>\n</section>\n<section>\n<h3 style=\"margin: 0 0 8px; font-size: 1.05rem; color: #333;\">{{tpl_502089fcf185_quote_012_section_title_1}}</h3>\n<p style=\"margin: 0; font-size: 0.95rem; color: #555; line-height: 1.6;\">{{tpl_502089fcf185_quote_012_quote_4}}</p>\n</section>\n</section>\n</section>",
+    "visual_weight": "medium",
+    "content_density": "low",
+    "repeatable": true,
+    "max_usage_per_article": 3,
+    "allowed_positions": [
+      "middle"
+    ],
+    "required_position": "",
+    "slots": {
+      "tpl_502089fcf185_quote_012_quote_1": {
+        "type": "string",
+        "kind": "quote",
+        "original": "许多人在感受到\"负面\"情绪时，第一反应是逃避或压抑。然而，情感接纳的核心理念是："
+      },
+      "tpl_502089fcf185_quote_012_quote_2": {
+        "type": "string",
+        "kind": "quote",
+        "original": "所有情绪都是有效的，它们既不好也不坏，只是信息。"
+      },
+      "tpl_502089fcf185_quote_012_quote_3": {
+        "type": "string",
+        "kind": "quote",
+        "original": "接纳不等于认同或放任，而是承认情绪的存在，允许自己体验它们。当我们不再与情绪对抗，反而能够更快地处理和释放它们。"
+      },
+      "tpl_502089fcf185_quote_012_section_title_1": {
+        "type": "string",
+        "kind": "section_title",
+        "original": "自我对话练习"
+      },
+      "tpl_502089fcf185_quote_012_quote_4": {
+        "type": "string",
+        "kind": "quote",
+        "original": "当感到难过时，试着对自己说：\"我现在感到悲伤，这很正常。我允许自己感受这种情绪，它会像云一样逐渐散去。\""
+      }
+    },
+    "slot_keys": [
+      "tpl_502089fcf185_quote_012_quote_1",
+      "tpl_502089fcf185_quote_012_quote_2",
+      "tpl_502089fcf185_quote_012_quote_3",
+      "tpl_502089fcf185_quote_012_section_title_1",
+      "tpl_502089fcf185_quote_012_quote_4"
+    ],
+    "assets_used": [],
+    "item_template": null,
+    "style_tokens": {
+      "colors": [
+        "white",
+        "rgba(0,0,0,0.05)",
+        "#444",
+        "#333",
+        "#f7f9fc",
+        "#555"
+      ],
+      "font_sizes": [
+        "1rem",
+        "1.05rem",
+        "0.95rem"
+      ],
+      "font_weights": [
+        "600"
+      ],
+      "radius": [
+        "16px",
+        "12px"
+      ],
+      "shadows": [
+        "0 4px 12px rgba(0,0,0,0.05)"
+      ],
+      "spacing": [
+        "padding: 22px 22px 10px",
+        "margin: 0 0 15px",
+        "margin: 15px 0",
+        "padding: 15px",
+        "margin: 20px 0 10px",
+        "margin-right: 15px",
+        "margin: 0 0 8px",
+        "margin: 0"
+      ],
+      "borders": [
+        "border-radius: 16px",
+        "border-radius: 12px"
+      ],
+      "layout": [
+        "display: flex"
+      ]
+    },
+    "suitable_for_sections": [],
+    "not_suitable_for_sections": [],
+    "compatible_with": [],
+    "incompatible_with": [],
+    "lock_rules": {
+      "locked": [
+        "style",
+        "svg",
+        "layout",
+        "animation",
+        "decoration",
+        "structure"
+      ],
+      "editable": [
+        "text",
+        "image_url",
+        "alt",
+        "date",
+        "data_value",
+        "tags",
+        "list_items"
+      ]
+    },
+    "usage_rules": {
+      "repeatable": true,
+      "max_usage_per_article": 3,
+      "allowed_positions": [
+        "middle"
+      ],
+      "required_before": [],
+      "required_after": [],
+      "avoid_adjacent_same_type": true,
+      "min_text_length": 0,
+      "max_text_length": 300
+    },
+    "mock_data": {
+      "tpl_502089fcf185_quote_012_quote_1": "引用内容",
+      "tpl_502089fcf185_quote_012_quote_2": "引用内容",
+      "tpl_502089fcf185_quote_012_quote_3": "引用内容",
+      "tpl_502089fcf185_quote_012_section_title_1": "章节标题",
+      "tpl_502089fcf185_quote_012_quote_4": "引用内容"
+    },
+    "wechat_compatibility": "high",
+    "compatibility_warnings": [],
+    "notes": "引用或观点卡。",
+    "dedupe_reason": "",
+    "quality_score": {
+      "overall": 0.9,
+      "has_clear_role": true,
+      "has_slots": true,
+      "has_complete_raw_html": true,
+      "has_complete_normalized_html": true,
+      "has_assets_preserved": false,
+      "is_reusable": true,
+      "is_style_consistent": true
+    },
+    "dom_order": 5,
+    "component_level": 1,
+    "parent_component_id": "tpl_502089fcf185_page_container_001",
+    "child_component_ids": [],
+    "contains_component_types": [],
+    "source_text_excerpt": "许多人在感受到\"负面\"情绪时，第一反应是逃避或压抑。然而，情感接纳的核心理念是： 所有情绪都是有效的，它们既不好也不坏，只是信息。 接纳不等于认同或放任，而是承认情绪的存在，允许自己体验它们。当我们不再与情绪对抗，反而能够更快地处理和释放它们。 自我对话练习 当感到难过时，试着对自己说：\"我现在感到悲伤，这很正常。我允...",
+    "wechat_safe_html": "<section style=\"background: white; border-radius: 16px; padding: 22px 22px 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.05);\">\n<p style=\"font-size: 1rem; line-height: 1.75; color: #444; margin: 0 0 15px;\">{{tpl_502089fcf185_quote_012_quote_1}}<span style=\"font-weight: 600; color: #333;\">{{tpl_502089fcf185_quote_012_quote_2}}</span></p>\n<p style=\"font-size: 1rem; line-height: 1.75; color: #444; margin: 15px 0;\">{{tpl_502089fcf185_quote_012_quote_3}}</p>\n<section style=\"display: flex; background: #f7f9fc; border-radius: 12px; padding: 15px; margin: 20px 0 10px;\">\n<section style=\"margin-right: 15px; flex-shrink: 0;\">\n<svg height=\"35\" style=\"fill: #825ee4;\" viewBox=\"0 0 24 24\" width=\"35\">\n<path d=\"M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H5.17L4 17.17V4h16v12zM7 9h2v2H7zm4 0h2v2h-2zm4 0h2v2h-2z\"></path>\n</svg>\n</section>\n<section>\n<h3 style=\"margin: 0 0 8px; font-size: 1.05rem; color: #333;\">{{tpl_502089fcf185_quote_012_section_title_1}}</h3>\n<p style=\"margin: 0; font-size: 0.95rem; color: #555; line-height: 1.6;\">{{tpl_502089fcf185_quote_012_quote_4}}</p>\n</section>\n</section>\n</section>",
+    "component_origin": "template",
+    "component_shape": "template_preserved",
+    "insertable": true,
+    "style_contract": {
+      "accent_color": "rgba(0,0,0,0.05)",
+      "text_color": "#444",
+      "background": "white",
+      "soft_background": "#f8f9ff",
+      "radius": "16px",
+      "shadow": "0 4px 12px rgba(0,0,0,0.05)",
+      "has_inline_icon": true
+    },
+    "prototype_signature": "87f05a3d48b31ae91bea",
+    "prototype_usage_count": 1,
+    "prototype_occurrences": [
+      {
+        "component_id": "tpl_502089fcf185_quote_012",
+        "dom_order": 5,
+        "component_type": "quote",
+        "text_excerpt": "许多人在感受到\"负面\"情绪时，第一反应是逃避或压抑。然而，情感接纳的核心理念是： 所有情绪都是有效的，它们既不好也不坏，只是信息。 接纳不等于认同或放任，而是承认情绪的存在，允许自己体验它们。当我们不再与情绪对抗，反而能够更快地处理和释放它们。 自我对话练习 当感到难过时，试着对自己说：\"我现在感到悲伤，这很正常。我允..."
+      }
+    ],
+    "ai_schema": {
+      "component_id": "tpl_502089fcf185_quote_012",
+      "component_type": "quote",
+      "component_name": "引用模块",
+      "content_shape": "quote_callout",
+      "use_when": "适用于引用、金句、外部观点或需要凸显的原话。",
+      "avoid_when": "无观点来源的说明段",
+      "allowed_positions": [
+        "middle"
+      ],
+      "repeatable": true,
+      "visual_weight": "medium",
+      "slot_schema": [
+        {
+          "slot_key": "tpl_502089fcf185_quote_012_quote_1",
+          "kind": "quote",
+          "type": "string",
+          "example": "许多人在感受到\"负面\"情绪时，第一反应是逃避或压抑。然而，情感接纳的核心理念是："
+        },
+        {
+          "slot_key": "tpl_502089fcf185_quote_012_quote_2",
+          "kind": "quote",
+          "type": "string",
+          "example": "所有情绪都是有效的，它们既不好也不坏，只是信息。"
+        },
+        {
+          "slot_key": "tpl_502089fcf185_quote_012_quote_3",
+          "kind": "quote",
+          "type": "string",
+          "example": "接纳不等于认同或放任，而是承认情绪的存在，允许自己体验它们。当我们不再与情绪对抗，反而能够更快地处理和释放它们。"
+        },
+        {
+          "slot_key": "tpl_502089fcf185_quote_012_section_title_1",
+          "kind": "section_title",
+          "type": "string",
+          "example": "自我对话练习"
+        },
+        {
+          "slot_key": "tpl_502089fcf185_quote_012_quote_4",
+          "kind": "quote",
+          "type": "string",
+          "example": "当感到难过时，试着对自己说：\"我现在感到悲伤，这很正常。我允许自己感受这种情绪，它会像云一样逐渐散去。\""
+        }
+      ],
+      "wechat_safe": true,
+      "compatibility_warnings": []
+    }
+  },
+  {
+    "component_id": "tpl_502089fcf185_list_card_007",
+    "template_id": "tpl_502089fcf185",
+    "component_type": "list_card",
+    "component_name": "列表卡片",
+    "component_role": "适用于并列要点、清单、资源或分类信息。",
+    "raw_html": "<section style=\"margin-top: 20px; text-align: center;\">\n<svg height=\"60\" viewBox=\"0 0 100 60\" width=\"100\">\n<rect fill=\"rgba(255,255,255,0.15)\" height=\"50\" rx=\"4\" stroke=\"rgba(255,255,255,0.5)\" stroke-width=\"1\" width=\"90\" x=\"5\" y=\"5\"></rect>\n<line stroke=\"rgba(255,255,255,0.5)\" stroke-width=\"1\" x1=\"15\" x2=\"85\" y1=\"15\" y2=\"15\"></line>\n<line stroke=\"rgba(255,255,255,0.5)\" stroke-width=\"1\" x1=\"15\" x2=\"75\" y1=\"25\" y2=\"25\"></line>\n<line stroke=\"rgba(255,255,255,0.5)\" stroke-width=\"1\" x1=\"15\" x2=\"80\" y1=\"35\" y2=\"35\"></line>\n<line stroke=\"rgba(255,255,255,0.5)\" stroke-width=\"1\" x1=\"15\" x2=\"65\" y1=\"45\" y2=\"45\"></line>\n</svg>\n</section>",
+    "normalized_html": "<section style=\"margin-top: 20px; text-align: center;\">\n<svg height=\"60\" viewBox=\"0 0 100 60\" width=\"100\">\n<rect fill=\"rgba(255,255,255,0.15)\" height=\"50\" rx=\"4\" stroke=\"rgba(255,255,255,0.5)\" stroke-width=\"1\" width=\"90\" x=\"5\" y=\"5\"></rect>\n<line stroke=\"rgba(255,255,255,0.5)\" stroke-width=\"1\" x1=\"15\" x2=\"85\" y1=\"15\" y2=\"15\"></line>\n<line stroke=\"rgba(255,255,255,0.5)\" stroke-width=\"1\" x1=\"15\" x2=\"75\" y1=\"25\" y2=\"25\"></line>\n<line stroke=\"rgba(255,255,255,0.5)\" stroke-width=\"1\" x1=\"15\" x2=\"80\" y1=\"35\" y2=\"35\"></line>\n<line stroke=\"rgba(255,255,255,0.5)\" stroke-width=\"1\" x1=\"15\" x2=\"65\" y1=\"45\" y2=\"45\"></line>\n</svg>\n</section>",
+    "visual_weight": "high",
+    "content_density": "low",
+    "repeatable": true,
+    "max_usage_per_article": 3,
+    "allowed_positions": [
+      "middle"
+    ],
+    "required_position": "",
+    "slots": {},
+    "slot_keys": [],
+    "assets_used": [],
+    "item_template": null,
+    "style_tokens": {
+      "spacing": [
+        "margin-top: 20px"
+      ]
+    },
+    "suitable_for_sections": [],
+    "not_suitable_for_sections": [],
+    "compatible_with": [],
+    "incompatible_with": [],
+    "lock_rules": {
+      "locked": [
+        "style",
+        "svg",
+        "layout",
+        "animation",
+        "decoration",
+        "structure"
+      ],
+      "editable": [
+        "text",
+        "image_url",
+        "alt",
+        "date",
+        "data_value",
+        "tags",
+        "list_items"
+      ]
+    },
+    "usage_rules": {
+      "repeatable": true,
+      "max_usage_per_article": 3,
+      "allowed_positions": [
+        "middle"
+      ],
+      "required_before": [],
+      "required_after": [],
+      "avoid_adjacent_same_type": true,
+      "min_text_length": 0,
+      "max_text_length": 300
+    },
+    "mock_data": {},
+    "wechat_compatibility": "high",
+    "compatibility_warnings": [],
+    "notes": "适合插入文章中段作为互动练习、行动清单或读者任务。背景使用主蓝紫渐变，文字全部白色或半透明白，列表简洁清晰，底部可放白色半透明线稿装饰增强轻盈感。",
+    "dedupe_reason": "",
+    "quality_score": {
+      "overall": 0.7,
+      "has_clear_role": true,
+      "has_slots": false,
+      "has_complete_raw_html": true,
+      "has_complete_normalized_html": true,
+      "has_assets_preserved": false,
+      "is_reusable": true,
+      "is_style_consistent": true
+    },
+    "dom_order": 6,
+    "component_level": 1,
+    "parent_component_id": "tpl_502089fcf185_page_container_001",
+    "child_component_ids": [],
+    "contains_component_types": [],
+    "source_text_excerpt": "",
+    "wechat_safe_html": "<section style=\"margin-top: 20px; text-align: center;\">\n<svg height=\"60\" viewBox=\"0 0 100 60\" width=\"100\">\n<rect fill=\"rgba(255,255,255,0.15)\" height=\"50\" rx=\"4\" stroke=\"rgba(255,255,255,0.5)\" stroke-width=\"1\" width=\"90\" x=\"5\" y=\"5\"></rect>\n<line stroke=\"rgba(255,255,255,0.5)\" stroke-width=\"1\" x1=\"15\" x2=\"85\" y1=\"15\" y2=\"15\"></line>\n<line stroke=\"rgba(255,255,255,0.5)\" stroke-width=\"1\" x1=\"15\" x2=\"75\" y1=\"25\" y2=\"25\"></line>\n<line stroke=\"rgba(255,255,255,0.5)\" stroke-width=\"1\" x1=\"15\" x2=\"80\" y1=\"35\" y2=\"35\"></line>\n<line stroke=\"rgba(255,255,255,0.5)\" stroke-width=\"1\" x1=\"15\" x2=\"65\" y1=\"45\" y2=\"45\"></line>\n</svg>\n</section>",
+    "component_origin": "template",
+    "component_shape": "template_preserved",
+    "insertable": true,
+    "style_contract": {
+      "accent_color": "#4e54c8",
+      "text_color": "#333333",
+      "background": "#ffffff",
+      "soft_background": "#f8f9ff",
+      "radius": "14px",
+      "shadow": "0 8px 22px rgba(15, 23, 42, 0.08)",
+      "has_inline_icon": true
+    },
+    "prototype_signature": "12e7fc40e6d981a7af0d",
+    "prototype_usage_count": 1,
+    "prototype_occurrences": [
+      {
+        "component_id": "tpl_502089fcf185_list_card_007",
+        "dom_order": 6,
+        "component_type": "list_card",
+        "text_excerpt": ""
+      }
+    ],
+    "ai_schema": {
+      "component_id": "tpl_502089fcf185_list_card_007",
+      "component_type": "list_card",
+      "component_name": "列表卡片",
+      "content_shape": "bullet_list",
+      "use_when": "适用于并列要点、清单、资源或分类信息。",
+      "avoid_when": "需要完整论证的长段",
+      "allowed_positions": [
+        "middle"
+      ],
+      "repeatable": true,
+      "visual_weight": "high",
+      "slot_schema": [],
+      "wechat_safe": true,
+      "compatibility_warnings": []
+    }
+  },
+  {
+    "component_id": "tpl_502089fcf185_process_008",
+    "template_id": "tpl_502089fcf185",
+    "component_type": "process",
+    "component_name": "步骤模块",
+    "component_role": "适用于步骤、流程、方法清单或连续策略拆解。",
+    "raw_html": "<section style=\"margin: 30px 0 25px;\">\n<section style=\"display: flex; align-items: center; margin-bottom: 15px;\">\n<section style=\"width: 40px; height: 40px; border-radius: 50%; background: #5e72e4; display: flex; justify-content: center; align-items: center; margin-right: 12px; box-shadow: 0 4px 10px rgba(94, 114, 228, 0.3);\">\n<svg height=\"22\" style=\"fill: white;\" viewBox=\"0 0 24 24\" width=\"22\">\n<path d=\"M20 2H4c-1.1 0-1.99.9-1.99 2L2 22l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-2 12l-4-3.2V14H6V6h8v3.2L18 6v8z\"></path>\n</svg>\n</section>\n<h2 style=\"font-size: 1.5rem; font-weight: 700; color: #333; margin: 0;\">{{tpl_502089fcf185_process_008_section_title_1}}</h2>\n</section>\n<section style=\"background: white; border-radius: 16px; padding: 22px; box-shadow: 0 4px 12px rgba(0,0,0,0.05);\">\n<p style=\"font-size: 1rem; line-height: 1.75; color: #444; margin: 0 0 15px;\">{{tpl_502089fcf185_process_008_paragraph_1}}</p>\n<p style=\"font-size: 1rem; line-height: 1.75; color: #444; margin: 15px 0;\">{{tpl_502089fcf185_process_008_label_1}}<span style=\"color: #5e72e4; font-weight: 600;\">{{tpl_502089fcf185_process_008_paragraph_2}}</span>{{tpl_502089fcf185_process_008_paragraph_3}}</p>\n<section style=\"background: #f7f9fc; border-radius: 12px; padding: 18px; margin: 20px 0 10px;\">\n<h3 style=\"margin: 0 0 12px; font-size: 1.1rem; color: #333;\">{{tpl_502089fcf185_process_008_section_title_2}}</h3>\n<ol style=\"margin: 0; padding-left: 18px; color: #555;\">\n<li style=\"margin-bottom: 8px; font-size: 0.95rem;\"><span style=\"font-weight: 600; color: #333;\">{{tpl_502089fcf185_process_008_label_2}}</span>{{tpl_502089fcf185_process_008_list_item_1}}</li>\n<li style=\"margin-bottom: 8px; font-size: 0.95rem;\"><span style=\"font-weight: 600; color: #333;\">{{tpl_502089fcf185_process_008_label_3}}</span>{{tpl_502089fcf185_process_008_list_item_2}}</li>\n<li style=\"margin-bottom: 8px; font-size: 0.95rem;\"><span style=\"font-weight: 600; color: #333;\">{{tpl_502089fcf185_process_008_label_4}}</span>{{tpl_502089fcf185_process_008_list_item_3}}</li>\n<li style=\"font-size: 0.95rem;\"><span style=\"font-weight: 600; color: #333;\">{{tpl_502089fcf185_process_008_label_5}}</span>{{tpl_502089fcf185_process_008_list_item_4}}</li>\n</ol>\n</section>\n<p style=\"font-size: 1rem; line-height: 1.75; color: #444; margin: 20px 0 0;\">{{tpl_502089fcf185_process_008_paragraph_4}}</p>\n</section>\n</section>",
+    "normalized_html": "<section style=\"margin: 30px 0 25px;\">\n<section style=\"display: flex; align-items: center; margin-bottom: 15px;\">\n<section style=\"width: 40px; height: 40px; border-radius: 50%; background: #5e72e4; display: flex; justify-content: center; align-items: center; margin-right: 12px; box-shadow: 0 4px 10px rgba(94, 114, 228, 0.3);\">\n<svg height=\"22\" style=\"fill: white;\" viewBox=\"0 0 24 24\" width=\"22\">\n<path d=\"M20 2H4c-1.1 0-1.99.9-1.99 2L2 22l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-2 12l-4-3.2V14H6V6h8v3.2L18 6v8z\"></path>\n</svg>\n</section>\n<h2 style=\"font-size: 1.5rem; font-weight: 700; color: #333; margin: 0;\">{{tpl_502089fcf185_process_008_section_title_1}}</h2>\n</section>\n<section style=\"background: white; border-radius: 16px; padding: 22px; box-shadow: 0 4px 12px rgba(0,0,0,0.05);\">\n<p style=\"font-size: 1rem; line-height: 1.75; color: #444; margin: 0 0 15px;\">{{tpl_502089fcf185_process_008_paragraph_1}}</p>\n<p style=\"font-size: 1rem; line-height: 1.75; color: #444; margin: 15px 0;\">{{tpl_502089fcf185_process_008_label_1}}<span style=\"color: #5e72e4; font-weight: 600;\">{{tpl_502089fcf185_process_008_paragraph_2}}</span>{{tpl_502089fcf185_process_008_paragraph_3}}</p>\n<section style=\"background: #f7f9fc; border-radius: 12px; padding: 18px; margin: 20px 0 10px;\">\n<h3 style=\"margin: 0 0 12px; font-size: 1.1rem; color: #333;\">{{tpl_502089fcf185_process_008_section_title_2}}</h3>\n<ol style=\"margin: 0; padding-left: 18px; color: #555;\">\n<li style=\"margin-bottom: 8px; font-size: 0.95rem;\"><span style=\"font-weight: 600; color: #333;\">{{tpl_502089fcf185_process_008_label_2}}</span>{{tpl_502089fcf185_process_008_list_item_1}}</li>\n<li style=\"margin-bottom: 8px; font-size: 0.95rem;\"><span style=\"font-weight: 600; color: #333;\">{{tpl_502089fcf185_process_008_label_3}}</span>{{tpl_502089fcf185_process_008_list_item_2}}</li>\n<li style=\"margin-bottom: 8px; font-size: 0.95rem;\"><span style=\"font-weight: 600; color: #333;\">{{tpl_502089fcf185_process_008_label_4}}</span>{{tpl_502089fcf185_process_008_list_item_3}}</li>\n<li style=\"font-size: 0.95rem;\"><span style=\"font-weight: 600; color: #333;\">{{tpl_502089fcf185_process_008_label_5}}</span>{{tpl_502089fcf185_process_008_list_item_4}}</li>\n</ol>\n</section>\n<p style=\"font-size: 1rem; line-height: 1.75; color: #444; margin: 20px 0 0;\">{{tpl_502089fcf185_process_008_paragraph_4}}</p>\n</section>\n</section>",
+    "visual_weight": "medium",
+    "content_density": "low",
+    "repeatable": true,
+    "max_usage_per_article": 3,
+    "allowed_positions": [
+      "middle"
+    ],
+    "required_position": "",
+    "slots": {
+      "tpl_502089fcf185_process_008_section_title_1": {
+        "type": "string",
+        "kind": "section_title",
+        "original": "情感表达"
+      },
+      "tpl_502089fcf185_process_008_paragraph_1": {
+        "type": "string",
+        "kind": "paragraph",
+        "original": "觉察和接纳之后，健康的情感表达是心理平衡的关键一步。许多人习惯于隐藏真实情感，担心显得脆弱或给他人造成负担。"
+      },
+      "tpl_502089fcf185_process_008_label_1": {
+        "type": "string",
+        "kind": "label",
+        "original": "然而，"
+      },
+      "tpl_502089fcf185_process_008_paragraph_2": {
+        "type": "string",
+        "kind": "paragraph",
+        "original": "压抑的情绪往往会以更具破坏性的方式表现出来"
+      },
+      "tpl_502089fcf185_process_008_paragraph_3": {
+        "type": "string",
+        "kind": "paragraph",
+        "original": "——比如被动攻击、身体症状或爆发性发泄。学习以建设性的方式表达情感，是情绪智力的重要组成部分。"
+      },
+      "tpl_502089fcf185_process_008_section_title_2": {
+        "type": "string",
+        "kind": "section_title",
+        "original": "健康表达的四个步骤"
+      },
+      "tpl_502089fcf185_process_008_label_2": {
+        "type": "string",
+        "kind": "label",
+        "original": "描述事实"
+      },
+      "tpl_502089fcf185_process_008_list_item_1": {
+        "type": "string",
+        "kind": "list_item",
+        "original": "— 不带评判地陈述发生了什么"
+      },
+      "tpl_502089fcf185_process_008_label_3": {
+        "type": "string",
+        "kind": "label",
+        "original": "表达感受"
+      },
+      "tpl_502089fcf185_process_008_list_item_2": {
+        "type": "string",
+        "kind": "list_item",
+        "original": "— 使用\"我感到...\"而非\"你让我...\""
+      },
+      "tpl_502089fcf185_process_008_label_4": {
+        "type": "string",
+        "kind": "label",
+        "original": "明确需求"
+      },
+      "tpl_502089fcf185_process_008_list_item_3": {
+        "type": "string",
+        "kind": "list_item",
+        "original": "— 清楚表达你需要什么"
+      },
+      "tpl_502089fcf185_process_008_label_5": {
+        "type": "string",
+        "kind": "label",
+        "original": "提出请求"
+      },
+      "tpl_502089fcf185_process_008_list_item_4": {
+        "type": "string",
+        "kind": "list_item",
+        "original": "— 具体、可行的行动建议"
+      },
+      "tpl_502089fcf185_process_008_paragraph_4": {
+        "type": "string",
+        "kind": "paragraph",
+        "original": "情感表达不仅限于语言，艺术创作、写作、运动等也是释放和处理情绪的有效途径。找到适合自己的表达方式，是情感健康的重要一环。"
+      }
+    },
+    "slot_keys": [
+      "tpl_502089fcf185_process_008_section_title_1",
+      "tpl_502089fcf185_process_008_paragraph_1",
+      "tpl_502089fcf185_process_008_label_1",
+      "tpl_502089fcf185_process_008_paragraph_2",
+      "tpl_502089fcf185_process_008_paragraph_3",
+      "tpl_502089fcf185_process_008_section_title_2",
+      "tpl_502089fcf185_process_008_label_2",
+      "tpl_502089fcf185_process_008_list_item_1",
+      "tpl_502089fcf185_process_008_label_3",
+      "tpl_502089fcf185_process_008_list_item_2",
+      "tpl_502089fcf185_process_008_label_4",
+      "tpl_502089fcf185_process_008_list_item_3",
+      "tpl_502089fcf185_process_008_label_5",
+      "tpl_502089fcf185_process_008_list_item_4",
+      "tpl_502089fcf185_process_008_paragraph_4"
+    ],
+    "assets_used": [],
+    "item_template": null,
+    "style_tokens": {
+      "colors": [
+        "#5e72e4",
+        "rgba(94, 114, 228, 0.3)",
+        "#333",
+        "white",
+        "rgba(0,0,0,0.05)",
+        "#444",
+        "#f7f9fc",
+        "#555"
+      ],
+      "font_sizes": [
+        "1.5rem",
+        "1rem",
+        "1.1rem",
+        "0.95rem"
+      ],
+      "font_weights": [
+        "700",
+        "600"
+      ],
+      "radius": [
+        "50%",
+        "16px",
+        "12px"
+      ],
+      "shadows": [
+        "0 4px 10px rgba(94, 114, 228, 0.3)",
+        "0 4px 12px rgba(0,0,0,0.05)"
+      ],
+      "spacing": [
+        "margin: 30px 0 25px",
+        "margin-bottom: 15px",
+        "margin-right: 12px",
+        "margin: 0",
+        "padding: 22px",
+        "margin: 0 0 15px",
+        "margin: 15px 0",
+        "padding: 18px",
+        "margin: 20px 0 10px",
+        "margin: 0 0 12px",
+        "padding-left: 18px",
+        "margin-bottom: 8px"
+      ],
+      "borders": [
+        "border-radius: 50%",
+        "border-radius: 16px",
+        "border-radius: 12px"
+      ],
+      "layout": [
+        "display: flex",
+        "align-items: center",
+        "justify-content: center"
+      ]
+    },
+    "suitable_for_sections": [],
+    "not_suitable_for_sections": [],
+    "compatible_with": [],
+    "incompatible_with": [],
+    "lock_rules": {
+      "locked": [
+        "style",
+        "svg",
+        "layout",
+        "animation",
+        "decoration",
+        "structure"
+      ],
+      "editable": [
+        "text",
+        "image_url",
+        "alt",
+        "date",
+        "data_value",
+        "tags",
+        "list_items"
+      ]
+    },
+    "usage_rules": {
+      "repeatable": true,
+      "max_usage_per_article": 3,
+      "allowed_positions": [
+        "middle"
+      ],
+      "required_before": [],
+      "required_after": [],
+      "avoid_adjacent_same_type": true,
+      "min_text_length": 0,
+      "max_text_length": 900
+    },
+    "mock_data": {
+      "tpl_502089fcf185_process_008_section_title_1": "章节标题",
+      "tpl_502089fcf185_process_008_paragraph_1": "正文内容",
+      "tpl_502089fcf185_process_008_label_1": "标签",
+      "tpl_502089fcf185_process_008_paragraph_2": "正文内容 2",
+      "tpl_502089fcf185_process_008_paragraph_3": "正文内容 3",
+      "tpl_502089fcf185_process_008_section_title_2": "章节标题",
+      "tpl_502089fcf185_process_008_label_2": "标签 2",
+      "tpl_502089fcf185_process_008_list_item_1": "列表要点",
+      "tpl_502089fcf185_process_008_label_3": "标签 3",
+      "tpl_502089fcf185_process_008_list_item_2": "列表要点",
+      "tpl_502089fcf185_process_008_label_4": "标签 4",
+      "tpl_502089fcf185_process_008_list_item_3": "列表要点",
+      "tpl_502089fcf185_process_008_label_5": "标签 5",
+      "tpl_502089fcf185_process_008_list_item_4": "列表要点",
+      "tpl_502089fcf185_process_008_paragraph_4": "正文内容 4"
+    },
+    "wechat_compatibility": "high",
+    "compatibility_warnings": [],
+    "notes": "适合在正文中呈现方法步骤、流程、清单或操作指南。外层浅灰蓝底，标题深色，步骤使用有序列表，步骤关键词加粗，说明文字灰色，适合放在讲解段落之后。",
+    "dedupe_reason": "",
+    "quality_score": {
+      "overall": 0.9,
+      "has_clear_role": true,
+      "has_slots": true,
+      "has_complete_raw_html": true,
+      "has_complete_normalized_html": true,
+      "has_assets_preserved": false,
+      "is_reusable": true,
+      "is_style_consistent": true
+    },
+    "dom_order": 7,
+    "component_level": 1,
+    "parent_component_id": "tpl_502089fcf185_page_container_001",
+    "child_component_ids": [],
+    "contains_component_types": [],
+    "source_text_excerpt": "情感表达 觉察和接纳之后，健康的情感表达是心理平衡的关键一步。许多人习惯于隐藏真实情感，担心显得脆弱或给他人造成负担。 然而， 压抑的情绪往往会以更具破坏性的方式表现出来 ——比如被动攻击、身体症状或爆发性发泄。学习以建设性的方式表达情感，是情绪智力的重要组成部分。 健康表达的四个步骤 描述事实 — 不带评判地陈述发生...",
+    "wechat_safe_html": "<section style=\"margin: 30px 0 25px;\">\n<section style=\"display: flex; align-items: center; margin-bottom: 15px;\">\n<section style=\"width: 40px; height: 40px; border-radius: 50%; background: #5e72e4; display: flex; justify-content: center; align-items: center; margin-right: 12px; box-shadow: 0 4px 10px rgba(94, 114, 228, 0.3);\">\n<svg height=\"22\" style=\"fill: white;\" viewBox=\"0 0 24 24\" width=\"22\">\n<path d=\"M20 2H4c-1.1 0-1.99.9-1.99 2L2 22l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-2 12l-4-3.2V14H6V6h8v3.2L18 6v8z\"></path>\n</svg>\n</section>\n<h2 style=\"font-size: 1.5rem; font-weight: 700; color: #333; margin: 0;\">{{tpl_502089fcf185_process_008_section_title_1}}</h2>\n</section>\n<section style=\"background: white; border-radius: 16px; padding: 22px; box-shadow: 0 4px 12px rgba(0,0,0,0.05);\">\n<p style=\"font-size: 1rem; line-height: 1.75; color: #444; margin: 0 0 15px;\">{{tpl_502089fcf185_process_008_paragraph_1}}</p>\n<p style=\"font-size: 1rem; line-height: 1.75; color: #444; margin: 15px 0;\">{{tpl_502089fcf185_process_008_label_1}}<span style=\"color: #5e72e4; font-weight: 600;\">{{tpl_502089fcf185_process_008_paragraph_2}}</span>{{tpl_502089fcf185_process_008_paragraph_3}}</p>\n<section style=\"background: #f7f9fc; border-radius: 12px; padding: 18px; margin: 20px 0 10px;\">\n<h3 style=\"margin: 0 0 12px; font-size: 1.1rem; color: #333;\">{{tpl_502089fcf185_process_008_section_title_2}}</h3>\n<ol style=\"margin: 0; padding-left: 18px; color: #555;\">\n<li style=\"margin-bottom: 8px; font-size: 0.95rem;\"><span style=\"font-weight: 600; color: #333;\">{{tpl_502089fcf185_process_008_label_2}}</span>{{tpl_502089fcf185_process_008_list_item_1}}</li>\n<li style=\"margin-bottom: 8px; font-size: 0.95rem;\"><span style=\"font-weight: 600; color: #333;\">{{tpl_502089fcf185_process_008_label_3}}</span>{{tpl_502089fcf185_process_008_list_item_2}}</li>\n<li style=\"margin-bottom: 8px; font-size: 0.95rem;\"><span style=\"font-weight: 600; color: #333;\">{{tpl_502089fcf185_process_008_label_4}}</span>{{tpl_502089fcf185_process_008_list_item_3}}</li>\n<li style=\"font-size: 0.95rem;\"><span style=\"font-weight: 600; color: #333;\">{{tpl_502089fcf185_process_008_label_5}}</span>{{tpl_502089fcf185_process_008_list_item_4}}</li>\n</ol>\n</section>\n<p style=\"font-size: 1rem; line-height: 1.75; color: #444; margin: 20px 0 0;\">{{tpl_502089fcf185_process_008_paragraph_4}}</p>\n</section>\n</section>",
+    "component_origin": "template",
+    "component_shape": "template_preserved",
+    "insertable": true,
+    "style_contract": {
+      "accent_color": "rgba(94, 114, 228, 0.3)",
+      "text_color": "#333",
+      "background": "#5e72e4",
+      "soft_background": "#f8f9ff",
+      "radius": "50%",
+      "shadow": "0 4px 10px rgba(94, 114, 228, 0.3)",
+      "has_inline_icon": true
+    },
+    "prototype_signature": "27c0bc9593f4096eb9ca",
+    "prototype_usage_count": 1,
+    "prototype_occurrences": [
+      {
+        "component_id": "tpl_502089fcf185_process_008",
+        "dom_order": 7,
+        "component_type": "process",
+        "text_excerpt": "情感表达 觉察和接纳之后，健康的情感表达是心理平衡的关键一步。许多人习惯于隐藏真实情感，担心显得脆弱或给他人造成负担。 然而， 压抑的情绪往往会以更具破坏性的方式表现出来 ——比如被动攻击、身体症状或爆发性发泄。学习以建设性的方式表达情感，是情绪智力的重要组成部分。 健康表达的四个步骤 描述事实 — 不带评判地陈述发生..."
+      }
+    ],
+    "ai_schema": {
+      "component_id": "tpl_502089fcf185_process_008",
+      "component_type": "process",
+      "component_name": "步骤模块",
+      "content_shape": "step_sequence",
+      "use_when": "适用于步骤、流程、方法清单或连续策略拆解。",
+      "avoid_when": "纯观点抒情",
+      "allowed_positions": [
+        "middle"
+      ],
+      "repeatable": true,
+      "visual_weight": "medium",
+      "slot_schema": [
+        {
+          "slot_key": "tpl_502089fcf185_process_008_section_title_1",
+          "kind": "section_title",
+          "type": "string",
+          "example": "情感表达"
+        },
+        {
+          "slot_key": "tpl_502089fcf185_process_008_paragraph_1",
+          "kind": "paragraph",
+          "type": "string",
+          "example": "觉察和接纳之后，健康的情感表达是心理平衡的关键一步。许多人习惯于隐藏真实情感，担心显得脆弱或给他人造成负担。"
+        },
+        {
+          "slot_key": "tpl_502089fcf185_process_008_label_1",
+          "kind": "label",
+          "type": "string",
+          "example": "然而，"
+        },
+        {
+          "slot_key": "tpl_502089fcf185_process_008_paragraph_2",
+          "kind": "paragraph",
+          "type": "string",
+          "example": "压抑的情绪往往会以更具破坏性的方式表现出来"
+        },
+        {
+          "slot_key": "tpl_502089fcf185_process_008_paragraph_3",
+          "kind": "paragraph",
+          "type": "string",
+          "example": "——比如被动攻击、身体症状或爆发性发泄。学习以建设性的方式表达情感，是情绪智力的重要组成部分。"
+        },
+        {
+          "slot_key": "tpl_502089fcf185_process_008_section_title_2",
+          "kind": "section_title",
+          "type": "string",
+          "example": "健康表达的四个步骤"
+        },
+        {
+          "slot_key": "tpl_502089fcf185_process_008_label_2",
+          "kind": "label",
+          "type": "string",
+          "example": "描述事实"
+        },
+        {
+          "slot_key": "tpl_502089fcf185_process_008_list_item_1",
+          "kind": "list_item",
+          "type": "string",
+          "example": "— 不带评判地陈述发生了什么"
+        },
+        {
+          "slot_key": "tpl_502089fcf185_process_008_label_3",
+          "kind": "label",
+          "type": "string",
+          "example": "表达感受"
+        },
+        {
+          "slot_key": "tpl_502089fcf185_process_008_list_item_2",
+          "kind": "list_item",
+          "type": "string",
+          "example": "— 使用\"我感到...\"而非\"你让我...\""
+        },
+        {
+          "slot_key": "tpl_502089fcf185_process_008_label_4",
+          "kind": "label",
+          "type": "string",
+          "example": "明确需求"
+        },
+        {
+          "slot_key": "tpl_502089fcf185_process_008_list_item_3",
+          "kind": "list_item",
+          "type": "string",
+          "example": "— 清楚表达你需要什么"
+        }
+      ],
+      "wechat_safe": true,
+      "compatibility_warnings": []
+    }
+  },
+  {
+    "component_id": "tpl_502089fcf185_quote_009",
+    "template_id": "tpl_502089fcf185",
+    "component_type": "quote",
+    "component_name": "引用模块",
+    "component_role": "适用于引用、金句、外部观点或需要凸显的原话。",
+    "raw_html": "<section style=\"background: #f7f9fc; border-radius: 16px; padding: 25px; box-shadow: 0 4px 12px rgba(0,0,0,0.03); position: relative;\">\n<svg height=\"40\" style=\"fill: rgba(94, 114, 228, 0.2); position: absolute; top: 15px; left: 15px;\" viewBox=\"0 0 24 24\" width=\"40\">\n<path d=\"M6 17h3l2-4V7H5v6h3zm8 0h3l2-4V7h-6v6h3z\"></path>\n</svg>\n<p style=\"font-size: 1.15rem; line-height: 1.7; color: #444; font-weight: 500; margin: 15px 0 10px; padding-left: 15px; font-style: italic;\">{{tpl_502089fcf185_quote_009_quote_1}}</p>\n<p style=\"text-align: right; font-size: 0.9rem; color: #666; margin: 5px 0 0; font-weight: 500;\">{{tpl_502089fcf185_quote_009_quote_2}}</p>\n</section>",
+    "normalized_html": "<section style=\"background: #f7f9fc; border-radius: 16px; padding: 25px; box-shadow: 0 4px 12px rgba(0,0,0,0.03); position: relative;\">\n<svg height=\"40\" style=\"fill: rgba(94, 114, 228, 0.2); position: absolute; top: 15px; left: 15px;\" viewBox=\"0 0 24 24\" width=\"40\">\n<path d=\"M6 17h3l2-4V7H5v6h3zm8 0h3l2-4V7h-6v6h3z\"></path>\n</svg>\n<p style=\"font-size: 1.15rem; line-height: 1.7; color: #444; font-weight: 500; margin: 15px 0 10px; padding-left: 15px; font-style: italic;\">{{tpl_502089fcf185_quote_009_quote_1}}</p>\n<p style=\"text-align: right; font-size: 0.9rem; color: #666; margin: 5px 0 0; font-weight: 500;\">{{tpl_502089fcf185_quote_009_quote_2}}</p>\n</section>",
+    "visual_weight": "high",
+    "content_density": "low",
+    "repeatable": true,
+    "max_usage_per_article": 3,
+    "allowed_positions": [
+      "middle"
+    ],
+    "required_position": "",
+    "slots": {
+      "tpl_502089fcf185_quote_009_quote_1": {
+        "type": "string",
+        "kind": "quote",
+        "original": "情绪如同海洋中的波浪，我们无法阻止它们出现，但可以学会在波浪中保持平衡，甚至享受乘风破浪的过程。"
+      },
+      "tpl_502089fcf185_quote_009_quote_2": {
+        "type": "string",
+        "kind": "quote",
+        "original": "— 心理学家 Carl Rogers"
+      }
+    },
+    "slot_keys": [
+      "tpl_502089fcf185_quote_009_quote_1",
+      "tpl_502089fcf185_quote_009_quote_2"
+    ],
+    "assets_used": [],
+    "item_template": null,
+    "style_tokens": {
+      "colors": [
+        "#f7f9fc",
+        "rgba(0,0,0,0.03)",
+        "#444",
+        "#666"
+      ],
+      "font_sizes": [
+        "1.15rem",
+        "0.9rem"
+      ],
+      "font_weights": [
+        "500"
+      ],
+      "radius": [
+        "16px"
+      ],
+      "shadows": [
+        "0 4px 12px rgba(0,0,0,0.03)"
+      ],
+      "spacing": [
+        "padding: 25px",
+        "margin: 15px 0 10px",
+        "padding-left: 15px",
+        "margin: 5px 0 0"
+      ],
+      "borders": [
+        "border-radius: 16px"
+      ],
+      "layout": [
+        "position: relative",
+        "position: absolute"
+      ]
+    },
+    "suitable_for_sections": [],
+    "not_suitable_for_sections": [],
+    "compatible_with": [],
+    "incompatible_with": [],
+    "lock_rules": {
+      "locked": [
+        "style",
+        "svg",
+        "layout",
+        "animation",
+        "decoration",
+        "structure"
+      ],
+      "editable": [
+        "text",
+        "image_url",
+        "alt",
+        "date",
+        "data_value",
+        "tags",
+        "list_items"
+      ]
+    },
+    "usage_rules": {
+      "repeatable": true,
+      "max_usage_per_article": 3,
+      "allowed_positions": [
+        "middle"
+      ],
+      "required_before": [],
+      "required_after": [],
+      "avoid_adjacent_same_type": true,
+      "min_text_length": 0,
+      "max_text_length": 300
+    },
+    "mock_data": {
+      "tpl_502089fcf185_quote_009_quote_1": "引用内容",
+      "tpl_502089fcf185_quote_009_quote_2": "引用内容"
+    },
+    "wechat_compatibility": "high",
+    "compatibility_warnings": [],
+    "notes": "适合文章中后段插入名人引用、心理学观点或情绪金句。背景使用浅灰蓝，阴影很轻，引号图标低透明度作为装饰，引用正文可用斜体，作者署名右对齐。",
+    "dedupe_reason": "",
+    "quality_score": {
+      "overall": 0.9,
+      "has_clear_role": true,
+      "has_slots": true,
+      "has_complete_raw_html": true,
+      "has_complete_normalized_html": true,
+      "has_assets_preserved": false,
+      "is_reusable": true,
+      "is_style_consistent": true
+    },
+    "dom_order": 8,
+    "component_level": 1,
+    "parent_component_id": "tpl_502089fcf185_page_container_001",
+    "child_component_ids": [],
+    "contains_component_types": [],
+    "source_text_excerpt": "情绪如同海洋中的波浪，我们无法阻止它们出现，但可以学会在波浪中保持平衡，甚至享受乘风破浪的过程。 — 心理学家 Carl Rogers",
+    "wechat_safe_html": "<section style=\"background: #f7f9fc; border-radius: 16px; padding: 25px; box-shadow: 0 4px 12px rgba(0,0,0,0.03); position: relative;\">\n<svg height=\"40\" style=\"fill: rgba(94, 114, 228, 0.2); position: absolute; top: 15px; left: 15px;\" viewBox=\"0 0 24 24\" width=\"40\">\n<path d=\"M6 17h3l2-4V7H5v6h3zm8 0h3l2-4V7h-6v6h3z\"></path>\n</svg>\n<p style=\"font-size: 1.15rem; line-height: 1.7; color: #444; font-weight: 500; margin: 15px 0 10px; padding-left: 15px; font-style: italic;\">{{tpl_502089fcf185_quote_009_quote_1}}</p>\n<p style=\"text-align: right; font-size: 0.9rem; color: #666; margin: 5px 0 0; font-weight: 500;\">{{tpl_502089fcf185_quote_009_quote_2}}</p>\n</section>",
+    "component_origin": "template",
+    "component_shape": "template_preserved",
+    "insertable": true,
+    "style_contract": {
+      "accent_color": "rgba(0,0,0,0.03)",
+      "text_color": "#444",
+      "background": "#f7f9fc",
+      "soft_background": "#f8f9ff",
+      "radius": "16px",
+      "shadow": "0 4px 12px rgba(0,0,0,0.03)",
+      "has_inline_icon": true
+    },
+    "prototype_signature": "3fdb1c7e391734e09029",
+    "prototype_usage_count": 1,
+    "prototype_occurrences": [
+      {
+        "component_id": "tpl_502089fcf185_quote_009",
+        "dom_order": 8,
+        "component_type": "quote",
+        "text_excerpt": "情绪如同海洋中的波浪，我们无法阻止它们出现，但可以学会在波浪中保持平衡，甚至享受乘风破浪的过程。 — 心理学家 Carl Rogers"
+      }
+    ],
+    "ai_schema": {
+      "component_id": "tpl_502089fcf185_quote_009",
+      "component_type": "quote",
+      "component_name": "引用模块",
+      "content_shape": "quote_callout",
+      "use_when": "适用于引用、金句、外部观点或需要凸显的原话。",
+      "avoid_when": "无观点来源的说明段",
+      "allowed_positions": [
+        "middle"
+      ],
+      "repeatable": true,
+      "visual_weight": "high",
+      "slot_schema": [
+        {
+          "slot_key": "tpl_502089fcf185_quote_009_quote_1",
+          "kind": "quote",
+          "type": "string",
+          "example": "情绪如同海洋中的波浪，我们无法阻止它们出现，但可以学会在波浪中保持平衡，甚至享受乘风破浪的过程。"
+        },
+        {
+          "slot_key": "tpl_502089fcf185_quote_009_quote_2",
+          "kind": "quote",
+          "type": "string",
+          "example": "— 心理学家 Carl Rogers"
+        }
+      ],
+      "wechat_safe": true,
+      "compatibility_warnings": []
+    }
+  },
+  {
+    "component_id": "tpl_502089fcf185_list_card_010",
+    "template_id": "tpl_502089fcf185",
+    "component_type": "list_card",
+    "component_name": "列表卡片",
+    "component_role": "适用于并列要点、清单、资源或分类信息。",
+    "raw_html": "<section style=\"margin: 30px 0 25px;\">\n<section style=\"display: flex; align-items: center; margin-bottom: 15px;\">\n<section style=\"width: 40px; height: 40px; border-radius: 50%; background: #825ee4; display: flex; justify-content: center; align-items: center; margin-right: 12px; box-shadow: 0 4px 10px rgba(130, 94, 228, 0.3);\">\n<svg height=\"22\" style=\"fill: white;\" viewBox=\"0 0 24 24\" width=\"22\">\n<path d=\"M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-5.5-2.5l7.51-3.49L17.5 6.5 9.99 9.99 6.5 17.5zm5.5-6.6c.61 0 1.1.49 1.1 1.1s-.49 1.1-1.1 1.1-1.1-.49-1.1-1.1.49-1.1 1.1-1.1z\"></path>\n</svg>\n</section>\n<h2 style=\"font-size: 1.5rem; font-weight: 700; color: #333; margin: 0;\">{{tpl_502089fcf185_list_card_010_section_title_1}}</h2>\n</section>\n<section style=\"background: white; border-radius: 16px; padding: 22px; box-shadow: 0 4px 12px rgba(0,0,0,0.05);\">\n<p style=\"font-size: 1rem; line-height: 1.75; color: #444; margin: 0 0 15px;\">{{tpl_502089fcf185_list_card_010_paragraph_1}}</p>\n<section style=\"display: flex; flex-wrap: wrap; gap: 12px; margin: 20px 0;\">\n<section style=\"flex: 1; min-width: 120px; background: rgba(94, 114, 228, 0.08); border-radius: 12px; padding: 15px;\">\n<h4 style=\"margin: 0 0 8px; font-size: 1rem; color: #5e72e4;\">{{tpl_502089fcf185_list_card_010_item_title_1}}</h4>\n<p style=\"margin: 0; font-size: 0.9rem; color: #555; line-height: 1.6;\">{{tpl_502089fcf185_list_card_010_paragraph_2}}</p>\n</section>\n<section style=\"flex: 1; min-width: 120px; background: rgba(130, 94, 228, 0.08); border-radius: 12px; padding: 15px;\">\n<h4 style=\"margin: 0 0 8px; font-size: 1rem; color: #825ee4;\">{{tpl_502089fcf185_list_card_010_item_title_2}}</h4>\n<p style=\"margin: 0; font-size: 0.9rem; color: #555; line-height: 1.6;\">{{tpl_502089fcf185_list_card_010_paragraph_3}}</p>\n</section>\n</section>\n<p style=\"font-size: 1rem; line-height: 1.75; color: #444; margin: 20px 0 15px;\">{{tpl_502089fcf185_list_card_010_paragraph_4}}<span style=\"font-weight: 600; color: #333;\">{{tpl_502089fcf185_list_card_010_paragraph_5}}</span>{{tpl_502089fcf185_list_card_010_paragraph_6}}</p>\n<p style=\"font-size: 1rem; line-height: 1.75; color: #444; margin: 0;\">{{tpl_502089fcf185_list_card_010_paragraph_7}}</p>\n</section>\n</section>",
+    "normalized_html": "<section style=\"margin: 30px 0 25px;\">\n<section style=\"display: flex; align-items: center; margin-bottom: 15px;\">\n<section style=\"width: 40px; height: 40px; border-radius: 50%; background: #825ee4; display: flex; justify-content: center; align-items: center; margin-right: 12px; box-shadow: 0 4px 10px rgba(130, 94, 228, 0.3);\">\n<svg height=\"22\" style=\"fill: white;\" viewBox=\"0 0 24 24\" width=\"22\">\n<path d=\"M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-5.5-2.5l7.51-3.49L17.5 6.5 9.99 9.99 6.5 17.5zm5.5-6.6c.61 0 1.1.49 1.1 1.1s-.49 1.1-1.1 1.1-1.1-.49-1.1-1.1.49-1.1 1.1-1.1z\"></path>\n</svg>\n</section>\n<h2 style=\"font-size: 1.5rem; font-weight: 700; color: #333; margin: 0;\">{{tpl_502089fcf185_list_card_010_section_title_1}}</h2>\n</section>\n<section style=\"background: white; border-radius: 16px; padding: 22px; box-shadow: 0 4px 12px rgba(0,0,0,0.05);\">\n<p style=\"font-size: 1rem; line-height: 1.75; color: #444; margin: 0 0 15px;\">{{tpl_502089fcf185_list_card_010_paragraph_1}}</p>\n<section style=\"display: flex; flex-wrap: wrap; gap: 12px; margin: 20px 0;\">\n<section style=\"flex: 1; min-width: 120px; background: rgba(94, 114, 228, 0.08); border-radius: 12px; padding: 15px;\">\n<h4 style=\"margin: 0 0 8px; font-size: 1rem; color: #5e72e4;\">{{tpl_502089fcf185_list_card_010_item_title_1}}</h4>\n<p style=\"margin: 0; font-size: 0.9rem; color: #555; line-height: 1.6;\">{{tpl_502089fcf185_list_card_010_paragraph_2}}</p>\n</section>\n<section style=\"flex: 1; min-width: 120px; background: rgba(130, 94, 228, 0.08); border-radius: 12px; padding: 15px;\">\n<h4 style=\"margin: 0 0 8px; font-size: 1rem; color: #825ee4;\">{{tpl_502089fcf185_list_card_010_item_title_2}}</h4>\n<p style=\"margin: 0; font-size: 0.9rem; color: #555; line-height: 1.6;\">{{tpl_502089fcf185_list_card_010_paragraph_3}}</p>\n</section>\n</section>\n<p style=\"font-size: 1rem; line-height: 1.75; color: #444; margin: 20px 0 15px;\">{{tpl_502089fcf185_list_card_010_paragraph_4}}<span style=\"font-weight: 600; color: #333;\">{{tpl_502089fcf185_list_card_010_paragraph_5}}</span>{{tpl_502089fcf185_list_card_010_paragraph_6}}</p>\n<p style=\"font-size: 1rem; line-height: 1.75; color: #444; margin: 0;\">{{tpl_502089fcf185_list_card_010_paragraph_7}}</p>\n</section>\n</section>",
+    "visual_weight": "medium",
+    "content_density": "low",
+    "repeatable": true,
+    "max_usage_per_article": 3,
+    "allowed_positions": [
+      "middle"
+    ],
+    "required_position": "",
+    "slots": {
+      "tpl_502089fcf185_list_card_010_section_title_1": {
+        "type": "string",
+        "kind": "section_title",
+        "original": "情感韧性"
+      },
+      "tpl_502089fcf185_list_card_010_paragraph_1": {
+        "type": "string",
+        "kind": "paragraph",
+        "original": "情感韧性是指在面对困难、压力和挑战时，能够保持心理弹性和适应能力。这不是与生俱来的特质，而是可以通过练习和培养而逐渐形成的能力。"
+      },
+      "tpl_502089fcf185_list_card_010_item_title_1": {
+        "type": "string",
+        "kind": "item_title",
+        "original": "培养感恩"
+      },
+      "tpl_502089fcf185_list_card_010_paragraph_2": {
+        "type": "string",
+        "kind": "paragraph",
+        "original": "每天记录3件感恩的事，重新定向注意力"
+      },
+      "tpl_502089fcf185_list_card_010_item_title_2": {
+        "type": "string",
+        "kind": "item_title",
+        "original": "正念冥想"
+      },
+      "tpl_502089fcf185_list_card_010_paragraph_3": {
+        "type": "string",
+        "kind": "paragraph",
+        "original": "训练当下觉知，不评判地观察情绪"
+      },
+      "tpl_502089fcf185_list_card_010_paragraph_4": {
+        "type": "string",
+        "kind": "paragraph",
+        "original": "韧性不是消除痛苦，而是"
+      },
+      "tpl_502089fcf185_list_card_010_paragraph_5": {
+        "type": "string",
+        "kind": "paragraph",
+        "original": "在痛苦中找到意义和成长的可能"
+      },
+      "tpl_502089fcf185_list_card_010_paragraph_6": {
+        "type": "string",
+        "kind": "paragraph",
+        "original": "。研究表明，经历适度挑战的人往往比那些从未面对困难的人发展出更强的心理韧性。"
+      },
+      "tpl_502089fcf185_list_card_010_paragraph_7": {
+        "type": "string",
+        "kind": "paragraph",
+        "original": "建立情感韧性的过程需要耐心和持续的练习，但回报是丰厚的——更高的生活满意度、更好的人际关系，以及面对逆境时更强的适应能力。"
+      }
+    },
+    "slot_keys": [
+      "tpl_502089fcf185_list_card_010_section_title_1",
+      "tpl_502089fcf185_list_card_010_paragraph_1",
+      "tpl_502089fcf185_list_card_010_item_title_1",
+      "tpl_502089fcf185_list_card_010_paragraph_2",
+      "tpl_502089fcf185_list_card_010_item_title_2",
+      "tpl_502089fcf185_list_card_010_paragraph_3",
+      "tpl_502089fcf185_list_card_010_paragraph_4",
+      "tpl_502089fcf185_list_card_010_paragraph_5",
+      "tpl_502089fcf185_list_card_010_paragraph_6",
+      "tpl_502089fcf185_list_card_010_paragraph_7"
+    ],
+    "assets_used": [],
+    "item_template": null,
+    "style_tokens": {
+      "colors": [
+        "#825ee4",
+        "rgba(130, 94, 228, 0.3)",
+        "#333",
+        "white",
+        "rgba(0,0,0,0.05)",
+        "#444",
+        "rgba(94, 114, 228, 0.08)",
+        "#5e72e4",
+        "#555",
+        "rgba(130, 94, 228, 0.08)"
+      ],
+      "font_sizes": [
+        "1.5rem",
+        "1rem",
+        "0.9rem"
+      ],
+      "font_weights": [
+        "700",
+        "600"
+      ],
+      "radius": [
+        "50%",
+        "16px",
+        "12px"
+      ],
+      "shadows": [
+        "0 4px 10px rgba(130, 94, 228, 0.3)",
+        "0 4px 12px rgba(0,0,0,0.05)"
+      ],
+      "spacing": [
+        "margin: 30px 0 25px",
+        "margin-bottom: 15px",
+        "margin-right: 12px",
+        "margin: 0",
+        "padding: 22px",
+        "margin: 0 0 15px",
+        "gap: 12px",
+        "margin: 20px 0",
+        "padding: 15px",
+        "margin: 0 0 8px",
+        "margin: 20px 0 15px"
+      ],
+      "borders": [
+        "border-radius: 50%",
+        "border-radius: 16px",
+        "border-radius: 12px"
+      ],
+      "layout": [
+        "display: flex",
+        "align-items: center",
+        "justify-content: center",
+        "gap: 12px",
+        "flex: 1"
+      ]
+    },
+    "suitable_for_sections": [],
+    "not_suitable_for_sections": [],
+    "compatible_with": [],
+    "incompatible_with": [],
+    "lock_rules": {
+      "locked": [
+        "style",
+        "svg",
+        "layout",
+        "animation",
+        "decoration",
+        "structure"
+      ],
+      "editable": [
+        "text",
+        "image_url",
+        "alt",
+        "date",
+        "data_value",
+        "tags",
+        "list_items"
+      ]
+    },
+    "usage_rules": {
+      "repeatable": true,
+      "max_usage_per_article": 3,
+      "allowed_positions": [
+        "middle"
+      ],
+      "required_before": [],
+      "required_after": [],
+      "avoid_adjacent_same_type": true,
+      "min_text_length": 0,
+      "max_text_length": 300
+    },
+    "mock_data": {
+      "tpl_502089fcf185_list_card_010_section_title_1": "章节标题",
+      "tpl_502089fcf185_list_card_010_paragraph_1": "正文内容",
+      "tpl_502089fcf185_list_card_010_item_title_1": "条目标题",
+      "tpl_502089fcf185_list_card_010_paragraph_2": "正文内容 2",
+      "tpl_502089fcf185_list_card_010_item_title_2": "条目标题",
+      "tpl_502089fcf185_list_card_010_paragraph_3": "正文内容 3",
+      "tpl_502089fcf185_list_card_010_paragraph_4": "正文内容 4",
+      "tpl_502089fcf185_list_card_010_paragraph_5": "正文内容 5",
+      "tpl_502089fcf185_list_card_010_paragraph_6": "正文内容 6",
+      "tpl_502089fcf185_list_card_010_paragraph_7": "正文内容 7"
+    },
+    "wechat_compatibility": "high",
+    "compatibility_warnings": [],
+    "notes": "适合展示两项并列建议、方法、优势或注意事项。小卡使用主色低透明背景，标题使用对应蓝紫强调色，正文使用灰色；通常作为 section_card 内部的局部信息组。",
+    "dedupe_reason": "",
+    "quality_score": {
+      "overall": 0.9,
+      "has_clear_role": true,
+      "has_slots": true,
+      "has_complete_raw_html": true,
+      "has_complete_normalized_html": true,
+      "has_assets_preserved": false,
+      "is_reusable": true,
+      "is_style_consistent": true
+    },
+    "dom_order": 9,
+    "component_level": 1,
+    "parent_component_id": "tpl_502089fcf185_page_container_001",
+    "child_component_ids": [],
+    "contains_component_types": [],
+    "source_text_excerpt": "情感韧性 情感韧性是指在面对困难、压力和挑战时，能够保持心理弹性和适应能力。这不是与生俱来的特质，而是可以通过练习和培养而逐渐形成的能力。 培养感恩 每天记录3件感恩的事，重新定向注意力 正念冥想 训练当下觉知，不评判地观察情绪 韧性不是消除痛苦，而是 在痛苦中找到意义和成长的可能 。研究表明，经历适度挑战的人往往比那...",
+    "wechat_safe_html": "<section style=\"margin: 30px 0 25px;\">\n<section style=\"display: flex; align-items: center; margin-bottom: 15px;\">\n<section style=\"width: 40px; height: 40px; border-radius: 50%; background: #825ee4; display: flex; justify-content: center; align-items: center; margin-right: 12px; box-shadow: 0 4px 10px rgba(130, 94, 228, 0.3);\">\n<svg height=\"22\" style=\"fill: white;\" viewBox=\"0 0 24 24\" width=\"22\">\n<path d=\"M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-5.5-2.5l7.51-3.49L17.5 6.5 9.99 9.99 6.5 17.5zm5.5-6.6c.61 0 1.1.49 1.1 1.1s-.49 1.1-1.1 1.1-1.1-.49-1.1-1.1.49-1.1 1.1-1.1z\"></path>\n</svg>\n</section>\n<h2 style=\"font-size: 1.5rem; font-weight: 700; color: #333; margin: 0;\">{{tpl_502089fcf185_list_card_010_section_title_1}}</h2>\n</section>\n<section style=\"background: white; border-radius: 16px; padding: 22px; box-shadow: 0 4px 12px rgba(0,0,0,0.05);\">\n<p style=\"font-size: 1rem; line-height: 1.75; color: #444; margin: 0 0 15px;\">{{tpl_502089fcf185_list_card_010_paragraph_1}}</p>\n<section style=\"display: flex; flex-wrap: wrap; gap: 12px; margin: 20px 0;\">\n<section style=\"flex: 1; min-width: 120px; background: rgba(94, 114, 228, 0.08); border-radius: 12px; padding: 15px;\">\n<h4 style=\"margin: 0 0 8px; font-size: 1rem; color: #5e72e4;\">{{tpl_502089fcf185_list_card_010_item_title_1}}</h4>\n<p style=\"margin: 0; font-size: 0.9rem; color: #555; line-height: 1.6;\">{{tpl_502089fcf185_list_card_010_paragraph_2}}</p>\n</section>\n<section style=\"flex: 1; min-width: 120px; background: rgba(130, 94, 228, 0.08); border-radius: 12px; padding: 15px;\">\n<h4 style=\"margin: 0 0 8px; font-size: 1rem; color: #825ee4;\">{{tpl_502089fcf185_list_card_010_item_title_2}}</h4>\n<p style=\"margin: 0; font-size: 0.9rem; color: #555; line-height: 1.6;\">{{tpl_502089fcf185_list_card_010_paragraph_3}}</p>\n</section>\n</section>\n<p style=\"font-size: 1rem; line-height: 1.75; color: #444; margin: 20px 0 15px;\">{{tpl_502089fcf185_list_card_010_paragraph_4}}<span style=\"font-weight: 600; color: #333;\">{{tpl_502089fcf185_list_card_010_paragraph_5}}</span>{{tpl_502089fcf185_list_card_010_paragraph_6}}</p>\n<p style=\"font-size: 1rem; line-height: 1.75; color: #444; margin: 0;\">{{tpl_502089fcf185_list_card_010_paragraph_7}}</p>\n</section>\n</section>",
+    "component_origin": "template",
+    "component_shape": "template_preserved",
+    "insertable": true,
+    "style_contract": {
+      "accent_color": "rgba(130, 94, 228, 0.3)",
+      "text_color": "#333",
+      "background": "#825ee4",
+      "soft_background": "#f8f9ff",
+      "radius": "50%",
+      "shadow": "0 4px 10px rgba(130, 94, 228, 0.3)",
+      "has_inline_icon": true
+    },
+    "prototype_signature": "16d6274e4968a9aad461",
+    "prototype_usage_count": 1,
+    "prototype_occurrences": [
+      {
+        "component_id": "tpl_502089fcf185_list_card_010",
+        "dom_order": 9,
+        "component_type": "list_card",
+        "text_excerpt": "情感韧性 情感韧性是指在面对困难、压力和挑战时，能够保持心理弹性和适应能力。这不是与生俱来的特质，而是可以通过练习和培养而逐渐形成的能力。 培养感恩 每天记录3件感恩的事，重新定向注意力 正念冥想 训练当下觉知，不评判地观察情绪 韧性不是消除痛苦，而是 在痛苦中找到意义和成长的可能 。研究表明，经历适度挑战的人往往比那..."
+      }
+    ],
+    "ai_schema": {
+      "component_id": "tpl_502089fcf185_list_card_010",
+      "component_type": "list_card",
+      "component_name": "列表卡片",
+      "content_shape": "bullet_list",
+      "use_when": "适用于并列要点、清单、资源或分类信息。",
+      "avoid_when": "需要完整论证的长段",
+      "allowed_positions": [
+        "middle"
+      ],
+      "repeatable": true,
+      "visual_weight": "medium",
+      "slot_schema": [
+        {
+          "slot_key": "tpl_502089fcf185_list_card_010_section_title_1",
+          "kind": "section_title",
+          "type": "string",
+          "example": "情感韧性"
+        },
+        {
+          "slot_key": "tpl_502089fcf185_list_card_010_paragraph_1",
+          "kind": "paragraph",
+          "type": "string",
+          "example": "情感韧性是指在面对困难、压力和挑战时，能够保持心理弹性和适应能力。这不是与生俱来的特质，而是可以通过练习和培养而逐渐形成的能力。"
+        },
+        {
+          "slot_key": "tpl_502089fcf185_list_card_010_item_title_1",
+          "kind": "item_title",
+          "type": "string",
+          "example": "培养感恩"
+        },
+        {
+          "slot_key": "tpl_502089fcf185_list_card_010_paragraph_2",
+          "kind": "paragraph",
+          "type": "string",
+          "example": "每天记录3件感恩的事，重新定向注意力"
+        },
+        {
+          "slot_key": "tpl_502089fcf185_list_card_010_item_title_2",
+          "kind": "item_title",
+          "type": "string",
+          "example": "正念冥想"
+        },
+        {
+          "slot_key": "tpl_502089fcf185_list_card_010_paragraph_3",
+          "kind": "paragraph",
+          "type": "string",
+          "example": "训练当下觉知，不评判地观察情绪"
+        },
+        {
+          "slot_key": "tpl_502089fcf185_list_card_010_paragraph_4",
+          "kind": "paragraph",
+          "type": "string",
+          "example": "韧性不是消除痛苦，而是"
+        },
+        {
+          "slot_key": "tpl_502089fcf185_list_card_010_paragraph_5",
+          "kind": "paragraph",
+          "type": "string",
+          "example": "在痛苦中找到意义和成长的可能"
+        },
+        {
+          "slot_key": "tpl_502089fcf185_list_card_010_paragraph_6",
+          "kind": "paragraph",
+          "type": "string",
+          "example": "。研究表明，经历适度挑战的人往往比那些从未面对困难的人发展出更强的心理韧性。"
+        },
+        {
+          "slot_key": "tpl_502089fcf185_list_card_010_paragraph_7",
+          "kind": "paragraph",
+          "type": "string",
+          "example": "建立情感韧性的过程需要耐心和持续的练习，但回报是丰厚的——更高的生活满意度、更好的人际关系，以及面对逆境时更强的适应能力。"
+        }
+      ],
+      "wechat_safe": true,
+      "compatibility_warnings": []
+    }
+  },
+  {
+    "component_id": "tpl_502089fcf185_conclusion_011",
+    "template_id": "tpl_502089fcf185",
+    "component_type": "conclusion",
+    "component_name": "结语模块",
+    "component_role": "适用于文章结尾的收束、总结或行动提示。",
+    "raw_html": "<section style=\"margin: 25px 0 40px;\">\n<section style=\"background: linear-gradient(135deg, #5e72e4, #825ee4); border-radius: 16px; padding: 25px 25px 10px; box-shadow: 0 5px 15px rgba(94, 114, 228, 0.25); color: white;\">\n<h2 style=\"font-size: 1.4rem; font-weight: 700; margin: 0 0 15px; letter-spacing: 0.3px;\">{{tpl_502089fcf185_conclusion_011_section_title_1}}</h2>\n<p style=\"font-size: 1rem; line-height: 1.75; margin: 0 0 15px; opacity: 0.95;\">{{tpl_502089fcf185_conclusion_011_paragraph_1}}</p>\n<p style=\"font-size: 1rem; line-height: 1.75; margin: 0; opacity: 0.95;\">{{tpl_502089fcf185_conclusion_011_label_1}}<span style=\"font-weight: 600;\">{{tpl_502089fcf185_conclusion_011_paragraph_2}}</span>{{tpl_502089fcf185_conclusion_011_paragraph_3}}</p>\n<section style=\"margin-top: 25px; text-align: center;\">\n<svg height=\"50\" viewBox=\"0 0 100 50\" width=\"100\">\n<path d=\"M10,25 Q50,0 90,25 T170,25\" fill=\"none\" stroke=\"rgba(255,255,255,0.6)\" stroke-width=\"2\"></path>\n<circle cx=\"10\" cy=\"25\" fill=\"white\" r=\"3\"></circle>\n<circle cx=\"30\" cy=\"15\" fill=\"white\" r=\"3\"></circle>\n<circle cx=\"50\" cy=\"10\" fill=\"white\" r=\"4\"></circle>\n<circle cx=\"70\" cy=\"15\" fill=\"white\" r=\"3\"></circle>\n<circle cx=\"90\" cy=\"25\" fill=\"white\" r=\"3\"></circle>\n</svg>\n</section>\n</section>\n</section>",
+    "normalized_html": "<section style=\"margin: 25px 0 40px;\">\n<section style=\"background: linear-gradient(135deg, #5e72e4, #825ee4); border-radius: 16px; padding: 25px 25px 10px; box-shadow: 0 5px 15px rgba(94, 114, 228, 0.25); color: white;\">\n<h2 style=\"font-size: 1.4rem; font-weight: 700; margin: 0 0 15px; letter-spacing: 0.3px;\">{{tpl_502089fcf185_conclusion_011_section_title_1}}</h2>\n<p style=\"font-size: 1rem; line-height: 1.75; margin: 0 0 15px; opacity: 0.95;\">{{tpl_502089fcf185_conclusion_011_paragraph_1}}</p>\n<p style=\"font-size: 1rem; line-height: 1.75; margin: 0; opacity: 0.95;\">{{tpl_502089fcf185_conclusion_011_label_1}}<span style=\"font-weight: 600;\">{{tpl_502089fcf185_conclusion_011_paragraph_2}}</span>{{tpl_502089fcf185_conclusion_011_paragraph_3}}</p>\n<section style=\"margin-top: 25px; text-align: center;\">\n<svg height=\"50\" viewBox=\"0 0 100 50\" width=\"100\">\n<path d=\"M10,25 Q50,0 90,25 T170,25\" fill=\"none\" stroke=\"rgba(255,255,255,0.6)\" stroke-width=\"2\"></path>\n<circle cx=\"10\" cy=\"25\" fill=\"white\" r=\"3\"></circle>\n<circle cx=\"30\" cy=\"15\" fill=\"white\" r=\"3\"></circle>\n<circle cx=\"50\" cy=\"10\" fill=\"white\" r=\"4\"></circle>\n<circle cx=\"70\" cy=\"15\" fill=\"white\" r=\"3\"></circle>\n<circle cx=\"90\" cy=\"25\" fill=\"white\" r=\"3\"></circle>\n</svg>\n</section>\n</section>\n</section>",
+    "visual_weight": "high",
+    "content_density": "low",
+    "repeatable": false,
+    "max_usage_per_article": 1,
+    "allowed_positions": [
+      "end"
+    ],
+    "required_position": "end",
+    "slots": {
+      "tpl_502089fcf185_conclusion_011_section_title_1": {
+        "type": "string",
+        "kind": "section_title",
+        "original": "走向情感平衡"
+      },
+      "tpl_502089fcf185_conclusion_011_paragraph_1": {
+        "type": "string",
+        "kind": "paragraph",
+        "original": "情感与心理的平衡不是终点，而是一段持续的旅程。在这个过程中，我们会遇到高峰和低谷，但重要的是保持前进的方向。"
+      },
+      "tpl_502089fcf185_conclusion_011_label_1": {
+        "type": "string",
+        "kind": "label",
+        "original": "记住，"
+      },
+      "tpl_502089fcf185_conclusion_011_paragraph_2": {
+        "type": "string",
+        "kind": "paragraph",
+        "original": "寻求帮助不是软弱的表现，而是勇气和自我关爱的体现"
+      },
+      "tpl_502089fcf185_conclusion_011_paragraph_3": {
+        "type": "string",
+        "kind": "paragraph",
+        "original": "。无论是依靠朋友、家人还是专业心理咨询师，连接和支持都是情感健康的重要组成部分。"
+      }
+    },
+    "slot_keys": [
+      "tpl_502089fcf185_conclusion_011_section_title_1",
+      "tpl_502089fcf185_conclusion_011_paragraph_1",
+      "tpl_502089fcf185_conclusion_011_label_1",
+      "tpl_502089fcf185_conclusion_011_paragraph_2",
+      "tpl_502089fcf185_conclusion_011_paragraph_3"
+    ],
+    "assets_used": [
+      "tpl_502089fcf185_tpl_502089fcf185_gradient_006"
+    ],
+    "item_template": null,
+    "style_tokens": {
+      "colors": [
+        "#5e72e4",
+        "#825ee4",
+        "rgba(94, 114, 228, 0.25)",
+        "white"
+      ],
+      "gradients": [
+        "linear-gradient(135deg, #5e72e4, #825ee4)"
+      ],
+      "font_sizes": [
+        "1.4rem",
+        "1rem"
+      ],
+      "font_weights": [
+        "700",
+        "600"
+      ],
+      "radius": [
+        "16px"
+      ],
+      "shadows": [
+        "0 5px 15px rgba(94, 114, 228, 0.25)"
+      ],
+      "spacing": [
+        "margin: 25px 0 40px",
+        "padding: 25px 25px 10px",
+        "margin: 0 0 15px",
+        "margin: 0",
+        "margin-top: 25px"
+      ],
+      "borders": [
+        "border-radius: 16px"
+      ]
+    },
+    "suitable_for_sections": [],
+    "not_suitable_for_sections": [],
+    "compatible_with": [],
+    "incompatible_with": [],
+    "lock_rules": {
+      "locked": [
+        "style",
+        "svg",
+        "layout",
+        "animation",
+        "decoration",
+        "structure"
+      ],
+      "editable": [
+        "text",
+        "image_url",
+        "alt",
+        "date",
+        "data_value",
+        "tags",
+        "list_items"
+      ]
+    },
+    "usage_rules": {
+      "repeatable": false,
+      "max_usage_per_article": 1,
+      "allowed_positions": [
+        "end"
+      ],
+      "required_before": [],
+      "required_after": [],
+      "avoid_adjacent_same_type": true,
+      "min_text_length": 0,
+      "max_text_length": 900
+    },
+    "mock_data": {
+      "tpl_502089fcf185_conclusion_011_section_title_1": "结尾标题",
+      "tpl_502089fcf185_conclusion_011_paragraph_1": "总结正文",
+      "tpl_502089fcf185_conclusion_011_label_1": "标签",
+      "tpl_502089fcf185_conclusion_011_paragraph_2": "补充正文",
+      "tpl_502089fcf185_conclusion_011_paragraph_3": "结尾提示"
+    },
+    "wechat_compatibility": "high",
+    "compatibility_warnings": [],
+    "notes": "适合文章结尾收束观点、升华主题或给出温柔提醒。背景与封面同源蓝紫渐变，文字白色，重点句加粗，底部可用白色曲线圆点装饰，形成首尾呼应。",
+    "dedupe_reason": "",
+    "quality_score": {
+      "overall": 0.9,
+      "has_clear_role": true,
+      "has_slots": true,
+      "has_complete_raw_html": true,
+      "has_complete_normalized_html": true,
+      "has_assets_preserved": false,
+      "is_reusable": true,
+      "is_style_consistent": true
+    },
+    "dom_order": 10,
+    "component_level": 1,
+    "parent_component_id": "tpl_502089fcf185_page_container_001",
+    "child_component_ids": [],
+    "contains_component_types": [],
+    "source_text_excerpt": "走向情感平衡 情感与心理的平衡不是终点，而是一段持续的旅程。在这个过程中，我们会遇到高峰和低谷，但重要的是保持前进的方向。 记住， 寻求帮助不是软弱的表现，而是勇气和自我关爱的体现 。无论是依靠朋友、家人还是专业心理咨询师，连接和支持都是情感健康的重要组成部分。",
+    "wechat_safe_html": "<section style=\"margin: 25px 0 40px;\">\n<section style=\"background: linear-gradient(135deg, #5e72e4, #825ee4); border-radius: 16px; padding: 25px 25px 10px; box-shadow: 0 5px 15px rgba(94, 114, 228, 0.25); color: white;\">\n<h2 style=\"font-size: 1.4rem; font-weight: 700; margin: 0 0 15px; letter-spacing: 0.3px;\">{{tpl_502089fcf185_conclusion_011_section_title_1}}</h2>\n<p style=\"font-size: 1rem; line-height: 1.75; margin: 0 0 15px; opacity: 0.95;\">{{tpl_502089fcf185_conclusion_011_paragraph_1}}</p>\n<p style=\"font-size: 1rem; line-height: 1.75; margin: 0; opacity: 0.95;\">{{tpl_502089fcf185_conclusion_011_label_1}}<span style=\"font-weight: 600;\">{{tpl_502089fcf185_conclusion_011_paragraph_2}}</span>{{tpl_502089fcf185_conclusion_011_paragraph_3}}</p>\n<section style=\"margin-top: 25px; text-align: center;\">\n<svg height=\"50\" viewBox=\"0 0 100 50\" width=\"100\">\n<path d=\"M10,25 Q50,0 90,25 T170,25\" fill=\"none\" stroke=\"rgba(255,255,255,0.6)\" stroke-width=\"2\"></path>\n<circle cx=\"10\" cy=\"25\" fill=\"white\" r=\"3\"></circle>\n<circle cx=\"30\" cy=\"15\" fill=\"white\" r=\"3\"></circle>\n<circle cx=\"50\" cy=\"10\" fill=\"white\" r=\"4\"></circle>\n<circle cx=\"70\" cy=\"15\" fill=\"white\" r=\"3\"></circle>\n<circle cx=\"90\" cy=\"25\" fill=\"white\" r=\"3\"></circle>\n</svg>\n</section>\n</section>\n</section>",
+    "component_origin": "template",
+    "component_shape": "template_preserved",
+    "insertable": true,
+    "style_contract": {
+      "accent_color": "rgba(94, 114, 228, 0.25)",
+      "text_color": "#333333",
+      "background": "#5e72e4",
+      "soft_background": "linear-gradient(135deg, #5e72e4, #825ee4)",
+      "radius": "16px",
+      "shadow": "0 5px 15px rgba(94, 114, 228, 0.25)",
+      "has_inline_icon": true
+    },
+    "prototype_signature": "96184bc0618ded9d0ada",
+    "prototype_usage_count": 1,
+    "prototype_occurrences": [
+      {
+        "component_id": "tpl_502089fcf185_conclusion_011",
+        "dom_order": 10,
+        "component_type": "conclusion",
+        "text_excerpt": "走向情感平衡 情感与心理的平衡不是终点，而是一段持续的旅程。在这个过程中，我们会遇到高峰和低谷，但重要的是保持前进的方向。 记住， 寻求帮助不是软弱的表现，而是勇气和自我关爱的体现 。无论是依靠朋友、家人还是专业心理咨询师，连接和支持都是情感健康的重要组成部分。"
+      }
+    ],
+    "ai_schema": {
+      "component_id": "tpl_502089fcf185_conclusion_011",
+      "component_type": "conclusion",
+      "component_name": "结语模块",
+      "content_shape": "closing",
+      "use_when": "适用于文章结尾的收束、总结或行动提示。",
+      "avoid_when": "中部正文",
+      "allowed_positions": [
+        "end"
+      ],
+      "repeatable": false,
+      "visual_weight": "high",
+      "slot_schema": [
+        {
+          "slot_key": "tpl_502089fcf185_conclusion_011_section_title_1",
+          "kind": "section_title",
+          "type": "string",
+          "example": "走向情感平衡"
+        },
+        {
+          "slot_key": "tpl_502089fcf185_conclusion_011_paragraph_1",
+          "kind": "paragraph",
+          "type": "string",
+          "example": "情感与心理的平衡不是终点，而是一段持续的旅程。在这个过程中，我们会遇到高峰和低谷，但重要的是保持前进的方向。"
+        },
+        {
+          "slot_key": "tpl_502089fcf185_conclusion_011_label_1",
+          "kind": "label",
+          "type": "string",
+          "example": "记住，"
+        },
+        {
+          "slot_key": "tpl_502089fcf185_conclusion_011_paragraph_2",
+          "kind": "paragraph",
+          "type": "string",
+          "example": "寻求帮助不是软弱的表现，而是勇气和自我关爱的体现"
+        },
+        {
+          "slot_key": "tpl_502089fcf185_conclusion_011_paragraph_3",
+          "kind": "paragraph",
+          "type": "string",
+          "example": "。无论是依靠朋友、家人还是专业心理咨询师，连接和支持都是情感健康的重要组成部分。"
+        }
+      ],
+      "wechat_safe": true,
+      "compatibility_warnings": []
+    }
+  }
+]

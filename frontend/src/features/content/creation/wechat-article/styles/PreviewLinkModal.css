@@ -1,0 +1,24 @@
+.preview-link-form {
+  display: grid;
+  gap: 8px;
+  color: #1f2d26;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.preview-link-form input {
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid rgb(31 45 38 / 16%);
+  border-radius: 8px;
+  background: #fff;
+  color: #1f2d26;
+  font: inherit;
+  outline: none;
+}
+
+.preview-link-form input:focus {
+  border-color: rgb(7 193 96 / 50%);
+  box-shadow: 0 0 0 3px rgb(7 193 96 / 12%);
+}

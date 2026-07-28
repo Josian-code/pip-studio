@@ -1,0 +1,113 @@
+# Build outputs
+target/
+build/
+dist/
+web-admin/dist/
+frontend/dist/
+
+# Frontend dependencies, caches, and test reports
+node_modules/
+.vite/
+coverage/
+playwright-report/
+test-results/
+blob-report/
+*.tsbuildinfo
+.eslintcache
+.stylelintcache
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Backend static files generated from the frontend build
+src/main/resources/static/assets/
+src/main/resources/static/index.html
+src/main/resources/static/pip-brand-icon.png
+src/main/resources/static/app-static/
+src/main/resources/static/static/
+src/main/resources/static/portal-assets/
+src/main/resources/static/platform-logos/
+
+# Java and Maven local artifacts
+*.class
+.flattened-pom.xml
+dependency-reduced-pom.xml
+hs_err_pid*
+replay_pid*
+*.hprof
+/HELP.md
+src/main/resources/log4j.properties
+
+# Python caches and local environments
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+env/
+/tools/.cache/
+
+# Local environment and secret files
+.env
+.env.*
+!.env.example
+!**/.env.example
+*.local
+application-local.yml
+application-local.yaml
+
+# Docker configuration must live in docker-compose.yml, never env files
+/docker/**/.env
+/docker/**/.env.*
+
+# Runtime data
+/logs/
+/data/
+*.log
+
+# Local design previews and generated reports
+/output/
+/hotspot-card-preview.html
+/hotspot-detail-preview.html
+/pkcs11.txt
+
+# IDE and editor metadata
+.idea/
+.vscode/
+.apt_generated/
+.classpath
+.factorypath
+.project
+.settings/
+.springBeans
+.sts4-cache/
+.history/
+nbproject/private/
+nbbuild/
+nbdist/
+.nb-gradle/
+*.iws
+*.iml
+*.ipr
+*.swp
+*.swo
+*~
+
+# OS metadata
+.DS_Store
+Thumbs.db
+
+# Local assistant files
+.xcodemap
+.cunzhi-memory/
+/CLAUDE.md
+/TODO.md
+
+# Generated spreadsheet inspection artifacts
+*.artifact-tool.tmp.xlsx.inspect.ndjson

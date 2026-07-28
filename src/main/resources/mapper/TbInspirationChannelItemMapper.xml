@@ -1,0 +1,575 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.inspiration.mapper.TbInspirationChannelItemMapper">
+
+    <select id="upsertBatch"
+            resultType="com.pip.studio.module.inspiration.entity.TbInspirationChannelItem"
+            affectData="true"
+            flushCache="true">
+        INSERT INTO tb_inspiration_channel_item (
+            f_id,
+            f_channel_id,
+            f_workspace_id,
+            f_channel_item_key,
+            f_external_id,
+            f_title_fingerprint,
+            f_content_fingerprint,
+            f_title,
+            f_summary,
+            f_content_format,
+            f_content_body,
+            f_content_storage_key,
+            f_content_size_bytes,
+            f_author,
+            f_content_language,
+            f_source_url,
+            f_canonical_url,
+            f_canonical_url_hash,
+            f_cover_source_url,
+            f_cover_storage_key,
+            f_media_schema_version,
+            f_media_json,
+            f_primary_media_hash,
+            f_published_time,
+            f_source_updated_time,
+            f_published_time_reliable,
+            f_feed_time,
+            f_current_rank_no,
+            f_heat_available,
+            f_current_raw_heat_text,
+            f_current_raw_heat_value,
+            f_heat_score,
+            f_metric_json,
+            f_compliance_status,
+            f_compliance_reason,
+            f_rights_status,
+            f_license_code,
+            f_attribution_text,
+            f_first_seen_time,
+            f_last_seen_time,
+            f_content_changed_time,
+            f_presence_status,
+            f_expire_time,
+            f_meta_json
+        ) VALUES
+        <foreach collection="items" item="item" separator=",">
+            (
+                #{item.id},
+                #{item.channelId},
+                #{item.workspaceId},
+                #{item.channelItemKey},
+                #{item.externalId},
+                #{item.titleFingerprint},
+                #{item.contentFingerprint},
+                #{item.title},
+                #{item.summary},
+                #{item.contentFormat},
+                #{item.contentBody},
+                #{item.contentStorageKey},
+                #{item.contentSizeBytes},
+                #{item.author},
+                #{item.contentLanguage},
+                #{item.sourceUrl},
+                #{item.canonicalUrl},
+                #{item.canonicalUrlHash},
+                #{item.coverSourceUrl},
+                #{item.coverStorageKey},
+                #{item.mediaSchemaVersion},
+                #{item.mediaJson,typeHandler=com.pip.studio.config.mybatis.handler.PostgresJsonbTypeHandler},
+                #{item.primaryMediaHash},
+                #{item.publishedTime},
+                #{item.sourceUpdatedTime},
+                #{item.publishedTimeReliable},
+                #{item.feedTime},
+                #{item.currentRankNo},
+                #{item.heatAvailable},
+                #{item.currentRawHeatText},
+                #{item.currentRawHeatValue},
+                #{item.heatScore},
+                #{item.metricJson,typeHandler=com.pip.studio.config.mybatis.handler.PostgresJsonbTypeHandler},
+                #{item.complianceStatus},
+                #{item.complianceReason},
+                #{item.rightsStatus},
+                #{item.licenseCode},
+                #{item.attributionText},
+                #{item.firstSeenTime},
+                #{item.lastSeenTime},
+                #{item.contentChangedTime},
+                #{item.presenceStatus},
+                #{item.expireTime},
+                #{item.metaJson,typeHandler=com.pip.studio.config.mybatis.handler.PostgresJsonbTypeHandler}
+            )
+        </foreach>
+        ON CONFLICT (f_channel_id, f_channel_item_key)
+        WHERE f_deleted = 0
+        DO UPDATE SET
+            f_workspace_id = EXCLUDED.f_workspace_id,
+            f_external_id = EXCLUDED.f_external_id,
+            f_title_fingerprint = EXCLUDED.f_title_fingerprint,
+            f_content_fingerprint = EXCLUDED.f_content_fingerprint,
+            f_title = EXCLUDED.f_title,
+            f_summary = EXCLUDED.f_summary,
+            f_content_format = EXCLUDED.f_content_format,
+            f_content_body = EXCLUDED.f_content_body,
+            f_content_storage_key = EXCLUDED.f_content_storage_key,
+            f_content_size_bytes = EXCLUDED.f_content_size_bytes,
+            f_author = EXCLUDED.f_author,
+            f_content_language = EXCLUDED.f_content_language,
+            f_source_url = EXCLUDED.f_source_url,
+            f_canonical_url = EXCLUDED.f_canonical_url,
+            f_canonical_url_hash = EXCLUDED.f_canonical_url_hash,
+            f_cover_source_url = EXCLUDED.f_cover_source_url,
+            f_cover_storage_key = EXCLUDED.f_cover_storage_key,
+            f_media_schema_version = EXCLUDED.f_media_schema_version,
+            f_media_json = EXCLUDED.f_media_json,
+            f_primary_media_hash = EXCLUDED.f_primary_media_hash,
+            f_published_time = EXCLUDED.f_published_time,
+            f_source_updated_time = EXCLUDED.f_source_updated_time,
+            f_published_time_reliable = EXCLUDED.f_published_time_reliable,
+            f_current_rank_no = EXCLUDED.f_current_rank_no,
+            f_heat_available = EXCLUDED.f_heat_available,
+            f_current_raw_heat_text = EXCLUDED.f_current_raw_heat_text,
+            f_current_raw_heat_value = EXCLUDED.f_current_raw_heat_value,
+            f_heat_score = EXCLUDED.f_heat_score,
+            f_metric_json = EXCLUDED.f_metric_json,
+            f_compliance_status = EXCLUDED.f_compliance_status,
+            f_compliance_reason = EXCLUDED.f_compliance_reason,
+            f_rights_status = EXCLUDED.f_rights_status,
+            f_license_code = EXCLUDED.f_license_code,
+            f_attribution_text = EXCLUDED.f_attribution_text,
+            f_first_seen_time = LEAST(
+                tb_inspiration_channel_item.f_first_seen_time,
+                EXCLUDED.f_first_seen_time
+            ),
+            f_last_seen_time = EXCLUDED.f_last_seen_time,
+            f_content_changed_time = EXCLUDED.f_content_changed_time,
+            f_presence_status = EXCLUDED.f_presence_status,
+            f_expire_time = EXCLUDED.f_expire_time,
+            f_meta_json = EXCLUDED.f_meta_json,
+            f_version = tb_inspiration_channel_item.f_version + 1,
+            f_update_time = CURRENT_TIMESTAMP
+        RETURNING
+            f_id AS "id",
+            f_channel_item_key AS "channelItemKey"
+    </select>
+
+    <select id="selectRemovalCandidates"
+            resultType="com.pip.studio.module.inspiration.entity.TbInspirationChannelItem">
+        SELECT *
+        FROM tb_inspiration_channel_item
+        WHERE f_channel_id = #{channelId}
+          AND f_deleted = 0
+          AND (
+            1 = 0
+            <if test="channelItemKeys != null and !channelItemKeys.isEmpty()">
+                OR f_channel_item_key IN
+                <foreach collection="channelItemKeys" item="channelItemKey"
+                         open="(" separator="," close=")">
+                    #{channelItemKey}
+                </foreach>
+            </if>
+            <if test="externalIds != null and !externalIds.isEmpty()">
+                OR f_external_id IN
+                <foreach collection="externalIds" item="externalId"
+                         open="(" separator="," close=")">
+                    #{externalId}
+                </foreach>
+            </if>
+            <if test="canonicalUrlHashes != null and !canonicalUrlHashes.isEmpty()">
+                OR f_canonical_url_hash IN
+                <foreach collection="canonicalUrlHashes" item="canonicalUrlHash"
+                         open="(" separator="," close=")">
+                    #{canonicalUrlHash}
+                </foreach>
+            </if>
+          )
+    </select>
+
+    <select id="selectHotspotSourceContext"
+            resultType="com.pip.studio.module.inspiration.model.dto.HotspotSourceContext">
+        SELECT
+            i.f_id AS "channelItemId",
+            i.f_channel_item_key AS "channelItemKey",
+            i.f_canonical_url AS "canonicalUrl",
+            i.f_source_url AS "sourceUrl",
+            i.f_cover_source_url AS "coverSourceUrl",
+            i.f_cover_storage_key AS "coverStorageKey",
+            i.f_content_language AS "contentLanguage",
+            i.f_published_time AS "publishedTime",
+            i.f_current_rank_no AS "currentRankNo",
+            i.f_current_raw_heat_text AS "currentRawHeatText",
+            i.f_current_raw_heat_value AS "currentRawHeatValue",
+            c.f_id AS "channelId",
+            c.f_channel_key AS "channelKey",
+            c.f_channel_name AS "channelName",
+            c.f_region_override AS "regionOverride",
+            c.f_language_override AS "languageOverride",
+            p.f_id AS "platformId",
+            p.f_platform_key AS "platformKey",
+            p.f_platform_name AS "platformName",
+            p.f_platform_type AS "platformType",
+            p.f_default_region AS "defaultRegion",
+            p.f_default_language AS "defaultLanguage"
+        FROM tb_inspiration_channel_item i
+        LEFT JOIN tb_inspiration_channel c
+          ON c.f_id = i.f_channel_id
+         AND c.f_deleted = 0
+        LEFT JOIN tb_inspiration_platform p
+          ON p.f_id = c.f_platform_id
+         AND p.f_deleted = 0
+        WHERE i.f_id = #{channelItemId}
+          AND i.f_deleted = 0
+        LIMIT 1
+    </select>
+
+    <select id="listSubscriptionTimeline"
+            resultType="com.pip.studio.module.inspiration.model.dto.InspirationSubscriptionItemRow">
+        SELECT
+            i.f_id AS item_id,
+            i.f_workspace_id AS item_workspace_id,
+            c.f_id AS channel_id,
+            c.f_channel_key AS channel_key,
+            c.f_channel_name AS channel_name,
+            f.f_inspiration_type AS inspiration_type,
+            p.f_platform_key AS platform_key,
+            p.f_platform_name AS platform_name,
+            p.f_logo_source_url AS platform_logo_source_url,
+            p.f_logo_storage_key AS platform_logo_storage_key,
+            i.f_title AS title,
+            i.f_summary AS summary,
+            i.f_content_size_bytes AS content_size_bytes,
+            i.f_author AS author,
+            i.f_content_language AS content_language,
+            i.f_source_url AS source_url,
+            i.f_canonical_url AS canonical_url,
+            i.f_cover_source_url AS cover_source_url,
+            i.f_cover_storage_key AS cover_storage_key,
+            CAST(i.f_media_json AS text) AS media_json,
+            CAST(i.f_meta_json AS text) AS meta_json,
+            COALESCE((
+                SELECT jsonb_agg(
+                    jsonb_build_object(
+                        'key', industry.f_industry_key,
+                        'label', industry.f_industry_name
+                    )
+                    ORDER BY relation.f_is_primary DESC, industry.f_sort_weight, industry.f_id
+                )
+                FROM tb_inspiration_industry_relation relation
+                JOIN tb_inspiration_industry industry
+                  ON industry.f_id = relation.f_industry_id
+                 AND industry.f_classification_scope = 'content'
+                 AND industry.f_lifecycle_status = 'active'
+                 AND industry.f_visible = true
+                 AND industry.f_deleted = 0
+                WHERE relation.f_target_type = 'channel_item'
+                  AND relation.f_target_id = i.f_id
+                  AND relation.f_deleted = 0
+            ), '[]'::jsonb)::text AS industry_json,
+            i.f_heat_available AS heat_available,
+            i.f_current_raw_heat_text AS raw_heat_text,
+            i.f_current_raw_heat_value AS raw_heat_value,
+            CAST(i.f_metric_json AS text) AS metric_json,
+            i.f_published_time AS published_time,
+            i.f_source_updated_time AS source_updated_time,
+            i.f_published_time_reliable AS published_time_reliable,
+            i.f_feed_time AS feed_time,
+            i.f_last_seen_time AS last_seen_time,
+            (
+                f.f_last_read_feed_time IS NULL
+                OR (i.f_feed_time, i.f_id) &gt;
+                   (f.f_last_read_feed_time, f.f_last_read_channel_item_id)
+            ) AS unread
+        FROM tb_inspiration_user_follow f
+        JOIN tb_inspiration_channel c
+         ON c.f_id = f.f_target_id
+         AND c.f_deleted = 0
+         AND (
+             c.f_source_kind = 'rss'
+             OR (
+                 c.f_source_kind = 'html'
+                 AND c.f_collect_mode = 'html'
+                 AND c.f_adapter_code = 'generic_html'
+                 AND c.f_source_scope = 'workspace'
+                 AND COALESCE(c.f_meta_json::jsonb ->> 'htmlToRss', 'false') = 'true'
+             )
+         )
+         AND c.f_subscription_enabled = true
+         AND c.f_entry_type = 'executable_channel'
+         AND c.f_lifecycle_status = 'active'
+         AND (
+             c.f_source_scope = 'system'
+             OR (
+                 c.f_source_scope = 'workspace'
+                 AND c.f_workspace_id = #{workspaceId}
+             )
+         )
+        JOIN tb_inspiration_channel_item i
+          ON i.f_channel_id = c.f_id
+         AND i.f_deleted = 0
+         AND i.f_presence_status = 'active'
+         AND (
+             (
+                 c.f_source_scope = 'system'
+                 AND c.f_workspace_id IS NULL
+                 AND i.f_workspace_id IS NULL
+             )
+             OR (
+                 c.f_source_scope = 'workspace'
+                 AND c.f_workspace_id = #{workspaceId}
+                 AND i.f_workspace_id = #{workspaceId}
+             )
+         )
+        LEFT JOIN tb_inspiration_platform p
+          ON p.f_id = c.f_platform_id
+         AND p.f_deleted = 0
+        WHERE f.f_workspace_id = #{workspaceId}
+          AND f.f_user_id = #{userId}
+          AND f.f_follow_scene = 'subscription'
+          AND f.f_target_type = 'channel'
+          AND f.f_follow_status = 'active'
+          AND f.f_deleted = 0
+        <if test="channelId != null">
+            AND c.f_id = #{channelId}
+        </if>
+        <if test="platformId != null">
+            AND c.f_platform_id = #{platformId}
+        </if>
+        <if test="inspirationType != null and inspirationType != ''">
+            AND f.f_inspiration_type = #{inspirationType}
+        </if>
+        <if test="keyword != null and keyword != ''">
+            AND (
+                (
+                    COALESCE(i.f_title, '')
+                    || ' '
+                    || COALESCE(i.f_summary, '')
+                    || ' '
+                    || COALESCE(i.f_author, '')
+                ) ILIKE CONCAT('%', #{keyword}, '%')
+                OR (
+                    CHAR_LENGTH(#{keyword}) &gt;= 3
+                    AND (
+                        COALESCE(i.f_title, '')
+                        || ' '
+                        || COALESCE(i.f_summary, '')
+                        || ' '
+                        || COALESCE(i.f_author, '')
+                    ) % #{keyword}
+                )
+            )
+        </if>
+        <if test="cursorFeedTime != null and cursorItemId != null">
+            AND (i.f_feed_time, i.f_id) &lt; (#{cursorFeedTime}, #{cursorItemId})
+        </if>
+        ORDER BY i.f_feed_time DESC, i.f_id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="listDiscoveryChannelPreview"
+            resultType="com.pip.studio.module.inspiration.model.dto.InspirationSubscriptionItemRow">
+        SELECT
+            i.f_id AS item_id,
+            i.f_workspace_id AS item_workspace_id,
+            c.f_id AS channel_id,
+            c.f_channel_key AS channel_key,
+            c.f_channel_name AS channel_name,
+            '' AS inspiration_type,
+            p.f_platform_key AS platform_key,
+            p.f_platform_name AS platform_name,
+            p.f_logo_source_url AS platform_logo_source_url,
+            p.f_logo_storage_key AS platform_logo_storage_key,
+            i.f_title AS title,
+            i.f_summary AS summary,
+            i.f_content_size_bytes AS content_size_bytes,
+            i.f_author AS author,
+            i.f_content_language AS content_language,
+            i.f_source_url AS source_url,
+            i.f_canonical_url AS canonical_url,
+            i.f_cover_source_url AS cover_source_url,
+            i.f_cover_storage_key AS cover_storage_key,
+            CAST(i.f_media_json AS text) AS media_json,
+            CAST(i.f_meta_json AS text) AS meta_json,
+            '[]' AS industry_json,
+            i.f_heat_available AS heat_available,
+            i.f_current_raw_heat_text AS raw_heat_text,
+            i.f_current_raw_heat_value AS raw_heat_value,
+            CAST(i.f_metric_json AS text) AS metric_json,
+            i.f_published_time AS published_time,
+            i.f_source_updated_time AS source_updated_time,
+            i.f_published_time_reliable AS published_time_reliable,
+            i.f_feed_time AS feed_time,
+            i.f_last_seen_time AS last_seen_time,
+            false AS unread
+        FROM tb_inspiration_channel c
+        JOIN tb_inspiration_channel_item i
+          ON i.f_channel_id = c.f_id
+         AND i.f_workspace_id IS NULL
+         AND i.f_presence_status = 'active'
+         AND i.f_deleted = 0
+        LEFT JOIN tb_inspiration_platform p
+          ON p.f_id = c.f_platform_id
+         AND p.f_deleted = 0
+        WHERE c.f_id = #{channelId}
+          AND c.f_source_scope = 'system'
+          AND c.f_subscription_enabled = true
+          AND c.f_subscription_catalog_visible = true
+          AND c.f_lifecycle_status = 'active'
+          AND c.f_deleted = 0
+        ORDER BY i.f_feed_time DESC, i.f_id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectReadableSubscriptionDetail"
+            resultType="com.pip.studio.module.inspiration.model.dto.InspirationSubscriptionDetailRow">
+        SELECT
+            i.f_id AS item_id,
+            i.f_workspace_id AS item_workspace_id,
+            c.f_id AS channel_id,
+            c.f_channel_key AS channel_key,
+            c.f_channel_name AS channel_name,
+            f.f_inspiration_type AS inspiration_type,
+            p.f_platform_key AS platform_key,
+            p.f_platform_name AS platform_name,
+            p.f_logo_source_url AS platform_logo_source_url,
+            p.f_logo_storage_key AS platform_logo_storage_key,
+            i.f_title AS title,
+            i.f_summary AS summary,
+            i.f_content_format AS content_format,
+            i.f_content_body AS content_body,
+            i.f_content_storage_key AS content_storage_key,
+            i.f_content_size_bytes AS content_size_bytes,
+            i.f_author AS author,
+            i.f_content_language AS content_language,
+            i.f_source_url AS source_url,
+            i.f_canonical_url AS canonical_url,
+            i.f_cover_source_url AS cover_source_url,
+            i.f_cover_storage_key AS cover_storage_key,
+            CAST(i.f_media_json AS text) AS media_json,
+            CAST(i.f_meta_json AS text) AS meta_json,
+            COALESCE((
+                SELECT jsonb_agg(
+                    jsonb_build_object(
+                        'key', industry.f_industry_key,
+                        'label', industry.f_industry_name
+                    )
+                    ORDER BY relation.f_is_primary DESC, industry.f_sort_weight, industry.f_id
+                )
+                FROM tb_inspiration_industry_relation relation
+                JOIN tb_inspiration_industry industry
+                  ON industry.f_id = relation.f_industry_id
+                 AND industry.f_classification_scope = 'content'
+                 AND industry.f_lifecycle_status = 'active'
+                 AND industry.f_visible = true
+                 AND industry.f_deleted = 0
+                WHERE relation.f_target_type = 'channel_item'
+                  AND relation.f_target_id = i.f_id
+                  AND relation.f_deleted = 0
+            ), '[]'::jsonb)::text AS industry_json,
+            i.f_heat_available AS heat_available,
+            i.f_current_raw_heat_text AS raw_heat_text,
+            i.f_current_raw_heat_value AS raw_heat_value,
+            CAST(i.f_metric_json AS text) AS metric_json,
+            i.f_published_time AS published_time,
+            i.f_source_updated_time AS source_updated_time,
+            i.f_published_time_reliable AS published_time_reliable,
+            i.f_feed_time AS feed_time,
+            i.f_last_seen_time AS last_seen_time,
+            CASE
+                WHEN f.f_last_read_feed_time IS NULL THEN true
+                ELSE (i.f_feed_time, i.f_id) &gt;
+                     (f.f_last_read_feed_time, f.f_last_read_channel_item_id)
+            END AS unread
+        FROM tb_inspiration_channel_item i
+        JOIN tb_inspiration_channel c
+         ON c.f_id = i.f_channel_id
+         AND c.f_deleted = 0
+         AND (
+             c.f_source_kind = 'rss'
+             OR (
+                 c.f_source_kind = 'html'
+                 AND c.f_collect_mode = 'html'
+                 AND c.f_adapter_code = 'generic_html'
+                 AND c.f_source_scope = 'workspace'
+                 AND COALESCE(c.f_meta_json::jsonb ->> 'htmlToRss', 'false') = 'true'
+             )
+         )
+         AND c.f_subscription_enabled = true
+         AND c.f_entry_type = 'executable_channel'
+         AND c.f_lifecycle_status = 'active'
+        LEFT JOIN tb_inspiration_platform p
+          ON p.f_id = c.f_platform_id
+         AND p.f_deleted = 0
+        JOIN tb_inspiration_user_follow f
+          ON f.f_workspace_id = #{workspaceId}
+         AND f.f_user_id = #{userId}
+         AND f.f_follow_scene = 'subscription'
+         AND f.f_target_type = 'channel'
+         AND f.f_target_id = c.f_id
+         AND f.f_follow_status = 'active'
+         AND f.f_deleted = 0
+        WHERE i.f_id = #{itemId}
+          AND i.f_deleted = 0
+          AND i.f_presence_status = 'active'
+          AND (
+              (
+                  c.f_source_scope = 'system'
+                  AND c.f_workspace_id IS NULL
+                  AND i.f_workspace_id IS NULL
+              )
+              OR (
+                  c.f_source_scope = 'workspace'
+                  AND c.f_workspace_id = #{workspaceId}
+                  AND i.f_workspace_id = #{workspaceId}
+              )
+          )
+        LIMIT 1
+    </select>
+
+    <select id="listLatestSubscriptionCursors"
+            resultType="com.pip.studio.module.inspiration.model.dto.InspirationLatestCursorRow">
+        SELECT DISTINCT ON (f.f_target_id)
+            f.f_target_id AS channel_id,
+            i.f_id AS channel_item_id,
+            i.f_feed_time AS feed_time
+        FROM tb_inspiration_user_follow f
+        JOIN tb_inspiration_channel c
+         ON c.f_id = f.f_target_id
+         AND c.f_deleted = 0
+         AND (
+             c.f_source_kind = 'rss'
+             OR (
+                 c.f_source_kind = 'html'
+                 AND c.f_collect_mode = 'html'
+                 AND c.f_adapter_code = 'generic_html'
+                 AND c.f_source_scope = 'workspace'
+                 AND COALESCE(c.f_meta_json::jsonb ->> 'htmlToRss', 'false') = 'true'
+             )
+         )
+         AND c.f_subscription_enabled = true
+        JOIN tb_inspiration_channel_item i
+          ON i.f_channel_id = f.f_target_id
+         AND i.f_deleted = 0
+         AND i.f_presence_status = 'active'
+         AND (
+             (
+                 c.f_source_scope = 'system'
+                 AND c.f_workspace_id IS NULL
+                 AND i.f_workspace_id IS NULL
+             )
+             OR (
+                 c.f_source_scope = 'workspace'
+                 AND c.f_workspace_id = #{workspaceId}
+                 AND i.f_workspace_id = #{workspaceId}
+             )
+         )
+        WHERE f.f_workspace_id = #{workspaceId}
+          AND f.f_user_id = #{userId}
+          AND f.f_follow_scene = 'subscription'
+          AND f.f_target_type = 'channel'
+          AND f.f_follow_status = 'active'
+          AND f.f_deleted = 0
+        ORDER BY f.f_target_id, i.f_feed_time DESC, i.f_id DESC
+    </select>
+</mapper>

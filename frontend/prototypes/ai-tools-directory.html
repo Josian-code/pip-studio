@@ -1,0 +1,1424 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pip Studio AI 工具工作台原型</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --studio-workspace: #f5f6f8;
+        --studio-shell: #f1f2f6;
+        --studio-menu: #f8f9fb;
+        --studio-card-radius: 16px;
+        --studio-card-surface: #fff;
+        --studio-card-shadow: 0 0 0 1px rgb(15 23 42 / 3.5%), 0 8px 22px rgb(15 23 42 / 4.5%);
+        --studio-card-shadow-hover: 0 0 0 1px rgb(15 23 42 / 5%), 0 14px 30px rgb(15 23 42 / 7.5%);
+        --studio-card-shadow-active: 0 0 0 1px rgb(102 87 255 / 16%), 0 14px 30px rgb(102 87 255 / 10%);
+        --studio-card-hover-transform: translateY(-2px);
+        --studio-card-hover-transition: 190ms cubic-bezier(0.2, 0, 0, 1);
+        --studio-shell-hover-bg: rgb(255 255 255 / 42%);
+        --studio-shell-press-bg: rgb(255 255 255 / 58%);
+        --studio-popover-hover-bg: rgb(29 29 31 / 5.5%);
+        --studio-line: rgb(29 29 31 / 8%);
+        --studio-line-strong: rgb(29 29 31 / 12%);
+        --studio-text: #1d1d1f;
+        --studio-text-secondary: #4f5662;
+        --studio-text-muted: #7b8190;
+        --studio-text-faint: #a1a8b5;
+        --studio-primary: #6657ff;
+        --studio-primary-soft: #f1eeff;
+        --studio-green: #16855a;
+        --studio-green-soft: #eaf7f0;
+        --studio-blue: #1f73e8;
+        --studio-blue-soft: #edf4ff;
+        --studio-amber: #a96800;
+        --studio-amber-soft: #fff3df;
+        --studio-rose: #c43b62;
+        --studio-rose-soft: #fff0f4;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        background: var(--studio-workspace);
+      }
+
+      body {
+        margin: 0;
+        min-width: 1180px;
+        min-height: 100vh;
+        color: var(--studio-text);
+        background: var(--studio-workspace);
+        font-family:
+          Geist,
+          -apple-system,
+          BlinkMacSystemFont,
+          "SF Pro Display",
+          "PingFang SC",
+          "Microsoft YaHei",
+          "Segoe UI",
+          sans-serif;
+        letter-spacing: 0;
+      }
+
+      button,
+      input,
+      textarea {
+        font: inherit;
+      }
+
+      button {
+        cursor: pointer;
+      }
+
+      button:focus-visible,
+      input:focus-visible,
+      textarea:focus-visible {
+        outline: 2px solid rgb(102 87 255 / 30%);
+        outline-offset: 2px;
+      }
+
+      .studio-shell {
+        display: grid;
+        grid-template-columns: 86px 282px minmax(0, 1fr);
+        min-height: 100vh;
+      }
+
+      .primary-rail {
+        display: grid;
+        grid-template-rows: auto 1fr auto;
+        gap: 18px;
+        padding: 16px 10px;
+        border-right: 1px solid rgb(29 29 31 / 5%);
+        background: var(--studio-shell);
+      }
+
+      .brand-mark {
+        display: grid;
+        width: 50px;
+        height: 50px;
+        margin: 0 auto;
+        place-items: center;
+        border-radius: 18px;
+        background: linear-gradient(135deg, #1d1d1f, #6657ff);
+        color: #fff;
+        font-size: 13px;
+        font-weight: 700;
+      }
+
+      .rail-nav,
+      .rail-bottom {
+        display: grid;
+        align-content: start;
+        gap: 7px;
+      }
+
+      .rail-item {
+        display: grid;
+        width: 62px;
+        min-height: 58px;
+        justify-items: center;
+        align-content: center;
+        gap: 4px;
+        border: 0;
+        border-radius: 18px;
+        background: transparent;
+        color: var(--studio-text-muted);
+        font-size: 12px;
+        line-height: 16px;
+        font-weight: 500;
+        transition:
+          background 160ms ease,
+          color 160ms ease;
+      }
+
+      .rail-item:hover,
+      .rail-item.active {
+        background: var(--studio-shell-hover-bg);
+        color: var(--studio-text);
+      }
+
+      .rail-item i {
+        width: 21px;
+        height: 21px;
+      }
+
+      .menu-panel {
+        display: grid;
+        grid-template-rows: auto auto minmax(0, 1fr);
+        min-width: 0;
+        padding: 18px 14px;
+        border-right: 1px solid var(--studio-line);
+        background: var(--studio-menu);
+      }
+
+      .menu-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 0 4px;
+      }
+
+      .menu-head strong {
+        font-size: 16px;
+        line-height: 24px;
+        font-weight: 700;
+      }
+
+      .icon-button {
+        display: grid;
+        width: 34px;
+        height: 34px;
+        place-items: center;
+        border: 0;
+        border-radius: 999px;
+        background: transparent;
+        color: var(--studio-text-muted);
+      }
+
+      .icon-button:hover {
+        background: var(--studio-shell-hover-bg);
+        color: var(--studio-text);
+      }
+
+      .icon-button i {
+        width: 18px;
+        height: 18px;
+      }
+
+      .menu-search {
+        position: relative;
+        display: flex;
+        height: 42px;
+        align-items: center;
+        gap: 10px;
+        margin: 16px 2px 12px;
+        padding: 0 14px;
+        border: 1px solid var(--studio-line);
+        border-radius: 999px;
+        background: #fff;
+        color: var(--studio-text-muted);
+      }
+
+      .menu-search i {
+        width: 17px;
+        height: 17px;
+        flex: 0 0 auto;
+      }
+
+      .menu-search input {
+        min-width: 0;
+        width: 100%;
+        height: 40px;
+        border: 0;
+        outline: 0;
+        background: transparent;
+        color: var(--studio-text);
+        font-size: 14px;
+        line-height: 20px;
+      }
+
+      .menu-scroll {
+        min-height: 0;
+        overflow: auto;
+        padding: 0 2px 8px;
+      }
+
+      .menu-section {
+        display: grid;
+        gap: 6px;
+        margin-bottom: 18px;
+      }
+
+      .menu-section-title {
+        padding: 0 8px;
+        color: var(--studio-text-muted);
+        font-size: 12px;
+        line-height: 18px;
+        font-weight: 600;
+      }
+
+      .menu-item {
+        display: grid;
+        grid-template-columns: 30px minmax(0, 1fr) auto;
+        gap: 10px;
+        align-items: center;
+        width: 100%;
+        min-height: 42px;
+        border: 0;
+        border-radius: 14px;
+        background: transparent;
+        color: var(--studio-text-secondary);
+        padding: 6px 8px;
+        text-align: left;
+        transition:
+          background 160ms ease,
+          color 160ms ease;
+      }
+
+      .menu-item:hover {
+        background: var(--studio-shell-hover-bg);
+        color: var(--studio-text);
+      }
+
+      .menu-item.active {
+        background: #fff;
+        color: var(--studio-text);
+        box-shadow:
+          0 1px 0 rgb(255 255 255 / 88%) inset,
+          0 7px 18px rgb(15 23 42 / 5.5%);
+      }
+
+      .menu-item i {
+        width: 17px;
+        height: 17px;
+      }
+
+      .menu-icon {
+        display: grid;
+        width: 30px;
+        height: 30px;
+        place-items: center;
+        border-radius: 11px;
+        background: rgb(29 29 31 / 5%);
+        color: var(--studio-text-secondary);
+      }
+
+      .menu-item.active .menu-icon {
+        background: var(--studio-primary-soft);
+        color: var(--studio-primary);
+      }
+
+      .menu-label {
+        overflow: hidden;
+        font-size: 14px;
+        line-height: 20px;
+        font-weight: 600;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .menu-count {
+        color: var(--studio-text-faint);
+        font-size: 12px;
+        line-height: 16px;
+        font-weight: 600;
+      }
+
+      .workspace {
+        min-width: 0;
+        padding: 48px;
+      }
+
+      .view {
+        display: none;
+      }
+
+      .view.active {
+        display: grid;
+        gap: 16px;
+      }
+
+      .workspace-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 18px;
+      }
+
+      .workspace-title h1 {
+        margin: 0;
+        font-size: 22px;
+        line-height: 30px;
+        font-weight: 700;
+      }
+
+      .workspace-title p {
+        max-width: 760px;
+        margin: 6px 0 0;
+        color: var(--studio-text-muted);
+        font-size: 14px;
+        line-height: 20px;
+      }
+
+      .workspace-tools {
+        display: flex;
+        flex: 0 0 auto;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .workspace-search {
+        display: inline-flex;
+        width: 288px;
+        height: 42px;
+        align-items: center;
+        gap: 10px;
+        padding: 0 14px;
+        border: 1px solid var(--studio-line);
+        border-radius: 999px;
+        background: #fff;
+        color: var(--studio-text-muted);
+      }
+
+      .workspace-search i {
+        width: 18px;
+        height: 18px;
+      }
+
+      .workspace-search input {
+        width: 100%;
+        height: 40px;
+        min-width: 0;
+        border: 0;
+        outline: 0;
+        background: transparent;
+        color: var(--studio-text);
+        font-size: 14px;
+        line-height: 20px;
+      }
+
+      .button {
+        display: inline-flex;
+        height: 38px;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        border: 1px solid var(--studio-line);
+        border-radius: 999px;
+        background: #fff;
+        color: var(--studio-text-secondary);
+        font-size: 14px;
+        line-height: 20px;
+        font-weight: 600;
+        padding: 0 14px;
+        transition:
+          background 160ms ease,
+          box-shadow 160ms ease,
+          transform 160ms ease,
+          color 160ms ease;
+      }
+
+      .button:hover {
+        color: var(--studio-text);
+        box-shadow: 0 8px 20px rgb(15 23 42 / 4.5%);
+        transform: translateY(-1px);
+      }
+
+      .button.primary {
+        border-color: transparent;
+        background: var(--studio-text);
+        color: #fff;
+      }
+
+      .button i {
+        width: 16px;
+        height: 16px;
+      }
+
+      .context-strip {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 12px;
+        align-items: center;
+        min-height: 76px;
+        padding: 16px 18px;
+        border-radius: var(--studio-card-radius);
+        background: var(--studio-card-surface);
+        box-shadow: var(--studio-card-shadow);
+      }
+
+      .context-strip strong {
+        display: block;
+        font-size: 16px;
+        line-height: 24px;
+        font-weight: 700;
+      }
+
+      .context-strip span {
+        display: block;
+        margin-top: 2px;
+        color: var(--studio-text-muted);
+        font-size: 13px;
+        line-height: 18px;
+      }
+
+      .context-tags,
+      .tool-tags {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 7px;
+      }
+
+      .tag {
+        display: inline-flex;
+        min-height: 26px;
+        align-items: center;
+        border-radius: 999px;
+        background: rgb(29 29 31 / 5%);
+        color: var(--studio-text-secondary);
+        font-size: 12px;
+        line-height: 16px;
+        font-weight: 600;
+        padding: 0 9px;
+      }
+
+      .tag.blue {
+        background: var(--studio-blue-soft);
+        color: var(--studio-blue);
+      }
+
+      .tag.green {
+        background: var(--studio-green-soft);
+        color: var(--studio-green);
+      }
+
+      .tag.amber {
+        background: var(--studio-amber-soft);
+        color: var(--studio-amber);
+      }
+
+      .tag.rose {
+        background: var(--studio-rose-soft);
+        color: var(--studio-rose);
+      }
+
+      .tool-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+      }
+
+      .tool-card {
+        display: grid;
+        min-height: 218px;
+        align-content: space-between;
+        gap: 16px;
+        padding: 18px;
+        border: 0;
+        border-radius: var(--studio-card-radius);
+        background: var(--studio-card-surface);
+        box-shadow: var(--studio-card-shadow);
+        transition:
+          transform var(--studio-card-hover-transition),
+          box-shadow var(--studio-card-hover-transition);
+      }
+
+      .tool-card:hover {
+        box-shadow: var(--studio-card-shadow-hover);
+        transform: var(--studio-card-hover-transform);
+      }
+
+      .tool-card.hidden {
+        display: none;
+      }
+
+      .tool-top {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .tool-icon {
+        display: grid;
+        width: 46px;
+        height: 46px;
+        place-items: center;
+        border-radius: 16px;
+        background: var(--studio-primary-soft);
+        color: var(--studio-primary);
+      }
+
+      .tool-icon i {
+        width: 21px;
+        height: 21px;
+      }
+
+      .tool-logo {
+        width: 46px;
+        height: 46px;
+        border-radius: 16px;
+        background: rgb(29 29 31 / 5%);
+      }
+
+      .tool-badge {
+        display: inline-flex;
+        height: 26px;
+        align-items: center;
+        border-radius: 999px;
+        font-size: 12px;
+        line-height: 16px;
+        font-weight: 700;
+        padding: 0 9px;
+      }
+
+      .tool-badge.internal {
+        background: var(--studio-green-soft);
+        color: var(--studio-green);
+      }
+
+      .tool-badge.external {
+        background: var(--studio-blue-soft);
+        color: var(--studio-blue);
+      }
+
+      .tool-main h3 {
+        margin: 0;
+        font-size: 16px;
+        line-height: 24px;
+        font-weight: 700;
+      }
+
+      .tool-main p {
+        margin: 7px 0 0;
+        color: var(--studio-text-muted);
+        font-size: 14px;
+        line-height: 20px;
+      }
+
+      .tool-foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .tool-meta {
+        color: var(--studio-text-faint);
+        font-size: 12px;
+        line-height: 16px;
+        font-weight: 600;
+      }
+
+      .card-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .small-button {
+        display: inline-flex;
+        height: 31px;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid var(--studio-line);
+        border-radius: 999px;
+        background: #fff;
+        color: var(--studio-text-secondary);
+        font-size: 12px;
+        line-height: 16px;
+        font-weight: 700;
+        padding: 0 10px;
+      }
+
+      .small-button.dark {
+        border-color: transparent;
+        background: var(--studio-text);
+        color: #fff;
+      }
+
+      .small-button i {
+        width: 14px;
+        height: 14px;
+      }
+
+      .empty-card {
+        display: none;
+        min-height: 154px;
+        align-items: center;
+        justify-content: center;
+        border-radius: var(--studio-card-radius);
+        background: var(--studio-card-surface);
+        box-shadow: var(--studio-card-shadow);
+        color: var(--studio-text-muted);
+        font-size: 14px;
+        line-height: 20px;
+      }
+
+      .empty-card.show {
+        display: flex;
+      }
+
+      .submit-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 320px;
+        gap: 14px;
+      }
+
+      .form-card,
+      .side-card {
+        border-radius: var(--studio-card-radius);
+        background: var(--studio-card-surface);
+        box-shadow: var(--studio-card-shadow);
+      }
+
+      .form-card {
+        padding: 20px;
+      }
+
+      .submit-tabs {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+        margin-bottom: 16px;
+      }
+
+      .submit-tab {
+        border: 0;
+        border-radius: 16px;
+        background: #fff;
+        box-shadow: var(--studio-card-shadow);
+        padding: 14px;
+        text-align: left;
+      }
+
+      .submit-tab.active {
+        box-shadow: var(--studio-card-shadow-active);
+      }
+
+      .submit-tab strong {
+        display: block;
+        font-size: 14px;
+        line-height: 20px;
+      }
+
+      .submit-tab span {
+        display: block;
+        margin-top: 4px;
+        color: var(--studio-text-muted);
+        font-size: 12px;
+        line-height: 16px;
+      }
+
+      .form-grid {
+        display: grid;
+        gap: 12px;
+      }
+
+      .field {
+        display: grid;
+        gap: 6px;
+      }
+
+      .field label {
+        color: var(--studio-text-secondary);
+        font-size: 14px;
+        line-height: 20px;
+        font-weight: 600;
+      }
+
+      .field input,
+      .field textarea {
+        width: 100%;
+        border: 1px solid var(--studio-line);
+        border-radius: 14px;
+        background: #fff;
+        color: var(--studio-text);
+        font-size: 14px;
+        line-height: 20px;
+        padding: 10px 12px;
+      }
+
+      .field textarea {
+        min-height: 96px;
+        resize: vertical;
+      }
+
+      .side-card {
+        display: grid;
+        align-content: start;
+        gap: 12px;
+        padding: 18px;
+      }
+
+      .side-card strong {
+        font-size: 16px;
+        line-height: 24px;
+      }
+
+      .side-card p {
+        margin: 0;
+        color: var(--studio-text-muted);
+        font-size: 14px;
+        line-height: 21px;
+      }
+
+      @media (max-width: 1320px) {
+        body {
+          min-width: 1024px;
+        }
+
+        .studio-shell {
+          grid-template-columns: 82px 268px minmax(0, 1fr);
+        }
+
+        .workspace {
+          padding: 40px;
+        }
+
+        .tool-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .context-strip,
+        .submit-layout {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="studio-shell">
+      <aside class="primary-rail" aria-label="主导航">
+        <div class="brand-mark">PIP</div>
+        <nav class="rail-nav">
+          <button class="rail-item" type="button"><i data-lucide="sparkles"></i><span>Ai创作</span></button>
+          <button class="rail-item" type="button"><i data-lucide="layout-dashboard"></i><span>主页</span></button>
+          <button class="rail-item" type="button"><i data-lucide="lightbulb"></i><span>灵感</span></button>
+          <button class="rail-item" type="button"><i data-lucide="folder-open"></i><span>作品</span></button>
+          <button class="rail-item" type="button"><i data-lucide="share-2"></i><span>社交</span></button>
+          <button class="rail-item" type="button"><i data-lucide="archive"></i><span>素材</span></button>
+          <button class="rail-item" type="button"><i data-lucide="activity"></i><span>运营</span></button>
+          <button class="rail-item" type="button"><i data-lucide="map"></i><span>GEO</span></button>
+          <button class="rail-item active" type="button"><i data-lucide="wrench"></i><span>Ai工具</span></button>
+        </nav>
+        <div class="rail-bottom">
+          <button class="rail-item" type="button"><i data-lucide="settings"></i><span>更多</span></button>
+        </div>
+      </aside>
+
+      <aside class="menu-panel" aria-label="AI 工具展开菜单">
+        <div class="menu-head">
+          <strong>Pip Studio</strong>
+          <button class="icon-button" type="button" aria-label="收起菜单"><i data-lucide="x"></i></button>
+        </div>
+
+        <label class="menu-search">
+          <i data-lucide="search"></i>
+          <input id="menuSearch" type="search" placeholder="搜索工具或分类" />
+        </label>
+
+        <div class="menu-scroll">
+          <section class="menu-section" aria-label="站内工具">
+            <div class="menu-section-title">站内工具</div>
+            <button class="menu-item active" type="button" data-route="internal-all">
+              <span class="menu-icon"><i data-lucide="layers-3"></i></span>
+              <span class="menu-label">全部站内工具</span>
+              <span class="menu-count">12</span>
+            </button>
+            <button class="menu-item" type="button" data-route="internal-writing">
+              <span class="menu-icon"><i data-lucide="pen-line"></i></span>
+              <span class="menu-label">内容创作</span>
+              <span class="menu-count">4</span>
+            </button>
+            <button class="menu-item" type="button" data-route="internal-media">
+              <span class="menu-icon"><i data-lucide="image"></i></span>
+              <span class="menu-label">图片视频</span>
+              <span class="menu-count">4</span>
+            </button>
+            <button class="menu-item" type="button" data-route="internal-publish">
+              <span class="menu-icon"><i data-lucide="send"></i></span>
+              <span class="menu-label">发布检查</span>
+              <span class="menu-count">4</span>
+            </button>
+          </section>
+
+          <section class="menu-section" aria-label="外部导航">
+            <div class="menu-section-title">外部导航</div>
+            <button class="menu-item" type="button" data-route="external-all">
+              <span class="menu-icon"><i data-lucide="globe-2"></i></span>
+              <span class="menu-label">全部外部工具</span>
+              <span class="menu-count">128</span>
+            </button>
+            <button class="menu-item" type="button" data-route="external-writing">
+              <span class="menu-icon"><i data-lucide="message-square-text"></i></span>
+              <span class="menu-label">文本写作</span>
+              <span class="menu-count">31</span>
+            </button>
+            <button class="menu-item" type="button" data-route="external-image">
+              <span class="menu-icon"><i data-lucide="palette"></i></span>
+              <span class="menu-label">图像设计</span>
+              <span class="menu-count">26</span>
+            </button>
+            <button class="menu-item" type="button" data-route="external-video">
+              <span class="menu-icon"><i data-lucide="clapperboard"></i></span>
+              <span class="menu-label">视频音频</span>
+              <span class="menu-count">22</span>
+            </button>
+            <button class="menu-item" type="button" data-route="external-dev">
+              <span class="menu-icon"><i data-lucide="code-2"></i></span>
+              <span class="menu-label">开发模型</span>
+              <span class="menu-count">18</span>
+            </button>
+          </section>
+
+          <section class="menu-section" aria-label="个人入口">
+            <div class="menu-section-title">个人</div>
+            <button class="menu-item" type="button" data-route="favorites">
+              <span class="menu-icon"><i data-lucide="star"></i></span>
+              <span class="menu-label">我的常用</span>
+              <span class="menu-count">6</span>
+            </button>
+            <button class="menu-item" type="button" data-route="submit">
+              <span class="menu-icon"><i data-lucide="plus-circle"></i></span>
+              <span class="menu-label">提交审核</span>
+              <span class="menu-count">2</span>
+            </button>
+          </section>
+        </div>
+      </aside>
+
+      <main class="workspace">
+        <section class="view active" data-view="tools">
+          <div class="workspace-head">
+            <div class="workspace-title">
+              <h1 id="routeTitle">全部站内工具</h1>
+              <p id="routeDesc">站内工具是 Pip Studio 自己承载的能力，用户点击后直接在工作台里使用。</p>
+            </div>
+            <div class="workspace-tools">
+              <label class="workspace-search">
+                <i data-lucide="search"></i>
+                <input id="toolSearch" type="search" placeholder="搜索当前工具" />
+              </label>
+              <button class="button" type="button"><i data-lucide="clock-3"></i>最近使用</button>
+            </div>
+          </div>
+
+          <div class="context-strip">
+            <div>
+              <strong id="routeStripTitle">站内路由是可执行工具，不是外链导航。</strong>
+              <span id="routeStripDesc">结果会沉淀到作品、素材、发布包或任务，属于工作台业务链路。</span>
+            </div>
+            <div class="context-tags" id="routeTags">
+              <span class="tag green">直接使用</span>
+              <span class="tag blue">保存到工作台</span>
+              <span class="tag">进入任务链路</span>
+            </div>
+          </div>
+
+          <div class="tool-grid" id="toolGrid">
+            <article class="tool-card" data-source="internal" data-category="writing" data-keywords="文章改写 写作 公众号 小红书">
+              <div class="tool-top">
+                <span class="tool-icon"><i data-lucide="file-pen-line"></i></span>
+                <span class="tool-badge internal">站内</span>
+              </div>
+              <div class="tool-main">
+                <h3>文章改写</h3>
+                <p>把草稿改成更适合公众号、小红书或短视频口播的表达。</p>
+              </div>
+              <div class="tool-foot">
+                <span class="tool-meta">输出到作品</span>
+                <button class="small-button dark" type="button">立即使用</button>
+              </div>
+            </article>
+
+            <article class="tool-card" data-source="internal" data-category="writing" data-keywords="标题 小红书 运营 爆款">
+              <div class="tool-top">
+                <span class="tool-icon"><i data-lucide="heading-1"></i></span>
+                <span class="tool-badge internal">站内</span>
+              </div>
+              <div class="tool-main">
+                <h3>标题实验室</h3>
+                <p>根据主题、卖点和人群生成多组标题方向。</p>
+              </div>
+              <div class="tool-foot">
+                <span class="tool-meta">创作入口</span>
+                <button class="small-button dark" type="button">立即使用</button>
+              </div>
+            </article>
+
+            <article class="tool-card" data-source="internal" data-category="writing" data-keywords="摘要 导语 公众号">
+              <div class="tool-top">
+                <span class="tool-icon"><i data-lucide="text-select"></i></span>
+                <span class="tool-badge internal">站内</span>
+              </div>
+              <div class="tool-main">
+                <h3>公众号摘要</h3>
+                <p>从正文中提取摘要、导语和封面短文案。</p>
+              </div>
+              <div class="tool-foot">
+                <span class="tool-meta">微信场景</span>
+                <button class="small-button dark" type="button">立即使用</button>
+              </div>
+            </article>
+
+            <article class="tool-card" data-source="internal" data-category="media" data-keywords="封面 生图 图片 素材">
+              <div class="tool-top">
+                <span class="tool-icon"><i data-lucide="image-plus"></i></span>
+                <span class="tool-badge internal">站内</span>
+              </div>
+              <div class="tool-main">
+                <h3>封面生成</h3>
+                <p>按平台比例生成封面方向，自动回到素材库。</p>
+              </div>
+              <div class="tool-foot">
+                <span class="tool-meta">输出到素材</span>
+                <button class="small-button dark" type="button">立即使用</button>
+              </div>
+            </article>
+
+            <article class="tool-card" data-source="internal" data-category="media" data-keywords="视频 脚本 分镜 口播">
+              <div class="tool-top">
+                <span class="tool-icon"><i data-lucide="clapperboard"></i></span>
+                <span class="tool-badge internal">站内</span>
+              </div>
+              <div class="tool-main">
+                <h3>视频脚本</h3>
+                <p>从选题生成口播脚本、镜头结构和发布文案。</p>
+              </div>
+              <div class="tool-foot">
+                <span class="tool-meta">发布包准备</span>
+                <button class="small-button dark" type="button">立即使用</button>
+              </div>
+            </article>
+
+            <article class="tool-card" data-source="internal" data-category="publish" data-keywords="检测 AI味 风险 敏感词">
+              <div class="tool-top">
+                <span class="tool-icon"><i data-lucide="shield-check"></i></span>
+                <span class="tool-badge internal">站内</span>
+              </div>
+              <div class="tool-main">
+                <h3>内容检测</h3>
+                <p>检查 AI 痕迹、敏感词和平台发布风险。</p>
+              </div>
+              <div class="tool-foot">
+                <span class="tool-meta">发布前检查</span>
+                <button class="small-button dark" type="button">立即使用</button>
+              </div>
+            </article>
+
+            <article class="tool-card" data-source="internal" data-category="publish" data-keywords="平台适配 公众号 小红书 百家号">
+              <div class="tool-top">
+                <span class="tool-icon"><i data-lucide="route"></i></span>
+                <span class="tool-badge internal">站内</span>
+              </div>
+              <div class="tool-main">
+                <h3>平台适配</h3>
+                <p>把同一内容改成不同平台、创作类型和账号口吻。</p>
+              </div>
+              <div class="tool-foot">
+                <span class="tool-meta">生成发布包</span>
+                <button class="small-button dark" type="button">立即使用</button>
+              </div>
+            </article>
+
+            <article class="tool-card" data-source="external" data-category="writing" data-keywords="ChatGPT 写作 对话 代码 海外">
+              <div class="tool-top">
+                <img class="tool-logo" alt="ChatGPT" src="https://www.google.com/s2/favicons?domain=openai.com&sz=64" />
+                <span class="tool-badge external">外部</span>
+              </div>
+              <div class="tool-main">
+                <h3>ChatGPT</h3>
+                <p>通用对话、写作、代码辅助和多轮任务拆解。</p>
+              </div>
+              <div class="tool-foot">
+                <span class="tool-meta">openai.com</span>
+                <span class="card-actions">
+                  <button class="small-button" type="button">收藏</button>
+                  <button class="small-button dark" type="button">访问官网</button>
+                </span>
+              </div>
+            </article>
+
+            <article class="tool-card" data-source="external" data-category="writing" data-keywords="Kimi 长文 文档 阅读 国内">
+              <div class="tool-top">
+                <img class="tool-logo" alt="Kimi" src="https://www.google.com/s2/favicons?domain=kimi.moonshot.cn&sz=64" />
+                <span class="tool-badge external">外部</span>
+              </div>
+              <div class="tool-main">
+                <h3>Kimi</h3>
+                <p>适合长文档阅读、资料总结和创作输入整理。</p>
+              </div>
+              <div class="tool-foot">
+                <span class="tool-meta">kimi.moonshot.cn</span>
+                <span class="card-actions">
+                  <button class="small-button" type="button">收藏</button>
+                  <button class="small-button dark" type="button">访问官网</button>
+                </span>
+              </div>
+            </article>
+
+            <article class="tool-card" data-source="external" data-category="image" data-keywords="即梦 图片 视频 生图 国内">
+              <div class="tool-top">
+                <img class="tool-logo" alt="即梦 AI" src="https://www.google.com/s2/favicons?domain=jimeng.jianying.com&sz=64" />
+                <span class="tool-badge external">外部</span>
+              </div>
+              <div class="tool-main">
+                <h3>即梦 AI</h3>
+                <p>适合封面、配图、视频素材和创意视觉探索。</p>
+              </div>
+              <div class="tool-foot">
+                <span class="tool-meta">jimeng.jianying.com</span>
+                <span class="card-actions">
+                  <button class="small-button" type="button">收藏</button>
+                  <button class="small-button dark" type="button">访问官网</button>
+                </span>
+              </div>
+            </article>
+
+            <article class="tool-card" data-source="external" data-category="image" data-keywords="稿定 设计 图片 海报 国内">
+              <div class="tool-top">
+                <img class="tool-logo" alt="稿定设计" src="https://www.google.com/s2/favicons?domain=gaoding.com&sz=64" />
+                <span class="tool-badge external">外部</span>
+              </div>
+              <div class="tool-main">
+                <h3>稿定设计</h3>
+                <p>在线设计、模板、海报和运营视觉素材处理。</p>
+              </div>
+              <div class="tool-foot">
+                <span class="tool-meta">gaoding.com</span>
+                <span class="card-actions">
+                  <button class="small-button" type="button">收藏</button>
+                  <button class="small-button dark" type="button">访问官网</button>
+                </span>
+              </div>
+            </article>
+
+            <article class="tool-card" data-source="external" data-category="video" data-keywords="Runway 视频 生成 海外">
+              <div class="tool-top">
+                <img class="tool-logo" alt="Runway" src="https://www.google.com/s2/favicons?domain=runwayml.com&sz=64" />
+                <span class="tool-badge external">外部</span>
+              </div>
+              <div class="tool-main">
+                <h3>Runway</h3>
+                <p>视频生成、画面编辑和创意短片制作。</p>
+              </div>
+              <div class="tool-foot">
+                <span class="tool-meta">runwayml.com</span>
+                <span class="card-actions">
+                  <button class="small-button" type="button">收藏</button>
+                  <button class="small-button dark" type="button">访问官网</button>
+                </span>
+              </div>
+            </article>
+
+            <article class="tool-card" data-source="external" data-category="dev" data-keywords="DeepSeek 编程 代码 推理 国内">
+              <div class="tool-top">
+                <img class="tool-logo" alt="DeepSeek" src="https://www.google.com/s2/favicons?domain=deepseek.com&sz=64" />
+                <span class="tool-badge external">外部</span>
+              </div>
+              <div class="tool-main">
+                <h3>DeepSeek</h3>
+                <p>代码解释、技术文档、推理和复杂任务拆解。</p>
+              </div>
+              <div class="tool-foot">
+                <span class="tool-meta">deepseek.com</span>
+                <span class="card-actions">
+                  <button class="small-button" type="button">收藏</button>
+                  <button class="small-button dark" type="button">访问官网</button>
+                </span>
+              </div>
+            </article>
+          </div>
+
+          <div class="empty-card" id="emptyCard">没有匹配的工具。</div>
+        </section>
+
+        <section class="view" data-view="favorites">
+          <div class="workspace-head">
+            <div class="workspace-title">
+              <h1>我的常用</h1>
+              <p>常用区可以混合站内工具和外部导航，但卡片必须清楚标识使用方式。</p>
+            </div>
+          </div>
+          <div class="tool-grid">
+            <article class="tool-card">
+              <div class="tool-top">
+                <span class="tool-icon"><i data-lucide="file-pen-line"></i></span>
+                <span class="tool-badge internal">站内</span>
+              </div>
+              <div class="tool-main">
+                <h3>文章改写</h3>
+                <p>直接在工作台执行，结果保存到作品。</p>
+              </div>
+              <div class="tool-foot">
+                <span class="tool-meta">站内工具</span>
+                <button class="small-button dark" type="button">立即使用</button>
+              </div>
+            </article>
+            <article class="tool-card">
+              <div class="tool-top">
+                <img class="tool-logo" alt="Kimi" src="https://www.google.com/s2/favicons?domain=kimi.moonshot.cn&sz=64" />
+                <span class="tool-badge external">外部</span>
+              </div>
+              <div class="tool-main">
+                <h3>Kimi</h3>
+                <p>跳转第三方平台，用于长文档阅读和总结。</p>
+              </div>
+              <div class="tool-foot">
+                <span class="tool-meta">外部导航</span>
+                <button class="small-button dark" type="button">访问官网</button>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <section class="view" data-view="submit">
+          <div class="workspace-head">
+            <div class="workspace-title">
+              <h1>提交审核</h1>
+              <p>提交入口和工具分类同级，用户能明确选择“外部收录”还是“站内接入”。</p>
+            </div>
+          </div>
+          <div class="submit-layout">
+            <div class="form-card">
+              <div class="submit-tabs">
+                <button class="submit-tab active" type="button">
+                  <strong>提交外部工具</strong>
+                  <span>进入导航库，审核通过后展示和跳转。</span>
+                </button>
+                <button class="submit-tab" type="button">
+                  <strong>申请站内接入</strong>
+                  <span>作为平台能力，需要授权和接口材料。</span>
+                </button>
+              </div>
+              <div class="form-grid">
+                <div class="field">
+                  <label>工具名称</label>
+                  <input type="text" placeholder="例如：某某 AI 写作" />
+                </div>
+                <div class="field">
+                  <label>官网链接</label>
+                  <input type="url" placeholder="https://example.com" />
+                </div>
+                <div class="field">
+                  <label>分类和标签</label>
+                  <input type="text" placeholder="写作、图像、国内可用、免费试用" />
+                </div>
+                <div class="field">
+                  <label>一句话简介</label>
+                  <textarea placeholder="这个工具解决什么问题，适合哪些用户。"></textarea>
+                </div>
+                <button class="button primary" type="button">提交审核</button>
+              </div>
+            </div>
+            <aside class="side-card">
+              <strong>审核口径</strong>
+              <p>外部工具审核链接、分类、简介和可访问性。站内接入还要审核 API 能力、授权方式、调用成本、失败兜底和数据边界。</p>
+              <div class="context-tags">
+                <span class="tag blue">外部导航</span>
+                <span class="tag green">站内能力</span>
+                <span class="tag amber">人工审核</span>
+              </div>
+            </aside>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+    <script>
+      const routeButtons = Array.from(document.querySelectorAll("[data-route]"));
+      const views = Array.from(document.querySelectorAll("[data-view]"));
+      const menuSearch = document.querySelector("#menuSearch");
+      const menuItems = Array.from(document.querySelectorAll(".menu-item"));
+      const toolSearch = document.querySelector("#toolSearch");
+      const cards = Array.from(document.querySelectorAll("#toolGrid .tool-card"));
+      const emptyCard = document.querySelector("#emptyCard");
+      const routeTitle = document.querySelector("#routeTitle");
+      const routeDesc = document.querySelector("#routeDesc");
+      const routeStripTitle = document.querySelector("#routeStripTitle");
+      const routeStripDesc = document.querySelector("#routeStripDesc");
+      const routeTags = document.querySelector("#routeTags");
+
+      const routes = {
+        "internal-all": {
+          view: "tools",
+          source: "internal",
+          category: "all",
+          title: "全部站内工具",
+          desc: "站内工具是 Pip Studio 自己承载的能力，用户点击后直接在工作台里使用。",
+          stripTitle: "站内路由是可执行工具，不是外链导航。",
+          stripDesc: "结果会沉淀到作品、素材、发布包或任务，属于工作台业务链路。",
+          tags: [
+            ["直接使用", "green"],
+            ["保存到工作台", "blue"],
+            ["进入任务链路", ""],
+          ],
+        },
+        "internal-writing": {
+          view: "tools",
+          source: "internal",
+          category: "writing",
+          title: "内容创作",
+          desc: "围绕文章、标题、摘要和账号表达的站内创作工具。",
+          stripTitle: "内容创作工具直接连接作品。",
+          stripDesc: "适合从灵感、草稿或素材进入，输出内容版本或正文片段。",
+          tags: [
+            ["作品", "blue"],
+            ["正文", "green"],
+            ["标题摘要", ""],
+          ],
+        },
+        "internal-media": {
+          view: "tools",
+          source: "internal",
+          category: "media",
+          title: "图片视频",
+          desc: "围绕封面、配图、视频脚本和媒体素材的站内工具。",
+          stripTitle: "媒体工具优先回到素材资产。",
+          stripDesc: "生成结果可以进入素材库、作品预览或发布包。",
+          tags: [
+            ["素材", "green"],
+            ["封面", "blue"],
+            ["视频", "amber"],
+          ],
+        },
+        "internal-publish": {
+          view: "tools",
+          source: "internal",
+          category: "publish",
+          title: "发布检查",
+          desc: "围绕平台适配、风险检查和发布包准备的站内工具。",
+          stripTitle: "发布工具必须回到账号和平台。",
+          stripDesc: "检查结果服务于发布包、账号选择和平台创作类型适配。",
+          tags: [
+            ["发布包", "green"],
+            ["账号平台", "blue"],
+            ["风险检查", "rose"],
+          ],
+        },
+        "external-all": {
+          view: "tools",
+          source: "external",
+          category: "all",
+          title: "全部外部工具",
+          desc: "外部导航是第三方 AI 工具资源库，用户访问官网或收藏为常用。",
+          stripTitle: "外部工具是资源导航，不进入业务事实。",
+          stripDesc: "真正产出的作品、素材和发布包，仍然回到 Pip Studio 工作台管理。",
+          tags: [
+            ["访问官网", "blue"],
+            ["收藏常用", "green"],
+            ["爬虫收录", ""],
+          ],
+        },
+        "external-writing": {
+          view: "tools",
+          source: "external",
+          category: "writing",
+          title: "文本写作",
+          desc: "外部文本、对话、总结、提示词和文档阅读工具。",
+          stripTitle: "文本类外部工具适合作为创作辅助。",
+          stripDesc: "平台内只记录收藏和访问入口，不承接第三方生成过程。",
+          tags: [
+            ["写作", "blue"],
+            ["总结", "green"],
+            ["对话", ""],
+          ],
+        },
+        "external-image": {
+          view: "tools",
+          source: "external",
+          category: "image",
+          title: "图像设计",
+          desc: "外部生图、设计、抠图、模板和视觉处理工具。",
+          stripTitle: "图像类外部工具适合补足素材生产。",
+          stripDesc: "下载后的图片再导回素材库，避免外部结果散落。",
+          tags: [
+            ["生图", "blue"],
+            ["设计", "green"],
+            ["素材", ""],
+          ],
+        },
+        "external-video": {
+          view: "tools",
+          source: "external",
+          category: "video",
+          title: "视频音频",
+          desc: "外部视频生成、剪辑、数字人、配音和音乐工具。",
+          stripTitle: "视频音频外部工具以跳转为主。",
+          stripDesc: "后续可以在工具详情里补充国内可用性、价格和支持格式。",
+          tags: [
+            ["视频", "blue"],
+            ["音频", "green"],
+            ["数字人", "amber"],
+          ],
+        },
+        "external-dev": {
+          view: "tools",
+          source: "external",
+          category: "dev",
+          title: "开发模型",
+          desc: "外部模型、智能体、代码辅助和开发平台工具。",
+          stripTitle: "开发模型分类面向进阶用户。",
+          stripDesc: "普通用户不需要理解模型细节，更多是作为导航和收藏入口。",
+          tags: [
+            ["模型", "blue"],
+            ["代码", "green"],
+            ["智能体", ""],
+          ],
+        },
+        favorites: { view: "favorites" },
+        submit: { view: "submit" },
+      };
+
+      let currentRoute = "internal-all";
+
+      function renderTags(tags) {
+        routeTags.innerHTML = "";
+        tags.forEach(([label, tone]) => {
+          const item = document.createElement("span");
+          item.className = `tag ${tone || ""}`.trim();
+          item.textContent = label;
+          routeTags.appendChild(item);
+        });
+      }
+
+      function filterCards() {
+        const route = routes[currentRoute];
+        if (!route || route.view !== "tools") return;
+        const keyword = String(toolSearch.value || "").trim().toLowerCase();
+        let count = 0;
+        cards.forEach((card) => {
+          const sourceMatched = card.dataset.source === route.source;
+          const categoryMatched = route.category === "all" || card.dataset.category === route.category;
+          const text = `${card.innerText} ${card.dataset.keywords || ""}`.toLowerCase();
+          const keywordMatched = !keyword || text.includes(keyword);
+          const visible = sourceMatched && categoryMatched && keywordMatched;
+          card.classList.toggle("hidden", !visible);
+          if (visible) count += 1;
+        });
+        emptyCard.classList.toggle("show", count === 0);
+      }
+
+      function setRoute(routeName) {
+        currentRoute = routeName;
+        const route = routes[routeName] || routes["internal-all"];
+        routeButtons.forEach((button) => button.classList.toggle("active", button.dataset.route === routeName));
+        views.forEach((view) => view.classList.toggle("active", view.dataset.view === route.view));
+        if (route.view === "tools") {
+          routeTitle.textContent = route.title;
+          routeDesc.textContent = route.desc;
+          routeStripTitle.textContent = route.stripTitle;
+          routeStripDesc.textContent = route.stripDesc;
+          renderTags(route.tags);
+          toolSearch.value = "";
+          filterCards();
+        }
+      }
+
+      function filterMenu() {
+        const keyword = String(menuSearch.value || "").trim().toLowerCase();
+        menuItems.forEach((item) => {
+          item.hidden = keyword && !item.innerText.toLowerCase().includes(keyword);
+        });
+      }
+
+      routeButtons.forEach((button) => {
+        button.addEventListener("click", () => setRoute(button.dataset.route));
+      });
+      menuSearch.addEventListener("input", filterMenu);
+      toolSearch.addEventListener("input", filterCards);
+      setRoute("internal-all");
+
+      if (window.lucide) {
+        window.lucide.createIcons();
+      }
+    </script>
+  </body>
+</html>

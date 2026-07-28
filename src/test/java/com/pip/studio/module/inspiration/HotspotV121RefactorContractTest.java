@@ -1,0 +1,98 @@
+package com.pip.studio.module.inspiration;
+
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * v1.2.1 热点重构生产代码防回退契约。
+ */
+class HotspotV121RefactorContractTest {
+
+    @Test
+    void refreshOrchestrationShouldUseChannelCollectRecordModel() throws IOException {
+        String source = read("src/main/java/com/pip/studio/module/inspiration/service/collect/HotspotRefreshOrchestrationService.java");
+
+        assertThat(source)
+                .contains("TbInspirationChannelMapper")
+                .contains("TbInspirationCollectRecordMapper")
+                .contains("channel_key")
+                .contains("collect_mode")
+                .doesNotContain("TbHotspotSourceMapper")
+                .doesNotContain("TbHotspotSourceHealthMapper")
+                .doesNotContain("TbHotspotCollectRunMapper")
+                .doesNotContain("HotspotSourceQualityService")
+                .doesNotContain("HotspotSourceRiskService")
+                .doesNotContain("JOB_TYPE_HOTSPOT_WORKER_COLLECT");
+    }
+
+    @Test
+    void removedHotspotPersistenceServicesShouldNotExist() {
+        List<String> removedServices = List.of(
+                "src/main/java/com/pip/studio/module/inspiration/service/worker/HotspotWorkerAdminService.java",
+                "src/main/java/com/pip/studio/module/inspiration/service/worker/HotspotWorkerRuntimeService.java",
+                "src/main/java/com/pip/studio/module/inspiration/service/worker/HotspotWorkerIngestService.java",
+                "src/main/java/com/pip/studio/module/inspiration/service/topic/HotspotTopicService.java",
+                "src/main/java/com/pip/studio/module/inspiration/service/enrichment/HotspotEnrichmentService.java",
+                "src/main/java/com/pip/studio/module/execution/service/HotspotEnrichmentJobService.java",
+                "src/main/java/com/pip/studio/module/inspiration/service/source/HotspotSourceAdminService.java",
+                "src/main/java/com/pip/studio/module/inspiration/service/source/HotspotSourceQualityService.java",
+                "src/main/java/com/pip/studio/module/inspiration/service/source/HotspotSourceRiskService.java"
+        );
+
+        for (String file : removedServices) {
+            assertThat(Files.exists(Path.of(file)))
+                    .as(file)
+                    .isFalse();
+        }
+    }
+
+    @Test
+    void hotspotControllerShouldNotExposeRemovedRoutes() throws IOException {
+        String source = read("src/main/java/com/pip/studio/module/inspiration/controller/HotspotController.java");
+
+        assertThat(source)
+                .contains("/hotspot/filter")
+                .contains("/hotspot/channel/list")
+                .contains("/hotspot/channel/status")
+                .doesNotContain("/hotspot/topic")
+                .doesNotContain("/hotspot/worker")
+                .doesNotContain("/hotspot/article/snapshot")
+                .doesNotContain("/hotspot/enrichment/generate");
+    }
+
+    @Test
+    void systemHotlistShouldNotWaitForAUserSubscriptionBeforeCollection() throws IOException {
+        String mapper = read("src/main/resources/mapper/TbInspirationChannelMapper.xml");
+        String hotlistSeed = read("sql/inspiration/04_channel_hotlist.sql");
+        String availabilityOverrides = read("tools/hotspot-channel-availability-overrides.mjs");
+        String canonicalGenerator = read("tools/hotspot-canonical-catalog-generator.mjs");
+
+        assertThat(mapper)
+                .contains("channel.f_hotlist_enabled = true\n                  OR channel.f_collect_policy != 'on_follow'")
+                .contains("WHEN channel.f_last_collect_record_id IS NULL THEN 0")
+                .contains("eligible.first_collect_priority ASC");
+        assertThat(hotlistSeed)
+                .doesNotContain("true, true, 'on_follow', 'adapter', 'rss_hotlist_adapter'")
+                .doesNotContain("DELETE FROM tb_inspiration_channel target")
+                .contains("SET f_manual_required_time = NULL")
+                .contains("target.f_manual_required = false");
+        assertThat(availabilityOverrides)
+                .contains("channel.f_hotlist_enabled ? \"always\" : \"on_follow\"")
+                .contains("enforceHotlistCollectionPolicy");
+        assertThat(canonicalGenerator)
+                .contains("normalized.f_hotlist_enabled && normalized.f_collect_policy === \"on_follow\"")
+                .contains("if (group === \"hotlist\") return \"\";")
+                .contains("buildChannelStateNormalizationSql");
+    }
+
+    private String read(String relativePath) throws IOException {
+        return Files.readString(Path.of(relativePath), StandardCharsets.UTF_8);
+    }
+}

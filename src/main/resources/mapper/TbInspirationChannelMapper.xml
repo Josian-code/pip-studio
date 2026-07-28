@@ -1,0 +1,698 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.inspiration.mapper.TbInspirationChannelMapper">
+
+    <select id="claimDueChannelIds"
+            resultType="java.lang.Long"
+            affectData="true"
+            flushCache="true">
+        WITH eligible_channel AS MATERIALIZED (
+            SELECT
+                channel.f_id,
+                channel.f_priority,
+                channel.f_next_collect_time,
+                channel.f_sort_weight,
+                channel.f_channel_key,
+                CASE
+                    WHEN channel.f_last_collect_record_id IS NULL THEN 0
+                    ELSE 1
+                END AS first_collect_priority,
+                CASE
+                    WHEN COALESCE(
+                        channel.f_meta_json::jsonb
+                            -> 'collectionRuntime'
+                            ->> 'viewingPriorityUntil',
+                        ''
+                    ) &gt;= to_char(
+                        #{referenceTime},
+                        'YYYY-MM-DD"T"HH24:MI:SS.MS'
+                    )
+                        THEN 0
+                    ELSE 1
+                END AS viewing_priority,
+                CASE
+                    WHEN channel.f_subscription_enabled = true
+                         AND channel.f_hotlist_enabled = false
+                         AND channel.f_collect_policy = 'on_follow'
+                         AND (
+                             channel.f_last_collect_record_id IS NULL
+                             OR COALESCE(
+                                 channel.f_meta_json::jsonb
+                                     -> 'collectionRuntime'
+                                     ->> 'activationStatus',
+                                 ''
+                             ) = 'waiting_activation'
+                         )
+                        THEN 'activation'
+                    WHEN channel.f_hotlist_enabled = true
+                         AND (
+                             channel.f_is_primary_hotlist = true
+                             OR channel.f_priority &lt;= 20
+                         )
+                        THEN 'core_hotlist'
+                    WHEN channel.f_hotlist_enabled = true
+                        THEN 'hotlist'
+                    ELSE 'subscription'
+                END AS task_group
+            FROM tb_inspiration_channel channel
+            WHERE channel.f_lifecycle_status = 'active'
+              AND channel.f_entry_type = 'executable_channel'
+              AND (
+                  channel.f_hotlist_enabled = true
+                  OR (
+                      channel.f_subscription_enabled = true
+                      AND (
+                          channel.f_source_kind = 'rss'
+                          OR (
+                              channel.f_source_kind = 'html'
+                              AND channel.f_collect_mode = 'html'
+                              AND channel.f_adapter_code = 'generic_html'
+                              AND channel.f_source_scope = 'workspace'
+                              AND COALESCE(
+                                  channel.f_meta_json::jsonb ->> 'htmlToRss',
+                                  'false'
+                              ) = 'true'
+                          )
+                      )
+                  )
+              )
+              AND channel.f_config_status = 'ready'
+              AND channel.f_compliance_status = 'allowed'
+              AND channel.f_collect_policy != 'manual'
+              AND channel.f_manual_required = false
+              AND channel.f_next_collect_time &lt;= #{referenceTime}
+              AND channel.f_deleted = 0
+              AND (
+                  channel.f_hotlist_enabled = true
+                  OR channel.f_collect_policy != 'on_follow'
+                  OR EXISTS (
+                      SELECT 1
+                      FROM tb_inspiration_user_follow follow
+                      WHERE follow.f_target_type = 'channel'
+                        AND follow.f_target_id = channel.f_id
+                        AND follow.f_follow_scene = 'subscription'
+                        AND follow.f_follow_status = 'active'
+                        AND follow.f_deleted = 0
+                  )
+              )
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM tb_job job
+                  WHERE job.f_type = 'hotspot_global_refresh'
+                    AND job.f_status IN ('queued', 'running')
+                    AND job.f_deleted = 0
+                    AND (job.f_input_json::jsonb ->> 'channel_key') = channel.f_channel_key
+              )
+        ),
+        ranked_channel AS (
+            SELECT
+                eligible.*,
+                ROW_NUMBER() OVER (
+                    PARTITION BY eligible.task_group
+                    ORDER BY
+                        eligible.viewing_priority ASC,
+                        eligible.first_collect_priority ASC,
+                        eligible.f_next_collect_time ASC,
+                        eligible.f_priority ASC,
+                        eligible.f_sort_weight ASC,
+                        eligible.f_channel_key ASC,
+                        eligible.f_id ASC
+                ) AS task_group_rank
+            FROM eligible_channel eligible
+        ),
+        prioritized_channel AS (
+            SELECT ranked.f_id, ranked.viewing_priority, ranked.first_collect_priority, 0 AS refill_order
+            FROM ranked_channel ranked
+            WHERE
+                (ranked.task_group = 'core_hotlist' AND ranked.task_group_rank &lt;= #{coreHotlistLimit})
+                OR (ranked.task_group = 'hotlist' AND ranked.task_group_rank &lt;= #{hotlistLimit})
+                OR (ranked.task_group = 'subscription' AND ranked.task_group_rank &lt;= #{subscriptionLimit})
+                OR (ranked.task_group = 'activation' AND ranked.task_group_rank &lt;= #{activationLimit})
+            UNION ALL
+            SELECT ranked.f_id, ranked.viewing_priority, ranked.first_collect_priority, 1 AS refill_order
+            FROM ranked_channel ranked
+        ),
+        deduplicated_channel AS (
+            SELECT
+                prioritized.f_id,
+                MIN(prioritized.viewing_priority) AS viewing_priority,
+                MIN(prioritized.first_collect_priority) AS first_collect_priority,
+                MIN(prioritized.refill_order) AS refill_order
+            FROM prioritized_channel prioritized
+            GROUP BY prioritized.f_id
+        ),
+        due_channel AS (
+            SELECT channel.f_id
+            FROM tb_inspiration_channel channel
+            JOIN deduplicated_channel prioritized
+              ON prioritized.f_id = channel.f_id
+            ORDER BY
+                prioritized.refill_order ASC,
+                prioritized.viewing_priority ASC,
+                prioritized.first_collect_priority ASC,
+                channel.f_next_collect_time ASC,
+                channel.f_priority ASC,
+                channel.f_sort_weight ASC,
+                channel.f_channel_key ASC,
+                channel.f_id ASC
+            FOR UPDATE OF channel SKIP LOCKED
+            LIMIT #{limit}
+        )
+        UPDATE tb_inspiration_channel channel
+        SET f_next_collect_time = #{reservedUntil},
+            f_update_time = CURRENT_TIMESTAMP
+        FROM due_channel
+        WHERE channel.f_id = due_channel.f_id
+        RETURNING channel.f_id
+    </select>
+
+    <update id="markSubscriptionActivationPending">
+        UPDATE tb_inspiration_channel
+        SET f_meta_json = jsonb_set(
+                COALESCE(f_meta_json::jsonb, '{}'::jsonb),
+                '{collectionRuntime}',
+                COALESCE(f_meta_json::jsonb -> 'collectionRuntime', '{}'::jsonb)
+                    || jsonb_build_object(
+                        'activationStatus', 'waiting_activation',
+                        'activationReasonCode', #{reasonCode},
+                        'activationUpdatedAt', to_char(
+                            CURRENT_TIMESTAMP,
+                            'YYYY-MM-DD"T"HH24:MI:SS.MS'
+                        )
+                    ),
+                true
+            ),
+            f_next_collect_time = #{nextCollectTime},
+            f_update_time = CURRENT_TIMESTAMP
+        WHERE f_id = #{channelId}
+          AND f_subscription_enabled = true
+          AND (
+              f_source_kind = 'rss'
+              OR (
+                  f_source_kind = 'html'
+                  AND f_collect_mode = 'html'
+                  AND f_adapter_code = 'generic_html'
+                  AND f_source_scope = 'workspace'
+                  AND COALESCE(f_meta_json::jsonb ->> 'htmlToRss', 'false') = 'true'
+              )
+          )
+          AND f_hotlist_enabled = false
+          AND f_collect_policy = 'on_follow'
+          AND f_deleted = 0
+    </update>
+
+    <update id="markViewingPriority">
+        UPDATE tb_inspiration_channel
+        SET f_meta_json = jsonb_set(
+                COALESCE(f_meta_json::jsonb, '{}'::jsonb),
+                '{collectionRuntime}',
+                COALESCE(f_meta_json::jsonb -> 'collectionRuntime', '{}'::jsonb)
+                    || jsonb_build_object(
+                        'viewingPriorityUntil', to_char(
+                            #{expiresAt},
+                            'YYYY-MM-DD"T"HH24:MI:SS.MS'
+                        ),
+                        'viewingPriorityReasonCode', #{reasonCode},
+                        'viewingPriorityUpdatedAt', to_char(
+                            CURRENT_TIMESTAMP,
+                            'YYYY-MM-DD"T"HH24:MI:SS.MS'
+                        )
+                    ),
+                true
+            ),
+            f_next_collect_time = LEAST(f_next_collect_time, #{nextCollectTime}),
+            f_update_time = CURRENT_TIMESTAMP
+        WHERE f_id = #{channelId}
+          AND f_subscription_enabled = true
+          AND (
+              f_source_kind = 'rss'
+              OR (
+                  f_source_kind = 'html'
+                  AND f_collect_mode = 'html'
+                  AND f_adapter_code = 'generic_html'
+                  AND f_source_scope = 'workspace'
+                  AND COALESCE(f_meta_json::jsonb ->> 'htmlToRss', 'false') = 'true'
+              )
+          )
+          AND f_entry_type = 'executable_channel'
+          AND f_lifecycle_status = 'active'
+          AND f_config_status = 'ready'
+          AND f_compliance_status = 'allowed'
+          AND f_collect_policy != 'manual'
+          AND f_manual_required = false
+          AND f_deleted = 0
+    </update>
+
+    <update id="markSubscriptionActivationCancelled">
+        UPDATE tb_inspiration_channel
+        SET f_meta_json = jsonb_set(
+                COALESCE(f_meta_json::jsonb, '{}'::jsonb),
+                '{collectionRuntime}',
+                COALESCE(f_meta_json::jsonb -> 'collectionRuntime', '{}'::jsonb)
+                    || jsonb_build_object(
+                        'activationStatus', 'cancelled',
+                        'activationReasonCode', #{reasonCode},
+                        'activationUpdatedAt', to_char(
+                            CURRENT_TIMESTAMP,
+                            'YYYY-MM-DD"T"HH24:MI:SS.MS'
+                        )
+                    ),
+                true
+            ),
+            f_update_time = CURRENT_TIMESTAMP
+        WHERE f_id = #{channelId}
+          AND f_subscription_enabled = true
+          AND (
+              f_source_kind = 'rss'
+              OR (
+                  f_source_kind = 'html'
+                  AND f_collect_mode = 'html'
+                  AND f_adapter_code = 'generic_html'
+                  AND f_source_scope = 'workspace'
+                  AND COALESCE(f_meta_json::jsonb ->> 'htmlToRss', 'false') = 'true'
+              )
+          )
+          AND f_hotlist_enabled = false
+          AND f_collect_policy = 'on_follow'
+          AND f_deleted = 0
+    </update>
+
+    <update id="releaseDueChannelClaim">
+        UPDATE tb_inspiration_channel
+        SET f_next_collect_time = #{retryAt},
+            f_update_time = CURRENT_TIMESTAMP
+        WHERE f_id = #{channelId}
+          AND f_next_collect_time = #{reservedUntil}
+          AND f_deleted = 0
+    </update>
+
+    <sql id="governanceChannelFromWhere">
+        FROM tb_inspiration_channel c
+        LEFT JOIN tb_inspiration_platform p
+          ON p.f_id = c.f_platform_id
+         AND p.f_deleted = 0
+        LEFT JOIN tb_inspiration_collect_record r
+          ON r.f_id = c.f_last_collect_record_id
+         AND r.f_channel_id = c.f_id
+         AND r.f_deleted = 0
+        WHERE c.f_deleted = 0
+        <if test="platformKey != null and platformKey != ''">
+            AND p.f_platform_key = #{platformKey}
+        </if>
+        <if test="status != null and status != ''">
+            AND c.f_lifecycle_status = #{status}
+        </if>
+        <if test="region != null and region != ''">
+            AND p.f_default_region = #{region}
+        </if>
+        <if test="collectMode != null and collectMode != ''">
+            AND c.f_collect_mode = #{collectMode}
+        </if>
+        <if test="keyword != null and keyword != ''">
+            AND (
+                p.f_platform_key ILIKE CONCAT('%', #{keyword}, '%')
+                OR p.f_platform_name ILIKE CONCAT('%', #{keyword}, '%')
+                OR c.f_channel_key ILIKE CONCAT('%', #{keyword}, '%')
+                OR c.f_channel_name ILIKE CONCAT('%', #{keyword}, '%')
+            )
+        </if>
+    </sql>
+
+    <select id="listGovernanceChannels"
+            resultType="com.pip.studio.module.inspiration.model.dto.HotspotChannelGovernanceRow">
+        SELECT
+            c.f_id AS channel_id,
+            c.f_channel_key AS channel_key,
+            c.f_channel_name AS channel_name,
+            c.f_source_kind AS source_kind,
+            c.f_hotlist_enabled AS hotlist_enabled,
+            c.f_subscription_enabled AS subscription_enabled,
+            c.f_entry_type AS entry_type,
+            c.f_collect_policy AS collect_policy,
+            c.f_collect_mode AS collect_mode,
+            c.f_auth_mode AS auth_mode,
+            c.f_priority AS priority,
+            COALESCE(p.f_platform_key, '') AS platform_key,
+            COALESCE(p.f_platform_name, '') AS platform_name,
+            COALESCE(p.f_default_region, '') AS region,
+            COALESCE(p.f_default_language, '') AS language,
+            c.f_recommended_inspiration_type AS content_type,
+            c.f_config_schema_version AS config_schema_version,
+            CAST(c.f_config_json AS text) AS config_json,
+            CAST(c.f_meta_json AS text) AS meta_json,
+            c.f_config_status AS config_status,
+            c.f_lifecycle_status AS lifecycle_status,
+            c.f_compliance_status AS compliance_status,
+            c.f_home_url AS home_url,
+            c.f_refresh_interval_seconds AS refresh_interval_seconds,
+            c.f_next_collect_time AS next_collect_time,
+            c.f_manual_required AS manual_required,
+            c.f_manual_required_reason AS manual_required_reason,
+            c.f_manual_required_time AS manual_required_time,
+            c.f_last_collect_record_id AS last_collect_record_id,
+            (
+                SELECT successful.f_finished_time
+                FROM tb_inspiration_collect_record successful
+                WHERE successful.f_channel_id = c.f_id
+                  AND successful.f_status IN ('succeeded', 'partial_failed')
+                  AND successful.f_deleted = 0
+                ORDER BY successful.f_finished_time DESC NULLS LAST, successful.f_id DESC
+                LIMIT 1
+            ) AS last_success_time,
+            (
+                SELECT failed.f_finished_time
+                FROM tb_inspiration_collect_record failed
+                WHERE failed.f_channel_id = c.f_id
+                  AND failed.f_status IN ('failed', 'timeout')
+                  AND failed.f_deleted = 0
+                ORDER BY failed.f_finished_time DESC NULLS LAST, failed.f_id DESC
+                LIMIT 1
+            ) AS last_failure_time,
+            r.f_stage AS last_stage,
+            r.f_status AS last_status,
+            r.f_status_reason AS last_status_reason,
+            r.f_risk_level AS last_risk_level,
+            r.f_quality_score AS last_quality_score,
+            r.f_quality_level AS last_quality_level,
+            r.f_quality_reason AS last_quality_reason,
+            r.f_error_code AS last_error_code,
+            r.f_error_message AS last_error_message,
+            r.f_trigger_type AS last_trigger_type,
+            r.f_started_time AS last_started_time,
+            r.f_finished_time AS last_finished_time,
+            r.f_fetched_count AS last_fetched_count,
+            r.f_inserted_count AS last_inserted_count,
+            r.f_updated_count AS last_updated_count,
+            r.f_failed_count AS last_failed_count,
+            r.f_next_action AS last_next_action,
+            CAST(r.f_diagnostic_json AS text) AS last_diagnostic_json
+        <include refid="governanceChannelFromWhere"/>
+        ORDER BY
+            p.f_sort_weight ASC NULLS LAST,
+            p.f_platform_key ASC NULLS LAST,
+            c.f_sort_weight ASC,
+            c.f_channel_key ASC,
+            c.f_id ASC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countGovernanceChannels" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        <include refid="governanceChannelFromWhere"/>
+    </select>
+
+    <select id="lockCustomSourceUrl" resultType="java.lang.Integer">
+        SELECT 1
+        FROM (SELECT pg_advisory_xact_lock(hashtext(#{lockKey}))) locked
+    </select>
+
+    <select id="tryLockRetentionCleanup" resultType="java.lang.Boolean">
+        SELECT pg_try_advisory_xact_lock(hashtext('pip-studio:inspiration:retention'))
+    </select>
+
+    <sql id="discoverableSubscriptionChannel">
+        c.f_source_scope = 'system'
+        AND c.f_source_kind = 'rss'
+        AND c.f_subscription_enabled = true
+        AND c.f_subscription_catalog_visible = true
+        AND c.f_compliance_status = 'allowed'
+        AND (
+            c.f_entry_type != 'executable_channel'
+            OR (
+                c.f_followable = true
+                AND c.f_lifecycle_status = 'active'
+            )
+        )
+        AND c.f_deleted = 0
+    </sql>
+
+    <select id="listDiscoveryCategories"
+            resultType="com.pip.studio.module.inspiration.model.dto.InspirationDiscoveryCategoryRow">
+        SELECT
+            industry.f_industry_key AS type_key,
+            industry.f_industry_name AS type_label,
+            COUNT(DISTINCT p.f_id) AS platform_count
+        FROM tb_inspiration_industry_relation relation
+        JOIN tb_inspiration_industry industry
+          ON industry.f_id = relation.f_industry_id
+         AND industry.f_classification_scope = 'source'
+         AND industry.f_lifecycle_status = 'active'
+         AND industry.f_visible = true
+         AND industry.f_deleted = 0
+        JOIN tb_inspiration_platform p
+          ON relation.f_target_type = 'platform'
+         AND relation.f_target_id = p.f_id
+         AND relation.f_deleted = 0
+        WHERE p.f_lifecycle_status = 'active'
+          AND p.f_deleted = 0
+          AND EXISTS (
+              SELECT 1
+              FROM tb_inspiration_channel c
+              WHERE c.f_platform_id = p.f_id
+                AND <include refid="discoverableSubscriptionChannel"/>
+          )
+        GROUP BY industry.f_id
+        ORDER BY platform_count DESC, type_key ASC
+    </select>
+
+    <select id="listDiscoveryPlatforms"
+            resultType="com.pip.studio.module.inspiration.model.dto.InspirationDiscoveryPlatformRow">
+        SELECT
+            p.f_id AS platform_id,
+            p.f_platform_key AS platform_key,
+            p.f_platform_name AS platform_name,
+            p.f_platform_type AS platform_type,
+            CAST(COALESCE(category.category_keys, '[]'::jsonb) AS text)
+                AS subscription_type_keys,
+            p.f_home_url AS home_url,
+            p.f_logo_source_url AS logo_source_url,
+            p.f_logo_storage_key AS logo_storage_key,
+            COUNT(DISTINCT c.f_id) AS channel_count,
+            COUNT(DISTINCT CASE
+                WHEN f.f_follow_status = 'active' THEN f.f_workspace_id
+                ELSE NULL
+            END) AS subscriber_count
+        FROM tb_inspiration_platform p
+        JOIN tb_inspiration_channel c
+          ON c.f_platform_id = p.f_id
+         AND <include refid="discoverableSubscriptionChannel"/>
+        <if test="inspirationType != null and inspirationType != ''">
+         AND c.f_recommended_inspiration_type = #{inspirationType}
+        </if>
+        LEFT JOIN tb_inspiration_user_follow f
+          ON f.f_target_type = 'channel'
+         AND f.f_target_id = c.f_id
+         AND f.f_follow_scene = 'subscription'
+         AND f.f_deleted = 0
+        LEFT JOIN LATERAL (
+            SELECT jsonb_agg(source_category.f_industry_key ORDER BY source_category.f_industry_key)
+                AS category_keys
+            FROM (
+                SELECT DISTINCT industry.f_industry_key
+                FROM tb_inspiration_industry_relation relation
+                JOIN tb_inspiration_industry industry
+                  ON industry.f_id = relation.f_industry_id
+                 AND industry.f_classification_scope = 'source'
+                 AND industry.f_lifecycle_status = 'active'
+                 AND industry.f_deleted = 0
+                WHERE relation.f_target_type = 'platform'
+                  AND relation.f_target_id = p.f_id
+                  AND relation.f_deleted = 0
+            ) source_category
+        ) category ON true
+        WHERE p.f_lifecycle_status = 'active'
+          AND p.f_deleted = 0
+        <if test="subscriptionTypeKey != null and subscriptionTypeKey != ''">
+            AND EXISTS (
+                SELECT 1
+                FROM tb_inspiration_industry_relation relation
+                JOIN tb_inspiration_industry industry
+                  ON industry.f_id = relation.f_industry_id
+                 AND industry.f_classification_scope = 'source'
+                 AND industry.f_industry_key = #{subscriptionTypeKey}
+                 AND industry.f_lifecycle_status = 'active'
+                 AND industry.f_deleted = 0
+                WHERE relation.f_target_type = 'platform'
+                  AND relation.f_target_id = p.f_id
+                  AND relation.f_deleted = 0
+            )
+        </if>
+        <if test="keyword != null and keyword != ''">
+            AND (
+                p.f_platform_name ILIKE CONCAT('%', #{keyword}, '%')
+                OR p.f_platform_key ILIKE CONCAT('%', #{keyword}, '%')
+                OR c.f_channel_name ILIKE CONCAT('%', #{keyword}, '%')
+            )
+        </if>
+        GROUP BY p.f_id, category.category_keys
+        <choose>
+            <when test="sort == 'catalog'">
+                ORDER BY p.f_sort_weight ASC, p.f_platform_name ASC, p.f_id ASC
+            </when>
+            <otherwise>
+                ORDER BY subscriber_count DESC, channel_count DESC, p.f_sort_weight ASC, p.f_id ASC
+            </otherwise>
+        </choose>
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countDiscoveryPlatforms" resultType="java.lang.Long">
+        SELECT COUNT(DISTINCT p.f_id)
+        FROM tb_inspiration_platform p
+        JOIN tb_inspiration_channel c
+          ON c.f_platform_id = p.f_id
+         AND <include refid="discoverableSubscriptionChannel"/>
+        <if test="inspirationType != null and inspirationType != ''">
+         AND c.f_recommended_inspiration_type = #{inspirationType}
+        </if>
+        WHERE p.f_lifecycle_status = 'active'
+          AND p.f_deleted = 0
+        <if test="subscriptionTypeKey != null and subscriptionTypeKey != ''">
+            AND EXISTS (
+                SELECT 1
+                FROM tb_inspiration_industry_relation relation
+                JOIN tb_inspiration_industry industry
+                  ON industry.f_id = relation.f_industry_id
+                 AND industry.f_classification_scope = 'source'
+                 AND industry.f_industry_key = #{subscriptionTypeKey}
+                 AND industry.f_lifecycle_status = 'active'
+                 AND industry.f_deleted = 0
+                WHERE relation.f_target_type = 'platform'
+                  AND relation.f_target_id = p.f_id
+                  AND relation.f_deleted = 0
+            )
+        </if>
+        <if test="keyword != null and keyword != ''">
+            AND (
+                p.f_platform_name ILIKE CONCAT('%', #{keyword}, '%')
+                OR p.f_platform_key ILIKE CONCAT('%', #{keyword}, '%')
+                OR c.f_channel_name ILIKE CONCAT('%', #{keyword}, '%')
+            )
+        </if>
+    </select>
+
+    <select id="listDiscoveryChannels"
+            resultType="com.pip.studio.module.inspiration.model.dto.InspirationDiscoveryChannelRow">
+        SELECT
+            c.f_id AS channel_id,
+            c.f_platform_id AS platform_id,
+            c.f_channel_key AS channel_key,
+            c.f_channel_name AS channel_name,
+            c.f_channel_description AS channel_description,
+            c.f_icon_source_url AS icon_source_url,
+            c.f_icon_storage_key AS icon_storage_key,
+            c.f_entry_type AS entry_type,
+            c.f_followable AS followable,
+            CAST(c.f_template_schema_json AS text) AS template_schema_json,
+            c.f_template_version AS template_version,
+            COALESCE(
+                NULLIF(c.f_config_json::jsonb ->> 'feedUrlTemplate', ''),
+                NULLIF(c.f_config_json::jsonb ->> 'urlTemplate', ''),
+                NULLIF(c.f_config_json::jsonb ->> 'routeTemplate', ''),
+                NULLIF(c.f_config_json::jsonb ->> 'route', ''),
+                ''
+            ) AS template_route,
+            COALESCE(
+                NULLIF(c.f_config_json::jsonb ->> 'providerType', ''),
+                CASE
+                    WHEN c.f_entry_type = 'bridge_template' THEN 'rss-bridge'
+                    ELSE 'direct'
+                END
+            ) AS template_provider_type,
+            COALESCE(
+                NULLIF(c.f_config_json::jsonb -> 'rsshubMetadata' ->> 'description', ''),
+                c.f_channel_description,
+                ''
+            ) AS template_description,
+            COALESCE(
+                NULLIF(c.f_config_json::jsonb -> 'rsshubMetadata' ->> 'example', ''),
+                ''
+            ) AS template_example,
+            COALESCE(
+                CAST(COALESCE(c.f_config_json::jsonb -> 'rsshubMetadata' -> 'maintainers', '[]'::jsonb) AS text),
+                '[]'
+            ) AS template_maintainers_json,
+            COALESCE(
+                CAST(COALESCE(c.f_config_json::jsonb -> 'rsshubMetadata' -> 'runtimeRequirements', '{}'::jsonb) AS text),
+                '{}'
+            ) AS template_runtime_requirements_json,
+            COALESCE(NULLIF(c.f_home_url, ''), p.f_home_url, '') AS home_url,
+            p.f_platform_key AS platform_key,
+            p.f_platform_name AS platform_name,
+            p.f_logo_source_url AS logo_source_url,
+            p.f_logo_storage_key AS logo_storage_key,
+            c.f_recommended_inspiration_type AS recommended_type,
+            COUNT(DISTINCT CASE
+                WHEN f.f_follow_status = 'active' THEN f.f_workspace_id
+                ELSE NULL
+            END) AS subscriber_count,
+            EXISTS (
+                SELECT 1
+                FROM tb_inspiration_user_follow mine
+                WHERE mine.f_workspace_id = #{workspaceId}
+                  AND mine.f_user_id = #{userId}
+                  AND mine.f_follow_scene = 'subscription'
+                  AND mine.f_target_type = 'channel'
+                  AND mine.f_target_id = c.f_id
+                  AND mine.f_follow_status = 'active'
+                  AND mine.f_deleted = 0
+            ) AS followed
+        FROM tb_inspiration_channel c
+        JOIN tb_inspiration_platform p
+          ON p.f_id = c.f_platform_id
+         AND p.f_lifecycle_status = 'active'
+         AND p.f_deleted = 0
+        LEFT JOIN tb_inspiration_user_follow f
+          ON f.f_target_type = 'channel'
+         AND f.f_target_id = c.f_id
+         AND f.f_follow_scene = 'subscription'
+         AND f.f_deleted = 0
+        WHERE <include refid="discoverableSubscriptionChannel"/>
+        <if test="platformId != null">
+            AND c.f_platform_id = #{platformId}
+        </if>
+        <if test="inspirationType != null and inspirationType != ''">
+            AND c.f_recommended_inspiration_type = #{inspirationType}
+        </if>
+        <if test="keyword != null and keyword != ''">
+            AND (
+                c.f_channel_name ILIKE CONCAT('%', #{keyword}, '%')
+                OR c.f_channel_description ILIKE CONCAT('%', #{keyword}, '%')
+            )
+        </if>
+        GROUP BY c.f_id, p.f_id
+        <choose>
+            <when test="sort == 'catalog'">
+                ORDER BY c.f_sort_weight ASC, c.f_channel_name ASC, c.f_id ASC
+            </when>
+            <otherwise>
+                ORDER BY subscriber_count DESC, c.f_sort_weight ASC, c.f_channel_name ASC, c.f_id ASC
+            </otherwise>
+        </choose>
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countDiscoveryChannels" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM tb_inspiration_channel c
+        JOIN tb_inspiration_platform p
+          ON p.f_id = c.f_platform_id
+         AND p.f_lifecycle_status = 'active'
+         AND p.f_deleted = 0
+        WHERE <include refid="discoverableSubscriptionChannel"/>
+        <if test="platformId != null">
+            AND c.f_platform_id = #{platformId}
+        </if>
+        <if test="inspirationType != null and inspirationType != ''">
+            AND c.f_recommended_inspiration_type = #{inspirationType}
+        </if>
+        <if test="keyword != null and keyword != ''">
+            AND (
+                c.f_channel_name ILIKE CONCAT('%', #{keyword}, '%')
+                OR c.f_channel_description ILIKE CONCAT('%', #{keyword}, '%')
+            )
+        </if>
+    </select>
+</mapper>

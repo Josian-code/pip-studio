@@ -1,0 +1,33 @@
+{
+  "version": "https://jsonfeed.org/version/1.1",
+  "title": "JSON Feed 1.1 Fixture",
+  "home_page_url": "https://fixture.example/json11",
+  "feed_url": "https://fixture.example/json11/feed.json",
+  "authors": [
+    {
+      "name": "Fixture Publisher"
+    }
+  ],
+  "items": [
+    {
+      "id": "json11-1",
+      "url": "https://fixture.example/json11-1",
+      "title": "JSON Feed 1.1 discovery item",
+      "content_html": "<p>JSON Feed 1.1 body</p>",
+      "summary": "JSON Feed 1.1 summary",
+      "date_published": "2026-07-14T09:30:00Z",
+      "date_modified": "2026-07-14T09:35:00Z",
+      "authors": [
+        {
+          "name": "JSON Feed 1.1 Editor"
+        }
+      ],
+      "attachments": [
+        {
+          "url": "https://fixture.example/media/json11-cover.jpg",
+          "mime_type": "image/jpeg"
+        }
+      ]
+    }
+  ]
+}

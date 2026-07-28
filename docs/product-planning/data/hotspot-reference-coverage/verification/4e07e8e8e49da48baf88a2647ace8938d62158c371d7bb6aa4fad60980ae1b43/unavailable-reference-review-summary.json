@@ -1,0 +1,117 @@
+{
+  "schemaVersion": "hotspot-unavailable-reference-review-v1",
+  "generatedAt": "2026-07-16T04:14:38.793512+00:00",
+  "inventory": {
+    "uniqueChannelCount": 10889,
+    "availableUniqueChannelCount": 4929,
+    "unavailableUniqueChannelCount": 5960,
+    "unavailableHotlistCount": 90,
+    "unavailableSubscriptionCount": 5938
+  },
+  "validationStatusDistribution": {
+    "ANTI_BOT_RESTRICTED": 2148,
+    "NETWORK_RESTRICTED": 1001,
+    "REFERENCE_OBSOLETE": 1174,
+    "REQUIRES_AUTH": 10,
+    "REQUIRES_CONFIGURATION": 1463,
+    "UPSTREAM_UNAVAILABLE": 164
+  },
+  "entryTypeDistribution": {
+    "executable_channel": 3116,
+    "route_template": 2279,
+    "bridge_template": 557,
+    "account_template": 8
+  },
+  "collectModeDistribution": {
+    "rss": 5870,
+    "html": 3,
+    "adapter": 85,
+    "json": 2
+  },
+  "localReferenceAvailabilityDistribution": {
+    "是": 3889,
+    "否": 2041,
+    "仅目录/配置": 30
+  },
+  "localReferenceTypeDistribution": {
+    "RSSHub Route源码": 3330,
+    "RSS-Bridge Bridge源码": 609,
+    "订阅目录/产品参考（非采集源码）": 242,
+    "远程聚合配置/客户端参考（非源站采集器）": 23,
+    "热榜采集源码": 52,
+    "RSSHub路由清单（非独立采集器）": 9,
+    "目录/配置参考（非采集源码）": 32
+  },
+  "dispositionDistribution": {
+    "01_SELF_HOST_RSSHUB_REPROBE": 960,
+    "02_INSTANTIATE_RSSHUB_TEMPLATE": 2297,
+    "03_SELF_HOST_RSSBRIDGE_REPROBE": 132,
+    "04_INSTANTIATE_RSSBRIDGE_TEMPLATE": 401,
+    "06_PROXY_OR_NETWORK_REPROBE": 1143,
+    "10_DIRECTORY_ONLY_RESEARCH": 7,
+    "11_NO_LOCAL_IMPLEMENTATION": 31,
+    "05_MIGRATE_HOTLIST_IMPLEMENTATION": 90,
+    "07_REPLACE_OR_REPAIR_FEED": 882,
+    "08_CONFIGURE_AUTH": 10,
+    "09_INSTANTIATE_DIRECT_TEMPLATE": 7
+  },
+  "referenceProjectDistribution": {
+    "RSSHub": 3228,
+    "HotPush": 12,
+    "weekend-project-space/top-rss-list": 70,
+    "tuan3w/awesome-tech-rss": 45,
+    "phretor/infosec-opml": 48,
+    "Folo": 131,
+    "RSS-Bridge": 562,
+    "zhaoolee/garss": 86,
+    "Han0nly/SecurityRSS": 78,
+    "Martinviv/rss-sources": 149,
+    "impressivewebs/frontend-feeds": 52,
+    "saveweb/rss-list": 749,
+    "timqian/chinese-independent-blogs": 466,
+    "zer0yu/CyberSecurityRSS": 236,
+    "simevidas/web-dev-feeds": 115,
+    "plenaryapp/awesome-rss-feeds": 158,
+    "chainfeeds/RSSAggregatorforWeb3": 121,
+    "superleeyom/my-feed-OPML": 13,
+    "JackyST0/awesome-rsshub-routes": 8,
+    "vishalshar/awesome_ML_AI_RSS_feed": 11,
+    "alaskasquirrel/Chinese-Podcasts": 59,
+    "EngineeringKiosk/GermanTechPodcasts": 22,
+    "ginobefun/BestBlogs": 13,
+    "alaskasquirrel/Email-newsletter-RSS": 24,
+    "NewsNow": 2,
+    "zhengjim/Chinese-Security-RSS": 29,
+    "RSS-Renaissance/awesome-blogCN-feeds": 22,
+    "DailyHotApi": 1,
+    "What-Happen": 15,
+    "Next Daily Hot": 2
+  },
+  "localReferenceProjectDistribution": {
+    "RSSHub": 3330,
+    "RSS-Bridge": 609,
+    "Folo": 274,
+    "HotList-Web": 22,
+    "DailyHotApi": 31,
+    "Next Daily Hot": 18,
+    "HotPush": 9,
+    "NewsNow": 24,
+    "What-Happen": 30,
+    "TrendRadar": 1
+  },
+  "importantFindings": {
+    "rsshubReferencedUnavailableCount": 3228,
+    "rsshubRouteSourceMappedCount": 3330,
+    "rsshubReferencedAndSourceMappedCount": 3228,
+    "rssBridgeReferencedUnavailableCount": 562,
+    "rssBridgeSourceMappedCount": 609,
+    "rssBridgeReferencedAndSourceMappedCount": 562,
+    "hotlistSourceMappedCount": 52,
+    "noDirectLocalCollectorCount": 2071
+  },
+  "outputs": {
+    "xlsx": "/Users/burningice/IdeaProjects/pip-studio/docs/product-planning/data/hotspot-reference-coverage/verification/4e07e8e8e49da48baf88a2647ace8938d62158c371d7bb6aa4fad60980ae1b43/5960不可用渠道参考项目核对.xlsx",
+    "markdown": "/Users/burningice/IdeaProjects/pip-studio/docs/product-planning/data/hotspot-reference-coverage/verification/4e07e8e8e49da48baf88a2647ace8938d62158c371d7bb6aa4fad60980ae1b43/5960不可用渠道参考项目核对.md",
+    "csv": "/Users/burningice/IdeaProjects/pip-studio/docs/product-planning/data/hotspot-reference-coverage/verification/4e07e8e8e49da48baf88a2647ace8938d62158c371d7bb6aa4fad60980ae1b43/unavailable-reference-review.csv"
+  }
+}

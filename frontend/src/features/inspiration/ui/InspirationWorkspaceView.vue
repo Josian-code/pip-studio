@@ -1,0 +1,186 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { Check } from "lucide-vue-next";
+
+import { AppButton, AppModal, AppSelect } from "@/shared/ui";
+import { appMessage as message } from "@/shared/lib/notification";
+import IdeasRouteView from "../hotspot/ui/IdeasRouteView.vue";
+import { normalizeInspirationRoute } from "../model/route-state";
+import { useInspirationStore } from "../model/inspiration.store";
+import type { InspirationContentType, InspirationRouteType } from "../api";
+import SubscriptionDiscoverView from "./SubscriptionDiscoverView.vue";
+import SubscriptionWorkspace from "./SubscriptionWorkspace.vue";
+
+const route = useRoute();
+const router = useRouter();
+const inspirationStore = useInspirationStore();
+const moveModalOpen = ref(false);
+const moveType = ref<InspirationContentType>("article");
+const moveLoading = ref(false);
+
+const TYPE_OPTIONS = [
+  { label: "文章", value: "article" },
+  { label: "社交媒体", value: "social" },
+  { label: "图片", value: "image" },
+  { label: "音乐", value: "audio" },
+  { label: "视频", value: "video" },
+];
+
+const routeState = computed(() => normalizeInspirationRoute(route.query, route.path));
+const isHotlistView = computed(
+  () => routeState.value.type === "hotlist" && routeState.value.view === "hotlist"
+);
+const isDiscoveryView = computed(() => routeState.value.view === "discover");
+const isSubscriptionView = computed(() => routeState.value.view === "subscription");
+const activeSubscriptionType = computed<InspirationContentType | "">(() => {
+  if (routeState.value.subscriptionType) return routeState.value.subscriptionType;
+  return routeState.value.type === "hotlist" ? "" : routeState.value.type;
+});
+const selectedChannel = computed(() =>
+  inspirationStore.follows.find(
+    (item) =>
+      item.followScene === "subscription" &&
+      String(item.channelId || item.targetId) === String(routeState.value.channelId || "")
+  )
+);
+const selectedSubscriptionPlatform = computed(() => {
+  const platformId = String(routeState.value.platformId || "");
+  if (!platformId || routeState.value.view !== "subscription") return null;
+  const channels = inspirationStore.follows.filter(
+    (item) =>
+      item.followScene === "subscription" &&
+      String(item.platformId || "") === platformId &&
+      (!activeSubscriptionType.value || item.inspirationType === activeSubscriptionType.value)
+  );
+  if (!channels.length) return null;
+  return {
+    channelCount: channels.length,
+    name: channels[0]?.platformName || channels[0]?.name || "订阅平台",
+  };
+});
+const pageTitle = computed(() => {
+  if (isDiscoveryView.value) return "新增订阅";
+  if (selectedChannel.value) return selectedChannel.value.name;
+  if (selectedSubscriptionPlatform.value) return selectedSubscriptionPlatform.value.name;
+  const labels: Record<InspirationRouteType, string> = {
+    hotlist: "全部订阅",
+    article: "文章订阅",
+    social: "社交媒体订阅",
+    image: "图片订阅",
+    audio: "音乐订阅",
+    video: "视频订阅",
+  };
+  return labels[routeState.value.type];
+});
+const pageDescription = computed(() => {
+  if (isDiscoveryView.value) return "按订阅类型进入平台，再选择平台下的 RSS 频道或添加公开 RSS。";
+  if (selectedChannel.value) {
+    return selectedChannel.value.description || selectedChannel.value.platformName || "订阅时间流";
+  }
+  if (selectedSubscriptionPlatform.value) {
+    return `聚合展示该平台下已订阅的 ${selectedSubscriptionPlatform.value.channelCount} 个 RSS 频道。`;
+  }
+  return "按发布时间混合展示已关注频道的新内容，不生成虚假排名和热度。";
+});
+const activeFollowCount = computed(
+  () => inspirationStore.follows.filter((item) => item.followScene === "subscription").length
+);
+
+function contentType(value: unknown): InspirationContentType {
+  const type = String(value || "");
+  return ["article", "social", "image", "audio", "video"].includes(type)
+    ? (type as InspirationContentType)
+    : "article";
+}
+
+function openMoveModal() {
+  if (!selectedChannel.value) return;
+  moveType.value = contentType(selectedChannel.value.inspirationType);
+  moveModalOpen.value = true;
+}
+
+async function confirmMoveSubscription() {
+  const follow = selectedChannel.value;
+  if (!follow) return;
+  moveLoading.value = true;
+  try {
+    const moved = await inspirationStore.moveSubscription(follow.followId, moveType.value);
+    moveModalOpen.value = false;
+    const keepHotlistType = routeState.value.type === "hotlist";
+    await router.push({
+      path: "/ideas",
+      query: {
+        type: keepHotlistType ? "hotlist" : moved.inspirationType,
+        view: "subscription",
+        channelId: String(moved.channelId || moved.targetId),
+        ...(keepHotlistType ? { subscriptionType: moved.inspirationType } : {}),
+      },
+    });
+    message.success("订阅分类已更新");
+  } catch (error) {
+    message.error(error instanceof Error ? error.message : "订阅分类更新失败");
+  } finally {
+    moveLoading.value = false;
+  }
+}
+
+onMounted(() => inspirationStore.loadFollows().catch(() => undefined));
+</script>
+
+<template>
+  <IdeasRouteView v-if="isHotlistView" />
+
+  <main v-else class="inspiration-workspace">
+    <header class="inspiration-workspace-head">
+      <div class="inspiration-workspace-title">
+        <div class="inspiration-workspace-title-line">
+          <h1>{{ pageTitle }}</h1>
+          <span v-if="selectedChannel?.customSource">自定义 RSS</span>
+        </div>
+        <p>{{ pageDescription }}</p>
+      </div>
+
+      <div class="inspiration-workspace-actions">
+        <AppButton v-if="isSubscriptionView && selectedChannel" @click="openMoveModal">
+          移动分类
+        </AppButton>
+        <AppButton v-if="isSubscriptionView && activeFollowCount" @click="inspirationStore.markAllRead()">
+          <Check aria-hidden="true" />
+          全部已读
+        </AppButton>
+      </div>
+    </header>
+
+    <SubscriptionWorkspace v-if="isSubscriptionView" />
+    <SubscriptionDiscoverView v-else />
+
+    <AppModal
+      :open="moveModalOpen"
+      title="移动订阅分类"
+      description="只修改你的订阅归类，不复制 RSS 频道和历史内容。"
+      :confirm-loading="moveLoading"
+      ok-text="确认移动"
+      @ok="confirmMoveSubscription"
+      @update:open="moveModalOpen = $event"
+    >
+      <div class="inspiration-custom-form">
+        <label>
+          <span>订阅频道</span>
+          <strong>{{ selectedChannel?.name }}</strong>
+        </label>
+        <label>
+          <span>目标灵感类型</span>
+          <AppSelect
+            :value="moveType"
+            :options="TYPE_OPTIONS"
+            size="large"
+            @update:value="moveType = contentType($event)"
+          />
+        </label>
+      </div>
+    </AppModal>
+  </main>
+</template>
+
+<style src="./InspirationWorkspaceView.css"></style>

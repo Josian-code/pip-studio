@@ -1,0 +1,66 @@
+name: pip-studio
+
+services:
+  pip-studio:
+    image: pip/studio:latest
+    container_name: pip-studio
+    restart: always
+    ports:
+      - "19091:8080"
+    volumes:
+      - ../app/logs:/opt/logs
+    networks:
+      - pip-studio-bridge
+    environment:
+      # PostgreSQL 连接配置。
+      DB_HOST: pip-studio-postgres:5432
+      DB_NAME: pip_studio
+      DB_USERNAME: pip_studio
+      DB_PASSWORD: pip_studio_dev
+      # 雪花 ID Worker 编号；同一部署集群中的实例不能重复。
+      PIP_STUDIO_ID_WORKER_ID: "1"
+      # Redisson 与 Spring Data Redis 共用同一 Redis 实例和 DB 0。
+      REDISSON_ENABLED: "true"
+      REDIS_ENABLE_CLUSTER: "false"
+      REDIS_MASTER: redis://pip-studio-redis:6379
+      REDIS_PASSWORD: pip_studio_redis_dev
+      REDIS_DATABASE: "0"
+      SPRING_DATA_REDIS_HOST: pip-studio-redis
+      SPRING_DATA_REDIS_PORT: "6379"
+      SPRING_DATA_REDIS_PASSWORD: pip_studio_redis_dev
+      SPRING_DATA_REDIS_DATABASE: "0"
+      # 热点抓取代理；留空和 0 表示应用直连。
+      HOTSPOT_FETCH_PROXY_HOST: ""
+      HOTSPOT_FETCH_PROXY_PORT: "0"
+      # 允许代理软件的 fake-ip 地址进入抓取链路。
+      HOTSPOT_FETCH_ALLOW_FAKE_IP_NETWORK: "true"
+      # RSS 兼容服务在共享 Docker 网络中的内部地址。
+      HOTSPOT_RSSHUB_BASE_URL: http://pip-studio-rsshub:1200
+      HOTSPOT_RSS_BRIDGE_BASE_URL: http://pip-studio-rss-bridge:80
+      # Feedparser 是可选兼容增强；启用时令牌必须与对应 Worker Compose 一致。
+      HOTSPOT_FEEDPARSER_WORKER_ENABLED: "false"
+      HOTSPOT_FEEDPARSER_WORKER_BASE_URL: http://pip-studio-feedparser-worker:8090
+      HOTSPOT_FEEDPARSER_WORKER_AUTH_TOKEN: pip-studio-feedparser-internal
+      # Readability 是可选正文提取增强；未启用时使用 Java 降级实现。
+      HOTSPOT_READABILITY_WORKER_ENABLED: "false"
+      HOTSPOT_READABILITY_WORKER_BASE_URL: http://pip-studio-readability-worker:8090
+      HOTSPOT_READABILITY_WORKER_AUTH_TOKEN: pip-studio-readability-internal
+      # Trafilatura 是可选正文质量增强。
+      HOTSPOT_TRAFILATURA_WORKER_ENABLED: "false"
+      HOTSPOT_TRAFILATURA_WORKER_BASE_URL: http://pip-studio-trafilatura-worker:8090
+      HOTSPOT_TRAFILATURA_WORKER_AUTH_TOKEN: pip-studio-trafilatura-internal
+      # Browser Worker 只处理必须动态渲染的页面，默认关闭。
+      HOTSPOT_BROWSER_WORKER_ENABLED: "false"
+      HOTSPOT_BROWSER_WORKER_BASE_URL: http://pip-studio-browser-worker:8090
+      HOTSPOT_BROWSER_WORKER_AUTH_TOKEN: pip-studio-browser-internal
+      # MinIO 内部地址、公开访问地址、凭据和默认 Bucket。
+      MINIO_ENDPOINT: http://pip-studio-minio:9000
+      MINIO_PUBLIC_ENDPOINT: http://localhost:19000
+      MINIO_ACCESS_KEY: pip_studio_minio
+      MINIO_SECRET_KEY: pip_studio_minio_dev
+      MINIO_BUCKET: pip-studio
+
+networks:
+  pip-studio-bridge:
+    name: pip-studio-bridge
+    driver: bridge

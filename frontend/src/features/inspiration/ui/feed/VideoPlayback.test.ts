@@ -1,0 +1,118 @@
+import { createApp, h, nextTick, type App, type Component } from "vue";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type {
+  InspirationSubscriptionDetail,
+  InspirationSubscriptionItem,
+} from "../../api";
+import VideoContentDetail from "../content/VideoContentDetail.vue";
+import VideoSubscriptionFeed from "./VideoSubscriptionFeed.vue";
+
+let app: App | undefined;
+
+describe("video subscription playback", () => {
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+      bottom: 720,
+      height: 240,
+      left: 0,
+      right: 1280,
+      top: 0,
+      width: 1280,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(240);
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(1280);
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: 800 });
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1280 });
+  });
+
+  afterEach(() => {
+    app?.unmount();
+    app = undefined;
+    vi.restoreAllMocks();
+    document.body.innerHTML = "";
+  });
+
+  it("replaces the poster with a non-interactive embedded preview after hover", async () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const open = vi.fn();
+    app = createApp({
+      render: () => h(VideoSubscriptionFeed as unknown as Component, {
+        items: [videoItem()],
+        onOpen: open,
+      }),
+    });
+    app.mount(host);
+    await nextTick();
+    await nextTick();
+    await vi.waitFor(() => expect(host.querySelector("article")).not.toBeNull());
+
+    host.querySelector("article")?.dispatchEvent(new MouseEvent("mouseenter"));
+    await new Promise((resolve) => window.setTimeout(resolve, 480));
+    await nextTick();
+
+    const iframe = host.querySelector<HTMLIFrameElement>(".inspiration-video-poster iframe");
+    expect(iframe?.src).toContain("player.bilibili.com");
+    expect(iframe?.src).toContain("muted=true");
+    expect(iframe?.tabIndex).toBe(-1);
+
+    host.querySelector("article")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(open).toHaveBeenCalledOnce();
+  });
+
+  it("renders the same embedded player in the in-app detail", async () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    app = createApp({
+      render: () => h(VideoContentDetail as unknown as Component, {
+        detail: videoDetail(),
+      }),
+    });
+    app.mount(host);
+    await nextTick();
+
+    const iframe = host.querySelector<HTMLIFrameElement>(".inspiration-detail-video iframe");
+    expect(iframe?.src).toContain("player.bilibili.com");
+    expect(iframe?.hasAttribute("allowfullscreen")).toBe(true);
+  });
+});
+
+function videoItem(): InspirationSubscriptionItem {
+  return {
+    channelId: 71,
+    channelKey: "bilibili-weekly",
+    channelName: "B站每周必看",
+    coverSourceUrl: "https://i1.hdslb.com/bfs/archive/poster.jpg",
+    inspirationType: "video",
+    itemId: 501,
+    mediaPreview: [{
+      mediaKey: "m_video",
+      playbackAvailable: true,
+      playbackMode: "embed",
+      playbackUrl: "https://player.bilibili.com/player.html?autoplay=true&muted=true&bvid=BV1RANn6bEAW",
+      posterUrl: "https://i1.hdslb.com/bfs/archive/poster.jpg",
+      provider: "bilibili",
+      providerMediaId: "BV1RANn6bEAW",
+      sourceUrl: "https://www.bilibili.com/video/BV1RANn6bEAW",
+      type: "video",
+    }],
+    sourceUrl: "https://www.bilibili.com/video/BV1RANn6bEAW",
+    title: "B站视频",
+    unread: true,
+  };
+}
+
+function videoDetail(): InspirationSubscriptionDetail {
+  return {
+    ...videoItem(),
+    contentBody: "",
+    contentFormat: "none",
+    contentSizeBytes: 0,
+    contentStatus: "ready",
+    media: videoItem().mediaPreview || [],
+  };
+}

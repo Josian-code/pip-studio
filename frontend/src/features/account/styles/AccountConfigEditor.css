@@ -1,0 +1,543 @@
+.account-config-editor-panel {
+  display: block;
+  width: 100%;
+  margin: 0;
+  min-height: 0;
+  overflow: visible;
+  background: #fff;
+}
+
+.account-config-editor-head {
+  display: flex;
+  min-height: 0;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 16px;
+  border-bottom: 1px solid rgb(15 23 42 / 7%);
+  padding: 0 0 16px;
+}
+
+.account-config-editor-head > div {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.account-config-editor-head span {
+  color: rgb(15 23 42 / 48%);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+.account-config-editor-head strong {
+  color: #111827;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 30px;
+}
+
+.wechat-scene-nav {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  border-bottom: 1px solid rgb(15 23 42 / 7%);
+  background: #fff;
+  padding: 18px 0 20px;
+}
+
+.wechat-scene-button {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  height: 64px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 1px solid rgb(15 23 42 / 8%);
+  border-radius: 16px;
+  background: #fff;
+  color: #1d1d1f;
+  cursor: pointer;
+  padding: 0 16px;
+  text-align: center;
+  transition:
+    background var(--studio-card-hover-transition),
+    border-color var(--studio-card-hover-transition),
+    box-shadow var(--studio-card-hover-transition),
+    color var(--studio-card-hover-transition),
+    transform var(--studio-card-hover-transition);
+}
+
+.wechat-scene-button svg {
+  width: 20px;
+  height: 20px;
+  color: var(--scene-accent);
+  stroke-width: 2;
+  transition:
+    transform 0.18s ease,
+    opacity 0.18s ease;
+}
+
+.wechat-scene-button span {
+  color: currentcolor;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 24px;
+}
+
+.wechat-scene-button:hover {
+  border-color: rgb(15 23 42 / 14%);
+  background: #fbfbfc;
+  box-shadow: var(--studio-card-shadow-hover);
+  transform: var(--studio-card-hover-transform);
+}
+
+.wechat-scene-button:hover svg {
+  transform: translateY(-1px);
+}
+
+.wechat-scene-button.active {
+  border-color: rgb(15 23 42 / 24%);
+  background: #fbfbfc;
+  color: #111827;
+  box-shadow:
+    inset 0 0 0 1px rgb(15 23 42 / 10%),
+    0 14px 32px rgb(15 23 42 / 6%);
+}
+
+.account-config-form {
+  display: block;
+  min-height: 0;
+  overflow: visible;
+}
+
+.config-sections {
+  display: block;
+  min-height: 0;
+  overflow: visible;
+  padding: 0;
+}
+
+.account-config-canvas {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+}
+
+.config-row {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(164px, 220px) minmax(0, 1fr);
+  gap: clamp(22px, 3vw, 44px);
+  border-top: 1px solid rgb(15 23 42 / 7%);
+  padding: 26px 0;
+}
+
+.account-config-canvas .config-row:first-child {
+  border-top: 0;
+}
+
+.config-row-head {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.config-row-head strong {
+  color: #111827;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.config-row-head span {
+  max-width: 28ch;
+  color: rgb(15 23 42 / 58%);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.compact-form-grid,
+.stacked-form-grid {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 18px;
+}
+
+.compact-form-grid .span-2,
+.stacked-form-grid .span-2 {
+  grid-column: 1 / -1;
+}
+
+.field-label-help {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.account-config-editor-panel :deep(.app-form-item-label) {
+  color: #111827;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.field-label-help :deep(.app-tooltip) {
+  display: inline-grid;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid rgb(15 23 42 / 10%);
+  border-radius: 999px;
+  background: rgb(15 23 42 / 3%);
+  color: rgb(15 23 42 / 46%);
+  cursor: help;
+  transition:
+    background 160ms cubic-bezier(0.2, 0, 0, 1),
+    border-color 160ms cubic-bezier(0.2, 0, 0, 1),
+    color 160ms cubic-bezier(0.2, 0, 0, 1),
+    transform 160ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.field-label-help :deep(.app-tooltip:hover) {
+  border-color: rgb(15 23 42 / 16%);
+  background: rgb(15 23 42 / 6%);
+  color: rgb(15 23 42 / 64%);
+  transform: translateY(-1px);
+}
+
+.field-label-help :deep(.app-tooltip:active) {
+  transform: translateY(0);
+}
+
+.field-label-help :deep(.app-tooltip:focus-visible) {
+  outline: 3px solid rgb(15 23 42 / 10%);
+  outline-offset: 2px;
+}
+
+.field-label-help :deep(.app-tooltip svg) {
+  display: block;
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.2;
+}
+
+.account-config-editor-panel :deep(.account-config-select-trigger),
+.account-config-editor-panel :deep(.schedule-control) {
+  min-width: 0;
+  border-color: rgb(15 23 42 / 10%);
+  background: #fff;
+  color: #111827;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.account-config-editor-panel :deep(.account-config-select-trigger:focus),
+.account-config-editor-panel :deep(.schedule-control:focus) {
+  border-color: rgb(0 102 204 / 38%);
+  box-shadow: 0 0 0 3px rgb(0 102 204 / 12%);
+}
+
+:global(.account-config-select-dropdown) {
+  z-index: 160;
+  max-height: min(340px, calc(100dvh - 96px));
+  border-color: rgb(15 23 42 / 10%) !important;
+  background: #fff !important;
+  color: #111827 !important;
+  box-shadow:
+    0 18px 44px rgb(15 23 42 / 11%),
+    0 4px 16px rgb(15 23 42 / 6%) !important;
+}
+
+:global(.account-config-select-dropdown [role="option"]) {
+  min-height: 36px;
+  color: #111827;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.account-template-option {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  gap: 2px;
+}
+
+.account-template-option-label {
+  min-width: 0;
+  overflow: hidden;
+  color: #111827;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-template-hover-preview {
+  display: none;
+  grid-template-columns: 82px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  min-width: 0;
+  margin-top: 8px;
+  overflow: hidden;
+  border: 1px solid rgb(15 23 42 / 8%);
+  border-radius: 12px;
+  background: #fbfbfc;
+  padding: 10px;
+}
+
+:global(.account-config-select-dropdown [role="option"]:hover) .account-template-hover-preview,
+:global(.account-config-select-dropdown [role="option"]:focus) .account-template-hover-preview,
+:global(.account-config-select-dropdown [role="option"][data-highlighted]) .account-template-hover-preview {
+  display: grid;
+}
+
+:global(.account-config-select-dropdown [role="option"]:hover),
+:global(.account-config-select-dropdown [role="option"]:focus),
+:global(.account-config-select-dropdown [role="option"][data-highlighted]) {
+  background: var(--studio-shell-popover-hover-bg);
+  color: #111827;
+}
+
+.account-config-editor-panel :deep(input:-webkit-autofill),
+.account-config-editor-panel :deep(input:-webkit-autofill:hover),
+.account-config-editor-panel :deep(input:-webkit-autofill:focus),
+.account-config-editor-panel :deep(input:-webkit-autofill:active) {
+  box-shadow: 0 0 0 1000px #fff inset !important;
+  -webkit-text-fill-color: #111827 !important;
+  caret-color: #111827 !important;
+  transition: background-color 9999s ease-out 0s !important;
+}
+
+.account-config-editor-panel :deep(.account-content-textarea) {
+  min-height: 142px;
+}
+
+.sticker-default-grid {
+  grid-template-columns: repeat(2, minmax(180px, 1fr));
+}
+
+.account-template-hover-sheet {
+  display: grid;
+  width: 82px;
+  min-height: 62px;
+  align-content: start;
+  gap: 6px;
+  overflow: hidden;
+  border: 1px solid rgb(15 23 42 / 8%);
+  border-radius: 10px;
+  background: var(--theme-preview-bg, #fff);
+  box-shadow: 0 8px 18px rgb(15 23 42 / 6%);
+  padding: 8px;
+}
+
+.account-template-hover-sheet i,
+.account-template-hover-sheet strong,
+.account-template-hover-sheet span,
+.account-template-hover-sheet em {
+  display: block;
+}
+
+.account-template-hover-sheet i {
+  width: 24px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--theme-preview-secondary, #3b82f6);
+  opacity: 0.28;
+}
+
+.account-template-hover-sheet strong {
+  width: 54px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--theme-preview-primary, #2563eb);
+}
+
+.account-template-hover-sheet span {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--theme-preview-text-light, #6b7280);
+  opacity: 0.34;
+}
+
+.account-template-hover-sheet span:nth-of-type(2) {
+  width: 46px;
+}
+
+.account-template-hover-sheet em {
+  height: 14px;
+  border-left: 3px solid var(--theme-preview-quote-border, #d8dee9);
+  border-radius: 6px;
+  background: var(--theme-preview-quote, #f5f7fb);
+}
+
+.account-template-hover-copy {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.account-template-hover-copy strong {
+  color: #111827;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.account-template-hover-copy span {
+  display: -webkit-box;
+  overflow: hidden;
+  color: rgb(15 23 42 / 58%);
+  font-size: 14px;
+  line-height: 20px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.settings-custom-size-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.config-coming-soon {
+  display: grid;
+  min-height: 360px;
+  align-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding: 52px 24px;
+  text-align: center;
+}
+
+.config-coming-soon svg {
+  width: 54px;
+  height: 54px;
+  color: var(--scene-accent, #64748b);
+  stroke-width: 1.7;
+}
+
+.config-coming-soon strong {
+  color: #111827;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 28px;
+}
+
+.config-coming-soon p {
+  max-width: 36ch;
+  margin: 0;
+  color: rgb(15 23 42 / 58%);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.account-config-footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border-top: 1px solid rgb(15 23 42 / 7%);
+  padding: 24px 0 0;
+}
+
+.account-config-footer-action {
+  min-width: 118px;
+}
+
+@media (width <= 1100px) {
+  .wechat-scene-button svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .wechat-scene-button span {
+    font-size: 16px;
+    line-height: 24px;
+  }
+
+  .config-row {
+    grid-template-columns: minmax(150px, 192px) minmax(0, 1fr);
+    gap: 24px;
+  }
+}
+
+@media (width <= 860px) {
+  .account-config-editor-head {
+    flex-direction: column;
+    padding: 0 0 14px;
+  }
+
+  .account-config-editor-head strong {
+    font-size: 20px;
+    line-height: 28px;
+  }
+
+  .wechat-scene-button {
+    height: 58px;
+    gap: 8px;
+    border-radius: 14px;
+    padding: 0 10px;
+  }
+
+  .wechat-scene-button svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .wechat-scene-button span {
+    font-size: 16px;
+    line-height: 24px;
+  }
+
+  .config-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    padding: 24px 0;
+  }
+
+  .config-row-head span {
+    max-width: none;
+  }
+}
+
+@media (width <= 640px) {
+  .wechat-scene-nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .compact-form-grid,
+  .sticker-default-grid,
+  .stacked-form-grid,
+  .settings-custom-size-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .compact-form-grid .span-2,
+  .stacked-form-grid .span-2 {
+    grid-column: span 1;
+  }
+
+  .wechat-scene-button span {
+    font-size: 16px;
+    line-height: 24px;
+  }
+
+  .account-config-footer {
+    align-items: stretch;
+    flex-direction: column-reverse;
+    padding-right: 0;
+  }
+
+  .account-config-footer-action {
+    width: 100%;
+  }
+}

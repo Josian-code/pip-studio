@@ -1,0 +1,1097 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pip Studio 我的账户原型</title>
+    <link rel="icon" href="../public/brand-assets/pip-brand-icon.png" />
+    <style>
+      :root {
+        color-scheme: light;
+        --studio-ui-bg: #f5f5f7;
+        --studio-card-surface: #fff;
+        --studio-ink: #1d1d1f;
+        --studio-text: #424245;
+        --studio-muted: #6e6e73;
+        --studio-faint: #86868b;
+        --studio-line: rgb(29 29 31 / 8%);
+        --studio-link: #06c;
+        --studio-link-soft: rgb(0 102 204 / 10%);
+        --studio-danger: #d70015;
+        --studio-danger-soft: #fff1f0;
+        --studio-card-radius: 16px;
+        --studio-card-shadow: 0 0 0 1px rgb(15 23 42 / 3.5%), 0 8px 22px rgb(15 23 42 / 4.5%);
+        --studio-focus: 0 0 0 3px rgb(0 102 204 / 18%);
+        --studio-shell-chrome-bg:
+          radial-gradient(circle at 8% 4%, rgb(166 119 255 / 8%) 0, transparent 30%),
+          radial-gradient(circle at 100% 10%, rgb(197 156 255 / 6%) 0, transparent 34%),
+          radial-gradient(circle at 12% 52%, rgb(86 177 255 / 5%) 0, transparent 38%),
+          linear-gradient(180deg, #fbf8ff 0%, #f2f5ff 42%, #eff5ff 100%);
+        --studio-shell-hover-bg: rgb(255 255 255 / 42%);
+        --studio-shell-press-bg: rgb(255 255 255 / 56%);
+        --studio-shell-popover-hover-bg: rgb(29 29 31 / 5.5%);
+        --studio-shell-popover-press-bg: rgb(29 29 31 / 8.5%);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        min-height: 100%;
+        background: var(--studio-shell-chrome-bg);
+      }
+
+      body {
+        min-width: 320px;
+        min-height: 100dvh;
+        margin: 0;
+        color: var(--studio-ink);
+        background: var(--studio-shell-chrome-bg);
+        font-family:
+          Geist,
+          -apple-system,
+          BlinkMacSystemFont,
+          "SF Pro Display",
+          "PingFang SC",
+          "Hiragino Sans GB",
+          "Microsoft YaHei",
+          "Helvetica Neue",
+          sans-serif;
+        letter-spacing: 0;
+      }
+
+      button,
+      input {
+        font: inherit;
+      }
+
+      button {
+        cursor: pointer;
+      }
+
+      button:focus-visible,
+      input:focus-visible {
+        outline: none;
+        box-shadow: var(--studio-focus);
+      }
+
+      .prototype-shell {
+        display: flex;
+        min-height: 100dvh;
+        background: var(--studio-shell-chrome-bg);
+      }
+
+      .studio-rail {
+        display: flex;
+        width: 84px;
+        flex: 0 0 84px;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        padding: 14px 10px 16px;
+      }
+
+      .rail-logo,
+      .rail-toggle,
+      .rail-avatar {
+        display: grid;
+        width: 46px;
+        height: 46px;
+        place-items: center;
+        border: 0;
+        border-radius: 16px;
+        background: transparent;
+        color: var(--studio-ink);
+        padding: 0;
+      }
+
+      .rail-logo img {
+        width: 36px;
+        height: 36px;
+        object-fit: contain;
+      }
+
+      .rail-toggle {
+        height: 36px;
+        border-radius: 12px;
+        font-size: 18px;
+        font-weight: 600;
+        line-height: 24px;
+      }
+
+      .rail-logo:hover,
+      .rail-toggle:hover,
+      .rail-avatar:hover,
+      .rail-nav-item:hover,
+      .settings-menu-item:hover {
+        background: var(--studio-shell-hover-bg);
+      }
+
+      .rail-logo:active,
+      .rail-toggle:active,
+      .rail-avatar:active,
+      .rail-nav-item:active,
+      .settings-menu-item:active {
+        background: var(--studio-shell-press-bg);
+        transform: scale(0.98);
+      }
+
+      .rail-nav {
+        display: flex;
+        width: 100%;
+        min-height: 0;
+        flex: 1;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        overflow: auto;
+        padding-top: 4px;
+        scrollbar-width: none;
+      }
+
+      .rail-nav::-webkit-scrollbar {
+        display: none;
+      }
+
+      .rail-nav-item {
+        display: flex;
+        width: 66px;
+        min-height: 46px;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        border: 0;
+        border-radius: 14px;
+        background: transparent;
+        color: var(--studio-ink);
+        font-size: 12px;
+        font-weight: 400;
+        line-height: 16px;
+        padding: 2px 0 3px;
+      }
+
+      .rail-nav-item:first-child {
+        margin-bottom: 14px;
+      }
+
+      .rail-nav-item.active {
+        color: var(--studio-ink);
+        font-weight: 500;
+      }
+
+      .rail-icon {
+        display: grid;
+        width: 32px;
+        height: 24px;
+        place-items: center;
+        color: currentcolor;
+        font-size: 14px;
+        font-weight: 600;
+        line-height: 20px;
+      }
+
+      .rail-footer {
+        display: grid;
+        width: 100%;
+        place-items: center;
+      }
+
+      .rail-avatar {
+        overflow: hidden;
+        border-radius: 999px;
+        background: rgb(29 29 31 / 6%);
+        font-size: 14px;
+        font-weight: 700;
+        line-height: 20px;
+      }
+
+      .settings-menu {
+        display: flex;
+        width: 252px;
+        flex: 0 0 252px;
+        flex-direction: column;
+        gap: 14px;
+        padding: 18px 12px;
+      }
+
+      .settings-menu-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 0 4px 8px;
+      }
+
+      .settings-menu-head strong {
+        overflow: hidden;
+        color: var(--studio-ink);
+        font-size: 20px;
+        font-weight: 700;
+        line-height: 28px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .settings-menu-close {
+        display: grid;
+        width: 34px;
+        height: 34px;
+        place-items: center;
+        border: 0;
+        border-radius: 12px;
+        background: transparent;
+        color: var(--studio-muted);
+        font-size: 18px;
+        font-weight: 500;
+        line-height: 24px;
+        padding: 0;
+      }
+
+      .settings-menu-list {
+        display: grid;
+        align-content: start;
+        gap: 5px;
+      }
+
+      .settings-menu-label {
+        color: rgb(15 23 42 / 48%);
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 16px;
+        padding: 0 10px 4px;
+      }
+
+      .settings-menu-item {
+        display: grid;
+        min-height: 48px;
+        grid-template-columns: 18px minmax(0, 1fr);
+        align-items: center;
+        gap: 10px;
+        border: 0;
+        border-radius: 14px;
+        background: transparent;
+        color: var(--studio-text);
+        font-size: 14px;
+        font-weight: 500;
+        line-height: 20px;
+        padding: 9px 10px;
+        text-align: left;
+      }
+
+      .settings-menu-item.active {
+        color: var(--studio-ink);
+        font-weight: 600;
+      }
+
+      .settings-menu-dot {
+        display: grid;
+        width: 18px;
+        height: 18px;
+        place-items: center;
+        border-radius: 999px;
+        background: rgb(29 29 31 / 7%);
+        color: currentcolor;
+        font-size: 10px;
+        font-weight: 700;
+        line-height: 14px;
+      }
+
+      .account-workspace {
+        display: flex;
+        min-width: 0;
+        flex: 1;
+        margin: 8px 8px 0 0;
+        border-radius: 32px 32px 0 0;
+        background: var(--studio-ui-bg);
+        overflow: auto;
+      }
+
+      .account-scroll {
+        width: 100%;
+        min-width: 0;
+        padding: 40px 48px 48px;
+      }
+
+      .account-page {
+        display: grid;
+        width: min(1040px, 100%);
+        margin: 0 auto;
+        gap: 14px;
+      }
+
+      .account-title {
+        display: grid;
+        gap: 4px;
+        padding: 0 4px 2px;
+      }
+
+      .account-title h1 {
+        margin: 0;
+        color: var(--studio-ink);
+        font-size: 22px;
+        font-weight: 600;
+        line-height: 30px;
+      }
+
+      .account-title p {
+        margin: 0;
+        color: var(--studio-muted);
+        font-size: 14px;
+        font-weight: 400;
+        line-height: 20px;
+      }
+
+      .setting-panel {
+        display: grid;
+        gap: 22px;
+        border-radius: var(--studio-card-radius);
+        background: var(--studio-card-surface);
+        box-shadow: var(--studio-card-shadow);
+        padding: 26px 32px 28px;
+      }
+
+      .section-head {
+        display: flex;
+        min-width: 0;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 16px;
+        border-bottom: 1px solid var(--studio-line);
+        padding-bottom: 18px;
+      }
+
+      .section-title {
+        display: inline-flex;
+        min-width: 0;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .section-title h2 {
+        margin: 0;
+        color: var(--studio-ink);
+        font-size: 18px;
+        font-weight: 600;
+        line-height: 26px;
+      }
+
+      .section-note {
+        margin: 0;
+        color: var(--studio-muted);
+        font-size: 14px;
+        font-weight: 400;
+        line-height: 20px;
+      }
+
+      .section-info {
+        display: inline-grid;
+        width: 16px;
+        height: 16px;
+        place-items: center;
+        border: 1px solid rgb(110 110 115 / 34%);
+        border-radius: 999px;
+        color: var(--studio-muted);
+        font-size: 12px;
+        font-weight: 600;
+        line-height: 16px;
+      }
+
+      .link-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 0;
+        background: transparent;
+        color: var(--studio-link);
+        font-size: 14px;
+        font-weight: 500;
+        line-height: 20px;
+        padding: 0;
+        white-space: nowrap;
+      }
+
+      .link-button:hover {
+        color: #0052a3;
+      }
+
+      .button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        height: 34px;
+        min-width: 72px;
+        border: 1px solid rgb(0 102 204 / 38%);
+        border-radius: 8px;
+        background: #fff;
+        color: var(--studio-link);
+        font-size: 14px;
+        font-weight: 500;
+        line-height: 20px;
+        padding: 0 16px;
+        white-space: nowrap;
+        transition:
+          background 180ms cubic-bezier(0.2, 0, 0, 1),
+          border-color 180ms cubic-bezier(0.2, 0, 0, 1),
+          color 180ms cubic-bezier(0.2, 0, 0, 1),
+          transform 180ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .button:hover {
+        border-color: rgb(0 102 204 / 56%);
+        background: var(--studio-link-soft);
+      }
+
+      .button:active {
+        transform: scale(0.98);
+      }
+
+      .button--danger {
+        border-color: rgb(215 0 21 / 26%);
+        color: var(--studio-danger);
+      }
+
+      .button--danger:hover {
+        border-color: rgb(215 0 21 / 38%);
+        background: var(--studio-danger-soft);
+      }
+
+      .basic-grid {
+        display: grid;
+        grid-template-columns: 104px minmax(0, 1fr);
+        align-items: start;
+        gap: 28px;
+      }
+
+      .avatar-box {
+        display: grid;
+        align-content: start;
+        justify-items: center;
+        gap: 10px;
+        padding-top: 2px;
+      }
+
+      .avatar {
+        display: grid;
+        width: 76px;
+        height: 76px;
+        place-items: center;
+        overflow: hidden;
+        border-radius: 999px;
+        background:
+          radial-gradient(circle at 58% 34%, rgb(255 255 255 / 24%) 0 12%, transparent 13%),
+          linear-gradient(145deg, #373b47, #171a22);
+        color: #fff;
+        box-shadow:
+          inset 0 1px 0 rgb(255 255 255 / 20%),
+          0 10px 22px rgb(29 29 31 / 10%);
+      }
+
+      .avatar strong {
+        font-size: 24px;
+        font-weight: 700;
+        line-height: 32px;
+      }
+
+      .field-list {
+        display: grid;
+        width: 100%;
+        gap: 0;
+      }
+
+      .field-row {
+        display: grid;
+        min-height: 54px;
+        grid-template-columns: 116px minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 14px;
+      }
+
+      .field-row + .field-row {
+        border-top: 1px solid rgb(29 29 31 / 5.5%);
+      }
+
+      .field-label {
+        color: var(--studio-muted);
+        font-size: 14px;
+        font-weight: 500;
+        line-height: 20px;
+      }
+
+      .field-value {
+        min-width: 0;
+        overflow: hidden;
+        color: var(--studio-text);
+        font-size: 14px;
+        font-weight: 500;
+        line-height: 20px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .field-value--muted {
+        color: var(--studio-muted);
+        font-weight: 400;
+      }
+
+      .subscription-grid {
+        display: grid;
+        width: min(640px, 100%);
+        gap: 0;
+      }
+
+      .subscription-row {
+        display: grid;
+        min-height: 54px;
+        grid-template-columns: 116px minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 14px;
+      }
+
+      .subscription-row + .subscription-row {
+        border-top: 1px solid rgb(29 29 31 / 5.5%);
+      }
+
+      .status-pill {
+        display: inline-flex;
+        width: fit-content;
+        align-items: center;
+        min-height: 24px;
+        border-radius: 999px;
+        background: var(--studio-link-soft);
+        color: var(--studio-link);
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 16px;
+        padding: 0 9px;
+        white-space: nowrap;
+      }
+
+      .security-layout {
+        display: grid;
+        gap: 22px;
+      }
+
+      .security-rows {
+        display: grid;
+        width: min(640px, 100%);
+        gap: 0;
+      }
+
+      .security-row {
+        display: grid;
+        min-height: 42px;
+        grid-template-columns: 22px 84px 150px auto;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .subsection-title {
+        margin: 0;
+        color: var(--studio-text);
+        font-size: 16px;
+        font-weight: 500;
+        line-height: 24px;
+      }
+
+      .dot-icon {
+        display: inline-grid;
+        width: 18px;
+        height: 18px;
+        flex: 0 0 auto;
+        place-items: center;
+        border-radius: 999px;
+        background: var(--studio-link);
+        color: #fff;
+        font-size: 10px;
+        font-weight: 700;
+        line-height: 14px;
+      }
+
+      .social-list {
+        display: flex;
+        max-width: 280px;
+        flex-wrap: wrap;
+        gap: 22px 52px;
+      }
+
+      .social-item {
+        display: grid;
+        width: 64px;
+        justify-items: center;
+        gap: 8px;
+        border: 0;
+        background: transparent;
+        color: var(--studio-muted);
+        font-size: 14px;
+        font-weight: 500;
+        line-height: 20px;
+        padding: 0;
+      }
+
+      .social-icon {
+        display: grid;
+        width: 44px;
+        height: 44px;
+        place-items: center;
+        border-radius: 999px;
+        color: #fff;
+        font-size: 14px;
+        font-weight: 700;
+        line-height: 20px;
+      }
+
+      .social-icon--wechat {
+        background: #b9efc6;
+        color: #1f7a44;
+      }
+
+      .social-icon--qq {
+        background: #2f8cf4;
+      }
+
+      .device-list {
+        display: grid;
+      }
+
+      .device-row {
+        display: grid;
+        min-height: 78px;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 16px;
+        border-top: 1px solid rgb(29 29 31 / 5.5%);
+      }
+
+      .device-name {
+        display: grid;
+        gap: 4px;
+        min-width: 0;
+      }
+
+      .device-name strong {
+        overflow: hidden;
+        color: var(--studio-text);
+        font-size: 14px;
+        font-weight: 500;
+        line-height: 20px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .device-name span {
+        overflow: hidden;
+        color: var(--studio-muted);
+        font-size: 14px;
+        font-weight: 400;
+        line-height: 20px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .invite-row {
+        display: grid;
+        grid-template-columns: 96px minmax(260px, 1fr) auto auto;
+        align-items: center;
+        gap: 16px;
+      }
+
+      .readonly-input {
+        display: flex;
+        align-items: center;
+        min-width: 0;
+        height: 34px;
+        border: 1px solid rgb(29 29 31 / 10%);
+        border-radius: 8px;
+        background: #fff;
+        color: var(--studio-text);
+        font-size: 14px;
+        font-weight: 500;
+        line-height: 20px;
+        padding: 0 12px;
+      }
+
+      .readonly-input span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .invite-help,
+      .danger-text {
+        margin: 0;
+        color: var(--studio-muted);
+        font-size: 14px;
+        font-weight: 400;
+        line-height: 20px;
+      }
+
+      .danger-line {
+        display: flex;
+        min-width: 0;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px 36px;
+      }
+
+      @media (width >= 1600px) {
+        .account-scroll {
+          padding-right: 52px;
+          padding-left: 52px;
+        }
+      }
+
+      @media (width < 1180px) {
+        .settings-menu {
+          width: 220px;
+          flex-basis: 220px;
+        }
+
+        .account-scroll {
+          padding: 32px 32px 40px;
+        }
+      }
+
+      @media (width < 980px) {
+        .settings-menu {
+          display: none;
+        }
+
+        .account-workspace {
+          border-radius: 24px 24px 0 0;
+        }
+      }
+
+      @media (width < 720px) {
+        .prototype-shell {
+          display: block;
+        }
+
+        .studio-rail {
+          display: none;
+        }
+
+        .account-workspace {
+          min-height: 100dvh;
+          margin: 0;
+          border-radius: 0;
+        }
+
+        .account-scroll {
+          padding: 24px 16px 32px;
+        }
+
+        .setting-panel {
+          gap: 18px;
+          padding: 20px 16px;
+        }
+
+        .section-head {
+          display: grid;
+          padding-bottom: 16px;
+        }
+
+        .basic-grid {
+          grid-template-columns: minmax(0, 1fr);
+        }
+
+        .avatar-box {
+          justify-items: start;
+          padding-top: 0;
+        }
+
+        .field-row,
+        .subscription-row,
+        .security-row {
+          grid-template-columns: minmax(0, 1fr) auto;
+          gap: 4px 12px;
+          min-height: 58px;
+          padding: 8px 0;
+        }
+
+        .field-label,
+        .security-row .field-label {
+          color: var(--studio-ink);
+        }
+
+        .field-value,
+        .security-row .field-value {
+          grid-column: 1 / -1;
+          color: var(--studio-muted);
+          font-size: 12px;
+          font-weight: 400;
+          line-height: 16px;
+        }
+
+        .security-row .dot-icon {
+          display: none;
+        }
+
+        .link-button {
+          justify-self: end;
+        }
+
+        .device-row {
+          min-height: 76px;
+        }
+
+        .invite-row {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 10px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="prototype-shell">
+      <aside class="studio-rail" aria-label="主菜单">
+        <button class="rail-logo" type="button" aria-label="Pip Studio">
+          <img src="../public/brand-assets/pip-brand-icon.png" alt="" />
+        </button>
+        <button class="rail-toggle" type="button" aria-label="展开菜单">≡</button>
+        <nav class="rail-nav" aria-label="一级菜单">
+          <button class="rail-nav-item" type="button">
+            <span class="rail-icon">创</span>
+            Ai创作
+          </button>
+          <button class="rail-nav-item" type="button">
+            <span class="rail-icon">主</span>
+            主页
+          </button>
+          <button class="rail-nav-item" type="button">
+            <span class="rail-icon">灵</span>
+            灵感
+          </button>
+          <button class="rail-nav-item" type="button">
+            <span class="rail-icon">作</span>
+            作品
+          </button>
+          <button class="rail-nav-item" type="button">
+            <span class="rail-icon">社</span>
+            社交媒体
+          </button>
+          <button class="rail-nav-item" type="button">
+            <span class="rail-icon">素</span>
+            素材
+          </button>
+          <button class="rail-nav-item" type="button">
+            <span class="rail-icon">运</span>
+            运营
+          </button>
+          <button class="rail-nav-item" type="button">
+            <span class="rail-icon">G</span>
+            GEO
+          </button>
+          <button class="rail-nav-item" type="button">
+            <span class="rail-icon">AI</span>
+            AI工具
+          </button>
+          <button class="rail-nav-item active" type="button" aria-current="page">
+            <span class="rail-icon">更</span>
+            更多
+          </button>
+        </nav>
+        <div class="rail-footer">
+          <button class="rail-avatar" type="button" aria-label="账户">燃</button>
+        </div>
+      </aside>
+
+      <aside class="settings-menu" aria-label="展开菜单">
+        <div class="settings-menu-head">
+          <strong>Pip Studio</strong>
+          <button class="settings-menu-close" type="button" aria-label="收起菜单">×</button>
+        </div>
+        <nav class="settings-menu-list" aria-label="设置菜单">
+          <div class="settings-menu-label">设置</div>
+          <button class="settings-menu-item active" type="button" aria-current="page">
+            <span class="settings-menu-dot">我</span>
+            我的账户
+          </button>
+          <button class="settings-menu-item" type="button">
+            <span class="settings-menu-dot">账</span>
+            账号配置
+          </button>
+          <button class="settings-menu-item" type="button">
+            <span class="settings-menu-dot">模</span>
+            模型配置
+          </button>
+        </nav>
+      </aside>
+
+      <main class="account-workspace">
+        <div class="account-scroll">
+          <section class="account-page" aria-label="我的账户">
+            <header class="account-title">
+              <h1>我的账户</h1>
+              <p>管理个人资料、订阅、安全、设备和邀请。</p>
+            </header>
+
+            <article class="setting-panel" aria-labelledby="baseInfoTitle">
+              <header class="section-head">
+                <div class="section-title">
+                  <h2 id="baseInfoTitle">基本信息</h2>
+                  <span class="section-info" aria-label="说明">i</span>
+                </div>
+                <p class="section-note">审核中，审核完成后信息可见</p>
+              </header>
+
+              <div class="basic-grid">
+                <aside class="avatar-box" aria-label="头像">
+                  <div class="avatar">
+                    <strong>燃</strong>
+                  </div>
+                  <button class="link-button" type="button">更换头像</button>
+                </aside>
+
+                <div class="field-list">
+                  <div class="field-row">
+                    <span class="field-label">昵称</span>
+                    <span class="field-value">Burning Ice</span>
+                    <button class="link-button" type="button">修改</button>
+                  </div>
+                  <div class="field-row">
+                    <span class="field-label">手机号</span>
+                    <span class="field-value">138 **** 0926</span>
+                    <button class="link-button" type="button">更换手机号</button>
+                  </div>
+                  <div class="field-row">
+                    <span class="field-label">邮箱</span>
+                    <span class="field-value">burningice@pipstudio.ai</span>
+                    <button class="link-button" type="button">更换邮箱</button>
+                  </div>
+                  <div class="field-row">
+                    <span class="field-label">个人简介</span>
+                    <span class="field-value">个人 IP 和内容工作室运营者</span>
+                    <button class="link-button" type="button">编辑</button>
+                  </div>
+                </div>
+              </div>
+            </article>
+
+            <article class="setting-panel" aria-labelledby="rightsTitle">
+              <header class="section-head">
+                <div class="section-title">
+                  <h2 id="rightsTitle">账号权益</h2>
+                </div>
+              </header>
+
+              <div class="subscription-grid">
+                <div class="subscription-row">
+                  <span class="field-label">订阅级别</span>
+                  <span class="status-pill">个人版</span>
+                  <button class="link-button" type="button">升级</button>
+                </div>
+                <div class="subscription-row">
+                  <span class="field-label">到期日期</span>
+                  <span class="field-value">2026-09-12</span>
+                  <button class="link-button" type="button">续费</button>
+                </div>
+              </div>
+            </article>
+
+            <article class="setting-panel" aria-labelledby="securityTitle">
+              <header class="section-head">
+                <div class="section-title">
+                  <h2 id="securityTitle">账号安全</h2>
+                </div>
+              </header>
+
+              <div class="security-layout">
+                <div class="security-rows">
+                  <div class="security-row">
+                    <span class="dot-icon">手</span>
+                    <span class="field-label">手机号</span>
+                    <span class="field-value">138 **** 0926</span>
+                    <button class="link-button" type="button">更换手机号</button>
+                  </div>
+                  <div class="security-row">
+                    <span class="dot-icon">邮</span>
+                    <span class="field-label">邮箱号</span>
+                    <span class="field-value">burningice@pipstudio.ai</span>
+                    <button class="link-button" type="button">更换邮箱</button>
+                  </div>
+                  <div class="security-row">
+                    <span class="dot-icon">锁</span>
+                    <span class="field-label">密码</span>
+                    <span class="field-value">******</span>
+                    <button class="link-button" type="button">更换密码</button>
+                  </div>
+                </div>
+
+                <h3 class="subsection-title">社交账号绑定</h3>
+                <div class="social-list" aria-label="社交账号绑定">
+                  <button class="social-item" type="button">
+                    <span class="social-icon social-icon--wechat">微</span>
+                    微信
+                  </button>
+                  <button class="social-item" type="button">
+                    <span class="social-icon social-icon--qq">QQ</span>
+                    QQ
+                  </button>
+                </div>
+              </div>
+            </article>
+
+            <article class="setting-panel" aria-labelledby="deviceTitle">
+              <header class="section-head">
+                <div class="section-title">
+                  <h2 id="deviceTitle">设备管理</h2>
+                </div>
+                <p class="section-note">1 个账号最多允许 10 台设备登录，点击下线即可移除对应设备。</p>
+              </header>
+
+              <div class="device-list">
+                <div class="device-row">
+                  <div class="device-name">
+                    <strong>网页端 Chrome 148.0.0.0</strong>
+                    <span>2026-06-16 21:18:08 江苏省</span>
+                  </div>
+                  <span class="field-value">当前设备</span>
+                </div>
+                <div class="device-row">
+                  <div class="device-name">
+                    <strong>网页端 Chrome 148.0.0.0</strong>
+                    <span>2026-05-25 14:56:12 江苏省</span>
+                  </div>
+                  <button class="link-button" type="button">下线</button>
+                </div>
+              </div>
+            </article>
+
+            <article class="setting-panel" aria-labelledby="inviteTitle">
+              <header class="section-head">
+                <div class="section-title">
+                  <h2 id="inviteTitle">邀请链接</h2>
+                </div>
+              </header>
+
+              <div class="invite-row">
+                <span class="field-label">我的邀请链接</span>
+                <div class="readonly-input">
+                  <span>https://pipstudio.ai/invite/BI8K-26TQ?full_name=BurningIce</span>
+                </div>
+                <button class="button" type="button">复制</button>
+                <button class="link-button" type="button">邀请记录</button>
+              </div>
+              <p class="invite-help">这是您的专属邀请链接，邀请加入后会记录到当前工作区。</p>
+            </article>
+
+            <article class="setting-panel" aria-labelledby="closeTitle">
+              <header class="section-head">
+                <div class="section-title">
+                  <h2 id="closeTitle">注销账号</h2>
+                </div>
+              </header>
+
+              <div class="danger-line">
+                <p class="danger-text">注销成功后该登录身份将不可用，空间资产和必要审计记录按平台规则处理。</p>
+                <button class="button button--danger" type="button">继续注销此账号</button>
+              </div>
+            </article>
+          </section>
+        </div>
+      </main>
+    </div>
+  </body>
+</html>

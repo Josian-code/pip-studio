@@ -1,0 +1,10 @@
+<!--plugin debug start --!><?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <item>
+      <title>Debug envelope Feed discovery item</title>
+      <link>https://fixture.example/posts/debug-envelope</link>
+      <guid>debug-envelope-1</guid>
+    </item>
+  </channel>
+</rss><!--plugin debug end --!>

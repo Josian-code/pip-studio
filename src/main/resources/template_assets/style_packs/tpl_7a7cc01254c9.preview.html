@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>t1-ai-v5-multistage-check</title>
+</head>
+<body style="margin:0;background:#eef0fb;font-family:'PingFang SC','Microsoft YaHei',sans-serif;">
+  <section style="max-width:760px;margin:0 auto;padding:24px 14px 50px;">
+    <section style="margin-bottom:24px;padding:18px 16px;background:white;border-radius:18px;box-shadow:0 8px 24px rgba(0,0,0,0.08);">
+      <h1 style="margin:0 0 8px;font-size:24px;color:#333;">t1-ai-v5-multistage-check</h1>
+      <p style="margin:0;color:#666;line-height:1.7;">紫蓝渐变封面，白色圆角卡片，紫色强调色，SVG图标，动画电话图标，编号步骤，重点卡，网格卡，问题卡</p>
+    </section>
+    <section style="margin:0 0 26px;">
+  <h2 style="font-size:18px;color:#4e54c8;margin:0 0 10px;">1. 整页容器｜主容器</h2>
+  <p style="margin:0 0 12px;color:#667085;line-height:1.7;">整体页面容器，设置全局字体和背景</p>
+  <div style="margin:0 0 10px;"><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">high</span><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">单次使用</span><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">start</span></div>
+  <p style="margin:0 0 8px;color:#475467;font-size:12px;line-height:1.6;"><strong>slots:</strong> content</p><p style="margin:0 0 8px;color:#475467;font-size:12px;line-height:1.6;"><strong>assets:</strong> tpl_7a7cc01254c9_svg_decoration_001, tpl_7a7cc01254c9_animation_001, tpl_7a7cc01254c9_svg_decoration_002, tpl_7a7cc01254c9_svg_decoration_003, tpl_7a7cc01254c9_svg_decoration_004, tpl_7a7cc01254c9_svg_decoration_005, tpl_7a7cc01254c9_svg_decoration_006, tpl_7a7cc01254c9_svg_decoration_007, tpl_7a7cc01254c9_animation_002, tpl_7a7cc01254c9_animation_003, tpl_7a7cc01254c9_gradient_001, tpl_7a7cc01254c9_decorative_line_001, tpl_7a7cc01254c9_gradient_002</p>
+  <section style="padding:16px;background:white;border-radius:18px;box-shadow:0 8px 24px rgba(15,23,42,0.08);overflow:auto;">
+    <section style="font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif; color: #333; line-height: 1.6; margin: 0; padding: 0; font-size: 16px;">{{content}}</section>
+  </section>
+</section><section style="margin:0 0 26px;">
+  <h2 style="font-size:18px;color:#4e54c8;margin:0 0 10px;">2. 封面模块｜渐变封面</h2>
+  <p style="margin:0 0 12px;color:#667085;line-height:1.7;">文章标题和副标题展示，吸引注意力</p>
+  <div style="margin:0 0 10px;"><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">high</span><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">单次使用</span><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">start</span></div>
+  <p style="margin:0 0 8px;color:#475467;font-size:12px;line-height:1.6;"><strong>slots:</strong> title, subtitle, description</p><p style="margin:0 0 8px;color:#475467;font-size:12px;line-height:1.6;"><strong>assets:</strong> tpl_7a7cc01254c9_gradient_001</p>
+  <section style="padding:16px;background:white;border-radius:18px;box-shadow:0 8px 24px rgba(15,23,42,0.08);overflow:auto;">
+    <section style="padding: 28px 20px; background: linear-gradient(160deg, #4e54c8 0%, #8f94fb 100%); color: white; border-radius: 0 0 25px 25px; box-shadow: 0 4px 15px rgba(78, 84, 200, 0.3); margin-bottom: 25px;"><h1 style="font-size: 2.2rem; margin: 0; font-weight: 700; letter-spacing: -0.5px; line-height: 1.2;">{{title}}<br/><span style="font-size: 2.5rem; font-weight: 800;">{{subtitle}}</span></h1><p style="font-size: 1.1rem; margin: 15px 0 0; opacity: 0.9; font-weight: 300; letter-spacing: 0.5px;">{{description}}</p></section>
+  </section>
+</section><section style="margin:0 0 26px;">
+  <h2 style="font-size:18px;color:#4e54c8;margin:0 0 10px;">3. 导语模块｜前言卡片</h2>
+  <p style="margin:0 0 12px;color:#667085;line-height:1.7;">文章引言，带动画SVG图标</p>
+  <div style="margin:0 0 10px;"><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">medium</span><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">单次使用</span><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">start / middle</span></div>
+  <p style="margin:0 0 8px;color:#475467;font-size:12px;line-height:1.6;"><strong>slots:</strong> heading, paragraph_1, paragraph_2</p><p style="margin:0 0 8px;color:#475467;font-size:12px;line-height:1.6;"><strong>assets:</strong> tpl_7a7cc01254c9_animation_001</p>
+  <section style="padding:16px;background:white;border-radius:18px;box-shadow:0 8px 24px rgba(15,23,42,0.08);overflow:auto;">
+    <section style="padding: 20px; margin: 0 0 25px; background: white; border-radius: 18px; box-shadow: 0 5px 15px rgba(0, 0, 0, 0.05);"><svg fill="none" stroke="#4e54c8" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" style="width: 65px; height: 65px; display: block; margin: 0 auto 15px;" viewbox="0 0 24 24"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72 12.84 12.84 0 00.7 2.81 2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45 12.84 12.84 0 002.81.7A2 2 0 0122 16.92z" stroke-dasharray="100" stroke-dashoffset="100"><animate attributename="stroke-dashoffset" begin="0s" dur="1.5s" fill="freeze" from="100" to="0"></animate></path></svg><h2 style="font-size: 1.5rem; margin: 0 0 15px; text-align: center; color: #4e54c8; font-weight: 600;">{{heading}}</h2><p style="margin: 0 0 15px; font-size: 1rem; text-align: justify; text-indent: 2em; color: #444;">{{paragraph_1}}</p><p style="margin: 0; font-size: 1rem; text-align: justify; text-indent: 2em; color: #444;">{{paragraph_2}}</p></section>
+  </section>
+</section><section style="margin:0 0 26px;">
+  <h2 style="font-size:18px;color:#4e54c8;margin:0 0 10px;">4. 章节标题｜带图标章节标题</h2>
+  <p style="margin:0 0 12px;color:#667085;line-height:1.7;">章节标题，左侧圆形图标+SVG</p>
+  <div style="margin:0 0 10px;"><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">normal</span><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">可重复</span><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">start / middle</span></div>
+  <p style="margin:0 0 8px;color:#475467;font-size:12px;line-height:1.6;"><strong>slots:</strong> bg_color, svg_path, heading</p>
+  <section style="padding:16px;background:white;border-radius:18px;box-shadow:0 8px 24px rgba(15,23,42,0.08);overflow:auto;">
+    <section style="display: flex; align-items: center; margin-bottom: 20px;"><section style="width: 40px; height: 40px; border-radius: 50%; background: {{bg_color}}; display: flex; justify-content: center; align-items: center; margin-right: 15px;"><svg fill="white" style="width: 24px; height: 24px;" viewbox="0 0 24 24">{{svg_path}}</svg></section><h2 style="font-size: 1.5rem; margin: 0; font-weight: 600; color: #333;">{{heading}}</h2></section>
+  </section>
+</section><section style="margin:0 0 26px;">
+  <h2 style="font-size:18px;color:#4e54c8;margin:0 0 10px;">5. 步骤模块｜编号步骤模块</h2>
+  <p style="margin:0 0 12px;color:#667085;line-height:1.7;">步骤、流程或 numbered step 模块。</p>
+  <div style="margin:0 0 10px;"><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">medium</span><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">可重复</span><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">middle</span></div>
+  <p style="margin:0 0 8px;color:#475467;font-size:12px;line-height:1.6;"><strong>slots:</strong> title, index, sub_title, paragraph, paragraph_2, index_2, sub_title_2, paragraph_3, paragraph_4, index_3, sub_title_3, paragraph_5, paragraph_6, quote_source, index_4, sub_title_4, paragraph_7, paragraph_8, index_5, sub_title_5, problem_title, problem_title_2</p><p style="margin:0 0 8px;color:#475467;font-size:12px;line-height:1.6;"><strong>assets:</strong> tpl_7a7cc01254c9_svg_decoration_003, tpl_7a7cc01254c9_svg_decoration_004</p>
+  <section style="padding:16px;background:white;border-radius:18px;box-shadow:0 8px 24px rgba(15,23,42,0.08);overflow:auto;">
+    <section style="padding: 25px 20px; margin: 0 0 25px; background: white; border-radius: 18px; box-shadow: 0 5px 15px rgba(0, 0, 0, 0.05);">
+<section style="display: flex; align-items: center; margin-bottom: 20px;">
+<section style="width: 40px; height: 40px; border-radius: 50%; background: #8f94fb; display: flex; justify-content: center; align-items: center; margin-right: 15px;">
+<svg fill="white" style="width: 24px; height: 24px;" viewbox="0 0 24 24">
+<path d="M17 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-1 9h-2v2h-2v-2H9V9h3V7h2v2h3v3z"></path>
+</svg>
+</section>
+<h2 style="font-size: 1.5rem; margin: 0; font-weight: 600; color: #333;">{{title}}</h2>
+</section>
+<h3 style="font-size: 1.2rem; margin: 25px 0 12px; color: #8f94fb; font-weight: 600; display: flex; align-items: center;">
+<span style="display: inline-flex; justify-content: center; align-items: center; width: 28px; height: 28px; background: #8f94fb; color: white; border-radius: 50%; margin-right: 10px; font-size: 0.9rem;">{{index}}</span>{{sub_title}}</h3>
+<p style="margin: 0 0 15px; font-size: 1rem; text-align: justify; text-indent: 2em; color: #444;">{{paragraph}}</p>
+<p style="margin: 0 0 15px; font-size: 1rem; text-align: justify; text-indent: 2em; color: #444;">{{paragraph_2}}</p>
+<h3 style="font-size: 1.2rem; margin: 25px 0 12px; color: #8f94fb; font-weight: 600; display: flex; align-items: center;">
+<span style="display: inline-flex; justify-content: center; align-items: center; width: 28px; height: 28px; background: #8f94fb; color: white; border-radius: 50%; margin-right: 10px; font-size: 0.9rem;">{{index_2}}</span>{{sub_title_2}}</h3>
+<p style="margin: 0 0 15px; font-size: 1rem; text-align: justify; text-indent: 2em; color: #444;">{{paragraph_3}}</p>
+<p style="margin: 0 0 15px; font-size: 1rem; text-align: justify; text-indent: 2em; color: #444;">{{paragraph_4}}</p>
+<h3 style="font-size: 1.2rem; margin: 0 0 12px; color: #8f94fb; font-weight: 600; display: flex; align-items: center;">
+<span style="display: inline-flex; justify-content: center; align-items: center; width: 28px; height: 28px; background: #8f94fb; color: white; border-radius: 50%; margin-right: 10px; font-size: 0.9rem;">{{index_3}}</span>{{sub_title_3}}</h3>
+<p style="margin: 0 0 15px; font-size: 1rem; text-align: justify; text-indent: 2em; color: #444;">{{paragraph_5}}</p>
+<p style="margin: 0 0 15px; font-size: 1rem; text-align: justify; text-indent: 2em; color: #444;">{{paragraph_6}}</p>
+<section style="background: #f8f9ff; border-radius: 12px; padding: 15px; margin: 20px 0; display: flex; align-items: center;">
+<svg fill="none" style="width: 50px; height: 50px; margin-right: 15px;" viewbox="0 0 24 24">
+<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" stroke="#4e54c8" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+<path d="M16 17l5-5-5-5" stroke="#4e54c8" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+<path d="M21 12H9" stroke="#4e54c8" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+</svg>
+<p style="margin: 0; font-size: 0.95rem; color: #555; font-style: italic;">{{quote_source}}</p>
+</section>
+<h3 style="font-size: 1.2rem; margin: 25px 0 12px; color: #8f94fb; font-weight: 600; display: flex; align-items: center;">
+<span style="display: inline-flex; justify-content: center; align-items: center; width: 28px; height: 28px; background: #8f94fb; color: white; border-radius: 50%; margin-right: 10px; font-size: 0.9rem;">{{index_4}}</span>{{sub_title_4}}</h3>
+<p style="margin: 0 0 15px; font-size: 1rem; text-align: justify; text-indent: 2em; color: #444;">{{paragraph_7}}</p>
+<p style="margin: 0 0 15px; font-size: 1rem; text-align: justify; text-indent: 2em; color: #444;">{{paragraph_8}}</p>
+<h3 style="font-size: 1.2rem; margin: 25px 0 12px; color: #8f94fb; font-weight: 600; display: flex; align-items: center;">
+<span style="display: inline-flex; justify-content: center; align-items: center; width: 28px; height: 28px; background: #8f94fb; color: white; border-radius: 50%; margin-right: 10px; font-size: 0.9rem;">{{index_5}}</span>{{sub_title_5}}</h3>
+<p style="margin: 0 0 15px; font-size: 1rem; text-align: justify; text-indent: 2em; color: #444;">{{problem_title}}</p>
+<p style="margin: 0; font-size: 1rem; text-align: justify; text-indent: 2em; color: #444;">{{problem_title_2}}</p>
+</section>
+  </section>
+</section><section style="margin:0 0 26px;">
+  <h2 style="font-size:18px;color:#4e54c8;margin:0 0 10px;">6. 图片组｜信息网格模块</h2>
+  <p style="margin:0 0 12px;color:#667085;line-height:1.7;">多图并列展示模块。</p>
+  <div style="margin:0 0 10px;"><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">medium</span><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">可重复</span><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">middle</span></div>
+  <p style="margin:0 0 8px;color:#475467;font-size:12px;line-height:1.6;"><strong>slots:</strong> paragraph, paragraph_2, paragraph_3, paragraph_4, paragraph_5, paragraph_6, paragraph_7, paragraph_8</p>
+  <section style="padding:16px;background:white;border-radius:18px;box-shadow:0 8px 24px rgba(15,23,42,0.08);overflow:auto;">
+    <section style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 15px 0;">
+<section style="padding: 12px; background: #f5f7fa; border-radius: 10px; text-align: center;">
+<p style="margin: 0 0 5px; font-size: 0.9rem; font-weight: 600; color: #4e54c8;">{{paragraph}}</p>
+<p style="margin: 0; font-size: 0.85rem; color: #555;">{{paragraph_2}}</p>
+</section>
+<section style="padding: 12px; background: #f5f7fa; border-radius: 10px; text-align: center;">
+<p style="margin: 0 0 5px; font-size: 0.9rem; font-weight: 600; color: #4e54c8;">{{paragraph_3}}</p>
+<p style="margin: 0; font-size: 0.85rem; color: #555;">{{paragraph_4}}</p>
+</section>
+<section style="padding: 12px; background: #f5f7fa; border-radius: 10px; text-align: center;">
+<p style="margin: 0 0 5px; font-size: 0.9rem; font-weight: 600; color: #4e54c8;">{{paragraph_5}}</p>
+<p style="margin: 0; font-size: 0.85rem; color: #555;">{{paragraph_6}}</p>
+</section>
+<section style="padding: 12px; background: #f5f7fa; border-radius: 10px; text-align: center;">
+<p style="margin: 0 0 5px; font-size: 0.9rem; font-weight: 600; color: #4e54c8;">{{paragraph_7}}</p>
+<p style="margin: 0; font-size: 0.85rem; color: #555;">{{paragraph_8}}</p>
+</section>
+</section>
+  </section>
+</section><section style="margin:0 0 26px;">
+  <h2 style="font-size:18px;color:#4e54c8;margin:0 0 10px;">7. 重点提示｜重点提示卡</h2>
+  <p style="margin:0 0 12px;color:#667085;line-height:1.7;">强调一句判断、重点提示或摘要。</p>
+  <div style="margin:0 0 10px;"><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">medium</span><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">可重复</span><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">middle</span></div>
+  <p style="margin:0 0 8px;color:#475467;font-size:12px;line-height:1.6;"><strong>slots:</strong> paragraph</p><p style="margin:0 0 8px;color:#475467;font-size:12px;line-height:1.6;"><strong>assets:</strong> tpl_7a7cc01254c9_decorative_line_001</p>
+  <section style="padding:16px;background:white;border-radius:18px;box-shadow:0 8px 24px rgba(15,23,42,0.08);overflow:auto;">
+    <section style="background: #f1f2ff; padding: 15px; border-radius: 12px; margin: 20px 0; border-left: 4px solid #4e54c8;">
+<p style="margin: 0; font-size: 0.95rem; font-weight: 500; color: #333;">{{paragraph}}</p>
+</section>
+  </section>
+</section><section style="margin:0 0 26px;">
+  <h2 style="font-size:18px;color:#4e54c8;margin:0 0 10px;">8. 引用模块｜引用观点卡</h2>
+  <p style="margin:0 0 12px;color:#667085;line-height:1.7;">承载引用、观点摘录和外部发言。</p>
+  <div style="margin:0 0 10px;"><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">medium</span><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">可重复</span><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">middle</span></div>
+  <p style="margin:0 0 8px;color:#475467;font-size:12px;line-height:1.6;"><strong>slots:</strong> title, paragraph, solution, title_2, solution_2, paragraph_2, title_3, sub_title, paragraph_3, sub_title_2, paragraph_4, paragraph_5, title_4, index, sub_title_3, paragraph_6, paragraph_7, index_2, sub_title_4, paragraph_8, paragraph_9, index_3, sub_title_5, paragraph_10, paragraph_11, quote_source, index_4, sub_title_6, paragraph_12, paragraph_13, index_5, sub_title_7, problem_title, problem_title_2, title_5, paragraph_14, sub_title_8, paragraph_15, paragraph_16, paragraph_17, problem_title_3, paragraph_18, problem_title_4, paragraph_19, paragraph_20, sub_title_9, paragraph_21, paragraph_22, paragraph_23, paragraph_24, paragraph_25, paragraph_26, paragraph_27, paragraph_28, paragraph_29, title_6, solution_3, sub_title_10, paragraph_30, solution_4, sub_title_11, paragraph_31, solution_5, sub_title_12, paragraph_32, solution_6, title_7, paragraph_33, paragraph_34, paragraph_35</p><p style="margin:0 0 8px;color:#475467;font-size:12px;line-height:1.6;"><strong>assets:</strong> tpl_7a7cc01254c9_svg_decoration_001, tpl_7a7cc01254c9_animation_001, tpl_7a7cc01254c9_svg_decoration_002, tpl_7a7cc01254c9_svg_decoration_003, tpl_7a7cc01254c9_svg_decoration_004, tpl_7a7cc01254c9_svg_decoration_005, tpl_7a7cc01254c9_svg_decoration_006, tpl_7a7cc01254c9_svg_decoration_007, tpl_7a7cc01254c9_animation_002, tpl_7a7cc01254c9_animation_003, tpl_7a7cc01254c9_gradient_001, tpl_7a7cc01254c9_decorative_line_001, tpl_7a7cc01254c9_gradient_002</p>
+  <section style="padding:16px;background:white;border-radius:18px;box-shadow:0 8px 24px rgba(15,23,42,0.08);overflow:auto;">
+    <section style="font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif; color: #333; line-height: 1.6; margin: 0; padding: 0; font-size: 16px;">
+<section style="padding: 28px 20px; background: linear-gradient(160deg, #4e54c8 0%, #8f94fb 100%); color: white; border-radius: 0 0 25px 25px; box-shadow: 0 4px 15px rgba(78, 84, 200, 0.3); margin-bottom: 25px;">
+<h1 style="font-size: 2.2rem; margin: 0; font-weight: 700; letter-spacing: -0.5px; line-height: 1.2;">{{title}}<br/><span style="font-size: 2.5rem; font-weight: 800;">{{paragraph}}</span></h1>
+<p style="font-size: 1.1rem; margin: 15px 0 0; opacity: 0.9; font-weight: 300; letter-spacing: 0.5px;">{{solution}}</p>
+</section>
+<section style="padding: 20px; margin: 0 0 25px; background: white; border-radius: 18px; box-shadow: 0 5px 15px rgba(0, 0, 0, 0.05);">
+<svg fill="none" stroke="#4e54c8" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" style="width: 65px; height: 65px; display: block; margin: 0 auto 15px;" viewbox="0 0 24 24">
+<path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72 12.84 12.84 0 00.7 2.81 2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45 12.84 12.84 0 002.81.7A2 2 0 0122 16.92z" stroke-dasharray="100" stroke-dashoffset="100">
+<animate attributename="stroke-dashoffset" begin="0s" dur="1.5s" fill="freeze" from="100" to="0"></animate>
+</path>
+</svg>
+<h2 style="font-size: 1.5rem; margin: 0 0 15px; text-align: center; color: #4e54c8; font-weight: 600;">{{title_2}}</h2>
+<p style="margin: 0 0 15px; font-size: 1rem; text-align: justify; text-indent: 2em; color: #444;">{{solution_2}}</p>
+<p style="margin: 0; font-size: 1rem; text-align: justify; text-indent: 2em; color: #444;">{{paragraph_2}}</p>
+</section>
+<section style="padding: 25px 20px 10px; margin: 0 0 25px; background: white; border-radius: 18px; box-shadow: 0 5px 15px rgba(0, 0, 0, 0.05);">
+<section style="display: flex; align-items: center; margin-bottom: 20px;">
+<section style="width: 40px; height: 40px; border-radius: 50%; background: #4e54c8; display: flex; justify-content: center; align-items: center; margin-right: 15px;">
+<svg fill="white" style="width: 24px; height: 24px;" viewbox="0 0 24 24">
+<path d="M12 3L1 9l11 6 11-6-11-6zM1 9v6l11 6 11-6V9"></path>
+</svg>
+</section>
+<h2 style="font-size: 1.5rem; margin: 0; font-weight: 600; color: #333;">{{title_3}}</h2>
+</section>
+<h3 style="font-size: 1.2rem; margin: 20px 0 12px; color: #4e54c8; font-weight: 600;">{{sub_title}}</h3>
+<p style="margin: 0 0 15px; font-size: 1rem; text-align: justify; text-indent: 2em; color: #444;">{{paragraph_3}}</p>
+<h3 style="font-size: 1.2rem; margin: 20px 0 12px; color: #4e54c8; font-weight: 600;">{{sub_title_2}}</h3>
+<p style="margin: 0 0 15px; font-size: 1rem; text-align: justify; text-indent: 2em; color: #444;">{{paragraph_4}}</p>
+<section style="background: #f1f2ff; padding: 15px; border-radius: 12px; margin: 20px 0; border-left: 4px solid #4e54c8;">
+<p style="margin: 0; font-size: 0.95rem; font-weight: 500; color: #333;">{{paragraph_5}}</p>
+</section>
+</section>
+<section style="padding: 25px 20px; margin: 0 0 25px; background: white; border-radius: 18px; box-shadow: 0 5px 15px rgba(0, 0, 0, 0.05);">
+<section style="display: flex; align-items: center; margin-bottom: 20px;">
+<section style="width: 40px; height: 40px; border-radius: 50%; background: #8f94fb; display: flex; justify-content: center; align-items: center; margin-right: 15px;">
+<svg fill="white" style="width: 24px; height: 24px;" viewbox="0 0 24 24">
+<path d="M17 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-1 9h-2v2h-2v-2H9V9h3V7h2v2h3v3z"></path>
+</svg>
+</section>
+<h2 style="font-size: 1.5rem; margin: 0; font-weight: 600; color: #333;">{{title_4}}</h2>
+</section>
+<h3 style="font-size: 1.2rem; margin: 25px 0 12px; color: #8f94fb; font-weight: 600; display: flex; align-items: center;">
+<span style="display: inline-flex; justify-content: center; align-items: center; width: 28px; height: 28px; background: #8f94fb; color: white; border-radius: 50%; margin-right: 10px; font-size: 0.9rem;">{{index}}</span>{{sub_title_3}}</h3>
+<p style="margin: 0 0 15px; font-size: 1rem; text-align: justify; text-indent: 2em; color: #444;">{{paragraph_6}}</p>
+<p style="margin: 0 0 15px; font-size: 1rem; text-align: justify; text-indent: 2em; color: #444;">{{paragraph_7}}</p>
+<h3 style="font-size: 1.2rem; margin: 25px 0 12px; color: #8f94fb; font-weight: 600; display: flex; align-items: center;">
+<span style="display: inline-flex; justify-content: center; align-items: center; width: 28px; height: 28px; background: #8f94fb; color: white; border-radius: 50%; margin-right: 10px; font-size: 0.9rem;">{{index_2}}</span>{{sub_title_4}}</h3>
+<p style="margin: 0 0 15px; font-size: 1rem; text-align: justify; text-indent: 2em; color: #444;">{{paragraph_8}}</p>
+<p style="margin: 0 0 15px; font-size: 1rem; text-align: justify; text-indent: 2em; color: #444;">{{paragraph_9}}</p>
+<h3 style="font-size: 1.2rem; margin: 0 0 12px; color: #8f94fb; font-weight: 600; display: flex; align-items: center;">
+<span style="display: inline-flex; justify-content: center; align-items: center; width: 28px; height: 28px; background: #8f94fb; color: white; border-radius: 50%; margin-right: 10px; font-size: 0.9rem;">{{index_3}}</span>{{sub_title_5}}</h3>
+<p style="margin: 0 0 15px; font-size: 1rem; text-align: justify; text-indent: 2em; color: #444;">{{paragraph_10}}</p>
+<p style="margin: 0 0 15px; font-size: 1rem; text-align: justify; text-indent: 2em; color: #444;">{{paragraph_11}}</p>
+<section style="background: #f8f9ff; border-radius: 12px; padding: 15px; margin: 20px 0; display: flex; align-items: center;">
+<svg fill="none" style="width: 50px; height: 50px; margin-right: 15px;" viewbox="0 0 24 24">
+<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" stroke="#4e54c8" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+<path d="M16 17l5-5-5-5" stroke="#4e54c8" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+<path d="M21 12H9" stroke="#4e54c8" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+</svg>
+<p style="margin: 0; font-size: 0.95rem; color: #555; font-style: italic;">{{quote_source}}</p>
+</section>
+<h3 style="font-size: 1.2rem; margin: 25px 0 12px; color: #8f94fb; font-weight: 600; display: flex; align-items: center;">
+<span style="display: inline-flex; justify-content: center; align-items: center; width: 28px; height: 28px; background: #8f94fb; color: white; border-radius: 50%; margin-right: 10px; font-size: 0.9rem;">{{index_4}}</span>{{sub_title_6}}</h3>
+<p style="margin: 0 0 15px; font-size: 1rem; text-align: justify; text-indent: 2em; color: #444;">{{paragraph_12}}</p>
+<p style="margin: 0 0 15px; font-size: 1rem; text-align: justify; text-indent: 2em; color: #444;">{{paragraph_13}}</p>
+<h3 style="font-size: 1.2rem; margin: 25px 0 12px; color: #8f94fb; font-weight: 600; display: flex; align-items: center;">
+<span style="display: inline-flex; justify-content: center; align-items: center; width: 28px; height: 28px; background: #8f94fb; color: white; border-radius: 50%; margin-right: 10px; font-size: 0.9rem;">{{index_5}}</span>{{sub_title_7}}</h3>
+<p style="margin: 0 0 15px; font-size: 1rem; text-align: justify; text-indent: 2em; color: #444;">{{problem_title}}</p>
+<p style="margin: 0; font-size: 1rem; text-align: justify; text-indent: 2em; color: #444;">{{problem_title_2}}</p>
+</section>
+<section style="padding: 25px 20px 10px; margin: 0 0 25px; background: white; border-radius: 18px; box-shadow: 0 5px 15px rgba(0, 0, 0, 0.05);">
+<section style="display: flex; align-items: center; margin-bottom: 20px;">
+<section style="width: 40px; height: 40px; border-radius: 50%; background: #4e54c8; display: flex; justify-content: center; align-items: center; margin-right: 15px;">
+<svg fill="white" style="width: 24px; height: 24px;" viewbox="0 0 24 24">
+<path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"></path>
+</svg>
+</section>
+<h2 style="font-size: 1.5rem; margin: 0; font-weight: 600; color: #333;">{{title_5}}</h2>
+</section>
+<p style="margin: 0 0 20px; font-size: 1rem; text-align: justify; text-indent: 2em; color: #444;">{{paragraph_14}}</p>
+<section style="background: #f5f7fa; border-radius: 15px; padding: 20px; margin: 20px 0;">
+<h3 style="font-size: 1.1rem; margin: 0 0 15px; color: #4e54c8; font-weight: 600;">{{sub_title_8}}</h3>
+<section style="margin-bottom: 15px;">
+<h4 style="font-size: 1rem; margin: 0 0 8px; color: #333; font-weight: 600;">{{paragraph_15}}</h4>
+<p style="margin: 0; font-size: 0.95rem; color: #555;">{{paragraph_16}}</p>
+</section>
+<section style="margin-bottom: 15px;">
+<h4 style="font-size: 1rem; margin: 0 0 8px; color: #333; font-weight: 600;">{{paragraph_17}}</h4>
+<p style="margin: 0; font-size: 0.95rem; color: #555;">{{problem_title_3}}</p>
+</section>
+<section style="margin-bottom: 15px;">
+<h4 style="font-size: 1rem; margin: 0 0 8px; color: #333; font-weight: 600;">{{paragraph_18}}</h4>
+<p style="margin: 0; font-size: 0.95rem; color: #555;">{{problem_title_4}}</p>
+</section>
+<section>
+<h4 style="font-size: 1rem; margin: 0 0 8px; color: #333; font-weight: 600;">{{paragraph_19}}</h4>
+<p style="margin: 0; font-size: 0.95rem; color: #555;">{{paragraph_20}}</p>
+</section>
+</section>
+<h3 style="font-size: 1.2rem; margin: 25px 0 15px; color: #4e54c8; font-weight: 600;">{{sub_title_9}}</h3>
+<p style="margin: 0 0 15px; font-size: 1rem; text-align: justify; text-indent: 2em; color: #444;">{{paragraph_21}}</p>
+<section style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 15px 0;">
+<section style="padding: 12px; background: #f5f7fa; border-radius: 10px; text-align: center;">
+<p style="margin: 0 0 5px; font-size: 0.9rem; font-weight: 600; color: #4e54c8;">{{paragraph_22}}</p>
+<p style="margin: 0; font-size: 0.85rem; color: #555;">{{paragraph_23}}</p>
+</section>
+<section style="padding: 12px; background: #f5f7fa; border-radius: 10px; text-align: center;">
+<p style="margin: 0 0 5px; font-size: 0.9rem; font-weight: 600; color: #4e54c8;">{{paragraph_24}}</p>
+<p style="margin: 0; font-size: 0.85rem; color: #555;">{{paragraph_25}}</p>
+</section>
+<section style="padding: 12px; background: #f5f7fa; border-radius: 10px; text-align: center;">
+<p style="margin: 0 0 5px; font-size: 0.9rem; font-weight: 600; color: #4e54c8;">{{paragraph_26}}</p>
+<p style="margin: 0; font-size: 0.85rem; color: #555;">{{paragraph_27}}</p>
+</section>
+<section style="padding: 12px; background: #f5f7fa; border-radius: 10px; text-align: center;">
+<p style="margin: 0 0 5px; font-size: 0.9rem; font-weight: 600; color: #4e54c8;">{{paragraph_28}}</p>
+<p style="margin: 0; font-size: 0.85rem; color: #555;">{{paragraph_29}}</p>
+</section>
+</section>
+</section>
+<section style="padding: 25px 20px 10px; margin: 0 0 25px; background: white; border-radius: 18px; box-shadow: 0 5px 15px rgba(0, 0, 0, 0.05);">
+<section style="display: flex; align-items: center; margin-bottom: 20px;">
+<section style="width: 40px; height: 40px; border-radius: 50%; background: #8f94fb; display: flex; justify-content: center; align-items: center; margin-right: 15px;">
+<svg fill="white" style="width: 24px; height: 24px;" viewbox="0 0 24 24">
+<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+</svg>
+</section>
+<h2 style="font-size: 1.5rem; margin: 0; font-weight: 600; color: #333;">{{title_6}}</h2>
+</section>
+<p style="margin: 0 0 20px; font-size: 1rem; text-align: justify; text-indent: 2em; color: #444;">{{solution_3}}</p>
+<section style="background: linear-gradient(135deg, #f5f7fa 0%, #e4e8f0 100%); border-radius: 15px; padding: 5px; margin: 20px 0;">
+<section style="background: white; border-radius: 12px; padding: 15px;">
+<h3 style="font-size: 1.1rem; margin: 0 0 10px; color: #8f94fb; font-weight: 600;">{{sub_title_10}}</h3>
+<p style="margin: 0 0 10px; font-size: 0.95rem; color: #444;">{{paragraph_30}}</p>
+<p style="margin: 0; font-size: 0.95rem; color: #444; font-weight: 500;">{{solution_4}}</p>
+</section>
+</section>
+<section style="background: linear-gradient(135deg, #f5f7fa 0%, #e4e8f0 100%); border-radius: 15px; padding: 5px; margin: 20px 0;">
+<section style="background: white; border-radius: 12px; padding: 15px;">
+<h3 style="font-size: 1.1rem; margin: 0 0 10px; color: #8f94fb; font-weight: 600;">{{sub_title_11}}</h3>
+<p style="margin: 0 0 10px; font-size: 0.95rem; color: #444;">{{paragraph_31}}</p>
+<p style="margin: 0; font-size: 0.95rem; color: #444; font-weight: 500;">{{solution_5}}</p>
+</section>
+</section>
+<section style="background: linear-gradient(135deg, #f5f7fa 0%, #e4e8f0 100%); border-radius: 15px; padding: 5px; margin: 20px 0;">
+<section style="background: white; border-radius: 12px; padding: 15px;">
+<h3 style="font-size: 1.1rem; margin: 0 0 10px; color: #8f94fb; font-weight: 600;">{{sub_title_12}}</h3>
+<p style="margin: 0 0 10px; font-size: 0.95rem; color: #444;">{{paragraph_32}}</p>
+<p style="margin: 0; font-size: 0.95rem; color: #444; font-weight: 500;">{{solution_6}}</p>
+</section>
+</section>
+</section>
+<section style="padding: 25px 20px 20px; margin: 0 0 25px; background: linear-gradient(160deg, #4e54c8 0%, #8f94fb 100%); color: white; border-radius: 18px; box-shadow: 0 5px 15px rgba(78, 84, 200, 0.3);">
+<h2 style="font-size: 1.5rem; margin: 0 0 20px; font-weight: 600; text-align: center;">{{title_7}}</h2>
+<p style="margin: 0 0 15px; font-size: 1rem; text-align: justify; text-indent: 2em; opacity: 0.9;">{{paragraph_33}}</p>
+<p style="margin: 0 0 20px; font-size: 1rem; text-align: justify; text-indent: 2em; opacity: 0.9;">{{paragraph_34}}</p>
+<section style="text-align: center; margin-top: 25px;">
+<svg fill="none" style="width: 60px; height: 60px;" viewbox="0 0 24 24">
+<path d="M12 2v20M2 12h20" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+<animate attributename="stroke-dasharray" begin="0s" dur="1s" fill="freeze" from="0 44" to="44 44"></animate>
+</path>
+<circle cx="12" cy="12" fill="none" r="10" stroke="white" stroke-width="2">
+<animate attributename="stroke-dasharray" begin="0s" dur="1.5s" fill="freeze" from="0 63" to="63 63"></animate>
+</circle>
+</svg>
+<p style="margin: 15px 0 0; font-size: 1.1rem; font-weight: 600; letter-spacing: 1px;">{{paragraph_35}}</p>
+</section>
+</section>
+</section>
+  </section>
+</section><section style="margin:0 0 26px;">
+  <h2 style="font-size:18px;color:#4e54c8;margin:0 0 10px;">9. 提醒模块｜问题策略卡</h2>
+  <p style="margin:0 0 12px;color:#667085;line-height:1.7;">问题、风险、提醒或障碍说明模块。</p>
+  <div style="margin:0 0 10px;"><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">medium</span><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">可重复</span><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">middle</span></div>
+  <p style="margin:0 0 8px;color:#475467;font-size:12px;line-height:1.6;"><strong>slots:</strong> sub_title, paragraph, solution</p><p style="margin:0 0 8px;color:#475467;font-size:12px;line-height:1.6;"><strong>assets:</strong> tpl_7a7cc01254c9_gradient_002</p>
+  <section style="padding:16px;background:white;border-radius:18px;box-shadow:0 8px 24px rgba(15,23,42,0.08);overflow:auto;">
+    <section style="background: linear-gradient(135deg, #f5f7fa 0%, #e4e8f0 100%); border-radius: 15px; padding: 5px; margin: 20px 0;">
+<section style="background: white; border-radius: 12px; padding: 15px;">
+<h3 style="font-size: 1.1rem; margin: 0 0 10px; color: #8f94fb; font-weight: 600;">{{sub_title}}</h3>
+<p style="margin: 0 0 10px; font-size: 0.95rem; color: #444;">{{paragraph}}</p>
+<p style="margin: 0; font-size: 0.95rem; color: #444; font-weight: 500;">{{solution}}</p>
+</section>
+</section>
+  </section>
+</section><section style="margin:0 0 26px;">
+  <h2 style="font-size:18px;color:#4e54c8;margin:0 0 10px;">10. 结语模块｜结尾模块</h2>
+  <p style="margin:0 0 12px;color:#667085;line-height:1.7;">结尾收束和观点落点模块。</p>
+  <div style="margin:0 0 10px;"><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">medium</span><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">单次使用</span><span style="display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:12px;font-weight:700;margin:0 8px 8px 0;">end</span></div>
+  <p style="margin:0 0 8px;color:#475467;font-size:12px;line-height:1.6;"><strong>slots:</strong> title, paragraph, paragraph_2, paragraph_3</p><p style="margin:0 0 8px;color:#475467;font-size:12px;line-height:1.6;"><strong>assets:</strong> tpl_7a7cc01254c9_svg_decoration_007, tpl_7a7cc01254c9_animation_002, tpl_7a7cc01254c9_animation_003, tpl_7a7cc01254c9_gradient_001</p>
+  <section style="padding:16px;background:white;border-radius:18px;box-shadow:0 8px 24px rgba(15,23,42,0.08);overflow:auto;">
+    <section style="padding: 25px 20px 20px; margin: 0 0 25px; background: linear-gradient(160deg, #4e54c8 0%, #8f94fb 100%); color: white; border-radius: 18px; box-shadow: 0 5px 15px rgba(78, 84, 200, 0.3);">
+<h2 style="font-size: 1.5rem; margin: 0 0 20px; font-weight: 600; text-align: center;">{{title}}</h2>
+<p style="margin: 0 0 15px; font-size: 1rem; text-align: justify; text-indent: 2em; opacity: 0.9;">{{paragraph}}</p>
+<p style="margin: 0 0 20px; font-size: 1rem; text-align: justify; text-indent: 2em; opacity: 0.9;">{{paragraph_2}}</p>
+<section style="text-align: center; margin-top: 25px;">
+<svg fill="none" style="width: 60px; height: 60px;" viewbox="0 0 24 24">
+<path d="M12 2v20M2 12h20" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+<animate attributename="stroke-dasharray" begin="0s" dur="1s" fill="freeze" from="0 44" to="44 44"></animate>
+</path>
+<circle cx="12" cy="12" fill="none" r="10" stroke="white" stroke-width="2">
+<animate attributename="stroke-dasharray" begin="0s" dur="1.5s" fill="freeze" from="0 63" to="63 63"></animate>
+</circle>
+</svg>
+<p style="margin: 15px 0 0; font-size: 1.1rem; font-weight: 600; letter-spacing: 1px;">{{paragraph_3}}</p>
+</section>
+</section>
+  </section>
+</section>
+  </section>
+</body>
+</html>
