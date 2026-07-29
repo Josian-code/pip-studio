@@ -267,7 +267,7 @@ class MapperXmlConventionTest {
         assertThat(mapperXml)
                 .contains("ci.f_last_seen_time &gt;= #{cutoffTime}")
                 .contains("ci.f_presence_status IN ('active', 'off_board', 'stale')")
-                .contains("ci.f_heat_score AS heat_score")
+                .contains("COALESCE(h.f_heat_score, ci.f_heat_score) AS heat_score")
                 .contains("latest_observation.f_hotspot_item_id")
                 .doesNotContain("current_observation")
                 .doesNotContain("selected.last_snapshot_collect_record_id");

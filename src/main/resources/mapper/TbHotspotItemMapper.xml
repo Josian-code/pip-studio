@@ -1160,7 +1160,7 @@
                 ci.f_id AS channel_item_id,
                 ci.f_current_raw_heat_text AS raw_heat_text,
                 ci.f_current_raw_heat_value AS raw_heat_value,
-                ci.f_heat_score AS heat_score,
+                COALESCE(h.f_heat_score, ci.f_heat_score) AS heat_score,
                 <choose>
                     <when test="keyword != null and keyword != ''">
                         <include refid="channelHotspotSearchRank"/>
@@ -1274,6 +1274,17 @@
                 heat_score DESC NULLS LAST,
                 primary_hotlist DESC,
                 channel_id ASC
+        ),
+        ranked AS (
+            SELECT
+                aggregated.*,
+                CAST(ROW_NUMBER() OVER (
+                    ORDER BY
+                        aggregated.heat_score DESC NULLS LAST,
+                        aggregated.snapshot_time DESC,
+                        aggregated.dedup_key DESC
+                ) AS INTEGER) AS scope_rank_no
+            FROM aggregated
         )
         SELECT
             a.hotspot_item_id AS hotspot_item_id,
@@ -1281,9 +1292,10 @@
             representative.raw_heat_text AS raw_heat_text,
             representative.raw_heat_value AS raw_heat_value,
             a.heat_score AS heat_score,
+            a.scope_rank_no AS scope_rank_no,
             a.channel_count AS channel_count,
             a.snapshot_time AS snapshot_time
-        FROM aggregated a
+        FROM ranked a
         JOIN representative
           ON representative.dedup_key = a.dedup_key
         ORDER BY
@@ -1294,6 +1306,67 @@
             a.snapshot_time DESC,
             representative.channel_item_id DESC
         LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="findChannelHeatRankNo" resultType="java.lang.Integer">
+        WITH channel_scope AS (
+            SELECT
+                COALESCE(
+                    'hotspot:' || latest_observation.f_hotspot_item_id::text,
+                    'channel-item:' || ci.f_id::text
+                ) AS dedup_key,
+                latest_observation.f_hotspot_item_id AS hotspot_item_id,
+                COALESCE(h.f_heat_score, ci.f_heat_score) AS heat_score,
+                ci.f_last_seen_time AS snapshot_time
+            FROM tb_inspiration_channel c
+            JOIN tb_inspiration_platform p
+              ON p.f_id = c.f_platform_id
+             AND p.f_lifecycle_status = 'active'
+             AND p.f_deleted = 0
+            JOIN tb_inspiration_channel_item ci
+              ON ci.f_channel_id = c.f_id
+             AND ci.f_last_seen_time &gt;= #{cutoffTime}
+             AND ci.f_presence_status IN ('active', 'off_board', 'stale')
+             AND ci.f_deleted = 0
+            LEFT JOIN LATERAL (
+                SELECT observation.f_hotspot_item_id
+                FROM tb_inspiration_item_observation observation
+                WHERE observation.f_channel_item_id = ci.f_id
+                  AND observation.f_observation_date &gt;= CAST(#{cutoffTime} AS date)
+                  AND observation.f_hotspot_item_id IS NOT NULL
+                ORDER BY observation.f_captured_time DESC, observation.f_id DESC
+                LIMIT 1
+            ) latest_observation ON true
+            LEFT JOIN tb_hotspot_item h
+              ON h.f_id = latest_observation.f_hotspot_item_id
+             AND h.f_deleted = 0
+            WHERE c.f_channel_key = #{channelKey}
+              <include refid="executableHotlistChannelConditions"/>
+        ),
+        aggregated AS (
+            SELECT
+                dedup_key,
+                MAX(hotspot_item_id) AS hotspot_item_id,
+                MAX(heat_score) AS heat_score,
+                MAX(snapshot_time) AS snapshot_time
+            FROM channel_scope
+            GROUP BY dedup_key
+        ),
+        ranked AS (
+            SELECT
+                hotspot_item_id,
+                CAST(ROW_NUMBER() OVER (
+                    ORDER BY
+                        heat_score DESC NULLS LAST,
+                        snapshot_time DESC,
+                        dedup_key DESC
+                ) AS INTEGER) AS scope_rank_no
+            FROM aggregated
+        )
+        SELECT scope_rank_no
+        FROM ranked
+        WHERE hotspot_item_id = #{hotspotItemId}
+        LIMIT 1
     </select>
 
     <select id="countChannelHotspots" resultType="java.lang.Long">

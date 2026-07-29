@@ -61,6 +61,7 @@ public interface TbInspirationItemObservationMapper extends BaseMapper<TbInspira
      */
     List<TbInspirationItemObservation> listTrendObservations(
             @Param("hotspotItemId") Long hotspotItemId,
+            @Param("channelKey") String channelKey,
             @Param("sinceTime") LocalDateTime sinceTime,
             @Param("limit") Integer limit
     );

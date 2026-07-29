@@ -491,7 +491,7 @@ class HotspotLightIndexQueryServiceTest {
         assertThat(result.getSummary()).isEqualTo("模型能力升级");
         assertThat(result.getUrl()).isEqualTo("https://news.ycombinator.com/item?id=201");
         assertThat(result.getPublishedAt()).isEqualTo("2026-07-01T08:00:00Z");
-        assertThat(result.getRankNo()).isEqualTo(9);
+        assertThat(result.getRankNo()).isEqualTo(1);
         assertThat(result.getPlatformChannels().getFirst().getRankNo()).isEqualTo(9);
         assertThat(result.getHeatScore()).isEqualTo(88.5D);
         assertThat(result.getChannelItemId()).isEqualTo(201L);
@@ -566,7 +566,7 @@ class HotspotLightIndexQueryServiceTest {
     }
 
     @Test
-    void listChannelHotspotsPreservesSourceRanksWhileSortingByChannelHeat() {
+    void listChannelHotspotsUsesAlgorithmRanksWhilePreservingSourceRankEvidence() {
         HotspotListForm form = new HotspotListForm();
         form.setChannelId(11L);
         List<HotspotChannelItemRow> rows = List.of(

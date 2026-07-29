@@ -16,6 +16,7 @@ public class HotspotChannelItemRow {
     private String rawHeatText;
     private BigDecimal rawHeatValue;
     private BigDecimal heatScore;
+    private Integer scopeRankNo;
     private Integer channelCount;
     private LocalDateTime snapshotTime;
 }

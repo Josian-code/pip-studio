@@ -19,6 +19,9 @@ public class HotspotTrendForm {
     @Schema(description = "渠道 key")
     private String channelKey = "";
 
+    @Schema(description = "排名范围，global=全网排名、channel=当前平台热榜排名")
+    private String rankScope = "global";
+
     @Schema(description = "原文 URL")
     private String url = "";
 

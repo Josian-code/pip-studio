@@ -117,6 +117,20 @@ public interface TbHotspotItemMapper extends BaseMapper<TbHotspotItem> {
     );
 
     /**
+     * 查询归一化热点在当前平台热榜渠道中的统一热度排名。
+     *
+     * @param hotspotItemId 热点 ID
+     * @param channelKey    当前热榜渠道 key
+     * @param cutoffTime    活跃热点时间下限
+     * @return 当前平台热榜排名，无有效事实时为空
+     */
+    Integer findChannelHeatRankNo(
+            @Param("hotspotItemId") Long hotspotItemId,
+            @Param("channelKey") String channelKey,
+            @Param("cutoffTime") LocalDateTime cutoffTime
+    );
+
+    /**
      * 按标题和概述相关度分页搜索归一化热点，相同相关度再按统一热度和时间排序。
      *
      * @return 归一化热点搜索结果

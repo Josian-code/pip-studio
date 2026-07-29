@@ -20,6 +20,9 @@ public class HotspotTrendVO {
     @Schema(description = "时间范围，6h/24h/7d")
     String timeRange;
 
+    @Schema(description = "排名范围，global=全网排名、channel=当前平台热榜排名")
+    String rankScope;
+
     @Schema(description = "趋势状态")
     String trendStatus;
 

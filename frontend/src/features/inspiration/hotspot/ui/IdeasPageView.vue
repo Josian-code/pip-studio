@@ -283,7 +283,7 @@ const emit = defineEmits<{
   (event: "generate-hotspot-expansion", payload: HotspotExpansionGenerateAction): void;
   (event: "open-idea", item: InspirationIdea): void;
   (event: "open-hotspot-expansion", item: InspirationIdea): void;
-  (event: "open-hotspot-detail", item: InspirationIdea): void;
+  (event: "open-hotspot-detail", item: InspirationIdea, rankScope: "global" | "channel"): void;
   (event: "preview-hotspot-article", payload?: HotspotArticleReferenceAction): void;
   (event: "refresh-hotspots"): void;
   (event: "select-hotspot-expansion-item", payload: HotspotExpansionSelectAction): void;
@@ -372,6 +372,8 @@ const hotspotDetailDisplayItem = computed<HotspotDisplayItem | null>(() => {
   return displayItemFromIdea({
     ...(matched?.original || {}),
     ...item,
+    heatRankNo: matched?.original?.heatRankNo ?? item.heatRankNo,
+    rankNo: matched?.original?.rankNo ?? item.rankNo,
   } as InspirationIdea, 0);
 });
 const hotspotDetailIndustryLabels = computed(() => {
@@ -389,6 +391,9 @@ const hotspotDetailPublishedLabel = computed(() => {
   return label === "未记录" ? "" : label;
 });
 const hotspotTrend = computed(() => props.state.hotspotTrend);
+const hotspotTrendRankLabel = computed(() =>
+  hotspotTrend.value?.rankScope === "channel" ? "平台排名" : "全网排名"
+);
 const hotspotTrendPoints = computed(() => {
   const points = hotspotTrend.value?.points || [];
   return points.length ? points : [];
@@ -540,7 +545,10 @@ function openOriginal(item: HotspotDisplayItem) {
 
 function openHotspotDetail(item: HotspotDisplayItem) {
   selectedItem.value = item;
-  emit("open-hotspot-detail", item.original);
+  const rankScope = props.activePlatform === "all" && props.activeChannel === "all"
+    ? "global"
+    : "channel";
+  emit("open-hotspot-detail", item.original, rankScope);
 }
 
 function openDetailOriginal() {
@@ -611,13 +619,13 @@ function displayItemFromIdea(item: InspirationIdea, index: number): HotspotDispl
   const channelLabel = channelLabelFromIdea(item);
   const industryLabels = industryLabelsFromIdea(item);
   const globalScope = props.activePlatform === "all" && props.activeChannel === "all";
-  const sourceRank = firstPlatformChannel(item)["rankNo"] ?? evidenceRecord(item.heatEvidence)["rankNo"] ?? item.rankNo;
+  const platformRank = item.rankNo ?? firstPlatformChannel(item)["rankNo"] ?? evidenceRecord(item.heatEvidence)["rankNo"];
   const globalRank = Number(item["heatRankNo"] || 0);
   const rank = globalScope
     ? Number.isFinite(globalRank) && globalRank > 0
       ? globalRank
       : null
-    : sourceRank;
+    : platformRank;
   return {
     id: String(item.id || `${platformLabel}-${channelLabel}-${index}`),
     title: props.ideaTitle(item),
@@ -635,7 +643,7 @@ function displayItemFromIdea(item: InspirationIdea, index: number): HotspotDispl
     publishedLabel: publishedLabelFromIdea(item),
     updatedLabel: updatedLabelFromIdea(item),
     meta: props.ideaTime(item) || "待观察",
-    rankContextLabel: "平台排名",
+    rankContextLabel: globalScope ? "全网排名" : "平台排名",
     rankLabel: formatDetailRank(rank),
     rawMetrics: rawMetricsFromIdea(item),
     changeLabel: changeLabelFromIdea(item),
@@ -1460,7 +1468,7 @@ function trendStatusLabel(value: unknown) {
                   >
                     <span>{{ hotspotTrendHoverPoint.label }}</span>
                     <strong>热度分 {{ formatTrendMetric(hotspotTrendHoverPoint.value) }}</strong>
-                    <em>全网排名 {{ hotspotTrendHoverPoint.rankLabel }}</em>
+                    <em>{{ hotspotTrendRankLabel }} {{ hotspotTrendHoverPoint.rankLabel }}</em>
                   </div>
                 </div>
                 <div class="ideas-trend-time-axis">

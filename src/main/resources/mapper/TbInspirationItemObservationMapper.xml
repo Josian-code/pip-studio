@@ -187,6 +187,66 @@
 
     <select id="listTrendObservations"
             resultType="com.pip.studio.module.inspiration.entity.TbInspirationItemObservation">
+        <choose>
+            <when test="channelKey != null and channelKey != ''">
+                WITH ranked_observation AS (
+                    SELECT
+                        observation.*,
+                        CAST(ROW_NUMBER() OVER (
+                            PARTITION BY observation.f_collect_record_id
+                            ORDER BY
+                                observation.f_heat_score DESC NULLS LAST,
+                                observation.f_captured_time DESC,
+                                observation.f_id DESC
+                        ) AS INTEGER) AS scope_heat_rank_no
+                    FROM tb_inspiration_item_observation observation
+                    JOIN tb_inspiration_channel_item channel_item
+                      ON channel_item.f_id = observation.f_channel_item_id
+                     AND channel_item.f_deleted = 0
+                    JOIN tb_inspiration_channel channel
+                      ON channel.f_id = channel_item.f_channel_id
+                     AND channel.f_channel_key = #{channelKey}
+                     AND channel.f_deleted = 0
+                    WHERE observation.f_captured_time &gt;= #{sinceTime}
+                ),
+                target_observation AS (
+                    SELECT DISTINCT ON (f_captured_time) *
+                    FROM ranked_observation
+                    WHERE f_hotspot_item_id = #{hotspotItemId}
+                    ORDER BY f_captured_time DESC, f_id DESC
+                )
+                SELECT
+                    observation.f_observation_date AS "observationDate",
+                    observation.f_id AS "id",
+                    observation.f_workspace_id AS "workspaceId",
+                    observation.f_collect_record_id AS "collectRecordId",
+                    observation.f_channel_item_id AS "channelItemId",
+                    observation.f_hotspot_item_id AS "hotspotItemId",
+                    observation.f_captured_time AS "capturedTime",
+                    observation.f_hit_in_record AS "hitInRecord",
+                    observation.f_rank_no AS "rankNo",
+                    observation.scope_heat_rank_no AS "heatRankNo",
+                    observation.f_heat_source AS "heatSource",
+                    observation.f_raw_heat_text AS "rawHeatText",
+                    observation.f_raw_heat_value AS "rawHeatValue",
+                    observation.f_heat_score AS "heatScore",
+                    observation.f_channel_coverage_count AS "channelCoverageCount",
+                    observation.f_platform_coverage_count AS "platformCoverageCount",
+                    observation.f_trend_status AS "trendStatus",
+                    observation.f_observation_status AS "observationStatus",
+                    observation.f_observation_reason AS "observationReason",
+                    observation.f_miss_count AS "missCount",
+                    observation.f_heat_confidence AS "heatConfidence",
+                    observation.f_heat_reason AS "heatReason",
+                    CAST(observation.f_metric_json AS text) AS "metricJson",
+                    observation.f_tracking_tier AS "trackingTier",
+                    observation.f_tracking_until AS "trackingUntil",
+                    observation.f_create_time AS "createTime"
+                FROM target_observation observation
+                ORDER BY observation.f_captured_time DESC, observation.f_id DESC
+                LIMIT #{limit}
+            </when>
+            <otherwise>
         SELECT
             observation.f_observation_date AS "observationDate",
             observation.f_id AS "id",
@@ -223,6 +283,8 @@
         ) observation
         ORDER BY observation.f_captured_time DESC, observation.f_id DESC
         LIMIT #{limit}
+            </otherwise>
+        </choose>
     </select>
 
     <select id="listRecordItems"

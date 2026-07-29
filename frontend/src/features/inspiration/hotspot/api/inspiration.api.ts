@@ -277,6 +277,7 @@ export interface HotspotTrendPayload extends HotspotApiRecord {
   hotspotKey?: string | undefined;
   latestPoint?: HotspotTrendSnapshot | null | undefined;
   points: HotspotTrendSnapshot[];
+  rankScope?: "global" | "channel" | string | undefined;
   surge?: boolean | undefined;
   surgeReason?: string | undefined;
   timeRange?: string | undefined;
@@ -429,6 +430,7 @@ export interface HotspotTrendQuery {
   channelKey?: string | undefined;
   hotspotKey?: string | undefined;
   itemId?: HotspotId | undefined;
+  rankScope?: "global" | "channel" | string | undefined;
   timeRange?: "6h" | "24h" | "7d" | string | undefined;
   url?: string | undefined;
 }
@@ -684,6 +686,7 @@ export function normalizeHotspotTrend(trend: HotspotApiRecord | null | undefined
     hotspotKey: String(trend?.["hotspotKey"] ?? ""),
     latestPoint,
     points,
+    rankScope: String(trend?.["rankScope"] ?? "global"),
     surge: Boolean(trend?.["surge"] ?? latestPoint?.surge ?? false),
     surgeReason: String(trend?.["surgeReason"] ?? latestPoint?.surgeReason ?? ""),
     timeRange: String(trend?.["timeRange"] ?? "24h"),

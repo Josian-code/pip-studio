@@ -554,6 +554,7 @@ describe("inspiration api", () => {
       hotspotKey: "hotspot:v1:openai-agent",
       timeRange: "24h",
       empty: false,
+      rankScope: "channel",
       trendStatus: "burst",
       points: [
         {
@@ -595,6 +596,7 @@ describe("inspiration api", () => {
       hotspotKey: "hotspot:v1:openai-agent",
       timeRange: "24h",
       empty: false,
+      rankScope: "channel",
       trendStatus: "burst",
       points: [
         {

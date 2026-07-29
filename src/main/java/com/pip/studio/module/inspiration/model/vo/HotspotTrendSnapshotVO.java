@@ -18,7 +18,7 @@ public class HotspotTrendSnapshotVO {
     @Schema(description = "渠道 key")
     String channelKey;
 
-    @Schema(description = "该采样时刻按统一热度分计算的全网排名")
+    @Schema(description = "该采样时刻统一热度分在当前查询范围内的排名")
     Integer heatRankNo;
 
     @Schema(description = "原始热度数值")

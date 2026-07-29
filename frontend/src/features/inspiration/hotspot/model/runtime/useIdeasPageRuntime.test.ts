@@ -472,14 +472,18 @@ describe("useIdeasPageRuntime hotspot query contract", () => {
     });
     const { runtime } = mountRuntime();
 
-    await runtime.openHotspotDetail({
-      id: 101,
-      title: "OpenAI releases agent workflow",
-    });
+    await runtime.openHotspotDetail(
+      {
+        id: 101,
+        title: "OpenAI releases agent workflow",
+      },
+      "global"
+    );
 
     expect(apiMocks.getHotspotDetail).toHaveBeenCalledWith({ itemId: 101 });
     expect(apiMocks.getHotspotTrend).toHaveBeenCalledWith({
       itemId: 101,
+      rankScope: "global",
       timeRange: "24h",
     });
     expect(runtime.state.hotspotDetailOpen).toBe(true);
@@ -495,17 +499,22 @@ describe("useIdeasPageRuntime hotspot query contract", () => {
       industries: [],
       channelOccurrences: [],
     });
-    const { runtime } = mountRuntime();
+    const { runtime } = mountRuntime({ initialChannelId: 11, initialPlatformId: 1011 });
 
-    await runtime.openHotspotDetail({
-      id: 101,
-      channelItemId: 201,
-      channelKey: "weibo-hot",
-      title: "渠道热点",
-    });
+    await runtime.openHotspotDetail(
+      {
+        id: 101,
+        channelItemId: 201,
+        channelKey: "weibo-hot",
+        title: "渠道热点",
+      },
+      "channel"
+    );
 
     expect(apiMocks.getHotspotTrend).toHaveBeenCalledWith({
+      channelKey: "weibo-hot",
       itemId: 101,
+      rankScope: "channel",
       timeRange: "24h",
     });
   });

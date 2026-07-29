@@ -47,6 +47,10 @@ public class HotspotTrendService {
     private static final String OBSERVATION_DELETED = "deleted";
     // 来源明确撤回条目的观测状态。
     private static final String OBSERVATION_RETRACTED = "retracted";
+    // 全部平台趋势使用全网统一热度排名。
+    private static final String RANK_SCOPE_GLOBAL = "global";
+    // 具体平台热榜趋势使用当前渠道范围内的统一热度排名。
+    private static final String RANK_SCOPE_CHANNEL = "channel";
 
     private final HotspotCacheService cacheService;
     private final HotspotItemIdentityService itemIdentityService;
@@ -118,13 +122,20 @@ public class HotspotTrendService {
                 safeForm.getUrl()
         );
         String hotspotKey = firstNotBlank(safeForm.getHotspotKey(), item.getHotspotKey(), item.getItemFingerprint());
+        String rankScope = normalizeRankScope(safeForm.getRankScope(), safeForm.getChannelKey());
+        String rankChannelKey = RANK_SCOPE_CHANNEL.equals(rankScope) ? clean(safeForm.getChannelKey()) : "";
         HotspotTrendVO dbTrend = trendFromObservation(
                 item,
                 hotspotKey,
-                safeForm.getTimeRange()
+                safeForm.getTimeRange(),
+                rankScope,
+                rankChannelKey
         );
         if (Boolean.FALSE.equals(dbTrend.getEmpty())) {
             return dbTrend;
+        }
+        if (RANK_SCOPE_CHANNEL.equals(rankScope)) {
+            return emptyTrend(hotspotKey, safeForm.getTimeRange(), rankScope);
         }
         return trendFromCache(hotspotKey, safeForm.getTimeRange());
     }
@@ -146,7 +157,9 @@ public class HotspotTrendService {
         HotspotTrendVO dbTrend = trendFromObservation(
                 item,
                 safeHotspotKey,
-                safeRange
+                safeRange,
+                RANK_SCOPE_GLOBAL,
+                ""
         );
         if (Boolean.FALSE.equals(dbTrend.getEmpty())) {
             return dbTrend;
@@ -159,35 +172,40 @@ public class HotspotTrendService {
         return cacheService.getJson(key(safeRange, hotspotKey), TrendCachePayload.class)
                 .filter(payload -> payload.points() != null && !payload.points().isEmpty())
                 .map(payload -> toTrendVO(hotspotKey, safeRange, payload.points()))
-                .orElseGet(() -> emptyTrend(hotspotKey, safeRange));
+                .orElseGet(() -> emptyTrend(hotspotKey, safeRange, RANK_SCOPE_GLOBAL));
     }
 
     private HotspotTrendVO trendFromObservation(
             TbHotspotItem item,
             String hotspotKey,
-            String timeRange
+            String timeRange,
+            String rankScope,
+            String channelKey
     ) {
         String safeRange = HotspotTimeRangeEnum.normalizeTrendValue(timeRange);
+        String safeRankScope = normalizeRankScope(rankScope, channelKey);
         String safeHotspotKey = firstNotBlank(hotspotKey, item == null ? "" : item.getHotspotKey());
         if (item == null || item.getId() == null) {
-            return emptyTrend(safeHotspotKey, safeRange);
+            return emptyTrend(safeHotspotKey, safeRange, safeRankScope);
         }
         List<TbInspirationItemObservation> rows = observationMapper == null
                 ? List.of()
                 : chronologicalRows(observationMapper.listTrendObservations(
                         item.getId(),
+                        RANK_SCOPE_CHANNEL.equals(safeRankScope) ? clean(channelKey) : "",
                         trendSinceTime(safeRange),
                         HotspotTimeRangeEnum.trendMaxPoints(safeRange)
                 ));
         List<HotspotTrendSnapshotVO> points = observationPoints(rows);
-        points = appendCurrentFact(points, rows, item);
+        points = appendCurrentFact(points, rows, item, safeRankScope, channelKey);
         if (points.isEmpty()) {
-            return emptyTrend(safeHotspotKey, safeRange);
+            return emptyTrend(safeHotspotKey, safeRange, safeRankScope);
         }
         HotspotTrendSnapshotVO latest = points.getLast();
         return HotspotTrendVO.builder()
                 .hotspotKey(firstNotBlank(safeHotspotKey, item.getHotspotKey()))
                 .timeRange(safeRange)
+                .rankScope(safeRankScope)
                 .trendStatus(latest.getTrendStatus())
                 .surge(Boolean.TRUE.equals(latest.getSurge()))
                 .surgeReason(clean(latest.getSurgeReason()))
@@ -288,6 +306,7 @@ public class HotspotTrendService {
         return HotspotTrendVO.builder()
                 .hotspotKey(hotspotKey)
                 .timeRange(timeRange)
+                .rankScope(RANK_SCOPE_GLOBAL)
                 .trendStatus(HotspotTrendStatusEnum.normalizeOrDefault(latest.trendStatus(), HotspotTrendStatusEnum.UNKNOWN.getValue()))
                 .surge(Boolean.TRUE.equals(latest.surge()))
                 .surgeReason(clean(latest.surgeReason()))
@@ -347,9 +366,14 @@ public class HotspotTrendService {
     }
 
     private HotspotTrendVO emptyTrend(String hotspotKey, String timeRange) {
+        return emptyTrend(hotspotKey, timeRange, RANK_SCOPE_GLOBAL);
+    }
+
+    private HotspotTrendVO emptyTrend(String hotspotKey, String timeRange, String rankScope) {
         return HotspotTrendVO.builder()
                 .hotspotKey(hotspotKey)
                 .timeRange(timeRange)
+                .rankScope(normalizeRankScope(rankScope, ""))
                 .trendStatus(HotspotTrendStatusEnum.UNKNOWN.getValue())
                 .surge(false)
                 .surgeReason("")
@@ -416,9 +440,11 @@ public class HotspotTrendService {
     private List<HotspotTrendSnapshotVO> appendCurrentFact(
             List<HotspotTrendSnapshotVO> points,
             List<TbInspirationItemObservation> rows,
-            TbHotspotItem hotspotItem
+            TbHotspotItem hotspotItem,
+            String rankScope,
+            String channelKey
     ) {
-        CurrentTrendFact fact = currentTrendFact(hotspotItem);
+        CurrentTrendFact fact = currentTrendFact(hotspotItem, rankScope, channelKey);
         if (fact == null || fact.heatScore() == null) {
             return points == null ? List.of() : points;
         }
@@ -475,15 +501,15 @@ public class HotspotTrendService {
         return List.copyOf(result);
     }
 
-    private CurrentTrendFact currentTrendFact(TbHotspotItem hotspotItem) {
+    private CurrentTrendFact currentTrendFact(TbHotspotItem hotspotItem, String rankScope, String channelKey) {
         if (hotspotItem == null) {
             return null;
         }
         return new CurrentTrendFact(
                 hotspotItem.getHeatScore(),
                 latestTime(hotspotItem.getLastSeenTime(), hotspotItem.getHeatScoreTime()),
-                "",
-                currentHeatRankNo(hotspotItem),
+                clean(channelKey),
+                currentHeatRankNo(hotspotItem, rankScope, channelKey),
                 null,
                 "",
                 "",
@@ -511,9 +537,16 @@ public class HotspotTrendService {
         };
     }
 
-    private Integer currentHeatRankNo(TbHotspotItem hotspotItem) {
+    private Integer currentHeatRankNo(TbHotspotItem hotspotItem, String rankScope, String channelKey) {
         if (hotspotItemMapper == null || hotspotItem == null || hotspotItem.getId() == null) {
             return null;
+        }
+        if (RANK_SCOPE_CHANNEL.equals(normalizeRankScope(rankScope, channelKey)) && !clean(channelKey).isBlank()) {
+            return positiveRank(hotspotItemMapper.findChannelHeatRankNo(
+                    hotspotItem.getId(),
+                    clean(channelKey),
+                    currentTime().minusDays(7)
+            ));
         }
         return hotspotItemMapper.listGlobalHeatRanks(
                         List.of(hotspotItem.getId()),
@@ -524,6 +557,13 @@ public class HotspotTrendService {
                 .map(this::positiveRank)
                 .findFirst()
                 .orElse(null);
+    }
+
+    private String normalizeRankScope(String rankScope, String channelKey) {
+        if (RANK_SCOPE_CHANNEL.equals(clean(rankScope)) && !clean(channelKey).isBlank()) {
+            return RANK_SCOPE_CHANNEL;
+        }
+        return RANK_SCOPE_GLOBAL;
     }
 
     private Integer positiveRank(Integer value) {

@@ -271,6 +271,7 @@ class HotspotBatchMapperPostgresIT {
         });
         assertThat(mapper.listTrendObservations(
                 uniqueId(21),
+                "",
                 now.minusMinutes(10),
                 10
         )).hasSize(2);

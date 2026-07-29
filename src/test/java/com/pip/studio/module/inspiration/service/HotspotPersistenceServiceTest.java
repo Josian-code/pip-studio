@@ -931,6 +931,34 @@ class HotspotPersistenceServiceTest {
     }
 
     @Test
+    void repeatedFailuresKeepSubscriptionWithReadableItemsOnLowFrequencyRetry() {
+        TbInspirationChannel channel = subscriptionChannel();
+        channel.setLifecycleStatus("active");
+        channel.setManualRequired(false);
+        when(channelMapper.selectById(71L)).thenReturn(channel);
+        when(channelItemMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(15L);
+        when(collectRecordMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(
+                failedRecord(5L),
+                failedRecord(4L),
+                failedRecord(3L),
+                failedRecord(2L),
+                failedRecord(1L)
+        ));
+        TbInspirationCollectRecord run = failedRecord(6L);
+        run.setChannelId(71L);
+
+        service().markRunFailed(run, "UPSTREAM_TIMEOUT", "上游短时连续失败");
+
+        ArgumentCaptor<TbInspirationChannel> channelCaptor = ArgumentCaptor.forClass(TbInspirationChannel.class);
+        verify(channelMapper).updateById(channelCaptor.capture());
+        TbInspirationChannel updated = channelCaptor.getValue();
+        assertThat(updated.getManualRequired()).isFalse();
+        assertThat(updated.getManualRequiredReason()).isEqualTo("none");
+        assertThat(updated.getLifecycleStatus()).isEqualTo("active");
+        assertThat(updated.getNextCollectTime()).isAfter(LocalDateTime.now(Clock.systemUTC()).plusHours(5));
+    }
+
+    @Test
     void canceledRunUsesTerminalStatusWithoutAdvancingCheckpointOrSnapshot() {
         TbInspirationChannel channel = hotlistChannel();
         channel.setFetchCheckpointJson("{\"etag\":\"old\"}");

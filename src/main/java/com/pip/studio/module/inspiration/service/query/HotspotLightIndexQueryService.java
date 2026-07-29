@@ -451,6 +451,9 @@ public class HotspotLightIndexQueryService {
         Integer sourceRank = channelItem.getCurrentRankNo() != null && channelItem.getCurrentRankNo() > 0
                 ? channelItem.getCurrentRankNo()
                 : displayRank;
+        Integer platformRank = row.getScopeRankNo() != null && row.getScopeRankNo() > 0
+                ? row.getScopeRankNo()
+                : displayRank;
         Double visibleHeat = hotspot == null ? null : doubleValue(hotspot.getHeatScore());
         String sourceTitle = firstNotBlank(channelItem.getTitle(), base.getTitle());
         String sourceSummary = firstNotBlank(channelItem.getSummary(), base.getSummary());
@@ -491,7 +494,7 @@ public class HotspotLightIndexQueryService {
                 .imageUrl(coverUrl(channelItem))
                 .rawHeatText(clean(row.getRawHeatText()))
                 .rawHeatValue(doubleValue(row.getRawHeatValue()))
-                .rankNo(sourceRank)
+                .rankNo(platformRank)
                 .heatScore(visibleHeat)
                 .heatReason(hotspot == null ? "" : "global_heat_score")
                 .platformChannels(List.of(platformChannel))

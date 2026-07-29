@@ -131,6 +131,7 @@ export interface IdeasRouteFilters {
 }
 
 type RuntimeHotspotId = string | number;
+type HotspotTrendRankScope = "global" | "channel";
 
 type IdeaColumnItem = {
   item: InspirationIdea;
@@ -962,7 +963,10 @@ export function useIdeasPageRuntime({
     }
   }
 
-  async function loadHotspotTrend(identity: ReturnType<typeof hotspotIdentity>) {
+  async function loadHotspotTrend(
+    identity: ReturnType<typeof hotspotIdentity>,
+    rankScope: HotspotTrendRankScope
+  ) {
     state.hotspotTrendLoading = true;
     state.hotspotTrendError = "";
     state.hotspotTrend = null;
@@ -970,6 +974,7 @@ export function useIdeasPageRuntime({
       state.hotspotTrend = normalizeHotspotTrend(
         await getHotspotTrend({
           ...hotspotIdentityPayload(identity),
+          rankScope,
           timeRange: "24h",
         })
       );
@@ -1045,7 +1050,10 @@ export function useIdeasPageRuntime({
   /**
    * 打开热点详情，并通过独立趋势接口加载短窗口热度。
    */
-  async function openHotspotDetail(item: InspirationIdea) {
+  async function openHotspotDetail(
+    item: InspirationIdea,
+    trendRankScope?: HotspotTrendRankScope
+  ) {
     const identity = hotspotIdentity(item);
     if (!hasHotspotIdentity(identity)) {
       notify.info("这个热点暂时没有详情");
@@ -1061,7 +1069,20 @@ export function useIdeasPageRuntime({
     state.hotspotTrendLoading = false;
     try {
       state.hotspotDetail = await getHotspotDetail(hotspotIdentityPayload(identity));
-      await loadHotspotTrend(hotspotIdentity(state.hotspotDetail.item));
+      const detailIdentity = hotspotIdentity(state.hotspotDetail.item);
+      await loadHotspotTrend(
+        {
+          channelKey: detailIdentity.channelKey || identity.channelKey,
+          hotspotKey: detailIdentity.hotspotKey || identity.hotspotKey,
+          itemId: detailIdentity.itemId ?? identity.itemId,
+          url: detailIdentity.url || identity.url,
+        },
+        trendRankScope ?? (
+          activePlatformId.value !== undefined || activeChannelId.value !== undefined
+            ? "channel"
+            : "global"
+        )
+      );
     } catch (error) {
       state.hotspotDetailError = getErrorMessage(error, "热点详情加载失败");
       notify.error(state.hotspotDetailError);

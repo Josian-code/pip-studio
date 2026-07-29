@@ -75,6 +75,8 @@ public class HotspotPersistenceService {
     private static final int DEFAULT_REFRESH_INTERVAL_SECONDS = 1800;
     // 订阅专属渠道连续失败达到人工介入状态的阈值；系统热榜保持退避重试，不自动停采。
     private static final int MANUAL_REQUIRED_FAILURE_THRESHOLD = 5;
+    // 已有可读内容的订阅渠道连续失败后使用的低频探测间隔，避免短时故障永久锁死渠道。
+    private static final int DEGRADED_SUBSCRIPTION_RETRY_SECONDS = 6 * 60 * 60;
     // 渠道内容和采集历史的滚动保留天数。
     private static final int ROLLING_RETENTION_DAYS = 7;
     // 正文直接写数据库的最大字节数，超过后写对象存储。
@@ -2234,8 +2236,16 @@ public class HotspotPersistenceService {
                 Math.max(0, retryAfterSeconds)
         );
         boolean hotlistChannel = Boolean.TRUE.equals(channel.getHotlistEnabled());
+        boolean failureThresholdReached = consecutiveFailures >= MANUAL_REQUIRED_FAILURE_THRESHOLD;
+        boolean preserveReadableSubscription = !hotlistChannel
+                && failureThresholdReached
+                && hasReadableChannelItems(channel);
         boolean manualRequired = !hotlistChannel
-                && consecutiveFailures >= MANUAL_REQUIRED_FAILURE_THRESHOLD;
+                && failureThresholdReached
+                && !preserveReadableSubscription;
+        if (preserveReadableSubscription) {
+            backoffSeconds = Math.max(backoffSeconds, DEGRADED_SUBSCRIPTION_RETRY_SECONDS);
+        }
         channel.setLastCollectRecordId(record.getId());
         channel.setNextCollectTime(finishedTime.plusSeconds(backoffSeconds));
         if (manualRequired) {
@@ -2243,7 +2253,7 @@ public class HotspotPersistenceService {
             channel.setManualRequiredReason(bounded(defaultText(errorMessage, "consecutive_collect_failure"), 255));
             channel.setManualRequiredTime(finishedTime);
             channel.setLifecycleStatus("restricted");
-        } else if (hotlistChannel) {
+        } else if (hotlistChannel || preserveReadableSubscription) {
             channel.setManualRequired(false);
             channel.setManualRequiredReason(REASON_NONE);
             channel.setManualRequiredTime(null);
@@ -2263,6 +2273,28 @@ public class HotspotPersistenceService {
             );
         }
         channelMapper.updateById(channel);
+    }
+
+    private boolean hasReadableChannelItems(TbInspirationChannel channel) {
+        if (channel == null || channel.getId() == null || channelItemMapper == null) {
+            return false;
+        }
+        try {
+            LambdaQueryWrapper<TbInspirationChannelItem> query =
+                    new LambdaQueryWrapper<TbInspirationChannelItem>()
+                            .eq(TbInspirationChannelItem::getChannelId, channel.getId())
+                            .eq(TbInspirationChannelItem::getPresenceStatus, "active");
+            if ("system".equals(clean(channel.getSourceScope()))) {
+                query.isNull(TbInspirationChannelItem::getWorkspaceId);
+            } else if (channel.getWorkspaceId() != null) {
+                query.eq(TbInspirationChannelItem::getWorkspaceId, channel.getWorkspaceId());
+            }
+            Long count = channelItemMapper.selectCount(query);
+            return count != null && count > 0L;
+        } catch (Exception ex) {
+            log.warn("检查订阅渠道已有可读内容失败，保留低频重试，channelId={}", channel.getId(), ex);
+            return true;
+        }
     }
 
     private void updateChannelAfterSkipped(TbInspirationCollectRecord record, LocalDateTime finishedTime) {

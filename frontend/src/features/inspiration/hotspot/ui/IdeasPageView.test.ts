@@ -282,6 +282,7 @@ describe("IdeasPageView hotspot detail actions", () => {
         cacheStatus: "fresh",
         empty: false,
         hotspotKey: "hotspot:101",
+        rankScope: "global",
         latestPoint: {
           capturedAt: "2026-07-01T08:15:00",
           heatRankNo: 1,
@@ -349,6 +350,54 @@ describe("IdeasPageView hotspot detail actions", () => {
     expect(document.body.querySelector(".ideas-trend-hover-card")?.textContent).toContain("全网排名 #5");
     expect(document.body.querySelector(".ideas-trend-tooltip")).toBeNull();
     expect(document.body.querySelector(".ideas-trend-chart title")).toBeNull();
+  });
+
+  it("labels trend hover ranks as platform ranks in a platform hotlist detail", async () => {
+    const idea: InspirationIdea = {
+      id: 101,
+      title: "平台热点",
+      source: "Hacker News",
+    };
+    mountView(idea, () => {}, {
+      hotspotDetailOpen: true,
+      hotspotDetail: {
+        item: {
+          id: 101,
+          title: "平台热点",
+          source: "Hacker News",
+        },
+        industries: [],
+        channelOccurrences: [],
+      },
+      hotspotTrend: {
+        empty: false,
+        hotspotKey: "hotspot:101",
+        rankScope: "channel",
+        latestPoint: {
+          capturedAt: "2026-07-01T08:15:00",
+          heatRankNo: 2,
+          heatScore: 88,
+        },
+        points: [
+          {
+            capturedAt: "2026-07-01T08:15:00",
+            heatRankNo: 2,
+            heatScore: 88,
+          },
+        ],
+        timeRange: "24h",
+        trendStatus: "stable",
+      },
+    });
+
+    await nextTick();
+    document.body.querySelector<SVGRectElement>(".ideas-trend-hit-area")
+      ?.dispatchEvent(new MouseEvent("mouseenter"));
+    await nextTick();
+
+    const hoverCard = document.body.querySelector(".ideas-trend-hover-card")?.textContent || "";
+    expect(hoverCard).toContain("平台排名 #2");
+    expect(hoverCard).not.toContain("全网排名");
   });
 
   it("renders a duplicated detail title and summary only once", async () => {
@@ -653,7 +702,7 @@ describe("IdeasPageView hotspot detail actions", () => {
 
     expect(document.body.textContent).toContain("观察");
     expect(document.body.textContent).toContain("暂未形成趋势");
-    expect(document.body.textContent).toContain("平台排名");
+    expect(document.body.textContent).toContain("全网排名");
     expect(document.body.querySelector(".ideas-news-signal .is-rank")?.textContent).toContain("未记录");
     expect(document.body.querySelector(".ideas-news-signal .is-rank")?.textContent).not.toContain("#3");
     expect(document.body.textContent).not.toContain("+5%");
@@ -663,6 +712,7 @@ describe("IdeasPageView hotspot detail actions", () => {
   });
 
   it("uses the Pip Studio global heat rank in the all-platform hotlist", async () => {
+    const detailScopes: string[] = [];
     mountView(
       {
         id: 101,
@@ -673,18 +723,21 @@ describe("IdeasPageView hotspot detail actions", () => {
         rankNo: 3,
         platformChannels: [{ platformName: "Hacker News", channelName: "Top", rankNo: 3 }],
       },
-      () => {}
+      (_item, rankScope) => detailScopes.push(rankScope)
     );
 
     await nextTick();
 
     const rankSignal = document.body.querySelector(".ideas-news-signal .is-rank");
-    expect(rankSignal?.textContent).toContain("平台排名");
+    expect(rankSignal?.textContent).toContain("全网排名");
     expect(rankSignal?.textContent).toContain("#17");
     expect(rankSignal?.textContent).not.toContain("#3");
+    document.body.querySelector<HTMLElement>(".ideas-news-row")?.click();
+    expect(detailScopes).toEqual(["global"]);
   });
 
   it("uses the selected platform rank instead of the global heat rank", async () => {
+    const detailScopes: string[] = [];
     mountView(
       {
         id: 101,
@@ -695,7 +748,7 @@ describe("IdeasPageView hotspot detail actions", () => {
         rankNo: 3,
         platformChannels: [{ platformName: "Hacker News", channelName: "Top", rankNo: 3 }],
       },
-      () => {},
+      (_item, rankScope) => detailScopes.push(rankScope),
       {},
       () => {},
       () => {},
@@ -711,6 +764,8 @@ describe("IdeasPageView hotspot detail actions", () => {
     expect(rankSignal?.textContent).toContain("平台排名");
     expect(rankSignal?.textContent).toContain("#3");
     expect(rankSignal?.textContent).not.toContain("#17");
+    document.body.querySelector<HTMLElement>(".ideas-news-row")?.click();
+    expect(detailScopes).toEqual(["channel"]);
   });
 
   it("renders article preview without detail header action buttons", async () => {
@@ -839,7 +894,7 @@ describe("IdeasPageView hotspot detail actions", () => {
 
 function mountView(
   idea: InspirationIdea,
-  onOpenHotspotDetail: (item: InspirationIdea) => void,
+  onOpenHotspotDetail: (item: InspirationIdea, rankScope: "global" | "channel") => void,
   stateOverrides: Partial<IdeasState> = {},
   onSelectHotspotExpansionItem: (payload: unknown) => void = () => {},
   onRefreshHotspots: () => void = () => {},
