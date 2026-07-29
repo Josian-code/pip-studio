@@ -16,6 +16,8 @@ function channel(overrides: Partial<InspirationDiscoveryChannel> = {}): Inspirat
     channelName: "UP 主投稿",
     entryType: "route_template",
     followable: false,
+    subscriptionAvailable: true,
+    subscriptionStatus: "available",
     followed: false,
     platformId: 2,
     platformKey: "bilibili",

@@ -26,7 +26,9 @@ class InspirationDiscoveryMapperContractTest {
         assertThat(fragment)
                 .contains("c.f_source_kind = 'rss'")
                 .contains("c.f_subscription_enabled = true")
-                .contains("c.f_subscription_catalog_visible = true");
+                .contains("c.f_subscription_catalog_visible = true")
+                .doesNotContain("c.f_followable = true")
+                .doesNotContain("c.f_lifecycle_status = 'active'");
     }
 
     @Test
@@ -43,6 +45,9 @@ class InspirationDiscoveryMapperContractTest {
         assertThat(query)
                 .contains("AS template_route")
                 .contains("AS template_provider_type")
+                .contains("c.f_lifecycle_status AS lifecycle_status")
+                .contains("c.f_config_status AS config_status")
+                .contains("c.f_manual_required AS manual_required")
                 .contains("c.f_recommended_inspiration_type AS recommended_type")
                 .contains("c.f_recommended_inspiration_type = #{inspirationType}")
                 .doesNotContain("p.f_platform_type IN")

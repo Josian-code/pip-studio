@@ -22,9 +22,9 @@ const video = computed(() => props.detail.media.find((item) => item.type === "vi
       v-else-if="video?.playbackAvailable && video.playbackMode === 'embed'"
       :src="video.playbackUrl"
       :title="video.title || detail.title"
-      allow="autoplay; encrypted-media; picture-in-picture"
+      allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; web-share"
       allowfullscreen
-      sandbox="allow-scripts allow-same-origin allow-presentation"
+      loading="eager"
       referrerpolicy="strict-origin-when-cross-origin"
     ></iframe>
     <div v-else class="inspiration-detail-media-fallback">

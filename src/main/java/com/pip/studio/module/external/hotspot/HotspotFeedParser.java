@@ -466,9 +466,9 @@ final class HotspotFeedParser {
     }
 
     private static String feedMediaImageUrl(Element element) {
-        NodeList children = element.getChildNodes();
-        for (int i = 0; i < children.getLength(); i++) {
-            Node node = children.item(i);
+        NodeList descendants = element.getElementsByTagName("*");
+        for (int i = 0; i < descendants.getLength(); i++) {
+            Node node = descendants.item(i);
             if (!(node instanceof Element child)) {
                 continue;
             }

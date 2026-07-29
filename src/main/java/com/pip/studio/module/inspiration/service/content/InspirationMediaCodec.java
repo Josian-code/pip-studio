@@ -287,7 +287,8 @@ public class InspirationMediaCodec {
         String posterUrl = firstNotBlank(
                 value == null ? "" : value.posterUrl(),
                 "image".equals(type) ? sourceUrl : "",
-                fallbackPosterUrl
+                fallbackPosterUrl,
+                providerPosterUrl(provider, type)
         );
         String identityBasis = provider.mediaId().isBlank()
                 ? stableMediaUrl(sourceUrl)
@@ -312,6 +313,16 @@ public class InspirationMediaCodec {
                 provider.key(),
                 provider.mediaId()
         );
+    }
+
+    private String providerPosterUrl(Provider provider, String type) {
+        if (provider == null || !"video".equals(type)) {
+            return "";
+        }
+        if ("youtube".equals(provider.key()) && !provider.mediaId().isBlank()) {
+            return "https://i.ytimg.com/vi/" + provider.mediaId() + "/hqdefault.jpg";
+        }
+        return "";
     }
 
     private Provider provider(

@@ -160,6 +160,8 @@ class InspirationDiscoveryServiceTest {
                         "templateProviderType",
                         "recommendedType",
                         "recommendationReason",
+                        "subscriptionAvailable",
+                        "subscriptionStatus",
                         "homeUrl",
                         "followed"
                 )
@@ -171,6 +173,8 @@ class InspirationDiscoveryServiceTest {
                         "rsshub",
                         "video",
                         "频道内容以视频节目为主",
+                        true,
+                        "available",
                         "https://space.bilibili.com/",
                         false
                 );
@@ -197,6 +201,26 @@ class InspirationDiscoveryServiceTest {
         assertThat(result.getPlatformId()).isNull();
         assertThat(result.getTotal()).isEqualTo(1L);
         verify(channelMapper).listDiscoveryChannels(10L, 20L, null, "", "article", "hot", 20, 0);
+    }
+
+    @Test
+    void channelsKeepUnavailableCatalogEntriesVisibleAsMaintenance() {
+        when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
+        when(platformMapper.selectById(101L)).thenReturn(platform());
+        when(channelMapper.countDiscoveryChannels(101L, "", "video")).thenReturn(1L);
+        InspirationDiscoveryChannelRow row = channelRow();
+        row.setManualRequired(true);
+        when(channelMapper.listDiscoveryChannels(10L, 20L, 101L, "", "video", "hot", 30, 0))
+                .thenReturn(List.of(row));
+        InspirationDiscoveryForm form = new InspirationDiscoveryForm();
+        form.setPlatformId(101L);
+        form.setInspirationType("video");
+
+        InspirationDiscoveryChannelPageVO result = service().channels(context(), form);
+
+        assertThat(result.getItems()).singleElement()
+                .extracting("subscriptionAvailable", "subscriptionStatus")
+                .containsExactly(false, "maintenance");
     }
 
     private InspirationDiscoveryService service() {
@@ -242,7 +266,12 @@ class InspirationDiscoveryServiceTest {
         row.setChannelKey("bilibili-up-posts");
         row.setChannelName("UP主投稿");
         row.setEntryType("account_template");
+        row.setSubscriptionEnabled(true);
         row.setFollowable(false);
+        row.setLifecycleStatus("paused");
+        row.setConfigStatus("ready");
+        row.setComplianceStatus("allowed");
+        row.setManualRequired(false);
         row.setTemplateSchemaJson("{\"uid\":\"string\"}");
         row.setTemplateVersion("v1");
         row.setTemplateRoute("/bilibili/user/video/:uid/:embed?");

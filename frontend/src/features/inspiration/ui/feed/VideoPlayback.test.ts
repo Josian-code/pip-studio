@@ -52,13 +52,14 @@ describe("video subscription playback", () => {
     await vi.waitFor(() => expect(host.querySelector("article")).not.toBeNull());
 
     host.querySelector("article")?.dispatchEvent(new MouseEvent("mouseenter"));
-    await new Promise((resolve) => window.setTimeout(resolve, 480));
+    await new Promise((resolve) => window.setTimeout(resolve, 220));
     await nextTick();
 
     const iframe = host.querySelector<HTMLIFrameElement>(".inspiration-video-poster iframe");
     expect(iframe?.src).toContain("player.bilibili.com");
     expect(iframe?.src).toContain("muted=true");
     expect(iframe?.tabIndex).toBe(-1);
+    expect(iframe?.hasAttribute("sandbox")).toBe(false);
 
     host.querySelector("article")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     expect(open).toHaveBeenCalledOnce();
@@ -78,6 +79,36 @@ describe("video subscription playback", () => {
     const iframe = host.querySelector<HTMLIFrameElement>(".inspiration-detail-video iframe");
     expect(iframe?.src).toContain("player.bilibili.com");
     expect(iframe?.hasAttribute("allowfullscreen")).toBe(true);
+    expect(iframe?.hasAttribute("sandbox")).toBe(false);
+  });
+
+  it("renders a YouTube poster and starts its trusted embedded preview on hover", async () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    app = createApp({
+      render: () => h(VideoSubscriptionFeed as unknown as Component, {
+        items: [youtubeVideoItem()],
+      }),
+    });
+    app.mount(host);
+    await nextTick();
+    await nextTick();
+    await vi.waitFor(() => expect(host.querySelector("article")).not.toBeNull());
+
+    const poster = host.querySelector<HTMLImageElement>(".inspiration-video-poster img");
+    expect(poster?.src).toBe("https://i.ytimg.com/vi/P5GxUjU4uBI/hqdefault.jpg");
+
+    host.querySelector("article")?.dispatchEvent(new MouseEvent("mouseenter"));
+    await new Promise((resolve) => window.setTimeout(resolve, 220));
+    await nextTick();
+
+    const iframe = host.querySelector<HTMLIFrameElement>(".inspiration-video-poster iframe");
+    expect(iframe?.src).toContain("youtube-nocookie.com/embed/P5GxUjU4uBI");
+    expect(iframe?.getAttribute("allow")).toContain("autoplay");
+
+    host.querySelector("article")?.dispatchEvent(new MouseEvent("mouseleave"));
+    await nextTick();
+    expect(host.querySelector(".inspiration-video-poster iframe")).toBeNull();
   });
 });
 
@@ -114,5 +145,30 @@ function videoDetail(): InspirationSubscriptionDetail {
     contentSizeBytes: 0,
     contentStatus: "ready",
     media: videoItem().mediaPreview || [],
+  };
+}
+
+function youtubeVideoItem(): InspirationSubscriptionItem {
+  return {
+    channelId: 1103154166443001,
+    channelKey: "youtube-apple",
+    channelName: "YouTube Apple",
+    coverSourceUrl: "",
+    inspirationType: "video",
+    itemId: 127092674023712,
+    mediaPreview: [{
+      mediaKey: "m_youtube",
+      playbackAvailable: true,
+      playbackMode: "embed",
+      playbackUrl: "https://www.youtube-nocookie.com/embed/P5GxUjU4uBI?autoplay=1&mute=1",
+      posterUrl: "",
+      provider: "youtube",
+      providerMediaId: "P5GxUjU4uBI",
+      sourceUrl: "https://www.youtube.com/shorts/P5GxUjU4uBI",
+      type: "video",
+    }],
+    sourceUrl: "https://www.youtube.com/shorts/P5GxUjU4uBI",
+    title: "Apple video",
+    unread: true,
   };
 }

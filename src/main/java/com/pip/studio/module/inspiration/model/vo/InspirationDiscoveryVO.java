@@ -21,6 +21,10 @@ public class InspirationDiscoveryVO {
     String iconStorageKey;
     String entryType;
     Boolean followable;
+    @Schema(description = "当前是否允许创建订阅")
+    Boolean subscriptionAvailable;
+    @Schema(description = "订阅状态：available-可订阅，maintenance-维护中")
+    String subscriptionStatus;
     String templateSchemaJson;
     String templateVersion;
     String templateRoute;

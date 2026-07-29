@@ -1119,8 +1119,7 @@ public class HotspotRefreshOrchestrationService {
                         authoritative,
                         fetchResult
                 ));
-                cacheUpdatedCount += realtimeCacheWriter.writeChannelLatestCache(channel, rows);
-                cacheUpdatedCount += realtimeCacheWriter.preheatCommonListCaches(channel);
+                cacheUpdatedCount += refreshCachesAfterSuccess(channel, rows);
                 return singleChannelResult(channel, context, result,
                         0, 0, 0, cacheUpdatedCount, failedChannels, limitedChannels);
             } catch (HotspotExecutionFencedException ex) {
@@ -1233,6 +1232,27 @@ public class HotspotRefreshOrchestrationService {
                         1, 0, 0, cacheUpdatedCount, failedChannels, limitedChannels);
             }
         }
+    }
+
+    private int refreshCachesAfterSuccess(
+            TbInspirationChannel channel,
+            List<HotspotFetchedItem> rows
+    ) {
+        if (realtimeCacheWriter == null) {
+            return 0;
+        }
+        int updatedCount = 0;
+        try {
+            updatedCount += realtimeCacheWriter.writeChannelLatestCache(channel, rows);
+        } catch (Exception ex) {
+            log.warn("写入资讯渠道最新缓存失败，数据库采集事实已成功提交，channelKey={}", channelKey(channel), ex);
+        }
+        try {
+            updatedCount += realtimeCacheWriter.preheatCommonListCaches(channel);
+        } catch (Exception ex) {
+            log.warn("预热资讯热榜缓存失败，数据库采集事实已成功提交，channelKey={}", channelKey(channel), ex);
+        }
+        return updatedCount;
     }
 
     private String captureFailureEvidence(

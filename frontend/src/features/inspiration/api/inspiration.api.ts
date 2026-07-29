@@ -223,6 +223,8 @@ export interface InspirationDiscoveryChannel {
   recommendedType?: InspirationContentType | undefined;
   recommendationReason?: string | undefined;
   subscriberCount: number;
+  subscriptionAvailable: boolean;
+  subscriptionStatus: "available" | "maintenance";
   templateDescription?: string | undefined;
   templateExample?: string | undefined;
   templateMaintainersJson?: string | undefined;

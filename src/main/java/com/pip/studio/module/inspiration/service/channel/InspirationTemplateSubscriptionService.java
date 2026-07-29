@@ -134,11 +134,15 @@ public class InspirationTemplateSubscriptionService {
                 || Boolean.TRUE.equals(template.getFollowable())
                 || !"manual".equals(clean(template.getCollectPolicy()))
                 || !"rss".equals(clean(template.getCollectMode()))
-                || !"ready".equals(clean(template.getConfigStatus()))
                 || !"allowed".equals(clean(template.getComplianceStatus()))
-                || template.getPlatformId() == null
-                || "disabled".equals(clean(template.getLifecycleStatus()))) {
+                || template.getPlatformId() == null) {
             throw new BusinessException(Code.RESOURCE_NOT_FOUND);
+        }
+        if (!InspirationSubscriptionAvailabilityPolicy.evaluate(template).available()) {
+            throw new BusinessException(
+                    Code.PARAM_VERIFY_FAILED,
+                    InspirationSubscriptionAvailabilityPolicy.MAINTENANCE_MESSAGE
+            );
         }
         return template;
     }

@@ -16,7 +16,12 @@ public class InspirationDiscoveryChannelRow {
     private String iconSourceUrl;
     private String iconStorageKey;
     private String entryType;
+    private Boolean subscriptionEnabled;
     private Boolean followable;
+    private String lifecycleStatus;
+    private String configStatus;
+    private String complianceStatus;
+    private Boolean manualRequired;
     private String templateSchemaJson;
     private String templateVersion;
     private String templateRoute;

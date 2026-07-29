@@ -128,10 +128,20 @@ export function inspirationMediaPosterUrl(
   item: InspirationSubscriptionItem,
   type: "audio" | "image" | "video"
 ): string {
-  const asset = (item.mediaPreview || []).find(
+  const assets = item.mediaPreview || [];
+  const asset = assets.find(
     (candidate) => candidate.type === type && String(candidate.posterUrl || "").trim()
   );
-  return String(asset?.posterUrl || "").trim();
+  const explicitPoster = String(asset?.posterUrl || "").trim();
+  if (explicitPoster) return explicitPoster;
+
+  const providerAsset = assets.find((candidate) => candidate.type === type);
+  const provider = String(providerAsset?.provider || "").trim().toLowerCase();
+  const providerMediaId = String(providerAsset?.providerMediaId || "").trim();
+  if (provider === "youtube" && /^[A-Za-z0-9_-]{11}$/.test(providerMediaId)) {
+    return `https://i.ytimg.com/vi/${providerMediaId}/hqdefault.jpg`;
+  }
+  return "";
 }
 
 /**

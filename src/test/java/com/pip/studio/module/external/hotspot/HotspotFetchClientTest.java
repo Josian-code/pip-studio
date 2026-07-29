@@ -35,6 +35,38 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class HotspotFetchClientTest {
 
     @Test
+    void parsesNestedYouTubeMediaThumbnailAsCover() {
+        List<HotspotFetchedItem> items = HotspotFeedParser.parse("""
+                <?xml version="1.0" encoding="UTF-8"?>
+                <feed xmlns="http://www.w3.org/2005/Atom"
+                      xmlns:yt="http://www.youtube.com/xml/schemas/2015"
+                      xmlns:media="http://search.yahoo.com/mrss/">
+                  <title>Apple</title>
+                  <entry>
+                    <id>yt:video:P5GxUjU4uBI</id>
+                    <yt:videoId>P5GxUjU4uBI</yt:videoId>
+                    <title>Apple video</title>
+                    <link rel="alternate" href="https://www.youtube.com/shorts/P5GxUjU4uBI"/>
+                    <published>2026-07-28T16:00:55Z</published>
+                    <media:group>
+                      <media:content url="https://www.youtube.com/v/P5GxUjU4uBI?version=3"
+                                     type="application/x-shockwave-flash" width="640" height="390"/>
+                      <media:thumbnail url="https://i.ytimg.com/vi/P5GxUjU4uBI/hqdefault.jpg"
+                                       width="480" height="360"/>
+                    </media:group>
+                  </entry>
+                </feed>
+                """, "Apple", 5);
+
+        assertThat(items).singleElement().satisfies(item -> {
+            assertThat(item.imageUrl()).isEqualTo("https://i.ytimg.com/vi/P5GxUjU4uBI/hqdefault.jpg");
+            assertThat(item.media())
+                    .extracting(media -> media.sourceUrl())
+                    .contains("https://i.ytimg.com/vi/P5GxUjU4uBI/hqdefault.jpg");
+        });
+    }
+
+    @Test
     void recordsRedirectChainAndOnlyPromotesPermanentFeedRedirects() throws Exception {
         HttpServer server = createLoopbackServer();
         server.createContext("/permanent", exchange -> {

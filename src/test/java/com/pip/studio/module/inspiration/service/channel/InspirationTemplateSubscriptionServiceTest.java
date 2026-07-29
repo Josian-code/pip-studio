@@ -25,6 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -155,7 +156,26 @@ class InspirationTemplateSubscriptionServiceTest {
         template.setHomeUrl("https://github.com/");
         template.setLifecycleStatus("paused");
         template.setComplianceStatus("allowed");
+        template.setManualRequired(false);
         return template;
+    }
+
+    @Test
+    void rejectsTemplateMarkedForMaintenanceBeforeFetching() {
+        InspirationTemplateSubscriptionService service = service(new HotspotSubscriptionProviderProperties());
+        TbInspirationChannel template = template();
+        template.setManualRequired(true);
+        when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
+        when(channelMapper.selectById(3202L)).thenReturn(template);
+
+        assertThatThrownBy(() -> service.createSubscription(
+                context(),
+                form(3202L, "article", Map.of("owner", "openai", "repo", "openai-java"))
+        ))
+                .isInstanceOf(com.pip.studio.common.exception.BusinessException.class)
+                .hasMessage("该订阅渠道正在维护中，暂时无法订阅");
+
+        verify(fetchService, never()).fetchResult(any(), any(Integer.class));
     }
 
     @Test

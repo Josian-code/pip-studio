@@ -20,11 +20,13 @@ import com.pip.studio.module.inspiration.mapper.TbInspirationChannelMapper;
 import com.pip.studio.module.inspiration.mapper.TbInspirationCollectRecordMapper;
 import com.pip.studio.module.inspiration.mapper.TbInspirationUserFollowMapper;
 import com.pip.studio.module.inspiration.model.dto.HotspotCollectExecutionContext;
+import com.pip.studio.module.inspiration.model.dto.HotspotFetchedItem;
 import com.pip.studio.module.inspiration.model.dto.HotspotFetchResult;
 import com.pip.studio.module.inspiration.model.vo.HotspotRefreshVO;
 import com.pip.studio.module.inspiration.service.cache.HotspotRealtimeCacheWriter;
 import com.pip.studio.module.inspiration.service.channel.HotspotChannelConfigGuard;
 import com.pip.studio.module.inspiration.service.limit.HotspotRateLimitService;
+import com.pip.studio.module.inspiration.support.HotspotTestFixtures;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
@@ -893,6 +895,101 @@ class HotspotRefreshOrchestrationServiceTest {
                 eq(0),
                 contains("\"storageKey\":\"pipfile/100/hotspot/failure-evidence")
         );
+    }
+
+    @Test
+    void cacheFailureAfterSuccessfulPersistenceDoesNotFailCollection() throws Exception {
+        TbInspirationChannel channel = executableChannel();
+        channel.setId(71L);
+        channel.setChannelName("Apple");
+        channel.setSourceKind("rss");
+        channel.setHotlistEnabled(false);
+        channel.setSubscriptionEnabled(true);
+
+        TbInspirationCollectRecord run = new TbInspirationCollectRecord();
+        run.setId(81L);
+        HotspotFetchedItem row = HotspotTestFixtures.sourceItem(
+                "Apple 发布新视频",
+                "Apple",
+                "https://www.youtube.com/watch?v=example",
+                "https://i.ytimg.com/vi/example/hqdefault.jpg",
+                0D,
+                "",
+                "2026-07-29T02:00:00Z",
+                false,
+                "youtube:video:example",
+                0,
+                "",
+                "{}",
+                "Apple",
+                "",
+                "digest"
+        );
+        List<HotspotFetchedItem> rows = List.of(row);
+        HotspotFetchResult fetchResult = new HotspotFetchResult(
+                channel.getChannelKey(),
+                channel.getChannelName(),
+                "2026-07-29T02:05:32Z",
+                rows,
+                false,
+                false,
+                "",
+                "",
+                "",
+                "digest"
+        );
+
+        TbInspirationChannelMapper channelMapper = mock(TbInspirationChannelMapper.class);
+        HotspotPersistenceService persistenceService = mock(HotspotPersistenceService.class);
+        HotspotRealtimeCacheWriter cacheWriter = mock(HotspotRealtimeCacheWriter.class);
+        HotspotChannelConfigGuard configGuard = mock(HotspotChannelConfigGuard.class);
+        HotspotSourceFetchService fetchService = mock(HotspotSourceFetchService.class);
+        @SuppressWarnings("unchecked")
+        ObjectProvider<RedissonClient> redissonProvider = mock(ObjectProvider.class);
+        RedissonClient redissonClient = mock(RedissonClient.class);
+        RLock lock = mock(RLock.class);
+
+        when(channelMapper.selectOne(any())).thenReturn(channel);
+        when(persistenceService.startRun(eq(channel), any(HotspotCollectExecutionContext.class))).thenReturn(run);
+        when(persistenceService.persistFetchedItems(eq(channel), eq(run), eq(rows), eq(false)))
+                .thenReturn(HotspotPersistenceService.PersistResult.empty());
+        when(redissonProvider.getIfAvailable()).thenReturn(redissonClient);
+        when(redissonClient.getLock(anyString())).thenReturn(lock);
+        when(lock.tryLock(anyLong(), anyLong(), eq(java.util.concurrent.TimeUnit.SECONDS))).thenReturn(true);
+        when(lock.isHeldByCurrentThread()).thenReturn(true);
+        when(fetchService.hasExecutableConfig(any(HotspotFetchChannelDTO.class))).thenReturn(true);
+        when(fetchService.fetchResult(any(HotspotFetchChannelDTO.class), anyInt())).thenReturn(fetchResult);
+        when(cacheWriter.writeChannelLatestCache(channel, rows))
+                .thenThrow(new IllegalStateException("cache write failed"));
+
+        HotspotRefreshOrchestrationService service = new HotspotRefreshOrchestrationService(
+                channelMapper,
+                null,
+                fetchService,
+                persistenceService,
+                null,
+                null,
+                redissonProvider,
+                cacheWriter,
+                null,
+                configGuard,
+                null,
+                null
+        );
+
+        HotspotRefreshVO result = service.refreshSource(
+                new HotspotCollectExecutionContext(100L, 200L, 300L, "retry"),
+                channel.getChannelKey()
+        );
+
+        assertThat(result.getFailedCount()).isZero();
+        verify(persistenceService).markRunSuccess(
+                run,
+                HotspotPersistenceService.PersistResult.empty(),
+                false,
+                fetchResult
+        );
+        verify(persistenceService, never()).markRunFailed(any(), anyString(), anyString());
     }
 
     @Test

@@ -14,6 +14,7 @@ import com.pip.studio.module.inspiration.model.vo.InspirationDiscoveryChannelPag
 import com.pip.studio.module.inspiration.model.vo.InspirationDiscoveryPlatformPageVO;
 import com.pip.studio.module.inspiration.model.vo.InspirationDiscoveryPlatformVO;
 import com.pip.studio.module.inspiration.model.vo.InspirationDiscoveryVO;
+import com.pip.studio.module.inspiration.service.channel.InspirationSubscriptionAvailabilityPolicy;
 import com.pip.studio.module.material.service.ObjectStorageService;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
 import com.pip.studio.module.workspace.service.WorkspaceService;
@@ -190,6 +191,16 @@ public class InspirationDiscoveryService {
     }
 
     private InspirationDiscoveryVO toChannelVO(InspirationDiscoveryChannelRow row) {
+        InspirationSubscriptionAvailabilityPolicy.Availability availability =
+                InspirationSubscriptionAvailabilityPolicy.evaluate(
+                        row.getEntryType(),
+                        row.getSubscriptionEnabled(),
+                        row.getFollowable(),
+                        row.getLifecycleStatus(),
+                        row.getConfigStatus(),
+                        row.getComplianceStatus(),
+                        row.getManualRequired()
+                );
         return InspirationDiscoveryVO.builder()
                 .channelId(row.getChannelId())
                 .platformId(row.getPlatformId())
@@ -200,6 +211,8 @@ public class InspirationDiscoveryService {
                 .iconStorageKey(clean(row.getIconStorageKey()))
                 .entryType(clean(row.getEntryType()))
                 .followable(Boolean.TRUE.equals(row.getFollowable()))
+                .subscriptionAvailable(availability.available())
+                .subscriptionStatus(availability.status())
                 .templateSchemaJson(JsonPayloads.blankDefault(row.getTemplateSchemaJson(), "{}"))
                 .templateVersion(clean(row.getTemplateVersion()))
                 .templateRoute(clean(row.getTemplateRoute()))

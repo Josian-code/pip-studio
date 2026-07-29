@@ -364,6 +364,8 @@ describe("inspiration store workspace isolation", () => {
           entryType: "executable_channel",
           followed: false,
           followable: true,
+          subscriptionAvailable: true,
+          subscriptionStatus: "available",
           platformId: 101,
           platformKey: "bilibili",
           platformName: "哔哩哔哩",

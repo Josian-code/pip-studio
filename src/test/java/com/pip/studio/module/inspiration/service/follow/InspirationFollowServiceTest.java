@@ -142,6 +142,25 @@ class InspirationFollowServiceTest {
     }
 
     @Test
+    void maintenanceSubscriptionCannotBeFollowed() {
+        TbInspirationChannel channel = subscriptionChannel();
+        channel.setManualRequired(true);
+        when(channelMapper.selectById(99L)).thenReturn(channel);
+        InspirationFollowCreateForm form = new InspirationFollowCreateForm();
+        form.setFollowScene("subscription");
+        form.setTargetType("channel");
+        form.setTargetId(99L);
+        form.setInspirationType("article");
+
+        assertThatThrownBy(() -> service.create(context(), form))
+                .isInstanceOf(com.pip.studio.common.exception.BusinessException.class)
+                .hasMessage("该订阅渠道正在维护中，暂时无法订阅");
+
+        verify(followMapper, never()).lockFollowTarget(any());
+        verify(followMapper, never()).insert(any(TbInspirationUserFollow.class));
+    }
+
+    @Test
     void reactivatedSubscriptionSubmitsImmediateCollectionAgain() {
         TbInspirationChannel channel = subscriptionChannel();
         TbInspirationUserFollow follow = followRow(501L, "subscription", "article");
@@ -508,6 +527,8 @@ class InspirationFollowServiceTest {
         channel.setFollowable(true);
         channel.setLifecycleStatus("active");
         channel.setConfigStatus("ready");
+        channel.setComplianceStatus("allowed");
+        channel.setManualRequired(false);
         channel.setMetaJson("{}");
         return channel;
     }

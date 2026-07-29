@@ -12,6 +12,9 @@ import {
 import { useActiveMediaController } from "../../model/useActiveMediaController";
 import BoundedVirtualFeed from "./BoundedVirtualFeed.vue";
 
+/** 桌面端悬浮预览延迟，避免鼠标掠过卡片时创建第三方播放器。 */
+const VIDEO_PREVIEW_DELAY_MS = 180;
+
 defineProps<{ items: InspirationSubscriptionItem[] }>();
 const emit = defineEmits<{
   expand: [item: InspirationSubscriptionItem];
@@ -46,7 +49,7 @@ function beginPreview(item: InspirationSubscriptionItem) {
     activateVideo(key, () => {
       if (activeVideoKey.value === key) activeVideoKey.value = "";
     });
-  }, 450);
+  }, VIDEO_PREVIEW_DELAY_MS);
 }
 
 function endPreview(item: InspirationSubscriptionItem) {
@@ -111,10 +114,10 @@ onBeforeUnmount(() => {
           v-else-if="activeVideoKey === String(item.itemId) && videoMedia(item)?.playbackMode === 'embed'"
           :src="videoMedia(item)?.playbackUrl"
           :title="item.title"
-          allow="autoplay; encrypted-media; picture-in-picture"
+          allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; web-share"
           allowfullscreen
           aria-hidden="true"
-          sandbox="allow-scripts allow-same-origin allow-presentation"
+          loading="eager"
           referrerpolicy="strict-origin-when-cross-origin"
           tabindex="-1"
         ></iframe>

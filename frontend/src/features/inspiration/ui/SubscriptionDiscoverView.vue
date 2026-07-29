@@ -21,6 +21,7 @@ import {
   Users,
   Video,
   WandSparkles,
+  Wrench,
 } from "lucide-vue-next";
 
 import { getJobDetail } from "@/features/execution";
@@ -379,6 +380,7 @@ function submitSearch() {
 }
 
 async function openSubscribePreview(item: InspirationDiscoveryChannel) {
+  if (!item.subscriptionAvailable) return;
   subscribeChannel.value = item;
   subscribeType.value = contentType(item.recommendedType || defaultContentType());
   subscribePreviewItems.value = [];
@@ -396,6 +398,7 @@ async function openSubscribePreview(item: InspirationDiscoveryChannel) {
 }
 
 function requestSubscribe(item: InspirationDiscoveryChannel) {
+  if (!item.subscriptionAvailable) return;
   const follow = discoveryFollow(item);
   if (follow) {
     void toggleExistingFollow(item, follow.followId);
@@ -424,6 +427,7 @@ function previewTime(item: InspirationSubscriptionItem) {
 }
 
 function openTemplateModal(item: InspirationDiscoveryChannel) {
+  if (!item.subscriptionAvailable) return;
   resetAddRss();
   const values: Record<string, string> = {};
   templateFields(item).forEach((field) => {
@@ -439,7 +443,7 @@ function openTemplateModal(item: InspirationDiscoveryChannel) {
 
 async function createTemplateFeed() {
   const item = templateChannel.value;
-  if (!item) return;
+  if (!item || !item.subscriptionAvailable) return;
   const parameterError = templateParameterError(
     item,
     templateValues.value
@@ -504,7 +508,7 @@ async function toggleExistingFollow(
 
 async function confirmSubscribe() {
   const item = subscribeChannel.value;
-  if (!item) return;
+  if (!item || !item.subscriptionAvailable) return;
   const channelId = String(item.channelId);
   if (followOperatingChannelId.value === channelId) return;
   followOperatingChannelId.value = channelId;
@@ -1068,7 +1072,7 @@ onBeforeUnmount(clearOpmlImportPolling);
           </div>
           <div class="inspiration-discovery-actions">
             <AppButton
-              v-if="item.followable"
+              v-if="item.followable && item.subscriptionAvailable"
               type="text"
               @click="openSubscribePreview(item)"
             >
@@ -1077,23 +1081,29 @@ onBeforeUnmount(clearOpmlImportPolling);
             </AppButton>
             <AppButton
               :type="
-                item.followed
+                !item.subscriptionAvailable
+                  ? 'default'
+                  : item.followed
                   ? 'default'
                   : item.followable || templateFields(item).length === 0
                     ? 'primary'
                     : 'default'
               "
+              :disabled="!item.subscriptionAvailable"
               :loading="followOperatingChannelId === String(item.channelId)"
               @click="requestSubscribe(item)"
             >
-              <Check v-if="item.followed" aria-hidden="true" />
+              <Wrench v-if="!item.subscriptionAvailable" aria-hidden="true" />
+              <Check v-else-if="item.followed" aria-hidden="true" />
               <CirclePlus
                 v-else-if="item.followable || templateFields(item).length === 0"
                 aria-hidden="true"
               />
               <Settings2 v-else aria-hidden="true" />
               {{
-                item.followed
+                !item.subscriptionAvailable
+                  ? "维护中"
+                  : item.followed
                   ? "已订阅"
                   : item.followable || templateFields(item).length === 0
                     ? "订阅"

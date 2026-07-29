@@ -418,13 +418,6 @@
         AND c.f_subscription_enabled = true
         AND c.f_subscription_catalog_visible = true
         AND c.f_compliance_status = 'allowed'
-        AND (
-            c.f_entry_type != 'executable_channel'
-            OR (
-                c.f_followable = true
-                AND c.f_lifecycle_status = 'active'
-            )
-        )
         AND c.f_deleted = 0
     </sql>
 
@@ -584,7 +577,12 @@
             c.f_icon_source_url AS icon_source_url,
             c.f_icon_storage_key AS icon_storage_key,
             c.f_entry_type AS entry_type,
+            c.f_subscription_enabled AS subscription_enabled,
             c.f_followable AS followable,
+            c.f_lifecycle_status AS lifecycle_status,
+            c.f_config_status AS config_status,
+            c.f_compliance_status AS compliance_status,
+            c.f_manual_required AS manual_required,
             CAST(c.f_template_schema_json AS text) AS template_schema_json,
             c.f_template_version AS template_version,
             COALESCE(

@@ -137,6 +137,30 @@ class InspirationMediaCodecTest {
     }
 
     @Test
+    void youtubePageCreatesRuntimePosterWhenPersistedMediaIsEmpty() {
+        String pageUrl = "https://www.youtube.com/shorts/P5GxUjU4uBI";
+
+        List<InspirationMediaDTO> displayMedia = codec.withEntryPlaybackCandidate(
+                codec.decode("{\"schemaVersion\":2,\"items\":[]}", pageUrl, ""),
+                "video",
+                pageUrl,
+                ""
+        );
+
+        assertThat(displayMedia).singleElement()
+                .extracting(
+                        InspirationMediaDTO::posterUrl,
+                        InspirationMediaDTO::provider,
+                        InspirationMediaDTO::providerMediaId
+                )
+                .containsExactly(
+                        "https://i.ytimg.com/vi/P5GxUjU4uBI/hqdefault.jpg",
+                        "youtube",
+                        "P5GxUjU4uBI"
+                );
+    }
+
+    @Test
     void audioPreviewPrefersAudioWhenCoverImageComesFirst() {
         List<InspirationMediaDTO> media = codec.decode(codec.encode(List.of(
                 media("image", "https://img.example.com/podcast.jpg", "image/jpeg"),

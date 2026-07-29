@@ -17,6 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 @ExtendWith(MockitoExtension.class)
 class HotspotRealtimeCacheWriterTest {
@@ -80,6 +81,17 @@ class HotspotRealtimeCacheWriterTest {
         Map<String, Object> payload = (Map<String, Object>) payloadCaptor.getValue();
         assertThat(payload.get("itemCount")).isEqualTo(0);
         assertThat((List<?>) payload.get("items")).isEmpty();
+    }
+
+    @Test
+    void subscriptionOnlyChannelDoesNotPreheatHotlistCaches() {
+        TbInspirationChannel channel = channel();
+        channel.setHotlistEnabled(false);
+
+        int updated = writer().preheatCommonListCaches(channel);
+
+        assertThat(updated).isZero();
+        verifyNoInteractions(lightIndexQueryService);
     }
 
     private HotspotRealtimeCacheWriter writer() {

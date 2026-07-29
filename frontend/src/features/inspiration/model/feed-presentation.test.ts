@@ -102,4 +102,24 @@ describe("feed presentation", () => {
     expect(inspirationPlayableMediaUrl(videoItem, "video"))
       .toBe("https://example.com/video.mp4");
   });
+
+  it("derives a YouTube poster when an existing record has no persisted cover", () => {
+    const videoItem = item({
+      inspirationType: "video",
+      mediaPreview: [{
+        mediaKey: "youtube-video",
+        playbackAvailable: true,
+        playbackMode: "embed",
+        playbackUrl: "https://www.youtube-nocookie.com/embed/P5GxUjU4uBI",
+        posterUrl: "",
+        provider: "youtube",
+        providerMediaId: "P5GxUjU4uBI",
+        sourceUrl: "https://www.youtube.com/shorts/P5GxUjU4uBI",
+        type: "video",
+      }],
+    });
+
+    expect(inspirationMediaPosterUrl(videoItem, "video"))
+      .toBe("https://i.ytimg.com/vi/P5GxUjU4uBI/hqdefault.jpg");
+  });
 });

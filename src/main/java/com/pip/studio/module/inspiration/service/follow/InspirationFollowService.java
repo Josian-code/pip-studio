@@ -21,6 +21,7 @@ import com.pip.studio.module.inspiration.model.form.InspirationFollowCreateForm;
 import com.pip.studio.module.inspiration.model.form.InspirationFollowReadForm;
 import com.pip.studio.module.inspiration.model.form.InspirationFollowUpdateForm;
 import com.pip.studio.module.inspiration.model.vo.InspirationFollowVO;
+import com.pip.studio.module.inspiration.service.channel.InspirationSubscriptionAvailabilityPolicy;
 import com.pip.studio.module.inspiration.service.collect.HotspotRefreshOrchestrationService;
 import com.pip.studio.module.inspiration.service.media.InspirationAssetUrlService;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
@@ -452,8 +453,6 @@ public class InspirationFollowService {
         }
         TbInspirationChannel channel = channelMapper.selectById(targetId);
         if (channel == null
-                || !STATUS_ACTIVE.equals(clean(channel.getLifecycleStatus()))
-                || !Boolean.TRUE.equals(channel.getFollowable())
                 || !"executable_channel".equals(clean(channel.getEntryType()))) {
             throw new BusinessException(Code.RESOURCE_NOT_FOUND);
         }
@@ -470,13 +469,26 @@ public class InspirationFollowService {
             }
             scene = hotlistEnabled ? SCENE_HOTLIST : SCENE_SUBSCRIPTION;
         }
-        if (SCENE_HOTLIST.equals(scene) && !Boolean.TRUE.equals(channel.getHotlistEnabled())) {
-            throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        if (SCENE_HOTLIST.equals(scene)) {
+            if (!Boolean.TRUE.equals(channel.getHotlistEnabled())) {
+                throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+            }
+            if (!STATUS_ACTIVE.equals(clean(channel.getLifecycleStatus()))
+                    || !Boolean.TRUE.equals(channel.getFollowable())) {
+                throw new BusinessException(Code.RESOURCE_NOT_FOUND);
+            }
         }
         if (SCENE_SUBSCRIPTION.equals(scene)
                 && (!Boolean.TRUE.equals(channel.getSubscriptionEnabled())
                 || !isSubscriptionSource(context, channel))) {
             throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        }
+        if (SCENE_SUBSCRIPTION.equals(scene)
+                && !InspirationSubscriptionAvailabilityPolicy.evaluate(channel).available()) {
+            throw new BusinessException(
+                    Code.PARAM_VERIFY_FAILED,
+                    InspirationSubscriptionAvailabilityPolicy.MAINTENANCE_MESSAGE
+            );
         }
         TbInspirationPlatform platform = channel.getPlatformId() == null
                 ? null

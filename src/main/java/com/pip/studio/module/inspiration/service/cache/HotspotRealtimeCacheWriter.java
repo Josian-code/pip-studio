@@ -92,6 +92,9 @@ public class HotspotRealtimeCacheWriter {
      * @return 实际更新的列表缓存数量
      */
     public int preheatCommonListCaches(TbInspirationChannel channel) {
+        if (channel == null || !Boolean.TRUE.equals(channel.getHotlistEnabled())) {
+            return 0;
+        }
         int updatedCount = 0;
         Set<String> warmedHashes = new LinkedHashSet<>();
         for (HotspotListForm form : commonPreheatForms(channel)) {
