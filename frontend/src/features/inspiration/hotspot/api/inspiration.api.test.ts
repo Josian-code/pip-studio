@@ -559,7 +559,7 @@ describe("inspiration api", () => {
         {
           capturedAt: "2026-07-05T08:00:00",
           heatScore: 0.72,
-          rankNo: 8,
+          heatRankNo: 8,
           rawHeatValue: 1200,
           channelCoverageCount: 2,
           trendStatus: "rising",
@@ -569,7 +569,7 @@ describe("inspiration api", () => {
         {
           capturedAt: "2026-07-05T09:00:00",
           heatScore: 0.94,
-          rankNo: 2,
+          heatRankNo: 2,
           rawHeatValue: 3200,
           channelCoverageCount: 4,
           trendStatus: "burst",
@@ -580,7 +580,7 @@ describe("inspiration api", () => {
       latestPoint: {
         capturedAt: "2026-07-05T09:00:00",
         heatScore: 0.94,
-        rankNo: 2,
+        heatRankNo: 2,
         trendStatus: "burst",
       },
       fetchedAt: "2026-07-05T09:01:00",
@@ -600,14 +600,14 @@ describe("inspiration api", () => {
         {
           capturedAt: "2026-07-05T08:00:00",
           heatScore: 0.72,
-          rankNo: 8,
+          heatRankNo: 8,
           trendStatus: "rising",
           surge: false,
         },
         {
           capturedAt: "2026-07-05T09:00:00",
           heatScore: 0.94,
-          rankNo: 2,
+          heatRankNo: 2,
           trendStatus: "burst",
           surge: true,
         },
@@ -615,7 +615,7 @@ describe("inspiration api", () => {
       latestPoint: {
         capturedAt: "2026-07-05T09:00:00",
         heatScore: 0.94,
-        rankNo: 2,
+        heatRankNo: 2,
       },
     });
   });

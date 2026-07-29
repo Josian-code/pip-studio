@@ -11,6 +11,8 @@ import {
   listInspirationFollows,
   listPopularInspirationDiscoveryChannels,
   listInspirationSubscriptions,
+  readAllInspirationChannels,
+  readInspirationChannel,
 } from "../api/inspiration.api";
 import { useInspirationStore } from "./inspiration.store";
 
@@ -41,6 +43,8 @@ const listFollowsMock = vi.mocked(listInspirationFollows);
 const listPlatformsMock = vi.mocked(listInspirationDiscoveryPlatforms);
 const listPopularChannelsMock = vi.mocked(listPopularInspirationDiscoveryChannels);
 const listSubscriptionsMock = vi.mocked(listInspirationSubscriptions);
+const readAllChannelsMock = vi.mocked(readAllInspirationChannels);
+const readChannelMock = vi.mocked(readInspirationChannel);
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -94,6 +98,122 @@ describe("inspiration store workspace isolation", () => {
     expect(store.subscriptionDetail).toBeNull();
   });
 
+  it("marks only the selected subscription channel as read", async () => {
+    readAllChannelsMock.mockResolvedValue([
+      {
+        channelId: 71,
+        followId: 801,
+        followScene: "subscription",
+        inspirationType: "social",
+        key: "channel:71",
+        name: "社交订阅",
+        pinned: false,
+        sortWeight: 0,
+        targetId: 71,
+        targetType: "channel",
+        unreadCount: 0,
+      },
+    ]);
+    const store = useInspirationStore();
+    store.$patch({
+      timeline: [
+        {
+          channelId: 71,
+          channelKey: "channel-71",
+          channelName: "频道 71",
+          inspirationType: "article",
+          itemId: 1,
+          title: "内容 1",
+          unread: true,
+        },
+        {
+          channelId: 72,
+          channelKey: "channel-72",
+          channelName: "频道 72",
+          inspirationType: "article",
+          itemId: 2,
+          title: "内容 2",
+          unread: true,
+        },
+      ],
+    });
+
+    await store.markAllRead(71);
+
+    expect(readAllChannelsMock).toHaveBeenCalledWith(71);
+    expect(store.timeline.find((item) => String(item.channelId) === "71")?.unread).toBe(false);
+    expect(store.timeline.find((item) => String(item.channelId) === "72")?.unread).toBe(true);
+  });
+
+  it("marks the opened item read in every subscription presentation", async () => {
+    readChannelMock.mockResolvedValue({
+      channelId: 71,
+      followId: 801,
+      followScene: "subscription",
+      inspirationType: "image",
+      key: "channel:71",
+      name: "图片订阅",
+      pinned: false,
+      sortWeight: 0,
+      targetId: 71,
+      targetType: "channel",
+      unreadCount: 1,
+    });
+    const store = useInspirationStore();
+    store.$patch({
+      imageTimeline: [
+        {
+          channelId: 71,
+          channelKey: "channel-71",
+          channelName: "频道 71",
+          itemId: 501,
+          media: {
+            mediaKey: "image-501",
+            playbackAvailable: false,
+            playbackMode: "external",
+            type: "image",
+          },
+          mediaPosition: 1,
+          sameItemMediaCount: 1,
+          title: "图片内容",
+          unread: true,
+        },
+      ],
+      subscriptionDetail: {
+        channelId: 71,
+        channelKey: "channel-71",
+        channelName: "频道 71",
+        contentBody: "",
+        contentFormat: "none",
+        contentSizeBytes: 0,
+        contentStatus: "ready",
+        inspirationType: "image",
+        itemId: 501,
+        media: [],
+        title: "图片内容",
+        unread: true,
+      },
+      timeline: [
+        {
+          channelId: 71,
+          channelKey: "channel-71",
+          channelName: "频道 71",
+          inspirationType: "image",
+          itemId: 501,
+          title: "图片内容",
+          unread: true,
+        },
+      ],
+    });
+
+    await store.markItemRead(71, 501);
+
+    expect(readChannelMock).toHaveBeenCalledWith(71, 501);
+    expect(store.timeline[0]?.unread).toBe(false);
+    expect(store.imageTimeline[0]?.unread).toBe(false);
+    expect(store.subscriptionDetail?.unread).toBe(false);
+  });
+
   it("shares one follow request while the same workspace is loading", async () => {
     const store = useInspirationStore();
     const pending = deferred<Awaited<ReturnType<typeof listInspirationFollows>>>();
@@ -112,9 +232,7 @@ describe("inspiration store workspace isolation", () => {
     const store = useInspirationStore();
     const oldRequest = deferred<Awaited<ReturnType<typeof listInspirationSubscriptions>>>();
     const newRequest = deferred<Awaited<ReturnType<typeof listInspirationSubscriptions>>>();
-    listSubscriptionsMock
-      .mockReturnValueOnce(oldRequest.promise)
-      .mockReturnValueOnce(newRequest.promise);
+    listSubscriptionsMock.mockReturnValueOnce(oldRequest.promise).mockReturnValueOnce(newRequest.promise);
 
     const oldLoad = store.loadTimeline({ keyword: "old" });
     const newLoad = store.loadTimeline({ keyword: "new" });
@@ -299,11 +417,7 @@ describe("inspiration store workspace isolation", () => {
       });
 
     await store.loadDiscoveryPlatforms("category", { pageNo: 1, pageSize: 20 });
-    await store.loadDiscoveryPlatforms(
-      "category",
-      { pageNo: 2, pageSize: 20 },
-      { append: true }
-    );
+    await store.loadDiscoveryPlatforms("category", { pageNo: 2, pageSize: 20 }, { append: true });
 
     expect(store.discoveryPlatforms.map((item) => item.platformId)).toEqual([1, 2]);
     expect(store.discoveryPlatformsHasMore).toBe(false);
@@ -341,9 +455,7 @@ describe("inspiration store workspace isolation", () => {
     await store.loadDiscoveryChannels({ platformId: 101 });
     await store.followTarget("channel", 501, "subscription", "image");
 
-    expect(store.discoveryCategories).toEqual([
-      { key: "design", label: "设计", platformCount: 2 },
-    ]);
+    expect(store.discoveryCategories).toEqual([{ key: "design", label: "设计", platformCount: 2 }]);
     expect(createFollowMock).toHaveBeenCalledWith({
       followScene: "subscription",
       inspirationType: "image",

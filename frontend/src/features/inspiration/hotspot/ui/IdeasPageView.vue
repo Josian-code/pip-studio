@@ -909,7 +909,7 @@ function buildTrendChart(points: HotspotTrendSnapshot[]) {
       return {
         capturedAt,
         index,
-        rankLabel: formatDetailRank(snapshot.rankNo),
+        rankLabel: formatDetailRank(snapshot.heatRankNo),
         sortTime: parseApiUtcDateTime(capturedAt)?.getTime() ?? index,
         trendLabel: trendStatusLabel(snapshot.trendStatus),
         value,
@@ -1151,7 +1151,7 @@ function trendStatusLabel(value: unknown) {
 
       <div class="ideas-search-line">
         <span class="ideas-filter-label">搜索</span>
-        <div class="ideas-search-control">
+        <div class="ideas-search-control studio-workspace-search-group">
           <label class="ideas-search-input studio-workspace-search" aria-label="搜索灵感">
             <Search aria-hidden="true" />
             <AppInput
@@ -1459,8 +1459,8 @@ function trendStatusLabel(value: unknown) {
                     aria-live="polite"
                   >
                     <span>{{ hotspotTrendHoverPoint.label }}</span>
-                    <strong>热度 {{ formatTrendMetric(hotspotTrendHoverPoint.value) }}</strong>
-                    <em>平台排名 {{ hotspotTrendHoverPoint.rankLabel }}</em>
+                    <strong>热度分 {{ formatTrendMetric(hotspotTrendHoverPoint.value) }}</strong>
+                    <em>全网排名 {{ hotspotTrendHoverPoint.rankLabel }}</em>
                   </div>
                 </div>
                 <div class="ideas-trend-time-axis">

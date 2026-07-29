@@ -13,6 +13,7 @@ import com.pip.studio.module.inspiration.model.form.InspirationActivationBatchFo
 import com.pip.studio.module.inspiration.model.form.InspirationActivationCancelForm;
 import com.pip.studio.module.inspiration.model.form.InspirationFollowCancelForm;
 import com.pip.studio.module.inspiration.model.form.InspirationFollowCreateForm;
+import com.pip.studio.module.inspiration.model.form.InspirationFollowReadAllForm;
 import com.pip.studio.module.inspiration.model.form.InspirationFollowReadForm;
 import com.pip.studio.module.inspiration.model.form.InspirationFollowUpdateForm;
 import com.pip.studio.module.inspiration.model.form.InspirationImageMediaListForm;
@@ -45,6 +46,7 @@ import com.pip.studio.module.inspiration.service.content.OriginalContentFetchSer
 import com.pip.studio.module.inspiration.service.follow.InspirationFollowService;
 import com.pip.studio.module.inspiration.service.follow.InspirationActivationPlanService;
 import com.pip.studio.module.inspiration.service.query.InspirationCollectRecordQueryService;
+import com.pip.studio.module.inspiration.service.query.InspirationDiscoveryPreviewService;
 import com.pip.studio.module.inspiration.service.query.InspirationDiscoveryService;
 import com.pip.studio.module.inspiration.service.query.InspirationSubscriptionQueryService;
 import com.pip.studio.module.user.service.UserService;
@@ -82,6 +84,7 @@ public class InspirationSubscriptionController {
     private final InspirationSubscriptionQueryService subscriptionQueryService;
     private final InspirationCollectRecordQueryService collectRecordQueryService;
     private final InspirationDiscoveryService discoveryService;
+    private final InspirationDiscoveryPreviewService discoveryPreviewService;
     private final InspirationChannelCatalogService channelCatalogService;
     private final InspirationHtmlSubscriptionService htmlSubscriptionService;
     private final InspirationOpmlService opmlService;
@@ -186,11 +189,14 @@ public class InspirationSubscriptionController {
         );
     }
 
-    @Operation(summary = "全部订阅按频道标记已读")
+    @Operation(summary = "标记单个或全部订阅频道已读")
     @PostMapping("/follow/read-all")
-    public BaseResult<List<InspirationFollowVO>> followReadAll(HttpSession session) {
+    public BaseResult<List<InspirationFollowVO>> followReadAll(
+            @RequestBody(required = false) InspirationFollowReadAllForm form,
+            HttpSession session
+    ) {
         return BaseResultFactory.creatSuccessResult(
-                followService.readAll(context(session, "inspiration.follow.read-all"))
+                followService.readAll(context(session, "inspiration.follow.read-all"), form)
         );
     }
 
@@ -350,7 +356,10 @@ public class InspirationSubscriptionController {
             HttpSession session
     ) {
         return BaseResultFactory.creatSuccessResult(
-                discoveryService.platforms(context(session, "inspiration.subscription.discovery.search"), form)
+                discoveryService.searchPlatforms(
+                        context(session, "inspiration.subscription.discovery.search"),
+                        form
+                )
         );
     }
 
@@ -373,7 +382,7 @@ public class InspirationSubscriptionController {
             HttpSession session
     ) {
         return BaseResultFactory.creatSuccessResult(
-                subscriptionQueryService.previewChannel(
+                discoveryPreviewService.preview(
                         context(session, "inspiration.subscription.discovery.channel.preview"),
                         channelId,
                         limit

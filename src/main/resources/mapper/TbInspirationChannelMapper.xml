@@ -661,12 +661,31 @@
             )
         </if>
         GROUP BY c.f_id, p.f_id
+        ORDER BY
+        <if test="platformId != null">
+            CASE
+                WHEN c.f_entry_type = 'executable_channel'
+                     AND c.f_followable = true
+                     AND c.f_lifecycle_status = 'active'
+                     AND c.f_config_status = 'ready'
+                     AND c.f_compliance_status = 'allowed'
+                     AND c.f_manual_required = false
+                    THEN 0
+                WHEN c.f_entry_type IN ('route_template', 'account_template', 'bridge_template')
+                     AND c.f_config_status = 'ready'
+                     AND c.f_compliance_status = 'allowed'
+                     AND c.f_manual_required = false
+                     AND c.f_lifecycle_status != 'disabled'
+                    THEN 1
+                ELSE 2
+            END ASC,
+        </if>
         <choose>
             <when test="sort == 'catalog'">
-                ORDER BY c.f_sort_weight ASC, c.f_channel_name ASC, c.f_id ASC
+                c.f_sort_weight ASC, c.f_channel_name ASC, c.f_id ASC
             </when>
             <otherwise>
-                ORDER BY subscriber_count DESC, c.f_sort_weight ASC, c.f_channel_name ASC, c.f_id ASC
+                subscriber_count DESC, c.f_sort_weight ASC, c.f_channel_name ASC, c.f_id ASC
             </otherwise>
         </choose>
         LIMIT #{limit} OFFSET #{offset}

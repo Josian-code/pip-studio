@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { Check } from "lucide-vue-next";
+import { Check, FolderInput, Trash2 } from "lucide-vue-next";
 
-import { AppButton, AppModal, AppSelect } from "@/shared/ui";
+import { AppButton, AppConfirmModal, AppModal, AppSelect } from "@/shared/ui";
 import { appMessage as message } from "@/shared/lib/notification";
 import IdeasRouteView from "../hotspot/ui/IdeasRouteView.vue";
-import { normalizeInspirationRoute } from "../model/route-state";
+import { inspirationMenuPath, normalizeInspirationRoute } from "../model/route-state";
 import { useInspirationStore } from "../model/inspiration.store";
 import type { InspirationContentType, InspirationRouteType } from "../api";
 import SubscriptionDiscoverView from "./SubscriptionDiscoverView.vue";
@@ -18,6 +18,9 @@ const inspirationStore = useInspirationStore();
 const moveModalOpen = ref(false);
 const moveType = ref<InspirationContentType>("article");
 const moveLoading = ref(false);
+const readAllLoading = ref(false);
+const cancelConfirmOpen = ref(false);
+const cancelLoading = ref(false);
 
 const TYPE_OPTIONS = [
   { label: "文章", value: "article" },
@@ -28,9 +31,7 @@ const TYPE_OPTIONS = [
 ];
 
 const routeState = computed(() => normalizeInspirationRoute(route.query, route.path));
-const isHotlistView = computed(
-  () => routeState.value.type === "hotlist" && routeState.value.view === "hotlist"
-);
+const isHotlistView = computed(() => routeState.value.type === "hotlist" && routeState.value.view === "hotlist");
 const isDiscoveryView = computed(() => routeState.value.view === "discover");
 const isSubscriptionView = computed(() => routeState.value.view === "subscription");
 const activeSubscriptionType = computed<InspirationContentType | "">(() => {
@@ -86,12 +87,16 @@ const pageDescription = computed(() => {
 const activeFollowCount = computed(
   () => inspirationStore.follows.filter((item) => item.followScene === "subscription").length
 );
+const hasUnreadSubscriptions = computed(() => {
+  if (selectedChannel.value) return Number(selectedChannel.value.unreadCount || 0) > 0;
+  return inspirationStore.follows.some(
+    (item) => item.followScene === "subscription" && Number(item.unreadCount || 0) > 0
+  );
+});
 
 function contentType(value: unknown): InspirationContentType {
   const type = String(value || "");
-  return ["article", "social", "image", "audio", "video"].includes(type)
-    ? (type as InspirationContentType)
-    : "article";
+  return ["article", "social", "image", "audio", "video"].includes(type) ? (type as InspirationContentType) : "article";
 }
 
 function openMoveModal() {
@@ -125,6 +130,36 @@ async function confirmMoveSubscription() {
   }
 }
 
+async function markPageReadAll() {
+  if (readAllLoading.value) return;
+  const channelId = selectedChannel.value?.channelId || selectedChannel.value?.targetId;
+  readAllLoading.value = true;
+  try {
+    await inspirationStore.markAllRead(channelId);
+    message.success(channelId ? "当前频道已全部标记为已读" : "全部订阅已标记为已读");
+  } catch (error) {
+    message.error(error instanceof Error ? error.message : "标记全部已读失败");
+  } finally {
+    readAllLoading.value = false;
+  }
+}
+
+async function confirmCancelSubscription() {
+  const follow = selectedChannel.value;
+  if (!follow || cancelLoading.value) return;
+  cancelLoading.value = true;
+  try {
+    await inspirationStore.cancelFollow(follow.followId);
+    cancelConfirmOpen.value = false;
+    message.success("已取消订阅");
+    await router.push(inspirationMenuPath(routeState.value.type, { view: "subscription" }));
+  } catch (error) {
+    message.error(error instanceof Error ? error.message : "取消订阅失败");
+  } finally {
+    cancelLoading.value = false;
+  }
+}
+
 onMounted(() => inspirationStore.loadFollows().catch(() => undefined));
 </script>
 
@@ -142,12 +177,20 @@ onMounted(() => inspirationStore.loadFollows().catch(() => undefined));
       </div>
 
       <div class="inspiration-workspace-actions">
-        <AppButton v-if="isSubscriptionView && selectedChannel" @click="openMoveModal">
+        <AppButton v-if="isSubscriptionView && selectedChannel" :icon="FolderInput" @click="openMoveModal">
           移动分类
         </AppButton>
-        <AppButton v-if="isSubscriptionView && activeFollowCount" @click="inspirationStore.markAllRead()">
+        <AppButton
+          v-if="isSubscriptionView && activeFollowCount"
+          :disabled="!hasUnreadSubscriptions"
+          :loading="readAllLoading"
+          @click="markPageReadAll"
+        >
           <Check aria-hidden="true" />
           全部已读
+        </AppButton>
+        <AppButton v-if="isSubscriptionView && selectedChannel" danger :icon="Trash2" @click="cancelConfirmOpen = true">
+          取消订阅
         </AppButton>
       </div>
     </header>
@@ -180,6 +223,17 @@ onMounted(() => inspirationStore.loadFollows().catch(() => undefined));
         </label>
       </div>
     </AppModal>
+
+    <AppConfirmModal
+      v-model:open="cancelConfirmOpen"
+      title="取消订阅吗？"
+      description="取消后，该频道不会继续出现在你的订阅列表中；频道目录和已有公共内容不会被删除。"
+      target-label="订阅频道"
+      :target="selectedChannel?.name || ''"
+      ok-text="取消订阅"
+      :confirm-loading="cancelLoading"
+      @confirm="confirmCancelSubscription"
+    />
   </main>
 </template>
 

@@ -27,9 +27,11 @@ class HotspotTrendStatusEnumTest {
     void heatDeltaClassificationReturnsBurstAndSeparateSurgeFlag() {
         assertThat(HotspotTrendStatusEnum.statusByHeatDelta(80D)).isEqualTo("burst");
         assertThat(HotspotTrendStatusEnum.statusByHeatDelta(20D)).isEqualTo("burst");
-        assertThat(HotspotTrendStatusEnum.statusByHeatDelta(1D)).isEqualTo("rising");
+        assertThat(HotspotTrendStatusEnum.statusByHeatDelta(3D)).isEqualTo("rising");
+        assertThat(HotspotTrendStatusEnum.statusByHeatDelta(1D)).isEqualTo("stable");
         assertThat(HotspotTrendStatusEnum.statusByHeatDelta(0D)).isEqualTo("stable");
-        assertThat(HotspotTrendStatusEnum.statusByHeatDelta(-1D)).isEqualTo("falling");
+        assertThat(HotspotTrendStatusEnum.statusByHeatDelta(-1D)).isEqualTo("stable");
+        assertThat(HotspotTrendStatusEnum.statusByHeatDelta(-3D)).isEqualTo("falling");
 
         assertThat(HotspotTrendStatusEnum.isSurgeHeatDelta(80D)).isTrue();
         assertThat(HotspotTrendStatusEnum.isSurgeHeatDelta(20D)).isFalse();

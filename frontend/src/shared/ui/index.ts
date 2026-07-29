@@ -3,6 +3,7 @@ export { AppBadge } from "./badge";
 export { AppButton } from "./button";
 export { AppCard } from "./card";
 export { AppConfirmModal } from "./confirm";
+export { AppContextMenu, type AppContextMenuOption } from "./context-menu";
 export { AppDataTable, AppPagination, type AppDataTableColumn } from "./data-table";
 export { AppDateTimePicker } from "./date-time-picker";
 export { AppDrawer } from "./drawer";

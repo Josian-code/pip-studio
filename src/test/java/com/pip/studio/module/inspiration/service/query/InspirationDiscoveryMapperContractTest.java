@@ -53,4 +53,25 @@ class InspirationDiscoveryMapperContractTest {
                 .doesNotContain("p.f_platform_type IN")
                 .contains("COALESCE(NULLIF(c.f_home_url, ''), p.f_home_url, '') AS home_url");
     }
+
+    @Test
+    void platformChannelsPrioritizeDirectSubscriptionsBeforeTemplatesAndMaintenance() throws Exception {
+        String mapperXml = Files.readString(Path.of(
+                "src/main/resources/mapper/TbInspirationChannelMapper.xml"
+        ));
+        int start = mapperXml.indexOf("<select id=\"listDiscoveryChannels\"");
+        int end = mapperXml.indexOf("</select>", start);
+        assertThat(start).isGreaterThanOrEqualTo(0);
+        assertThat(end).isGreaterThan(start);
+        String query = mapperXml.substring(start, end);
+
+        assertThat(query)
+                .contains("<if test=\"platformId != null\">")
+                .contains("c.f_entry_type = 'executable_channel'")
+                .contains("c.f_followable = true")
+                .contains("c.f_entry_type IN ('route_template', 'account_template', 'bridge_template')")
+                .contains("THEN 0")
+                .contains("THEN 1")
+                .contains("ELSE 2");
+    }
 }

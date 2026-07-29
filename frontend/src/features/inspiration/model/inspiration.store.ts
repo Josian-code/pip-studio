@@ -90,11 +90,7 @@ interface TimelineRefreshOptions {
   silent?: boolean | undefined;
 }
 
-function mergeDiscoveryItems<T>(
-  currentItems: T[],
-  nextItems: T[],
-  itemKey: (item: T) => string
-) {
+function mergeDiscoveryItems<T>(currentItems: T[], nextItems: T[], itemKey: (item: T) => string) {
   const merged = new Map<string, T>();
   currentItems.forEach((item) => merged.set(itemKey(item), item));
   nextItems.forEach((item) => merged.set(itemKey(item), item));
@@ -305,12 +301,7 @@ export const useInspirationStore = defineStore("inspiration", {
 
     /** 加载下一页订阅时间流。 */
     async loadMoreTimeline(query: InspirationSubscriptionQuery = {}) {
-      if (
-        this.timelineLoading ||
-        this.timelineRefreshing ||
-        !this.timelineHasMore ||
-        !this.timelineNextCursorItemId
-      ) {
+      if (this.timelineLoading || this.timelineRefreshing || !this.timelineHasMore || !this.timelineNextCursorItemId) {
         return;
       }
       const cursorFeedTime = this.timelineNextCursorFeedTime;
@@ -325,10 +316,8 @@ export const useInspirationStore = defineStore("inspiration", {
           cursorItemId,
         });
         if (isCurrentRequest(this, "timeline", requestVersion)) {
-          this.timeline = mergeDiscoveryItems(
-            this.timeline,
-            Array.isArray(page.items) ? page.items : [],
-            (item) => String(item.itemId)
+          this.timeline = mergeDiscoveryItems(this.timeline, Array.isArray(page.items) ? page.items : [], (item) =>
+            String(item.itemId)
           );
           this.timelineHasMore = Boolean(page.hasMore);
           this.timelineLoadedMore = true;
@@ -348,10 +337,7 @@ export const useInspirationStore = defineStore("inspiration", {
     },
 
     /** 静默刷新当前订阅时间流第一页，并保留已经下滑加载的历史内容和游标。 */
-    async refreshTimeline(
-      query: InspirationSubscriptionQuery = {},
-      options: TimelineRefreshOptions = {}
-    ) {
+    async refreshTimeline(query: InspirationSubscriptionQuery = {}, options: TimelineRefreshOptions = {}) {
       if (this.timelineLoading || this.timelineRefreshing) return;
       const requestVersion = nextRequestVersion(this, "timeline");
       const preserveLoadedCursor = this.timelineLoadedMore;
@@ -365,10 +351,7 @@ export const useInspirationStore = defineStore("inspiration", {
       try {
         const page = await listInspirationSubscriptions(query);
         if (isCurrentRequest(this, "timeline", requestVersion)) {
-          this.timeline = mergeTimelineFirstPage(
-            this.timeline,
-            Array.isArray(page.items) ? page.items : []
-          );
+          this.timeline = mergeTimelineFirstPage(this.timeline, Array.isArray(page.items) ? page.items : []);
           if (preserveLoadedCursor) {
             this.timelineHasMore = previousHasMore;
             this.timelineNextCursorFeedTime = previousCursorFeedTime;
@@ -425,10 +408,10 @@ export const useInspirationStore = defineStore("inspiration", {
     /** 加载下一页图片媒体单元。 */
     async loadMoreImageTimeline(query: InspirationImageMediaQuery = {}) {
       if (
-        this.imageTimelineLoading
-        || this.imageTimelineRefreshing
-        || !this.imageTimelineHasMore
-        || !this.imageTimelineNextCursorItemId
+        this.imageTimelineLoading ||
+        this.imageTimelineRefreshing ||
+        !this.imageTimelineHasMore ||
+        !this.imageTimelineNextCursorItemId
       ) {
         return;
       }
@@ -466,10 +449,7 @@ export const useInspirationStore = defineStore("inspiration", {
     },
 
     /** 静默刷新图片媒体第一页，并保留已经下滑的历史游标。 */
-    async refreshImageTimeline(
-      query: InspirationImageMediaQuery = {},
-      options: TimelineRefreshOptions = {}
-    ) {
+    async refreshImageTimeline(query: InspirationImageMediaQuery = {}, options: TimelineRefreshOptions = {}) {
       if (this.imageTimelineLoading || this.imageTimelineRefreshing) return;
       const requestVersion = nextRequestVersion(this, "imageTimeline");
       const preserveLoadedCursor = this.imageTimelineLoadedMore;
@@ -554,9 +534,9 @@ export const useInspirationStore = defineStore("inspiration", {
           const delaySeconds = Math.max(1, Math.min(3, submitted.retryAfterSeconds || 2));
           await new Promise((resolve) => window.setTimeout(resolve, delaySeconds * 1000));
           if (
-            !isCurrentRequest(this, "content", requestVersion)
-            || !this.subscriptionDetail
-            || String(this.subscriptionDetail.itemId) !== String(itemId)
+            !isCurrentRequest(this, "content", requestVersion) ||
+            !this.subscriptionDetail ||
+            String(this.subscriptionDetail.itemId) !== String(itemId)
           ) {
             return submitted;
           }
@@ -569,9 +549,10 @@ export const useInspirationStore = defineStore("inspiration", {
           if (status.contentStatus !== "fetching") {
             await this.loadSubscriptionDetail(itemId);
             if (["blocked", "failed"].includes(status.contentStatus)) {
-              this.subscriptionContentError = status.contentStatus === "blocked"
-                ? "原文受来源访问策略限制，当前展示已有摘要。"
-                : "原文补齐失败，当前展示已有摘要。";
+              this.subscriptionContentError =
+                status.contentStatus === "blocked"
+                  ? "原文受来源访问策略限制，当前展示已有摘要。"
+                  : "原文补齐失败，当前展示已有摘要。";
             }
             return status;
           }
@@ -634,19 +615,12 @@ export const useInspirationStore = defineStore("inspiration", {
       this.discoveryLoading = true;
       this.discoveryError = "";
       try {
-        const request =
-          mode === "search"
-            ? searchInspirationDiscoveryPlatforms
-            : listInspirationDiscoveryPlatforms;
+        const request = mode === "search" ? searchInspirationDiscoveryPlatforms : listInspirationDiscoveryPlatforms;
         const page = await request(query);
         if (isCurrentRequest(this, "discoveryPlatforms", requestVersion)) {
           const items = Array.isArray(page.items) ? page.items : [];
           this.discoveryPlatforms = append
-            ? mergeDiscoveryItems(
-                this.discoveryPlatforms,
-                items,
-                (item) => String(item.platformId)
-              )
+            ? mergeDiscoveryItems(this.discoveryPlatforms, items, (item) => String(item.platformId))
             : items;
           this.discoveryPlatformsHasMore = Boolean(page.hasMore);
           this.discoveryPlatformsPageNo = Number(page.pageNo || 1);
@@ -684,11 +658,7 @@ export const useInspirationStore = defineStore("inspiration", {
         if (isCurrentRequest(this, "discoveryChannels", requestVersion)) {
           const items = Array.isArray(page.items) ? page.items : [];
           this.discoveryChannels = append
-            ? mergeDiscoveryItems(
-                this.discoveryChannels,
-                items,
-                (item) => String(item.channelId)
-              )
+            ? mergeDiscoveryItems(this.discoveryChannels, items, (item) => String(item.channelId))
             : items;
           this.discoveryChannelsHasMore = Boolean(page.hasMore);
           this.discoveryChannelsPlatformKey = "";
@@ -717,10 +687,7 @@ export const useInspirationStore = defineStore("inspiration", {
     },
 
     /** 分页查询指定平台下的固定 RSS 和参数模板。 */
-    async loadDiscoveryChannels(
-      query: InspirationDiscoveryChannelQuery,
-      options: DiscoveryLoadOptions = {}
-    ) {
+    async loadDiscoveryChannels(query: InspirationDiscoveryChannelQuery, options: DiscoveryLoadOptions = {}) {
       const append = options.append === true;
       const requestVersion = nextRequestVersion(this, "discoveryChannels");
       this.discoveryLoading = true;
@@ -730,11 +697,7 @@ export const useInspirationStore = defineStore("inspiration", {
         if (isCurrentRequest(this, "discoveryChannels", requestVersion)) {
           const items = Array.isArray(page.items) ? page.items : [];
           this.discoveryChannels = append
-            ? mergeDiscoveryItems(
-                this.discoveryChannels,
-                items,
-                (item) => String(item.channelId)
-              )
+            ? mergeDiscoveryItems(this.discoveryChannels, items, (item) => String(item.channelId))
             : items;
           this.discoveryChannelsHasMore = Boolean(page.hasMore);
           this.discoveryChannelsPlatformKey = String(page.platformKey || "");
@@ -830,20 +793,32 @@ export const useInspirationStore = defineStore("inspiration", {
           ? { ...item, unread: false }
           : item
       );
+      this.imageTimeline = this.imageTimeline.map((item) =>
+        String(item.channelId) === String(channelId) && String(item.itemId) === String(itemId)
+          ? { ...item, unread: false }
+          : item
+      );
+      if (
+        this.subscriptionDetail
+        && String(this.subscriptionDetail.channelId) === String(channelId)
+        && String(this.subscriptionDetail.itemId) === String(itemId)
+      ) {
+        this.subscriptionDetail.unread = false;
+      }
     },
 
-    /** 全部订阅按频道标记为已读。 */
-    async markAllRead() {
-      this.follows = await readAllInspirationChannels();
-      this.timeline = this.timeline.map((item) => ({ ...item, unread: false }));
+    /** 将单个频道或全部订阅按频道标记为已读。 */
+    async markAllRead(channelId?: InspirationTargetId) {
+      this.follows = await readAllInspirationChannels(channelId);
+      this.timeline = this.timeline.map((item) =>
+        channelId === undefined || String(item.channelId) === String(channelId) ? { ...item, unread: false } : item
+      );
     },
 
     /** 返回指定类型的 active 订阅。 */
     subscriptionsByType(type: InspirationContentType | "") {
       return this.follows.filter(
-        (item) =>
-          item.followScene === "subscription" &&
-          (!type || item.inspirationType === type)
+        (item) => item.followScene === "subscription" && (!type || item.inspirationType === type)
       );
     },
 

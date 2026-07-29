@@ -69,11 +69,37 @@ public class InspirationDiscoveryService {
             WorkspaceRequestContext context,
             InspirationDiscoveryForm form
     ) {
+        return platformPage(context, form, false);
+    }
+
+    /**
+     * 跨分类、跨灵感类型搜索全部可订阅 RSS 平台。
+     *
+     * @param context 工作区请求上下文
+     * @param form 搜索和分页参数
+     * @return RSS 平台搜索结果
+     */
+    public InspirationDiscoveryPlatformPageVO searchPlatforms(
+            WorkspaceRequestContext context,
+            InspirationDiscoveryForm form
+    ) {
+        return platformPage(context, form, true);
+    }
+
+    private InspirationDiscoveryPlatformPageVO platformPage(
+            WorkspaceRequestContext context,
+            InspirationDiscoveryForm form,
+            boolean globalSearch
+    ) {
         requireContext(context);
         Page page = page(form);
         String keyword = clean(form == null ? "" : form.getKeyword());
-        String typeKey = normalizeSubscriptionType(form == null ? "" : form.getSubscriptionTypeKey());
-        String inspirationType = normalizeInspirationType(form == null ? "" : form.getInspirationType());
+        String typeKey = globalSearch
+                ? ""
+                : normalizeSubscriptionType(form == null ? "" : form.getSubscriptionTypeKey());
+        String inspirationType = globalSearch
+                ? ""
+                : normalizeInspirationType(form == null ? "" : form.getInspirationType());
         String sort = normalizeSort(form == null ? "" : form.getSort());
         long total = value(channelMapper.countDiscoveryPlatforms(keyword, typeKey, inspirationType));
         List<InspirationDiscoveryPlatformVO> items = channelMapper.listDiscoveryPlatforms(
@@ -147,7 +173,9 @@ public class InspirationDiscoveryService {
         WorkspaceRequestContext safeContext = requireContext(context);
         Page page = page(form);
         String keyword = clean(form == null ? "" : form.getKeyword());
-        String inspirationType = normalizeInspirationType(form == null ? "" : form.getInspirationType());
+        String inspirationType = keyword.isBlank()
+                ? normalizeInspirationType(form == null ? "" : form.getInspirationType())
+                : "";
         long total = value(channelMapper.countDiscoveryChannels(null, keyword, inspirationType));
         List<InspirationDiscoveryVO> items = channelMapper.listDiscoveryChannels(
                         safeContext.getWorkspaceId(),

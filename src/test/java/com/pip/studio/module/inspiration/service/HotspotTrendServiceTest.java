@@ -5,7 +5,9 @@ import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.pip.studio.config.redis.RedisConstant;
 import com.pip.studio.module.inspiration.entity.TbHotspotItem;
 import com.pip.studio.module.inspiration.entity.TbInspirationItemObservation;
+import com.pip.studio.module.inspiration.mapper.TbHotspotItemMapper;
 import com.pip.studio.module.inspiration.mapper.TbInspirationItemObservationMapper;
+import com.pip.studio.module.inspiration.model.dto.HotspotHeatRankRow;
 import com.pip.studio.module.inspiration.model.form.HotspotTrendForm;
 import com.pip.studio.module.inspiration.model.vo.HotspotTrendVO;
 import com.pip.studio.module.inspiration.service.cache.HotspotCacheService;
@@ -47,6 +49,9 @@ class HotspotTrendServiceTest {
 
     @Mock
     private TbInspirationItemObservationMapper observationMapper;
+
+    @Mock
+    private TbHotspotItemMapper hotspotItemMapper;
 
     @BeforeEach
     void initMyBatisMetadata() {
@@ -273,6 +278,49 @@ class HotspotTrendServiceTest {
     }
 
     @Test
+    void hotspotTrendKeepsFlatHeatAsStableEvenWhenObservationRanksChange() {
+        TbHotspotItem item = new TbHotspotItem();
+        item.setId(101L);
+        item.setHotspotKey("hotspot:flat-rank-change");
+        when(itemIdentityService.resolveOptional(null, "hotspot:flat-rank-change", null, null))
+                .thenReturn(Optional.of(item));
+        TbInspirationItemObservation latest = observation(2L, "2026-07-06T12:05", new BigDecimal("75"));
+        latest.setRankNo(20);
+        TbInspirationItemObservation earliest = observation(1L, "2026-07-06T12:00", new BigDecimal("75"));
+        earliest.setRankNo(2);
+        when(observationMapper.listTrendObservations(eq(101L), any(), any()))
+                .thenReturn(List.of(latest, earliest));
+
+        HotspotTrendVO result = serviceWithObservation().trend("hotspot:flat-rank-change", "24h");
+
+        assertThat(result.getPoints()).extracting("heatScore").containsExactly(75D, 75D);
+        assertThat(result.getPoints()).extracting("heatDelta").containsExactly(0D, 0D);
+        assertThat(result.getTrendStatus()).isEqualTo("stable");
+    }
+
+    @Test
+    void hotspotTrendUsesStoredGlobalHeatRanksInsteadOfSourceRanks() {
+        TbHotspotItem item = new TbHotspotItem();
+        item.setId(101L);
+        item.setHotspotKey("hotspot:global-rank");
+        when(itemIdentityService.resolveOptional(null, "hotspot:global-rank", null, null))
+                .thenReturn(Optional.of(item));
+        TbInspirationItemObservation latest = observation(2L, "2026-07-06T12:05", new BigDecimal("75"));
+        latest.setRankNo(1);
+        latest.setHeatRankNo(4);
+        TbInspirationItemObservation earliest = observation(1L, "2026-07-06T12:00", new BigDecimal("70"));
+        earliest.setRankNo(1);
+        earliest.setHeatRankNo(9);
+        when(observationMapper.listTrendObservations(eq(101L), any(), any()))
+                .thenReturn(List.of(latest, earliest));
+
+        HotspotTrendVO result = serviceWithObservation().trend("hotspot:global-rank", "24h");
+
+        assertThat(result.getPoints()).extracting("heatRankNo").containsExactly(9, 4);
+        assertThat(result.getPoints()).extracting("rankDelta").containsExactly(0, 5);
+    }
+
+    @Test
     void hotspotTrendAppendsCurrentGlobalFactSoLatestPointMatchesTheListScore() {
         TbHotspotItem item = new TbHotspotItem();
         item.setId(101L);
@@ -284,11 +332,18 @@ class HotspotTrendServiceTest {
         when(observationMapper.listTrendObservations(
                 eq(101L), any(), any()
         )).thenReturn(List.of(observation(1L, "2026-07-06T12:00", new BigDecimal("78.4"))));
+        HotspotHeatRankRow currentRank = new HotspotHeatRankRow();
+        currentRank.setHotspotItemId(101L);
+        currentRank.setHeatRankNo(6);
+        currentRank.setHeatScore(new BigDecimal("81.4"));
+        when(hotspotItemMapper.listGlobalHeatRanks(eq(List.of(101L)), any()))
+                .thenReturn(List.of(currentRank));
 
-        HotspotTrendVO result = serviceWithObservation().trend("hotspot:global-current", "24h");
+        HotspotTrendVO result = serviceWithObservationAndGlobalRank().trend("hotspot:global-current", "24h");
 
         assertThat(result.getPoints()).extracting("heatScore").containsExactly(78.4D, 81.4D);
         assertThat(result.getPoints().getLast().getCapturedAt()).isEqualTo("2026-07-06T12:10:00Z");
+        assertThat(result.getPoints().getLast().getHeatRankNo()).isEqualTo(6);
     }
 
     @Test
@@ -405,6 +460,10 @@ class HotspotTrendServiceTest {
 
     private HotspotTrendService serviceWithObservation() {
         return new HotspotTrendService(cacheService, itemIdentityService, observationMapper);
+    }
+
+    private HotspotTrendService serviceWithObservationAndGlobalRank() {
+        return new HotspotTrendService(cacheService, itemIdentityService, observationMapper, hotspotItemMapper);
     }
 
     private TbInspirationItemObservation observation(Long id, String time, BigDecimal heat) {

@@ -5,7 +5,9 @@ import com.pip.studio.common.enums.HotspotTimeRangeEnum;
 import com.pip.studio.common.enums.HotspotTrendStatusEnum;
 import com.pip.studio.module.inspiration.entity.TbHotspotItem;
 import com.pip.studio.module.inspiration.entity.TbInspirationItemObservation;
+import com.pip.studio.module.inspiration.mapper.TbHotspotItemMapper;
 import com.pip.studio.module.inspiration.mapper.TbInspirationItemObservationMapper;
+import com.pip.studio.module.inspiration.model.dto.HotspotHeatRankRow;
 import com.pip.studio.module.inspiration.model.form.HotspotTrendForm;
 import com.pip.studio.module.inspiration.model.vo.HotspotTrendSnapshotVO;
 import com.pip.studio.module.inspiration.model.vo.HotspotTrendVO;
@@ -49,21 +51,32 @@ public class HotspotTrendService {
     private final HotspotCacheService cacheService;
     private final HotspotItemIdentityService itemIdentityService;
     private final TbInspirationItemObservationMapper observationMapper;
+    private final TbHotspotItemMapper hotspotItemMapper;
     private Clock clock = Clock.systemUTC();
 
     @Autowired
     public HotspotTrendService(
             HotspotCacheService cacheService,
             HotspotItemIdentityService itemIdentityService,
-            TbInspirationItemObservationMapper observationMapper
+            TbInspirationItemObservationMapper observationMapper,
+            TbHotspotItemMapper hotspotItemMapper
     ) {
         this.cacheService = cacheService;
         this.itemIdentityService = itemIdentityService;
         this.observationMapper = observationMapper;
+        this.hotspotItemMapper = hotspotItemMapper;
+    }
+
+    public HotspotTrendService(
+            HotspotCacheService cacheService,
+            HotspotItemIdentityService itemIdentityService,
+            TbInspirationItemObservationMapper observationMapper
+    ) {
+        this(cacheService, itemIdentityService, observationMapper, null);
     }
 
     public HotspotTrendService(HotspotCacheService cacheService, HotspotItemIdentityService itemIdentityService) {
-        this(cacheService, itemIdentityService, null);
+        this(cacheService, itemIdentityService, null, null);
     }
 
     /**
@@ -198,6 +211,7 @@ public class HotspotTrendService {
         List<HotspotTrendSnapshotVO> points = new ArrayList<>();
         TbInspirationItemObservation previous = null;
         BigDecimal previousHeat = null;
+        Integer previousHeatRankNo = null;
         for (TbInspirationItemObservation row : rows) {
             BigDecimal heatScore = row == null ? null : row.getHeatScore();
             if (heatScore == null) {
@@ -216,9 +230,12 @@ public class HotspotTrendService {
                         : HotspotTrendStatusEnum.statusByHeatDelta(heatDelta);
             };
             boolean surge = previous != null && HotspotTrendStatusEnum.isSurgeHeatDelta(heatDelta);
-            points.add(toPointVO(row, heatScore, heatDelta, 0, trendStatus, surge));
+            Integer heatRankNo = positiveRank(row.getHeatRankNo());
+            int heatRankDelta = rankDelta(previousHeatRankNo, heatRankNo);
+            points.add(toPointVO(row, heatScore, heatDelta, heatRankNo, heatRankDelta, trendStatus, surge));
             previous = row;
             previousHeat = heatScore;
+            previousHeatRankNo = heatRankNo;
         }
         return List.copyOf(points);
     }
@@ -251,7 +268,7 @@ public class HotspotTrendService {
                         HotspotUtcTimeCodec.format(currentTime())
                 )),
                 clean(input.channelKey()),
-                input.rankNo(),
+                input.heatRankNo(),
                 input.rawHeatValue(),
                 heatScore,
                 heatDelta,
@@ -285,7 +302,7 @@ public class HotspotTrendService {
         return HotspotTrendSnapshotVO.builder()
                 .capturedAt(HotspotUtcTimeCodec.normalize(point.capturedAt()))
                 .channelKey(point.channelKey())
-                .rankNo(point.rankNo())
+                .heatRankNo(point.heatRankNo())
                 .rawHeatValue(point.rawHeatValue())
                 .heatScore(point.heatScore())
                 .heatDelta(point.heatDelta())
@@ -304,20 +321,21 @@ public class HotspotTrendService {
             TbInspirationItemObservation observation,
             BigDecimal heatScore,
             double heatDelta,
-            int rankDelta,
+            Integer heatRankNo,
+            int heatRankDelta,
             String trendStatus,
             boolean surge
     ) {
         return HotspotTrendSnapshotVO.builder()
                 .capturedAt(HotspotUtcTimeCodec.format(observation.getCapturedTime()))
                 .channelKey("")
-                .rankNo(observation.getRankNo())
+                .heatRankNo(heatRankNo)
                 .rawHeatValue(doubleValue(observation.getRawHeatValue()))
                 .rawHeatText(clean(observation.getRawHeatText()))
                 .metricJson(clean(observation.getMetricJson()))
                 .heatScore(doubleValue(heatScore))
                 .heatDelta(heatDelta)
-                .rankDelta(rankDelta)
+                .rankDelta(heatRankDelta)
                 .trendStatus(trendStatus)
                 .observationStatus(normalizeObservationStatus(observation.getObservationStatus()))
                 .observationReason(clean(observation.getObservationReason()))
@@ -431,16 +449,21 @@ public class HotspotTrendService {
                     : HotspotTrendStatusEnum.statusByHeatDelta(heatDelta);
         };
         boolean surge = previous != null && HotspotTrendStatusEnum.isSurgeHeatDelta(heatDelta);
+        Integer currentHeatRankNo = positiveRank(fact.heatRankNo());
+        int heatRankDelta = rankDelta(
+                previous == null ? null : positiveRank(previous.getHeatRankNo()),
+                currentHeatRankNo
+        );
         result.add(HotspotTrendSnapshotVO.builder()
                 .capturedAt(capturedAtText)
                 .channelKey(fact.channelKey())
-                .rankNo(fact.rankNo())
+                .heatRankNo(currentHeatRankNo)
                 .rawHeatValue(doubleValue(fact.rawHeatValue()))
                 .rawHeatText(clean(fact.rawHeatText()))
                 .metricJson(clean(fact.metricJson()))
                 .heatScore(fact.heatScore().doubleValue())
                 .heatDelta(heatDelta)
-                .rankDelta(0)
+                .rankDelta(heatRankDelta)
                 .trendStatus(trendStatus)
                 .observationStatus(lifecycle)
                 .observationReason("current_fact")
@@ -460,7 +483,7 @@ public class HotspotTrendService {
                 hotspotItem.getHeatScore(),
                 latestTime(hotspotItem.getLastSeenTime(), hotspotItem.getHeatScoreTime()),
                 "",
-                null,
+                currentHeatRankNo(hotspotItem),
                 null,
                 "",
                 "",
@@ -488,6 +511,29 @@ public class HotspotTrendService {
         };
     }
 
+    private Integer currentHeatRankNo(TbHotspotItem hotspotItem) {
+        if (hotspotItemMapper == null || hotspotItem == null || hotspotItem.getId() == null) {
+            return null;
+        }
+        return hotspotItemMapper.listGlobalHeatRanks(
+                        List.of(hotspotItem.getId()),
+                        currentTime().minusDays(7)
+                ).stream()
+                .filter(row -> row != null && hotspotItem.getId().equals(row.getHotspotItemId()))
+                .map(HotspotHeatRankRow::getHeatRankNo)
+                .map(this::positiveRank)
+                .findFirst()
+                .orElse(null);
+    }
+
+    private Integer positiveRank(Integer value) {
+        return value == null || value <= 0 ? null : value;
+    }
+
+    private int rankDelta(Integer previous, Integer current) {
+        return previous == null || current == null ? 0 : previous - current;
+    }
+
     private Double doubleValue(java.math.BigDecimal value) {
         return value == null ? null : value.doubleValue();
     }
@@ -496,7 +542,7 @@ public class HotspotTrendService {
             BigDecimal heatScore,
             LocalDateTime capturedAt,
             String channelKey,
-            Integer rankNo,
+            Integer heatRankNo,
             BigDecimal rawHeatValue,
             String rawHeatText,
             String metricJson,
@@ -512,7 +558,7 @@ public class HotspotTrendService {
             String hotspotKey,
             String channelKey,
             String capturedAt,
-            Integer rankNo,
+            Integer heatRankNo,
             Double rawHeatValue,
             Double heatScore,
             Double heatDelta,
@@ -527,7 +573,7 @@ public class HotspotTrendService {
                 String hotspotKey,
                 String channelKey,
                 String capturedAt,
-                Integer rankNo,
+                Integer heatRankNo,
                 Double rawHeatValue,
                 Double heatScore,
                 Double heatDelta,
@@ -539,7 +585,7 @@ public class HotspotTrendService {
                     hotspotKey,
                     channelKey,
                     capturedAt,
-                    rankNo,
+                    heatRankNo,
                     rawHeatValue,
                     heatScore,
                     heatDelta,
@@ -559,7 +605,7 @@ public class HotspotTrendService {
     public record TrendCachePoint(
             String capturedAt,
             String channelKey,
-            Integer rankNo,
+            Integer heatRankNo,
             Double rawHeatValue,
             Double heatScore,
             Double heatDelta,
@@ -575,7 +621,7 @@ public class HotspotTrendService {
         public TrendCachePoint(
                 String capturedAt,
                 String channelKey,
-                Integer rankNo,
+                Integer heatRankNo,
                 Double rawHeatValue,
                 Double heatScore,
                 Double heatDelta,
@@ -588,7 +634,7 @@ public class HotspotTrendService {
             this(
                     capturedAt,
                     channelKey,
-                    rankNo,
+                    heatRankNo,
                     rawHeatValue,
                     heatScore,
                     heatDelta,

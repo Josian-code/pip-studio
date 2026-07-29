@@ -191,6 +191,76 @@ describe("SubscriptionWorkspace detail routing", () => {
     }
   });
 
+  it("clears unread dots when different items are opened consecutively", async () => {
+    listSubscriptionsMock.mockResolvedValueOnce({
+      hasMore: false,
+      items: [
+        {
+          channelId: 71,
+          channelKey: "article-feed",
+          channelName: "文章订阅",
+          inspirationType: "article",
+          itemId: 501,
+          title: "第一条内容",
+          unread: true,
+        },
+        {
+          channelId: 71,
+          channelKey: "article-feed",
+          channelName: "文章订阅",
+          inspirationType: "article",
+          itemId: 502,
+          title: "第二条内容",
+          unread: true,
+        },
+      ],
+    });
+    getDetailMock
+      .mockResolvedValueOnce({
+        channelId: 71,
+        channelKey: "article-feed",
+        channelName: "文章订阅",
+        contentBody: "第一条正文",
+        contentFormat: "text",
+        contentSizeBytes: 5,
+        contentStatus: "ready",
+        inspirationType: "article",
+        itemId: 501,
+        media: [],
+        title: "第一条内容",
+        unread: true,
+      })
+      .mockResolvedValueOnce({
+        channelId: 71,
+        channelKey: "article-feed",
+        channelName: "文章订阅",
+        contentBody: "第二条正文",
+        contentFormat: "text",
+        contentSizeBytes: 5,
+        contentStatus: "ready",
+        inspirationType: "article",
+        itemId: 502,
+        media: [],
+        title: "第二条内容",
+        unread: false,
+      });
+    const mounted = await mountWorkspace("/ideas?type=article&view=subscription&channelId=71");
+
+    try {
+      await vi.waitFor(() => expect(mounted.host.querySelectorAll(".inspiration-news-row")).toHaveLength(2));
+      const rows = mounted.host.querySelectorAll<HTMLElement>(".inspiration-news-row");
+      rows[0]?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await vi.waitFor(() => expect(readChannelMock).toHaveBeenCalledWith(71, 501));
+      expect(rows[0]?.querySelector('[aria-label="未读"]')).toBeNull();
+
+      rows[1]?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await vi.waitFor(() => expect(readChannelMock).toHaveBeenCalledWith(71, 502));
+      expect(rows[1]?.querySelector('[aria-label="未读"]')).toBeNull();
+    } finally {
+      mounted.app.unmount();
+    }
+  });
+
   it.each([
     ["article", ".inspiration-news-list"],
     ["social", ".inspiration-social-feed"],

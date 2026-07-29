@@ -297,7 +297,7 @@
          )
          AND c.f_subscription_enabled = true
          AND c.f_entry_type = 'executable_channel'
-         AND c.f_lifecycle_status = 'active'
+         AND c.f_lifecycle_status IN ('active', 'paused', 'restricted')
          AND (
              c.f_source_scope = 'system'
              OR (
@@ -375,7 +375,7 @@
             c.f_id AS channel_id,
             c.f_channel_key AS channel_key,
             c.f_channel_name AS channel_name,
-            '' AS inspiration_type,
+            c.f_recommended_inspiration_type AS inspiration_type,
             p.f_platform_key AS platform_key,
             p.f_platform_name AS platform_name,
             p.f_logo_source_url AS platform_logo_source_url,
@@ -497,7 +497,7 @@
          )
          AND c.f_subscription_enabled = true
          AND c.f_entry_type = 'executable_channel'
-         AND c.f_lifecycle_status = 'active'
+         AND c.f_lifecycle_status IN ('active', 'paused', 'restricted')
         LEFT JOIN tb_inspiration_platform p
           ON p.f_id = c.f_platform_id
          AND p.f_deleted = 0
@@ -570,6 +570,9 @@
           AND f.f_target_type = 'channel'
           AND f.f_follow_status = 'active'
           AND f.f_deleted = 0
+          <if test="channelId != null">
+              AND f.f_target_id = #{channelId}
+          </if>
         ORDER BY f.f_target_id, i.f_feed_time DESC, i.f_id DESC
     </select>
 </mapper>

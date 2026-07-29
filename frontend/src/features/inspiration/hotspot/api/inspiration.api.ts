@@ -253,7 +253,7 @@ export interface HotspotDetailChannelOccurrence extends HotspotApiRecord {
 export interface HotspotTrendSnapshot extends HotspotApiRecord {
   capturedAt?: string | undefined;
   channelKey?: string | undefined;
-  rankNo?: number | undefined;
+  heatRankNo?: number | undefined;
   rawHeatValue?: number | undefined;
   rawHeatText?: string | undefined;
   metricJson?: string | undefined;
@@ -647,7 +647,7 @@ export function normalizeHotspotTrendSnapshot(snapshot: HotspotApiRecord | null 
   return {
     capturedAt: String(snapshot?.["capturedAt"] ?? ""),
     channelKey: String(snapshot?.["channelKey"] ?? ""),
-    rankNo: Number(snapshot?.["rankNo"] ?? 0),
+    heatRankNo: Number(snapshot?.["heatRankNo"] ?? 0),
     rawHeatValue: Number(snapshot?.["rawHeatValue"] ?? 0),
     rawHeatText: String(snapshot?.["rawHeatText"] ?? ""),
     metricJson: String(snapshot?.["metricJson"] ?? ""),

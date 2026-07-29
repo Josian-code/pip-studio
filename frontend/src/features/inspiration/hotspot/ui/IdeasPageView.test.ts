@@ -284,7 +284,7 @@ describe("IdeasPageView hotspot detail actions", () => {
         hotspotKey: "hotspot:101",
         latestPoint: {
           capturedAt: "2026-07-01T08:15:00",
-          rankNo: 1,
+          heatRankNo: 1,
           heatScore: 0.9,
           rankDelta: -3,
           trendStatus: "rising",
@@ -292,21 +292,21 @@ describe("IdeasPageView hotspot detail actions", () => {
         points: [
           {
             capturedAt: "2026-07-01T06:15:00",
-            rankNo: 5,
+            heatRankNo: 5,
             heatScore: 0.42,
             rankDelta: 0,
             trendStatus: "stable",
           },
           {
             capturedAt: "2026-07-01T07:15:00",
-            rankNo: 3,
+            heatRankNo: 3,
             heatScore: 0.68,
             rankDelta: 2,
             trendStatus: "rising",
           },
           {
             capturedAt: "2026-07-01T08:15:00",
-            rankNo: 1,
+            heatRankNo: 1,
             heatScore: 0.9,
             rankDelta: -3,
             trendStatus: "rising",
@@ -345,8 +345,8 @@ describe("IdeasPageView hotspot detail actions", () => {
     hoverAreas[0]?.dispatchEvent(new MouseEvent("mouseenter"));
     await nextTick();
 
-    expect(document.body.querySelector(".ideas-trend-hover-card")?.textContent).toContain("热度 0.42");
-    expect(document.body.querySelector(".ideas-trend-hover-card")?.textContent).toContain("平台排名 #5");
+    expect(document.body.querySelector(".ideas-trend-hover-card")?.textContent).toContain("热度分 0.42");
+    expect(document.body.querySelector(".ideas-trend-hover-card")?.textContent).toContain("全网排名 #5");
     expect(document.body.querySelector(".ideas-trend-tooltip")).toBeNull();
     expect(document.body.querySelector(".ideas-trend-chart title")).toBeNull();
   });

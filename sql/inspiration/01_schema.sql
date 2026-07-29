@@ -719,6 +719,7 @@ CREATE TABLE tb_inspiration_item_observation (
     f_captured_time timestamp without time zone NOT NULL,
     f_hit_in_record boolean NOT NULL,
     f_rank_no integer,
+    f_heat_rank_no integer NOT NULL DEFAULT 0,
     f_heat_source varchar(32),
     f_raw_heat_text varchar(128),
     f_raw_heat_value numeric(20, 4),
@@ -752,6 +753,7 @@ COMMENT ON COLUMN tb_inspiration_item_observation.f_hotspot_item_id IS '归一�
 COMMENT ON COLUMN tb_inspiration_item_observation.f_captured_time IS '实际采样时间';
 COMMENT ON COLUMN tb_inspiration_item_observation.f_hit_in_record IS '本次采集结果是否真实命中该条目';
 COMMENT ON COLUMN tb_inspiration_item_observation.f_rank_no IS '本次渠道内排名，订阅和掉榜补点为空';
+COMMENT ON COLUMN tb_inspiration_item_observation.f_heat_rank_no IS '该采样时刻按统一热度分计算的全网排名，0 表示无有效排名';
 COMMENT ON COLUMN tb_inspiration_item_observation.f_heat_source IS '热榜热度来源：observed、estimated、mixed、not_available；订阅为空';
 COMMENT ON COLUMN tb_inspiration_item_observation.f_raw_heat_text IS '本次原始热度文本';
 COMMENT ON COLUMN tb_inspiration_item_observation.f_raw_heat_value IS '本次原始热度数值';

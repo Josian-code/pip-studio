@@ -957,15 +957,9 @@
             f_channel_coverage_count = final.channel_count,
             f_platform_coverage_count = final.platform_count,
             f_trend_status = CASE
-                WHEN final.heat_score - COALESCE(final.previous_heat_score, 0::numeric) >= 15
-                     OR (
-                         final.heat_score - COALESCE(final.previous_heat_score, 0::numeric) >= 8
-                         AND final.rank_delta >= 10
-                     ) THEN 'burst'
-                WHEN final.heat_score - COALESCE(final.previous_heat_score, 0::numeric) >= 3
-                     OR final.rank_delta >= 3 THEN 'rising'
-                WHEN final.heat_score - COALESCE(final.previous_heat_score, 0::numeric) <= -3
-                     OR final.rank_delta <= -3 THEN 'falling'
+                WHEN final.heat_score - COALESCE(final.previous_heat_score, 0::numeric) >= 15 THEN 'burst'
+                WHEN final.heat_score - COALESCE(final.previous_heat_score, 0::numeric) >= 3 THEN 'rising'
+                WHEN final.heat_score - COALESCE(final.previous_heat_score, 0::numeric) <= -3 THEN 'falling'
                 ELSE 'stable'
             END,
             f_merge_evidence_json = COALESCE(final.f_merge_evidence_json, '{}'::jsonb)
@@ -997,15 +991,9 @@
                   4
               )
               OR hotspot.f_trend_status IS DISTINCT FROM CASE
-                  WHEN final.heat_score - COALESCE(final.previous_heat_score, 0::numeric) >= 15
-                       OR (
-                           final.heat_score - COALESCE(final.previous_heat_score, 0::numeric) >= 8
-                           AND final.rank_delta >= 10
-                       ) THEN 'burst'
-                  WHEN final.heat_score - COALESCE(final.previous_heat_score, 0::numeric) >= 3
-                       OR final.rank_delta >= 3 THEN 'rising'
-                  WHEN final.heat_score - COALESCE(final.previous_heat_score, 0::numeric) <= -3
-                       OR final.rank_delta <= -3 THEN 'falling'
+                  WHEN final.heat_score - COALESCE(final.previous_heat_score, 0::numeric) >= 15 THEN 'burst'
+                  WHEN final.heat_score - COALESCE(final.previous_heat_score, 0::numeric) >= 3 THEN 'rising'
+                  WHEN final.heat_score - COALESCE(final.previous_heat_score, 0::numeric) <= -3 THEN 'falling'
                   ELSE 'stable'
               END
               OR hotspot.f_merge_evidence_json IS DISTINCT FROM (

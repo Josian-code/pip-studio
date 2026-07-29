@@ -16,7 +16,7 @@ public enum HotspotTrendStatusEnum {
      */
     NEW("new", "新出现", true, 2),
     /**
-     * 热度或排名持续上升。
+     * 热度分持续上升。
      */
     RISING("rising", "上升", true, 1),
     /**
@@ -28,7 +28,7 @@ public enum HotspotTrendStatusEnum {
      */
     STABLE("stable", "稳定", true, 3),
     /**
-     * 热度或排名明显回落。
+     * 热度分明显回落。
      */
     FALLING("falling", "回落", true, 4),
     /**
@@ -44,6 +44,14 @@ public enum HotspotTrendStatusEnum {
      * 触发 burst 的短窗口热度变化阈值。
      */
     private static final double BURST_HEAT_DELTA = 15D;
+    /**
+     * 触发 rising 的最小热度变化阈值，用于过滤分数轻微抖动。
+     */
+    private static final double RISING_HEAT_DELTA = 3D;
+    /**
+     * 触发 falling 的最大热度变化阈值，用于过滤分数轻微抖动。
+     */
+    private static final double FALLING_HEAT_DELTA = -3D;
     /**
      * 触发 surge=true 的短窗口热度变化阈值。
      */
@@ -137,10 +145,10 @@ public enum HotspotTrendStatusEnum {
         if (delta >= BURST_HEAT_DELTA) {
             return BURST.value;
         }
-        if (delta > 0D) {
+        if (delta >= RISING_HEAT_DELTA) {
             return RISING.value;
         }
-        if (delta < 0D) {
+        if (delta <= FALLING_HEAT_DELTA) {
             return FALLING.value;
         }
         return STABLE.value;

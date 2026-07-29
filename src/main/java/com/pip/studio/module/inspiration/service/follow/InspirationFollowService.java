@@ -18,6 +18,7 @@ import com.pip.studio.module.inspiration.model.dto.InspirationLatestCursorRow;
 import com.pip.studio.module.inspiration.model.dto.InspirationUnreadCountRow;
 import com.pip.studio.module.inspiration.model.form.InspirationFollowCancelForm;
 import com.pip.studio.module.inspiration.model.form.InspirationFollowCreateForm;
+import com.pip.studio.module.inspiration.model.form.InspirationFollowReadAllForm;
 import com.pip.studio.module.inspiration.model.form.InspirationFollowReadForm;
 import com.pip.studio.module.inspiration.model.form.InspirationFollowUpdateForm;
 import com.pip.studio.module.inspiration.model.vo.InspirationFollowVO;
@@ -394,11 +395,20 @@ public class InspirationFollowService {
      * 分频道推进全部已读游标。
      */
     @Transactional(rollbackFor = Exception.class)
-    public List<InspirationFollowVO> readAll(WorkspaceRequestContext context) {
+    public List<InspirationFollowVO> readAll(
+            WorkspaceRequestContext context,
+            InspirationFollowReadAllForm form
+    ) {
         WorkspaceRequestContext safeContext = requireContext(context);
+        Long channelId = form == null ? null : form.getChannelId();
+        if (channelId != null) {
+            requireSubscriptionFollow(safeContext, channelId);
+            requireReadableSubscriptionChannel(safeContext, channelId);
+        }
         Map<Long, InspirationLatestCursorRow> latestByChannel = channelItemMapper.listLatestSubscriptionCursors(
                         safeContext.getWorkspaceId(),
-                        safeContext.getOperatorUserId()
+                        safeContext.getOperatorUserId(),
+                        channelId
                 ).stream()
                 .collect(Collectors.toMap(
                         InspirationLatestCursorRow::getChannelId,
@@ -412,6 +422,7 @@ public class InspirationFollowService {
                         .eq(TbInspirationUserFollow::getFollowScene, SCENE_SUBSCRIPTION)
                         .eq(TbInspirationUserFollow::getTargetType, TARGET_CHANNEL)
                         .eq(TbInspirationUserFollow::getFollowStatus, STATUS_ACTIVE)
+                        .eq(channelId != null, TbInspirationUserFollow::getTargetId, channelId)
         );
         LocalDateTime now = utcNow();
         for (TbInspirationUserFollow follow : follows) {
@@ -710,6 +721,8 @@ public class InspirationFollowService {
                     .iconStorageKey(platform.getLogoStorageKey())
                     .platformKey(platform.getPlatformKey())
                     .platformName(platform.getPlatformName())
+                    .platformLogoSourceUrl(mediaUrl(platform.getLogoSourceUrl(), platform.getLogoStorageKey()))
+                    .platformLogoStorageKey(platform.getLogoStorageKey())
                     .inspirationType(clean(follow.getInspirationType()))
                     .sourceScope("system")
                     .customSource(false)
@@ -740,6 +753,11 @@ public class InspirationFollowService {
                 .iconStorageKey(firstNotBlank(channel.getIconStorageKey(), platform == null ? "" : platform.getLogoStorageKey()))
                 .platformKey(platform == null ? "" : clean(platform.getPlatformKey()))
                 .platformName(platform == null ? "" : clean(platform.getPlatformName()))
+                .platformLogoSourceUrl(mediaUrl(
+                        platform == null ? "" : platform.getLogoSourceUrl(),
+                        platform == null ? "" : platform.getLogoStorageKey()
+                ))
+                .platformLogoStorageKey(platform == null ? "" : clean(platform.getLogoStorageKey()))
                 .inspirationType(clean(follow.getInspirationType()))
                 .sourceScope(clean(channel.getSourceScope()))
                 .customSource(JsonPayloads.parseJson(channel.getMetaJson()).path("customRss").asBoolean(false))

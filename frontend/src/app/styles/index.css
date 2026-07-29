@@ -98,6 +98,8 @@
   --studio-workspace-gutter-top: var(--studio-workspace-gutter-x);
   --studio-workspace-gutter-bottom: 32px;
   --studio-workspace-button-4char-width: 88px;
+  --studio-workspace-search-input-width: 388px;
+  --studio-workspace-search-action-gap: 8px;
   --background: 0 0% 100%;
   --foreground: 240 2% 12%;
   --card: 0 0% 100%;
@@ -358,6 +360,28 @@ svg {
     background 180ms ease,
     border-color 180ms ease,
     box-shadow 180ms ease;
+}
+
+.studio-workspace-search-group {
+  display: grid;
+  width: min(
+    100%,
+    calc(
+      var(--studio-workspace-search-input-width)
+      + var(--studio-workspace-search-action-gap)
+      + var(--studio-workspace-button-4char-width)
+    )
+  );
+  max-width: 100%;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) var(--studio-workspace-button-4char-width);
+  align-items: center;
+  gap: var(--studio-workspace-search-action-gap);
+}
+
+.studio-workspace-search-group > .studio-workspace-search {
+  width: 100%;
+  max-width: none;
 }
 
 .studio-workspace-search:focus-within {

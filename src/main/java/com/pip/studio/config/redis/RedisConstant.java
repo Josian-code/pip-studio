@@ -98,6 +98,11 @@ public class RedisConstant {
     public static final String INSPIRATION_OPML_PREVIEW = "pip-studio:inspiration:opml-preview:";
 
     /**
+     * 系统 RSS 订阅发现临时预览。结构：discovery-preview:{channelId}:{configHash}，默认保存 30 分钟，只缓存轻量样本且不承载业务事实。
+     */
+    public static final String INSPIRATION_DISCOVERY_PREVIEW = "pip-studio:inspiration:discovery-preview:";
+
+    /**
      * 已清理订阅条目的短期过期标记。结构：expired-item:{itemId}，仅用于把已知过期深链映射为明确用户状态。
      */
     public static final String INSPIRATION_EXPIRED_ITEM = "pip-studio:inspiration:expired-item:";

@@ -4,19 +4,37 @@ import { createMemoryHistory, createRouter } from "vue-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  cancelInspirationFollow,
+  listInspirationDiscoveryCategories,
+  listInspirationDiscoveryChannels,
   listInspirationFollows,
+  listPopularInspirationDiscoveryChannels,
   listInspirationSubscriptions,
+  readAllInspirationChannels,
+  searchInspirationDiscoveryPlatforms,
 } from "../api/inspiration.api";
 import InspirationWorkspaceView from "./InspirationWorkspaceView.vue";
 
 vi.mock("../api/inspiration.api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/inspiration.api")>()),
+  cancelInspirationFollow: vi.fn(),
+  listInspirationDiscoveryCategories: vi.fn(),
+  listInspirationDiscoveryChannels: vi.fn(),
   listInspirationFollows: vi.fn(),
+  listPopularInspirationDiscoveryChannels: vi.fn(),
   listInspirationSubscriptions: vi.fn(),
+  readAllInspirationChannels: vi.fn(),
+  searchInspirationDiscoveryPlatforms: vi.fn(),
 }));
 
+const cancelFollowMock = vi.mocked(cancelInspirationFollow);
 const listFollowsMock = vi.mocked(listInspirationFollows);
 const listSubscriptionsMock = vi.mocked(listInspirationSubscriptions);
+const readAllChannelsMock = vi.mocked(readAllInspirationChannels);
+const listDiscoveryCategoriesMock = vi.mocked(listInspirationDiscoveryCategories);
+const listDiscoveryChannelsMock = vi.mocked(listInspirationDiscoveryChannels);
+const listPopularChannelsMock = vi.mocked(listPopularInspirationDiscoveryChannels);
+const searchDiscoveryPlatformsMock = vi.mocked(searchInspirationDiscoveryPlatforms);
 
 describe("InspirationWorkspaceView subscription layout", () => {
   beforeEach(() => {
@@ -40,6 +58,48 @@ describe("InspirationWorkspaceView subscription layout", () => {
       hasMore: false,
       items: [],
     });
+    listDiscoveryCategoriesMock.mockResolvedValue([]);
+    listDiscoveryChannelsMock.mockResolvedValue({
+      hasMore: false,
+      items: [],
+      pageNo: 1,
+      pageSize: 20,
+      platformId: 0,
+      platformKey: "",
+      platformName: "",
+      total: 0,
+    });
+    listPopularChannelsMock.mockResolvedValue({
+      hasMore: false,
+      items: [],
+      pageNo: 1,
+      pageSize: 20,
+      platformId: 0,
+      platformKey: "",
+      platformName: "",
+      total: 0,
+    });
+    searchDiscoveryPlatformsMock.mockResolvedValue({
+      hasMore: false,
+      items: [],
+      pageNo: 1,
+      pageSize: 20,
+      total: 0,
+    });
+    cancelFollowMock.mockResolvedValue({
+      channelId: 71,
+      followId: 801,
+      followScene: "subscription",
+      inspirationType: "social",
+      key: "channel:71",
+      name: "社交订阅",
+      pinned: false,
+      sortWeight: 0,
+      targetId: 71,
+      targetType: "channel",
+      unreadCount: 0,
+    });
+    readAllChannelsMock.mockResolvedValue([]);
   });
 
   afterEach(() => {
@@ -47,23 +107,7 @@ describe("InspirationWorkspaceView subscription layout", () => {
   });
 
   it("uses the hotlist workspace hierarchy without duplicate subscription entry points", async () => {
-    const host = document.createElement("div");
-    const pinia = createPinia();
-    const router = createRouter({
-      history: createMemoryHistory(),
-      routes: [{ path: "/ideas", component: { render: () => null } }],
-    });
-    setActivePinia(pinia);
-    await router.push("/ideas?type=social&view=subscription");
-    await router.isReady();
-
-    const app: App = createApp({
-      render: () => h(InspirationWorkspaceView),
-    });
-    app.use(pinia);
-    app.use(router);
-    document.body.appendChild(host);
-    app.mount(host);
+    const { app, host } = await mountWorkspace("/ideas?type=social&view=subscription");
     await flushUi();
 
     try {
@@ -77,15 +121,130 @@ describe("InspirationWorkspaceView subscription layout", () => {
       expect(host.textContent).toContain("社交媒体订阅");
       expect(host.textContent).not.toContain("系统推荐");
       expect(
-        Array.from(host.querySelectorAll("button")).some(
-          (button) => button.textContent?.trim() === "新增订阅"
-        )
+        Array.from(host.querySelectorAll("button")).some((button) => button.textContent?.trim() === "新增订阅")
       ).toBe(false);
     } finally {
       app.unmount();
     }
   });
+
+  it("searches every RSS channel from high heat without the current inspiration type", async () => {
+    const { app, host } = await mountWorkspace("/ideas/discover?type=image&mode=popular&keyword=Twitter");
+
+    try {
+      await vi.waitFor(() => {
+        expect(listPopularChannelsMock).toHaveBeenCalledWith({
+          keyword: "Twitter",
+          pageNo: 1,
+          pageSize: 20,
+          sort: "hot",
+        });
+      });
+      expect(host.querySelector<HTMLInputElement>('[aria-label="搜索订阅目录"]')?.placeholder).toBe(
+        "搜索全部 RSS 频道"
+      );
+      expect(host.querySelector('[aria-label="高热 RSS 灵感类型"]')).toBeNull();
+    } finally {
+      app.unmount();
+    }
+  });
+
+  it("searches every RSS platform from category without type or category filters", async () => {
+    searchDiscoveryPlatformsMock.mockResolvedValueOnce({
+      hasMore: false,
+      items: [
+        {
+          channelCount: 35,
+          platformId: 1102337722156660,
+          platformKey: "twitter",
+          platformName: "X (Twitter)",
+          platformType: "social",
+          subscriberCount: 0,
+          subscriptionTypeKeys: ["social"],
+        },
+      ],
+      pageNo: 1,
+      pageSize: 20,
+      total: 1,
+    });
+    const { app, host } = await mountWorkspace(
+      "/ideas/discover?type=image&mode=search&keyword=微博&subscriptionTypeKey=technology"
+    );
+
+    try {
+      await vi.waitFor(() => {
+        expect(searchDiscoveryPlatformsMock).toHaveBeenCalledWith({
+          keyword: "微博",
+          pageNo: 1,
+          pageSize: 20,
+          sort: "hot",
+        });
+      });
+      expect(host.querySelector<HTMLInputElement>('[aria-label="搜索订阅目录"]')?.placeholder).toBe(
+        "搜索全部 RSS 平台"
+      );
+      const categoryButton = Array.from(
+        host.querySelectorAll<HTMLButtonElement>('[aria-label="订阅目录模式"] button')
+      ).find((button) => button.textContent?.trim() === "分类");
+      expect(categoryButton?.getAttribute("aria-pressed")).toBe("true");
+
+      host.querySelector<HTMLButtonElement>(".inspiration-platform-card")?.click();
+      await vi.waitFor(() => {
+        expect(listDiscoveryChannelsMock).toHaveBeenCalledWith({
+          keyword: "",
+          pageNo: 1,
+          pageSize: 20,
+          platformId: "1102337722156660",
+          sort: "hot",
+        });
+      });
+    } finally {
+      app.unmount();
+    }
+  });
+
+  it("shows cancel subscription in the selected channel header", async () => {
+    const { app, host } = await mountWorkspace("/ideas?type=social&view=subscription&channelId=71");
+    await vi.waitFor(() => expect(host.textContent).toContain("社交订阅"));
+
+    try {
+      const cancelButton = Array.from(host.querySelectorAll<HTMLButtonElement>("button")).find(
+        (button) => button.textContent?.trim() === "取消订阅"
+      );
+      expect(cancelButton).toBeDefined();
+      cancelButton?.click();
+      await flushUi();
+      expect(document.body.textContent).toContain("取消订阅吗？");
+    } finally {
+      app.unmount();
+    }
+  });
 });
+
+async function mountWorkspace(path: string) {
+  const host = document.createElement("div");
+  const pinia = createPinia();
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: "/ideas", component: { render: () => null } },
+      { path: "/ideas/discover", component: { render: () => null } },
+    ],
+  });
+  setActivePinia(pinia);
+  await router.push(path);
+  await router.isReady();
+
+  const app: App = createApp({
+    render: () => h(InspirationWorkspaceView),
+  });
+  app.use(pinia);
+  app.use(router);
+  document.body.appendChild(host);
+  app.mount(host);
+  await flushUi();
+  return { app, host, router };
+}
 
 async function flushUi() {
   await Promise.resolve();

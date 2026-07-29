@@ -27,6 +27,8 @@ public class InspirationFollowVO {
     String iconStorageKey;
     String platformKey;
     String platformName;
+    String platformLogoSourceUrl;
+    String platformLogoStorageKey;
     String inspirationType;
     String sourceScope;
     Boolean customSource;

@@ -185,6 +185,9 @@ class MapperXmlConventionTest {
 
         assertThat(sql)
                 .doesNotContain("<include")
+                .doesNotContain("final.rank_delta >= 10")
+                .doesNotContain("final.rank_delta >= 3")
+                .doesNotContain("final.rank_delta <= -3")
                 .contains("AND c.f_hotlist_enabled = true")
                 .contains("AND c.f_entry_type = 'executable_channel'");
     }

@@ -8,10 +8,12 @@ import type {
 } from "../api/inspiration.api";
 
 export interface InspirationRouteState {
+  allChannels?: boolean | undefined;
   channelId?: string | undefined;
   discoverMode?: InspirationDiscoveryMode | undefined;
   itemId?: string | undefined;
   keyword?: string | undefined;
+  originKeyword?: string | undefined;
   platformId?: string | undefined;
   subscriptionType?: InspirationContentType | undefined;
   subscriptionTypeKey?: string | undefined;
@@ -77,6 +79,8 @@ export function normalizeInspirationRoute(
       : "popular";
     const subscriptionTypeKey = String(query["subscriptionTypeKey"] || "").trim() || undefined;
     const keyword = String(query["keyword"] || "").trim() || undefined;
+    const originKeyword = String(query["originKeyword"] || "").trim() || undefined;
+    const allChannels = String(query["allChannels"] || "").trim() === "true";
     return {
       type,
       view,
@@ -85,6 +89,8 @@ export function normalizeInspirationRoute(
       keyword,
       platformId,
       subscriptionTypeKey,
+      ...(allChannels ? { allChannels: true } : {}),
+      ...(originKeyword ? { originKeyword } : {}),
     };
   }
   return {
@@ -133,13 +139,21 @@ export function inspirationPath(
 export function inspirationDiscoverPath(
   type: InspirationRouteType,
   options: {
+    allChannels?: boolean | undefined;
     keyword?: string | undefined;
     mode?: InspirationDiscoveryMode | undefined;
+    originKeyword?: string | undefined;
     platformId?: string | number | undefined;
     subscriptionTypeKey?: string | undefined;
   } = {}
 ): RouteLocationRaw {
   const query: Record<string, string> = { type, mode: options.mode || "popular" };
+  if (options.allChannels) {
+    query["allChannels"] = "true";
+  }
+  if (String(options.originKeyword || "").trim()) {
+    query["originKeyword"] = String(options.originKeyword).trim();
+  }
   if (String(options.subscriptionTypeKey || "").trim()) {
     query["subscriptionTypeKey"] = String(options.subscriptionTypeKey).trim();
   }

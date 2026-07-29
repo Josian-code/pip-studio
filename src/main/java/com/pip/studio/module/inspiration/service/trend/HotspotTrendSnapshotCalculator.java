@@ -19,7 +19,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 热点趋势快照计算器，负责基于前后两次快照计算热度变化、排名变化和趋势状态。
+ * 热点趋势快照计算器，负责基于前后两次快照计算热度变化、排名变化和热度趋势状态。
  */
 @Service
 public class HotspotTrendSnapshotCalculator {
@@ -36,49 +36,25 @@ public class HotspotTrendSnapshotCalculator {
      */
     private static final BigDecimal BURST_HEAT_DELTA = new BigDecimal("15");
     /**
-     * 爆发趋势最小排名提升。
-     */
-    private static final int BURST_RANK_DELTA = 10;
-    /**
      * 上升趋势最小热度增量。
      */
     private static final BigDecimal RISING_HEAT_DELTA = new BigDecimal("3");
-    /**
-     * 上升趋势最小排名提升，用于过滤榜单小幅抖动。
-     */
-    private static final int RISING_RANK_DELTA = 3;
     /**
      * 6 小时窗口上升趋势最小热度增量。
      */
     private static final BigDecimal RISING_HEAT_DELTA_6H = new BigDecimal("8");
     /**
-     * 6 小时窗口上升趋势最小排名提升。
-     */
-    private static final int RISING_RANK_DELTA_6H = 5;
-    /**
      * 24 小时窗口上升趋势最小热度增量。
      */
     private static final BigDecimal RISING_HEAT_DELTA_24H = new BigDecimal("12");
-    /**
-     * 24 小时窗口上升趋势最小排名提升。
-     */
-    private static final int RISING_RANK_DELTA_24H = 10;
     /**
      * 7 天窗口上升趋势最小热度增量。
      */
     private static final BigDecimal RISING_HEAT_DELTA_7D = new BigDecimal("15");
     /**
-     * 7 天窗口上升趋势最小排名提升。
-     */
-    private static final int RISING_RANK_DELTA_7D = 15;
-    /**
      * 回落趋势最小热度下降幅度，用于过滤热度轻微抖动。
      */
     private static final BigDecimal FALLING_HEAT_DELTA = new BigDecimal("-3");
-    /**
-     * 回落趋势最小排名下降幅度，用于过滤排名轻微抖动。
-     */
-    private static final int FALLING_RANK_DELTA = -3;
     /**
      * 默认榜单容量，用于没有来源 TopN 配置时计算排名分。
      */
@@ -199,7 +175,7 @@ public class HotspotTrendSnapshotCalculator {
         int rankDelta = rankDelta(previousSnapshot.rank(), currentRank);
         BigDecimal heatDelta = heatScore.subtract(previousHeat);
         BigDecimal velocity = heatDelta.divide(new BigDecimal("1.00"), 2, RoundingMode.HALF_UP);
-        String status = trendStatus(heatDelta, rankDelta);
+        String status = trendStatus(heatDelta);
         return new TrendSnapshot(heatScore, heatDelta, rankDelta, velocity, status);
     }
 
@@ -230,7 +206,7 @@ public class HotspotTrendSnapshotCalculator {
         WindowDelta sixHours = windowDelta(history, heatScore, currentRank, capturedAt, Duration.ofHours(6));
         WindowDelta twentyFourHours = windowDelta(history, heatScore, currentRank, capturedAt, Duration.ofHours(24));
         WindowDelta sevenDays = windowDelta(history, heatScore, currentRank, capturedAt, Duration.ofDays(7));
-        String status = trendStatus(heatDelta, rankDelta, oneHour, sixHours, twentyFourHours, sevenDays);
+        String status = trendStatus(heatDelta, oneHour, sixHours, twentyFourHours, sevenDays);
         return new TrendSnapshot(
                 heatScore,
                 heatDelta,
@@ -421,7 +397,7 @@ public class HotspotTrendSnapshotCalculator {
                 heatDelta,
                 0,
                 heatDelta,
-                HotspotTrendStatusEnum.FALLING.getValue(),
+                trendStatus(heatDelta),
                 heatDelta,
                 heatDelta,
                 heatDelta,
@@ -452,14 +428,14 @@ public class HotspotTrendSnapshotCalculator {
         return DEFAULT_METRIC_BASELINES.getOrDefault(normalizedMetricType(metricType), BigDecimal.valueOf(DEFAULT_RECENT_MAX_RAW_HEAT));
     }
 
-    private String trendStatus(BigDecimal heatDelta, int rankDelta) {
-        if (isBurst(heatDelta, rankDelta)) {
+    private String trendStatus(BigDecimal heatDelta) {
+        if (isBurst(heatDelta)) {
             return HotspotTrendStatusEnum.BURST.getValue();
         }
-        if (isRising(heatDelta, rankDelta, RISING_HEAT_DELTA, RISING_RANK_DELTA)) {
+        if (isRising(heatDelta, RISING_HEAT_DELTA)) {
             return HotspotTrendStatusEnum.RISING.getValue();
         }
-        if (isFalling(heatDelta, rankDelta)) {
+        if (isFalling(heatDelta)) {
             return HotspotTrendStatusEnum.FALLING.getValue();
         }
         return HotspotTrendStatusEnum.STABLE.getValue();
@@ -467,22 +443,21 @@ public class HotspotTrendSnapshotCalculator {
 
     private String trendStatus(
             BigDecimal heatDelta,
-            int rankDelta,
             WindowDelta oneHour,
             WindowDelta sixHours,
             WindowDelta twentyFourHours,
             WindowDelta sevenDays
     ) {
-        if (isFalling(heatDelta, rankDelta) || isFalling(oneHour)) {
+        if (isFalling(heatDelta) || isFalling(oneHour)) {
             return HotspotTrendStatusEnum.FALLING.getValue();
         }
         if (isBurst(oneHour) || isBurst(sixHours) || isBurst(twentyFourHours) || isBurst(sevenDays)) {
             return HotspotTrendStatusEnum.BURST.getValue();
         }
-        if (isRising(oneHour, RISING_HEAT_DELTA, RISING_RANK_DELTA)
-                || isRising(sixHours, RISING_HEAT_DELTA_6H, RISING_RANK_DELTA_6H)
-                || isRising(twentyFourHours, RISING_HEAT_DELTA_24H, RISING_RANK_DELTA_24H)
-                || isRising(sevenDays, RISING_HEAT_DELTA_7D, RISING_RANK_DELTA_7D)) {
+        if (isRising(oneHour, RISING_HEAT_DELTA)
+                || isRising(sixHours, RISING_HEAT_DELTA_6H)
+                || isRising(twentyFourHours, RISING_HEAT_DELTA_24H)
+                || isRising(sevenDays, RISING_HEAT_DELTA_7D)) {
             return HotspotTrendStatusEnum.RISING.getValue();
         }
         if (isFalling(sixHours) || isFalling(twentyFourHours) || isFalling(sevenDays)) {
@@ -492,29 +467,27 @@ public class HotspotTrendSnapshotCalculator {
     }
 
     private boolean isBurst(WindowDelta window) {
-        return window != null && isBurst(window.heatDelta(), window.rankDelta());
+        return window != null && isBurst(window.heatDelta());
     }
 
-    private boolean isBurst(BigDecimal heatDelta, int rankDelta) {
-        return heatDelta.compareTo(BURST_HEAT_DELTA) >= 0
-                || (heatDelta.compareTo(RISING_HEAT_DELTA_6H) >= 0
-                && rankDelta >= BURST_RANK_DELTA);
+    private boolean isBurst(BigDecimal heatDelta) {
+        return heatDelta.compareTo(BURST_HEAT_DELTA) >= 0;
     }
 
-    private boolean isRising(WindowDelta window, BigDecimal heatThreshold, int rankThreshold) {
-        return window != null && isRising(window.heatDelta(), window.rankDelta(), heatThreshold, rankThreshold);
+    private boolean isRising(WindowDelta window, BigDecimal heatThreshold) {
+        return window != null && isRising(window.heatDelta(), heatThreshold);
     }
 
-    private boolean isRising(BigDecimal heatDelta, int rankDelta, BigDecimal heatThreshold, int rankThreshold) {
-        return heatDelta.compareTo(heatThreshold) >= 0 || rankDelta >= rankThreshold;
+    private boolean isRising(BigDecimal heatDelta, BigDecimal heatThreshold) {
+        return heatDelta.compareTo(heatThreshold) >= 0;
     }
 
     private boolean isFalling(WindowDelta window) {
-        return window != null && isFalling(window.heatDelta(), window.rankDelta());
+        return window != null && isFalling(window.heatDelta());
     }
 
-    private boolean isFalling(BigDecimal heatDelta, int rankDelta) {
-        return heatDelta.compareTo(FALLING_HEAT_DELTA) <= 0 || rankDelta <= FALLING_RANK_DELTA;
+    private boolean isFalling(BigDecimal heatDelta) {
+        return heatDelta.compareTo(FALLING_HEAT_DELTA) <= 0;
     }
 
     private List<HistoricalSnapshot> sortedHistory(List<HistoricalSnapshot> snapshots, LocalDateTime capturedAt) {

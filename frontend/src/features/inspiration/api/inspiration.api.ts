@@ -5,13 +5,7 @@ export type InspirationContentType = "article" | "social" | "image" | "audio" | 
 export type InspirationRouteType = "hotlist" | InspirationContentType;
 export type InspirationView = "hotlist" | "subscription" | "discover";
 export type InspirationDiscoveryMode = "category" | "popular" | "search" | "platform";
-export type InspirationContentStatus =
-  | "ready"
-  | "fetching"
-  | "partial"
-  | "blocked"
-  | "failed"
-  | "expired";
+export type InspirationContentStatus = "ready" | "fetching" | "partial" | "blocked" | "failed" | "expired";
 
 export interface InspirationMedia {
   durationSeconds?: number | undefined;
@@ -74,6 +68,8 @@ export interface InspirationFollow {
   pinned: boolean;
   platformId?: InspirationTargetId | undefined;
   platformKey?: string | undefined;
+  platformLogoSourceUrl?: string | undefined;
+  platformLogoStorageKey?: string | undefined;
   platformName?: string | undefined;
   sortWeight: number;
   sourceScope?: "system" | "workspace" | string | undefined;
@@ -243,8 +239,7 @@ export interface InspirationDiscoveryPage<T> {
   total: number;
 }
 
-export interface InspirationDiscoveryChannelPage
-  extends InspirationDiscoveryPage<InspirationDiscoveryChannel> {
+export interface InspirationDiscoveryChannelPage extends InspirationDiscoveryPage<InspirationDiscoveryChannel> {
   platformId?: InspirationTargetId | undefined;
   platformKey: string;
   platformName: string;
@@ -270,12 +265,7 @@ export interface InspirationSourceRecognition {
   normalizedUrl: string;
   sampleCount: number;
   samples: InspirationSourceSample[];
-  status:
-    | "feed_ready"
-    | "feed_discovered"
-    | "template_matched"
-    | "html_convertible"
-    | "unsupported";
+  status: "feed_ready" | "feed_discovered" | "template_matched" | "html_convertible" | "unsupported";
   suggestedName: string;
 }
 
@@ -382,10 +372,12 @@ export interface InspirationOpmlImportInput {
 /**
  * 查询当前用户的热榜关注和 RSS 订阅菜单。
  */
-export function listInspirationFollows(query: {
-  followScene?: "hotlist" | "subscription" | undefined;
-  inspirationType?: InspirationContentType | undefined;
-} = {}) {
+export function listInspirationFollows(
+  query: {
+    followScene?: "hotlist" | "subscription" | undefined;
+    inspirationType?: InspirationContentType | undefined;
+  } = {}
+) {
   return apiGet<InspirationFollow[]>("/inspiration/follow/list", { query });
 }
 
@@ -428,10 +420,10 @@ export function readInspirationChannel(channelId: InspirationTargetId, channelIt
 }
 
 /**
- * 将全部订阅按各频道最新稳定游标标记为已读。
+ * 将单个频道或全部订阅按最新稳定游标标记为已读。
  */
-export function readAllInspirationChannels() {
-  return apiPostJson<InspirationFollow[]>("/inspiration/follow/read-all", {});
+export function readAllInspirationChannels(channelId?: InspirationTargetId) {
+  return apiPostJson<InspirationFollow[]>("/inspiration/follow/read-all", channelId === undefined ? {} : { channelId });
 }
 
 /**
@@ -463,29 +455,20 @@ export function getInspirationSubscriptionDetail(itemId: InspirationTargetId) {
 export function fetchInspirationSubscriptionContent(itemId: InspirationTargetId) {
   const formData = new FormData();
   formData.append("itemId", String(itemId));
-  return apiPostForm<InspirationContentFetchResult>(
-    "/inspiration/subscription/item/content/fetch",
-    formData
-  );
+  return apiPostForm<InspirationContentFetchResult>("/inspiration/subscription/item/content/fetch", formData);
 }
 
 /**
  * 查询按需原文补齐状态。
  */
 export function getInspirationSubscriptionContentStatus(itemId: InspirationTargetId) {
-  return apiGet<InspirationContentStatusResult>(
-    "/inspiration/subscription/item/content/status",
-    { query: { itemId } }
-  );
+  return apiGet<InspirationContentStatusResult>("/inspiration/subscription/item/content/status", { query: { itemId } });
 }
 
 /**
  * 解析媒体当前播放能力。
  */
-export function getInspirationMediaPlayback(
-  itemId: InspirationTargetId,
-  mediaKey: string
-) {
+export function getInspirationMediaPlayback(itemId: InspirationTargetId, mediaKey: string) {
   return apiGet<InspirationMedia>("/inspiration/subscription/item/media/playback", {
     query: { itemId, mediaKey },
   });
@@ -511,48 +494,33 @@ export function listInspirationDiscoveryPlatforms(query: InspirationDiscoveryPla
 /**
  * 按真实 Workspace 订阅数分页查询热门 RSS 渠道。
  */
-export function listPopularInspirationDiscoveryChannels(
-  query: InspirationDiscoveryChannelQuery = {}
-) {
-  return apiGet<InspirationDiscoveryChannelPage>(
-    "/inspiration/subscription/discovery/popular",
-    { query }
-  );
+export function listPopularInspirationDiscoveryChannels(query: InspirationDiscoveryChannelQuery = {}) {
+  return apiGet<InspirationDiscoveryChannelPage>("/inspiration/subscription/discovery/popular", { query });
 }
 
 /**
- * 搜索 RSS 平台、渠道、订阅类型和模板。
+ * 跨分类、跨灵感类型搜索全部 RSS 平台。
  */
-export function searchInspirationDiscoveryPlatforms(
-  query: InspirationDiscoveryPlatformQuery = {}
-) {
-  return apiGet<InspirationDiscoveryPage<InspirationDiscoveryPlatform>>(
-    "/inspiration/subscription/discovery/search",
-    { query }
-  );
+export function searchInspirationDiscoveryPlatforms(query: InspirationDiscoveryPlatformQuery = {}) {
+  return apiGet<InspirationDiscoveryPage<InspirationDiscoveryPlatform>>("/inspiration/subscription/discovery/search", {
+    query,
+  });
 }
 
 /**
  * 分页查询指定平台下可发现的固定 RSS 和参数模板。
  */
 export function listInspirationDiscoveryChannels(query: InspirationDiscoveryChannelQuery) {
-  return apiGet<InspirationDiscoveryChannelPage>(
-    "/inspiration/subscription/discovery/channel",
-    { query }
-  );
+  return apiGet<InspirationDiscoveryChannelPage>("/inspiration/subscription/discovery/channel", { query });
 }
 
 /**
- * 查询公开 RSS 频道已采集的最近内容，用于订阅前预览。
+ * 查询公开 RSS 频道最近内容；无已采集样本时由后端执行临时预览抓取。
  */
-export function previewInspirationDiscoveryChannel(
-  channelId: InspirationTargetId,
-  limit = 6
-) {
-  return apiGet<InspirationSubscriptionItem[]>(
-    "/inspiration/subscription/discovery/channel/preview",
-    { query: { channelId, limit } }
-  );
+export function previewInspirationDiscoveryChannel(channelId: InspirationTargetId, limit = 6) {
+  return apiGet<InspirationSubscriptionItem[]>("/inspiration/subscription/discovery/channel/preview", {
+    query: { channelId, limit },
+  });
 }
 
 /**
@@ -580,10 +548,7 @@ export function createCustomInspirationSubscription(payload: InspirationCustomSu
  * 预览网页转 RSS 配方，selector 为空时由后端自动建议。
  */
 export function previewHtmlInspirationSubscription(payload: InspirationHtmlSubscriptionInput) {
-  return apiPostJson<InspirationHtmlSubscriptionPreview>(
-    "/inspiration/subscription/html/preview",
-    payload
-  );
+  return apiPostJson<InspirationHtmlSubscriptionPreview>("/inspiration/subscription/html/preview", payload);
 }
 
 /**
@@ -614,8 +579,6 @@ export function importInspirationOpml(payload: InspirationOpmlImportInput) {
 /**
  * 填写系统参数模板并创建或复用共享 RSS 实例。
  */
-export function createTemplateInspirationSubscription(
-  payload: InspirationTemplateSubscriptionInput
-) {
+export function createTemplateInspirationSubscription(payload: InspirationTemplateSubscriptionInput) {
   return apiPostJson<InspirationFollow>("/inspiration/subscription/template/create", payload);
 }

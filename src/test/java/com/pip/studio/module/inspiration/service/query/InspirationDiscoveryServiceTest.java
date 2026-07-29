@@ -137,6 +137,25 @@ class InspirationDiscoveryServiceTest {
     }
 
     @Test
+    void searchPlatformsIgnoresCurrentCategoryAndInspirationType() {
+        when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
+        when(channelMapper.countDiscoveryPlatforms("微博", "", "")).thenReturn(1L);
+        when(channelMapper.listDiscoveryPlatforms("微博", "", "", "hot", 20, 0))
+                .thenReturn(List.of(platformRow()));
+        InspirationDiscoveryForm form = new InspirationDiscoveryForm();
+        form.setKeyword("微博");
+        form.setSubscriptionTypeKey("technology");
+        form.setInspirationType("image");
+        form.setPageSize(20);
+
+        InspirationDiscoveryPlatformPageVO result = service().searchPlatforms(context(), form);
+
+        assertThat(result.getItems()).hasSize(1);
+        verify(channelMapper).countDiscoveryPlatforms("微博", "", "");
+        verify(channelMapper).listDiscoveryPlatforms("微博", "", "", "hot", 20, 0);
+    }
+
+    @Test
     void channelsReturnOnePlatformCatalogPageForCurrentWorkspace() {
         when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
         when(platformMapper.selectById(101L)).thenReturn(platform());
@@ -201,6 +220,24 @@ class InspirationDiscoveryServiceTest {
         assertThat(result.getPlatformId()).isNull();
         assertThat(result.getTotal()).isEqualTo(1L);
         verify(channelMapper).listDiscoveryChannels(10L, 20L, null, "", "article", "hot", 20, 0);
+    }
+
+    @Test
+    void popularChannelSearchIgnoresCurrentInspirationType() {
+        when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
+        when(channelMapper.countDiscoveryChannels(null, "Twitter", "")).thenReturn(0L);
+        when(channelMapper.listDiscoveryChannels(10L, 20L, null, "Twitter", "", "hot", 20, 0))
+                .thenReturn(List.of());
+        InspirationDiscoveryForm form = new InspirationDiscoveryForm();
+        form.setKeyword("Twitter");
+        form.setInspirationType("image");
+        form.setPageSize(20);
+
+        InspirationDiscoveryChannelPageVO result = service().popularChannels(context(), form);
+
+        assertThat(result.getItems()).isEmpty();
+        verify(channelMapper).countDiscoveryChannels(null, "Twitter", "");
+        verify(channelMapper).listDiscoveryChannels(10L, 20L, null, "Twitter", "", "hot", 20, 0);
     }
 
     @Test

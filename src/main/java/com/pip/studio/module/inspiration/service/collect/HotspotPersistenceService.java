@@ -32,6 +32,7 @@ import com.pip.studio.module.inspiration.mapper.TbInspirationItemObservationMapp
 import com.pip.studio.module.inspiration.mapper.TbInspirationPlatformMapper;
 import com.pip.studio.module.inspiration.model.dto.HotspotCollectExecutionContext;
 import com.pip.studio.module.inspiration.model.dto.HotspotDiscoveredDTO;
+import com.pip.studio.module.inspiration.model.dto.HotspotHeatRankRow;
 import com.pip.studio.module.inspiration.service.identity.HotspotIdentityService;
 import com.pip.studio.module.inspiration.service.industry.HotspotTextClassifier;
 import com.pip.studio.module.inspiration.service.content.InspirationMediaCodec;
@@ -1953,6 +1954,17 @@ public class HotspotPersistenceService {
                 (left, right) -> left,
                 LinkedHashMap::new
         ));
+        Map<Long, HotspotHeatRankRow> heatRankByHotspotId = safeList(
+                hotspotItemMapper.listGlobalHeatRanks(
+                        hotspotIds,
+                        utcNow().minusDays(ROLLING_RETENTION_DAYS)
+                )
+        ).stream().collect(java.util.stream.Collectors.toMap(
+                HotspotHeatRankRow::getHotspotItemId,
+                row -> row,
+                (left, right) -> left,
+                LinkedHashMap::new
+        ));
         Map<Long, TbHotspotItem> trendFacts = new LinkedHashMap<>();
         for (TbInspirationItemObservation observation : observations) {
             TbHotspotItem hotspotItem = batchContext.hotspot(observation.getHotspotItemId());
@@ -1984,6 +1996,10 @@ public class HotspotPersistenceService {
                     ? BigDecimal.ZERO
                     : defaultDecimal(trend.heatDelta(), BigDecimal.ZERO).setScale(4, RoundingMode.HALF_UP);
             observation.setHeatScore(heatScore);
+            HotspotHeatRankRow heatRank = heatRankByHotspotId.get(hotspotItem.getId());
+            observation.setHeatRankNo(heatRank == null || heatRank.getHeatRankNo() == null
+                    ? 0
+                    : Math.max(heatRank.getHeatRankNo(), 0));
             observation.setChannelCoverageCount(hotspotItem.getChannelCoverageCount());
             observation.setPlatformCoverageCount(hotspotItem.getPlatformCoverageCount());
             observation.setTrendStatus(trendStatus);
@@ -2394,6 +2410,7 @@ public class HotspotPersistenceService {
 
     private void clearHotlistObservationFields(TbInspirationItemObservation observation) {
         observation.setRankNo(null);
+        observation.setHeatRankNo(0);
         observation.setHeatSource(null);
         observation.setRawHeatText(null);
         observation.setRawHeatValue(null);

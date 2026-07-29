@@ -495,7 +495,7 @@ class HotspotCoreRulesTest {
     }
 
     @Test
-    void trendStatusDetectsBurstWhenHeatAndRankImproveFast() {
+    void trendStatusDetectsBurstFromHeatAndKeepsRankDeltaAsEvidence() {
         HotspotTrendSnapshotCalculator.TrendSnapshot snapshot = trendSnapshotCalculator.calculate(
                 new HotspotTrendSnapshotCalculator.PreviousSnapshot(new BigDecimal("30"), 18),
                 new HotspotTrendSnapshotCalculator.CurrentSnapshot(new BigDecimal("180"), 3)
@@ -572,6 +572,30 @@ class HotspotCoreRulesTest {
 
         assertThat(snapshot.heatDelta1h()).isEqualByComparingTo(new BigDecimal("2"));
         assertThat(snapshot.rankDelta6h()).isEqualTo(1);
+        assertThat(snapshot.trendStatus()).isEqualTo("stable");
+    }
+
+    @Test
+    void trendStatusKeepsStableWhenHeatIsFlatButRankFalls() {
+        HotspotTrendSnapshotCalculator.TrendSnapshot snapshot = trendSnapshotCalculator.calculate(
+                new HotspotTrendSnapshotCalculator.PreviousSnapshot(new BigDecimal("72.5000"), 3),
+                new HotspotTrendSnapshotCalculator.CurrentSnapshot(new BigDecimal("72.5000"), 18)
+        );
+
+        assertThat(snapshot.heatDelta()).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(snapshot.rankDelta()).isEqualTo(-15);
+        assertThat(snapshot.trendStatus()).isEqualTo("stable");
+    }
+
+    @Test
+    void trendStatusKeepsStableWhenHeatIsFlatButRankRises() {
+        HotspotTrendSnapshotCalculator.TrendSnapshot snapshot = trendSnapshotCalculator.calculate(
+                new HotspotTrendSnapshotCalculator.PreviousSnapshot(new BigDecimal("72.5000"), 18),
+                new HotspotTrendSnapshotCalculator.CurrentSnapshot(new BigDecimal("72.5000"), 3)
+        );
+
+        assertThat(snapshot.heatDelta()).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(snapshot.rankDelta()).isEqualTo(15);
         assertThat(snapshot.trendStatus()).isEqualTo("stable");
     }
 
@@ -1030,7 +1054,7 @@ class HotspotCoreRulesTest {
         );
 
         assertThat(snapshot.observationStatus()).isEqualTo("off_board");
-        assertThat(snapshot.trendStatus()).isEqualTo("falling");
+        assertThat(snapshot.trendStatus()).isEqualTo("stable");
         assertThat(snapshot.missCount()).isEqualTo(1);
         assertThat(snapshot.lastObservedRank()).isEqualTo(8);
         assertThat(snapshot.lastObservedHeat()).isEqualByComparingTo(new BigDecimal("80.0000"));

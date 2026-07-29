@@ -51,6 +51,9 @@ public class TbInspirationItemObservation implements Serializable {
     @TableField("f_rank_no")
     private Integer rankNo;
 
+    @TableField("f_heat_rank_no")
+    private Integer heatRankNo;
+
     @TableField("f_heat_source")
     private String heatSource;
 

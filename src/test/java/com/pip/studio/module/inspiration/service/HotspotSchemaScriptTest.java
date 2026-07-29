@@ -328,6 +328,7 @@ class HotspotSchemaScriptTest {
                 .contains("f_captured_time")
                 .contains("f_hit_in_record")
                 .contains("f_rank_no")
+                .contains("f_heat_rank_no")
                 .contains("f_heat_score")
                 .contains("f_observation_status")
                 .contains("f_tracking_tier")

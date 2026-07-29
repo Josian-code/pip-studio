@@ -511,6 +511,13 @@ public class InspirationSubscriptionQueryService {
                 .build();
     }
 
+    InspirationSubscriptionItemVO toPreviewVO(
+            WorkspaceRequestContext context,
+            InspirationSubscriptionItemRow row
+    ) {
+        return toVO(context, row);
+    }
+
     private String mediaUrl(WorkspaceRequestContext context, InspirationSubscriptionItemRow row) {
         String storageKey = clean(row.getCoverStorageKey());
         if (storageKey.isBlank()) {

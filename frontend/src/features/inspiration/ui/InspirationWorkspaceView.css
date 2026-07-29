@@ -96,14 +96,9 @@
   line-height: 20px;
 }
 
-.inspiration-search-control {
-  display: grid;
-  width: fit-content;
-  max-width: 100%;
+.inspiration-search-control,
+.inspiration-discovery-search-control {
   min-width: 0;
-  grid-template-columns: minmax(280px, 388px) var(--studio-workspace-button-4char-width);
-  align-items: center;
-  gap: 8px;
 }
 
 .inspiration-search {
@@ -598,14 +593,21 @@
 
 .inspiration-discovery-search {
   display: flex;
-  justify-content: flex-end;
+  justify-content: flex-start;
   border-bottom: 1px solid var(--studio-ui-line);
   padding-bottom: 18px;
 }
 
-.inspiration-discovery-search .studio-workspace-search {
-  width: min(440px, 44vw);
-  margin-right: auto;
+.inspiration-discovery-search-control .studio-workspace-search {
+  width: 100%;
+}
+
+.inspiration-discovery-search-action {
+  height: 42px;
+}
+
+.inspiration-discovery-add-action {
+  margin-left: auto;
 }
 
 .inspiration-discovery-controls {
@@ -2696,12 +2698,17 @@
 
   .inspiration-discovery-search {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .inspiration-discovery-search .studio-workspace-search {
+  .inspiration-discovery-search-control {
+    grid-template-columns: minmax(0, 1fr) var(--studio-workspace-button-4char-width);
     width: 100%;
-    margin-right: 0;
+  }
+
+  .inspiration-discovery-add-action {
+    justify-self: start;
+    margin-left: 0;
   }
 
   .inspiration-discovery-controls {

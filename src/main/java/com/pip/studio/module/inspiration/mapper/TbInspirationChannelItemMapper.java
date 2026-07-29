@@ -93,6 +93,7 @@ public interface TbInspirationChannelItemMapper extends BaseMapper<TbInspiration
      */
     List<InspirationLatestCursorRow> listLatestSubscriptionCursors(
             @Param("workspaceId") Long workspaceId,
-            @Param("userId") Long userId
+            @Param("userId") Long userId,
+            @Param("channelId") Long channelId
     );
 }

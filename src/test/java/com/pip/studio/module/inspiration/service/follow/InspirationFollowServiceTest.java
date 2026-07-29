@@ -2,13 +2,16 @@ package com.pip.studio.module.inspiration.service.follow;
 
 import com.pip.studio.module.inspiration.entity.TbInspirationChannel;
 import com.pip.studio.module.inspiration.entity.TbInspirationChannelItem;
+import com.pip.studio.module.inspiration.entity.TbInspirationPlatform;
 import com.pip.studio.module.inspiration.entity.TbInspirationUserFollow;
 import com.pip.studio.module.inspiration.mapper.TbInspirationChannelItemMapper;
 import com.pip.studio.module.inspiration.mapper.TbInspirationChannelMapper;
 import com.pip.studio.module.inspiration.mapper.TbInspirationPlatformMapper;
 import com.pip.studio.module.inspiration.mapper.TbInspirationUserFollowMapper;
+import com.pip.studio.module.inspiration.model.dto.InspirationLatestCursorRow;
 import com.pip.studio.module.inspiration.model.form.InspirationFollowCancelForm;
 import com.pip.studio.module.inspiration.model.form.InspirationFollowCreateForm;
+import com.pip.studio.module.inspiration.model.form.InspirationFollowReadAllForm;
 import com.pip.studio.module.inspiration.model.form.InspirationFollowReadForm;
 import com.pip.studio.module.inspiration.model.vo.InspirationFollowVO;
 import com.pip.studio.module.inspiration.service.collect.HotspotRefreshOrchestrationService;
@@ -21,6 +24,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -220,6 +224,31 @@ class InspirationFollowServiceTest {
     }
 
     @Test
+    void channelFollowKeepsChannelIconAndPlatformLogoSeparate() {
+        TbInspirationUserFollow follow = followRow(501L, "subscription", "social");
+        TbInspirationChannel channel = subscriptionChannel();
+        channel.setPlatformId(88L);
+        channel.setIconSourceUrl("assets/images/channel-icons/twitter-anthropic.svg");
+        TbInspirationPlatform platform = new TbInspirationPlatform();
+        platform.setId(88L);
+        platform.setPlatformKey("twitter");
+        platform.setPlatformName("X (Twitter)");
+        platform.setLogoSourceUrl("assets/images/platform-logos/twitter.svg");
+        platform.setLogoStorageKey("platform-logo/twitter.svg");
+        when(followMapper.selectList(any())).thenReturn(List.of(follow));
+        when(channelMapper.selectBatchIds(any())).thenReturn(List.of(channel));
+        when(platformMapper.selectBatchIds(any())).thenReturn(List.of(platform));
+        when(followMapper.listUnreadCounts(10L, 20L)).thenReturn(List.of());
+
+        InspirationFollowVO result = service.list(context(), "subscription", "social").getFirst();
+
+        assertThat(result.getIconSourceUrl()).isEqualTo("assets/images/channel-icons/twitter-anthropic.svg");
+        assertThat(result.getPlatformName()).isEqualTo("X (Twitter)");
+        assertThat(result.getPlatformLogoSourceUrl()).isEqualTo("assets/images/platform-logos/twitter.svg");
+        assertThat(result.getPlatformLogoStorageKey()).isEqualTo("platform-logo/twitter.svg");
+    }
+
+    @Test
     void batchSubscriptionStoresActivationPlanOnFollowRelation() {
         TbInspirationChannel channel = subscriptionChannel();
         when(channelMapper.selectById(99L)).thenReturn(channel);
@@ -359,6 +388,31 @@ class InspirationFollowServiceTest {
         assertThatThrownBy(() -> service.read(context(), form))
                 .isInstanceOf(com.pip.studio.common.exception.BusinessException.class);
         verify(followMapper, never()).updateById(any(TbInspirationUserFollow.class));
+    }
+
+    @Test
+    void readAllCanAdvanceOnlyTheSelectedSubscriptionChannel() {
+        TbInspirationChannel channel = subscriptionChannel();
+        TbInspirationUserFollow follow = followRow(501L, "subscription", "article");
+        InspirationLatestCursorRow latest = new InspirationLatestCursorRow();
+        latest.setChannelId(99L);
+        latest.setChannelItemId(801L);
+        latest.setFeedTime(LocalDateTime.of(2026, 7, 29, 9, 30));
+        when(followMapper.selectOne(any())).thenReturn(follow);
+        when(channelMapper.selectById(99L)).thenReturn(channel);
+        when(channelItemMapper.listLatestSubscriptionCursors(10L, 20L, 99L)).thenReturn(List.of(latest));
+        when(followMapper.selectList(any())).thenReturn(List.of(follow));
+        when(channelMapper.selectBatchIds(any())).thenReturn(List.of(channel));
+        when(followMapper.listUnreadCounts(10L, 20L)).thenReturn(List.of());
+        InspirationFollowReadAllForm form = new InspirationFollowReadAllForm();
+        form.setChannelId(99L);
+
+        service.readAll(context(), form);
+
+        assertThat(follow.getLastReadChannelItemId()).isEqualTo(801L);
+        assertThat(follow.getLastReadFeedTime()).isEqualTo(latest.getFeedTime());
+        verify(channelItemMapper).listLatestSubscriptionCursors(10L, 20L, 99L);
+        verify(followMapper).updateById(follow);
     }
 
     @Test

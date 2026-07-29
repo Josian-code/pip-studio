@@ -3,7 +3,6 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { useRoute, useRouter } from "vue-router";
 import {
   ArrowLeft,
-  BookOpenText,
   Check,
   ChevronRight,
   CirclePlus,
@@ -11,15 +10,11 @@ import {
   FileUp,
   Globe2,
   HelpCircle,
-  Image as ImageIcon,
   LoaderCircle,
-  MessageCircle,
-  Music2,
   Rss,
   Search,
   Settings2,
   Users,
-  Video,
   WandSparkles,
   Wrench,
 } from "lucide-vue-next";
@@ -63,11 +58,6 @@ import {
   subscriptionTemplateServerPrerequisite as templateServerPrerequisite,
 } from "../lib/subscription-template";
 import { subscriptionChannelDescription } from "../lib/subscription-channel-description";
-import {
-  formatInspirationFeedTime,
-  inspirationMediaPosterUrl,
-  inspirationMediaUrl,
-} from "../model/feed-presentation";
 import type {
   InspirationContentType,
   InspirationDiscoveryChannel,
@@ -78,15 +68,19 @@ import type {
   InspirationSourceRecognition,
   InspirationSubscriptionItem,
 } from "../api";
+import SubscriptionTypePreviewModal from "./SubscriptionTypePreviewModal.vue";
+import {
+  SUBSCRIPTION_TYPE_OPTIONS,
+  normalizeSubscriptionType,
+  subscriptionTypeLabel,
+} from "./subscription-type-options";
 
 const route = useRoute();
 const router = useRouter();
 const inspirationStore = useInspirationStore();
 
 const routeState = computed(() => normalizeInspirationRoute(route.query, route.path));
-const discoveryMode = computed<InspirationDiscoveryMode>(
-  () => routeState.value.discoverMode || "popular"
-);
+const discoveryMode = computed<InspirationDiscoveryMode>(() => routeState.value.discoverMode || "popular");
 const subscriptionType = computed(() => subscriptionTypeForRoute(routeState.value.type));
 const searchKeyword = ref("");
 const subscribeModalOpen = ref(false);
@@ -131,13 +125,7 @@ const followOperatingChannelId = ref("");
 let opmlImportPollTimer = 0;
 let opmlImportPollSequence = 0;
 
-const TYPE_OPTIONS = [
-  { icon: BookOpenText, label: "文章", value: "article" },
-  { icon: MessageCircle, label: "社交媒体", value: "social" },
-  { icon: ImageIcon, label: "图片", value: "image" },
-  { icon: Music2, label: "音乐", value: "audio" },
-  { icon: Video, label: "视频", value: "video" },
-];
+const TYPE_OPTIONS = SUBSCRIPTION_TYPE_OPTIONS;
 const DISCOVERY_MODE_OPTIONS = [
   { label: "高热", value: "popular" },
   { label: "分类", value: "category" },
@@ -151,35 +139,28 @@ const showCategoryDirectory = computed(
   () => discoveryMode.value === "category" && !routeState.value.subscriptionTypeKey
 );
 const showPlatforms = computed(
-  () =>
-    discoveryMode.value !== "platform" &&
-    discoveryMode.value !== "popular" &&
-    !showCategoryDirectory.value
+  () => discoveryMode.value !== "platform" && discoveryMode.value !== "popular" && !showCategoryDirectory.value
 );
 const discoveryHasMore = computed(() =>
-  showPlatforms.value
-    ? inspirationStore.discoveryPlatformsHasMore
-    : inspirationStore.discoveryChannelsHasMore
+  showPlatforms.value ? inspirationStore.discoveryPlatformsHasMore : inspirationStore.discoveryChannelsHasMore
 );
 const discoveryHasItems = computed(() =>
-  showPlatforms.value
-    ? inspirationStore.discoveryPlatforms.length > 0
-    : inspirationStore.discoveryChannels.length > 0
+  showPlatforms.value ? inspirationStore.discoveryPlatforms.length > 0 : inspirationStore.discoveryChannels.length > 0
 );
 const pageHeading = computed(() => {
   if (discoveryMode.value === "platform") {
-    return (
-      selectedPlatform.value?.platformName ||
-      inspirationStore.discoveryChannelsPlatformName ||
-      "平台 RSS 频道"
-    );
+    return selectedPlatform.value?.platformName || inspirationStore.discoveryChannelsPlatformName || "平台 RSS 频道";
   }
-  if (discoveryMode.value === "search") return `搜索：${routeState.value.keyword || ""}`;
+  if (discoveryMode.value === "search") {
+    return `搜索平台：${routeState.value.keyword || ""}`;
+  }
+  if (discoveryMode.value === "popular" && routeState.value.keyword) {
+    return `搜索频道：${routeState.value.keyword}`;
+  }
   if (routeState.value.subscriptionTypeKey) {
     return (
-      inspirationStore.discoveryCategories.find(
-        (item) => item.key === routeState.value.subscriptionTypeKey
-      )?.label || "分类平台"
+      inspirationStore.discoveryCategories.find((item) => item.key === routeState.value.subscriptionTypeKey)?.label ||
+      "分类平台"
     );
   }
   return discoveryMode.value === "popular" ? "高热 RSS 频道" : "订阅类型";
@@ -194,30 +175,18 @@ const filteredOpmlItems = computed(() => {
       .some((value) => String(value).toLowerCase().includes(keyword))
   );
 });
-const visibleOpmlItems = computed(() =>
-  filteredOpmlItems.value.slice(0, opmlVisibleLimit.value)
-);
-const hiddenOpmlItemCount = computed(() =>
-  Math.max(0, filteredOpmlItems.value.length - visibleOpmlItems.value.length)
-);
-const activeDiscoveryType = computed<InspirationContentType>(() =>
-  subscriptionType.value || "article"
-);
-const subscribeTypeMeta = computed(() =>
-  TYPE_OPTIONS.find((item) => item.value === subscribeType.value) || TYPE_OPTIONS[0]
-);
+const visibleOpmlItems = computed(() => filteredOpmlItems.value.slice(0, opmlVisibleLimit.value));
+const hiddenOpmlItemCount = computed(() => Math.max(0, filteredOpmlItems.value.length - visibleOpmlItems.value.length));
+const activeDiscoveryType = computed<InspirationContentType>(() => subscriptionType.value || "article");
 const discoverySearchPlaceholder = computed(() => {
   const label = typeLabel(activeDiscoveryType.value);
-  if (discoveryMode.value === "popular") return `搜索${label} RSS 频道`;
+  if (discoveryMode.value === "popular") return "搜索全部 RSS 频道";
   if (discoveryMode.value === "platform") return `搜索当前平台的${label}频道`;
-  return "搜索平台、RSS 频道、订阅类型或模板";
+  return "搜索全部 RSS 平台";
 });
 
 function contentType(value: unknown): InspirationContentType {
-  const type = String(value || "");
-  return ["article", "social", "image", "audio", "video"].includes(type)
-    ? (type as InspirationContentType)
-    : "article";
+  return normalizeSubscriptionType(value);
 }
 
 function defaultContentType() {
@@ -225,14 +194,13 @@ function defaultContentType() {
 }
 
 function typeLabel(value: InspirationContentType | undefined) {
-  return TYPE_OPTIONS.find((item) => item.value === value)?.label || "文章";
+  return subscriptionTypeLabel(value);
 }
 
 function discoveryFollow(item: InspirationDiscoveryChannel) {
   return inspirationStore.follows.find(
     (follow) =>
-      follow.followScene === "subscription" &&
-      String(follow.channelId || follow.targetId) === String(item.channelId)
+      follow.followScene === "subscription" && String(follow.channelId || follow.targetId) === String(item.channelId)
   );
 }
 
@@ -249,45 +217,55 @@ async function loadCurrentDiscovery(refreshCategories = false, append = false) {
     return;
   }
   if (discoveryMode.value === "popular") {
+    const keyword = (routeState.value.keyword || "").trim();
     await inspirationStore
-      .loadPopularDiscoveryChannels({
-        inspirationType: activeDiscoveryType.value,
-        keyword: routeState.value.keyword || "",
-        pageNo: append ? inspirationStore.discoveryChannelsPageNo + 1 : 1,
-        pageSize: 20,
-        sort: "hot",
-      }, { append })
+      .loadPopularDiscoveryChannels(
+        {
+          ...(!keyword ? { inspirationType: activeDiscoveryType.value } : {}),
+          keyword,
+          pageNo: append ? inspirationStore.discoveryChannelsPageNo + 1 : 1,
+          pageSize: 20,
+          sort: "hot",
+        },
+        { append }
+      )
       .catch(() => undefined);
     await refreshDiscoveryObserver();
     return;
   }
   if (discoveryMode.value === "platform" && routeState.value.platformId) {
     await inspirationStore
-      .loadDiscoveryChannels({
-        inspirationType: activeDiscoveryType.value,
-        keyword: searchKeyword.value.trim(),
-        pageNo: append ? inspirationStore.discoveryChannelsPageNo + 1 : 1,
-        pageSize: 20,
-        platformId: routeState.value.platformId,
-        sort: "hot",
-      }, { append })
+      .loadDiscoveryChannels(
+        {
+          ...(!routeState.value.allChannels ? { inspirationType: activeDiscoveryType.value } : {}),
+          keyword: searchKeyword.value.trim(),
+          pageNo: append ? inspirationStore.discoveryChannelsPageNo + 1 : 1,
+          pageSize: 20,
+          platformId: routeState.value.platformId,
+          sort: "hot",
+        },
+        { append }
+      )
       .catch(() => undefined);
     await refreshDiscoveryObserver();
     return;
   }
   const mode: Extract<InspirationDiscoveryMode, "category" | "search"> =
-    discoveryMode.value === "search"
-      ? "search"
-      : "category";
+    discoveryMode.value === "search" ? "search" : "category";
+  const searchesAllPlatforms = mode === "search";
   await inspirationStore
-    .loadDiscoveryPlatforms(mode, {
-      inspirationType: activeDiscoveryType.value,
-      keyword: routeState.value.keyword || "",
-      pageNo: append ? inspirationStore.discoveryPlatformsPageNo + 1 : 1,
-      pageSize: 20,
-      sort: mode === "category" ? "catalog" : "hot",
-      subscriptionTypeKey: routeState.value.subscriptionTypeKey || "",
-    }, { append })
+    .loadDiscoveryPlatforms(
+      mode,
+      {
+        ...(!searchesAllPlatforms ? { inspirationType: activeDiscoveryType.value } : {}),
+        keyword: routeState.value.keyword || "",
+        pageNo: append ? inspirationStore.discoveryPlatformsPageNo + 1 : 1,
+        pageSize: 20,
+        sort: mode === "category" ? "catalog" : "hot",
+        ...(!searchesAllPlatforms ? { subscriptionTypeKey: routeState.value.subscriptionTypeKey || "" } : {}),
+      },
+      { append }
+    )
     .catch(() => undefined);
   await refreshDiscoveryObserver();
 }
@@ -314,10 +292,12 @@ function switchDiscoveryMode(value: unknown) {
 
 function switchPopularType(value: unknown) {
   const type = contentType(value);
-  void router.push(inspirationDiscoverPath(routeTypeForSubscription(type), {
-    keyword: searchKeyword.value.trim(),
-    mode: "popular",
-  }));
+  void router.push(
+    inspirationDiscoverPath(routeTypeForSubscription(type), {
+      keyword: searchKeyword.value.trim(),
+      mode: "popular",
+    })
+  );
 }
 
 function selectCategory(subscriptionTypeKey: string) {
@@ -330,16 +310,28 @@ function selectCategory(subscriptionTypeKey: string) {
 }
 
 function openPlatform(platform: InspirationDiscoveryPlatform) {
+  const fromGlobalSearch = discoveryMode.value === "search";
   void router.push(
     inspirationDiscoverPath(routeState.value.type, {
+      allChannels: fromGlobalSearch,
       mode: "platform",
+      originKeyword: fromGlobalSearch ? routeState.value.keyword : undefined,
       platformId: platform.platformId,
-      subscriptionTypeKey: routeState.value.subscriptionTypeKey,
+      subscriptionTypeKey: fromGlobalSearch ? undefined : routeState.value.subscriptionTypeKey,
     })
   );
 }
 
 function backToPlatforms() {
+  if (routeState.value.allChannels) {
+    void router.push(
+      inspirationDiscoverPath(routeState.value.type, {
+        keyword: routeState.value.originKeyword,
+        mode: "search",
+      })
+    );
+    return;
+  }
   void router.push(
     inspirationDiscoverPath(routeState.value.type, {
       mode: routeState.value.subscriptionTypeKey ? "category" : "popular",
@@ -362,8 +354,10 @@ function submitSearch() {
   if (discoveryMode.value === "platform" && routeState.value.platformId) {
     void router.push(
       inspirationDiscoverPath(routeState.value.type, {
+        allChannels: routeState.value.allChannels,
         keyword,
         mode: "platform",
+        originKeyword: routeState.value.originKeyword,
         platformId: routeState.value.platformId,
         subscriptionTypeKey: routeState.value.subscriptionTypeKey,
       })
@@ -411,21 +405,6 @@ function requestSubscribe(item: InspirationDiscoveryChannel) {
   void openSubscribePreview(item);
 }
 
-function previewCoverUrl(item: InspirationSubscriptionItem) {
-  return item.coverSourceUrl
-    || (subscribeType.value === "video"
-      ? inspirationMediaPosterUrl(item, "video") || inspirationMediaUrl(item, "image")
-      : inspirationMediaUrl(item, "image"))
-    || item.platformLogoSourceUrl
-    || subscribeChannel.value?.iconSourceUrl
-    || subscribeChannel.value?.logoSourceUrl
-    || "";
-}
-
-function previewTime(item: InspirationSubscriptionItem) {
-  return formatInspirationFeedTime(item.publishedTime || item.feedTime);
-}
-
 function openTemplateModal(item: InspirationDiscoveryChannel) {
   if (!item.subscriptionAvailable) return;
   resetAddRss();
@@ -444,15 +423,10 @@ function openTemplateModal(item: InspirationDiscoveryChannel) {
 async function createTemplateFeed() {
   const item = templateChannel.value;
   if (!item || !item.subscriptionAvailable) return;
-  const parameterError = templateParameterError(
-    item,
-    templateValues.value
-  );
+  const parameterError = templateParameterError(item, templateValues.value);
   if (parameterError) {
     templateError.value = parameterError;
-    const focusField = templateFields(item).find((field) =>
-      parameterError.includes(field.title)
-    );
+    const focusField = templateFields(item).find((field) => parameterError.includes(field.title));
     void nextTick(() => {
       if (focusField) {
         document.getElementById(templateFieldInputId(focusField.key))?.focus();
@@ -476,11 +450,7 @@ async function createTemplateFeed() {
     addRssModalOpen.value = false;
     message.success("模板订阅已创建，首次采集任务已提交");
     await router.push(
-      inspirationPath(
-        routeTypeForSubscription(createdType),
-        "subscription",
-        follow.channelId || follow.targetId
-      )
+      inspirationPath(routeTypeForSubscription(createdType), "subscription", follow.channelId || follow.targetId)
     );
   } catch (error) {
     templateError.value = error instanceof Error ? error.message : "模板订阅创建失败";
@@ -489,10 +459,7 @@ async function createTemplateFeed() {
   }
 }
 
-async function toggleExistingFollow(
-  item: InspirationDiscoveryChannel,
-  followId: string | number
-) {
+async function toggleExistingFollow(item: InspirationDiscoveryChannel, followId: string | number) {
   const channelId = String(item.channelId);
   if (followOperatingChannelId.value === channelId) return;
   followOperatingChannelId.value = channelId;
@@ -517,9 +484,7 @@ async function confirmSubscribe() {
     await inspirationStore.followTarget("channel", item.channelId, "subscription", selectedType);
     subscribeModalOpen.value = false;
     message.success("订阅成功，系统将开始采集该频道");
-    await router.push(
-      inspirationPath(routeTypeForSubscription(selectedType), "subscription", item.channelId)
-    );
+    await router.push(inspirationPath(routeTypeForSubscription(selectedType), "subscription", item.channelId));
   } catch (error) {
     message.error(error instanceof Error ? error.message : "订阅失败");
   } finally {
@@ -620,11 +585,7 @@ async function createCustomFeed() {
     addRssModalOpen.value = false;
     message.success("订阅已创建，首次采集任务已提交");
     await router.push(
-      inspirationPath(
-        routeTypeForSubscription(createdType),
-        "subscription",
-        follow.channelId || follow.targetId
-      )
+      inspirationPath(routeTypeForSubscription(createdType), "subscription", follow.channelId || follow.targetId)
     );
   } catch (error) {
     addRssError.value = error instanceof Error ? error.message : "创建订阅失败";
@@ -669,9 +630,7 @@ async function previewOpmlFile() {
     const result = await previewInspirationOpml(opmlFile.value);
     opmlPreview.value = result;
     opmlVisibleLimit.value = 200;
-    opmlSelectedKeys.value = result.items
-      .filter((item) => item.status !== "duplicate")
-      .map((item) => item.itemKey);
+    opmlSelectedKeys.value = result.items.filter((item) => item.status !== "duplicate").map((item) => item.itemKey);
   } catch (error) {
     addRssError.value = error instanceof Error ? error.message : "OPML 预览失败";
   } finally {
@@ -730,9 +689,7 @@ function clearOpmlImportPolling() {
 }
 
 function recordValue(value: unknown): Record<string, unknown> {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 }
 
 function parsedJsonRecord(value: unknown): Record<string, unknown> {
@@ -768,15 +725,10 @@ function opmlProgressMessage(detail: Awaited<ReturnType<typeof getJobDetail>>) {
   if (total > 0) {
     return `已处理 ${processed} / ${total} 个，成功 ${succeeded} 个，失败 ${failed} 个。`;
   }
-  return status === "running"
-    ? "正在创建订阅频道和关注关系。"
-    : "导入任务正在等待执行。";
+  return status === "running" ? "正在创建订阅频道和关注关系。" : "导入任务正在等待执行。";
 }
 
-function startOpmlImportPolling(
-  jobId: string | number,
-  workspaceId: string | number
-) {
+function startOpmlImportPolling(jobId: string | number, workspaceId: string | number) {
   clearOpmlImportPolling();
   const sequence = opmlImportPollSequence;
   const poll = async () => {
@@ -791,9 +743,10 @@ function startOpmlImportPolling(
         const output = parsedJsonRecord(job["outputJson"]);
         const succeeded = Number(output["succeeded"] || 0);
         const failed = Number(output["failed"] || 0);
-        completionMessage.value = failed > 0
-          ? `已导入 ${succeeded} 个订阅，另有 ${failed} 个来源失败，可在任务详情查看原因。`
-          : `已成功导入 ${succeeded} 个订阅，首次采集将按计划分批执行。`;
+        completionMessage.value =
+          failed > 0
+            ? `已导入 ${succeeded} 个订阅，另有 ${failed} 个来源失败，可在任务详情查看原因。`
+            : `已成功导入 ${succeeded} 个订阅，首次采集将按计划分批执行。`;
         await inspirationStore.loadFollows(true).catch(() => undefined);
         clearOpmlImportPolling();
         return;
@@ -873,11 +826,7 @@ async function createHtmlFeed() {
     addRssModalOpen.value = false;
     message.success("网页订阅已创建，首次采集任务已提交");
     await router.push(
-      inspirationPath(
-        routeTypeForSubscription(createdType),
-        "subscription",
-        follow.channelId || follow.targetId
-      )
+      inspirationPath(routeTypeForSubscription(createdType), "subscription", follow.channelId || follow.targetId)
     );
   } catch (error) {
     addRssError.value = error instanceof Error ? error.message : "网页订阅创建失败";
@@ -888,10 +837,12 @@ async function createHtmlFeed() {
 
 watch(
   () => [
+    routeState.value.allChannels,
     routeState.value.type,
     routeState.value.view,
     routeState.value.discoverMode,
     routeState.value.keyword,
+    routeState.value.originKeyword,
     routeState.value.platformId,
     routeState.value.subscriptionTypeKey,
   ],
@@ -908,10 +859,7 @@ watch(opmlKeyword, () => {
 
 onMounted(async () => {
   searchKeyword.value = routeState.value.keyword || "";
-  await Promise.all([
-    inspirationStore.loadFollows().catch(() => undefined),
-    loadCurrentDiscovery(true),
-  ]);
+  await Promise.all([inspirationStore.loadFollows().catch(() => undefined), loadCurrentDiscovery(true)]);
 });
 
 onBeforeUnmount(clearOpmlImportPolling);
@@ -920,20 +868,26 @@ onBeforeUnmount(clearOpmlImportPolling);
 <template>
   <section class="inspiration-discovery" :aria-busy="inspirationStore.discoveryLoading">
     <div class="inspiration-discovery-search">
-      <label class="studio-workspace-search">
-        <Search aria-hidden="true" />
-        <AppInput
-          v-model:value="searchKeyword"
-          type="search"
-          :placeholder="discoverySearchPlaceholder"
-          aria-label="搜索订阅目录"
-          @keydown.enter.prevent="submitSearch"
-        />
-      </label>
-      <AppButton type="primary" class="studio-workspace-button-4char" @click="submitSearch">
-        搜索
-      </AppButton>
-      <AppButton @click="openCustomModal">
+      <div class="inspiration-discovery-search-control studio-workspace-search-group">
+        <label class="studio-workspace-search">
+          <Search aria-hidden="true" />
+          <AppInput
+            v-model:value="searchKeyword"
+            type="search"
+            :placeholder="discoverySearchPlaceholder"
+            aria-label="搜索订阅目录"
+            @keydown.enter.prevent="submitSearch"
+          />
+        </label>
+        <AppButton
+          type="primary"
+          class="inspiration-discovery-search-action studio-workspace-button-4char"
+          @click="submitSearch"
+        >
+          搜索
+        </AppButton>
+      </div>
+      <AppButton class="inspiration-discovery-add-action" @click="openCustomModal">
         <Rss aria-hidden="true" />
         添加 RSS
       </AppButton>
@@ -941,11 +895,7 @@ onBeforeUnmount(clearOpmlImportPolling);
 
     <div class="inspiration-discovery-controls">
       <div>
-        <AppButton
-          v-if="discoveryMode === 'platform'"
-          type="text"
-          @click="backToPlatforms"
-        >
+        <AppButton v-if="discoveryMode === 'platform'" type="text" @click="backToPlatforms">
           <ArrowLeft aria-hidden="true" />
           返回平台
         </AppButton>
@@ -954,7 +904,7 @@ onBeforeUnmount(clearOpmlImportPolling);
           class="inspiration-discovery-mode-tabs"
           aria-label="订阅目录模式"
           :options="DISCOVERY_MODE_OPTIONS"
-          :value="discoveryMode === 'search' ? 'popular' : discoveryMode"
+          :value="discoveryMode === 'search' ? 'category' : discoveryMode"
           @update:value="switchDiscoveryMode"
         />
       </div>
@@ -967,7 +917,7 @@ onBeforeUnmount(clearOpmlImportPolling);
     </div>
 
     <AppSegmented
-      v-if="discoveryMode === 'popular'"
+      v-if="discoveryMode === 'popular' && !routeState.keyword"
       class="inspiration-discovery-type-tabs"
       aria-label="高热 RSS 灵感类型"
       :options="TYPE_OPTIONS"
@@ -1002,10 +952,7 @@ onBeforeUnmount(clearOpmlImportPolling);
     </div>
 
     <template v-else-if="showPlatforms">
-      <div
-        v-if="inspirationStore.discoveryPlatforms.length"
-        class="inspiration-platform-directory"
-      >
+      <div v-if="inspirationStore.discoveryPlatforms.length" class="inspiration-platform-directory">
         <button
           v-for="platform in inspirationStore.discoveryPlatforms"
           :key="platform.platformId"
@@ -1013,22 +960,14 @@ onBeforeUnmount(clearOpmlImportPolling);
           class="inspiration-platform-card"
           @click="openPlatform(platform)"
         >
-          <PlatformAvatar
-            :name="platform.platformName"
-            :src="platform.logoSourceUrl"
-            size="large"
-          />
+          <PlatformAvatar :name="platform.platformName" :src="platform.logoSourceUrl" size="large" />
           <span class="inspiration-platform-copy">
             <strong>{{ platform.platformName }}</strong>
             <small>{{ platform.channelCount }} 个频道 · {{ platform.subscriberCount }} 个工作区订阅</small>
             <span>
               {{
                 platform.subscriptionTypeKeys
-                  .map(
-                    (key) =>
-                      inspirationStore.discoveryCategories.find((item) => item.key === key)
-                        ?.label || key
-                  )
+                  .map((key) => inspirationStore.discoveryCategories.find((item) => item.key === key)?.label || key)
                   .join(" / ")
               }}
             </span>
@@ -1043,10 +982,7 @@ onBeforeUnmount(clearOpmlImportPolling);
     </template>
 
     <template v-else>
-      <div
-        v-if="inspirationStore.discoveryChannels.length"
-        class="inspiration-discovery-list"
-      >
+      <div v-if="inspirationStore.discoveryChannels.length" class="inspiration-discovery-list">
         <article
           v-for="item in inspirationStore.discoveryChannels"
           :key="item.channelId"
@@ -1063,12 +999,8 @@ onBeforeUnmount(clearOpmlImportPolling);
               <span>{{ typeLabel(item.recommendedType) }}</span>
             </div>
             <p>{{ subscriptionChannelDescription(item) }}</p>
-            <small v-if="templateParameters(item).length">
-              需要参数：{{ templateParameters(item).join("、") }}
-            </small>
-            <small v-else>
-              {{ item.platformName || "自定义 RSS" }} · {{ item.subscriberCount }} 个工作区订阅
-            </small>
+            <small v-if="templateParameters(item).length"> 需要参数：{{ templateParameters(item).join("、") }} </small>
+            <small v-else> {{ item.platformName || "自定义 RSS" }} · {{ item.subscriberCount }} 个工作区订阅 </small>
           </div>
           <div class="inspiration-discovery-actions">
             <AppButton
@@ -1084,10 +1016,10 @@ onBeforeUnmount(clearOpmlImportPolling);
                 !item.subscriptionAvailable
                   ? 'default'
                   : item.followed
-                  ? 'default'
-                  : item.followable || templateFields(item).length === 0
-                    ? 'primary'
-                    : 'default'
+                    ? 'default'
+                    : item.followable || templateFields(item).length === 0
+                      ? 'primary'
+                      : 'default'
               "
               :disabled="!item.subscriptionAvailable"
               :loading="followOperatingChannelId === String(item.channelId)"
@@ -1095,19 +1027,16 @@ onBeforeUnmount(clearOpmlImportPolling);
             >
               <Wrench v-if="!item.subscriptionAvailable" aria-hidden="true" />
               <Check v-else-if="item.followed" aria-hidden="true" />
-              <CirclePlus
-                v-else-if="item.followable || templateFields(item).length === 0"
-                aria-hidden="true"
-              />
+              <CirclePlus v-else-if="item.followable || templateFields(item).length === 0" aria-hidden="true" />
               <Settings2 v-else aria-hidden="true" />
               {{
                 !item.subscriptionAvailable
                   ? "维护中"
                   : item.followed
-                  ? "已订阅"
-                  : item.followable || templateFields(item).length === 0
-                    ? "订阅"
-                    : "填写参数"
+                    ? "已订阅"
+                    : item.followable || templateFields(item).length === 0
+                      ? "订阅"
+                      : "填写参数"
               }}
             </AppButton>
           </div>
@@ -1116,9 +1045,7 @@ onBeforeUnmount(clearOpmlImportPolling);
       <AppEmpty
         v-else-if="!inspirationStore.discoveryLoading"
         :description="
-          discoveryMode === 'popular'
-            ? '暂时没有可展示的高热 RSS 频道。'
-            : '该平台暂时没有可展示的 RSS 频道。'
+          discoveryMode === 'popular' ? '暂时没有可展示的高热 RSS 频道。' : '该平台暂时没有可展示的 RSS 频道。'
         "
       />
     </template>
@@ -1132,148 +1059,27 @@ onBeforeUnmount(clearOpmlImportPolling);
       <span v-if="inspirationStore.discoveryLoading">正在加载更多订阅</span>
     </div>
 
-    <AppModal
+    <SubscriptionTypePreviewModal
       :open="subscribeModalOpen"
       title="预览并订阅"
       description="系统会推荐展示类型，你可以根据实际内容调整。RSS 频道本身不会重复创建。"
-      size="lg"
-      body-class="inspiration-subscribe-preview-modal"
       :confirm-loading="Boolean(followOperatingChannelId)"
       ok-text="确认订阅"
-      @ok="confirmSubscribe"
+      :channel-name="subscribeChannel?.channelName"
+      :platform-name="subscribeChannel?.platformName"
+      :icon-source-url="subscribeChannel?.iconSourceUrl || subscribeChannel?.logoSourceUrl"
+      :channel-meta="`${subscribeChannel?.platformName || 'RSS 频道'} · ${subscribeChannel?.subscriberCount || 0} 个工作区订阅`"
+      :recommended-type="subscribeChannel?.recommendedType"
+      :recommendation-reason="subscribeChannel?.recommendationReason"
+      :selected-type="subscribeType"
+      :preview-items="subscribePreviewItems"
+      :preview-loading="subscribePreviewLoading"
+      :preview-error="subscribePreviewError"
+      empty-text="暂时没有已采集样本，订阅后会立即执行首次采集。"
+      @confirm="confirmSubscribe"
+      @update:selected-type="subscribeType = $event"
       @update:open="subscribeModalOpen = $event"
-    >
-      <div class="inspiration-subscribe-preview">
-        <header class="inspiration-subscribe-channel-head">
-          <PlatformAvatar
-            :name="subscribeChannel?.platformName || subscribeChannel?.channelName || 'RSS'"
-            :src="subscribeChannel?.iconSourceUrl || subscribeChannel?.logoSourceUrl"
-            size="large"
-          />
-          <div>
-            <strong>{{ subscribeChannel?.channelName }}</strong>
-            <span>
-              {{ subscribeChannel?.platformName || "RSS 频道" }} ·
-              {{ subscribeChannel?.subscriberCount || 0 }} 个工作区订阅
-            </span>
-          </div>
-          <em>
-            推荐 {{ typeLabel(subscribeChannel?.recommendedType) }}
-          </em>
-        </header>
-
-        <section class="inspiration-subscribe-type-section">
-          <div>
-            <strong>展示为</strong>
-            <span>{{ subscribeChannel?.recommendationReason }}</span>
-          </div>
-          <div class="inspiration-subscribe-type-grid">
-            <button
-              v-for="item in TYPE_OPTIONS"
-              :key="item.value"
-              type="button"
-              :class="{ active: subscribeType === item.value }"
-              @click="subscribeType = contentType(item.value)"
-            >
-              <component :is="item.icon" aria-hidden="true" />
-              <span>{{ item.label }}</span>
-            </button>
-          </div>
-        </section>
-
-        <section class="inspiration-channel-preview-section">
-          <header>
-            <div>
-              <strong>{{ subscribeTypeMeta?.label }}预览</strong>
-              <span>最近内容将按这种方式出现在订阅页</span>
-            </div>
-            <Users aria-hidden="true" />
-          </header>
-
-          <div v-if="subscribePreviewLoading" class="inspiration-channel-preview-state">
-            <LoaderCircle class="animate-spin" aria-hidden="true" />
-            <span>正在加载频道样本</span>
-          </div>
-          <AppAlert
-            v-else-if="subscribePreviewError"
-            type="warning"
-            show-icon
-            :message="subscribePreviewError"
-          />
-          <div
-            v-else-if="!subscribePreviewItems.length"
-            class="inspiration-channel-preview-state"
-          >
-            <Rss aria-hidden="true" />
-            <span>暂时没有已采集样本，订阅后会立即执行首次采集。</span>
-          </div>
-
-          <div
-            v-else-if="subscribeType === 'social'"
-            class="inspiration-preview-social-list"
-          >
-            <article v-for="item in subscribePreviewItems" :key="item.itemId">
-              <PlatformAvatar
-                :name="item.author || item.platformName || item.channelName"
-                :src="item.platformLogoSourceUrl"
-              />
-              <div>
-                <header>
-                  <strong>{{ item.author || item.platformName || item.channelName }}</strong>
-                  <span>{{ previewTime(item) }}</span>
-                </header>
-                <p>{{ item.summary || item.title }}</p>
-                <img v-if="previewCoverUrl(item)" :src="previewCoverUrl(item)" :alt="item.title" />
-              </div>
-            </article>
-          </div>
-
-          <div
-            v-else-if="subscribeType === 'image' || subscribeType === 'video'"
-            class="inspiration-preview-media-grid"
-            :class="`is-${subscribeType}`"
-          >
-            <article v-for="item in subscribePreviewItems" :key="item.itemId">
-              <div>
-                <img v-if="previewCoverUrl(item)" :src="previewCoverUrl(item)" :alt="item.title" />
-                <component :is="subscribeType === 'video' ? Video : ImageIcon" v-else aria-hidden="true" />
-                <span v-if="subscribeType === 'video'"><Video aria-hidden="true" /></span>
-              </div>
-              <strong>{{ item.title }}</strong>
-              <small>{{ item.channelName }} · {{ previewTime(item) }}</small>
-            </article>
-          </div>
-
-          <div
-            v-else-if="subscribeType === 'audio'"
-            class="inspiration-preview-audio-list"
-          >
-            <article v-for="item in subscribePreviewItems" :key="item.itemId">
-              <div class="inspiration-preview-audio-cover">
-                <img v-if="previewCoverUrl(item)" :src="previewCoverUrl(item)" :alt="item.title" />
-                <Music2 v-else aria-hidden="true" />
-              </div>
-              <div>
-                <strong>{{ item.title }}</strong>
-                <span>{{ item.author || item.channelName }} · {{ previewTime(item) }}</span>
-              </div>
-              <Music2 aria-hidden="true" />
-            </article>
-          </div>
-
-          <div v-else class="inspiration-preview-article-list">
-            <article v-for="item in subscribePreviewItems" :key="item.itemId">
-              <img v-if="previewCoverUrl(item)" :src="previewCoverUrl(item)" :alt="item.title" />
-              <div>
-                <strong>{{ item.title }}</strong>
-                <p>{{ item.summary || "暂无摘要" }}</p>
-                <span>{{ item.channelName }} · {{ previewTime(item) }}</span>
-              </div>
-            </article>
-          </div>
-        </section>
-      </div>
-    </AppModal>
+    />
 
     <AppModal
       :open="addRssModalOpen"
@@ -1305,9 +1111,7 @@ onBeforeUnmount(clearOpmlImportPolling);
                 placeholder="https://example.com 或 https://example.com/feed.xml"
                 @keydown.enter.prevent="recognizeSource"
               />
-              <AppButton type="primary" :loading="addRssLoading" @click="recognizeSource">
-                识别来源
-              </AppButton>
+              <AppButton type="primary" :loading="addRssLoading" @click="recognizeSource"> 识别来源 </AppButton>
             </div>
           </label>
           <div class="inspiration-add-rss-alternatives">
@@ -1334,11 +1138,7 @@ onBeforeUnmount(clearOpmlImportPolling);
         </div>
 
         <div v-else-if="addRssStep === 'feed'" class="inspiration-custom-form">
-          <AppAlert
-            type="success"
-            show-icon
-            :message="sourceRecognition?.message || '订阅源识别成功'"
-          />
+          <AppAlert type="success" show-icon :message="sourceRecognition?.message || '订阅源识别成功'" />
           <label>
             <span>订阅地址</span>
             <AppInput v-model:value="addRssUrl" disabled />
@@ -1356,10 +1156,7 @@ onBeforeUnmount(clearOpmlImportPolling);
               @update:value="addRssType = contentType($event)"
             />
           </label>
-          <div
-            v-if="sourceRecognition?.samples.length"
-            class="inspiration-add-rss-samples"
-          >
+          <div v-if="sourceRecognition?.samples.length" class="inspiration-add-rss-samples">
             <span>内容样例</span>
             <ul>
               <li v-for="sample in sourceRecognition.samples" :key="`${sample.url}-${sample.title}`">
@@ -1369,10 +1166,7 @@ onBeforeUnmount(clearOpmlImportPolling);
           </div>
         </div>
 
-        <div
-          v-else-if="addRssStep === 'template'"
-          class="inspiration-custom-form inspiration-template-form"
-        >
+        <div v-else-if="addRssStep === 'template'" class="inspiration-custom-form inspiration-template-form">
           <div class="inspiration-add-rss-step-heading">
             <strong>{{ templateChannel?.channelName }}</strong>
             <span>填写参数后，系统会自动拼接并验证 RSS 地址。</span>
@@ -1383,10 +1177,7 @@ onBeforeUnmount(clearOpmlImportPolling);
             show-icon
             :message="templateServerPrerequisite(templateChannel)"
           />
-          <label
-            v-for="field in templateFields(templateChannel)"
-            :key="field.key"
-          >
+          <label v-for="field in templateFields(templateChannel)" :key="field.key">
             <span class="inspiration-template-field-label">
               <span>{{ field.title }}</span>
               <small>{{ field.required ? "必填" : field.anyOfRequired ? "任选一项" : "可选" }}</small>
@@ -1441,9 +1232,7 @@ onBeforeUnmount(clearOpmlImportPolling);
           </div>
           <details class="inspiration-opml-export-help">
             <summary>还没有 OPML 文件？</summary>
-            <p>
-              打开原阅读器的设置，搜索“导出”“Import & Export”或“OPML”，导出订阅后回到这里选择文件。
-            </p>
+            <p>打开原阅读器的设置，搜索“导出”“Import & Export”或“OPML”，导出订阅后回到这里选择文件。</p>
             <ul>
               <li><strong>Folo</strong><span>在设置的导入与导出区域下载 OPML。</span></li>
               <li><strong>Feedly</strong><span>在订阅源管理区域选择导出 OPML。</span></li>
@@ -1467,9 +1256,7 @@ onBeforeUnmount(clearOpmlImportPolling);
           <div v-if="opmlPreview" class="inspiration-opml-preview">
             <div>
               <strong>{{ opmlPreview.importableCount }} 个可导入</strong>
-              <span>
-                已存在 {{ opmlPreview.existingCount }} 个，重复 {{ opmlPreview.duplicateCount }} 个
-              </span>
+              <span> 已存在 {{ opmlPreview.existingCount }} 个，重复 {{ opmlPreview.duplicateCount }} 个 </span>
             </div>
             <AppInput
               v-if="opmlPreview.items.length > 20"
@@ -1492,13 +1279,7 @@ onBeforeUnmount(clearOpmlImportPolling);
                     <small>{{ item.folderPath || item.feedUrl }}</small>
                   </span>
                   <em>
-                    {{
-                      item.status === "existing"
-                        ? "已存在"
-                        : item.status === "duplicate"
-                          ? "重复"
-                          : "可导入"
-                    }}
+                    {{ item.status === "existing" ? "已存在" : item.status === "duplicate" ? "重复" : "可导入" }}
                   </em>
                 </label>
               </li>
@@ -1530,11 +1311,7 @@ onBeforeUnmount(clearOpmlImportPolling);
           </div>
           <label>
             <span>网页地址</span>
-            <AppInput
-              v-model:value="addRssUrl"
-              type="url"
-              placeholder="https://example.com/news"
-            />
+            <AppInput v-model:value="addRssUrl" type="url" placeholder="https://example.com/news" />
           </label>
           <label>
             <span>频道名称</span>
@@ -1628,40 +1405,21 @@ onBeforeUnmount(clearOpmlImportPolling);
       </div>
 
       <template #footer>
-        <AppButton
-          v-if="addRssStep === 'source'"
-          @click="addRssModalOpen = false"
-        >
-          取消
-        </AppButton>
+        <AppButton v-if="addRssStep === 'source'" @click="addRssModalOpen = false"> 取消 </AppButton>
         <template v-else-if="addRssStep === 'feed'">
           <AppButton @click="returnToAddRssSource">返回</AppButton>
-          <AppButton type="primary" :loading="addRssLoading" @click="createCustomFeed">
-            添加并订阅
-          </AppButton>
+          <AppButton type="primary" :loading="addRssLoading" @click="createCustomFeed"> 添加并订阅 </AppButton>
         </template>
         <template v-else-if="addRssStep === 'template'">
           <AppButton @click="returnToAddRssSource">返回</AppButton>
-          <AppButton type="primary" :loading="templateCreating" @click="createTemplateFeed">
-            创建并订阅
-          </AppButton>
+          <AppButton type="primary" :loading="templateCreating" @click="createTemplateFeed"> 创建并订阅 </AppButton>
         </template>
         <template v-else-if="addRssStep === 'opml'">
           <AppButton @click="returnToAddRssSource">返回</AppButton>
-          <AppButton
-            v-if="!opmlPreview"
-            type="primary"
-            :loading="addRssLoading"
-            @click="previewOpmlFile"
-          >
+          <AppButton v-if="!opmlPreview" type="primary" :loading="addRssLoading" @click="previewOpmlFile">
             预览文件
           </AppButton>
-          <AppButton
-            v-else
-            type="primary"
-            :loading="addRssLoading"
-            @click="submitOpmlImport"
-          >
+          <AppButton v-else type="primary" :loading="addRssLoading" @click="submitOpmlImport">
             导入 {{ opmlSelectedKeys.length }} 个订阅
           </AppButton>
         </template>
@@ -1671,22 +1429,11 @@ onBeforeUnmount(clearOpmlImportPolling);
             <WandSparkles aria-hidden="true" />
             预览
           </AppButton>
-          <AppButton
-            v-if="htmlPreview"
-            type="primary"
-            :loading="addRssLoading"
-            @click="createHtmlFeed"
-          >
+          <AppButton v-if="htmlPreview" type="primary" :loading="addRssLoading" @click="createHtmlFeed">
             添加并订阅
           </AppButton>
         </template>
-        <AppButton
-          v-else
-          type="primary"
-          @click="addRssModalOpen = false"
-        >
-          完成
-        </AppButton>
+        <AppButton v-else type="primary" @click="addRssModalOpen = false"> 完成 </AppButton>
       </template>
     </AppModal>
   </section>

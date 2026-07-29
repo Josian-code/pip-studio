@@ -32,12 +32,12 @@ describe("AppMenuPanel admin inspiration menu", () => {
       expect(host.textContent).not.toContain("平台运营台");
 
       const newsButton = Array.from(host.querySelectorAll("button")).find((button) =>
-        button.textContent?.includes("资讯选题"),
+        button.textContent?.includes("资讯选题")
       );
       newsButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 
       const imageButton = Array.from(host.querySelectorAll("button")).find((button) =>
-        button.textContent?.includes("图片灵感"),
+        button.textContent?.includes("图片灵感")
       );
       imageButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 
@@ -259,9 +259,7 @@ describe("AppMenuPanel admin inspiration menu", () => {
     app.mount(host);
 
     try {
-      const typeButtons = Array.from(
-        host.querySelectorAll<HTMLButtonElement>(".studio-inspiration-type-item")
-      );
+      const typeButtons = Array.from(host.querySelectorAll<HTMLButtonElement>(".studio-inspiration-type-item"));
       expect(typeButtons).toHaveLength(6);
       expect(typeButtons.map((button) => button.getAttribute("aria-label"))).toEqual([
         "全部热榜",
@@ -284,20 +282,14 @@ describe("AppMenuPanel admin inspiration menu", () => {
       expect(host.querySelector(".studio-inspiration-unread")?.textContent).toBe("99+");
       expect(host.textContent).toContain("新增订阅");
 
-      const imageButton = typeButtons.find(
-        (button) => button.getAttribute("aria-label") === "图片"
-      );
+      const imageButton = typeButtons.find((button) => button.getAttribute("aria-label") === "图片");
       imageButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       expect(events).toContain("/ideas?type=image&view=subscription");
 
-      const expandButton = host.querySelector<HTMLButtonElement>(
-        '[aria-label="展开设计平台订阅频道"]'
-      );
+      const expandButton = host.querySelector<HTMLButtonElement>('[aria-label="展开设计平台订阅频道"]');
       expect(expandButton?.getAttribute("aria-expanded")).toBe("false");
 
-      const platformSubscriptionButton = host.querySelector<HTMLButtonElement>(
-        ".studio-inspiration-platform-item"
-      );
+      const platformSubscriptionButton = host.querySelector<HTMLButtonElement>(".studio-inspiration-platform-item");
       platformSubscriptionButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       await nextTick();
       expect(events).toContain(
@@ -307,24 +299,31 @@ describe("AppMenuPanel admin inspiration menu", () => {
       expect(host.textContent).toContain("设计灵感");
       expect(host.textContent).toContain("设计素材");
 
-      expect(
-        host.querySelector('[aria-label="展开视频平台订阅频道"]')
-      ).toBeNull();
-      const singleChannelPlatformButton = Array.from(host.querySelectorAll("button")).find(
-        (button) => button.textContent?.includes("视频观察")
+      expect(host.querySelector('[aria-label="展开视频平台订阅频道"]')).toBeNull();
+      const singleChannelPlatformButton = Array.from(host.querySelectorAll("button")).find((button) =>
+        button.textContent?.includes("视频观察")
       );
       singleChannelPlatformButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       expect(events).toContain(
         "/ideas?type=hotlist&view=subscription&channelId=203&platformId=302&subscriptionType=video"
       );
 
-      const channelSubscriptionButton = Array.from(host.querySelectorAll("button")).find(
-        (button) => button.textContent?.includes("设计素材")
+      const channelSubscriptionButton = Array.from(host.querySelectorAll("button")).find((button) =>
+        button.textContent?.includes("设计素材")
       );
       channelSubscriptionButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       expect(events).toContain(
         "/ideas?type=hotlist&view=subscription&channelId=204&platformId=301&subscriptionType=image"
       );
+
+      channelSubscriptionButton?.dispatchEvent(
+        new MouseEvent("contextmenu", { bubbles: true, clientX: 20, clientY: 20 })
+      );
+      await nextTick();
+      await new Promise((resolve) => window.setTimeout(resolve, 0));
+      expect(document.body.textContent).toContain("全部已读");
+      expect(document.body.textContent).toContain("移动分类");
+      expect(document.body.textContent).toContain("取消订阅");
     } finally {
       app.unmount();
     }

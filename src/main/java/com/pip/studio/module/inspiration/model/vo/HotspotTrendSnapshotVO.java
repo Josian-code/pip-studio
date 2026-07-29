@@ -18,8 +18,8 @@ public class HotspotTrendSnapshotVO {
     @Schema(description = "渠道 key")
     String channelKey;
 
-    @Schema(description = "渠道内排名")
-    Integer rankNo;
+    @Schema(description = "该采样时刻按统一热度分计算的全网排名")
+    Integer heatRankNo;
 
     @Schema(description = "原始热度数值")
     Double rawHeatValue;

@@ -241,7 +241,7 @@ watch(
       return;
     }
     const loaded = await inspirationStore.loadSubscriptionDetail(itemId).catch(() => null);
-    if (loaded?.unread) {
+    if (loaded) {
       await inspirationStore.markItemRead(loaded.channelId, loaded.itemId).catch(() => undefined);
     }
     if (
@@ -262,7 +262,7 @@ watch(
     <section class="inspiration-filter-panel" aria-label="订阅筛选">
       <div class="inspiration-search-line">
         <span class="inspiration-filter-label">搜索</span>
-        <div class="inspiration-search-control">
+        <div class="inspiration-search-control studio-workspace-search-group">
           <label class="inspiration-search studio-workspace-search">
             <Search aria-hidden="true" />
             <AppInput
