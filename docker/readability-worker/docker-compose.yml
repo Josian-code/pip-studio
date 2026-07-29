@@ -12,7 +12,7 @@ services:
       - "127.0.0.1:19093:8090"
     environment:
       # 内部接口令牌，必须与应用 Compose 中的 Readability 令牌一致。
-      PIP_READABILITY_AUTH_TOKEN: pip-studio-readability-internal
+      PIP_READABILITY_AUTH_TOKEN: pip-studio-readability-internal-change-me
       # 单实例允许并行提取正文的最大请求数。
       PIP_READABILITY_MAX_CONCURRENCY: "4"
       # 单次请求体上限，单位字节，当前为 2 MiB。

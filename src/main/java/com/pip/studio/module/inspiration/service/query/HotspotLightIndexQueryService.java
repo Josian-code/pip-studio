@@ -630,19 +630,7 @@ public class HotspotLightIndexQueryService {
         query.apply("""
                 EXISTS (
                     SELECT 1
-                    FROM jsonb_array_elements_text(
-                        CASE
-                            WHEN jsonb_typeof(tb_hotspot_item.f_source_channel_item_ids_json) = 'array'
-                                THEN tb_hotspot_item.f_source_channel_item_ids_json
-                            ELSE '[]'::jsonb
-                        END
-                    ) source_id
-                    JOIN tb_inspiration_channel_item ci
-                      ON ci.f_id = CASE
-                          WHEN source_id ~ '^[0-9]+$' THEN source_id::bigint
-                          ELSE NULL
-                      END
-                     AND ci.f_deleted = 0
+                    FROM tb_inspiration_channel_item ci
                     JOIN tb_inspiration_channel c
                       ON c.f_id = ci.f_channel_id
                      AND c.f_hotlist_enabled = true
@@ -657,6 +645,8 @@ public class HotspotLightIndexQueryService {
                       ON p.f_id = c.f_platform_id
                      AND p.f_lifecycle_status = 'active'
                      AND p.f_deleted = 0
+                    WHERE ci.f_id = tb_hotspot_item.f_primary_channel_item_id
+                      AND ci.f_deleted = 0
                 )
                 """);
         appendIndustryFilter(query, form.getIndustryKey());

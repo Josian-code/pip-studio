@@ -725,6 +725,11 @@ class HotspotLightIndexQueryServiceTest {
         assertThat(result.getChannels())
                 .extracting("channelId", "key")
                 .containsExactly(tuple(11L, "hacker-news-top"));
+        ArgumentCaptor<LambdaQueryWrapper<TbHotspotItem>> queryCaptor = ArgumentCaptor.forClass(LambdaQueryWrapper.class);
+        verify(itemMapper).selectCount(queryCaptor.capture());
+        assertThat(queryCaptor.getValue().getSqlSegment())
+                .contains("f_primary_channel_item_id")
+                .doesNotContain("jsonb_array_elements_text");
     }
 
     private HotspotLightIndexQueryService service() {

@@ -129,19 +129,7 @@
           AND h.f_deleted = 0
           AND EXISTS (
               SELECT 1
-              FROM jsonb_array_elements_text(
-                  CASE
-                      WHEN jsonb_typeof(h.f_source_channel_item_ids_json) = 'array'
-                          THEN h.f_source_channel_item_ids_json
-                      ELSE '[]'::jsonb
-                  END
-              ) source_id
-              JOIN tb_inspiration_channel_item ci
-                ON ci.f_id = CASE
-                    WHEN source_id ~ '^[0-9]+$' THEN source_id::bigint
-                    ELSE NULL
-                END
-               AND ci.f_deleted = 0
+              FROM tb_inspiration_channel_item ci
               JOIN tb_inspiration_channel c
                 ON c.f_id = ci.f_channel_id
               <include refid="executableHotlistChannelConditions"/>
@@ -149,6 +137,8 @@
                 ON p.f_id = c.f_platform_id
                AND p.f_lifecycle_status = 'active'
                AND p.f_deleted = 0
+              WHERE ci.f_id = h.f_primary_channel_item_id
+                AND ci.f_deleted = 0
           )
           AND (
               (
@@ -1329,38 +1319,30 @@
             resultType="com.pip.studio.module.inspiration.model.dto.HotspotHeatRankRow">
         WITH ranked_hotspots AS (
             SELECT
-                f_id AS hotspot_item_id,
+                h.f_id AS hotspot_item_id,
                 CAST(ROW_NUMBER() OVER (
                     ORDER BY
-                        f_heat_score DESC,
-                        f_last_seen_time DESC,
-                        f_id DESC
+                        h.f_heat_score DESC,
+                        h.f_last_seen_time DESC,
+                        h.f_id DESC
                 ) AS INTEGER) AS heat_rank_no,
-                f_heat_score AS heat_score
-            FROM tb_hotspot_item
-            WHERE f_display_status = 'active'
-              AND f_heat_score &gt; 0
-              AND f_last_seen_time &gt;= #{cutoffTime}
-              AND f_deleted = 0
+                h.f_heat_score AS heat_score
+            FROM tb_hotspot_item h
+            WHERE h.f_display_status = 'active'
+              AND h.f_heat_score &gt; 0
+              AND h.f_last_seen_time &gt;= #{cutoffTime}
+              AND h.f_deleted = 0
               AND EXISTS (
                   SELECT 1
-                  FROM jsonb_array_elements_text(
-                      CASE
-                          WHEN jsonb_typeof(tb_hotspot_item.f_source_channel_item_ids_json) = 'array'
-                              THEN tb_hotspot_item.f_source_channel_item_ids_json
-                          ELSE '[]'::jsonb
-                      END
-                  ) source_id
-                  JOIN tb_inspiration_channel_item ci
-                    ON ci.f_id = source_id::bigint
-                   AND ci.f_deleted = 0
+                  FROM tb_inspiration_channel_item ci
                   JOIN tb_inspiration_channel c
                     ON c.f_id = ci.f_channel_id
                   JOIN tb_inspiration_platform p
                     ON p.f_id = c.f_platform_id
                    AND p.f_lifecycle_status = 'active'
                    AND p.f_deleted = 0
-                  WHERE source_id ~ '^[0-9]+$'
+                  WHERE ci.f_id = h.f_primary_channel_item_id
+                    AND ci.f_deleted = 0
                   <include refid="executableHotlistChannelConditions"/>
               )
         )

@@ -4,6 +4,9 @@ services:
   browser-worker:
     build:
       context: ../../workers/hotspot-browser
+      args:
+        # 当前网络使用微软 Playwright 镜像代理；可改回 mcr.microsoft.com/playwright:v1.61.1-noble。
+        PLAYWRIGHT_BASE_IMAGE: m.daocloud.io/mcr.microsoft.com/playwright:v1.61.1-noble
     image: pip/studio-browser-worker:1.0.0
     container_name: pip-studio-browser-worker
     restart: unless-stopped
@@ -12,7 +15,7 @@ services:
       - "127.0.0.1:19095:8090"
     environment:
       # 内部接口令牌，必须与应用 Compose 中的 Browser 令牌一致。
-      PIP_BROWSER_AUTH_TOKEN: pip-studio-browser-internal
+      PIP_BROWSER_AUTH_TOKEN: pip-studio-browser-internal-change-me
       # 单实例允许并行渲染页面的最大请求数。
       PIP_BROWSER_MAX_CONCURRENCY: "2"
       # 单次控制请求体上限，单位字节。

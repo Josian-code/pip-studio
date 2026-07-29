@@ -44,17 +44,41 @@ class HotspotLiveQueryServiceTest {
     private HotspotItemIdentityService itemIdentityService;
 
     @Test
-    void listHotspotsAlwaysUsesThePostgresFactPage() {
+    void listHotspotsReturnsSharedCacheWithoutTouchingPostgres() {
         HotspotListForm form = new HotspotListForm();
         form.setPlatformKey("hacker-news");
-        HotspotListVO page = list("fallback");
-        when(lightIndexQueryService.listHotspotsFromPostgres(form)).thenReturn(page);
+        HotspotListVO page = list("fresh");
+        when(cacheService.listQueryHash(form)).thenReturn("query-hash");
+        when(cacheService.getJson(
+                RedisConstant.HOTSPOT_LIST_CACHE + "query-hash",
+                HotspotListVO.class
+        )).thenReturn(Optional.of(page));
 
         HotspotListVO result = service().listHotspots(form);
 
         assertThat(result).isSameAs(page);
-        verify(lightIndexQueryService).listHotspotsFromPostgres(form);
-        verifyNoInteractions(cacheService);
+        verify(lightIndexQueryService, never()).listHotspotsFromPostgres(any());
+    }
+
+    @Test
+    void listHotspotsCachesPostgresFactPageOnMiss() {
+        HotspotListForm form = new HotspotListForm();
+        HotspotListVO page = list("fallback");
+        when(cacheService.listQueryHash(form)).thenReturn("query-hash");
+        when(cacheService.getJson(
+                RedisConstant.HOTSPOT_LIST_CACHE + "query-hash",
+                HotspotListVO.class
+        )).thenReturn(Optional.empty());
+        when(lightIndexQueryService.listHotspotsFromPostgres(form)).thenReturn(page);
+
+        HotspotListVO result = service().listHotspots(form);
+
+        assertThat(result.getCacheStatus()).isEqualTo("fresh");
+        verify(cacheService).setJson(
+                RedisConstant.HOTSPOT_LIST_CACHE + "query-hash",
+                result,
+                Duration.ofMinutes(5)
+        );
     }
 
     @Test

@@ -20,9 +20,10 @@ services:
       # RSSHub 缓存使用 Redis。
       CACHE_TYPE: redis
       # RSSHub 使用独立 Redis DB，避免与 Pip Studio 业务缓存混用 key。
-      REDIS_URL: redis://:pip_studio_redis_dev@pip-studio-redis:6379/2
-      # 容器访问外网需要代理时，应填写容器可达地址，例如 http://host.docker.internal:7890。
+      REDIS_URL: redis://:pip_studio_redis_change_me@pip-studio-redis:6379/2
+      # Node.js HTTP 请求代理；默认留空表示直连。
       HTTP_PROXY: ""
+      # Node.js HTTPS 请求代理；默认留空表示直连。
       HTTPS_PROXY: ""
       # 以下地址始终直连，不经过代理。
       NO_PROXY: localhost,127.0.0.1,pip-studio-redis
@@ -36,29 +37,45 @@ services:
       REQUEST_TIMEOUT: "10000"
       # 避免 RSSHub 内部重试与 Pip Studio 重试叠加。
       REQUEST_RETRY: "0"
-      # X / Twitter 路由至少配置一种认证方式。优先使用 AUTH_TOKEN；OAuth 与第三方 API 作为替代方案。
+      # X / Twitter Cookie 认证令牌，受限路由按需填写。
       TWITTER_AUTH_TOKEN: ""
+      # X / Twitter OAuth Consumer Key，使用 OAuth 时填写。
       TWITTER_CONSUMER_KEY: ""
+      # X / Twitter OAuth Consumer Secret，使用 OAuth 时填写。
       TWITTER_CONSUMER_SECRET: ""
+      # X / Twitter OAuth Access Token，使用 OAuth 时填写。
       TWITTER_ACCESS_TOKEN: ""
+      # X / Twitter OAuth Access Secret，使用 OAuth 时填写。
       TWITTER_ACCESS_SECRET: ""
+      # X / Twitter 第三方兼容 API 地址，采用第三方服务时填写。
       TWITTER_THIRD_PARTY_API: ""
-      # GitHub、Pixiv 和什么值得买路由需要对应凭据。
+      # GitHub API Token，用于提高限额和访问授权内容。
       GITHUB_ACCESS_TOKEN: ""
+      # Pixiv Refresh Token，用于需要登录的 Pixiv 路由。
       PIXIV_REFRESHTOKEN: ""
       # Pixiv 图片反代，避免前端直接访问受限图片域名。
       PIXIV_IMG_PROXY: https://i.pixiv.re
+      # 什么值得买 Cookie，用于需要登录状态的路由。
       SMZDM_COOKIE: ""
-      # 以下配置不是所有路由都强制要求，但可降低匿名访问限流和空结果概率。
+      # Bilibili Cookie，减少匿名限流和空结果。
       BILIBILI_COOKIE_0: ""
+      # YouTube Data API Key，用于需要官方 API 的路由。
       YOUTUBE_KEY: ""
+      # Telegram 会话字符串，用于需要登录的 Telegram 路由。
       TELEGRAM_SESSION: ""
+      # Telegram API ID，与 API Hash 配套使用。
       TELEGRAM_API_ID: ""
+      # Telegram API Hash，与 API ID 配套使用。
       TELEGRAM_API_HASH: ""
+      # 今日热榜 Cookie，用于受限路由。
       TOPHUB_COOKIE: ""
+      # 微博 Cookie，用于需要登录状态的微博路由。
       WEIBO_COOKIES: ""
+      # 知乎 Cookie，用于需要登录状态的知乎路由。
       ZHIHU_COOKIES: ""
+      # X丝纪社 Cookie，用于需要登录状态的对应路由。
       XSIJISHE_COOKIE: ""
+      # X丝纪社 User-Agent，与 Cookie 配套使用。
       XSIJISHE_USER_AGENT: ""
       # 禁止用户模板直接热链第三方资源。
       ALLOW_USER_HOTLINK_TEMPLATE: "false"

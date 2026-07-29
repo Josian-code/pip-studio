@@ -1,6 +1,7 @@
 package com.pip.studio.module.inspiration.service.query;
 
 import com.pip.studio.common.code.Code;
+import com.pip.studio.common.enums.HotspotCacheStatusEnum;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.module.inspiration.entity.TbHotspotItem;
 import com.pip.studio.module.inspiration.model.form.HotspotDetailForm;
@@ -16,7 +17,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 /**
- * 热点用户侧实时查询服务。列表直接读取 PostgreSQL 分页事实，详情使用 Redis 短缓存。
+ * 热点用户侧实时查询服务。公共列表和详情使用 Redis 短缓存，PostgreSQL 事实始终作为权威来源。
  */
 @Service
 @RequiredArgsConstructor
@@ -28,7 +29,7 @@ public class HotspotLiveQueryService {
     private final HotspotCacheTtlPolicy ttlPolicy;
 
     /**
-     * 查询热点列表。GET 查询直接读取 PostgreSQL 轻量事实，不触发采集和写库事实。
+     * 查询热点列表。公共查询优先读取 Redis 短缓存，未命中时回源 PostgreSQL。
      *
      * @param form 查询参数
      * @return 热点列表响应
@@ -54,7 +55,22 @@ public class HotspotLiveQueryService {
             }
             return lightIndexQueryService.listHotspotsFromPostgres(safeForm, context);
         }
-        return lightIndexQueryService.listHotspotsFromPostgres(safeForm);
+        String queryHash = cacheService.listQueryHash(safeForm);
+        String cacheKey = HotspotRedisKeyPolicy.listCacheKey(queryHash);
+        return cacheService.getJson(cacheKey, HotspotListVO.class)
+                .orElseGet(() -> rebuildList(safeForm, cacheKey));
+    }
+
+    private HotspotListVO rebuildList(HotspotListForm form, String cacheKey) {
+        HotspotListVO page = lightIndexQueryService.listHotspotsFromPostgres(form);
+        boolean empty = page.getItems() == null || page.getItems().isEmpty();
+        HotspotListVO freshPage = page.toBuilder()
+                .cacheStatus(empty
+                        ? HotspotCacheStatusEnum.EMPTY.getValue()
+                        : HotspotCacheStatusEnum.FRESH.getValue())
+                .build();
+        cacheService.setJson(cacheKey, freshPage, ttlPolicy.listCacheTtl());
+        return freshPage;
     }
 
     private boolean isFollowedScope(HotspotListForm form) {
