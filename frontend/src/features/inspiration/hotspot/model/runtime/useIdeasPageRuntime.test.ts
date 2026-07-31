@@ -511,6 +511,7 @@ describe("useIdeasPageRuntime hotspot query contract", () => {
       {
         id: 101,
         title: "OpenAI releases agent workflow",
+        url: "https://www.uefa.com/news/1000--statement-on-behalf-of-uefa",
       },
       "global"
     );
@@ -856,7 +857,6 @@ describe("useIdeasPageRuntime hotspot query contract", () => {
 
       expect(apiMocks.previewHotspotArticle).toHaveBeenCalledWith({
         itemId: 101,
-        url: "https://example.com/a",
         workspaceScoped: false,
       });
       expect(preview?.summary).toBe("摘要");

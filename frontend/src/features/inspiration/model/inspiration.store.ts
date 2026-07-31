@@ -559,12 +559,6 @@ export const useInspirationStore = defineStore("inspiration", {
           this.subscriptionDetail.contentFetchedTime = status.contentFetchedTime;
           if (status.contentStatus !== "fetching") {
             await this.loadSubscriptionDetail(itemId);
-            if (["blocked", "failed"].includes(status.contentStatus)) {
-              this.subscriptionContentError =
-                status.contentStatus === "blocked"
-                  ? "原文受来源访问策略限制，当前展示已有摘要。"
-                  : "原文补齐失败，当前展示已有摘要。";
-            }
             return status;
           }
         }
@@ -572,7 +566,10 @@ export const useInspirationStore = defineStore("inspiration", {
         return submitted;
       } catch (error) {
         if (isCurrentRequest(this, "content", requestVersion)) {
-          this.subscriptionContentError = errorMessage(error, "原文补齐失败");
+          this.subscriptionContentError = "";
+          if (this.subscriptionDetail && String(this.subscriptionDetail.itemId) === String(itemId)) {
+            this.subscriptionDetail.contentStatus = "empty";
+          }
         }
         throw error;
       } finally {

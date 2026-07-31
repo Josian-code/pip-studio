@@ -304,6 +304,7 @@ describe("inspiration api", () => {
         {
           channelKey: "hacker-news",
           channelName: "Hacker News",
+          contentStatus: "empty",
           latestRank: 1,
           heatScore: 0.88,
         },
@@ -335,6 +336,7 @@ describe("inspiration api", () => {
         {
           channelKey: "hacker-news",
           channelName: "Hacker News",
+          contentStatus: "empty",
           latestRank: 1,
         },
       ],

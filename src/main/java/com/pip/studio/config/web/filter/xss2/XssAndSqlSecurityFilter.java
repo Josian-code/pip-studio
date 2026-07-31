@@ -174,7 +174,7 @@ public class XssAndSqlSecurityFilter implements Filter {
             if (detector.shouldExcludeParameter(name, config)) continue;
             for (String value : entry.getValue()) {
                 if (StringUtils.hasText(value)) {
-                    String threat = detector.detectThreat(value, config);
+                    String threat = detector.detectFieldThreat(name, value, config);
                     if (threat != null) {
                         return String.format("URL参数 '%s' 中%s", name, threat);
                     }
@@ -271,7 +271,7 @@ public class XssAndSqlSecurityFilter implements Filter {
             return null;
         }
         if (value.isTextual()) {
-            String threat = detector.detectThreat(value.asText(), config);
+            String threat = detector.detectFieldThreat(path, value.asText(), config);
             if (threat != null) {
                 return String.format("JSON字段 '%s' 中%s", path, threat);
             }
@@ -303,7 +303,7 @@ public class XssAndSqlSecurityFilter implements Filter {
             if (kv.length == 2) {
                 String key = kv[0];
                 if (detector.shouldExcludeParameter(key, config)) continue;
-                String threat = detector.detectThreat(kv[1], config);
+                String threat = detector.detectFieldThreat(key, kv[1], config);
                 if (threat != null) {
                     return String.format("表单字段 '%s' 中%s", key, threat);
                 }

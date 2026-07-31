@@ -7,6 +7,7 @@ import com.pip.studio.common.constant.BasicConstant;
 import com.pip.studio.common.enums.HotspotJobTypeEnum;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.util.JsonPayloads;
+import com.pip.studio.module.external.hotspot.HotspotTextSanitizer;
 import com.pip.studio.module.execution.model.dto.JobRefDTO;
 import com.pip.studio.module.execution.model.form.JobCreateForm;
 import com.pip.studio.module.execution.service.JobService;
@@ -42,14 +43,6 @@ public class OriginalContentFetchService {
 
     private static final int INLINE_CONTENT_MAX_BYTES = 64 * 1024;
     private static final String CONTENT_STORAGE_SCENE = "inspiration/subscription-content";
-    /** 已经过网页正文抽取和清洗的内容来源。 */
-    private static final List<String> PAGE_CONTENT_SOURCES = List.of(
-            "page-readability",
-            "page-trafilatura",
-            "page-browser",
-            "page-jsoup"
-    );
-
     private final TbInspirationChannelItemMapper channelItemMapper;
     private final WorkspaceService workspaceService;
     private final OriginalContentExtractor extractor;
@@ -93,11 +86,8 @@ public class OriginalContentFetchService {
         );
         InspirationSubscriptionDetailRow readable = requireReadable(safeContext, hotspotItemId, itemId);
         ContentMetadata metadata = metadata(readable.getMetaJson());
-        boolean existingContent = readable.getContentSizeBytes() != null && readable.getContentSizeBytes() > 0L;
-        boolean pageExtractionRequired = requiresPageExtraction(hotspotItemId, readable);
-        boolean usableExistingContent = existingContent
-                && (!pageExtractionRequired || PAGE_CONTENT_SOURCES.contains(metadata.source()));
-        if (usableExistingContent && "ready".equals(status(metadata, true, readable.getSummary()))) {
+        boolean existingContent = hasReadableContent(readable);
+        if (existingContent && "ready".equals(displayStatus(metadata, true))) {
             return InspirationContentFetchVO.builder()
                     .itemId(itemId)
                     .jobId(metadata.jobId())
@@ -199,14 +189,7 @@ public class OriginalContentFetchService {
         WorkspaceRequestContext safeContext = requireContext(context);
         InspirationSubscriptionDetailRow row = requireReadable(safeContext, hotspotItemId, itemId);
         ContentMetadata metadata = metadata(row.getMetaJson());
-        boolean hasContent = row.getContentSizeBytes() != null && row.getContentSizeBytes() > 0L;
-        boolean pageExtractionRequired = requiresPageExtraction(hotspotItemId, row);
-        boolean usableContent = hasContent
-                && (!pageExtractionRequired || PAGE_CONTENT_SOURCES.contains(metadata.source()));
-        String status = status(metadata, usableContent, row.getSummary());
-        if (pageExtractionRequired && !usableContent && "ready".equals(status)) {
-            status = "partial";
-        }
+        String status = displayStatus(metadata, hasReadableContent(row));
         return InspirationContentStatusVO.builder()
                 .itemId(itemId)
                 .jobId(metadata.jobId())
@@ -416,11 +399,10 @@ public class OriginalContentFetchService {
 
     private InspirationContentStatusVO statusFromItem(TbInspirationChannelItem item) {
         ContentMetadata metadata = metadata(item == null ? "{}" : item.getMetaJson());
-        boolean hasContent = item != null && item.getContentSizeBytes() != null && item.getContentSizeBytes() > 0L;
         return InspirationContentStatusVO.builder()
                 .itemId(item == null ? null : item.getId())
                 .jobId(metadata.jobId())
-                .contentStatus(status(metadata, hasContent, item == null ? "" : item.getSummary()))
+                .contentStatus(displayStatus(metadata, hasReadableContent(item)))
                 .contentSource(metadata.source())
                 .contentQuality(metadata.quality())
                 .contentFetchedTime(metadata.fetchedTime())
@@ -450,16 +432,6 @@ public class OriginalContentFetchService {
         return row;
     }
 
-    private boolean requiresPageExtraction(
-            Long hotspotItemId,
-            InspirationSubscriptionDetailRow row
-    ) {
-        return hotspotItemId != null
-                && row != null
-                && "article".equals(clean(row.getInspirationType()))
-                && !firstNotBlank(row.getCanonicalUrl(), row.getSourceUrl()).isBlank();
-    }
-
     private WorkspaceRequestContext requireContext(WorkspaceRequestContext context) {
         if (context == null
                 || context.getWorkspaceId() == null
@@ -483,15 +455,38 @@ public class OriginalContentFetchService {
         );
     }
 
-    private String status(ContentMetadata metadata, boolean hasContent, String summary) {
+    private String displayStatus(ContentMetadata metadata, boolean hasContent) {
         String status = metadata == null ? "" : clean(metadata.status());
-        if (List.of("ready", "fetching", "partial", "blocked", "failed", "expired").contains(status)) {
-            return status;
+        if ("fetching".equals(status)) {
+            return "fetching";
         }
-        if (hasContent) {
-            return "ready";
+        return hasContent ? "ready" : "empty";
+    }
+
+    private boolean hasReadableContent(InspirationSubscriptionDetailRow row) {
+        if (row == null) {
+            return false;
         }
-        return clean(summary).isBlank() ? "failed" : "partial";
+        boolean storedContent = !clean(row.getContentStorageKey()).isBlank()
+                || clean(row.getContentBody()).isBlank()
+                && row.getContentSizeBytes() != null
+                && row.getContentSizeBytes() > 0L;
+        return storedContent
+                || HotspotTextSanitizer.hasMeaningfulText(row.getContentBody(), row.getTitle())
+                || HotspotTextSanitizer.hasMeaningfulText(row.getSummary(), row.getTitle());
+    }
+
+    private boolean hasReadableContent(TbInspirationChannelItem item) {
+        if (item == null) {
+            return false;
+        }
+        boolean storedContent = !clean(item.getContentStorageKey()).isBlank()
+                || clean(item.getContentBody()).isBlank()
+                && item.getContentSizeBytes() != null
+                && item.getContentSizeBytes() > 0L;
+        return storedContent
+                || HotspotTextSanitizer.hasMeaningfulText(item.getContentBody(), item.getTitle())
+                || HotspotTextSanitizer.hasMeaningfulText(item.getSummary(), item.getTitle());
     }
 
     private BigDecimal decimal(JsonNode value) {

@@ -89,6 +89,13 @@ public class XssAndSqlSecurityScanner {
     }
 
     /**
+     * URL 字段允许正常链接语法，只执行 XSS 和危险协议检查；数据库访问仍使用参数绑定。
+     */
+    public String detectFieldThreat(String fieldName, String value, XssAndSqlSecurityConfig config) {
+        return isUrlField(fieldName) ? detectXss(value, config) : detectThreat(value, config);
+    }
+
+    /**
      * 检测输入值中的 XSS 威胁。
      *
      * @param value  待检测内容
@@ -164,6 +171,15 @@ public class XssAndSqlSecurityScanner {
     public boolean shouldExcludeParameter(String paramName, XssAndSqlSecurityConfig config) {
         if (!StringUtils.hasText(paramName)) return false;
         return config.getExcludeParameterNamesSet().contains(paramName.toLowerCase());
+    }
+
+    private boolean isUrlField(String fieldName) {
+        String normalized = fieldName == null
+                ? ""
+                : fieldName.toLowerCase().replaceAll("\\[\\d+\\]", "");
+        int separator = normalized.lastIndexOf('.');
+        String leaf = separator >= 0 ? normalized.substring(separator + 1) : normalized;
+        return leaf.endsWith("url") || leaf.endsWith("uri") || "href".equals(leaf);
     }
 
     /**

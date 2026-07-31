@@ -1178,16 +1178,14 @@
   background: rgb(8 122 84 / 8%);
 }
 
-.ideas-source-tab-head > em.is-fetching,
-.ideas-source-tab-head > em.is-partial {
+.ideas-source-tab-head > em.is-fetching {
   color: #8a5a00;
   background: rgb(181 113 8 / 8%);
 }
 
-.ideas-source-tab-head > em.is-blocked,
-.ideas-source-tab-head > em.is-failed {
-  color: #b42318;
-  background: rgb(180 35 24 / 7%);
+.ideas-source-tab-head > em.is-empty {
+  color: rgb(29 29 31 / 54%);
+  background: rgb(29 29 31 / 5%);
 }
 
 .ideas-source-tab-meta {

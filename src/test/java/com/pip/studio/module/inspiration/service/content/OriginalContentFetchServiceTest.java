@@ -82,10 +82,12 @@ class OriginalContentFetchServiceTest {
         when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
         InspirationSubscriptionDetailRow row = new InspirationSubscriptionDetailRow();
         row.setItemId(501L);
-        row.setSummary("摘要");
+        row.setTitle("公众号文章");
+        row.setSummary("10.0万");
         row.setInspirationType("article");
         row.setCanonicalUrl("https://example.com/source-501");
-        row.setContentSizeBytes(128L);
+        row.setContentBody("10.0万");
+        row.setContentSizeBytes(7L);
         row.setMetaJson("{}");
         when(channelItemMapper.selectHotspotSourceDetail(101L, 501L)).thenReturn(row);
         TbInspirationChannelItem item = new TbInspirationChannelItem();
@@ -100,15 +102,36 @@ class OriginalContentFetchServiceTest {
         InspirationContentFetchVO result = service().submitHotspotSource(context(), 101L, 501L);
 
         assertThat(result.getJobId()).isEqualTo(101L);
-        assertThat(result.getExistingContent()).isTrue();
+        assertThat(result.getExistingContent()).isFalse();
         verify(channelItemMapper, never()).selectReadableSubscriptionDetail(10L, 20L, 501L);
         verify(channelItemMapper, times(2)).selectHotspotSourceDetail(101L, 501L);
+    }
+
+    @Test
+    void hotspotSourceReusesMeaningfulSummaryDespiteOldFailureStatus() {
+        when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
+        InspirationSubscriptionDetailRow row = new InspirationSubscriptionDetailRow();
+        row.setItemId(501L);
+        row.setTitle("知乎问题");
+        row.setSummary("这是知乎热榜已经提供的完整问题背景和说明。");
+        row.setInspirationType("article");
+        row.setCanonicalUrl("https://www.zhihu.com/question/501");
+        row.setContentSizeBytes(0L);
+        row.setMetaJson("{\"contentEvidence\":{\"status\":\"failed\"}}");
+        when(channelItemMapper.selectHotspotSourceDetail(101L, 501L)).thenReturn(row);
+
+        InspirationContentFetchVO result = service().submitHotspotSource(context(), 101L, 501L);
+
+        assertThat(result.getContentStatus()).isEqualTo("ready");
+        assertThat(result.getExistingContent()).isTrue();
+        verify(jobService, never()).createJobRef(any(), any());
     }
 
     private void prepare(String metaJson, long contentSizeBytes) {
         when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
         InspirationSubscriptionDetailRow row = new InspirationSubscriptionDetailRow();
         row.setItemId(501L);
+        row.setTitle("摘要");
         row.setSummary("摘要");
         row.setContentSizeBytes(contentSizeBytes);
         row.setMetaJson(metaJson);

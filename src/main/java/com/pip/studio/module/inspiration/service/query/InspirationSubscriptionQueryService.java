@@ -3,6 +3,7 @@ package com.pip.studio.module.inspiration.service.query;
 import com.pip.studio.common.code.Code;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.util.JsonPayloads;
+import com.pip.studio.module.external.hotspot.HotspotTextSanitizer;
 import com.pip.studio.module.inspiration.mapper.TbInspirationChannelItemMapper;
 import com.pip.studio.module.inspiration.model.dto.InspirationMediaDTO;
 import com.pip.studio.module.inspiration.model.dto.InspirationSubscriptionDetailRow;
@@ -80,13 +81,6 @@ public class InspirationSubscriptionQueryService {
             "image",
             "audio",
             "video"
-    );
-    /** 已经过网页正文抽取和清洗的内容来源。 */
-    private static final Set<String> PAGE_CONTENT_SOURCES = Set.of(
-            "page-readability",
-            "page-trafilatura",
-            "page-browser",
-            "page-jsoup"
     );
     /**
      * 订阅游标时间的 SQL 格式。
@@ -345,7 +339,7 @@ public class InspirationSubscriptionQueryService {
             }
             throw new BusinessException(Code.RESOURCE_NOT_FOUND);
         }
-        return detail(safeContext, row, false);
+        return detail(safeContext, row);
     }
 
     /**
@@ -364,15 +358,23 @@ public class InspirationSubscriptionQueryService {
         if (row == null) {
             throw new BusinessException(Code.RESOURCE_NOT_FOUND);
         }
-        return detail(safeContext, row, true);
+        return detail(safeContext, row);
     }
 
     private InspirationSubscriptionDetailVO detail(
             WorkspaceRequestContext safeContext,
-            InspirationSubscriptionDetailRow row,
-            boolean hotspotSource
+            InspirationSubscriptionDetailRow row
     ) {
-        String contentBody = contentBody(safeContext, row);
+        String storedContentBody = contentBody(safeContext, row);
+        boolean bodyAvailable = HotspotTextSanitizer.hasMeaningfulText(storedContentBody, row.getTitle());
+        boolean summaryAvailable = !bodyAvailable
+                && HotspotTextSanitizer.hasMeaningfulText(row.getSummary(), row.getTitle());
+        String contentBody = bodyAvailable
+                ? storedContentBody
+                : summaryAvailable ? clean(row.getSummary()) : "";
+        String contentFormat = bodyAvailable
+                ? clean(row.getContentFormat())
+                : summaryAvailable ? "text" : "none";
         String pageUrl = firstNotBlank(row.getCanonicalUrl(), row.getSourceUrl());
         String coverUrl = mediaUrl(safeContext, row);
         List<InspirationMediaDTO> mediaFacts = enrichMedia(mediaCodec.withEntryPlaybackCandidate(mediaCodec.decode(
@@ -380,13 +382,7 @@ public class InspirationSubscriptionQueryService {
                 pageUrl,
                 coverUrl
         ), row.getInspirationType(), pageUrl, coverUrl));
-        boolean pageExtractionRequired = hotspotSource
-                && "article".equals(clean(row.getInspirationType()))
-                && !pageUrl.isBlank();
-        ContentEvidence contentEvidence = contentEvidence(row, contentBody, pageExtractionRequired);
-        if (pageExtractionRequired && !PAGE_CONTENT_SOURCES.contains(contentEvidence.source())) {
-            contentBody = "";
-        }
+        ContentEvidence contentEvidence = contentEvidence(row, bodyAvailable, summaryAvailable);
         return InspirationSubscriptionDetailVO.builder()
                 .itemId(row.getItemId())
                 .channelId(row.getChannelId())
@@ -402,11 +398,9 @@ public class InspirationSubscriptionQueryService {
                 .platformLogoStorageKey(clean(row.getPlatformLogoStorageKey()))
                 .title(clean(row.getTitle()))
                 .summary(clean(row.getSummary()))
-                .contentFormat(clean(row.getContentFormat()))
+                .contentFormat(contentFormat)
                 .contentBody(contentBody)
-                .contentSizeBytes(contentBody.isBlank() || row.getContentSizeBytes() == null
-                        ? 0L
-                        : row.getContentSizeBytes())
+                .contentSizeBytes((long) contentBody.getBytes(StandardCharsets.UTF_8).length)
                 .contentStatus(contentEvidence.status())
                 .contentSource(contentEvidence.source())
                 .contentQuality(contentEvidence.quality())
@@ -443,7 +437,7 @@ public class InspirationSubscriptionQueryService {
                 .contentFormat("none")
                 .contentBody("")
                 .contentSizeBytes(0L)
-                .contentStatus("expired")
+                .contentStatus("empty")
                 .contentSource("")
                 .media(List.of())
                 .industryJson("[]")
@@ -537,7 +531,8 @@ public class InspirationSubscriptionQueryService {
                 .contentStatus(contentStatus(
                         row.getMetaJson(),
                         row.getContentSizeBytes() != null && row.getContentSizeBytes() > 0L,
-                        row.getSummary()
+                        row.getSummary(),
+                        row.getTitle()
                 ))
                 .industryJson(cleanJson(row.getIndustryJson(), "[]"))
                 .heatAvailable(Boolean.TRUE.equals(row.getHeatAvailable()))
@@ -608,7 +603,14 @@ public class InspirationSubscriptionQueryService {
                     : objectStorageService.readUtf8Text(context.getWorkspaceId(), storageKey, MAX_DETAIL_CONTENT_BYTES);
         }
         if (row.getItemWorkspaceId() != null) {
-            return objectStorageService.resolvePublicReferences(context.getWorkspaceId(), body);
+            body = objectStorageService.resolvePublicReferences(context.getWorkspaceId(), body);
+        }
+        if ("html".equals(clean(row.getContentFormat()))) {
+            return HotspotTextSanitizer.sanitizeContent(
+                    body,
+                    "html",
+                    firstNotBlank(row.getCanonicalUrl(), row.getSourceUrl())
+            ).body();
         }
         return body;
     }
@@ -733,26 +735,19 @@ public class InspirationSubscriptionQueryService {
 
     private ContentEvidence contentEvidence(
             InspirationSubscriptionDetailRow row,
-            String contentBody,
-            boolean pageExtractionRequired
+            boolean bodyAvailable,
+            boolean summaryAvailable
     ) {
         JsonNode evidence = contentEvidenceNode(row.getMetaJson());
-        boolean hasContent = !clean(contentBody).isBlank();
+        boolean hasContent = bodyAvailable || summaryAvailable;
         String source = clean(JsonPayloads.textField(evidence, "source"));
-        if (source.isBlank() && hasContent) {
-            source = "feed-content";
+        if (hasContent && (source.isBlank() || summaryAvailable)) {
+            source = summaryAvailable ? "feed-summary" : "feed-content";
         }
-        boolean usableContent = hasContent
-                && (!pageExtractionRequired || PAGE_CONTENT_SOURCES.contains(source));
-        String status = contentStatus(row.getMetaJson(), usableContent, row.getSummary());
-        if (pageExtractionRequired && !usableContent && "ready".equals(status)) {
-            status = "partial";
-        }
+        String status = contentStatus(row.getMetaJson(), hasContent, "", "");
         BigDecimal quality = decimal(evidence == null ? null : evidence.get("quality"));
-        if (quality == null) {
-            quality = usableContent ? BigDecimal.ONE : BigDecimal.ZERO;
-        } else if (pageExtractionRequired && !usableContent) {
-            quality = BigDecimal.ZERO;
+        if (quality == null || hasContent && quality.signum() == 0) {
+            quality = bodyAvailable ? BigDecimal.ONE : summaryAvailable ? new BigDecimal("0.5000") : BigDecimal.ZERO;
         }
         LocalDateTime fetchedTime = parseDateTime(JsonPayloads.textField(evidence, "fetchedTime"));
         if (fetchedTime == null) {
@@ -761,15 +756,12 @@ public class InspirationSubscriptionQueryService {
         return new ContentEvidence(status, source, quality, fetchedTime);
     }
 
-    private String contentStatus(String metaJson, boolean hasContent, String summary) {
+    private String contentStatus(String metaJson, boolean hasContent, String summary, String title) {
         String status = clean(JsonPayloads.textField(contentEvidenceNode(metaJson), "status"));
-        if (Set.of("ready", "fetching", "partial", "blocked", "failed", "expired").contains(status)) {
-            return status;
+        if ("fetching".equals(status)) {
+            return "fetching";
         }
-        if (hasContent) {
-            return "ready";
-        }
-        return clean(summary).isBlank() ? "failed" : "partial";
+        return hasContent || HotspotTextSanitizer.hasMeaningfulText(summary, title) ? "ready" : "empty";
     }
 
     private JsonNode contentEvidenceNode(String metaJson) {

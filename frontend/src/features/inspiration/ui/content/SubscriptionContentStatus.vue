@@ -14,11 +14,8 @@ const props = defineProps<{
 const emit = defineEmits<{ retry: [] }>();
 
 const statusText = computed(() => ({
-  blocked: "来源限制了正文读取，当前展示已有摘要和媒体。",
-  expired: "这条内容已超过最近 7 天保留窗口。",
-  failed: "原文补齐失败，当前展示已有摘要和媒体。",
-  fetching: "正在补齐原文，已有内容可以继续阅读。",
-  partial: "当前来源只提供了部分正文，可以按需补齐原文。",
+  empty: "暂无可阅读原文。",
+  fetching: "正在获取原文。",
   ready: "",
 }[props.status] || ""));
 </script>
@@ -31,14 +28,14 @@ const statusText = computed(() => ({
   >
     <span>{{ error || statusText }}</span>
     <AppButton
-      v-if="['partial', 'failed'].includes(status)"
+      v-if="status === 'empty'"
       type="text"
       size="small"
       :loading="loading"
       @click="emit('retry')"
     >
       <RefreshCw aria-hidden="true" />
-      补齐原文
+      获取原文
     </AppButton>
   </div>
 </template>

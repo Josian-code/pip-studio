@@ -40,10 +40,8 @@ const showCover = computed(() => {
     />
     <SubscriptionContentBody
       :content="detail.contentBody"
-      :fallback="detail.summary"
       :format="detail.contentFormat"
       :hide-inline-video="hasPlayableVideo"
-      :show-empty="detail.media.length === 0"
     />
     <SocialMediaGallery
       :excluded-urls="mediaExclusions"

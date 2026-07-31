@@ -8,6 +8,7 @@ import org.owasp.html.HtmlPolicyBuilder;
 import org.owasp.html.PolicyFactory;
 import org.springframework.web.util.HtmlUtils;
 
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -25,6 +26,21 @@ public final class HotspotTextSanitizer {
      */
     private static final Pattern DOUBLE_ANGLE_TEXT_PATTERN = Pattern.compile("<<([^<>\\r\\n]{1,500})>>");
     private static final Pattern HTML_ELEMENT_PATTERN = Pattern.compile("</?[a-z][^>]*>", Pattern.CASE_INSENSITIVE);
+    private static final Pattern MEDIA_PLACEHOLDER_PATTERN = Pattern.compile(
+            "(?i)^[\\[【(（]?\\s*\\d*\\s*(?:张|个)?\\s*(?:图片|视频|音频|images?|videos?|audio)\\s*[\\]】)）]?$"
+    );
+    private static final Set<String> NON_CONTENT_TEXT = Set.of(
+            "rt", "n/a", "na", "none", "null", "unknown", "暂无", "无", "未记录"
+    );
+    private static final String SEMANTIC_ARTICLE_SELECTOR = String.join(",",
+            "article.markdown-body", ".markdown-body", "[itemprop=articleBody]", ".article-body",
+            ".article-content", ".post-content", ".entry-content", ".story-body", "article"
+    );
+    private static final String PAGE_CHROME_SELECTOR = String.join(",",
+            "script", "style", "nav", "footer", "header", "aside", "form", "button", "noscript", "iframe",
+            "[role=navigation]", "[class*=comment]", "[class*=related]", "[class*=recommend]",
+            "[class*=sidebar]", "[class*=breadcrumb]", "[class*=advertisement]"
+    );
     private static final String DOUBLE_ANGLE_OPEN_PLACEHOLDER = "\uE000";
     private static final String DOUBLE_ANGLE_CLOSE_PLACEHOLDER = "\uE001";
     // 订阅正文 HTML 使用 OWASP 白名单策略，避免依赖来源 HTML 的脚本、事件和危险协议。
@@ -123,6 +139,20 @@ public final class HotspotTextSanitizer {
     }
 
     /**
+     * 判断正文或摘要是否包含用户可阅读的信息，而不是标题副本、热度数字或媒体占位文字。
+     */
+    public static boolean hasMeaningfulText(String value, String title) {
+        String text = cleanHtmlText(value);
+        if (text.isBlank()
+                || text.equalsIgnoreCase(cleanHtmlText(title))
+                || NON_CONTENT_TEXT.contains(text.toLowerCase())
+                || HotspotMetricTextParser.isStrictNumberMetricText(text)) {
+            return false;
+        }
+        return !MEDIA_PLACEHOLDER_PATTERN.matcher(text).matches();
+    }
+
+    /**
      * 只做 HTML 实体解码，不移除标签。
      *
      * @param value 来源文本
@@ -175,6 +205,11 @@ public final class HotspotTextSanitizer {
                 JsonPayloads.valueOrEmpty(value),
                 JsonPayloads.valueOrEmpty(baseUri)
         );
+        Element semanticArticle = fragment.selectFirst(SEMANTIC_ARTICLE_SELECTOR);
+        if (semanticArticle != null && !semanticArticle.text().isBlank()) {
+            fragment = Jsoup.parseBodyFragment(semanticArticle.html(), JsonPayloads.valueOrEmpty(baseUri));
+        }
+        fragment.select(PAGE_CHROME_SELECTOR).remove();
         for (Element link : fragment.select("a[href]")) {
             String absolute = link.absUrl("href");
             if (!absolute.isBlank()) {

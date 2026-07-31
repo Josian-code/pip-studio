@@ -247,7 +247,7 @@ watch(
     if (
       loaded
       && ["article", "social"].includes(loaded.inspirationType)
-      && ["partial", "failed"].includes(loaded.contentStatus)
+      && loaded.contentStatus === "empty"
       && sourceUrl(loaded)
     ) {
       void inspirationStore.ensureSubscriptionContent(loaded.itemId).catch(() => undefined);

@@ -154,7 +154,7 @@ class InspirationSubscriptionQueryServiceTest {
     }
 
     @Test
-    void hotspotArticleDoesNotExposeUnextractedFeedPageHtml() {
+    void hotspotArticleUsesSanitizedFeedContentWithoutRequiringPageExtractor() {
         when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
         InspirationSubscriptionDetailRow row = detailRow();
         row.setInspirationType("article");
@@ -165,9 +165,56 @@ class InspirationSubscriptionQueryServiceTest {
 
         InspirationSubscriptionDetailVO result = service().hotspotSourceDetail(context(), 101L, 9003L);
 
+        assertThat(result.getContentBody())
+                .contains("正文")
+                .doesNotContain("导航", "推荐");
         assertThat(result)
-                .extracting("contentBody", "contentSizeBytes", "contentStatus", "contentSource", "contentQuality")
-                .containsExactly("", 0L, "partial", "feed-content", BigDecimal.ZERO);
+                .extracting("contentStatus", "contentSource", "contentQuality")
+                .containsExactly("ready", "feed-content", BigDecimal.ONE);
+    }
+
+    @Test
+    void hotspotArticleUsesMeaningfulFeedSummaryAsReadableContent() {
+        when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
+        InspirationSubscriptionDetailRow row = detailRow();
+        row.setInspirationType("article");
+        row.setTitle("知乎问题");
+        row.setSummary("这是知乎热榜直接提供的完整问题背景和说明，可以站内阅读。");
+        row.setContentBody("");
+        row.setContentSizeBytes(0L);
+        row.setMetaJson("{\"contentEvidence\":{\"status\":\"failed\"}}");
+        when(channelItemMapper.selectHotspotSourceDetail(101L, 9003L)).thenReturn(row);
+
+        InspirationSubscriptionDetailVO result = service().hotspotSourceDetail(context(), 101L, 9003L);
+
+        assertThat(result)
+                .extracting("contentBody", "contentFormat", "contentStatus", "contentSource", "contentQuality")
+                .containsExactly(
+                        "这是知乎热榜直接提供的完整问题背景和说明，可以站内阅读。",
+                        "text",
+                        "ready",
+                        "feed-summary",
+                        new BigDecimal("0.5000")
+                );
+    }
+
+    @Test
+    void hotspotArticleRejectsMetricOnlyPseudoContent() {
+        when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
+        InspirationSubscriptionDetailRow row = detailRow();
+        row.setInspirationType("article");
+        row.setTitle("公众号文章");
+        row.setSummary("10.0万");
+        row.setContentBody("10.0万");
+        row.setContentSizeBytes(7L);
+        row.setMetaJson("{}");
+        when(channelItemMapper.selectHotspotSourceDetail(101L, 9003L)).thenReturn(row);
+
+        InspirationSubscriptionDetailVO result = service().hotspotSourceDetail(context(), 101L, 9003L);
+
+        assertThat(result)
+                .extracting("contentBody", "contentFormat", "contentSizeBytes", "contentStatus")
+                .containsExactly("", "none", 0L, "empty");
     }
 
     @Test

@@ -10,12 +10,9 @@ import SubscriptionContentBody from "./SubscriptionContentBody.vue";
 
 const props = defineProps<{ detail: InspirationSubscriptionDetail }>();
 const bodyContent = computed(() => {
-  const body = String(props.detail.contentBody || "").trim();
-  if (body) return body;
-  const summary = String(props.detail.summary || "").trim();
-  return summary && summary !== String(props.detail.title || "").trim() ? summary : "";
+  return String(props.detail.contentBody || "").trim();
 });
-const bodyFormat = computed(() => (props.detail.contentBody ? props.detail.contentFormat : "text"));
+const bodyFormat = computed(() => props.detail.contentFormat);
 const authorName = computed(() => visibleIdentity(
   props.detail.socialContext?.author?.name || props.detail.author
 ));

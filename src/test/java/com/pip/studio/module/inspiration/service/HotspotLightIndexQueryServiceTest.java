@@ -401,6 +401,32 @@ class HotspotLightIndexQueryServiceTest {
         assertThat(result.getChannelOccurrences().getFirst().getChannelName()).isEqualTo("Hacker News");
         assertThat(result.getChannelOccurrences().getFirst().getPlatformLogoUrl())
                 .isEqualTo("assets/images/platform-logos/hacker-news.png");
+        assertThat(result.getChannelOccurrences().getFirst().getContentStatus()).isEqualTo("ready");
+        assertThat(result.getChannelOccurrences().getFirst().getContentAvailable()).isTrue();
+    }
+
+    @Test
+    void detailFromPostgresDoesNotMarkMetricOnlyContentAsReadable() {
+        when(itemMapper.selectById(101L)).thenReturn(item(101L, 201L, "[201]"));
+        TbInspirationChannelItem metricOnly = channelItem(201L, 11L, "wechat-hot", "wechat", 1);
+        metricOnly.setTitle("公众号文章");
+        metricOnly.setSummary("10.0万");
+        metricOnly.setContentBody("10.0万");
+        metricOnly.setContentSizeBytes(7L);
+        when(channelItemMapper.selectList(any())).thenReturn(List.of(metricOnly));
+        when(channelMapper.selectList(any())).thenReturn(List.of(
+                channel(11L, "wechat-hot", "wechat", "24h 热文榜", "rss")
+        ));
+        when(platformMapper.selectList(any())).thenReturn(List.of(
+                platform(1011L, "wechat", "微信公众号")
+        ));
+
+        HotspotDetailVO result = service().detailFromPostgres(101L);
+
+        assertThat(result.getChannelOccurrences()).singleElement().satisfies(source -> {
+            assertThat(source.getContentStatus()).isEqualTo("empty");
+            assertThat(source.getContentAvailable()).isFalse();
+        });
     }
 
     @Test

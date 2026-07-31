@@ -5,7 +5,7 @@ export type InspirationContentType = "article" | "social" | "image" | "audio" | 
 export type InspirationRouteType = "hotlist" | InspirationContentType;
 export type InspirationView = "hotlist" | "subscription" | "discover";
 export type InspirationDiscoveryMode = "category" | "popular" | "search" | "platform";
-export type InspirationContentStatus = "ready" | "fetching" | "partial" | "blocked" | "failed" | "expired";
+export type InspirationContentStatus = "ready" | "fetching" | "empty";
 
 export interface InspirationMedia {
   durationSeconds?: number | undefined;

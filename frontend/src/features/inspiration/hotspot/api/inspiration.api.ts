@@ -2,6 +2,7 @@ import { resolvePlatformLogoUrl } from "@/entities/platform/config/platformLogoA
 import { apiGet, apiPostForm, apiPostJson } from "@/shared/api/request";
 import type {
   InspirationContentFetchResult,
+  InspirationContentStatus,
   InspirationContentStatusResult,
   InspirationSubscriptionDetail,
 } from "../../api/inspiration.api";
@@ -250,6 +251,7 @@ export interface HotspotDetailChannelOccurrence extends HotspotApiRecord {
   channelItemKey?: string | undefined;
   channelUrl?: string | undefined;
   contentAvailable?: boolean | undefined;
+  contentStatus?: InspirationContentStatus | undefined;
   id?: HotspotId | undefined;
   platformKey?: string | undefined;
   platformLogoUrl?: string | undefined;
@@ -650,6 +652,7 @@ export function normalizeHotspotDetailChannelOccurrence(
     externalId: String(channel?.["externalId"] ?? ""),
     channelUrl: String(channel?.["channelUrl"] ?? ""),
     contentAvailable: Boolean(channel?.["contentAvailable"] ?? false),
+    contentStatus: String(channel?.["contentStatus"] ?? "empty") as InspirationContentStatus,
     latestRank: Number(channel?.["latestRank"] ?? 0),
     latestRawHotValue: Number(channel?.["latestRawHotValue"] ?? 0),
     heatScore: Number(channel?.["heatScore"] ?? 0),

@@ -6,6 +6,7 @@ import com.pip.studio.common.enums.HotspotCacheStatusEnum;
 import com.pip.studio.common.enums.HotspotTrendStatusEnum;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.util.JsonPayloads;
+import com.pip.studio.module.external.hotspot.HotspotTextSanitizer;
 import com.pip.studio.module.inspiration.entity.TbInspirationChannel;
 import com.pip.studio.module.inspiration.entity.TbInspirationChannelItem;
 import com.pip.studio.module.inspiration.entity.TbInspirationIndustry;
@@ -1046,6 +1047,7 @@ public class HotspotLightIndexQueryService {
                     String channelUrl = firstNotBlank(row.getSourceUrl(), row.getCanonicalUrl());
                     String platformKey = platform == null ? "" : clean(platform.getPlatformKey());
                     String platformName = platform == null ? platformKey : clean(platform.getPlatformName());
+                    String contentStatus = sourceContentStatus(row);
                     return HotspotDetailChannelOccurrenceVO.builder()
                             .id(row.getId())
                             .channelId(row.getChannelId())
@@ -1057,9 +1059,8 @@ public class HotspotLightIndexQueryService {
                             .channelItemKey(channelItemKey)
                             .externalId(row.getExternalId())
                             .channelUrl(channelUrl)
-                            .contentAvailable((row.getContentSizeBytes() != null && row.getContentSizeBytes() > 0)
-                                    || !clean(row.getContentBody()).isBlank()
-                                    || !clean(row.getContentStorageKey()).isBlank())
+                            .contentAvailable("ready".equals(contentStatus))
+                            .contentStatus(contentStatus)
                             .latestRank(row.getCurrentRankNo())
                             .latestRawHotValue(doubleValue(row.getCurrentRawHeatValue()))
                             .heatScore(doubleValue(row.getHeatScore()))
@@ -1068,6 +1069,24 @@ public class HotspotLightIndexQueryService {
                             .build();
                 })
                 .toList();
+    }
+
+    private String sourceContentStatus(TbInspirationChannelItem row) {
+        var metadata = JsonPayloads.parseJson(clean(row.getMetaJson()).isBlank() ? "{}" : row.getMetaJson());
+        String status = metadata == null
+                ? ""
+                : clean(JsonPayloads.textField(metadata.path("contentEvidence"), "status"));
+        if ("fetching".equals(status)) {
+            return "fetching";
+        }
+        boolean storedContent = !clean(row.getContentStorageKey()).isBlank()
+                || clean(row.getContentBody()).isBlank()
+                && row.getContentSizeBytes() != null
+                && row.getContentSizeBytes() > 0L;
+        boolean readable = storedContent
+                || HotspotTextSanitizer.hasMeaningfulText(row.getContentBody(), row.getTitle())
+                || HotspotTextSanitizer.hasMeaningfulText(row.getSummary(), row.getTitle());
+        return readable ? "ready" : "empty";
     }
 
     private String channelOccurrenceKey(TbInspirationChannelItem row, ChannelContext context) {

@@ -606,19 +606,16 @@ function hotspotSourceStatus(source: HotspotDetailChannelOccurrence) {
       : "";
     if (detailStatus) return detailStatus;
   }
-  return source.contentAvailable ? "ready" : "partial";
+  return source.contentStatus || (source.contentAvailable ? "ready" : "empty");
 }
 
 function hotspotSourceStatusText(source: HotspotDetailChannelOccurrence) {
   const labels: Record<string, string> = {
-    blocked: "无法获取",
-    expired: "内容已过期",
-    failed: "无法获取",
+    empty: "暂无内容",
     fetching: "正在获取",
-    partial: "部分内容",
     ready: "可阅读",
   };
-  return labels[hotspotSourceStatus(source)] || "待读取";
+  return labels[hotspotSourceStatus(source)] || "暂无内容";
 }
 
 function hotspotSourceRawHeatText(source: HotspotDetailChannelOccurrence) {

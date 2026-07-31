@@ -32,6 +32,15 @@ class HotspotTextSanitizerTest {
     }
 
     @Test
+    void meaningfulTextRejectsTitlesMetricsAndMediaPlaceholders() {
+        assertThat(HotspotTextSanitizer.hasMeaningfulText("同一个标题", "同一个标题")).isFalse();
+        assertThat(HotspotTextSanitizer.hasMeaningfulText("10.0万", "公众号文章")).isFalse();
+        assertThat(HotspotTextSanitizer.hasMeaningfulText("[3 张图片]", "图集")).isFalse();
+        assertThat(HotspotTextSanitizer.hasMeaningfulText("rt", "知乎问题")).isFalse();
+        assertThat(HotspotTextSanitizer.hasMeaningfulText("这是可直接阅读的真实摘要。", "知乎问题")).isTrue();
+    }
+
+    @Test
     void sanitizeContentKeepsSemanticHtmlAndPlayableMediaButRemovesExecutableMarkup() {
         HotspotTextSanitizer.SanitizedContent content = HotspotTextSanitizer.sanitizeContent("""
                 <article onclick="alert(1)">
@@ -47,7 +56,7 @@ class HotspotTextSanitizerTest {
 
         assertThat(content.format()).isEqualTo("html");
         assertThat(content.body())
-                .contains("<article>")
+                .contains("第一段")
                 .contains("https://example.com/posts/2")
                 .contains("https://example.com/media/demo.mp4")
                 .contains("https://example.com/media/demo.webm")
@@ -81,5 +90,20 @@ class HotspotTextSanitizerTest {
         assertThat(content.body())
                 .contains("<p>雪球正文 <strong>重点</strong></p>")
                 .doesNotContain("CDATA", "script", "alert");
+    }
+
+    @Test
+    void sanitizeContentKeepsOnlySemanticMarkdownArticleFromARepositoryPage() {
+        HotspotTextSanitizer.SanitizedContent content = HotspotTextSanitizer.sanitizeContent("""
+                <main>
+                  <div class="repository-sidebar">仓库侧栏</div>
+                  <article class="markdown-body"><h1>项目说明</h1><p>真正的 README 正文</p></article>
+                  <div class="footer">页面底部</div>
+                </main>
+                """, "html", "https://github.com/example/demo");
+
+        assertThat(content.body())
+                .contains("项目说明", "真正的 README 正文")
+                .doesNotContain("仓库侧栏", "页面底部");
     }
 }

@@ -716,7 +716,7 @@ export function useIdeasPageRuntime({
       if (
         autoFetch
         && ["article", "social"].includes(detail.inspirationType)
-        && ["partial", "failed"].includes(detail.contentStatus)
+        && detail.contentStatus === "empty"
         && sourceUrl
         && !autoFetchedHotspotSources.has(sourceKey)
       ) {
@@ -771,19 +771,15 @@ export function useIdeasPageRuntime({
         }
         if (status.contentStatus !== "fetching") {
           await loadHotspotSource(query.channelItemId, false);
-          if (["blocked", "failed"].includes(status.contentStatus)) {
-            state.hotspotSourceContentError = status.contentStatus === "blocked"
-              ? "原文受来源访问策略限制，当前展示已有摘要和媒体。"
-              : "原文补齐失败，当前展示已有摘要和媒体。";
-          }
           return status;
         }
       }
       state.hotspotSourceContentError = "原文仍在后台补齐，可以稍后重新查看。";
       return submitted;
-    } catch (error) {
+    } catch {
       if (version === hotspotSourceContentVersion) {
-        state.hotspotSourceContentError = getErrorMessage(error, "原文补齐失败");
+        state.hotspotSourceContentError = "";
+        if (state.hotspotSourceDetail) state.hotspotSourceDetail.contentStatus = "empty";
       }
       return null;
     } finally {
@@ -825,7 +821,7 @@ export function useIdeasPageRuntime({
     if (identity.channelKey) payload.channelKey = identity.channelKey;
     if (identity.itemId !== undefined) payload.itemId = identity.itemId;
     if (identity.hotspotKey) payload.hotspotKey = identity.hotspotKey;
-    if (identity.url) payload.url = identity.url;
+    if (identity.url && identity.itemId === undefined && !identity.hotspotKey) payload.url = identity.url;
     return payload;
   }
 

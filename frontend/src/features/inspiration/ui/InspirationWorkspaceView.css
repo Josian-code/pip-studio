@@ -1730,11 +1730,9 @@
   padding: 8px 12px;
 }
 
-.inspiration-content-status.is-blocked,
-.inspiration-content-status.is-failed,
-.inspiration-content-status.is-expired {
-  background: rgb(255 59 48 / 6%);
-  color: rgb(142 36 30 / 84%);
+.inspiration-content-status.is-empty {
+  background: rgb(29 29 31 / 4%);
+  color: var(--studio-ui-text-muted);
 }
 
 .inspiration-content-status .app-button {
