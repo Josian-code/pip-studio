@@ -55,7 +55,7 @@ class InspirationDiscoveryMapperContractTest {
     }
 
     @Test
-    void platformChannelsPrioritizeDirectSubscriptionsBeforeTemplatesAndMaintenance() throws Exception {
+    void discoveryChannelsPrioritizeParameterlessSubscriptionsBeforeTemplatesAndMaintenance() throws Exception {
         String mapperXml = Files.readString(Path.of(
                 "src/main/resources/mapper/TbInspirationChannelMapper.xml"
         ));
@@ -66,12 +66,13 @@ class InspirationDiscoveryMapperContractTest {
         String query = mapperXml.substring(start, end);
 
         assertThat(query)
-                .contains("<if test=\"platformId != null\">")
                 .contains("c.f_entry_type = 'executable_channel'")
                 .contains("c.f_followable = true")
                 .contains("c.f_entry_type IN ('route_template', 'account_template', 'bridge_template')")
+                .contains("COALESCE(c.f_template_schema_json -> 'properties', '{}'::jsonb) = '{}'::jsonb")
                 .contains("THEN 0")
                 .contains("THEN 1")
-                .contains("ELSE 2");
+                .contains("ELSE 2")
+                .doesNotContain("<if test=\"platformId != null\">\n            CASE");
     }
 }

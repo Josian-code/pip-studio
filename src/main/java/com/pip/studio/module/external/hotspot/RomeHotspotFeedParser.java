@@ -252,11 +252,17 @@ final class RomeHotspotFeedParser {
                     "",
                     firstNotBlank(referer, endpointUrl)
             );
+            List<HotspotSourceMediaDTO> embeddedMedia = HotspotFeedHtmlMediaExtractor.extract(
+                    rawContent + "\n" + rawDescription,
+                    referer,
+                    endpointUrl
+            );
             String link = normalizeLink(entryLink(entry), referer, endpointUrl);
             String image = firstImage(
                     rawContent,
                     rawDescription,
                     entry.getEnclosures(),
+                    embeddedMedia,
                     referer,
                     endpointUrl
             );
@@ -266,6 +272,7 @@ final class RomeHotspotFeedParser {
             List<HotspotSourceMediaDTO> media = entryMedia(
                     image,
                     entry.getEnclosures(),
+                    embeddedMedia,
                     referer,
                     endpointUrl
             );
@@ -480,6 +487,7 @@ final class RomeHotspotFeedParser {
     private static List<HotspotSourceMediaDTO> entryMedia(
             String primaryImage,
             List<SyndEnclosure> enclosures,
+            List<HotspotSourceMediaDTO> embeddedMedia,
             String referer,
             String endpointUrl
     ) {
@@ -518,6 +526,9 @@ final class RomeHotspotFeedParser {
                         0
                 ));
             }
+        }
+        if (embeddedMedia != null) {
+            embeddedMedia.forEach(item -> addMedia(media, item));
         }
         return List.copyOf(media.values());
     }
@@ -567,15 +578,35 @@ final class RomeHotspotFeedParser {
             String rawContent,
             String rawDescription,
             List<SyndEnclosure> enclosures,
+            List<HotspotSourceMediaDTO> embeddedMedia,
             String referer,
             String endpointUrl
     ) {
-        String candidate = firstNotBlank(
+        String htmlCandidate = firstNotBlank(
                 HotspotImageCandidateExtractor.firstImageCandidate(rawContent),
-                HotspotImageCandidateExtractor.firstImageCandidate(rawDescription),
-                imageEnclosure(enclosures)
+                HotspotImageCandidateExtractor.firstImageCandidate(rawDescription)
+        );
+        if (HotspotFeedHtmlMediaExtractor.isAudioOrVideoUrl(htmlCandidate)) {
+            htmlCandidate = "";
+        }
+        String candidate = firstNotBlank(
+                htmlCandidate,
+                imageEnclosure(enclosures),
+                embeddedImage(embeddedMedia)
         );
         return HotspotUrlNormalizer.normalize(candidate, referer, endpointUrl);
+    }
+
+    private static String embeddedImage(List<HotspotSourceMediaDTO> media) {
+        if (media == null) {
+            return "";
+        }
+        return media.stream()
+                .filter(item -> item != null && "image".equals(item.type()))
+                .map(HotspotSourceMediaDTO::sourceUrl)
+                .filter(value -> !JsonPayloads.valueOrEmpty(value).isBlank())
+                .findFirst()
+                .orElse("");
     }
 
     private static String imageEnclosure(List<SyndEnclosure> enclosures) {

@@ -662,7 +662,6 @@
         </if>
         GROUP BY c.f_id, p.f_id
         ORDER BY
-        <if test="platformId != null">
             CASE
                 WHEN c.f_entry_type = 'executable_channel'
                      AND c.f_followable = true
@@ -676,10 +675,16 @@
                      AND c.f_compliance_status = 'allowed'
                      AND c.f_manual_required = false
                      AND c.f_lifecycle_status != 'disabled'
+                     AND COALESCE(c.f_template_schema_json -> 'properties', '{}'::jsonb) = '{}'::jsonb
+                    THEN 0
+                WHEN c.f_entry_type IN ('route_template', 'account_template', 'bridge_template')
+                     AND c.f_config_status = 'ready'
+                     AND c.f_compliance_status = 'allowed'
+                     AND c.f_manual_required = false
+                     AND c.f_lifecycle_status != 'disabled'
                     THEN 1
                 ELSE 2
             END ASC,
-        </if>
         <choose>
             <when test="sort == 'catalog'">
                 c.f_sort_weight ASC, c.f_channel_name ASC, c.f_id ASC

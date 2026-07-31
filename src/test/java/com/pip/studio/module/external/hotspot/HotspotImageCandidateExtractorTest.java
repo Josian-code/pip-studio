@@ -74,6 +74,23 @@ class HotspotImageCandidateExtractorTest {
     }
 
     @Test
+    void usesVideoPosterWithoutTreatingVideoSourceAsAnImage() {
+        String poster = HotspotImageCandidateExtractor.firstImageCandidate("""
+                <video poster="/covers/poster.jpg">
+                  <source src="/videos/post.mp4" type="video/mp4" />
+                </video>
+                """);
+        String videoOnly = HotspotImageCandidateExtractor.firstImageCandidate("""
+                <video>
+                  <source src="/videos/post.mp4" type="video/mp4" />
+                </video>
+                """);
+
+        assertThat(poster).isEqualTo("/covers/poster.jpg");
+        assertThat(videoOnly).isBlank();
+    }
+
+    @Test
     void coverEvidenceUsesFixedQualityPolicy() {
         assertThat(HotspotImageCandidateExtractor.coverEvidence("https://cdn.example.com/a.png", "platform_cover").coverConfidence())
                 .isEqualTo(0.95D);

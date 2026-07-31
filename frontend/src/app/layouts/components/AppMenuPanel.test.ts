@@ -284,7 +284,11 @@ describe("AppMenuPanel admin inspiration menu", () => {
 
       const imageButton = typeButtons.find((button) => button.getAttribute("aria-label") === "图片");
       imageButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-      expect(events).toContain("/ideas?type=image&view=subscription");
+      expect(events).toContain("/ideas?type=image&view=subscription&channelId=202&platformId=301");
+
+      const videoButton = typeButtons.find((button) => button.getAttribute("aria-label") === "视频");
+      videoButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      expect(events).toContain("/ideas?type=video&view=subscription&channelId=203&platformId=302");
 
       const expandButton = host.querySelector<HTMLButtonElement>('[aria-label="展开设计平台订阅频道"]');
       expect(expandButton?.getAttribute("aria-expanded")).toBe("false");

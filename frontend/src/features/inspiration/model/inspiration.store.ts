@@ -275,6 +275,11 @@ export const useInspirationStore = defineStore("inspiration", {
       this.timelineRefreshing = false;
       this.timelineLoading = true;
       this.timelineError = "";
+      this.timeline = [];
+      this.timelineHasMore = false;
+      this.timelineLoadedMore = false;
+      this.timelineNextCursorFeedTime = "";
+      this.timelineNextCursorItemId = undefined;
       try {
         const page = await listInspirationSubscriptions(query);
         if (isCurrentRequest(this, "timeline", requestVersion)) {
@@ -381,6 +386,12 @@ export const useInspirationStore = defineStore("inspiration", {
       this.imageTimelineRefreshing = false;
       this.imageTimelineLoading = true;
       this.timelineError = "";
+      this.imageTimeline = [];
+      this.imageTimelineHasMore = false;
+      this.imageTimelineLoadedMore = false;
+      this.imageTimelineNextCursorFeedTime = "";
+      this.imageTimelineNextCursorItemId = undefined;
+      this.imageTimelineNextCursorMediaKey = "";
       try {
         const page = await listInspirationImageMedia(query);
         if (isCurrentRequest(this, "imageTimeline", requestVersion)) {

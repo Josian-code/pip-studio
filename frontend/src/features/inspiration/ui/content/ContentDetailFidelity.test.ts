@@ -1,0 +1,201 @@
+import { createApp, h, nextTick, type App, type Component } from "vue";
+import { afterEach, describe, expect, it } from "vitest";
+
+import type { InspirationSubscriptionDetail } from "../../api";
+import ArticleContentDetail from "./ArticleContentDetail.vue";
+import AudioContentDetail from "./AudioContentDetail.vue";
+import ImageContentDetail from "./ImageContentDetail.vue";
+import SocialContentDetail from "./SocialContentDetail.vue";
+import VideoContentDetail from "./VideoContentDetail.vue";
+
+let app: App | undefined;
+
+afterEach(() => {
+  app?.unmount();
+  app = undefined;
+  document.body.innerHTML = "";
+});
+
+describe("subscription content detail fidelity", () => {
+  it("preserves article paragraphs, links, quotes and tables", async () => {
+    const host = await mount(
+      ArticleContentDetail,
+      detail({
+        contentBody: `
+        <article>
+          <p>第一段 <a href="https://example.com/more">继续阅读</a></p>
+          <blockquote>原文引用</blockquote>
+          <table><tbody><tr><td>原始表格</td></tr></tbody></table>
+        </article>
+      `,
+        inspirationType: "article",
+      })
+    );
+
+    expect(host.querySelectorAll("p")).toHaveLength(1);
+    expect(host.querySelector("a")?.getAttribute("href")).toBe("https://example.com/more");
+    expect(host.querySelector("blockquote")?.textContent).toBe("原文引用");
+    expect(host.querySelector("td")?.textContent).toBe("原始表格");
+  });
+
+  it("plays structured article video when the article has no正文 body", async () => {
+    const sourceUrl = "https://cdn.example.com/article.mp4";
+    const host = await mount(
+      ArticleContentDetail,
+      detail({
+        contentBody: "",
+        inspirationType: "article",
+        media: [video("article-video", sourceUrl)],
+      })
+    );
+
+    const videos = host.querySelectorAll<HTMLVideoElement>("video");
+    expect(videos).toHaveLength(1);
+    expect(videos[0]?.src).toBe(sourceUrl);
+    expect(videos[0]?.controls).toBe(true);
+  });
+
+  it("keeps social rich text and shows every non-duplicated media item in detail mode", async () => {
+    const host = await mount(
+      SocialContentDetail,
+      detail({
+        contentBody: '<p>正文<br>第二行</p><img src="https://cdn.example.com/inline.jpg">',
+        inspirationType: "social",
+        media: [
+          image("inline", "https://cdn.example.com/inline.jpg"),
+          image("one", "https://cdn.example.com/1.jpg"),
+          image("two", "https://cdn.example.com/2.jpg"),
+          image("three", "https://cdn.example.com/3.jpg"),
+          image("four", "https://cdn.example.com/4.jpg"),
+          image("five", "https://cdn.example.com/5.jpg"),
+        ],
+      })
+    );
+
+    expect(host.querySelector(".inspiration-reader-html")?.innerHTML).toContain("正文<br>第二行");
+    expect(host.querySelectorAll(".inspiration-social-gallery > button")).toHaveLength(5);
+  });
+
+  it("plays structured social video instead of the duplicate inline video", async () => {
+    const sourceUrl = "https://video.twimg.com/ext_tw_video/social.mp4";
+    const host = await mount(
+      SocialContentDetail,
+      detail({
+        contentBody: `<p>社交正文</p><video src="${sourceUrl}"></video>`,
+        inspirationType: "social",
+        media: [video("social-video", sourceUrl)],
+      })
+    );
+
+    const videos = host.querySelectorAll<HTMLVideoElement>("video");
+    expect(videos).toHaveLength(1);
+    expect(videos[0]?.src).toBe(sourceUrl);
+    expect(videos[0]?.controls).toBe(true);
+  });
+
+  it("uses inline image content as the primary image detail without drawing it twice", async () => {
+    const host = await mount(
+      ImageContentDetail,
+      detail({
+        contentBody: '<figure><img src="https://cdn.example.com/photo.jpg"><figcaption>原始说明</figcaption></figure>',
+        inspirationType: "image",
+        media: [image("photo", "https://cdn.example.com/photo.jpg")],
+      })
+    );
+
+    expect(host.querySelectorAll('img[src="https://cdn.example.com/photo.jpg"]')).toHaveLength(1);
+    expect(host.textContent).toContain("原始说明");
+  });
+
+  it("keeps inline video and renders every additional structured video", async () => {
+    const host = await mount(
+      VideoContentDetail,
+      detail({
+        contentBody: '<p>视频说明</p><video src="https://cdn.example.com/inline.mp4"></video>',
+        inspirationType: "video",
+        media: [
+          video("inline", "https://cdn.example.com/inline.mp4"),
+          video("additional", "https://cdn.example.com/additional.mp4"),
+        ],
+      })
+    );
+
+    expect(host.querySelectorAll("video")).toHaveLength(2);
+    expect(host.textContent).toContain("视频说明");
+  });
+
+  it("keeps inline audio and renders every additional structured audio", async () => {
+    const host = await mount(
+      AudioContentDetail,
+      detail({
+        contentBody: '<p>节目说明</p><audio src="https://cdn.example.com/inline.mp3"></audio>',
+        inspirationType: "audio",
+        media: [
+          audio("inline", "https://cdn.example.com/inline.mp3"),
+          audio("additional", "https://cdn.example.com/additional.mp3"),
+        ],
+      })
+    );
+
+    expect(host.querySelectorAll("audio")).toHaveLength(2);
+    expect(host.textContent).toContain("节目说明");
+  });
+});
+
+async function mount(component: Component, value: InspirationSubscriptionDetail): Promise<HTMLDivElement> {
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  app = createApp({ render: () => h(component, { detail: value }) });
+  app.mount(host);
+  await nextTick();
+  return host;
+}
+
+function detail(overrides: Partial<InspirationSubscriptionDetail>): InspirationSubscriptionDetail {
+  return {
+    channelId: 1,
+    channelKey: "source",
+    channelName: "来源",
+    contentBody: "",
+    contentFormat: "html",
+    contentSizeBytes: 0,
+    contentStatus: "ready",
+    inspirationType: "article",
+    itemId: 1,
+    media: [],
+    title: "标题",
+    ...overrides,
+  };
+}
+
+function image(mediaKey: string, sourceUrl: string) {
+  return {
+    mediaKey,
+    playbackAvailable: false,
+    playbackMode: "external",
+    sourceUrl,
+    type: "image",
+  } as const;
+}
+
+function video(mediaKey: string, sourceUrl: string) {
+  return {
+    mediaKey,
+    playbackAvailable: true,
+    playbackMode: "direct",
+    playbackUrl: sourceUrl,
+    sourceUrl,
+    type: "video",
+  } as const;
+}
+
+function audio(mediaKey: string, sourceUrl: string) {
+  return {
+    mediaKey,
+    playbackAvailable: true,
+    playbackMode: "direct",
+    playbackUrl: sourceUrl,
+    sourceUrl,
+    type: "audio",
+  } as const;
+}

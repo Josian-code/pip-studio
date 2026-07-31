@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
-import { Minus, Plus, RefreshCw } from "lucide-vue-next";
 
 import { AppModal } from "../modal";
 
@@ -73,7 +72,6 @@ const wheelPixelsPerZoomStep = 100;
 
 const clampedMinZoom = computed(() => Math.max(0.1, Number(props.minZoom) || 0.5));
 const clampedMaxZoom = computed(() => Math.max(clampedMinZoom.value, Number(props.maxZoom) || 4));
-const zoomPercent = computed(() => `${Math.round(zoom.value * 100)}%`);
 
 const baseImageSize = computed(() => {
   const naturalWidth = naturalSize.value.width;
@@ -223,19 +221,6 @@ function setZoom(value: unknown, anchorPoint: ImagePreviewOffset | null = null) 
 
 function pointerEventTarget(event?: PointerEvent): HTMLElement | null {
   return event?.currentTarget instanceof HTMLElement ? event.currentTarget : null;
-}
-
-function handleZoomInput(event: Event) {
-  const target = event.target as HTMLInputElement | null;
-  setZoom(target?.value ?? zoom.value);
-}
-
-function zoomIn() {
-  setZoom(zoom.value + props.zoomStep);
-}
-
-function zoomOut() {
-  setZoom(zoom.value - props.zoomStep);
 }
 
 function resetView() {
@@ -396,36 +381,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <AppModal v-model:open="modalOpen" :footer="null" centered :width="width" wrap-class-name="app-image-preview-modal">
-    <div class="app-image-preview-toolbar">
-      <strong>{{ title }}</strong>
-      <button type="button" aria-label="缩小图片" title="缩小图片" :disabled="zoom <= clampedMinZoom" @click="zoomOut">
-        <Minus />
-      </button>
-      <input
-        :value="zoom"
-        type="range"
-        :min="clampedMinZoom"
-        :max="clampedMaxZoom"
-        step="0.01"
-        aria-label="图片缩放比例"
-        @input="handleZoomInput"
-      />
-      <span>{{ zoomPercent }}</span>
-      <button type="button" aria-label="放大图片" title="放大图片" :disabled="zoom >= clampedMaxZoom" @click="zoomIn">
-        <Plus />
-      </button>
-      <button
-        type="button"
-        aria-label="重置视图"
-        title="重置视图"
-        :disabled="zoom === 1 && !offset.x && !offset.y"
-        @click="resetView"
-      >
-        <RefreshCw />
-      </button>
-    </div>
-
+  <AppModal v-model:open="modalOpen" :footer="null" centered :width="width" body-class="app-image-preview-body">
     <div
       ref="stageRef"
       class="app-image-preview-stage"

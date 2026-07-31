@@ -32,6 +32,8 @@ describe("HotspotCover", () => {
 
     const coverImage = host.querySelector<HTMLImageElement>(".hotspot-cover > img");
     expect(coverImage?.getAttribute("src")).toBe("https://img.example.com/missing.png");
+    expect(coverImage?.getAttribute("referrerpolicy")).toBe("no-referrer");
+    expect(host.querySelector(".hotspot-cover")?.classList.contains("is-platform-fallback")).toBe(false);
     coverImage?.dispatchEvent(new Event("error"));
     await nextTick();
 

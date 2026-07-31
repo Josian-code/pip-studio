@@ -328,7 +328,7 @@ watch(
 
       <component
         :is="activeFeedComponent"
-        v-else-if="inspirationStore.timeline.length"
+        v-else-if="!imageWorkspace && inspirationStore.timeline.length"
         :items="inspirationStore.timeline"
         @expand="openTopicExpansion"
         @open="openFeedItem"

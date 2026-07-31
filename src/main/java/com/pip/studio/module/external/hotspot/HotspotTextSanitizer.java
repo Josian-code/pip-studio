@@ -8,8 +8,8 @@ import org.owasp.html.HtmlPolicyBuilder;
 import org.owasp.html.PolicyFactory;
 import org.springframework.web.util.HtmlUtils;
 
-import java.util.regex.Pattern;
 import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * 热点渠道文本清洗策略，统一处理 HTML、实体和空白。
@@ -20,10 +20,6 @@ public final class HotspotTextSanitizer {
      * Feed 文本中的不可见控制字符和格式字符清理规则，避免零宽字符等噪声进入热点标题。
      */
     private static final Pattern INVISIBLE_TEXT_CONTROL_PATTERN = Pattern.compile("[\\p{Cc}\\p{Cf}&&[^\\r\\n\\t]]+");
-    // 单行文本中的水平空白归一规则。
-    private static final Pattern LINE_HORIZONTAL_WHITESPACE_PATTERN = Pattern.compile("[\\p{Zs}\\t]+");
-    // 连续三行及以上换行的压缩规则。
-    private static final Pattern EXCESSIVE_LINE_BREAK_PATTERN = Pattern.compile("\\n{3,}");
     /**
      * Feed 标题中的双尖括号文本；部分中文标题把它作为书名号或强调符号使用。
      */
@@ -33,16 +29,21 @@ public final class HotspotTextSanitizer {
     // 订阅正文 HTML 使用 OWASP 白名单策略，避免依赖来源 HTML 的脚本、事件和危险协议。
     private static final PolicyFactory CONTENT_HTML_POLICY = new HtmlPolicyBuilder()
             .allowElements(
-                    "a", "abbr", "acronym", "address", "b", "bdi", "bdo", "blockquote", "br",
+                    "a", "abbr", "acronym", "address", "article", "aside", "audio", "b", "bdi", "bdo", "blockquote", "br",
                     "caption", "cite", "code", "col", "colgroup", "dd", "del", "dfn", "div", "dl",
-                    "dt", "em", "figcaption", "figure", "h1", "h2", "h3", "h4", "h5", "h6", "hr",
-                    "i", "img", "ins", "kbd", "li", "ol", "p", "pre", "q", "rp", "rt", "ruby",
-                    "s", "samp", "small", "span", "strike", "strong", "sub", "sup", "table", "tbody",
-                    "td", "tfoot", "th", "thead", "tr", "tt", "u", "ul", "var"
+                    "dt", "em", "figcaption", "figure", "footer", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr",
+                    "i", "img", "ins", "kbd", "li", "main", "mark", "nav", "ol", "p", "picture", "pre", "q", "rp", "rt", "ruby",
+                    "s", "samp", "section", "small", "source", "span", "strike", "strong", "sub", "summary", "sup", "table", "tbody",
+                    "td", "tfoot", "th", "thead", "time", "track", "tr", "tt", "u", "ul", "var", "video"
             )
-            .allowAttributes("class").globally()
+            .allowAttributes("aria-label", "class", "dir", "lang", "title").globally()
             .allowAttributes("href", "title").onElements("a")
-            .allowAttributes("src", "alt", "width", "height", "loading").onElements("img")
+            .allowAttributes("src", "alt", "width", "height", "loading", "decoding", "referrerpolicy").onElements("img")
+            .allowAttributes("src", "controls", "loop", "muted", "playsinline", "preload").onElements("audio")
+            .allowAttributes("src", "poster", "controls", "height", "loop", "muted", "playsinline", "preload", "width").onElements("video")
+            .allowAttributes("src", "type", "media").onElements("source")
+            .allowAttributes("src", "kind", "label", "srclang", "default").onElements("track")
+            .allowAttributes("datetime").onElements("time")
             .allowAttributes("colspan", "rowspan").onElements("td", "th")
             .allowUrlProtocols("http", "https", "mailto")
             .requireRelNofollowOnLinks()
@@ -139,14 +140,14 @@ public final class HotspotTextSanitizer {
      * @return 清洗后的正文；无有效正文时返回 none
      */
     public static SanitizedContent sanitizeContent(String value, String declaredFormat, String baseUri) {
-        String source = JsonPayloads.valueOrEmpty(value).strip();
+        String source = JsonPayloads.valueOrEmpty(value);
         if (source.isBlank()) {
             return SanitizedContent.empty();
         }
         String format = normalizeContentFormat(declaredFormat, source);
         String body = "html".equals(format)
                 ? cleanHtmlContent(source, baseUri)
-                : cleanPlainContent(source);
+                : cleanStructuredTextContent(source, "text".equals(format));
         if (body.isBlank()) {
             return SanitizedContent.empty();
         }
@@ -173,28 +174,28 @@ public final class HotspotTextSanitizer {
                 link.attr("href", absolute);
             }
         }
-        for (Element image : fragment.select("img[src]")) {
-            String absolute = image.absUrl("src");
+        for (Element media : fragment.select("img[src], video[src], audio[src], source[src], track[src]")) {
+            String absolute = media.absUrl("src");
             if (!absolute.isBlank()) {
-                image.attr("src", absolute);
+                media.attr("src", absolute);
+            }
+        }
+        for (Element video : fragment.select("video[poster]")) {
+            String absolute = video.absUrl("poster");
+            if (!absolute.isBlank()) {
+                video.attr("poster", absolute);
             }
         }
         return CONTENT_HTML_POLICY.sanitize(fragment.body().html()).strip();
     }
 
-    private static String cleanPlainContent(String value) {
-        String normalized = htmlUnescape(value)
+    private static String cleanStructuredTextContent(String value, boolean decodeEntities) {
+        String normalized = (decodeEntities ? htmlUnescape(value) : JsonPayloads.valueOrEmpty(value))
                 .replace("\r\n", "\n")
                 .replace('\r', '\n')
                 .replace('\u00A0', ' ')
                 .replace('\u3000', ' ');
-        String visible = INVISIBLE_TEXT_CONTROL_PATTERN.matcher(normalized).replaceAll("");
-        StringBuilder result = new StringBuilder(visible.length());
-        for (String line : visible.split("\\n", -1)) {
-            String cleanLine = LINE_HORIZONTAL_WHITESPACE_PATTERN.matcher(line).replaceAll(" ").strip();
-            result.append(cleanLine).append('\n');
-        }
-        return EXCESSIVE_LINE_BREAK_PATTERN.matcher(result.toString().strip()).replaceAll("\n\n");
+        return INVISIBLE_TEXT_CONTROL_PATTERN.matcher(normalized).replaceAll("");
     }
 
     /**

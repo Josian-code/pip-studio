@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ExternalLink, Image as ImageIcon, Sparkles } from "lucide-vue-next";
+import { ExternalLink, Sparkles } from "lucide-vue-next";
 
 import { AppButton } from "@/shared/ui";
 import type { InspirationImageMediaItem } from "../../api";
+import HotspotCover from "../../hotspot/ui/HotspotCover.vue";
 import { formatInspirationFeedTime } from "../../model/feed-presentation";
 import BoundedVirtualFeed from "./BoundedVirtualFeed.vue";
 
@@ -14,7 +15,7 @@ const emit = defineEmits<{
 }>();
 
 function imageUrl(item: InspirationImageMediaItem) {
-  return item.media.sourceUrl || item.media.posterUrl || item.platformLogoSourceUrl || "";
+  return item.media.sourceUrl || item.media.posterUrl || "";
 }
 </script>
 
@@ -38,14 +39,13 @@ function imageUrl(item: InspirationImageMediaItem) {
       @keydown.enter.prevent="emit('open', item)"
     >
       <div class="inspiration-image-media">
-        <img
-          v-if="imageUrl(item)"
-          :src="imageUrl(item)"
-          :alt="item.media.title || item.title"
-          loading="lazy"
-          referrerpolicy="no-referrer"
+        <HotspotCover
+          class="inspiration-subscription-cover"
+          :cover-url="imageUrl(item)"
+          :platform-logo-url="item.platformLogoSourceUrl"
+          :platform-name="item.platformName || item.channelName"
+          :title="item.media.title || item.title"
         />
-        <ImageIcon v-else aria-hidden="true" />
         <i v-if="item.unread" aria-label="未读"></i>
         <div class="inspiration-media-card-actions" @click.stop>
           <AppButton type="text" size="small" aria-label="查看原文" title="查看原文" @click="emit('original', item)">

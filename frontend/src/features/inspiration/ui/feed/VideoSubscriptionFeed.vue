@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from "vue";
-import { ExternalLink, Play, Sparkles, Video } from "lucide-vue-next";
+import { ExternalLink, Play, Sparkles } from "lucide-vue-next";
 
 import { AppButton } from "@/shared/ui";
 import type { InspirationSubscriptionItem } from "../../api";
@@ -10,6 +10,7 @@ import {
   inspirationMediaUrl,
 } from "../../model/feed-presentation";
 import { useActiveMediaController } from "../../model/useActiveMediaController";
+import HotspotCover from "../../hotspot/ui/HotspotCover.vue";
 import BoundedVirtualFeed from "./BoundedVirtualFeed.vue";
 
 /** 桌面端悬浮预览延迟，避免鼠标掠过卡片时创建第三方播放器。 */
@@ -22,11 +23,10 @@ const emit = defineEmits<{
   original: [item: InspirationSubscriptionItem];
 }>();
 
-function posterUrl(item: InspirationSubscriptionItem) {
+function contentPosterUrl(item: InspirationSubscriptionItem) {
   return item.coverSourceUrl
     || inspirationMediaPosterUrl(item, "video")
     || inspirationMediaUrl(item, "image")
-    || item.platformLogoSourceUrl
     || "";
 }
 
@@ -103,7 +103,7 @@ onBeforeUnmount(() => {
         <video
           v-if="activeVideoKey === String(item.itemId) && videoMedia(item)?.playbackMode === 'direct'"
           :src="videoMedia(item)?.playbackUrl || videoMedia(item)?.sourceUrl"
-          :poster="posterUrl(item)"
+          :poster="contentPosterUrl(item)"
           autoplay
           muted
           loop
@@ -121,14 +121,14 @@ onBeforeUnmount(() => {
           referrerpolicy="strict-origin-when-cross-origin"
           tabindex="-1"
         ></iframe>
-        <img
-          v-else-if="posterUrl(item)"
-          :src="posterUrl(item)"
-          :alt="item.title"
-          loading="lazy"
-          referrerpolicy="no-referrer"
+        <HotspotCover
+          v-else
+          class="inspiration-subscription-cover"
+          :cover-url="contentPosterUrl(item)"
+          :platform-logo-url="item.platformLogoSourceUrl"
+          :platform-name="item.platformName || item.channelName"
+          :title="item.title"
         />
-        <Video v-else aria-hidden="true" />
         <span v-if="activeVideoKey !== String(item.itemId)"><Play aria-hidden="true" /></span>
         <i v-if="item.unread" aria-label="未读"></i>
         <div class="inspiration-media-card-actions" @click.stop>

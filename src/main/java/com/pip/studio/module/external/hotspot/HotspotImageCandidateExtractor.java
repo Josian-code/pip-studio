@@ -58,7 +58,7 @@ final class HotspotImageCandidateExtractor {
      */
     public static String firstImageCandidate(String rawHtml) {
         String html = JsonPayloads.valueOrEmpty(rawHtml);
-        Element image = Jsoup.parseBodyFragment(html).selectFirst("img, source");
+        Element image = Jsoup.parseBodyFragment(html).selectFirst("img, picture source, video[poster]");
         if (image != null) {
             String value = imageUrlFromElement(image);
             if (!value.isBlank()) {

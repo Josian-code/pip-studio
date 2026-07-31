@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onBeforeUpdate, onMounted, onUpdated, ref } from "vue";
-import { ExternalLink, Music2, Sparkles } from "lucide-vue-next";
+import { ExternalLink, Sparkles } from "lucide-vue-next";
 
 import { AppButton } from "@/shared/ui";
 import type { InspirationSubscriptionItem } from "../../api";
@@ -9,6 +9,7 @@ import {
   inspirationPlayableMediaUrl,
 } from "../../model/feed-presentation";
 import { useActiveMediaController } from "../../model/useActiveMediaController";
+import HotspotCover from "../../hotspot/ui/HotspotCover.vue";
 import BoundedVirtualFeed from "./BoundedVirtualFeed.vue";
 
 defineProps<{ items: InspirationSubscriptionItem[] }>();
@@ -19,7 +20,7 @@ const emit = defineEmits<{
 }>();
 
 function coverUrl(item: InspirationSubscriptionItem) {
-  return item.coverSourceUrl || item.platformLogoSourceUrl || "";
+  return item.coverSourceUrl || "";
 }
 
 const audioElements = ref<HTMLAudioElement[]>([]);
@@ -76,8 +77,13 @@ onBeforeUnmount(() => {
       @keydown.enter.prevent="emit('open', item)"
     >
       <div class="inspiration-audio-cover">
-        <img v-if="coverUrl(item)" :src="coverUrl(item)" :alt="item.title" />
-        <Music2 v-else aria-hidden="true" />
+        <HotspotCover
+          class="inspiration-subscription-cover"
+          :cover-url="coverUrl(item)"
+          :platform-logo-url="item.platformLogoSourceUrl"
+          :platform-name="item.platformName || item.channelName"
+          :title="item.title"
+        />
         <i v-if="item.unread" aria-label="未读"></i>
       </div>
       <div class="inspiration-audio-copy">

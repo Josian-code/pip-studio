@@ -212,7 +212,7 @@ final class HotspotFeedParser {
                     childText(element, "dc:modified"),
                     childText(element, "modified")
             ));
-            result.add(HotspotFetchedItem.sourceItem(
+            HotspotFetchedItem item = HotspotFetchedItem.sourceItem(
                     title,
                     source,
                     normalizeUrl(rssItemLink(element), referer, endpointUrl),
@@ -241,7 +241,15 @@ final class HotspotFeedParser {
                     feedAuthor(element),
                     "",
                     domPayloadDigest(element)
-            ).withContent(content.format(), content.body(), sourceUpdatedAt));
+            ).withSourceMetadata(
+                    List.of(),
+                    HotspotFeedHtmlMediaExtractor.extract(
+                            rawContent + "\n" + rawDescription,
+                            referer,
+                            endpointUrl
+                    )
+            ).withContent(content.format(), content.body(), sourceUpdatedAt);
+            result.add(item);
         }
         return result;
     }
@@ -270,7 +278,7 @@ final class HotspotFeedParser {
                     firstNotBlank(referer, endpointUrl)
             );
             String sourceUpdatedAt = HotspotPublishedAtParser.parsePublishedAt(childText(element, "updated"));
-            result.add(HotspotFetchedItem.sourceItem(
+            HotspotFetchedItem item = HotspotFetchedItem.sourceItem(
                     title,
                     source,
                     normalizeUrl(firstNotBlank(atomEntryLink(element), childIdentifier(element, "id")), referer, endpointUrl),
@@ -285,7 +293,11 @@ final class HotspotFeedParser {
                     feedAuthor(element),
                     "",
                     domPayloadDigest(element)
-            ).withContent(content.format(), content.body(), sourceUpdatedAt));
+            ).withSourceMetadata(
+                    List.of(),
+                    HotspotFeedHtmlMediaExtractor.extract(rawContent, referer, endpointUrl)
+            ).withContent(content.format(), content.body(), sourceUpdatedAt);
+            result.add(item);
         }
         return result;
     }
@@ -567,7 +579,7 @@ final class HotspotFeedParser {
     private static String firstFeedImageUrl(String referer, String endpointUrl, String... candidates) {
         for (String candidate : candidates) {
             String imageUrl = normalizeImageUrl(candidate);
-            if (imageUrl.isBlank()) {
+            if (imageUrl.isBlank() || HotspotFeedHtmlMediaExtractor.isAudioOrVideoUrl(imageUrl)) {
                 continue;
             }
             String normalized = HotspotUrlNormalizer.normalize(imageUrl, referer, endpointUrl);

@@ -268,6 +268,7 @@ function sampledColorToCss(color: SampledColorBucket) {
       :src="normalizedCoverUrl"
       :alt="props.title ? `${props.title}封面` : ''"
       loading="lazy"
+      referrerpolicy="no-referrer"
       draggable="false"
       @error="handleCoverError"
     />
@@ -302,9 +303,8 @@ function sampledColorToCss(color: SampledColorBucket) {
 }
 
 .hotspot-cover__platform-logo-stage {
-  width: auto;
-  height: calc(100% - 24px);
-  max-width: calc(100% - 24px);
+  width: min(56%, 80px);
+  max-height: 64%;
   aspect-ratio: 1;
   display: grid;
   flex: 0 0 auto;
@@ -313,10 +313,9 @@ function sampledColorToCss(color: SampledColorBucket) {
 }
 
 .hotspot-cover__platform-logo-stage.is-wide {
-  width: calc(100% - 20px);
+  width: min(68%, 112px);
   height: auto;
-  max-width: calc(100% - 20px);
-  max-height: calc(100% - 24px);
+  max-height: 52%;
   aspect-ratio: auto;
   overflow: visible;
   border-radius: 0;
@@ -336,6 +335,6 @@ function sampledColorToCss(color: SampledColorBucket) {
   .hotspot-cover__platform-logo-stage.is-wide
   .hotspot-cover__platform-logo {
   height: auto;
-  max-height: calc(100% - 24px);
+  max-height: 100%;
 }
 </style>

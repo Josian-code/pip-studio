@@ -18,13 +18,25 @@ const emit = defineEmits<{
   original: [item: InspirationSubscriptionItem];
 }>();
 
+function socialPostText(item: InspirationSubscriptionItem): string {
+  const title = plainText(item.title);
+  const summary = plainText(item.summary);
+  return summary.length > title.length ? summary : title || summary;
+}
+
+function plainText(value: string | undefined): string {
+  const source = String(value || "").trim();
+  if (!source) return "";
+  const parsed = new DOMParser().parseFromString(source, "text/html");
+  return String(parsed.body.textContent || "").replace(/\s+/g, " ").trim();
+}
 </script>
 
 <template>
   <BoundedVirtualFeed
     :items="items"
     class-name="inspiration-social-feed"
-    :estimate-size="220"
+    :estimate-size="360"
     :gap="0"
     :item-key="(item) => item.itemId"
     :overscan="6"
@@ -51,8 +63,7 @@ const emit = defineEmits<{
           </div>
           <time>{{ formatInspirationFeedTime(item.publishedTime || item.feedTime) }}</time>
         </header>
-        <h2>{{ item.title }}</h2>
-        <p v-if="item.summary && item.summary !== item.title">{{ item.summary }}</p>
+        <p class="inspiration-social-post">{{ socialPostText(item) }}</p>
         <SocialMediaGallery :media="item.mediaPreview" @select="emit('open', item)" />
         <footer @click.stop>
           <div>

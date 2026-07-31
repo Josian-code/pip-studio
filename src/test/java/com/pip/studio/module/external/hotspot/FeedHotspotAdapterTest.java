@@ -134,6 +134,68 @@ class FeedHotspotAdapterTest {
     }
 
     @Test
+    void extractsTwitterVideoAndPosterFromFeedHtmlBeforeContentSanitizing() {
+        String body = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <rss version="2.0">
+                  <channel>
+                    <item>
+                      <title>Commentary post with native video</title>
+                      <link>https://x.com/TrumpDailyPosts/status/1</link>
+                      <description><![CDATA[
+                        &#34;I am Giorgia&#34; &#34;They can&#39;t take it away from me&#34;<br />
+                        <video
+                          src="https://video.twimg.com/amplify_video/1/vid/avc1/1280x720/demo.mp4?tag=21"
+                          poster="https://pbs.twimg.com/amplify_video_thumb/1/img/demo.jpg"
+                          width="1280"
+                          height="720">
+                        </video>
+                      ]]></description>
+                      <guid>twitter-video-1</guid>
+                    </item>
+                  </channel>
+                </rss>
+                """;
+        FeedHotspotAdapter adapter = FeedHotspotAdapter.withBodyLoader((url, referer) -> body);
+
+        HotspotFetchResult result = adapter.fetch(
+                new HotspotFetchChannelDTO(
+                        "twitter-commentary",
+                        "Twitter Commentary",
+                        "rss",
+                        "https://x.com/TrumpDailyPosts",
+                        "{\"feedUrl\":\"https://example.com/twitter.xml\"}"
+                ),
+                5
+        );
+
+        assertThat(result.items()).singleElement().satisfies(item -> {
+            assertThat(item.imageUrl())
+                    .isEqualTo("https://pbs.twimg.com/amplify_video_thumb/1/img/demo.jpg");
+            assertThat(item.description())
+                    .isEqualTo("\"I am Giorgia\" \"They can't take it away from me\"");
+            assertThat(item.contentBody())
+                    .contains("<video")
+                    .contains("https://video.twimg.com/amplify_video/1/vid/avc1/1280x720/demo.mp4")
+                    .doesNotContain("script");
+            assertThat(item.media())
+                    .filteredOn(media -> "video".equals(media.type()))
+                    .singleElement()
+                    .satisfies(media -> {
+                        assertThat(media.sourceUrl())
+                                .isEqualTo("https://video.twimg.com/amplify_video/1/vid/avc1/1280x720/demo.mp4?tag=21");
+                        assertThat(media.mimeType()).isEqualTo("video/mp4");
+                        assertThat(media.width()).isEqualTo(1280);
+                        assertThat(media.height()).isEqualTo(720);
+            });
+            assertThat(item.media())
+                    .filteredOn(media -> "image".equals(media.type()))
+                    .extracting(media -> media.sourceUrl())
+                    .contains("https://pbs.twimg.com/amplify_video_thumb/1/img/demo.jpg");
+        });
+    }
+
+    @Test
     void fallsBackToCompatibleItemsWhenRomeDropsNestedHtmlTitles() {
         FeedHotspotAdapter adapter = FeedHotspotAdapter.withRequestLoader(request ->
                 new HotspotConfiguredRequest.Response(

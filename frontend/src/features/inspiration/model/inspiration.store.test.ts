@@ -9,6 +9,7 @@ import {
   listInspirationDiscoveryChannels,
   listInspirationDiscoveryPlatforms,
   listInspirationFollows,
+  listInspirationImageMedia,
   listPopularInspirationDiscoveryChannels,
   listInspirationSubscriptions,
   readAllInspirationChannels,
@@ -26,6 +27,7 @@ vi.mock("../api/inspiration.api", () => ({
   listInspirationDiscoveryChannels: vi.fn(),
   listInspirationDiscoveryPlatforms: vi.fn(),
   listInspirationFollows: vi.fn(),
+  listInspirationImageMedia: vi.fn(),
   listPopularInspirationDiscoveryChannels: vi.fn(),
   listInspirationSubscriptions: vi.fn(),
   readAllInspirationChannels: vi.fn(),
@@ -40,6 +42,7 @@ const getDetailMock = vi.mocked(getInspirationSubscriptionDetail);
 const listCategoriesMock = vi.mocked(listInspirationDiscoveryCategories);
 const listChannelsMock = vi.mocked(listInspirationDiscoveryChannels);
 const listFollowsMock = vi.mocked(listInspirationFollows);
+const listImageMediaMock = vi.mocked(listInspirationImageMedia);
 const listPlatformsMock = vi.mocked(listInspirationDiscoveryPlatforms);
 const listPopularChannelsMock = vi.mocked(listPopularInspirationDiscoveryChannels);
 const listSubscriptionsMock = vi.mocked(listInspirationSubscriptions);
@@ -254,6 +257,67 @@ describe("inspiration store workspace isolation", () => {
     await oldLoad;
 
     expect(store.timeline.map((item) => item.itemId)).toEqual([2]);
+  });
+
+  it("clears previous channel content while a new timeline is loading", async () => {
+    const store = useInspirationStore();
+    const timelineRequest = deferred<Awaited<ReturnType<typeof listInspirationSubscriptions>>>();
+    const imageRequest = deferred<Awaited<ReturnType<typeof listInspirationImageMedia>>>();
+    store.$patch({
+      timeline: [{
+        channelId: 10,
+        channelKey: "old-social",
+        channelName: "Old social",
+        inspirationType: "social",
+        itemId: 1,
+        title: "Old Twitter content",
+      }],
+      timelineHasMore: true,
+      timelineLoadedMore: true,
+      timelineNextCursorFeedTime: "2026-07-18T12:30:00+08:00",
+      timelineNextCursorItemId: 1,
+      imageTimeline: [{
+        channelId: 20,
+        channelKey: "old-image",
+        channelName: "Old image",
+        itemId: 2,
+        media: {
+          mediaKey: "old-image-2",
+          playbackAvailable: false,
+          playbackMode: "external",
+          type: "image",
+        },
+        mediaPosition: 1,
+        sameItemMediaCount: 1,
+        title: "Old image content",
+      }],
+      imageTimelineHasMore: true,
+      imageTimelineLoadedMore: true,
+      imageTimelineNextCursorFeedTime: "2026-07-18T12:30:00+08:00",
+      imageTimelineNextCursorItemId: 2,
+      imageTimelineNextCursorMediaKey: "old-image-2",
+    });
+    listSubscriptionsMock.mockReturnValueOnce(timelineRequest.promise);
+    listImageMediaMock.mockReturnValueOnce(imageRequest.promise);
+
+    const timelineLoad = store.loadTimeline({ channelId: 11 });
+    expect(store.timeline).toEqual([]);
+    expect(store.timelineHasMore).toBe(false);
+    expect(store.timelineLoadedMore).toBe(false);
+    expect(store.timelineNextCursorFeedTime).toBe("");
+    expect(store.timelineNextCursorItemId).toBeUndefined();
+    timelineRequest.resolve({ hasMore: false, items: [] });
+    await timelineLoad;
+
+    const imageLoad = store.loadImageTimeline({ channelId: 21 });
+    expect(store.imageTimeline).toEqual([]);
+    expect(store.imageTimelineHasMore).toBe(false);
+    expect(store.imageTimelineLoadedMore).toBe(false);
+    expect(store.imageTimelineNextCursorFeedTime).toBe("");
+    expect(store.imageTimelineNextCursorItemId).toBeUndefined();
+    expect(store.imageTimelineNextCursorMediaKey).toBe("");
+    imageRequest.resolve({ hasMore: false, items: [] });
+    await imageLoad;
   });
 
   it("refreshes the timeline first page without dropping loaded history", async () => {

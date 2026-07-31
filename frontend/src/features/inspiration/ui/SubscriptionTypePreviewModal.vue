@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { Image as ImageIcon, LoaderCircle, Music2, Rss, Users, Video } from "lucide-vue-next";
+import { LoaderCircle, Music2, Rss, Users, Video } from "lucide-vue-next";
 
 import { PlatformAvatar } from "@/entities/platform";
 import { AppAlert, AppModal } from "@/shared/ui";
@@ -11,6 +11,7 @@ import {
   normalizeSubscriptionType,
   subscriptionTypeLabel,
 } from "./subscription-type-options";
+import HotspotCover from "../hotspot/ui/HotspotCover.vue";
 
 const props = withDefaults(
   defineProps<{
@@ -66,16 +67,18 @@ function selectType(value: unknown) {
   emit("update:selectedType", normalizeSubscriptionType(value));
 }
 
-function previewCoverUrl(item: InspirationSubscriptionItem) {
+function previewContentCoverUrl(item: InspirationSubscriptionItem) {
   return (
     item.coverSourceUrl ||
     (props.selectedType === "video"
       ? inspirationMediaPosterUrl(item, "video") || inspirationMediaUrl(item, "image")
       : inspirationMediaUrl(item, "image")) ||
-    item.platformLogoSourceUrl ||
-    props.iconSourceUrl ||
     ""
   );
+}
+
+function previewPlatformLogoUrl(item: InspirationSubscriptionItem) {
+  return item.platformLogoSourceUrl || props.iconSourceUrl || "";
 }
 
 function previewTime(item: InspirationSubscriptionItem) {
@@ -159,7 +162,12 @@ function previewItemKey(item: InspirationSubscriptionItem, index: number) {
                 <span>{{ previewTime(item) }}</span>
               </header>
               <p>{{ item.summary || item.title }}</p>
-              <img v-if="previewCoverUrl(item)" :src="previewCoverUrl(item)" :alt="item.title" />
+              <img
+                v-if="previewContentCoverUrl(item)"
+                :src="previewContentCoverUrl(item)"
+                :alt="item.title"
+                referrerpolicy="no-referrer"
+              />
             </div>
           </article>
         </div>
@@ -171,8 +179,13 @@ function previewItemKey(item: InspirationSubscriptionItem, index: number) {
         >
           <article v-for="(item, index) in previewItems" :key="previewItemKey(item, index)">
             <div>
-              <img v-if="previewCoverUrl(item)" :src="previewCoverUrl(item)" :alt="item.title" />
-              <component :is="selectedType === 'video' ? Video : ImageIcon" v-else aria-hidden="true" />
+              <HotspotCover
+                class="inspiration-preview-cover"
+                :cover-url="previewContentCoverUrl(item)"
+                :platform-logo-url="previewPlatformLogoUrl(item)"
+                :platform-name="item.platformName || item.channelName"
+                :title="item.title"
+              />
               <span v-if="selectedType === 'video'"><Video aria-hidden="true" /></span>
             </div>
             <strong>{{ item.title }}</strong>
@@ -183,8 +196,13 @@ function previewItemKey(item: InspirationSubscriptionItem, index: number) {
         <div v-else-if="selectedType === 'audio'" class="inspiration-preview-audio-list">
           <article v-for="(item, index) in previewItems" :key="previewItemKey(item, index)">
             <div class="inspiration-preview-audio-cover">
-              <img v-if="previewCoverUrl(item)" :src="previewCoverUrl(item)" :alt="item.title" />
-              <Music2 v-else aria-hidden="true" />
+              <HotspotCover
+                class="inspiration-preview-cover"
+                :cover-url="previewContentCoverUrl(item)"
+                :platform-logo-url="previewPlatformLogoUrl(item)"
+                :platform-name="item.platformName || item.channelName"
+                :title="item.title"
+              />
             </div>
             <div>
               <strong>{{ item.title }}</strong>
@@ -196,7 +214,13 @@ function previewItemKey(item: InspirationSubscriptionItem, index: number) {
 
         <div v-else class="inspiration-preview-article-list">
           <article v-for="(item, index) in previewItems" :key="previewItemKey(item, index)">
-            <img v-if="previewCoverUrl(item)" :src="previewCoverUrl(item)" :alt="item.title" />
+            <HotspotCover
+              class="inspiration-preview-cover"
+              :cover-url="previewContentCoverUrl(item)"
+              :platform-logo-url="previewPlatformLogoUrl(item)"
+              :platform-name="item.platformName || item.channelName"
+              :title="item.title"
+            />
             <div>
               <strong>{{ item.title }}</strong>
               <p>{{ item.summary || "暂无摘要" }}</p>

@@ -278,6 +278,85 @@ describe("SubscriptionWorkspace detail routing", () => {
     }
   });
 
+  it("does not show the previous social channel while a new image channel is loading", async () => {
+    let resolveImageRequest!: (value: Awaited<ReturnType<typeof listInspirationImageMedia>>) => void;
+    const imageRequest = new Promise<Awaited<ReturnType<typeof listInspirationImageMedia>>>((resolve) => {
+      resolveImageRequest = resolve;
+    });
+    listSubscriptionsMock.mockResolvedValueOnce({
+      hasMore: false,
+      items: [{
+        channelId: 71,
+        channelKey: "twitter-trump",
+        channelName: "Twitter @Donald J. Trump",
+        inspirationType: "social",
+        itemId: 501,
+        title: "Twitter @Donald J. Trump old content",
+      }],
+    });
+    listImageMediaMock.mockReturnValueOnce(imageRequest);
+    const mounted = await mountWorkspace("/ideas?type=social&view=subscription&channelId=71");
+
+    try {
+      await vi.waitFor(() => expect(mounted.host.textContent).toContain("Twitter @Donald J. Trump old content"));
+      await mounted.router.push("/ideas?type=image&view=subscription&channelId=72");
+      await flushUi();
+
+      expect(mounted.host.textContent).not.toContain("Twitter @Donald J. Trump old content");
+      expect(mounted.host.querySelector(".inspiration-social-feed")).toBeNull();
+
+      resolveImageRequest({
+        hasMore: false,
+        items: [{
+          channelId: 72,
+          channelKey: "new-image",
+          channelName: "New image",
+          itemId: 601,
+          media: {
+            mediaKey: "new-image-601",
+            playbackAvailable: false,
+            playbackMode: "external",
+            sourceUrl: "https://example.com/new-image-601.jpg",
+            type: "image",
+          },
+          mediaPosition: 1,
+          sameItemMediaCount: 1,
+          title: "New image content",
+        }],
+      });
+      await vi.waitFor(() => expect(mounted.host.textContent).toContain("New image content"));
+      expect(mounted.host.querySelector(".inspiration-image-grid")).not.toBeNull();
+    } finally {
+      mounted.app.unmount();
+    }
+  });
+
+  it("avoids repeating social post metadata in the detail header", async () => {
+    getDetailMock.mockResolvedValueOnce({
+      author: "测试作者",
+      channelId: 71,
+      channelKey: "social-feed",
+      channelName: "社交订阅",
+      contentBody: "<p>同一条帖子内容</p>",
+      contentFormat: "html",
+      contentSizeBytes: 30,
+      contentStatus: "ready",
+      inspirationType: "social",
+      itemId: 501,
+      media: [],
+      title: "同一条帖子内容",
+      unread: true,
+    });
+    const mounted = await mountWorkspace("/ideas?type=social&view=subscription&channelId=71&itemId=501");
+
+    try {
+      await vi.waitFor(() => expect(document.body.querySelector(".inspiration-detail-social")).not.toBeNull());
+      expect(document.body.querySelector(".inspiration-content-detail-title")).toBeNull();
+    } finally {
+      mounted.app.unmount();
+    }
+  });
+
   it("queries all subscribed channels under the selected platform and refreshes the current list", async () => {
     const mounted = await mountWorkspace(
       "/ideas?type=image&view=subscription&platformId=301"

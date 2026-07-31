@@ -7,6 +7,8 @@ import com.pip.studio.common.enums.HotspotCollectModeEnum;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.util.JsonPayloads;
 import com.pip.studio.config.redis.RedisConstant;
+import com.pip.studio.module.external.hotspot.HotspotFetchEvidenceException;
+import com.pip.studio.module.external.hotspot.HotspotUpstreamRateLimitException;
 import com.pip.studio.module.external.hotspot.model.dto.HotspotSourceAuthorDTO;
 import com.pip.studio.module.external.hotspot.model.dto.HotspotSourceMediaDTO;
 import com.pip.studio.module.inspiration.entity.TbInspirationChannel;
@@ -130,13 +132,26 @@ public class InspirationDiscoveryPreviewService {
     ) {
         HotspotFetchChannelDTO fetchChannel = fetchChannel(channel, platform);
         HotspotFetchResult result;
-        if (HotspotCollectModeEnum.isAdapterValue(channel.getCollectMode())) {
-            if (!builtinAdapterService.supports(channel.getAdapterCode())) {
-                throw new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED, "订阅频道采集适配器正在维护中");
+        try {
+            if (HotspotCollectModeEnum.isAdapterValue(channel.getCollectMode())) {
+                if (!builtinAdapterService.supports(channel.getAdapterCode())) {
+                    throw new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED, "订阅频道采集适配器正在维护中");
+                }
+                result = builtinAdapterService.fetchResult(channel.getAdapterCode(), fetchChannel, MAX_PREVIEW_LIMIT);
+            } else {
+                result = sourceFetchService.fetchResult(fetchChannel, MAX_PREVIEW_LIMIT);
             }
-            result = builtinAdapterService.fetchResult(channel.getAdapterCode(), fetchChannel, MAX_PREVIEW_LIMIT);
-        } else {
-            result = sourceFetchService.fetchResult(fetchChannel, MAX_PREVIEW_LIMIT);
+        } catch (HotspotUpstreamRateLimitException ex) {
+            throw new BusinessException(
+                    Code.HOTSPOT_SOURCE_REQUEST_FAILED,
+                    "频道上游请求过于频繁，请稍后重试",
+                    ex
+            );
+        } catch (HotspotFetchEvidenceException ex) {
+            String message = ex.statusCode() >= 500
+                    ? "频道上游服务暂时不可用，请稍后重试"
+                    : "频道暂时无法预览，请稍后重试";
+            throw new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED, message, ex);
         }
         List<InspirationDiscoveryPreviewSnapshot.Item> items = result == null || result.items() == null
                 ? List.of()

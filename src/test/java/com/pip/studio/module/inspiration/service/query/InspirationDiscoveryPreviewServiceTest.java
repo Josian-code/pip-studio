@@ -1,7 +1,10 @@
 package com.pip.studio.module.inspiration.service.query;
 
+import com.pip.studio.common.code.Code;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.config.redis.RedisConstant;
+import com.pip.studio.module.external.hotspot.HotspotFailureEvidencePayload;
+import com.pip.studio.module.external.hotspot.HotspotFetchEvidenceException;
 import com.pip.studio.module.external.hotspot.model.dto.HotspotSourceAuthorDTO;
 import com.pip.studio.module.external.hotspot.model.dto.HotspotSourceMediaDTO;
 import com.pip.studio.module.inspiration.entity.TbInspirationChannel;
@@ -168,6 +171,26 @@ class InspirationDiscoveryPreviewServiceTest {
         assertThatThrownBy(() -> service().preview(context, 501L, 6))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("没有返回可用数据");
+        verify(cacheService, never()).setJson(anyString(), any(), any());
+    }
+
+    @Test
+    void upstreamServiceUnavailableReturnsPreviewBusinessError() {
+        WorkspaceRequestContext context = context();
+        prepareCatalog(context, channel("rss"));
+        when(subscriptionQueryService.previewChannel(context, 501L, 6)).thenReturn(List.of());
+        when(cacheService.queryHash(any())).thenReturn("cfg");
+        when(cacheService.getJson(anyString(), eq(InspirationDiscoveryPreviewSnapshot.class)))
+                .thenReturn(Optional.empty());
+        when(sourceFetchService.fetchResult(any(), eq(12))).thenThrow(new HotspotFetchEvidenceException(
+                new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED),
+                new HotspotFailureEvidencePayload(new byte[0], ""),
+                503
+        ));
+
+        assertThatThrownBy(() -> service().preview(context, 501L, 6))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("频道上游服务暂时不可用，请稍后重试");
         verify(cacheService, never()).setJson(anyString(), any(), any());
     }
 

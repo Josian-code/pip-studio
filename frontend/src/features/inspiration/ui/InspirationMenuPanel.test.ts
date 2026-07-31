@@ -76,6 +76,26 @@ describe("InspirationMenuPanel subscription groups", () => {
       app.unmount();
     }
   });
+
+  it("uses the platform logo for channels inside a platform group", async () => {
+    const { app, host } = await mountMenu();
+    try {
+      await vi.waitFor(() => expect(listFollowsMock).toHaveBeenCalled());
+      await flushUi();
+
+      host.querySelector<HTMLButtonElement>(".studio-inspiration-subscription-toggle")?.click();
+      await flushUi();
+
+      const channelLogos = host.querySelectorAll<HTMLImageElement>(".studio-inspiration-channel-list .platform-avatar img");
+      expect(channelLogos).toHaveLength(2);
+      channelLogos.forEach((logo) => {
+        expect(logo.getAttribute("src")).toContain("assets/images/platform-logos/twitter.svg");
+        expect(logo.getAttribute("src")).not.toContain("channel-icons");
+      });
+    } finally {
+      app.unmount();
+    }
+  });
 });
 
 async function mountMenu() {

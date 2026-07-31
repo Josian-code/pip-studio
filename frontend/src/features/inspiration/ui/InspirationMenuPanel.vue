@@ -95,9 +95,9 @@ const visibleSubscriptionFollows = computed(() => {
 const totalSubscriptionUnread = computed(() =>
   visibleSubscriptionFollows.value.reduce((total, item) => total + Number(item.unreadCount || 0), 0)
 );
-const subscriptionPlatformGroups = computed<SubscriptionPlatformGroup[]>(() => {
+function buildSubscriptionPlatformGroups(follows: InspirationFollow[]): SubscriptionPlatformGroup[] {
   const groups = new Map<string, SubscriptionPlatformGroup>();
-  visibleSubscriptionFollows.value.forEach((item) => {
+  follows.forEach((item) => {
     if (item.inspirationType === "hotlist") return;
     const platformId = String(item.platformId || "").trim();
     const channelId = item.channelId || item.targetId;
@@ -134,7 +134,11 @@ const subscriptionPlatformGroups = computed<SubscriptionPlatformGroup[]>(() => {
       return String(left.name).localeCompare(String(right.name), "zh-CN");
     }),
   }));
-});
+}
+
+const subscriptionPlatformGroups = computed(() =>
+  buildSubscriptionPlatformGroups(visibleSubscriptionFollows.value)
+);
 const activeSubscriptionGroupKey = computed(() => {
   if (inspirationRoute.value.view !== "subscription") return "";
   const channelId = String(inspirationRoute.value.channelId || "");
@@ -152,6 +156,14 @@ const activeSubscriptionGroupKey = computed(() => {
 });
 
 function inspirationTypePath(type: InspirationRouteType) {
+  if (type !== "hotlist") {
+    const firstChannel = buildSubscriptionPlatformGroups(
+      inspirationStore.follows.filter(
+        (item) => item.followScene === "subscription" && item.inspirationType === type
+      )
+    )[0]?.channels[0];
+    if (firstChannel) return subscriptionChannelPathForType(firstChannel, type);
+  }
   return inspirationMenuPath(type, {
     view: type === "hotlist" ? "hotlist" : "subscription",
   });
@@ -177,10 +189,14 @@ function subscriptionFollowPath(item: SubscriptionPlatformGroup) {
 }
 
 function subscriptionChannelPath(item: InspirationFollow) {
-  const keepHotlistType = inspirationRoute.value.type === "hotlist";
+  return subscriptionChannelPathForType(item, inspirationRoute.value.type);
+}
+
+function subscriptionChannelPathForType(item: InspirationFollow, type: InspirationRouteType) {
+  const keepHotlistType = type === "hotlist";
   const subscriptionType: InspirationContentType | undefined =
     item.inspirationType === "hotlist" ? undefined : item.inspirationType;
-  return inspirationMenuPath(inspirationRoute.value.type, {
+  return inspirationMenuPath(type, {
     channelId: item.channelId || item.targetId,
     platformId: item.platformId,
     subscriptionType: keepHotlistType ? subscriptionType : undefined,
@@ -494,7 +510,7 @@ watch(
             >
               <PlatformAvatar
                 :name="item.channels[0]?.name || item.name"
-                :src="item.channels[0]?.iconSourceUrl || item.iconSourceUrl"
+                :src="item.platformLogoSourceUrl || item.channels[0]?.iconSourceUrl || item.iconSourceUrl"
                 size="small"
               />
               <span class="studio-inspiration-follow-copy">
@@ -524,7 +540,11 @@ watch(
                 :active="isSubscriptionChannelActive(channel)"
                 @click="emit('nav-click', subscriptionChannelPath(channel))"
               >
-                <PlatformAvatar :name="channel.name" :src="channel.iconSourceUrl || item.iconSourceUrl" size="small" />
+                <PlatformAvatar
+                  :name="channel.name"
+                  :src="item.platformLogoSourceUrl || channel.iconSourceUrl || item.iconSourceUrl"
+                  size="small"
+                />
                 <span class="studio-inspiration-follow-copy">
                   <strong>{{ channel.name }}</strong>
                 </span>

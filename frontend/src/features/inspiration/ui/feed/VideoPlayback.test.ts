@@ -110,6 +110,24 @@ describe("video subscription playback", () => {
     await nextTick();
     expect(host.querySelector(".inspiration-video-poster iframe")).toBeNull();
   });
+
+  it("centers the platform logo when a subscribed video has no cover", async () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    app = createApp({
+      render: () => h(VideoSubscriptionFeed as unknown as Component, {
+        items: [logoFallbackVideoItem()],
+      }),
+    });
+    app.mount(host);
+    await nextTick();
+    await nextTick();
+    await vi.waitFor(() => expect(host.querySelector("article")).not.toBeNull());
+
+    const fallback = host.querySelector(".inspiration-subscription-cover.is-platform-fallback");
+    expect(fallback).not.toBeNull();
+    expect(fallback?.querySelector<HTMLImageElement>("img")?.src).toContain("platform-logos/pornhub.svg");
+  });
 });
 
 function videoItem(): InspirationSubscriptionItem {
@@ -170,5 +188,20 @@ function youtubeVideoItem(): InspirationSubscriptionItem {
     sourceUrl: "https://www.youtube.com/shorts/P5GxUjU4uBI",
     title: "Apple video",
     unread: true,
+  };
+}
+
+function logoFallbackVideoItem(): InspirationSubscriptionItem {
+  const item = videoItem();
+  return {
+    ...item,
+    coverSourceUrl: "",
+    platformLogoSourceUrl: "assets/images/platform-logos/pornhub.svg",
+    platformName: "Pornhub",
+    mediaPreview: (item.mediaPreview || []).map((media) => ({
+      ...media,
+      posterUrl: "",
+      provider: "",
+    })),
   };
 }

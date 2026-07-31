@@ -62,7 +62,7 @@ public class HotspotFeedParserWorkerClient implements HotspotFeedParserWorker {
     /**
      * Worker 返回的单条正文最大保留字符数。
      */
-    private static final int MAX_CONTENT_CHARS = 64 * 1024;
+    private static final int MAX_CONTENT_CHARS = 512 * 1024;
     /**
      * 热点列表摘要最大字符数，与 ROME 主解析保持一致。
      */
@@ -262,7 +262,14 @@ public class HotspotFeedParserWorkerClient implements HotspotFeedParserWorker {
                 firstNotBlank(url, request.homeUrl(), request.endpointUrl())
         );
         List<HotspotSourceAuthorDTO> authors = authors(node.path("authors"), request);
-        List<HotspotSourceMediaDTO> media = media(node.path("media"), request);
+        List<HotspotSourceMediaDTO> media = mergeMedia(
+                media(node.path("media"), request),
+                HotspotFeedHtmlMediaExtractor.extract(
+                        rawContent,
+                        firstNotBlank(url, request.homeUrl()),
+                        request.endpointUrl()
+                )
+        );
         String imageUrl = HotspotUrlNormalizer.normalize(
                 firstNotBlank(
                         node.path("imageUrl").asText(""),
@@ -373,6 +380,30 @@ public class HotspotFeedParserWorkerClient implements HotspotFeedParserWorker {
         return List.of("image", "video", "audio", "file").contains(normalized)
                 ? normalized
                 : "file";
+    }
+
+    private List<HotspotSourceMediaDTO> mergeMedia(
+            List<HotspotSourceMediaDTO> first,
+            List<HotspotSourceMediaDTO> second
+    ) {
+        Map<String, HotspotSourceMediaDTO> result = new LinkedHashMap<>();
+        for (HotspotSourceMediaDTO media : first == null ? List.<HotspotSourceMediaDTO>of() : first) {
+            addMedia(result, media);
+        }
+        for (HotspotSourceMediaDTO media : second == null ? List.<HotspotSourceMediaDTO>of() : second) {
+            addMedia(result, media);
+        }
+        return List.copyOf(result.values());
+    }
+
+    private void addMedia(
+            Map<String, HotspotSourceMediaDTO> result,
+            HotspotSourceMediaDTO media
+    ) {
+        if (media == null || media.sourceUrl().isBlank()) {
+            return;
+        }
+        result.putIfAbsent(media.type() + "\n" + media.sourceUrl(), media);
     }
 
     private URI workerUri() {

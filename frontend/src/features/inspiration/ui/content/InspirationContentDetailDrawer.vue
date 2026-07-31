@@ -68,16 +68,16 @@ function openOriginal() {
     <AppAlert v-if="error" type="error" show-icon :message="error" />
     <AppSkeleton v-else-if="loading" active :paragraph="{ rows: 12 }" />
     <section v-else-if="detail" class="inspiration-content-detail">
-      <header class="inspiration-content-detail-head">
-        <PlatformAvatar
-          :name="detail.platformName || detail.channelName"
-          :src="detail.platformLogoSourceUrl"
-          size="large"
-        />
+      <header v-if="detail.inspirationType !== 'social'" class="inspiration-content-detail-title">
+        <h1>{{ detail.title }}</h1>
         <div>
-          <span>{{ detail.platformName || detail.channelName }} · {{ detail.channelName }}</span>
-          <h2>{{ detail.title }}</h2>
+          <PlatformAvatar
+            :name="detail.platformName || detail.channelName"
+            :src="detail.platformLogoSourceUrl"
+            size="large"
+          />
           <p>
+            <strong>{{ detail.platformName || detail.channelName }} · {{ detail.channelName }}</strong>
             <span v-if="detail.author">{{ detail.author }}</span>
             <span><Clock3 aria-hidden="true" />{{ formatInspirationFeedTime(detail.publishedTime || detail.feedTime) }}</span>
           </p>

@@ -68,7 +68,7 @@ class HotspotFeedParserWorkerClientTest {
                           "externalId": "worker-1",
                           "description": "<p>Worker summary</p>",
                           "publishedAt": "2026-07-15T01:00:00Z",
-                          "content": "<p>Safe body</p><script>alert(1)</script>",
+                          "content": "<p>Safe body</p><video src='https://video.twimg.com/ext_tw_video/demo.mp4?tag=14' poster='https://pbs.twimg.com/ext_tw_video_thumb/demo.jpg'></video><script>alert(1)</script>",
                           "contentType": "text/html",
                           "authors": [
                             {"name": "Example Author", "url": "/authors/example"}
@@ -118,6 +118,10 @@ class HotspotFeedParserWorkerClientTest {
                     assertThat(item.contentBody()).contains("Safe body");
                     assertThat(item.contentBody()).doesNotContain("script");
                     assertThat(item.author()).isEqualTo("Example Author");
+                    assertThat(item.media())
+                            .filteredOn(media -> "video".equals(media.type()))
+                            .extracting(media -> media.sourceUrl())
+                            .containsExactly("https://video.twimg.com/ext_tw_video/demo.mp4?tag=14");
                 });
         assertThat(result.diagnosticJson())
                 .contains("\"bozo\":true")
