@@ -5,8 +5,8 @@ import {
   Check,
   ExternalLink,
   Flame,
-  HelpCircle,
   Heart,
+  HelpCircle,
   RefreshCw,
   Search,
   Sparkles,
@@ -26,7 +26,13 @@ import {
 import { parseApiUtcDateTime } from "@/shared/lib/dateTime";
 import type { InspirationIdea, InspirationRecord } from "@/entities/inspiration";
 import { PlatformAvatar } from "@/entities/platform";
-import type { HotspotExpansionItem, HotspotTrendSnapshot } from "../api";
+import type {
+  HotspotDetailChannelOccurrence,
+  HotspotExpansionItem,
+  HotspotTrendSnapshot,
+} from "../api";
+import InspirationContentRenderer from "../../ui/content/InspirationContentRenderer.vue";
+import SubscriptionContentStatus from "../../ui/content/SubscriptionContentStatus.vue";
 import { hotspotSortFilterKey } from "../model/runtime/useIdeasPageRuntime";
 import type {
   HotspotExpansionGenerateAction,
@@ -284,6 +290,8 @@ const emit = defineEmits<{
   (event: "open-idea", item: InspirationIdea): void;
   (event: "open-hotspot-expansion", item: InspirationIdea): void;
   (event: "open-hotspot-detail", item: InspirationIdea, rankScope: "global" | "channel"): void;
+  (event: "select-hotspot-source", channelItemId: string | number): void;
+  (event: "fetch-hotspot-source-content", channelItemId: string | number): void;
   (event: "preview-hotspot-article", payload?: HotspotArticleReferenceAction): void;
   (event: "refresh-hotspots"): void;
   (event: "select-hotspot-expansion-item", payload: HotspotExpansionSelectAction): void;
@@ -390,6 +398,31 @@ const hotspotDetailPublishedLabel = computed(() => {
     formatFullDateTime(item.publishedAt || item.firstSeenAt);
   return label === "未记录" ? "" : label;
 });
+const hotspotSources = computed(() => hotspotDetail.value?.channelOccurrences || []);
+const selectedHotspotSource = computed(() => {
+  const selectedId = String(props.state.hotspotSourceItemId || "");
+  return hotspotSources.value.find((source) => String(source.id || "") === selectedId)
+    || hotspotSources.value[0]
+    || null;
+});
+const hotspotSourceOriginalTitle = computed(() => {
+  const sourceTitle = String(props.state.hotspotSourceDetail?.title || "").trim();
+  return sourceTitle && sourceTitle !== hotspotDetailTitle.value ? sourceTitle : "";
+});
+const hotspotSourceRawHeat = computed(() => {
+  const rawText = localizeRawMetricText(props.state.hotspotSourceDetail?.rawHeatText);
+  if (rawText && !["unavailable", "unknown", "未记录"].includes(rawText.toLowerCase())) return rawText;
+  const value = Number(selectedHotspotSource.value?.latestRawHotValue || 0);
+  return value > 0 ? formatRawMetricValue(value) : "未记录";
+});
+const hotspotSourceAuthor = computed(() => {
+  const author = String(props.state.hotspotSourceDetail?.author || "").trim();
+  return ["", "unknown", "未知"].includes(author.toLowerCase()) ? "" : author;
+});
+const hotspotSourcePublishedAt = computed(() => formatFullDateTime(
+  props.state.hotspotSourceDetail?.publishedTime
+    || selectedHotspotSource.value?.firstSeenAt
+));
 const hotspotTrend = computed(() => props.state.hotspotTrend);
 const hotspotTrendRankLabel = computed(() =>
   hotspotTrend.value?.rankScope === "channel" ? "平台排名" : "全网排名"
@@ -551,9 +584,87 @@ function openHotspotDetail(item: HotspotDisplayItem) {
   emit("open-hotspot-detail", item.original, rankScope);
 }
 
-function openDetailOriginal() {
-  const item = hotspotDetailDisplayItem.value;
-  if (item) openOriginal(item);
+function selectHotspotSource(source: HotspotDetailChannelOccurrence) {
+  if (source.id === undefined) return;
+  emit("select-hotspot-source", source.id);
+}
+
+function isSelectedHotspotSource(source: HotspotDetailChannelOccurrence) {
+  return String(source.id || "") === String(selectedHotspotSource.value?.id || "");
+}
+
+function hasHotspotSourceDetail(source: HotspotDetailChannelOccurrence) {
+  return isSelectedHotspotSource(source)
+    && String(props.state.hotspotSourceDetail?.itemId || "") === String(source.id || "");
+}
+
+function hotspotSourceStatus(source: HotspotDetailChannelOccurrence) {
+  if (isSelectedHotspotSource(source)) {
+    if (props.state.hotspotSourceLoading) return "fetching";
+    const detailStatus = hasHotspotSourceDetail(source)
+      ? String(props.state.hotspotSourceDetail?.contentStatus || "").trim()
+      : "";
+    if (detailStatus) return detailStatus;
+  }
+  return source.contentAvailable ? "ready" : "partial";
+}
+
+function hotspotSourceStatusText(source: HotspotDetailChannelOccurrence) {
+  const labels: Record<string, string> = {
+    blocked: "无法获取",
+    expired: "内容已过期",
+    failed: "无法获取",
+    fetching: "正在获取",
+    partial: "部分内容",
+    ready: "可阅读",
+  };
+  return labels[hotspotSourceStatus(source)] || "待读取";
+}
+
+function hotspotSourceRawHeatText(source: HotspotDetailChannelOccurrence) {
+  if (hasHotspotSourceDetail(source)) return hotspotSourceRawHeat.value;
+  const value = Number(source.latestRawHotValue || 0);
+  return value > 0 ? formatRawMetricValue(value) : "未记录";
+}
+
+function hotspotSourceAuthorText(source: HotspotDetailChannelOccurrence) {
+  return hasHotspotSourceDetail(source) ? hotspotSourceAuthor.value : "";
+}
+
+function hotspotSourceSubtitle(source: HotspotDetailChannelOccurrence) {
+  const channel = source.channelName || source.channelKey || "热榜";
+  const author = hotspotSourceAuthorText(source);
+  return author ? `${channel} · ${author}` : channel;
+}
+
+function hotspotSourcePublishedText(source: HotspotDetailChannelOccurrence) {
+  return hasHotspotSourceDetail(source)
+    ? hotspotSourcePublishedAt.value
+    : formatFullDateTime(source.firstSeenAt);
+}
+
+function hotspotSourceOriginalUrl(source: HotspotDetailChannelOccurrence) {
+  if (hasHotspotSourceDetail(source)) {
+    return String(
+      props.state.hotspotSourceDetail?.canonicalUrl
+        || props.state.hotspotSourceDetail?.sourceUrl
+        || source.channelUrl
+        || ""
+    ).trim();
+  }
+  return String(source.channelUrl || "").trim();
+}
+
+function retryHotspotSourceContent() {
+  if (selectedHotspotSource.value?.id !== undefined) {
+    emit("fetch-hotspot-source-content", selectedHotspotSource.value.id);
+  }
+}
+
+function openHotspotSourceOriginal(source: HotspotDetailChannelOccurrence) {
+  const url = hotspotSourceOriginalUrl(source);
+  if (!url) return;
+  window.open(url, "_blank", "noopener,noreferrer");
 }
 
 function handleHotspotDetailOpenChange(open: boolean) {
@@ -1480,76 +1591,116 @@ function trendStatusLabel(value: unknown) {
             <p v-else class="ideas-detail-empty">暂无热度趋势数据</p>
           </section>
 
-          <section
-            v-if="state.hotspotArticlePreviewLoading || state.hotspotArticlePreviewError || hotspotArticlePreview"
-            class="ideas-detail-section"
-            aria-label="原文引用预览"
-          >
+          <section class="ideas-detail-section ideas-source-section" aria-label="热点来源">
             <div class="ideas-modal-section-title">
-              <strong>原文预览</strong>
-              <span>{{ hotspotArticlePreviewMeta || "按需抓取摘要和摘录" }}</span>
-            </div>
-            <AppSkeleton v-if="state.hotspotArticlePreviewLoading" active :paragraph="{ rows: 3 }" />
-            <AppAlert
-              v-else-if="state.hotspotArticlePreviewError"
-              type="warning"
-              show-icon
-              :message="state.hotspotArticlePreviewError"
-            />
-            <div v-else-if="hotspotArticlePreview" class="ideas-article-preview">
-              <strong>{{ hotspotArticlePreview.title || hotspotDetailTitle }}</strong>
-              <p>{{ hotspotArticlePreviewSummary }}</p>
-              <div v-if="hotspotArticlePreviewExcerpts.length" class="ideas-article-preview-list">
-                <span v-for="excerpt in hotspotArticlePreviewExcerpts" :key="excerpt">{{ excerpt }}</span>
+              <div class="ideas-source-heading">
+                <strong>来源</strong>
+                <AppTooltip
+                  title="同一热点可能被多个热榜渠道收录。选择来源后，下方原文会同步切换。"
+                  placement="right"
+                >
+                  <button type="button" class="ideas-detail-help" aria-label="查看热点来源说明">
+                    <HelpCircle aria-hidden="true" />
+                  </button>
+                </AppTooltip>
               </div>
-              <div v-if="hotspotArticlePreviewRisks.length" class="ideas-article-preview-risks">
-                <span v-for="risk in hotspotArticlePreviewRisks" :key="risk">{{ risk }}</span>
-              </div>
-              <AppButton
-                v-if="hotspotDetailDisplayItem?.url"
-                type="link"
-                size="small"
-                class="ideas-article-original-link"
-                @click="openDetailOriginal"
-              >
-                <template #icon><ExternalLink aria-hidden="true" /></template>
-                打开来源页面
-              </AppButton>
+              <span>{{ hotspotSources.length ? `${hotspotSources.length} 个来源` : "暂无来源" }}</span>
             </div>
-          </section>
 
-          <section class="ideas-detail-section" aria-label="来源分布">
-            <div class="ideas-detail-source-title">
-              <strong>来源分布</strong>
-              <AppTooltip title="同一热点被哪些平台热榜收录，以及各自的排名和热度" placement="right">
-                <button type="button" class="ideas-detail-help" aria-label="查看来源分布说明">
-                  <HelpCircle aria-hidden="true" />
-                </button>
-              </AppTooltip>
-            </div>
-            <div v-if="hotspotDetail.channelOccurrences.length" class="ideas-detail-list">
+            <div v-if="hotspotSources.length" class="ideas-source-tabs" aria-label="热点来源列表">
               <article
-                v-for="channel in hotspotDetail.channelOccurrences"
-                :key="`${channel.channelKey}-${channel.externalId || channel.id || channel.channelUrl}`"
+                v-for="source in hotspotSources"
+                :key="`${source.channelKey}-${source.id}`"
+                class="ideas-source-tab"
+                :class="{ 'is-active': isSelectedHotspotSource(source) }"
               >
-                <div>
-                  <PlatformAvatar
-                    :name="channel.platformName || channel.platformKey || '未知平台'"
-                    :src="channel.platformLogoUrl"
-                    size="small"
-                  />
-                  <span>
-                    <strong>{{ channel.channelName || channel.channelKey }}</strong>
-                    <small>{{ channel.platformName || channel.platformKey || "未知平台" }}</small>
+                <button
+                  type="button"
+                  class="ideas-source-tab-select"
+                  :aria-pressed="isSelectedHotspotSource(source)"
+                  @click="selectHotspotSource(source)"
+                >
+                  <span class="ideas-source-tab-head">
+                    <span class="ideas-source-tab-identity">
+                      <PlatformAvatar
+                        :name="source.platformName || source.channelName || '未知平台'"
+                        :src="source.platformLogoUrl"
+                        size="small"
+                      />
+                      <span class="ideas-source-tab-copy">
+                        <strong>{{ source.platformName || source.platformKey || "未知平台" }}</strong>
+                        <small :title="hotspotSourceSubtitle(source)">{{ hotspotSourceSubtitle(source) }}</small>
+                      </span>
+                    </span>
+                    <em :class="`is-${hotspotSourceStatus(source)}`">
+                      {{ hotspotSourceStatusText(source) }}
+                    </em>
                   </span>
-                </div>
-                <div class="ideas-detail-row-metrics">
-                  <span>排名 {{ formatDetailRank(channel.latestRank) }}</span>
-                </div>
-                <a v-if="channel.channelUrl" :href="channel.channelUrl" target="_blank" rel="noreferrer">查看渠道</a>
+                  <span class="ideas-source-tab-meta">
+                    <span class="is-rank">
+                      <small>来源排名</small><strong>{{ formatDetailRank(source.latestRank) }}</strong>
+                    </span>
+                    <span class="is-heat">
+                      <small>原始热度</small><strong>{{ hotspotSourceRawHeatText(source) }}</strong>
+                    </span>
+                  </span>
+                  <span class="ideas-source-published" :title="hotspotSourcePublishedText(source)">
+                    <small>发布时间</small><strong>{{ hotspotSourcePublishedText(source) }}</strong>
+                  </span>
+                </button>
               </article>
             </div>
-            <p v-else class="ideas-detail-empty">暂无其他来源记录</p>
+            <p v-else class="ideas-detail-empty">暂无来源记录</p>
+          </section>
+
+          <section class="ideas-detail-section ideas-source-original-section" aria-label="热点原文">
+            <div class="ideas-modal-section-title">
+              <strong>原文</strong>
+              <AppButton
+                v-if="selectedHotspotSource"
+                type="text"
+                size="small"
+                class="ideas-source-original"
+                :disabled="!hotspotSourceOriginalUrl(selectedHotspotSource)"
+                @click="openHotspotSourceOriginal(selectedHotspotSource)"
+              >
+                <template #icon><ExternalLink aria-hidden="true" /></template>
+                打开平台原文
+              </AppButton>
+            </div>
+
+            <div v-if="selectedHotspotSource" class="ideas-source-reader">
+              <span class="ideas-source-reader-identity">
+                <PlatformAvatar
+                  :name="selectedHotspotSource.platformName || selectedHotspotSource.channelName || '未知平台'"
+                  :src="selectedHotspotSource.platformLogoUrl"
+                  size="small"
+                />
+                <span>
+                  <strong>{{ selectedHotspotSource.platformName || selectedHotspotSource.platformKey || "未知平台" }}</strong>
+                  <small>{{ selectedHotspotSource.channelName || selectedHotspotSource.channelKey || "热榜" }}</small>
+                </span>
+              </span>
+              <AppSkeleton v-if="state.hotspotSourceLoading" active :paragraph="{ rows: 6 }" />
+              <AppAlert
+                v-else-if="state.hotspotSourceError"
+                type="warning"
+                show-icon
+                :message="state.hotspotSourceError"
+              />
+              <div v-else-if="state.hotspotSourceDetail" class="ideas-source-content">
+                <h4 v-if="hotspotSourceOriginalTitle">{{ hotspotSourceOriginalTitle }}</h4>
+                <SubscriptionContentStatus
+                  :status="state.hotspotSourceDetail.contentStatus"
+                  :loading="state.hotspotSourceContentLoading"
+                  :error="state.hotspotSourceContentError"
+                  @retry="retryHotspotSourceContent"
+                />
+                <InspirationContentRenderer :detail="state.hotspotSourceDetail" />
+              </div>
+              <p v-else class="ideas-detail-empty">该来源暂时没有可展示的内容</p>
+            </div>
+            <p v-else class="ideas-detail-empty">暂无来源记录</p>
           </section>
         </main>
       </div>

@@ -402,15 +402,11 @@ final class HotspotFeedParser {
                 continue;
             }
             String text = childNodeText(node);
-            if (strictNumericMetricText(text)) {
+            if (HotspotMetricTextParser.isStrictNumberMetricText(text)) {
                 return text;
             }
         }
         return "";
-    }
-
-    private static boolean strictNumericMetricText(String value) {
-        return JsonPayloads.valueOrEmpty(value).strip().matches("\\d+(?:,\\d{3})*(?:\\.\\d+)?\\s*(?:万|亿)?");
     }
 
     private static String firstFeedAttribute(Element element, String nodeName, String attributeName) {

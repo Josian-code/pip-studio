@@ -19,6 +19,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -57,6 +58,51 @@ class OriginalContentFetchServiceTest {
         assertThat(form.getValue().getJobKey()).endsWith(":after:100");
         assertThat(result.getJobId()).isEqualTo(101L);
         assertThat(result.getReusedJob()).isFalse();
+    }
+
+    @Test
+    void ordinarySubscriptionReusesExistingFeedArticleContent() {
+        when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
+        InspirationSubscriptionDetailRow row = new InspirationSubscriptionDetailRow();
+        row.setItemId(501L);
+        row.setSummary("摘要");
+        row.setContentSizeBytes(128L);
+        row.setMetaJson("{}");
+        when(channelItemMapper.selectReadableSubscriptionDetail(10L, 20L, 501L)).thenReturn(row);
+
+        InspirationContentFetchVO result = service().submit(context(), 501L);
+
+        assertThat(result.getContentStatus()).isEqualTo("ready");
+        assertThat(result.getExistingContent()).isTrue();
+        verify(jobService, never()).createJobRef(any(), any());
+    }
+
+    @Test
+    void hotspotSourceSubmissionUsesHotspotAssociationInsteadOfSubscriptionFollow() {
+        when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
+        InspirationSubscriptionDetailRow row = new InspirationSubscriptionDetailRow();
+        row.setItemId(501L);
+        row.setSummary("摘要");
+        row.setInspirationType("article");
+        row.setCanonicalUrl("https://example.com/source-501");
+        row.setContentSizeBytes(128L);
+        row.setMetaJson("{}");
+        when(channelItemMapper.selectHotspotSourceDetail(101L, 501L)).thenReturn(row);
+        TbInspirationChannelItem item = new TbInspirationChannelItem();
+        item.setId(501L);
+        item.setChannelItemKey("source-501");
+        item.setContentFingerprint("fingerprint-501");
+        item.setMetaJson("{}");
+        when(channelItemMapper.selectById(501L)).thenReturn(item);
+        when(channelItemMapper.updateById(any(TbInspirationChannelItem.class))).thenReturn(1);
+        when(jobService.createJobRef(any(), any())).thenReturn(job(101L, "queued"));
+
+        InspirationContentFetchVO result = service().submitHotspotSource(context(), 101L, 501L);
+
+        assertThat(result.getJobId()).isEqualTo(101L);
+        assertThat(result.getExistingContent()).isTrue();
+        verify(channelItemMapper, never()).selectReadableSubscriptionDetail(10L, 20L, 501L);
+        verify(channelItemMapper, times(2)).selectHotspotSourceDetail(101L, 501L);
     }
 
     private void prepare(String metaJson, long contentSizeBytes) {

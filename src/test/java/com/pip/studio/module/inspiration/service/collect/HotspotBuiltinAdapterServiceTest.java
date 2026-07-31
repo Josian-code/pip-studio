@@ -158,6 +158,46 @@ class HotspotBuiltinAdapterServiceTest {
     }
 
     @Test
+    void movesMetricOnlyRssDescriptionToRawHeat() {
+        HotspotSourceFetchService fetchService = mock(HotspotSourceFetchService.class);
+        HotspotBuiltinAdapterService service = new HotspotBuiltinAdapterService(fetchService);
+        HotspotFetchChannelDTO channel = rssHotlistChannel();
+        HotspotFetchedItem item = HotspotTestFixtures.sourceItem(
+                "微信公众号文章",
+                "微信 24h 热文榜",
+                "https://mp.weixin.qq.com/s/example",
+                "",
+                0D,
+                "10.0万",
+                "",
+                false,
+                "wechat-1",
+                0,
+                "",
+                "{}",
+                "",
+                "",
+                "digest-wechat-1"
+        );
+        when(fetchService.fetchResult(any(), eq(30))).thenAnswer(invocation ->
+                HotspotFetchResult.success(invocation.getArgument(0), List.of(
+                        item,
+                        sourceItem("Second", "https://example.com/second", "wechat-2", "")
+                ), "", false)
+        );
+
+        HotspotFetchedItem result = service.fetchResult("rss_hotlist_adapter", channel, 30).items().getFirst();
+
+        assertThat(result.description()).isEqualTo("微信公众号文章");
+        assertThat(result.rawHeatText()).isEqualTo("10.0万");
+        assertThat(result.rawHeatValue()).isEqualTo(100_000D);
+        assertThat(result.metricType()).isEqualTo("heat");
+        assertThat(result.heatSignalType()).isEqualTo(HotspotFetchedItem.HEAT_SIGNAL_REAL_METRIC);
+        assertThat(result.contentFormat()).isEqualTo(HotspotFetchedItem.CONTENT_FORMAT_NONE);
+        assertThat(result.contentBody()).isEmpty();
+    }
+
+    @Test
     void preservesNotModifiedRssHotlistWithoutValidatingEmptySnapshot() {
         HotspotSourceFetchService fetchService = mock(HotspotSourceFetchService.class);
         HotspotBuiltinAdapterService service = new HotspotBuiltinAdapterService(fetchService);

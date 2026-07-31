@@ -68,4 +68,18 @@ class HotspotTextSanitizerTest {
         assertThat(HotspotTextSanitizer.sanitizeContent(text, "markdown", "").body())
                 .isEqualTo(text);
     }
+
+    @Test
+    void sanitizeContentUnwrapsCdataAndCorrectsMisdeclaredHtml() {
+        HotspotTextSanitizer.SanitizedContent content = HotspotTextSanitizer.sanitizeContent(
+                "<![CDATA[<p>雪球正文 <strong>重点</strong></p><script>alert(1)</script>]]>",
+                "text",
+                "https://xueqiu.com/"
+        );
+
+        assertThat(content.format()).isEqualTo("html");
+        assertThat(content.body())
+                .contains("<p>雪球正文 <strong>重点</strong></p>")
+                .doesNotContain("CDATA", "script", "alert");
+    }
 }

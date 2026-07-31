@@ -5,10 +5,13 @@ import { hotspotSortFilterKey, hotspotSortQueryValue } from "./useIdeasPageRunti
 import { useIdeasPageRuntime } from "./useIdeasPageRuntime";
 
 const apiMocks = vi.hoisted(() => ({
+  fetchHotspotSourceContent: vi.fn(),
   generateHotspotExpansion: vi.fn(),
   getHotspotDetail: vi.fn(),
   getHotspotExpansionSession: vi.fn(),
   getHotspotFilters: vi.fn(),
+  getHotspotSourceContentStatus: vi.fn(),
+  getHotspotSourceDetail: vi.fn(),
   getHotspotTrend: vi.fn(),
   getHotspots: vi.fn(),
   normalizeHotspotArticlePreview: vi.fn((value) => value),
@@ -37,6 +40,32 @@ describe("useIdeasPageRuntime hotspot query contract", () => {
     });
     apiMocks.getHotspotFilters.mockResolvedValue({ channels: [], industries: [] });
     apiMocks.getHotspotDetail.mockReset();
+    apiMocks.getHotspotSourceDetail.mockResolvedValue({
+      itemId: 501,
+      channelId: 11,
+      channelKey: "hacker-news",
+      channelName: "Hacker News",
+      inspirationType: "article",
+      title: "OpenAI releases agent workflow",
+      summary: "摘要",
+      contentFormat: "html",
+      contentBody: "<p>正文</p>",
+      contentSizeBytes: 12,
+      contentStatus: "ready",
+      media: [],
+    });
+    apiMocks.fetchHotspotSourceContent.mockResolvedValue({
+      itemId: 501,
+      contentStatus: "ready",
+      existingContent: true,
+      retryAfterSeconds: 0,
+      reusedJob: false,
+    });
+    apiMocks.getHotspotSourceContentStatus.mockResolvedValue({
+      itemId: 501,
+      contentStatus: "ready",
+      retryAfterSeconds: 0,
+    });
     apiMocks.getHotspotExpansionSession.mockResolvedValue({
       sessionId: "session-001",
       generationStatus: "completed",
@@ -459,7 +488,13 @@ describe("useIdeasPageRuntime hotspot query contract", () => {
         title: "OpenAI releases agent workflow",
       },
       industries: [{ key: "ai", label: "AI", confidence: 0.94, evidence: "模型发布" }],
-      channelOccurrences: [{ channelKey: "hacker-news", channelName: "Hacker News", latestRank: 1 }],
+      channelOccurrences: [{
+        id: 501,
+        channelKey: "hacker-news",
+        channelName: "Hacker News",
+        contentAvailable: true,
+        latestRank: 1,
+      }],
       topic: { id: 301, title: "OpenAI agent workflow", channelCoverageCount: 2 },
     });
     apiMocks.getHotspotTrend.mockResolvedValueOnce({
@@ -491,6 +526,12 @@ describe("useIdeasPageRuntime hotspot query contract", () => {
     expect(runtime.state.hotspotDetail?.industries).toHaveLength(1);
     expect(runtime.state.hotspotDetail?.channelOccurrences).toHaveLength(1);
     expect(runtime.state.hotspotTrend?.points).toHaveLength(1);
+    await flushRuntimePromises();
+    expect(apiMocks.getHotspotSourceDetail).toHaveBeenCalledWith({
+      channelItemId: 501,
+      hotspotItemId: 101,
+    });
+    expect(runtime.state.hotspotSourceDetail?.contentBody).toContain("正文");
   });
 
   it("always loads the normalized hotspot trend from platform channel entries", async () => {

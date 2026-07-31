@@ -4,6 +4,60 @@
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.pip.studio.module.inspiration.mapper.TbInspirationChannelItemMapper">
 
+    <sql id="readableDetailColumns">
+        i.f_id AS item_id,
+        i.f_workspace_id AS item_workspace_id,
+        c.f_id AS channel_id,
+        c.f_channel_key AS channel_key,
+        c.f_channel_name AS channel_name,
+        p.f_platform_key AS platform_key,
+        p.f_platform_name AS platform_name,
+        p.f_logo_source_url AS platform_logo_source_url,
+        p.f_logo_storage_key AS platform_logo_storage_key,
+        i.f_title AS title,
+        i.f_summary AS summary,
+        i.f_content_format AS content_format,
+        i.f_content_body AS content_body,
+        i.f_content_storage_key AS content_storage_key,
+        i.f_content_size_bytes AS content_size_bytes,
+        i.f_author AS author,
+        i.f_content_language AS content_language,
+        i.f_source_url AS source_url,
+        i.f_canonical_url AS canonical_url,
+        i.f_cover_source_url AS cover_source_url,
+        i.f_cover_storage_key AS cover_storage_key,
+        CAST(i.f_media_json AS text) AS media_json,
+        CAST(i.f_meta_json AS text) AS meta_json,
+        COALESCE((
+            SELECT jsonb_agg(
+                jsonb_build_object(
+                    'key', industry.f_industry_key,
+                    'label', industry.f_industry_name
+                )
+                ORDER BY relation.f_is_primary DESC, industry.f_sort_weight, industry.f_id
+            )
+            FROM tb_inspiration_industry_relation relation
+            JOIN tb_inspiration_industry industry
+              ON industry.f_id = relation.f_industry_id
+             AND industry.f_classification_scope = 'content'
+             AND industry.f_lifecycle_status = 'active'
+             AND industry.f_visible = true
+             AND industry.f_deleted = 0
+            WHERE relation.f_target_type = 'channel_item'
+              AND relation.f_target_id = i.f_id
+              AND relation.f_deleted = 0
+        ), '[]'::jsonb)::text AS industry_json,
+        i.f_heat_available AS heat_available,
+        i.f_current_raw_heat_text AS raw_heat_text,
+        i.f_current_raw_heat_value AS raw_heat_value,
+        CAST(i.f_metric_json AS text) AS metric_json,
+        i.f_published_time AS published_time,
+        i.f_source_updated_time AS source_updated_time,
+        i.f_published_time_reliable AS published_time_reliable,
+        i.f_feed_time AS feed_time,
+        i.f_last_seen_time AS last_seen_time
+    </sql>
+
     <select id="upsertBatch"
             resultType="com.pip.studio.module.inspiration.entity.TbInspirationChannelItem"
             affectData="true"
@@ -424,58 +478,8 @@
     <select id="selectReadableSubscriptionDetail"
             resultType="com.pip.studio.module.inspiration.model.dto.InspirationSubscriptionDetailRow">
         SELECT
-            i.f_id AS item_id,
-            i.f_workspace_id AS item_workspace_id,
-            c.f_id AS channel_id,
-            c.f_channel_key AS channel_key,
-            c.f_channel_name AS channel_name,
+            <include refid="readableDetailColumns" />,
             f.f_inspiration_type AS inspiration_type,
-            p.f_platform_key AS platform_key,
-            p.f_platform_name AS platform_name,
-            p.f_logo_source_url AS platform_logo_source_url,
-            p.f_logo_storage_key AS platform_logo_storage_key,
-            i.f_title AS title,
-            i.f_summary AS summary,
-            i.f_content_format AS content_format,
-            i.f_content_body AS content_body,
-            i.f_content_storage_key AS content_storage_key,
-            i.f_content_size_bytes AS content_size_bytes,
-            i.f_author AS author,
-            i.f_content_language AS content_language,
-            i.f_source_url AS source_url,
-            i.f_canonical_url AS canonical_url,
-            i.f_cover_source_url AS cover_source_url,
-            i.f_cover_storage_key AS cover_storage_key,
-            CAST(i.f_media_json AS text) AS media_json,
-            CAST(i.f_meta_json AS text) AS meta_json,
-            COALESCE((
-                SELECT jsonb_agg(
-                    jsonb_build_object(
-                        'key', industry.f_industry_key,
-                        'label', industry.f_industry_name
-                    )
-                    ORDER BY relation.f_is_primary DESC, industry.f_sort_weight, industry.f_id
-                )
-                FROM tb_inspiration_industry_relation relation
-                JOIN tb_inspiration_industry industry
-                  ON industry.f_id = relation.f_industry_id
-                 AND industry.f_classification_scope = 'content'
-                 AND industry.f_lifecycle_status = 'active'
-                 AND industry.f_visible = true
-                 AND industry.f_deleted = 0
-                WHERE relation.f_target_type = 'channel_item'
-                  AND relation.f_target_id = i.f_id
-                  AND relation.f_deleted = 0
-            ), '[]'::jsonb)::text AS industry_json,
-            i.f_heat_available AS heat_available,
-            i.f_current_raw_heat_text AS raw_heat_text,
-            i.f_current_raw_heat_value AS raw_heat_value,
-            CAST(i.f_metric_json AS text) AS metric_json,
-            i.f_published_time AS published_time,
-            i.f_source_updated_time AS source_updated_time,
-            i.f_published_time_reliable AS published_time_reliable,
-            i.f_feed_time AS feed_time,
-            i.f_last_seen_time AS last_seen_time,
             CASE
                 WHEN f.f_last_read_feed_time IS NULL THEN true
                 ELSE (i.f_feed_time, i.f_id) &gt;
@@ -524,6 +528,38 @@
                   AND i.f_workspace_id = #{workspaceId}
               )
           )
+        LIMIT 1
+    </select>
+
+    <select id="selectHotspotSourceDetail"
+            resultType="com.pip.studio.module.inspiration.model.dto.InspirationSubscriptionDetailRow">
+        SELECT
+            <include refid="readableDetailColumns" />,
+            COALESCE(NULLIF(c.f_recommended_inspiration_type, ''), 'article') AS inspiration_type,
+            false AS unread
+        FROM tb_inspiration_channel_item i
+        JOIN tb_inspiration_channel c
+          ON c.f_id = i.f_channel_id
+         AND c.f_source_scope = 'system'
+         AND c.f_workspace_id IS NULL
+         AND c.f_hotlist_enabled = true
+         AND c.f_entry_type = 'executable_channel'
+         AND c.f_lifecycle_status IN ('active', 'paused', 'restricted')
+         AND c.f_deleted = 0
+        LEFT JOIN tb_inspiration_platform p
+          ON p.f_id = c.f_platform_id
+         AND p.f_deleted = 0
+        JOIN tb_hotspot_item h
+          ON h.f_id = #{hotspotItemId}
+         AND h.f_display_status = 'active'
+         AND h.f_deleted = 0
+         AND (
+             h.f_primary_channel_item_id = i.f_id
+             OR h.f_source_channel_item_ids_json @&gt; jsonb_build_array(i.f_id)
+         )
+        WHERE i.f_id = #{itemId}
+          AND i.f_workspace_id IS NULL
+          AND i.f_deleted = 0
         LIMIT 1
     </select>
 

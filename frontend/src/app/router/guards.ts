@@ -5,7 +5,6 @@ import { APP_TITLE, AUTH_EXPIRED_EVENT } from "@/shared/config";
 
 const PORTAL_PATH = "/";
 const HOME_PATH = "/dashboard";
-const ADMIN_HOME_PATH = "/admin";
 let routerGuardsInstalled = false;
 let authExpiredCleanup: (() => void) | null = null;
 
@@ -34,8 +33,8 @@ function isAdminSession(session: { user?: Record<string, unknown> | null | undef
   return sessionRole(session) === "admin";
 }
 
-function homePathForSession(session: { user?: Record<string, unknown> | null | undefined } | null | undefined): string {
-  return isAdminSession(session) ? ADMIN_HOME_PATH : HOME_PATH;
+function homePathForSession(_session: { user?: Record<string, unknown> | null | undefined } | null | undefined): string {
+  return HOME_PATH;
 }
 
 function authExpiredDetail(event: Event): AuthExpiredEventDetail {
@@ -89,10 +88,6 @@ export function setupRouterGuards(router: Router): Router {
 
     if (!session?.authenticated) {
       return { path: PORTAL_PATH, query: { redirect: to.fullPath } };
-    }
-
-    if (isAdminSession(session) && to.path === HOME_PATH) {
-      return ADMIN_HOME_PATH;
     }
 
     if (needsAdminRole(to.meta) && !isAdminSession(session)) {

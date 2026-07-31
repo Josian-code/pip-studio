@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { storeToRefs } from "pinia";
 import { computed, ref, watch } from "vue";
-import { useRoute } from "vue-router";
 import {
   Bot,
   CirclePlus,
@@ -10,11 +9,9 @@ import {
   Folder,
   Image,
   Layers3,
-  Mic2,
   RefreshCw,
   Search,
   Settings2,
-  Video,
   X,
 } from "lucide-vue-next";
 
@@ -61,11 +58,8 @@ const emit = defineEmits<{
 const aiToolsCatalogStore = useAiToolsCatalogStore();
 const contentLibraryStore = useContentLibraryStore();
 const { draftsState } = storeToRefs(contentLibraryStore);
-const route = useRoute();
-
 const isSocialMediaMenu = computed(() => props.activeNavKey === appendQuery("/settings", { section: "accounts" }));
 const isProfileSettingsMenu = computed(() => props.activeNavKey === appendQuery("/settings", { section: "profile" }));
-const isAdminInspirationMenu = computed(() => props.activeNavKey === "/admin");
 const isDashboardMenu = computed(() => props.activeNavKey === "/dashboard");
 const isWorksMenu = computed(() => props.activeNavKey === "/drafts");
 const isAiToolsMenu = computed(() => props.activeNavKey === "/ai-tools");
@@ -99,37 +93,6 @@ const settingsMenuItems = [
     label: "模型配置",
     icon: Bot,
     path: modelSettingsPath("llm"),
-  },
-];
-
-const adminInspirationMenuItems = [
-  {
-    key: "/admin/inspiration/news",
-    label: "资讯选题",
-    icon: FileText,
-    path: "/admin/inspiration/news",
-    disabled: false,
-  },
-  {
-    key: "/admin/inspiration/image",
-    label: "图片灵感",
-    icon: Image,
-    path: "/admin/inspiration/image",
-    disabled: true,
-  },
-  {
-    key: "/admin/inspiration/video",
-    label: "视频灵感",
-    icon: Video,
-    path: "/admin/inspiration/video",
-    disabled: true,
-  },
-  {
-    key: "/admin/inspiration/audio",
-    label: "音乐灵感",
-    icon: Mic2,
-    path: "/admin/inspiration/audio",
-    disabled: true,
   },
 ];
 
@@ -171,13 +134,6 @@ function isAiToolMenuItemActive(item: AiToolMenuItem) {
   if (item.view !== "tools") return true;
   return item.source === route.source && item.category === route.category;
 }
-
-const activeAdminInspirationPath = computed(() => {
-  if (route.path.startsWith("/admin/inspiration/news")) {
-    return "/admin/inspiration/news";
-  }
-  return "/admin/inspiration/news";
-});
 
 function formatRecentWorkTime(value: unknown) {
   if (!value) return "刚刚更新";
@@ -310,24 +266,6 @@ watch(
         :key="item.key"
         class="studio-model-menu-item"
         :class="{ active: activeNavKey === item.key }"
-        @click="emit('nav-click', item.path)"
-      >
-        <span class="studio-model-menu-icon" aria-hidden="true">
-          <component :is="item.icon" />
-        </span>
-        <span class="studio-model-menu-label">{{ item.label }}</span>
-      </AppMenuItem>
-    </AppMenu>
-    <AppMenu v-else-if="isAdminInspirationMenu" class="studio-model-menu-panel" aria-label="灵感管理">
-      <div class="studio-menu-area-label">灵感管理</div>
-      <AppMenuItem
-        v-for="item in adminInspirationMenuItems"
-        :key="item.key"
-        class="studio-model-menu-item"
-        :class="{ active: activeAdminInspirationPath === item.path }"
-        :aria-current="activeAdminInspirationPath === item.path ? 'page' : undefined"
-        :disabled="item.disabled"
-        :title="item.disabled ? '后续建设' : undefined"
         @click="emit('nav-click', item.path)"
       >
         <span class="studio-model-menu-icon" aria-hidden="true">

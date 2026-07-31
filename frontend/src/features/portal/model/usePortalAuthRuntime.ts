@@ -54,12 +54,8 @@ function replaceHashRoute(target: string): void {
   window.location.hash = target.startsWith("#") ? target : `#${target}`;
 }
 
-function isAdminLoginResult(result: UserLoginResult | null | undefined): boolean {
-  return String(result?.session?.user?.role || "").toLowerCase() === "admin";
-}
-
-function resolveLoginTarget(result?: UserLoginResult): string {
-  return isAdminLoginResult(result) ? "/admin" : "/dashboard";
+function resolveLoginTarget(_result?: UserLoginResult): string {
+  return "/dashboard";
 }
 
 function createPasswordRules(password: string): PortalAuthPasswordRule[] {

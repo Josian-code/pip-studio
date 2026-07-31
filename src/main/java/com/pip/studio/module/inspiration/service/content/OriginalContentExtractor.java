@@ -32,6 +32,31 @@ public class OriginalContentExtractor {
     private static final int MAX_CONTENT_BYTES = 512 * 1024;
     private static final int MAX_MEDIA = 24;
     private static final BigDecimal FALLBACK_QUALITY_THRESHOLD = new BigDecimal("0.5800");
+    private static final String ARTICLE_BODY_SELECTOR = String.join(",",
+            "[itemprop=articleBody]",
+            ".article-body",
+            ".article-content",
+            ".article__content",
+            ".post-content",
+            ".post__content",
+            ".entry-content",
+            ".story-body"
+    );
+    private static final String CONTENT_NOISE_SELECTOR = String.join(",",
+            "script", "style", "nav", "footer", "header", "aside", "noscript", "iframe", "form",
+            "button", "input", "select", "textarea", "dialog", "[role=dialog]", "[role=navigation]",
+            "[class~=comment]", "[class*=comment-]", "[class*=comment_]", "[class*=comments]",
+            "[id=comment]", "[id^=comment-]", "[id^=comment_]", "[id*=comments]",
+            "[class*=reaction]", "[class*=popover]",
+            "[class*=toolbar]", "[class*=related]", "[class*=recommend]", "[class*=share]",
+            "[class*=newsletter]", "[class*=subscribe]", "[class*=subscription]",
+            "[class*=advertisement]", "[class*=ad-slot]", "[class*=ad_slot]",
+            "[class*=sidebar]", "[class*=breadcrumb]", "[class*=author-card]", "[class*=author_card]",
+            "[class*=pagination]", "[class*=pager]", "[class*=promo]", "[class*=outbrain]",
+            "[id*=newsletter]", "[id*=subscribe]", "[id*=advertisement]", "[id*=sidebar]",
+            "[id*=breadcrumb]", "[id*=pagination]",
+            ".article__footer", ".article__bar__wrapper", ".article__directory__wrapper"
+    );
 
     private final WebArticleClient webArticleClient;
     private final HotspotReadabilityWorkerClient readabilityWorkerClient;
@@ -78,14 +103,11 @@ public class OriginalContentExtractor {
             extractorVersion = firstNotBlank(readability.version(), "worker");
         } else {
             Element content = firstElement(
+                    document.selectFirst(ARTICLE_BODY_SELECTOR),
                     document.selectFirst("article"),
                     document.selectFirst("main"),
-                    document.selectFirst("[role=main]"),
-                    document.body()
+                    document.selectFirst("[role=main]")
             );
-            if (content != null) {
-                content.select("script,style,nav,footer,header,aside,noscript,iframe,form").remove();
-            }
             rawBody = content == null ? "" : content.html();
             title = firstNotBlank(
                     meta(document, "property", "og:title"),
@@ -166,8 +188,9 @@ public class OriginalContentExtractor {
             String canonicalUrl,
             String coverUrl
     ) {
+        String cleanedBody = removeContentNoise(rawBody, finalUrl);
         HotspotTextSanitizer.SanitizedContent sanitized = HotspotTextSanitizer.sanitizeContent(
-                rawBody,
+                cleanedBody,
                 "html",
                 finalUrl
         );
@@ -188,6 +211,12 @@ public class OriginalContentExtractor {
                 coverUrl,
                 quality(plainText, body)
         );
+    }
+
+    private String removeContentNoise(String body, String baseUrl) {
+        Document fragment = Jsoup.parseBodyFragment(clean(body), clean(baseUrl));
+        fragment.select(CONTENT_NOISE_SELECTOR).remove();
+        return fragment.body().html();
     }
 
     private ContentCandidate candidate(
@@ -261,6 +290,9 @@ public class OriginalContentExtractor {
 
     private BigDecimal quality(String text, String html) {
         int textLength = clean(text).length();
+        if (textLength == 0) {
+            return BigDecimal.ZERO.setScale(4, RoundingMode.HALF_UP);
+        }
         int paragraphs = Jsoup.parseBodyFragment(clean(html)).select("p").size();
         double lengthScore = Math.min(1D, textLength / 2400D);
         double paragraphScore = Math.min(1D, paragraphs / 8D);

@@ -42,6 +42,13 @@ public class OriginalContentFetchService {
 
     private static final int INLINE_CONTENT_MAX_BYTES = 64 * 1024;
     private static final String CONTENT_STORAGE_SCENE = "inspiration/subscription-content";
+    /** 已经过网页正文抽取和清洗的内容来源。 */
+    private static final List<String> PAGE_CONTENT_SOURCES = List.of(
+            "page-readability",
+            "page-trafilatura",
+            "page-browser",
+            "page-jsoup"
+    );
 
     private final TbInspirationChannelItemMapper channelItemMapper;
     private final WorkspaceService workspaceService;
@@ -55,16 +62,42 @@ public class OriginalContentFetchService {
      */
     @Transactional(rollbackFor = Exception.class)
     public InspirationContentFetchVO submit(WorkspaceRequestContext context, Long itemId) {
+        return submit(context, null, itemId);
+    }
+
+    /**
+     * 提交归一化热点来源的原文补齐任务。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public InspirationContentFetchVO submitHotspotSource(
+            WorkspaceRequestContext context,
+            Long hotspotItemId,
+            Long itemId
+    ) {
+        if (hotspotItemId == null) {
+            throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        }
+        return submit(context, hotspotItemId, itemId);
+    }
+
+    private InspirationContentFetchVO submit(
+            WorkspaceRequestContext context,
+            Long hotspotItemId,
+            Long itemId
+    ) {
         WorkspaceRequestContext safeContext = requireContext(context);
-        requireReadable(safeContext, itemId);
+        requireReadable(safeContext, hotspotItemId, itemId);
         jobService.lockJobCreation(
                 "inspiration-content-fetch",
                 safeContext.getWorkspaceId() + ":" + itemId
         );
-        InspirationSubscriptionDetailRow readable = requireReadable(safeContext, itemId);
+        InspirationSubscriptionDetailRow readable = requireReadable(safeContext, hotspotItemId, itemId);
         ContentMetadata metadata = metadata(readable.getMetaJson());
         boolean existingContent = readable.getContentSizeBytes() != null && readable.getContentSizeBytes() > 0L;
-        if (existingContent && "ready".equals(status(metadata, true, readable.getSummary()))) {
+        boolean pageExtractionRequired = requiresPageExtraction(hotspotItemId, readable);
+        boolean usableExistingContent = existingContent
+                && (!pageExtractionRequired || PAGE_CONTENT_SOURCES.contains(metadata.source()));
+        if (usableExistingContent && "ready".equals(status(metadata, true, readable.getSummary()))) {
             return InspirationContentFetchVO.builder()
                     .itemId(itemId)
                     .jobId(metadata.jobId())
@@ -108,7 +141,7 @@ public class OriginalContentFetchService {
         input.put("item_id", itemId);
         input.put("content_fingerprint", fingerprint);
         request.setInputJson(input.toString());
-        request.setMessage("正在补齐订阅原文");
+        request.setMessage("正在补齐原文");
         request.setTimeoutSeconds(60);
         request.setMaxAttempts(3);
         JobRefDTO job = jobService.createJobRef(safeContext, request);
@@ -141,11 +174,39 @@ public class OriginalContentFetchService {
      * 查询当前用户可读条目的原文补齐状态。
      */
     public InspirationContentStatusVO status(WorkspaceRequestContext context, Long itemId) {
+        return status(context, null, itemId);
+    }
+
+    /**
+     * 查询归一化热点来源的原文补齐状态。
+     */
+    public InspirationContentStatusVO hotspotSourceStatus(
+            WorkspaceRequestContext context,
+            Long hotspotItemId,
+            Long itemId
+    ) {
+        if (hotspotItemId == null) {
+            throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        }
+        return status(context, hotspotItemId, itemId);
+    }
+
+    private InspirationContentStatusVO status(
+            WorkspaceRequestContext context,
+            Long hotspotItemId,
+            Long itemId
+    ) {
         WorkspaceRequestContext safeContext = requireContext(context);
-        InspirationSubscriptionDetailRow row = requireReadable(safeContext, itemId);
+        InspirationSubscriptionDetailRow row = requireReadable(safeContext, hotspotItemId, itemId);
         ContentMetadata metadata = metadata(row.getMetaJson());
         boolean hasContent = row.getContentSizeBytes() != null && row.getContentSizeBytes() > 0L;
-        String status = status(metadata, hasContent, row.getSummary());
+        boolean pageExtractionRequired = requiresPageExtraction(hotspotItemId, row);
+        boolean usableContent = hasContent
+                && (!pageExtractionRequired || PAGE_CONTENT_SOURCES.contains(metadata.source()));
+        String status = status(metadata, usableContent, row.getSummary());
+        if (pageExtractionRequired && !usableContent && "ready".equals(status)) {
+            status = "partial";
+        }
         return InspirationContentStatusVO.builder()
                 .itemId(itemId)
                 .jobId(metadata.jobId())
@@ -368,19 +429,35 @@ public class OriginalContentFetchService {
                 .build();
     }
 
-    private InspirationSubscriptionDetailRow requireReadable(WorkspaceRequestContext context, Long itemId) {
+    private InspirationSubscriptionDetailRow requireReadable(
+            WorkspaceRequestContext context,
+            Long hotspotItemId,
+            Long itemId
+    ) {
         if (itemId == null) {
             throw new BusinessException(Code.PARAM_VERIFY_FAILED);
         }
-        InspirationSubscriptionDetailRow row = channelItemMapper.selectReadableSubscriptionDetail(
-                context.getWorkspaceId(),
-                context.getOperatorUserId(),
-                itemId
-        );
+        InspirationSubscriptionDetailRow row = hotspotItemId == null
+                ? channelItemMapper.selectReadableSubscriptionDetail(
+                        context.getWorkspaceId(),
+                        context.getOperatorUserId(),
+                        itemId
+                )
+                : channelItemMapper.selectHotspotSourceDetail(hotspotItemId, itemId);
         if (row == null) {
             throw new BusinessException(Code.RESOURCE_NOT_FOUND);
         }
         return row;
+    }
+
+    private boolean requiresPageExtraction(
+            Long hotspotItemId,
+            InspirationSubscriptionDetailRow row
+    ) {
+        return hotspotItemId != null
+                && row != null
+                && "article".equals(clean(row.getInspirationType()))
+                && !firstNotBlank(row.getCanonicalUrl(), row.getSourceUrl()).isBlank();
     }
 
     private WorkspaceRequestContext requireContext(WorkspaceRequestContext context) {

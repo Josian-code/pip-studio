@@ -64,4 +64,15 @@ describe("sanitizeSubscriptionContent", () => {
   it("renders historical content whose format was not recorded", () => {
     expect(renderSubscriptionContentHtml("<p>历史正文</p>", "none")).toContain("<p>历史正文</p>");
   });
+
+  it("unwraps CDATA and detects html even when historical data declares text", () => {
+    const html = renderSubscriptionContentHtml(
+      "<![CDATA[<p>雪球正文 <strong>重点</strong></p><script>alert(1)</script>]]>",
+      "text"
+    );
+
+    expect(html).toContain("<p>雪球正文 <strong>重点</strong></p>");
+    expect(html).not.toContain("CDATA");
+    expect(html).not.toContain("script");
+  });
 });

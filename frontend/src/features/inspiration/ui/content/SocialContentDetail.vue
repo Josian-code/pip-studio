@@ -9,8 +9,18 @@ import SocialMediaGallery from "./SocialMediaGallery.vue";
 import SubscriptionContentBody from "./SubscriptionContentBody.vue";
 
 const props = defineProps<{ detail: InspirationSubscriptionDetail }>();
-const bodyContent = computed(() => props.detail.contentBody || props.detail.summary || props.detail.title);
+const bodyContent = computed(() => {
+  const body = String(props.detail.contentBody || "").trim();
+  if (body) return body;
+  const summary = String(props.detail.summary || "").trim();
+  return summary && summary !== String(props.detail.title || "").trim() ? summary : "";
+});
 const bodyFormat = computed(() => (props.detail.contentBody ? props.detail.contentFormat : "text"));
+const authorName = computed(() => visibleIdentity(
+  props.detail.socialContext?.author?.name || props.detail.author
+));
+const authorHandle = computed(() => visibleIdentity(props.detail.socialContext?.author?.handle));
+const showAuthor = computed(() => Boolean(authorName.value || authorHandle.value));
 const bodyMediaUrls = computed(() => mediaExclusions(
   bodyContent.value,
   bodyFormat.value,
@@ -21,6 +31,11 @@ const quotedBody = computed(() => props.detail.socialContext?.quotedPost?.body |
 const quotedMedia = computed(() => props.detail.socialContext?.quotedPost?.media || []);
 const quotedMediaUrls = computed(() => mediaExclusions(quotedBody.value, "html", quotedMedia.value));
 const quotedHasPlayableVideo = computed(() => hasPlayableVideo(quotedMedia.value));
+
+function visibleIdentity(value: string | undefined): string {
+  const text = String(value || "").trim();
+  return ["unknown", "unavailable", "未知", "未记录"].includes(text.toLowerCase()) ? "" : text;
+}
 
 function hasPlayableVideo(media: InspirationSubscriptionDetail["media"]): boolean {
   return media.some((item) => item.type === "video" && item.playbackAvailable);
@@ -44,18 +59,18 @@ function mediaExclusions(
 
 <template>
   <article class="inspiration-detail-social">
-    <header>
+    <header v-if="showAuthor">
       <PlatformAvatar
-        :name="detail.socialContext?.author?.name || detail.author || detail.channelName"
-        :src="detail.socialContext?.author?.avatarUrl || detail.platformLogoSourceUrl"
+        :name="authorName || authorHandle"
+        :src="detail.socialContext?.author?.avatarUrl"
         size="large"
       />
       <div>
         <strong>
-          {{ detail.socialContext?.author?.name || detail.author || detail.channelName }}
+          {{ authorName || authorHandle }}
           <BadgeCheck v-if="detail.socialContext?.author?.verified" aria-label="已认证" />
         </strong>
-        <span>{{ detail.socialContext?.author?.handle || detail.platformName || detail.channelName }}</span>
+        <span v-if="authorHandle && authorHandle !== authorName">{{ authorHandle }}</span>
       </div>
     </header>
     <SubscriptionContentBody

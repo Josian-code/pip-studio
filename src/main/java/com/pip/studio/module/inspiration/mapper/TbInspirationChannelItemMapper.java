@@ -87,6 +87,16 @@ public interface TbInspirationChannelItemMapper extends BaseMapper<TbInspiration
     );
 
     /**
+     * 查询归一化热点下可公开阅读的来源详情。
+     *
+     * @return 热点来源详情
+     */
+    InspirationSubscriptionDetailRow selectHotspotSourceDetail(
+            @Param("hotspotItemId") Long hotspotItemId,
+            @Param("itemId") Long itemId
+    );
+
+    /**
      * 查询每个 active 订阅频道的最新稳定游标。
      *
      * @return 频道最新游标

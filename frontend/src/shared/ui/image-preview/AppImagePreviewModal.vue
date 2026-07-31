@@ -381,7 +381,14 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <AppModal v-model:open="modalOpen" :footer="null" centered :width="width" body-class="app-image-preview-body">
+  <AppModal
+    v-model:open="modalOpen"
+    class="app-image-preview-modal"
+    :footer="null"
+    centered
+    :width="width"
+    body-class="app-image-preview-body"
+  >
     <div
       ref="stageRef"
       class="app-image-preview-stage"

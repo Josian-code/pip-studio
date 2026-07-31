@@ -7,12 +7,8 @@ import { AppAlert, AppButton, AppDrawer, AppEmpty, AppSkeleton } from "@/shared/
 import { appMessage as message } from "@/shared/lib/notification";
 import type { InspirationSubscriptionDetail } from "../../api";
 import { formatInspirationFeedTime } from "../../model/feed-presentation";
-import ArticleContentDetail from "./ArticleContentDetail.vue";
-import AudioContentDetail from "./AudioContentDetail.vue";
-import ImageContentDetail from "./ImageContentDetail.vue";
-import SocialContentDetail from "./SocialContentDetail.vue";
+import InspirationContentRenderer from "./InspirationContentRenderer.vue";
 import SubscriptionContentStatus from "./SubscriptionContentStatus.vue";
-import VideoContentDetail from "./VideoContentDetail.vue";
 
 const props = withDefaults(defineProps<{
   contentError?: string | undefined;
@@ -37,13 +33,6 @@ const drawerOpen = computed({
   get: () => props.open,
   set: (open: boolean) => emit("update:open", open),
 });
-const detailComponent = computed(() => ({
-  article: ArticleContentDetail,
-  audio: AudioContentDetail,
-  image: ImageContentDetail,
-  social: SocialContentDetail,
-  video: VideoContentDetail,
-}[props.detail?.inspirationType || "article"] || ArticleContentDetail));
 const originalUrl = computed(() => String(
   props.detail?.canonicalUrl || props.detail?.sourceUrl || ""
 ).trim());
@@ -91,7 +80,7 @@ function openOriginal() {
         @retry="emit('fetchContent', detail.itemId)"
       />
 
-      <component :is="detailComponent" :detail="detail" />
+      <InspirationContentRenderer :detail="detail" />
     </section>
     <AppEmpty v-else description="暂无内容详情" />
 

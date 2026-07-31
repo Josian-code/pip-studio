@@ -1,12 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { apiGet, apiPostJson } from "@/shared/api/request";
+import { apiGet, apiPostForm, apiPostJson } from "@/shared/api/request";
 
 import {
   generateHotspotExpansion,
+  fetchHotspotSourceContent,
   getHotspotDetail,
   getHotspotExpansionSession,
   getHotspotFilters,
+  getHotspotSourceContentStatus,
+  getHotspotSourceDetail,
   getHotspotTrend,
   getHotspots,
   normalizeHotspotArticlePreview,
@@ -25,10 +28,12 @@ import {
 
 vi.mock("@/shared/api/request", () => ({
   apiGet: vi.fn(),
+  apiPostForm: vi.fn(),
   apiPostJson: vi.fn().mockResolvedValue({ ok: true }),
 }));
 
 const getMock = vi.mocked(apiGet);
+const postFormMock = vi.mocked(apiPostForm);
 const postJsonMock = vi.mocked(apiPostJson);
 
 describe("inspiration api", () => {
@@ -707,5 +712,23 @@ describe("inspiration api", () => {
       url: "https://example.com/openai-agent",
       workspaceScoped: false,
     });
+  });
+
+  it("uses hotspot-scoped source detail and content endpoints", async () => {
+    const query = { hotspotItemId: 101, channelItemId: 501 };
+
+    await getHotspotSourceDetail(query);
+    await fetchHotspotSourceContent(query);
+    await getHotspotSourceContentStatus(query);
+
+    expect(getMock).toHaveBeenCalledWith("/inspiration/hotspot/source/detail", { query });
+    expect(getMock).toHaveBeenCalledWith("/inspiration/hotspot/source/content/status", { query });
+    expect(postFormMock).toHaveBeenCalledWith(
+      "/inspiration/hotspot/source/content/fetch",
+      expect.any(FormData)
+    );
+    const form = postFormMock.mock.calls[0]?.[1] as FormData;
+    expect(form.get("hotspotItemId")).toBe("101");
+    expect(form.get("channelItemId")).toBe("501");
   });
 });

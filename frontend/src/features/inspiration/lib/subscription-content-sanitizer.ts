@@ -160,7 +160,7 @@ export function renderSubscriptionContentHtml(
   content: string | undefined,
   format: SubscriptionContentFormat | undefined
 ): string {
-  const source = String(content || "");
+  const source = unwrapCdata(String(content || ""));
   const resolvedFormat = resolveSubscriptionContentFormat(source, format);
   if (!source || (resolvedFormat !== "html" && resolvedFormat !== "markdown")) return "";
   const html =
@@ -175,8 +175,17 @@ export function resolveSubscriptionContentFormat(
   content: string | undefined,
   format: SubscriptionContentFormat | undefined
 ): Exclude<SubscriptionContentFormat, "none"> {
-  if (format === "html" || format === "markdown" || format === "text") return format;
-  return HTML_ELEMENT_PATTERN.test(String(content || "")) ? "html" : "text";
+  const source = unwrapCdata(String(content || ""));
+  if (format === "html" || format === "markdown") return format;
+  if (HTML_ELEMENT_PATTERN.test(source)) return "html";
+  return "text";
+}
+
+function unwrapCdata(value: string): string {
+  const source = value.trim();
+  return source.startsWith("<![CDATA[") && source.endsWith("]]>")
+    ? source.slice(9, -3).trim()
+    : value;
 }
 
 /**

@@ -152,7 +152,7 @@ describe("router guards", () => {
     expect(result).toBe(true);
   });
 
-  it("redirects global admin users from the normal dashboard to the management console", async () => {
+  it("keeps global admin users on the workspace while the management console is being rebuilt", async () => {
     shellStoreRef.current = {
       markSessionReady: vi.fn(),
       refreshSession: vi.fn(),
@@ -178,10 +178,10 @@ describe("router guards", () => {
       vi.fn() as Parameters<BeforeEachGuard>[2]
     );
 
-    expect(result).toBe("/admin");
+    expect(result).toBe(true);
   });
 
-  it("sends authenticated admin users from public entry to the management console", async () => {
+  it("sends authenticated admin users from public entry to the workspace", async () => {
     shellStoreRef.current = {
       markSessionReady: vi.fn(),
       refreshSession: vi.fn(async () => {
@@ -212,6 +212,6 @@ describe("router guards", () => {
       vi.fn() as Parameters<BeforeEachGuard>[2]
     );
 
-    expect(result).toBe("/admin");
+    expect(result).toBe("/dashboard");
   });
 });

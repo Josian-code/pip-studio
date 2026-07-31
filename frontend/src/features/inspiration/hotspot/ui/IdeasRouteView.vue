@@ -30,6 +30,8 @@ const {
   loaderRef,
   closeHotspotDetail,
   generateHotspotExpansion,
+  ensureHotspotSourceContent,
+  loadHotspotSource,
   openIdea,
   openHotspotExpansion,
   openHotspotDetail,
@@ -173,6 +175,8 @@ function setLoaderElement(element: HTMLElement | null) {
     @open-hotspot-expansion="openHotspotExpansion"
     @open-hotspot-detail="openHotspotDetail"
     @preview-hotspot-article="previewHotspotArticle"
+    @select-hotspot-source="loadHotspotSource"
+    @fetch-hotspot-source-content="ensureHotspotSourceContent"
     @refresh-hotspots="refreshHotspots"
     @select-hotspot-expansion-item="selectHotspotExpansionItem"
     @set-loader-element="setLoaderElement"

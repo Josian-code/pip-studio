@@ -81,6 +81,13 @@ public class InspirationSubscriptionQueryService {
             "audio",
             "video"
     );
+    /** 已经过网页正文抽取和清洗的内容来源。 */
+    private static final Set<String> PAGE_CONTENT_SOURCES = Set.of(
+            "page-readability",
+            "page-trafilatura",
+            "page-browser",
+            "page-jsoup"
+    );
     /**
      * 订阅游标时间的 SQL 格式。
      */
@@ -338,6 +345,33 @@ public class InspirationSubscriptionQueryService {
             }
             throw new BusinessException(Code.RESOURCE_NOT_FOUND);
         }
+        return detail(safeContext, row, false);
+    }
+
+    /**
+     * 查询归一化热点下的单个公开来源，复用订阅阅读详情模型。
+     */
+    public InspirationSubscriptionDetailVO hotspotSourceDetail(
+            WorkspaceRequestContext context,
+            Long hotspotItemId,
+            Long itemId
+    ) {
+        WorkspaceRequestContext safeContext = requireContext(context);
+        if (hotspotItemId == null || itemId == null) {
+            throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        }
+        InspirationSubscriptionDetailRow row = channelItemMapper.selectHotspotSourceDetail(hotspotItemId, itemId);
+        if (row == null) {
+            throw new BusinessException(Code.RESOURCE_NOT_FOUND);
+        }
+        return detail(safeContext, row, true);
+    }
+
+    private InspirationSubscriptionDetailVO detail(
+            WorkspaceRequestContext safeContext,
+            InspirationSubscriptionDetailRow row,
+            boolean hotspotSource
+    ) {
         String contentBody = contentBody(safeContext, row);
         String pageUrl = firstNotBlank(row.getCanonicalUrl(), row.getSourceUrl());
         String coverUrl = mediaUrl(safeContext, row);
@@ -346,7 +380,13 @@ public class InspirationSubscriptionQueryService {
                 pageUrl,
                 coverUrl
         ), row.getInspirationType(), pageUrl, coverUrl));
-        ContentEvidence contentEvidence = contentEvidence(row, contentBody);
+        boolean pageExtractionRequired = hotspotSource
+                && "article".equals(clean(row.getInspirationType()))
+                && !pageUrl.isBlank();
+        ContentEvidence contentEvidence = contentEvidence(row, contentBody, pageExtractionRequired);
+        if (pageExtractionRequired && !PAGE_CONTENT_SOURCES.contains(contentEvidence.source())) {
+            contentBody = "";
+        }
         return InspirationSubscriptionDetailVO.builder()
                 .itemId(row.getItemId())
                 .channelId(row.getChannelId())
@@ -364,7 +404,9 @@ public class InspirationSubscriptionQueryService {
                 .summary(clean(row.getSummary()))
                 .contentFormat(clean(row.getContentFormat()))
                 .contentBody(contentBody)
-                .contentSizeBytes(row.getContentSizeBytes() == null ? 0L : row.getContentSizeBytes())
+                .contentSizeBytes(contentBody.isBlank() || row.getContentSizeBytes() == null
+                        ? 0L
+                        : row.getContentSizeBytes())
                 .contentStatus(contentEvidence.status())
                 .contentSource(contentEvidence.source())
                 .contentQuality(contentEvidence.quality())
@@ -689,17 +731,28 @@ public class InspirationSubscriptionQueryService {
         return row;
     }
 
-    private ContentEvidence contentEvidence(InspirationSubscriptionDetailRow row, String contentBody) {
+    private ContentEvidence contentEvidence(
+            InspirationSubscriptionDetailRow row,
+            String contentBody,
+            boolean pageExtractionRequired
+    ) {
         JsonNode evidence = contentEvidenceNode(row.getMetaJson());
         boolean hasContent = !clean(contentBody).isBlank();
-        String status = contentStatus(row.getMetaJson(), hasContent, row.getSummary());
         String source = clean(JsonPayloads.textField(evidence, "source"));
         if (source.isBlank() && hasContent) {
             source = "feed-content";
         }
+        boolean usableContent = hasContent
+                && (!pageExtractionRequired || PAGE_CONTENT_SOURCES.contains(source));
+        String status = contentStatus(row.getMetaJson(), usableContent, row.getSummary());
+        if (pageExtractionRequired && !usableContent && "ready".equals(status)) {
+            status = "partial";
+        }
         BigDecimal quality = decimal(evidence == null ? null : evidence.get("quality"));
         if (quality == null) {
-            quality = hasContent ? BigDecimal.ONE : BigDecimal.ZERO;
+            quality = usableContent ? BigDecimal.ONE : BigDecimal.ZERO;
+        } else if (pageExtractionRequired && !usableContent) {
+            quality = BigDecimal.ZERO;
         }
         LocalDateTime fetchedTime = parseDateTime(JsonPayloads.textField(evidence, "fetchedTime"));
         if (fetchedTime == null) {

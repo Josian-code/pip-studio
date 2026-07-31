@@ -268,15 +268,35 @@ describe("IdeasPageView hotspot detail actions", () => {
         industries: [{ key: "ai", label: "AI", confidence: 0.94, evidence: "模型发布" }],
         channelOccurrences: [
           {
+            id: 501,
             channelKey: "hacker-news",
             channelName: "Hacker News",
             platformName: "Hacker News",
+            contentAvailable: true,
             latestRank: 1,
             heatScore: 0.88,
             lastSeenAt: "2026-07-01T08:16:00",
             channelUrl: "https://news.ycombinator.com/item?id=101",
           },
         ],
+      },
+      hotspotSourceItemId: 501,
+      hotspotSourceDetail: {
+        itemId: 501,
+        channelId: 11,
+        channelKey: "hacker-news",
+        channelName: "Hacker News",
+        inspirationType: "article",
+        platformName: "Hacker News",
+        title: "OpenAI releases agent workflow",
+        summary: "Agent workflow coverage across platforms.",
+        contentFormat: "html",
+        contentBody: "<p>完整来源正文</p>",
+        contentSizeBytes: 20,
+        contentStatus: "ready",
+        media: [],
+        rawHeatText: "128 points",
+        publishedTime: "2026-07-01T08:00:00",
       },
       hotspotTrend: {
         cacheStatus: "fresh",
@@ -326,16 +346,26 @@ describe("IdeasPageView hotspot detail actions", () => {
     expect(document.body.textContent).toContain("0.9");
     expect(document.body.textContent).toContain("趋势记录");
     expect(document.body.textContent).toContain("话题拓展");
-    expect(document.body.textContent).toContain("来源分布");
+    expect(document.body.textContent).toContain("1 个来源");
+    expect(document.body.textContent).toContain("原文");
+    expect(document.body.querySelector(".ideas-source-heading .app-tooltip")).toBeTruthy();
+    expect(document.body.textContent).toContain("完整来源正文");
+    expect(document.body.textContent).toContain("可阅读");
     expect(document.body.textContent).not.toContain("渠道记录");
     expect(document.body.querySelector(".ideas-detail-header-context")?.textContent).toContain("Hacker News");
     expect(document.body.querySelector(".ideas-detail-header-context")?.textContent).toContain("Top");
     expect(document.body.querySelector(".ideas-detail-header-actions")).toBeNull();
-    expect(document.body.querySelector(".ideas-detail-row-metrics")?.textContent).not.toContain("2026-07-01");
-    expect(document.body.querySelector(".ideas-detail-help")).toBeTruthy();
-    expect(document.body.querySelectorAll(".ideas-detail-list article")).toHaveLength(1);
-    expect(document.body.querySelector(".ideas-detail-list article")?.textContent).toContain("排名 #1");
-    expect(document.body.querySelector(".ideas-detail-list article")?.textContent).not.toContain("热度 0.88");
+    expect(document.body.querySelectorAll(".ideas-source-tab")).toHaveLength(1);
+    expect(document.body.querySelector(".ideas-source-tab")?.textContent).toContain("可阅读");
+    expect(document.body.querySelector(".ideas-source-tab-meta")?.textContent).toContain("来源排名#1");
+    expect(document.body.querySelector(".ideas-source-tab-meta")?.textContent).toContain("原始热度128 积分");
+    expect(document.body.querySelector(".ideas-source-toolbar")).toBeNull();
+    expect(document.body.querySelector(".ideas-source-meta")).toBeNull();
+    expect(document.body.querySelector(".ideas-source-identity")).toBeNull();
+    expect(document.body.textContent).toContain("打开平台原文");
+    expect(document.body.querySelector(".ideas-source-tabs")).toBeTruthy();
+    expect(document.body.querySelector(".ideas-source-original-section")).toBeTruthy();
+    expect(document.body.querySelector(".ideas-source-section .studio-workspace-tabs")).toBeNull();
     expect(document.body.querySelector(".ideas-trend-line")).toBeTruthy();
     expect(document.body.querySelectorAll(".ideas-trend-point")).toHaveLength(0);
     expect(document.body.querySelectorAll(".ideas-trend-point-halo")).toHaveLength(0);
@@ -398,6 +428,57 @@ describe("IdeasPageView hotspot detail actions", () => {
     const hoverCard = document.body.querySelector(".ideas-trend-hover-card")?.textContent || "";
     expect(hoverCard).toContain("平台排名 #2");
     expect(hoverCard).not.toContain("全网排名");
+  });
+
+  it("switches the inline original reader from a source card", async () => {
+    const selectedSources: Array<string | number> = [];
+    const idea: InspirationIdea = { id: 101, title: "跨平台热点", source: "平台 A" };
+    mountView(
+      idea,
+      () => {},
+      {
+        hotspotDetailOpen: true,
+        hotspotDetail: {
+          item: { id: 101, title: "跨平台热点" },
+          industries: [],
+          channelOccurrences: [
+            { id: 501, channelKey: "channel-a", channelName: "热榜 A", platformName: "平台 A" },
+            { id: 502, channelKey: "channel-b", channelName: "热榜 B", platformName: "平台 B" },
+          ],
+        },
+        hotspotSourceItemId: 501,
+        hotspotSourceDetail: {
+          itemId: 501,
+          channelId: 11,
+          channelKey: "channel-a",
+          channelName: "热榜 A",
+          inspirationType: "article",
+          title: "来源标题",
+          contentFormat: "text",
+          contentBody: "来源正文",
+          contentSizeBytes: 12,
+          contentStatus: "ready",
+          media: [],
+        },
+      },
+      () => {},
+      () => {},
+      () => {},
+      {},
+      () => {},
+      () => {},
+      (channelItemId) => selectedSources.push(channelItemId)
+    );
+
+    await nextTick();
+    const tabs = document.body.querySelectorAll<HTMLButtonElement>(".ideas-source-tab-select");
+    expect(tabs).toHaveLength(2);
+    tabs[1]?.click();
+    await nextTick();
+
+    expect(selectedSources).toEqual([502]);
+    expect(document.body.querySelector(".ideas-source-tabs")).toBeTruthy();
+    expect(document.body.querySelector(".ideas-source-original-section")).toBeTruthy();
   });
 
   it("renders a duplicated detail title and summary only once", async () => {
@@ -768,7 +849,7 @@ describe("IdeasPageView hotspot detail actions", () => {
     expect(detailScopes).toEqual(["channel"]);
   });
 
-  it("renders article preview without detail header action buttons", async () => {
+  it("does not render the legacy article preview inside hotspot detail", async () => {
     const idea: InspirationIdea = {
       id: 101,
       title: "OpenAI releases agent workflow",
@@ -810,8 +891,10 @@ describe("IdeasPageView hotspot detail actions", () => {
 
     await nextTick();
 
-    expect(document.body.textContent).toContain("原文摘要");
-    expect(document.body.textContent).toContain("可引用片段");
+    expect(document.body.textContent).not.toContain("原文摘要");
+    expect(document.body.textContent).not.toContain("可引用片段");
+    expect(document.body.textContent).toContain("暂无来源");
+    expect(document.body.textContent).toContain("原文");
     expect(document.body.textContent).not.toContain("缓存 miss");
     expect(document.body.textContent).not.toContain("抽取 success");
     expect(document.body.textContent).not.toContain("置信度 91%");
@@ -901,7 +984,9 @@ function mountView(
   onPreviewHotspotArticle: () => void = () => {},
   propOverrides: Partial<InstanceType<typeof IdeasPageView>["$props"]> = {},
   onOpenIdea: (item: InspirationIdea) => void = () => {},
-  onOpenHotspotExpansion: (item: InspirationIdea) => void = () => {}
+  onOpenHotspotExpansion: (item: InspirationIdea) => void = () => {},
+  onSelectHotspotSource: (channelItemId: string | number) => void = () => {},
+  onFetchHotspotSourceContent: (channelItemId: string | number) => void = () => {}
 ): MountedView {
   const host = document.createElement("div");
   const state: IdeasState = {
@@ -931,6 +1016,12 @@ function mountView(
     hotspotDetailLoading: false,
     hotspotDetailError: "",
     hotspotDetail: null,
+    hotspotSourceContentError: "",
+    hotspotSourceContentLoading: false,
+    hotspotSourceDetail: null,
+    hotspotSourceError: "",
+    hotspotSourceItemId: undefined,
+    hotspotSourceLoading: false,
     hotspotArticlePreviewLoading: false,
     hotspotArticlePreviewError: "",
     hotspotArticlePreview: null,
@@ -976,6 +1067,8 @@ function mountView(
         onPreviewHotspotArticle,
         onRefreshHotspots,
         onSelectHotspotExpansionItem,
+        onSelectHotspotSource,
+        onFetchHotspotSourceContent,
         ...propOverrides,
       }),
   });

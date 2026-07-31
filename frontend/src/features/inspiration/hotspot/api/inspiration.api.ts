@@ -1,5 +1,16 @@
 import { resolvePlatformLogoUrl } from "@/entities/platform/config/platformLogoAssets";
-import { apiGet, apiPostJson } from "@/shared/api/request";
+import { apiGet, apiPostForm, apiPostJson } from "@/shared/api/request";
+import type {
+  InspirationContentFetchResult,
+  InspirationContentStatusResult,
+  InspirationSubscriptionDetail,
+} from "../../api/inspiration.api";
+
+export type {
+  InspirationContentFetchResult,
+  InspirationContentStatusResult,
+  InspirationSubscriptionDetail,
+} from "../../api/inspiration.api";
 
 interface HotspotApiRecord {
   [key: string]: unknown;
@@ -238,6 +249,7 @@ export interface HotspotDetailChannelOccurrence extends HotspotApiRecord {
   channelName?: string | undefined;
   channelItemKey?: string | undefined;
   channelUrl?: string | undefined;
+  contentAvailable?: boolean | undefined;
   id?: HotspotId | undefined;
   platformKey?: string | undefined;
   platformLogoUrl?: string | undefined;
@@ -424,6 +436,11 @@ export interface HotspotDetailQuery {
   hotspotKey?: string | undefined;
   itemId?: HotspotId | undefined;
   url?: string | undefined;
+}
+
+export interface HotspotSourceQuery {
+  channelItemId: HotspotId;
+  hotspotItemId: HotspotId;
 }
 
 export interface HotspotTrendQuery {
@@ -632,6 +649,7 @@ export function normalizeHotspotDetailChannelOccurrence(
     channelItemKey: String(channel?.["channelItemKey"] ?? ""),
     externalId: String(channel?.["externalId"] ?? ""),
     channelUrl: String(channel?.["channelUrl"] ?? ""),
+    contentAvailable: Boolean(channel?.["contentAvailable"] ?? false),
     latestRank: Number(channel?.["latestRank"] ?? 0),
     latestRawHotValue: Number(channel?.["latestRawHotValue"] ?? 0),
     heatScore: Number(channel?.["heatScore"] ?? 0),
@@ -911,6 +929,30 @@ export function getHotspots(query: HotspotListQuery = {}) {
  */
 export function getHotspotDetail(query: HotspotDetailQuery) {
   return apiGet<HotspotDetail>("/inspiration/hotspot/detail", { query });
+}
+
+/**
+ * 查询归一化热点下的单个来源阅读详情。
+ */
+export function getHotspotSourceDetail(query: HotspotSourceQuery) {
+  return apiGet<InspirationSubscriptionDetail>("/inspiration/hotspot/source/detail", { query });
+}
+
+/**
+ * 提交热点来源原文补齐任务。
+ */
+export function fetchHotspotSourceContent(query: HotspotSourceQuery) {
+  const formData = new FormData();
+  formData.append("hotspotItemId", String(query.hotspotItemId));
+  formData.append("channelItemId", String(query.channelItemId));
+  return apiPostForm<InspirationContentFetchResult>("/inspiration/hotspot/source/content/fetch", formData);
+}
+
+/**
+ * 查询热点来源原文补齐状态。
+ */
+export function getHotspotSourceContentStatus(query: HotspotSourceQuery) {
+  return apiGet<InspirationContentStatusResult>("/inspiration/hotspot/source/content/status", { query });
 }
 
 /**

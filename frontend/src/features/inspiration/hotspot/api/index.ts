@@ -1,9 +1,12 @@
 export {
   generateHotspotExpansion,
+  fetchHotspotSourceContent,
   getHotspotChannelStatuses,
   getHotspotDetail,
   getHotspotExpansionSession,
   getHotspotFilters,
+  getHotspotSourceContentStatus,
+  getHotspotSourceDetail,
   getHotspotTrend,
   getHotspots,
   normalizeHotspotArticlePreview,
@@ -43,6 +46,7 @@ export type {
   HotspotDetailIndustry,
   HotspotDetailQuery,
   HotspotDetailChannelOccurrence,
+  HotspotSourceQuery,
   HotspotFailedChannel,
   HotspotFilterPayload,
   HotspotIndustry,
@@ -56,4 +60,7 @@ export type {
   HotspotTrendPayload,
   HotspotTrendQuery,
   HotspotTrendSnapshot,
+  InspirationContentFetchResult,
+  InspirationContentStatusResult,
+  InspirationSubscriptionDetail,
 } from "./inspiration.api";

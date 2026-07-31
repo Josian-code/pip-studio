@@ -17,6 +17,11 @@ class AdminServicePayloadBoundaryTest {
                 .doesNotContain("import com.alibaba.fastjson2")
                 .doesNotContain("JSONObject")
                 .doesNotContain("JSONArray")
-                .doesNotContain("JSON.");
+                .doesNotContain("JSON.")
+                .doesNotContain("module.inspiration")
+                .doesNotContain("module.external.hotspot")
+                .doesNotContain("AdminHotspot")
+                .doesNotContain("AdminInspiration")
+                .doesNotContain("/inspiration/news");
     }
 }

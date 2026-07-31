@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.pip.studio.common.enums.HotspotCollectModeEnum;
 import com.pip.studio.common.enums.HotspotCollectRecordStatusEnum;
 import com.pip.studio.common.util.JsonPayloads;
+import com.pip.studio.module.external.hotspot.HotspotMetricTextParser;
 import com.pip.studio.module.inspiration.model.dto.HotspotFetchedItem;
 import com.pip.studio.module.inspiration.model.dto.HotspotFetchResult;
 import com.pip.studio.module.inspiration.entity.TbHotspotItem;
@@ -3344,16 +3345,21 @@ public class HotspotPersistenceService {
         String existingStorageKey = clean(item.getContentStorageKey());
         String contentBody = clean(row == null ? null : row.contentBody());
         if (contentBody.isBlank()) {
-            boolean existingContent = !clean(item.getContentBody()).isBlank()
+            String existingContentBody = clean(item.getContentBody());
+            boolean existingContent = !existingContentBody.isBlank()
                     || !existingStorageKey.isBlank()
                     || (item.getContentSizeBytes() != null && item.getContentSizeBytes() > 0L);
-            if (existingContent) {
+            boolean staleMetricContent = !existingContentBody.isBlank()
+                    && HotspotMetricTextParser.isStrictNumberMetricText(existingContentBody)
+                    && existingContentBody.equals(clean(row == null ? null : row.rawHeatText()));
+            if (existingContent && !staleMetricContent) {
                 return;
             }
             item.setContentFormat("none");
             item.setContentBody("");
             item.setContentStorageKey(null);
             item.setContentSizeBytes(0L);
+            deleteContentObjectAfterCommit(existingStorageKey);
             return;
         }
         String contentFormat = normalizedContentFormat(row.contentFormat());

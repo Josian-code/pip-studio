@@ -24,6 +24,7 @@ public final class HotspotTextSanitizer {
      * Feed 标题中的双尖括号文本；部分中文标题把它作为书名号或强调符号使用。
      */
     private static final Pattern DOUBLE_ANGLE_TEXT_PATTERN = Pattern.compile("<<([^<>\\r\\n]{1,500})>>");
+    private static final Pattern HTML_ELEMENT_PATTERN = Pattern.compile("</?[a-z][^>]*>", Pattern.CASE_INSENSITIVE);
     private static final String DOUBLE_ANGLE_OPEN_PLACEHOLDER = "\uE000";
     private static final String DOUBLE_ANGLE_CLOSE_PLACEHOLDER = "\uE001";
     // 订阅正文 HTML 使用 OWASP 白名单策略，避免依赖来源 HTML 的脚本、事件和危险协议。
@@ -140,7 +141,7 @@ public final class HotspotTextSanitizer {
      * @return 清洗后的正文；无有效正文时返回 none
      */
     public static SanitizedContent sanitizeContent(String value, String declaredFormat, String baseUri) {
-        String source = JsonPayloads.valueOrEmpty(value);
+        String source = unwrapCdata(JsonPayloads.valueOrEmpty(value));
         if (source.isBlank()) {
             return SanitizedContent.empty();
         }
@@ -156,11 +157,17 @@ public final class HotspotTextSanitizer {
 
     private static String normalizeContentFormat(String declaredFormat, String source) {
         String format = JsonPayloads.valueOrEmpty(declaredFormat).strip().toLowerCase();
-        if ("html".equals(format) || "markdown".equals(format) || "text".equals(format)) {
+        if ("html".equals(format) || "markdown".equals(format)) {
             return format;
         }
-        Document fragment = Jsoup.parseBodyFragment(JsonPayloads.valueOrEmpty(source));
-        return fragment.body().childrenSize() > 0 ? "html" : "text";
+        return HTML_ELEMENT_PATTERN.matcher(JsonPayloads.valueOrEmpty(source)).find() ? "html" : "text";
+    }
+
+    private static String unwrapCdata(String value) {
+        String source = JsonPayloads.valueOrEmpty(value).strip();
+        return source.startsWith("<![CDATA[") && source.endsWith("]]>")
+                ? source.substring(9, source.length() - 3).strip()
+                : JsonPayloads.valueOrEmpty(value);
     }
 
     private static String cleanHtmlContent(String value, String baseUri) {

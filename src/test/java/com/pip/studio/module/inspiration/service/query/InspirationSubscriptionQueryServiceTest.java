@@ -126,15 +126,65 @@ class InspirationSubscriptionQueryServiceTest {
     void detailLoadsDatabaseBodyAfterReadableScopeQuery() {
         when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
         InspirationSubscriptionDetailRow row = detailRow();
+        row.setInspirationType("article");
         row.setContentBody("<p>clean body</p>");
         when(channelItemMapper.selectReadableSubscriptionDetail(10L, 20L, 9003L)).thenReturn(row);
 
         InspirationSubscriptionDetailVO result = service().detail(context(), 9003L);
 
         assertThat(result)
-                .extracting("itemId", "channelId", "contentFormat", "contentBody", "unread")
-                .containsExactly(9003L, 301L, "html", "<p>clean body</p>", true);
+                .extracting("itemId", "channelId", "contentFormat", "contentBody", "contentStatus", "contentSource", "unread")
+                .containsExactly(9003L, 301L, "html", "<p>clean body</p>", "ready", "feed-content", true);
         verify(channelItemMapper).selectReadableSubscriptionDetail(10L, 20L, 9003L);
+    }
+
+    @Test
+    void hotspotSourceDetailUsesTheSameTypedReaderWithoutAUserFollow() {
+        when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
+        InspirationSubscriptionDetailRow row = detailRow();
+        row.setContentBody("<p>hotspot source body</p>");
+        when(channelItemMapper.selectHotspotSourceDetail(101L, 9003L)).thenReturn(row);
+
+        InspirationSubscriptionDetailVO result = service().hotspotSourceDetail(context(), 101L, 9003L);
+
+        assertThat(result)
+                .extracting("itemId", "channelId", "contentFormat", "contentBody")
+                .containsExactly(9003L, 301L, "html", "<p>hotspot source body</p>");
+        verify(channelItemMapper).selectHotspotSourceDetail(101L, 9003L);
+    }
+
+    @Test
+    void hotspotArticleDoesNotExposeUnextractedFeedPageHtml() {
+        when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
+        InspirationSubscriptionDetailRow row = detailRow();
+        row.setInspirationType("article");
+        row.setContentBody("<nav>导航</nav><main><p>正文</p><aside>推荐</aside></main>");
+        row.setContentSizeBytes(128L);
+        row.setMetaJson("{}");
+        when(channelItemMapper.selectHotspotSourceDetail(101L, 9003L)).thenReturn(row);
+
+        InspirationSubscriptionDetailVO result = service().hotspotSourceDetail(context(), 101L, 9003L);
+
+        assertThat(result)
+                .extracting("contentBody", "contentSizeBytes", "contentStatus", "contentSource", "contentQuality")
+                .containsExactly("", 0L, "partial", "feed-content", BigDecimal.ZERO);
+    }
+
+    @Test
+    void hotspotArticleExposesReadabilityContent() {
+        when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
+        InspirationSubscriptionDetailRow row = detailRow();
+        row.setInspirationType("article");
+        row.setContentBody("<p>清洗后的网页正文</p>");
+        row.setContentSizeBytes(36L);
+        row.setMetaJson("{\"contentEvidence\":{\"status\":\"ready\",\"source\":\"page-readability\",\"quality\":0.9}}");
+        when(channelItemMapper.selectHotspotSourceDetail(101L, 9003L)).thenReturn(row);
+
+        InspirationSubscriptionDetailVO result = service().hotspotSourceDetail(context(), 101L, 9003L);
+
+        assertThat(result)
+                .extracting("contentBody", "contentStatus", "contentSource", "contentQuality")
+                .containsExactly("<p>清洗后的网页正文</p>", "ready", "page-readability", new BigDecimal("0.9"));
     }
 
     @Test

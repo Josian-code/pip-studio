@@ -20,8 +20,6 @@ public class AdminPayloadVO {
     AdminMetricsVO metrics;
     AdminQueueStatsVO queueStats;
     AdminQueueSettingsVO queueSettings;
-    AdminHotspotSettingsVO hotspotSettings;
-    List<AdminChannelVO> channels;
     List<AdminUserVO> users;
     List<AdminTaskVO> tasks;
     String message;

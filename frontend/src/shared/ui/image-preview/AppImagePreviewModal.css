@@ -1,6 +1,35 @@
+:global(.app-image-preview-modal > header) {
+  position: absolute;
+  top: 32px;
+  right: 32px;
+  z-index: 2;
+  min-height: 0;
+  padding: 0;
+}
+
+:global(.app-image-preview-modal > header button) {
+  width: 36px;
+  min-width: 36px;
+  max-width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  padding: 0;
+  border-radius: 50% !important;
+  color: #fff;
+  background: rgb(0 0 0 / 42%);
+}
+
+:global(.app-image-preview-modal > header button:hover),
+:global(.app-image-preview-modal > header button:focus-visible),
+:global(.app-image-preview-modal > header button:active) {
+  color: #18181b !important;
+  background: #fff;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 18%);
+}
+
 :global(.app-image-preview-body) {
   overflow: hidden;
-  padding: 0 24px 24px;
+  padding: 24px;
 }
 
 .app-image-preview-stage {
@@ -77,8 +106,13 @@
 }
 
 @media (width <= 720px) {
+  :global(.app-image-preview-modal > header) {
+    top: 24px;
+    right: 24px;
+  }
+
   :global(.app-image-preview-body) {
-    padding: 0 16px 16px;
+    padding: 16px;
   }
 
   .app-image-preview-minimap {

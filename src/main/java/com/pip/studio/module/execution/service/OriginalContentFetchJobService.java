@@ -35,7 +35,7 @@ public class OriginalContentFetchJobService implements JobQueueTaskHandler {
                 taskId,
                 supportedTaskTypes(),
                 WORKER_ID,
-                "正在补齐订阅原文",
+                "正在补齐原文",
                 60,
                 true
         );
@@ -54,13 +54,13 @@ public class OriginalContentFetchJobService implements JobQueueTaskHandler {
             output.put("contentQuality", result == null || result.getContentQuality() == null
                     ? 0D
                     : result.getContentQuality().doubleValue());
-            jobService.finishJobRef(task.getId(), "succeeded", output, "订阅原文补齐完成");
+            jobService.finishJobRef(task.getId(), "succeeded", output, "原文补齐完成");
         } catch (Exception ex) {
             ObjectNode output = JobPayloads.objectNode();
             output.put("channelItemId", itemId == null ? 0L : itemId);
             output.put("contentStatus", "failed");
             output.put("errorMessage", ex.getMessage() == null ? "" : ex.getMessage());
-            jobService.finishJobRef(task.getId(), "failed", output, "订阅原文补齐失败");
+            jobService.finishJobRef(task.getId(), "failed", output, "原文补齐失败");
         }
         return true;
     }

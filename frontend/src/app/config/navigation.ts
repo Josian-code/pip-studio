@@ -131,22 +131,6 @@ export const navGroups: NavGroup[] = [
   },
 ];
 
-export const adminNavGroups: NavGroup[] = [
-  {
-    label: "管理后台",
-    items: [
-      {
-        key: "/admin",
-        path: "/admin/inspiration/news",
-        label: "灵感管理",
-        note: "灵感",
-        icon: rawIcon(StudioOperationIcon),
-        activeIcon: rawIcon(StudioOperationFilledIcon),
-      },
-    ],
-  },
-];
-
 type ShellNavSession = {
   authenticated?: boolean | undefined;
   user?: {
@@ -154,10 +138,6 @@ type ShellNavSession = {
   } | null | undefined;
 } | null | undefined;
 
-export function isGlobalAdminSession(session: ShellNavSession): boolean {
-  return Boolean(session?.authenticated) && String(session?.user?.role || "").toLowerCase() === "admin";
-}
-
-export function resolveShellNavGroups(session: ShellNavSession): NavGroup[] {
-  return isGlobalAdminSession(session) ? adminNavGroups : navGroups;
+export function resolveShellNavGroups(_session: ShellNavSession): NavGroup[] {
+  return navGroups;
 }

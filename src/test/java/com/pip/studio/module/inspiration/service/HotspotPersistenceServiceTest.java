@@ -562,6 +562,50 @@ class HotspotPersistenceServiceTest {
     }
 
     @Test
+    void metricOnlyFeedValueClearsPreviouslyPersistedPseudoContent() {
+        HotspotFetchedItem incoming = HotspotTestFixtures.sourceItem(
+                "微信公众号文章",
+                "微信 24h 热文榜",
+                "https://mp.weixin.qq.com/s/example",
+                "",
+                100_000D,
+                "微信公众号文章",
+                "",
+                false,
+                "wechat-1",
+                1,
+                "10.0万",
+                "{}",
+                "",
+                "",
+                "digest-wechat-1"
+        );
+        TbInspirationChannelItem existing = new TbInspirationChannelItem();
+        existing.setId(902L);
+        existing.setChannelId(71L);
+        existing.setChannelItemKey(new HotspotIdentityService().stableSourceItemKey(
+                "openai-news",
+                incoming.sourceItemKey(),
+                incoming.externalId(),
+                incoming.canonicalUrl(),
+                incoming.title()
+        ));
+        existing.setContentFingerprint("old-content");
+        existing.setContentFormat("text");
+        existing.setContentBody("10.0万");
+        existing.setContentSizeBytes(7L);
+        existing.setFirstSeenTime(LocalDateTime.of(2026, 7, 1, 8, 0));
+        when(channelItemMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(existing));
+
+        service().persistFetchedItems(subscriptionChannel(), 8109L, List.of(incoming));
+
+        assertThat(existing.getSummary()).isEqualTo("微信公众号文章");
+        assertThat(existing.getContentFormat()).isEqualTo("none");
+        assertThat(existing.getContentBody()).isEmpty();
+        assertThat(existing.getContentSizeBytes()).isZero();
+    }
+
+    @Test
     void subscriptionPersistsCompleteAuthorAndMediaMetadata() {
         AtomicReference<TbInspirationChannelItem> insertedItem = captureChannelItemBatch();
         HotspotFetchedItem item = fetchedItem().withSourceMetadata(

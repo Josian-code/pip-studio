@@ -42,6 +42,9 @@ public class HotspotDetailChannelOccurrenceVO {
     @Schema(description = "渠道原文 URL")
     String channelUrl;
 
+    @Schema(description = "是否已有可站内阅读的正文")
+    Boolean contentAvailable;
+
     @Schema(description = "最近排名")
     Integer latestRank;
 

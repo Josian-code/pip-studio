@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.pip.studio.common.code.Code;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.util.JsonPayloads;
+import com.pip.studio.module.external.hotspot.HotspotMetricTextParser;
 import com.pip.studio.module.inspiration.model.dto.HotspotFailureEvidenceCandidateDTO;
 import com.pip.studio.module.inspiration.model.dto.HotspotFetchChannelDTO;
 import com.pip.studio.module.inspiration.model.dto.HotspotFetchResult;
@@ -523,9 +524,23 @@ public class HotspotBuiltinAdapterService {
     private HotspotFetchedItem rankedHotlistItem(HotspotFetchedItem item, int targetRankNo, int targetTopN) {
         int safeRankNo = Math.max(1, targetRankNo);
         int safeTopN = Math.max(Math.max(1, targetTopN), safeRankNo);
-        boolean hasRealMetric = item.rawHeatValue() > 0D;
+        String description = JsonPayloads.valueOrEmpty(item.description()).strip();
+        boolean metricOnlyDescription = item.rawHeatValue() <= 0D
+                && HotspotMetricTextParser.isStrictNumberMetricText(description);
+        double inferredRawHeat = metricOnlyDescription
+                ? HotspotMetricTextParser.firstNumber(description)
+                : 0D;
+        double rawHeatValue = Math.max(item.rawHeatValue(), inferredRawHeat);
+        String rawHeatText = metricOnlyDescription && JsonPayloads.valueOrEmpty(item.rawHeatText()).isBlank()
+                ? description
+                : item.rawHeatText();
+        String contentBody = metricOnlyDescription
+                && HotspotMetricTextParser.isStrictNumberMetricText(item.contentBody())
+                ? ""
+                : item.contentBody();
+        boolean hasRealMetric = rawHeatValue > 0D;
         double rankedHeat = hasRealMetric
-                ? Math.max(item.hot(), item.rawHeatValue())
+                ? Math.max(item.hot(), rawHeatValue)
                 : Math.max(1, safeTopN - safeRankNo + 1);
         return new HotspotFetchedItem(
                 item.title(),
@@ -548,10 +563,10 @@ public class HotspotBuiltinAdapterService {
                 item.coverConfidence(),
                 item.coverFallbackReason(),
                 rankedHeat,
-                item.rawHeatValue(),
+                rawHeatValue,
                 hasRealMetric ? HotspotFetchedItem.HEAT_SIGNAL_REAL_METRIC : HotspotFetchedItem.HEAT_SIGNAL_RANK_FALLBACK,
                 hasRealMetric ? Math.max(item.heatConfidence(), 0.8D) : 0.4D,
-                item.description(),
+                metricOnlyDescription ? item.title() : item.description(),
                 item.publishedAt(),
                 item.publishedAtRawText(),
                 item.publishedAtSource(),
@@ -565,18 +580,20 @@ public class HotspotBuiltinAdapterService {
                 safeRankNo,
                 1D,
                 safeTopN,
-                item.rawHeatText(),
-                item.metricType(),
+                rawHeatText,
+                metricOnlyDescription && HotspotFetchedItem.METRIC_TYPE_UNKNOWN.equals(item.metricType())
+                        ? "heat"
+                        : item.metricType(),
                 item.metricUnit(),
-                item.metricConfidence(),
+                metricOnlyDescription ? Math.max(item.metricConfidence(), 0.8D) : item.metricConfidence(),
                 item.metricJson(),
                 item.author(),
                 item.mobileUrl(),
                 item.extractPathJson(),
                 item.fieldCoverageJson(),
                 item.rawPayloadDigest(),
-                item.contentFormat(),
-                item.contentBody(),
+                contentBody.isBlank() ? HotspotFetchedItem.CONTENT_FORMAT_NONE : item.contentFormat(),
+                contentBody,
                 item.sourceUpdatedAt(),
                 item.authors(),
                 item.media(),

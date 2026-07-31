@@ -35,24 +35,6 @@ describe("workspaceViewKey", () => {
     );
   });
 
-  it("changes the page instance when path parameters change", () => {
-    expect(
-      workspaceViewKey({
-        fullPath: "/admin/inspiration/news/platforms/weibo",
-        name: "AdminInspirationNewsPlatformDetail",
-        params: { platformKey: "weibo" },
-        path: "/admin/inspiration/news/platforms/weibo",
-      })
-    ).not.toBe(
-      workspaceViewKey({
-        fullPath: "/admin/inspiration/news/platforms/zhihu",
-        name: "AdminInspirationNewsPlatformDetail",
-        params: { platformKey: "zhihu" },
-        path: "/admin/inspiration/news/platforms/zhihu",
-      })
-    );
-  });
-
   it("uses the path as the identity for unnamed routes", () => {
     expect(
       workspaceViewKey({

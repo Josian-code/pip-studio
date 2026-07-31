@@ -18,10 +18,13 @@ import {
 import type { InspirationChannel, InspirationIdea, InspirationRecord } from "@/entities/inspiration";
 import { resolvePlatformLogoUrl } from "@/entities/platform/config/platformLogoAssets";
 import {
+  fetchHotspotSourceContent,
   generateHotspotExpansion as submitHotspotExpansion,
   getHotspotDetail,
   getHotspotExpansionSession,
   getHotspotFilters,
+  getHotspotSourceContentStatus,
+  getHotspotSourceDetail,
   getHotspotTrend,
   getHotspots,
   normalizeHotspotArticlePreview,
@@ -291,6 +294,12 @@ function createIdeasState(): IdeasState {
     hotspotDetailLoading: false,
     hotspotDetailError: "",
     hotspotDetail: null,
+    hotspotSourceContentError: "",
+    hotspotSourceContentLoading: false,
+    hotspotSourceDetail: null,
+    hotspotSourceError: "",
+    hotspotSourceItemId: undefined,
+    hotspotSourceLoading: false,
     hotspotArticlePreviewLoading: false,
     hotspotArticlePreviewError: "",
     hotspotArticlePreview: null,
@@ -341,6 +350,9 @@ export function useIdeasPageRuntime({
   let hotspotExpansionPollTimer = 0;
   let hotspotFiltersLoaded = false;
   let hotspotListQueryVersion = 0;
+  let hotspotSourceContentVersion = 0;
+  let hotspotSourceDetailVersion = 0;
+  const autoFetchedHotspotSources = new Set<string>();
   const state = reactive<IdeasState>(createIdeasState());
   const hotspotAutoRefresh = useVisibleAutoRefresh({
     canRefresh: canAutoRefreshHotspots,
@@ -660,6 +672,125 @@ export function useIdeasPageRuntime({
     state.hotspotArticlePreviewLoading = false;
     state.hotspotArticlePreviewError = "";
     state.hotspotArticlePreview = null;
+  }
+
+  function clearHotspotSource() {
+    hotspotSourceContentVersion += 1;
+    hotspotSourceDetailVersion += 1;
+    autoFetchedHotspotSources.clear();
+    state.hotspotSourceContentError = "";
+    state.hotspotSourceContentLoading = false;
+    state.hotspotSourceDetail = null;
+    state.hotspotSourceError = "";
+    state.hotspotSourceItemId = undefined;
+    state.hotspotSourceLoading = false;
+  }
+
+  function hotspotSourceQuery(channelItemId: RuntimeHotspotId | undefined) {
+    const hotspotItemId = cleanId(state.hotspotDetail?.item.id);
+    const sourceItemId = cleanId(channelItemId);
+    if (hotspotItemId === undefined || sourceItemId === undefined) return null;
+    return { channelItemId: sourceItemId, hotspotItemId };
+  }
+
+  async function loadHotspotSource(
+    channelItemId: RuntimeHotspotId,
+    autoFetch = true
+  ) {
+    const query = hotspotSourceQuery(channelItemId);
+    if (!query) return null;
+    const version = ++hotspotSourceDetailVersion;
+    hotspotSourceContentVersion += 1;
+    state.hotspotSourceItemId = query.channelItemId;
+    state.hotspotSourceLoading = true;
+    state.hotspotSourceError = "";
+    state.hotspotSourceContentError = "";
+    state.hotspotSourceContentLoading = false;
+    state.hotspotSourceDetail = null;
+    try {
+      const detail = await getHotspotSourceDetail(query);
+      if (version !== hotspotSourceDetailVersion) return detail;
+      state.hotspotSourceDetail = detail;
+      const sourceUrl = String(detail.canonicalUrl || detail.sourceUrl || "").trim();
+      const sourceKey = `${query.hotspotItemId}:${query.channelItemId}`;
+      if (
+        autoFetch
+        && ["article", "social"].includes(detail.inspirationType)
+        && ["partial", "failed"].includes(detail.contentStatus)
+        && sourceUrl
+        && !autoFetchedHotspotSources.has(sourceKey)
+      ) {
+        autoFetchedHotspotSources.add(sourceKey);
+        void ensureHotspotSourceContent(query.channelItemId);
+      }
+      return detail;
+    } catch (error) {
+      if (version === hotspotSourceDetailVersion) {
+        state.hotspotSourceError = getErrorMessage(error, "热点来源加载失败");
+      }
+      return null;
+    } finally {
+      if (version === hotspotSourceDetailVersion) {
+        state.hotspotSourceLoading = false;
+      }
+    }
+  }
+
+  async function ensureHotspotSourceContent(channelItemId: RuntimeHotspotId) {
+    const query = hotspotSourceQuery(channelItemId);
+    if (!query || String(state.hotspotSourceItemId) !== String(query.channelItemId)) return null;
+    const version = ++hotspotSourceContentVersion;
+    state.hotspotSourceContentLoading = true;
+    state.hotspotSourceContentError = "";
+    try {
+      const submitted = await fetchHotspotSourceContent(query);
+      if (version !== hotspotSourceContentVersion) return submitted;
+      if (state.hotspotSourceDetail) {
+        state.hotspotSourceDetail.contentStatus = submitted.contentStatus;
+      }
+      if (submitted.contentStatus === "ready") {
+        await loadHotspotSource(query.channelItemId, false);
+        return submitted;
+      }
+      for (let attempt = 0; attempt < 12; attempt += 1) {
+        const delaySeconds = Math.max(1, Math.min(3, submitted.retryAfterSeconds || 2));
+        await new Promise((resolve) => window.setTimeout(resolve, delaySeconds * 1000));
+        if (
+          version !== hotspotSourceContentVersion
+          || String(state.hotspotSourceItemId) !== String(query.channelItemId)
+        ) {
+          return submitted;
+        }
+        const status = await getHotspotSourceContentStatus(query);
+        if (version !== hotspotSourceContentVersion) return submitted;
+        if (state.hotspotSourceDetail) {
+          state.hotspotSourceDetail.contentStatus = status.contentStatus;
+          state.hotspotSourceDetail.contentSource = status.contentSource;
+          state.hotspotSourceDetail.contentQuality = status.contentQuality;
+          state.hotspotSourceDetail.contentFetchedTime = status.contentFetchedTime;
+        }
+        if (status.contentStatus !== "fetching") {
+          await loadHotspotSource(query.channelItemId, false);
+          if (["blocked", "failed"].includes(status.contentStatus)) {
+            state.hotspotSourceContentError = status.contentStatus === "blocked"
+              ? "原文受来源访问策略限制，当前展示已有摘要和媒体。"
+              : "原文补齐失败，当前展示已有摘要和媒体。";
+          }
+          return status;
+        }
+      }
+      state.hotspotSourceContentError = "原文仍在后台补齐，可以稍后重新查看。";
+      return submitted;
+    } catch (error) {
+      if (version === hotspotSourceContentVersion) {
+        state.hotspotSourceContentError = getErrorMessage(error, "原文补齐失败");
+      }
+      return null;
+    } finally {
+      if (version === hotspotSourceContentVersion) {
+        state.hotspotSourceContentLoading = false;
+      }
+    }
   }
 
   function hotspotArticleTarget(action: HotspotArticleReferenceAction = {}) {
@@ -1063,12 +1194,21 @@ export function useIdeasPageRuntime({
     state.hotspotDetailLoading = true;
     state.hotspotDetailError = "";
     state.hotspotDetail = null;
+    clearHotspotSource();
     clearHotspotArticlePreview();
     state.hotspotTrend = null;
     state.hotspotTrendError = "";
     state.hotspotTrendLoading = false;
     try {
       state.hotspotDetail = await getHotspotDetail(hotspotIdentityPayload(identity));
+      const preferredSource = state.hotspotDetail.channelOccurrences.find((source) => source.contentAvailable)
+        || state.hotspotDetail.channelOccurrences.find(
+          (source) => String(source.id || "") === String(state.hotspotDetail?.item.channelItemId || "")
+        )
+        || state.hotspotDetail.channelOccurrences[0];
+      if (preferredSource?.id !== undefined) {
+        void loadHotspotSource(preferredSource.id);
+      }
       const detailIdentity = hotspotIdentity(state.hotspotDetail.item);
       await loadHotspotTrend(
         {
@@ -1095,6 +1235,8 @@ export function useIdeasPageRuntime({
     state.hotspotDetailOpen = false;
     state.hotspotDetailLoading = false;
     state.hotspotDetailError = "";
+    state.hotspotDetail = null;
+    clearHotspotSource();
     clearHotspotArticlePreview();
     state.hotspotTrendLoading = false;
     state.hotspotTrendError = "";
@@ -1601,10 +1743,12 @@ export function useIdeasPageRuntime({
     openIdea,
     openHotspotExpansion,
     openHotspotDetail,
+    loadHotspotSource,
     pinnedIdeas,
     platformChannelOptions,
     platformOptions,
     previewHotspotArticle,
+    ensureHotspotSourceContent,
     publishedEnd,
     publishedStart,
     refreshHotspots,

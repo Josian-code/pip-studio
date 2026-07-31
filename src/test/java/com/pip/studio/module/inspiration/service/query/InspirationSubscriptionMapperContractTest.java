@@ -36,6 +36,16 @@ class InspirationSubscriptionMapperContractTest {
                 .doesNotContain("c.f_lifecycle_status = 'active'");
     }
 
+    @Test
+    void hotspotSourceDetailRequiresAnActiveHotspotAssociation() throws Exception {
+        String query = selectQuery("selectHotspotSourceDetail");
+
+        assertThat(query)
+                .contains("c.f_hotlist_enabled = true")
+                .contains("h.f_id = #{hotspotItemId}")
+                .contains("h.f_source_channel_item_ids_json @&gt; jsonb_build_array(i.f_id)");
+    }
+
     private String selectQuery(String statementId) throws Exception {
         String mapperXml = Files.readString(MAPPER_XML);
         int start = mapperXml.indexOf("<select id=\"" + statementId + "\"");

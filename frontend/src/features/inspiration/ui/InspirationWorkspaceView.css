@@ -1748,6 +1748,7 @@
 
 .inspiration-detail-article {
   width: min(100%, 760px);
+  min-width: 0;
   display: grid;
   margin-inline: auto;
   gap: 22px;
@@ -1762,11 +1763,22 @@
 
 .inspiration-detail-body,
 .inspiration-detail-summary {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
   margin: 0;
   color: var(--studio-ui-text);
   font-size: 16px;
   line-height: 1.75;
   overflow-wrap: anywhere;
+}
+
+.inspiration-reader-html {
+  overflow-x: clip;
+}
+
+.inspiration-reader-html > * {
+  max-width: 100%;
 }
 
 .inspiration-reader-text {
@@ -1827,26 +1839,50 @@
   overflow-wrap: anywhere;
 }
 
-.inspiration-reader-html :is(table, pre) {
-  max-width: 100%;
-  overflow: auto;
-}
-
 .inspiration-reader-html table {
   width: 100%;
+  max-width: 100%;
+  display: block;
+  overflow-x: auto;
   border-collapse: collapse;
 }
 
 .inspiration-reader-html :is(th, td) {
+  min-width: 0;
   border: 1px solid var(--studio-ui-line);
   padding: 8px 10px;
   text-align: left;
+  overflow-wrap: anywhere;
 }
 
 .inspiration-reader-html pre {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
   border-radius: 7px;
   background: rgb(29 29 31 / 5%);
   padding: 12px;
+}
+
+.inspiration-reader-html table:has(table),
+.inspiration-reader-html table:has(table) > tbody,
+.inspiration-reader-html table:has(table) > tbody > tr {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  overflow: visible;
+}
+
+.inspiration-reader-html table:has(table) > tbody > tr > td {
+  min-width: 0;
+  display: block;
+  border: 0;
+  padding: 0;
+}
+
+.inspiration-reader-html table:has(table) > tbody > tr > td:empty {
+  display: none;
 }
 
 .inspiration-detail-social {

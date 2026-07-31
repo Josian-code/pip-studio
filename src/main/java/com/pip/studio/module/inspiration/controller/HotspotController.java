@@ -20,12 +20,17 @@ import com.pip.studio.module.inspiration.model.vo.HotspotListVO;
 import com.pip.studio.module.inspiration.model.vo.HotspotRefreshVO;
 import com.pip.studio.module.inspiration.model.vo.HotspotChannelStatusVO;
 import com.pip.studio.module.inspiration.model.vo.HotspotTrendVO;
+import com.pip.studio.module.inspiration.model.vo.InspirationContentFetchVO;
+import com.pip.studio.module.inspiration.model.vo.InspirationContentStatusVO;
+import com.pip.studio.module.inspiration.model.vo.InspirationSubscriptionDetailVO;
 import com.pip.studio.module.inspiration.service.article.HotspotArticleReferenceService;
 import com.pip.studio.module.inspiration.service.collect.HotspotRefreshOrchestrationService;
+import com.pip.studio.module.inspiration.service.content.OriginalContentFetchService;
 import com.pip.studio.module.inspiration.service.expansion.HotspotExpansionService;
 import com.pip.studio.module.inspiration.service.query.HotspotFilterQueryService;
 import com.pip.studio.module.inspiration.service.query.HotspotLiveQueryService;
 import com.pip.studio.module.inspiration.service.query.HotspotChannelGovernanceQueryService;
+import com.pip.studio.module.inspiration.service.query.InspirationSubscriptionQueryService;
 import com.pip.studio.module.inspiration.service.trend.HotspotTrendService;
 import com.pip.studio.module.user.model.dto.CurrentUserIdentity;
 import com.pip.studio.module.user.model.dto.UserRefDTO;
@@ -61,6 +66,8 @@ public class HotspotController {
     private final HotspotExpansionService hotspotExpansionService;
     private final HotspotArticleReferenceService hotspotArticleReferenceService;
     private final HotspotRefreshOrchestrationService hotspotRefreshOrchestrationService;
+    private final InspirationSubscriptionQueryService subscriptionQueryService;
+    private final OriginalContentFetchService originalContentFetchService;
     private final WorkspaceContextService workspaceContextService;
 
     /**
@@ -92,6 +99,51 @@ public class HotspotController {
     public BaseResult<HotspotDetailVO> hotspotDetail(@ModelAttribute HotspotDetailForm form, HttpSession session) {
         userService.currentUserIdentity(session);
         return BaseResultFactory.creatSuccessResult(hotspotLiveQueryService.detail(form));
+    }
+
+    @Operation(summary = "查询热点来源阅读详情")
+    @GetMapping("/hotspot/source/detail")
+    public BaseResult<InspirationSubscriptionDetailVO> hotspotSourceDetail(
+            @RequestParam Long hotspotItemId,
+            @RequestParam Long channelItemId,
+            HttpSession session
+    ) {
+        userService.currentUserIdentity(session);
+        return BaseResultFactory.creatSuccessResult(subscriptionQueryService.hotspotSourceDetail(
+                workspaceContextService.resolveCurrent("inspiration.hotspot.source.detail"),
+                hotspotItemId,
+                channelItemId
+        ));
+    }
+
+    @Operation(summary = "提交热点来源原文补齐任务")
+    @PostMapping("/hotspot/source/content/fetch")
+    public BaseResult<InspirationContentFetchVO> hotspotSourceContentFetch(
+            @RequestParam Long hotspotItemId,
+            @RequestParam Long channelItemId,
+            HttpSession session
+    ) {
+        userService.currentUserIdentity(session);
+        return BaseResultFactory.creatSuccessResult(originalContentFetchService.submitHotspotSource(
+                workspaceContextService.resolveCurrent("inspiration.hotspot.source.content.fetch"),
+                hotspotItemId,
+                channelItemId
+        ));
+    }
+
+    @Operation(summary = "查询热点来源原文补齐状态")
+    @GetMapping("/hotspot/source/content/status")
+    public BaseResult<InspirationContentStatusVO> hotspotSourceContentStatus(
+            @RequestParam Long hotspotItemId,
+            @RequestParam Long channelItemId,
+            HttpSession session
+    ) {
+        userService.currentUserIdentity(session);
+        return BaseResultFactory.creatSuccessResult(originalContentFetchService.hotspotSourceStatus(
+                workspaceContextService.resolveCurrent("inspiration.hotspot.source.content.status"),
+                hotspotItemId,
+                channelItemId
+        ));
     }
 
     /**

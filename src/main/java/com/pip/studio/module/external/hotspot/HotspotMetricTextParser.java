@@ -11,12 +11,13 @@ import java.util.regex.Pattern;
 /**
  * 热点热度和指标文本解析器，统一 JSON / HTML 来源的数值归一规则。
  */
-final class HotspotMetricTextParser {
+public final class HotspotMetricTextParser {
 
     /**
      * 热度文本数字匹配规则，兼容 1.2 万、3 亿、15,168 这类公开榜单文本。
      */
     private static final Pattern HOT_NUMBER_PATTERN = Pattern.compile("(\\d+(?:,\\d{3})*(?:\\.\\d+)?|\\d+(?:\\.\\d+)?)\\s*([万亿])?");
+    private static final Pattern STRICT_NUMBER_PATTERN = Pattern.compile("\\d+(?:,\\d{3})*(?:\\.\\d+)?\\s*(?:万|亿)?");
     /**
      * 纯数字但带前导零的文本通常是编码，不按热度数值转换。
      */
@@ -32,6 +33,16 @@ final class HotspotMetricTextParser {
     );
 
     private HotspotMetricTextParser() {
+    }
+
+    /**
+     * 判断完整文本是否只包含一个可归一化的指标数值。
+     *
+     * @param value 原始文本
+     * @return 是否为纯指标文本
+     */
+    public static boolean isStrictNumberMetricText(String value) {
+        return STRICT_NUMBER_PATTERN.matcher(JsonPayloads.valueOrEmpty(value).strip()).matches();
     }
 
     public static boolean putNumberMetricText(ObjectNode result, String name, String text) {

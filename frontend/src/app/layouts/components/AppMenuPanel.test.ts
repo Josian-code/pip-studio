@@ -1,4 +1,4 @@
-import { createApp, h, nextTick, type App } from "vue";
+import { createApp, h, nextTick } from "vue";
 import { createPinia, setActivePinia } from "pinia";
 import { routeLocationKey } from "vue-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -7,44 +7,10 @@ import AppMenuPanel from "./AppMenuPanel.vue";
 import { useInspirationStore } from "@/features/inspiration";
 import { useContentLibraryStore } from "@/features/content/library";
 
-type MountedMenu = {
-  app: App;
-  events: string[];
-  host: HTMLDivElement;
-};
-
-describe("AppMenuPanel admin inspiration menu", () => {
+describe("AppMenuPanel", () => {
   afterEach(() => {
     document.body.innerHTML = "";
     vi.clearAllMocks();
-  });
-
-  it("renders inspiration management second-level entries", () => {
-    const { app, events, host } = mountMenu();
-
-    try {
-      expect(host.textContent).toContain("灵感管理");
-      expect(host.textContent).toContain("资讯选题");
-      expect(host.textContent).toContain("图片灵感");
-      expect(host.textContent).toContain("视频灵感");
-      expect(host.textContent).toContain("音乐灵感");
-      expect(host.textContent).not.toContain("操作审计");
-      expect(host.textContent).not.toContain("平台运营台");
-
-      const newsButton = Array.from(host.querySelectorAll("button")).find((button) =>
-        button.textContent?.includes("资讯选题")
-      );
-      newsButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-
-      const imageButton = Array.from(host.querySelectorAll("button")).find((button) =>
-        button.textContent?.includes("图片灵感")
-      );
-      imageButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-
-      expect(events).toEqual(["/admin/inspiration/news"]);
-    } finally {
-      app.unmount();
-    }
   });
 
   it("does not render model types as a second-level menu", () => {
@@ -333,33 +299,3 @@ describe("AppMenuPanel admin inspiration menu", () => {
     }
   });
 });
-
-function mountMenu(): MountedMenu {
-  const events: string[] = [];
-  const host = document.createElement("div");
-  const app = createApp({
-    render: () =>
-      h(AppMenuPanel, {
-        activeNavKey: "/admin",
-        navGroups: [],
-        routeQuery: {},
-        session: { authenticated: true, user: { role: "admin" } },
-        onNavClick: (path: string) => events.push(path),
-      }),
-  });
-  app.use(createPinia());
-  app.provide(routeLocationKey, {
-    fullPath: "/admin/inspiration/news",
-    hash: "",
-    matched: [],
-    meta: {},
-    name: "AdminInspirationNews",
-    params: {},
-    path: "/admin/inspiration/news",
-    query: {},
-    redirectedFrom: undefined,
-  });
-  document.body.appendChild(host);
-  app.mount(host);
-  return { app, events, host };
-}

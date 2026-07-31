@@ -11,6 +11,7 @@ import type {
   HotspotFailedChannel,
   HotspotChannelHealthSummary,
   HotspotTrendPayload,
+  InspirationSubscriptionDetail,
 } from "../api";
 
 export interface IdeasState {
@@ -40,6 +41,12 @@ export interface IdeasState {
   hotspotDetailLoading: boolean;
   hotspotDetailError: string;
   hotspotDetail: HotspotDetail | null;
+  hotspotSourceContentError: string;
+  hotspotSourceContentLoading: boolean;
+  hotspotSourceDetail: InspirationSubscriptionDetail | null;
+  hotspotSourceError: string;
+  hotspotSourceItemId?: string | number | undefined;
+  hotspotSourceLoading: boolean;
   hotspotArticlePreviewLoading: boolean;
   hotspotArticlePreviewError: string;
   hotspotArticlePreview: HotspotArticlePreview | null;

@@ -93,6 +93,29 @@ describe("subscription content detail fidelity", () => {
     expect(videos[0]?.controls).toBe(true);
   });
 
+  it("does not invent a social author or正文 from source placeholders", async () => {
+    const host = await mount(
+      SocialContentDetail,
+      detail({
+        author: "unknown",
+        channelName: "微博",
+        inspirationType: "social",
+        platformLogoSourceUrl: "/platform-logo.png",
+        platformName: "微博",
+        summary: "标题",
+        socialContext: {
+          author: { avatarUrl: "/platform-logo.png", name: "unknown" },
+          relationType: "original",
+        },
+      })
+    );
+
+    expect(host.querySelector(".inspiration-detail-social > header")).toBeNull();
+    expect(host.querySelector(".inspiration-detail-body")).toBeNull();
+    expect(host.querySelector("img")).toBeNull();
+    expect(host.textContent).not.toContain("unknown");
+  });
+
   it("uses inline image content as the primary image detail without drawing it twice", async () => {
     const host = await mount(
       ImageContentDetail,

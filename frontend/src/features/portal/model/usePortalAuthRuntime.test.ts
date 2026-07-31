@@ -66,7 +66,7 @@ describe("usePortalAuthRuntime", () => {
     expect(registerMock).not.toHaveBeenCalled();
   });
 
-  it("routes global admin users to the management console after login", async () => {
+  it("routes global admin users to the workspace while the management console is being rebuilt", async () => {
     const replaceRoute = vi.fn();
     const refreshShellSession = vi.fn().mockResolvedValue(undefined);
     loginMock.mockResolvedValue({
@@ -93,7 +93,7 @@ describe("usePortalAuthRuntime", () => {
 
     await runtime.submitAuth();
 
-    expect(replaceRoute).toHaveBeenCalledWith("/admin");
+    expect(replaceRoute).toHaveBeenCalledWith("/dashboard");
   });
 
   it("shows duplicate account message returned by register endpoint", async () => {
