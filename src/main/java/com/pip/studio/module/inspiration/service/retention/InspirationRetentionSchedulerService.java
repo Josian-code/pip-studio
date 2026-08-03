@@ -1,5 +1,8 @@
 package com.pip.studio.module.inspiration.service.retention;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.pip.studio.common.util.JsonPayloads;
+import com.pip.studio.module.audit.service.AuditLogService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -23,6 +26,7 @@ public class InspirationRetentionSchedulerService {
     private static final long CLEANUP_INITIAL_DELAY_MILLIS = 2L * 60L * 1000L;
 
     private final HotspotRetentionService retentionService;
+    private final AuditLogService auditLogService;
 
     /**
      * 每小时执行一次保留维护。多实例互斥由 PostgreSQL 事务级 advisory lock 保证。
@@ -35,6 +39,13 @@ public class InspirationRetentionSchedulerService {
         try {
             HotspotRetentionService.RetentionCleanupResult result = retentionService.cleanupDefault();
             if (!result.skipped()) {
+                auditLogService.recordSystemMaintenanceAction(
+                        "inspiration_retention",
+                        "retention_cleanup",
+                        "succeeded",
+                        "200",
+                        cleanupSummary(result)
+                );
                 log.info(
                         "Inspiration retention cleanup completed: observationPartitions={}, collectRecords={}, channelItems={}, hotspotItems={}.",
                         result.observationPartitionsDeleted(),
@@ -44,7 +55,33 @@ public class InspirationRetentionSchedulerService {
                 );
             }
         } catch (Exception ex) {
+            ObjectNode summary = JsonPayloads.objectNode();
+            summary.put("errorType", ex.getClass().getSimpleName());
+            auditLogService.recordSystemMaintenanceAction(
+                    "inspiration_retention",
+                    "retention_cleanup",
+                    "failed",
+                    "retention_cleanup_failed",
+                    summary
+            );
             log.warn("Inspiration retention cleanup failed.", ex);
         }
+    }
+
+    private ObjectNode cleanupSummary(HotspotRetentionService.RetentionCleanupResult result) {
+        ObjectNode summary = JsonPayloads.objectNode();
+        summary.put("publicItemDeleted", result.publicItemDeleted());
+        summary.put("channelItemDeleted", result.channelItemDeleted());
+        summary.put("itemIndustryDeleted", result.itemIndustryDeleted());
+        summary.put("observationPartitionsDeleted", result.observationPartitionsDeleted());
+        summary.put("collectRecordDeleted", result.collectRecordDeleted());
+        summary.put("failureEvidenceObjectCount", result.failureEvidenceObjectCount());
+        summary.put("totalDeleted", result.publicItemDeleted()
+                + result.channelItemDeleted()
+                + result.itemIndustryDeleted()
+                + result.observationPartitionsDeleted()
+                + result.collectRecordDeleted()
+                + result.failureEvidenceObjectCount());
+        return summary;
     }
 }

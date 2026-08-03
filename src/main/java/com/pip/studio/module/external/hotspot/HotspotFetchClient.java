@@ -47,6 +47,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiFunction;
 import java.util.function.Supplier;
@@ -105,10 +106,11 @@ public class HotspotFetchClient {
             HotspotRawResponseCache rawResponseCache,
             HotspotChannelPlanCompiler channelPlanCompiler,
             HotspotFeedParsingClient feedParsingClient,
-            @Qualifier("hotspotHttpTimeoutScheduler") TaskScheduler requestTimeoutScheduler
+            @Qualifier("hotspotHttpTimeoutScheduler") TaskScheduler requestTimeoutScheduler,
+            @Qualifier("mgrAsyncExecutor") Executor mgrAsyncExecutor
     ) {
         this(
-                createHttpRuntime(fetchProperties, requestTimeoutScheduler),
+                createHttpRuntime(fetchProperties, requestTimeoutScheduler, mgrAsyncExecutor),
                 null,
                 false,
                 fetchProperties.isAllowFakeIpNetwork(),
@@ -166,6 +168,23 @@ public class HotspotFetchClient {
                 null,
                 new HotspotChannelPlanCompiler(),
                 HotspotFeedParsingClient.localDefault()
+        );
+    }
+
+    HotspotFetchClient(
+            HotspotFetchProperties fetchProperties,
+            HotspotRawResponseCache rawResponseCache,
+            HotspotChannelPlanCompiler channelPlanCompiler,
+            HotspotFeedParsingClient feedParsingClient,
+            TaskScheduler requestTimeoutScheduler
+    ) {
+        this(
+                fetchProperties,
+                rawResponseCache,
+                channelPlanCompiler,
+                feedParsingClient,
+                requestTimeoutScheduler,
+                Runnable::run
         );
     }
 
@@ -255,10 +274,32 @@ public class HotspotFetchClient {
             TaskScheduler requestTimeoutScheduler,
             Runnable requestTimeoutSchedulerCloseAction
     ) {
+        return createHttpRuntime(
+                fetchProperties,
+                requestTimeoutScheduler,
+                requestTimeoutSchedulerCloseAction,
+                Runnable::run
+        );
+    }
+
+    private static HttpRuntime createHttpRuntime(
+            HotspotFetchProperties fetchProperties,
+            TaskScheduler requestTimeoutScheduler,
+            Executor mgrAsyncExecutor
+    ) {
+        return createHttpRuntime(fetchProperties, requestTimeoutScheduler, () -> { }, mgrAsyncExecutor);
+    }
+
+    private static HttpRuntime createHttpRuntime(
+            HotspotFetchProperties fetchProperties,
+            TaskScheduler requestTimeoutScheduler,
+            Runnable requestTimeoutSchedulerCloseAction,
+            Executor mgrAsyncExecutor
+    ) {
         HotspotFetchProperties properties = fetchProperties == null
                 ? new HotspotFetchProperties()
                 : fetchProperties;
-        HotspotDnsResolver dnsResolver = HotspotDnsResolver.create(properties);
+        HotspotDnsResolver dnsResolver = HotspotDnsResolver.create(properties, mgrAsyncExecutor);
         return new HttpRuntime(
                 createHttpClient(properties, dnsResolver),
                 dnsResolver,

@@ -127,6 +127,7 @@ class InspirationDiscoveryPreviewServiceTest {
         assertThat(row.getChannelId()).isEqualTo(501L);
         assertThat(row.getInspirationType()).isEqualTo("image");
         assertThat(row.getTitle()).isEqualTo("实时预览");
+        assertThat(row.getContentAvailable()).isTrue();
         assertThat(row.getCoverSourceUrl()).isEqualTo("https://example.com/cover.jpg");
         assertThat(row.getMediaJson()).contains("https://example.com/cover.jpg");
         assertThat(row.getPublishedTime()).isEqualTo(LocalDateTime.of(2026, 7, 29, 2, 0));
@@ -135,6 +136,27 @@ class InspirationDiscoveryPreviewServiceTest {
                 any(InspirationDiscoveryPreviewSnapshot.class),
                 eq(java.time.Duration.ofMinutes(30))
         );
+    }
+
+    @Test
+    void summaryOnlyLivePreviewIsNotMarkedReadable() {
+        WorkspaceRequestContext context = context();
+        TbInspirationChannel channel = channel("rss");
+        prepareCatalog(context, channel);
+        when(subscriptionQueryService.previewChannel(context, 501L, 6)).thenReturn(List.of());
+        when(cacheService.queryHash(any())).thenReturn("cfg");
+        when(cacheService.getJson(anyString(), eq(InspirationDiscoveryPreviewSnapshot.class)))
+                .thenReturn(Optional.empty());
+        when(sourceFetchService.fetchResult(any(), eq(12)))
+                .thenReturn(fetchResult(List.of(fetchedItem("实时摘要"))));
+        when(subscriptionQueryService.toPreviewVO(eq(context), any())).thenReturn(previewVO("实时样本"));
+
+        service().preview(context, 501L, 6);
+
+        ArgumentCaptor<InspirationSubscriptionItemRow> rowCaptor =
+                ArgumentCaptor.forClass(InspirationSubscriptionItemRow.class);
+        verify(subscriptionQueryService).toPreviewVO(eq(context), rowCaptor.capture());
+        assertThat(rowCaptor.getValue().getContentAvailable()).isFalse();
     }
 
     @Test
@@ -322,6 +344,10 @@ class InspirationDiscoveryPreviewServiceTest {
     }
 
     private HotspotFetchedItem fetchedItem() {
+        return fetchedItem("<p>正文</p>");
+    }
+
+    private HotspotFetchedItem fetchedItem(String contentBody) {
         return new HotspotFetchedItem(
                 "实时预览",
                 "示例订阅",
@@ -371,7 +397,7 @@ class InspirationDiscoveryPreviewServiceTest {
                 "{}",
                 "digest",
                 "html",
-                "<p>正文</p>",
+                contentBody,
                 "2026-07-29T02:30:00Z",
                 List.of(new HotspotSourceAuthorDTO("作者", "", "")),
                 List.of(new HotspotSourceMediaDTO(

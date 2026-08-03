@@ -4,6 +4,10 @@
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.pip.studio.module.inspiration.mapper.TbInspirationChannelMapper">
 
+    <select id="setLocalStatementTimeout" resultType="java.lang.String">
+        SELECT set_config('statement_timeout', CAST(#{timeoutMillis} AS varchar), true)
+    </select>
+
     <select id="claimDueChannelIds"
             resultType="java.lang.Long"
             affectData="true"
@@ -298,6 +302,15 @@
          AND r.f_channel_id = c.f_id
          AND r.f_deleted = 0
         WHERE c.f_deleted = 0
+        <if test="channelIds != null and channelIds.size() > 0">
+            AND c.f_id IN
+            <foreach collection="channelIds" item="selectedChannelId" open="(" separator="," close=")">
+                #{selectedChannelId}
+            </foreach>
+        </if>
+        <if test="channelId != null">
+            AND c.f_id = #{channelId}
+        </if>
         <if test="platformKey != null and platformKey != ''">
             AND p.f_platform_key = #{platformKey}
         </if>
@@ -309,6 +322,76 @@
         </if>
         <if test="collectMode != null and collectMode != ''">
             AND c.f_collect_mode = #{collectMode}
+        </if>
+        <if test="capability == 'hotlist'">
+            AND c.f_hotlist_enabled = true
+            AND c.f_subscription_enabled = false
+        </if>
+        <if test="capability == 'subscription'">
+            AND c.f_hotlist_enabled = false
+            AND c.f_subscription_enabled = true
+        </if>
+        <if test="capability == 'dual'">
+            AND c.f_hotlist_enabled = true
+            AND c.f_subscription_enabled = true
+        </if>
+        <if test="sourceScope != null and sourceScope != ''">
+            AND c.f_source_scope = #{sourceScope}
+        </if>
+        <if test="entryType != null and entryType != ''">
+            AND c.f_entry_type = #{entryType}
+        </if>
+        <if test="inspirationType != null and inspirationType != ''">
+            AND c.f_recommended_inspiration_type = #{inspirationType}
+        </if>
+        <if test="catalogVisibility == 'visible'">
+            AND (c.f_hotlist_catalog_visible = true OR c.f_subscription_catalog_visible = true)
+        </if>
+        <if test="catalogVisibility == 'hidden'">
+            AND COALESCE(c.f_hotlist_catalog_visible, false) = false
+            AND COALESCE(c.f_subscription_catalog_visible, false) = false
+        </if>
+        <if test="catalogVisibility == 'hotlist_visible'">
+            AND c.f_hotlist_catalog_visible = true
+        </if>
+        <if test="catalogVisibility == 'subscription_visible'">
+            AND c.f_subscription_catalog_visible = true
+        </if>
+        <if test="followable == 'true'">
+            AND c.f_followable = true
+        </if>
+        <if test="followable == 'false'">
+            AND COALESCE(c.f_followable, false) = false
+        </if>
+        <if test="configStatus != null and configStatus != ''">
+            AND c.f_config_status = #{configStatus}
+        </if>
+        <if test="complianceStatus != null and complianceStatus != ''">
+            AND c.f_compliance_status = #{complianceStatus}
+        </if>
+        <if test="manualRequired == 'true'">
+            AND c.f_manual_required = true
+        </if>
+        <if test="manualRequired == 'false'">
+            AND COALESCE(c.f_manual_required, false) = false
+        </if>
+        <if test="issueStatus == 'abnormal'">
+            AND (
+                c.f_lifecycle_status IN ('restricted', 'disabled')
+                OR c.f_config_status IN ('incomplete', 'invalid')
+                OR c.f_compliance_status != 'allowed'
+                OR c.f_manual_required = true
+                OR r.f_status IN ('failed', 'timeout')
+                OR COALESCE(r.f_risk_level, 'normal') != 'normal'
+            )
+        </if>
+        <if test="issueStatus == 'normal'">
+            AND c.f_lifecycle_status NOT IN ('restricted', 'disabled')
+            AND COALESCE(c.f_config_status, 'ready') NOT IN ('incomplete', 'invalid')
+            AND COALESCE(c.f_compliance_status, 'allowed') = 'allowed'
+            AND COALESCE(c.f_manual_required, false) = false
+            AND COALESCE(r.f_status, 'none') NOT IN ('failed', 'timeout')
+            AND COALESCE(r.f_risk_level, 'normal') = 'normal'
         </if>
         <if test="keyword != null and keyword != ''">
             AND (
@@ -324,21 +407,36 @@
             resultType="com.pip.studio.module.inspiration.model.dto.HotspotChannelGovernanceRow">
         SELECT
             c.f_id AS channel_id,
+            c.f_source_scope AS source_scope,
+            c.f_workspace_id AS workspace_id,
+            c.f_platform_id AS platform_id,
             c.f_channel_key AS channel_key,
             c.f_channel_name AS channel_name,
+            c.f_channel_description AS channel_description,
+            c.f_icon_source_url AS icon_source_url,
+            c.f_icon_storage_key AS icon_storage_key,
             c.f_source_kind AS source_kind,
             c.f_hotlist_enabled AS hotlist_enabled,
             c.f_subscription_enabled AS subscription_enabled,
+            c.f_hotlist_catalog_visible AS hotlist_catalog_visible,
+            c.f_subscription_catalog_visible AS subscription_catalog_visible,
+            c.f_followable AS followable,
             c.f_entry_type AS entry_type,
             c.f_collect_policy AS collect_policy,
             c.f_collect_mode AS collect_mode,
+            c.f_adapter_code AS adapter_code,
             c.f_auth_mode AS auth_mode,
+            c.f_credential_profile_key AS credential_profile_key,
             c.f_priority AS priority,
             COALESCE(p.f_platform_key, '') AS platform_key,
             COALESCE(p.f_platform_name, '') AS platform_name,
             COALESCE(p.f_default_region, '') AS region,
             COALESCE(p.f_default_language, '') AS language,
+            c.f_region_override AS region_override,
+            c.f_language_override AS language_override,
+            c.f_timezone_override AS timezone_override,
             c.f_recommended_inspiration_type AS content_type,
+            c.f_is_primary_hotlist AS primary_hotlist,
             c.f_config_schema_version AS config_schema_version,
             CAST(c.f_config_json AS text) AS config_json,
             CAST(c.f_meta_json AS text) AS meta_json,
@@ -352,6 +450,11 @@
             c.f_manual_required_reason AS manual_required_reason,
             c.f_manual_required_time AS manual_required_time,
             c.f_last_collect_record_id AS last_collect_record_id,
+            c.f_last_snapshot_collect_record_id AS last_snapshot_collect_record_id,
+            c.f_heat_weight AS heat_weight,
+            c.f_sort_weight AS sort_weight,
+            c.f_version AS version,
+            c.f_update_time AS update_time,
             (
                 SELECT successful.f_finished_time
                 FROM tb_inspiration_collect_record successful

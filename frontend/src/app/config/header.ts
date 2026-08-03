@@ -32,7 +32,7 @@ export function getShellHeader(route: ShellRoute, settingsNavKey: string): Shell
   const path = route.path;
   const contentItemId = route.query?.["contentItemId"];
   if (path.startsWith("/admin")) {
-    return { title: "管理后台", desc: "管理平台业务模块和后台配置。" };
+    return { title: "资讯选题后台", desc: "维护灵感平台、渠道、采集状态和系统运行配置。" };
   }
   if (path === "/publish") {
     const readOnly = route.query?.["mode"] === "view";

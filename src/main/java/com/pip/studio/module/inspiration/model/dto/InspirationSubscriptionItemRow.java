@@ -22,6 +22,8 @@ public class InspirationSubscriptionItemRow {
     private String platformLogoStorageKey;
     private String title;
     private String summary;
+    /** 数据库中是否存在已写入的正文 body 或对象存储正文。 */
+    private Boolean contentAvailable;
     private Long contentSizeBytes;
     private String author;
     private String contentLanguage;

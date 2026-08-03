@@ -7,6 +7,7 @@ import AudioContentDetail from "./AudioContentDetail.vue";
 import ImageContentDetail from "./ImageContentDetail.vue";
 import SocialContentDetail from "./SocialContentDetail.vue";
 import VideoContentDetail from "./VideoContentDetail.vue";
+import InspirationContentRenderer from "./InspirationContentRenderer.vue";
 
 let app: App | undefined;
 
@@ -53,6 +54,68 @@ describe("subscription content detail fidelity", () => {
     expect(videos).toHaveLength(1);
     expect(videos[0]?.src).toBe(sourceUrl);
     expect(videos[0]?.controls).toBe(true);
+  });
+
+  it("renders structured video media in hotspot body-only mode", async () => {
+    const sourceUrl = "https://player.example/bilibili-video.mp4";
+    const host = await mount(
+      InspirationContentRenderer,
+      detail({
+        contentBody: "",
+        contentFormat: "none",
+        coverSourceUrl: "https://cdn.example.com/bilibili-poster.jpg",
+        inspirationType: "video",
+        media: [video("bilibili-video", sourceUrl)],
+      }),
+      { bodyOnly: true }
+    );
+
+    const renderedVideo = host.querySelector<HTMLVideoElement>("video");
+    expect(renderedVideo?.src).toBe(sourceUrl);
+    expect(renderedVideo?.controls).toBe(true);
+  });
+
+  it("shows an explicit unavailable state for an unplayable hotspot video", async () => {
+    const host = await mount(
+      InspirationContentRenderer,
+      detail({
+        contentBody: "",
+        contentFormat: "none",
+        coverSourceUrl: "https://cdn.example.com/qqvideo-poster.jpg",
+        inspirationType: "video",
+        media: [unavailableVideo("qqvideo", "https://v.qq.com/x/cover/demo.html")],
+        summary: "不应在热点原文区域冒充正文",
+      }),
+      { bodyOnly: true }
+    );
+
+    expect(host.querySelector("video")).toBeNull();
+    expect(host.querySelector(".inspiration-detail-media-fallback")?.textContent)
+      .toContain("该视频暂不支持站内播放");
+    expect(host.textContent).not.toContain("不应在热点原文区域冒充正文");
+  });
+
+  it("shows only an explicit unavailable state for an unplayable hotspot audio", async () => {
+    const host = await mount(
+      InspirationContentRenderer,
+      detail({
+        contentBody: "",
+        contentFormat: "none",
+        coverSourceUrl: "https://cdn.example.com/qqmusic-cover.jpg",
+        inspirationType: "audio",
+        media: [unavailableAudio("qqmusic", "https://y.qq.com/n/ryqq/songDetail/demo")],
+        summary: "不应在热点原文区域冒充正文",
+      }),
+      { bodyOnly: true }
+    );
+
+    expect(host.querySelector(".inspiration-detail-audio-cover")).toBeNull();
+    expect(host.querySelector("audio")).toBeNull();
+    expect(host.querySelector(".inspiration-detail-audio")).toBeNull();
+    expect(host.querySelector(".inspiration-detail-audio-fallback.inspiration-content-status")).toBeTruthy();
+    expect(host.querySelector(".inspiration-detail-audio-fallback")?.textContent)
+      .toContain("该音频暂不支持站内播放");
+    expect(host.textContent).not.toContain("不应在热点原文区域冒充正文");
   });
 
   it("keeps social rich text and shows every non-duplicated media item in detail mode", async () => {
@@ -165,10 +228,14 @@ describe("subscription content detail fidelity", () => {
   });
 });
 
-async function mount(component: Component, value: InspirationSubscriptionDetail): Promise<HTMLDivElement> {
+async function mount(
+  component: Component,
+  value: InspirationSubscriptionDetail,
+  props: Record<string, unknown> = {}
+): Promise<HTMLDivElement> {
   const host = document.createElement("div");
   document.body.appendChild(host);
-  app = createApp({ render: () => h(component, { detail: value }) });
+  app = createApp({ render: () => h(component, { detail: value, ...props }) });
   app.mount(host);
   await nextTick();
   return host;
@@ -218,6 +285,28 @@ function audio(mediaKey: string, sourceUrl: string) {
     playbackAvailable: true,
     playbackMode: "direct",
     playbackUrl: sourceUrl,
+    sourceUrl,
+    type: "audio",
+  } as const;
+}
+
+function unavailableVideo(mediaKey: string, sourceUrl: string) {
+  return {
+    mediaKey,
+    playbackAvailable: false,
+    playbackMode: "external",
+    playbackReason: "provider_not_embeddable",
+    sourceUrl,
+    type: "video",
+  } as const;
+}
+
+function unavailableAudio(mediaKey: string, sourceUrl: string) {
+  return {
+    mediaKey,
+    playbackAvailable: false,
+    playbackMode: "external",
+    playbackReason: "provider_not_embeddable",
     sourceUrl,
     type: "audio",
   } as const;

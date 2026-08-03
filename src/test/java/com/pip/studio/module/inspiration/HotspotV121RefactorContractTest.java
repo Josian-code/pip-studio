@@ -80,9 +80,7 @@ class HotspotV121RefactorContractTest {
                 .contains("eligible.first_collect_priority ASC");
         assertThat(hotlistSeed)
                 .doesNotContain("true, true, 'on_follow', 'adapter', 'rss_hotlist_adapter'")
-                .doesNotContain("DELETE FROM tb_inspiration_channel target")
-                .contains("SET f_manual_required_time = NULL")
-                .contains("target.f_manual_required = false");
+                .doesNotContain("DELETE FROM tb_inspiration_channel target");
         assertThat(availabilityOverrides)
                 .contains("channel.f_hotlist_enabled ? \"always\" : \"on_follow\"")
                 .contains("enforceHotlistCollectionPolicy");
@@ -90,6 +88,25 @@ class HotspotV121RefactorContractTest {
                 .contains("normalized.f_hotlist_enabled && normalized.f_collect_policy === \"on_follow\"")
                 .contains("if (group === \"hotlist\") return \"\";")
                 .contains("buildChannelStateNormalizationSql");
+    }
+
+    @Test
+    void trustedListContentMappingsShouldRemainInCanonicalCatalogAndHotlistSeed() throws IOException {
+        String catalog = read(
+                "docs/product-planning/data/hotspot-reference-coverage/canonical-channel-catalog.json"
+        );
+        String hotlistSeed = read("sql/inspiration/04_channel_hotlist.sql");
+
+        assertThat(catalog)
+                .contains("\"f_channel_key\": \"zhihu-hot\"")
+                .contains("\"contentPath\": \"target.excerpt\"")
+                .contains("\"f_channel_key\": \"catalog-hot-baidu-tv-ranking-a9564fa95294\"")
+                .contains("\"contentSelector\": \"[class*='desc_']\"");
+        assertThat(hotlistSeed)
+                .contains("'zhihu-hot'")
+                .contains("\"contentPath\":\"target.excerpt\",\"contentFormat\":\"text\"")
+                .contains("'catalog-hot-baidu-tv-ranking-a9564fa95294'")
+                .contains("\"contentSelector\":\"[class*=''desc_'']\",\"contentFormat\":\"text\"");
     }
 
     private String read(String relativePath) throws IOException {

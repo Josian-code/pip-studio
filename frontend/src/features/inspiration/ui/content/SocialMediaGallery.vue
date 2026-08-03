@@ -4,6 +4,7 @@ import { Image as ImageIcon, Play } from "lucide-vue-next";
 
 import { AppImagePreviewModal } from "@/shared/ui";
 import type { InspirationMedia } from "../../api";
+import { disableEmbeddedMediaAutoplay } from "../../lib/subscription-content-sanitizer";
 import { useActiveMediaController } from "../../model/useActiveMediaController";
 
 const VIDEO_PREVIEW_DELAY_MS = 180;
@@ -76,15 +77,7 @@ function embedVideoUrl(media: InspirationMedia): string {
   if (!media.playbackAvailable || media.playbackMode !== "embed") return "";
   const source = String(media.playbackUrl || "").trim();
   if (!source || props.mode === "preview") return source;
-  try {
-    const url = new URL(source);
-    url.searchParams.set("autoplay", "0");
-    url.searchParams.delete("mute");
-    url.searchParams.delete("muted");
-    return url.toString();
-  } catch {
-    return source;
-  }
+  return disableEmbeddedMediaAutoplay(source);
 }
 
 function directAudioUrl(media: InspirationMedia): string {
@@ -173,7 +166,10 @@ onBeforeUnmount(() => {
           preload="none"
         ></audio>
         <div v-else class="inspiration-social-gallery-media-fallback">
-          <span><Play aria-hidden="true" /></span>
+          <p v-if="mode === 'detail'" class="inspiration-social-gallery-media-status">
+            该音频暂不支持站内播放，可通过查看原文访问来源页面。
+          </p>
+          <span v-else><Play aria-hidden="true" /></span>
         </div>
       </div>
       <div
@@ -224,7 +220,10 @@ onBeforeUnmount(() => {
             referrerpolicy="no-referrer"
           />
           <ImageIcon v-else aria-hidden="true" />
-          <span><Play aria-hidden="true" /></span>
+          <p v-if="mode === 'detail'" class="inspiration-social-gallery-media-status">
+            该视频暂不支持站内播放，可通过查看原文访问来源页面。
+          </p>
+          <span v-else><Play aria-hidden="true" /></span>
         </div>
       </div>
     </template>

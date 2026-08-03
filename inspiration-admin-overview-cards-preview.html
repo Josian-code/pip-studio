@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>运行总览卡片预览</title>
+  <style>
+    :root {
+      --page: #f6f7f9;
+      --surface: #ffffff;
+      --line: #e7e9ee;
+      --line-soft: #f0f1f4;
+      --ink: #252933;
+      --muted: #7b818d;
+      --faint: #a1a6af;
+      --blue: #3478f6;
+      --purple: #6657e8;
+      --green: #21865b;
+      --orange: #bd741a;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: var(--page);
+      color: var(--ink);
+      font-family: Inter, "PingFang SC", "Microsoft YaHei", sans-serif;
+      letter-spacing: 0;
+    }
+
+    button {
+      font: inherit;
+    }
+
+    .page {
+      width: min(1540px, calc(100% - 48px));
+      margin: 0 auto;
+      padding: 32px 0 48px;
+    }
+
+    .toolbar {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 24px;
+      margin-bottom: 20px;
+    }
+
+    .toolbar h1 {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 600;
+      line-height: 30px;
+    }
+
+    .toolbar p {
+      margin: 5px 0 0;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 20px;
+    }
+
+    .segmented {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      padding: 4px;
+      border: 1px solid #dedfe4;
+      border-radius: 8px;
+      background: var(--surface);
+    }
+
+    .segmented button {
+      height: 30px;
+      padding: 0 14px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: #737782;
+      font-size: 13px;
+    }
+
+    .segmented button.active {
+      background: #f0efff;
+      color: #5144d8;
+      font-weight: 600;
+      box-shadow: 0 1px 3px rgba(59, 51, 133, 0.12);
+    }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .summary-card {
+      min-width: 0;
+      height: 158px;
+      padding: 15px 16px 13px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--surface);
+      box-shadow: 0 6px 18px rgba(31, 35, 42, 0.035);
+    }
+
+    .card-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 28px;
+    }
+
+    .card-title {
+      color: #505661;
+      font-size: 14px;
+      font-weight: 600;
+      line-height: 20px;
+    }
+
+    .card-action {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 24px;
+      margin-left: auto;
+      padding: 0 6px;
+      border: 0;
+      border-radius: 5px;
+      background: transparent;
+      color: var(--blue);
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .card-action svg {
+      width: 13px;
+      height: 13px;
+      stroke-width: 2.2;
+    }
+
+    .card-icon {
+      display: grid;
+      width: 28px;
+      height: 28px;
+      place-items: center;
+      flex: 0 0 auto;
+      border-radius: 7px;
+    }
+
+    .card-icon svg {
+      width: 15px;
+      height: 15px;
+      stroke-width: 2;
+    }
+
+    .platform .card-icon { color: var(--blue); background: #eef5ff; }
+    .channel .card-icon { color: var(--purple); background: #f1efff; }
+    .collection .card-icon { color: var(--green); background: #edf8f2; }
+    .problem .card-icon { color: var(--orange); background: #fff6e9; }
+
+    .card-core {
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(116px, 0.95fr);
+      gap: 16px;
+      align-items: center;
+      min-height: 71px;
+      margin-top: 5px;
+    }
+
+    .primary-value {
+      min-width: 0;
+    }
+
+    .primary-value strong {
+      display: block;
+      color: #20232a;
+      font-size: 29px;
+      font-weight: 700;
+      line-height: 34px;
+      white-space: nowrap;
+    }
+
+    .primary-value span {
+      display: block;
+      margin-top: 2px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 17px;
+    }
+
+    .primary-value .success {
+      color: var(--green);
+      font-weight: 600;
+    }
+
+    .primary-value .warning {
+      color: var(--orange);
+      font-weight: 600;
+    }
+
+    .side-metrics {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px 12px;
+      min-width: 0;
+      padding-left: 15px;
+      border-left: 1px solid var(--line-soft);
+    }
+
+    .side-metric {
+      min-width: 0;
+    }
+
+    .side-metric span,
+    .side-metric strong {
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .side-metric span {
+      color: var(--faint);
+      font-size: 11px;
+      line-height: 15px;
+    }
+
+    .side-metric strong {
+      margin-top: 1px;
+      color: #343943;
+      font-size: 15px;
+      font-weight: 650;
+      line-height: 19px;
+    }
+
+    .side-metric strong.blue { color: var(--blue); }
+    .side-metric strong.green { color: var(--green); }
+    .side-metric strong.orange { color: var(--orange); }
+
+    .card-foot {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      padding-top: 10px;
+      border-top: 1px solid var(--line-soft);
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 16px;
+      white-space: nowrap;
+    }
+
+    .foot-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+    }
+
+    .foot-item + .foot-item::before {
+      width: 3px;
+      height: 3px;
+      margin-right: 2px;
+      border-radius: 50%;
+      background: #c6cad1;
+      content: "";
+    }
+
+    .foot-item strong {
+      color: #454b55;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .mini-bars {
+      display: inline-flex;
+      align-items: flex-end;
+      gap: 2px;
+      height: 15px;
+      margin-left: auto;
+    }
+
+    .mini-bars i {
+      display: block;
+      width: 3px;
+      border-radius: 1px 1px 0 0;
+      background: currentColor;
+      opacity: 0.55;
+    }
+
+    .mini-bars i:nth-child(1) { height: 5px; }
+    .mini-bars i:nth-child(2) { height: 8px; }
+    .mini-bars i:nth-child(3) { height: 6px; }
+    .mini-bars i:nth-child(4) { height: 11px; }
+    .mini-bars i:nth-child(5) { height: 9px; }
+    .platform .mini-bars { color: var(--blue); }
+    .channel .mini-bars { color: var(--purple); }
+    .collection .mini-bars { color: var(--green); }
+    .problem .mini-bars { color: var(--orange); }
+
+    .content-placeholder {
+      display: grid;
+      grid-template-columns: minmax(0, 1.45fr) minmax(360px, 0.8fr);
+      gap: 20px;
+      margin-top: 20px;
+    }
+
+    .placeholder-card {
+      height: 330px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--surface);
+    }
+
+    @media (max-width: 1220px) {
+      .summary-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 720px) {
+      .page {
+        width: min(100% - 28px, 620px);
+        padding-top: 22px;
+      }
+
+      .toolbar {
+        display: block;
+      }
+
+      .segmented {
+        width: max-content;
+        margin-top: 14px;
+      }
+
+      .summary-grid,
+      .content-placeholder {
+        grid-template-columns: 1fr;
+      }
+
+      .summary-card {
+        height: auto;
+        min-height: 158px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header class="toolbar">
+      <div>
+        <h1>运行总览</h1>
+        <p>平台、渠道与采集健康状态一屏掌握。</p>
+      </div>
+      <div class="segmented" aria-label="统计范围">
+        <button class="active" type="button">最近24小时</button>
+        <button type="button">最近7天</button>
+      </div>
+    </header>
+
+    <section class="summary-grid" aria-label="热点模块运行指标">
+      <article class="summary-card platform">
+        <div class="card-head">
+          <span class="card-icon"><i data-lucide="building-2"></i></span>
+          <span class="card-title">平台规模</span>
+          <button class="card-action" type="button"><i data-lucide="plus"></i>新增 0</button>
+        </div>
+        <div class="card-core">
+          <div class="primary-value">
+            <strong>5,827</strong>
+            <span>平台总数</span>
+          </div>
+          <div class="side-metrics">
+            <div class="side-metric"><span>热榜平台</span><strong>114</strong></div>
+            <div class="side-metric"><span>可用热榜</span><strong class="green">110</strong></div>
+          </div>
+        </div>
+        <div class="card-foot">
+          <span class="foot-item">平台可用率 <strong>96.5%</strong></span>
+          <span class="foot-item">需维护 <strong>4</strong></span>
+          <span class="mini-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+        </div>
+      </article>
+
+      <article class="summary-card channel">
+        <div class="card-head">
+          <span class="card-icon"><i data-lucide="layers-3"></i></span>
+          <span class="card-title">渠道规模</span>
+          <button class="card-action" type="button"><i data-lucide="plus"></i>新增 1</button>
+        </div>
+        <div class="card-core">
+          <div class="primary-value">
+            <strong>10,108</strong>
+            <span>渠道总数</span>
+          </div>
+          <div class="side-metrics">
+            <div class="side-metric"><span>热榜渠道</span><strong>159</strong></div>
+            <div class="side-metric"><span>可订阅</span><strong class="blue">9,382</strong></div>
+          </div>
+        </div>
+        <div class="card-foot">
+          <span class="foot-item">热榜可用 <strong>155</strong></span>
+          <span class="foot-item">有效订阅 <strong>12</strong></span>
+          <span class="mini-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+        </div>
+      </article>
+
+      <article class="summary-card collection">
+        <div class="card-head">
+          <span class="card-icon"><i data-lucide="activity"></i></span>
+          <span class="card-title">采集健康</span>
+          <span class="card-action">本轮 6,021</span>
+        </div>
+        <div class="card-core">
+          <div class="primary-value">
+            <strong>89.2%</strong>
+            <span class="success">采集成功率</span>
+          </div>
+          <div class="side-metrics">
+            <div class="side-metric"><span>完成采集</span><strong>6,021</strong></div>
+            <div class="side-metric"><span>失败 / 超时</span><strong class="orange">652</strong></div>
+          </div>
+        </div>
+        <div class="card-foot">
+          <span class="foot-item">空结果 <strong>0</strong></span>
+          <span class="foot-item">平均耗时 <strong>3.8 秒</strong></span>
+          <span class="mini-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+        </div>
+      </article>
+
+      <article class="summary-card problem">
+        <div class="card-head">
+          <span class="card-icon"><i data-lucide="circle-alert"></i></span>
+          <span class="card-title">当前问题</span>
+          <span class="card-action">人工处理 107</span>
+        </div>
+        <div class="card-core">
+          <div class="primary-value">
+            <strong>419</strong>
+            <span class="warning">问题渠道</span>
+          </div>
+          <div class="side-metrics">
+            <div class="side-metric"><span>运行异常</span><strong class="orange">163</strong></div>
+            <div class="side-metric"><span>治理待办</span><strong>256</strong></div>
+          </div>
+        </div>
+        <div class="card-foot">
+          <span class="foot-item">需人工 <strong>107</strong></span>
+          <span class="foot-item">运行占比 <strong>38.9%</strong></span>
+          <span class="mini-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+        </div>
+      </article>
+    </section>
+
+    <section class="content-placeholder" aria-hidden="true">
+      <div class="placeholder-card"></div>
+      <div class="placeholder-card"></div>
+    </section>
+  </main>
+
+  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+  <script>
+    window.lucide?.createIcons();
+  </script>
+</body>
+</html>

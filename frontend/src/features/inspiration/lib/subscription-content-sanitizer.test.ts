@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  disableEmbeddedMediaAutoplay,
   renderSubscriptionContentHtml,
   sanitizeSubscriptionContent,
   subscriptionContentMediaUrls,
@@ -30,8 +31,8 @@ describe("sanitizeSubscriptionContent", () => {
 
   it("keeps playable media and collects embedded URLs without executable markup", () => {
     const source = `
-      <video src="https://cdn.example.com/demo.mp4" poster="https://cdn.example.com/demo.jpg"></video>
-      <audio><source src="https://cdn.example.com/demo.mp3" type="audio/mpeg"></audio>
+      <video autoplay src="https://cdn.example.com/demo.mp4" poster="https://cdn.example.com/demo.jpg"></video>
+      <audio autoplay><source src="https://cdn.example.com/demo.mp3" type="audio/mpeg"></audio>
       <script>alert(1)</script>
     `;
     const html = renderSubscriptionContentHtml(source, "html");
@@ -39,6 +40,7 @@ describe("sanitizeSubscriptionContent", () => {
     expect(html).toContain("<video");
     expect(html).toContain("controls");
     expect(html).toContain("<audio");
+    expect(html).not.toContain("autoplay");
     expect(html).not.toContain("script");
     expect(subscriptionContentMediaUrls(source, "html")).toEqual(
       expect.arrayContaining([
@@ -47,6 +49,16 @@ describe("sanitizeSubscriptionContent", () => {
         "https://cdn.example.com/demo.mp3",
       ])
     );
+  });
+
+  it("disables autoplay in an embedded player opened in content detail", () => {
+    const source = disableEmbeddedMediaAutoplay(
+      "https://player.example.com/embed/demo?autoplay=true&muted=true&quality=hd"
+    );
+
+    expect(source).toContain("autoplay=0");
+    expect(source).toContain("quality=hd");
+    expect(source).not.toContain("muted=true");
   });
 
   it("renders markdown with a mature parser and sanitizes generated html", () => {

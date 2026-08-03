@@ -37,6 +37,25 @@ class HotspotHttpBodyDecoderTest {
                 .isEqualTo("fallback 热点");
     }
 
+    @Test
+    void decodesHtmlUsingMetaCharsetWhenHttpHeaderOmitsCharset() throws Exception {
+        String html = "<html><head><meta charset=\"gbk\"></head><body>热点中文</body></html>";
+        byte[] body = html.getBytes(Charset.forName("GBK"));
+
+        assertThat(decode(body, "text/html"))
+                .isEqualTo(html);
+    }
+
+    @Test
+    void decodesHtmlUsingHttpEquivContentTypeCharset() throws Exception {
+        String html = "<html><head><meta http-equiv=\"Content-Type\" content=\"text/html; charset=gbk\"></head>"
+                + "<body>热点中文</body></html>";
+        byte[] body = html.getBytes(Charset.forName("GBK"));
+
+        assertThat(decode(body, "text/html"))
+                .isEqualTo(html);
+    }
+
     private String decode(byte[] body, String contentType) throws Exception {
         Class<?> decoderClass = Class.forName("com.pip.studio.module.external.hotspot.HotspotHttpBodyDecoder");
         Method method = decoderClass.getMethod("decode", byte[].class, String.class);

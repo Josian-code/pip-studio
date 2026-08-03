@@ -34,6 +34,7 @@ CREATE TABLE tb_inspiration_platform (
     f_logo_source_url text,
     f_logo_storage_key text,
     f_alias_json jsonb NOT NULL DEFAULT '[]'::jsonb,
+    f_catalog_visible boolean NOT NULL DEFAULT true,
     f_lifecycle_status varchar(32) NOT NULL DEFAULT 'active',
     f_heat_weight numeric(8, 4) NOT NULL DEFAULT 1.0000,
     f_sort_weight integer NOT NULL DEFAULT 0,
@@ -57,6 +58,7 @@ COMMENT ON COLUMN tb_inspiration_platform.f_home_url IS '平台主页地址';
 COMMENT ON COLUMN tb_inspiration_platform.f_logo_source_url IS '平台 logo 展示地址，保存随系统发布的本地静态资源相对路径';
 COMMENT ON COLUMN tb_inspiration_platform.f_logo_storage_key IS '已归档 logo 的对象存储 key';
 COMMENT ON COLUMN tb_inspiration_platform.f_alias_json IS '平台别名、旧名、英文名和参考项目名称数组';
+COMMENT ON COLUMN tb_inspiration_platform.f_catalog_visible IS '平台是否在前台热榜和订阅平台目录中可见；仅控制入口，不改变渠道采集状态';
 COMMENT ON COLUMN tb_inspiration_platform.f_lifecycle_status IS '生命周期状态：active、paused、restricted、disabled';
 COMMENT ON COLUMN tb_inspiration_platform.f_heat_weight IS '平台热度权重，仅参与热度算法；默认 1，不得复用展示排序权重';
 COMMENT ON COLUMN tb_inspiration_platform.f_sort_weight IS '平台展示排序权重';
@@ -67,7 +69,7 @@ CREATE UNIQUE INDEX ux_tb_inspiration_platform_key
     ON tb_inspiration_platform (f_platform_key)
     WHERE f_deleted = 0;
 CREATE INDEX idx_tb_inspiration_platform_status_sort
-    ON tb_inspiration_platform (f_lifecycle_status, f_sort_weight, f_platform_key)
+    ON tb_inspiration_platform (f_catalog_visible, f_lifecycle_status, f_sort_weight, f_platform_key)
     WHERE f_deleted = 0;
 CREATE INDEX idx_tb_inspiration_platform_alias
     ON tb_inspiration_platform USING gin (f_alias_json)
@@ -97,6 +99,7 @@ CREATE TABLE tb_inspiration_channel (
     f_region_override varchar(32),
     f_language_override varchar(32),
     f_timezone_override varchar(64),
+    f_hotlist_catalog_visible boolean NOT NULL DEFAULT false,
     f_subscription_catalog_visible boolean NOT NULL DEFAULT false,
     f_followable boolean NOT NULL DEFAULT false,
     f_collect_policy varchar(32) NOT NULL DEFAULT 'manual',
@@ -158,6 +161,7 @@ COMMENT ON COLUMN tb_inspiration_channel.f_instance_parameter_hash IS '模板实
 COMMENT ON COLUMN tb_inspiration_channel.f_region_override IS '渠道区域覆盖值，为空时继承平台默认区域';
 COMMENT ON COLUMN tb_inspiration_channel.f_language_override IS '渠道语言覆盖值，为空时继承平台默认语言';
 COMMENT ON COLUMN tb_inspiration_channel.f_timezone_override IS '渠道 IANA 时区覆盖值，为空时继承平台默认时区';
+COMMENT ON COLUMN tb_inspiration_channel.f_hotlist_catalog_visible IS '是否在热榜平台和热榜渠道目录中可见；与热榜能力、采集状态分离';
 COMMENT ON COLUMN tb_inspiration_channel.f_subscription_catalog_visible IS '是否在订阅目录和订阅发现页可见';
 COMMENT ON COLUMN tb_inspiration_channel.f_followable IS '是否允许用户关注或订阅';
 COMMENT ON COLUMN tb_inspiration_channel.f_collect_policy IS '采集策略：always、on_follow、manual';
@@ -272,6 +276,7 @@ CREATE INDEX idx_tb_inspiration_channel_catalog
         f_hotlist_enabled,
         f_subscription_enabled,
         f_entry_type,
+        f_hotlist_catalog_visible,
         f_subscription_catalog_visible,
         f_followable,
         f_lifecycle_status,

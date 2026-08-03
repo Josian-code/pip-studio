@@ -203,6 +203,31 @@ public class HotspotCacheService {
         }
     }
 
+    /**
+     * 失效平台或渠道主数据变更可能影响的前台目录、热点列表、详情和订阅发现预览缓存。
+     *
+     * <p>该操作只删除可重建短缓存，不触碰采集锁、原始响应缓存、Command/Job 或数据库事实。</p>
+     *
+     * @return 删除的缓存 key 数量
+     */
+    public long invalidateInspirationCatalogCaches() {
+        RedissonClient client = redissonClientProvider.getIfAvailable();
+        if (client == null) {
+            return 0L;
+        }
+        try {
+            RKeys keys = client.getKeys();
+            long deleted = keys.deleteByPattern(RedisConstant.HOTSPOT_LIST_CACHE + "*");
+            deleted += keys.deleteByPattern(RedisConstant.HOTSPOT_ITEM_CACHE + "*");
+            deleted += keys.deleteByPattern(RedisConstant.INSPIRATION_DISCOVERY_PREVIEW + "*");
+            deleted += keys.deleteByPattern(RedisConstant.INSPIRATION_ADMIN_CHANGE_PREVIEW + "*");
+            return deleted;
+        } catch (Exception ex) {
+            log.warn("失效灵感平台和渠道目录缓存失败", ex);
+            return 0L;
+        }
+    }
+
     private JsonNode sortObjectFields(JsonNode node) {
         if (node == null || node.isNull()) {
             return objectMapper.nullNode();

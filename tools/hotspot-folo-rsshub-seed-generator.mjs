@@ -949,8 +949,12 @@ function escapeRegex(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 }
 
-function parameterTitle(key) {
+function parameterTitle(key, context = "") {
   const normalized = normalizedKey(key);
+  if ((normalized.startsWith("wildcard") || normalized === "product")
+      && /microsoft.*mcr\/product|mcr\/product/iu.test(text(context))) {
+    return "产品路径";
+  }
   const configured = PARAMETER_LABELS.get(normalized);
   if (configured) return configured;
   if (normalized.endsWith("id")) return "目标 ID";
@@ -968,6 +972,13 @@ function parameterTitle(key) {
 function contextualParameterTitle(key, description, context = "") {
   const normalized = normalizedKey(key);
   const source = plainDescription(description);
+  if (normalized === "kolid") return "KOL 标识";
+  if (normalized === "gistid") return "Gist 内容 ID";
+  if (normalized === "section" && /版块|栏目/iu.test(source)) return "栏目";
+  if (normalized.startsWith("wildcard")
+      && /repository path|mcr\.microsoft\.com|产品仓库路径/iu.test(source)) {
+    return "产品路径";
+  }
   const semanticTitle = semanticParameterTitle({ key, description: source, context });
   if (semanticTitle) return semanticTitle;
   if (normalized === "product") {
@@ -979,7 +990,7 @@ function contextualParameterTitle(key, description, context = "") {
     }
   }
   if (!["id", "aid"].includes(normalized)) {
-    return parameterTitle(key);
+    return parameterTitle(key, context);
   }
   const contexts = [
     ["公众号", "公众号 ID"],
@@ -993,7 +1004,7 @@ function contextualParameterTitle(key, description, context = "") {
     ["文章", "文章 ID"],
     ["图书", "图书 ID"],
   ];
-  return contexts.find(([keyword]) => source.includes(keyword))?.[1] || parameterTitle(key);
+  return contexts.find(([keyword]) => source.includes(keyword))?.[1] || parameterTitle(key, context);
 }
 
 function routeParameters(route) {
@@ -1400,7 +1411,7 @@ function templateSchema(route, metadata, namespace, requirements) {
             expanded.description,
             `${namespace.name} ${route}`,
           )
-          : parameterTitle(expanded.key);
+          : parameterTitle(expanded.key, `${namespace.name} ${route}`);
         routeParameterKeys.push(expanded.key);
         properties[expanded.key] = {
           type: "string",
@@ -1450,7 +1461,7 @@ function templateSchema(route, metadata, namespace, requirements) {
         description,
         `${namespace.name} ${route}`,
       )
-      : parameterTitle(semanticKey);
+      : parameterTitle(semanticKey, `${namespace.name} ${route}`);
     const parameterHelpLinks = helpLinks(description);
     const example = examples[parameter.key] || configured.defaultValue;
     properties[parameter.key] = {

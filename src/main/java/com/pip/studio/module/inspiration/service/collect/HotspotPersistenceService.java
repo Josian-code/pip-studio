@@ -2641,6 +2641,16 @@ public class HotspotPersistenceService {
         channelSnapshot.put("configSchemaVersion", defaultText(channel.getConfigSchemaVersion(), "inspiration-channel-v1"));
         channelSnapshot.put("configHash", configHash(channel));
         channelSnapshot.set("config", redact(JsonPayloads.parseJson(channel.getConfigJson())));
+        ObjectNode platformSnapshot = root.putObject("platform");
+        TbInspirationPlatform platform = channel.getPlatformId() == null || platformMapper == null
+                ? null
+                : platformMapper.selectById(channel.getPlatformId());
+        platformSnapshot.put("platformId", channel.getPlatformId());
+        platformSnapshot.put("platformKey", platform == null ? "" : clean(platform.getPlatformKey()));
+        platformSnapshot.put("platformName", platform == null ? "" : clean(platform.getPlatformName()));
+        platformSnapshot.put("heatWeight", platform == null || platform.getHeatWeight() == null
+                ? BigDecimal.ONE
+                : platform.getHeatWeight());
         ObjectNode profiles = root.putObject("profiles");
         if (configProfileMapper != null) {
             List<TbInspirationConfigProfile> published = safeList(configProfileMapper.selectList(

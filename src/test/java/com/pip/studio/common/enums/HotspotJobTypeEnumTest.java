@@ -18,6 +18,7 @@ class HotspotJobTypeEnumTest {
                 .containsExactly(
                         "hotspot_global_refresh",
                         "hotspot_expansion_generate",
+                        "inspiration_admin_batch_governance",
                         "inspiration_original_content_fetch",
                         "inspiration_opml_import"
                 );

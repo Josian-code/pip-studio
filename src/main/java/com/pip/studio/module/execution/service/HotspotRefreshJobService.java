@@ -7,6 +7,7 @@ import com.pip.studio.common.telemetry.HotspotCollectionTelemetry;
 import com.pip.studio.module.execution.entity.TbJob;
 import com.pip.studio.module.execution.mapper.TbJobMapper;
 import com.pip.studio.module.inspiration.model.dto.HotspotCollectExecutionContext;
+import com.pip.studio.module.inspiration.model.dto.HotspotSourceValidationResult;
 import com.pip.studio.module.inspiration.model.vo.HotspotRefreshVO;
 import com.pip.studio.module.inspiration.service.collect.HotspotRefreshOrchestrationService;
 import com.pip.studio.module.inspiration.service.limit.HotspotRateLimitService;
@@ -105,14 +106,15 @@ public class HotspotRefreshJobService implements JobQueueTaskHandler {
         }
         try (executionPermit) {
             String queuedTriggerType = triggerType(queuedTask);
+            String queuedAction = action(queuedTask);
             TbJob task = telemetry == null
-                    ? claimQueuedJob(taskId)
+                    ? claimQueuedJob(taskId, claimMessage(queuedAction))
                     : telemetry.observe(
                             HotspotCollectionTelemetry.LEASE_ACQUIRE,
                             "unknown",
                             queuedTriggerType,
-                            () -> claimQueuedJob(taskId)
-                    );
+                    () -> claimQueuedJob(taskId, claimMessage(queuedAction))
+            );
             if (task == null) {
                 return false;
             }
@@ -123,12 +125,12 @@ public class HotspotRefreshJobService implements JobQueueTaskHandler {
         }
     }
 
-    private TbJob claimQueuedJob(Long taskId) {
+    private TbJob claimQueuedJob(Long taskId, String message) {
         return jobCenterService.claimQueuedJobById(
                 taskId,
                 supportedTaskTypes(),
                 workerId,
-                "正在刷新热点",
+                message,
                 DEFAULT_LEASE_SECONDS,
                 true
         );
@@ -178,12 +180,60 @@ public class HotspotRefreshJobService implements JobQueueTaskHandler {
                 finishJob(task, "canceled", currentOutput(task.getId()), "任务已取消");
                 return;
             }
-            runGlobalRefreshJob(task, userId);
+            if ("validateHotspotChannel".equals(action(task))) {
+                runValidationJob(task, userId);
+            } else {
+                runGlobalRefreshJob(task, userId);
+            }
         } catch (Exception ex) {
             ObjectNode output = JobPayloads.objectNode();
             output.put("error", JobPayloads.valueOrEmpty(ex.getMessage()));
             finishJob(task, "failed", output, "任务执行失败：" + JobPayloads.valueOrEmpty(ex.getMessage()));
         }
+    }
+
+    private void runValidationJob(TbJob task, Long inputUserId) {
+        Long operatorUserId = inputUserId == null ? task.getUserId() : inputUserId;
+        String channelKey = channelKey(task);
+        if (channelKey.isBlank()) {
+            throw new IllegalStateException("热点验证 Job 必须绑定单个渠道");
+        }
+        HotspotCollectExecutionContext executionContext = new HotspotCollectExecutionContext(
+                task.getId(),
+                task.getExecutionToken(),
+                task.getWorkspaceId(),
+                operatorUserId,
+                triggerType(task)
+        );
+        HotspotSourceValidationResult validation = hotspotRefreshOrchestrationService.validateSource(
+                executionContext,
+                channelKey,
+                () -> isCancelRequested(task)
+        );
+        ObjectNode output = JobPayloads.objectNode();
+        output.put("taskAction", "validate");
+        output.put("channelKey", validation.channelKey());
+        output.put("channelName", validation.channelName());
+        output.put("validationStatus", validation.ok() ? "passed" : "failed");
+        output.put("statusCode", validation.statusCode());
+        output.put("itemCount", validation.itemCount());
+        output.put("partial", validation.partial());
+        output.put("retryable", validation.retryable());
+        output.put("blockedStage", validation.blockedStage());
+        output.put("errorCode", validation.errorCode());
+        output.put("errorMessage", validation.errorMessage());
+        output.put("rawPayloadDigest", validation.rawPayloadDigest());
+        output.put("diagnosticJson", validation.diagnosticJson());
+        output.put("fieldCoverageJson", validation.fieldCoverageJson());
+        output.put("payloadBytes", validation.payloadBytes());
+        output.put("durationMillis", validation.durationMillis());
+        output.put("validatedAt", validation.validatedAt());
+        output.put("factsWritten", false);
+        if ("canceled".equals(validation.errorCode())) {
+            finishJob(task, "canceled", output, validation.message());
+            return;
+        }
+        finishJob(task, validation.ok() ? "completed" : "failed", output, validation.message());
     }
 
     private void runGlobalRefreshJob(TbJob task, Long inputUserId) {
@@ -254,6 +304,15 @@ public class HotspotRefreshJobService implements JobQueueTaskHandler {
     private String channelKey(TbJob task) {
         JsonNode input = JobPayloads.parseJsonNode(task == null ? "" : task.getInputJson());
         return JobPayloads.valueOrEmpty(input.path("channel_key").asText(""));
+    }
+
+    private String action(TbJob task) {
+        JsonNode input = JobPayloads.parseJsonNode(task == null ? "" : task.getInputJson());
+        return JobPayloads.valueOrEmpty(input.path("action").asText(""));
+    }
+
+    private String claimMessage(String action) {
+        return "validateHotspotChannel".equals(action) ? "正在验证热点渠道" : "正在刷新热点";
     }
 
     private String triggerType(TbJob task) {

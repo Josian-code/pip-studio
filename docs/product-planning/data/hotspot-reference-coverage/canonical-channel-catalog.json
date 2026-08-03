@@ -174747,7 +174747,7 @@
       "f_followable": true,
       "f_source_url": "https://top.baidu.com/board?tab=teleplay",
       "f_channel_key": "catalog-hot-baidu-tv-ranking-a9564fa95294",
-      "f_config_hash": "4d88220fe9271f9eb450b5fff887a8a5728fa1ef9e945eceae2a30c1d5323210",
+      "f_config_hash": "6a87667ee64f957b6ae2ed156985fc670b7fa00d5087b11a065ebc22bdc1d09b",
       "f_config_json": {
         "headers": {
           "User-Agent": "Mozilla/5.0",
@@ -174771,6 +174771,8 @@
           "hot": "[class*='hot-index_']"
         },
         "summarySelector": "[class*='desc_']",
+        "contentSelector": "[class*='desc_']",
+        "contentFormat": "text",
         "externalIdSelector": "a[class*='title_']",
         "externalIdAttribute": "href",
         "subscriptionEnabled": false
@@ -669988,7 +669990,7 @@
       "f_followable": true,
       "f_source_url": "https://api.coolapk.com/v6/page/dataList?url=%2Ffeed%2FstatList%3FcacheExpires%3D300%26statType%3Dday%26sortField%3Ddetailnum%26title%3D%E4%BB%8A%E6%97%A5%E7%83%AD%E9%97%A8&title=%E4%BB%8A%E6%97%A5%E7%83%AD%E9%97%A8&subTitle=&page=1",
       "f_channel_key": "coolapk-hot",
-      "f_config_hash": "033dfcf5fd4c7eeab5b1f069abc8e984ca6abefe0874bf2481f6b22c0394f10a",
+      "f_config_hash": "7a28d070f5b7d24eeb50b88cb354d5ac638939d595d543142aeb1f7b9250eea5",
       "f_config_json": {
         "apiUrl": "https://api.coolapk.com/v6/page/dataList?url=%2Ffeed%2FstatList%3FcacheExpires%3D300%26statType%3Dday%26sortField%3Ddetailnum%26title%3D%E4%BB%8A%E6%97%A5%E7%83%AD%E9%97%A8&title=%E4%BB%8A%E6%97%A5%E7%83%AD%E9%97%A8&subTitle=&page=1",
         "headers": {
@@ -670010,6 +670012,8 @@
           "rankScore": "rank_score"
         },
         "summaryPath": "message|ttitle|targetRow.subTitle|title",
+        "contentPath": "message",
+        "contentFormat": "text",
         "urlTemplate": "https://www.coolapk.com{url}",
         "externalIdPath": "id",
         "publishedAtPath": "dateline",
@@ -674661,7 +674665,7 @@
       "f_followable": true,
       "f_source_url": "https://www.jin10.com/flash_newest.js?t={nowMillis}",
       "f_channel_key": "jin10-flash",
-      "f_config_hash": "dbeb003fd7c9cc51a89bd043921edd89e35b2e2a9175efc9bae444c122c12063",
+      "f_config_hash": "0e242c9bdcf47bfe1fd47aed8eeeb6a9846971045b924b9964bcf19f368bf1c9",
       "f_config_json": {
         "apiUrl": "https://www.jin10.com/flash_newest.js?t={nowMillis}",
         "headers": {
@@ -674678,6 +674682,8 @@
           "important": "important"
         },
         "summaryPath": "data.content",
+        "contentPath": "data.content",
+        "contentFormat": "text",
         "urlTemplate": "https://flash.jin10.com/detail/{id}",
         "summaryRegex": "^【[^】]+】\\s*(.*)$",
         "externalIdPath": "id",
@@ -675558,7 +675564,7 @@
       "f_followable": true,
       "f_source_url": "https://api.mktnews.net/api/flash?type=0&limit=50",
       "f_channel_key": "mktnews-flash",
-      "f_config_hash": "16169100697e72d520744d8fcca50595a736ce03da89285a3b93791e63e5e0ba",
+      "f_config_hash": "1ab417a4e0589b80d35322a473a8efed7427c5e9e2d720d971f8db39e898bc40",
       "f_config_json": {
         "apiUrl": "https://api.mktnews.net/api/flash?type=0&limit=50",
         "headers": {
@@ -675574,6 +675580,8 @@
           "important": "important"
         },
         "summaryPath": "data.content",
+        "contentPath": "data.content",
+        "contentFormat": "text",
         "urlTemplate": "https://mktnews.net/flashDetail.html?id={id}",
         "summaryRegex": "^【[^】]+】\\s*(.*)$",
         "externalIdPath": "id",
@@ -992114,7 +992122,7 @@
       "f_followable": true,
       "f_source_url": "https://www.v2ex.com/api/topics/hot.json",
       "f_channel_key": "v2ex-hot-topics",
-      "f_config_hash": "fb01df53bc02883bb0e15d71f7f04cbc8baa1d73cfc9e5de6548f232b944d142",
+      "f_config_hash": "8a727e467a0d79a1f2d03359f00d898c42ddb22049c1d83cc17d2ac774d41e9b",
       "f_config_json": {
         "apiUrl": "https://www.v2ex.com/api/topics/hot.json",
         "headers": {
@@ -992134,6 +992142,8 @@
           "nodeTopics": "node.topics"
         },
         "summaryPath": "content_rendered|content",
+        "contentPath": "content_rendered|content",
+        "contentFormat": "html",
         "externalIdPath": "id",
         "publishedAtPath": "created"
       },
@@ -992198,7 +992208,7 @@
       "f_followable": true,
       "f_source_url": "https://www.v2ex.com/feed/share.json",
       "f_channel_key": "v2ex-share",
-      "f_config_hash": "51bab774c5ee6af3817d3382f48c5bc50dfe7ce7faf94540ab44a2b24129663a",
+      "f_config_hash": "470acddec58f7ac19d9ab12e3af9bd53deae91963104c1ef770de523e2d7fa33",
       "f_config_json": {
         "headers": {
           "User-Agent": "Mozilla/5.0",
@@ -992224,6 +992234,8 @@
         "authorPath": "author.name|authors[0].name",
         "sourceName": "V2EX 分享",
         "summaryPath": "stripHtml:content_html|summary|title",
+        "contentPath": "content_html",
+        "contentFormat": "html",
         "externalIdPath": "id|url",
         "publishedAtPath": "date_modified|date_published"
       },
@@ -992470,7 +992482,7 @@
       "f_followable": true,
       "f_source_url": "https://api-one.wallstcn.com/apiv1/content/lives?channel=global-channel&limit=30",
       "f_channel_key": "wallstreetcn-quick",
-      "f_config_hash": "676f37e204da972c227a4ceff0acbe6cb18957800a46b80f081eb5fba94526b5",
+      "f_config_hash": "3151d087abf3a450bad1c41c47e2154a1407a8902875a0e2b1a8dbdb84f384bd",
       "f_config_json": {
         "apiUrl": "https://api-one.wallstcn.com/apiv1/content/lives?channel=global-channel&limit=30",
         "headers": {
@@ -992486,6 +992498,12 @@
           "score": "score"
         },
         "summaryPath": "content_text",
+        "contentPath": "content|content_text",
+        "contentJoinPaths": [
+          "content",
+          "content_more"
+        ],
+        "contentFormat": "html",
         "externalIdPath": "id|resource.id",
         "publishedAtPath": "display_time"
       },
@@ -993179,7 +993197,7 @@
       "f_followable": true,
       "f_source_url": "https://api.zhihu.com/topstory/hot-lists/total?limit=30",
       "f_channel_key": "zhihu-hot",
-      "f_config_hash": "c877d4c191b00bab65eda8c5d774533109e17607aa1c420255df0e0564cd5cf0",
+      "f_config_hash": "7066d87a59eb91fb17cdd36231ac99d3be1a184d999f26e689186de1d46c95bb",
       "f_config_json": {
         "apiUrl": "https://api.zhihu.com/topstory/hot-lists/total?limit=30",
         "headers": {
@@ -993190,6 +993208,8 @@
         "titlePath": "target.title",
         "sourceName": "知乎热榜",
         "summaryPath": "target.excerpt",
+        "contentPath": "target.excerpt",
+        "contentFormat": "text",
         "urlTemplate": "https://www.zhihu.com/question/{target.id}",
         "externalIdPath": "target.id",
         "rawHeatTextPath": "detail_text"
@@ -1113598,5 +1113618,5 @@
       "f_subscription_catalog_visible": false
     }
   ],
-  "catalogHash": "3c807a8e063511df39b8bb5c64124800326b1da125818741833893e92c63a59e"
+  "catalogHash": "d9a85514f10aaf6c406a5ac2a6bb549b2c7edc5ab44c0297d922aa9607f8149e"
 }

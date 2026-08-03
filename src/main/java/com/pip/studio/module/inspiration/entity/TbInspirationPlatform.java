@@ -49,6 +49,9 @@ public class TbInspirationPlatform extends BaseEntity {
     @TableField(value = "f_alias_json", typeHandler = PostgresJsonbTypeHandler.class)
     private String aliasJson;
 
+    @TableField("f_catalog_visible")
+    private Boolean catalogVisible;
+
     @TableField("f_lifecycle_status")
     private String lifecycleStatus;
 

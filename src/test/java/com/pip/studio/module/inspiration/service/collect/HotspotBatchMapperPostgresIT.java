@@ -100,6 +100,82 @@ class HotspotBatchMapperPostgresIT {
         }
     }
 
+    @Test
+    void globalHeatRecalculationSkipsConcurrentHotspotWriteAndRetriesNextWindow() throws Exception {
+        assertThat(Boolean.getBoolean("hotspot.mapper.postgres"))
+                .as("run with -Dhotspot.mapper.postgres=true")
+                .isTrue();
+
+        PooledDataSource dataSource = new PooledDataSource(
+                "org.postgresql.Driver",
+                property("hotspot.mapper.db.url", "jdbc:postgresql://localhost:15432/pip_studio"),
+                property("hotspot.mapper.db.username", "pip_studio"),
+                property("hotspot.mapper.db.password", "pip_studio_dev")
+        );
+        long hotspotId = uniqueId(901);
+        LocalDateTime initialTime = LocalDateTime.of(2099, 1, 1, 0, 0);
+        LocalDateTime firstCalculationTime = initialTime.plusMinutes(5);
+        LocalDateTime retryCalculationTime = initialTime.plusMinutes(10);
+        try {
+            SqlSessionFactory factory = sqlSessionFactory(dataSource);
+            try (SqlSession setup = factory.openSession(false)) {
+                setup.getMapper(TbHotspotItemMapper.class).insert(
+                        hotspot(hotspotId, "mapper-it-skip-locked", uniqueId(902), initialTime)
+                );
+                setup.commit();
+            }
+
+            try (SqlSession collector = factory.openSession(false);
+                 SqlSession recalculation = factory.openSession(false)) {
+                try (PreparedStatement lock = collector.getConnection().prepareStatement("""
+                        SELECT f_id
+                        FROM tb_hotspot_item
+                        WHERE f_id = ?
+                        FOR UPDATE
+                        """)) {
+                    lock.setLong(1, hotspotId);
+                    try (ResultSet result = lock.executeQuery()) {
+                        assertThat(result.next()).isTrue();
+                    }
+                }
+
+                TbHotspotItemMapper mapper = recalculation.getMapper(TbHotspotItemMapper.class);
+                assertThat(mapper.tryLockGlobalHeatRecalculation()).isTrue();
+                assertThat(mapper.recalculateGlobalHeat(
+                        initialTime.minusDays(1),
+                        firstCalculationTime,
+                        HotspotTrendSnapshotCalculator.HEAT_ALGORITHM_VERSION
+                )).isZero();
+                assertThat(hotspotHeatScoreTime(recalculation, hotspotId)).isEqualTo(initialTime);
+                recalculation.rollback();
+                collector.rollback();
+            }
+
+            try (SqlSession retry = factory.openSession(false)) {
+                TbHotspotItemMapper mapper = retry.getMapper(TbHotspotItemMapper.class);
+                assertThat(mapper.tryLockGlobalHeatRecalculation()).isTrue();
+                assertThat(mapper.recalculateGlobalHeat(
+                        initialTime.minusDays(1),
+                        retryCalculationTime,
+                        HotspotTrendSnapshotCalculator.HEAT_ALGORITHM_VERSION
+                )).isEqualTo(1);
+                assertThat(hotspotHeatScoreTime(retry, hotspotId)).isEqualTo(retryCalculationTime);
+                retry.rollback();
+            }
+        } finally {
+            try (SqlSession cleanup = sqlSessionFactory(dataSource).openSession(false);
+                 PreparedStatement delete = cleanup.getConnection().prepareStatement(
+                         "DELETE FROM tb_hotspot_item WHERE f_id = ?"
+                 )) {
+                delete.setLong(1, hotspotId);
+                delete.executeUpdate();
+                cleanup.commit();
+            } finally {
+                dataSource.forceCloseAll();
+            }
+        }
+    }
+
     private void verifyChannelItemBatch(SqlSession session) throws Exception {
         TbInspirationChannelItemMapper mapper = session.getMapper(TbInspirationChannelItemMapper.class);
         LocalDateTime now = LocalDateTime.of(2026, 7, 15, 4, 0);
@@ -980,6 +1056,20 @@ class HotspotBatchMapperPostgresIT {
         item.setSuppressionReason("none");
         item.setMergeEvidenceJson("{\"source\":\"mapper-it\"}");
         return item;
+    }
+
+    private LocalDateTime hotspotHeatScoreTime(SqlSession session, long hotspotId) throws Exception {
+        try (PreparedStatement statement = session.getConnection().prepareStatement("""
+                SELECT f_heat_score_time
+                FROM tb_hotspot_item
+                WHERE f_id = ?
+                """)) {
+            statement.setLong(1, hotspotId);
+            try (ResultSet result = statement.executeQuery()) {
+                assertThat(result.next()).isTrue();
+                return result.getTimestamp(1).toLocalDateTime();
+            }
+        }
     }
 
     private TbInspirationItemObservation observation(

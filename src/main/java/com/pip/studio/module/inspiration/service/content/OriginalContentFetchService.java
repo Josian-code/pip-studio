@@ -51,7 +51,7 @@ public class OriginalContentFetchService {
     private final JobService jobService;
 
     /**
-     * 提交原文补齐任务；已有正文或活动任务会直接复用。
+     * 提交内容补齐任务；RSS 订阅直接返回 Feed 内容状态，非 RSS 热榜来源才创建网页抽取任务。
      */
     @Transactional(rollbackFor = Exception.class)
     public InspirationContentFetchVO submit(WorkspaceRequestContext context, Long itemId) {
@@ -79,7 +79,10 @@ public class OriginalContentFetchService {
             Long itemId
     ) {
         WorkspaceRequestContext safeContext = requireContext(context);
-        requireReadable(safeContext, hotspotItemId, itemId);
+        InspirationSubscriptionDetailRow initial = requireReadable(safeContext, hotspotItemId, itemId);
+        if (usesFeedContent(hotspotItemId, initial)) {
+            return feedFetchResult(initial);
+        }
         jobService.lockJobCreation(
                 "inspiration-content-fetch",
                 safeContext.getWorkspaceId() + ":" + itemId
@@ -87,7 +90,7 @@ public class OriginalContentFetchService {
         InspirationSubscriptionDetailRow readable = requireReadable(safeContext, hotspotItemId, itemId);
         ContentMetadata metadata = metadata(readable.getMetaJson());
         boolean existingContent = hasReadableContent(readable);
-        if (existingContent && "ready".equals(displayStatus(metadata, true))) {
+        if (existingContent && "ready".equals(displayStatus(metadata, true, hasTrustedInlineContent(readable)))) {
             return InspirationContentFetchVO.builder()
                     .itemId(itemId)
                     .jobId(metadata.jobId())
@@ -188,8 +191,11 @@ public class OriginalContentFetchService {
     ) {
         WorkspaceRequestContext safeContext = requireContext(context);
         InspirationSubscriptionDetailRow row = requireReadable(safeContext, hotspotItemId, itemId);
+        if (usesFeedContent(hotspotItemId, row)) {
+            return feedStatus(row);
+        }
         ContentMetadata metadata = metadata(row.getMetaJson());
-        String status = displayStatus(metadata, hasReadableContent(row));
+        String status = displayStatus(metadata, hasReadableContent(row), hasTrustedInlineContent(row));
         return InspirationContentStatusVO.builder()
                 .itemId(itemId)
                 .jobId(metadata.jobId())
@@ -197,7 +203,6 @@ public class OriginalContentFetchService {
                 .contentSource(metadata.source())
                 .contentQuality(metadata.quality())
                 .contentFetchedTime(metadata.fetchedTime())
-                .failureReason(metadata.failureReason())
                 .retryAfterSeconds("fetching".equals(status) ? 2 : 0)
                 .build();
     }
@@ -209,6 +214,9 @@ public class OriginalContentFetchService {
         TbInspirationChannelItem item = channelItemMapper.selectById(itemId);
         if (item == null) {
             throw new BusinessException(Code.RESOURCE_NOT_FOUND);
+        }
+        if (Boolean.TRUE.equals(channelItemMapper.usesFeedContentByItemId(itemId))) {
+            return feedStatus(item);
         }
         String currentFingerprint = firstNotBlank(item.getContentFingerprint(), item.getChannelItemKey(), String.valueOf(itemId));
         if (!clean(expectedFingerprint).isBlank() && !clean(expectedFingerprint).equals(currentFingerprint)) {
@@ -250,10 +258,49 @@ public class OriginalContentFetchService {
             OriginalContentExtractor.ExtractionResult extracted,
             Long jobId
     ) {
-        byte[] bytes = extracted.contentBody().getBytes(StandardCharsets.UTF_8);
+        boolean readableBody = HotspotTextSanitizer.hasMeaningfulBody(
+                extracted.contentBody(),
+                extracted.title(),
+                extracted.summary(),
+                extracted.author(),
+                OriginalContentReadabilityPolicy.extractorAllowsSummaryEquivalent(extracted.extractor())
+        );
+        boolean readableMedia = OriginalContentReadabilityPolicy.hasReadableSourceMedia(
+                extracted.media(),
+                extracted.coverUrl(),
+                ""
+        );
+        if (!"ready".equals(clean(extracted.status())) || !readableBody && !readableMedia) {
+            String previousStorageKey = clean(item.getContentStorageKey());
+            clearContent(item);
+            removeExtractedPageMedia(item);
+            item.setMetaJson(contentMetaJson(
+                    item.getMetaJson(),
+                    "empty",
+                    "",
+                    BigDecimal.ZERO,
+                    extracted.fetchedTime(),
+                    jobId,
+                    "",
+                    "",
+                    "",
+                    "",
+                    item.getContentFingerprint()
+            ));
+            if (channelItemMapper.updateById(item) != 1) {
+                throw new IllegalStateException("原文空结果写入发生并发冲突");
+            }
+            deleteObject(previousStorageKey);
+            return;
+        }
+        byte[] bytes = readableBody
+                ? extracted.contentBody().getBytes(StandardCharsets.UTF_8)
+                : new byte[0];
         String previousStorageKey = clean(item.getContentStorageKey());
         String nextStorageKey = "";
-        if (bytes.length <= INLINE_CONTENT_MAX_BYTES) {
+        if (!readableBody) {
+            clearContent(item);
+        } else if (bytes.length <= INLINE_CONTENT_MAX_BYTES) {
             item.setContentBody(extracted.contentBody());
             item.setContentStorageKey(null);
         } else {
@@ -272,8 +319,10 @@ public class OriginalContentFetchService {
             item.setContentBody("");
             item.setContentStorageKey(nextStorageKey);
         }
-        item.setContentFormat(extracted.contentFormat());
-        item.setContentSizeBytes((long) bytes.length);
+        if (readableBody) {
+            item.setContentFormat(extracted.contentFormat());
+            item.setContentSizeBytes((long) bytes.length);
+        }
         if (!clean(extracted.author()).isBlank()) {
             item.setAuthor(extracted.author());
         }
@@ -287,15 +336,18 @@ public class OriginalContentFetchService {
             item.setCoverSourceUrl(extracted.coverUrl());
         }
         List<InspirationMediaDTO> media = new ArrayList<>(mediaCodec.decode(
-                item.getMediaJson(),
-                firstNotBlank(item.getCanonicalUrl(), item.getSourceUrl()),
-                item.getCoverSourceUrl()
-        ));
+                        item.getMediaJson(),
+                        firstNotBlank(item.getCanonicalUrl(), item.getSourceUrl()),
+                        item.getCoverSourceUrl()
+                ).stream()
+                .filter(value -> !isExtractedPageMedia(value))
+                .filter(value -> !isFallbackFeedCover(value, item.getCoverSourceUrl()))
+                .toList());
         media.addAll(mediaCodec.decode(
                 mediaCodec.encodeSourceMedia(
                         extracted.media(),
                         extracted.coverUrl(),
-                        "page_readability",
+                        "page_cover",
                         firstNotBlank(extracted.canonicalUrl(), extracted.finalUrl())
                 ),
                 extracted.finalUrl(),
@@ -341,11 +393,19 @@ public class OriginalContentFetchService {
         if (item == null) {
             return;
         }
+        String previousStorageKey = clean(item.getContentStorageKey());
+        boolean unavailable = !List.of("", "ready", "fetching").contains(clean(status));
+        if (unavailable) {
+            clearContent(item);
+            removeExtractedPageMedia(item);
+        }
         item.setMetaJson(contentMetaJson(
                 item.getMetaJson(), status, source, quality, fetchedTime, jobId,
                 failureReason, "", "", "", item.getContentFingerprint()
         ));
-        channelItemMapper.updateById(item);
+        if (channelItemMapper.updateById(item) == 1 && unavailable) {
+            deleteObject(previousStorageKey);
+        }
     }
 
     private String contentSource(String extractor) {
@@ -379,9 +439,10 @@ public class OriginalContentFetchService {
         ObjectNode root = existing != null && existing.isObject()
                 ? ((ObjectNode) existing).deepCopy()
                 : JsonPayloads.objectNode();
+        JsonNode existingEvidence = root.path("contentEvidence");
         ObjectNode evidence = root.putObject("contentEvidence");
         evidence.put("status", clean(status));
-        evidence.put("source", clean(source));
+        evidence.put("source", firstNotBlank(source, JsonPayloads.textField(existingEvidence, "source")));
         evidence.put("quality", quality == null ? BigDecimal.ZERO : quality);
         evidence.put("fetchedTime", fetchedTime == null ? "" : fetchedTime.toString());
         if (jobId == null) {
@@ -390,10 +451,16 @@ public class OriginalContentFetchService {
             evidence.put("jobId", jobId);
         }
         evidence.put("failureReason", clean(failureReason));
-        evidence.put("finalUrl", clean(finalUrl));
-        evidence.put("extractor", clean(extractor));
-        evidence.put("extractorVersion", clean(extractorVersion));
-        evidence.put("contentFingerprint", clean(contentFingerprint));
+        evidence.put("finalUrl", firstNotBlank(finalUrl, JsonPayloads.textField(existingEvidence, "finalUrl")));
+        evidence.put("extractor", firstNotBlank(extractor, JsonPayloads.textField(existingEvidence, "extractor")));
+        evidence.put("extractorVersion", firstNotBlank(
+                extractorVersion,
+                JsonPayloads.textField(existingEvidence, "extractorVersion")
+        ));
+        evidence.put("contentFingerprint", firstNotBlank(
+                contentFingerprint,
+                JsonPayloads.textField(existingEvidence, "contentFingerprint")
+        ));
         return root.toString();
     }
 
@@ -402,11 +469,10 @@ public class OriginalContentFetchService {
         return InspirationContentStatusVO.builder()
                 .itemId(item == null ? null : item.getId())
                 .jobId(metadata.jobId())
-                .contentStatus(displayStatus(metadata, hasReadableContent(item)))
+                .contentStatus(displayStatus(metadata, hasReadableContent(item), hasTrustedInlineContent(item)))
                 .contentSource(metadata.source())
                 .contentQuality(metadata.quality())
                 .contentFetchedTime(metadata.fetchedTime())
-                .failureReason(metadata.failureReason())
                 .retryAfterSeconds(0)
                 .build();
     }
@@ -455,38 +521,217 @@ public class OriginalContentFetchService {
         );
     }
 
-    private String displayStatus(ContentMetadata metadata, boolean hasContent) {
-        String status = metadata == null ? "" : clean(metadata.status());
-        if ("fetching".equals(status)) {
-            return "fetching";
+    private String displayStatus(ContentMetadata metadata, boolean hasContent, boolean trustedInlineContent) {
+        return OriginalContentReadabilityPolicy.userStatus(
+                metadata == null ? "" : metadata.status(),
+                hasContent,
+                trustedInlineContent
+        );
+    }
+
+    private InspirationContentFetchVO feedFetchResult(InspirationSubscriptionDetailRow row) {
+        boolean available = hasReadableFeedContent(row);
+        return InspirationContentFetchVO.builder()
+                .itemId(row == null ? null : row.getItemId())
+                .contentStatus(available
+                        ? OriginalContentReadabilityPolicy.USER_STATUS_READY
+                        : OriginalContentReadabilityPolicy.USER_STATUS_UNAVAILABLE)
+                .existingContent(available)
+                .reusedJob(false)
+                .retryAfterSeconds(0)
+                .build();
+    }
+
+    private InspirationContentStatusVO feedStatus(InspirationSubscriptionDetailRow row) {
+        boolean available = hasReadableFeedContent(row);
+        ContentMetadata metadata = metadata(row == null ? "{}" : row.getMetaJson());
+        BigDecimal quality = metadata.quality();
+        if (available && (quality == null || quality.signum() == 0)) {
+            quality = BigDecimal.ONE;
         }
-        return hasContent ? "ready" : "empty";
+        LocalDateTime fetchedTime = metadata.fetchedTime();
+        if (fetchedTime == null && row != null) {
+            fetchedTime = row.getSourceUpdatedTime() == null ? row.getLastSeenTime() : row.getSourceUpdatedTime();
+        }
+        return InspirationContentStatusVO.builder()
+                .itemId(row == null ? null : row.getItemId())
+                .contentStatus(InspirationContentFacadePolicy.feedUserStatus(metadata.status(), available))
+                .contentSource(feedContentSource(row))
+                .contentQuality(quality)
+                .contentFetchedTime(fetchedTime)
+                .retryAfterSeconds(0)
+                .build();
+    }
+
+    private InspirationContentStatusVO feedStatus(TbInspirationChannelItem item) {
+        boolean available = hasReadableFeedContent(item);
+        ContentMetadata metadata = metadata(item == null ? "{}" : item.getMetaJson());
+        BigDecimal quality = metadata.quality();
+        if (available && (quality == null || quality.signum() == 0)) {
+            quality = BigDecimal.ONE;
+        }
+        LocalDateTime fetchedTime = metadata.fetchedTime();
+        if (fetchedTime == null && item != null) {
+            fetchedTime = item.getSourceUpdatedTime() == null ? item.getLastSeenTime() : item.getSourceUpdatedTime();
+        }
+        return InspirationContentStatusVO.builder()
+                .itemId(item == null ? null : item.getId())
+                .contentStatus(InspirationContentFacadePolicy.feedUserStatus(metadata.status(), available))
+                .contentSource(feedContentSource(item))
+                .contentQuality(quality)
+                .contentFetchedTime(fetchedTime)
+                .retryAfterSeconds(0)
+                .build();
+    }
+
+    private boolean usesFeedContent(Long hotspotItemId, InspirationSubscriptionDetailRow row) {
+        return hotspotItemId == null || row != null && InspirationContentFacadePolicy.usesFeedContent(
+                row.getSourceKind(),
+                row.getCollectMode()
+        );
+    }
+
+    private boolean hasReadableFeedContent(InspirationSubscriptionDetailRow row) {
+        return row != null && (
+                InspirationContentFacadePolicy.hasFeedText(
+                        row.getContentBody(),
+                        row.getContentStorageKey(),
+                        row.getTitle(),
+                        row.getSummary()
+                ) || hasTrustedInlineContent(row)
+        );
+    }
+
+    private boolean hasReadableFeedContent(TbInspirationChannelItem item) {
+        return item != null && (
+                InspirationContentFacadePolicy.hasFeedText(
+                        item.getContentBody(),
+                        item.getContentStorageKey(),
+                        item.getTitle(),
+                        item.getSummary()
+                ) || hasTrustedInlineContent(item)
+        );
+    }
+
+    private String feedContentSource(InspirationSubscriptionDetailRow row) {
+        if (row == null) {
+            return "";
+        }
+        return InspirationContentFacadePolicy.feedContentSource(
+                InspirationContentFacadePolicy.hasFeedBody(
+                        row.getContentBody(),
+                        row.getContentStorageKey(),
+                        row.getTitle()
+                ),
+                InspirationContentFacadePolicy.hasFeedSummary(row.getSummary(), row.getTitle()),
+                hasTrustedInlineContent(row)
+        );
+    }
+
+    private String feedContentSource(TbInspirationChannelItem item) {
+        if (item == null) {
+            return "";
+        }
+        return InspirationContentFacadePolicy.feedContentSource(
+                InspirationContentFacadePolicy.hasFeedBody(
+                        item.getContentBody(),
+                        item.getContentStorageKey(),
+                        item.getTitle()
+                ),
+                InspirationContentFacadePolicy.hasFeedSummary(item.getSummary(), item.getTitle()),
+                hasTrustedInlineContent(item)
+        );
     }
 
     private boolean hasReadableContent(InspirationSubscriptionDetailRow row) {
-        if (row == null) {
-            return false;
-        }
-        boolean storedContent = !clean(row.getContentStorageKey()).isBlank()
-                || clean(row.getContentBody()).isBlank()
-                && row.getContentSizeBytes() != null
-                && row.getContentSizeBytes() > 0L;
-        return storedContent
-                || HotspotTextSanitizer.hasMeaningfulText(row.getContentBody(), row.getTitle())
-                || HotspotTextSanitizer.hasMeaningfulText(row.getSummary(), row.getTitle());
+        return row != null && (
+                OriginalContentReadabilityPolicy.hasReadableContent(
+                        row.getContentBody(),
+                        row.getContentStorageKey(),
+                        row.getTitle(),
+                        row.getSummary(),
+                        row.getAuthor(),
+                        row.getMetaJson()
+                ) || hasTrustedInlineContent(row)
+        );
     }
 
     private boolean hasReadableContent(TbInspirationChannelItem item) {
-        if (item == null) {
+        return item != null && (
+                OriginalContentReadabilityPolicy.hasReadableContent(
+                        item.getContentBody(),
+                        item.getContentStorageKey(),
+                        item.getTitle(),
+                        item.getSummary(),
+                        item.getAuthor(),
+                        item.getMetaJson()
+                ) || hasTrustedInlineContent(item)
+        );
+    }
+
+    private boolean hasTrustedInlineContent(InspirationSubscriptionDetailRow row) {
+        if (row == null) {
             return false;
         }
-        boolean storedContent = !clean(item.getContentStorageKey()).isBlank()
-                || clean(item.getContentBody()).isBlank()
-                && item.getContentSizeBytes() != null
-                && item.getContentSizeBytes() > 0L;
-        return storedContent
-                || HotspotTextSanitizer.hasMeaningfulText(item.getContentBody(), item.getTitle())
-                || HotspotTextSanitizer.hasMeaningfulText(item.getSummary(), item.getTitle());
+        String pageUrl = firstNotBlank(row.getCanonicalUrl(), row.getSourceUrl());
+        List<InspirationMediaDTO> media = mediaCodec.withEntryPlaybackCandidate(
+                mediaCodec.decode(row.getMediaJson(), pageUrl, row.getCoverSourceUrl()),
+                row.getInspirationType(),
+                pageUrl,
+                row.getCoverSourceUrl()
+        );
+        return OriginalContentReadabilityPolicy.hasReadableMedia(
+                        media,
+                        row.getCoverSourceUrl(),
+                        row.getInspirationType()
+                )
+                || OriginalContentReadabilityPolicy.hasReadableSocialText(
+                        row.getInspirationType(), row.getSummary(), row.getTitle(), row.getAuthor()
+                );
+    }
+
+    private boolean hasTrustedInlineContent(TbInspirationChannelItem item) {
+        return item != null && OriginalContentReadabilityPolicy.hasReadableMedia(
+                mediaCodec.decode(item.getMediaJson(), item.getCanonicalUrl(), item.getCoverSourceUrl()),
+                item.getCoverSourceUrl(),
+                ""
+        );
+    }
+
+    private void clearContent(TbInspirationChannelItem item) {
+        item.setContentFormat("none");
+        item.setContentBody("");
+        item.setContentStorageKey(null);
+        item.setContentSizeBytes(0L);
+    }
+
+    private void removeExtractedPageMedia(TbInspirationChannelItem item) {
+        if (item == null) {
+            return;
+        }
+        String pageUrl = firstNotBlank(item.getCanonicalUrl(), item.getSourceUrl());
+        List<InspirationMediaDTO> retained = mediaCodec.decode(
+                        item.getMediaJson(),
+                        pageUrl,
+                        item.getCoverSourceUrl()
+                ).stream()
+                .filter(value -> !isExtractedPageMedia(value))
+                .toList();
+        item.setMediaSchemaVersion(InspirationMediaCodec.SCHEMA_NAME);
+        item.setMediaJson(mediaCodec.encode(retained));
+    }
+
+    private boolean isExtractedPageMedia(InspirationMediaDTO media) {
+        String source = clean(media == null ? "" : media.source())
+                .toLowerCase(java.util.Locale.ROOT)
+                .replace('-', '_');
+        return source.startsWith("page_");
+    }
+
+    private boolean isFallbackFeedCover(InspirationMediaDTO media, String coverUrl) {
+        return media != null
+                && "feed_cover".equals(clean(media.source()))
+                && Objects.equals(clean(media.sourceUrl()), clean(coverUrl));
     }
 
     private BigDecimal decimal(JsonNode value) {
@@ -544,10 +789,14 @@ public class OriginalContentFetchService {
     }
 
     private void deleteObject(String storageKey) {
+        String safeStorageKey = clean(storageKey);
+        if (safeStorageKey.isBlank()) {
+            return;
+        }
         try {
-            objectStorageService.deleteTrustedObject(storageKey);
+            objectStorageService.deleteTrustedObject(safeStorageKey);
         } catch (Exception ex) {
-            log.warn("原文正文对象清理失败，等待保留任务补偿，storageKey={}", storageKey, ex);
+            log.warn("原文正文对象清理失败，等待保留任务补偿，storageKey={}", safeStorageKey, ex);
         }
     }
 

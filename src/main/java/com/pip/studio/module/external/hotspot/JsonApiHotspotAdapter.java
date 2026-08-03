@@ -18,6 +18,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -175,6 +176,7 @@ class JsonApiHotspotAdapter {
                 firstNotBlank(JsonPayloads.textField(config, "mobileUrlPath"), JsonPayloads.textField(config, "mobile_url_path")),
                 JsonPayloads.textField(config, "summaryPath"),
                 firstNotBlank(JsonPayloads.textField(config, "contentPath"), JsonPayloads.textField(config, "content_path")),
+                textArrayField(config, "contentJoinPaths", "content_join_paths"),
                 firstNotBlank(JsonPayloads.textField(config, "contentFormat"), JsonPayloads.textField(config, "content_format")),
                 firstNotBlank(JsonPayloads.textField(config, "sourceUpdatedAtPath"), JsonPayloads.textField(config, "source_updated_at_path")),
                 firstNotBlank(JsonPayloads.textField(config, "sourceLifecyclePath"), JsonPayloads.textField(config, "source_lifecycle_path")),
@@ -690,11 +692,18 @@ class JsonApiHotspotAdapter {
                     "nickname",
                     "source"
             ));
-            String rawContent = configuredJsonText(item, config.contentPath());
-            HotspotTextSanitizer.SanitizedContent content = HotspotTextSanitizer.sanitizeContent(
+            String rawContent = joinedConfiguredJsonText(item, config.contentJoinPaths());
+            if (rawContent.isBlank()) {
+                rawContent = configuredJsonText(item, config.contentPath());
+            }
+            HotspotTextSanitizer.SanitizedContent content = HotspotTextSanitizer.sanitizeConfiguredBody(
                     rawContent,
                     config.contentFormat(),
-                    firstNotBlank(url, config.referer(), config.endpointUrl())
+                    firstNotBlank(url, config.referer(), config.endpointUrl()),
+                    title,
+                    summary,
+                    author,
+                    coverEvidence.coverUrl()
             );
             String sourceUpdatedAt = HotspotPublishedAtParser.parsePublishedAt(configuredJsonText(
                     item,
@@ -1213,6 +1222,20 @@ class JsonApiHotspotAdapter {
         return "";
     }
 
+    private String joinedConfiguredJsonText(JsonNode node, List<String> paths) {
+        if (paths == null || paths.isEmpty()) {
+            return "";
+        }
+        LinkedHashSet<String> values = new LinkedHashSet<>();
+        for (String path : paths) {
+            String value = configuredJsonText(node, path);
+            if (!value.isBlank()) {
+                values.add(value.strip());
+            }
+        }
+        return String.join("\n", values);
+    }
+
     private double firstJsonNumber(JsonNode node, String... paths) {
         for (String path : paths) {
             for (String candidatePath : HotspotJsonPathReader.pathCandidates(path)) {
@@ -1536,6 +1559,7 @@ class JsonApiHotspotAdapter {
             String mobileUrlPath,
             String summaryPath,
             String contentPath,
+            List<String> contentJoinPaths,
             String contentFormat,
             String sourceUpdatedAtPath,
             String sourceLifecyclePath,

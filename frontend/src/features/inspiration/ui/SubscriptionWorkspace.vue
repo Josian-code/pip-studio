@@ -244,14 +244,6 @@ watch(
     if (loaded) {
       await inspirationStore.markItemRead(loaded.channelId, loaded.itemId).catch(() => undefined);
     }
-    if (
-      loaded
-      && ["article", "social"].includes(loaded.inspirationType)
-      && loaded.contentStatus === "empty"
-      && sourceUrl(loaded)
-    ) {
-      void inspirationStore.ensureSubscriptionContent(loaded.itemId).catch(() => undefined);
-    }
   },
   { immediate: true }
 );
@@ -358,9 +350,6 @@ watch(
       :detail="inspirationStore.subscriptionDetail"
       :error="inspirationStore.subscriptionDetailError"
       :loading="inspirationStore.subscriptionDetailLoading"
-      :content-error="inspirationStore.subscriptionContentError"
-      :content-loading="inspirationStore.subscriptionContentFetching"
-      @fetch-content="(itemId) => inspirationStore.ensureSubscriptionContent(itemId)"
     />
   </section>
 </template>

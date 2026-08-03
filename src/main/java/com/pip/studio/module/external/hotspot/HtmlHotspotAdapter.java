@@ -291,7 +291,7 @@ class HtmlHotspotAdapter {
                     : Math.max(candidates.size(), 1);
             HeatSignal heatSignal = heatSignal(rawHeatValue, rankNo, rankWindow * 5D);
             String publishedAt = selectedValue(element, config.publishedAtSelector(), config.publishedAtAttribute());
-            String summary = HotspotTextSanitizer.cleanHtmlText(selectedText(element, config.summarySelector()));
+            String summary = HotspotTextSanitizer.summary(selectedText(element, config.summarySelector()), 0);
             if (summary.isBlank()) {
                 summary = title;
             }
@@ -310,14 +310,23 @@ class HtmlHotspotAdapter {
             );
             String externalId = selectedValue(element, config.externalIdSelector(), config.externalIdAttribute());
             String metricJson = configuredHtmlMetricJson(element, config);
+            String author = HotspotTextSanitizer.cleanHtmlText(selectedOptionalValue(
+                    element,
+                    config.authorSelector(),
+                    config.authorAttribute()
+            ));
             Element contentElement = selectedElement(element, config.contentSelector());
             String rawContent = config.contentSelector().isBlank() || contentElement == null
                     ? ""
                     : contentElement.html();
-            HotspotTextSanitizer.SanitizedContent content = HotspotTextSanitizer.sanitizeContent(
+            HotspotTextSanitizer.SanitizedContent content = HotspotTextSanitizer.sanitizeConfiguredBody(
                     rawContent,
                     config.contentFormat(),
-                    firstNotBlank(url, config.referer(), config.endpointUrl())
+                    firstNotBlank(url, config.referer(), config.endpointUrl()),
+                    title,
+                    summary,
+                    author,
+                    coverEvidence.coverUrl()
             );
             String sourceUpdatedAt = HotspotPublishedAtParser.parsePublishedAt(selectedValue(
                     element,
@@ -353,7 +362,7 @@ class HtmlHotspotAdapter {
                     "",
                     metricConfidence(rawHeatValue, metricJson),
                     metricJson,
-                    HotspotTextSanitizer.cleanHtmlText(selectedOptionalValue(element, config.authorSelector(), config.authorAttribute())),
+                    author,
                     HotspotUrlNormalizer.normalize(
                             selectedAttribute(element, config.mobileUrlSelector(), JsonPayloads.blankDefault(config.mobileUrlAttribute(), "href")),
                             config.referer(),

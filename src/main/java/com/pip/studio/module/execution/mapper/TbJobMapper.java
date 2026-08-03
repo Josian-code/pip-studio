@@ -36,6 +36,14 @@ public interface TbJobMapper extends BaseMapper<TbJob> {
     List<String> selectActiveHotspotChannelKeys(@Param("channelKeys") Collection<String> channelKeys);
 
     /**
+     * 查询一个渠道最新的排队或执行中热点采集 Job。
+     *
+     * @param channelKey 渠道 key
+     * @return 活跃 Job，不存在时返回 null
+     */
+    TbJob selectActiveHotspotChannelJob(@Param("channelKey") String channelKey);
+
+    /**
      * 统计整个集群当前排队或执行中的热点刷新 Job 数量。
      *
      * @return 活跃热点刷新 Job 数量

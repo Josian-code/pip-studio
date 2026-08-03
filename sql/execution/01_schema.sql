@@ -306,4 +306,8 @@ CREATE INDEX IF NOT EXISTS idx_tb_job_event_workspace_job ON tb_job_event (f_wor
 
 CREATE INDEX IF NOT EXISTS idx_tb_job_artifact_workspace_job ON tb_job_artifact (f_workspace_id, f_job_id, f_status);
 
+CREATE INDEX IF NOT EXISTS idx_tb_job_artifact_workspace_job_type
+    ON tb_job_artifact (f_workspace_id, f_job_id, f_artifact_type, f_id)
+    WHERE f_deleted = 0;
+
 COMMIT;

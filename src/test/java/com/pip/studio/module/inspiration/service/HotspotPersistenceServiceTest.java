@@ -2,7 +2,9 @@ package com.pip.studio.module.inspiration.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.pip.studio.common.constant.BasicConstant;
+import com.pip.studio.common.util.JsonPayloads;
 import com.pip.studio.module.inspiration.model.dto.HotspotFetchedItem;
 import com.pip.studio.module.inspiration.model.dto.HotspotFetchResult;
 import com.pip.studio.module.external.hotspot.model.dto.HotspotSourceAuthorDTO;
@@ -35,6 +37,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -54,6 +57,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -111,6 +115,29 @@ class HotspotPersistenceServiceTest {
         assertThat(record.getValidCount()).isZero();
         assertThat(record.getSkippedCount()).isZero();
         verify(collectRecordMapper).insert(record);
+    }
+
+    @Test
+    void startRunSnapshotsPlatformIdentityAndHeatWeight() {
+        TbInspirationPlatform platform = new TbInspirationPlatform();
+        platform.setId(1001L);
+        platform.setPlatformKey("openai");
+        platform.setPlatformName("OpenAI");
+        platform.setHeatWeight(new BigDecimal("1.2500"));
+        when(platformMapper.selectById(1001L)).thenReturn(platform);
+        when(collectRecordMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(null);
+
+        TbInspirationCollectRecord record = service().startRun(
+                subscriptionChannel(),
+                new HotspotCollectExecutionContext(9003L, 11L, 100L, "manual")
+        );
+
+        JsonNode platformSnapshot = JsonPayloads.parseJson(record.getExecutionSnapshotJson()).path("platform");
+        assertThat(platformSnapshot.path("platformId").asLong()).isEqualTo(1001L);
+        assertThat(platformSnapshot.path("platformKey").asText()).isEqualTo("openai");
+        assertThat(platformSnapshot.path("platformName").asText()).isEqualTo("OpenAI");
+        assertThat(platformSnapshot.path("heatWeight").decimalValue()).isEqualByComparingTo("1.2500");
+        verify(platformMapper).selectById(1001L);
     }
 
     @Test
@@ -272,6 +299,10 @@ class HotspotPersistenceServiceTest {
                             .contains("\"platformContributions\":[")
                             .doesNotContain("\"platformContributions\":{}");
                 });
+        InOrder hotspotWriteOrder = inOrder(hotspotItemMapper);
+        hotspotWriteOrder.verify(hotspotItemMapper).lockChannelItemKeys(any());
+        hotspotWriteOrder.verify(hotspotItemMapper).lockFingerprints(any());
+        hotspotWriteOrder.verify(hotspotItemMapper).upsertBatch(any());
         verify(observationMapper, times(1)).upsertBatch(any());
 
         ArgumentCaptor<List<HotspotDiscoveredDTO>> eventCaptor = listCaptor();
@@ -559,6 +590,25 @@ class HotspotPersistenceServiceTest {
         assertThat(persisted.getContentSizeBytes()).isPositive();
         assertThat(persisted.getSourceUpdatedTime()).isNotNull();
         assertThat(persisted.getContentFingerprint()).isNotBlank();
+    }
+
+    @Test
+    void hotlistPersistsTrustedSummaryEquivalentContent() {
+        AtomicReference<TbInspirationChannelItem> insertedItem = captureChannelItemBatch();
+        HotspotFetchedItem source = fetchedItem();
+
+        service().persistFetchedItems(
+                hotlistChannel(),
+                8107L,
+                List.of(withContent(source, "text", source.description(), ""))
+        );
+
+        TbInspirationChannelItem persisted = insertedItem.get();
+        assertThat(persisted.getSummary()).isEqualTo("文章摘要");
+        assertThat(persisted.getContentFormat()).isEqualTo("text");
+        assertThat(persisted.getContentBody()).isEqualTo("文章摘要");
+        assertThat(persisted.getContentStorageKey()).isNull();
+        assertThat(persisted.getContentSizeBytes()).isPositive();
     }
 
     @Test

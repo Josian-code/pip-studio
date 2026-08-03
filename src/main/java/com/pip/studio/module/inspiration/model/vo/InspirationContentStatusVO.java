@@ -19,6 +19,5 @@ public class InspirationContentStatusVO {
     String contentSource;
     BigDecimal contentQuality;
     LocalDateTime contentFetchedTime;
-    String failureReason;
     Integer retryAfterSeconds;
 }

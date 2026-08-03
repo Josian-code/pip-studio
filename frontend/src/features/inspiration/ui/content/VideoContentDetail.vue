@@ -3,10 +3,19 @@ import { computed } from "vue";
 import { Video } from "lucide-vue-next";
 
 import type { InspirationSubscriptionDetail } from "../../api";
-import { subscriptionContentHasMedia, subscriptionContentMediaUrls } from "../../lib/subscription-content-sanitizer";
+import {
+  disableEmbeddedMediaAutoplay,
+  subscriptionContentHasMedia,
+  subscriptionContentMediaUrls,
+} from "../../lib/subscription-content-sanitizer";
 import SubscriptionContentBody from "./SubscriptionContentBody.vue";
 
-const props = defineProps<{ detail: InspirationSubscriptionDetail }>();
+const props = withDefaults(defineProps<{
+  bodyOnly?: boolean | undefined;
+  detail: InspirationSubscriptionDetail;
+}>(), {
+  bodyOnly: false,
+});
 const embeddedMediaUrls = computed(
   () => new Set(subscriptionContentMediaUrls(props.detail.contentBody, props.detail.contentFormat))
 );
@@ -23,11 +32,20 @@ const videos = computed(() =>
           .some((value) => value && embeddedMediaUrls.value.has(value))
     )
 );
+
+function embeddedVideoUrl(video: InspirationSubscriptionDetail["media"][number]): string {
+  if (!video.playbackAvailable || video.playbackMode !== "embed") return "";
+  return disableEmbeddedMediaAutoplay(video.playbackUrl);
+}
 </script>
 
 <template>
   <section class="inspiration-detail-video">
-    <SubscriptionContentBody :content="detail.contentBody" :fallback="detail.summary" :format="detail.contentFormat" />
+    <SubscriptionContentBody
+      :content="detail.contentBody"
+      :fallback="bodyOnly ? '' : detail.summary"
+      :format="detail.contentFormat"
+    />
     <div v-for="video in videos" :key="video.mediaKey" class="inspiration-detail-video-player">
       <video
         v-if="video.playbackAvailable && video.playbackMode === 'direct'"
@@ -38,8 +56,8 @@ const videos = computed(() =>
         preload="metadata"
       ></video>
       <iframe
-        v-else-if="video.playbackAvailable && video.playbackMode === 'embed'"
-        :src="video.playbackUrl"
+        v-else-if="embeddedVideoUrl(video)"
+        :src="embeddedVideoUrl(video)"
         :title="video.title || detail.title"
         allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; web-share"
         allowfullscreen
@@ -54,13 +72,13 @@ const videos = computed(() =>
           referrerpolicy="no-referrer"
         />
         <Video v-else aria-hidden="true" />
-        <span>该来源暂不支持站内播放，可通过查看原文访问来源页面。</span>
+        <span>该视频暂不支持站内播放，可通过查看原文访问来源页面。</span>
       </div>
     </div>
     <div v-if="!videos.length && !contentHasVideo" class="inspiration-detail-media-fallback">
       <img v-if="detail.coverSourceUrl" :src="detail.coverSourceUrl" :alt="detail.title" referrerpolicy="no-referrer" />
       <Video v-else aria-hidden="true" />
-      <span>该来源暂不支持站内播放，可通过查看原文访问来源页面。</span>
+      <span>该视频暂不支持站内播放，可通过查看原文访问来源页面。</span>
     </div>
   </section>
 </template>

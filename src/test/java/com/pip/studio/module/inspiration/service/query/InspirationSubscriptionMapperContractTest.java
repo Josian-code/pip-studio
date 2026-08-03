@@ -46,10 +46,41 @@ class InspirationSubscriptionMapperContractTest {
                 .contains("h.f_source_channel_item_ids_json @&gt; jsonb_build_array(i.f_id)");
     }
 
+    @Test
+    void subscriptionTimelineUsesFeedContentWithoutPageExtractionEvidence() throws Exception {
+        String query = sqlFragment("contentAvailableExpression");
+
+        assertThat(query)
+                .contains("i.f_content_storage_key")
+                .contains("i.f_content_body")
+                .contains("i.f_summary")
+                .doesNotContain("contentEvidence,status")
+                .doesNotContain("contentEvidence,quality");
+    }
+
+    @Test
+    void historicalContentJobRecognizesEveryFeedCollectionShape() throws Exception {
+        String query = selectQuery("usesFeedContentByItemId");
+
+        assertThat(query)
+                .contains("c.f_source_kind = 'rss'")
+                .contains("c.f_collect_mode = 'rss'")
+                .contains("'htmlToRss'");
+    }
+
     private String selectQuery(String statementId) throws Exception {
         String mapperXml = Files.readString(MAPPER_XML);
         int start = mapperXml.indexOf("<select id=\"" + statementId + "\"");
         int end = mapperXml.indexOf("</select>", start);
+        assertThat(start).isGreaterThanOrEqualTo(0);
+        assertThat(end).isGreaterThan(start);
+        return mapperXml.substring(start, end);
+    }
+
+    private String sqlFragment(String fragmentId) throws Exception {
+        String mapperXml = Files.readString(MAPPER_XML);
+        int start = mapperXml.indexOf("<sql id=\"" + fragmentId + "\"");
+        int end = mapperXml.indexOf("</sql>", start);
         assertThat(start).isGreaterThanOrEqualTo(0);
         assertThat(end).isGreaterThan(start);
         return mapperXml.substring(start, end);

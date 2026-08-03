@@ -3,6 +3,7 @@ package com.pip.studio.module.execution.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.pip.studio.common.code.Code;
+import com.pip.studio.common.enums.HotspotJobTypeEnum;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.module.execution.entity.TbJob;
 import com.pip.studio.module.execution.mapper.TbJobMapper;
@@ -180,6 +181,65 @@ class JobApplicationServiceTest {
                 .contains("f_workspace_id")
                 .contains("f_job_id")
                 .contains("f_create_time");
+        assertThat(artifactQueryCaptor.getValue().getParamNameValuePairs().values())
+                .contains("inspiration_admin_batch_result_item");
+    }
+
+    @Test
+    void cancellationCheckReloadsLatestJobAndValidatesExecutionToken() {
+        TbJob claimed = new TbJob();
+        claimed.setId(501L);
+        claimed.setStatus("running");
+        claimed.setExecutionToken("lease-1");
+
+        TbJob latest = new TbJob();
+        latest.setId(501L);
+        latest.setStatus("running");
+        latest.setExecutionToken("lease-1");
+        latest.setCancelRequested(true);
+        when(jobMapper.selectById(501L)).thenReturn(latest);
+
+        assertThat(service().isCancellationRequested(claimed)).isTrue();
+        verify(jobMapper).selectById(501L);
+    }
+
+    @Test
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    void adminBatchRetryInputContainsOnlyFailedAndConflictTargets() {
+        TbJob source = new TbJob();
+        source.setId(501L);
+        source.setWorkspaceId(100L);
+        source.setType(HotspotJobTypeEnum.ADMIN_BATCH_GOVERNANCE.getValue());
+        source.setInputJson("""
+                {"action":"pause_collect","targets":[
+                  {"channelId":11,"channelKey":"a","version":1},
+                  {"channelId":12,"channelKey":"b","version":2},
+                  {"channelId":13,"channelKey":"c","version":3}
+                ],"parameters":{}}
+                """);
+        TbJobArtifact failed = artifact();
+        failed.setArtifactType("inspiration_admin_batch_result_item");
+        failed.setStatus("failed");
+        failed.setPayloadJson("{\"channelId\":11,\"channelKey\":\"a\",\"status\":\"failed\"}");
+        TbJobArtifact conflict = artifact();
+        conflict.setId(702L);
+        conflict.setArtifactType("inspiration_admin_batch_result_item");
+        conflict.setStatus("conflict");
+        conflict.setPayloadJson("{\"channelId\":13,\"channelKey\":\"c\",\"status\":\"conflict\"}");
+        when(jobArtifactMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(failed, conflict));
+
+        var retryInput = service().buildAdminBatchRetryInput(source);
+
+        assertThat(retryInput.path("retry_of_job_id").asLong()).isEqualTo(501L);
+        assertThat(retryInput.path("retry_target_count").asInt()).isEqualTo(2);
+        assertThat(retryInput.path("targets").findValuesAsText("channelKey")).containsExactly("a", "c");
+        ArgumentCaptor<LambdaQueryWrapper> queryCaptor = ArgumentCaptor.forClass(LambdaQueryWrapper.class);
+        verify(jobArtifactMapper).selectList(queryCaptor.capture());
+        assertThat(queryCaptor.getValue().getCustomSqlSegment())
+                .contains("f_workspace_id")
+                .contains("f_job_id")
+                .contains("f_artifact_type")
+                .contains("f_status");
     }
 
     @Test

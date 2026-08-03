@@ -52,10 +52,10 @@ class HotspotChannelGovernanceQueryServiceTest {
         LocalDateTime runSince = now.minusHours(24);
         LocalDateTime itemSince = now.minusDays(7);
         when(platformMapper.listAdminPlatformSummaries(
-                "", "", "", "", "", "", "", now, runSince, itemSince, 20, 0
+                "", "", "", "", "", "", "", "", "", "", "", "", now, runSince, itemSince, 20, 0
         )).thenReturn(List.of());
         when(platformMapper.countAdminPlatformSummaries(
-                "", "", "", "", "", "", "", now, runSince, itemSince
+                "", "", "", "", "", "", "", "", "", "", "", "", now, runSince, itemSince
         )).thenReturn(0L);
         HotspotChannelGovernanceQueryService service = service();
         service.setClock(Clock.fixed(Instant.parse("2026-07-15T01:00:00Z"), ZoneOffset.ofHours(8)));
@@ -66,7 +66,7 @@ class HotspotChannelGovernanceQueryServiceTest {
 
         assertThat(result.getTotal()).isZero();
         verify(platformMapper).listAdminPlatformSummaries(
-                "", "", "", "", "", "", "", now, runSince, itemSince, 20, 0
+                "", "", "", "", "", "", "", "", "", "", "", "", now, runSince, itemSince, 20, 0
         );
     }
 
@@ -78,10 +78,10 @@ class HotspotChannelGovernanceQueryServiceTest {
         LocalDateTime runSince = now.minusHours(24);
         LocalDateTime itemSince = now.minusDays(7);
         when(platformMapper.listAdminPlatformSummaries(
-                "", "", "", "", "", "", "", now, runSince, itemSince, 10, 20
+                "", "", "", "", "", "", "", "", "", "", "", "", now, runSince, itemSince, 10, 20
         )).thenReturn(List.of(daily, bbc));
         when(platformMapper.countAdminPlatformSummaries(
-                "", "", "", "", "", "", "", now, runSince, itemSince
+                "", "", "", "", "", "", "", "", "", "", "", "", now, runSince, itemSince
         )).thenReturn(502L);
 
         InspirationNewsPlatformListDTO result = service().listAdminPlatforms(InspirationNewsPlatformQuery.builder()
@@ -110,10 +110,10 @@ class HotspotChannelGovernanceQueryServiceTest {
         LocalDateTime itemSince = now.minusDays(7);
         InspirationNewsPlatformSummaryRow daily = platformSummary("daily", "Daily Hot", "risk");
         when(platformMapper.listAdminPlatformSummaries(
-                "", "", "", "", "", "risk", "", now, runSince, itemSince, 10, 0
+                "", "", "", "", "", "", "", "", "", "", "risk", "", now, runSince, itemSince, 10, 0
         )).thenReturn(List.of(daily));
         when(platformMapper.countAdminPlatformSummaries(
-                "", "", "", "", "", "risk", "", now, runSince, itemSince
+                "", "", "", "", "", "", "", "", "", "", "risk", "", now, runSince, itemSince
         )).thenReturn(1L);
 
         InspirationNewsPlatformListDTO result = service().listAdminPlatforms(InspirationNewsPlatformQuery.builder()
@@ -130,6 +130,69 @@ class HotspotChannelGovernanceQueryServiceTest {
     }
 
     @Test
+    void listAdminPlatformsKeepsPlatformWithoutChannelsAndMapsPlatformFacts() {
+        LocalDateTime now = LocalDateTime.of(2026, 8, 1, 2, 0);
+        LocalDateTime runSince = now.minusHours(24);
+        LocalDateTime itemSince = now.minusDays(7);
+        InspirationNewsPlatformSummaryRow row = new InspirationNewsPlatformSummaryRow();
+        row.setPlatformId(101L);
+        row.setPlatformKey("empty-platform");
+        row.setPlatformName("Empty Platform");
+        row.setPlatformType("media");
+        row.setRegion("global");
+        row.setLanguage("en");
+        row.setTimezone("UTC");
+        row.setAliasJson("[\"Empty News\"]");
+        row.setCatalogVisible(false);
+        row.setLifecycleStatus("active");
+        row.setVersion(3L);
+        row.setUpdateTime(now.minusMinutes(5));
+        row.setChannelKeysJson("[]");
+        row.setCollectModesJson("[]");
+        row.setChannelTypesJson("[\"media\"]");
+        row.setChannelCount(0);
+        row.setExecutableChannelCount(0);
+        row.setTemplateChannelCount(0);
+        row.setConfiguredHotlistChannelCount(0);
+        row.setAvailableHotlistChannelCount(0);
+        row.setConfiguredSubscriptionChannelCount(0);
+        row.setAvailableSubscriptionChannelCount(0);
+        row.setAbnormalChannelCount(0);
+        row.setCollectionStatus("no_channels");
+        row.setFavoriteUserCount(0L);
+        row.setFavoriteWorkspaceCount(0L);
+        row.setSubscriptionCount(0L);
+        row.setSubscriptionWorkspaceCount(0L);
+        when(platformMapper.listAdminPlatformSummaries(
+                "empty-platform", "", "", "", "", "", "", "", "", "", "no_channels", "", now, runSince, itemSince, 30, 0
+        )).thenReturn(List.of(row));
+        when(platformMapper.countAdminPlatformSummaries(
+                "empty-platform", "", "", "", "", "", "", "", "", "", "no_channels", "", now, runSince, itemSince
+        )).thenReturn(1L);
+
+        InspirationNewsPlatformListDTO result = service().listAdminPlatforms(InspirationNewsPlatformQuery.builder()
+                .platformKey("empty-platform")
+                .collectionStatus("no_channels")
+                .limit(30)
+                .offset(0)
+                .now(now)
+                .build());
+
+        assertThat(result.getTotal()).isEqualTo(1L);
+        InspirationNewsPlatformDTO platform = result.getItems().getFirst();
+        assertThat(platform.getPlatformId()).isEqualTo(101L);
+        assertThat(platform.getPlatformType()).isEqualTo("media");
+        assertThat(platform.getAliases()).containsExactly("Empty News");
+        assertThat(platform.getCatalogVisible()).isFalse();
+        assertThat(platform.getVersion()).isEqualTo(3L);
+        assertThat(platform.getChannelCount()).isZero();
+        assertThat(platform.getExecutableChannelCount()).isZero();
+        assertThat(platform.getConfiguredHotlistChannelCount()).isZero();
+        assertThat(platform.getAvailableSubscriptionChannelCount()).isZero();
+        assertThat(platform.getCollectionStatus()).isEqualTo("no_channels");
+    }
+
+    @Test
     void listAdminChannelsUsesDatabaseLimitOffsetAndCount() {
         LocalDateTime now = LocalDateTime.of(2026, 7, 15, 6, 0);
         HotspotChannelGovernanceRow row = new HotspotChannelGovernanceRow();
@@ -140,6 +203,9 @@ class HotspotChannelGovernanceQueryServiceTest {
         row.setPlatformName("Daily Hot");
         row.setRegion("global");
         row.setLanguage("zh-CN");
+        row.setRegionOverride("domestic");
+        row.setLanguageOverride("zh-Hans");
+        row.setTimezoneOverride("Asia/Shanghai");
         row.setContentType("media");
         row.setCollectMode("json");
         row.setAuthMode("none");
@@ -186,10 +252,10 @@ class HotspotChannelGovernanceQueryServiceTest {
                 """);
         row.setLastStatus("succeeded");
         when(channelMapper.listGovernanceChannels(
-                "daily", "active", "global", "json", "news", 25, 50
+                null, null, "daily", "active", "global", "json", "", "", "", "", "", "", "", "", "", "", "news", 25, 50
         )).thenReturn(List.of(row));
         when(channelMapper.countGovernanceChannels(
-                "daily", "active", "global", "json", "news"
+                null, null, "daily", "active", "global", "json", "", "", "", "", "", "", "", "", "", "", "news"
         )).thenReturn(501L);
 
         HotspotChannelGovernanceQueryService service = service();
@@ -208,33 +274,51 @@ class HotspotChannelGovernanceQueryServiceTest {
         assertThat(result.getItems()).hasSize(1);
         HotspotChannelAdminDTO item = result.getItems().getFirst();
         assertThat(item.getChannelKey()).isEqualTo("daily-news");
+        assertThat(item.getCollectPolicy()).isEqualTo("on_follow");
+        assertThat(item.getRegionOverride()).isEqualTo("domestic");
+        assertThat(item.getLanguageOverride()).isEqualTo("zh-Hans");
+        assertThat(item.getTimezoneOverride()).isEqualTo("Asia/Shanghai");
         assertThat(item.getAdaptiveRefreshAlgorithmVersion()).isEqualTo("adaptive-v1");
         assertThat(item.getRefreshReasonCode()).isEqualTo("failure_backoff");
         assertThat(item.getEffectiveRefreshIntervalSeconds()).isEqualTo(600);
         assertThat(item.getDataStalenessSeconds()).isEqualTo(300);
         assertThat(item.getDataStalenessStatus()).isEqualTo("fresh");
         assertThat(item.getActivationStatus()).isEqualTo("failed");
+        assertThat(item.getFollowBlockReasonCode()).isEqualTo("manual_required");
         assertThat(item.getManualRequired()).isTrue();
         assertThat(item.getFailureEvidenceAvailable()).isTrue();
         assertThat(item.getFailureEvidenceContentType()).isEqualTo("application/rss+xml");
         assertThat(item.getFailureEvidenceSizeBytes()).isEqualTo(4096L);
         assertThat(item.getRecoveryAvailable()).isTrue();
         verify(channelMapper).listGovernanceChannels(
-                "daily", "active", "global", "json", "news", 25, 50
+                null, null, "daily", "active", "global", "json", "", "", "", "", "", "", "", "", "", "", "news", 25, 50
         );
     }
 
     private InspirationNewsPlatformSummaryRow platformSummary(String key, String name, String collectionStatus) {
         InspirationNewsPlatformSummaryRow row = new InspirationNewsPlatformSummaryRow();
+        row.setPlatformId(1L);
         row.setPlatformKey(key);
         row.setPlatformName(name);
+        row.setPlatformType("media");
         row.setRegion("global");
         row.setLanguage("zh-CN");
-        row.setContentType("media");
+        row.setTimezone("Asia/Shanghai");
+        row.setAliasJson("[]");
+        row.setCatalogVisible(true);
+        row.setLifecycleStatus("active");
+        row.setVersion(1L);
         row.setChannelKeysJson("[\"daily-news\",\"daily-video\"]");
         row.setCollectModesJson("[\"adapter\",\"json\"]");
         row.setChannelTypesJson("[\"media\"]");
         row.setChannelCount(2);
+        row.setExecutableChannelCount(2);
+        row.setTemplateChannelCount(0);
+        row.setConfiguredHotlistChannelCount(1);
+        row.setAvailableHotlistChannelCount(1);
+        row.setConfiguredSubscriptionChannelCount(1);
+        row.setAvailableSubscriptionChannelCount(1);
+        row.setAbnormalChannelCount(1);
         row.setActiveChannelCount(1);
         row.setRestrictedChannelCount(1);
         row.setCollectableChannelCount(1);

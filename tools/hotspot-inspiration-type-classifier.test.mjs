@@ -56,6 +56,25 @@ test("does not rewrite hotlist-only channel presentation types", () => {
   }).type, "video");
 });
 
+test("corrects known video hotlists that were imported as articles", () => {
+  for (const channelKey of [
+    "catalog-hot-autohome-video-ranking-466a1d3b40c6",
+    "iqiyi-hot-ranklist",
+    "qqvideo-hot-search",
+  ]) {
+    assert.equal(classifyRecommendedInspirationType({
+      f_channel_key: channelKey,
+      f_channel_name: "视频热榜",
+      f_subscription_enabled: false,
+      f_recommended_inspiration_type: "article",
+      f_meta_json: {},
+      f_config_json: {},
+    }, {
+      f_platform_key: "example",
+    }).type, "video");
+  }
+});
+
 test("classifies mixed platforms by route instead of one platform-wide type", () => {
   assert.equal(classify("bilibili", {
     f_config_json: { route: "/bilibili/user/video/:uid" },

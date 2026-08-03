@@ -1,0 +1,866 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.inspiration.mapper.InspirationNewsAdminMapper">
+
+    <select id="selectOverview"
+            resultType="com.pip.studio.module.inspiration.model.dto.InspirationAdminOverviewRow">
+        WITH active_follows AS (
+            SELECT
+                f_target_id AS channel_id,
+                COUNT(*) AS active_follow_count
+            FROM tb_inspiration_user_follow
+            WHERE f_follow_scene = 'subscription'
+              AND f_target_type = 'channel'
+              AND f_follow_status = 'active'
+              AND f_deleted = 0
+            GROUP BY f_target_id
+        ),
+        channel_state AS (
+            SELECT
+                c.f_id,
+                c.f_platform_id,
+                c.f_manual_required,
+                c.f_lifecycle_status,
+                c.f_config_status,
+                c.f_compliance_status,
+                c.f_entry_type,
+                c.f_collect_mode,
+                c.f_hotlist_enabled,
+                c.f_subscription_enabled,
+                c.f_hotlist_catalog_visible,
+                c.f_subscription_catalog_visible,
+                c.f_followable,
+                c.f_collect_policy,
+                c.f_last_snapshot_collect_record_id,
+                c.f_next_collect_time,
+                c.f_refresh_interval_seconds,
+                c.f_create_time,
+                COALESCE(follow.active_follow_count, 0) AS active_follow_count,
+                p.f_catalog_visible AS platform_catalog_visible,
+                p.f_lifecycle_status AS platform_lifecycle_status,
+                (
+                    c.f_hotlist_enabled = true
+                    AND c.f_hotlist_catalog_visible = true
+                    AND c.f_entry_type = 'executable_channel'
+                    AND c.f_lifecycle_status = 'active'
+                    AND c.f_config_status = 'ready'
+                    AND c.f_compliance_status = 'allowed'
+                    AND c.f_manual_required = false
+                    AND p.f_catalog_visible = true
+                    AND p.f_lifecycle_status = 'active'
+                ) AS hotlist_available,
+                (
+                    c.f_subscription_enabled = true
+                    AND c.f_subscription_catalog_visible = true
+                    AND c.f_lifecycle_status IN ('active', 'paused')
+                    AND c.f_config_status = 'ready'
+                    AND c.f_compliance_status = 'allowed'
+                    AND c.f_manual_required = false
+                    AND c.f_entry_type = 'executable_channel'
+                    AND c.f_followable = true
+                ) AS directly_subscribable,
+                (
+                    c.f_subscription_enabled = true
+                    AND c.f_subscription_catalog_visible = true
+                    AND c.f_lifecycle_status IN ('active', 'paused')
+                    AND c.f_config_status = 'ready'
+                    AND c.f_compliance_status = 'allowed'
+                    AND c.f_manual_required = false
+                    AND c.f_entry_type IN ('route_template', 'bridge_template', 'account_template')
+                ) AS parameter_template,
+                CASE
+                    WHEN c.f_manual_required = true THEN 'manual_required'
+                    WHEN c.f_compliance_status != 'allowed' THEN 'compliance_blocked'
+                    WHEN c.f_config_status IN ('incomplete', 'invalid') THEN 'config_not_ready'
+                    WHEN c.f_lifecycle_status IN ('restricted', 'disabled') THEN 'lifecycle_blocked'
+                    WHEN r.f_status IN ('failed', 'timeout')
+                         AND (c.f_collect_policy = 'always' OR COALESCE(follow.active_follow_count, 0) &gt; 0)
+                        THEN 'collection_failed'
+                    WHEN c.f_entry_type = 'executable_channel'
+                         AND c.f_lifecycle_status = 'active'
+                         AND (c.f_collect_policy = 'always' OR COALESCE(follow.active_follow_count, 0) &gt; 0)
+                         AND c.f_last_snapshot_collect_record_id IS NULL
+                        THEN 'no_snapshot'
+                    WHEN c.f_entry_type = 'executable_channel'
+                         AND c.f_lifecycle_status = 'active'
+                         AND (c.f_collect_policy = 'always' OR COALESCE(follow.active_follow_count, 0) &gt; 0)
+                         AND c.f_next_collect_time IS NOT NULL
+                         AND c.f_next_collect_time &lt; (
+                             #{now} - make_interval(secs =&gt; GREATEST(c.f_refresh_interval_seconds * 2, 3600))
+                         )
+                        THEN 'collection_overdue'
+                    ELSE NULL
+                END AS issue_type
+            FROM tb_inspiration_channel c
+            LEFT JOIN tb_inspiration_platform p
+              ON p.f_id = c.f_platform_id
+             AND p.f_deleted = 0
+            LEFT JOIN tb_inspiration_collect_record r
+              ON r.f_id = c.f_last_collect_record_id
+             AND r.f_deleted = 0
+            LEFT JOIN active_follows follow
+              ON follow.channel_id = c.f_id
+            WHERE c.f_deleted = 0
+        ),
+        run_stats AS (
+            SELECT
+                COUNT(*) FILTER (WHERE f_finished_time IS NOT NULL) AS completed_run_count,
+                COUNT(*) FILTER (WHERE f_status IN ('succeeded', 'partial_failed')) AS successful_run_count,
+                COUNT(*) FILTER (WHERE f_status IN ('failed', 'timeout')) AS failed_run_count,
+                COUNT(*) FILTER (
+                    WHERE f_snapshot_authoritative = true
+                      AND COALESCE(f_valid_count, 0) = 0
+                      AND f_status IN ('succeeded', 'partial_failed')
+                ) AS empty_run_count,
+                COALESCE(SUM(
+                    GREATEST(
+                        EXTRACT(EPOCH FROM (COALESCE(f_finished_time, f_started_time) - f_started_time)) * 1000,
+                        0
+                    )
+                ) FILTER (WHERE f_finished_time IS NOT NULL), 0)::bigint AS total_latency_millis,
+                COALESCE(SUM(f_valid_count) FILTER (WHERE f_finished_time IS NOT NULL), 0)::bigint AS valid_item_count,
+                MAX(f_finished_time) FILTER (WHERE f_finished_time IS NOT NULL) AS latest_collect_finished_time
+            FROM tb_inspiration_collect_record
+            WHERE f_deleted = 0
+              AND f_started_time &gt;= #{windowStart}
+        ),
+        follow_stats AS (
+            SELECT
+                COUNT(*) FILTER (
+                    WHERE f_follow_scene = 'subscription'
+                      AND f_target_type = 'channel'
+                      AND f_follow_status = 'active'
+                ) AS active_subscription_count,
+                COUNT(DISTINCT f_workspace_id) FILTER (
+                    WHERE f_follow_scene = 'subscription'
+                      AND f_target_type = 'channel'
+                      AND f_follow_status = 'active'
+                ) AS active_subscription_workspace_count,
+                COUNT(DISTINCT f_target_id) FILTER (
+                    WHERE f_follow_scene = 'subscription'
+                      AND f_target_type = 'channel'
+                      AND f_follow_status = 'active'
+                ) AS active_subscribed_channel_count,
+                COUNT(DISTINCT f_target_id) FILTER (
+                    WHERE f_follow_scene = 'subscription'
+                      AND f_target_type = 'channel'
+                      AND f_follow_status = 'active'
+                      AND EXISTS (
+                          SELECT 1
+                          FROM tb_inspiration_channel_item item
+                          WHERE item.f_channel_id = tb_inspiration_user_follow.f_target_id
+                            AND item.f_deleted = 0
+                            AND item.f_last_seen_time &gt;= #{recentContentStart}
+                      )
+                ) AS active_subscribed_recent_content_channel_count
+            FROM tb_inspiration_user_follow
+            WHERE f_deleted = 0
+        ),
+        fact_stats AS (
+            SELECT
+                (SELECT COUNT(*) FROM tb_inspiration_channel_item
+                 WHERE f_deleted = 0 AND f_presence_status = 'active') AS active_channel_item_count,
+                (SELECT COUNT(*) FROM tb_hotspot_item
+                 WHERE f_deleted = 0 AND f_display_status = 'active') AS active_hotspot_count,
+                (SELECT COUNT(*) FROM tb_hotspot_item
+                 WHERE f_deleted = 0 AND f_display_status = 'active'
+                   AND COALESCE(f_channel_coverage_count, 0) &gt; 1) AS multi_channel_hotspot_count,
+                (SELECT COUNT(*) FROM tb_hotspot_item
+                 WHERE f_deleted = 0 AND f_display_status = 'active'
+                   AND COALESCE(f_platform_coverage_count, 0) &gt; 1) AS cross_platform_hotspot_count
+        )
+        SELECT
+            (SELECT COUNT(*) FROM tb_inspiration_platform WHERE f_deleted = 0) AS platform_count,
+            COUNT(DISTINCT f_platform_id) FILTER (WHERE f_hotlist_enabled = true) AS hotlist_platform_count,
+            COUNT(DISTINCT f_platform_id) FILTER (WHERE hotlist_available) AS available_hotlist_platform_count,
+            (SELECT COUNT(*) FROM tb_inspiration_platform
+             WHERE f_deleted = 0 AND f_create_time &gt;= #{windowStart}) AS platform_new_count,
+            COUNT(*) AS channel_count,
+            COUNT(*) FILTER (WHERE f_hotlist_enabled = true) AS hotlist_channel_count,
+            COUNT(*) FILTER (WHERE hotlist_available) AS available_hotlist_channel_count,
+            COUNT(*) FILTER (WHERE f_create_time &gt;= #{windowStart}) AS channel_new_count,
+            COUNT(*) FILTER (
+                WHERE hotlist_available
+                  AND EXISTS (
+                      SELECT 1
+                      FROM tb_inspiration_channel_item item
+                      WHERE item.f_channel_id = channel_state.f_id
+                        AND item.f_deleted = 0
+                        AND item.f_last_seen_time &gt;= #{recentContentStart}
+                  )
+            ) AS hotlist_recent_content_channel_count,
+            COUNT(*) FILTER (WHERE directly_subscribable OR parameter_template) AS available_subscription_channel_count,
+            COUNT(*) FILTER (WHERE directly_subscribable) AS directly_subscribable_channel_count,
+            COUNT(*) FILTER (WHERE parameter_template) AS parameter_template_count,
+            COUNT(*) FILTER (WHERE f_manual_required = true) AS manual_required_channel_count,
+            COUNT(*) FILTER (WHERE issue_type IS NOT NULL) AS abnormal_channel_count,
+            MAX(follow_stats.active_subscription_count) AS active_subscription_count,
+            MAX(follow_stats.active_subscription_workspace_count) AS active_subscription_workspace_count,
+            MAX(follow_stats.active_subscribed_channel_count) AS active_subscribed_channel_count,
+            MAX(follow_stats.active_subscribed_recent_content_channel_count) AS active_subscribed_recent_content_channel_count,
+            MAX(run_stats.completed_run_count) AS completed_run_count,
+            MAX(run_stats.successful_run_count) AS successful_run_count,
+            MAX(run_stats.failed_run_count) AS failed_run_count,
+            MAX(run_stats.empty_run_count) AS empty_run_count,
+            MAX(run_stats.total_latency_millis) AS total_latency_millis,
+            MAX(run_stats.latest_collect_finished_time) AS latest_collect_finished_time,
+            MAX(run_stats.valid_item_count) AS valid_item_count,
+            COUNT(*) FILTER (WHERE issue_type IN ('collection_failed', 'no_snapshot', 'collection_overdue'))
+                AS runtime_incident_count,
+            COUNT(*) FILTER (WHERE issue_type IN ('manual_required', 'compliance_blocked', 'config_not_ready', 'lifecycle_blocked'))
+                + (SELECT COUNT(*) FROM tb_inspiration_platform p
+                   WHERE p.f_deleted = 0
+                     AND NOT EXISTS (
+                         SELECT 1 FROM tb_inspiration_channel c
+                         WHERE c.f_deleted = 0 AND c.f_platform_id = p.f_id
+                     )) AS governance_backlog_count,
+            MAX(fact_stats.active_channel_item_count) AS active_channel_item_count,
+            MAX(fact_stats.active_hotspot_count) AS active_hotspot_count,
+            MAX(fact_stats.multi_channel_hotspot_count) AS multi_channel_hotspot_count,
+            MAX(fact_stats.cross_platform_hotspot_count) AS cross_platform_hotspot_count
+        FROM channel_state
+        CROSS JOIN run_stats
+        CROSS JOIN follow_stats
+        CROSS JOIN fact_stats
+    </select>
+
+    <select id="listOverviewTrend"
+            resultType="com.pip.studio.module.inspiration.model.dto.InspirationAdminOverviewTrendRow">
+        WITH buckets AS (
+            SELECT generate_series(
+                CAST(#{windowStart} AS timestamp),
+                CAST(#{windowEnd} AS timestamp) - make_interval(secs =&gt; #{bucketSeconds}),
+                make_interval(secs =&gt; #{bucketSeconds})
+            ) AS bucket_time
+        )
+        SELECT
+            bucket.bucket_time,
+            COUNT(record.f_id) FILTER (WHERE record.f_finished_time IS NOT NULL) AS completed_run_count,
+            COUNT(record.f_id) FILTER (WHERE record.f_status IN ('succeeded', 'partial_failed')) AS successful_run_count,
+            COUNT(record.f_id) FILTER (WHERE record.f_status IN ('failed', 'timeout')) AS failed_run_count,
+            COALESCE(SUM(record.f_valid_count) FILTER (WHERE record.f_finished_time IS NOT NULL), 0)::bigint
+                AS valid_item_count,
+            COALESCE(SUM(
+                GREATEST(
+                    EXTRACT(EPOCH FROM (COALESCE(record.f_finished_time, record.f_started_time) - record.f_started_time)) * 1000,
+                    0
+                )
+            ) FILTER (WHERE record.f_finished_time IS NOT NULL), 0)::bigint AS total_latency_millis
+        FROM buckets bucket
+        LEFT JOIN tb_inspiration_collect_record record
+          ON record.f_deleted = 0
+         AND record.f_started_time &gt;= bucket.bucket_time
+         AND record.f_started_time &lt; bucket.bucket_time + make_interval(secs =&gt; #{bucketSeconds})
+        GROUP BY bucket.bucket_time
+        ORDER BY bucket.bucket_time
+    </select>
+
+    <select id="listOverviewBreakdown"
+            resultType="com.pip.studio.module.inspiration.model.dto.InspirationAdminOverviewBreakdownRow">
+        SELECT 'capability' AS dimension,
+               CASE
+                   WHEN f_hotlist_enabled = true AND f_subscription_enabled = true THEN 'dual'
+                   WHEN f_hotlist_enabled = true THEN 'hotlist_only'
+                   WHEN f_subscription_enabled = true THEN 'subscription_only'
+                   ELSE 'none'
+               END AS segment,
+               COUNT(*) AS channel_count
+        FROM tb_inspiration_channel
+        WHERE f_deleted = 0
+        GROUP BY CASE
+                     WHEN f_hotlist_enabled = true AND f_subscription_enabled = true THEN 'dual'
+                     WHEN f_hotlist_enabled = true THEN 'hotlist_only'
+                     WHEN f_subscription_enabled = true THEN 'subscription_only'
+                     ELSE 'none'
+                 END
+        UNION ALL
+        SELECT 'collect_mode', f_collect_mode, COUNT(*)
+        FROM tb_inspiration_channel
+        WHERE f_deleted = 0
+        GROUP BY f_collect_mode
+        UNION ALL
+        SELECT 'collect_policy', f_collect_policy, COUNT(*)
+        FROM tb_inspiration_channel
+        WHERE f_deleted = 0
+        GROUP BY f_collect_policy
+        UNION ALL
+        SELECT 'entry_type',
+               CASE WHEN f_entry_type = 'executable_channel' THEN 'executable' ELSE 'template' END,
+               COUNT(*)
+        FROM tb_inspiration_channel
+        WHERE f_deleted = 0
+        GROUP BY CASE WHEN f_entry_type = 'executable_channel' THEN 'executable' ELSE 'template' END
+        ORDER BY dimension, channel_count DESC, segment
+    </select>
+
+    <sql id="adminIssueCtes">
+        WITH follow_stats AS (
+            SELECT
+                f_target_id AS channel_id,
+                COUNT(*) AS affected_user_count,
+                COUNT(DISTINCT f_workspace_id) AS affected_workspace_count
+            FROM tb_inspiration_user_follow
+            WHERE f_follow_scene = 'subscription'
+              AND f_target_type = 'channel'
+              AND f_follow_status = 'active'
+              AND f_deleted = 0
+            GROUP BY f_target_id
+        ),
+        channel_issue_base AS (
+            SELECT
+                CASE
+                    WHEN c.f_manual_required = true THEN 'manual_required'
+                    WHEN c.f_compliance_status != 'allowed' THEN 'compliance_blocked'
+                    WHEN c.f_config_status IN ('incomplete', 'invalid') THEN 'config_not_ready'
+                    WHEN c.f_lifecycle_status IN ('restricted', 'disabled') THEN 'lifecycle_blocked'
+                    WHEN r.f_status IN ('failed', 'timeout')
+                         AND (c.f_collect_policy = 'always' OR COALESCE(follow.affected_user_count, 0) &gt; 0)
+                        THEN 'collection_failed'
+                    WHEN c.f_entry_type = 'executable_channel'
+                         AND c.f_lifecycle_status = 'active'
+                         AND (c.f_collect_policy = 'always' OR COALESCE(follow.affected_user_count, 0) &gt; 0)
+                         AND c.f_last_snapshot_collect_record_id IS NULL THEN 'no_snapshot'
+                    WHEN c.f_entry_type = 'executable_channel'
+                         AND c.f_lifecycle_status = 'active'
+                         AND (c.f_collect_policy = 'always' OR COALESCE(follow.affected_user_count, 0) &gt; 0)
+                         AND c.f_next_collect_time IS NOT NULL
+                         AND c.f_next_collect_time &lt; (
+                             #{now} - make_interval(secs =&gt; GREATEST(c.f_refresh_interval_seconds * 2, 3600))
+                         ) THEN 'collection_overdue'
+                    ELSE NULL
+                END AS issue_type,
+                CASE
+                    WHEN c.f_compliance_status = 'blocked' OR c.f_lifecycle_status = 'disabled' THEN 'critical'
+                    WHEN c.f_manual_required = true OR r.f_status IN ('failed', 'timeout') THEN 'high'
+                    ELSE 'warning'
+                END AS severity,
+                c.f_id AS channel_id,
+                c.f_channel_key AS channel_key,
+                c.f_channel_name AS channel_name,
+                p.f_id AS platform_id,
+                p.f_platform_key AS platform_key,
+                p.f_platform_name AS platform_name,
+                CASE
+                    WHEN c.f_manual_required = true THEN NULLIF(c.f_manual_required_reason, '')
+                    WHEN c.f_compliance_status != 'allowed' THEN 'compliance_' || c.f_compliance_status
+                    WHEN c.f_config_status IN ('incomplete', 'invalid') THEN 'config_' || c.f_config_status
+                    WHEN c.f_lifecycle_status IN ('restricted', 'disabled') THEN 'lifecycle_' || c.f_lifecycle_status
+                    WHEN r.f_status IN ('failed', 'timeout') THEN COALESCE(NULLIF(r.f_error_code, ''), 'collection_failed')
+                    WHEN c.f_last_snapshot_collect_record_id IS NULL THEN 'snapshot_missing'
+                    ELSE 'collection_overdue'
+                END AS reason_code,
+                CASE
+                    WHEN c.f_manual_required = true THEN COALESCE(NULLIF(c.f_manual_required_reason, ''), '渠道需要人工介入')
+                    WHEN c.f_compliance_status != 'allowed' THEN '渠道合规状态为 ' || c.f_compliance_status
+                    WHEN c.f_config_status IN ('incomplete', 'invalid') THEN '渠道配置状态为 ' || c.f_config_status
+                    WHEN c.f_lifecycle_status IN ('restricted', 'disabled') THEN '渠道生命周期为 ' || c.f_lifecycle_status
+                    WHEN r.f_status IN ('failed', 'timeout') THEN COALESCE(NULLIF(r.f_error_message, ''), '最近一次采集失败')
+                    WHEN c.f_last_snapshot_collect_record_id IS NULL THEN '渠道尚无权威快照'
+                    ELSE '渠道采集时间已超过预期窗口'
+                END AS reason_summary,
+                COALESCE(follow.affected_user_count, 0) AS affected_user_count,
+                COALESCE(follow.affected_workspace_count, 0) AS affected_workspace_count,
+                CASE
+                    WHEN c.f_manual_required = true THEN c.f_manual_required_time
+                    WHEN r.f_status IN ('failed', 'timeout') THEN r.f_started_time
+                    WHEN c.f_next_collect_time &lt; #{now} THEN c.f_next_collect_time
+                    ELSE NULL
+                END AS first_detected_time,
+                CASE
+                    WHEN r.f_status IN ('failed', 'timeout') THEN COALESCE(r.f_finished_time, r.f_started_time)
+                    WHEN c.f_manual_required = true THEN c.f_manual_required_time
+                    ELSE NULL
+                END AS last_detected_time
+            FROM tb_inspiration_channel c
+            LEFT JOIN tb_inspiration_platform p
+              ON p.f_id = c.f_platform_id
+             AND p.f_deleted = 0
+            LEFT JOIN tb_inspiration_collect_record r
+              ON r.f_id = c.f_last_collect_record_id
+             AND r.f_deleted = 0
+            LEFT JOIN follow_stats follow ON follow.channel_id = c.f_id
+            WHERE c.f_deleted = 0
+        ),
+        platform_issue_base AS (
+            SELECT
+                'no_channels' AS issue_type,
+                'warning' AS severity,
+                NULL::bigint AS channel_id,
+                NULL::varchar AS channel_key,
+                NULL::varchar AS channel_name,
+                p.f_id AS platform_id,
+                p.f_platform_key AS platform_key,
+                p.f_platform_name AS platform_name,
+                'platform_has_no_channels' AS reason_code,
+                '平台尚未关联任何渠道' AS reason_summary,
+                0::bigint AS affected_user_count,
+                0::bigint AS affected_workspace_count,
+                NULL::timestamp AS first_detected_time,
+                NULL::timestamp AS last_detected_time
+            FROM tb_inspiration_platform p
+            WHERE p.f_deleted = 0
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM tb_inspiration_channel c
+                  WHERE c.f_platform_id = p.f_id
+                    AND c.f_deleted = 0
+              )
+        ),
+        issues AS (
+            SELECT * FROM channel_issue_base WHERE issue_type IS NOT NULL
+            UNION ALL
+            SELECT * FROM platform_issue_base
+        ),
+        filtered_issues AS (
+            SELECT *
+            FROM issues
+            WHERE 1 = 1
+            <choose>
+                <when test="issueType == 'runtime'">
+                    AND issue_type IN ('collection_failed', 'no_snapshot', 'collection_overdue')
+                </when>
+                <when test="issueType == 'governance'">
+                    AND issue_type IN ('manual_required', 'compliance_blocked', 'config_not_ready', 'lifecycle_blocked', 'no_channels')
+                </when>
+                <when test="issueType != null and issueType != ''">
+                    AND issue_type = #{issueType}
+                </when>
+            </choose>
+            <if test="keyword != null and keyword != ''">
+                AND (
+                    COALESCE(channel_key, '') ILIKE CONCAT('%', #{keyword}, '%')
+                    OR COALESCE(channel_name, '') ILIKE CONCAT('%', #{keyword}, '%')
+                    OR COALESCE(platform_key, '') ILIKE CONCAT('%', #{keyword}, '%')
+                    OR COALESCE(platform_name, '') ILIKE CONCAT('%', #{keyword}, '%')
+                )
+            </if>
+        )
+    </sql>
+
+    <select id="listIssues"
+            resultType="com.pip.studio.module.inspiration.model.dto.InspirationAdminIssueRow">
+        <include refid="adminIssueCtes"/>
+        SELECT
+            issue_type,
+            severity,
+            channel_id,
+            channel_key,
+            channel_name,
+            platform_id,
+            platform_key,
+            platform_name,
+            reason_code,
+            reason_summary,
+            affected_user_count,
+            affected_workspace_count,
+            first_detected_time,
+            last_detected_time
+        FROM filtered_issues
+        ORDER BY
+            CASE severity WHEN 'critical' THEN 1 WHEN 'high' THEN 2 ELSE 3 END,
+            affected_workspace_count DESC,
+            affected_user_count DESC,
+            COALESCE(last_detected_time, first_detected_time) DESC NULLS LAST,
+            COALESCE(channel_id, platform_id) ASC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countIssues" resultType="java.lang.Long">
+        <include refid="adminIssueCtes"/>
+        SELECT COUNT(*) FROM filtered_issues
+    </select>
+
+    <sql id="adminRunFromWhere">
+        FROM tb_inspiration_collect_record r
+        JOIN tb_inspiration_channel c
+          ON c.f_id = r.f_channel_id
+         AND c.f_deleted = 0
+        LEFT JOIN tb_inspiration_platform p
+          ON p.f_id = c.f_platform_id
+         AND p.f_deleted = 0
+        WHERE r.f_deleted = 0
+        <if test="platformKey != null and platformKey != ''">
+            AND p.f_platform_key = #{platformKey}
+        </if>
+        <if test="channelId != null">
+            AND r.f_channel_id = #{channelId}
+        </if>
+        <if test="status != null and status != ''">
+            AND r.f_status = #{status}
+        </if>
+        <if test="triggerType != null and triggerType != ''">
+            AND r.f_trigger_type = #{triggerType}
+        </if>
+        <if test="startedFrom != null">
+            AND r.f_started_time &gt;= #{startedFrom}
+        </if>
+        <if test="startedTo != null">
+            AND r.f_started_time &lt; #{startedTo}
+        </if>
+    </sql>
+
+    <sql id="adminRunColumns">
+        r.f_id AS record_id,
+        r.f_channel_id AS channel_id,
+        c.f_channel_key AS channel_key,
+        c.f_channel_name AS channel_name,
+        p.f_id AS platform_id,
+        p.f_platform_key AS platform_key,
+        p.f_platform_name AS platform_name,
+        r.f_workspace_id AS workspace_id,
+        r.f_job_id AS job_id,
+        r.f_trigger_type AS trigger_type,
+        r.f_record_type AS record_type,
+        r.f_collect_mode AS collect_mode,
+        r.f_adapter_code AS adapter_code,
+        r.f_stage AS stage,
+        r.f_status AS status,
+        r.f_status_reason AS status_reason,
+        r.f_snapshot_authoritative AS snapshot_authoritative,
+        r.f_started_time AS started_time,
+        r.f_finished_time AS finished_time,
+        r.f_fetched_count AS fetched_count,
+        r.f_valid_count AS valid_count,
+        r.f_invalid_count AS invalid_count,
+        r.f_inserted_count AS inserted_count,
+        r.f_updated_count AS updated_count,
+        r.f_unchanged_count AS unchanged_count,
+        r.f_normalized_count AS normalized_count,
+        r.f_failed_count AS failed_count,
+        r.f_skipped_count AS skipped_count,
+        r.f_observation_count AS observation_count,
+        r.f_quality_score AS quality_score,
+        r.f_quality_level AS quality_level,
+        r.f_quality_reason AS quality_reason,
+        r.f_risk_type AS risk_type,
+        r.f_risk_level AS risk_level,
+        r.f_next_action AS next_action,
+        r.f_error_code AS error_code,
+        r.f_error_message AS error_message,
+        CAST(r.f_execution_snapshot_json AS text) AS execution_snapshot_json,
+        CAST(r.f_diagnostic_json AS text) AS diagnostic_json
+    </sql>
+
+    <select id="listRuns"
+            resultType="com.pip.studio.module.inspiration.model.dto.InspirationAdminRunRow">
+        SELECT <include refid="adminRunColumns"/>
+        <include refid="adminRunFromWhere"/>
+        ORDER BY r.f_started_time DESC, r.f_id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countRuns" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        <include refid="adminRunFromWhere"/>
+    </select>
+
+    <select id="selectRun"
+            resultType="com.pip.studio.module.inspiration.model.dto.InspirationAdminRunRow">
+        SELECT <include refid="adminRunColumns"/>
+        FROM tb_inspiration_collect_record r
+        JOIN tb_inspiration_channel c
+          ON c.f_id = r.f_channel_id
+         AND c.f_deleted = 0
+        LEFT JOIN tb_inspiration_platform p
+          ON p.f_id = c.f_platform_id
+         AND p.f_deleted = 0
+        WHERE r.f_id = #{recordId}
+          AND r.f_deleted = 0
+        LIMIT 1
+    </select>
+
+    <sql id="adminRunItemFromWhere">
+        FROM tb_inspiration_item_observation observation
+        JOIN tb_inspiration_channel_item item
+          ON item.f_id = observation.f_channel_item_id
+         AND item.f_deleted = 0
+        WHERE observation.f_collect_record_id = #{recordId}
+        <if test="keyword != null and keyword != ''">
+            AND (
+                item.f_title ILIKE CONCAT('%', #{keyword}, '%')
+                OR item.f_summary ILIKE CONCAT('%', #{keyword}, '%')
+                OR item.f_channel_item_key ILIKE CONCAT('%', #{keyword}, '%')
+            )
+        </if>
+        <if test="hitInRecord != null">
+            AND observation.f_hit_in_record = #{hitInRecord}
+        </if>
+    </sql>
+
+    <select id="listRunItems"
+            resultType="com.pip.studio.module.inspiration.model.dto.InspirationAdminObservationRow">
+        SELECT
+            observation.f_observation_date AS observation_date,
+            observation.f_id AS observation_id,
+            observation.f_collect_record_id AS collect_record_id,
+            observation.f_channel_item_id AS channel_item_id,
+            observation.f_hotspot_item_id AS hotspot_item_id,
+            item.f_title AS item_title,
+            observation.f_captured_time AS captured_time,
+            observation.f_hit_in_record AS hit_in_record,
+            observation.f_rank_no AS rank_no,
+            observation.f_heat_rank_no AS heat_rank_no,
+            observation.f_heat_source AS heat_source,
+            observation.f_raw_heat_text AS raw_heat_text,
+            observation.f_raw_heat_value AS raw_heat_value,
+            observation.f_heat_score AS heat_score,
+            observation.f_channel_coverage_count AS channel_coverage_count,
+            observation.f_platform_coverage_count AS platform_coverage_count,
+            observation.f_trend_status AS trend_status,
+            observation.f_observation_status AS observation_status,
+            observation.f_observation_reason AS observation_reason,
+            observation.f_miss_count AS miss_count,
+            observation.f_heat_confidence AS heat_confidence,
+            observation.f_heat_reason AS heat_reason,
+            CAST(observation.f_metric_json AS text) AS metric_json,
+            observation.f_tracking_tier AS tracking_tier,
+            observation.f_tracking_until AS tracking_until
+        <include refid="adminRunItemFromWhere"/>
+        ORDER BY observation.f_captured_time DESC, observation.f_id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countRunItems" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        <include refid="adminRunItemFromWhere"/>
+    </select>
+
+    <sql id="adminChannelItemWhere">
+        FROM tb_inspiration_channel_item i
+        WHERE i.f_deleted = 0
+          AND i.f_channel_id = #{channelId}
+        <if test="keyword != null and keyword != ''">
+            AND (
+                i.f_title ILIKE CONCAT('%', #{keyword}, '%')
+                OR i.f_summary ILIKE CONCAT('%', #{keyword}, '%')
+                OR i.f_author ILIKE CONCAT('%', #{keyword}, '%')
+            )
+        </if>
+        <if test="presenceStatus != null and presenceStatus != ''">
+            AND i.f_presence_status = #{presenceStatus}
+        </if>
+    </sql>
+
+    <sql id="adminChannelItemColumns">
+        i.f_id AS item_id,
+        i.f_channel_id AS channel_id,
+        i.f_workspace_id AS workspace_id,
+        i.f_channel_item_key AS channel_item_key,
+        i.f_external_id AS external_id,
+        i.f_title AS title,
+        i.f_summary AS summary,
+        i.f_author AS author,
+        i.f_content_language AS content_language,
+        i.f_source_url AS source_url,
+        i.f_canonical_url AS canonical_url,
+        i.f_cover_source_url AS cover_source_url,
+        i.f_cover_storage_key AS cover_storage_key,
+        i.f_content_format AS content_format,
+        i.f_content_size_bytes AS content_size_bytes,
+        CAST(i.f_media_json AS text) AS media_json,
+        i.f_published_time AS published_time,
+        i.f_source_updated_time AS source_updated_time,
+        i.f_feed_time AS feed_time,
+        i.f_current_rank_no AS current_rank_no,
+        i.f_heat_available AS heat_available,
+        i.f_current_raw_heat_text AS current_raw_heat_text,
+        i.f_current_raw_heat_value AS current_raw_heat_value,
+        i.f_heat_score AS heat_score,
+        CAST(i.f_metric_json AS text) AS metric_json,
+        i.f_compliance_status AS compliance_status,
+        i.f_rights_status AS rights_status,
+        i.f_first_seen_time AS first_seen_time,
+        i.f_last_seen_time AS last_seen_time,
+        i.f_content_changed_time AS content_changed_time,
+        i.f_presence_status AS presence_status,
+        i.f_update_time AS update_time
+    </sql>
+
+    <select id="listChannelItems"
+            resultType="com.pip.studio.module.inspiration.model.dto.InspirationAdminChannelItemRow">
+        SELECT <include refid="adminChannelItemColumns"/>
+        <include refid="adminChannelItemWhere"/>
+        ORDER BY COALESCE(i.f_feed_time, i.f_published_time, i.f_last_seen_time) DESC, i.f_id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countChannelItems" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        <include refid="adminChannelItemWhere"/>
+    </select>
+
+    <select id="selectChannelItem"
+            resultType="com.pip.studio.module.inspiration.model.dto.InspirationAdminChannelItemRow">
+        SELECT <include refid="adminChannelItemColumns"/>
+        FROM tb_inspiration_channel_item i
+        WHERE i.f_id = #{itemId}
+          AND i.f_channel_id = #{channelId}
+          AND i.f_deleted = 0
+        LIMIT 1
+    </select>
+
+    <select id="selectSubscriptionSummary"
+            resultType="com.pip.studio.module.inspiration.model.dto.InspirationAdminSubscriptionSummaryRow">
+        WITH follow_summary AS (
+            SELECT
+                COUNT(*) AS subscription_count,
+                COUNT(DISTINCT f_workspace_id) AS workspace_count,
+                CAST(COALESCE(jsonb_object_agg(f_inspiration_type, type_count), '{}'::jsonb) AS text)
+                    AS inspiration_type_counts_json
+            FROM (
+                SELECT f_inspiration_type, COUNT(*) AS type_count
+                FROM tb_inspiration_user_follow
+                WHERE f_target_id = #{channelId}
+                  AND f_target_type = 'channel'
+                  AND f_follow_scene = 'subscription'
+                  AND f_follow_status = 'active'
+                  AND f_deleted = 0
+                GROUP BY f_inspiration_type
+            ) type_counts
+        ),
+        websub AS (
+            SELECT *
+            FROM tb_inspiration_websub_subscription
+            WHERE f_channel_id = #{channelId}
+              AND f_deleted = 0
+            ORDER BY f_update_time DESC, f_id DESC
+            LIMIT 1
+        )
+        SELECT
+            c.f_id AS channel_id,
+            COALESCE(follow.subscription_count, 0) AS subscription_count,
+            COALESCE(follow.workspace_count, 0) AS workspace_count,
+            COALESCE(follow.inspiration_type_counts_json, '{}') AS inspiration_type_counts_json,
+            COALESCE(websub.f_status, 'not_configured') AS web_sub_status,
+            COALESCE(websub.f_verification_status, 'unknown') AS web_sub_verification_status,
+            websub.f_lease_expires_at AS web_sub_lease_expires_time,
+            websub.f_renew_at AS web_sub_renew_time,
+            websub.f_last_success_time AS web_sub_last_success_time,
+            COALESCE(websub.f_failure_count, 0) AS web_sub_failure_count,
+            COALESCE(websub.f_last_error_code, '') AS web_sub_last_error_code,
+            COALESCE(websub.f_last_error_message, '') AS web_sub_last_error_message
+        FROM tb_inspiration_channel c
+        CROSS JOIN follow_summary follow
+        LEFT JOIN websub ON true
+        WHERE c.f_id = #{channelId}
+          AND c.f_deleted = 0
+    </select>
+
+    <select id="selectBatchImpact"
+            resultType="com.pip.studio.module.inspiration.model.dto.InspirationAdminBatchImpactRow">
+        SELECT
+            COUNT(*) AS affected_subscription_count,
+            COUNT(DISTINCT f_workspace_id) AS affected_workspace_count
+        FROM tb_inspiration_user_follow
+        WHERE f_target_type = 'channel'
+          AND f_follow_scene = 'subscription'
+          AND f_follow_status = 'active'
+          AND f_deleted = 0
+          AND f_target_id IN
+          <foreach collection="channelIds" item="channelId" open="(" separator="," close=")">
+              #{channelId}
+          </foreach>
+    </select>
+
+    <select id="selectHotspot"
+            resultType="com.pip.studio.module.inspiration.model.dto.InspirationAdminHotspotRow">
+        SELECT
+            hotspot.f_id AS hotspot_id,
+            hotspot.f_hotspot_key AS hotspot_key,
+            hotspot.f_title AS title,
+            hotspot.f_summary AS summary,
+            hotspot.f_primary_channel_item_id AS primary_channel_item_id,
+            CAST(hotspot.f_source_channel_item_ids_json AS text) AS source_channel_item_ids_json,
+            hotspot.f_heat_score AS heat_score,
+            hotspot.f_heat_change AS heat_change,
+            hotspot.f_heat_score_time AS heat_score_time,
+            hotspot.f_channel_coverage_count AS channel_coverage_count,
+            hotspot.f_platform_coverage_count AS platform_coverage_count,
+            hotspot.f_trend_status AS trend_status,
+            hotspot.f_first_seen_time AS first_seen_time,
+            hotspot.f_last_seen_time AS last_seen_time,
+            hotspot.f_display_status AS display_status,
+            hotspot.f_suppression_reason AS suppression_reason,
+            CAST(hotspot.f_merge_evidence_json AS text) AS merge_evidence_json,
+            hotspot.f_update_time AS update_time
+        FROM tb_hotspot_item hotspot
+        WHERE hotspot.f_id = #{hotspotId}
+          AND hotspot.f_deleted = 0
+        LIMIT 1
+    </select>
+
+    <sql id="adminHotspotSourceFromWhere">
+        FROM tb_hotspot_item hotspot
+        JOIN LATERAL jsonb_array_elements_text(hotspot.f_source_channel_item_ids_json) source_item_id
+          ON true
+        JOIN tb_inspiration_channel_item item
+          ON item.f_id = CAST(source_item_id.value AS bigint)
+         AND item.f_deleted = 0
+        JOIN tb_inspiration_channel channel
+          ON channel.f_id = item.f_channel_id
+         AND channel.f_deleted = 0
+        LEFT JOIN tb_inspiration_platform platform
+          ON platform.f_id = channel.f_platform_id
+         AND platform.f_deleted = 0
+        WHERE hotspot.f_id = #{hotspotId}
+          AND hotspot.f_deleted = 0
+    </sql>
+
+    <select id="listHotspotSources"
+            resultType="com.pip.studio.module.inspiration.model.dto.InspirationAdminHotspotSourceRow">
+        SELECT
+            item.f_id AS item_id,
+            channel.f_id AS channel_id,
+            channel.f_channel_key AS channel_key,
+            channel.f_channel_name AS channel_name,
+            platform.f_id AS platform_id,
+            COALESCE(platform.f_platform_key, '') AS platform_key,
+            COALESCE(platform.f_platform_name, '') AS platform_name,
+            item.f_title AS title,
+            item.f_source_url AS source_url,
+            item.f_canonical_url AS canonical_url,
+            item.f_current_rank_no AS current_rank_no,
+            item.f_current_raw_heat_text AS current_raw_heat_text,
+            item.f_current_raw_heat_value AS current_raw_heat_value,
+            item.f_heat_score AS heat_score,
+            CAST(item.f_metric_json AS text) AS metric_json,
+            item.f_published_time AS published_time,
+            item.f_last_seen_time AS last_seen_time,
+            item.f_presence_status AS presence_status
+        <include refid="adminHotspotSourceFromWhere"/>
+        ORDER BY
+            item.f_heat_score DESC NULLS LAST,
+            item.f_current_rank_no ASC NULLS LAST,
+            item.f_last_seen_time DESC,
+            item.f_id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countHotspotSources" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        <include refid="adminHotspotSourceFromWhere"/>
+    </select>
+
+    <select id="selectCatalogStatus"
+            resultType="com.pip.studio.module.inspiration.model.dto.InspirationAdminCatalogStatusRow">
+        SELECT
+            (SELECT COUNT(*) FROM tb_inspiration_platform WHERE f_deleted = 0) AS platform_count,
+            COUNT(*) AS channel_count,
+            COUNT(*) FILTER (WHERE f_hotlist_enabled = true) AS hotlist_channel_count,
+            COUNT(*) FILTER (WHERE f_subscription_enabled = true) AS subscription_channel_count,
+            COUNT(*) FILTER (WHERE f_hotlist_enabled = true AND f_subscription_enabled = true)
+                AS dual_capability_channel_count,
+            COUNT(*) FILTER (WHERE f_entry_type = 'executable_channel') AS executable_channel_count,
+            COUNT(*) FILTER (
+                WHERE f_entry_type IN ('route_template', 'bridge_template', 'account_template')
+            ) AS template_channel_count,
+            COUNT(*) FILTER (WHERE f_source_scope = 'workspace') AS workspace_channel_count,
+            (SELECT MAX(f_update_time) FROM tb_inspiration_platform WHERE f_deleted = 0)
+                AS latest_platform_update_time,
+            MAX(f_update_time) AS latest_channel_update_time
+        FROM tb_inspiration_channel
+        WHERE f_deleted = 0
+    </select>
+</mapper>

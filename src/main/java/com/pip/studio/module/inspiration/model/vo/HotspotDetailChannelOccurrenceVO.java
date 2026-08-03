@@ -45,7 +45,7 @@ public class HotspotDetailChannelOccurrenceVO {
     @Schema(description = "是否已有可站内阅读的正文")
     Boolean contentAvailable;
 
-    @Schema(description = "用户侧原文状态：ready、fetching、empty")
+    @Schema(description = "用户侧原文状态：ready、fetching、unavailable")
     String contentStatus;
 
     @Schema(description = "最近排名")

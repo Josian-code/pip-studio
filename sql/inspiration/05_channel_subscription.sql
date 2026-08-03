@@ -7055,63 +7055,9 @@ BEGIN
 END
 $$;
 
-INSERT INTO tb_inspiration_channel (f_id, f_source_scope, f_platform_id, f_channel_key, f_channel_name, f_channel_description, f_icon_source_url, f_icon_storage_key, f_source_kind, f_hotlist_enabled, f_subscription_enabled, f_recommended_inspiration_type, f_entry_type, f_is_primary_hotlist, f_template_channel_id, f_template_version, f_instance_parameter_hash, f_region_override, f_language_override, f_timezone_override, f_subscription_catalog_visible, f_followable, f_collect_policy, f_collect_mode, f_adapter_code, f_auth_mode, f_source_url, f_source_url_hash, f_home_url, f_template_schema_json, f_config_schema_version, f_config_status, f_config_hash, f_config_json, f_credential_profile_key, f_refresh_interval_seconds, f_priority, f_lifecycle_status, f_compliance_status, f_compliance_json, f_manual_required, f_manual_required_reason, f_heat_weight, f_sort_weight, f_meta_json)
-SELECT f_id, f_source_scope, f_platform_id, f_channel_key, f_channel_name, f_channel_description, f_icon_source_url, f_icon_storage_key, f_source_kind, f_hotlist_enabled, f_subscription_enabled, f_recommended_inspiration_type, f_entry_type, f_is_primary_hotlist, f_template_channel_id, f_template_version, f_instance_parameter_hash, f_region_override, f_language_override, f_timezone_override, f_subscription_catalog_visible, f_followable, f_collect_policy, f_collect_mode, f_adapter_code, f_auth_mode, f_source_url, f_source_url_hash, f_home_url, f_template_schema_json, f_config_schema_version, f_config_status, f_config_hash, f_config_json, f_credential_profile_key, f_refresh_interval_seconds, f_priority, f_lifecycle_status, f_compliance_status, f_compliance_json, f_manual_required, f_manual_required_reason, f_heat_weight, f_sort_weight, f_meta_json FROM tmp_canonical_subscription_channel_seed
+INSERT INTO tb_inspiration_channel (f_id, f_source_scope, f_platform_id, f_channel_key, f_channel_name, f_channel_description, f_icon_source_url, f_icon_storage_key, f_source_kind, f_hotlist_enabled, f_subscription_enabled, f_recommended_inspiration_type, f_entry_type, f_is_primary_hotlist, f_template_channel_id, f_template_version, f_instance_parameter_hash, f_region_override, f_language_override, f_timezone_override, f_hotlist_catalog_visible, f_subscription_catalog_visible, f_followable, f_collect_policy, f_collect_mode, f_adapter_code, f_auth_mode, f_source_url, f_source_url_hash, f_home_url, f_template_schema_json, f_config_schema_version, f_config_status, f_config_hash, f_config_json, f_credential_profile_key, f_refresh_interval_seconds, f_priority, f_lifecycle_status, f_compliance_status, f_compliance_json, f_manual_required, f_manual_required_reason, f_heat_weight, f_sort_weight, f_meta_json)
+SELECT f_id, f_source_scope, f_platform_id, f_channel_key, f_channel_name, f_channel_description, f_icon_source_url, f_icon_storage_key, f_source_kind, f_hotlist_enabled, f_subscription_enabled, f_recommended_inspiration_type, f_entry_type, f_is_primary_hotlist, f_template_channel_id, f_template_version, f_instance_parameter_hash, f_region_override, f_language_override, f_timezone_override, f_hotlist_enabled AND f_entry_type = 'executable_channel', f_subscription_catalog_visible, f_followable, f_collect_policy, f_collect_mode, f_adapter_code, f_auth_mode, f_source_url, f_source_url_hash, f_home_url, f_template_schema_json, f_config_schema_version, f_config_status, f_config_hash, f_config_json, f_credential_profile_key, f_refresh_interval_seconds, f_priority, f_lifecycle_status, f_compliance_status, f_compliance_json, f_manual_required, f_manual_required_reason, f_heat_weight, f_sort_weight, f_meta_json FROM tmp_canonical_subscription_channel_seed
 ON CONFLICT (f_channel_key) WHERE f_source_scope = 'system' AND f_deleted = 0
-DO UPDATE SET
-    f_platform_id = EXCLUDED.f_platform_id,
-    f_channel_name = EXCLUDED.f_channel_name,
-    f_channel_description = EXCLUDED.f_channel_description,
-    f_icon_source_url = EXCLUDED.f_icon_source_url,
-    f_icon_storage_key = EXCLUDED.f_icon_storage_key,
-    f_source_kind = EXCLUDED.f_source_kind,
-    f_hotlist_enabled = EXCLUDED.f_hotlist_enabled,
-    f_subscription_enabled = EXCLUDED.f_subscription_enabled,
-    f_recommended_inspiration_type = EXCLUDED.f_recommended_inspiration_type,
-    f_entry_type = EXCLUDED.f_entry_type,
-    f_is_primary_hotlist = EXCLUDED.f_is_primary_hotlist,
-    f_template_channel_id = EXCLUDED.f_template_channel_id,
-    f_template_version = EXCLUDED.f_template_version,
-    f_instance_parameter_hash = EXCLUDED.f_instance_parameter_hash,
-    f_region_override = EXCLUDED.f_region_override,
-    f_language_override = EXCLUDED.f_language_override,
-    f_timezone_override = EXCLUDED.f_timezone_override,
-    f_subscription_catalog_visible = EXCLUDED.f_subscription_catalog_visible,
-    f_followable = EXCLUDED.f_followable,
-    f_collect_policy = EXCLUDED.f_collect_policy,
-    f_collect_mode = EXCLUDED.f_collect_mode,
-    f_adapter_code = EXCLUDED.f_adapter_code,
-    f_auth_mode = EXCLUDED.f_auth_mode,
-    f_source_url = EXCLUDED.f_source_url,
-    f_source_url_hash = EXCLUDED.f_source_url_hash,
-    f_home_url = EXCLUDED.f_home_url,
-    f_template_schema_json = EXCLUDED.f_template_schema_json,
-    f_config_schema_version = EXCLUDED.f_config_schema_version,
-    f_config_status = EXCLUDED.f_config_status,
-    f_config_hash = EXCLUDED.f_config_hash,
-    f_config_json = EXCLUDED.f_config_json,
-    f_credential_profile_key = EXCLUDED.f_credential_profile_key,
-    f_refresh_interval_seconds = EXCLUDED.f_refresh_interval_seconds,
-    f_priority = EXCLUDED.f_priority,
-    f_lifecycle_status = EXCLUDED.f_lifecycle_status,
-    f_compliance_status = EXCLUDED.f_compliance_status,
-    f_compliance_json = EXCLUDED.f_compliance_json,
-    f_manual_required = EXCLUDED.f_manual_required,
-    f_manual_required_reason = EXCLUDED.f_manual_required_reason,
-    f_heat_weight = EXCLUDED.f_heat_weight,
-    f_sort_weight = EXCLUDED.f_sort_weight,
-    f_meta_json = EXCLUDED.f_meta_json,
-    f_update_time = CURRENT_TIMESTAMP;
-
-DELETE FROM tb_inspiration_channel target
-WHERE target.f_source_scope = 'system'
-  AND target.f_deleted = 0
-  AND target.f_hotlist_enabled = false
-  AND target.f_subscription_enabled = true
-  AND target.f_entry_type = 'executable_channel'
-  AND NOT EXISTS (
-      SELECT 1 FROM tmp_canonical_subscription_channel_seed seed
-      WHERE seed.f_channel_key = target.f_channel_key
-  );
+DO NOTHING;
 
 COMMIT;

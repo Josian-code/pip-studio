@@ -65,7 +65,7 @@ describe("video subscription playback", () => {
     expect(open).toHaveBeenCalledOnce();
   });
 
-  it("renders the same embedded player in the in-app detail", async () => {
+  it("loads the embedded player in detail without starting autoplay", async () => {
     const host = document.createElement("div");
     document.body.appendChild(host);
     app = createApp({
@@ -77,7 +77,10 @@ describe("video subscription playback", () => {
     await nextTick();
 
     const iframe = host.querySelector<HTMLIFrameElement>(".inspiration-detail-video iframe");
+    expect(iframe).not.toBeNull();
     expect(iframe?.src).toContain("player.bilibili.com");
+    expect(iframe?.src).toContain("autoplay=0");
+    expect(iframe?.src).not.toContain("muted=true");
     expect(iframe?.hasAttribute("allowfullscreen")).toBe(true);
     expect(iframe?.hasAttribute("sandbox")).toBe(false);
   });

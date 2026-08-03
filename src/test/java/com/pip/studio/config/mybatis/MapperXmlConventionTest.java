@@ -8,12 +8,15 @@ import com.pip.studio.module.inspiration.mapper.TbInspirationCollectRecordMapper
 import com.pip.studio.module.inspiration.mapper.TbInspirationItemObservationMapper;
 import com.pip.studio.module.inspiration.mapper.TbInspirationUserFollowMapper;
 import org.apache.ibatis.builder.xml.XMLMapperBuilder;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.reflection.ParamNameResolver;
 import org.apache.ibatis.session.Configuration;
 import org.junit.jupiter.api.Test;
 
 import java.io.InputStream;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Method;
+import java.util.Arrays;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
@@ -112,6 +115,59 @@ class MapperXmlConventionTest {
     }
 
     @Test
+    void governanceCountDeclaresAndBindsEveryParameterUsedBySharedWhereClause() throws Exception {
+        Configuration configuration = new Configuration();
+        Path mapperXml = MAPPER_DIRECTORY.resolve("TbInspirationChannelMapper.xml");
+        try (InputStream inputStream = Files.newInputStream(mapperXml)) {
+            new XMLMapperBuilder(
+                    inputStream,
+                    configuration,
+                    mapperXml.toString(),
+                    configuration.getSqlFragments()
+            ).parse();
+        }
+        Method countMethod = Arrays.stream(TbInspirationChannelMapper.class.getDeclaredMethods())
+                .filter(method -> "countGovernanceChannels".equals(method.getName()))
+                .findFirst()
+                .orElseThrow();
+
+        assertThat(Arrays.stream(countMethod.getParameters())
+                .map(parameter -> parameter.getAnnotation(Param.class))
+                .filter(annotation -> annotation != null)
+                .map(Param::value))
+                .contains("channelId", "channelIds");
+
+        Object parameters = new ParamNameResolver(configuration, countMethod).getNamedParams(new Object[]{
+                null,
+                List.of(11L),
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                ""
+        });
+        String sql = configuration.getMappedStatement(
+                        TbInspirationChannelMapper.class.getName() + ".countGovernanceChannels"
+                )
+                .getBoundSql(parameters)
+                .getSql();
+
+        assertThat(sql)
+                .contains("SELECT COUNT(*)")
+                .contains("AND c.f_id IN");
+    }
+
+    @Test
     void hotspotInsertKeepsPostgresqlJsonbTypeHandlers() throws Exception {
         String mapperXml = Files.readString(MAPPER_DIRECTORY.resolve("TbHotspotItemMapper.xml"));
         String typeHandler = "com.pip.studio.config.mybatis.handler.PostgresJsonbTypeHandler";
@@ -189,7 +245,11 @@ class MapperXmlConventionTest {
                 .doesNotContain("final.rank_delta >= 3")
                 .doesNotContain("final.rank_delta <= -3")
                 .contains("AND c.f_hotlist_enabled = true")
-                .contains("AND c.f_entry_type = 'executable_channel'");
+                .contains("AND c.f_entry_type = 'executable_channel'")
+                .contains("ranked_values AS MATERIALIZED")
+                .contains("ORDER BY hotspot.f_id")
+                .contains("FOR UPDATE OF hotspot SKIP LOCKED")
+                .contains("JOIN locked_targets target");
     }
 
     @Test

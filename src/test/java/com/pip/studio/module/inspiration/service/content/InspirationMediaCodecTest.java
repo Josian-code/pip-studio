@@ -183,4 +183,28 @@ class InspirationMediaCodecTest {
                 mimeType, "", 0L, 0L, 0, 0, "", ""
         );
     }
+
+    @Test
+    void genericVideoAndAudioPagesRemainReadableEvenWhenNotEmbeddable() {
+        String videoPage = "https://www.douyin.com/video/123456789";
+        String audioPage = "https://music.163.com/song?id=123456";
+
+        List<InspirationMediaDTO> video = codec.withEntryPlaybackCandidate(
+                List.of(), "video", videoPage, "https://img.example.com/video.jpg"
+        );
+        List<InspirationMediaDTO> audio = codec.withEntryPlaybackCandidate(
+                List.of(), "audio", audioPage, "https://img.example.com/audio.jpg"
+        );
+
+        assertThat(video).singleElement()
+                .extracting(InspirationMediaDTO::type, InspirationMediaDTO::sourceUrl, InspirationMediaDTO::source)
+                .containsExactly("video", videoPage, "entry_page");
+        assertThat(audio).singleElement()
+                .extracting(InspirationMediaDTO::type, InspirationMediaDTO::sourceUrl, InspirationMediaDTO::source)
+                .containsExactly("audio", audioPage, "entry_page");
+        assertThat(OriginalContentReadabilityPolicy.hasReadableMedia(
+                video, "https://img.example.com/video.jpg", "video"
+        )).isTrue();
+        assertThat(playbackResolver.resolve(video.getFirst()).getPlaybackAvailable()).isFalse();
+    }
 }

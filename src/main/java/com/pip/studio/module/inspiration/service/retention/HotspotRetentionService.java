@@ -145,6 +145,7 @@ public class HotspotRetentionService {
                 channelItemIndustryDeleted + hotspotItemIndustryDeleted,
                 observationPartitionsDeleted,
                 collectRecordDeleted,
+                expiredFailureEvidenceStorageKeys.size(),
                 false
         );
     }
@@ -243,6 +244,7 @@ public class HotspotRetentionService {
      * @param itemIndustryDeleted  清理的热点行业关系数
      * @param observationPartitionsDeleted 清理的热点观测分区数
      * @param collectRecordDeleted 清理的渠道采集记录数
+     * @param failureEvidenceObjectCount 尝试清理的失败证据对象数
      * @param skipped              是否因为其他实例已取得清理锁而跳过
      */
     public record RetentionCleanupResult(
@@ -251,10 +253,11 @@ public class HotspotRetentionService {
             int itemIndustryDeleted,
             int observationPartitionsDeleted,
             int collectRecordDeleted,
+            int failureEvidenceObjectCount,
             boolean skipped
     ) {
         private static RetentionCleanupResult lockSkipped() {
-            return new RetentionCleanupResult(0, 0, 0, 0, 0, true);
+            return new RetentionCleanupResult(0, 0, 0, 0, 0, 0, true);
         }
     }
 }

@@ -39,6 +39,19 @@ public enum HotspotJobTypeEnum {
             false
     ),
     /**
+     * 灵感资讯后台批量治理。
+     */
+    ADMIN_BATCH_GOVERNANCE(
+            "inspiration_admin_batch_governance",
+            "灵感渠道批量治理",
+            "执行灵感渠道批量治理",
+            "inspiration.adminBatchGovernance",
+            "灵感渠道批量治理结果",
+            false,
+            true,
+            false
+    ),
+    /**
      * 用户按需触发的订阅原文补齐。
      */
     ORIGINAL_CONTENT_FETCH(

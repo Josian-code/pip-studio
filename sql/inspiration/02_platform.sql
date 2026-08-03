@@ -3,14 +3,6 @@
 -- Catalog SHA-256: e0c3289b907dfa72681ab6878b32c3c82f7b41dd8d2bfd1db41650555cfc4e4b
 BEGIN;
 
--- Remove identifiers from the former build-time reference compiler before re-seeding canonical keys.
-DELETE FROM tb_inspiration_channel
-WHERE f_source_scope = 'system'
-  AND f_deleted = 0
-  AND (LOWER(f_channel_key) LIKE 'folo-%'
-       OR LOWER(f_channel_key) LIKE 'dailyhot-%'
-       OR LOWER(f_channel_key) LIKE 'newsnow-%');
-
 CREATE TEMP TABLE tmp_canonical_platform_seed (
     f_id bigint,
     f_platform_key varchar(128),
@@ -5007,7 +4999,7 @@ INSERT INTO tmp_canonical_platform_seed VALUES
     (1102122478788720, 'ux-movement', 'UX Movement', 'other', 'international', 'und', 'UTC', 'https://uxmovement.com/', '[]'::jsonb, 'active', 0.92, 14059, '{"platformLogo":{"width":32,"height":32,"version":"hotspot-platform-logo-catalog-v2","sourceKind":"local_catalog","qualityTier":"low","hotspotReady":false,"resolvedHost":"uxmovement.com"},"sourceClassification":{"method":"channel_aggregate","categoryKeys":["pending_review"]}}'::jsonb),
     (1102724610019638, 'uxplanet-org', 'UX Planet', 'other', 'international', 'und', 'UTC', 'https://uxplanet.org/', '[]'::jsonb, 'active', 0.92, 14063, '{"platformLogo":{"width":32,"height":32,"version":"hotspot-platform-logo-catalog-v2","sourceKind":"local_catalog","qualityTier":"low","hotspotReady":false,"resolvedHost":"uxplanet.org"},"sourceClassification":{"method":"channel_aggregate","categoryKeys":["pending_review"]}}'::jsonb),
     (1105053224211202, 'v1tx', 'v1tx', 'media', 'international', 'und', 'UTC', 'https://v1tx.com/', '[]'::jsonb, 'active', 0.95, 31518, '{"heat":0,"platformLogo":{"width":32,"height":32,"version":"hotspot-platform-logo-catalog-v2","sourceKind":"local_catalog","qualityTier":"low","hotspotReady":false,"resolvedHost":"v1tx.com"}}'::jsonb),
-    (1102835625901088, 'v2ex', 'V2EX', 'community', 'domestic', 'zh-CN', 'Asia/Shanghai', 'https://www.v2ex.com/', '[]'::jsonb, 'active', 0.93, 500, '{"heat":25555,"platformLogo":{"width":192,"height":192,"version":"hotspot-platform-logo-catalog-v2","sourceKind":"local_catalog","qualityTier":"high","hotspotReady":true,"resolvedHost":"www.v2ex.com"},"sourceClassification":{"method":"channel_aggregate","categoryKeys":["programming","sport"]}}'::jsonb),
+    (1102835625901088, 'v2ex', 'V2EX', 'community', 'domestic', 'zh-CN', 'Asia/Shanghai', 'https://www.v2ex.com/', '[]'::jsonb, 'active', 0.93, 500, '{"heat":25555,"platformLogo":{"width":1024,"height":1024,"version":"hotspot-platform-logo-catalog-v2","sourceKind":"local_catalog","qualityTier":"high","hotspotReady":true,"resolvedHost":"www.v2ex.com"},"sourceClassification":{"method":"channel_aggregate","categoryKeys":["programming","sport"]}}'::jsonb),
     (1102203726673099, 'v2fy-com', 'v2fy.com', 'other', 'international', 'und', 'UTC', 'https://v2fy.com/', '[]'::jsonb, 'active', 0.92, 14065, '{"platformLogo":{"width":32,"height":32,"version":"hotspot-platform-logo-catalog-v2","sourceKind":"local_catalog","qualityTier":"low","hotspotReady":false,"resolvedHost":"v2fy.com"},"sourceClassification":{"method":"channel_aggregate","categoryKeys":["consumer"]}}'::jsonb),
     (1105158693916537, 'v2rayshare', 'V2rayShare', 'media', 'international', 'und', 'UTC', 'https://v2rayshare.com/', '[]'::jsonb, 'active', 0.95, 31520, '{"heat":0,"platformLogo":{"width":64,"height":64,"version":"hotspot-platform-logo-catalog-v2","sourceKind":"local_catalog","qualityTier":"acceptable","hotspotReady":true,"resolvedHost":"v2rayshare.com"}}'::jsonb),
     (1102446238033927, 'v8-dev', 'v8.dev', 'other', 'international', 'und', 'UTC', 'https://v8.dev/', '[]'::jsonb, 'active', 0.92, 14066, '{"platformLogo":{"width":48,"height":48,"version":"hotspot-platform-logo-catalog-v2","sourceKind":"local_catalog","qualityTier":"low","hotspotReady":false,"resolvedHost":"v8.dev"},"sourceClassification":{"method":"channel_aggregate","categoryKeys":["programming"]}}'::jsonb),
@@ -5278,7 +5270,7 @@ INSERT INTO tmp_canonical_platform_seed VALUES
     (1102761247095733, 'xiaodaozhi-com', 'xiaodaozhi.com', 'other', 'international', 'und', 'UTC', 'https://xiaodaozhi.com/', '[]'::jsonb, 'active', 0.92, 14282, '{"platformLogo":{"width":32,"height":32,"version":"hotspot-platform-logo-catalog-v2","sourceKind":"local_catalog","qualityTier":"low","hotspotReady":false,"resolvedHost":"xiaodaozhi.com"},"sourceClassification":{"method":"channel_aggregate","categoryKeys":["security"]}}'::jsonb),
     (1102266834394001, 'xiaohanyu-me', 'xiaohanyu.me', 'other', 'international', 'und', 'UTC', 'https://xiaohanyu.me/', '[]'::jsonb, 'active', 0.92, 14283, '{"platformLogo":{"width":32,"height":32,"version":"hotspot-platform-logo-catalog-v2","sourceKind":"local_catalog","qualityTier":"low","hotspotReady":false,"resolvedHost":"xiaohanyu.me"},"sourceClassification":{"method":"channel_aggregate","categoryKeys":["pending_review"]}}'::jsonb),
     (1102430767905806, 'xiaoheihe', '小黑盒', 'social', 'domestic', 'zh-CN', 'Asia/Shanghai', 'https://xiaoheihe.cn/', '[]'::jsonb, 'active', 0.98, 14284, '{"heat":1710,"platformLogo":{"width":128,"height":128,"version":"hotspot-platform-logo-catalog-v2","sourceKind":"local_catalog","qualityTier":"high","hotspotReady":true,"resolvedHost":"xiaoheihe.cn"},"sourceClassification":{"method":"channel_aggregate","categoryKeys":["social"]}}'::jsonb),
-    (1102186584632732, 'xiaohongshu', '小红书', 'other', 'domestic', 'zh-CN', 'Asia/Shanghai', 'https://xiaohongshu.com/', '[]'::jsonb, 'active', 1, 14285, '{"heat":1394300,"platformLogo":{"width":32,"height":32,"version":"hotspot-platform-logo-catalog-v2","sourceKind":"local_catalog","qualityTier":"low","hotspotReady":false,"resolvedHost":"xiaohongshu.com"},"sourceClassification":{"method":"channel_aggregate","categoryKeys":["pending_review"]}}'::jsonb),
+    (1102186584632732, 'xiaohongshu', '小红书', 'other', 'domestic', 'zh-CN', 'Asia/Shanghai', 'https://xiaohongshu.com/', '[]'::jsonb, 'active', 1, 14285, '{"heat":1394300,"platformLogo":{"width":0,"height":0,"version":"hotspot-platform-logo-catalog-v2","sourceKind":"local_catalog","qualityTier":"vector","hotspotReady":true,"resolvedHost":"xiaohongshu.com"},"sourceClassification":{"method":"channel_aggregate","categoryKeys":["pending_review"]}}'::jsonb),
     (1102143422609485, 'xiaohui-com', 'XiaoHui.com', 'other', 'international', 'und', 'UTC', 'https://www.xiaohui.com/', '[]'::jsonb, 'active', 0.92, 14286, '{"platformLogo":{"width":192,"height":192,"version":"hotspot-platform-logo-catalog-v2","sourceKind":"local_catalog","qualityTier":"high","hotspotReady":true,"resolvedHost":"www.xiaohui.com"},"sourceClassification":{"method":"channel_aggregate","categoryKeys":["programming"]}}'::jsonb),
     (1102661725528310, 'xiaoi-me', 'Xiaoi''s Blog', 'blog', 'international', 'und', 'UTC', 'https://blog.xiaoi.me/', '[]'::jsonb, 'active', 0.9, 14287, '{"platformLogo":{"width":48,"height":48,"version":"hotspot-platform-logo-catalog-v2","sourceKind":"local_catalog","qualityTier":"low","hotspotReady":false,"resolvedHost":"blog.xiaoi.me"},"sourceClassification":{"method":"channel_aggregate","categoryKeys":["blog"]}}'::jsonb),
     (1105259780925781, 'xiaomiyoupin', '小米有品', 'media', 'international', 'und', 'UTC', 'https://xiaomiyoupin.com/', '[]'::jsonb, 'active', 0.95, 31596, '{"heat":1460,"platformLogo":{"width":32,"height":32,"version":"hotspot-platform-logo-catalog-v2","sourceKind":"local_catalog","qualityTier":"low","hotspotReady":false,"resolvedHost":"xiaomiyoupin.com"}}'::jsonb),
@@ -5870,31 +5862,6 @@ $$;
 
 INSERT INTO tb_inspiration_platform (f_id, f_platform_key, f_platform_name, f_platform_type, f_default_region, f_default_language, f_default_timezone, f_home_url, f_alias_json, f_lifecycle_status, f_heat_weight, f_sort_weight, f_meta_json)
 SELECT f_id, f_platform_key, f_platform_name, f_platform_type, f_default_region, f_default_language, f_default_timezone, f_home_url, f_alias_json, f_lifecycle_status, f_heat_weight, f_sort_weight, f_meta_json FROM tmp_canonical_platform_seed
-ON CONFLICT (f_platform_key) WHERE f_deleted = 0 DO UPDATE SET
-    f_platform_name = EXCLUDED.f_platform_name,
-    f_platform_type = EXCLUDED.f_platform_type,
-    f_default_region = EXCLUDED.f_default_region,
-    f_default_language = EXCLUDED.f_default_language,
-    f_default_timezone = EXCLUDED.f_default_timezone,
-    f_home_url = EXCLUDED.f_home_url,
-    f_alias_json = EXCLUDED.f_alias_json,
-    f_lifecycle_status = EXCLUDED.f_lifecycle_status,
-    f_heat_weight = EXCLUDED.f_heat_weight,
-    f_sort_weight = EXCLUDED.f_sort_weight,
-    f_meta_json = EXCLUDED.f_meta_json,
-    f_update_time = CURRENT_TIMESTAMP;
-
-DELETE FROM tb_inspiration_platform target
-WHERE target.f_deleted = 0
-  AND NOT EXISTS (
-      SELECT 1 FROM tmp_canonical_platform_seed seed
-      WHERE seed.f_platform_key = target.f_platform_key
-  )
-  AND NOT EXISTS (
-      SELECT 1 FROM tb_inspiration_channel channel
-      WHERE channel.f_platform_id = target.f_id
-        AND channel.f_source_scope = 'workspace'
-        AND channel.f_deleted = 0
-  );
+ON CONFLICT (f_platform_key) WHERE f_deleted = 0 DO NOTHING;
 
 COMMIT;

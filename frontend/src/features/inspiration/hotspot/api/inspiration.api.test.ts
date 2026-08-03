@@ -336,7 +336,7 @@ describe("inspiration api", () => {
         {
           channelKey: "hacker-news",
           channelName: "Hacker News",
-          contentStatus: "empty",
+          contentStatus: "unavailable",
           latestRank: 1,
         },
       ],
@@ -718,6 +718,14 @@ describe("inspiration api", () => {
 
   it("uses hotspot-scoped source detail and content endpoints", async () => {
     const query = { hotspotItemId: 101, channelItemId: 501 };
+    getMock.mockResolvedValue({ contentStatus: "empty" });
+    postFormMock.mockResolvedValue({
+      contentStatus: "fetching",
+      existingContent: false,
+      itemId: 501,
+      retryAfterSeconds: 2,
+      reusedJob: false,
+    });
 
     await getHotspotSourceDetail(query);
     await fetchHotspotSourceContent(query);

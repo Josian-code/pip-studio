@@ -937,7 +937,7 @@
             LEFT JOIN old_ranks old
               ON old.hotspot_item_id = scored.hotspot_item_id
         ),
-        ranked_values AS (
+        ranked_values AS MATERIALIZED (
             SELECT
                 values.*,
                 CASE
@@ -945,6 +945,14 @@
                     ELSE values.old_rank_no - values.new_rank_no
                 END AS rank_delta
             FROM final_values values
+        ),
+        locked_targets AS MATERIALIZED (
+            SELECT hotspot.f_id
+            FROM tb_hotspot_item hotspot
+            JOIN ranked_values final
+              ON final.hotspot_item_id = hotspot.f_id
+            ORDER BY hotspot.f_id
+            FOR UPDATE OF hotspot SKIP LOCKED
         )
         UPDATE tb_hotspot_item hotspot
         SET
@@ -982,7 +990,9 @@
             f_version = hotspot.f_version + 1,
             f_update_time = CURRENT_TIMESTAMP
         FROM ranked_values final
-        WHERE hotspot.f_id = final.hotspot_item_id
+        JOIN locked_targets target
+          ON target.f_id = final.hotspot_item_id
+        WHERE hotspot.f_id = target.f_id
           AND (
               hotspot.f_heat_score IS DISTINCT FROM ROUND(final.heat_score, 4)
               OR hotspot.f_heat_score_time IS DISTINCT FROM #{calculatedAt}

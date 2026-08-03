@@ -10,6 +10,8 @@
         c.f_id AS channel_id,
         c.f_channel_key AS channel_key,
         c.f_channel_name AS channel_name,
+        c.f_source_kind AS source_kind,
+        c.f_collect_mode AS collect_mode,
         p.f_platform_key AS platform_key,
         p.f_platform_name AS platform_name,
         p.f_logo_source_url AS platform_logo_source_url,
@@ -56,6 +58,56 @@
         i.f_published_time_reliable AS published_time_reliable,
         i.f_feed_time AS feed_time,
         i.f_last_seen_time AS last_seen_time
+    </sql>
+
+    <sql id="contentAvailableExpression">
+        (
+            NULLIF(BTRIM(COALESCE(i.f_content_storage_key, '')), '') IS NOT NULL
+            OR (
+                NULLIF(BTRIM(REGEXP_REPLACE(
+                    REGEXP_REPLACE(COALESCE(i.f_content_body, ''), '&lt;[^&gt;]+&gt;', ' ', 'g'),
+                    '[[:space:]]+',
+                    ' ',
+                    'g'
+                )), '') IS NOT NULL
+                AND LOWER(BTRIM(REGEXP_REPLACE(
+                    REGEXP_REPLACE(COALESCE(i.f_content_body, ''), '&lt;[^&gt;]+&gt;', ' ', 'g'),
+                    '[[:space:]]+',
+                    ' ',
+                    'g'
+                ))) NOT IN (
+                    'rt', 'n/a', 'na', 'none', 'null', 'unknown', '暂无', '无', '未记录',
+                    'loading', 'loading...', '加载中', '正在加载', '暂无正文', '无法获取原文'
+                )
+                AND LOWER(BTRIM(REGEXP_REPLACE(
+                    REGEXP_REPLACE(COALESCE(i.f_content_body, ''), '&lt;[^&gt;]+&gt;', ' ', 'g'),
+                    '[[:space:]]+',
+                    ' ',
+                    'g'
+                ))) !~* '^https?://[^[:space:]]+$'
+                AND (
+                    NULLIF(BTRIM(COALESCE(i.f_title, '')), '') IS NULL
+                    OR LOWER(BTRIM(REGEXP_REPLACE(
+                        REGEXP_REPLACE(COALESCE(i.f_content_body, ''), '&lt;[^&gt;]+&gt;', ' ', 'g'),
+                        '[[:space:]]+',
+                        ' ',
+                        'g'
+                    ))) != LOWER(BTRIM(REGEXP_REPLACE(COALESCE(i.f_title, ''), '[[:space:]]+', ' ', 'g')))
+                )
+            )
+            OR (
+                NULLIF(BTRIM(COALESCE(i.f_summary, '')), '') IS NOT NULL
+                AND LOWER(BTRIM(REGEXP_REPLACE(COALESCE(i.f_summary, ''), '[[:space:]]+', ' ', 'g'))) NOT IN (
+                    'rt', 'n/a', 'na', 'none', 'null', 'unknown', '暂无', '无', '未记录',
+                    'loading', 'loading...', '加载中', '正在加载', '暂无正文', '无法获取原文'
+                )
+                AND (
+                    NULLIF(BTRIM(COALESCE(i.f_title, '')), '') IS NULL
+                    OR LOWER(BTRIM(REGEXP_REPLACE(COALESCE(i.f_summary, ''), '[[:space:]]+', ' ', 'g')))
+                       != LOWER(BTRIM(REGEXP_REPLACE(COALESCE(i.f_title, ''), '[[:space:]]+', ' ', 'g')))
+                )
+            )
+        )
     </sql>
 
     <select id="upsertBatch"
@@ -293,6 +345,7 @@
             p.f_logo_storage_key AS platform_logo_storage_key,
             i.f_title AS title,
             i.f_summary AS summary,
+            <include refid="contentAvailableExpression" /> AS content_available,
             i.f_content_size_bytes AS content_size_bytes,
             i.f_author AS author,
             i.f_content_language AS content_language,
@@ -436,6 +489,7 @@
             p.f_logo_storage_key AS platform_logo_storage_key,
             i.f_title AS title,
             i.f_summary AS summary,
+            <include refid="contentAvailableExpression" /> AS content_available,
             i.f_content_size_bytes AS content_size_bytes,
             i.f_author AS author,
             i.f_content_language AS content_language,
@@ -561,6 +615,26 @@
           AND i.f_workspace_id IS NULL
           AND i.f_deleted = 0
         LIMIT 1
+    </select>
+
+    <select id="usesFeedContentByItemId" resultType="java.lang.Boolean">
+        SELECT EXISTS (
+            SELECT 1
+            FROM tb_inspiration_channel_item i
+            JOIN tb_inspiration_channel c
+              ON c.f_id = i.f_channel_id
+             AND c.f_deleted = 0
+            WHERE i.f_id = #{itemId}
+              AND i.f_deleted = 0
+              AND (
+                  c.f_source_kind = 'rss'
+                  OR c.f_collect_mode = 'rss'
+                  OR (
+                      c.f_source_scope = 'workspace'
+                      AND COALESCE(c.f_meta_json::jsonb -&gt;&gt; 'htmlToRss', 'false') = 'true'
+                  )
+              )
+        )
     </select>
 
     <select id="listLatestSubscriptionCursors"

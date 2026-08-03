@@ -78,6 +78,19 @@
         </foreach>
     </select>
 
+    <select id="selectActiveHotspotChannelJob" resultType="com.pip.studio.module.execution.entity.TbJob">
+        SELECT *
+        FROM tb_job
+        WHERE f_type = 'hotspot_global_refresh'
+          AND f_status IN ('queued', 'running')
+          AND f_deleted = 0
+          AND (f_input_json::jsonb ->> 'channel_key') = #{channelKey}
+        ORDER BY CASE WHEN f_status = 'running' THEN 0 ELSE 1 END,
+                 f_update_time DESC,
+                 f_id DESC
+        LIMIT 1
+    </select>
+
     <select id="countActiveHotspotJobs" resultType="java.lang.Long">
         SELECT COUNT(*)
         FROM tb_job

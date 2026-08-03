@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script setup lang="ts" generic="T extends object">
 import { computed } from "vue";
 
 import { AppEmpty } from "@/shared/ui/feedback";
@@ -6,24 +6,30 @@ import type { AppDataTableColumn } from "./types";
 
 defineOptions({ name: "AppDataTable" });
 
-type TableRecord = Record<string, unknown>;
-
 const props = withDefaults(
   defineProps<{
     columns: AppDataTableColumn[];
     emptyText?: string | undefined;
     loading?: boolean | undefined;
     minWidth?: number | string | undefined;
-    rowKey?: string | ((record: TableRecord, index: number) => string | number) | undefined;
-    rows?: TableRecord[] | undefined;
+    rowKey?: string | ((record: T, index: number) => string | number) | undefined;
+    rows?: T[] | undefined;
+    selectable?: boolean | undefined;
+    selectedRowKeys?: Array<string | number> | undefined;
   }>(),
   {
     emptyText: "暂无数据",
     minWidth: 960,
     rowKey: "id",
     rows: () => [],
+    selectable: false,
+    selectedRowKeys: () => [],
   },
 );
+
+const emit = defineEmits<{
+  (event: "update:selectedRowKeys", value: Array<string | number>): void;
+}>();
 
 const tableStyle = computed(() => ({
   minWidth: sizeValue(props.minWidth),
@@ -42,14 +48,48 @@ function columnStyle(column: AppDataTableColumn) {
   };
 }
 
-function recordKey(record: TableRecord, index: number) {
-  if (typeof props.rowKey === "function") return props.rowKey(record, index);
-  const key = props.rowKey || "id";
-  return String(record[key] ?? index);
+function fieldValue(record: T, key: string): unknown {
+  return (record as Record<string, unknown>)[key];
 }
 
-function cellValue(record: TableRecord, key: string) {
-  return record[key];
+function recordKey(record: T, index: number) {
+  if (typeof props.rowKey === "function") return props.rowKey(record, index);
+  const key = props.rowKey || "id";
+  return String(fieldValue(record, key) ?? index);
+}
+
+function cellValue(record: T, key: string) {
+  return fieldValue(record, key);
+}
+
+const selectedKeySet = computed(() => new Set(props.selectedRowKeys.map((key) => String(key))));
+const visibleKeys = computed(() => props.rows.map((record, index) => String(recordKey(record, index))));
+const allVisibleSelected = computed(() => visibleKeys.value.length > 0 && visibleKeys.value.every((key) => selectedKeySet.value.has(key)));
+const someVisibleSelected = computed(() => visibleKeys.value.some((key) => selectedKeySet.value.has(key)));
+
+function emitSelection(keys: Set<string>) {
+  emit("update:selectedRowKeys", Array.from(keys));
+}
+
+function toggleRow(record: T, index: number, checked: boolean) {
+  const next = new Set(selectedKeySet.value);
+  const key = String(recordKey(record, index));
+  if (checked) next.add(key);
+  else next.delete(key);
+  emitSelection(next);
+}
+
+function toggleVisible(checked: boolean) {
+  const next = new Set(selectedKeySet.value);
+  visibleKeys.value.forEach((key) => {
+    if (checked) next.add(key);
+    else next.delete(key);
+  });
+  emitSelection(next);
+}
+
+function isChecked(event: Event) {
+  return (event.target as HTMLInputElement | null)?.checked === true;
 }
 </script>
 
@@ -59,6 +99,15 @@ function cellValue(record: TableRecord, key: string) {
       <table class="app-data-table-table" :style="tableStyle">
         <thead>
           <tr>
+            <th v-if="selectable" class="app-data-table-selection-cell">
+              <input
+                type="checkbox"
+                aria-label="选择当前页全部行"
+                :checked="allVisibleSelected"
+                :indeterminate="someVisibleSelected && !allVisibleSelected"
+                @change="toggleVisible(isChecked($event))"
+              />
+            </th>
             <th v-for="column in columns" :key="column.key" :style="columnStyle(column)">
               {{ column.title }}
             </th>
@@ -66,6 +115,14 @@ function cellValue(record: TableRecord, key: string) {
         </thead>
         <tbody>
           <tr v-for="(record, rowIndex) in rows" :key="recordKey(record, rowIndex)">
+            <td v-if="selectable" class="app-data-table-selection-cell">
+              <input
+                type="checkbox"
+                :aria-label="`选择第 ${rowIndex + 1} 行`"
+                :checked="selectedKeySet.has(String(recordKey(record, rowIndex)))"
+                @change="toggleRow(record, rowIndex, isChecked($event))"
+              />
+            </td>
             <td v-for="column in columns" :key="column.key" :style="columnStyle(column)">
               <slot
                 :name="`cell-${column.key}`"
@@ -111,6 +168,22 @@ function cellValue(record: TableRecord, key: string) {
   padding: 10px 12px;
   text-align: left;
   vertical-align: top;
+}
+
+.app-data-table-selection-cell {
+  width: 42px;
+  min-width: 42px;
+  padding-right: 6px !important;
+  padding-left: 12px !important;
+  text-align: center !important;
+  vertical-align: middle !important;
+}
+
+.app-data-table-selection-cell input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: #2563eb;
 }
 
 .app-data-table-table th {

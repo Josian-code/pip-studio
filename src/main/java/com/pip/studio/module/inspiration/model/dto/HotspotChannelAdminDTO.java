@@ -15,15 +15,49 @@ public class HotspotChannelAdminDTO {
 
     Long channelId;
 
+    String sourceScope;
+
+    Long workspaceId;
+
+    Long platformId;
+
     String channelKey;
 
     String channelName;
 
+    String channelDescription;
+
+    String iconSourceUrl;
+
+    String iconStorageKey;
+
     String sourceKind;
+
+    String entryType;
 
     Boolean hotlistEnabled;
 
     Boolean subscriptionEnabled;
+
+    Boolean hotlistCatalogVisible;
+
+    Boolean subscriptionCatalogVisible;
+
+    Boolean followable;
+
+    Boolean hotlistDiscoverable;
+
+    String hotlistDiscoverBlockReasonCode;
+
+    Boolean subscriptionDiscoverable;
+
+    String subscriptionDiscoverBlockReasonCode;
+
+    String followBlockReasonCode;
+
+    Boolean existingUserReadable;
+
+    String readBlockReasonCode;
 
     List<String> channelProjectRefs;
 
@@ -31,7 +65,13 @@ public class HotspotChannelAdminDTO {
 
     String collectMode;
 
+    String collectPolicy;
+
+    String adapterCode;
+
     String authMode;
+
+    String credentialProfileKey;
 
     Integer priority;
 
@@ -43,7 +83,15 @@ public class HotspotChannelAdminDTO {
 
     String language;
 
+    String regionOverride;
+
+    String languageOverride;
+
+    String timezoneOverride;
+
     String contentType;
+
+    Boolean primaryHotlist;
 
     String defaultIndustry;
 
@@ -64,6 +112,10 @@ public class HotspotChannelAdminDTO {
     String sourceTimezone;
 
     String catalogStatus;
+
+    String configStatus;
+
+    String complianceStatus;
 
     String runtimeStatus;
 
@@ -118,6 +170,16 @@ public class HotspotChannelAdminDTO {
     LocalDateTime manualRequiredTime;
 
     Long lastCollectRecordId;
+
+    Long lastSnapshotCollectRecordId;
+
+    java.math.BigDecimal heatWeight;
+
+    Integer sortWeight;
+
+    Long version;
+
+    LocalDateTime updateTime;
 
     Boolean failureEvidenceAvailable;
 
@@ -174,6 +236,8 @@ public class HotspotChannelAdminDTO {
     String parserDiagnosticJson;
 
     Boolean collectable;
+
+    String collectBlockReasonCode;
 
     String collectBlockReason;
 

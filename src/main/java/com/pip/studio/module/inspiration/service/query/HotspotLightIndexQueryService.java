@@ -6,7 +6,6 @@ import com.pip.studio.common.enums.HotspotCacheStatusEnum;
 import com.pip.studio.common.enums.HotspotTrendStatusEnum;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.util.JsonPayloads;
-import com.pip.studio.module.external.hotspot.HotspotTextSanitizer;
 import com.pip.studio.module.inspiration.entity.TbInspirationChannel;
 import com.pip.studio.module.inspiration.entity.TbInspirationChannelItem;
 import com.pip.studio.module.inspiration.entity.TbInspirationIndustry;
@@ -31,6 +30,9 @@ import com.pip.studio.module.inspiration.model.vo.HotspotInventoryVO;
 import com.pip.studio.module.inspiration.model.vo.HotspotItemVO;
 import com.pip.studio.module.inspiration.model.vo.HotspotListVO;
 import com.pip.studio.module.inspiration.model.vo.HotspotPaginationVO;
+import com.pip.studio.module.inspiration.service.content.InspirationContentFacadePolicy;
+import com.pip.studio.module.inspiration.service.content.InspirationMediaCodec;
+import com.pip.studio.module.inspiration.service.content.OriginalContentReadabilityPolicy;
 import com.pip.studio.module.inspiration.service.media.InspirationAssetUrlService;
 import com.pip.studio.module.inspiration.service.time.HotspotUtcTimeCodec;
 import com.pip.studio.module.inspiration.service.trend.HotspotTrendSnapshotCalculator;
@@ -122,6 +124,7 @@ public class HotspotLightIndexQueryService {
     private final TbInspirationChannelItemMapper channelItemMapper;
     private final TbInspirationIndustryMapper industryMapper;
     private final TbInspirationPlatformMapper platformMapper;
+    private final InspirationMediaCodec mediaCodec = new InspirationMediaCodec();
     private InspirationAssetUrlService assetUrlService;
     private Clock clock = Clock.systemUTC();
 
@@ -618,14 +621,14 @@ public class HotspotLightIndexQueryService {
         ChannelContext channelContext = channelContext(channelItems);
         TbInspirationChannelItem primary = representativeChannelItem(item, channelItems);
         List<HotspotDetailIndustryVO> industries = detailIndustries(itemId);
-        return HotspotDetailVO.builder()
-                .item(toHotspotItemVO(item, primary, channelContext)
+        return HotspotDetailVO.of(
+                toHotspotItemVO(item, primary, channelContext)
                         .toBuilder()
                         .industries(industries)
-                        .build())
-                .industries(industries)
-                .channelOccurrences(toChannelOccurrences(channelItems, channelContext))
-                .build();
+                        .build(),
+                industries,
+                toChannelOccurrences(channelItems, channelContext)
+        );
     }
 
     private LambdaQueryWrapper<TbHotspotItem> hotspotQuery(HotspotListForm form) {
@@ -1047,7 +1050,7 @@ public class HotspotLightIndexQueryService {
                     String channelUrl = firstNotBlank(row.getSourceUrl(), row.getCanonicalUrl());
                     String platformKey = platform == null ? "" : clean(platform.getPlatformKey());
                     String platformName = platform == null ? platformKey : clean(platform.getPlatformName());
-                    String contentStatus = sourceContentStatus(row);
+                    String contentStatus = sourceContentStatus(row, channel);
                     return HotspotDetailChannelOccurrenceVO.builder()
                             .id(row.getId())
                             .channelId(row.getChannelId())
@@ -1071,22 +1074,58 @@ public class HotspotLightIndexQueryService {
                 .toList();
     }
 
-    private String sourceContentStatus(TbInspirationChannelItem row) {
+    private String sourceContentStatus(
+            TbInspirationChannelItem row,
+            TbInspirationChannel channel
+    ) {
         var metadata = JsonPayloads.parseJson(clean(row.getMetaJson()).isBlank() ? "{}" : row.getMetaJson());
         String status = metadata == null
                 ? ""
                 : clean(JsonPayloads.textField(metadata.path("contentEvidence"), "status"));
-        if ("fetching".equals(status)) {
-            return "fetching";
+        String pageUrl = firstNotBlank(row.getCanonicalUrl(), row.getSourceUrl());
+        var media = mediaCodec.withEntryPlaybackCandidate(
+                mediaCodec.decode(row.getMediaJson(), pageUrl, row.getCoverSourceUrl()),
+                channel == null ? "" : channel.getRecommendedInspirationType(),
+                pageUrl,
+                row.getCoverSourceUrl()
+        );
+        boolean mediaReadable = OriginalContentReadabilityPolicy.hasReadableMedia(
+                media,
+                row.getCoverSourceUrl(),
+                channel == null ? "" : channel.getRecommendedInspirationType()
+        );
+        if (channel != null && InspirationContentFacadePolicy.usesFeedContent(
+                channel.getSourceKind(),
+                channel.getCollectMode()
+        )) {
+            boolean feedAvailable = InspirationContentFacadePolicy.hasFeedText(
+                    row.getContentBody(),
+                    row.getContentStorageKey(),
+                    row.getTitle(),
+                    row.getSummary()
+            ) || mediaReadable;
+            return InspirationContentFacadePolicy.feedUserStatus(status, feedAvailable);
         }
-        boolean storedContent = !clean(row.getContentStorageKey()).isBlank()
-                || clean(row.getContentBody()).isBlank()
-                && row.getContentSizeBytes() != null
-                && row.getContentSizeBytes() > 0L;
-        boolean readable = storedContent
-                || HotspotTextSanitizer.hasMeaningfulText(row.getContentBody(), row.getTitle())
-                || HotspotTextSanitizer.hasMeaningfulText(row.getSummary(), row.getTitle());
-        return readable ? "ready" : "empty";
+        boolean bodyReadable = OriginalContentReadabilityPolicy.hasReadableContent(
+                row.getContentBody(),
+                row.getContentStorageKey(),
+                row.getTitle(),
+                row.getSummary(),
+                row.getAuthor(),
+                row.getMetaJson()
+        );
+        boolean summaryReadable = OriginalContentReadabilityPolicy.hasReadableSocialText(
+                channel == null ? "" : channel.getRecommendedInspirationType(),
+                row.getSummary(),
+                row.getTitle(),
+                row.getAuthor()
+        );
+        boolean trustedInlineContent = mediaReadable || summaryReadable;
+        return OriginalContentReadabilityPolicy.userStatus(
+                status,
+                bodyReadable || trustedInlineContent,
+                trustedInlineContent
+        );
     }
 
     private String channelOccurrenceKey(TbInspirationChannelItem row, ChannelContext context) {

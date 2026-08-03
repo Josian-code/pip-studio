@@ -3,6 +3,8 @@ import { computed, ref, watch, type ComponentPublicInstance } from "vue";
 import {
   ArrowUpRight,
   Check,
+  ChevronDown,
+  ChevronUp,
   ExternalLink,
   Flame,
   Heart,
@@ -117,6 +119,8 @@ const TREND_CHART_PADDING = {
   right: 20,
   top: 20,
 };
+// 副标题超过两行的内容提供展开入口，避免短副标题出现多余操作。
+const HOTSPOT_DETAIL_SUMMARY_EXPAND_THRESHOLD = 96;
 const RAW_METRIC_LABELS: Record<string, string> = {
   answercount: "回答",
   answers: "回答",
@@ -315,6 +319,7 @@ const selectedCreationType = ref(HOTSPOT_CREATION_TYPE_OPTIONS[0]?.key || "");
 const selectedTargetKey = ref(HOTSPOT_TARGET_OPTIONS[0]?.key || "");
 const creationBrief = ref("");
 const hotspotTrendHoverIndex = ref<number | null>(null);
+const hotspotDetailSummaryExpanded = ref(false);
 const activeFilterGroups = computed<HotspotFilterGroup[]>(() =>
   HOTSPOT_FILTER_GROUPS.map((group) => {
     if (!["platform", "channel", "industry"].includes(group.key)) return group;
@@ -370,6 +375,9 @@ const hotspotDetailSummary = computed(() => {
   if (!summary || summary === title) return "";
   return summary;
 });
+const hotspotDetailSummaryCanExpand = computed(
+  () => hotspotDetailSummary.value.length > HOTSPOT_DETAIL_SUMMARY_EXPAND_THRESHOLD
+);
 const hotspotDetailSource = computed(() =>
   String(hotspotDetailItem.value?.channelName || hotspotDetailItem.value?.platformName || hotspotDetailItem.value?.source || "热点来源")
 );
@@ -404,10 +412,6 @@ const selectedHotspotSource = computed(() => {
   return hotspotSources.value.find((source) => String(source.id || "") === selectedId)
     || hotspotSources.value[0]
     || null;
-});
-const hotspotSourceOriginalTitle = computed(() => {
-  const sourceTitle = String(props.state.hotspotSourceDetail?.title || "").trim();
-  return sourceTitle && sourceTitle !== hotspotDetailTitle.value ? sourceTitle : "";
 });
 const hotspotSourceRawHeat = computed(() => {
   const rawText = localizeRawMetricText(props.state.hotspotSourceDetail?.rawHeatText);
@@ -503,6 +507,13 @@ watch(hotspotTrendPoints, () => {
   hotspotTrendHoverIndex.value = null;
 });
 
+watch(
+  () => [props.state.hotspotDetailOpen, hotspotDetailItem.value?.id],
+  () => {
+    hotspotDetailSummaryExpanded.value = false;
+  }
+);
+
 watch(currentExpansionItems, (items) => {
   if (!topicModalOpen.value) return;
   if (items.some((item) => expansionItemKey(item) === selectedExpansionItemId.value)) return;
@@ -520,6 +531,11 @@ watch(
 
 function setLoaderElement(element: Element | ComponentPublicInstance | null) {
   emit("set-loader-element", element instanceof HTMLElement ? element : null);
+}
+
+function toggleHotspotDetailSummary() {
+  if (!hotspotDetailSummaryCanExpand.value) return;
+  hotspotDetailSummaryExpanded.value = !hotspotDetailSummaryExpanded.value;
 }
 
 function activeFilterValue(group: HotspotFilterGroup) {
@@ -606,16 +622,16 @@ function hotspotSourceStatus(source: HotspotDetailChannelOccurrence) {
       : "";
     if (detailStatus) return detailStatus;
   }
-  return source.contentStatus || (source.contentAvailable ? "ready" : "empty");
+  return source.contentStatus || (source.contentAvailable ? "ready" : "unavailable");
 }
 
 function hotspotSourceStatusText(source: HotspotDetailChannelOccurrence) {
   const labels: Record<string, string> = {
-    empty: "暂无内容",
+    unavailable: "无法获取",
     fetching: "正在获取",
     ready: "可阅读",
   };
-  return labels[hotspotSourceStatus(source)] || "暂无内容";
+  return labels[hotspotSourceStatus(source)] || "无法获取";
 }
 
 function hotspotSourceRawHeatText(source: HotspotDetailChannelOccurrence) {
@@ -1467,7 +1483,24 @@ function trendStatusLabel(value: unknown) {
                   <span v-if="hotspotDetailPublishedLabel">{{ hotspotDetailPublishedLabel }} 发布</span>
                 </div>
                 <h3>{{ hotspotDetailTitle }}</h3>
-                <p v-if="hotspotDetailSummary">{{ hotspotDetailSummary }}</p>
+                <div v-if="hotspotDetailSummary" class="ideas-detail-summary">
+                  <p :class="{ 'is-expanded': hotspotDetailSummaryExpanded }">{{ hotspotDetailSummary }}</p>
+                  <AppButton
+                    v-if="hotspotDetailSummaryCanExpand"
+                    type="text"
+                    size="small"
+                    class="ideas-detail-summary-toggle"
+                    :aria-expanded="hotspotDetailSummaryExpanded"
+                    :aria-label="hotspotDetailSummaryExpanded ? '收起副标题' : '展开副标题'"
+                    @click="toggleHotspotDetailSummary"
+                  >
+                    <template #icon>
+                      <ChevronUp v-if="hotspotDetailSummaryExpanded" aria-hidden="true" />
+                      <ChevronDown v-else aria-hidden="true" />
+                    </template>
+                    {{ hotspotDetailSummaryExpanded ? "收起" : "展开" }}
+                  </AppButton>
+                </div>
               </div>
             </div>
 
@@ -1667,33 +1700,24 @@ function trendStatusLabel(value: unknown) {
             </div>
 
             <div v-if="selectedHotspotSource" class="ideas-source-reader">
-              <span class="ideas-source-reader-identity">
-                <PlatformAvatar
-                  :name="selectedHotspotSource.platformName || selectedHotspotSource.channelName || '未知平台'"
-                  :src="selectedHotspotSource.platformLogoUrl"
-                  size="small"
-                />
-                <span>
-                  <strong>{{ selectedHotspotSource.platformName || selectedHotspotSource.platformKey || "未知平台" }}</strong>
-                  <small>{{ selectedHotspotSource.channelName || selectedHotspotSource.channelKey || "热榜" }}</small>
-                </span>
-              </span>
               <AppSkeleton v-if="state.hotspotSourceLoading" active :paragraph="{ rows: 6 }" />
-              <AppAlert
+              <SubscriptionContentStatus
                 v-else-if="state.hotspotSourceError"
-                type="warning"
-                show-icon
-                :message="state.hotspotSourceError"
+                status="unavailable"
+                :retryable="false"
               />
               <div v-else-if="state.hotspotSourceDetail" class="ideas-source-content">
-                <h4 v-if="hotspotSourceOriginalTitle">{{ hotspotSourceOriginalTitle }}</h4>
                 <SubscriptionContentStatus
                   :status="state.hotspotSourceDetail.contentStatus"
                   :loading="state.hotspotSourceContentLoading"
-                  :error="state.hotspotSourceContentError"
+                  :retryable="false"
                   @retry="retryHotspotSourceContent"
                 />
-                <InspirationContentRenderer :detail="state.hotspotSourceDetail" />
+                <InspirationContentRenderer
+                  v-if="state.hotspotSourceDetail.contentStatus === 'ready'"
+                  body-only
+                  :detail="state.hotspotSourceDetail"
+                />
               </div>
               <p v-else class="ideas-detail-empty">该来源暂时没有可展示的内容</p>
             </div>

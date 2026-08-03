@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.pip.studio.common.code.Code;
+import com.pip.studio.common.constant.BasicConstant;
 import com.pip.studio.common.enums.HotspotJobTypeEnum;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.module.account.model.dto.PlatformAccountShellDTO;
@@ -260,7 +261,7 @@ public class JobCenterService {
      * @return 动作响应结果
      */
     OperationResult jobDetail(UserRefDTO user, Long taskId) {
-        JobResolveResult resolved = resolveWorkspaceJob(user.userId(), taskId);
+        JobResolveResult resolved = resolveWorkspaceJob(user, taskId);
         if (resolved.task() == null) {
             return failure(resolved.code());
         }
@@ -364,7 +365,7 @@ public class JobCenterService {
      * @return 任务详情事件数据；任务不可访问或没有新事件时返回 null
      */
     ObjectNode jobDetailEventPayload(UserRefDTO user, Long taskId, Long lastEventSeq) {
-        JobResolveResult resolved = resolveWorkspaceJob(user.userId(), taskId);
+        JobResolveResult resolved = resolveWorkspaceJob(user, taskId);
         if (resolved.task() == null) {
             return null;
         }
@@ -415,7 +416,7 @@ public class JobCenterService {
      */
     @Transactional(rollbackFor = Exception.class)
     OperationResult cancelJob(UserRefDTO user, Long taskId) {
-        JobResolveResult resolved = resolveWorkspaceJob(user.userId(), taskId);
+        JobResolveResult resolved = resolveWorkspaceJob(user, taskId);
         if (resolved.task() == null) {
             return failure(resolved.code());
         }
@@ -478,7 +479,7 @@ public class JobCenterService {
      */
     @Transactional(rollbackFor = Exception.class)
     OperationResult retryJob(UserRefDTO user, Long taskId) {
-        JobResolveResult resolved = resolveWorkspaceJob(user.userId(), taskId);
+        JobResolveResult resolved = resolveWorkspaceJob(user, taskId);
         if (resolved.task() == null) {
             return failure(resolved.code());
         }
@@ -501,7 +502,11 @@ public class JobCenterService {
         created.setArticleId(longValue(retryPayload.path("article_id")));
         created.setType(JobPayloads.valueOrEmpty(source.getType()));
         created.setStatus("queued");
-        created.setInputJson(JobPayloads.toJsonString(JobPayloads.parseObject(source.getInputJson())));
+        created.setInputJson(JobPayloads.toJsonString(
+                HotspotJobTypeEnum.ADMIN_BATCH_GOVERNANCE.getValue().equals(source.getType())
+                        ? retryPayload
+                        : JobPayloads.parseObject(source.getInputJson())
+        ));
         created.setOutputJson("{}");
         created.setMessage("重试任务已提交");
         created.setTimeoutSeconds(intValue(policy.path("timeout_seconds"), 300));
@@ -1520,9 +1525,18 @@ public class JobCenterService {
      * @param taskId 任务 ID
      * @return 任务校验结果
      */
-    private JobResolveResult resolveWorkspaceJob(Long userId, Long taskId) {
+    private JobResolveResult resolveWorkspaceJob(UserRefDTO user, Long taskId) {
         TbJob task = taskId == null ? null : jobMapper.selectById(taskId);
-        if (task == null || !Objects.equals(task.getUserId(), userId)) {
+        boolean ownedByUser = task != null && user != null && Objects.equals(task.getUserId(), user.userId());
+        boolean adminSystemHotspotTask = task != null
+                && user != null
+                && "admin".equalsIgnoreCase(JobPayloads.text(user.role()))
+                && Objects.equals(task.getWorkspaceId(), BasicConstant.SYSTEM_WORKSPACE_ID)
+                && Set.of(
+                HotspotJobTypeEnum.GLOBAL_REFRESH.getValue(),
+                HotspotJobTypeEnum.ADMIN_BATCH_GOVERNANCE.getValue()
+        ).contains(JobPayloads.text(task.getType()));
+        if (task == null || (!ownedByUser && !adminSystemHotspotTask)) {
             return new JobResolveResult(null, Code.TASK_NOT_FOUND);
         }
         return new JobResolveResult(task, Code.SUCCESS);
@@ -2019,6 +2033,9 @@ public class JobCenterService {
             putNullable(result, "account_id", task.getAccountId());
             return result;
         }
+        if (HotspotJobTypeEnum.ADMIN_BATCH_GOVERNANCE.getValue().equals(type)) {
+            return jobApplicationService.buildAdminBatchRetryInput(task);
+        }
         if ("article_publish".equals(type)) {
             result.put("kind", "article_publish");
             putNullable(result, "user_id", task.getUserId());
@@ -2077,6 +2094,14 @@ public class JobCenterService {
         WorkspaceRequestContext context = workspaceContextResolver.resolveCurrent("web");
         if (context == null) {
             return null;
+        }
+        if (!Objects.equals(context.getWorkspaceId(), task.getWorkspaceId())) {
+            context = context.toBuilder()
+                    .workspaceId(task.getWorkspaceId())
+                    .operatorUserId(task.getUserId())
+                    .requestSource(commandEntry)
+                    .traceId(JobPayloads.blankDefault(task.getTraceId(), context.getTraceId()))
+                    .build();
         }
         CommandCreateForm request = new CommandCreateForm();
         request.setWorkspaceId(context.getWorkspaceId());

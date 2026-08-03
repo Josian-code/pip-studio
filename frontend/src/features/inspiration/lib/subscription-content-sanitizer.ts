@@ -144,6 +144,7 @@ export function sanitizeSubscriptionContent(html: string | undefined): string {
     }
   });
   parsed.body.querySelectorAll("video, audio").forEach((media) => {
+    media.removeAttribute("autoplay");
     media.setAttribute("controls", "");
     media.setAttribute("preload", "metadata");
     if (media.tagName.toLowerCase() === "video") {
@@ -151,6 +152,25 @@ export function sanitizeSubscriptionContent(html: string | undefined): string {
     }
   });
   return parsed.body.innerHTML;
+}
+
+/**
+ * 生成详情态嵌入播放器地址，关闭上游地址携带的自动播放和静音参数。
+ */
+export function disableEmbeddedMediaAutoplay(source: string | undefined): string {
+  const value = String(source || "").trim();
+  if (!value) return "";
+  try {
+    const url = new URL(value);
+    url.searchParams.set("autoplay", "0");
+    url.searchParams.delete("mute");
+    url.searchParams.delete("muted");
+    return url.toString();
+  } catch {
+    return value
+      .replace(/([?&]autoplay=)(?:1|true)/gi, (_match, prefix: string) => `${prefix}0`)
+      .replace(/[?&](?:mute|muted)=(?:1|true)/gi, "");
+  }
 }
 
 /**

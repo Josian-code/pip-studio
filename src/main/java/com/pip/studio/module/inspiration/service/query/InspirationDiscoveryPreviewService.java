@@ -9,6 +9,7 @@ import com.pip.studio.common.util.JsonPayloads;
 import com.pip.studio.config.redis.RedisConstant;
 import com.pip.studio.module.external.hotspot.HotspotFetchEvidenceException;
 import com.pip.studio.module.external.hotspot.HotspotUpstreamRateLimitException;
+import com.pip.studio.module.external.hotspot.HotspotTextSanitizer;
 import com.pip.studio.module.external.hotspot.model.dto.HotspotSourceAuthorDTO;
 import com.pip.studio.module.external.hotspot.model.dto.HotspotSourceMediaDTO;
 import com.pip.studio.module.inspiration.entity.TbInspirationChannel;
@@ -26,6 +27,7 @@ import com.pip.studio.module.inspiration.service.channel.InspirationSubscription
 import com.pip.studio.module.inspiration.service.collect.HotspotBuiltinAdapterService;
 import com.pip.studio.module.inspiration.service.collect.HotspotSourceFetchService;
 import com.pip.studio.module.inspiration.service.content.InspirationMediaCodec;
+import com.pip.studio.module.inspiration.service.content.OriginalContentReadabilityPolicy;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
 import com.pip.studio.module.workspace.service.WorkspaceService;
 import lombok.RequiredArgsConstructor;
@@ -158,7 +160,7 @@ public class InspirationDiscoveryPreviewService {
                 : result.items().stream()
                 .filter(this::isPreviewable)
                 .limit(MAX_PREVIEW_LIMIT)
-                .map(this::snapshotItem)
+                .map(item -> snapshotItem(channel, item))
                 .toList();
         if (items.isEmpty()) {
             throw new BusinessException(Code.HOTSPOT_SOURCE_EMPTY_RESULT);
@@ -166,7 +168,10 @@ public class InspirationDiscoveryPreviewService {
         return new InspirationDiscoveryPreviewSnapshot(clean(result.fetchedAt()), items);
     }
 
-    private InspirationDiscoveryPreviewSnapshot.Item snapshotItem(HotspotFetchedItem item) {
+    private InspirationDiscoveryPreviewSnapshot.Item snapshotItem(
+            TbInspirationChannel channel,
+            HotspotFetchedItem item
+    ) {
         String sourceUrl = firstNotBlank(item.clickUrl(), item.finalUrl(), item.url(), item.canonicalUrl());
         String canonicalUrl = firstNotBlank(item.canonicalUrl(), item.finalUrl(), item.url(), sourceUrl);
         String author = firstNotBlank(
@@ -182,6 +187,18 @@ public class InspirationDiscoveryPreviewService {
                 .filter(value -> value != null && !clean(value.sourceUrl()).isBlank())
                 .limit(MAX_PREVIEW_MEDIA)
                 .toList();
+        boolean textContentAvailable = HotspotTextSanitizer.hasMeaningfulBody(
+                item.contentBody(),
+                item.title(),
+                item.description(),
+                author,
+                false
+        );
+        boolean mediaContentAvailable = OriginalContentReadabilityPolicy.hasReadableSourceMedia(
+                item.media(),
+                item.imageUrl(),
+                channel == null ? "" : channel.getRecommendedInspirationType()
+        );
         return new InspirationDiscoveryPreviewSnapshot.Item(
                 clean(item.title()),
                 clean(item.description()),
@@ -198,7 +215,7 @@ public class InspirationDiscoveryPreviewService {
                 clean(item.rawHeatText()),
                 Math.max(0D, rawHeatValue),
                 validJson(item.metricJson(), "{}"),
-                !clean(item.contentBody()).isBlank(),
+                textContentAvailable || mediaContentAvailable,
                 media
         );
     }
@@ -225,6 +242,7 @@ public class InspirationDiscoveryPreviewService {
         row.setPlatformLogoStorageKey(clean(platform.getLogoStorageKey()));
         row.setTitle(clean(item.title()));
         row.setSummary(clean(item.summary()));
+        row.setContentAvailable(item.contentAvailable());
         row.setContentSizeBytes(item.contentAvailable() ? 1L : 0L);
         row.setAuthor(clean(item.author()));
         row.setContentLanguage(clean(item.contentLanguage()));

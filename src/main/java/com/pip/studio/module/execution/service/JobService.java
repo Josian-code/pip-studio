@@ -10,6 +10,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.pip.studio.common.code.Code;
 import com.pip.studio.common.enums.HotspotJobTypeEnum;
@@ -62,6 +63,7 @@ import java.util.stream.Stream;
 public class JobService {
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    private static final String ADMIN_BATCH_RESULT_ITEM_ARTIFACT_TYPE = "inspiration_admin_batch_result_item";
     /**
      * 任务时间展示格式。
      */
@@ -310,6 +312,17 @@ public class JobService {
     }
 
     /**
+     * 返回一个渠道当前活跃热点采集 Job 的跨模块引用。
+     */
+    public JobRefDTO findActiveHotspotChannelJobRef(String channelKey) {
+        String safeChannelKey = blankDefault(channelKey, "");
+        if (safeChannelKey.isBlank()) {
+            return null;
+        }
+        return ExecutionRefs.toJobRef(jobMapper.selectActiveHotspotChannelJob(safeChannelKey));
+    }
+
+    /**
      * 批量查询已有排队或执行中热点采集 Job 的渠道。
      *
      * @param channelKeys 候选渠道 key
@@ -436,6 +449,74 @@ public class JobService {
             return null;
         }
         return ExecutionRefs.toJobRef(jobMapper.selectById(jobId));
+    }
+
+    /**
+     * 判断已认领任务是否收到取消请求，且校验当前执行令牌仍然有效。
+     */
+    public boolean isCancellationRequested(TbJob claimedJob) {
+        if (claimedJob == null || claimedJob.getId() == null) {
+            return true;
+        }
+        TbJob latest = jobMapper.selectById(claimedJob.getId());
+        return latest == null
+                || !STATUS_RUNNING.equals(blankDefault(latest.getStatus(), ""))
+                || !blankDefault(claimedJob.getExecutionToken(), "")
+                .equals(blankDefault(latest.getExecutionToken(), ""))
+                || Boolean.TRUE.equals(latest.getCancelRequested());
+    }
+
+    /**
+     * 为灵感后台批量治理构造重试输入，只保留失败或版本冲突对象。
+     */
+    public ObjectNode buildAdminBatchRetryInput(TbJob sourceJob) {
+        ObjectNode empty = OBJECT_MAPPER.createObjectNode();
+        if (sourceJob == null || sourceJob.getId() == null
+                || !HotspotJobTypeEnum.ADMIN_BATCH_GOVERNANCE.getValue().equals(sourceJob.getType())) {
+            return empty;
+        }
+        List<TbJobArtifact> retryableRows = jobArtifactMapper.selectList(new LambdaQueryWrapper<TbJobArtifact>()
+                .eq(TbJobArtifact::getWorkspaceId, sourceJob.getWorkspaceId())
+                .eq(TbJobArtifact::getJobId, sourceJob.getId())
+                .eq(TbJobArtifact::getArtifactType, ADMIN_BATCH_RESULT_ITEM_ARTIFACT_TYPE)
+                .in(TbJobArtifact::getStatus, List.of("failed", "conflict"))
+                .orderByAsc(TbJobArtifact::getId));
+        if (retryableRows == null || retryableRows.isEmpty()) {
+            return empty;
+        }
+
+        Set<Long> retryableChannelIds = retryableRows.stream()
+                .map(TbJobArtifact::getPayloadJson)
+                .map(JobPayloads::parseJsonNode)
+                .map(node -> node.path("channelId"))
+                .filter(JsonNode::isIntegralNumber)
+                .map(JsonNode::asLong)
+                .filter(id -> id > 0L)
+                .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
+        if (retryableChannelIds.isEmpty()) {
+            return empty;
+        }
+
+        ObjectNode sourceInput = JobPayloads.parseObject(sourceJob.getInputJson());
+        ArrayNode retryTargets = OBJECT_MAPPER.createArrayNode();
+        JsonNode sourceTargets = sourceInput.path("targets");
+        if (sourceTargets.isArray()) {
+            sourceTargets.forEach(target -> {
+                JsonNode channelId = target.path("channelId");
+                if (channelId.isIntegralNumber() && retryableChannelIds.contains(channelId.asLong())) {
+                    retryTargets.add(target.deepCopy());
+                }
+            });
+        }
+        if (retryTargets.isEmpty()) {
+            return empty;
+        }
+
+        ObjectNode retryInput = sourceInput.deepCopy();
+        retryInput.set("targets", retryTargets);
+        retryInput.put("retry_of_job_id", sourceJob.getId());
+        retryInput.put("retry_target_count", retryTargets.size());
+        return retryInput;
     }
 
     /**
@@ -750,6 +831,58 @@ public class JobService {
     }
 
     /**
+     * 批量记录对象级 Job 结果。每个结果独立成一条 Artifact，供数据库分页和筛选读取。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public List<TbJobArtifact> addJobArtifactRows(
+            TbJob job,
+            String artifactType,
+            String artifactNamePrefix,
+            List<? extends JsonNode> rows
+    ) {
+        TbJob persisted = recordableJob(job, artifactType);
+        if (persisted == null || rows == null || rows.isEmpty()) {
+            return List.of();
+        }
+        String normalizedType = truncate(artifactType == null ? "" : artifactType.trim(), 64);
+        if (normalizedType.isBlank()) {
+            throw new BusinessException(Code.JOB_ARTIFACT_INVALID, "artifactType 不能为空");
+        }
+        List<TbJobArtifact> artifacts = new ArrayList<>(rows.size());
+        for (int index = 0; index < rows.size(); index++) {
+            JsonNode row = rows.get(index);
+            String payloadJson = normalizeJson(jsonString(row), "payloadJson");
+            TbJobArtifact artifact = new TbJobArtifact();
+            artifact.setId(IdWorker.getId());
+            artifact.setWorkspaceId(persisted.getWorkspaceId());
+            artifact.setCommandId(commandIdFromJob(persisted));
+            artifact.setJobId(persisted.getId());
+            artifact.setArtifactType(normalizedType);
+            artifact.setArtifactName(truncate(
+                    blankDefault(artifactNamePrefix, normalizedType) + " #" + (index + 1),
+                    255
+            ));
+            artifact.setStorageKind("inline");
+            artifact.setStorageKey("");
+            artifact.setContentType("application/json");
+            artifact.setChecksum("");
+            artifact.setSizeBytes((long) payloadJson.getBytes(StandardCharsets.UTF_8).length);
+            artifact.setPayloadJson(payloadJson);
+            artifact.setSummaryJson(payloadJson);
+            artifact.setStatus(truncate(blankDefault(row == null ? "" : row.path("status").asText(""), "unknown"), 32));
+            artifact.setMetaJson("{}");
+            artifact.setCreateUserId(persisted.getUserId());
+            artifact.setUpdateUserId(persisted.getUserId());
+            artifacts.add(artifact);
+        }
+        for (int from = 0; from < artifacts.size(); from += 200) {
+            int to = Math.min(artifacts.size(), from + 200);
+            jobArtifactMapper.insertBatch(artifacts.subList(from, to));
+        }
+        return List.copyOf(artifacts);
+    }
+
+    /**
      * 查询 Job 详情。
      *
      * @param workspaceId    工作空间 ID
@@ -769,6 +902,7 @@ public class JobService {
         List<TbJobArtifact> artifacts = jobArtifactMapper.selectList(new LambdaQueryWrapper<TbJobArtifact>()
                 .eq(TbJobArtifact::getWorkspaceId, workspaceId)
                 .eq(TbJobArtifact::getJobId, jobId)
+                .ne(TbJobArtifact::getArtifactType, ADMIN_BATCH_RESULT_ITEM_ARTIFACT_TYPE)
                 .orderByAsc(TbJobArtifact::getCreateTime)
                 .orderByAsc(TbJobArtifact::getId));
         return JobDetail.builder()

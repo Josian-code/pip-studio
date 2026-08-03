@@ -20,6 +20,21 @@ final class HotspotHttpBodyDecoder {
      * XML 声明字符集匹配规则。
      */
     private static final Pattern XML_ENCODING_PATTERN = Pattern.compile("(?is)^\\s*<\\?xml[^>]*encoding\\s*=\\s*['\"]([^'\"]+)['\"]");
+    /**
+     * HTML meta charset 声明匹配规则。
+     */
+    private static final Pattern HTML_META_CHARSET_PATTERN = Pattern.compile(
+            "(?is)<meta\\b[^>]*\\bcharset\\s*=\\s*['\"]?\\s*([^\\s'\">;]+)"
+    );
+    /**
+     * HTML http-equiv Content-Type 中的 charset 声明匹配规则。
+     */
+    private static final Pattern HTML_META_CONTENT_TYPE_PATTERN = Pattern.compile(
+            "(?is)<meta\\b[^>]*\\bcontent\\s*=\\s*['\"][^'\"]*?charset\\s*=\\s*([^\\s;\"']+)"
+                    + "[^>]*\\bhttp-equiv\\s*=\\s*['\"]?content-type"
+                    + "|<meta\\b[^>]*\\bhttp-equiv\\s*=\\s*['\"]?content-type[^>]*"
+                    + "\\bcontent\\s*=\\s*['\"][^'\"]*?charset\\s*=\\s*([^\\s;\"']+)"
+    );
 
     private HotspotHttpBodyDecoder() {
     }
@@ -39,6 +54,9 @@ final class HotspotHttpBodyDecoder {
         if (charset == null) {
             charset = charsetFromXmlDeclaration(body);
         }
+        if (charset == null) {
+            charset = charsetFromHtmlDeclaration(body);
+        }
         return new String(body, charset == null ? StandardCharsets.UTF_8 : charset);
     }
 
@@ -57,6 +75,26 @@ final class HotspotHttpBodyDecoder {
             return null;
         }
         return charsetByName(matcher.group(1));
+    }
+
+    private static Charset charsetFromHtmlDeclaration(byte[] body) {
+        String prefix = new String(body, 0, Math.min(body.length, 16 * 1024), StandardCharsets.ISO_8859_1);
+        Matcher direct = HTML_META_CHARSET_PATTERN.matcher(prefix);
+        if (direct.find()) {
+            Charset charset = charsetByName(direct.group(1));
+            if (charset != null) {
+                return charset;
+            }
+        }
+        Matcher contentType = HTML_META_CONTENT_TYPE_PATTERN.matcher(prefix);
+        while (contentType.find()) {
+            String value = contentType.group(1) == null ? contentType.group(2) : contentType.group(1);
+            Charset charset = charsetByName(value);
+            if (charset != null) {
+                return charset;
+            }
+        }
+        return null;
     }
 
     private static Charset charsetByName(String charsetName) {

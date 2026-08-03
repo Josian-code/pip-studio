@@ -750,7 +750,6 @@
   -webkit-line-clamp: 2;
 }
 
-.ideas-detail-overview p,
 .ideas-detail-empty {
   margin: 0;
   color: rgb(29 29 31 / 64%);
@@ -758,11 +757,43 @@
   line-height: 22px;
 }
 
-.ideas-detail-overview p {
+.ideas-detail-summary {
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.ideas-detail-summary p {
+  min-width: 0;
+  flex: 1 1 auto;
+  margin: 0;
+  color: rgb(29 29 31 / 64%);
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.ideas-detail-summary p:not(.is-expanded) {
   overflow: hidden;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+
+.ideas-detail-summary-toggle {
+  flex: 0 0 auto;
+  height: 24px;
+  min-height: 24px;
+  margin-top: -2px;
+  padding: 0 4px;
+  color: #5147cb;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.ideas-detail-summary-toggle :deep(svg) {
+  width: 14px;
+  height: 14px;
 }
 
 .ideas-detail-signal {
@@ -1266,42 +1297,6 @@
   gap: 14px;
 }
 
-.ideas-source-reader-identity,
-.ideas-source-reader-identity > span {
-  min-width: 0;
-  display: flex;
-}
-
-.ideas-source-reader-identity {
-  align-items: center;
-  gap: 10px;
-}
-
-.ideas-source-reader-identity > span {
-  flex-direction: column;
-}
-
-.ideas-source-reader-identity strong,
-.ideas-source-reader-identity small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ideas-source-reader-identity strong {
-  color: #1d1d1f;
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 20px;
-}
-
-.ideas-source-reader-identity small {
-  color: rgb(29 29 31 / 48%);
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 16px;
-}
-
 .ideas-source-content {
   width: 100%;
   min-width: 0;
@@ -1330,8 +1325,23 @@
 }
 
 .ideas-source-content :deep(.inspiration-content-status) {
+  width: 100%;
+  max-width: none;
+  margin-inline: 0;
   font-size: 14px;
   line-height: 20px;
+}
+
+/* 热点原文中的图片/视频应使用弹框的完整可用宽度，文章正文继续保持可读宽度。 */
+.ideas-source-content :deep(.inspiration-social-gallery),
+.ideas-source-content :deep(.inspiration-detail-video) {
+  width: 100%;
+  max-width: none;
+  margin-inline: 0;
+}
+
+.ideas-source-content :deep(.inspiration-social-gallery.count-1) {
+  width: 100%;
 }
 
 .ideas-topic-layout {

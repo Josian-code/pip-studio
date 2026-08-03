@@ -13,6 +13,51 @@ describe("AppMenuPanel", () => {
     vi.clearAllMocks();
   });
 
+  it("renders the four inspiration administration menus", () => {
+    const events: string[] = [];
+    const host = document.createElement("div");
+    const app = createApp({
+      render: () =>
+        h(AppMenuPanel, {
+          activeNavKey: "/admin",
+          navGroups: [],
+          routeQuery: {},
+          session: { authenticated: true, user: { role: "admin" } },
+          onNavClick: (path: string) => events.push(path),
+        }),
+    });
+    app.use(createPinia());
+    app.provide(routeLocationKey, {
+      fullPath: "/admin/inspiration/news/channels",
+      hash: "",
+      matched: [],
+      meta: { requiresAdmin: true },
+      name: "InspirationNewsAdminChannels",
+      params: {},
+      path: "/admin/inspiration/news/channels",
+      query: {},
+      redirectedFrom: undefined,
+    });
+    document.body.appendChild(host);
+    app.mount(host);
+
+    try {
+      expect(host.textContent).toContain("运行总览");
+      expect(host.textContent).toContain("平台管理");
+      expect(host.textContent).toContain("渠道管理");
+      expect(host.textContent).toContain("系统配置");
+      expect(host.querySelector('[aria-current="page"]')?.textContent).toContain("渠道管理");
+
+      const settingsButton = Array.from(host.querySelectorAll("button")).find((button) =>
+        button.textContent?.includes("系统配置")
+      );
+      settingsButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      expect(events).toContain("/admin/inspiration/news/settings");
+    } finally {
+      app.unmount();
+    }
+  });
+
   it("does not render model types as a second-level menu", () => {
     const host = document.createElement("div");
     const app = createApp({

@@ -34,7 +34,7 @@ class HotspotChannelSeedConfigTest {
                 .contains("tmp_hotspot_reference_channel_seed")
                 .contains("-- Source inventory: 7491 platforms, 150 hotlist records,")
                 .contains("--                  10820 RSS records.")
-                .contains("-- Production whitelist after strict merge: 4492 platforms, 6044 channels.")
+                .contains("-- Production whitelist after strict merge: 4492 platforms, 6043 channels.")
                 .contains("-- Initialization keeps only verified channels and parameterized RSS templates.")
                 .contains("SET f_channel_name = seed.f_channel_name,\n"
                         + "    f_channel_description = seed.f_channel_description")
@@ -61,7 +61,7 @@ class HotspotChannelSeedConfigTest {
         List<String> descriptions = referenceChannelDescriptions(initSql);
 
         assertThat(descriptions)
-                .hasSize(6044)
+                .hasSize(6043)
                 .allMatch(description -> !description.isBlank())
                 .noneMatch(description -> description.contains("第一批")
                         || description.contains("第二批")

@@ -27,6 +27,7 @@ import com.pip.studio.module.inspiration.model.dto.InspirationNewsPlatformRunDTO
 import com.pip.studio.module.inspiration.model.dto.InspirationNewsPlatformRunListDTO;
 import com.pip.studio.module.inspiration.model.dto.InspirationNewsPlatformSummaryRow;
 import com.pip.studio.module.inspiration.model.vo.HotspotChannelStatusVO;
+import com.pip.studio.module.inspiration.service.channel.InspirationChannelStatePolicy;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -159,10 +160,22 @@ public class HotspotChannelGovernanceQueryService {
         int safeLimit = clamp(limit, DEFAULT_SOURCE_STATUS_LIMIT, MAX_SOURCE_STATUS_LIMIT);
         int safeOffset = Math.max(0, offset == null ? 0 : offset);
         List<HotspotChannelAdminDTO> rows = safeList(channelMapper.listGovernanceChannels(
+                null,
+                null,
                 "",
                 clean(status),
                 clean(region),
                 clean(collectMode),
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
                 "",
                 safeLimit,
                 safeOffset
@@ -184,21 +197,55 @@ public class HotspotChannelGovernanceQueryService {
         String status = clean(safeQuery.getStatus());
         String region = clean(safeQuery.getRegion());
         String collectMode = clean(safeQuery.getCollectMode());
+        String capability = clean(safeQuery.getCapability());
+        String sourceScope = clean(safeQuery.getSourceScope());
+        String entryType = clean(safeQuery.getEntryType());
+        String inspirationType = clean(safeQuery.getInspirationType());
+        String catalogVisibility = clean(safeQuery.getCatalogVisibility());
+        String followable = clean(safeQuery.getFollowable());
+        String configStatus = clean(safeQuery.getConfigStatus());
+        String complianceStatus = clean(safeQuery.getComplianceStatus());
+        String manualRequired = clean(safeQuery.getManualRequired());
+        String issueStatus = clean(safeQuery.getIssueStatus());
         String keyword = clean(safeQuery.getKeyword());
         List<HotspotChannelAdminDTO> rows = safeList(channelMapper.listGovernanceChannels(
+                safeQuery.getChannelId(),
+                null,
                 platformKey,
                 status,
                 region,
                 collectMode,
+                capability,
+                sourceScope,
+                entryType,
+                inspirationType,
+                catalogVisibility,
+                followable,
+                configStatus,
+                complianceStatus,
+                manualRequired,
+                issueStatus,
                 keyword,
                 safeLimit,
                 safeOffset
         )).stream().map(this::toAdminChannelDTO).toList();
         long total = safeLong(channelMapper.countGovernanceChannels(
+                safeQuery.getChannelId(),
+                null,
                 platformKey,
                 status,
                 region,
                 collectMode,
+                capability,
+                sourceScope,
+                entryType,
+                inspirationType,
+                catalogVisibility,
+                followable,
+                configStatus,
+                complianceStatus,
+                manualRequired,
+                issueStatus,
                 keyword
         ));
         return HotspotChannelAdminListDTO.builder()
@@ -227,6 +274,11 @@ public class HotspotChannelGovernanceQueryService {
         String region = clean(safeQuery.getRegion());
         String contentType = clean(safeQuery.getContentType());
         String collectMode = clean(safeQuery.getCollectMode());
+        String capability = clean(safeQuery.getCapability());
+        String sourceScope = clean(safeQuery.getSourceScope());
+        String catalogVisibility = clean(safeQuery.getCatalogVisibility());
+        String issueStatus = clean(safeQuery.getIssueStatus());
+        String logoStatus = clean(safeQuery.getLogoStatus());
         String collectionStatus = clean(safeQuery.getCollectionStatus());
         String keyword = clean(safeQuery.getKeyword());
         List<InspirationNewsPlatformDTO> platforms = safeList(platformMapper.listAdminPlatformSummaries(
@@ -235,6 +287,11 @@ public class HotspotChannelGovernanceQueryService {
                 region,
                 contentType,
                 collectMode,
+                capability,
+                sourceScope,
+                catalogVisibility,
+                issueStatus,
+                logoStatus,
                 collectionStatus,
                 keyword,
                 now,
@@ -249,6 +306,11 @@ public class HotspotChannelGovernanceQueryService {
                 region,
                 contentType,
                 collectMode,
+                capability,
+                sourceScope,
+                catalogVisibility,
+                issueStatus,
+                logoStatus,
                 collectionStatus,
                 keyword,
                 now,
@@ -353,7 +415,8 @@ public class HotspotChannelGovernanceQueryService {
         String authMode = clean(row.getAuthMode());
         String lifecycleStatus = firstNotBlank(row.getLifecycleStatus(), "candidate");
         String complianceStatus = firstNotBlank(row.getComplianceStatus(), "review");
-        boolean collectable = isCollectable(row);
+        InspirationChannelStatePolicy.State channelState = channelState(row);
+        boolean collectable = channelState.collectable();
         boolean recoveryAvailable = isRecoveryAvailable(row);
         String healthStatus = healthStatus(row);
         String qualityLevel = qualityLevel(row, collectable);
@@ -383,21 +446,45 @@ public class HotspotChannelGovernanceQueryService {
                 && failureEvidenceExpiresTime.isAfter(currentTime());
         return HotspotChannelAdminDTO.builder()
                 .channelId(row.getChannelId())
+                .sourceScope(firstNotBlank(row.getSourceScope(), "system"))
+                .workspaceId(row.getWorkspaceId())
+                .platformId(row.getPlatformId())
                 .channelKey(row.getChannelKey())
                 .channelName(row.getChannelName())
+                .channelDescription(clean(row.getChannelDescription()))
+                .iconSourceUrl(clean(row.getIconSourceUrl()))
+                .iconStorageKey(clean(row.getIconStorageKey()))
                 .sourceKind(clean(row.getSourceKind()))
+                .entryType(clean(row.getEntryType()))
                 .hotlistEnabled(Boolean.TRUE.equals(row.getHotlistEnabled()))
                 .subscriptionEnabled(Boolean.TRUE.equals(row.getSubscriptionEnabled()))
+                .hotlistCatalogVisible(Boolean.TRUE.equals(row.getHotlistCatalogVisible()))
+                .subscriptionCatalogVisible(Boolean.TRUE.equals(row.getSubscriptionCatalogVisible()))
+                .followable(Boolean.TRUE.equals(row.getFollowable()))
+                .hotlistDiscoverable(channelState.hotlistDiscoverable())
+                .hotlistDiscoverBlockReasonCode(channelState.hotlistDiscoverBlockReasonCode())
+                .subscriptionDiscoverable(channelState.subscriptionDiscoverable())
+                .subscriptionDiscoverBlockReasonCode(channelState.subscriptionDiscoverBlockReasonCode())
+                .followBlockReasonCode(channelState.followBlockReasonCode())
+                .existingUserReadable(channelState.existingUserReadable())
+                .readBlockReasonCode(channelState.readBlockReasonCode())
                 .channelProjectRefs(List.of())
                 .channelProjectRefsJson("[]")
                 .collectMode(collectMode)
+                .collectPolicy(clean(row.getCollectPolicy()))
+                .adapterCode(clean(row.getAdapterCode()))
                 .authMode(authMode)
+                .credentialProfileKey(firstNotBlank(row.getCredentialProfileKey(), "none"))
                 .priority(row.getPriority())
                 .platformKey(clean(row.getPlatformKey()))
                 .platformName(firstNotBlank(row.getPlatformName(), row.getPlatformKey()))
                 .region(clean(row.getRegion()))
                 .language(clean(row.getLanguage()))
+                .regionOverride(clean(row.getRegionOverride()))
+                .languageOverride(clean(row.getLanguageOverride()))
+                .timezoneOverride(clean(row.getTimezoneOverride()))
                 .contentType(clean(row.getContentType()))
+                .primaryHotlist(Boolean.TRUE.equals(row.getPrimaryHotlist()))
                 .defaultIndustry("")
                 .profileVersion(row.getConfigSchemaVersion())
                 .profileJson(JsonPayloads.blankDefault(row.getConfigJson(), "{}"))
@@ -408,6 +495,8 @@ public class HotspotChannelGovernanceQueryService {
                 .sourceTopN(null)
                 .sourceTimezone("")
                 .catalogStatus(lifecycleStatus)
+                .configStatus(firstNotBlank(row.getConfigStatus(), "incomplete"))
+                .complianceStatus(complianceStatus)
                 .runtimeStatus(firstNotBlank(row.getLastStage(), row.getLastStatus(), lifecycleStatus))
                 .collectionAllowed(collectable)
                 .robotsPolicy(complianceStatus)
@@ -442,6 +531,11 @@ public class HotspotChannelGovernanceQueryService {
                 .manualRequiredReason(clean(row.getManualRequiredReason()))
                 .manualRequiredTime(row.getManualRequiredTime())
                 .lastCollectRecordId(row.getLastCollectRecordId())
+                .lastSnapshotCollectRecordId(row.getLastSnapshotCollectRecordId())
+                .heatWeight(row.getHeatWeight())
+                .sortWeight(numberOrZero(row.getSortWeight()))
+                .version(row.getVersion())
+                .updateTime(row.getUpdateTime())
                 .failureEvidenceAvailable(failureEvidenceAvailable)
                 .failureEvidenceContentType(failureEvidenceAvailable
                         ? clean(failureEvidence.path("contentType").asText(""))
@@ -482,6 +576,7 @@ public class HotspotChannelGovernanceQueryService {
                         ? JsonPayloads.toJsonString(parserDiagnostic)
                         : "{}")
                 .collectable(collectable)
+                .collectBlockReasonCode(channelState.collectBlockReasonCode())
                 .collectBlockReason(collectBlockReason(row))
                 .consecutiveSuccessCount(isSuccessStatus(row.getLastStatus()) ? 1 : 0)
                 .consecutiveFailureCount(isFailedStatus(row.getLastStatus()) ? 1 : 0)
@@ -571,7 +666,16 @@ public class HotspotChannelGovernanceQueryService {
                 .licenseRisk(row.getLicenseRisk())
                 .healthStatus(row.getHealthStatus())
                 .collectable(row.getCollectable())
+                .collectBlockReasonCode(row.getCollectBlockReasonCode())
                 .collectBlockReason(row.getCollectBlockReason())
+                .hotlistDiscoverable(row.getHotlistDiscoverable())
+                .hotlistDiscoverBlockReasonCode(row.getHotlistDiscoverBlockReasonCode())
+                .subscriptionDiscoverable(row.getSubscriptionDiscoverable())
+                .subscriptionDiscoverBlockReasonCode(row.getSubscriptionDiscoverBlockReasonCode())
+                .followable(row.getFollowable())
+                .followBlockReasonCode(row.getFollowBlockReasonCode())
+                .existingUserReadable(row.getExistingUserReadable())
+                .readBlockReasonCode(row.getReadBlockReasonCode())
                 .consecutiveSuccessCount(row.getConsecutiveSuccessCount())
                 .consecutiveFailureCount(row.getConsecutiveFailureCount())
                 .lastSuccessTime(row.getLastSuccessTime())
@@ -598,17 +702,42 @@ public class HotspotChannelGovernanceQueryService {
 
     private InspirationNewsPlatformDTO toInspirationNewsPlatformDTO(InspirationNewsPlatformSummaryRow row) {
         return InspirationNewsPlatformDTO.builder()
+                .platformId(row.getPlatformId())
                 .platformKey(clean(row.getPlatformKey()))
                 .platformName(firstNotBlank(row.getPlatformName(), row.getPlatformKey()))
+                .platformType(firstNotBlank(row.getPlatformType(), "other"))
                 .region(firstNotBlank(row.getRegion(), "-"))
                 .language(firstNotBlank(row.getLanguage(), "-"))
-                .contentType(firstNotBlank(row.getContentType(), "-"))
+                .timezone(firstNotBlank(row.getTimezone(), "UTC"))
+                .homeUrl(clean(row.getHomeUrl()))
+                .logoSourceUrl(clean(row.getLogoSourceUrl()))
+                .logoStorageKey(clean(row.getLogoStorageKey()))
+                .logoStatus(firstNotBlank(row.getLogoStatus(), "missing_logo"))
+                .logoSourceKind(clean(row.getLogoSourceKind()))
+                .logoQualityTier(clean(row.getLogoQualityTier()))
+                .logoWidth(row.getLogoWidth())
+                .logoHeight(row.getLogoHeight())
+                .logoHotspotReady(row.getLogoHotspotReady())
+                .aliases(JsonPayloads.parseTextArray(JsonPayloads.blankDefault(row.getAliasJson(), "[]")))
+                .catalogVisible(Boolean.TRUE.equals(row.getCatalogVisible()))
+                .lifecycleStatus(firstNotBlank(row.getLifecycleStatus(), "active"))
+                .heatWeight(row.getHeatWeight())
+                .sortWeight(numberOrZero(row.getSortWeight()))
+                .version(row.getVersion())
+                .updateTime(row.getUpdateTime())
                 .defaultIndustry("-")
                 .channelKeys(JsonPayloads.parseTextArray(JsonPayloads.blankDefault(row.getChannelKeysJson(), "[]")))
                 .collectModes(JsonPayloads.parseTextArray(JsonPayloads.blankDefault(row.getCollectModesJson(), "[]")))
                 .channelTypes(JsonPayloads.parseTextArray(JsonPayloads.blankDefault(row.getChannelTypesJson(), "[]")))
                 .defaultIndustries(List.of())
                 .channelCount(numberOrZero(row.getChannelCount()))
+                .executableChannelCount(numberOrZero(row.getExecutableChannelCount()))
+                .templateChannelCount(numberOrZero(row.getTemplateChannelCount()))
+                .configuredHotlistChannelCount(numberOrZero(row.getConfiguredHotlistChannelCount()))
+                .availableHotlistChannelCount(numberOrZero(row.getAvailableHotlistChannelCount()))
+                .configuredSubscriptionChannelCount(numberOrZero(row.getConfiguredSubscriptionChannelCount()))
+                .availableSubscriptionChannelCount(numberOrZero(row.getAvailableSubscriptionChannelCount()))
+                .abnormalChannelCount(numberOrZero(row.getAbnormalChannelCount()))
                 .activeChannelCount(numberOrZero(row.getActiveChannelCount()))
                 .pausedChannelCount(numberOrZero(row.getPausedChannelCount()))
                 .restrictedChannelCount(numberOrZero(row.getRestrictedChannelCount()))
@@ -624,6 +753,7 @@ public class HotspotChannelGovernanceQueryService {
                 .lastRunStatus(JsonPayloads.valueOrEmpty(row.getLastRunStatus()))
                 .lastRunStartedTime(row.getLastRunStartedTime())
                 .lastRunFinishedTime(row.getLastRunFinishedTime())
+                .lastSuccessTime(row.getLastSuccessTime())
                 .nextCollectTime(row.getNextCollectTime())
                 .fetchedCount24h(numberOrZero(row.getFetchedCount24h()))
                 .insertedCount24h(numberOrZero(row.getInsertedCount24h()))
@@ -640,6 +770,10 @@ public class HotspotChannelGovernanceQueryService {
                 .highestRiskLevel(firstNotBlank(row.getHighestRiskLevel(), "none"))
                 .latestErrorCode(JsonPayloads.valueOrEmpty(row.getLatestErrorCode()))
                 .latestErrorMessage(JsonPayloads.valueOrEmpty(row.getLatestErrorMessage()))
+                .favoriteUserCount(safeLong(row.getFavoriteUserCount()))
+                .favoriteWorkspaceCount(safeLong(row.getFavoriteWorkspaceCount()))
+                .subscriptionCount(safeLong(row.getSubscriptionCount()))
+                .subscriptionWorkspaceCount(safeLong(row.getSubscriptionWorkspaceCount()))
                 .build();
     }
 
@@ -747,9 +881,7 @@ public class HotspotChannelGovernanceQueryService {
     }
 
     private boolean isCollectable(HotspotChannelGovernanceRow row) {
-        return isExecutableBase(row)
-                && "active".equals(clean(row.getLifecycleStatus()))
-                && !Boolean.TRUE.equals(row.getManualRequired());
+        return channelState(row).collectable();
     }
 
     private boolean isRecoveryAvailable(HotspotChannelGovernanceRow row) {
@@ -773,26 +905,28 @@ public class HotspotChannelGovernanceQueryService {
     }
 
     private String collectBlockReason(HotspotChannelGovernanceRow row) {
-        if (isCollectable(row)) {
-            return "";
-        }
+        String reason = channelState(row).collectBlockReasonCode();
+        return "none".equals(reason) ? "" : reason;
+    }
+
+    private InspirationChannelStatePolicy.State channelState(HotspotChannelGovernanceRow row) {
         if (row == null) {
-            return "渠道不存在";
+            return InspirationChannelStatePolicy.evaluate(null);
         }
-        if (!"allowed".equals(clean(row.getComplianceStatus()))) {
-            return "渠道合规状态为 blocked";
-        }
-        if (!"executable_channel".equals(clean(row.getEntryType()))) {
-            return "渠道不是可执行实例";
-        }
-        if (!"ready".equals(clean(row.getConfigStatus()))) {
-            return "渠道配置状态不是 ready";
-        }
-        if (Boolean.TRUE.equals(row.getManualRequired())) {
-            return firstNotBlank(row.getManualRequiredReason(), "渠道需要管理员人工介入");
-        }
-        String safeLifecycleStatus = clean(row.getLifecycleStatus());
-        return safeLifecycleStatus.isBlank() ? "渠道未启用" : "渠道生命周期状态为 " + safeLifecycleStatus;
+        return InspirationChannelStatePolicy.evaluate(
+                row.getEntryType(),
+                row.getCollectMode(),
+                row.getHotlistEnabled(),
+                row.getSubscriptionEnabled(),
+                row.getHotlistCatalogVisible(),
+                row.getSubscriptionCatalogVisible(),
+                row.getFollowable(),
+                row.getLifecycleStatus(),
+                row.getConfigStatus(),
+                row.getComplianceStatus(),
+                row.getManualRequired(),
+                row.getManualRequiredReason()
+        );
     }
 
     private String activationStatus(HotspotChannelGovernanceRow row, JsonNode runtime) {

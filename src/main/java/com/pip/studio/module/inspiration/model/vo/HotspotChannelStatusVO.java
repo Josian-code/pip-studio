@@ -69,8 +69,35 @@ public class HotspotChannelStatusVO {
     @Schema(description = "是否可采集")
     Boolean collectable;
 
+    @Schema(description = "不可采集原因码")
+    String collectBlockReasonCode;
+
     @Schema(description = "不可采集原因")
     String collectBlockReason;
+
+    @Schema(description = "是否可在热榜目录发现")
+    Boolean hotlistDiscoverable;
+
+    @Schema(description = "热榜目录不可发现原因码")
+    String hotlistDiscoverBlockReasonCode;
+
+    @Schema(description = "是否可在订阅目录发现")
+    Boolean subscriptionDiscoverable;
+
+    @Schema(description = "订阅目录不可发现原因码")
+    String subscriptionDiscoverBlockReasonCode;
+
+    @Schema(description = "是否允许新增关注")
+    Boolean followable;
+
+    @Schema(description = "禁止新增关注原因码")
+    String followBlockReasonCode;
+
+    @Schema(description = "已有用户是否可读取历史事实")
+    Boolean existingUserReadable;
+
+    @Schema(description = "已有用户不可读原因码")
+    String readBlockReasonCode;
 
     @Schema(description = "连续成功次数")
     Integer consecutiveSuccessCount;

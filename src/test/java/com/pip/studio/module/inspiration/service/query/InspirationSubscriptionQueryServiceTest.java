@@ -142,6 +142,8 @@ class InspirationSubscriptionQueryServiceTest {
     void hotspotSourceDetailUsesTheSameTypedReaderWithoutAUserFollow() {
         when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
         InspirationSubscriptionDetailRow row = detailRow();
+        row.setSourceKind("html");
+        row.setCollectMode("html");
         row.setContentBody("<p>hotspot source body</p>");
         when(channelItemMapper.selectHotspotSourceDetail(101L, 9003L)).thenReturn(row);
 
@@ -158,9 +160,11 @@ class InspirationSubscriptionQueryServiceTest {
         when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
         InspirationSubscriptionDetailRow row = detailRow();
         row.setInspirationType("article");
+        row.setSourceKind("rss");
+        row.setCollectMode("adapter");
         row.setContentBody("<nav>导航</nav><main><p>正文</p><aside>推荐</aside></main>");
         row.setContentSizeBytes(128L);
-        row.setMetaJson("{}");
+        row.setMetaJson("{\"contentEvidence\":{\"status\":\"failed\"}}");
         when(channelItemMapper.selectHotspotSourceDetail(101L, 9003L)).thenReturn(row);
 
         InspirationSubscriptionDetailVO result = service().hotspotSourceDetail(context(), 101L, 9003L);
@@ -174,10 +178,63 @@ class InspirationSubscriptionQueryServiceTest {
     }
 
     @Test
-    void hotspotArticleUsesMeaningfulFeedSummaryAsReadableContent() {
+    void hotspotArticleReturnsOnlyBodyWithoutRepeatedMetadataOrCover() {
         when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
         InspirationSubscriptionDetailRow row = detailRow();
         row.setInspirationType("article");
+        row.setSourceKind("html");
+        row.setCollectMode("html");
+        row.setTitle("热点标题");
+        row.setSummary("热点副标题");
+        row.setAuthor("来源账号");
+        row.setCoverSourceUrl("https://cdn.example.com/cover.jpg");
+        row.setContentBody("""
+                <article>
+                  <h1>热点标题</h1>
+                  <p>热点副标题</p>
+                  <img src="https://cdn.example.com/cover.jpg">
+                  <p>这是原始页面中真正需要展示的正文内容。</p>
+                </article>
+                """);
+        row.setMetaJson("{\"contentEvidence\":{\"status\":\"ready\",\"source\":\"page-readability\"}}");
+        when(channelItemMapper.selectHotspotSourceDetail(101L, 9003L)).thenReturn(row);
+
+        InspirationSubscriptionDetailVO result = service().hotspotSourceDetail(context(), 101L, 9003L);
+
+        assertThat(result.getContentBody())
+                .contains("真正需要展示的正文内容")
+                .doesNotContain("热点标题", "热点副标题", "cover.jpg");
+        assertThat(result.getContentStatus()).isEqualTo("ready");
+    }
+
+    @Test
+    void hotspotArticleDoesNotTreatCoverOnlyHtmlAsReadableContent() {
+        when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
+        InspirationSubscriptionDetailRow row = detailRow();
+        row.setInspirationType("article");
+        row.setSourceKind("html");
+        row.setCollectMode("html");
+        row.setTitle("只有封面的热点");
+        row.setCoverSourceUrl("https://cdn.example.com/cover.jpg");
+        row.setContentBody("<figure><img src='https://cdn.example.com/cover.jpg'></figure>");
+        row.setMetaJson("{\"contentEvidence\":{\"status\":\"ready\",\"source\":\"page-readability\"}}");
+        when(channelItemMapper.selectHotspotSourceDetail(101L, 9003L)).thenReturn(row);
+
+        InspirationSubscriptionDetailVO result = service().hotspotSourceDetail(context(), 101L, 9003L);
+
+        assertThat(result)
+                .extracting("contentBody", "contentFormat", "contentSizeBytes", "contentStatus")
+                .containsExactly("", "none", 0L, "unavailable");
+    }
+
+    @Test
+    void zhihuHotspotUsesMeaningfulFeedSummaryAsReadableBody() {
+        when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
+        InspirationSubscriptionDetailRow row = detailRow();
+        row.setInspirationType("social");
+        row.setSourceKind("adapter");
+        row.setCollectMode("adapter");
+        row.setPlatformKey("zhihu");
         row.setTitle("知乎问题");
         row.setSummary("这是知乎热榜直接提供的完整问题背景和说明，可以站内阅读。");
         row.setContentBody("");
@@ -194,7 +251,7 @@ class InspirationSubscriptionQueryServiceTest {
                         "text",
                         "ready",
                         "feed-summary",
-                        new BigDecimal("0.5000")
+                        BigDecimal.ONE
                 );
     }
 
@@ -203,6 +260,8 @@ class InspirationSubscriptionQueryServiceTest {
         when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
         InspirationSubscriptionDetailRow row = detailRow();
         row.setInspirationType("article");
+        row.setSourceKind("json");
+        row.setCollectMode("json");
         row.setTitle("公众号文章");
         row.setSummary("10.0万");
         row.setContentBody("10.0万");
@@ -214,7 +273,7 @@ class InspirationSubscriptionQueryServiceTest {
 
         assertThat(result)
                 .extracting("contentBody", "contentFormat", "contentSizeBytes", "contentStatus")
-                .containsExactly("", "none", 0L, "empty");
+                .containsExactly("", "none", 0L, "unavailable");
     }
 
     @Test
@@ -222,6 +281,8 @@ class InspirationSubscriptionQueryServiceTest {
         when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
         InspirationSubscriptionDetailRow row = detailRow();
         row.setInspirationType("article");
+        row.setSourceKind("html");
+        row.setCollectMode("html");
         row.setContentBody("<p>清洗后的网页正文</p>");
         row.setContentSizeBytes(36L);
         row.setMetaJson("{\"contentEvidence\":{\"status\":\"ready\",\"source\":\"page-readability\",\"quality\":0.9}}");
@@ -287,6 +348,48 @@ class InspirationSubscriptionQueryServiceTest {
                     assertThat(media.getPlaybackMode()).isEqualTo("embed");
                     assertThat(media.getPlaybackAvailable()).isTrue();
                     assertThat(media.getPlaybackUrl()).contains("player.bilibili.com", "muted=true");
+                });
+    }
+
+    @Test
+    void bilibiliHotspotVideoIsReadableWithoutTextBody() {
+        when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
+        String pageUrl = "https://www.bilibili.com/video/BV1RANn6bEAW";
+        String coverUrl = "https://i1.hdslb.com/bfs/archive/poster.jpg";
+        InspirationSubscriptionDetailRow row = detailRow();
+        row.setInspirationType("video");
+        row.setSourceKind("adapter");
+        row.setCollectMode("adapter");
+        row.setPlatformKey("bilibili");
+        row.setPlatformName("哔哩哔哩");
+        row.setTitle("B站热门视频");
+        row.setSummary("视频简介");
+        row.setContentBody("");
+        row.setContentFormat("none");
+        row.setSourceUrl(pageUrl);
+        row.setCanonicalUrl(pageUrl);
+        row.setCoverSourceUrl(coverUrl);
+        row.setMediaJson(("""
+                {"schemaVersion":2,"items":[{
+                  "mediaKey":"m_cover","type":"image","sourceUrl":"%s",
+                  "posterUrl":"%s","pageUrl":"%s"
+                }]}
+                """).formatted(coverUrl, coverUrl, pageUrl));
+        row.setMetaJson("{\"contentEvidence\":{\"status\":\"failed\"}}");
+        when(channelItemMapper.selectHotspotSourceDetail(101L, 9003L)).thenReturn(row);
+
+        InspirationSubscriptionDetailVO result = service().hotspotSourceDetail(context(), 101L, 9003L);
+
+        assertThat(result)
+                .extracting("contentBody", "contentFormat", "contentStatus", "contentSource")
+                .containsExactly("", "none", "ready", "feed-media");
+        assertThat(result.getMedia())
+                .filteredOn(media -> "video".equals(media.getType()))
+                .singleElement()
+                .satisfies(media -> {
+                    assertThat(media.getPlaybackAvailable()).isTrue();
+                    assertThat(media.getPlaybackMode()).isEqualTo("embed");
+                    assertThat(media.getPlaybackUrl()).contains("player.bilibili.com");
                 });
     }
 
@@ -361,7 +464,7 @@ class InspirationSubscriptionQueryServiceTest {
     }
 
     @Test
-    void detailReturnsExpiredStateForKnownRetentionMarker() {
+    void detailReturnsEmptyContentStateForKnownRetentionMarker() {
         when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
         when(channelItemMapper.selectReadableSubscriptionDetail(10L, 20L, 7001L)).thenReturn(null);
         when(expiredItemMarkerService.isExpired(7001L)).thenReturn(true);
@@ -372,7 +475,7 @@ class InspirationSubscriptionQueryServiceTest {
 
         assertThat(result)
                 .extracting("itemId", "contentStatus", "title")
-                .containsExactly(7001L, "expired", "内容已过期");
+                .containsExactly(7001L, "unavailable", "内容已过期");
     }
 
     @Test

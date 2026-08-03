@@ -334,6 +334,9 @@ function sourceChineseTitle(metadata) {
 function parameterTitle(key, metadata, context = "") {
   const normalizedKey = normalizedParameterKey(key);
   const originalDescription = sourceDescription(metadata);
+  if (normalizedKey === "id" && /gist/iu.test(`${context} ${originalDescription}`)) {
+    return "Gist 内容 ID";
+  }
   const semanticTitle = semanticParameterTitle({
     key,
     description: originalDescription,

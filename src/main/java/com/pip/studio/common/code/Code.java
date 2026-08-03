@@ -98,6 +98,21 @@ public enum Code implements BaseCode {
     INSPIRATION_OPML_INVALID(14018, "OPML 文件不可用"),
     INSPIRATION_OPML_PREVIEW_EXPIRED(14019, "OPML 预览已过期，请重新上传"),
     INSPIRATION_HTML_RECIPE_INVALID(14020, "网页转 RSS 配置不可用"),
+    INSP_ADMIN_FORBIDDEN(14021, "无权访问灵感资讯选题后台"),
+    INSP_RESOURCE_NOT_FOUND(14022, "灵感平台或渠道不存在"),
+    INSP_INVALID_ARGUMENT(14023, "灵感后台请求参数不合法"),
+    INSP_DUPLICATE_IDENTITY(14024, "平台、渠道或来源身份已存在"),
+    INSP_SCOPE_PROTECTED(14025, "来源作用域受保护"),
+    INSP_STATE_NOT_ALLOWED(14026, "当前状态不允许执行该操作"),
+    INSP_VERSION_CONFLICT(14027, "数据已被其他管理员修改，请重新加载"),
+    INSP_PREVIEW_EXPIRED(14028, "影响预览已过期或数据已变化，请重新预览"),
+    INSP_IDEMPOTENCY_REPLAY(14029, "该灵感后台任务已受理"),
+    INSP_JOB_NOT_ACCEPTED(14030, "灵感后台任务未完整受理"),
+    INSP_EXTERNAL_VALIDATION_FAILED(14031, "渠道联网验证失败"),
+    INSP_DATA_UNAVAILABLE(14032, "当前没有可读的权威数据"),
+    INSP_ACTION_NOT_SUPPORTED(14033, "当前渠道不支持该后台操作"),
+    INSP_BATCH_LIMIT_EXCEEDED(14034, "批量操作命中范围超过限制"),
+    INSP_JOB_CANCELLED(14035, "后台任务已取消"),
 
     /**
      * 15:content 内容、文章、AIGC 质量和贴图内容。

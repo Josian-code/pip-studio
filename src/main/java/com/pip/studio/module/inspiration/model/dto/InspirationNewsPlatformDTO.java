@@ -3,6 +3,7 @@ package com.pip.studio.module.inspiration.model.dto;
 import lombok.Builder;
 import lombok.Value;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -13,15 +14,51 @@ import java.util.List;
 @Builder
 public class InspirationNewsPlatformDTO {
 
+    Long platformId;
+
     String platformKey;
 
     String platformName;
+
+    String platformType;
 
     String region;
 
     String language;
 
-    String contentType;
+    String timezone;
+
+    String homeUrl;
+
+    String logoSourceUrl;
+
+    String logoStorageKey;
+
+    String logoStatus;
+
+    String logoSourceKind;
+
+    String logoQualityTier;
+
+    Integer logoWidth;
+
+    Integer logoHeight;
+
+    Boolean logoHotspotReady;
+
+    List<String> aliases;
+
+    Boolean catalogVisible;
+
+    String lifecycleStatus;
+
+    BigDecimal heatWeight;
+
+    Integer sortWeight;
+
+    Long version;
+
+    LocalDateTime updateTime;
 
     String defaultIndustry;
 
@@ -34,6 +71,20 @@ public class InspirationNewsPlatformDTO {
     List<String> defaultIndustries;
 
     Integer channelCount;
+
+    Integer executableChannelCount;
+
+    Integer templateChannelCount;
+
+    Integer configuredHotlistChannelCount;
+
+    Integer availableHotlistChannelCount;
+
+    Integer configuredSubscriptionChannelCount;
+
+    Integer availableSubscriptionChannelCount;
+
+    Integer abnormalChannelCount;
 
     Integer activeChannelCount;
 
@@ -64,6 +115,8 @@ public class InspirationNewsPlatformDTO {
     LocalDateTime lastRunStartedTime;
 
     LocalDateTime lastRunFinishedTime;
+
+    LocalDateTime lastSuccessTime;
 
     LocalDateTime nextCollectTime;
 
@@ -96,4 +149,12 @@ public class InspirationNewsPlatformDTO {
     String latestErrorCode;
 
     String latestErrorMessage;
+
+    Long favoriteUserCount;
+
+    Long favoriteWorkspaceCount;
+
+    Long subscriptionCount;
+
+    Long subscriptionWorkspaceCount;
 }

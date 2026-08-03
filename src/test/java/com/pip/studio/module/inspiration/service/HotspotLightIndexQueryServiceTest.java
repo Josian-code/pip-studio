@@ -424,8 +424,35 @@ class HotspotLightIndexQueryServiceTest {
         HotspotDetailVO result = service().detailFromPostgres(101L);
 
         assertThat(result.getChannelOccurrences()).singleElement().satisfies(source -> {
-            assertThat(source.getContentStatus()).isEqualTo("empty");
+            assertThat(source.getContentStatus()).isEqualTo("unavailable");
             assertThat(source.getContentAvailable()).isFalse();
+        });
+    }
+
+    @Test
+    void detailFromPostgresTreatsBilibiliVideoAsReadableWithoutTextBody() {
+        when(itemMapper.selectById(101L)).thenReturn(item(101L, 201L, "[201]"));
+        TbInspirationChannelItem bilibili = channelItem(201L, 11L, "bilibili-hot", "bilibili", 1);
+        bilibili.setContentBody("");
+        bilibili.setContentFormat("none");
+        bilibili.setSourceUrl("https://www.bilibili.com/video/BV1RANn6bEAW");
+        bilibili.setCanonicalUrl("https://www.bilibili.com/video/BV1RANn6bEAW");
+        bilibili.setCoverSourceUrl("https://i1.hdslb.com/bfs/archive/poster.jpg");
+        bilibili.setMediaJson("{\"schemaVersion\":2,\"items\":[{\"type\":\"image\",\"sourceUrl\":\"https://i1.hdslb.com/bfs/archive/poster.jpg\"}]}");
+        bilibili.setMetaJson("{\"contentEvidence\":{\"status\":\"failed\"}}");
+        when(channelItemMapper.selectList(any())).thenReturn(List.of(bilibili));
+        TbInspirationChannel bilibiliChannel = channel(11L, "bilibili-hot", "bilibili", "哔哩哔哩热门", "json");
+        bilibiliChannel.setRecommendedInspirationType("video");
+        when(channelMapper.selectList(any())).thenReturn(List.of(bilibiliChannel));
+        when(platformMapper.selectList(any())).thenReturn(List.of(
+                platform(1011L, "bilibili", "哔哩哔哩")
+        ));
+
+        HotspotDetailVO result = service().detailFromPostgres(101L);
+
+        assertThat(result.getChannelOccurrences()).singleElement().satisfies(source -> {
+            assertThat(source.getContentStatus()).isEqualTo("ready");
+            assertThat(source.getContentAvailable()).isTrue();
         });
     }
 
@@ -817,6 +844,8 @@ class HotspotLightIndexQueryServiceTest {
         item.setExternalId(String.valueOf(id));
         item.setTitle("AI 模型发布新版本");
         item.setSummary("模型能力升级");
+        item.setContentBody("<p>这是来源页面已经确认的真实正文，包含完整事实和上下文。</p>");
+        item.setContentSizeBytes(96L);
         item.setSourceUrl("https://news.ycombinator.com/item?id=" + id);
         item.setCanonicalUrl("https://news.ycombinator.com/item?id=" + id);
         item.setCoverSourceUrl("https://img.example.com/" + id + ".png");

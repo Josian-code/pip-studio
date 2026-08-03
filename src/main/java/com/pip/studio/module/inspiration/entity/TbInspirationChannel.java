@@ -83,6 +83,9 @@ public class TbInspirationChannel extends BaseEntity {
     @TableField("f_timezone_override")
     private String timezoneOverride;
 
+    @TableField("f_hotlist_catalog_visible")
+    private Boolean hotlistCatalogVisible;
+
     @TableField("f_subscription_catalog_visible")
     private Boolean subscriptionCatalogVisible;
 

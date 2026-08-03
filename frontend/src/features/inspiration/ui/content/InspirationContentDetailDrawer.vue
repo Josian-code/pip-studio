@@ -8,25 +8,19 @@ import { appMessage as message } from "@/shared/lib/notification";
 import type { InspirationSubscriptionDetail } from "../../api";
 import { formatInspirationFeedTime } from "../../model/feed-presentation";
 import InspirationContentRenderer from "./InspirationContentRenderer.vue";
-import SubscriptionContentStatus from "./SubscriptionContentStatus.vue";
 
 const props = withDefaults(defineProps<{
-  contentError?: string | undefined;
-  contentLoading?: boolean | undefined;
   detail: InspirationSubscriptionDetail | null;
   error?: string | undefined;
   loading?: boolean | undefined;
   open: boolean;
 }>(), {
-  contentError: "",
-  contentLoading: false,
   error: "",
   loading: false,
 });
 
 const emit = defineEmits<{
   "update:open": [open: boolean];
-  fetchContent: [itemId: string | number];
 }>();
 
 const drawerOpen = computed({
@@ -72,13 +66,6 @@ function openOriginal() {
           </p>
         </div>
       </header>
-
-      <SubscriptionContentStatus
-        :status="detail.contentStatus"
-        :loading="contentLoading"
-        :error="contentError"
-        @retry="emit('fetchContent', detail.itemId)"
-      />
 
       <InspirationContentRenderer :detail="detail" />
     </section>

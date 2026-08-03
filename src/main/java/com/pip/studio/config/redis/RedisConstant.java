@@ -103,6 +103,11 @@ public class RedisConstant {
     public static final String INSPIRATION_DISCOVERY_PREVIEW = "pip-studio:inspiration:discovery-preview:";
 
     /**
+     * 资讯选题后台高风险变更影响预览。结构：admin-change-preview:{token}，默认保存 10 分钟，只保存脱敏差异、影响摘要和对象版本。
+     */
+    public static final String INSPIRATION_ADMIN_CHANGE_PREVIEW = "pip-studio:inspiration:admin-change-preview:";
+
+    /**
      * 已清理订阅条目的短期过期标记。结构：expired-item:{itemId}，仅用于把已知过期深链映射为明确用户状态。
      */
     public static final String INSPIRATION_EXPIRED_ITEM = "pip-studio:inspiration:expired-item:";

@@ -2,9 +2,12 @@ package com.pip.studio.module.external.hotspot;
 
 import com.pip.studio.common.code.Code;
 import com.pip.studio.common.exception.BusinessException;
+import org.brotli.dec.BrotliInputStream;
 import org.springframework.stereotype.Component;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.IDN;
 import java.net.InetAddress;
 import java.net.URI;
@@ -18,6 +21,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.zip.GZIPInputStream;
+import java.util.zip.InflaterInputStream;
 
 /**
  * 热点原文 HTTP 客户端，只负责安全请求、重定向校验、响应限制和字符集解码。
@@ -97,13 +102,15 @@ public class WebArticleClient {
                 if (statusCode < 200 || statusCode >= 300) {
                     throw new BusinessException(Code.HOTSPOT_ARTICLE_FETCH_FAILED);
                 }
-                assertContentTypeSupported(firstHeader(response.headers(), "content-type"));
+                String contentType = firstHeader(response.headers(), "content-type");
                 assertContentLengthSupported(firstHeader(response.headers(), "content-length"));
                 byte[] body = response.body() == null ? new byte[0] : response.body();
                 if (body.length > MAX_RESPONSE_BYTES) {
                     throw new BusinessException(Code.HOTSPOT_ARTICLE_TOO_LARGE);
                 }
-                String html = HotspotHttpBodyDecoder.decode(body, firstHeader(response.headers(), "content-type"));
+                body = decodeContentEncoding(body, firstHeader(response.headers(), "content-encoding"));
+                assertContentTypeSupported(contentType, body);
+                String html = HotspotHttpBodyDecoder.decode(body, contentType);
                 return new ArticleResponse(requestUri.toString(), current.toString(), html);
             }
         } catch (BusinessException ex) {
@@ -181,15 +188,34 @@ public class WebArticleClient {
                 && (raw[3] & 0xff) == 254;
     }
 
-    private void assertContentTypeSupported(String contentType) {
+    private void assertContentTypeSupported(String contentType, byte[] body) {
         String normalized = valueOrEmpty(contentType).toLowerCase(Locale.ROOT);
         if (normalized.isBlank()) {
+            if (looksLikeTextDocument(body)) {
+                return;
+            }
             throw new BusinessException(Code.HOTSPOT_ARTICLE_CONTENT_TYPE_UNSUPPORTED);
         }
         boolean allowed = ALLOWED_CONTENT_TYPES.stream().anyMatch(normalized::startsWith);
         if (!allowed) {
             throw new BusinessException(Code.HOTSPOT_ARTICLE_CONTENT_TYPE_UNSUPPORTED);
         }
+    }
+
+    private boolean looksLikeTextDocument(byte[] body) {
+        if (body == null || body.length == 0) {
+            return false;
+        }
+        int inspectedBytes = Math.min(body.length, 512);
+        String prefix = new String(body, 0, inspectedBytes, StandardCharsets.UTF_8)
+                .replace("\uFEFF", "")
+                .stripLeading()
+                .toLowerCase(Locale.ROOT);
+        return prefix.startsWith("<!doctype")
+                || prefix.startsWith("<html")
+                || prefix.startsWith("<?xml")
+                || prefix.startsWith("{")
+                || prefix.startsWith("[");
     }
 
     private void assertContentLengthSupported(String contentLength) {
@@ -204,6 +230,34 @@ public class WebArticleClient {
         } catch (NumberFormatException ignored) {
             // 非标准 Content-Length 不作为失败原因，最终仍按实际 body 大小兜底。
         }
+    }
+
+    private byte[] decodeContentEncoding(byte[] body, String contentEncoding) throws IOException {
+        byte[] decoded = body == null ? new byte[0] : body;
+        List<String> encodings = List.of(valueOrEmpty(contentEncoding).toLowerCase(Locale.ROOT).split(","));
+        for (int index = encodings.size() - 1; index >= 0; index--) {
+            String encoding = encodings.get(index).strip();
+            if (encoding.isBlank() || "identity".equals(encoding)) {
+                continue;
+            }
+            try (InputStream input = switch (encoding) {
+                case "gzip", "x-gzip" -> new GZIPInputStream(new ByteArrayInputStream(decoded));
+                case "deflate" -> new InflaterInputStream(new ByteArrayInputStream(decoded));
+                case "br" -> new BrotliInputStream(new ByteArrayInputStream(decoded));
+                default -> throw new BusinessException(Code.HOTSPOT_ARTICLE_FETCH_FAILED);
+            }) {
+                decoded = readBounded(input);
+            }
+        }
+        return decoded;
+    }
+
+    private byte[] readBounded(InputStream input) throws IOException {
+        byte[] value = input.readNBytes(MAX_RESPONSE_BYTES + 1);
+        if (value.length > MAX_RESPONSE_BYTES) {
+            throw new BusinessException(Code.HOTSPOT_ARTICLE_TOO_LARGE);
+        }
+        return value;
     }
 
     private boolean isRedirect(int statusCode) {
@@ -271,6 +325,7 @@ public class WebArticleClient {
                     .timeout(timeout == null ? REQUEST_TIMEOUT : timeout)
                     .header("User-Agent", USER_AGENT)
                     .header("Accept", "text/html,application/xhtml+xml,application/xml,application/json;q=0.9,*/*;q=0.1")
+                    .header("Accept-Encoding", "gzip, deflate, br")
                     .GET()
                     .build();
             HttpResponse<byte[]> response = client.send(request, HttpResponse.BodyHandlers.ofByteArray());

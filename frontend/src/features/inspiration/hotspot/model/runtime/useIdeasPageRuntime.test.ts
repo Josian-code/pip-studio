@@ -535,6 +535,40 @@ describe("useIdeasPageRuntime hotspot query contract", () => {
     expect(runtime.state.hotspotSourceDetail?.contentBody).toContain("正文");
   });
 
+  it("uses the normalized Feed summary without submitting page extraction", async () => {
+    apiMocks.getHotspotDetail.mockResolvedValue({
+      item: { id: 101, title: "知乎热点" },
+      industries: [],
+      channelOccurrences: [{ id: 501, channelKey: "zhihu-hot", channelName: "知乎热榜" }],
+    });
+    apiMocks.getHotspotSourceDetail.mockResolvedValueOnce({
+      itemId: 501,
+      channelId: 11,
+      channelKey: "zhihu-hot",
+      channelName: "知乎热榜",
+      inspirationType: "article",
+      title: "知乎热点",
+      summary: "只有摘要",
+      contentBody: "只有摘要",
+      contentFormat: "text",
+      contentSizeBytes: 12,
+      contentStatus: "ready",
+      contentSource: "feed-summary",
+      canonicalUrl: "https://www.zhihu.com/question/501",
+      media: [],
+    });
+    const { app, runtime } = mountRuntime();
+
+    try {
+      await runtime.openHotspotDetail({ id: 101, title: "知乎热点" }, "global");
+
+      await vi.waitFor(() => expect(runtime.state.hotspotSourceDetail?.contentBody).toBe("只有摘要"));
+      expect(apiMocks.fetchHotspotSourceContent).not.toHaveBeenCalled();
+    } finally {
+      app.unmount();
+    }
+  });
+
   it("always loads the normalized hotspot trend from platform channel entries", async () => {
     apiMocks.getHotspotDetail.mockResolvedValue({
       item: { id: 101, title: "渠道热点" },

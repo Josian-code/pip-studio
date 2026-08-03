@@ -41,7 +41,6 @@ export interface IdeasState {
   hotspotDetailLoading: boolean;
   hotspotDetailError: string;
   hotspotDetail: HotspotDetail | null;
-  hotspotSourceContentError: string;
   hotspotSourceContentLoading: boolean;
   hotspotSourceDetail: InspirationSubscriptionDetail | null;
   hotspotSourceError: string;

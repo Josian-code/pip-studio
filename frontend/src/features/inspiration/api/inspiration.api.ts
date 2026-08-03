@@ -5,7 +5,15 @@ export type InspirationContentType = "article" | "social" | "image" | "audio" | 
 export type InspirationRouteType = "hotlist" | InspirationContentType;
 export type InspirationView = "hotlist" | "subscription" | "discover";
 export type InspirationDiscoveryMode = "category" | "popular" | "search" | "platform";
-export type InspirationContentStatus = "ready" | "fetching" | "empty";
+export type InspirationContentStatus = "ready" | "fetching" | "unavailable";
+
+/** 将历史或内部正文状态收敛为用户侧三态。 */
+export function normalizeInspirationContentStatus(value: unknown): InspirationContentStatus {
+  const status = String(value || "").trim().toLowerCase();
+  if (status === "ready") return "ready";
+  if (status === "fetching") return "fetching";
+  return "unavailable";
+}
 
 export interface InspirationMedia {
   durationSeconds?: number | undefined;
@@ -175,7 +183,6 @@ export interface InspirationContentStatusResult {
   contentQuality?: number | undefined;
   contentSource?: string | undefined;
   contentStatus: InspirationContentStatus;
-  failureReason?: string | undefined;
   itemId: InspirationTargetId;
   jobId?: InspirationTargetId | undefined;
   retryAfterSeconds: number;
@@ -446,7 +453,10 @@ export function listInspirationImageMedia(query: InspirationImageMediaQuery = {}
 export function getInspirationSubscriptionDetail(itemId: InspirationTargetId) {
   return apiGet<InspirationSubscriptionDetail>("/inspiration/subscription/item/detail", {
     query: { itemId },
-  });
+  }).then((detail) => ({
+    ...detail,
+    contentStatus: normalizeInspirationContentStatus(detail.contentStatus),
+  }));
 }
 
 /**
@@ -455,14 +465,22 @@ export function getInspirationSubscriptionDetail(itemId: InspirationTargetId) {
 export function fetchInspirationSubscriptionContent(itemId: InspirationTargetId) {
   const formData = new FormData();
   formData.append("itemId", String(itemId));
-  return apiPostForm<InspirationContentFetchResult>("/inspiration/subscription/item/content/fetch", formData);
+  return apiPostForm<InspirationContentFetchResult>("/inspiration/subscription/item/content/fetch", formData)
+    .then((result) => ({
+      ...result,
+      contentStatus: normalizeInspirationContentStatus(result.contentStatus),
+    }));
 }
 
 /**
  * 查询按需原文补齐状态。
  */
 export function getInspirationSubscriptionContentStatus(itemId: InspirationTargetId) {
-  return apiGet<InspirationContentStatusResult>("/inspiration/subscription/item/content/status", { query: { itemId } });
+  return apiGet<InspirationContentStatusResult>("/inspiration/subscription/item/content/status", { query: { itemId } })
+    .then((result) => ({
+      ...result,
+      contentStatus: normalizeInspirationContentStatus(result.contentStatus),
+    }));
 }
 
 /**

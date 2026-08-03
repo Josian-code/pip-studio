@@ -19,6 +19,14 @@ import java.util.List;
 public interface TbInspirationChannelMapper extends BaseMapper<TbInspirationChannel> {
 
     /**
+     * 为当前事务设置 PostgreSQL 语句超时。
+     *
+     * @param timeoutMillis 超时毫秒数
+     * @return PostgreSQL 应用后的配置文本
+     */
+    String setLocalStatementTimeout(@Param("timeoutMillis") Integer timeoutMillis);
+
+    /**
      * 多实例原子领取到期渠道，并把下次调度时间推进到短期预约截止时间。
      */
     List<Long> claimDueChannelIds(
@@ -73,10 +81,22 @@ public interface TbInspirationChannelMapper extends BaseMapper<TbInspirationChan
      * @return 渠道治理查询行
      */
     List<HotspotChannelGovernanceRow> listGovernanceChannels(
+            @Param("channelId") Long channelId,
+            @Param("channelIds") List<Long> channelIds,
             @Param("platformKey") String platformKey,
             @Param("status") String status,
             @Param("region") String region,
             @Param("collectMode") String collectMode,
+            @Param("capability") String capability,
+            @Param("sourceScope") String sourceScope,
+            @Param("entryType") String entryType,
+            @Param("inspirationType") String inspirationType,
+            @Param("catalogVisibility") String catalogVisibility,
+            @Param("followable") String followable,
+            @Param("configStatus") String configStatus,
+            @Param("complianceStatus") String complianceStatus,
+            @Param("manualRequired") String manualRequired,
+            @Param("issueStatus") String issueStatus,
             @Param("keyword") String keyword,
             @Param("limit") Integer limit,
             @Param("offset") Integer offset
@@ -88,10 +108,22 @@ public interface TbInspirationChannelMapper extends BaseMapper<TbInspirationChan
      * @return 渠道数量
      */
     Long countGovernanceChannels(
+            @Param("channelId") Long channelId,
+            @Param("channelIds") List<Long> channelIds,
             @Param("platformKey") String platformKey,
             @Param("status") String status,
             @Param("region") String region,
             @Param("collectMode") String collectMode,
+            @Param("capability") String capability,
+            @Param("sourceScope") String sourceScope,
+            @Param("entryType") String entryType,
+            @Param("inspirationType") String inspirationType,
+            @Param("catalogVisibility") String catalogVisibility,
+            @Param("followable") String followable,
+            @Param("configStatus") String configStatus,
+            @Param("complianceStatus") String complianceStatus,
+            @Param("manualRequired") String manualRequired,
+            @Param("issueStatus") String issueStatus,
             @Param("keyword") String keyword
     );
 

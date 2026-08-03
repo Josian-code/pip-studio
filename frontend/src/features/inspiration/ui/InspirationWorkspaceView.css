@@ -2221,6 +2221,10 @@
   width: 100%;
 }
 
+.inspiration-detail-audio-fallback {
+  width: 100%;
+}
+
 .inspiration-detail-audio-item > span {
   color: var(--studio-ui-text-muted);
   font-size: 13px;
@@ -2231,6 +2235,21 @@
 .inspiration-detail-audio > span {
   color: var(--studio-ui-text-muted);
   font-size: 13px;
+}
+
+.inspiration-social-gallery-media-status {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  left: 10px;
+  margin: 0;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 64%);
+  color: #fff;
+  font-size: 12px;
+  line-height: 18px;
+  padding: 6px 8px;
+  text-align: center;
 }
 
 .inspiration-custom-form {

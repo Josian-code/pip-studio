@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { resolveShellNavGroups } from "./navigation";
 
 describe("shell navigation", () => {
-  it("uses workspace navigation for global admin users while the management console is being rebuilt", () => {
+  it("shows only the inspiration management entry for global admin users", () => {
     const groups = resolveShellNavGroups({
       authenticated: true,
       user: {
@@ -11,8 +11,18 @@ describe("shell navigation", () => {
       },
     });
 
-    expect(groups.flatMap((group) => group.items).map((item) => item.path)).toContain("/ideas");
-    expect(groups.flatMap((group) => group.items).map((item) => item.path)).not.toContain("/admin/inspiration/news");
+    expect(groups).toHaveLength(1);
+    expect(groups.flatMap((group) => group.items).map((item) => ({
+      key: item.key,
+      label: item.label,
+      path: item.path,
+    }))).toEqual([
+      {
+        key: "/admin",
+        label: "灵感",
+        path: "/admin/inspiration/news/overview",
+      },
+    ]);
   });
 
   it("keeps the normal workspace navigation for regular users", () => {

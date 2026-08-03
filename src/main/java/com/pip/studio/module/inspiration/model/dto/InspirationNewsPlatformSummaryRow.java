@@ -2,6 +2,7 @@ package com.pip.studio.module.inspiration.model.dto;
 
 import lombok.Data;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 /**
@@ -10,15 +11,40 @@ import java.time.LocalDateTime;
 @Data
 public class InspirationNewsPlatformSummaryRow {
 
+    private Long platformId;
     private String platformKey;
     private String platformName;
+    private String platformType;
     private String region;
     private String language;
-    private String contentType;
+    private String timezone;
+    private String homeUrl;
+    private String logoSourceUrl;
+    private String logoStorageKey;
+    private String logoStatus;
+    private String logoSourceKind;
+    private String logoQualityTier;
+    private Integer logoWidth;
+    private Integer logoHeight;
+    private Boolean logoHotspotReady;
+    private String aliasJson;
+    private Boolean catalogVisible;
+    private String lifecycleStatus;
+    private BigDecimal heatWeight;
+    private Integer sortWeight;
+    private Long version;
+    private LocalDateTime updateTime;
     private String channelKeysJson;
     private String collectModesJson;
     private String channelTypesJson;
     private Integer channelCount;
+    private Integer executableChannelCount;
+    private Integer templateChannelCount;
+    private Integer configuredHotlistChannelCount;
+    private Integer availableHotlistChannelCount;
+    private Integer configuredSubscriptionChannelCount;
+    private Integer availableSubscriptionChannelCount;
+    private Integer abnormalChannelCount;
     private Integer activeChannelCount;
     private Integer pausedChannelCount;
     private Integer restrictedChannelCount;
@@ -34,6 +60,7 @@ public class InspirationNewsPlatformSummaryRow {
     private String lastRunStatus;
     private LocalDateTime lastRunStartedTime;
     private LocalDateTime lastRunFinishedTime;
+    private LocalDateTime lastSuccessTime;
     private LocalDateTime nextCollectTime;
     private Integer fetchedCount24h;
     private Integer insertedCount24h;
@@ -49,4 +76,8 @@ public class InspirationNewsPlatformSummaryRow {
     private String highestRiskLevel;
     private String latestErrorCode;
     private String latestErrorMessage;
+    private Long favoriteUserCount;
+    private Long favoriteWorkspaceCount;
+    private Long subscriptionCount;
+    private Long subscriptionWorkspaceCount;
 }

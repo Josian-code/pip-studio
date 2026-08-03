@@ -187,15 +187,15 @@ class HotspotLiveQueryServiceTest {
     }
 
     private HotspotDetailVO detail(Long itemId, String title) {
-        return HotspotDetailVO.builder()
-                .item(HotspotItemVO.builder()
+        return HotspotDetailVO.of(
+                HotspotItemVO.builder()
                         .id(itemId)
                         .title(title)
                         .channelKey("hacker-news")
                         .hotspotKey("hotspot:key")
-                        .build())
-                .industries(List.of())
-                .channelOccurrences(List.of())
-                .build();
+                        .build(),
+                List.of(),
+                List.of()
+        );
     }
 }

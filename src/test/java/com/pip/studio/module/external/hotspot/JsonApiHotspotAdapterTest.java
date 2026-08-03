@@ -164,6 +164,148 @@ class JsonApiHotspotAdapterTest {
     }
 
     @Test
+    void joinsConfiguredContentPartsWithoutDroppingTheContinuation() {
+        JsonApiHotspotAdapter adapter = JsonApiHotspotAdapter.withBodyLoader((url, referer) -> """
+                {
+                  "items": [
+                    {
+                      "id": "live-1",
+                      "title": "分段快讯",
+                      "url": "https://example.com/live/1",
+                      "content": "<p>第一段正文。</p>",
+                      "content_more": "<p>后续背景和影响。</p>"
+                    }
+                  ]
+                }
+                """);
+
+        HotspotFetchResult result = adapter.fetch(
+                new HotspotFetchChannelDTO(
+                        "joined-content",
+                        "分段快讯",
+                        "json",
+                        "https://example.com/",
+                        """
+                                {
+                                  "apiUrl": "https://api.example.com/live",
+                                  "itemsPath": "items",
+                                  "externalIdPath": "id",
+                                  "titlePath": "title",
+                                  "urlPath": "url",
+                                  "contentJoinPaths": ["content", "content_more"],
+                                  "contentFormat": "html"
+                                }
+                                """
+                ),
+                5
+        );
+
+        assertThat(result.items()).hasSize(1);
+        assertThat(result.items().getFirst().contentBody())
+                .contains("第一段正文", "后续背景和影响");
+    }
+
+    @Test
+    void configuredContentDoesNotPromoteTitleOrSummaryFieldsToBody() {
+        JsonApiHotspotAdapter adapter = JsonApiHotspotAdapter.withBodyLoader((url, referer) -> """
+                {
+                  "items": [
+                    {
+                      "id": "metadata-only",
+                      "title": "只有标题的热点",
+                      "summary": "只有概述，没有正文。",
+                      "content": "只有标题的热点",
+                      "url": "https://example.com/hot/metadata-only"
+                    },
+                    {
+                      "id": "real-body",
+                      "title": "有正文的热点",
+                      "summary": "正文概述",
+                      "content": "有正文的热点<br><br>这是来源明确提供的正文，包含事实、背景和结论。",
+                      "url": "https://example.com/hot/real-body"
+                    }
+                  ]
+                }
+                """);
+
+        HotspotFetchResult result = adapter.fetch(
+                new HotspotFetchChannelDTO(
+                        "content-boundary",
+                        "正文边界",
+                        "json",
+                        "https://example.com/",
+                        """
+                                {
+                                  "apiUrl": "https://api.example.com/hot",
+                                  "itemsPath": "items",
+                                  "externalIdPath": "id",
+                                  "titlePath": "title",
+                                  "summaryPath": "summary",
+                                  "contentPath": "content",
+                                  "contentFormat": "html",
+                                  "urlPath": "url"
+                                }
+                                """
+                ),
+                5
+        );
+
+        assertThat(result.items()).hasSize(2);
+        assertThat(result.items().get(0).contentBody()).isBlank();
+        assertThat(result.items().get(0).contentFormat()).isEqualTo(HotspotFetchedItem.CONTENT_FORMAT_NONE);
+        assertThat(result.items().get(1).contentBody())
+                .contains("这是来源明确提供的正文")
+                .doesNotContain("有正文的热点");
+    }
+
+    @Test
+    void keepsExplicitSummaryPathAsTrustedTextBody() {
+        JsonApiHotspotAdapter adapter = JsonApiHotspotAdapter.withBodyLoader((url, referer) -> """
+                {
+                  "data": [
+                    {
+                      "target": {
+                        "id": "question-100",
+                        "title": "为什么这个现象会持续发生？",
+                        "excerpt": "这个问题描述了现象发生的背景、主要争议和待解释的关键事实。"
+                      },
+                      "detail_text": "128 万热度"
+                    }
+                  ]
+                }
+                """);
+
+        HotspotFetchResult result = adapter.fetch(
+                new HotspotFetchChannelDTO(
+                        "zhihu-hot",
+                        "知乎热榜",
+                        "json",
+                        "https://www.zhihu.com/hot",
+                        """
+                                {
+                                  "apiUrl": "https://api.zhihu.com/topstory/hot-lists/total?limit=30",
+                                  "itemsPath": "data",
+                                  "externalIdPath": "target.id",
+                                  "titlePath": "target.title",
+                                  "summaryPath": "target.excerpt",
+                                  "contentPath": "target.excerpt",
+                                  "contentFormat": "text",
+                                  "urlTemplate": "https://www.zhihu.com/question/{target.id}",
+                                  "hotPath": "detail_text"
+                                }
+                                """
+                ),
+                5
+        );
+
+        assertThat(result.items()).hasSize(1);
+        HotspotFetchedItem item = result.items().getFirst();
+        assertThat(item.description()).isEqualTo("这个问题描述了现象发生的背景、主要争议和待解释的关键事实。");
+        assertThat(item.contentFormat()).isEqualTo("text");
+        assertThat(item.contentBody()).isEqualTo(item.description());
+    }
+
+    @Test
     void parsesWikimediaCommonsObjectPagesAndPreservesRightsMetadata() {
         JsonApiHotspotAdapter adapter = JsonApiHotspotAdapter.withBodyLoader((url, referer) -> """
                 {

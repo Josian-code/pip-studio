@@ -85,6 +85,20 @@ class HotspotSchemaScriptTest {
     }
 
     @Test
+    void initDataPublishesVersionedAdminBatchPolicyWithoutOverwritingManagedProfiles() throws Exception {
+        String initData = Files.readString(Path.of("sql/inspiration/07_init_data.sql"));
+
+        assertThat(initData)
+                .contains("'collection-v3'")
+                .contains("\"adminBatchGovernance\"")
+                .contains("f_change_reason = 'system_default'")
+                .contains("NOT (f_config_json ? 'adminBatchGovernance')")
+                .contains("f_previous_config_id")
+                .contains("f_status = 'archived'")
+                .contains("ON CONFLICT DO NOTHING");
+    }
+
+    @Test
     void schemaCreatesExactlyTenBusinessTablesAndDeclaredTechnicalTables() throws Exception {
         String schemaSql = schemaSql();
         Set<String> expectedTables = new HashSet<>(TARGET_TABLES);
@@ -123,6 +137,7 @@ class HotspotSchemaScriptTest {
                 .contains("f_default_timezone")
                 .contains("f_logo_source_url")
                 .contains("f_logo_storage_key")
+                .contains("f_catalog_visible")
                 .doesNotContain("f_subscription_type_keys")
                 .doesNotContain("f_collect_mode")
                 .doesNotContain("f_last_collect_record_id");
@@ -141,6 +156,7 @@ class HotspotSchemaScriptTest {
                 .contains("f_template_channel_id")
                 .contains("f_template_version")
                 .contains("f_instance_parameter_hash")
+                .contains("f_hotlist_catalog_visible")
                 .contains("f_subscription_catalog_visible")
                 .contains("f_followable")
                 .contains("f_collect_policy")
@@ -467,6 +483,28 @@ class HotspotSchemaScriptTest {
                 "tb_inspiration_platform",
                 "tb_inspiration_channel"
         );
+    }
+
+    @Test
+    void catalogSeedsOnlyInsertAndLogosOnlyFillMissingValues() throws Exception {
+        String platformSql = Files.readString(Path.of("sql/inspiration/02_platform.sql")).toLowerCase(Locale.ROOT);
+        String channelSql = Files.readString(Path.of("sql/inspiration/04_channel_hotlist.sql"))
+                + Files.readString(Path.of("sql/inspiration/05_channel_subscription.sql"))
+                + Files.readString(Path.of("sql/inspiration/06_channel_template.sql"));
+        String logoSql = Files.readString(Path.of("sql/inspiration/03_platform_logo.sql")).toLowerCase(Locale.ROOT);
+
+        assertThat(platformSql)
+                .contains("do nothing")
+                .doesNotContain("do update")
+                .doesNotContain("delete from tb_inspiration_platform");
+        assertThat(channelSql.toLowerCase(Locale.ROOT))
+                .contains("do nothing")
+                .doesNotContain("do update")
+                .doesNotContain("delete from tb_inspiration_channel");
+        assertThat(logoSql)
+                .doesNotContain("do update")
+                .contains("coalesce(nullif(btrim(target.f_logo_source_url), ''), '') = ''")
+                .contains("coalesce(nullif(btrim(target.f_logo_storage_key), ''), '') = ''");
     }
 
     @Test

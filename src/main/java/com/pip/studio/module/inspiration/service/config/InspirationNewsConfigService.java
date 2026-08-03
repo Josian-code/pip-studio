@@ -10,6 +10,7 @@ import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.module.inspiration.entity.TbInspirationConfigProfile;
 import com.pip.studio.module.inspiration.mapper.TbInspirationConfigProfileMapper;
 import com.pip.studio.module.inspiration.model.dto.InspirationNewsConfigImpactPreviewDTO;
+import com.pip.studio.module.inspiration.model.dto.InspirationAdminBatchPolicyDTO;
 import com.pip.studio.module.inspiration.model.dto.InspirationNewsConfigProfileDTO;
 import com.pip.studio.module.inspiration.model.dto.InspirationNewsConfigProfileUpdate;
 import lombok.RequiredArgsConstructor;
@@ -52,6 +53,20 @@ public class InspirationNewsConfigService {
             "retention",
             "quality"
     );
+    /** 批量治理默认单次最大目标数。 */
+    private static final int DEFAULT_BATCH_MAX_TARGETS = 500;
+    /** 批量治理默认预览有效期，单位秒。 */
+    private static final int DEFAULT_BATCH_PREVIEW_TTL_SECONDS = 600;
+    /** 批量治理默认执行分片大小。 */
+    private static final int DEFAULT_BATCH_CHUNK_SIZE = 50;
+    /** 批量治理默认单任务并发度。 */
+    private static final int DEFAULT_BATCH_MAX_CONCURRENCY = 1;
+    /** 批量治理默认单对象超时，单位秒。 */
+    private static final int DEFAULT_BATCH_OBJECT_TIMEOUT_SECONDS = 30;
+    /** 批量治理默认任务超时，单位秒。 */
+    private static final int DEFAULT_BATCH_JOB_TIMEOUT_SECONDS = 3600;
+    /** 批量治理默认最大尝试次数。 */
+    private static final int DEFAULT_BATCH_MAX_RETRIES = 2;
     /**
      * 配置版本时间戳格式。
      */
@@ -76,6 +91,49 @@ public class InspirationNewsConfigService {
                 .stream()
                 .map(this::toDTO)
                 .toList();
+    }
+
+    /**
+     * 查询指定类型当前已发布配置，不存在时返回 null。
+     *
+     * @param configType 配置类型
+     * @return 当前已发布配置快照
+     */
+    public InspirationNewsConfigProfileDTO currentPublishedProfile(String configType) {
+        String normalizedType = clean(configType);
+        if (normalizedType.isBlank()) {
+            return null;
+        }
+        TbInspirationConfigProfile profile = configProfileMapper.selectOne(
+                new LambdaQueryWrapper<TbInspirationConfigProfile>()
+                        .eq(TbInspirationConfigProfile::getConfigType, normalizedType)
+                        .eq(TbInspirationConfigProfile::getStatus, STATUS_PUBLISHED)
+                        .orderByDesc(TbInspirationConfigProfile::getPublishedTime)
+                        .orderByDesc(TbInspirationConfigProfile::getId)
+                        .last("LIMIT 1")
+        );
+        return profile == null ? null : toDTO(profile);
+    }
+
+    /**
+     * 读取当前批量治理策略。配置缺失或字段非法时使用受控默认值，返回结果可直接写入 Job 快照。
+     *
+     * @return 批量治理策略快照
+     */
+    public InspirationAdminBatchPolicyDTO currentAdminBatchPolicy() {
+        InspirationNewsConfigProfileDTO profile = currentPublishedProfile("collection");
+        JsonNode root = parseObject(profile == null ? "{}" : profile.getConfigJson());
+        JsonNode batch = root.path("adminBatchGovernance");
+        return new InspirationAdminBatchPolicyDTO(
+                profile == null ? "collection-default" : firstNotBlank(profile.getConfigVersion(), "collection-default"),
+                boundedInt(batch, "maxTargets", DEFAULT_BATCH_MAX_TARGETS, 1, 2_000),
+                boundedInt(batch, "previewTtlSeconds", DEFAULT_BATCH_PREVIEW_TTL_SECONDS, 60, 3_600),
+                boundedInt(batch, "chunkSize", DEFAULT_BATCH_CHUNK_SIZE, 1, 500),
+                boundedInt(batch, "maxConcurrency", DEFAULT_BATCH_MAX_CONCURRENCY, 1, 8),
+                boundedInt(batch, "objectTimeoutSeconds", DEFAULT_BATCH_OBJECT_TIMEOUT_SECONDS, 5, 300),
+                boundedInt(batch, "jobTimeoutSeconds", DEFAULT_BATCH_JOB_TIMEOUT_SECONDS, 300, 86_400),
+                boundedInt(batch, "maxRetries", DEFAULT_BATCH_MAX_RETRIES, 1, 5)
+        );
     }
 
     /**
@@ -269,6 +327,22 @@ public class InspirationNewsConfigService {
         } catch (Exception exception) {
             throw new BusinessException(Code.PARAM_VERIFY_FAILED, "配置 JSON 格式不正确。");
         }
+    }
+
+    private JsonNode parseObject(String configJson) {
+        try {
+            JsonNode node = OBJECT_MAPPER.readTree(firstNotBlank(configJson, "{}"));
+            return node != null && node.isObject() ? node : OBJECT_MAPPER.createObjectNode();
+        } catch (Exception ignored) {
+            return OBJECT_MAPPER.createObjectNode();
+        }
+    }
+
+    private int boundedInt(JsonNode node, String field, int fallback, int min, int max) {
+        if (node == null || !node.isObject() || !node.path(field).canConvertToInt()) {
+            return fallback;
+        }
+        return Math.max(min, Math.min(max, node.path(field).asInt(fallback)));
     }
 
     private String buildImpactPreviewJson(String configType, String configJson, boolean rollback, String rollbackTargetVersion) {

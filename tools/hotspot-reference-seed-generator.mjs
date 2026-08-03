@@ -477,6 +477,7 @@ const PARAMETER_HINTS = new Map([
 const BRIDGE_PARAMETER_HINTS = new Map([
   ["flashbackbridge:tag:a", ["标签", "打开 Flashback 标签页面，填写地址中的标签名称。"]],
   ["flashbackbridge:search string:s", ["搜索词", "填写要持续订阅的搜索关键词。"]],
+  ["githubgistbridge:default:id", ["Gist 内容 ID", "打开目标 GitHub Gist 页面，复制地址中的 Gist 内容 ID。"]],
   ["gitlabissuebridge:global:h", ["GitLab 主机", "填写 GitLab 实例域名，例如 gitlab.com。"]],
   ["gitlabissuebridge:issue comments:i", ["议题编号", "打开目标 GitLab 议题页面，填写地址中的议题编号。"]],
   ["gitlabissuebridge:merge request comments:i", ["合并请求编号", "打开目标 GitLab 合并请求页面，填写地址中的编号。"]],

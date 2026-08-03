@@ -251,11 +251,50 @@ describe("SubscriptionWorkspace detail routing", () => {
       const rows = mounted.host.querySelectorAll<HTMLElement>(".inspiration-news-row");
       rows[0]?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       await vi.waitFor(() => expect(readChannelMock).toHaveBeenCalledWith(71, 501));
-      expect(rows[0]?.querySelector('[aria-label="未读"]')).toBeNull();
+      expect(
+        mounted.host.querySelectorAll<HTMLElement>(".inspiration-news-row")[0]
+          ?.querySelector('[aria-label="未读"]') ?? null
+      ).toBeNull();
 
-      rows[1]?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await mounted.router.push(
+        "/ideas?type=article&view=subscription&channelId=71&itemId=502&subscriptionType=article"
+      );
       await vi.waitFor(() => expect(readChannelMock).toHaveBeenCalledWith(71, 502));
-      expect(rows[1]?.querySelector('[aria-label="未读"]')).toBeNull();
+      expect(
+        mounted.host.querySelectorAll<HTMLElement>(".inspiration-news-row")[1]
+          ?.querySelector('[aria-label="未读"]') ?? null
+      ).toBeNull();
+    } finally {
+      mounted.app.unmount();
+    }
+  });
+
+  it("renders the Feed summary directly without submitting page extraction", async () => {
+    getDetailMock.mockResolvedValueOnce({
+      channelId: 71,
+      channelKey: "article-feed",
+      channelName: "文章订阅",
+      canonicalUrl: "https://example.com/article/501",
+      contentBody: "只有摘要",
+      contentFormat: "text",
+      contentSizeBytes: 12,
+      contentSource: "feed-summary",
+      contentStatus: "ready",
+      inspirationType: "article",
+      itemId: 501,
+      media: [],
+      summary: "只有摘要",
+      title: "文章标题",
+      unread: true,
+    });
+    const mounted = await mountWorkspace(
+      "/ideas?type=article&view=subscription&channelId=71&itemId=501"
+    );
+
+    try {
+      await vi.waitFor(() => expect(document.body.textContent).toContain("只有摘要"));
+      expect(getDetailMock).toHaveBeenCalledTimes(1);
+      expect(document.body.textContent).not.toContain("无法获取原文");
     } finally {
       mounted.app.unmount();
     }

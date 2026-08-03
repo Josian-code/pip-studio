@@ -139,5 +139,22 @@ type ShellNavSession = {
 } | null | undefined;
 
 export function resolveShellNavGroups(_session: ShellNavSession): NavGroup[] {
-  return navGroups;
+  if (String(_session?.user?.role || "").toLowerCase() !== "admin") {
+    return navGroups;
+  }
+  return [
+    {
+      label: "",
+      items: [
+        {
+          key: "/admin",
+          path: "/admin/inspiration/news/overview",
+          label: "灵感",
+          note: "管理",
+          icon: rawIcon(StudioIdeaIcon),
+          activeIcon: rawIcon(StudioIdeaFilledIcon),
+        },
+      ],
+    },
+  ];
 }

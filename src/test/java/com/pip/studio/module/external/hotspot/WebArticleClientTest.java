@@ -6,12 +6,15 @@ import org.junit.jupiter.api.Test;
 
 import java.net.InetAddress;
 import java.net.URI;
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.zip.DeflaterOutputStream;
+import java.util.zip.GZIPOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -76,6 +79,36 @@ class WebArticleClientTest {
     }
 
     @Test
+    void acceptsHtmlWhenUpstreamOmitsContentType() {
+        String html = "<!doctype html><html><body><article><p>正文内容</p></article></body></html>";
+        WebArticleClient adapter = adapter(
+                (uri, timeout) -> new WebArticleClient.ArticleHttpResponse(200, Map.of(), html),
+                publicResolver()
+        );
+
+        WebArticleClient.ArticleResponse result = adapter.fetch("https://example.com/news");
+
+        assertThat(result.html()).contains("正文内容");
+    }
+
+    @Test
+    void rejectsHeaderlessBinaryPayload() {
+        WebArticleClient adapter = adapter(
+                (uri, timeout) -> new WebArticleClient.ArticleHttpResponse(
+                        200,
+                        Map.of(),
+                        new byte[]{0x00, 0x01, 0x02, 0x03}
+                ),
+                publicResolver()
+        );
+
+        assertThatThrownBy(() -> adapter.fetch("https://example.com/news"))
+                .isInstanceOf(BusinessException.class)
+                .extracting("codeInt")
+                .isEqualTo(Code.HOTSPOT_ARTICLE_CONTENT_TYPE_UNSUPPORTED.getCode());
+    }
+
+    @Test
     void returnsDecodedHtmlWithoutApplyingBusinessExtraction() {
         WebArticleClient adapter = adapter(
                 (uri, timeout) -> htmlResponse("""
@@ -106,6 +139,54 @@ class WebArticleClientTest {
         assertThat(result.html()).contains("OpenAI 发布新产品", "第一段正文足够长");
     }
 
+    @Test
+    void decodesGzipAndDeflateResponsesBeforeCharsetHandling() throws Exception {
+        String html = "<html><body><article><p>压缩响应中的真实正文</p></article></body></html>";
+        for (Map.Entry<String, byte[]> sample : Map.of(
+                "gzip", gzip(html),
+                "deflate", deflate(html)
+        ).entrySet()) {
+            WebArticleClient adapter = adapter(
+                    (uri, timeout) -> new WebArticleClient.ArticleHttpResponse(
+                            200,
+                            headers(
+                                    "Content-Type", "text/html; charset=utf-8",
+                                    "Content-Encoding", sample.getKey(),
+                                    "Content-Length", String.valueOf(sample.getValue().length)
+                            ),
+                            sample.getValue()
+                    ),
+                    publicResolver()
+            );
+
+            WebArticleClient.ArticleResponse result = adapter.fetch("https://example.com/" + sample.getKey());
+
+            assertThat(result.html()).as(sample.getKey()).contains("压缩响应中的真实正文");
+        }
+    }
+
+    @Test
+    void rejectsCompressedResponseWhenDecodedBodyExceedsLimit() throws Exception {
+        byte[] compressed = gzip("x".repeat(1024 * 1024 + 1));
+        WebArticleClient adapter = adapter(
+                (uri, timeout) -> new WebArticleClient.ArticleHttpResponse(
+                        200,
+                        headers(
+                                "Content-Type", "text/html; charset=utf-8",
+                                "Content-Encoding", "gzip",
+                                "Content-Length", String.valueOf(compressed.length)
+                        ),
+                        compressed
+                ),
+                publicResolver()
+        );
+
+        assertThatThrownBy(() -> adapter.fetch("https://example.com/compressed-too-large"))
+                .isInstanceOf(BusinessException.class)
+                .extracting("codeInt")
+                .isEqualTo(Code.HOTSPOT_ARTICLE_TOO_LARGE.getCode());
+    }
+
     private WebArticleClient adapter(WebArticleClient.ArticleHttpClient client, WebArticleClient.HostResolver resolver) {
         return new WebArticleClient(client, resolver);
     }
@@ -128,5 +209,21 @@ class WebArticleClientTest {
             headers.put(values[i].toLowerCase(), List.of(values[i + 1]));
         }
         return headers;
+    }
+
+    private byte[] gzip(String value) throws Exception {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        try (GZIPOutputStream gzip = new GZIPOutputStream(output)) {
+            gzip.write(value.getBytes(StandardCharsets.UTF_8));
+        }
+        return output.toByteArray();
+    }
+
+    private byte[] deflate(String value) throws Exception {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        try (DeflaterOutputStream deflate = new DeflaterOutputStream(output)) {
+            deflate.write(value.getBytes(StandardCharsets.UTF_8));
+        }
+        return output.toByteArray();
     }
 }

@@ -1,0 +1,15 @@
+export { default as InspirationNewsAdminShell } from "./InspirationNewsAdminShell.vue";
+export { default as InspirationNewsAdminOverview } from "./InspirationNewsAdminOverview.vue";
+export { default as InspirationNewsAdminPlatforms } from "./InspirationNewsAdminPlatforms.vue";
+export { default as InspirationNewsAdminPlatformDetail } from "./InspirationNewsAdminPlatformDetail.vue";
+export { default as InspirationNewsAdminChannels } from "./InspirationNewsAdminChannels.vue";
+export { default as InspirationNewsAdminChannelDetail } from "./InspirationNewsAdminChannelDetail.vue";
+export { default as InspirationNewsAdminChannelItemDetail } from "./InspirationNewsAdminChannelItemDetail.vue";
+export { default as InspirationNewsAdminRunDetail } from "./InspirationNewsAdminRunDetail.vue";
+export { default as InspirationNewsAdminHotspotDetail } from "./InspirationNewsAdminHotspotDetail.vue";
+export { default as InspirationNewsAdminBatchDetail } from "./InspirationNewsAdminBatchDetail.vue";
+export { default as InspirationNewsAdminSettings } from "./InspirationNewsAdminSettings.vue";
+export { default as InspirationNewsAdminChangePreview } from "./InspirationNewsAdminChangePreview.vue";
+export { default as InspirationNewsAdminPlatformEditor } from "./InspirationNewsAdminPlatformEditor.vue";
+export { default as InspirationNewsAdminChannelEditor } from "./InspirationNewsAdminChannelEditor.vue";
+export { default as InspirationNewsAdminPlatformPicker } from "./InspirationNewsAdminPlatformPicker.vue";

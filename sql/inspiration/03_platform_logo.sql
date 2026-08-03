@@ -5041,7 +5041,7 @@ INSERT INTO tmp_platform_logo_catalog_seed VALUES
     ('uxmatters-com', 'assets/images/platform-logos/catalog/uxmatters.com-e92fae79624a.png', 'https://www.uxmatters.com/', 'www.uxmatters.com', 'low', 32, 32, false),
     ('uxplanet-org', 'assets/images/platform-logos/catalog/uxplanet.org-b30a94c21912.png', 'https://uxplanet.org/', 'uxplanet.org', 'low', 32, 32, false),
     ('v1tx', 'assets/images/platform-logos/catalog/v1tx.com-9a0710d5b01b.png', 'https://v1tx.com/', 'v1tx.com', 'low', 32, 32, false),
-    ('v2ex', 'assets/images/platform-logos/catalog/https-www.v2ex.com-static-icon-192.png-fe5b0ffa3ed8.png', 'https://www.v2ex.com/', 'www.v2ex.com', 'high', 192, 192, true),
+    ('v2ex', 'assets/images/platform-logos/catalog/v2ex-brand-1024.png', 'https://www.v2ex.com/', 'www.v2ex.com', 'high', 1024, 1024, true),
     ('v2fy-com', 'assets/images/platform-logos/catalog/v2fy.com-a9a4e7fff418.png', 'https://v2fy.com/', 'v2fy.com', 'low', 32, 32, false),
     ('v2rayshare', 'assets/images/platform-logos/catalog/v2rayshare.com-0d04c875de11.ico', 'https://v2rayshare.com/', 'v2rayshare.com', 'acceptable', 64, 64, true),
     ('v8-dev', 'assets/images/platform-logos/catalog/v8.dev-2c445a9ee686.png', 'https://v8.dev/', 'v8.dev', 'low', 48, 48, false),
@@ -5314,7 +5314,7 @@ INSERT INTO tmp_platform_logo_catalog_seed VALUES
     ('xiaodaozhi-com', 'assets/images/platform-logos/catalog/xiaodaozhi.com-8f4f759daf78.ico', 'https://xiaodaozhi.com/', 'xiaodaozhi.com', 'low', 32, 32, false),
     ('xiaohanyu-me', 'assets/images/platform-logos/catalog/xiaohanyu.me-32def6f1e10e.png', 'https://xiaohanyu.me/', 'xiaohanyu.me', 'low', 32, 32, false),
     ('xiaoheihe', 'assets/images/platform-logos/catalog/xiaoheihe.cn-27ef2234b33b.png', 'https://xiaoheihe.cn/', 'xiaoheihe.cn', 'high', 128, 128, true),
-    ('xiaohongshu', 'assets/images/platform-logos/catalog/xiaohongshu.com-895b31321d53.ico', 'https://xiaohongshu.com/', 'xiaohongshu.com', 'low', 32, 32, false),
+    ('xiaohongshu', 'assets/images/platform-logos/catalog/xiaohongshu-brand.svg', 'https://xiaohongshu.com/', 'xiaohongshu.com', 'vector', 0, 0, true),
     ('xiaohui-com', 'assets/images/platform-logos/catalog/xiaohui.com-9e6f31716541.png', 'https://www.xiaohui.com/', 'www.xiaohui.com', 'high', 192, 192, true),
     ('xiaoi-me', 'assets/images/platform-logos/catalog/blog.xiaoi.me-02b1a600f7c2.ico', 'https://blog.xiaoi.me/', 'blog.xiaoi.me', 'low', 48, 48, false),
     ('xiaomiyoupin', 'assets/images/platform-logos/catalog/xiaomiyoupin.com-88b7d1f6b319.png', 'https://xiaomiyoupin.com/', 'xiaomiyoupin.com', 'low', 32, 32, false),
@@ -5577,11 +5577,6 @@ INSERT INTO tmp_platform_logo_catalog_seed VALUES
 UPDATE tb_inspiration_platform target
 SET f_logo_source_url = seed.f_logo_source_url,
     f_logo_storage_key = NULL,
-    f_home_url = CASE
-        WHEN COALESCE(NULLIF(BTRIM(seed.f_home_url), ''), '') <> ''
-            THEN seed.f_home_url
-        ELSE target.f_home_url
-    END,
     f_meta_json = COALESCE(target.f_meta_json, '{}'::jsonb)
         || jsonb_build_object(
             'platformLogo',
@@ -5598,7 +5593,9 @@ SET f_logo_source_url = seed.f_logo_source_url,
     f_update_time = CURRENT_TIMESTAMP
 FROM tmp_platform_logo_catalog_seed seed
 WHERE target.f_platform_key = seed.f_platform_key
-  AND target.f_deleted = 0;
+  AND target.f_deleted = 0
+  AND COALESCE(NULLIF(BTRIM(target.f_logo_source_url), ''), '') = ''
+  AND COALESCE(NULLIF(BTRIM(target.f_logo_storage_key), ''), '') = '';
 
 UPDATE tb_inspiration_platform target
 SET f_logo_source_url = 'assets/images/platform-logos/platform-default.svg',
@@ -5614,39 +5611,24 @@ SET f_logo_source_url = 'assets/images/platform-logos/platform-default.svg',
         ),
     f_update_time = CURRENT_TIMESTAMP
 WHERE target.f_deleted = 0
-  AND (
-      COALESCE(NULLIF(BTRIM(target.f_logo_source_url), ''), '')
-          NOT LIKE 'assets/images/platform-logos/%'
-      OR NOT EXISTS (
-          SELECT 1
-          FROM tmp_platform_logo_catalog_seed seed
-          WHERE seed.f_platform_key = target.f_platform_key
-      )
-  );
+  AND COALESCE(NULLIF(BTRIM(target.f_logo_source_url), ''), '') = ''
+  AND COALESCE(NULLIF(BTRIM(target.f_logo_storage_key), ''), '') = '';
 
 DO $$
 DECLARE
     missing_logo_count bigint;
-    remote_logo_count bigint;
 BEGIN
     SELECT count(*)
     INTO missing_logo_count
     FROM tb_inspiration_platform platform
     WHERE platform.f_deleted = 0
-      AND COALESCE(NULLIF(BTRIM(platform.f_logo_source_url), ''), '') = '';
+      AND COALESCE(NULLIF(BTRIM(platform.f_logo_source_url), ''), '') = ''
+      AND COALESCE(NULLIF(BTRIM(platform.f_logo_storage_key), ''), '') = '';
 
-    SELECT count(*)
-    INTO remote_logo_count
-    FROM tb_inspiration_platform platform
-    WHERE platform.f_deleted = 0
-      AND COALESCE(NULLIF(BTRIM(platform.f_logo_source_url), ''), '')
-          NOT LIKE 'assets/images/platform-logos/%';
-
-    IF missing_logo_count > 0 OR remote_logo_count > 0 THEN
+    IF missing_logo_count > 0 THEN
         RAISE EXCEPTION
-            'Platform logo localization incomplete: missing=%, remote=%',
-            missing_logo_count,
-            remote_logo_count;
+            'Platform logo catalog incomplete: missing=%',
+            missing_logo_count;
     END IF;
 END
 $$;

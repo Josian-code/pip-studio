@@ -14,6 +14,7 @@ public class InspirationNewsPlatformQuery {
 
     String platformKey;
 
+    /** 平台生命周期状态，不是渠道生命周期状态。 */
     String status;
 
     String region;
@@ -21,6 +22,21 @@ public class InspirationNewsPlatformQuery {
     String contentType;
 
     String collectMode;
+
+    /** hotlist、subscription 或 dual。 */
+    String capability;
+
+    /** system、workspace 或 user。 */
+    String sourceScope;
+
+    /** visible 或 hidden。 */
+    String catalogVisibility;
+
+    /** abnormal 或 normal。 */
+    String issueStatus;
+
+    /** brand_logo、placeholder_logo、missing_logo 或 unavailable_logo。 */
+    String logoStatus;
 
     String collectionStatus;
 

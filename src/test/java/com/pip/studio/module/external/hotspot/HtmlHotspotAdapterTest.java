@@ -235,6 +235,100 @@ class HtmlHotspotAdapterTest {
     }
 
     @Test
+    void keepsExplicitListDescriptionAsTrustedTextBody() {
+        HtmlHotspotAdapter adapter = HtmlHotspotAdapter.withBodyLoader((url, referer) -> """
+                <html>
+                  <body>
+                    <main>
+                      <div class="category-wrap_1" data-id="tv-1">
+                        <a class="title_1" href="/s?wd=示例电视剧">示例电视剧</a>
+                        <div class="desc_1">该剧讲述主角在复杂环境中寻找真相并完成成长的故事。</div>
+                      </div>
+                    </main>
+                  </body>
+                </html>
+                """);
+
+        HotspotFetchResult result = adapter.fetch(
+                new HotspotFetchChannelDTO(
+                        "catalog-hot-baidu-tv-ranking-a9564fa95294",
+                        "电视剧榜",
+                        "html",
+                        "https://top.baidu.com/board?tab=teleplay",
+                        """
+                                {
+                                  "pageUrl": "https://top.baidu.com/board?tab=teleplay",
+                                  "itemSelector": "main [class*='category-wrap_']",
+                                  "titleSelector": "a[class*='title_']",
+                                  "urlSelector": "a[class*='title_']",
+                                  "urlAttribute": "href",
+                                  "summarySelector": "[class*='desc_']",
+                                  "contentSelector": "[class*='desc_']",
+                                  "contentFormat": "text",
+                                  "externalIdAttribute": "data-id"
+                                }
+                                """
+                ),
+                5
+        );
+
+        assertThat(result.items()).hasSize(1);
+        HotspotFetchedItem item = result.items().getFirst();
+        assertThat(item.description()).isEqualTo("该剧讲述主角在复杂环境中寻找真相并完成成长的故事。");
+        assertThat(item.contentFormat()).isEqualTo("text");
+        assertThat(item.contentBody()).isEqualTo(item.description());
+    }
+
+    @Test
+    void removesTrailingListActionFromConfiguredDescriptionBody() {
+        HtmlHotspotAdapter adapter = HtmlHotspotAdapter.withBodyLoader((url, referer) -> """
+                <html>
+                  <body>
+                    <main>
+                      <div class="category-wrap_1" data-id="tv-1">
+                        <a class="title_1" href="/s?wd=示例电视剧">示例电视剧</a>
+                        <div class="desc_1">
+                          该剧讲述主角在复杂环境中寻找真相并完成成长的故事。
+                          <a class="look-more_1" href="/s?wd=示例电视剧">查看更多 &gt;</a>
+                        </div>
+                      </div>
+                    </main>
+                  </body>
+                </html>
+                """);
+
+        HotspotFetchResult result = adapter.fetch(
+                new HotspotFetchChannelDTO(
+                        "catalog-hot-baidu-tv-ranking-a9564fa95294",
+                        "电视剧榜",
+                        "html",
+                        "https://top.baidu.com/board?tab=teleplay",
+                        """
+                                {
+                                  "pageUrl": "https://top.baidu.com/board?tab=teleplay",
+                                  "itemSelector": "main [class*='category-wrap_']",
+                                  "titleSelector": "a[class*='title_']",
+                                  "urlSelector": "a[class*='title_']",
+                                  "urlAttribute": "href",
+                                  "summarySelector": "[class*='desc_']",
+                                  "contentSelector": "[class*='desc_']",
+                                  "contentFormat": "text",
+                                  "externalIdAttribute": "data-id"
+                                }
+                                """
+                ),
+                5
+        );
+
+        assertThat(result.items()).hasSize(1);
+        HotspotFetchedItem item = result.items().getFirst();
+        assertThat(item.description()).isEqualTo("该剧讲述主角在复杂环境中寻找真相并完成成长的故事。");
+        assertThat(item.contentBody())
+                .contains("该剧讲述主角在复杂环境中寻找真相并完成成长的故事。")
+                .doesNotContain("查看更多", "look-more");
+    }
+
+    @Test
     void fetchesConfiguredHtmlItemsWithAdapterV2SourceContext() {
         HtmlHotspotAdapter adapter = HtmlHotspotAdapter.withBodyLoader((url, referer) -> """
                 <html>

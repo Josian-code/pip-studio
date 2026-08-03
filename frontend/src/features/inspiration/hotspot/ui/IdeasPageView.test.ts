@@ -294,7 +294,14 @@ describe("IdeasPageView hotspot detail actions", () => {
         contentBody: "<p>完整来源正文</p>",
         contentSizeBytes: 20,
         contentStatus: "ready",
-        media: [],
+        coverSourceUrl: "https://img.example.com/cover.jpg",
+        media: [{
+          mediaKey: "cover",
+          playbackAvailable: false,
+          playbackMode: "external",
+          sourceUrl: "https://img.example.com/cover.jpg",
+          type: "image",
+        }],
         rawHeatText: "128 points",
         publishedTime: "2026-07-01T08:00:00",
       },
@@ -351,6 +358,8 @@ describe("IdeasPageView hotspot detail actions", () => {
     expect(document.body.querySelector(".ideas-source-heading .app-tooltip")).toBeTruthy();
     expect(document.body.textContent).toContain("完整来源正文");
     expect(document.body.textContent).toContain("可阅读");
+    expect(document.body.querySelector(".ideas-source-content h4")).toBeNull();
+    expect(document.body.querySelector(".ideas-source-content img")).toBeNull();
     expect(document.body.textContent).not.toContain("渠道记录");
     expect(document.body.querySelector(".ideas-detail-header-context")?.textContent).toContain("Hacker News");
     expect(document.body.querySelector(".ideas-detail-header-context")?.textContent).toContain("Top");
@@ -365,6 +374,7 @@ describe("IdeasPageView hotspot detail actions", () => {
     expect(document.body.textContent).toContain("打开平台原文");
     expect(document.body.querySelector(".ideas-source-tabs")).toBeTruthy();
     expect(document.body.querySelector(".ideas-source-original-section")).toBeTruthy();
+    expect(document.body.querySelector(".ideas-source-reader-identity")).toBeNull();
     expect(document.body.querySelector(".ideas-source-section .studio-workspace-tabs")).toBeNull();
     expect(document.body.querySelector(".ideas-trend-line")).toBeTruthy();
     expect(document.body.querySelectorAll(".ideas-trend-point")).toHaveLength(0);
@@ -380,6 +390,111 @@ describe("IdeasPageView hotspot detail actions", () => {
     expect(document.body.querySelector(".ideas-trend-hover-card")?.textContent).toContain("全网排名 #5");
     expect(document.body.querySelector(".ideas-trend-tooltip")).toBeNull();
     expect(document.body.querySelector(".ideas-trend-chart title")).toBeNull();
+  });
+
+  it("shows only the unavailable message when a hotspot source has no正文", async () => {
+    const idea: InspirationIdea = { id: 101, title: "只有封面的热点", source: "平台 A" };
+    mountView(idea, () => {}, {
+      hotspotDetailOpen: true,
+      hotspotDetail: {
+        item: { id: 101, title: "只有封面的热点" },
+        industries: [],
+        channelOccurrences: [
+          {
+            id: 501,
+            channelKey: "channel-a",
+            channelName: "热榜 A",
+            platformName: "平台 A",
+            contentAvailable: false,
+            contentStatus: "unavailable",
+          },
+        ],
+      },
+      hotspotSourceItemId: 501,
+      hotspotSourceDetail: {
+        itemId: 501,
+        channelId: 11,
+        channelKey: "channel-a",
+        channelName: "热榜 A",
+        inspirationType: "article",
+        title: "只有封面的热点",
+        summary: "卡片副标题",
+        contentFormat: "html",
+        contentBody: "<img src='https://img.example.com/cover.jpg'>",
+        contentSizeBytes: 48,
+        contentStatus: "unavailable",
+        coverSourceUrl: "https://img.example.com/cover.jpg",
+        media: [{
+          mediaKey: "cover",
+          playbackAvailable: false,
+          playbackMode: "external",
+          sourceUrl: "https://img.example.com/cover.jpg",
+          type: "image",
+        }],
+      },
+    });
+
+    await nextTick();
+
+    const sourceContent = document.body.querySelector(".ideas-source-content");
+    expect(sourceContent?.textContent?.trim()).toBe("无法获取原文，可通过查看原文访问来源页面。");
+    expect(sourceContent?.querySelector("img")).toBeNull();
+    expect(sourceContent?.textContent).not.toContain("只有封面的热点");
+    expect(sourceContent?.textContent).not.toContain("卡片副标题");
+    expect(sourceContent?.textContent).not.toContain("重新获取");
+  });
+
+  it("allows a long hotspot detail summary to expand and collapse", async () => {
+    const longSummary = [
+      "这是一段用于验证详情副标题展开能力的较长概述，应该默认收起为两行，并且可以在用户需要时查看完整内容。",
+      "这里继续补充热点背景、事件影响和来源说明，确保测试覆盖真实的长副标题场景。",
+    ]
+      .join("")
+      .repeat(2);
+    mountView(
+      {
+        id: 101,
+        title: "热点标题",
+        summary: longSummary,
+        source: "Hacker News",
+      },
+      () => {},
+      {
+        hotspotDetailOpen: true,
+        hotspotDetail: {
+          item: {
+            id: 101,
+            title: "热点标题",
+            summary: longSummary,
+            platformName: "Hacker News",
+            channelName: "Top",
+          },
+          industries: [],
+          channelOccurrences: [],
+        },
+      }
+    );
+
+    await nextTick();
+
+    const summary = document.body.querySelector<HTMLElement>(".ideas-detail-summary p");
+    const toggle = document.body.querySelector<HTMLButtonElement>(".ideas-detail-summary-toggle");
+    expect(summary?.classList.contains("is-expanded")).toBe(false);
+    expect(toggle?.textContent).toContain("展开");
+    expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+
+    toggle?.click();
+    await nextTick();
+
+    expect(summary?.classList.contains("is-expanded")).toBe(true);
+    expect(toggle?.textContent).toContain("收起");
+    expect(toggle?.getAttribute("aria-expanded")).toBe("true");
+
+    toggle?.click();
+    await nextTick();
+
+    expect(summary?.classList.contains("is-expanded")).toBe(false);
+    expect(toggle?.getAttribute("aria-expanded")).toBe("false");
   });
 
   it("labels trend hover ranks as platform ranks in a platform hotlist detail", async () => {
@@ -1016,7 +1131,6 @@ function mountView(
     hotspotDetailLoading: false,
     hotspotDetailError: "",
     hotspotDetail: null,
-    hotspotSourceContentError: "",
     hotspotSourceContentLoading: false,
     hotspotSourceDetail: null,
     hotspotSourceError: "",

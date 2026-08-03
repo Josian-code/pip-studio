@@ -125,7 +125,7 @@ describe("HotspotCover", () => {
       .toBe("rgb(37, 42, 52)");
   });
 
-  it("keeps the brand color background for a transparent colorful platform logo", async () => {
+  it("uses a same-family light background so a transparent colorful logo stays visible", async () => {
     const pixels = createTransparentLogoPixels([36, 132, 255]);
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
       drawImage: vi.fn(),
@@ -142,7 +142,28 @@ describe("HotspotCover", () => {
     await nextTick();
 
     expect(host.querySelector<HTMLElement>(".hotspot-cover")?.style.backgroundColor)
-      .toBe("rgb(36, 132, 255)");
+      .toBe("rgb(220, 235, 255)");
+  });
+
+  it("keeps the transparent HotUKDeals flame visible against its fallback cover", async () => {
+    const pixels = createTransparentLogoPixels([251, 76, 1]);
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      drawImage: vi.fn(),
+      getImageData: vi.fn(() => ({ data: pixels })),
+    } as unknown as CanvasRenderingContext2D);
+
+    const host = mountCover({
+      platformLogoUrl: "assets/images/platform-logos/catalog/hotukdeals-logo.svg",
+      platformName: "HotUKDeals",
+      title: "Forza Horizon 6",
+    });
+    host.querySelector<HTMLImageElement>(".hotspot-cover__platform-logo")
+      ?.dispatchEvent(new Event("load"));
+    await nextTick();
+
+    expect(host.querySelector<HTMLImageElement>(".hotspot-cover__platform-logo")).not.toBeNull();
+    expect(host.querySelector<HTMLElement>(".hotspot-cover")?.style.backgroundColor)
+      .toBe("rgb(254, 226, 214)");
   });
 
   it("keeps a wide transparent wordmark visible on a neutral background", async () => {

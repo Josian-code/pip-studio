@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pip.studio.module.execution.entity.TbJob;
 import com.pip.studio.module.execution.mapper.TbJobMapper;
 import com.pip.studio.module.inspiration.model.dto.HotspotCollectExecutionContext;
+import com.pip.studio.module.inspiration.model.dto.HotspotSourceValidationResult;
 import com.pip.studio.module.inspiration.model.vo.HotspotRefreshVO;
 import com.pip.studio.module.inspiration.service.collect.HotspotRefreshOrchestrationService;
 import com.pip.studio.module.inspiration.service.limit.HotspotRateLimitService;
@@ -234,6 +235,77 @@ class HotspotRefreshJobServiceTest {
         assertThat(output.path("channelKey").asText()).isEqualTo("producthunt-today");
         assertThat(output.has("sourceKey")).isFalse();
         assertThat(output.has("sourceCount")).isFalse();
+    }
+
+    @Test
+    void validationJobWritesOnlyDiagnosticOutputAndNeverRefreshesFacts() throws Exception {
+        TbJob task = task(99L, """
+                {"action":"validateHotspotChannel","source":"manual","user_id":100,"workspace_id":11,"channel_key":"validation-feed"}
+                """);
+        task.setWorkspaceId(11L);
+        task.setUserId(99L);
+        TbJob latest = task(99L, task.getInputJson());
+        TbJob persisted = task(99L, task.getInputJson());
+        when(jobMapper.selectById(99L)).thenReturn(latest, persisted);
+        when(jobMapper.finishRunningHotspotJob(
+                eq(99L),
+                eq(task.getWorkerId()),
+                eq(task.getExecutionToken()),
+                eq("completed"),
+                anyString(),
+                anyString(),
+                anyString()
+        )).thenReturn(1);
+        when(orchestrationService.validateSource(
+                any(HotspotCollectExecutionContext.class),
+                eq("validation-feed"),
+                any(BooleanSupplier.class)
+        )).thenReturn(new HotspotSourceValidationResult(
+                "validation-feed",
+                "验证渠道",
+                true,
+                "验证通过",
+                200,
+                3,
+                false,
+                false,
+                "",
+                "",
+                "",
+                "digest",
+                "{}",
+                "{}",
+                128L,
+                20L,
+                "2026-08-02T14:00:00Z"
+        ));
+
+        service().executeClaimedJob(task);
+
+        verify(orchestrationService).validateSource(
+                any(HotspotCollectExecutionContext.class),
+                eq("validation-feed"),
+                any(BooleanSupplier.class)
+        );
+        verify(orchestrationService, org.mockito.Mockito.never()).refreshSource(
+                any(HotspotCollectExecutionContext.class),
+                anyString(),
+                any(BooleanSupplier.class)
+        );
+        ArgumentCaptor<String> outputCaptor = ArgumentCaptor.forClass(String.class);
+        verify(jobMapper).finishRunningHotspotJob(
+                eq(99L),
+                eq(task.getWorkerId()),
+                eq(task.getExecutionToken()),
+                eq("completed"),
+                outputCaptor.capture(),
+                anyString(),
+                anyString()
+        );
+        JsonNode output = OBJECT_MAPPER.readTree(outputCaptor.getValue());
+        assertThat(output.path("taskAction").asText()).isEqualTo("validate");
+        assertThat(output.path("validationStatus").asText()).isEqualTo("passed");
+        assertThat(output.path("factsWritten").asBoolean()).isFalse();
     }
 
     @Test

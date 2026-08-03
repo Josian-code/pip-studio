@@ -5,8 +5,6 @@ import {
   createCustomInspirationSubscription,
   createInspirationFollow,
   createTemplateInspirationSubscription,
-  fetchInspirationSubscriptionContent,
-  getInspirationSubscriptionContentStatus,
   getInspirationSubscriptionDetail,
   listInspirationDiscoveryCategories,
   listInspirationDiscoveryChannels,
@@ -50,7 +48,6 @@ type RequestScope =
   | "timeline"
   | "imageTimeline"
   | "detail"
-  | "content"
   | "discoveryCategories"
   | "discoveryPlatforms"
   | "discoveryChannels";
@@ -59,7 +56,6 @@ const requestScopes: RequestScope[] = [
   "timeline",
   "imageTimeline",
   "detail",
-  "content",
   "discoveryCategories",
   "discoveryPlatforms",
   "discoveryChannels",
@@ -155,8 +151,6 @@ interface InspirationState {
   imageTimelineNextCursorItemId?: InspirationTargetId | undefined;
   imageTimelineNextCursorMediaKey: string;
   imageTimelineRefreshing: boolean;
-  subscriptionContentError: string;
-  subscriptionContentFetching: boolean;
   subscriptionDetail: InspirationSubscriptionDetail | null;
   subscriptionDetailError: string;
   subscriptionDetailLoading: boolean;
@@ -207,8 +201,6 @@ export const useInspirationStore = defineStore("inspiration", {
     imageTimelineNextCursorItemId: undefined,
     imageTimelineNextCursorMediaKey: "",
     imageTimelineRefreshing: false,
-    subscriptionContentError: "",
-    subscriptionContentFetching: false,
     subscriptionDetail: null,
     subscriptionDetailError: "",
     subscriptionDetailLoading: false,
@@ -516,7 +508,7 @@ export const useInspirationStore = defineStore("inspiration", {
       } catch (error) {
         if (isCurrentRequest(this, "detail", requestVersion)) {
           this.subscriptionDetail = null;
-          this.subscriptionDetailError = errorMessage(error, "订阅详情加载失败");
+          this.subscriptionDetailError = "该内容暂时无法查看";
         }
         throw error;
       } finally {
@@ -526,67 +518,12 @@ export const useInspirationStore = defineStore("inspiration", {
       }
     },
 
-    /** 当前详情正文不足时提交原文补齐并短轮询终态。 */
-    async ensureSubscriptionContent(itemId: InspirationTargetId) {
-      const requestVersion = nextRequestVersion(this, "content");
-      this.subscriptionContentFetching = true;
-      this.subscriptionContentError = "";
-      try {
-        const submitted = await fetchInspirationSubscriptionContent(itemId);
-        if (!isCurrentRequest(this, "content", requestVersion)) return submitted;
-        if (this.subscriptionDetail && String(this.subscriptionDetail.itemId) === String(itemId)) {
-          this.subscriptionDetail.contentStatus = submitted.contentStatus;
-        }
-        if (submitted.contentStatus === "ready") {
-          await this.loadSubscriptionDetail(itemId);
-          return submitted;
-        }
-        for (let attempt = 0; attempt < 12; attempt += 1) {
-          const delaySeconds = Math.max(1, Math.min(3, submitted.retryAfterSeconds || 2));
-          await new Promise((resolve) => window.setTimeout(resolve, delaySeconds * 1000));
-          if (
-            !isCurrentRequest(this, "content", requestVersion) ||
-            !this.subscriptionDetail ||
-            String(this.subscriptionDetail.itemId) !== String(itemId)
-          ) {
-            return submitted;
-          }
-          const status = await getInspirationSubscriptionContentStatus(itemId);
-          if (!isCurrentRequest(this, "content", requestVersion)) return submitted;
-          this.subscriptionDetail.contentStatus = status.contentStatus;
-          this.subscriptionDetail.contentSource = status.contentSource;
-          this.subscriptionDetail.contentQuality = status.contentQuality;
-          this.subscriptionDetail.contentFetchedTime = status.contentFetchedTime;
-          if (status.contentStatus !== "fetching") {
-            await this.loadSubscriptionDetail(itemId);
-            return status;
-          }
-        }
-        this.subscriptionContentError = "原文仍在后台补齐，可以稍后重新打开详情查看。";
-        return submitted;
-      } catch (error) {
-        if (isCurrentRequest(this, "content", requestVersion)) {
-          this.subscriptionContentError = "";
-          if (this.subscriptionDetail && String(this.subscriptionDetail.itemId) === String(itemId)) {
-            this.subscriptionDetail.contentStatus = "empty";
-          }
-        }
-        throw error;
-      } finally {
-        if (isCurrentRequest(this, "content", requestVersion)) {
-          this.subscriptionContentFetching = false;
-        }
-      }
-    },
-
     /** 清理当前阅读详情。 */
     clearSubscriptionDetail() {
-      invalidateRequests(this, ["detail", "content"]);
+      invalidateRequests(this, ["detail"]);
       this.subscriptionDetail = null;
       this.subscriptionDetailError = "";
       this.subscriptionDetailLoading = false;
-      this.subscriptionContentError = "";
-      this.subscriptionContentFetching = false;
     },
 
     /** 查询 RSS 发现页的平台订阅类型。 */

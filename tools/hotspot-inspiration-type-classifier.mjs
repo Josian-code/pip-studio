@@ -153,6 +153,12 @@ const IMAGE_PLATFORM_KEYS = new Set([
   "unsplash",
 ]);
 
+const HOTLIST_CHANNEL_TYPE_OVERRIDES = new Map([
+  ["catalog-hot-autohome-video-ranking-466a1d3b40c6", "video"],
+  ["iqiyi-hot-ranklist", "video"],
+  ["qqvideo-hot-search", "video"],
+]);
+
 const TOKEN_END = "(?:$|[\\/_.:?-])";
 const AUDIO_ROUTE_PATTERN = new RegExp(`(?:^|[\\/_=?&-])(?:audio|fm|mp3|m4a|podcast)${TOKEN_END}`, "u");
 const IMAGE_ROUTE_PATTERN = new RegExp(`(?:^|[\\/_-])(?:apod|artwork|artworks|dailyphoto|gallery|illust|illustration|image|images|photo|photos|picture|pictures|wallpaper)${TOKEN_END}`, "u");
@@ -203,6 +209,10 @@ function legacyPlatformCategoryKeys(platform) {
 }
 
 function classifyNonSubscriptionChannel(channel, platform, explicitType) {
+  const channelTypeOverride = HOTLIST_CHANNEL_TYPE_OVERRIDES.get(normalize(channel.f_channel_key));
+  if (channelTypeOverride) {
+    return result(channelTypeOverride, "explicit:hotlist-channel-override");
+  }
   if (INSPIRATION_TYPES.has(explicitType)) {
     return result(explicitType, "explicit:non-subscription");
   }

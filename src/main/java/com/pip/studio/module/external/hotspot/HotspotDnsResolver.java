@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -42,6 +43,10 @@ final class HotspotDnsResolver implements DnsResolver {
     private final DnsLookup lookup;
 
     static HotspotDnsResolver create(HotspotFetchProperties properties) {
+        return create(properties, Runnable::run);
+    }
+
+    static HotspotDnsResolver create(HotspotFetchProperties properties, Executor mgrAsyncExecutor) {
         HotspotFetchProperties safeProperties = properties == null
                 ? new HotspotFetchProperties()
                 : properties;
@@ -63,7 +68,7 @@ final class HotspotDnsResolver implements DnsResolver {
                 cacheMaxEntries,
                 firstSuccessfulLookup(
                         new DnsJavaLookup(timeoutMillis, cacheTtlMillis, cacheMaxEntries),
-                        new SystemDnsLookup()
+                        new SystemDnsLookup(mgrAsyncExecutor)
                 )
         );
     }
@@ -288,6 +293,12 @@ final class HotspotDnsResolver implements DnsResolver {
 
     private static final class SystemDnsLookup implements DnsLookup {
 
+        private final Executor mgrAsyncExecutor;
+
+        private SystemDnsLookup(Executor mgrAsyncExecutor) {
+            this.mgrAsyncExecutor = mgrAsyncExecutor == null ? Runnable::run : mgrAsyncExecutor;
+        }
+
         @Override
         public CompletionStage<InetAddress[]> lookup(String host) {
             return CompletableFuture.supplyAsync(() -> {
@@ -296,7 +307,7 @@ final class HotspotDnsResolver implements DnsResolver {
                 } catch (UnknownHostException ex) {
                     throw new CompletionException(ex);
                 }
-            });
+            }, mgrAsyncExecutor);
         }
     }
 

@@ -1,8 +1,12 @@
 <script setup lang="ts">
 import { storeToRefs } from "pinia";
 import { computed, ref, watch } from "vue";
+import { useRoute } from "vue-router";
 import {
+  Activity,
   Bot,
+  Boxes,
+  Cable,
   CirclePlus,
   CircleUserRound,
   FileText,
@@ -49,6 +53,7 @@ const props = withDefaults(defineProps<AppMenuPanelProps>(), {
   routeQuery: () => ({}),
   session: () => ({ authenticated: false, user: null }),
 });
+const route = useRoute();
 
 const emit = defineEmits<{
   close: [];
@@ -64,6 +69,21 @@ const isDashboardMenu = computed(() => props.activeNavKey === "/dashboard");
 const isWorksMenu = computed(() => props.activeNavKey === "/drafts");
 const isAiToolsMenu = computed(() => props.activeNavKey === "/ai-tools");
 const isIdeasMenu = computed(() => props.activeNavKey === "/ideas");
+const isAdminMenu = computed(() => props.activeNavKey === "/admin");
+const adminMenuItems = [
+  { path: "/admin/inspiration/news/overview", label: "运行总览", icon: Activity },
+  { path: "/admin/inspiration/news/platforms", label: "平台管理", icon: Boxes },
+  { path: "/admin/inspiration/news/channels", label: "渠道管理", icon: Cable },
+  { path: "/admin/inspiration/news/settings", label: "系统配置", icon: Settings2 },
+];
+const activeAdminPath = computed(() => {
+  if (route.path.includes("/platforms")) return "/admin/inspiration/news/platforms";
+  if (route.path.includes("/channels") || route.path.includes("/batches")) {
+    return "/admin/inspiration/news/channels";
+  }
+  if (route.path.includes("/settings")) return "/admin/inspiration/news/settings";
+  return "/admin/inspiration/news/overview";
+});
 const activePlatformKey = computed(() => normalizePlatformKey(props.routeQuery["platform"], "all"));
 const activeSocialView = computed(() => String(props.routeQuery["view"] || "accounts"));
 const activeAiToolRoute = computed(() => normalizeAiToolRoute(props.routeQuery));
@@ -260,7 +280,23 @@ watch(
         <X />
       </AppButton>
     </div>
-    <AppMenu v-if="isProfileSettingsMenu" class="studio-model-menu-panel" aria-label="设置分类">
+    <AppMenu v-if="isAdminMenu" class="studio-model-menu-panel" aria-label="灵感后台菜单">
+      <div class="studio-menu-area-label">灵感</div>
+      <AppMenuItem
+        v-for="item in adminMenuItems"
+        :key="item.path"
+        class="studio-model-menu-item"
+        :class="{ active: activeAdminPath === item.path }"
+        :aria-current="activeAdminPath === item.path ? 'page' : undefined"
+        @click="emit('nav-click', item.path)"
+      >
+        <span class="studio-model-menu-icon" aria-hidden="true">
+          <component :is="item.icon" />
+        </span>
+        <span class="studio-model-menu-label">{{ item.label }}</span>
+      </AppMenuItem>
+    </AppMenu>
+    <AppMenu v-else-if="isProfileSettingsMenu" class="studio-model-menu-panel" aria-label="设置分类">
       <AppMenuItem
         v-for="item in settingsMenuItems"
         :key="item.key"

@@ -6,15 +6,16 @@ import { AppButton } from "@/shared/ui";
 import type { InspirationContentStatus } from "../../api";
 
 const props = defineProps<{
-  error?: string | undefined;
   loading?: boolean | undefined;
+  message?: string | undefined;
+  retryable?: boolean | undefined;
   status: InspirationContentStatus;
 }>();
 
 const emit = defineEmits<{ retry: [] }>();
 
-const statusText = computed(() => ({
-  empty: "暂无可阅读原文。",
+const statusText = computed(() => props.message || ({
+  unavailable: "无法获取原文，可通过查看原文访问来源页面。",
   fetching: "正在获取原文。",
   ready: "",
 }[props.status] || ""));
@@ -22,20 +23,20 @@ const statusText = computed(() => ({
 
 <template>
   <div
-    v-if="status !== 'ready' || error"
+    v-if="status !== 'ready'"
     class="inspiration-content-status"
     :class="`is-${status}`"
   >
-    <span>{{ error || statusText }}</span>
+    <span>{{ statusText }}</span>
     <AppButton
-      v-if="status === 'empty'"
+      v-if="status === 'unavailable' && retryable !== false"
       type="text"
       size="small"
       :loading="loading"
       @click="emit('retry')"
     >
       <RefreshCw aria-hidden="true" />
-      获取原文
+      重新获取
     </AppButton>
   </div>
 </template>

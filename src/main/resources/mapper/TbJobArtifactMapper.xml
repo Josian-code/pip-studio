@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.execution.mapper.TbJobArtifactMapper">
+
+    <insert id="insertBatch">
+        INSERT INTO tb_job_artifact (
+            f_id,
+            f_workspace_id,
+            f_command_id,
+            f_job_id,
+            f_artifact_type,
+            f_artifact_name,
+            f_storage_kind,
+            f_storage_key,
+            f_content_type,
+            f_checksum,
+            f_size_bytes,
+            f_payload_json,
+            f_summary_json,
+            f_status,
+            f_meta_json,
+            f_create_user_id,
+            f_update_user_id,
+            f_refresh_time,
+            f_version,
+            f_deleted,
+            f_create_time,
+            f_update_time
+        )
+        VALUES
+        <foreach collection="artifacts" item="artifact" separator=",">
+            (
+                #{artifact.id},
+                #{artifact.workspaceId},
+                #{artifact.commandId},
+                #{artifact.jobId},
+                #{artifact.artifactType},
+                #{artifact.artifactName},
+                #{artifact.storageKind},
+                #{artifact.storageKey},
+                #{artifact.contentType},
+                #{artifact.checksum},
+                #{artifact.sizeBytes},
+                #{artifact.payloadJson},
+                #{artifact.summaryJson},
+                #{artifact.status},
+                #{artifact.metaJson},
+                #{artifact.createUserId},
+                #{artifact.updateUserId},
+                0,
+                0,
+                0,
+                CURRENT_TIMESTAMP,
+                CURRENT_TIMESTAMP
+            )
+        </foreach>
+    </insert>
+</mapper>

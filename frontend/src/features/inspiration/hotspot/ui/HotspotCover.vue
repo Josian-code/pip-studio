@@ -14,6 +14,7 @@ const VISIBLE_PIXEL_ALPHA = 32;
 const SOLID_EDGE_COVERAGE = 0.62;
 const COLORFUL_LOGO_CHROMA = 0.14;
 const LIGHT_LOGO_LUMINANCE = 0.78;
+const BRAND_BACKGROUND_LIGHT_MIX = 0.84;
 const WIDE_PLATFORM_LOGO_RATIO = 1.55;
 const platformLogoBackgroundCache = new Map<string, string>();
 const platformLogoLayoutCache = new Map<string, "square" | "wide">();
@@ -203,7 +204,7 @@ function samplePlatformLogoEdgeColor(
       const dominantChroma = Math.max(dominantRed, dominantGreen, dominantBlue)
         - Math.min(dominantRed, dominantGreen, dominantBlue);
       if (dominantChroma >= COLORFUL_LOGO_CHROMA) {
-        return sampledColorToCss(dominantVisibleColor);
+        return sampledColorToTintedBackground(dominantVisibleColor);
       }
 
       return luminance >= LIGHT_LOGO_LUMINANCE
@@ -254,6 +255,16 @@ function sampledColorToCss(color: SampledColorBucket) {
   return `rgb(${Math.round(color.red / color.count)} ${Math.round(
     color.green / color.count
   )} ${Math.round(color.blue / color.count)})`;
+}
+
+function sampledColorToTintedBackground(color: SampledColorBucket) {
+  const red = color.red / color.count;
+  const green = color.green / color.count;
+  const blue = color.blue / color.count;
+  const mix = BRAND_BACKGROUND_LIGHT_MIX;
+  return `rgb(${Math.round(red * (1 - mix) + 255 * mix)} ${Math.round(
+    green * (1 - mix) + 255 * mix
+  )} ${Math.round(blue * (1 - mix) + 255 * mix)})`;
 }
 </script>
 

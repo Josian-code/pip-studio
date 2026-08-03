@@ -294,7 +294,6 @@ function createIdeasState(): IdeasState {
     hotspotDetailLoading: false,
     hotspotDetailError: "",
     hotspotDetail: null,
-    hotspotSourceContentError: "",
     hotspotSourceContentLoading: false,
     hotspotSourceDetail: null,
     hotspotSourceError: "",
@@ -678,7 +677,6 @@ export function useIdeasPageRuntime({
     hotspotSourceContentVersion += 1;
     hotspotSourceDetailVersion += 1;
     autoFetchedHotspotSources.clear();
-    state.hotspotSourceContentError = "";
     state.hotspotSourceContentLoading = false;
     state.hotspotSourceDetail = null;
     state.hotspotSourceError = "";
@@ -704,7 +702,6 @@ export function useIdeasPageRuntime({
     state.hotspotSourceItemId = query.channelItemId;
     state.hotspotSourceLoading = true;
     state.hotspotSourceError = "";
-    state.hotspotSourceContentError = "";
     state.hotspotSourceContentLoading = false;
     state.hotspotSourceDetail = null;
     try {
@@ -716,7 +713,7 @@ export function useIdeasPageRuntime({
       if (
         autoFetch
         && ["article", "social"].includes(detail.inspirationType)
-        && detail.contentStatus === "empty"
+        && detail.contentStatus === "unavailable"
         && sourceUrl
         && !autoFetchedHotspotSources.has(sourceKey)
       ) {
@@ -724,9 +721,9 @@ export function useIdeasPageRuntime({
         void ensureHotspotSourceContent(query.channelItemId);
       }
       return detail;
-    } catch (error) {
+    } catch {
       if (version === hotspotSourceDetailVersion) {
-        state.hotspotSourceError = getErrorMessage(error, "热点来源加载失败");
+        state.hotspotSourceError = "该来源暂时无法查看";
       }
       return null;
     } finally {
@@ -741,7 +738,6 @@ export function useIdeasPageRuntime({
     if (!query || String(state.hotspotSourceItemId) !== String(query.channelItemId)) return null;
     const version = ++hotspotSourceContentVersion;
     state.hotspotSourceContentLoading = true;
-    state.hotspotSourceContentError = "";
     try {
       const submitted = await fetchHotspotSourceContent(query);
       if (version !== hotspotSourceContentVersion) return submitted;
@@ -774,12 +770,13 @@ export function useIdeasPageRuntime({
           return status;
         }
       }
-      state.hotspotSourceContentError = "原文仍在后台补齐，可以稍后重新查看。";
+      if (state.hotspotSourceDetail) {
+        state.hotspotSourceDetail.contentStatus = "unavailable";
+      }
       return submitted;
     } catch {
       if (version === hotspotSourceContentVersion) {
-        state.hotspotSourceContentError = "";
-        if (state.hotspotSourceDetail) state.hotspotSourceDetail.contentStatus = "empty";
+        if (state.hotspotSourceDetail) state.hotspotSourceDetail.contentStatus = "unavailable";
       }
       return null;
     } finally {

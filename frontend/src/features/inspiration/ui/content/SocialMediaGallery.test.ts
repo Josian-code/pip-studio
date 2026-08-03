@@ -136,8 +136,35 @@ describe("SocialMediaGallery", () => {
     await nextTick();
 
     const iframe = host.querySelector<HTMLIFrameElement>("iframe");
+    expect(iframe).not.toBeNull();
     expect(iframe?.src).toContain("autoplay=0");
     expect(iframe?.src).not.toContain("muted=true");
+  });
+
+  it("explains when a video cannot be played in the social detail", async () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    app = createApp({
+      render: () =>
+        h(SocialMediaGallery as unknown as Component, {
+          media: [{
+            mediaKey: "external-video",
+            playbackAvailable: false,
+            playbackMode: "external",
+            posterUrl: "https://cdn.example.com/qqvideo-poster.jpg",
+            sourceUrl: "https://v.qq.com/x/cover/demo.html",
+            type: "video",
+          }],
+          mode: "detail",
+        }),
+    });
+    app.mount(host);
+    await nextTick();
+
+    expect(host.querySelector("video")).toBeNull();
+    expect(host.querySelector(".inspiration-social-gallery-media-status")?.textContent)
+      .toContain("该视频暂不支持站内播放");
+    expect(host.querySelector(".inspiration-social-gallery-media-fallback > span")).toBeNull();
   });
 
   it("mounts an embedded social video only while hovered", async () => {

@@ -101,9 +101,9 @@ WITH inspiration_config_profile_seed(
             '{"manualOverrideFirst":true,"defaultIndustryAsWeakEvidence":true}'::jsonb
         ),
         (
-            1101000000003604::bigint, 'collection', 'collection-v2', '采集节奏',
+            1101000000003608::bigint, 'collection', 'collection-v3', '采集节奏',
             '扫描到期渠道后并发分发，每个渠道独立超时、退避和故障隔离。',
-            '{"scanIntervalSeconds":15,"defaultRefreshIntervalSeconds":1800,"channelTopNDefault":30,"channelTopNMax":50,"userRefreshTriggersCollection":false}'::jsonb
+            '{"scanIntervalSeconds":15,"defaultRefreshIntervalSeconds":1800,"channelTopNDefault":30,"channelTopNMax":50,"userRefreshTriggersCollection":false,"adminBatchGovernance":{"maxTargets":500,"previewTtlSeconds":600,"chunkSize":50,"maxConcurrency":4,"objectTimeoutSeconds":30,"jobTimeoutSeconds":3600,"maxRetries":2}}'::jsonb
         ),
         (
             1101000000003605::bigint, 'retention', 'retention-v2', '数据保留',
@@ -154,6 +154,74 @@ SELECT
     CURRENT_TIMESTAMP
 FROM inspiration_config_profile_seed seed
 ON CONFLICT DO NOTHING;
+
+-- 仅升级尚未被管理员维护过的旧系统默认采集策略。旧版本先归档，再发布一个新版本，
+-- 避免 ON CONFLICT DO NOTHING 让已存在的 collection-v2 永久缺失后台批量治理参数。
+DO $$
+DECLARE
+    legacy_profile_id bigint;
+    batch_collection_config jsonb :=
+        '{"scanIntervalSeconds":15,"defaultRefreshIntervalSeconds":1800,"channelTopNDefault":30,"channelTopNMax":50,"userRefreshTriggersCollection":false,"adminBatchGovernance":{"maxTargets":500,"previewTtlSeconds":600,"chunkSize":50,"maxConcurrency":4,"objectTimeoutSeconds":30,"jobTimeoutSeconds":3600,"maxRetries":2}}'::jsonb;
+BEGIN
+    SELECT f_id
+    INTO legacy_profile_id
+    FROM tb_inspiration_config_profile
+    WHERE f_config_type = 'collection'
+      AND f_scope_type = 'global'
+      AND f_scope_key = 'global'
+      AND f_status = 'published'
+      AND f_deleted = 0
+      AND f_change_reason = 'system_default'
+      AND NOT (f_config_json ? 'adminBatchGovernance')
+    ORDER BY f_published_time DESC NULLS LAST, f_id DESC
+    LIMIT 1
+    FOR UPDATE;
+
+    IF legacy_profile_id IS NOT NULL THEN
+        UPDATE tb_inspiration_config_profile
+        SET f_status = 'archived',
+            f_archived_time = CURRENT_TIMESTAMP,
+            f_update_time = CURRENT_TIMESTAMP,
+            f_version = f_version + 1
+        WHERE f_id = legacy_profile_id;
+
+        INSERT INTO tb_inspiration_config_profile (
+            f_id,
+            f_config_type,
+            f_scope_type,
+            f_scope_key,
+            f_config_version,
+            f_schema_version,
+            f_config_hash,
+            f_status,
+            f_title,
+            f_summary,
+            f_config_json,
+            f_impact_preview_json,
+            f_previous_config_id,
+            f_change_reason,
+            f_published_time
+        ) VALUES (
+            1101000000003608::bigint,
+            'collection',
+            'global',
+            'global',
+            'collection-v3',
+            'inspiration-profile-v1',
+            encode(sha256(convert_to(batch_collection_config::text, 'UTF8')), 'hex'),
+            'published',
+            '采集节奏',
+            '扫描到期渠道后并发分发，每个渠道独立超时、退避和故障隔离。',
+            batch_collection_config,
+            '{}'::jsonb,
+            legacy_profile_id,
+            'system_default',
+            CURRENT_TIMESTAMP
+        )
+        ON CONFLICT DO NOTHING;
+    END IF;
+END
+$$;
 
 CREATE TEMP TABLE tmp_inspiration_source_industry_seed (
     f_id bigint,

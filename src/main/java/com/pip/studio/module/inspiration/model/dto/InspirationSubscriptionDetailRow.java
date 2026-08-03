@@ -15,6 +15,8 @@ public class InspirationSubscriptionDetailRow {
     private Long channelId;
     private String channelKey;
     private String channelName;
+    private String sourceKind;
+    private String collectMode;
     private String inspirationType;
     private String platformKey;
     private String platformName;

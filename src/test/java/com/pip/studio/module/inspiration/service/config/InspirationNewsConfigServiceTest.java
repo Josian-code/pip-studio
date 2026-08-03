@@ -5,6 +5,7 @@ import com.pip.studio.module.inspiration.entity.TbInspirationConfigProfile;
 import com.pip.studio.module.inspiration.mapper.TbInspirationConfigProfileMapper;
 import com.pip.studio.module.inspiration.model.dto.InspirationNewsConfigProfileDTO;
 import com.pip.studio.module.inspiration.model.dto.InspirationNewsConfigProfileUpdate;
+import com.pip.studio.module.inspiration.model.dto.InspirationAdminBatchPolicyDTO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -188,6 +189,57 @@ class InspirationNewsConfigServiceTest {
 
         verify(configProfileMapper, never()).insert(any(TbInspirationConfigProfile.class));
         verify(configProfileMapper, never()).updateById(any(TbInspirationConfigProfile.class));
+    }
+
+    @Test
+    void currentAdminBatchPolicyUsesControlledDefaultsWhenCollectionProfileIsMissing() {
+        when(configProfileMapper.selectOne(any())).thenReturn(null);
+
+        InspirationAdminBatchPolicyDTO policy = service().currentAdminBatchPolicy();
+
+        assertThat(policy.configVersion()).isEqualTo("collection-default");
+        assertThat(policy.maxTargets()).isEqualTo(500);
+        assertThat(policy.previewTtlSeconds()).isEqualTo(600);
+        assertThat(policy.chunkSize()).isEqualTo(50);
+        assertThat(policy.maxConcurrency()).isEqualTo(1);
+        assertThat(policy.objectTimeoutSeconds()).isEqualTo(30);
+        assertThat(policy.jobTimeoutSeconds()).isEqualTo(3600);
+        assertThat(policy.maxRetries()).isEqualTo(2);
+    }
+
+    @Test
+    void currentAdminBatchPolicyBoundsInvalidPublishedValues() {
+        TbInspirationConfigProfile collection = profile(
+                501L,
+                "collection",
+                "collection-v3",
+                InspirationNewsConfigService.STATUS_PUBLISHED
+        );
+        collection.setConfigJson("""
+                {
+                  "adminBatchGovernance": {
+                    "maxTargets": 99999,
+                    "previewTtlSeconds": 1,
+                    "chunkSize": 0,
+                    "maxConcurrency": 99,
+                    "objectTimeoutSeconds": 1,
+                    "jobTimeoutSeconds": 999999,
+                    "maxRetries": 0
+                  }
+                }
+                """);
+        when(configProfileMapper.selectOne(any())).thenReturn(collection);
+
+        InspirationAdminBatchPolicyDTO policy = service().currentAdminBatchPolicy();
+
+        assertThat(policy.configVersion()).isEqualTo("collection-v3");
+        assertThat(policy.maxTargets()).isEqualTo(2000);
+        assertThat(policy.previewTtlSeconds()).isEqualTo(60);
+        assertThat(policy.chunkSize()).isEqualTo(1);
+        assertThat(policy.maxConcurrency()).isEqualTo(8);
+        assertThat(policy.objectTimeoutSeconds()).isEqualTo(5);
+        assertThat(policy.jobTimeoutSeconds()).isEqualTo(86400);
+        assertThat(policy.maxRetries()).isEqualTo(1);
     }
 
     private InspirationNewsConfigService service() {

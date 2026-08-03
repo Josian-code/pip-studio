@@ -187,8 +187,8 @@ public class InspirationMediaCodec {
     }
 
     /**
-     * 视频订阅经常只提供条目页面和封面图。运行时从页面地址补出播放器候选，
-     * 但不把该派生记录写回媒体事实，避免封面与视频重复持久化。
+     * 视频和音频榜单经常只提供条目页面和封面图。运行时从页面地址补出媒体候选，
+     * 但不把该派生记录写回媒体事实，避免封面与来源页面重复持久化。
      */
     public List<InspirationMediaDTO> withEntryPlaybackCandidate(
             List<InspirationMediaDTO> media,
@@ -197,13 +197,14 @@ public class InspirationMediaCodec {
             String fallbackPosterUrl
     ) {
         List<InspirationMediaDTO> facts = bounded(media);
-        if (!"video".equals(clean(inspirationType).toLowerCase(Locale.ROOT))) {
+        String type = clean(inspirationType).toLowerCase(Locale.ROOT);
+        if (!Set.of("video", "audio").contains(type)) {
             return facts;
         }
-        boolean hasPlayableVideo = facts.stream().anyMatch(item -> item != null
-                && "video".equals(item.type())
-                && PLAYABLE_VIDEO_PROVIDERS.contains(clean(item.provider()).toLowerCase(Locale.ROOT)));
-        if (hasPlayableVideo || clean(pageUrl).isBlank()) {
+        boolean hasUsableMedia = facts.stream().anyMatch(item -> item != null
+                && type.equals(clean(item.type()).toLowerCase(Locale.ROOT))
+                && !clean(item.sourceUrl()).isBlank());
+        if (hasUsableMedia || clean(pageUrl).isBlank()) {
             return facts;
         }
         String posterUrl = firstNotBlank(
@@ -217,7 +218,7 @@ public class InspirationMediaCodec {
         );
         InspirationMediaDTO candidate = normalize(new InspirationMediaDTO(
                 "",
-                "video",
+                type,
                 clean(pageUrl),
                 posterUrl,
                 clean(pageUrl),
@@ -231,10 +232,6 @@ public class InspirationMediaCodec {
                 "",
                 ""
         ), pageUrl, posterUrl);
-        if (!PLAYABLE_VIDEO_PROVIDERS.contains(candidate.provider())
-                || (!"direct".equals(candidate.provider()) && candidate.providerMediaId().isBlank())) {
-            return facts;
-        }
         List<InspirationMediaDTO> displayMedia = new ArrayList<>(facts.size() + 1);
         displayMedia.add(candidate);
         displayMedia.addAll(facts);

@@ -30,10 +30,16 @@ export function useActiveMediaController() {
     if (activeAudio === element) activeAudio = null;
   }
 
+  function deactivateAudio() {
+    activeAudio?.pause();
+    activeAudio = null;
+  }
+
   return {
     activeVideoKey,
     activateAudio,
     activateVideo,
+    deactivateAudio,
     deactivateVideo,
     releaseAudio,
   };
