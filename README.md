@@ -95,15 +95,14 @@ flowchart LR
 
 ### 部署范围
 
-运行环境由 [`docker/docker-compose.yml`](./docker/docker-compose.yml) 统一管理，不使用 `.env` 文件，也不要求在宿主机安装 JDK、Maven、Node.js、npm、PostgreSQL、Redis 或 MinIO。该 Compose 提供三个明确档位：
+运行环境由 [`docker/docker-compose.yml`](./docker/docker-compose.yml) 统一管理，不使用 `.env` 文件，也不要求在宿主机安装 JDK、Maven、Node.js、npm、PostgreSQL、Redis 或 MinIO。该 Compose 提供两个入口：
 
-| 档位 | 命令 | 适用场景 |
+| 入口 | 命令 | 适用场景 |
 | --- | --- | --- |
-| 日常低配 | `docker compose -f docker/docker-compose.yml up -d` | IDEA 本地开发；保留核心中间件、RSS 路由、Readability 和 Browser |
-| 热点满配 | `docker compose -f docker/docker-compose.yml --profile full up -d` | IDEA 本地开发并启用全部热点解析能力 |
+| 依赖服务 | `docker compose -f docker/docker-compose.yml up -d` | IDEA 本地开发；启动全部中间件、RSS 扩展和正文解析 Worker |
 | 完整应用 | `docker compose -f docker/docker-compose.yml --profile app up -d` | 前后端、数据库、中间件和扩展服务全部容器化部署 |
 
-`full` 在低配基础上增加 Feedparser 和 Trafilatura；`app` 会同时启用全部依赖和 `pip-studio` 产品容器。IDEA 已启动 Spring Boot 时不要使用 `app` 档位。
+默认入口已经包含全部热点依赖；`app` 只额外启动 `pip-studio` 产品容器。IDEA 已启动 Spring Boot 时不要使用 `app` 入口。
 
 宿主机只需要：
 
@@ -112,21 +111,21 @@ flowchart LR
 - Docker Compose v2
 - 能够拉取基础镜像和 Maven、npm 依赖的网络
 
-三个档位包含的服务如下：
+两个入口包含的服务如下：
 
-| 容器 | 类型 | 作用 | 启用档位 |
+| 容器 | 类型 | 作用 | 启用入口 |
 | --- | --- | --- | --- |
-| `pip-studio-postgres` | 中间件 | PostgreSQL 16、pgvector、热点观测和全部业务事实 | 低配 / `full` / `app` |
-| `pip-studio-database-init` | 初始化任务 | 按固定顺序执行全部 Schema、初始化数据和热点渠道目录 | 低配 / `full` / `app`，成功后退出 |
-| `pip-studio-redis` | 中间件 | 登录会话、缓存、锁、限流、队列和 RSSHub 缓存 | 低配 / `full` / `app` |
-| `pip-studio-minio` | 中间件 | 文件、媒体、正文对象和失败证据存储 | 低配 / `full` / `app` |
-| `pip-studio-minio-init` | 初始化任务 | 创建 `pip-studio` Bucket 并配置开发默认访问策略 | 低配 / `full` / `app`，成功后退出 |
-| `pip-studio-rsshub` | RSS 扩展 | RSSHub 路由型订阅源和项目补充路由 | 低配 / `full` / `app` |
-| `pip-studio-rss-bridge` | RSS 扩展 | 将部分网页和平台桥接为 RSS | 低配 / `full` / `app` |
-| `pip-studio-readability-worker` | 解析 Worker | 使用 Mozilla Readability 提取文章正文 | 低配 / `full` / `app` |
-| `pip-studio-browser-worker` | 浏览器 Worker | 使用 Playwright 处理动态网页、媒体和最终正文降级 | 低配 / `full` / `app` |
-| `pip-studio-feedparser-worker` | 解析 Worker | 兼容 ROME 无法正确解析的异常 Feed | `full` / `app` |
-| `pip-studio-trafilatura-worker` | 解析 Worker | 在正文质量不足时提供第二层抽取 | `full` / `app` |
+| `pip-studio-postgres` | 中间件 | PostgreSQL 16、pgvector、热点观测和全部业务事实 | 依赖服务 / `app` |
+| `pip-studio-database-init` | 初始化任务 | 按固定顺序执行全部 Schema、初始化数据和热点渠道目录 | 依赖服务 / `app`，成功后退出 |
+| `pip-studio-redis` | 中间件 | 登录会话、缓存、锁、限流、队列和 RSSHub 缓存 | 依赖服务 / `app` |
+| `pip-studio-minio` | 中间件 | 文件、媒体、正文对象和失败证据存储 | 依赖服务 / `app` |
+| `pip-studio-minio-init` | 初始化任务 | 创建 `pip-studio` Bucket 并配置开发默认访问策略 | 依赖服务 / `app`，成功后退出 |
+| `pip-studio-rsshub` | RSS 扩展 | RSSHub 路由型订阅源和项目补充路由 | 依赖服务 / `app` |
+| `pip-studio-rss-bridge` | RSS 扩展 | 将部分网页和平台桥接为 RSS | 依赖服务 / `app` |
+| `pip-studio-feedparser-worker` | 解析 Worker | 兼容 ROME 无法正确解析的异常 Feed | 依赖服务 / `app` |
+| `pip-studio-readability-worker` | 解析 Worker | 使用 Mozilla Readability 提取文章正文 | 依赖服务 / `app` |
+| `pip-studio-trafilatura-worker` | 解析 Worker | 在正文质量不足时提供第二层抽取 | 依赖服务 / `app` |
+| `pip-studio-browser-worker` | 浏览器 Worker | 使用 Playwright 处理动态网页、媒体和最终正文降级 | 依赖服务 / `app` |
 | `pip-studio` | 产品服务 | Docker 内构建 Vue 前端和 Spring Boot 后端，统一提供页面与 API | `app` |
 
 ### 1. 获取代码
@@ -263,16 +262,15 @@ curl http://localhost:19091/pip/actuator/health
 
 生产环境应只向公网开放网关后的 Pip Studio 和必要的 MinIO 公共访问地址。PostgreSQL、Redis、Worker、RSSHub 和 RSS-Bridge 不应直接暴露到公网。
 
-### IDEA 本地开发档位
+### IDEA 本地开发
 
 IDEA 运行 Spring Boot 时只启动依赖服务，不启动 `pip-studio` 容器：
 
 | 模式 | Docker 命令 | IDEA Active Profiles |
 | --- | --- | --- |
-| 日常低配 | `docker compose -f docker/docker-compose.yml up -d` | `dev,hotspot-lite` |
-| 热点满配 | `docker compose -f docker/docker-compose.yml --profile full up -d` | `dev,hotspot-full` |
+| 本地开发 | `docker compose -f docker/docker-compose.yml up -d` | `dev` |
 
-低配关闭 Feedparser 和 Trafilatura，ROME、Readability、Jsoup 和 Browser 降级链仍然可用。满配适合渠道全面验证和正文质量检查。
+本地开发配置统一启用 Feedparser、Readability、Trafilatura 和 Browser；ROME、Jsoup 仍作为应用内置降级链使用。
 
 已有开发环境若是通过 `docker/*/docker-compose.yml` 分别启动的，不要用统一 Compose 替换正在使用的 PostgreSQL、Redis 或 MinIO 容器；只通过对应 Worker 的独立 Compose 增减服务。
 
@@ -282,15 +280,15 @@ IDEA 运行 Spring Boot 时只启动依赖服务，不启动 `pip-studio` 容器
 
 ```bash
 docker compose -f docker/docker-compose.yml --profile app logs -f pip-studio
-docker compose -f docker/docker-compose.yml --profile app logs -f rsshub rss-bridge
-docker compose -f docker/docker-compose.yml --profile app logs -f feedparser-worker readability-worker trafilatura-worker browser-worker
+docker compose -f docker/docker-compose.yml logs -f rsshub rss-bridge
+docker compose -f docker/docker-compose.yml logs -f feedparser-worker readability-worker trafilatura-worker browser-worker
 ```
 
 ### 重启服务
 
 ```bash
 docker compose -f docker/docker-compose.yml --profile app restart pip-studio
-docker compose -f docker/docker-compose.yml --profile app restart rsshub rss-bridge
+docker compose -f docker/docker-compose.yml restart rsshub rss-bridge feedparser-worker readability-worker trafilatura-worker browser-worker
 ```
 
 ### 更新代码并重新部署
@@ -335,7 +333,7 @@ docker compose -f docker/docker-compose.yml --profile app up -d --build
 ```text
 pip-studio/
 ├── docker/
-│   ├── docker-compose.yml     # 低配、full 和 app 三档统一入口
+│   ├── docker-compose.yml     # 全部依赖和 app 入口
 │   ├── app/Dockerfile         # 前端、后端多阶段构建与 Java 21 运行镜像
 │   ├── app/settings.xml       # Docker 内 Maven Central 镜像配置
 │   ├── app/docker-compose.yml # 仅重建或启动 Pip Studio 应用容器
@@ -377,7 +375,6 @@ Docker 配置检查：
 
 ```bash
 docker compose -f docker/docker-compose.yml config --quiet
-docker compose -f docker/docker-compose.yml --profile full config --quiet
 docker compose -f docker/docker-compose.yml --profile app config --quiet
 docker build --check -f docker/app/Dockerfile .
 ```

@@ -1,9 +1,8 @@
 name: pip-studio
 
-# 日常低配：docker compose -f docker/docker-compose.yml up -d
-# 热点满配：docker compose -f docker/docker-compose.yml --profile full up -d
-# 完整应用：docker compose -f docker/docker-compose.yml --profile app up -d
-# full 在低配基础上增加 Feedparser 与 Trafilatura；app 同时启动全部依赖和 Spring Boot。
+# 全部依赖服务：docker compose -f docker/docker-compose.yml up -d
+# 完整容器部署（依赖服务 + Spring Boot）：docker compose -f docker/docker-compose.yml --profile app up -d
+# app profile 只控制是否启动 Spring Boot；默认入口始终启动全部热点依赖。
 
 services:
   postgres:
@@ -286,7 +285,6 @@ services:
       - pip-studio-bridge
 
   feedparser-worker:
-    profiles: ["full", "app"]
     build:
       context: ../workers/hotspot-feedparser
     image: pip/studio-feedparser-worker:1.0.1
@@ -337,7 +335,6 @@ services:
       - pip-studio-bridge
 
   trafilatura-worker:
-    profiles: ["full", "app"]
     build:
       context: ../workers/hotspot-trafilatura
     image: pip/studio-trafilatura-worker:1.0.0
