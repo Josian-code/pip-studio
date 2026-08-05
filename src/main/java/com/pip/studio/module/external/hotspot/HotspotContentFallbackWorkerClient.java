@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.pip.studio.common.util.JsonPayloads;
 import com.pip.studio.module.external.hotspot.config.HotspotBrowserWorkerProperties;
 import com.pip.studio.module.external.hotspot.config.HotspotTrafilaturaWorkerProperties;
+import com.pip.studio.module.external.hotspot.model.dto.HotspotSourceMediaDTO;
 import org.springframework.stereotype.Component;
 
 import java.io.InputStream;
@@ -14,6 +15,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
@@ -130,7 +133,8 @@ public class HotspotContentFallbackWorkerClient {
                 return Optional.empty();
             }
             String content = JsonPayloads.textField(root, "content");
-            if (clean(content).isBlank()) {
+            List<HotspotSourceMediaDTO> media = media(root.path("media"));
+            if (clean(content).isBlank() && media.isEmpty()) {
                 return Optional.empty();
             }
             return Optional.of(new FallbackResult(
@@ -146,7 +150,8 @@ public class HotspotContentFallbackWorkerClient {
                     JsonPayloads.textField(root, "version"),
                     JsonPayloads.textField(root, "finalUrl"),
                     JsonPayloads.textField(root, "canonicalUrl"),
-                    JsonPayloads.textField(root, "coverUrl")
+                    JsonPayloads.textField(root, "coverUrl"),
+                    media
             ));
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
@@ -175,6 +180,30 @@ public class HotspotContentFallbackWorkerClient {
         return value == null ? "" : value.trim();
     }
 
+    private List<HotspotSourceMediaDTO> media(JsonNode node) {
+        if (node == null || !node.isArray()) {
+            return List.of();
+        }
+        List<HotspotSourceMediaDTO> result = new ArrayList<>();
+        for (JsonNode item : node) {
+            if (item == null || clean(JsonPayloads.textField(item, "sourceUrl")).isBlank()) {
+                continue;
+            }
+            result.add(new HotspotSourceMediaDTO(
+                    JsonPayloads.textField(item, "type"),
+                    JsonPayloads.textField(item, "sourceUrl"),
+                    JsonPayloads.textField(item, "source"),
+                    JsonPayloads.textField(item, "mimeType"),
+                    JsonPayloads.textField(item, "title"),
+                    Math.max(0L, item.path("sizeBytes").asLong(0L)),
+                    Math.max(0L, item.path("durationSeconds").asLong(0L)),
+                    Math.max(0, JsonPayloads.intField(item, "width")),
+                    Math.max(0, JsonPayloads.intField(item, "height"))
+            ));
+        }
+        return List.copyOf(result);
+    }
+
     public record FallbackResult(
             String title,
             String author,
@@ -188,7 +217,45 @@ public class HotspotContentFallbackWorkerClient {
             String version,
             String finalUrl,
             String canonicalUrl,
-            String coverUrl
+            String coverUrl,
+            List<HotspotSourceMediaDTO> media
     ) {
+
+        public FallbackResult(
+                String title,
+                String author,
+                String excerpt,
+                String content,
+                String textContent,
+                String siteName,
+                String lang,
+                int length,
+                String extractor,
+                String version,
+                String finalUrl,
+                String canonicalUrl,
+                String coverUrl
+        ) {
+            this(
+                    title,
+                    author,
+                    excerpt,
+                    content,
+                    textContent,
+                    siteName,
+                    lang,
+                    length,
+                    extractor,
+                    version,
+                    finalUrl,
+                    canonicalUrl,
+                    coverUrl,
+                    List.of()
+            );
+        }
+
+        public FallbackResult {
+            media = media == null ? List.of() : List.copyOf(media);
+        }
     }
 }

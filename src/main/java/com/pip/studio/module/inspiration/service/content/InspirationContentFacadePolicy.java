@@ -1,6 +1,9 @@
 package com.pip.studio.module.inspiration.service.content;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.pip.studio.common.enums.HotspotCollectModeEnum;
+import com.pip.studio.common.util.JsonPayloads;
+import com.pip.studio.module.external.hotspot.HotspotFeedContentPolicy;
 import com.pip.studio.module.external.hotspot.HotspotTextSanitizer;
 
 /**
@@ -46,8 +49,44 @@ public final class InspirationContentFacadePolicy {
      * 判断 Feed 是否提供正文。
      */
     public static boolean hasFeedBody(String contentBody, String contentStorageKey, String title) {
-        return !clean(contentStorageKey).isBlank()
-                || HotspotTextSanitizer.hasMeaningfulText(contentBody, title);
+        return hasFeedBody(contentBody, contentStorageKey, title, "", "{}");
+    }
+
+    /**
+     * 判断 Feed 正文；摘要、热度指标和旧版整页壳不能因为落在 content_body 就直接展示。
+     */
+    public static boolean hasFeedBody(
+            String contentBody,
+            String contentStorageKey,
+            String title,
+            String summary,
+            String metaJson
+    ) {
+        if (!clean(contentStorageKey).isBlank()) {
+            return "ready".equalsIgnoreCase(evidenceText(metaJson, "status"));
+        }
+        String body = HotspotTextSanitizer.sanitizeOriginalBody(
+                contentBody,
+                "html",
+                "",
+                title,
+                summary,
+                "",
+                ""
+        ).body();
+        if (body.isBlank()) {
+            return false;
+        }
+        boolean allowSummaryEquivalent = "feed-content".equalsIgnoreCase(evidenceText(metaJson, "source"))
+                || HotspotFeedContentPolicy.isTrustedSource(evidenceText(metaJson, "contentSource"))
+                || HotspotFeedContentPolicy.isStructuredBody(contentBody);
+        return HotspotTextSanitizer.hasMeaningfulBody(
+                body,
+                title,
+                summary,
+                "",
+                allowSummaryEquivalent
+        );
     }
 
     /**
@@ -88,5 +127,14 @@ public final class InspirationContentFacadePolicy {
 
     private static String clean(String value) {
         return value == null ? "" : value.trim();
+    }
+
+    private static String evidenceText(String metaJson, String field) {
+        JsonNode root = JsonPayloads.parseJson(clean(metaJson).isBlank() ? "{}" : metaJson);
+        if (root == null || !root.isObject()) {
+            return "";
+        }
+        JsonNode evidence = root.get("contentEvidence");
+        return evidence == null ? "" : clean(JsonPayloads.textField(evidence, field));
     }
 }

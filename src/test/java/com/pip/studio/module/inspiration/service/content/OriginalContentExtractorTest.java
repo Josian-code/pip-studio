@@ -3,6 +3,7 @@ package com.pip.studio.module.inspiration.service.content;
 import com.pip.studio.module.external.hotspot.HotspotContentFallbackWorkerClient;
 import com.pip.studio.module.external.hotspot.HotspotReadabilityWorkerClient;
 import com.pip.studio.module.external.hotspot.WebArticleClient;
+import com.pip.studio.module.external.hotspot.model.dto.HotspotSourceMediaDTO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -10,6 +11,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Optional;
 import java.util.Map;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
@@ -718,6 +720,40 @@ class OriginalContentExtractorTest {
         assertThat(result.contentFormat()).isEqualTo("none");
         assertThat(result.quality()).isEqualByComparingTo("0.0000");
         assertThat(result.status()).isEqualTo("empty");
+    }
+
+    @Test
+    void staticFetchFailureCanReturnTrustedBrowserMediaWithoutInventingTextBody() {
+        String url = "https://video.example.com/watch/42";
+        when(webArticleClient.fetch(url)).thenThrow(new IllegalStateException("static fetch failed"));
+        when(fallbackWorkerClient.extractWithBrowser(url)).thenReturn(Optional.of(
+                new HotspotContentFallbackWorkerClient.FallbackResult(
+                        "动态视频", "", "", "", "", "视频站点", "zh-CN", 0,
+                        "playwright-media", "playwright-1.61.1", url, url, "",
+                        List.of(new HotspotSourceMediaDTO(
+                                "video",
+                                "https://cdn.example.com/video/42.m3u8",
+                                "page_browser",
+                                "application/vnd.apple.mpegurl",
+                                "动态视频",
+                                0L,
+                                120L,
+                                1280,
+                                720
+                        ))
+                )
+        ));
+        OriginalContentExtractor service = service();
+        service.setFallbackWorkerClient(fallbackWorkerClient);
+
+        OriginalContentExtractor.ExtractionResult result = service.extract(url);
+
+        assertThat(result.status()).isEqualTo("ready");
+        assertThat(result.contentBody()).isBlank();
+        assertThat(result.contentFormat()).isEqualTo("none");
+        assertThat(result.extractor()).isEqualTo("playwright-media");
+        assertThat(result.media()).extracting(HotspotSourceMediaDTO::sourceUrl)
+                .containsExactly("https://cdn.example.com/video/42.m3u8");
     }
 
     private OriginalContentExtractor service() {

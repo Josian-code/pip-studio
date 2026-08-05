@@ -82,12 +82,16 @@ services:
       HOTSPOT_BROWSER_WORKER_BASE_URL: http://pip-studio-browser-worker:8090
       # Browser Worker 鉴权令牌，必须与 Worker Compose 保持一致。
       HOTSPOT_BROWSER_WORKER_AUTH_TOKEN: pip-studio-browser-internal-change-me
-      # 抓取代理主机；默认留空表示直连。
-      HOTSPOT_FETCH_PROXY_HOST: ""
-      # 抓取代理端口；未配置代理时保持 0。
-      HOTSPOT_FETCH_PROXY_PORT: "0"
-      # 是否允许解析到 fake-ip 网段；普通网络环境保持关闭。
-      HOTSPOT_FETCH_ALLOW_FAKE_IP_NETWORK: "false"
+      # 等待 Browser Worker 并发许可的最长时间，单位毫秒。
+      HOTSPOT_BROWSER_WORKER_ACQUIRE_TIMEOUT_MILLIS: "5000"
+      # Browser Worker 动态渲染请求总超时，单位毫秒。
+      HOTSPOT_BROWSER_WORKER_RESPONSE_TIMEOUT_MILLIS: "35000"
+      # 抓取代理主机；容器访问宿主机代理必须使用 host.docker.internal。
+      HOTSPOT_FETCH_PROXY_HOST: host.docker.internal
+      # 抓取代理端口；与宿主机当前系统代理保持一致。
+      HOTSPOT_FETCH_PROXY_PORT: "7890"
+      # 当前代理使用 198.18.0.0/15 fake-ip；关闭代理时必须同步关闭该选项。
+      HOTSPOT_FETCH_ALLOW_FAKE_IP_NETWORK: "true"
       # 是否启用 WebSub 推送；没有公网 HTTPS 回调时保持关闭。
       HOTSPOT_WEBSUB_ENABLED: "false"
       # WebSub 公网 HTTPS 回调基址。

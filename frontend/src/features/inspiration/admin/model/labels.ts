@@ -173,13 +173,38 @@ export function labelOf(value: unknown, fallback = "未知") {
   return adminStatusLabel[key] || (key ? key : fallback);
 }
 
+const EXPLICIT_TIME_ZONE_PATTERN = /(?:Z|[+-]\d{2}:?\d{2})$/i;
+
+/**
+ * 解析后台以 UTC 保存并通过 LocalDateTime 返回的时间。
+ *
+ * 后端无时区字符串按 UTC 解释；已携带 Z 或偏移量的时间保留原始时区语义。
+ */
+export function parseAdminTime(value: unknown) {
+  const text = String(value || "").trim();
+  if (!text) return null;
+  const isoText = text.includes("T") ? text : text.replace(" ", "T");
+  const date = new Date(EXPLICIT_TIME_ZONE_PATTERN.test(isoText) ? isoText : `${isoText}Z`);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/**
+ * 计算采集趋势时间桶的结束时间。
+ */
+export function adminTrendBucketEnd(value: unknown, range: "24h" | "7d") {
+  const date = parseAdminTime(value);
+  if (!date) return null;
+  const bucketMillis = range === "7d" ? 21_600_000 : 1_800_000;
+  return new Date(date.getTime() + bucketMillis);
+}
+
 export function formatAdminTime(value: unknown) {
   if (!value) return "未记录";
-  const date = new Date(String(value));
-  if (Number.isNaN(date.getTime())) return String(value).replace("T", " ").slice(0, 19);
+  const date = parseAdminTime(value);
+  if (!date) return String(value).replace("T", " ").slice(0, 19);
   const pad = (number: number) => String(number).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(
-    date.getMinutes(),
+    date.getMinutes()
   )}`;
 }
 

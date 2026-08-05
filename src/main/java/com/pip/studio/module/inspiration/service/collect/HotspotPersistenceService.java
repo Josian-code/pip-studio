@@ -10,7 +10,9 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.pip.studio.common.enums.HotspotCollectModeEnum;
 import com.pip.studio.common.enums.HotspotCollectRecordStatusEnum;
 import com.pip.studio.common.util.JsonPayloads;
+import com.pip.studio.module.external.hotspot.HotspotFeedContentPolicy;
 import com.pip.studio.module.external.hotspot.HotspotMetricTextParser;
+import com.pip.studio.module.external.hotspot.HotspotTextSanitizer;
 import com.pip.studio.module.inspiration.model.dto.HotspotFetchedItem;
 import com.pip.studio.module.inspiration.model.dto.HotspotFetchResult;
 import com.pip.studio.module.inspiration.entity.TbHotspotItem;
@@ -1438,7 +1440,7 @@ public class HotspotPersistenceService {
             item.setPresenceStatus("suppressed");
         }
         item.setExpireTime(capturedTime.plusDays(ROLLING_RETENTION_DAYS));
-        item.setMetaJson(channelItemMetaJson(item.getMetaJson(), row, heatCalculation));
+        item.setMetaJson(channelItemMetaJson(item.getMetaJson(), channel, row, heatCalculation, capturedTime));
     }
 
     private TbHotspotItem upsertHotspot(
@@ -2819,8 +2821,10 @@ public class HotspotPersistenceService {
 
     private String channelItemMetaJson(
             String existingJson,
+            TbInspirationChannel channel,
             HotspotFetchedItem row,
-            HotspotTrendSnapshotCalculator.HeatScoreCalculation heatScore
+            HotspotTrendSnapshotCalculator.HeatScoreCalculation heatScore,
+            LocalDateTime capturedTime
     ) {
         JsonNode existing = JsonPayloads.parseJson(existingJson);
         ObjectNode meta = existing != null && existing.isObject()
@@ -2850,7 +2854,100 @@ public class HotspotPersistenceService {
         heatEvidence.put("metricPercentile", BigDecimal.ZERO.setScale(4));
         heatEvidence.put("momentum", BigDecimal.ZERO.setScale(4));
         heatEvidence.put("heatScore", score.score());
+        mergeFeedContentEvidence(meta, channel, row, capturedTime);
         return JsonPayloads.toJsonString(meta);
+    }
+
+    /**
+     * Feed 内容是采集事实的一部分，和网页原文补齐证据分开维护。
+     * 已有可读网页证据不能被一次 Feed 空响应或 Feed 摘要覆盖。
+     */
+    private void mergeFeedContentEvidence(
+            ObjectNode meta,
+            TbInspirationChannel channel,
+            HotspotFetchedItem row,
+            LocalDateTime capturedTime
+    ) {
+        if (meta == null || row == null || !isFeedChannel(channel)) {
+            return;
+        }
+        JsonNode previousNode = meta.get("contentEvidence");
+        ObjectNode previous = previousNode != null && previousNode.isObject()
+                ? (ObjectNode) previousNode
+                : JsonPayloads.objectNode();
+        String previousStatus = clean(JsonPayloads.textField(previous, "status"));
+        String previousSource = clean(JsonPayloads.textField(previous, "source"));
+        boolean readablePageEvidence = "ready".equalsIgnoreCase(previousStatus)
+                && previousSource.startsWith("page-");
+        String contentSource = extractPathField(row.extractPathJson(), "contentSource");
+        boolean bodyAvailable = !clean(row.contentBody()).isBlank()
+                && (contentSource.isBlank()
+                || HotspotFeedContentPolicy.isTrustedSource(contentSource)
+                || HotspotFeedContentPolicy.isStructuredBody(row.contentBody()));
+        boolean summaryAvailable = HotspotTextSanitizer.hasMeaningfulText(row.description(), row.title());
+        boolean mediaAvailable = hasFeedBodyMedia(row);
+        boolean feedAvailable = bodyAvailable || summaryAvailable || mediaAvailable;
+
+        if (readablePageEvidence || !feedAvailable && "ready".equalsIgnoreCase(previousStatus)) {
+            if (!contentSource.isBlank()) {
+                previous.put("contentSource", contentSource);
+            }
+            if (capturedTime != null) {
+                previous.put("feedFetchedTime", capturedTime.toString());
+            }
+            meta.set("contentEvidence", previous);
+            return;
+        }
+
+        ObjectNode evidence = previous.deepCopy();
+        evidence.put("status", feedAvailable ? "ready" : "empty");
+        evidence.put("source", bodyAvailable
+                ? "feed-content"
+                : mediaAvailable ? "feed-media" : summaryAvailable ? "feed-summary" : "");
+        evidence.put("extractor", firstNotBlank(
+                JsonPayloads.textField(evidence, "extractor"),
+                "rome-feed"
+        ));
+        evidence.put("extractorVersion", firstNotBlank(
+                JsonPayloads.textField(evidence, "extractorVersion"),
+                "feed-content-v1"
+        ));
+        evidence.put("quality", bodyAvailable
+                ? BigDecimal.ONE.setScale(4)
+                : mediaAvailable ? new BigDecimal("0.9000")
+                : summaryAvailable ? new BigDecimal("0.5000")
+                : BigDecimal.ZERO.setScale(4));
+        evidence.put("contentSource", contentSource);
+        evidence.put("fetchedTime", capturedTime == null ? "" : capturedTime.toString());
+        evidence.put("failureReason", "");
+        evidence.putNull("jobId");
+        meta.set("contentEvidence", evidence);
+    }
+
+    private boolean hasFeedBodyMedia(HotspotFetchedItem row) {
+        if (row.media() == null || row.media().isEmpty()) {
+            return false;
+        }
+        String coverUrl = clean(row.imageUrl());
+        return row.media().stream().anyMatch(media -> {
+            if (media == null || clean(media.sourceUrl()).isBlank()) {
+                return false;
+            }
+            String type = clean(media.type()).toLowerCase(Locale.ROOT);
+            if ("video".equals(type) || "audio".equals(type)) {
+                return true;
+            }
+            return "image".equals(type) && !sameUrl(media.sourceUrl(), coverUrl);
+        });
+    }
+
+    private String extractPathField(String extractPathJson, String field) {
+        JsonNode root = JsonPayloads.parseJson(clean(extractPathJson).isBlank() ? "{}" : extractPathJson);
+        return clean(JsonPayloads.textField(root, field));
+    }
+
+    private boolean sameUrl(String left, String right) {
+        return !clean(left).isBlank() && clean(left).equalsIgnoreCase(clean(right));
     }
 
     private String mergeRemovalMetaJson(
@@ -3475,6 +3572,14 @@ public class HotspotPersistenceService {
     private boolean isHotlist(TbInspirationChannel channel) {
         return channel != null
                 && Boolean.TRUE.equals(channel.getHotlistEnabled());
+    }
+
+    private boolean isFeedChannel(TbInspirationChannel channel) {
+        if (channel == null) {
+            return false;
+        }
+        return HotspotCollectModeEnum.isRssValue(channel.getSourceKind())
+                || HotspotCollectModeEnum.isRssValue(collectMode(channel));
     }
 
     private String collectMode(TbInspirationChannel channel) {

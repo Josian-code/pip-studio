@@ -95,13 +95,13 @@ class InspirationNewsAdminControllerTest {
                 .asOfTime(java.time.LocalDateTime.of(2026, 8, 2, 12, 0))
                 .build();
         when(userService.currentUserIdentity(session)).thenReturn(admin);
-        when(queryService.overview("24h")).thenReturn(overview);
+        when(queryService.overview("24h", "all")).thenReturn(overview);
 
         BaseResult<InspirationAdminOverviewVO> result = controller.overview(new InspirationAdminOverviewForm(), session);
 
         assertThat(result.getCode()).isEqualTo(Code.SUCCESS.getCode());
         assertThat(result.getData()).isSameAs(overview);
-        verify(queryService).overview("24h");
+        verify(queryService).overview("24h", "all");
     }
 
     @Test

@@ -178,6 +178,48 @@ class InspirationSubscriptionQueryServiceTest {
     }
 
     @Test
+    void hotspotRssArticleWithOnlySummaryWaitsForPageContentInsteadOfPretendingItIsReadable() {
+        when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
+        InspirationSubscriptionDetailRow row = detailRow();
+        row.setInspirationType("article");
+        row.setSourceKind("rss");
+        row.setCollectMode("adapter");
+        row.setTitle("AP News 标题");
+        row.setSummary("Feed 只提供了简短摘要。");
+        row.setContentBody("");
+        row.setContentStorageKey("");
+        row.setMetaJson("{}");
+        when(channelItemMapper.selectHotspotSourceDetail(101L, 9003L)).thenReturn(row);
+
+        InspirationSubscriptionDetailVO result = service().hotspotSourceDetail(context(), 101L, 9003L);
+
+        assertThat(result)
+                .extracting("contentBody", "contentFormat", "contentStatus", "contentSource")
+                .containsExactly("", "none", "unavailable", "feed-summary");
+    }
+
+    @Test
+    void hotlistRssUsesReadyPageExtractionEvidenceAfterFallbackCompletes() {
+        when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
+        InspirationSubscriptionDetailRow row = detailRow();
+        row.setInspirationType("article");
+        row.setSourceKind("rss");
+        row.setCollectMode("adapter");
+        row.setTitle("PubMed 标题");
+        row.setSummary("Feed 摘要");
+        row.setContentBody("<article><p>网页补齐后的完整论文摘要与研究结论。</p></article>");
+        row.setMetaJson("{\"contentEvidence\":{\"status\":\"ready\",\"source\":\"page-browser\",\"quality\":0.92}}");
+        when(channelItemMapper.selectHotspotSourceDetail(101L, 9003L)).thenReturn(row);
+
+        InspirationSubscriptionDetailVO result = service().hotspotSourceDetail(context(), 101L, 9003L);
+
+        assertThat(result)
+                .extracting("contentStatus", "contentSource", "contentQuality")
+                .containsExactly("ready", "page-browser", new BigDecimal("0.92"));
+        assertThat(result.getContentBody()).contains("研究结论");
+    }
+
+    @Test
     void hotspotArticleReturnsOnlyBodyWithoutRepeatedMetadataOrCover() {
         when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
         InspirationSubscriptionDetailRow row = detailRow();

@@ -10,6 +10,10 @@ import { useShellRuntime } from "@/features/shell";
 import { appMessage } from "@/shared/lib/notification";
 import { MotionProvider } from "@/shared/ui";
 
+const ADMIN_OVERVIEW_PATH = "/admin/inspiration/news/overview";
+const FRONTEND_FALLBACK_PATH = "/ideas";
+const ADMIN_RETURN_PATH_KEY = "pip-studio:admin:return-path";
+
 const route = useRoute();
 const router = useRouter();
 let refreshShellSessionForAuth: () => Promise<unknown> | unknown = async () => {};
@@ -53,7 +57,38 @@ const {
 });
 
 refreshShellSessionForAuth = refreshSession;
-const shellNavGroups = computed(() => resolveShellNavGroups(session.value));
+const isAdminSession = computed(() => String(session.value?.user?.["role"] || "").toLowerCase() === "admin");
+const isManagementConsole = computed(() => route.path.startsWith("/admin"));
+const shellNavGroups = computed(() => resolveShellNavGroups(session.value, route.path));
+
+function isFrontendReturnPath(path: string) {
+  return path.startsWith("/") && !path.startsWith("//") && !path.startsWith("/admin");
+}
+
+function readAdminReturnPath() {
+  try {
+    const stored = window.sessionStorage.getItem(ADMIN_RETURN_PATH_KEY) || "";
+    return isFrontendReturnPath(stored) ? stored : FRONTEND_FALLBACK_PATH;
+  } catch {
+    return FRONTEND_FALLBACK_PATH;
+  }
+}
+
+function switchWorkspaceMode() {
+  if (!isAdminSession.value) return;
+  if (isManagementConsole.value) {
+    go(readAdminReturnPath());
+    return;
+  }
+  try {
+    if (isFrontendReturnPath(route.fullPath)) {
+      window.sessionStorage.setItem(ADMIN_RETURN_PATH_KEY, route.fullPath);
+    }
+  } catch {
+    // 浏览器禁用会话存储时仍可正常进入管理台。
+  }
+  go(ADMIN_OVERVIEW_PATH);
+}
 
 provide("shellSession", session);
 provide("refreshShellSession", refreshSession);
@@ -81,6 +116,8 @@ provide("openCreationLauncher", () => {
       :alert-count="alertCount"
       :is-home="route.path === '/dashboard'"
       :route-query="route.query"
+      :show-workspace-switch="isAdminSession"
+      :management-console-active="isManagementConsole"
       @go="go"
       @start-new-chat="startNewChatFromRail"
       @nav-click="handleNavClick"
@@ -88,6 +125,7 @@ provide("openCreationLauncher", () => {
       @open-alert="openAlert"
       @toggle-menu-panel="toggleMenuPanel"
       @utility-menu="handleUtilityMenu"
+      @switch-workspace-mode="switchWorkspaceMode"
     />
 
     <div class="portal-home studio-account-auth-host">

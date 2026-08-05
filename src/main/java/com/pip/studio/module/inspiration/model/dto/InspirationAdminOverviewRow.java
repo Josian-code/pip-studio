@@ -13,8 +13,10 @@ public class InspirationAdminOverviewRow {
     private Long platformCount;
     private Long hotlistPlatformCount;
     private Long availableHotlistPlatformCount;
+    private Long noChannelPlatformCount;
     private Long platformNewCount;
     private Long channelCount;
+    private Long availableChannelCount;
     private Long hotlistChannelCount;
     private Long availableHotlistChannelCount;
     private Long channelNewCount;
@@ -37,6 +39,10 @@ public class InspirationAdminOverviewRow {
     private Long validItemCount;
     private Long runtimeIncidentCount;
     private Long governanceBacklogCount;
+    private Long newIssueCount;
+    private Long collectionFailedIssueCount;
+    private Long collectionOverdueIssueCount;
+    private Long noSnapshotIssueCount;
     private Long activeChannelItemCount;
     private Long activeHotspotCount;
     private Long multiChannelHotspotCount;

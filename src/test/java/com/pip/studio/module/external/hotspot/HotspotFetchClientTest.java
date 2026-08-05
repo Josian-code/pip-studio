@@ -27,6 +27,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -3694,6 +3695,96 @@ class HotspotFetchClientTest {
             service.closeHttpRuntime();
             redirectServer.stop(0);
             targetServer.stop(0);
+        }
+    }
+
+    @Test
+    void trustedProviderBypassesConfiguredProxy() throws Exception {
+        AtomicInteger providerHits = new AtomicInteger();
+        AtomicInteger proxyHits = new AtomicInteger();
+        HttpServer provider = createLoopbackServer();
+        provider.createContext("/trusted.xml", exchange -> {
+            providerHits.incrementAndGet();
+            delayedFeed(exchange, 0L, "Trusted direct feed");
+        });
+        HttpServer proxy = createLoopbackServer();
+        proxy.createContext("/", exchange -> {
+            proxyHits.incrementAndGet();
+            delayedFeed(exchange, 0L, "Unexpected proxy feed");
+        });
+        provider.start();
+        proxy.start();
+        com.pip.studio.module.external.hotspot.config.HotspotFetchProperties properties =
+                new com.pip.studio.module.external.hotspot.config.HotspotFetchProperties();
+        properties.setProxyHost("127.0.0.1");
+        properties.setProxyPort(proxy.getAddress().getPort());
+        HotspotFetchClient service = new HotspotFetchClient(properties);
+        try {
+            String origin = "http://127.0.0.1:" + provider.getAddress().getPort();
+            HotspotFetchResult result = service.fetchFeed(new HotspotFetchChannelDTO(
+                    "trusted-direct-feed",
+                    "Trusted Direct Feed",
+                    "rss",
+                    origin,
+                    "{\"feedUrl\":\"" + origin + "/trusted.xml\"}",
+                    "",
+                    origin
+            ), 5);
+
+            assertThat(result.items()).singleElement()
+                    .satisfies(item -> assertThat(item.title()).isEqualTo("Trusted direct feed"));
+            assertThat(providerHits).hasValue(1);
+            assertThat(proxyHits).hasValue(0);
+        } finally {
+            service.closeHttpRuntime();
+            provider.stop(0);
+            proxy.stop(0);
+        }
+    }
+
+    @Test
+    void trustedProviderRedirectToPublicOriginUsesConfiguredProxy() throws Exception {
+        AtomicInteger providerHits = new AtomicInteger();
+        AtomicInteger proxyHits = new AtomicInteger();
+        HttpServer provider = createLoopbackServer();
+        provider.createContext("/redirect", exchange -> {
+            providerHits.incrementAndGet();
+            exchange.getResponseHeaders().add("Location", "http://93.184.216.34/redirected.xml");
+            exchange.sendResponseHeaders(302, -1);
+            exchange.close();
+        });
+        HttpServer proxy = createLoopbackServer();
+        proxy.createContext("/", exchange -> {
+            proxyHits.incrementAndGet();
+            delayedFeed(exchange, 0L, "Redirected proxy feed");
+        });
+        provider.start();
+        proxy.start();
+        com.pip.studio.module.external.hotspot.config.HotspotFetchProperties properties =
+                new com.pip.studio.module.external.hotspot.config.HotspotFetchProperties();
+        properties.setProxyHost("127.0.0.1");
+        properties.setProxyPort(proxy.getAddress().getPort());
+        HotspotFetchClient service = new HotspotFetchClient(properties);
+        try {
+            String origin = "http://127.0.0.1:" + provider.getAddress().getPort();
+            HotspotFetchResult result = service.fetchFeed(new HotspotFetchChannelDTO(
+                    "trusted-redirect-feed",
+                    "Trusted Redirect Feed",
+                    "rss",
+                    origin,
+                    "{\"feedUrl\":\"" + origin + "/redirect\"}",
+                    "",
+                    origin
+            ), 5);
+
+            assertThat(result.items()).singleElement()
+                    .satisfies(item -> assertThat(item.title()).isEqualTo("Redirected proxy feed"));
+            assertThat(providerHits).hasValue(1);
+            assertThat(proxyHits).hasValue(1);
+        } finally {
+            service.closeHttpRuntime();
+            provider.stop(0);
+            proxy.stop(0);
         }
     }
 

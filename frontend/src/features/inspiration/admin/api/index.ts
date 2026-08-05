@@ -66,6 +66,7 @@ export type {
   AdminIssue,
   AdminOverview,
   AdminOverviewBreakdown,
+  AdminOverviewTrigger,
   AdminOverviewTrendPoint,
   AdminPage,
   AdminPlatform,

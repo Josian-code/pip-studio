@@ -590,6 +590,33 @@ class HotspotPersistenceServiceTest {
         assertThat(persisted.getContentSizeBytes()).isPositive();
         assertThat(persisted.getSourceUpdatedTime()).isNotNull();
         assertThat(persisted.getContentFingerprint()).isNotBlank();
+        JsonNode contentEvidence = JsonPayloads.parseJson(persisted.getMetaJson()).path("contentEvidence");
+        assertThat(contentEvidence.path("status").asText()).isEqualTo("ready");
+        assertThat(contentEvidence.path("source").asText()).isEqualTo("feed-content");
+        assertThat(contentEvidence.path("extractor").asText()).isEqualTo("rome-feed");
+    }
+
+    @Test
+    void rssSourceKindStillPersistsFeedEvidenceWhenExecutionModeIsAdapter() {
+        AtomicReference<TbInspirationChannelItem> insertedItem = captureChannelItemBatch();
+        TbInspirationChannel channel = subscriptionChannel();
+        channel.setSourceKind("rss");
+        channel.setCollectMode("adapter");
+
+        service().persistFetchedItems(
+                channel,
+                8108L,
+                List.of(withContent(
+                        fetchedItem(),
+                        "html",
+                        "<p>RSS 来源提供的正文</p>",
+                        "2026-07-11T13:00:00Z"
+                ))
+        );
+
+        JsonNode contentEvidence = JsonPayloads.parseJson(insertedItem.get().getMetaJson()).path("contentEvidence");
+        assertThat(contentEvidence.path("status").asText()).isEqualTo("ready");
+        assertThat(contentEvidence.path("source").asText()).isEqualTo("feed-content");
     }
 
     @Test

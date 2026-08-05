@@ -9,8 +9,10 @@ export interface AdminOverview {
   platformCount: number;
   hotlistPlatformCount: number;
   availableHotlistPlatformCount: number;
+  noChannelPlatformCount: number;
   platformNewCount: number;
   channelCount: number;
+  availableChannelCount: number;
   hotlistChannelCount: number;
   availableHotlistChannelCount: number;
   channelNewCount: number;
@@ -34,12 +36,26 @@ export interface AdminOverview {
   validItemCount: number;
   runtimeIncidentCount: number;
   governanceBacklogCount: number;
+  newIssueCount: number;
+  collectionFailedIssueCount: number;
+  collectionOverdueIssueCount: number;
+  noSnapshotIssueCount: number;
   activeChannelItemCount: number;
   activeHotspotCount: number;
   multiChannelHotspotCount: number;
   crossPlatformHotspotCount: number;
   range: "24h" | "7d";
+  collectionScope: "all" | "hotlist" | "subscription";
+  scheduledRunCount: number;
+  scheduledSuccessCount: number;
+  scheduledPartialCount: number;
+  scheduledFailedCount: number;
+  scheduledRunningCount: number;
+  scheduleCompletionRate?: number | null;
+  currentBacklogCount: number;
+  overdueBacklogCount: number;
   trend: AdminOverviewTrendPoint[];
+  triggerBreakdown: AdminOverviewTrigger[];
   channelBreakdown: AdminOverviewBreakdown[];
   windowStart?: string | null;
   windowEnd?: string | null;
@@ -48,12 +64,32 @@ export interface AdminOverview {
 
 export interface AdminOverviewTrendPoint {
   bucketTime?: string | null;
+  runCount: number;
+  scheduledRunCount: number;
+  scheduledSuccessfulRunCount: number;
+  scheduledPartialRunCount: number;
+  scheduledFailedRunCount: number;
+  scheduledRunningRunCount: number;
   completedRunCount: number;
   successfulRunCount: number;
+  partialRunCount: number;
   failedRunCount: number;
+  runningRunCount: number;
+  authoritativeSnapshotCount: number;
+  contentUpdatedCount: number;
   successRate?: number | null;
+  completionRate?: number | null;
   validItemCount: number;
   averageLatencyMillis?: number | null;
+}
+
+export interface AdminOverviewTrigger {
+  triggerType: string;
+  runCount: number;
+  successfulRunCount: number;
+  failedRunCount: number;
+  validItemCount: number;
+  successRate?: number | null;
 }
 
 export interface AdminOverviewBreakdown {
@@ -598,7 +634,10 @@ export interface AdminPlatformCreatePayload {
   sortWeight: number;
 }
 
-export interface AdminPlatformUpdatePayload extends Omit<AdminPlatformCreatePayload, "logoSourceUrl" | "logoStorageKey"> {
+export interface AdminPlatformUpdatePayload extends Omit<
+  AdminPlatformCreatePayload,
+  "logoSourceUrl" | "logoStorageKey"
+> {
   version: number;
   logoSourceUrl?: string;
   logoStorageKey?: string;
@@ -640,7 +679,13 @@ export interface AdminChannelCreatePayload {
 
 export interface AdminChannelUpdatePayload extends Omit<
   AdminChannelCreatePayload,
-  "channelKey" | "iconSourceUrl" | "iconStorageKey" | "sourceUrl" | "templateSchemaJson" | "configJson" | "credentialProfileKey"
+  | "channelKey"
+  | "iconSourceUrl"
+  | "iconStorageKey"
+  | "sourceUrl"
+  | "templateSchemaJson"
+  | "configJson"
+  | "credentialProfileKey"
 > {
   channelId: number;
   version: number;
@@ -667,8 +712,114 @@ export type PageQuery = {
   offset?: number;
 };
 
-export async function getAdminOverview(range: "24h" | "7d" = "24h") {
-  return apiGet<AdminOverview>("/admin/inspiration/news/overview", { query: { range } });
+type AdminOverviewPayload = Omit<Partial<AdminOverview>, "trend"> & {
+  trend?: Array<Partial<AdminOverviewTrendPoint>>;
+};
+
+function overviewCount(value: number | null | undefined, fallback = 0) {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? Math.max(0, parsed) : fallback;
+}
+
+function overviewRate(value: number | null | undefined, numerator: number, denominator: number) {
+  if (value === null || value === undefined) {
+    return denominator > 0 ? Math.min(100, Math.max(0, (numerator * 100) / denominator)) : null;
+  }
+  const parsed = Number(value);
+  if (Number.isFinite(parsed)) return Math.min(100, Math.max(0, parsed));
+  return denominator > 0 ? Math.min(100, Math.max(0, (numerator * 100) / denominator)) : null;
+}
+
+function normalizeOverviewTrendPoint(item: Partial<AdminOverviewTrendPoint>): AdminOverviewTrendPoint {
+  const completedRunCount = overviewCount(item.completedRunCount);
+  const runningRunCount = overviewCount(item.runningRunCount);
+  const scheduledRunCount = overviewCount(item.scheduledRunCount, completedRunCount + runningRunCount);
+  const successfulRunCount = overviewCount(item.successfulRunCount);
+  const legacyScheduledTrend = item.runCount === null || item.runCount === undefined;
+  const runCount = overviewCount(item.runCount, completedRunCount + runningRunCount || scheduledRunCount);
+
+  return {
+    bucketTime: item.bucketTime ?? null,
+    runCount,
+    scheduledRunCount,
+    scheduledSuccessfulRunCount: overviewCount(
+      item.scheduledSuccessfulRunCount,
+      legacyScheduledTrend ? successfulRunCount : 0
+    ),
+    scheduledPartialRunCount: overviewCount(
+      item.scheduledPartialRunCount,
+      legacyScheduledTrend ? overviewCount(item.partialRunCount) : 0
+    ),
+    scheduledFailedRunCount: overviewCount(
+      item.scheduledFailedRunCount,
+      legacyScheduledTrend ? overviewCount(item.failedRunCount) : 0
+    ),
+    scheduledRunningRunCount: overviewCount(item.scheduledRunningRunCount, legacyScheduledTrend ? runningRunCount : 0),
+    completedRunCount,
+    successfulRunCount,
+    partialRunCount: overviewCount(item.partialRunCount),
+    failedRunCount: overviewCount(item.failedRunCount),
+    runningRunCount,
+    authoritativeSnapshotCount: overviewCount(item.authoritativeSnapshotCount),
+    contentUpdatedCount: overviewCount(item.contentUpdatedCount),
+    successRate: overviewRate(item.successRate, successfulRunCount, completedRunCount),
+    completionRate: overviewRate(item.completionRate, successfulRunCount, scheduledRunCount),
+    validItemCount: overviewCount(item.validItemCount),
+    averageLatencyMillis: item.averageLatencyMillis ?? null,
+  };
+}
+
+/**
+ * 归一化运行总览响应，并兼容尚未重启的旧后端进程缺少调度字段的情况。
+ */
+export function normalizeAdminOverview(
+  payload: AdminOverviewPayload,
+  range: "24h" | "7d",
+  scope: "all" | "hotlist" | "subscription"
+): AdminOverview {
+  const trend = (payload.trend || []).map(normalizeOverviewTrendPoint);
+  const trendScheduled = trend.reduce((sum, item) => sum + item.scheduledRunCount, 0);
+  const trendScheduledSuccessful = trend.reduce((sum, item) => sum + item.scheduledSuccessfulRunCount, 0);
+  const trendScheduledPartial = trend.reduce((sum, item) => sum + item.scheduledPartialRunCount, 0);
+  const trendScheduledFailed = trend.reduce((sum, item) => sum + item.scheduledFailedRunCount, 0);
+  const trendScheduledRunning = trend.reduce((sum, item) => sum + item.scheduledRunningRunCount, 0);
+  const scheduledRunCount = overviewCount(
+    payload.scheduledRunCount,
+    trendScheduled || overviewCount(payload.completedRunCount)
+  );
+  const scheduledSuccessCount = overviewCount(
+    payload.scheduledSuccessCount,
+    trendScheduledSuccessful || overviewCount(payload.successfulRunCount)
+  );
+
+  return {
+    ...(payload as AdminOverview),
+    availableChannelCount: overviewCount(
+      payload.availableChannelCount,
+      Math.max(0, overviewCount(payload.channelCount) - overviewCount(payload.abnormalChannelCount))
+    ),
+    range: payload.range === "24h" || payload.range === "7d" ? payload.range : range,
+    collectionScope: payload.collectionScope || scope,
+    scheduledRunCount,
+    scheduledSuccessCount,
+    scheduledPartialCount: overviewCount(payload.scheduledPartialCount, trendScheduledPartial),
+    scheduledFailedCount: overviewCount(
+      payload.scheduledFailedCount,
+      trendScheduledFailed || overviewCount(payload.failedRunCount)
+    ),
+    scheduledRunningCount: overviewCount(payload.scheduledRunningCount, trendScheduledRunning),
+    scheduleCompletionRate: overviewRate(payload.scheduleCompletionRate, scheduledSuccessCount, scheduledRunCount),
+    currentBacklogCount: overviewCount(payload.currentBacklogCount),
+    overdueBacklogCount: overviewCount(payload.overdueBacklogCount),
+    trend,
+    triggerBreakdown: payload.triggerBreakdown || [],
+    channelBreakdown: payload.channelBreakdown || [],
+  };
+}
+
+export async function getAdminOverview(range: "24h" | "7d" = "24h", scope: "all" | "hotlist" | "subscription" = "all") {
+  const overview = await apiGet<AdminOverviewPayload>("/admin/inspiration/news/overview", { query: { range, scope } });
+  return normalizeAdminOverview(overview, range, scope);
 }
 
 export async function listAdminIssues(query: PageQuery & { issueType?: string; keyword?: string } = {}) {
@@ -689,7 +840,7 @@ export async function listAdminPlatforms(
     logoStatus?: string;
     collectionStatus?: string;
     keyword?: string;
-  } = {},
+  } = {}
 ) {
   return apiGet<AdminPage<AdminPlatform>>("/admin/inspiration/news/platform/list", { query });
 }
@@ -723,7 +874,7 @@ export async function listAdminChannels(
     manualRequired?: string;
     issueStatus?: string;
     keyword?: string;
-  } = {},
+  } = {}
 ) {
   return apiGet<AdminPage<AdminChannel>>("/admin/inspiration/news/channel/list", { query });
 }
@@ -755,7 +906,7 @@ export async function getAdminSubscriptionSummary(channelId: number | string) {
 
 export async function listAdminChannelItems(
   channelId: number | string,
-  query: PageQuery & { keyword?: string; presenceStatus?: string } = {},
+  query: PageQuery & { keyword?: string; presenceStatus?: string } = {}
 ) {
   return apiGet<AdminPage<AdminChannelItem>>("/admin/inspiration/news/channel/item/list", {
     query: { channelId, ...query },
@@ -770,7 +921,7 @@ export async function listAdminRuns(
     triggerType?: string;
     startedFrom?: string;
     startedTo?: string;
-  } = {},
+  } = {}
 ) {
   return apiGet<AdminPage<AdminRun>>("/admin/inspiration/news/run/list", { query });
 }
@@ -781,7 +932,7 @@ export async function getAdminRun(recordId: number | string) {
 
 export async function listAdminRunItems(
   recordId: number | string,
-  query: PageQuery & { keyword?: string; hitInRecord?: boolean } = {},
+  query: PageQuery & { keyword?: string; hitInRecord?: boolean } = {}
 ) {
   return apiGet<AdminPage<AdminRunItem>>("/admin/inspiration/news/run/item/list", {
     query: { recordId, ...query },
@@ -796,10 +947,7 @@ export async function getAdminHotspot(hotspotId: number | string) {
   return apiGet<AdminHotspot>("/admin/inspiration/news/hotspot/detail", { query: { hotspotId } });
 }
 
-export async function listAdminHotspotSources(
-  hotspotId: number | string,
-  query: PageQuery = {},
-) {
+export async function listAdminHotspotSources(hotspotId: number | string, query: PageQuery = {}) {
   return apiGet<AdminPage<AdminHotspotSource>>("/admin/inspiration/news/hotspot/source/list", {
     query: { hotspotId, ...query },
   });
@@ -813,7 +961,7 @@ export async function listAdminAudit(
     result?: string;
     createdFrom?: string;
     createdTo?: string;
-  } = {},
+  } = {}
 ) {
   return apiGet<AdminPage<AdminAudit>>("/admin/inspiration/news/audit/list", { query });
 }
@@ -911,11 +1059,7 @@ export async function previewAdminBatch(payload: AdminBatchPreviewPayload) {
   return apiPostJson<AdminBatchPreview>("/admin/inspiration/news/batch/preview", payload);
 }
 
-export async function submitAdminBatch(payload: {
-  previewToken: string;
-  idempotencyKey: string;
-  reason?: string;
-}) {
+export async function submitAdminBatch(payload: { previewToken: string; idempotencyKey: string; reason?: string }) {
   return apiPostJson<AdminBatchJob>("/admin/inspiration/news/batch/job", payload);
 }
 
@@ -926,7 +1070,7 @@ export async function listAdminBatchResults(
     reasonCode?: string;
     channelId?: number;
     channelKey?: string;
-  } = {},
+  } = {}
 ) {
   return apiGet<AdminBatchResultPage>("/admin/inspiration/news/batch/result/list", {
     query: { jobId, ...query },

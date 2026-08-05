@@ -3,6 +3,9 @@ package com.pip.studio.module.external.hotspot;
 import org.jsoup.Jsoup;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+import java.util.Set;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 class HotspotImageCandidateExtractorTest {
@@ -109,5 +112,18 @@ class HotspotImageCandidateExtractorTest {
         assertThat(missing.coverSource()).isEqualTo("missing");
         assertThat(missing.coverConfidence()).isZero();
         assertThat(missing.coverFallbackReason()).isEqualTo("missing_cover");
+    }
+
+    @Test
+    void sharedDecorativeCoverUrlsOnlyReturnsImagesRepeatedAcrossTheBatch() {
+        Set<String> shared = HotspotImageCandidateExtractor.sharedDecorativeCoverUrls(List.of(
+                "https://cdn.example.com/hot.png",
+                "https://cdn.example.com/hot.png",
+                "https://cdn.example.com/hot.png",
+                "https://cdn.example.com/item-a.jpg",
+                "https://cdn.example.com/item-b.jpg"
+        ));
+
+        assertThat(shared).containsExactly("https://cdn.example.com/hot.png");
     }
 }

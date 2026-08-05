@@ -131,6 +131,35 @@ public interface TbHotspotItemMapper extends BaseMapper<TbHotspotItem> {
     );
 
     /**
+     * 按统一热度顺序分页查询全部热榜。
+     *
+     * <p>查询从热点热度索引正向扫描，并对候选热点逐条校验其主来源仍属于可执行热榜，
+     * 避免先展开全部渠道事实再回查热点。</p>
+     *
+     * @return 归一化热点列表
+     */
+    List<TbHotspotItem> listGlobalHotspots(
+            @Param("industryKey") String industryKey,
+            @Param("publishedStart") LocalDateTime publishedStart,
+            @Param("publishedEnd") LocalDateTime publishedEnd,
+            @Param("cutoffTime") LocalDateTime cutoffTime,
+            @Param("limit") Integer limit,
+            @Param("offset") Integer offset
+    );
+
+    /**
+     * 统计全部热榜中仍有可执行主来源的归一化热点数量。
+     *
+     * @return 热点数量
+     */
+    Long countGlobalHotspots(
+            @Param("industryKey") String industryKey,
+            @Param("publishedStart") LocalDateTime publishedStart,
+            @Param("publishedEnd") LocalDateTime publishedEnd,
+            @Param("cutoffTime") LocalDateTime cutoffTime
+    );
+
+    /**
      * 按标题和概述相关度分页搜索归一化热点，相同相关度再按统一热度和时间排序。
      *
      * @return 归一化热点搜索结果

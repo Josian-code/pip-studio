@@ -138,8 +138,11 @@ type ShellNavSession = {
   } | null | undefined;
 } | null | undefined;
 
-export function resolveShellNavGroups(_session: ShellNavSession): NavGroup[] {
+export function resolveShellNavGroups(_session: ShellNavSession, currentPath = ""): NavGroup[] {
   if (String(_session?.user?.role || "").toLowerCase() !== "admin") {
+    return navGroups;
+  }
+  if (currentPath && !currentPath.startsWith("/admin")) {
     return navGroups;
   }
   return [

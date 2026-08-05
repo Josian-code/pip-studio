@@ -1,4 +1,5 @@
 export {
+  adminTrendBucketEnd,
   adminStatusLabel,
   authModeOptions,
   channelLifecycleOptions,
@@ -10,6 +11,7 @@ export {
   formatCount,
   inspirationTypeOptions,
   labelOf,
+  parseAdminTime,
   platformLifecycleOptions,
   platformTypeOptions,
   regionOptions,

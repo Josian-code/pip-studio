@@ -46,6 +46,7 @@ public final class HotspotTextSanitizer {
                     + "please reload (?:this )?page|application error|internal server error|service unavailable|"
                     + "access denied|just a moment|checking your browser|enable javascript|javascript is disabled|"
                     + "页面(?:加载)?失败|页面不存在|访问(?:异常|受限|被拒绝)|内容加载失败|系统繁忙|请求失败|"
+                    + "环境异常|完成验证后即可继续访问|请.{0,12}完成(?:安全|访问)?验证|"
                     + "页面无法正常显示.{0,80}(?:更新|升级).{0,30}浏览器|"
                     + "请.{0,20}(?:使用|用).{0,30}(?:app|客户端).{0,40}(?:扫码|扫描二维码)|"
                     + "请点击下方按钮.{0,40}(?:继续浏览|登录)|"
@@ -167,13 +168,11 @@ public final class HotspotTextSanitizer {
      */
     public static boolean hasMeaningfulText(String value, String title) {
         String text = cleanHtmlText(value);
-        if (text.isBlank()
-                || text.equalsIgnoreCase(cleanHtmlText(title))
-                || NON_CONTENT_TEXT.contains(text.toLowerCase(Locale.ROOT))
-                || HotspotMetricTextParser.isStrictNumberMetricText(text)) {
+        if (!hasMeaningfulPayloadText(text)
+                || text.equalsIgnoreCase(cleanHtmlText(title))) {
             return false;
         }
-        return !MEDIA_PLACEHOLDER_PATTERN.matcher(text).matches();
+        return true;
     }
 
     /**
@@ -193,8 +192,22 @@ public final class HotspotTextSanitizer {
             String author,
             boolean allowSummaryEquivalent
     ) {
+        return hasMeaningfulBody(value, title, summary, author, allowSummaryEquivalent, false);
+    }
+
+    /**
+     * 判断正文是否独立于卡片元数据。只有渠道配置明确声明时，才允许完整短讯正文与标题相同。
+     */
+    public static boolean hasMeaningfulBody(
+            String value,
+            String title,
+            String summary,
+            String author,
+            boolean allowSummaryEquivalent,
+            boolean allowTitleEquivalent
+    ) {
         String text = cleanHtmlText(value);
-        if (!hasMeaningfulText(text, title)
+        if (!hasMeaningfulPayloadText(text)
                 || URL_ONLY_PATTERN.matcher(text).matches()
                 || looksLikeNonContentShell(text)) {
             return false;
@@ -203,13 +216,14 @@ public final class HotspotTextSanitizer {
         String titleKey = comparisonKey(title);
         String summaryKey = comparisonKey(summary);
         String authorKey = comparisonKey(author);
-        if (sameNonBlank(bodyKey, titleKey) || sameNonBlank(bodyKey, authorKey)) {
+        boolean titleEquivalent = sameNonBlank(bodyKey, titleKey);
+        if (!allowTitleEquivalent && titleEquivalent || sameNonBlank(bodyKey, authorKey)) {
             return false;
         }
         if (!allowSummaryEquivalent && sameNonBlank(bodyKey, summaryKey)) {
             return false;
         }
-        if (matchesMetadataComposition(bodyKey, titleKey, summaryKey, authorKey)) {
+        if (!titleEquivalent && matchesMetadataComposition(bodyKey, titleKey, summaryKey, authorKey)) {
             return false;
         }
         return true;
@@ -288,16 +302,52 @@ public final class HotspotTextSanitizer {
             String author,
             String coverUrl
     ) {
-        SanitizedContent sanitized = sanitizeOriginalBody(
+        return sanitizeConfiguredBody(
                 value,
                 declaredFormat,
                 baseUri,
                 title,
                 summary,
                 author,
-                coverUrl
+                coverUrl,
+                false
         );
-        return hasMeaningfulBody(sanitized.body(), title, summary, author, true)
+    }
+
+    /**
+     * 清洗显式配置正文；标题等价仅适用于上游没有独立标题字段的完整短讯。
+     */
+    public static SanitizedContent sanitizeConfiguredBody(
+            String value,
+            String declaredFormat,
+            String baseUri,
+            String title,
+            String summary,
+            String author,
+            String coverUrl,
+            boolean allowTitleEquivalent
+    ) {
+        boolean exactTitleBody = allowTitleEquivalent
+                && sameNonBlank(comparisonKey(value), comparisonKey(title));
+        SanitizedContent sanitized = exactTitleBody
+                ? sanitizeContent(value, declaredFormat, baseUri)
+                : sanitizeOriginalBody(
+                        value,
+                        declaredFormat,
+                        baseUri,
+                        title,
+                        summary,
+                        author,
+                        coverUrl
+                );
+        return hasMeaningfulBody(
+                sanitized.body(),
+                title,
+                summary,
+                author,
+                true,
+                allowTitleEquivalent
+        )
                 ? sanitized
                 : SanitizedContent.empty();
     }
@@ -409,6 +459,13 @@ public final class HotspotTextSanitizer {
 
     private static String comparisonKey(String value) {
         return COMPARISON_NOISE_PATTERN.matcher(cleanHtmlText(value).toLowerCase(Locale.ROOT)).replaceAll("");
+    }
+
+    private static boolean hasMeaningfulPayloadText(String text) {
+        return !text.isBlank()
+                && !NON_CONTENT_TEXT.contains(text.toLowerCase(Locale.ROOT))
+                && !HotspotMetricTextParser.isStrictNumberMetricText(text)
+                && !MEDIA_PLACEHOLDER_PATTERN.matcher(text).matches();
     }
 
     private static boolean sameNonBlank(String left, String right) {

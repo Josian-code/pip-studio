@@ -21,14 +21,14 @@ services:
       CACHE_TYPE: redis
       # RSSHub 使用独立 Redis DB，避免与 Pip Studio 业务缓存混用 key。
       REDIS_URL: redis://:pip_studio_redis_change_me@pip-studio-redis:6379/2
-      # Node.js HTTP 请求代理；默认留空表示直连。
-      HTTP_PROXY: ""
-      # Node.js HTTPS 请求代理；默认留空表示直连。
-      HTTPS_PROXY: ""
+      # Node.js HTTP 请求代理；容器访问宿主机代理必须使用 host.docker.internal。
+      HTTP_PROXY: http://host.docker.internal:7890
+      # Node.js HTTPS 请求代理；与宿主机当前系统代理保持一致。
+      HTTPS_PROXY: http://host.docker.internal:7890
       # 以下地址始终直连，不经过代理。
       NO_PROXY: localhost,127.0.0.1,pip-studio-redis
       # RSSHub 的 ofetch/got 请求层读取 PROXY_URI；仅配置 HTTP_PROXY/HTTPS_PROXY 不会代理路由请求。
-      PROXY_URI: ""
+      PROXY_URI: http://host.docker.internal:7890
       # 所有目标地址都允许进入代理匹配。
       PROXY_URL_REGEX: ".*"
       # 命中规则后代理全部 RSSHub 上游请求。
@@ -85,6 +85,8 @@ services:
       timeout: 10s
       retries: 5
       start_period: 20s
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     networks:
       - pip-studio-bridge
 

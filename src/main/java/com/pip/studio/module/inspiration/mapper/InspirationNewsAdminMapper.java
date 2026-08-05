@@ -8,7 +8,9 @@ import com.pip.studio.module.inspiration.model.dto.InspirationAdminHotspotRow;
 import com.pip.studio.module.inspiration.model.dto.InspirationAdminHotspotSourceRow;
 import com.pip.studio.module.inspiration.model.dto.InspirationAdminObservationRow;
 import com.pip.studio.module.inspiration.model.dto.InspirationAdminOverviewRow;
+import com.pip.studio.module.inspiration.model.dto.InspirationAdminOverviewBacklogRow;
 import com.pip.studio.module.inspiration.model.dto.InspirationAdminOverviewBreakdownRow;
+import com.pip.studio.module.inspiration.model.dto.InspirationAdminOverviewTriggerRow;
 import com.pip.studio.module.inspiration.model.dto.InspirationAdminOverviewTrendRow;
 import com.pip.studio.module.inspiration.model.dto.InspirationAdminRunRow;
 import com.pip.studio.module.inspiration.model.dto.InspirationAdminSubscriptionSummaryRow;
@@ -33,7 +35,19 @@ public interface InspirationNewsAdminMapper {
     List<InspirationAdminOverviewTrendRow> listOverviewTrend(
             @Param("windowStart") LocalDateTime windowStart,
             @Param("windowEnd") LocalDateTime windowEnd,
-            @Param("bucketSeconds") Integer bucketSeconds
+            @Param("bucketSeconds") Integer bucketSeconds,
+            @Param("scope") String scope
+    );
+
+    InspirationAdminOverviewBacklogRow selectOverviewBacklog(
+            @Param("now") LocalDateTime now,
+            @Param("scope") String scope
+    );
+
+    List<InspirationAdminOverviewTriggerRow> listOverviewTriggerBreakdown(
+            @Param("windowStart") LocalDateTime windowStart,
+            @Param("windowEnd") LocalDateTime windowEnd,
+            @Param("scope") String scope
     );
 
     List<InspirationAdminOverviewBreakdownRow> listOverviewBreakdown();

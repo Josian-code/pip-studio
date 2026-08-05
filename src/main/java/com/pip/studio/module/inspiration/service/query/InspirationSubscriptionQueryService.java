@@ -368,8 +368,13 @@ public class InspirationSubscriptionQueryService {
             InspirationSubscriptionDetailRow row,
             boolean hotspotSource
     ) {
-        boolean feedContent = !hotspotSource || usesFeedContent(row);
-        String storedContentBody = contentBody(safeContext, row, hotspotSource && !feedContent);
+        boolean feedSource = usesFeedContent(row);
+        boolean readyPageExtraction = hotspotSource && hasReadyPageExtraction(row);
+        String storedContentBody = contentBody(
+                safeContext,
+                row,
+                hotspotSource
+        );
         String pageUrl = firstNotBlank(row.getCanonicalUrl(), row.getSourceUrl());
         String coverUrl = mediaUrl(safeContext, row);
         List<InspirationMediaDTO> mediaFacts = enrichMedia(mediaCodec.withEntryPlaybackCandidate(mediaCodec.decode(
@@ -377,6 +382,9 @@ public class InspirationSubscriptionQueryService {
                 pageUrl,
                 coverUrl
         ), row.getInspirationType(), pageUrl, coverUrl));
+        boolean feedContent = !hotspotSource || feedSource
+                && !readyPageExtraction
+                && hasHotlistFeedPrimaryContent(row, storedContentBody, mediaFacts, coverUrl);
         ResolvedDetailContent resolvedContent = feedContent
                 ? resolveFeedContent(row, storedContentBody, mediaFacts, coverUrl)
                 : resolveExtractedContent(row, storedContentBody, mediaFacts, coverUrl);
@@ -433,7 +441,9 @@ public class InspirationSubscriptionQueryService {
         boolean bodyAvailable = InspirationContentFacadePolicy.hasFeedBody(
                 storedContentBody,
                 row.getContentStorageKey(),
-                row.getTitle()
+                row.getTitle(),
+                row.getSummary(),
+                row.getMetaJson()
         );
         boolean summaryAvailable = !bodyAvailable
                 && InspirationContentFacadePolicy.hasFeedSummary(row.getSummary(), row.getTitle());
@@ -912,6 +922,34 @@ public class InspirationSubscriptionQueryService {
                 row.getSourceKind(),
                 row.getCollectMode()
         );
+    }
+
+    private boolean hasHotlistFeedPrimaryContent(
+            InspirationSubscriptionDetailRow row,
+            String storedContentBody,
+            List<InspirationMediaDTO> mediaFacts,
+            String coverUrl
+    ) {
+        return InspirationContentFacadePolicy.hasFeedBody(
+                storedContentBody,
+                row.getContentStorageKey(),
+                row.getTitle()
+        ) || OriginalContentReadabilityPolicy.hasReadableMedia(
+                mediaFacts,
+                coverUrl,
+                row.getInspirationType()
+        ) || OriginalContentReadabilityPolicy.hasReadableSocialText(
+                row.getInspirationType(),
+                row.getSummary(),
+                row.getTitle(),
+                row.getAuthor()
+        );
+    }
+
+    private boolean hasReadyPageExtraction(InspirationSubscriptionDetailRow row) {
+        JsonNode evidence = contentEvidenceNode(row == null ? "{}" : row.getMetaJson());
+        return "ready".equals(clean(JsonPayloads.textField(evidence, "status")))
+                && clean(JsonPayloads.textField(evidence, "source")).startsWith("page-");
     }
 
     private String normalizedContentFormat(String contentFormat, boolean hasBody) {

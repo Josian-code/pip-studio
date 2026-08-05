@@ -306,6 +306,143 @@ class JsonApiHotspotAdapterTest {
     }
 
     @Test
+    void rendersStructuredFieldsIntoConfiguredTextContent() {
+        JsonApiHotspotAdapter adapter = JsonApiHotspotAdapter.withBodyLoader((url, referer) -> """
+                [{
+                  "id":"earthquake-1",
+                  "epicenter":"四川甘孜州泸定县",
+                  "orig_time":"2026-08-05 08:12:00",
+                  "num_mag":"4.2",
+                  "depth":"12",
+                  "latitudes":"29.61",
+                  "longitudes":"102.03"
+                }]
+                """);
+
+        HotspotFetchResult result = adapter.fetch(
+                new HotspotFetchChannelDTO(
+                        "earthquake-latest",
+                        "震情速递",
+                        "json",
+                        "https://www.cea.gov.cn/",
+                        """
+                                {
+                                  "apiUrl":"https://www.cea.gov.cn/api/earthquakes",
+                                  "itemsPath":"",
+                                  "externalIdPath":"id",
+                                  "titlePath":"epicenter",
+                                  "contentTemplate":"地点：{epicenter}\\n时间：{orig_time}\\n震级：{num_mag} 级\\n深度：{depth} 千米\\n坐标：北纬 {latitudes}°，东经 {longitudes}°",
+                                  "contentFormat":"text"
+                                }
+                                """
+                ),
+                5
+        );
+
+        assertThat(result.items()).hasSize(1);
+        assertThat(result.items().getFirst().contentBody())
+                .contains("2026-08-05 08:12:00", "4.2 级", "12 千米", "102.03°")
+                .doesNotContain("地点：四川甘孜州泸定县");
+    }
+
+    @Test
+    void allowsCompleteFlashTextToEqualTitleOnlyWhenConfigured() {
+        JsonApiHotspotAdapter adapter = JsonApiHotspotAdapter.withBodyLoader((url, referer) -> """
+                {"data":[{"id":"flash-1","content":"央行宣布下调政策利率十个基点。"}]}
+                """);
+
+        HotspotFetchResult result = adapter.fetch(
+                new HotspotFetchChannelDTO(
+                        "market-flash",
+                        "市场快讯",
+                        "json",
+                        "https://example.com/",
+                        """
+                                {
+                                  "apiUrl":"https://api.example.com/flash",
+                                  "itemsPath":"data",
+                                  "externalIdPath":"id",
+                                  "titlePath":"content",
+                                  "summaryPath":"content",
+                                  "contentPath":"content",
+                                  "contentFormat":"text",
+                                  "contentAllowsTitleEquivalent":true
+                                }
+                                """
+                ),
+                5
+        );
+
+        assertThat(result.items()).hasSize(1);
+        assertThat(result.items().getFirst().contentBody())
+                .isEqualTo("央行宣布下调政策利率十个基点。");
+    }
+
+    @Test
+    void loadsMissingListContentFromAConfiguredPerItemDetailRequest() {
+        AtomicInteger detailRequests = new AtomicInteger();
+        JsonApiHotspotAdapter adapter = JsonApiHotspotAdapter.withBodyLoader((url, referer) -> {
+            if (url.contains("getPostFull")) {
+                detailRequests.incrementAndGet();
+                assertThat(url).endsWith("post_id=77109942");
+                return """
+                        {"data":{"post":{"post":{
+                          "content":"<p>活动期间完成挑战可获得双倍奖励。</p>",
+                          "updated_at":1785860780
+                        },"user":{"nickname":"原神"},"image_list":[{
+                          "url":"https://upload.example.com/activity.png"
+                        }]}}}
+                        """;
+            }
+            return """
+                    {"data":{"list":[{"post":{
+                      "post_id":"77109942",
+                      "subject":"地脉移涌活动公告",
+                      "content":"",
+                      "created_at":1785556811
+                    }}]}}
+                    """;
+        });
+
+        HotspotFetchResult result = adapter.fetch(
+                new HotspotFetchChannelDTO(
+                        "miyoushe-official",
+                        "官方公告",
+                        "json",
+                        "https://www.miyoushe.com/",
+                        """
+                                {
+                                  "apiUrl":"https://bbs-api-static.miyoushe.com/painter/wapi/getNewsList",
+                                  "itemsPath":"data.list",
+                                  "externalIdPath":"post.post_id",
+                                  "titlePath":"post.subject",
+                                  "contentPath":"post.content",
+                                  "contentFormat":"html",
+                                  "itemDetailRequest":{
+                                    "apiUrlTemplate":"https://bbs-api-static.miyoushe.com/post/wapi/getPostFull?post_id={post.post_id}",
+                                    "contentPath":"data.post.post.content",
+                                    "contentFormat":"html",
+                                    "authorPath":"data.post.user.nickname",
+                                    "imagePath":"data.post.image_list[0].url",
+                                    "sourceUpdatedAtPath":"data.post.post.updated_at",
+                                    "maxRequests":10
+                                  }
+                                }
+                                """
+                ),
+                5
+        );
+
+        assertThat(detailRequests).hasValue(1);
+        assertThat(result.items()).hasSize(1);
+        HotspotFetchedItem item = result.items().getFirst();
+        assertThat(item.contentBody()).contains("双倍奖励");
+        assertThat(item.author()).isEqualTo("原神");
+        assertThat(item.imageUrl()).isEqualTo("https://upload.example.com/activity.png");
+        assertThat(item.sourceUpdatedAt()).isNotBlank();
+    }
+
+    @Test
     void parsesWikimediaCommonsObjectPagesAndPreservesRightsMetadata() {
         JsonApiHotspotAdapter adapter = JsonApiHotspotAdapter.withBodyLoader((url, referer) -> """
                 {
@@ -471,6 +608,50 @@ class JsonApiHotspotAdapterTest {
         assertThat(item.extractPathJson()).contains("\"title\":\"title\"");
         assertThat(item.fieldCoverageJson()).contains("\"cover\":true");
         assertThat(item.rawPayloadDigest()).isNotBlank();
+    }
+
+    @Test
+    void suppressesSharedRankingDecorationImagesAsContentCovers() {
+        JsonApiHotspotAdapter adapter = JsonApiHotspotAdapter.withBodyLoader((url, referer) -> """
+                {
+                  "items": [
+                    {"id":"1","title":"热点一","icon":"https://cdn.example.com/hot.png"},
+                    {"id":"2","title":"热点二","icon":"https://cdn.example.com/hot.png"},
+                    {"id":"3","title":"热点三","icon":"https://cdn.example.com/hot.png"},
+                    {"id":"4","title":"热点四","icon":"https://cdn.example.com/item-four.jpg"}
+                  ]
+                }
+                """);
+
+        HotspotFetchResult result = adapter.fetch(
+                new HotspotFetchChannelDTO(
+                        "ranking-decoration",
+                        "榜单装饰图测试",
+                        "json",
+                        "https://example.com/hot",
+                        """
+                                {
+                                  "apiUrl":"https://example.com/api/hot",
+                                  "itemsPath":"items",
+                                  "externalIdPath":"id",
+                                  "titlePath":"title",
+                                  "imagePath":"icon",
+                                  "urlTemplate":"https://example.com/search?q={urlEncode:title}"
+                                }
+                                """
+                ),
+                10
+        );
+
+        assertThat(result.items()).hasSize(4);
+        assertThat(result.items().subList(0, 3)).allSatisfy(item -> {
+            assertThat(item.imageUrl()).isBlank();
+            assertThat(item.coverSource()).isEqualTo("missing");
+            assertThat(item.coverFallbackReason()).isEqualTo("shared_decorative_cover");
+            assertThat(item.media()).isEmpty();
+            assertThat(item.fieldCoverageJson()).contains("\"cover\":false");
+        });
+        assertThat(result.items().get(3).imageUrl()).isEqualTo("https://cdn.example.com/item-four.jpg");
     }
 
     @Test

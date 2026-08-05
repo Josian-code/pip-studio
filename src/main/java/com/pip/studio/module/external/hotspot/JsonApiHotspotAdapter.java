@@ -22,6 +22,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.BiFunction;
@@ -178,6 +179,10 @@ class JsonApiHotspotAdapter {
                 firstNotBlank(JsonPayloads.textField(config, "contentPath"), JsonPayloads.textField(config, "content_path")),
                 textArrayField(config, "contentJoinPaths", "content_join_paths"),
                 firstNotBlank(JsonPayloads.textField(config, "contentFormat"), JsonPayloads.textField(config, "content_format")),
+                firstNotBlank(JsonPayloads.textField(config, "contentTemplate"), JsonPayloads.textField(config, "content_template")),
+                config.path("contentAllowsTitleEquivalent").asBoolean(
+                        config.path("content_allows_title_equivalent").asBoolean(false)
+                ),
                 firstNotBlank(JsonPayloads.textField(config, "sourceUpdatedAtPath"), JsonPayloads.textField(config, "source_updated_at_path")),
                 firstNotBlank(JsonPayloads.textField(config, "sourceLifecyclePath"), JsonPayloads.textField(config, "source_lifecycle_path")),
                 firstNotBlank(JsonPayloads.textField(config, "deletedPath"), JsonPayloads.textField(config, "deleted_path")),
@@ -213,7 +218,8 @@ class JsonApiHotspotAdapter {
                 JsonPayloads.textField(config, "summaryRegex"),
                 JsonPayloads.textField(config, "excludePath"),
                 JsonPayloads.textField(config, "excludeContains"),
-                configuredExcludeRules(config)
+                configuredExcludeRules(config),
+                firstExistingObject(config, "itemDetailRequest", "item_detail_request", "detailRequest", "detail_request")
         );
     }
 
@@ -643,6 +649,13 @@ class JsonApiHotspotAdapter {
     private List<HotspotFetchedItem> parseItems(JsonNode root, JsonConfig config, int limit) {
         JsonNode items = configuredItemsNode(root, config);
         List<ConfiguredJsonItem> itemNodes = configuredJsonItems(root, items, config);
+        Set<String> sharedDecorativeCoverUrls = HotspotImageCandidateExtractor.sharedDecorativeCoverUrls(
+                itemNodes.stream()
+                        .map(configuredItem -> imageUrl(configuredItem.node(), config))
+                        .toList()
+        );
+        int detailRequestCount = 0;
+        int detailRequestLimit = itemDetailRequestLimit(config.itemDetailRequest(), itemNodes.size());
         ArrayList<HotspotFetchedItem> result = new ArrayList<>();
         for (int index = 0; index < itemNodes.size() && (limit <= 0 || result.size() < limit); index++) {
             ConfiguredJsonItem configuredItem = itemNodes.get(index);
@@ -655,7 +668,20 @@ class JsonApiHotspotAdapter {
             if (title.isBlank() && HotspotFetchedItem.SOURCE_LIFECYCLE_ACTIVE.equals(sourceLifecycle)) {
                 continue;
             }
-            String summary = HotspotTextSanitizer.cleanHtmlText(applyFirstGroupRegex(configuredJsonText(item, config.summaryPath(), "summary", "description", "desc"), config.summaryRegex()));
+            String rawContent = joinedConfiguredJsonText(item, config.contentJoinPaths());
+            if (rawContent.isBlank()) {
+                rawContent = configuredJsonText(item, config.contentPath());
+            }
+            ItemDetailContent detailContent = ItemDetailContent.empty();
+            if (rawContent.isBlank() && detailRequestCount < detailRequestLimit) {
+                detailRequestCount++;
+                detailContent = loadItemDetailContent(item, config);
+                rawContent = detailContent.content();
+            }
+            String summary = HotspotTextSanitizer.cleanHtmlText(applyFirstGroupRegex(firstNotBlank(
+                    configuredJsonText(item, config.summaryPath(), "summary", "description", "desc"),
+                    detailContent.summary()
+            ), config.summaryRegex()));
             double rawHeatValue = firstJsonNumber(item, config.hotPath(), "hot", "score", "heat", "views");
             int rankNo = HotspotFetchedItem.SOURCE_LIFECYCLE_ACTIVE.equals(sourceLifecycle)
                     ? rankNo(item, config, result.size() + 1)
@@ -665,8 +691,14 @@ class JsonApiHotspotAdapter {
                     : Math.max(itemNodes.size(), 1);
             HeatSignal heatSignal = heatSignal(rawHeatValue, rankNo, rankWindow * 5D);
             String url = itemUrl(item, config);
-            String imageUrl = imageUrl(item, config);
-            HotspotImageCandidateExtractor.CoverEvidence coverEvidence = HotspotImageCandidateExtractor.coverEvidence(imageUrl, "platform_cover");
+            String imageUrl = firstNotBlank(imageUrl(item, config), detailContent.imageUrl());
+            boolean sharedDecorativeCover = sharedDecorativeCoverUrls.contains(imageUrl);
+            if (sharedDecorativeCover) {
+                imageUrl = "";
+            }
+            HotspotImageCandidateExtractor.CoverEvidence coverEvidence = sharedDecorativeCover
+                    ? HotspotImageCandidateExtractor.suppressedCoverEvidence("shared_decorative_cover")
+                    : HotspotImageCandidateExtractor.coverEvidence(imageUrl, "platform_cover");
             String rawPublishedAt = configuredJsonText(item, config.publishedAtPath(), "publishedAt", "published_at", "published", "createdAt", "created_at", "date");
             String fetchedAt = Instant.now().toString();
             HotspotPublishedAtParser.PublishedAtEvidence publishedAtEvidence = HotspotPublishedAtParser.parsePublishedAtEvidence(
@@ -682,28 +714,31 @@ class JsonApiHotspotAdapter {
             }
             String rawHeatText = configuredJsonText(item, config.rawHeatTextPath(), config.hotPath(), "hot", "score", "heat", "views");
             String metricJson = metricJson(item, config);
-            String author = HotspotTextSanitizer.cleanHtmlText(configuredJsonText(
-                    item,
-                    config.authorPath(),
-                    "author.name",
-                    "author",
-                    "user.name",
-                    "user.nickname",
-                    "nickname",
-                    "source"
+            String author = HotspotTextSanitizer.cleanHtmlText(firstNotBlank(
+                    configuredJsonText(
+                            item,
+                            config.authorPath(),
+                            "author.name",
+                            "author",
+                            "user.name",
+                            "user.nickname",
+                            "nickname",
+                            "source"
+                    ),
+                    detailContent.author()
             ));
-            String rawContent = joinedConfiguredJsonText(item, config.contentJoinPaths());
             if (rawContent.isBlank()) {
-                rawContent = configuredJsonText(item, config.contentPath());
+                rawContent = renderJsonTemplate(item, config.contentTemplate());
             }
             HotspotTextSanitizer.SanitizedContent content = HotspotTextSanitizer.sanitizeConfiguredBody(
                     rawContent,
-                    config.contentFormat(),
+                    firstNotBlank(detailContent.contentFormat(), config.contentFormat()),
                     firstNotBlank(url, config.referer(), config.endpointUrl()),
                     title,
                     summary,
                     author,
-                    coverEvidence.coverUrl()
+                    coverEvidence.coverUrl(),
+                    config.contentAllowsTitleEquivalent()
             );
             String sourceUpdatedAt = HotspotPublishedAtParser.parsePublishedAt(configuredJsonText(
                     item,
@@ -712,6 +747,9 @@ class JsonApiHotspotAdapter {
                     "updated_at",
                     "date_modified"
             ));
+            if (sourceUpdatedAt.isBlank()) {
+                sourceUpdatedAt = HotspotPublishedAtParser.parsePublishedAt(detailContent.sourceUpdatedAt());
+            }
             result.add(new HotspotFetchedItem(
                     title,
                     config.sourceName(),
@@ -1173,6 +1211,99 @@ class JsonApiHotspotAdapter {
         return HotspotUrlNormalizer.normalize(url, config.referer(), config.endpointUrl());
     }
 
+    private ItemDetailContent loadItemDetailContent(JsonNode item, JsonConfig config) {
+        JsonNode detail = config.itemDetailRequest();
+        if (detail == null || !detail.isObject()) {
+            return ItemDetailContent.empty();
+        }
+        String endpointUrl = renderJsonTemplate(item, firstNotBlank(
+                JsonPayloads.textField(detail, "apiUrlTemplate"),
+                JsonPayloads.textField(detail, "api_url_template"),
+                JsonPayloads.textField(detail, "urlTemplate"),
+                JsonPayloads.textField(detail, "url_template"),
+                JsonPayloads.textField(detail, "apiUrl"),
+                JsonPayloads.textField(detail, "url")
+        ));
+        endpointUrl = HotspotUrlNormalizer.normalize(endpointUrl, config.referer(), config.endpointUrl());
+        if (endpointUrl.isBlank()) {
+            return ItemDetailContent.empty();
+        }
+        try {
+            long nowMillis = Instant.now().toEpochMilli();
+            String referer = firstNotBlank(JsonPayloads.textField(detail, "referer"), config.referer());
+            HotspotConfiguredRequest request = HotspotConfiguredRequest.fromJsonConfig(
+                    detail,
+                    endpointUrl,
+                    referer,
+                    HotspotConfiguredPayloadReader.renderedStringMapField(
+                            detail,
+                            nowMillis,
+                            HotspotRuntimeContext.empty(),
+                            "headers"
+                    ),
+                    nowMillis,
+                    HotspotRuntimeContext.empty()
+            );
+            String body = JsonPayloads.valueOrEmpty(loadResponse(request).body()).strip();
+            JsonNode root = JsonPayloads.parseJson(body);
+            if (root == null || root.isMissingNode() || root.isNull()) {
+                return ItemDetailContent.empty();
+            }
+            return new ItemDetailContent(
+                    configuredJsonText(root, firstNotBlank(
+                            JsonPayloads.textField(detail, "contentPath"),
+                            JsonPayloads.textField(detail, "content_path")
+                    )),
+                    firstNotBlank(
+                            JsonPayloads.textField(detail, "contentFormat"),
+                            JsonPayloads.textField(detail, "content_format")
+                    ),
+                    configuredJsonText(root, firstNotBlank(
+                            JsonPayloads.textField(detail, "summaryPath"),
+                            JsonPayloads.textField(detail, "summary_path")
+                    )),
+                    configuredJsonText(root, firstNotBlank(
+                            JsonPayloads.textField(detail, "authorPath"),
+                            JsonPayloads.textField(detail, "author_path")
+                    )),
+                    HotspotUrlNormalizer.normalize(configuredJsonText(root, firstNotBlank(
+                            JsonPayloads.textField(detail, "imagePath"),
+                            JsonPayloads.textField(detail, "image_path")
+                    )), referer, endpointUrl),
+                    configuredJsonText(root, firstNotBlank(
+                            JsonPayloads.textField(detail, "sourceUpdatedAtPath"),
+                            JsonPayloads.textField(detail, "source_updated_at_path")
+                    ))
+            );
+        } catch (RuntimeException ignored) {
+            return ItemDetailContent.empty();
+        }
+    }
+
+    private int itemDetailRequestLimit(JsonNode detail, int itemCount) {
+        if (detail == null || !detail.isObject()) {
+            return 0;
+        }
+        int configured = Math.max(
+                JsonPayloads.intField(detail, "maxRequests"),
+                JsonPayloads.intField(detail, "max_requests")
+        );
+        return Math.min(Math.max(configured, 1), Math.max(itemCount, 1));
+    }
+
+    private JsonNode firstExistingObject(JsonNode root, String... names) {
+        if (root == null || names == null) {
+            return null;
+        }
+        for (String name : names) {
+            JsonNode value = root.get(name);
+            if (value != null && value.isObject()) {
+                return value;
+            }
+        }
+        return null;
+    }
+
     private int rankNo(JsonNode item, JsonConfig config, int fallbackRank) {
         double rank = firstJsonNumber(item, config.rankPath(), "rankNo", "rank_no", "rank", "position", "index", "order");
         return rank <= 0D ? Math.max(fallbackRank, 1) : Math.max((int) Math.round(rank), 1);
@@ -1561,6 +1692,8 @@ class JsonApiHotspotAdapter {
             String contentPath,
             List<String> contentJoinPaths,
             String contentFormat,
+            String contentTemplate,
+            boolean contentAllowsTitleEquivalent,
             String sourceUpdatedAtPath,
             String sourceLifecyclePath,
             String deletedPath,
@@ -1586,8 +1719,22 @@ class JsonApiHotspotAdapter {
             String summaryRegex,
             String excludePath,
             String excludeContains,
-            List<ConfiguredExcludeRule> excludeRules
+            List<ConfiguredExcludeRule> excludeRules,
+            JsonNode itemDetailRequest
     ) {
+    }
+
+    private record ItemDetailContent(
+            String content,
+            String contentFormat,
+            String summary,
+            String author,
+            String imageUrl,
+            String sourceUpdatedAt
+    ) {
+        private static ItemDetailContent empty() {
+            return new ItemDetailContent("", "", "", "", "", "");
+        }
     }
 
     private record ConfiguredJsonItem(JsonNode node, String objectKey) {

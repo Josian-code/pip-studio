@@ -13,4 +13,7 @@ public class InspirationAdminOverviewForm {
 
     @Pattern(regexp = "24h|7d")
     private String range = "24h";
+
+    @Pattern(regexp = "all|hotlist|subscription")
+    private String scope = "all";
 }

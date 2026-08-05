@@ -1165,7 +1165,8 @@ class FeedHotspotAdapterTest {
 
         assertThat(result.items()).singleElement().satisfies(item -> {
             assertThat(item.title()).isEqualTo("EXP-401 course && second exam");
-            assertThat(item.contentBody()).contains("Alignment mask remains readable.");
+            assertThat(item.description()).contains("Alignment mask remains readable.");
+            assertThat(item.contentBody()).isBlank();
         });
     }
 

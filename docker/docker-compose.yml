@@ -1,5 +1,10 @@
 name: pip-studio
 
+# 日常低配：docker compose -f docker/docker-compose.yml up -d
+# 热点满配：docker compose -f docker/docker-compose.yml --profile full up -d
+# 完整应用：docker compose -f docker/docker-compose.yml --profile app up -d
+# full 在低配基础上增加 Feedparser 与 Trafilatura；app 同时启动全部依赖和 Spring Boot。
+
 services:
   postgres:
     image: pgvector/pgvector:pg16
@@ -185,12 +190,12 @@ services:
       CACHE_TYPE: redis
       # RSSHub 使用 Redis DB 2，与主应用缓存隔离；密码必须与 redis 服务一致。
       REDIS_URL: redis://:pip_studio_redis_change_me@redis:6379/2
-      # Node.js HTTP 请求代理；默认留空表示直连。
-      HTTP_PROXY: ""
-      # Node.js HTTPS 请求代理；默认留空表示直连。
-      HTTPS_PROXY: ""
-      # RSSHub 请求层实际读取的统一代理地址；需要代理时填写容器可达地址。
-      PROXY_URI: ""
+      # Node.js HTTP 请求代理；容器访问宿主机代理必须使用 host.docker.internal。
+      HTTP_PROXY: http://host.docker.internal:7890
+      # Node.js HTTPS 请求代理；与宿主机当前系统代理保持一致。
+      HTTPS_PROXY: http://host.docker.internal:7890
+      # RSSHub 的 ofetch/got 请求层实际读取该地址，仅配置 HTTP_PROXY 并不足够。
+      PROXY_URI: http://host.docker.internal:7890
       # 以下主机始终直连，不经过代理。
       NO_PROXY: localhost,127.0.0.1,redis,pip-studio
       # 允许所有目标地址进入代理匹配。
@@ -263,8 +268,8 @@ services:
     ports:
       - "127.0.0.1:3000:80"
     environment:
-      # RSS-Bridge 上游代理；默认留空表示直连。
-      RSS_BRIDGE_PROXY_URL: ""
+      # RSS-Bridge 上游代理；容器通过宿主机当前系统代理访问受限来源。
+      RSS_BRIDGE_PROXY_URL: http://host.docker.internal:7890
       # RSS-Bridge 单次上游请求超时，单位秒。
       RSS_BRIDGE_HTTP_TIMEOUT: "15"
       # RSS-Bridge 上游请求失败后的重试次数。
@@ -281,6 +286,7 @@ services:
       - pip-studio-bridge
 
   feedparser-worker:
+    profiles: ["full", "app"]
     build:
       context: ../workers/hotspot-feedparser
     image: pip/studio-feedparser-worker:1.0.1
@@ -331,6 +337,7 @@ services:
       - pip-studio-bridge
 
   trafilatura-worker:
+    profiles: ["full", "app"]
     build:
       context: ../workers/hotspot-trafilatura
     image: pip/studio-trafilatura-worker:1.0.0
@@ -375,11 +382,19 @@ services:
       # 单次控制请求体上限，单位字节。
       PIP_BROWSER_MAX_REQUEST_BYTES: "32768"
       # 页面渲染与正文提取总超时，单位毫秒。
-      PIP_BROWSER_REQUEST_TIMEOUT_MILLIS: "20000"
+      PIP_BROWSER_REQUEST_TIMEOUT_MILLIS: "30000"
+      # DOMContentLoaded 后至少等待该时长，给动态正文首屏完成渲染。
+      PIP_BROWSER_MINIMUM_SETTLE_MILLIS: "1400"
+      # 页面内容持续变化时允许等待的最长时长，避免动态站点无限挂起。
+      PIP_BROWSER_MAXIMUM_SETTLE_MILLIS: "3500"
       # 渲染后 DOM 上限，单位字节，当前为 2 MiB。
       PIP_BROWSER_MAX_RENDERED_BYTES: "2097152"
       # 单次页面渲染允许发出的最大子请求数。
       PIP_BROWSER_MAX_SUBREQUESTS: "180"
+      # Chromium 上游代理；只影响页面出网，不代理 Worker 内部健康接口。
+      PIP_BROWSER_PROXY_SERVER: http://host.docker.internal:7890
+      # 当前代理使用 198.18.0.0/15 fake-ip；仅在代理已配置时允许该保留网段。
+      PIP_BROWSER_ALLOW_FAKE_IP_NETWORK: "true"
     healthcheck:
       test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8090/health"]
       interval: 10s
@@ -389,10 +404,13 @@ services:
     shm_size: 512mb
     security_opt:
       - no-new-privileges:true
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     networks:
       - pip-studio-bridge
 
   pip-studio:
+    profiles: ["app"]
     build:
       context: ..
       dockerfile: docker/app/Dockerfile
@@ -490,12 +508,16 @@ services:
       HOTSPOT_BROWSER_WORKER_BASE_URL: http://browser-worker:8090
       # Browser Worker 鉴权令牌，必须与对应服务一致。
       HOTSPOT_BROWSER_WORKER_AUTH_TOKEN: pip-studio-browser-internal-change-me
-      # 抓取代理主机；默认留空表示直连。
-      HOTSPOT_FETCH_PROXY_HOST: ""
-      # 抓取代理端口；未配置代理时保持 0。
-      HOTSPOT_FETCH_PROXY_PORT: "0"
-      # 是否允许解析到 fake-ip 网段；普通网络环境保持关闭。
-      HOTSPOT_FETCH_ALLOW_FAKE_IP_NETWORK: "false"
+      # 等待 Browser Worker 并发许可的最长时间，单位毫秒。
+      HOTSPOT_BROWSER_WORKER_ACQUIRE_TIMEOUT_MILLIS: "5000"
+      # Browser Worker 动态渲染请求总超时，单位毫秒。
+      HOTSPOT_BROWSER_WORKER_RESPONSE_TIMEOUT_MILLIS: "35000"
+      # 抓取代理主机；容器访问宿主机代理必须使用 host.docker.internal。
+      HOTSPOT_FETCH_PROXY_HOST: host.docker.internal
+      # 抓取代理端口；与宿主机当前系统代理保持一致。
+      HOTSPOT_FETCH_PROXY_PORT: "7890"
+      # 当前代理使用 198.18.0.0/15 fake-ip；关闭代理时必须同步关闭该选项。
+      HOTSPOT_FETCH_ALLOW_FAKE_IP_NETWORK: "true"
       # 是否启用 WebSub 推送；没有公网 HTTPS 回调时保持关闭。
       HOTSPOT_WEBSUB_ENABLED: "false"
       # WebSub 公网 HTTPS 回调基址。

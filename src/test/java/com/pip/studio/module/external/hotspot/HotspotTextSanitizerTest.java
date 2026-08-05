@@ -201,8 +201,35 @@ class HotspotTextSanitizerTest {
                 "无法找到内容 内容已删除或正在审核，稍候再看吧"
         )).isTrue();
         assertThat(HotspotTextSanitizer.looksLikeNonContentShell(
+                "环境异常，完成验证后即可继续访问"
+        )).isTrue();
+        assertThat(HotspotTextSanitizer.looksLikeNonContentShell(
                 "本文介绍内容审核系统的设计原则、浏览器兼容方案和客户端发布流程，包含完整背景与实现细节。"
         )).isFalse();
+    }
+
+    @Test
+    void configuredBodyAllowsTitleEquivalentOnlyWhenTheChannelExplicitlyOptsIn() {
+        assertThat(HotspotTextSanitizer.sanitizeConfiguredBody(
+                "央行宣布下调政策利率十个基点。",
+                "text",
+                "",
+                "央行宣布下调政策利率十个基点。",
+                "央行宣布下调政策利率十个基点。",
+                "",
+                ""
+        ).body()).isBlank();
+
+        assertThat(HotspotTextSanitizer.sanitizeConfiguredBody(
+                "央行宣布下调政策利率十个基点。",
+                "text",
+                "",
+                "央行宣布下调政策利率十个基点。",
+                "央行宣布下调政策利率十个基点。",
+                "",
+                "",
+                true
+        ).body()).isEqualTo("央行宣布下调政策利率十个基点。");
     }
 
     @Test

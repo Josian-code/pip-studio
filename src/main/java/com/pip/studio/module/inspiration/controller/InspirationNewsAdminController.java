@@ -122,10 +122,10 @@ public class InspirationNewsAdminController {
     @GetMapping("/overview")
     public BaseResult<InspirationAdminOverviewVO> overview(
             @ModelAttribute @Valid InspirationAdminOverviewForm form,
-            HttpSession session
+        HttpSession session
     ) {
         requireAdmin(session);
-        return BaseResultFactory.creatSuccessResult(queryService.overview(form.getRange()));
+        return BaseResultFactory.creatSuccessResult(queryService.overview(form.getRange(), form.getScope()));
     }
 
     /**

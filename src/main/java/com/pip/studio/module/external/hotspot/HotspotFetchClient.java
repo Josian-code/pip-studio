@@ -79,6 +79,7 @@ public class HotspotFetchClient {
      */
     private static final int MAX_RETRY_AFTER_SECONDS = 7 * 24 * 60 * 60;
     private final CloseableHttpClient httpClient;
+    private final CloseableHttpClient directHttpClient;
     private final DnsResolver dnsResolver;
     private final TaskScheduler requestTimeoutScheduler;
     private final Runnable requestTimeoutSchedulerCloseAction;
@@ -210,6 +211,7 @@ public class HotspotFetchClient {
             HotspotFeedParsingClient feedParsingClient
     ) {
         this.httpClient = httpRuntime.httpClient();
+        this.directHttpClient = httpRuntime.directHttpClient();
         this.dnsResolver = httpRuntime.dnsResolver();
         this.requestTimeoutScheduler = httpRuntime.requestTimeoutScheduler();
         this.requestTimeoutSchedulerCloseAction = httpRuntime.requestTimeoutSchedulerCloseAction();
@@ -300,8 +302,16 @@ public class HotspotFetchClient {
                 ? new HotspotFetchProperties()
                 : fetchProperties;
         HotspotDnsResolver dnsResolver = HotspotDnsResolver.create(properties, mgrAsyncExecutor);
+        CloseableHttpClient httpClient = createHttpClient(properties, dnsResolver);
+        CloseableHttpClient directHttpClient = isProxyConfigured(
+                properties.getProxyHost(),
+                properties.getProxyPort()
+        )
+                ? createHttpClient(properties, dnsResolver, false)
+                : httpClient;
         return new HttpRuntime(
-                createHttpClient(properties, dnsResolver),
+                httpClient,
+                directHttpClient,
                 dnsResolver,
                 requestTimeoutScheduler,
                 requestTimeoutSchedulerCloseAction,
@@ -314,6 +324,14 @@ public class HotspotFetchClient {
     private static CloseableHttpClient createHttpClient(
             HotspotFetchProperties properties,
             DnsResolver dnsResolver
+    ) {
+        return createHttpClient(properties, dnsResolver, true);
+    }
+
+    private static CloseableHttpClient createHttpClient(
+            HotspotFetchProperties properties,
+            DnsResolver dnsResolver,
+            boolean applyConfiguredProxy
     ) {
         int connectTimeoutMillis = positive(properties.getConnectTimeoutMillis(), 5000);
         int connectionRequestTimeoutMillis = positive(properties.getConnectionRequestTimeoutMillis(), 2000);
@@ -345,7 +363,8 @@ public class HotspotFetchClient {
                 .disableAutomaticRetries()
                 .disableCookieManagement()
                 .disableRedirectHandling();
-        if (isProxyConfigured(properties.getProxyHost(), properties.getProxyPort())) {
+        if (applyConfiguredProxy
+                && isProxyConfigured(properties.getProxyHost(), properties.getProxyPort())) {
             builder.setProxy(new HttpHost(properties.getProxyHost().trim(), properties.getProxyPort()));
         }
         return builder.build();
@@ -691,7 +710,7 @@ public class HotspotFetchClient {
             if (cancellation == null) {
                 throw new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED, "热点渠道请求超时调度失败");
             }
-            try (CloseableHttpResponse response = httpClient.execute(httpRequest)) {
+            try (CloseableHttpResponse response = httpClientFor(request, uri).execute(httpRequest)) {
                 int statusCode = response.getCode();
                 if (isRedirectStatus(statusCode)) {
                     Header locationHeader = response.getFirstHeader("Location");
@@ -795,6 +814,13 @@ public class HotspotFetchClient {
             return requestTimeoutMillis;
         }
         return request.trustedProviderRequestTimeoutMillis();
+    }
+
+    private CloseableHttpClient httpClientFor(HotspotConfiguredRequest request, URI uri) {
+        return request != null
+                && matchesTrustedPrivateNetworkOrigin(uri, request.trustedPrivateNetworkOrigin())
+                ? directHttpClient
+                : httpClient;
     }
 
     private BusinessException requestDeadlineExceeded() {
@@ -1026,6 +1052,7 @@ public class HotspotFetchClient {
 
     private record HttpRuntime(
             CloseableHttpClient httpClient,
+            CloseableHttpClient directHttpClient,
             DnsResolver dnsResolver,
             TaskScheduler requestTimeoutScheduler,
             Runnable requestTimeoutSchedulerCloseAction,
@@ -1126,8 +1153,15 @@ public class HotspotFetchClient {
     @PreDestroy
     void closeHttpRuntime() {
         requestTimeoutSchedulerCloseAction.run();
+        closeHttpClient(httpClient);
+        if (directHttpClient != httpClient) {
+            closeHttpClient(directHttpClient);
+        }
+    }
+
+    private void closeHttpClient(CloseableHttpClient client) {
         try {
-            httpClient.close();
+            client.close();
         } catch (Exception ignored) {
             // Spring 容器关闭时尽力释放连接池，不覆盖主关闭流程。
         }

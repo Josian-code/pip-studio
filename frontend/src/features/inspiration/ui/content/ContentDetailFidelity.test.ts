@@ -90,7 +90,11 @@ describe("subscription content detail fidelity", () => {
     );
 
     expect(host.querySelector("video")).toBeNull();
-    expect(host.querySelector(".inspiration-detail-media-fallback")?.textContent)
+    expect(host.querySelector("img")).toBeNull();
+    expect(host.querySelector(".inspiration-detail-media-fallback")).toBeNull();
+    expect(host.querySelector(".inspiration-detail-video")).toBeNull();
+    expect(host.querySelector(".inspiration-detail-video-fallback.inspiration-content-status")).toBeTruthy();
+    expect(host.querySelector(".inspiration-detail-video-fallback")?.textContent)
       .toContain("该视频暂不支持站内播放");
     expect(host.textContent).not.toContain("不应在热点原文区域冒充正文");
   });

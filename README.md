@@ -95,7 +95,15 @@ flowchart LR
 
 ### 部署范围
 
-完整部署由 [`docker/docker-compose.yml`](./docker/docker-compose.yml) 统一管理，不使用 `.env` 文件，也不要求在宿主机安装 JDK、Maven、Node.js、npm、PostgreSQL、Redis 或 MinIO。
+运行环境由 [`docker/docker-compose.yml`](./docker/docker-compose.yml) 统一管理，不使用 `.env` 文件，也不要求在宿主机安装 JDK、Maven、Node.js、npm、PostgreSQL、Redis 或 MinIO。该 Compose 提供三个明确档位：
+
+| 档位 | 命令 | 适用场景 |
+| --- | --- | --- |
+| 日常低配 | `docker compose -f docker/docker-compose.yml up -d` | IDEA 本地开发；保留核心中间件、RSS 路由、Readability 和 Browser |
+| 热点满配 | `docker compose -f docker/docker-compose.yml --profile full up -d` | IDEA 本地开发并启用全部热点解析能力 |
+| 完整应用 | `docker compose -f docker/docker-compose.yml --profile app up -d` | 前后端、数据库、中间件和扩展服务全部容器化部署 |
+
+`full` 在低配基础上增加 Feedparser 和 Trafilatura；`app` 会同时启用全部依赖和 `pip-studio` 产品容器。IDEA 已启动 Spring Boot 时不要使用 `app` 档位。
 
 宿主机只需要：
 
@@ -104,22 +112,22 @@ flowchart LR
 - Docker Compose v2
 - 能够拉取基础镜像和 Maven、npm 依赖的网络
 
-Compose 默认启动以下 12 个容器：
+三个档位包含的服务如下：
 
-| 容器 | 类型 | 作用 | 运行状态 |
+| 容器 | 类型 | 作用 | 启用档位 |
 | --- | --- | --- | --- |
-| `pip-studio-postgres` | 中间件 | PostgreSQL 16、pgvector、热点观测和全部业务事实 | 常驻 |
-| `pip-studio-database-init` | 初始化任务 | 按固定顺序执行全部 Schema、初始化数据和热点渠道目录 | 成功后退出 |
-| `pip-studio-redis` | 中间件 | 登录会话、缓存、锁、限流、队列和 RSSHub 缓存 | 常驻 |
-| `pip-studio-minio` | 中间件 | 文件、媒体、正文对象和失败证据存储 | 常驻 |
-| `pip-studio-minio-init` | 初始化任务 | 创建 `pip-studio` Bucket 并配置开发默认访问策略 | 成功后退出 |
-| `pip-studio-rsshub` | RSS 扩展 | RSSHub 路由型订阅源和项目补充路由 | 常驻 |
-| `pip-studio-rss-bridge` | RSS 扩展 | 将部分网页和平台桥接为 RSS | 常驻 |
-| `pip-studio-feedparser-worker` | 解析 Worker | 兼容 ROME 无法正确解析的异常 Feed | 常驻 |
-| `pip-studio-readability-worker` | 解析 Worker | 使用 Mozilla Readability 提取文章正文 | 常驻 |
-| `pip-studio-trafilatura-worker` | 解析 Worker | 在正文质量不足时提供第二层抽取 | 常驻 |
-| `pip-studio-browser-worker` | 浏览器 Worker | 使用 Playwright 处理动态网页、媒体和最终正文降级 | 常驻 |
-| `pip-studio` | 产品服务 | Docker 内构建 Vue 前端和 Spring Boot 后端，统一提供页面与 API | 常驻 |
+| `pip-studio-postgres` | 中间件 | PostgreSQL 16、pgvector、热点观测和全部业务事实 | 低配 / `full` / `app` |
+| `pip-studio-database-init` | 初始化任务 | 按固定顺序执行全部 Schema、初始化数据和热点渠道目录 | 低配 / `full` / `app`，成功后退出 |
+| `pip-studio-redis` | 中间件 | 登录会话、缓存、锁、限流、队列和 RSSHub 缓存 | 低配 / `full` / `app` |
+| `pip-studio-minio` | 中间件 | 文件、媒体、正文对象和失败证据存储 | 低配 / `full` / `app` |
+| `pip-studio-minio-init` | 初始化任务 | 创建 `pip-studio` Bucket 并配置开发默认访问策略 | 低配 / `full` / `app`，成功后退出 |
+| `pip-studio-rsshub` | RSS 扩展 | RSSHub 路由型订阅源和项目补充路由 | 低配 / `full` / `app` |
+| `pip-studio-rss-bridge` | RSS 扩展 | 将部分网页和平台桥接为 RSS | 低配 / `full` / `app` |
+| `pip-studio-readability-worker` | 解析 Worker | 使用 Mozilla Readability 提取文章正文 | 低配 / `full` / `app` |
+| `pip-studio-browser-worker` | 浏览器 Worker | 使用 Playwright 处理动态网页、媒体和最终正文降级 | 低配 / `full` / `app` |
+| `pip-studio-feedparser-worker` | 解析 Worker | 兼容 ROME 无法正确解析的异常 Feed | `full` / `app` |
+| `pip-studio-trafilatura-worker` | 解析 Worker | 在正文质量不足时提供第二层抽取 | `full` / `app` |
+| `pip-studio` | 产品服务 | Docker 内构建 Vue 前端和 Spring Boot 后端，统一提供页面与 API | `app` |
 
 ### 1. 获取代码
 
@@ -149,8 +157,10 @@ cd pip-studio-java
 | 配置 | 修改原则 |
 | --- | --- |
 | `MINIO_PUBLIC_ENDPOINT` | 改为浏览器能够访问的对象存储域名或服务器 IP，不能使用 Docker 内部服务名 |
-| `HOTSPOT_FETCH_PROXY_HOST/PORT` | 默认直连；需要代理时填写 `host.docker.internal` 和宿主机代理端口 |
-| `RSS_BRIDGE_PROXY_URL` | 默认直连；需要代理时填写 `http://host.docker.internal:端口` |
+| `HOTSPOT_FETCH_PROXY_HOST/PORT` | 当前模板使用宿主机 `7890` 代理；无代理时清空主机、把端口改为 `0`，并关闭 `HOTSPOT_FETCH_ALLOW_FAKE_IP_NETWORK` |
+| RSSHub `HTTP_PROXY/HTTPS_PROXY/PROXY_URI` | 三项必须使用同一个容器可达代理地址；无代理时同时清空，不能只清空其中一项 |
+| `RSS_BRIDGE_PROXY_URL` | 当前模板使用 `http://host.docker.internal:7890`；无代理时清空 |
+| `PIP_BROWSER_PROXY_SERVER` | Browser Worker 的页面出网代理；无代理时清空并关闭 `PIP_BROWSER_ALLOW_FAKE_IP_NETWORK` |
 | `PLAYWRIGHT_BASE_IMAGE` | 默认使用微软 Playwright 镜像代理；能直连 MCR 时可改为 `mcr.microsoft.com/playwright:v1.61.1-noble` |
 | RSSHub Cookie/Token | Twitter、GitHub、Pixiv、Bilibili、YouTube 等受限路由按需填写 |
 | `HOTSPOT_WEBSUB_*` | 只有具备公网 HTTPS 回调域名和签名主密钥时才开启 WebSub |
@@ -165,7 +175,7 @@ rg -n "change_me|MINIO_PUBLIC_ENDPOINT|HOTSPOT_FETCH_PROXY|RSS_BRIDGE_PROXY|TWIT
 ### 3. 构建全部镜像
 
 ```bash
-docker compose -f docker/docker-compose.yml build
+docker compose -f docker/docker-compose.yml --profile app build
 ```
 
 构建过程包括：
@@ -180,7 +190,7 @@ docker compose -f docker/docker-compose.yml build
 ### 4. 启动完整系统
 
 ```bash
-docker compose -f docker/docker-compose.yml up -d
+docker compose -f docker/docker-compose.yml --profile app up -d
 ```
 
 首次启动顺序：
@@ -192,7 +202,7 @@ PostgreSQL / Redis / MinIO
   -> Pip Studio
 ```
 
-`pip-studio` 会等待数据库脚本执行成功、Bucket 创建成功以及所有扩展服务健康后再启动。
+`app` 档位会激活 Feedparser、Trafilatura 和产品容器；`pip-studio` 会等待数据库脚本执行成功、Bucket 创建成功以及全部扩展服务健康后再启动。
 
 ### 5. 查看数据库初始化
 
@@ -228,8 +238,8 @@ Pip Studio database initialization completed.
 ### 6. 检查服务状态
 
 ```bash
-docker compose -f docker/docker-compose.yml ps
-docker compose -f docker/docker-compose.yml logs --tail=200 pip-studio
+docker compose -f docker/docker-compose.yml --profile app ps
+docker compose -f docker/docker-compose.yml --profile app logs --tail=200 pip-studio
 curl http://localhost:19091/pip/actuator/health
 ```
 
@@ -253,29 +263,42 @@ curl http://localhost:19091/pip/actuator/health
 
 生产环境应只向公网开放网关后的 Pip Studio 和必要的 MinIO 公共访问地址。PostgreSQL、Redis、Worker、RSSHub 和 RSS-Bridge 不应直接暴露到公网。
 
+### IDEA 本地开发档位
+
+IDEA 运行 Spring Boot 时只启动依赖服务，不启动 `pip-studio` 容器：
+
+| 模式 | Docker 命令 | IDEA Active Profiles |
+| --- | --- | --- |
+| 日常低配 | `docker compose -f docker/docker-compose.yml up -d` | `dev,hotspot-lite` |
+| 热点满配 | `docker compose -f docker/docker-compose.yml --profile full up -d` | `dev,hotspot-full` |
+
+低配关闭 Feedparser 和 Trafilatura，ROME、Readability、Jsoup 和 Browser 降级链仍然可用。满配适合渠道全面验证和正文质量检查。
+
+已有开发环境若是通过 `docker/*/docker-compose.yml` 分别启动的，不要用统一 Compose 替换正在使用的 PostgreSQL、Redis 或 MinIO 容器；只通过对应 Worker 的独立 Compose 增减服务。
+
 ## Docker 运维
 
 ### 查看日志
 
 ```bash
-docker compose -f docker/docker-compose.yml logs -f pip-studio
-docker compose -f docker/docker-compose.yml logs -f rsshub rss-bridge
-docker compose -f docker/docker-compose.yml logs -f feedparser-worker readability-worker trafilatura-worker browser-worker
+docker compose -f docker/docker-compose.yml --profile app logs -f pip-studio
+docker compose -f docker/docker-compose.yml --profile app logs -f rsshub rss-bridge
+docker compose -f docker/docker-compose.yml --profile app logs -f feedparser-worker readability-worker trafilatura-worker browser-worker
 ```
 
 ### 重启服务
 
 ```bash
-docker compose -f docker/docker-compose.yml restart pip-studio
-docker compose -f docker/docker-compose.yml restart rsshub rss-bridge
+docker compose -f docker/docker-compose.yml --profile app restart pip-studio
+docker compose -f docker/docker-compose.yml --profile app restart rsshub rss-bridge
 ```
 
 ### 更新代码并重新部署
 
 ```bash
 git pull
-docker compose -f docker/docker-compose.yml build
-docker compose -f docker/docker-compose.yml up -d
+docker compose -f docker/docker-compose.yml --profile app build
+docker compose -f docker/docker-compose.yml --profile app up -d
 ```
 
 数据库初始化完成标记会保留。代码升级涉及表结构变化时，应先按版本说明执行对应迁移，不能为了更新镜像直接删除数据库 Volume。
@@ -285,13 +308,13 @@ docker compose -f docker/docker-compose.yml up -d
 保留数据停止：
 
 ```bash
-docker compose -f docker/docker-compose.yml down
+docker compose -f docker/docker-compose.yml --profile app down
 ```
 
 彻底删除容器、数据库、Redis、MinIO 和初始化标记：
 
 ```bash
-docker compose -f docker/docker-compose.yml down -v
+docker compose -f docker/docker-compose.yml --profile app down -v
 ```
 
 > `down -v` 会永久删除当前 Compose 管理的全部业务数据，只能用于确认不再需要数据的开发环境或全量重建场景。
@@ -301,8 +324,8 @@ docker compose -f docker/docker-compose.yml down -v
 项目尚未上线时，如需完全重建开发数据库：
 
 ```bash
-docker compose -f docker/docker-compose.yml down -v
-docker compose -f docker/docker-compose.yml up -d --build
+docker compose -f docker/docker-compose.yml --profile app down -v
+docker compose -f docker/docker-compose.yml --profile app up -d --build
 ```
 
 该操作会同时清空 PostgreSQL、Redis、MinIO 和数据库初始化标记。
@@ -312,7 +335,7 @@ docker compose -f docker/docker-compose.yml up -d --build
 ```text
 pip-studio/
 ├── docker/
-│   ├── docker-compose.yml     # 完整 Docker 部署唯一入口
+│   ├── docker-compose.yml     # 低配、full 和 app 三档统一入口
 │   ├── app/Dockerfile         # 前端、后端多阶段构建与 Java 21 运行镜像
 │   ├── app/settings.xml       # Docker 内 Maven Central 镜像配置
 │   ├── app/docker-compose.yml # 仅重建或启动 Pip Studio 应用容器
@@ -354,6 +377,8 @@ Docker 配置检查：
 
 ```bash
 docker compose -f docker/docker-compose.yml config --quiet
+docker compose -f docker/docker-compose.yml --profile full config --quiet
+docker compose -f docker/docker-compose.yml --profile app config --quiet
 docker build --check -f docker/app/Dockerfile .
 ```
 

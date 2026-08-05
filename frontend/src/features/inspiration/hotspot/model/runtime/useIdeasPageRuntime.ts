@@ -1688,8 +1688,16 @@ export function useIdeasPageRuntime({
     window.addEventListener("keydown", handleIdeasKeydown);
     window.addEventListener("scroll", handleIdeasScroll, { passive: true });
     document.addEventListener("scroll", handleIdeasScroll, { passive: true, capture: true });
-    await loadHotspotFilters();
-    await loadInitial();
+    const isGlobalHotlist = activeChannelId.value === undefined
+      && activePlatformId.value === undefined
+      && !activePlatformKey.value
+      && activeChannel.value === "all";
+    if (isGlobalHotlist) {
+      await Promise.all([loadHotspotFilters(), loadInitial()]);
+    } else {
+      await loadHotspotFilters();
+      await loadInitial();
+    }
   });
 
   onBeforeUnmount(() => {

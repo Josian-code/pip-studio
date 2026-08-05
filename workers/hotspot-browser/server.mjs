@@ -3,6 +3,13 @@ import { createRequire } from "node:module";
 
 import { chromium } from "playwright";
 
+import { hasReadableBrowserMedia } from "./media-policy.mjs";
+import {
+  isNavigationRaceError,
+  looksLikeVerificationShell,
+  settleRenderedPage,
+  withNavigationRetry,
+} from "./page-policy.mjs";
 import { assertPublicHttpUrl } from "./security.mjs";
 
 const require = createRequire(import.meta.url);
@@ -14,6 +21,11 @@ const maxRequestBytes = positiveInt(process.env.PIP_BROWSER_MAX_REQUEST_BYTES, 3
 const requestTimeoutMillis = positiveInt(process.env.PIP_BROWSER_REQUEST_TIMEOUT_MILLIS, 20_000);
 const maxRenderedBytes = positiveInt(process.env.PIP_BROWSER_MAX_RENDERED_BYTES, 2 * 1024 * 1024);
 const maxSubrequests = positiveInt(process.env.PIP_BROWSER_MAX_SUBREQUESTS, 180);
+const minimumSettleMillis = positiveInt(process.env.PIP_BROWSER_MINIMUM_SETTLE_MILLIS, 1400);
+const maximumSettleMillis = positiveInt(process.env.PIP_BROWSER_MAXIMUM_SETTLE_MILLIS, 3500);
+const proxyServer = String(process.env.PIP_BROWSER_PROXY_SERVER || "").trim();
+const allowFakeIpNetwork = proxyServer.length > 0
+  && String(process.env.PIP_BROWSER_ALLOW_FAKE_IP_NETWORK || "").trim().toLowerCase() === "true";
 const dnsCache = new Map();
 let activeRequests = 0;
 let browserPromise;
@@ -37,7 +49,7 @@ const server = http.createServer(async (request, response) => {
   activeRequests += 1;
   try {
     const payload = await readJson(request, maxRequestBytes, requestTimeoutMillis);
-    const url = await assertPublicHttpUrl(payload?.url, dnsCache);
+    const url = await assertPublicHttpUrl(payload?.url, dnsCache, { allowFakeIpNetwork });
     const result = await extractRendered(url.toString());
     return send(response, 200, { ok: true, ...result });
   } catch (error) {
@@ -68,30 +80,122 @@ async function extractRendered(url) {
         if (subrequests > maxSubrequests) return route.abort("blockedbyclient");
         const resourceType = route.request().resourceType();
         if (["image", "media", "font"].includes(resourceType)) return route.abort("blockedbyclient");
-        await assertPublicHttpUrl(route.request().url(), dnsCache);
+        await assertPublicHttpUrl(route.request().url(), dnsCache, { allowFakeIpNetwork });
         return route.continue();
       } catch {
         return route.abort("blockedbyclient");
       }
     });
     const page = await context.newPage();
-    await page.goto(url, { waitUntil: "domcontentloaded", timeout: requestTimeoutMillis });
-    await page.waitForTimeout(600);
-    const rendered = await page.content();
-    if (Buffer.byteLength(rendered, "utf8") > maxRenderedBytes) {
-      throw new RequestError(413, "rendered_dom_too_large");
-    }
-    await page.addScriptTag({ path: readabilityScript });
-    const article = await page.evaluate(() => {
+    let article;
+    try {
+      await withNavigationRetry(page, async () => {
+        await page.goto(url, { waitUntil: "domcontentloaded", timeout: requestTimeoutMillis });
+        await settleRenderedPage(page, {
+          minimumWaitMillis: minimumSettleMillis,
+          maximumWaitMillis: maximumSettleMillis,
+        });
+        const rendered = await page.content();
+        if (Buffer.byteLength(rendered, "utf8") > maxRenderedBytes) {
+          throw new RequestError(413, "rendered_dom_too_large");
+        }
+        await page.addScriptTag({ path: readabilityScript });
+        article = await page.evaluate(() => {
       const canonicalUrl = document.querySelector("link[rel=canonical]")?.href || location.href;
       const coverUrl = document.querySelector("meta[property='og:image']")?.content
         || document.querySelector("meta[name='twitter:image']")?.content
         || "";
+      const media = (() => {
+        const result = [];
+        const seen = new Set();
+        const absoluteUrl = (value) => {
+          try {
+            return value ? new URL(String(value).trim(), location.href).toString() : "";
+          } catch {
+            return "";
+          }
+        };
+        const looksDecorativeImage = (element, sourceUrl) => {
+          const width = Number(element?.naturalWidth || element?.width || element?.getAttribute?.("width") || 0);
+          const height = Number(element?.naturalHeight || element?.height || element?.getAttribute?.("height") || 0);
+          if ((width > 0 && width <= 4) || (height > 0 && height <= 4)) return true;
+          const identity = [
+            element?.id,
+            element?.className,
+            element?.getAttribute?.("alt"),
+            sourceUrl,
+          ].map((value) => String(value || "").toLowerCase()).join(" ");
+          return /(?:^|[/_.\-\s])(logo|avatar|icon|emoji|sprite|badge|qrcode|qr-code)(?:[/_.\-\s]|$)/u.test(identity)
+            || identity.includes("二维码");
+        };
+        const add = (type, value, element, source = "browser-dom") => {
+          if (result.length >= 24) return;
+          const sourceUrl = absoluteUrl(value);
+          if (!sourceUrl || seen.has(`${type}:${sourceUrl}`)) return;
+          if (type === "image" && looksDecorativeImage(element, sourceUrl)) return;
+          seen.add(`${type}:${sourceUrl}`);
+          const duration = Number(element?.duration || 0);
+          result.push({
+            type,
+            sourceUrl,
+            source,
+            mimeType: String(element?.type || ""),
+            title: String(element?.title || element?.getAttribute?.("aria-label") || ""),
+            durationSeconds: Number.isFinite(duration) && duration > 0 ? Math.round(duration) : 0,
+            width: Number(element?.videoWidth || element?.naturalWidth || element?.width || 0),
+            height: Number(element?.videoHeight || element?.naturalHeight || element?.height || 0),
+          });
+        };
+        const addSrcset = (element, source) => {
+          const candidates = String(element?.getAttribute?.("srcset") || "")
+            .split(",")
+            .map((entry) => entry.trim().split(/\s+/u)[0])
+            .filter(Boolean);
+          if (candidates.length) add("image", candidates.at(-1), element, source);
+        };
+        const contentRoots = [...document.querySelectorAll("article, main, [role='main']")];
+        contentRoots.forEach((root) => root.querySelectorAll("img").forEach((element) => {
+          add("image", element.currentSrc || element.src, element, "page_browser");
+          for (const attribute of ["data-src", "data-original", "data-lazy-src", "data-url"]) {
+            add("image", element.getAttribute(attribute), element, "page_browser");
+          }
+          addSrcset(element, "page_browser");
+        }));
+        document.querySelectorAll("img").forEach((element) => {
+          add("image", element.currentSrc || element.src, element);
+          for (const attribute of ["data-src", "data-original", "data-lazy-src", "data-url"]) {
+            add("image", element.getAttribute(attribute), element, `browser-${attribute}`);
+          }
+          addSrcset(element, "browser-srcset");
+        });
+        document.querySelectorAll("video").forEach((element) => {
+          add("video", element.currentSrc || element.src, element, "page_browser");
+          add("image", element.poster, element, "page_cover");
+          element.querySelectorAll("source[src]").forEach((source) => add("video", source.src, source, "page_browser"));
+        });
+        document.querySelectorAll("audio").forEach((element) => {
+          add("audio", element.currentSrc || element.src, element, "page_browser");
+          element.querySelectorAll("source[src]").forEach((source) => add("audio", source.src, source, "page_browser"));
+        });
+        document.querySelectorAll("article iframe[src], main iframe[src], [role='main'] iframe[src]").forEach((element) => {
+          add("video", element.src, element, "page_browser");
+        });
+        for (const [selector, type] of [
+          ["meta[property='og:video']", "video"],
+          ["meta[property='og:video:url']", "video"],
+          ["meta[property='og:audio']", "audio"],
+          ["meta[property='og:image']", "image"],
+        ]) {
+          document.querySelectorAll(selector).forEach((element) => {
+            add(type, element.getAttribute("content"), element, type === "image" ? "page_cover" : "page_browser");
+          });
+        }
+        return result;
+      })();
       const parsed = new globalThis.Readability(document.cloneNode(true), {
         keepClasses: false,
         charThreshold: 80,
       }).parse();
-      if (!parsed?.content || !parsed?.textContent?.trim()) return null;
       let normalizedCoverUrl = "";
       try {
         normalizedCoverUrl = coverUrl ? new URL(coverUrl, location.href).toString() : "";
@@ -99,24 +203,41 @@ async function extractRendered(url) {
         normalizedCoverUrl = "";
       }
       return {
-        title: parsed.title || document.title || "",
-        byline: parsed.byline || "",
-        excerpt: parsed.excerpt || "",
-        content: parsed.content,
-        textContent: parsed.textContent,
-        siteName: parsed.siteName || "",
-        lang: parsed.lang || document.documentElement.lang || "",
-        length: Number(parsed.length || parsed.textContent.length || 0),
+        title: parsed?.title || document.title || "",
+        byline: parsed?.byline || "",
+        excerpt: parsed?.excerpt || "",
+        content: parsed?.content || "",
+        textContent: parsed?.textContent || "",
+        siteName: parsed?.siteName || "",
+        lang: parsed?.lang || document.documentElement.lang || "",
+        length: Number(parsed?.length || parsed?.textContent?.length || 0),
         canonicalUrl,
         coverUrl: normalizedCoverUrl,
+        media,
       };
-    });
-    if (!article) throw new RequestError(422, "content_not_found");
+        });
+      }, {
+        maxRetries: 1,
+        waitMillis: 350,
+        loadStateTimeoutMillis: 2_000,
+      });
+    } catch (error) {
+      if (isNavigationRaceError(error)) {
+        throw new RequestError(422, "content_not_found");
+      }
+      throw error;
+    }
+    if (looksLikeVerificationShell(article?.textContent)) {
+      throw new RequestError(422, "verification_shell");
+    }
+    if ((!article?.content || !article?.textContent?.trim()) && !hasReadableBrowserMedia(article?.media)) {
+      throw new RequestError(422, "content_not_found");
+    }
     return {
       ...article,
       finalUrl: page.url(),
-      extractor: "playwright-readability",
-      version: "playwright-1.61.1+mozilla-readability-0.6.0",
+      extractor: article.content ? "playwright-readability" : "playwright-media",
+      version: "playwright-1.61.1+mozilla-readability-0.6.0+settle-v1",
     };
   } finally {
     await context.close();
@@ -124,7 +245,11 @@ async function extractRendered(url) {
 }
 
 function browserInstance() {
-  browserPromise ??= chromium.launch({ headless: true, args: ["--disable-dev-shm-usage", "--no-sandbox"] });
+  browserPromise ??= chromium.launch({
+    headless: true,
+    args: ["--disable-dev-shm-usage", "--no-sandbox"],
+    ...(proxyServer ? { proxy: { server: proxyServer } } : {}),
+  });
   return browserPromise;
 }
 

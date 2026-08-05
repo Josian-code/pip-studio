@@ -23,8 +23,9 @@ class HotspotRssHubExtensionTest {
                 .contains("twitter-user-*.mjs")
                 .contains("ca-certificates");
         assertThat(compose)
-                .contains("PROXY_URI: \"\"")
+                .contains("PROXY_URI: http://host.docker.internal:7890")
                 .contains("PROXY_STRATEGY: all")
+                .contains("host.docker.internal:host-gateway")
                 .doesNotContain(".env.example");
         assertThat(route)
                 .contains("falling back to the public embedded timeline")

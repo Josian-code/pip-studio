@@ -21,11 +21,19 @@ services:
       # 单次控制请求体上限，单位字节。
       PIP_BROWSER_MAX_REQUEST_BYTES: "32768"
       # 页面渲染与正文提取总超时，单位毫秒。
-      PIP_BROWSER_REQUEST_TIMEOUT_MILLIS: "20000"
+      PIP_BROWSER_REQUEST_TIMEOUT_MILLIS: "30000"
+      # DOMContentLoaded 后至少等待该时长，给动态正文首屏完成渲染。
+      PIP_BROWSER_MINIMUM_SETTLE_MILLIS: "1400"
+      # 页面内容持续变化时允许等待的最长时长，避免动态站点无限挂起。
+      PIP_BROWSER_MAXIMUM_SETTLE_MILLIS: "3500"
       # 渲染后 DOM 上限，单位字节，当前为 2 MiB。
       PIP_BROWSER_MAX_RENDERED_BYTES: "2097152"
       # 单次页面渲染允许发出的最大子请求数。
       PIP_BROWSER_MAX_SUBREQUESTS: "180"
+      # Chromium 上游代理；只影响浏览器访问外部页面。
+      PIP_BROWSER_PROXY_SERVER: http://host.docker.internal:7890
+      # 当前系统代理使用 198.18.0.0/15 fake-ip；仅在代理已配置时允许该网段。
+      PIP_BROWSER_ALLOW_FAKE_IP_NETWORK: "true"
     healthcheck:
       test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8090/health"]
       interval: 10s
@@ -34,6 +42,8 @@ services:
     shm_size: 512mb
     security_opt:
       - no-new-privileges:true
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     networks:
       - pip-studio-bridge
 

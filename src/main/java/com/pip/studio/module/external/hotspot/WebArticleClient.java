@@ -2,7 +2,9 @@ package com.pip.studio.module.external.hotspot;
 
 import com.pip.studio.common.code.Code;
 import com.pip.studio.common.exception.BusinessException;
+import com.pip.studio.module.external.hotspot.config.HotspotFetchProperties;
 import org.brotli.dec.BrotliInputStream;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.io.ByteArrayInputStream;
@@ -10,6 +12,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.IDN;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.ProxySelector;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -61,17 +65,32 @@ public class WebArticleClient {
 
     private final ArticleHttpClient httpClient;
     private final HostResolver hostResolver;
+    private final boolean allowFakeIpNetwork;
 
     /**
      * 使用 JDK HttpClient 构造默认热点原文抓取适配器。
      */
-    public WebArticleClient() {
-        this(new JdkArticleHttpClient(), host -> List.of(InetAddress.getAllByName(host)));
+    @Autowired
+    public WebArticleClient(HotspotFetchProperties fetchProperties) {
+        this(
+                new JdkArticleHttpClient(fetchProperties),
+                host -> List.of(InetAddress.getAllByName(host)),
+                allowProxyFakeIpNetwork(fetchProperties)
+        );
     }
 
     WebArticleClient(ArticleHttpClient httpClient, HostResolver hostResolver) {
+        this(httpClient, hostResolver, false);
+    }
+
+    WebArticleClient(
+            ArticleHttpClient httpClient,
+            HostResolver hostResolver,
+            boolean allowFakeIpNetwork
+    ) {
         this.httpClient = httpClient;
         this.hostResolver = hostResolver;
+        this.allowFakeIpNetwork = allowFakeIpNetwork;
     }
 
     /**
@@ -178,6 +197,11 @@ public class WebArticleClient {
             return true;
         }
         byte[] raw = address.getAddress();
+        if (raw.length == 4
+                && (raw[0] & 0xff) == 198
+                && ((raw[1] & 0xff) == 18 || (raw[1] & 0xff) == 19)) {
+            return !allowFakeIpNetwork;
+        }
         if (raw.length == 16 && ((raw[0] & 0xfe) == 0xfc)) {
             return true;
         }
@@ -288,6 +312,12 @@ public class WebArticleClient {
         return value == null ? "" : String.valueOf(value);
     }
 
+    static boolean allowProxyFakeIpNetwork(HotspotFetchProperties properties) {
+        return properties != null
+                && properties.isAllowFakeIpNetwork()
+                && HotspotFetchClient.isProxyConfigured(properties.getProxyHost(), properties.getProxyPort());
+    }
+
     public record ArticleResponse(
             String requestUrl,
             String finalUrl,
@@ -314,10 +344,26 @@ public class WebArticleClient {
     }
 
     private static final class JdkArticleHttpClient implements ArticleHttpClient {
-        private final HttpClient client = HttpClient.newBuilder()
-                .followRedirects(HttpClient.Redirect.NEVER)
-                .connectTimeout(REQUEST_TIMEOUT)
-                .build();
+        private final HttpClient client;
+
+        private JdkArticleHttpClient(HotspotFetchProperties properties) {
+            HotspotFetchProperties safeProperties = properties == null
+                    ? new HotspotFetchProperties()
+                    : properties;
+            HttpClient.Builder builder = HttpClient.newBuilder()
+                    .followRedirects(HttpClient.Redirect.NEVER)
+                    .connectTimeout(Duration.ofMillis(Math.max(250, safeProperties.getConnectTimeoutMillis())));
+            if (HotspotFetchClient.isProxyConfigured(
+                    safeProperties.getProxyHost(),
+                    safeProperties.getProxyPort()
+            )) {
+                builder.proxy(ProxySelector.of(new InetSocketAddress(
+                        safeProperties.getProxyHost().trim(),
+                        safeProperties.getProxyPort()
+                )));
+            }
+            this.client = builder.build();
+        }
 
         @Override
         public ArticleHttpResponse get(URI uri, Duration timeout) throws IOException, InterruptedException {

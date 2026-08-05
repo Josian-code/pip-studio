@@ -11,9 +11,19 @@ import java.time.LocalDateTime;
 public class InspirationAdminOverviewTrendRow {
 
     private LocalDateTime bucketTime;
+    private Long runCount;
+    private Long scheduledRunCount;
+    private Long scheduledSuccessfulRunCount;
+    private Long scheduledPartialRunCount;
+    private Long scheduledFailedRunCount;
+    private Long scheduledRunningRunCount;
     private Long completedRunCount;
     private Long successfulRunCount;
+    private Long partialRunCount;
     private Long failedRunCount;
+    private Long runningRunCount;
+    private Long authoritativeSnapshotCount;
+    private Long contentUpdatedCount;
     private Long validItemCount;
     private Long totalLatencyMillis;
 }

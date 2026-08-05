@@ -29,7 +29,9 @@ import com.pip.studio.module.inspiration.model.dto.InspirationAdminHotspotRow;
 import com.pip.studio.module.inspiration.model.dto.InspirationAdminHotspotSourceRow;
 import com.pip.studio.module.inspiration.model.dto.InspirationAdminObservationRow;
 import com.pip.studio.module.inspiration.model.dto.InspirationAdminOverviewBreakdownRow;
+import com.pip.studio.module.inspiration.model.dto.InspirationAdminOverviewBacklogRow;
 import com.pip.studio.module.inspiration.model.dto.InspirationAdminOverviewRow;
+import com.pip.studio.module.inspiration.model.dto.InspirationAdminOverviewTriggerRow;
 import com.pip.studio.module.inspiration.model.dto.InspirationAdminOverviewTrendRow;
 import com.pip.studio.module.inspiration.model.dto.InspirationAdminRunRow;
 import com.pip.studio.module.inspiration.model.dto.InspirationAdminSubscriptionSummaryRow;
@@ -48,6 +50,7 @@ import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminHotspotS
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminHotspotVO;
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminObservationVO;
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminOverviewBreakdownVO;
+import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminOverviewTriggerVO;
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminOverviewVO;
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminOverviewTrendPointVO;
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminPlatformUserSummaryVO;
@@ -116,14 +119,30 @@ public class InspirationNewsAdminQueryService {
     }
 
     public InspirationAdminOverviewVO overview() {
-        return overview("24h");
+        return overview("24h", "all");
     }
 
     public InspirationAdminOverviewVO overview(String range) {
+        return overview(range, "all");
+    }
+
+    /**
+     * 查询运行总览，并按渠道能力范围聚合持续采集调度数据。
+     *
+     * @param range 时间范围：24h、7d
+     * @param scope 渠道范围：all、hotlist、subscription
+     * @return 运行总览
+     */
+    public InspirationAdminOverviewVO overview(String range, String scope) {
         LocalDateTime now = utcNow();
         String safeRange = "7d".equals(clean(range)) ? "7d" : "24h";
+        String safeScope = switch (clean(scope)) {
+            case "hotlist" -> "hotlist";
+            case "subscription" -> "subscription";
+            default -> "all";
+        };
         LocalDateTime windowStart = "7d".equals(safeRange) ? now.minusDays(7) : now.minusHours(24);
-        int bucketSeconds = "7d".equals(safeRange) ? 86_400 : 7_200;
+        int bucketSeconds = "7d".equals(safeRange) ? 21_600 : 1_800;
         InspirationAdminOverviewRow row = adminMapper.selectOverview(windowStart, now.minusHours(24), now);
         if (row == null) {
             row = new InspirationAdminOverviewRow();
@@ -132,8 +151,30 @@ public class InspirationNewsAdminQueryService {
         long successful = safeLong(row.getSuccessfulRunCount());
         long totalLatency = safeLong(row.getTotalLatencyMillis());
         List<InspirationAdminOverviewTrendPointVO> trend = safeList(adminMapper.listOverviewTrend(
-                windowStart, now, bucketSeconds
+                windowStart, now, bucketSeconds, safeScope
         )).stream().map(this::toOverviewTrendPoint).toList();
+        InspirationAdminOverviewBacklogRow backlog = adminMapper.selectOverviewBacklog(now, safeScope);
+        if (backlog == null) {
+            backlog = new InspirationAdminOverviewBacklogRow();
+        }
+        List<InspirationAdminOverviewTriggerVO> triggerBreakdown = safeList(
+                adminMapper.listOverviewTriggerBreakdown(windowStart, now, safeScope)
+        ).stream().map(this::toOverviewTrigger).toList();
+        long scheduledRunCount = trend.stream()
+                .mapToLong(item -> safeLong(item.getScheduledRunCount()))
+                .sum();
+        long scheduledSuccessCount = trend.stream()
+                .mapToLong(item -> safeLong(item.getScheduledSuccessfulRunCount()))
+                .sum();
+        long scheduledPartialCount = trend.stream()
+                .mapToLong(item -> safeLong(item.getScheduledPartialRunCount()))
+                .sum();
+        long scheduledFailedCount = trend.stream()
+                .mapToLong(item -> safeLong(item.getScheduledFailedRunCount()))
+                .sum();
+        long scheduledRunningCount = trend.stream()
+                .mapToLong(item -> safeLong(item.getScheduledRunningRunCount()))
+                .sum();
         List<InspirationAdminOverviewBreakdownVO> breakdown = safeList(adminMapper.listOverviewBreakdown()).stream()
                 .map(item -> InspirationAdminOverviewBreakdownVO.builder()
                         .dimension(clean(item.getDimension()))
@@ -145,8 +186,10 @@ public class InspirationNewsAdminQueryService {
                 .platformCount(safeLong(row.getPlatformCount()))
                 .hotlistPlatformCount(safeLong(row.getHotlistPlatformCount()))
                 .availableHotlistPlatformCount(safeLong(row.getAvailableHotlistPlatformCount()))
+                .noChannelPlatformCount(safeLong(row.getNoChannelPlatformCount()))
                 .platformNewCount(safeLong(row.getPlatformNewCount()))
                 .channelCount(safeLong(row.getChannelCount()))
+                .availableChannelCount(safeLong(row.getAvailableChannelCount()))
                 .hotlistChannelCount(safeLong(row.getHotlistChannelCount()))
                 .availableHotlistChannelCount(safeLong(row.getAvailableHotlistChannelCount()))
                 .channelNewCount(safeLong(row.getChannelNewCount()))
@@ -170,12 +213,26 @@ public class InspirationNewsAdminQueryService {
                 .validItemCount(safeLong(row.getValidItemCount()))
                 .runtimeIncidentCount(safeLong(row.getRuntimeIncidentCount()))
                 .governanceBacklogCount(safeLong(row.getGovernanceBacklogCount()))
+                .newIssueCount(safeLong(row.getNewIssueCount()))
+                .collectionFailedIssueCount(safeLong(row.getCollectionFailedIssueCount()))
+                .collectionOverdueIssueCount(safeLong(row.getCollectionOverdueIssueCount()))
+                .noSnapshotIssueCount(safeLong(row.getNoSnapshotIssueCount()))
                 .activeChannelItemCount(safeLong(row.getActiveChannelItemCount()))
                 .activeHotspotCount(safeLong(row.getActiveHotspotCount()))
                 .multiChannelHotspotCount(safeLong(row.getMultiChannelHotspotCount()))
                 .crossPlatformHotspotCount(safeLong(row.getCrossPlatformHotspotCount()))
                 .range(safeRange)
+                .collectionScope(safeScope)
+                .scheduledRunCount(scheduledRunCount)
+                .scheduledSuccessCount(scheduledSuccessCount)
+                .scheduledPartialCount(scheduledPartialCount)
+                .scheduledFailedCount(scheduledFailedCount)
+                .scheduledRunningCount(scheduledRunningCount)
+                .scheduleCompletionRate(rate(scheduledSuccessCount, scheduledRunCount))
+                .currentBacklogCount(safeLong(backlog.getCurrentBacklogCount()))
+                .overdueBacklogCount(safeLong(backlog.getOverdueBacklogCount()))
                 .trend(trend)
+                .triggerBreakdown(triggerBreakdown)
                 .channelBreakdown(breakdown)
                 .windowStart(windowStart)
                 .windowEnd(now)
@@ -189,12 +246,39 @@ public class InspirationNewsAdminQueryService {
         long totalLatency = safeLong(row.getTotalLatencyMillis());
         return InspirationAdminOverviewTrendPointVO.builder()
                 .bucketTime(row.getBucketTime())
+                .runCount(safeLong(row.getRunCount()))
+                .scheduledRunCount(safeLong(row.getScheduledRunCount()))
+                .scheduledSuccessfulRunCount(safeLong(row.getScheduledSuccessfulRunCount()))
+                .scheduledPartialRunCount(safeLong(row.getScheduledPartialRunCount()))
+                .scheduledFailedRunCount(safeLong(row.getScheduledFailedRunCount()))
+                .scheduledRunningRunCount(safeLong(row.getScheduledRunningRunCount()))
                 .completedRunCount(completed)
                 .successfulRunCount(successful)
+                .partialRunCount(safeLong(row.getPartialRunCount()))
                 .failedRunCount(safeLong(row.getFailedRunCount()))
+                .runningRunCount(safeLong(row.getRunningRunCount()))
+                .authoritativeSnapshotCount(safeLong(row.getAuthoritativeSnapshotCount()))
+                .contentUpdatedCount(safeLong(row.getContentUpdatedCount()))
                 .successRate(rate(successful, completed))
+                .completionRate(rate(
+                        safeLong(row.getScheduledSuccessfulRunCount()),
+                        safeLong(row.getScheduledRunCount())
+                ))
                 .validItemCount(safeLong(row.getValidItemCount()))
                 .averageLatencyMillis(completed == 0L ? null : totalLatency / completed)
+                .build();
+    }
+
+    private InspirationAdminOverviewTriggerVO toOverviewTrigger(InspirationAdminOverviewTriggerRow row) {
+        long runCount = safeLong(row.getRunCount());
+        long successfulRunCount = safeLong(row.getSuccessfulRunCount());
+        return InspirationAdminOverviewTriggerVO.builder()
+                .triggerType(clean(row.getTriggerType()))
+                .runCount(runCount)
+                .successfulRunCount(successfulRunCount)
+                .failedRunCount(safeLong(row.getFailedRunCount()))
+                .validItemCount(safeLong(row.getValidItemCount()))
+                .successRate(rate(successfulRunCount, runCount))
                 .build();
     }
 

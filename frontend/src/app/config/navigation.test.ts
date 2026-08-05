@@ -36,4 +36,16 @@ describe("shell navigation", () => {
     expect(groups.flatMap((group) => group.items).map((item) => item.path)).toContain("/ideas");
     expect(groups.flatMap((group) => group.items).map((item) => item.path)).not.toContain("/admin");
   });
+
+  it("restores the normal workspace navigation when an admin returns to the frontend", () => {
+    const groups = resolveShellNavGroups({
+      authenticated: true,
+      user: {
+        role: "admin",
+      },
+    }, "/ideas");
+
+    expect(groups.flatMap((group) => group.items).map((item) => item.path)).toContain("/ideas");
+    expect(groups.flatMap((group) => group.items).map((item) => item.path)).not.toContain("/admin");
+  });
 });

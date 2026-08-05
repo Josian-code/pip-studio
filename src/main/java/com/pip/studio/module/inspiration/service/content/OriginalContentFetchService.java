@@ -51,7 +51,7 @@ public class OriginalContentFetchService {
     private final JobService jobService;
 
     /**
-     * 提交内容补齐任务；RSS 订阅直接返回 Feed 内容状态，非 RSS 热榜来源才创建网页抽取任务。
+     * 提交内容补齐任务；RSS 订阅直接返回 Feed 内容，热榜来源缺少可信主体内容时才创建网页抽取任务。
      */
     @Transactional(rollbackFor = Exception.class)
     public InspirationContentFetchVO submit(WorkspaceRequestContext context, Long itemId) {
@@ -80,7 +80,7 @@ public class OriginalContentFetchService {
     ) {
         WorkspaceRequestContext safeContext = requireContext(context);
         InspirationSubscriptionDetailRow initial = requireReadable(safeContext, hotspotItemId, itemId);
-        if (usesFeedContent(hotspotItemId, initial)) {
+        if (shouldUseFeedContent(hotspotItemId, initial)) {
             return feedFetchResult(initial);
         }
         jobService.lockJobCreation(
@@ -133,6 +133,9 @@ public class OriginalContentFetchService {
         input.put("user_id", safeContext.getOperatorUserId());
         input.put("item_id", itemId);
         input.put("content_fingerprint", fingerprint);
+        if (hotspotItemId != null) {
+            input.put("hotspot_item_id", hotspotItemId);
+        }
         request.setInputJson(input.toString());
         request.setMessage("正在补齐原文");
         request.setTimeoutSeconds(60);
@@ -191,7 +194,7 @@ public class OriginalContentFetchService {
     ) {
         WorkspaceRequestContext safeContext = requireContext(context);
         InspirationSubscriptionDetailRow row = requireReadable(safeContext, hotspotItemId, itemId);
-        if (usesFeedContent(hotspotItemId, row)) {
+        if (shouldUseFeedContent(hotspotItemId, row)) {
             return feedStatus(row);
         }
         ContentMetadata metadata = metadata(row.getMetaJson());
@@ -211,11 +214,23 @@ public class OriginalContentFetchService {
      * Job Worker 执行原文补齐；内容指纹变化时拒绝用旧任务覆盖新事实。
      */
     public InspirationContentStatusVO executeFetch(Long itemId, String expectedFingerprint, Long jobId) {
+        return executeFetch(itemId, expectedFingerprint, jobId, null);
+    }
+
+    /**
+     * 执行原文补齐。只有带热点上下文的新任务允许为热榜 RSS 补齐网页；历史订阅任务继续直接使用 Feed。
+     */
+    public InspirationContentStatusVO executeFetch(
+            Long itemId,
+            String expectedFingerprint,
+            Long jobId,
+            Long hotspotItemId
+    ) {
         TbInspirationChannelItem item = channelItemMapper.selectById(itemId);
         if (item == null) {
             throw new BusinessException(Code.RESOURCE_NOT_FOUND);
         }
-        if (Boolean.TRUE.equals(channelItemMapper.usesFeedContentByItemId(itemId))) {
+        if (hotspotItemId == null && Boolean.TRUE.equals(channelItemMapper.usesFeedContentByItemId(itemId))) {
             return feedStatus(item);
         }
         String currentFingerprint = firstNotBlank(item.getContentFingerprint(), item.getChannelItemKey(), String.valueOf(itemId));
@@ -584,11 +599,38 @@ public class OriginalContentFetchService {
                 .build();
     }
 
-    private boolean usesFeedContent(Long hotspotItemId, InspirationSubscriptionDetailRow row) {
-        return hotspotItemId == null || row != null && InspirationContentFacadePolicy.usesFeedContent(
+    private boolean shouldUseFeedContent(Long hotspotItemId, InspirationSubscriptionDetailRow row) {
+        if (hotspotItemId == null) {
+            return true;
+        }
+        if (!usesFeedSource(row) || hasReadyPageExtraction(row)) {
+            return false;
+        }
+        return hasHotlistFeedPrimaryContent(row);
+    }
+
+    private boolean usesFeedSource(InspirationSubscriptionDetailRow row) {
+        return row != null && InspirationContentFacadePolicy.usesFeedContent(
                 row.getSourceKind(),
                 row.getCollectMode()
         );
+    }
+
+    private boolean hasHotlistFeedPrimaryContent(InspirationSubscriptionDetailRow row) {
+        return row != null && (
+                InspirationContentFacadePolicy.hasFeedBody(
+                        row.getContentBody(),
+                        row.getContentStorageKey(),
+                        row.getTitle(),
+                        row.getSummary(),
+                        row.getMetaJson()
+                ) || hasTrustedInlineContent(row)
+        );
+    }
+
+    private boolean hasReadyPageExtraction(InspirationSubscriptionDetailRow row) {
+        ContentMetadata evidence = metadata(row == null ? "{}" : row.getMetaJson());
+        return "ready".equals(evidence.status()) && clean(evidence.source()).startsWith("page-");
     }
 
     private boolean hasReadableFeedContent(InspirationSubscriptionDetailRow row) {

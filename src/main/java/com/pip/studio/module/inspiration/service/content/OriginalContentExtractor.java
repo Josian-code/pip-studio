@@ -98,7 +98,12 @@ public class OriginalContentExtractor {
      * 安全抓取网页并提取清洗正文。
      */
     public ExtractionResult extract(String sourceUrl) {
-        WebArticleClient.ArticleResponse response = webArticleClient.fetch(sourceUrl);
+        WebArticleClient.ArticleResponse response;
+        try {
+            response = webArticleClient.fetch(sourceUrl);
+        } catch (RuntimeException fetchFailure) {
+            return extractWithBrowserOrThrow(sourceUrl, fetchFailure);
+        }
         Document document = Jsoup.parse(clean(response.html()), clean(response.finalUrl()));
         String canonicalUrl = firstNotBlank(
                 absUrl(document.selectFirst("link[rel=canonical]"), "href"),
@@ -109,137 +114,202 @@ public class OriginalContentExtractor {
                 absoluteUrl(meta(document, "property", "og:image"), response.finalUrl()),
                 absoluteUrl(meta(document, "name", "twitter:image"), response.finalUrl())
         );
-        ContentCandidate selected = embeddedContentCandidate(response, document, canonicalUrl, coverUrl);
-        if (selected == null || !isReadableCandidate(selected)) {
-            HotspotReadabilityWorkerClient.ReadabilityResult readability = readabilityWorkerClient
-                    .extract(response.finalUrl(), response.html())
-                    .orElse(null);
-            String rawBody;
-            String title;
-            String author;
-            String language;
-            String summary;
-            String extractor;
-            String extractorVersion;
-            BodyEvidence bodyEvidence;
-            if (readability != null && !clean(readability.content()).isBlank()) {
-                rawBody = readability.content();
-                title = firstNotBlank(readability.title(), document.title());
-                author = firstNotBlank(readability.byline(), meta(document, "name", "author"));
-                language = firstNotBlank(readability.lang(), document.select("html").attr("lang"));
-                summary = firstNotBlank(readability.excerpt(), meta(document, "name", "description"));
-                extractor = "mozilla-readability";
-                extractorVersion = firstNotBlank(readability.version(), "worker");
-                bodyEvidence = BodyEvidence.WORKER;
-            } else {
-                extractorVersion = OriginalContentReadabilityPolicy.CURRENT_JSOUP_EXTRACTOR_VERSION;
-                HotspotArticleBodySelector.Selection pageBody = HotspotArticleBodySelector.select(document);
-                rawBody = pageBody.found() && pageBody.explicit() ? pageBody.html() : "";
-                extractor = "jsoup-body-selector";
-                bodyEvidence = BodyEvidence.EXPLICIT_SELECTOR;
-                if (rawBody.isBlank()) {
-                    rawBody = embeddedApplicationStateArticleBody(document);
-                    extractor = "jsoup-inline-state";
-                    bodyEvidence = BodyEvidence.INLINE_STATE;
-                }
-                if (rawBody.isBlank()) {
-                    rawBody = assignedTextBody(document);
-                    extractor = "jsoup-inline-assignment";
-                    bodyEvidence = BodyEvidence.INLINE_STATE;
-                }
-                if (rawBody.isBlank()) {
-                    rawBody = structuredDataArticleBody(document);
-                    extractor = "jsoup-structured-data";
-                    bodyEvidence = BodyEvidence.STRUCTURED_DATA;
-                }
-                if (rawBody.isBlank()) {
-                    rawBody = embeddedApplicationStateArticleBody(document);
-                    extractor = "jsoup-application-state";
-                    bodyEvidence = BodyEvidence.INLINE_STATE;
-                }
-                if (rawBody.isBlank()) {
-                    rawBody = pageBody.found() && !pageBody.rejectedAsCollection() ? pageBody.html() : "";
-                    extractor = "jsoup-article-fallback";
-                    bodyEvidence = BodyEvidence.GENERIC_ARTICLE;
-                }
-                title = firstNotBlank(
-                        meta(document, "property", "og:title"),
-                        document.select("h1").text(),
-                        document.title()
-                );
-                author = firstNotBlank(
-                        meta(document, "name", "author"),
-                        meta(document, "property", "article:author")
-                );
-                language = document.select("html").attr("lang");
-                summary = firstNotBlank(
-                        meta(document, "name", "description"),
-                        meta(document, "property", "og:description")
-                );
-            }
-            selected = candidate(
-                    rawBody, title, author, language, summary, extractor, extractorVersion,
-                    response.finalUrl(), canonicalUrl, coverUrl, bodyEvidence
-            );
-            if (fallbackWorkerClient != null && selected.quality().compareTo(FALLBACK_QUALITY_THRESHOLD) < 0) {
-                ContentCandidate current = selected;
-                selected = chooseBetter(current, fallbackWorkerClient
-                        .extractWithTrafilatura(response.finalUrl(), response.html())
-                        .map(value -> candidate(value, current))
-                        .orElse(null));
-            }
-            if (fallbackWorkerClient != null && selected.quality().compareTo(FALLBACK_QUALITY_THRESHOLD) < 0) {
-                ContentCandidate current = selected;
-                selected = chooseBetter(current, fallbackWorkerClient
-                        .extractWithBrowser(response.finalUrl())
-                        .map(value -> candidate(value, current))
-                        .orElse(null));
-            }
+        ContentCandidate selected = readabilityCandidate(response, document, canonicalUrl, coverUrl);
+        if (fallbackWorkerClient != null && needsFallback(selected)) {
+            ContentCandidate current = selected;
+            selected = chooseBetter(current, fallbackWorkerClient
+                    .extractWithTrafilatura(response.finalUrl(), response.html())
+                    .map(value -> candidate(value, current))
+                    .orElse(null));
         }
-        boolean readableBody = isReadableCandidate(selected);
-        String body = readableBody ? selected.body() : "";
-        String plainText = readableBody ? selected.plainText() : "";
-        List<HotspotSourceMediaDTO> media = media(
+        if (needsFallback(selected)) {
+            selected = chooseBetter(selected, embeddedContentCandidate(response, document, canonicalUrl, coverUrl));
+        }
+        if (needsFallback(selected)) {
+            selected = chooseBetter(selected, jsoupFallbackCandidate(response, document, canonicalUrl, coverUrl));
+        }
+        if (fallbackWorkerClient != null && needsFallback(selected)) {
+            ContentCandidate current = selected;
+            selected = chooseBetter(current, fallbackWorkerClient
+                    .extractWithBrowser(response.finalUrl())
+                    .map(value -> candidate(value, current))
+                    .orElse(null));
+        }
+        return extractionResult(response.requestUrl(), document, selected);
+    }
+
+    private ContentCandidate readabilityCandidate(
+            WebArticleClient.ArticleResponse response,
+            Document document,
+            String canonicalUrl,
+            String coverUrl
+    ) {
+        HotspotReadabilityWorkerClient.ReadabilityResult readability = readabilityWorkerClient
+                .extract(response.finalUrl(), response.html())
+                .orElse(null);
+        if (readability != null && !clean(readability.content()).isBlank()) {
+            return candidate(
+                    readability.content(),
+                    firstNotBlank(readability.title(), document.title()),
+                    firstNotBlank(readability.byline(), meta(document, "name", "author")),
+                    firstNotBlank(readability.lang(), document.select("html").attr("lang")),
+                    firstNotBlank(readability.excerpt(), meta(document, "name", "description")),
+                    "mozilla-readability",
+                    firstNotBlank(readability.version(), "worker"),
+                    response.finalUrl(),
+                    canonicalUrl,
+                    coverUrl,
+                    BodyEvidence.WORKER
+            );
+        }
+        return candidate(
+                "",
+                firstNotBlank(meta(document, "property", "og:title"), document.select("h1").text(), document.title()),
+                firstNotBlank(meta(document, "name", "author"), meta(document, "property", "article:author")),
+                document.select("html").attr("lang"),
+                firstNotBlank(meta(document, "name", "description"), meta(document, "property", "og:description")),
+                "metadata-only",
+                OriginalContentReadabilityPolicy.CURRENT_JSOUP_EXTRACTOR_VERSION,
+                response.finalUrl(),
+                canonicalUrl,
+                coverUrl,
+                BodyEvidence.GENERIC_ARTICLE
+        );
+    }
+
+    private ContentCandidate jsoupFallbackCandidate(
+            WebArticleClient.ArticleResponse response,
+            Document document,
+            String canonicalUrl,
+            String coverUrl
+    ) {
+        HotspotArticleBodySelector.Selection pageBody = HotspotArticleBodySelector.select(document);
+        String rawBody = pageBody.found() && pageBody.explicit() ? pageBody.html() : "";
+        String extractor = "jsoup-body-selector";
+        BodyEvidence bodyEvidence = BodyEvidence.EXPLICIT_SELECTOR;
+        if (rawBody.isBlank()) {
+            rawBody = embeddedApplicationStateArticleBody(document);
+            extractor = "jsoup-inline-state";
+            bodyEvidence = BodyEvidence.INLINE_STATE;
+        }
+        if (rawBody.isBlank()) {
+            rawBody = assignedTextBody(document);
+            extractor = "jsoup-inline-assignment";
+            bodyEvidence = BodyEvidence.INLINE_STATE;
+        }
+        if (rawBody.isBlank()) {
+            rawBody = structuredDataArticleBody(document);
+            extractor = "jsoup-structured-data";
+            bodyEvidence = BodyEvidence.STRUCTURED_DATA;
+        }
+        if (rawBody.isBlank()) {
+            rawBody = pageBody.found() && !pageBody.rejectedAsCollection() ? pageBody.html() : "";
+            extractor = "jsoup-article-fallback";
+            bodyEvidence = BodyEvidence.GENERIC_ARTICLE;
+        }
+        return candidate(
+                rawBody,
+                firstNotBlank(meta(document, "property", "og:title"), document.select("h1").text(), document.title()),
+                firstNotBlank(meta(document, "name", "author"), meta(document, "property", "article:author")),
+                document.select("html").attr("lang"),
+                firstNotBlank(meta(document, "name", "description"), meta(document, "property", "og:description")),
+                extractor,
+                OriginalContentReadabilityPolicy.CURRENT_JSOUP_EXTRACTOR_VERSION,
+                response.finalUrl(),
+                canonicalUrl,
+                coverUrl,
+                bodyEvidence
+        );
+    }
+
+    private ExtractionResult extractWithBrowserOrThrow(String sourceUrl, RuntimeException fetchFailure) {
+        if (fallbackWorkerClient == null) {
+            throw fetchFailure;
+        }
+        HotspotContentFallbackWorkerClient.FallbackResult browser = fallbackWorkerClient
+                .extractWithBrowser(sourceUrl)
+                .orElse(null);
+        if (browser == null) {
+            throw fetchFailure;
+        }
+        ContentCandidate selected = candidate(browser, null);
+        Document document = Jsoup.parse(clean(selected.body()), clean(selected.finalUrl()));
+        return extractionResult(sourceUrl, document, selected);
+    }
+
+    private boolean needsFallback(ContentCandidate candidate) {
+        if (candidate == null) {
+            return true;
+        }
+        if (hasReadableMediaCandidate(candidate) && !isReadableCandidate(candidate)) {
+            return false;
+        }
+        return !isReadableCandidate(candidate)
+                || candidate.quality().compareTo(FALLBACK_QUALITY_THRESHOLD) < 0;
+    }
+
+    private ExtractionResult extractionResult(
+            String requestUrl,
+            Document document,
+            ContentCandidate selected
+    ) {
+        ContentCandidate safeSelected = selected == null
+                ? candidate("", "", "", "", "", "none", "none", requestUrl, requestUrl, "", BodyEvidence.GENERIC_ARTICLE)
+                : selected;
+        boolean readableBody = isReadableCandidate(safeSelected);
+        String body = readableBody ? safeSelected.body() : "";
+        List<HotspotSourceMediaDTO> media = mergeMedia(
+                safeSelected.media(),
+                media(
                 document,
-                selected.body(),
-                selected.finalUrl(),
-                selected.coverUrl(),
-                mediaSource(selected.extractor())
+                body,
+                safeSelected.finalUrl(),
+                safeSelected.coverUrl(),
+                mediaSource(safeSelected.extractor())
+                ),
+                safeSelected.finalUrl(),
+                mediaSource(safeSelected.extractor())
         );
         boolean readableMedia = OriginalContentReadabilityPolicy.hasReadableSourceMedia(
                 media,
-                selected.coverUrl(),
+                safeSelected.coverUrl(),
                 ""
         );
         boolean readable = readableBody || readableMedia;
         BigDecimal quality = readableBody
-                ? selected.quality()
+                ? safeSelected.quality()
                 : readableMedia
                 ? BigDecimal.ONE.setScale(4, RoundingMode.HALF_UP)
                 : BigDecimal.ZERO.setScale(4, RoundingMode.HALF_UP);
         String status = readable ? "ready" : "empty";
-        String extractor = !readableBody && readableMedia ? "jsoup-structured-media" : selected.extractor();
+        String extractor = !readableBody && readableMedia
+                ? safeSelected.extractor().startsWith("playwright")
+                ? safeSelected.extractor()
+                : "jsoup-structured-media"
+                : safeSelected.extractor();
         String extractorVersion = !readableBody && readableMedia
-                ? OriginalContentReadabilityPolicy.CURRENT_JSOUP_EXTRACTOR_VERSION
-                : selected.extractorVersion();
+                ? safeSelected.extractor().startsWith("playwright")
+                ? safeSelected.extractorVersion()
+                : OriginalContentReadabilityPolicy.CURRENT_JSOUP_EXTRACTOR_VERSION
+                : safeSelected.extractorVersion();
         String fingerprintSource = body.isBlank()
                 ? media.stream()
                 .map(value -> clean(value.type()) + "\n" + clean(value.sourceUrl()))
                 .reduce("", (left, right) -> left + right + "\n")
                 : body;
         return new ExtractionResult(
-                response.requestUrl(),
-                selected.finalUrl(),
-                selected.canonicalUrl(),
-                HotspotTextSanitizer.cleanText(selected.title()),
-                HotspotTextSanitizer.cleanText(selected.author()),
-                HotspotTextSanitizer.cleanText(selected.language()),
-                HotspotTextSanitizer.summary(selected.summary(), 480),
-                readableBody ? selected.format() : "none",
+                requestUrl,
+                safeSelected.finalUrl(),
+                safeSelected.canonicalUrl(),
+                HotspotTextSanitizer.cleanText(safeSelected.title()),
+                HotspotTextSanitizer.cleanText(safeSelected.author()),
+                HotspotTextSanitizer.cleanText(safeSelected.language()),
+                HotspotTextSanitizer.summary(safeSelected.summary(), 480),
+                readableBody ? safeSelected.format() : "none",
                 body,
                 body.getBytes(StandardCharsets.UTF_8).length,
                 sha256(fingerprintSource),
-                selected.coverUrl(),
+                safeSelected.coverUrl(),
                 media,
                 extractor,
                 extractorVersion,
@@ -264,7 +334,7 @@ public class OriginalContentExtractor {
     ) {
         return candidate(
                 rawBody, title, author, language, summary, extractor, extractorVersion,
-                finalUrl, canonicalUrl, coverUrl, "html", bodyEvidence
+                finalUrl, canonicalUrl, coverUrl, "html", List.of(), bodyEvidence
         );
     }
 
@@ -280,6 +350,27 @@ public class OriginalContentExtractor {
             String canonicalUrl,
             String coverUrl,
             String declaredFormat,
+            BodyEvidence bodyEvidence
+    ) {
+        return candidate(
+                rawBody, title, author, language, summary, extractor, extractorVersion,
+                finalUrl, canonicalUrl, coverUrl, declaredFormat, List.of(), bodyEvidence
+        );
+    }
+
+    private ContentCandidate candidate(
+            String rawBody,
+            String title,
+            String author,
+            String language,
+            String summary,
+            String extractor,
+            String extractorVersion,
+            String finalUrl,
+            String canonicalUrl,
+            String coverUrl,
+            String declaredFormat,
+            List<HotspotSourceMediaDTO> media,
             BodyEvidence bodyEvidence
     ) {
         HotspotTextSanitizer.SanitizedContent sanitized = HotspotTextSanitizer.sanitizeOriginalBody(
@@ -312,6 +403,7 @@ public class OriginalContentExtractor {
                 finalUrl,
                 canonicalUrl,
                 coverUrl,
+                media,
                 bodyEvidence,
                 quality(plainText, body)
         );
@@ -699,30 +791,112 @@ public class OriginalContentExtractor {
             HotspotContentFallbackWorkerClient.FallbackResult value,
             ContentCandidate fallback
     ) {
-        String finalUrl = firstNotBlank(value.finalUrl(), fallback.finalUrl());
+        if (value == null) {
+            return fallback;
+        }
+        String fallbackFinalUrl = fallback == null ? "" : fallback.finalUrl();
+        String fallbackCanonicalUrl = fallback == null ? "" : fallback.canonicalUrl();
+        String fallbackTitle = fallback == null ? "" : fallback.title();
+        String fallbackAuthor = fallback == null ? "" : fallback.author();
+        String fallbackLanguage = fallback == null ? "" : fallback.language();
+        String fallbackSummary = fallback == null ? "" : fallback.summary();
+        String fallbackCoverUrl = fallback == null ? "" : fallback.coverUrl();
+        String finalUrl = firstNotBlank(value.finalUrl(), fallbackFinalUrl);
         return candidate(
                 value.content(),
-                firstNotBlank(value.title(), fallback.title()),
-                firstNotBlank(value.author(), fallback.author()),
-                firstNotBlank(value.lang(), fallback.language()),
-                firstNotBlank(value.excerpt(), fallback.summary()),
+                firstNotBlank(value.title(), fallbackTitle),
+                firstNotBlank(value.author(), fallbackAuthor),
+                firstNotBlank(value.lang(), fallbackLanguage),
+                firstNotBlank(value.excerpt(), fallbackSummary),
                 firstNotBlank(value.extractor(), "content-fallback-worker"),
                 firstNotBlank(value.version(), "worker"),
                 finalUrl,
-                firstNotBlank(value.canonicalUrl(), fallback.canonicalUrl(), finalUrl),
-                firstNotBlank(value.coverUrl(), fallback.coverUrl()),
+                firstNotBlank(value.canonicalUrl(), fallbackCanonicalUrl, finalUrl),
+                firstNotBlank(value.coverUrl(), fallbackCoverUrl),
+                "html",
+                value.media(),
                 BodyEvidence.WORKER
         );
     }
 
     private ContentCandidate chooseBetter(ContentCandidate current, ContentCandidate candidate) {
-        if (candidate == null || clean(candidate.body()).isBlank()) {
+        if (candidate == null) {
             return current;
         }
-        if (current == null || clean(current.body()).isBlank()) {
+        if (!hasCandidatePayload(current)) {
             return candidate;
         }
-        return candidate.quality().compareTo(current.quality()) > 0 ? candidate : current;
+        if (!hasCandidatePayload(candidate)) {
+            return current;
+        }
+        boolean candidateBody = isReadableCandidate(candidate);
+        boolean currentBody = isReadableCandidate(current);
+        if (candidateBody != currentBody) {
+            return candidateBody ? candidate : current;
+        }
+        if (candidateBody) {
+            return candidate.quality().compareTo(current.quality()) > 0 ? candidate : current;
+        }
+        boolean candidateMedia = hasReadableMediaCandidate(candidate);
+        boolean currentMedia = hasReadableMediaCandidate(current);
+        if (candidateMedia != currentMedia) {
+            return candidateMedia ? candidate : current;
+        }
+        return candidate.media().size() > current.media().size() ? candidate : current;
+    }
+
+    private boolean hasCandidatePayload(ContentCandidate candidate) {
+        return candidate != null
+                && (!clean(candidate.body()).isBlank() || !candidate.media().isEmpty());
+    }
+
+    private boolean hasReadableMediaCandidate(ContentCandidate candidate) {
+        return candidate != null && OriginalContentReadabilityPolicy.hasReadableSourceMedia(
+                candidate.media(),
+                candidate.coverUrl(),
+                ""
+        );
+    }
+
+    private List<HotspotSourceMediaDTO> mergeMedia(
+            List<HotspotSourceMediaDTO> preferred,
+            List<HotspotSourceMediaDTO> fallback,
+            String baseUrl,
+            String defaultSource
+    ) {
+        List<HotspotSourceMediaDTO> result = new ArrayList<>();
+        LinkedHashSet<String> identities = new LinkedHashSet<>();
+        appendMedia(result, identities, preferred, baseUrl, defaultSource);
+        appendMedia(result, identities, fallback, baseUrl, defaultSource);
+        return List.copyOf(result);
+    }
+
+    private void appendMedia(
+            List<HotspotSourceMediaDTO> result,
+            Set<String> identities,
+            List<HotspotSourceMediaDTO> media,
+            String baseUrl,
+            String defaultSource
+    ) {
+        if (media == null) {
+            return;
+        }
+        for (HotspotSourceMediaDTO value : media) {
+            if (value == null) {
+                continue;
+            }
+            addMedia(result, identities, new HotspotSourceMediaDTO(
+                    clean(value.type()).toLowerCase(Locale.ROOT),
+                    absoluteUrl(value.sourceUrl(), baseUrl),
+                    firstNotBlank(value.source(), defaultSource),
+                    clean(value.mimeType()),
+                    HotspotTextSanitizer.cleanText(value.title()),
+                    Math.max(0L, value.sizeBytes()),
+                    Math.max(0L, value.durationSeconds()),
+                    Math.max(0, value.width()),
+                    Math.max(0, value.height())
+            ));
+        }
     }
 
     private List<HotspotSourceMediaDTO> media(
@@ -1451,9 +1625,14 @@ public class OriginalContentExtractor {
             String finalUrl,
             String canonicalUrl,
             String coverUrl,
+            List<HotspotSourceMediaDTO> media,
             BodyEvidence bodyEvidence,
             BigDecimal quality
     ) {
+
+        private ContentCandidate {
+            media = media == null ? List.of() : List.copyOf(media);
+        }
     }
 
     private record ApplicationBodyCandidate(

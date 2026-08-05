@@ -174205,7 +174205,7 @@
       "f_followable": true,
       "f_source_url": "https://s.search.bilibili.com/main/hotword?limit=30",
       "f_channel_key": "bilibili-hot-search",
-      "f_config_hash": "2c67a2e977351d3cf8e155bb56fcfd4909dfaabc2dc9d7f7cf69ee112473d263",
+      "f_config_hash": "365ba51fcaa5b2e5de5c9685c0cde2ea9cb50bbc5ad9ec034fe8207f349ca05b",
       "f_config_json": {
         "apiUrl": "https://s.search.bilibili.com/main/hotword?limit=30",
         "headers": {
@@ -174215,7 +174215,6 @@
         "hotPath": "heat_score|score|pos",
         "referer": "https://www.bilibili.com/",
         "rankPath": "pos|id",
-        "imagePath": "icon",
         "itemsPath": "list",
         "titlePath": "show_name|keyword",
         "sourceName": "哔哩哔哩热搜",
@@ -669518,7 +669517,7 @@
       "f_followable": true,
       "f_source_url": "https://www.cea.gov.cn/eportal/ui?struts.portlet.mode=view&struts.portlet.action=/portlet/expressEarthquake!queryExpressEarthquakeList.action&pageId=363409&moduleId=a852ba487b534470a84a30f00e7d6670",
       "f_channel_key": "cea-earthquake-latest",
-      "f_config_hash": "6401019779d94df2557191c9c4cc88ae34367df0f414af194f9f8dc68eed6fdd",
+      "f_config_hash": "7c77da6a382ac53600b754840aa3278698b9551d38bcb573b03c341f3a749ea0",
       "f_config_json": {
         "apiUrl": "https://www.cea.gov.cn/eportal/ui?struts.portlet.mode=view&struts.portlet.action=/portlet/expressEarthquake!queryExpressEarthquakeList.action&pageId=363409&moduleId=a852ba487b534470a84a30f00e7d6670",
         "method": "POST",
@@ -669543,7 +669542,9 @@
         },
         "summaryPath": "epicenter",
         "urlTemplate": "https://www.cea.gov.cn/eportal/ui?struts.portlet.mode=view&struts.portlet.action=/portlet/expressEarthquake!toNewInfoView.action&pageId=366521&id={id}",
+        "contentFormat": "text",
         "externalIdPath": "id",
+        "contentTemplate": "地点：{epicenter}\n时间：{orig_time}\n震级：{num_mag} 级\n深度：{depth} 千米\n坐标：北纬 {latitudes}°，东经 {longitudes}°",
         "publishedAtPath": "orig_time"
       },
       "f_heat_weight": 0.65,
@@ -675312,7 +675313,7 @@
       "f_followable": true,
       "f_source_url": "https://bbs-api-static.miyoushe.com/painter/wapi/getNewsList?client_type=4&gids=2&last_id=&page_size=30&type=1",
       "f_channel_key": "miyoushe-genshin",
-      "f_config_hash": "58022663429b71b24947a20ddfc9b82f3b4174058b5d022afbcf94932d685a2a",
+      "f_config_hash": "da2c6bb513502cc78902df3634845c4ca6c87e3050908e1370fde940d1e85b81",
       "f_config_json": {
         "apiUrl": "https://bbs-api-static.miyoushe.com/painter/wapi/getNewsList?client_type=4&gids=2&last_id=&page_size=30&type=1",
         "headers": {
@@ -675325,6 +675326,7 @@
         "titlePath": "post.subject",
         "authorPath": "user.nickname",
         "sourceName": "米游社原神",
+        "contentPath": "post.content",
         "metricPaths": {
           "likes": "stat.like_num",
           "views": "stat.view_num",
@@ -675332,8 +675334,23 @@
         },
         "summaryPath": "post.summary|post.content|text_summary",
         "urlTemplate": "https://www.miyoushe.com/ys/article/{post.post_id}",
+        "contentFormat": "html",
         "externalIdPath": "post.post_id",
-        "publishedAtPath": "post.created_at"
+        "publishedAtPath": "post.created_at",
+        "itemDetailRequest": {
+          "headers": {
+            "Referer": "https://www.miyoushe.com/ys/home/28",
+            "User-Agent": "Mozilla/5.0",
+            "Accept-Language": "zh-CN,zh;q=0.9"
+          },
+          "imagePath": "data.post.image_list[0].url",
+          "authorPath": "data.post.user.nickname",
+          "contentPath": "data.post.post.content",
+          "maxRequests": 30,
+          "contentFormat": "html",
+          "apiUrlTemplate": "https://bbs-api-static.miyoushe.com/post/wapi/getPostFull?post_id={post.post_id}",
+          "sourceUpdatedAtPath": "data.post.post.updated_at"
+        }
       },
       "f_heat_weight": 1,
       "f_platform_id": 1101000000002065,
@@ -675396,7 +675413,7 @@
       "f_followable": true,
       "f_source_url": "https://bbs-api-static.miyoushe.com/painter/wapi/getNewsList?client_type=4&gids=1&last_id=&page_size=30&type=1",
       "f_channel_key": "miyoushe-honkai3",
-      "f_config_hash": "faf84f0e2ecae80028454929de6e392849d5314aeea1a6e5fea5e768dd1cb544",
+      "f_config_hash": "7d716920c7c2d495a9248b3c50b93afe7a387ddf4833ba7275720e424e6bd32a",
       "f_config_json": {
         "apiUrl": "https://bbs-api-static.miyoushe.com/painter/wapi/getNewsList?client_type=4&gids=1&last_id=&page_size=30&type=1",
         "headers": {
@@ -675409,6 +675426,7 @@
         "titlePath": "post.subject",
         "authorPath": "user.nickname",
         "sourceName": "米游社崩坏 3",
+        "contentPath": "post.content",
         "metricPaths": {
           "likes": "stat.like_num",
           "views": "stat.view_num",
@@ -675416,8 +675434,23 @@
         },
         "summaryPath": "post.summary|post.content|text_summary",
         "urlTemplate": "https://www.miyoushe.com/bh3/article/{post.post_id}",
+        "contentFormat": "html",
         "externalIdPath": "post.post_id",
-        "publishedAtPath": "post.created_at"
+        "publishedAtPath": "post.created_at",
+        "itemDetailRequest": {
+          "headers": {
+            "Referer": "https://www.miyoushe.com/bh3/home/6",
+            "User-Agent": "Mozilla/5.0",
+            "Accept-Language": "zh-CN,zh;q=0.9"
+          },
+          "imagePath": "data.post.image_list[0].url",
+          "authorPath": "data.post.user.nickname",
+          "contentPath": "data.post.post.content",
+          "maxRequests": 30,
+          "contentFormat": "html",
+          "apiUrlTemplate": "https://bbs-api-static.miyoushe.com/post/wapi/getPostFull?post_id={post.post_id}",
+          "sourceUpdatedAtPath": "data.post.post.updated_at"
+        }
       },
       "f_heat_weight": 1,
       "f_platform_id": 1101000000002065,
@@ -675480,7 +675513,7 @@
       "f_followable": true,
       "f_source_url": "https://bbs-api-static.miyoushe.com/painter/wapi/getNewsList?client_type=4&gids=6&last_id=&page_size=30&type=1",
       "f_channel_key": "miyoushe-starrail",
-      "f_config_hash": "4eba86c3617c19cab6a141fb97b54d705d8d59cf1c45d97895498cc295c93cb8",
+      "f_config_hash": "a25adae84d219fd4438b1d927932cf5c25f81fae835406475c9d218e7fc150a5",
       "f_config_json": {
         "apiUrl": "https://bbs-api-static.miyoushe.com/painter/wapi/getNewsList?client_type=4&gids=6&last_id=&page_size=30&type=1",
         "headers": {
@@ -675493,6 +675526,7 @@
         "titlePath": "post.subject",
         "authorPath": "user.nickname",
         "sourceName": "米游社崩坏：星穹铁道",
+        "contentPath": "post.content",
         "metricPaths": {
           "likes": "stat.like_num",
           "views": "stat.view_num",
@@ -675500,8 +675534,23 @@
         },
         "summaryPath": "post.summary|post.content|text_summary",
         "urlTemplate": "https://www.miyoushe.com/sr/article/{post.post_id}",
+        "contentFormat": "html",
         "externalIdPath": "post.post_id",
-        "publishedAtPath": "post.created_at"
+        "publishedAtPath": "post.created_at",
+        "itemDetailRequest": {
+          "headers": {
+            "Referer": "https://www.miyoushe.com/sr/home/53",
+            "User-Agent": "Mozilla/5.0",
+            "Accept-Language": "zh-CN,zh;q=0.9"
+          },
+          "imagePath": "data.post.image_list[0].url",
+          "authorPath": "data.post.user.nickname",
+          "contentPath": "data.post.post.content",
+          "maxRequests": 30,
+          "contentFormat": "html",
+          "apiUrlTemplate": "https://bbs-api-static.miyoushe.com/post/wapi/getPostFull?post_id={post.post_id}",
+          "sourceUpdatedAtPath": "data.post.post.updated_at"
+        }
       },
       "f_heat_weight": 1,
       "f_platform_id": 1101000000002065,
@@ -675564,7 +675613,7 @@
       "f_followable": true,
       "f_source_url": "https://api.mktnews.net/api/flash?type=0&limit=50",
       "f_channel_key": "mktnews-flash",
-      "f_config_hash": "1ab417a4e0589b80d35322a473a8efed7427c5e9e2d720d971f8db39e898bc40",
+      "f_config_hash": "f04892f059ed3814e14112d4acb5710f040a0aa7c4578f5759f5b10df6206873",
       "f_config_json": {
         "apiUrl": "https://api.mktnews.net/api/flash?type=0&limit=50",
         "headers": {
@@ -675576,16 +675625,17 @@
         "titlePath": "data.title|data.content",
         "sourceName": "MKTNews 快讯",
         "titleRegex": "^【([^】]+)】",
+        "contentPath": "data.content",
         "metricPaths": {
           "important": "important"
         },
         "summaryPath": "data.content",
-        "contentPath": "data.content",
-        "contentFormat": "text",
         "urlTemplate": "https://mktnews.net/flashDetail.html?id={id}",
         "summaryRegex": "^【[^】]+】\\s*(.*)$",
+        "contentFormat": "text",
         "externalIdPath": "id",
-        "publishedAtPath": "time"
+        "publishedAtPath": "time",
+        "contentAllowsTitleEquivalent": true
       },
       "f_heat_weight": 1,
       "f_platform_id": 1101000000002051,
@@ -675844,7 +675894,7 @@
       "f_followable": true,
       "f_source_url": "https://wap.newsmth.net/wap/api/hot/global",
       "f_channel_key": "newsmth-hot",
-      "f_config_hash": "fa186533afa38990932c48ccd6a736e0083075b001149e99fccc6cef0d8d39e2",
+      "f_config_hash": "59c65dcd7e421b09c1499b066cc0ed0fb088d090238ddf72418157e02d158959",
       "f_config_json": {
         "apiUrl": "https://wap.newsmth.net/wap/api/hot/global",
         "headers": {
@@ -675855,8 +675905,10 @@
         "titlePath": "article.subject",
         "authorPath": "article.account.name",
         "sourceName": "水木社区热门话题",
-        "summaryPath": "article.body",
+        "contentPath": "article.body",
+        "summaryPath": "board.title",
         "urlTemplate": "https://wap.newsmth.net/article/{article.topicId}",
+        "contentFormat": "text",
         "externalIdPath": "firstArticleId|article.topicId",
         "publishedAtPath": "article.postTime"
       },
@@ -992934,7 +992986,7 @@
       "f_followable": true,
       "f_source_url": "https://edith.xiaohongshu.com/api/sns/v1/search/hot_list",
       "f_channel_key": "xiaohongshu-hot",
-      "f_config_hash": "72073c1b5da07d384e8c9d76bf9eb1dcf799e7d22a41312be3f3944563c2f6ad",
+      "f_config_hash": "d7d32181d48f488685e950c06e86adcd5a9b75993a8f674dd0c5ce173d9110dc",
       "f_config_json": {
         "apiUrl": "https://edith.xiaohongshu.com/api/sns/v1/search/hot_list",
         "runtimeHeaderStrategy": "xiaohongshu_hot_list",
@@ -992943,7 +992995,6 @@
         "titlePath": "title",
         "hotPath": "score",
         "rawHeatTextPath": "score",
-        "imagePath": "icon",
         "urlTemplate": "https://www.xiaohongshu.com/search_result?keyword={urlEncode:title}",
         "sourceName": "小红书实时热榜"
       },
@@ -1113618,5 +1113669,5 @@
       "f_subscription_catalog_visible": false
     }
   ],
-  "catalogHash": "d9a85514f10aaf6c406a5ac2a6bb549b2c7edc5ab44c0297d922aa9607f8149e"
+  "catalogHash": "9afda512cadda153d298a8b816cfb2707f7945017e449bddd377e78471f9ed2d"
 }

@@ -22,10 +22,12 @@ interface DefaultLayoutProps {
   creationLauncherOpen?: boolean | undefined;
   isHome?: boolean | undefined;
   menuPanelOpen?: boolean | undefined;
+  managementConsoleActive?: boolean | undefined;
   mobileNavOpen?: boolean | undefined;
   navGroups?: NavGroup[] | undefined;
   routeQuery?: Record<string, unknown> | undefined;
   session?: ShellLayoutSession | undefined;
+  showWorkspaceSwitch?: boolean | undefined;
 }
 
 const props = withDefaults(defineProps<DefaultLayoutProps>(), {
@@ -36,10 +38,12 @@ const props = withDefaults(defineProps<DefaultLayoutProps>(), {
   creationLauncherOpen: false,
   isHome: false,
   menuPanelOpen: false,
+  managementConsoleActive: false,
   mobileNavOpen: false,
   navGroups: () => [],
   routeQuery: () => ({}),
   session: () => ({ authenticated: false, user: null }),
+  showWorkspaceSwitch: false,
 });
 
 const emit = defineEmits<{
@@ -54,6 +58,7 @@ const emit = defineEmits<{
   "open-alert": [item: ShellLayoutAlert];
   "toggle-menu-panel": [];
   "utility-menu": [action: string];
+  "switch-workspace-mode": [];
 }>();
 
 const drawerOpen = computed({
@@ -113,7 +118,13 @@ function openCreationPath(path: string) {
 
     <div class="studio-workspace-frame">
       <AppLayout class="studio-main-layout" :class="{ 'studio-main-layout-home': isHome }">
-        <AppHeader :session="session" @open-mobile-nav="drawerOpen = true" />
+        <AppHeader
+          :session="session"
+          :show-workspace-switch="showWorkspaceSwitch"
+          :management-console-active="managementConsoleActive"
+          @open-mobile-nav="drawerOpen = true"
+          @switch-workspace-mode="emit('switch-workspace-mode')"
+        />
 
         <AppLayoutContent class="studio-content">
           <router-view v-slot="{ Component, route: viewRoute }">

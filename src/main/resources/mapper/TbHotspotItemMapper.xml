@@ -1113,6 +1113,112 @@
         <include refid="globalHotspotSearchWhere"/>
     </select>
 
+    <!--
+        全部热榜首屏必须从热点热度索引正向扫描。OFFSET 0 保留相关子查询边界，
+        防止 PostgreSQL 将 EXISTS 改写为“先展开全部渠道事实、再回查热点”的反向计划。
+        f_heat_score 为 NOT NULL，因此 ORDER BY 不需要 NULLS LAST，能够直接匹配热度索引。
+    -->
+    <select id="listGlobalHotspots" resultMap="hotspotItemResultMap">
+        SELECT
+            <include refid="globalHotspotColumns"/>
+        FROM tb_hotspot_item h
+        WHERE h.f_display_status = 'active'
+          AND h.f_last_seen_time &gt;= #{cutoffTime}
+          AND h.f_deleted = 0
+          AND EXISTS (
+              SELECT 1
+              FROM tb_inspiration_channel_item ci
+              JOIN tb_inspiration_channel c
+                ON c.f_id = ci.f_channel_id
+              <include refid="executableHotlistChannelConditions"/>
+              JOIN tb_inspiration_platform p
+                ON p.f_id = c.f_platform_id
+               AND p.f_lifecycle_status = 'active'
+               AND p.f_deleted = 0
+              WHERE ci.f_id = h.f_primary_channel_item_id
+                AND ci.f_deleted = 0
+              <if test="publishedStart != null">
+                AND ci.f_published_time &gt;= #{publishedStart}
+              </if>
+              <if test="publishedEnd != null">
+                AND ci.f_published_time &lt; #{publishedEnd}
+              </if>
+              OFFSET 0
+          )
+        <if test="industryKey != null and industryKey != '' and industryKey != 'all'">
+          AND EXISTS (
+              SELECT 1
+              FROM tb_inspiration_industry_relation relation
+              JOIN tb_inspiration_industry industry
+                ON industry.f_id = relation.f_industry_id
+               AND industry.f_classification_scope = 'content'
+               AND industry.f_deleted = 0
+              WHERE relation.f_target_type = 'hotspot_item'
+                AND relation.f_target_id = h.f_id
+                AND relation.f_deleted = 0
+                AND (relation.f_match_type = 'manual' OR relation.f_is_primary = true)
+                AND industry.f_industry_key = #{industryKey}
+          )
+        </if>
+        ORDER BY
+            h.f_heat_score DESC,
+            h.f_last_seen_time DESC,
+            h.f_id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <!--
+        精确总数使用两个窄物化集合做哈希连接，避免对每条渠道事实随机回查一次热点宽表。
+    -->
+    <select id="countGlobalHotspots" resultType="java.lang.Long">
+        WITH active_hotspots AS MATERIALIZED (
+            SELECT
+                h.f_id,
+                h.f_primary_channel_item_id
+            FROM tb_hotspot_item h
+            WHERE h.f_display_status = 'active'
+              AND h.f_last_seen_time &gt;= #{cutoffTime}
+              AND h.f_deleted = 0
+            <if test="industryKey != null and industryKey != '' and industryKey != 'all'">
+              AND EXISTS (
+                  SELECT 1
+                  FROM tb_inspiration_industry_relation relation
+                  JOIN tb_inspiration_industry industry
+                    ON industry.f_id = relation.f_industry_id
+                   AND industry.f_classification_scope = 'content'
+                   AND industry.f_deleted = 0
+                  WHERE relation.f_target_type = 'hotspot_item'
+                    AND relation.f_target_id = h.f_id
+                    AND relation.f_deleted = 0
+                    AND (relation.f_match_type = 'manual' OR relation.f_is_primary = true)
+                    AND industry.f_industry_key = #{industryKey}
+              )
+            </if>
+        ),
+        eligible_primary_items AS MATERIALIZED (
+            SELECT ci.f_id
+            FROM tb_inspiration_channel_item ci
+            JOIN tb_inspiration_channel c
+              ON c.f_id = ci.f_channel_id
+            <include refid="executableHotlistChannelConditions"/>
+            JOIN tb_inspiration_platform p
+              ON p.f_id = c.f_platform_id
+             AND p.f_lifecycle_status = 'active'
+             AND p.f_deleted = 0
+            WHERE ci.f_deleted = 0
+            <if test="publishedStart != null">
+              AND ci.f_published_time &gt;= #{publishedStart}
+            </if>
+            <if test="publishedEnd != null">
+              AND ci.f_published_time &lt; #{publishedEnd}
+            </if>
+        )
+        SELECT COUNT(*)
+        FROM active_hotspots hotspot
+        JOIN eligible_primary_items source
+          ON source.f_id = hotspot.f_primary_channel_item_id
+    </select>
+
     <sql id="channelFactRowsCte">
         selected_channels AS (
             SELECT

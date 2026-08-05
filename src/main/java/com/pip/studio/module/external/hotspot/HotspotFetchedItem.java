@@ -3,6 +3,7 @@ package com.pip.studio.module.external.hotspot;
 import com.pip.studio.common.util.JsonPayloads;
 import com.pip.studio.module.external.hotspot.model.dto.HotspotSourceAuthorDTO;
 import com.pip.studio.module.external.hotspot.model.dto.HotspotSourceMediaDTO;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -329,6 +330,56 @@ public record HotspotFetchedItem(
                 rawPayloadDigest,
                 format,
                 body,
+                sourceUpdatedAt,
+                authors,
+                media,
+                sourceLifecycle
+        );
+    }
+
+    HotspotFetchedItem withContentSource(String source) {
+        ObjectNode extractPath = JsonPayloads.objectNode();
+        var existing = JsonPayloads.parseJson(extractPathJson);
+        if (existing != null && existing.isObject()) {
+            extractPath.setAll((ObjectNode) existing);
+        }
+        extractPath.put("contentSource", JsonPayloads.valueOrEmpty(source));
+        return new HotspotFetchedItem(
+                title,
+                this.source,
+                url,
+                canonicalUrl,
+                finalUrl,
+                clickUrl,
+                imageUrl,
+                coverSource,
+                coverConfidence,
+                coverFallbackReason,
+                hot,
+                rawHeatValue,
+                heatSignalType,
+                heatConfidence,
+                description,
+                publishedAt,
+                publishedAtRawText,
+                publishedAtSource,
+                publishedAtPrecision,
+                publishedAtConfidence,
+                externalId,
+                rankNo,
+                rankConfidence,
+                rawHeatText,
+                metricType,
+                metricUnit,
+                metricConfidence,
+                metricJson,
+                author,
+                mobileUrl,
+                JsonPayloads.toJsonString(extractPath),
+                fieldCoverageJson,
+                rawPayloadDigest,
+                contentFormat,
+                contentBody,
                 sourceUpdatedAt,
                 authors,
                 media,

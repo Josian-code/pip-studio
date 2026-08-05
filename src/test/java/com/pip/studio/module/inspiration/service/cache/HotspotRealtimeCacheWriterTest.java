@@ -2,6 +2,7 @@ package com.pip.studio.module.inspiration.service.cache;
 
 import com.pip.studio.module.inspiration.model.dto.HotspotFetchedItem;
 import com.pip.studio.module.inspiration.entity.TbInspirationChannel;
+import com.pip.studio.module.inspiration.model.vo.HotspotListVO;
 import com.pip.studio.module.inspiration.service.query.HotspotLightIndexQueryService;
 import com.pip.studio.module.inspiration.support.HotspotTestFixtures;
 import org.junit.jupiter.api.Test;
@@ -12,12 +13,15 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class HotspotRealtimeCacheWriterTest {
@@ -92,6 +96,43 @@ class HotspotRealtimeCacheWriterTest {
 
         assertThat(updated).isZero();
         verifyNoInteractions(lightIndexQueryService);
+    }
+
+    @Test
+    void existingListCacheSkipsRepeatedDatabasePreheat() {
+        TbInspirationChannel channel = channel();
+        channel.setHotlistEnabled(true);
+        HotspotListVO cached = HotspotListVO.builder().ok(true).items(List.of()).build();
+        when(cacheService.listQueryHash(any())).thenReturn("shared-query");
+        when(cacheService.getJson(
+                HotspotRedisKeyPolicy.listCacheKey("shared-query"),
+                HotspotListVO.class
+        )).thenReturn(Optional.of(cached));
+
+        int updated = writer().preheatCommonListCaches(channel);
+
+        assertThat(updated).isZero();
+        verify(lightIndexQueryService, never()).listHotspotsFromPostgres(any());
+        verify(cacheService, never()).tryBuildLock(any(), any());
+    }
+
+    @Test
+    void cacheMissUsesDistributedBuildLockAndWritesOnce() {
+        TbInspirationChannel channel = channel();
+        channel.setHotlistEnabled(true);
+        HotspotListVO payload = HotspotListVO.builder().ok(true).items(List.of()).build();
+        String cacheKey = HotspotRedisKeyPolicy.listCacheKey("shared-query");
+        String lockKey = HotspotRedisKeyPolicy.cacheBuildLockKey("shared-query");
+        when(cacheService.listQueryHash(any())).thenReturn("shared-query");
+        when(cacheService.getJson(cacheKey, HotspotListVO.class)).thenReturn(Optional.empty());
+        when(cacheService.tryBuildLock(any(), any())).thenReturn(true);
+        when(lightIndexQueryService.listHotspotsFromPostgres(any())).thenReturn(payload);
+
+        int updated = writer().preheatCommonListCaches(channel);
+
+        assertThat(updated).isEqualTo(1);
+        verify(cacheService).setJson(eq(cacheKey), any(HotspotListVO.class), any());
+        verify(cacheService).releaseBuildLock(lockKey);
     }
 
     private HotspotRealtimeCacheWriter writer() {

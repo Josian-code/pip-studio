@@ -77,10 +77,6 @@ public class HotspotLightIndexQueryService {
     private static final String DEFAULT_HEAT_VERSION =
             HotspotTrendSnapshotCalculator.HEAT_ALGORITHM_VERSION;
     /**
-     * 前台可展示热点状态。
-     */
-    private static final String DISPLAY_ACTIVE = "active";
-    /**
      * 渠道条目仍在当前榜单。
      */
     private static final String CHANNEL_ITEM_ACTIVE = "active";
@@ -205,9 +201,21 @@ public class HotspotLightIndexQueryService {
         long total;
         List<TbHotspotItem> rows;
         if (keyword.isBlank()) {
-            LambdaQueryWrapper<TbHotspotItem> baseQuery = hotspotQuery(safeForm);
-            total = safeLong(itemMapper.selectCount(baseQuery));
-            rows = itemMapper.selectList(hotspotQuery(safeForm).last(sortAndPageSql(limit, offset)));
+            String industryKey = normalizedFilterKey(safeForm.getIndustryKey());
+            total = safeLong(itemMapper.countGlobalHotspots(
+                    industryKey,
+                    safeForm.getPublishedStart(),
+                    safeForm.getPublishedEnd(),
+                    cutoffTime
+            ));
+            rows = itemMapper.listGlobalHotspots(
+                    industryKey,
+                    safeForm.getPublishedStart(),
+                    safeForm.getPublishedEnd(),
+                    cutoffTime,
+                    limit,
+                    offset
+            );
         } else {
             String industryKey = normalizedFilterKey(safeForm.getIndustryKey());
             total = safeLong(itemMapper.countGlobalSearchHotspots(
@@ -228,7 +236,10 @@ public class HotspotLightIndexQueryService {
             );
         }
         rows = rows == null ? List.of() : rows;
-        Map<Long, HotspotHeatRankRow> globalHeatById = globalHeatById(rows);
+        boolean pageOrderIsGlobalHeatRank = pageOrderIsGlobalHeatRank(safeForm);
+        Map<Long, HotspotHeatRankRow> globalHeatById = pageOrderIsGlobalHeatRank
+                ? Map.of()
+                : globalHeatById(rows);
         GlobalSourceContext sourceContext = globalSourceContext(rows);
         Map<Long, List<HotspotDetailIndustryVO>> industriesByHotspotId =
                 industriesByHotspotIds(rows.stream().map(TbHotspotItem::getId).toList());
@@ -245,7 +256,7 @@ public class HotspotLightIndexQueryService {
                             sourceContext.channelContext()
                     )
                     .toBuilder()
-                    .heatRankNo(globalHeat == null
+                    .heatRankNo(pageOrderIsGlobalHeatRank || globalHeat == null
                             ? offset + index + 1
                             : globalHeat.getHeatRankNo())
                     .industries(industriesByHotspotId.getOrDefault(item.getId(), List.of()))
@@ -276,6 +287,17 @@ public class HotspotLightIndexQueryService {
                 .rateLimited(false)
                 .channelHealthSummary(Map.of("channelCount", channels == null ? 0 : channels.size(), "itemCount", items.size()))
                 .build();
+    }
+
+    private boolean pageOrderIsGlobalHeatRank(HotspotListForm form) {
+        if (form == null) {
+            return true;
+        }
+        String industryKey = normalizedFilterKey(form.getIndustryKey());
+        return clean(form.getKeyword()).isBlank()
+                && (industryKey.isBlank() || "all".equals(industryKey))
+                && form.getPublishedStart() == null
+                && form.getPublishedEnd() == null;
     }
 
     private HotspotListVO listChannelHotspots(
@@ -631,79 +653,6 @@ public class HotspotLightIndexQueryService {
         );
     }
 
-    private LambdaQueryWrapper<TbHotspotItem> hotspotQuery(HotspotListForm form) {
-        LambdaQueryWrapper<TbHotspotItem> query = new LambdaQueryWrapper<TbHotspotItem>()
-                .eq(TbHotspotItem::getDisplayStatus, DISPLAY_ACTIVE);
-        query.apply("""
-                EXISTS (
-                    SELECT 1
-                    FROM tb_inspiration_channel_item ci
-                    JOIN tb_inspiration_channel c
-                      ON c.f_id = ci.f_channel_id
-                     AND c.f_hotlist_enabled = true
-                     AND c.f_lifecycle_status = 'active'
-                     AND c.f_entry_type = 'executable_channel'
-                     AND c.f_config_status = 'ready'
-                     AND c.f_compliance_status = 'allowed'
-                     AND c.f_collect_policy <> 'manual'
-                     AND c.f_manual_required = false
-                     AND c.f_deleted = 0
-                    JOIN tb_inspiration_platform p
-                      ON p.f_id = c.f_platform_id
-                     AND p.f_lifecycle_status = 'active'
-                     AND p.f_deleted = 0
-                    WHERE ci.f_id = tb_hotspot_item.f_primary_channel_item_id
-                      AND ci.f_deleted = 0
-                )
-                """);
-        appendIndustryFilter(query, form.getIndustryKey());
-        LocalDateTime now = currentTime();
-        query.ge(TbHotspotItem::getLastSeenTime, now.minusDays(HOTSPOT_RETENTION_DAYS));
-        appendPublishedTimeFilter(query, form.getPublishedStart(), form.getPublishedEnd());
-        return query;
-    }
-
-    /**
-     * 按归一化热点主来源的发布时间筛选时间范围，保证与热点卡展示时间一致。
-     *
-     * @param query          热点查询条件
-     * @param publishedStart 发布时间下限；为空表示不限制下限
-     * @param publishedEnd   发布时间上限；为空表示不限制上限
-     */
-    private void appendPublishedTimeFilter(
-            LambdaQueryWrapper<TbHotspotItem> query,
-            LocalDateTime publishedStart,
-            LocalDateTime publishedEnd
-    ) {
-        if (publishedStart == null && publishedEnd == null) {
-            return;
-        }
-        query.apply("""
-                EXISTS (
-                    SELECT 1
-                    FROM tb_inspiration_channel_item ci
-                    JOIN tb_inspiration_channel c
-                      ON c.f_id = ci.f_channel_id
-                     AND c.f_hotlist_enabled = true
-                     AND c.f_lifecycle_status = 'active'
-                     AND c.f_entry_type = 'executable_channel'
-                     AND c.f_config_status = 'ready'
-                     AND c.f_compliance_status = 'allowed'
-                     AND c.f_collect_policy <> 'manual'
-                     AND c.f_manual_required = false
-                     AND c.f_deleted = 0
-                    JOIN tb_inspiration_platform p
-                      ON p.f_id = c.f_platform_id
-                     AND p.f_lifecycle_status = 'active'
-                     AND p.f_deleted = 0
-                    WHERE ci.f_id = tb_hotspot_item.f_primary_channel_item_id
-                     AND ci.f_deleted = 0
-                     AND ci.f_published_time >= COALESCE({0}, '-infinity'::timestamp)
-                     AND ci.f_published_time < COALESCE({1}, 'infinity'::timestamp)
-                )
-                """, publishedStart, publishedEnd);
-    }
-
     private void validatePublishedRange(HotspotListForm form) {
         LocalDateTime start = form.getPublishedStart();
         LocalDateTime end = form.getPublishedEnd();
@@ -733,27 +682,6 @@ public class HotspotLightIndexQueryService {
                         (left, right) -> left,
                         LinkedHashMap::new
                 ));
-    }
-
-    private void appendIndustryFilter(LambdaQueryWrapper<TbHotspotItem> query, String industryKey) {
-        String key = clean(industryKey);
-        if (key.isBlank() || "all".equals(key)) {
-            return;
-        }
-        query.apply("""
-                EXISTS (
-                    SELECT 1
-                    FROM tb_inspiration_industry_relation iii
-                    JOIN tb_inspiration_industry ii ON ii.f_id = iii.f_industry_id
-                    WHERE iii.f_target_type = 'hotspot_item'
-                      AND iii.f_target_id = tb_hotspot_item.f_id
-                      AND iii.f_deleted = 0
-                      AND (iii.f_match_type = 'manual' OR iii.f_is_primary = true)
-                      AND ii.f_classification_scope = 'content'
-                      AND ii.f_deleted = 0
-                      AND ii.f_industry_key = {0}
-                )
-                """, key);
     }
 
     private List<HotspotChannelVO> listChannelFilters() {
@@ -1281,14 +1209,6 @@ public class HotspotLightIndexQueryService {
                 .rateLimited(false)
                 .channelHealthSummary(Map.of("channelCount", channels == null ? 0 : channels.size(), "itemCount", 0))
                 .build();
-    }
-
-    private String sortAndPageSql(int limit, int offset) {
-        int safeLimit = Math.max(1, Math.min(limit, MAX_LIMIT));
-        int safeOffset = Math.max(0, offset);
-        return "ORDER BY f_heat_score DESC NULLS LAST, f_last_seen_time DESC NULLS LAST, f_id DESC"
-                + " limit " + safeLimit
-                + " offset " + safeOffset;
     }
 
     /**

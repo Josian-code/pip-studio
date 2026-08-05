@@ -86,15 +86,12 @@ class HotspotLightIndexQueryServiceTest {
     void listHotspotsFromPostgresBuildsFallbackPayloadFromChannelFacts() {
         TbInspirationChannel channel = channel(11L, "hacker-news-top", "hacker-news", "Top", "html");
         TbHotspotItem item = item(101L, 201L, "[201]");
+        item.setHeatScore(new BigDecimal("91.2500"));
         TbInspirationChannelItem channelItem = channelItem(201L, 11L, "hacker-news-top", "hacker-news", 3);
         when(channelMapper.selectList(any())).thenReturn(List.of(channel), List.of(channel));
-        when(itemMapper.selectCount(any())).thenReturn(1L);
-        when(itemMapper.selectList(any())).thenReturn(List.of(item));
-        HotspotHeatRankRow globalHeat = new HotspotHeatRankRow();
-        globalHeat.setHotspotItemId(101L);
-        globalHeat.setHeatRankNo(1);
-        globalHeat.setHeatScore(new BigDecimal("91.2500"));
-        when(itemMapper.listGlobalHeatRanks(any(), any())).thenReturn(List.of(globalHeat));
+        when(itemMapper.countGlobalHotspots(anyString(), any(), any(), any())).thenReturn(1L);
+        when(itemMapper.listGlobalHotspots(anyString(), any(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(List.of(item));
         when(channelItemMapper.selectList(any())).thenReturn(List.of(channelItem));
         when(platformMapper.selectList(any())).thenReturn(List.of(platform(1011L, "hacker-news", "Hacker News")));
         when(itemIndustryMapper.selectList(any())).thenReturn(List.of(itemIndustry("ai")));
@@ -200,8 +197,9 @@ class HotspotLightIndexQueryServiceTest {
         TbInspirationPlatform platform = platform(1011L, "tieba", "百度贴吧");
         platform.setLifecycleStatus("paused");
         when(channelMapper.selectList(any())).thenReturn(List.of(), List.of(channel));
-        when(itemMapper.selectCount(any())).thenReturn(1L);
-        when(itemMapper.selectList(any())).thenReturn(List.of(item(101L, 201L, "[201]")));
+        when(itemMapper.countGlobalHotspots(anyString(), any(), any(), any())).thenReturn(1L);
+        when(itemMapper.listGlobalHotspots(anyString(), any(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(List.of(item(101L, 201L, "[201]")));
         when(channelItemMapper.selectList(any())).thenReturn(List.of(
                 channelItem(201L, 11L, "tieba-hot", "tieba", 1)
         ));
@@ -226,8 +224,9 @@ class HotspotLightIndexQueryServiceTest {
         channelItem.setCurrentRawHeatText("unavailable");
         channelItem.setCurrentRawHeatValue(BigDecimal.ZERO);
         when(channelMapper.selectList(any())).thenReturn(List.of(channel), List.of(channel));
-        when(itemMapper.selectCount(any())).thenReturn(1L);
-        when(itemMapper.selectList(any())).thenReturn(List.of(item(101L, 201L, "[201]")));
+        when(itemMapper.countGlobalHotspots(anyString(), any(), any(), any())).thenReturn(1L);
+        when(itemMapper.listGlobalHotspots(anyString(), any(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(List.of(item(101L, 201L, "[201]")));
         when(channelItemMapper.selectList(any())).thenReturn(List.of(channelItem));
         when(platformMapper.selectList(any())).thenReturn(List.of(
                 platform(1011L, "smzdm", "什么值得买")
@@ -252,8 +251,9 @@ class HotspotLightIndexQueryServiceTest {
         channelItem.setPresenceStatus("off_board");
         channelItem.setHeatScore(new BigDecimal("1.1400"));
         when(channelMapper.selectList(any())).thenReturn(List.of(), List.of(channel));
-        when(itemMapper.selectCount(any())).thenReturn(1L);
-        when(itemMapper.selectList(any())).thenReturn(List.of(item(101L, 201L, "[201]")));
+        when(itemMapper.countGlobalHotspots(anyString(), any(), any(), any())).thenReturn(1L);
+        when(itemMapper.listGlobalHotspots(anyString(), any(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(List.of(item(101L, 201L, "[201]")));
         when(channelItemMapper.selectList(any())).thenReturn(List.of(channelItem));
         when(platformMapper.selectList(any())).thenReturn(List.of(
                 platform(1011L, "hupu", "虎扑")
@@ -288,8 +288,9 @@ class HotspotLightIndexQueryServiceTest {
         primary.setPresenceStatus("off_board");
         primary.setHeatScore(new BigDecimal("1.1400"));
         when(channelMapper.selectList(any())).thenReturn(List.of(), List.of(channel));
-        when(itemMapper.selectCount(any())).thenReturn(1L);
-        when(itemMapper.selectList(any())).thenReturn(List.of(item(101L, 201L, "[202]")));
+        when(itemMapper.countGlobalHotspots(anyString(), any(), any(), any())).thenReturn(1L);
+        when(itemMapper.listGlobalHotspots(anyString(), any(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(List.of(item(101L, 201L, "[202]")));
         when(channelItemMapper.selectList(any())).thenReturn(List.of(primary));
         when(platformMapper.selectList(any())).thenReturn(List.of(
                 platform(1011L, "hupu", "虎扑")
@@ -316,37 +317,33 @@ class HotspotLightIndexQueryServiceTest {
         HotspotListForm form = new HotspotListForm();
         form.setSort("heatChange");
         when(channelMapper.selectList(any())).thenReturn(List.of());
-        when(itemMapper.selectCount(any())).thenReturn(0L);
-        when(itemMapper.selectList(any())).thenReturn(List.of());
+        when(itemMapper.countGlobalHotspots(anyString(), any(), any(), any())).thenReturn(0L);
+        when(itemMapper.listGlobalHotspots(anyString(), any(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(List.of());
 
         service().listHotspotsFromPostgres(form);
 
-        ArgumentCaptor<LambdaQueryWrapper<TbHotspotItem>> captor =
-                ArgumentCaptor.forClass(LambdaQueryWrapper.class);
-        verify(itemMapper).selectList(captor.capture());
-        assertThat(captor.getValue().getSqlSegment())
-                .contains("ORDER BY f_heat_score DESC")
-                .doesNotContain("ORDER BY f_heat_change DESC");
+        verify(itemMapper).listGlobalHotspots(
+                eq(""), isNull(), isNull(), any(LocalDateTime.class), eq(30), eq(0)
+        );
+        verify(itemMapper, never()).listGlobalHeatRanks(any(), any());
     }
 
     @Test
     void listHotspotsFromPostgresDefaultsToHeatScoreOrder() {
         when(channelMapper.selectList(any())).thenReturn(List.of());
-        when(itemMapper.selectCount(any())).thenReturn(0L);
-        when(itemMapper.selectList(any())).thenReturn(List.of());
+        when(itemMapper.countGlobalHotspots(anyString(), any(), any(), any())).thenReturn(0L);
+        when(itemMapper.listGlobalHotspots(anyString(), any(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(List.of());
 
         HotspotListForm form = new HotspotListForm();
         HotspotListVO result = service().listHotspotsFromPostgres(form);
 
         assertThat(form.getSort()).isEqualTo("heatScore");
         assertThat(result.getPagination().getLimit()).isEqualTo(30);
-        ArgumentCaptor<LambdaQueryWrapper<TbHotspotItem>> captor =
-                ArgumentCaptor.forClass(LambdaQueryWrapper.class);
-        verify(itemMapper).selectList(captor.capture());
-        assertThat(captor.getValue().getSqlSegment())
-                .contains("ORDER BY f_heat_score DESC")
-                .contains("limit 30")
-                .doesNotContain("ORDER BY f_heat_change DESC");
+        verify(itemMapper).listGlobalHotspots(
+                eq(""), isNull(), isNull(), any(LocalDateTime.class), eq(30), eq(0)
+        );
     }
 
     @Test
@@ -354,20 +351,19 @@ class HotspotLightIndexQueryServiceTest {
         HotspotListForm form = new HotspotListForm();
         form.setIndustryKey("finance");
         when(channelMapper.selectList(any())).thenReturn(List.of());
-        when(itemMapper.selectCount(any())).thenReturn(0L);
-        when(itemMapper.selectList(any())).thenReturn(List.of());
+        when(itemMapper.countGlobalHotspots(anyString(), any(), any(), any())).thenReturn(0L);
+        when(itemMapper.listGlobalHotspots(anyString(), any(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(List.of());
 
         HotspotListVO result = service().listHotspotsFromPostgres(form);
 
         assertThat(result.getCacheStatus()).isEqualTo("empty");
         assertThat(result.getItems()).isEmpty();
         assertThat(result.getRefreshRecommended()).isTrue();
-        ArgumentCaptor<LambdaQueryWrapper<TbHotspotItem>> captor = ArgumentCaptor.forClass(LambdaQueryWrapper.class);
-        verify(itemMapper).selectCount(captor.capture());
-        assertThat(captor.getValue().getSqlSegment())
-                .contains("tb_inspiration_industry_relation")
-                .contains("f_target_id")
-                .contains("f_industry_key");
+        verify(itemMapper).countGlobalHotspots(eq("finance"), isNull(), isNull(), any(LocalDateTime.class));
+        verify(itemMapper).listGlobalHotspots(
+                eq("finance"), isNull(), isNull(), any(LocalDateTime.class), eq(30), eq(0)
+        );
         verify(itemIndustryMapper, never()).selectList(any());
     }
 
@@ -493,8 +489,9 @@ class HotspotLightIndexQueryServiceTest {
                 List.of(),
                 List.of(channel(12L, "techcrunch-ai", "techcrunch", "TechCrunch", "rss"))
         );
-        when(itemMapper.selectCount(any())).thenReturn(1L);
-        when(itemMapper.selectList(any())).thenReturn(List.of(item));
+        when(itemMapper.countGlobalHotspots(anyString(), any(), any(), any())).thenReturn(1L);
+        when(itemMapper.listGlobalHotspots(anyString(), any(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(List.of(item));
         when(channelItemMapper.selectList(any())).thenReturn(List.of(offBoardPrimary, currentSecondary));
         when(platformMapper.selectList(any())).thenReturn(
                 List.of(platform(1012L, "techcrunch", "TechCrunch"))
@@ -598,8 +595,9 @@ class HotspotLightIndexQueryServiceTest {
         form.setLimit(2);
         TbHotspotItem first = item(101L, 201L, "[201]");
         TbHotspotItem second = item(102L, 202L, "[202]");
-        when(itemMapper.selectCount(any())).thenReturn(12L);
-        when(itemMapper.selectList(any())).thenReturn(List.of(first, second));
+        when(itemMapper.countGlobalHotspots(anyString(), any(), any(), any())).thenReturn(12L);
+        when(itemMapper.listGlobalHotspots(anyString(), any(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(List.of(first, second));
         when(channelItemMapper.selectList(any())).thenReturn(List.of(
                 channelItem(201L, 11L, "hacker-news-top", "hacker-news", 1),
                 channelItem(202L, 11L, "hacker-news-top", "hacker-news", 2)
@@ -615,7 +613,7 @@ class HotspotLightIndexQueryServiceTest {
 
         assertThat(result.getItems()).extracting(HotspotItemVO::getHeatRankNo)
                 .containsExactly(11, 12);
-        verify(itemMapper).listGlobalHeatRanks(any(), any());
+        verify(itemMapper, never()).listGlobalHeatRanks(any(), any());
     }
 
     @Test
@@ -735,23 +733,28 @@ class HotspotLightIndexQueryServiceTest {
         form.setPublishedStart(LocalDateTime.of(2026, 7, 20, 8, 0));
         form.setPublishedEnd(LocalDateTime.of(2026, 7, 21, 8, 0));
         when(channelMapper.selectList(any())).thenReturn(List.of());
-        when(itemMapper.selectCount(any())).thenReturn(0L);
-        when(itemMapper.selectList(any())).thenReturn(List.of());
+        when(itemMapper.countGlobalHotspots(anyString(), any(), any(), any())).thenReturn(0L);
+        when(itemMapper.listGlobalHotspots(anyString(), any(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(List.of());
 
         service().listHotspotsFromPostgres(form);
 
-        ArgumentCaptor<LambdaQueryWrapper<TbHotspotItem>> captor = ArgumentCaptor.forClass(LambdaQueryWrapper.class);
-        verify(itemMapper).selectList(captor.capture());
-        assertThat(captor.getValue().getSqlSegment()).contains("f_published_time");
-        assertThat(captor.getValue().getSqlSegment()).contains("f_last_seen_time");
+        verify(itemMapper).countGlobalHotspots(
+                eq(""), eq(form.getPublishedStart()), eq(form.getPublishedEnd()), any(LocalDateTime.class)
+        );
+        verify(itemMapper).listGlobalHotspots(
+                eq(""), eq(form.getPublishedStart()), eq(form.getPublishedEnd()),
+                any(LocalDateTime.class), eq(30), eq(0)
+        );
     }
 
     @Test
     void listHotspotsFromPostgresDoesNotReloadChannelFiltersAfterFirstPage() {
         HotspotListForm form = new HotspotListForm();
         form.setOffset(10);
-        when(itemMapper.selectCount(any())).thenReturn(0L);
-        when(itemMapper.selectList(any())).thenReturn(List.of());
+        when(itemMapper.countGlobalHotspots(anyString(), any(), any(), any())).thenReturn(0L);
+        when(itemMapper.listGlobalHotspots(anyString(), any(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(List.of());
 
         HotspotListVO result = service().listHotspotsFromPostgres(form);
 
@@ -770,19 +773,16 @@ class HotspotLightIndexQueryServiceTest {
                 platform(1011L, "hacker-news", "Hacker News"),
                 platform(1012L, "manual", "Manual")
         ));
-        when(itemMapper.selectCount(any())).thenReturn(0L);
-        when(itemMapper.selectList(any())).thenReturn(List.of());
+        when(itemMapper.countGlobalHotspots(anyString(), any(), any(), any())).thenReturn(0L);
+        when(itemMapper.listGlobalHotspots(anyString(), any(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(List.of());
 
         HotspotListVO result = service().listHotspotsFromPostgres(new HotspotListForm());
 
         assertThat(result.getChannels())
                 .extracting("channelId", "key")
                 .containsExactly(tuple(11L, "hacker-news-top"));
-        ArgumentCaptor<LambdaQueryWrapper<TbHotspotItem>> queryCaptor = ArgumentCaptor.forClass(LambdaQueryWrapper.class);
-        verify(itemMapper).selectCount(queryCaptor.capture());
-        assertThat(queryCaptor.getValue().getSqlSegment())
-                .contains("f_primary_channel_item_id")
-                .doesNotContain("jsonb_array_elements_text");
+        verify(itemMapper).countGlobalHotspots(eq(""), isNull(), isNull(), any(LocalDateTime.class));
     }
 
     private HotspotLightIndexQueryService service() {

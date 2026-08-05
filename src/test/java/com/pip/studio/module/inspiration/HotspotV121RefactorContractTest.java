@@ -1,11 +1,17 @@
 package com.pip.studio.module.inspiration;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.pip.studio.common.util.JsonPayloads;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -107,6 +113,26 @@ class HotspotV121RefactorContractTest {
                 .contains("\"contentPath\":\"target.excerpt\",\"contentFormat\":\"text\"")
                 .contains("'catalog-hot-baidu-tv-ranking-a9564fa95294'")
                 .contains("\"contentSelector\":\"[class*=''desc_'']\",\"contentFormat\":\"text\"");
+    }
+
+    @Test
+    void canonicalCatalogHashShouldMatchCanonicalPayload() throws IOException, NoSuchAlgorithmException {
+        JsonNode catalog = JsonPayloads.parseJson(read(
+                "docs/product-planning/data/hotspot-reference-coverage/canonical-channel-catalog.json"
+        ));
+        assertThat(catalog).isNotNull();
+
+        ObjectNode payload = JsonPayloads.objectNode();
+        payload.set("schemaVersion", catalog.path("schemaVersion"));
+        payload.set("platforms", catalog.path("platforms"));
+        payload.set("channels", catalog.path("channels"));
+        String actualHash = HexFormat.of().formatHex(
+                MessageDigest.getInstance("SHA-256").digest(
+                        JsonPayloads.toJsonString(payload).getBytes(StandardCharsets.UTF_8)
+                )
+        );
+
+        assertThat(catalog.path("catalogHash").asText()).isEqualTo(actualHash);
     }
 
     private String read(String relativePath) throws IOException {

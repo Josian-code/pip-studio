@@ -102,13 +102,33 @@ public class HotspotRealtimeCacheWriter {
             if (clean(queryHash).isBlank() || !warmedHashes.add(queryHash)) {
                 continue;
             }
+            if (preheatListCache(form, queryHash)) {
+                updatedCount++;
+            }
+        }
+        return updatedCount;
+    }
+
+    private boolean preheatListCache(HotspotListForm form, String queryHash) {
+        String cacheKey = HotspotRedisKeyPolicy.listCacheKey(queryHash);
+        if (cacheService.getJson(cacheKey, HotspotListVO.class).isPresent()) {
+            return false;
+        }
+        String lockKey = HotspotRedisKeyPolicy.cacheBuildLockKey(queryHash);
+        if (!cacheService.tryBuildLock(lockKey, ttlPolicy.cacheBuildLockTtl())) {
+            return false;
+        }
+        try {
+            if (cacheService.getJson(cacheKey, HotspotListVO.class).isPresent()) {
+                return false;
+            }
             HotspotListVO payload = lightIndexQueryService.listHotspotsFromPostgres(form);
             if (payload == null) {
-                continue;
+                return false;
             }
             boolean empty = payload.getItems() == null || payload.getItems().isEmpty();
             cacheService.setJson(
-                    HotspotRedisKeyPolicy.listCacheKey(queryHash),
+                    cacheKey,
                     payload.toBuilder()
                             .cacheStatus(empty
                                     ? HotspotCacheStatusEnum.EMPTY.getValue()
@@ -118,9 +138,10 @@ public class HotspotRealtimeCacheWriter {
                             .build(),
                     ttlPolicy.listCacheTtl()
             );
-            updatedCount++;
+            return true;
+        } finally {
+            cacheService.releaseBuildLock(lockKey);
         }
-        return updatedCount;
     }
 
     /**

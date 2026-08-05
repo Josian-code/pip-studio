@@ -4,8 +4,11 @@ import com.pip.studio.common.util.JsonPayloads;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Element;
 
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -46,6 +49,11 @@ final class HotspotImageCandidateExtractor {
             "favicon", 0.35D,
             "placeholder", 0.1D
     );
+    /**
+     * 同一批次中重复达到该比例的图片通常是“新”“热”等榜单装饰，不是条目内容封面。
+     */
+    private static final double SHARED_DECORATIVE_COVER_RATIO = 0.15D;
+    private static final int SHARED_DECORATIVE_COVER_MIN_COUNT = 3;
 
     private HotspotImageCandidateExtractor() {
     }
@@ -159,6 +167,43 @@ final class HotspotImageCandidateExtractor {
             cleanSource = "platform_cover";
         }
         return new CoverEvidence(cleanUrl, cleanSource, COVER_CONFIDENCE_POLICY.get(cleanSource), "");
+    }
+
+    /**
+     * 识别同一榜单批次中被大量条目共用的装饰图片，避免把榜单徽标当成内容封面。
+     *
+     * @param coverUrls 当前批次的候选封面
+     * @return 应忽略的公共装饰图片地址
+     */
+    static Set<String> sharedDecorativeCoverUrls(List<String> coverUrls) {
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        int candidateCount = 0;
+        for (String coverUrl : coverUrls == null ? List.<String>of() : coverUrls) {
+            String cleanUrl = JsonPayloads.valueOrEmpty(coverUrl).strip();
+            if (cleanUrl.isBlank()) {
+                continue;
+            }
+            candidateCount++;
+            counts.merge(cleanUrl, 1, Integer::sum);
+        }
+        int threshold = Math.max(
+                SHARED_DECORATIVE_COVER_MIN_COUNT,
+                (int) Math.ceil(candidateCount * SHARED_DECORATIVE_COVER_RATIO)
+        );
+        Set<String> shared = new LinkedHashSet<>();
+        counts.forEach((url, count) -> {
+            if (count >= threshold) {
+                shared.add(url);
+            }
+        });
+        return Set.copyOf(shared);
+    }
+
+    /**
+     * 返回已被规则明确排除的封面证据。
+     */
+    static CoverEvidence suppressedCoverEvidence(String reason) {
+        return new CoverEvidence("", "missing", 0D, JsonPayloads.blankDefault(reason, "suppressed_cover"));
     }
 
     /**

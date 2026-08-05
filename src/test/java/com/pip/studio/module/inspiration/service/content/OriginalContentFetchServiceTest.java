@@ -88,6 +88,59 @@ class OriginalContentFetchServiceTest {
     }
 
     @Test
+    void hotlistRssWithFeedBodyReusesFeedWithoutCreatingPageFetchJob() {
+        when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
+        InspirationSubscriptionDetailRow row = new InspirationSubscriptionDetailRow();
+        row.setItemId(501L);
+        row.setTitle("AP News 标题");
+        row.setSummary("AP News 摘要");
+        row.setSourceKind("rss");
+        row.setCollectMode("adapter");
+        row.setContentBody("这是 Feed 已经提供的完整新闻正文，包含足够上下文供用户阅读。");
+        row.setMetaJson("{}");
+        when(channelItemMapper.selectHotspotSourceDetail(101L, 501L)).thenReturn(row);
+
+        InspirationContentFetchVO result = service().submitHotspotSource(context(), 101L, 501L);
+
+        assertThat(result.getContentStatus()).isEqualTo("ready");
+        assertThat(result.getExistingContent()).isTrue();
+        verify(jobService, never()).lockJobCreation(any(), any());
+        verify(jobService, never()).createJobRef(any(), any());
+    }
+
+    @Test
+    void hotlistRssWithOnlySummaryCreatesPageFetchJobWithHotspotContext() {
+        when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
+        InspirationSubscriptionDetailRow row = new InspirationSubscriptionDetailRow();
+        row.setItemId(501L);
+        row.setTitle("AP News 标题");
+        row.setSummary("Feed 只提供了简短摘要，正文需要从原始页面补齐。");
+        row.setInspirationType("article");
+        row.setSourceKind("rss");
+        row.setCollectMode("adapter");
+        row.setCanonicalUrl("https://apnews.com/article/501");
+        row.setMetaJson("{}");
+        when(channelItemMapper.selectHotspotSourceDetail(101L, 501L)).thenReturn(row);
+        TbInspirationChannelItem item = new TbInspirationChannelItem();
+        item.setId(501L);
+        item.setChannelItemKey("source-501");
+        item.setContentFingerprint("fingerprint-501");
+        item.setMetaJson("{}");
+        when(channelItemMapper.selectById(501L)).thenReturn(item);
+        when(channelItemMapper.updateById(any(TbInspirationChannelItem.class))).thenReturn(1);
+        when(jobService.createJobRef(any(), any())).thenReturn(job(101L, "queued"));
+
+        InspirationContentFetchVO result = service().submitHotspotSource(context(), 101L, 501L);
+
+        ArgumentCaptor<JobCreateForm> form = ArgumentCaptor.forClass(JobCreateForm.class);
+        verify(jobService).createJobRef(any(), form.capture());
+        assertThat(form.getValue().getInputJson())
+                .contains("\"hotspot_item_id\":101")
+                .contains("\"item_id\":501");
+        assertThat(result.getContentStatus()).isEqualTo("fetching");
+    }
+
+    @Test
     void hotspotSourceSubmissionUsesHotspotAssociationInsteadOfSubscriptionFollow() {
         when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
         InspirationSubscriptionDetailRow row = new InspirationSubscriptionDetailRow();
@@ -249,6 +302,52 @@ class OriginalContentFetchServiceTest {
                 .contains("page_structured_data", "player.bilibili.com")
                 .contains("page_cover");
         verify(objectStorageService, never()).uploadDeduplicatedBytes(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void hotlistRssJobRunsPageExtractorWhenHotspotContextIsPresent() {
+        TbInspirationChannelItem item = new TbInspirationChannelItem();
+        item.setId(501L);
+        item.setTitle("AP News 标题");
+        item.setSummary("Feed 摘要");
+        item.setChannelItemKey("source-501");
+        item.setContentFingerprint("fingerprint-501");
+        item.setCanonicalUrl("https://apnews.com/article/501");
+        item.setMetaJson("{}");
+        when(channelItemMapper.selectById(501L)).thenReturn(item);
+        when(channelItemMapper.updateById(any(TbInspirationChannelItem.class))).thenReturn(1);
+        when(extractor.extract(item.getCanonicalUrl())).thenReturn(new OriginalContentExtractor.ExtractionResult(
+                item.getCanonicalUrl(),
+                item.getCanonicalUrl(),
+                item.getCanonicalUrl(),
+                item.getTitle(),
+                "AP",
+                "en",
+                item.getSummary(),
+                "html",
+                "<p>This is the complete AP News article body with enough context for reading.</p>",
+                78,
+                "page-fingerprint",
+                "",
+                List.of(),
+                "mozilla-readability",
+                "worker",
+                BigDecimal.ONE,
+                "ready",
+                LocalDateTime.of(2026, 8, 5, 9, 0)
+        ));
+
+        InspirationContentStatusVO result = service().executeFetch(
+                501L,
+                "fingerprint-501",
+                101L,
+                201L
+        );
+
+        assertThat(result.getContentStatus()).isEqualTo("ready");
+        assertThat(result.getContentSource()).isEqualTo("page-readability");
+        verify(extractor).extract(item.getCanonicalUrl());
+        verify(channelItemMapper, never()).usesFeedContentByItemId(501L);
     }
 
     @Test

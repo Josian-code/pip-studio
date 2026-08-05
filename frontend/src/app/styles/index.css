@@ -2169,7 +2169,7 @@ svg {
   gap: 18px;
   border-bottom: 0;
   background: transparent;
-  padding: 14px 22px 0;
+  padding: 8px 16px 0;
   pointer-events: none;
 }
 
@@ -2179,6 +2179,29 @@ svg {
   align-items: center;
   gap: 14px;
   pointer-events: auto;
+}
+
+.studio-header-right {
+  display: flex;
+  align-items: center;
+  pointer-events: auto;
+}
+
+.studio-workspace-switch {
+  height: 32px;
+  border-color: var(--studio-ui-line);
+  border-radius: 8px;
+  background: rgb(255 255 255 / 88%);
+  color: var(--studio-ui-text);
+  box-shadow: 0 4px 14px rgb(31 35 42 / 5%);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.studio-workspace-switch:hover {
+  border-color: var(--studio-ui-line-strong);
+  background: #fff;
 }
 
 .studio-command-title {

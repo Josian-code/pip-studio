@@ -44,9 +44,15 @@ public class OriginalContentFetchJobService implements JobQueueTaskHandler {
         }
         JsonNode input = JobPayloads.parseJsonNode(task.getInputJson());
         Long itemId = longValue(input.path("item_id"));
+        Long hotspotItemId = longValue(input.path("hotspot_item_id"));
         String fingerprint = input.path("content_fingerprint").asText("").trim();
         try {
-            InspirationContentStatusVO result = fetchService.executeFetch(itemId, fingerprint, task.getId());
+            InspirationContentStatusVO result = fetchService.executeFetch(
+                    itemId,
+                    fingerprint,
+                    task.getId(),
+                    hotspotItemId
+            );
             ObjectNode output = JobPayloads.objectNode();
             output.put("channelItemId", itemId == null ? 0L : itemId);
             output.put("contentStatus", result == null ? "failed" : result.getContentStatus());

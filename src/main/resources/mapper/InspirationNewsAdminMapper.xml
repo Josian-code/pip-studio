@@ -92,7 +92,13 @@
                          )
                         THEN 'collection_overdue'
                     ELSE NULL
-                END AS issue_type
+                END AS issue_type,
+                CASE
+                    WHEN c.f_manual_required = true THEN c.f_manual_required_time
+                    WHEN r.f_status IN ('failed', 'timeout') THEN r.f_started_time
+                    WHEN c.f_next_collect_time &lt; #{now} THEN c.f_next_collect_time
+                    ELSE NULL
+                END AS issue_first_detected_time
             FROM tb_inspiration_channel c
             LEFT JOIN tb_inspiration_platform p
               ON p.f_id = c.f_platform_id
@@ -107,7 +113,7 @@
         run_stats AS (
             SELECT
                 COUNT(*) FILTER (WHERE f_finished_time IS NOT NULL) AS completed_run_count,
-                COUNT(*) FILTER (WHERE f_status IN ('succeeded', 'partial_failed')) AS successful_run_count,
+                COUNT(*) FILTER (WHERE f_status = 'succeeded') AS successful_run_count,
                 COUNT(*) FILTER (WHERE f_status IN ('failed', 'timeout')) AS failed_run_count,
                 COUNT(*) FILTER (
                     WHERE f_snapshot_authoritative = true
@@ -175,9 +181,18 @@
             (SELECT COUNT(*) FROM tb_inspiration_platform WHERE f_deleted = 0) AS platform_count,
             COUNT(DISTINCT f_platform_id) FILTER (WHERE f_hotlist_enabled = true) AS hotlist_platform_count,
             COUNT(DISTINCT f_platform_id) FILTER (WHERE hotlist_available) AS available_hotlist_platform_count,
+            (SELECT COUNT(*) FROM tb_inspiration_platform p
+             WHERE p.f_deleted = 0
+               AND NOT EXISTS (
+                   SELECT 1 FROM tb_inspiration_channel c
+                   WHERE c.f_deleted = 0 AND c.f_platform_id = p.f_id
+               )) AS no_channel_platform_count,
             (SELECT COUNT(*) FROM tb_inspiration_platform
              WHERE f_deleted = 0 AND f_create_time &gt;= #{windowStart}) AS platform_new_count,
             COUNT(*) AS channel_count,
+            COUNT(*) FILTER (
+                WHERE hotlist_available OR directly_subscribable OR parameter_template
+            ) AS available_channel_count,
             COUNT(*) FILTER (WHERE f_hotlist_enabled = true) AS hotlist_channel_count,
             COUNT(*) FILTER (WHERE hotlist_available) AS available_hotlist_channel_count,
             COUNT(*) FILTER (WHERE f_create_time &gt;= #{windowStart}) AS channel_new_count,
@@ -216,6 +231,14 @@
                          SELECT 1 FROM tb_inspiration_channel c
                          WHERE c.f_deleted = 0 AND c.f_platform_id = p.f_id
                      )) AS governance_backlog_count,
+            COUNT(*) FILTER (
+                WHERE issue_type IS NOT NULL
+                  AND issue_first_detected_time &gt;= #{windowStart}
+                  AND issue_first_detected_time &lt; #{now}
+            ) AS new_issue_count,
+            COUNT(*) FILTER (WHERE issue_type = 'collection_failed') AS collection_failed_issue_count,
+            COUNT(*) FILTER (WHERE issue_type = 'collection_overdue') AS collection_overdue_issue_count,
+            COUNT(*) FILTER (WHERE issue_type = 'no_snapshot') AS no_snapshot_issue_count,
             MAX(fact_stats.active_channel_item_count) AS active_channel_item_count,
             MAX(fact_stats.active_hotspot_count) AS active_hotspot_count,
             MAX(fact_stats.multi_channel_hotspot_count) AS multi_channel_hotspot_count,
@@ -228,7 +251,35 @@
 
     <select id="listOverviewTrend"
             resultType="com.pip.studio.module.inspiration.model.dto.InspirationAdminOverviewTrendRow">
-        WITH buckets AS (
+        WITH active_follow_channels AS (
+            SELECT DISTINCT f_target_id AS channel_id
+            FROM tb_inspiration_user_follow
+            WHERE f_follow_scene = 'subscription'
+              AND f_target_type = 'channel'
+              AND f_follow_status = 'active'
+              AND f_deleted = 0
+        ),
+        scoped_records AS (
+            SELECT record.*
+            FROM tb_inspiration_collect_record record
+            JOIN tb_inspiration_channel channel
+              ON channel.f_id = record.f_channel_id
+             AND channel.f_deleted = 0
+            LEFT JOIN active_follow_channels follow
+              ON follow.channel_id = channel.f_id
+            WHERE record.f_deleted = 0
+              AND record.f_record_type = 'collect'
+              AND record.f_started_time &gt;= #{windowStart}
+              AND record.f_started_time &lt; #{windowEnd}
+            <if test="scope == 'hotlist'">
+              AND channel.f_hotlist_enabled = true
+            </if>
+            <if test="scope == 'subscription'">
+              AND channel.f_subscription_enabled = true
+              AND follow.channel_id IS NOT NULL
+            </if>
+        ),
+        buckets AS (
             SELECT generate_series(
                 CAST(#{windowStart} AS timestamp),
                 CAST(#{windowEnd} AS timestamp) - make_interval(secs =&gt; #{bucketSeconds}),
@@ -237,9 +288,36 @@
         )
         SELECT
             bucket.bucket_time,
+            COUNT(record.f_id) AS run_count,
+            COUNT(record.f_id) FILTER (WHERE record.f_trigger_type = 'schedule') AS scheduled_run_count,
+            COUNT(record.f_id) FILTER (
+                WHERE record.f_trigger_type = 'schedule'
+                  AND record.f_status = 'succeeded'
+            ) AS scheduled_successful_run_count,
+            COUNT(record.f_id) FILTER (
+                WHERE record.f_trigger_type = 'schedule'
+                  AND record.f_status = 'partial_failed'
+            ) AS scheduled_partial_run_count,
+            COUNT(record.f_id) FILTER (
+                WHERE record.f_trigger_type = 'schedule'
+                  AND record.f_status IN ('failed', 'timeout')
+            ) AS scheduled_failed_run_count,
+            COUNT(record.f_id) FILTER (
+                WHERE record.f_trigger_type = 'schedule'
+                  AND record.f_finished_time IS NULL
+            ) AS scheduled_running_run_count,
             COUNT(record.f_id) FILTER (WHERE record.f_finished_time IS NOT NULL) AS completed_run_count,
-            COUNT(record.f_id) FILTER (WHERE record.f_status IN ('succeeded', 'partial_failed')) AS successful_run_count,
+            COUNT(record.f_id) FILTER (WHERE record.f_status = 'succeeded') AS successful_run_count,
+            COUNT(record.f_id) FILTER (WHERE record.f_status = 'partial_failed') AS partial_run_count,
             COUNT(record.f_id) FILTER (WHERE record.f_status IN ('failed', 'timeout')) AS failed_run_count,
+            COUNT(record.f_id) FILTER (WHERE record.f_finished_time IS NULL) AS running_run_count,
+            COUNT(record.f_id) FILTER (
+                WHERE record.f_snapshot_authoritative = true
+                  AND record.f_status IN ('succeeded', 'partial_failed')
+            ) AS authoritative_snapshot_count,
+            COALESCE(SUM(
+                COALESCE(record.f_inserted_count, 0) + COALESCE(record.f_updated_count, 0)
+            ), 0)::bigint AS content_updated_count,
             COALESCE(SUM(record.f_valid_count) FILTER (WHERE record.f_finished_time IS NOT NULL), 0)::bigint
                 AS valid_item_count,
             COALESCE(SUM(
@@ -249,12 +327,143 @@
                 )
             ) FILTER (WHERE record.f_finished_time IS NOT NULL), 0)::bigint AS total_latency_millis
         FROM buckets bucket
-        LEFT JOIN tb_inspiration_collect_record record
-          ON record.f_deleted = 0
-         AND record.f_started_time &gt;= bucket.bucket_time
+        LEFT JOIN scoped_records record
+          ON record.f_started_time &gt;= bucket.bucket_time
          AND record.f_started_time &lt; bucket.bucket_time + make_interval(secs =&gt; #{bucketSeconds})
         GROUP BY bucket.bucket_time
         ORDER BY bucket.bucket_time
+    </select>
+
+    <select id="selectOverviewBacklog"
+            resultType="com.pip.studio.module.inspiration.model.dto.InspirationAdminOverviewBacklogRow">
+        WITH active_follow_channels AS (
+            SELECT DISTINCT f_target_id AS channel_id
+            FROM tb_inspiration_user_follow
+            WHERE f_follow_scene = 'subscription'
+              AND f_target_type = 'channel'
+              AND f_follow_status = 'active'
+              AND f_deleted = 0
+        ),
+        eligible_channels AS (
+            SELECT channel.*
+            FROM tb_inspiration_channel channel
+            LEFT JOIN active_follow_channels follow
+              ON follow.channel_id = channel.f_id
+            WHERE channel.f_deleted = 0
+              AND channel.f_lifecycle_status = 'active'
+              AND channel.f_entry_type = 'executable_channel'
+              AND channel.f_config_status = 'ready'
+              AND channel.f_compliance_status = 'allowed'
+              AND channel.f_collect_policy != 'manual'
+              AND channel.f_manual_required = false
+              AND (
+                  channel.f_hotlist_enabled = true
+                  OR (
+                      channel.f_subscription_enabled = true
+                      AND (
+                          channel.f_collect_policy != 'on_follow'
+                          OR follow.channel_id IS NOT NULL
+                      )
+                  )
+              )
+            <if test="scope == 'hotlist'">
+              AND channel.f_hotlist_enabled = true
+            </if>
+            <if test="scope == 'subscription'">
+              AND channel.f_subscription_enabled = true
+              AND follow.channel_id IS NOT NULL
+            </if>
+        ),
+        due_stats AS (
+            SELECT
+                COUNT(*) FILTER (WHERE channel.f_next_collect_time &lt;= #{now}) AS due_count,
+                COUNT(*) FILTER (
+                    WHERE channel.f_next_collect_time &lt; (
+                        #{now} - make_interval(
+                            secs =&gt; GREATEST(channel.f_refresh_interval_seconds * 2, 3600)
+                        )
+                    )
+                ) AS overdue_count
+            FROM eligible_channels channel
+            WHERE NOT EXISTS (
+                SELECT 1
+                FROM tb_job job
+                WHERE job.f_type = 'hotspot_global_refresh'
+                  AND job.f_status IN ('queued', 'running')
+                  AND job.f_deleted = 0
+                  AND (job.f_input_json::jsonb -&gt;&gt; 'channel_key') = channel.f_channel_key
+            )
+        ),
+        queued_stats AS (
+            SELECT
+                COUNT(*) AS queued_count,
+                COUNT(*) FILTER (
+                    WHERE job.f_create_time &lt; (
+                        #{now} - make_interval(
+                            secs =&gt; GREATEST(channel.f_refresh_interval_seconds * 2, 3600)
+                        )
+                    )
+                ) AS overdue_count
+            FROM tb_job job
+            JOIN eligible_channels channel
+              ON (job.f_input_json::jsonb -&gt;&gt; 'channel_key') = channel.f_channel_key
+            WHERE job.f_type = 'hotspot_global_refresh'
+              AND job.f_status = 'queued'
+              AND job.f_deleted = 0
+              AND COALESCE(job.f_input_json::jsonb -&gt;&gt; 'source', '') = 'schedule'
+        )
+        SELECT
+            COALESCE(due_stats.due_count, 0) + COALESCE(queued_stats.queued_count, 0)
+                AS current_backlog_count,
+            COALESCE(due_stats.overdue_count, 0) + COALESCE(queued_stats.overdue_count, 0)
+                AS overdue_backlog_count
+        FROM due_stats
+        CROSS JOIN queued_stats
+    </select>
+
+    <select id="listOverviewTriggerBreakdown"
+            resultType="com.pip.studio.module.inspiration.model.dto.InspirationAdminOverviewTriggerRow">
+        WITH active_follow_channels AS (
+            SELECT DISTINCT f_target_id AS channel_id
+            FROM tb_inspiration_user_follow
+            WHERE f_follow_scene = 'subscription'
+              AND f_target_type = 'channel'
+              AND f_follow_status = 'active'
+              AND f_deleted = 0
+        )
+        SELECT
+            record.f_trigger_type AS trigger_type,
+            COUNT(*) AS run_count,
+            COUNT(*) FILTER (WHERE record.f_status IN ('succeeded', 'partial_failed')) AS successful_run_count,
+            COUNT(*) FILTER (WHERE record.f_status IN ('failed', 'timeout')) AS failed_run_count,
+            COALESCE(SUM(record.f_valid_count), 0)::bigint AS valid_item_count
+        FROM tb_inspiration_collect_record record
+        JOIN tb_inspiration_channel channel
+          ON channel.f_id = record.f_channel_id
+         AND channel.f_deleted = 0
+        LEFT JOIN active_follow_channels follow
+          ON follow.channel_id = channel.f_id
+        WHERE record.f_deleted = 0
+          AND record.f_record_type = 'collect'
+          AND record.f_trigger_type &lt;&gt; 'schedule'
+          AND record.f_started_time &gt;= #{windowStart}
+          AND record.f_started_time &lt; #{windowEnd}
+        <if test="scope == 'hotlist'">
+          AND channel.f_hotlist_enabled = true
+        </if>
+        <if test="scope == 'subscription'">
+          AND channel.f_subscription_enabled = true
+          AND follow.channel_id IS NOT NULL
+        </if>
+        GROUP BY record.f_trigger_type
+        ORDER BY CASE record.f_trigger_type
+            WHEN 'first_follow' THEN 1
+            WHEN 'retry' THEN 2
+            WHEN 'viewing' THEN 3
+            WHEN 'websub' THEN 4
+            WHEN 'manual' THEN 5
+            ELSE 99
+        END
     </select>
 
     <select id="listOverviewBreakdown"

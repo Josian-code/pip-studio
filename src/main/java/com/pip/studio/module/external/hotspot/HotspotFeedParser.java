@@ -202,8 +202,13 @@ final class HotspotFeedParser {
             String rawContent = firstNotBlank(childRawText(element, "content:encoded"), childRawText(element, "encoded"));
             String description = cleanFeedContentSummary(rawDescription);
             String contentSummary = cleanFeedContentSummary(rawContent);
+            HotspotFeedContentPolicy.Selection feedContent = HotspotFeedContentPolicy.selectRss(
+                    title,
+                    rawContent,
+                    rawDescription
+            );
             HotspotTextSanitizer.SanitizedContent content = HotspotTextSanitizer.sanitizeContent(
-                    firstNotBlank(rawContent, rawDescription),
+                    feedContent.body(),
                     "",
                     firstNotBlank(referer, endpointUrl)
             );
@@ -248,7 +253,8 @@ final class HotspotFeedParser {
                             referer,
                             endpointUrl
                     )
-            ).withContent(content.format(), content.body(), sourceUpdatedAt);
+            ).withContent(content.format(), content.body(), sourceUpdatedAt)
+                    .withContentSource(feedContent.source());
             result.add(item);
         }
         return result;
@@ -272,8 +278,13 @@ final class HotspotFeedParser {
             }
             String rawSummary = firstNotBlank(childRawText(element, "summary"), childRawText(element, "content"));
             String rawContent = firstNotBlank(childRawText(element, "content"), rawSummary);
+            HotspotFeedContentPolicy.Selection feedContent = HotspotFeedContentPolicy.selectAtom(
+                    title,
+                    childRawText(element, "content"),
+                    childRawText(element, "summary")
+            );
             HotspotTextSanitizer.SanitizedContent content = HotspotTextSanitizer.sanitizeContent(
-                    rawContent,
+                    feedContent.body(),
                     "",
                     firstNotBlank(referer, endpointUrl)
             );
@@ -296,7 +307,8 @@ final class HotspotFeedParser {
             ).withSourceMetadata(
                     List.of(),
                     HotspotFeedHtmlMediaExtractor.extract(rawContent, referer, endpointUrl)
-            ).withContent(content.format(), content.body(), sourceUpdatedAt);
+            ).withContent(content.format(), content.body(), sourceUpdatedAt)
+                    .withContentSource(feedContent.source());
             result.add(item);
         }
         return result;

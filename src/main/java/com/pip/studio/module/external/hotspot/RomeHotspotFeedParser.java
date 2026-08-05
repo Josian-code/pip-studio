@@ -247,8 +247,13 @@ final class RomeHotspotFeedParser {
                 continue;
             }
             String contentSource = firstNotBlank(rawContent, rawDescription);
+            HotspotFeedContentPolicy.Selection feedContent = HotspotFeedContentPolicy.selectAtom(
+                    title,
+                    rawContent,
+                    rawDescription
+            );
             HotspotTextSanitizer.SanitizedContent content = HotspotTextSanitizer.sanitizeContent(
-                    contentSource,
+                    feedContent.body(),
                     "",
                     firstNotBlank(referer, endpointUrl)
             );
@@ -307,7 +312,8 @@ final class RomeHotspotFeedParser {
                             contentSource
                     ))
             ).withSourceMetadata(authors, media)
-                    .withContent(content.format(), content.body(), updatedAt);
+                    .withContent(content.format(), content.body(), updatedAt)
+                    .withContentSource(feedContent.source());
             result.add(item);
         }
         return result;

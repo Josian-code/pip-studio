@@ -2,6 +2,7 @@ package com.pip.studio.module.external.hotspot;
 
 import com.pip.studio.common.code.Code;
 import com.pip.studio.common.exception.BusinessException;
+import com.pip.studio.module.external.hotspot.config.HotspotFetchProperties;
 import org.junit.jupiter.api.Test;
 
 import java.net.InetAddress;
@@ -185,6 +186,37 @@ class WebArticleClientTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting("codeInt")
                 .isEqualTo(Code.HOTSPOT_ARTICLE_TOO_LARGE.getCode());
+    }
+
+    @Test
+    void fakeIpNetworkIsAllowedOnlyBehindAnExplicitlyConfiguredProxy() throws Exception {
+        WebArticleClient.ArticleHttpClient client = (uri, timeout) -> htmlResponse(
+                "<html><body><article><p>代理后的正文</p></article></body></html>"
+        );
+        WebArticleClient.HostResolver fakeIpResolver = host -> List.of(InetAddress.getByName("198.18.0.43"));
+
+        assertThatThrownBy(() -> new WebArticleClient(client, fakeIpResolver).fetch("https://example.com/news"))
+                .isInstanceOf(BusinessException.class)
+                .extracting("codeInt")
+                .isEqualTo(Code.HOTSPOT_URL_BLOCKED.getCode());
+
+        WebArticleClient.ArticleResponse result = new WebArticleClient(client, fakeIpResolver, true)
+                .fetch("https://example.com/news");
+        assertThat(result.html()).contains("代理后的正文");
+    }
+
+    @Test
+    void fakeIpConfigurationRequiresBothSwitchAndUsableProxyEndpoint() {
+        HotspotFetchProperties properties = new HotspotFetchProperties();
+        properties.setAllowFakeIpNetwork(true);
+        assertThat(WebArticleClient.allowProxyFakeIpNetwork(properties)).isFalse();
+
+        properties.setProxyHost("127.0.0.1");
+        properties.setProxyPort(7890);
+        assertThat(WebArticleClient.allowProxyFakeIpNetwork(properties)).isTrue();
+
+        properties.setAllowFakeIpNetwork(false);
+        assertThat(WebArticleClient.allowProxyFakeIpNetwork(properties)).isFalse();
     }
 
     private WebArticleClient adapter(WebArticleClient.ArticleHttpClient client, WebArticleClient.HostResolver resolver) {

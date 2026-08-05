@@ -143,6 +143,23 @@ describe("useIdeasPageRuntime hotspot query contract", () => {
     }
   });
 
+  it("starts the global hotlist request without waiting for filter metadata", async () => {
+    const filters = deferredValue<Awaited<ReturnType<typeof apiMocks.getHotspotFilters>>>();
+    apiMocks.getHotspotFilters.mockReturnValueOnce(filters.promise);
+    const { app } = mountRuntime();
+
+    try {
+      await nextTick();
+      await Promise.resolve();
+      expect(apiMocks.getHotspots).toHaveBeenCalledTimes(1);
+
+      filters.resolve({ channels: [], industries: [] });
+      await flushRuntimePromises();
+    } finally {
+      app.unmount();
+    }
+  });
+
   it("loads the next 30 hotspots when the user scrolls near the list end", async () => {
     apiMocks.getHotspots
       .mockResolvedValueOnce({

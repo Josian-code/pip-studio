@@ -2142,6 +2142,10 @@
   line-height: 22px;
 }
 
+.inspiration-detail-video-fallback {
+  width: 100%;
+}
+
 .inspiration-detail-media-fallback {
   position: relative;
   display: grid;

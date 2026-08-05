@@ -3,7 +3,7 @@ import net from "node:net";
 
 const DNS_CACHE_TTL_MILLIS = 30_000;
 
-export async function assertPublicHttpUrl(value, cache = new Map()) {
+export async function assertPublicHttpUrl(value, cache = new Map(), options = {}) {
   const url = safeHttpUrl(value);
   if (!url) throw new Error("blocked_url");
   const host = url.hostname.toLowerCase();
@@ -12,7 +12,9 @@ export async function assertPublicHttpUrl(value, cache = new Map()) {
   }
   const literalType = net.isIP(host);
   const addresses = literalType ? [host] : await resolveHost(host, cache);
-  if (!addresses.length || addresses.some(isBlockedAddress)) throw new Error("blocked_address");
+  if (!addresses.length || addresses.some((address) => isBlockedAddress(address, options))) {
+    throw new Error("blocked_address");
+  }
   return url;
 }
 
@@ -26,11 +28,14 @@ export function safeHttpUrl(value) {
   }
 }
 
-export function isBlockedAddress(value) {
+export function isBlockedAddress(value, options = {}) {
   const address = String(value || "").toLowerCase().split("%")[0];
-  if (address.startsWith("::ffff:")) return isBlockedAddress(address.slice(7));
+  if (address.startsWith("::ffff:")) return isBlockedAddress(address.slice(7), options);
   if (net.isIP(address) === 4) {
     const [a, b] = address.split(".").map(Number);
+    const allowedProxyFakeIp = options.allowFakeIpNetwork === true
+      && a === 198
+      && (b === 18 || b === 19);
     return a === 0
       || a === 10
       || a === 127
@@ -38,7 +43,7 @@ export function isBlockedAddress(value) {
       || (a === 169 && b === 254)
       || (a === 172 && b >= 16 && b <= 31)
       || (a === 192 && b === 168)
-      || (a === 198 && (b === 18 || b === 19))
+      || (!allowedProxyFakeIp && a === 198 && (b === 18 || b === 19))
       || a >= 224;
   }
   if (net.isIP(address) === 6) {

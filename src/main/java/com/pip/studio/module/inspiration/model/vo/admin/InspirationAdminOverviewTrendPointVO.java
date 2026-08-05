@@ -14,10 +14,21 @@ import java.time.LocalDateTime;
 public class InspirationAdminOverviewTrendPointVO {
 
     LocalDateTime bucketTime;
+    Long runCount;
+    Long scheduledRunCount;
+    Long scheduledSuccessfulRunCount;
+    Long scheduledPartialRunCount;
+    Long scheduledFailedRunCount;
+    Long scheduledRunningRunCount;
     Long completedRunCount;
     Long successfulRunCount;
+    Long partialRunCount;
     Long failedRunCount;
+    Long runningRunCount;
+    Long authoritativeSnapshotCount;
+    Long contentUpdatedCount;
     BigDecimal successRate;
+    BigDecimal completionRate;
     Long validItemCount;
     Long averageLatencyMillis;
 }
