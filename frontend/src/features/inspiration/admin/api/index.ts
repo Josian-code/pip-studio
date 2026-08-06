@@ -36,7 +36,7 @@ export {
   submitAdminChannelTask,
   updateAdminChannel,
   updateAdminPlatform,
-} from "./inspiration-admin.api";
+} from "./requests";
 
 export type {
   AdminAudit,
@@ -79,4 +79,6 @@ export type {
   AdminRunItem,
   AdminSubscriptionSummary,
   PageQuery,
-} from "./inspiration-admin.api";
+} from "./types";
+
+export { normalizeAdminOverview } from "./overview-normalizer";

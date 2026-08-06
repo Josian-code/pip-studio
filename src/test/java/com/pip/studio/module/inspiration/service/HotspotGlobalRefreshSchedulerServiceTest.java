@@ -2,8 +2,8 @@ package com.pip.studio.module.inspiration.service;
 
 import com.pip.studio.common.constant.BasicConstant;
 import com.pip.studio.module.inspiration.model.vo.HotspotRefreshVO;
-import com.pip.studio.module.inspiration.service.collect.HotspotGlobalRefreshSchedulerService;
-import com.pip.studio.module.inspiration.service.collect.HotspotRefreshOrchestrationService;
+import com.pip.studio.module.inspiration.service.hotspot.HotspotGlobalRefreshSchedulerService;
+import com.pip.studio.module.inspiration.service.hotspot.HotspotRefreshOrchestrationService;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
 import com.pip.studio.module.workspace.service.WorkspaceService;
 import org.junit.jupiter.api.extension.ExtendWith;

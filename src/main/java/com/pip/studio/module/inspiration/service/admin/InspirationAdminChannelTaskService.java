@@ -12,7 +12,7 @@ import com.pip.studio.module.inspiration.mapper.TbInspirationChannelMapper;
 import com.pip.studio.module.inspiration.model.form.admin.InspirationAdminChannelCollectJobForm;
 import com.pip.studio.module.inspiration.model.vo.HotspotRefreshVO;
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminChannelCollectJobVO;
-import com.pip.studio.module.inspiration.service.collect.HotspotRefreshOrchestrationService;
+import com.pip.studio.module.inspiration.service.hotspot.HotspotRefreshOrchestrationService;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
 import com.pip.studio.module.workspace.service.WorkspaceService;
 import lombok.RequiredArgsConstructor;

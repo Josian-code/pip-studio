@@ -5,7 +5,7 @@ import type {
   InspirationDiscoveryMode,
   InspirationRouteType,
   InspirationView,
-} from "../api/inspiration.api";
+} from "../api/subscription.api";
 
 export interface InspirationRouteState {
   allChannels?: boolean | undefined;

@@ -1,0 +1,1345 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Pip Studio 场景化图片创作工作台原型" />
+    <title>Pip Studio · 图片创作工作台</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --text: #1d1d1f;
+        --text-secondary: #424245;
+        --muted: #6e6e73;
+        --faint: #86868b;
+        --line: rgb(29 29 31 / 9%);
+        --line-strong: rgb(29 29 31 / 15%);
+        --surface: #fff;
+        --surface-muted: #f5f5f7;
+        --surface-hover: #efeff2;
+        --workspace: #fff;
+        --accent: #5e5ce6;
+        --accent-hover: #4f4dcc;
+        --accent-soft: #f1efff;
+        --pink: #f02f8f;
+        --pink-soft: #ffe9f3;
+        --success: #248a3d;
+        --focus: 0 0 0 3px rgb(0 102 204 / 18%);
+        --card-shadow: 0 0 0 1px rgb(15 23 42 / 3.5%), 0 8px 22px rgb(15 23 42 / 4.5%);
+        --shell:
+          radial-gradient(circle at 8% 4%, rgb(166 119 255 / 8%) 0, transparent 30%),
+          radial-gradient(circle at 100% 10%, rgb(197 156 255 / 6%) 0, transparent 34%),
+          radial-gradient(circle at 12% 52%, rgb(86 177 255 / 5%) 0, transparent 38%),
+          linear-gradient(180deg, #fbf8ff 0%, #f2f5ff 42%, #eff5ff 100%);
+      }
+
+      * { box-sizing: border-box; }
+      html, body { min-width: 360px; min-height: 100%; }
+      body {
+        margin: 0;
+        color: var(--text);
+        background: var(--shell);
+        font-family: "Geist", -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Microsoft YaHei", sans-serif;
+        letter-spacing: 0;
+      }
+      button, input, textarea, select { font: inherit; }
+      button { cursor: pointer; }
+      button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: none; box-shadow: var(--focus); }
+      svg { display: block; width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+      .app-shell {
+        height: 100dvh;
+        display: grid;
+        grid-template-columns: 84px 248px minmax(0, 1fr);
+        overflow: hidden;
+      }
+      .global-rail {
+        display: flex;
+        min-height: 0;
+        flex-direction: column;
+        align-items: center;
+        gap: 7px;
+        padding: 14px 10px 16px;
+      }
+      .brand-button {
+        display: grid;
+        width: 46px;
+        height: 46px;
+        place-items: center;
+        margin-bottom: 2px;
+        border: 0;
+        border-radius: 16px;
+        background: transparent;
+      }
+      .brand-button:hover { background: rgb(255 255 255 / 42%); }
+      .brand-button img { width: 38px; height: 38px; object-fit: contain; }
+      .rail-button {
+        display: grid;
+        width: 56px;
+        min-height: 48px;
+        place-items: center;
+        gap: 2px;
+        border: 0;
+        border-radius: 16px;
+        background: transparent;
+        color: #000;
+        padding: 5px 2px;
+        font-size: 11px;
+      }
+      .rail-button svg { width: 20px; height: 20px; }
+      .rail-button:hover { background: rgb(255 255 255 / 42%); }
+      .rail-button.active { background: rgb(255 255 255 / 60%); color: var(--accent); }
+      .rail-create {
+        background: #1d1d1f;
+        color: #fff;
+      }
+      .rail-create:hover { background: #000; }
+      .rail-spacer { flex: 1; }
+      .rail-avatar {
+        display: grid;
+        width: 36px;
+        height: 36px;
+        place-items: center;
+        border: 1px solid rgb(29 29 31 / 10%);
+        border-radius: 50%;
+        background: rgb(255 255 255 / 62%);
+        color: var(--text-secondary);
+        font-size: 12px;
+        font-weight: 650;
+      }
+
+      .scene-menu {
+        min-width: 0;
+        min-height: 0;
+        margin: 8px 0;
+        display: grid;
+        grid-template-rows: auto auto minmax(0, 1fr) auto;
+        overflow: hidden;
+        border-radius: 22px 0 0 22px;
+        background: rgb(255 255 255 / 78%);
+        border-right: 1px solid var(--line);
+        padding: 24px 14px 18px;
+      }
+      .scene-menu-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 0 8px 18px;
+      }
+      .scene-menu-head strong { font-size: 17px; line-height: 24px; }
+      .back-button {
+        display: grid;
+        width: 32px;
+        height: 32px;
+        place-items: center;
+        border: 0;
+        border-radius: 10px;
+        background: transparent;
+        color: var(--muted);
+      }
+      .back-button:hover { background: var(--surface-muted); color: var(--text); }
+      .back-button svg { width: 17px; height: 17px; }
+      .category-field {
+        display: grid;
+        gap: 7px;
+        padding: 0 8px 18px;
+        border-bottom: 1px solid var(--line);
+      }
+      .category-field span, .menu-label { color: var(--faint); font-size: 12px; font-weight: 600; line-height: 16px; }
+      .category-select-wrap { position: relative; }
+      .category-select-wrap svg {
+        position: absolute;
+        right: 10px;
+        top: 50%;
+        width: 15px;
+        height: 15px;
+        color: var(--muted);
+        pointer-events: none;
+        transform: translateY(-50%);
+      }
+      .category-select {
+        width: 100%;
+        height: 42px;
+        appearance: none;
+        border: 1px solid var(--line-strong);
+        border-radius: 11px;
+        background: var(--surface);
+        color: var(--text);
+        padding: 0 34px 0 11px;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .scene-scroll { min-height: 0; overflow-y: auto; padding: 17px 2px; scrollbar-width: none; }
+      .scene-scroll::-webkit-scrollbar { display: none; }
+      .menu-label { display: block; padding: 0 8px 8px; }
+      .scene-list { display: grid; gap: 3px; }
+      .scene-button {
+        display: grid;
+        width: 100%;
+        min-height: 54px;
+        grid-template-columns: 34px minmax(0, 1fr) 15px;
+        align-items: center;
+        gap: 9px;
+        border: 0;
+        border-radius: 12px;
+        background: transparent;
+        color: var(--text);
+        padding: 7px 8px;
+        text-align: left;
+      }
+      .scene-button:hover { background: rgb(29 29 31 / 4.5%); }
+      .scene-button.active { background: #fff; box-shadow: 0 5px 16px rgb(29 29 31 / 7%); }
+      .scene-icon {
+        display: grid;
+        width: 34px;
+        height: 34px;
+        place-items: center;
+        border-radius: 10px;
+        background: var(--pink-soft);
+        color: var(--pink);
+      }
+      .scene-icon svg { width: 17px; height: 17px; }
+      .scene-copy { min-width: 0; display: grid; gap: 1px; }
+      .scene-copy strong { overflow: hidden; font-size: 13px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+      .scene-copy small { overflow: hidden; color: var(--faint); font-size: 11px; line-height: 15px; text-overflow: ellipsis; white-space: nowrap; }
+      .scene-button > svg { width: 14px; height: 14px; color: var(--faint); }
+      .menu-note {
+        margin: 0 4px;
+        border-top: 1px solid var(--line);
+        padding: 15px 8px 0;
+        color: var(--muted);
+        font-size: 11px;
+        line-height: 17px;
+      }
+
+      .workspace-frame {
+        min-width: 0;
+        min-height: 0;
+        margin: 8px 8px 8px 0;
+        overflow: hidden;
+        border-radius: 0 26px 26px 0;
+        background: var(--workspace);
+      }
+      .workspace {
+        height: 100%;
+        min-width: 0;
+        overflow-y: auto;
+        scrollbar-width: none;
+      }
+      .workspace::-webkit-scrollbar { display: none; }
+      .workspace-inner { width: min(1420px, 100%); margin: 0 auto; padding: 30px 40px 48px; }
+      .workspace-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 20px;
+        margin-bottom: 20px;
+      }
+      .breadcrumbs { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 7px; color: var(--faint); font-size: 12px; }
+      .breadcrumbs button { border: 0; background: transparent; color: inherit; padding: 0; }
+      .breadcrumbs button:hover { color: var(--text); }
+      .workspace-title h1 { margin: 0; font-size: 23px; font-weight: 650; line-height: 31px; }
+      .workspace-title p { max-width: 720px; margin: 5px 0 0; color: var(--muted); font-size: 13px; line-height: 19px; }
+      .head-actions { display: flex; align-items: center; gap: 8px; }
+      .quiet-button, .primary-button {
+        display: inline-flex;
+        min-height: 38px;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        border-radius: 10px;
+        padding: 0 12px;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .quiet-button { border: 1px solid var(--line-strong); background: #fff; color: var(--text); }
+      .quiet-button:hover { background: var(--surface-muted); }
+      .primary-button { border: 1px solid var(--accent); background: var(--accent); color: #fff; }
+      .primary-button:hover { border-color: var(--accent-hover); background: var(--accent-hover); }
+      .quiet-button svg, .primary-button svg { width: 16px; height: 16px; }
+
+      .operation-section {
+        display: grid;
+        gap: 9px;
+        margin-bottom: 18px;
+        padding-bottom: 16px;
+        border-bottom: 1px solid var(--line);
+      }
+      .operation-label { color: var(--faint); font-size: 12px; font-weight: 600; line-height: 16px; }
+      .operation-tabs { display: flex; align-items: center; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+      .operation-tabs::-webkit-scrollbar { display: none; }
+      .operation-button {
+        flex: 0 0 auto;
+        min-height: 38px;
+        border: 1px solid var(--line-strong);
+        border-radius: 10px;
+        background: #fff;
+        color: var(--muted);
+        padding: 0 13px;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .operation-button:hover { color: var(--text); background: var(--surface-muted); }
+      .operation-button.active { border-color: rgb(94 92 230 / 28%); background: var(--accent-soft); color: var(--accent); }
+
+      .source-banner {
+        display: none;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 14px;
+        margin-bottom: 16px;
+        border: 1px solid rgb(36 138 61 / 18%);
+        border-radius: 12px;
+        background: rgb(236 249 239);
+        color: #1e6d32;
+        padding: 11px 13px;
+        font-size: 12px;
+        line-height: 18px;
+      }
+      .source-banner.visible { display: flex; }
+      .source-banner strong { display: block; }
+      .source-banner button { border: 0; background: transparent; color: inherit; padding: 0; font-weight: 600; }
+
+      .work-grid {
+        display: grid;
+        grid-template-columns: minmax(480px, 0.88fr) minmax(420px, 1.12fr);
+        align-items: start;
+        gap: 18px;
+      }
+      .compose-panel, .result-panel {
+        min-width: 0;
+        border-radius: 16px;
+        background: #fff;
+        box-shadow: var(--card-shadow);
+      }
+      .panel-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+        border-bottom: 1px solid var(--line);
+        padding: 18px 20px 15px;
+      }
+      .panel-head h2 { margin: 0; font-size: 17px; font-weight: 650; line-height: 24px; }
+      .panel-head p { margin: 3px 0 0; color: var(--muted); font-size: 12px; line-height: 17px; }
+      .reset-button { border: 0; background: transparent; color: var(--muted); padding: 4px 0; font-size: 12px; }
+      .reset-button:hover { color: var(--accent); }
+      .compose-body { padding: 18px 20px 20px; }
+      .form-section { display: grid; gap: 10px; border-bottom: 1px solid var(--line); padding: 17px 0; }
+      .form-section:first-child { padding-top: 0; }
+      .form-section:last-of-type { border-bottom: 0; }
+      .form-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+      .form-section-head h3 { margin: 0; font-size: 14px; font-weight: 650; line-height: 20px; }
+      .form-section-head span { color: var(--faint); font-size: 11px; line-height: 16px; }
+      .source-tabs { display: flex; gap: 6px; }
+      .source-tab {
+        min-height: 34px;
+        border: 1px solid var(--line-strong);
+        border-radius: 9px;
+        background: #fff;
+        color: var(--muted);
+        padding: 0 10px;
+        font-size: 12px;
+        font-weight: 600;
+      }
+      .source-tab:hover { background: var(--surface-muted); color: var(--text); }
+      .source-tab.active { border-color: rgb(94 92 230 / 28%); background: var(--accent-soft); color: var(--accent); }
+      .reference-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+      .reference-slot {
+        position: relative;
+        min-height: 142px;
+        display: grid;
+        place-items: center;
+        overflow: hidden;
+        border: 1px dashed rgb(29 29 31 / 20%);
+        border-radius: 11px;
+        background: #fafafd;
+        color: var(--muted);
+        padding: 12px;
+        text-align: center;
+      }
+      .reference-slot.required { border-color: rgb(94 92 230 / 34%); background: #faf9ff; }
+      .reference-slot.has-image { border-style: solid; padding: 0; }
+      .reference-slot img { width: 100%; height: 142px; object-fit: cover; }
+      .slot-copy { display: grid; justify-items: center; gap: 5px; font-size: 11px; line-height: 16px; }
+      .slot-copy svg { width: 25px; height: 25px; color: var(--accent); }
+      .slot-copy strong { color: var(--text); font-size: 13px; }
+      .slot-copy button { border: 0; background: transparent; color: var(--accent); padding: 2px 0; font-size: 11px; font-weight: 600; }
+      .remove-reference {
+        position: absolute;
+        top: 7px;
+        right: 7px;
+        display: none;
+        min-height: 28px;
+        border: 0;
+        border-radius: 8px;
+        background: rgb(29 29 31 / 70%);
+        color: #fff;
+        padding: 0 8px;
+        font-size: 11px;
+      }
+      .reference-slot.has-image .remove-reference { display: block; }
+      .field { display: grid; gap: 7px; }
+      .field label { color: var(--text-secondary); font-size: 12px; font-weight: 600; line-height: 17px; }
+      .field textarea, .field input, .field select {
+        width: 100%;
+        border: 1px solid var(--line-strong);
+        border-radius: 10px;
+        background: #fff;
+        color: var(--text);
+        font-size: 13px;
+      }
+      .field textarea { min-height: 94px; resize: vertical; padding: 10px 11px; line-height: 19px; }
+      .field input, .field select { height: 40px; padding: 0 11px; }
+      .field-note { color: var(--faint); font-size: 11px; line-height: 16px; }
+      .prompt-examples { display: flex; flex-wrap: wrap; gap: 6px; }
+      .prompt-example {
+        min-height: 29px;
+        border: 0;
+        border-radius: 8px;
+        background: var(--surface-muted);
+        color: var(--muted);
+        padding: 0 9px;
+        font-size: 11px;
+      }
+      .prompt-example:hover { background: var(--surface-hover); color: var(--text); }
+      .ratio-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+      .ratio-button {
+        min-width: 0;
+        min-height: 54px;
+        display: grid;
+        place-items: center;
+        align-content: center;
+        gap: 4px;
+        border: 1px solid var(--line-strong);
+        border-radius: 9px;
+        background: #fff;
+        color: var(--muted);
+        font-size: 11px;
+      }
+      .ratio-shape { display: block; width: var(--w); height: var(--h); max-width: 22px; max-height: 19px; border: 1.5px solid currentColor; border-radius: 2px; }
+      .ratio-button:hover { background: var(--surface-muted); color: var(--text); }
+      .ratio-button.active { border-color: rgb(94 92 230 / 34%); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+      .setting-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+      .setting { display: grid; gap: 7px; }
+      .setting > span { color: var(--text-secondary); font-size: 11px; font-weight: 600; }
+      .segmented {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 3px;
+        border-radius: 9px;
+        background: var(--surface-muted);
+        padding: 3px;
+      }
+      .segment {
+        min-height: 32px;
+        border: 0;
+        border-radius: 7px;
+        background: transparent;
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 600;
+      }
+      .segment.active { background: #fff; color: var(--text); box-shadow: 0 1px 4px rgb(29 29 31 / 9%); }
+      .count-control {
+        display: flex;
+        height: 38px;
+        align-items: center;
+        justify-content: space-between;
+        border: 1px solid var(--line-strong);
+        border-radius: 9px;
+        padding: 0 6px 0 11px;
+      }
+      .count-control strong { font-size: 13px; }
+      .stepper { display: flex; gap: 4px; }
+      .stepper button {
+        display: grid;
+        width: 27px;
+        height: 27px;
+        place-items: center;
+        border: 0;
+        border-radius: 7px;
+        background: var(--surface-muted);
+        color: var(--muted);
+      }
+      .stepper button:hover { color: var(--accent); }
+      .compose-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        margin-top: 18px;
+        border-top: 1px solid var(--line);
+        padding-top: 16px;
+      }
+      .cost-note { color: var(--muted); font-size: 11px; line-height: 16px; }
+      .generate-button {
+        display: inline-flex;
+        min-width: 132px;
+        min-height: 44px;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        border: 0;
+        border-radius: 11px;
+        background: var(--accent);
+        color: #fff;
+        padding: 0 18px;
+        font-size: 13px;
+        font-weight: 650;
+      }
+      .generate-button:hover { background: var(--accent-hover); }
+      .generate-button:disabled { cursor: wait; opacity: .68; }
+      .generate-button svg { width: 16px; height: 16px; }
+
+      .result-panel { overflow: hidden; }
+      .result-tabs { display: flex; align-items: center; gap: 5px; }
+      .result-tab {
+        min-height: 31px;
+        border: 0;
+        border-radius: 8px;
+        background: transparent;
+        color: var(--muted);
+        padding: 0 9px;
+        font-size: 11px;
+        font-weight: 600;
+      }
+      .result-tab.active { background: var(--surface-muted); color: var(--text); }
+      .result-body { padding: 16px; }
+      .recipe-note {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+        margin-bottom: 13px;
+        border: 1px solid rgb(94 92 230 / 14%);
+        border-radius: 10px;
+        background: var(--accent-soft);
+        color: #504daf;
+        padding: 9px 10px;
+        font-size: 11px;
+        line-height: 17px;
+      }
+      .recipe-note svg { width: 15px; height: 15px; flex: 0 0 auto; margin-top: 1px; }
+      .case-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+      .case-card {
+        position: relative;
+        min-width: 0;
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: 11px;
+        background: var(--surface-muted);
+      }
+      .case-card img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; transition: transform 190ms ease; }
+      .case-card:hover img { transform: scale(1.025); }
+      .case-card footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        background: #fff;
+        padding: 9px 10px;
+      }
+      .case-copy { min-width: 0; display: grid; gap: 1px; }
+      .case-copy strong { overflow: hidden; font-size: 12px; line-height: 17px; text-overflow: ellipsis; white-space: nowrap; }
+      .case-copy span { color: var(--faint); font-size: 10px; line-height: 14px; }
+      .apply-case {
+        flex: 0 0 auto;
+        min-height: 29px;
+        border: 0;
+        border-radius: 8px;
+        background: var(--accent-soft);
+        color: var(--accent);
+        padding: 0 8px;
+        font-size: 10px;
+        font-weight: 650;
+      }
+      .apply-case:hover { background: #e8e5ff; }
+      .result-empty {
+        min-height: 420px;
+        display: none;
+        place-items: center;
+        color: var(--muted);
+        text-align: center;
+      }
+      .result-empty.visible { display: grid; }
+      .result-empty svg { width: 34px; height: 34px; margin: 0 auto 10px; color: var(--faint); }
+      .result-empty strong { display: block; color: var(--text); font-size: 14px; }
+      .result-empty p { max-width: 260px; margin: 5px auto 0; font-size: 11px; line-height: 17px; }
+      .generated-grid { display: none; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+      .generated-grid.visible { display: grid; }
+      .generated-card { position: relative; overflow: hidden; border-radius: 11px; background: var(--surface-muted); }
+      .generated-card img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+      .generated-actions {
+        position: absolute;
+        right: 8px;
+        bottom: 8px;
+        display: flex;
+        gap: 5px;
+      }
+      .generated-actions button {
+        display: grid;
+        width: 31px;
+        height: 31px;
+        place-items: center;
+        border: 1px solid rgb(255 255 255 / 40%);
+        border-radius: 9px;
+        background: rgb(29 29 31 / 66%);
+        color: #fff;
+      }
+      .generated-actions svg { width: 14px; height: 14px; }
+      .loading-grid { display: none; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+      .loading-grid.visible { display: grid; }
+      .skeleton { aspect-ratio: 4 / 3; border-radius: 11px; background: linear-gradient(90deg, #f1f1f3 25%, #fafafa 37%, #f1f1f3 63%); background-size: 400% 100%; animation: shimmer 1.25s infinite; }
+      @keyframes shimmer { 0% { background-position: 100% 0; } 100% { background-position: 0 0; } }
+
+      .picker-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 20;
+        display: none;
+        place-items: center;
+        background: rgb(29 29 31 / 28%);
+        padding: 28px;
+      }
+      .picker-overlay.visible { display: grid; }
+      .picker {
+        width: min(980px, calc(100vw - 56px));
+        max-height: min(720px, calc(100dvh - 56px));
+        display: grid;
+        grid-template-rows: auto auto minmax(0, 1fr);
+        overflow: hidden;
+        border-radius: 20px;
+        background: #fff;
+        box-shadow: 0 28px 90px rgb(29 29 31 / 24%);
+      }
+      .picker-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 22px 14px; }
+      .picker-head h2 { margin: 0; font-size: 19px; }
+      .picker-close { display: grid; width: 34px; height: 34px; place-items: center; border: 0; border-radius: 10px; background: var(--surface-muted); }
+      .picker-tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--line); padding: 0 22px 14px; }
+      .picker-tab { min-height: 34px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); padding: 0 11px; font-size: 12px; font-weight: 600; }
+      .picker-tab.active { background: var(--accent-soft); color: var(--accent); }
+      .picker-grid { min-height: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 11px; overflow-y: auto; padding: 18px 22px 22px; }
+      .picker-card { min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 11px; background: #fff; padding: 0; text-align: left; }
+      .picker-card img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+      .picker-card strong { display: block; overflow: hidden; padding: 8px 9px 1px; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+      .picker-card span { display: block; color: var(--faint); padding: 0 9px 9px; font-size: 10px; }
+
+      .toast {
+        position: fixed;
+        right: 24px;
+        bottom: 24px;
+        z-index: 30;
+        display: none;
+        min-height: 40px;
+        align-items: center;
+        border-radius: 11px;
+        background: #1d1d1f;
+        color: #fff;
+        padding: 0 13px;
+        box-shadow: 0 15px 38px rgb(29 29 31 / 22%);
+        font-size: 12px;
+      }
+      .toast.visible { display: flex; }
+
+      @media (width <= 1180px) {
+        .app-shell { grid-template-columns: 72px 224px minmax(0, 1fr); }
+        .workspace-inner { padding-right: 28px; padding-left: 28px; }
+        .work-grid { grid-template-columns: 1fr; }
+      }
+      @media (width <= 820px) {
+        .app-shell { grid-template-columns: 64px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+        .global-rail { grid-row: 1 / 3; padding-right: 6px; padding-left: 6px; }
+        .scene-menu {
+          grid-column: 2;
+          grid-row: 1;
+          margin: 8px 8px 0 0;
+          grid-template-columns: auto minmax(170px, 240px) minmax(0, 1fr);
+          grid-template-rows: auto;
+          align-items: center;
+          border-radius: 20px 20px 0 0;
+          border-right: 0;
+          border-bottom: 1px solid var(--line);
+          padding: 12px;
+        }
+        .scene-menu-head { padding: 0 8px; }
+        .category-field { border: 0; padding: 0 8px; }
+        .category-field > span:first-child, .menu-label, .menu-note { display: none; }
+        .scene-scroll { overflow-x: auto; padding: 0; }
+        .scene-list { display: flex; gap: 5px; }
+        .scene-button { min-width: 142px; grid-template-columns: 30px minmax(0, 1fr); }
+        .scene-button > svg, .scene-copy small { display: none; }
+        .scene-icon { width: 30px; height: 30px; }
+        .workspace-frame { grid-column: 2; grid-row: 2; margin-top: 0; border-radius: 0 0 22px 22px; }
+        .workspace-inner { padding: 24px 20px 40px; }
+      }
+      @media (width <= 620px) {
+        .app-shell { display: block; height: auto; overflow: visible; }
+        .global-rail {
+          position: sticky;
+          top: 0;
+          z-index: 10;
+          height: 58px;
+          flex-direction: row;
+          background: rgb(250 248 255 / 94%);
+          backdrop-filter: blur(16px);
+          padding: 6px 10px;
+        }
+        .brand-button { width: 40px; height: 40px; margin: 0 3px 0 0; }
+        .brand-button img { width: 34px; height: 34px; }
+        .rail-button { width: 44px; min-height: 42px; }
+        .rail-button span { display: none; }
+        .rail-spacer { flex: 1; }
+        .rail-avatar { width: 32px; height: 32px; }
+        .scene-menu {
+          position: sticky;
+          top: 58px;
+          z-index: 9;
+          margin: 0;
+          grid-template-columns: minmax(0, 1fr);
+          grid-template-rows: auto auto;
+          border-radius: 0;
+          background: rgb(255 255 255 / 94%);
+          backdrop-filter: blur(16px);
+        }
+        .scene-menu-head { display: none; }
+        .category-field {
+          grid-column: 1;
+          grid-row: 1;
+          width: 100%;
+          padding: 0 0 8px;
+        }
+        .category-select-wrap { display: block; width: 100%; }
+        .scene-scroll { grid-column: 1; grid-row: 2; margin-top: 0; }
+        .workspace-frame { margin: 0; border-radius: 0; overflow: visible; }
+        .workspace { height: auto; overflow: visible; }
+        .workspace-inner { padding: 20px 14px 36px; }
+        .workspace-head { display: grid; }
+        .head-actions { justify-content: flex-start; }
+        .ratio-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        .setting-grid, .reference-grid { grid-template-columns: 1fr; }
+        .case-grid, .generated-grid, .loading-grid { grid-template-columns: 1fr; }
+        .picker-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after { animation: none !important; transition: none !important; }
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" aria-hidden="true" style="position:absolute">
+      <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"></path></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"></path></symbol>
+      <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 11 9-8 9 8"></path><path d="M5 10v10h14V10M9 20v-6h6v6"></path></symbol>
+      <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 22h4"></path><path d="M15.1 14c.6-.8 1.9-2.2 1.9-5A5 5 0 0 0 7 9c0 2.8 1.3 4.2 1.9 5 .5.7.7 1.2.8 2h4.6c.1-.8.3-1.3.8-2Z"></path></symbol>
+      <symbol id="i-image" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"></rect><circle cx="9" cy="9" r="2"></circle><path d="m21 15-5-5L5 21"></path></symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3Z"></path></symbol>
+      <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"></path></symbol>
+      <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"></path></symbol>
+      <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"></path></symbol>
+      <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="m12 3-1.9 4.7a2 2 0 0 1-1.1 1.1L4.3 10.7 9 12.6a2 2 0 0 1 1.1 1.1L12 18.4l1.9-4.7a2 2 0 0 1 1.1-1.1l4.7-1.9L15 8.8a2 2 0 0 1-1.1-1.1L12 3Z"></path><path d="M5 3v4M3 5h4M19 17v4M17 19h4"></path></symbol>
+      <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5"></path><path d="M20 15v5H4v-5"></path></symbol>
+      <symbol id="i-wand" viewBox="0 0 24 24"><path d="m15 4 5 5L7 22H2v-5L15 4Z"></path><path d="m13 6 5 5M6 3v4M4 5h4M19 16v4M17 18h4"></path></symbol>
+      <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path><path d="M3 3v5h5"></path></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5"></path><path d="M5 21h14"></path></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2"></rect><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"></path></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"></path></symbol>
+      <symbol id="i-shirt" viewBox="0 0 24 24"><path d="M8 4 4 6l-2 5 4 2v8h12v-8l4-2-2-5-4-2c-.7 1.3-2.2 2-4 2s-3.3-.7-4-2Z"></path></symbol>
+      <symbol id="i-layout" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M3 9h18M9 21V9"></path></symbol>
+      <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></symbol>
+    </svg>
+
+    <div class="app-shell">
+      <aside class="global-rail" aria-label="Pip Studio 主导航">
+        <button class="brand-button" type="button" title="Pip Studio"><img src="../public/brand-assets/pip-brand-icon.png" alt="Pip Studio" /></button>
+        <button class="rail-button" type="button" title="展开菜单"><svg><use href="#i-menu"></use></svg><span>菜单</span></button>
+        <button class="rail-button rail-create" id="openLauncher" type="button" title="AI 创作"><svg><use href="#i-plus"></use></svg><span>创作</span></button>
+        <button class="rail-button" type="button" title="首页"><svg><use href="#i-home"></use></svg><span>首页</span></button>
+        <button class="rail-button" id="openInspiration" type="button" title="图片灵感"><svg><use href="#i-bulb"></use></svg><span>灵感</span></button>
+        <button class="rail-button active" type="button" title="图片创作"><svg><use href="#i-image"></use></svg><span>生图</span></button>
+        <span class="rail-spacer"></span>
+        <button class="rail-button" type="button" title="作品"><svg><use href="#i-folder"></use></svg><span>作品</span></button>
+        <span class="rail-avatar">BI</span>
+      </aside>
+
+      <aside class="scene-menu" aria-label="图片创作二级菜单">
+        <div class="scene-menu-head">
+          <strong>图片创作</strong>
+          <button class="back-button" id="backLauncher" type="button" title="返回创作入口"><svg><use href="#i-arrow-left"></use></svg></button>
+        </div>
+        <label class="category-field">
+          <span>场景分类</span>
+          <span class="category-select-wrap">
+            <select class="category-select" id="categorySelect" aria-label="选择场景分类"></select>
+            <svg aria-hidden="true"><use href="#i-chevron-down"></use></svg>
+          </span>
+        </label>
+        <div class="scene-scroll">
+          <span class="menu-label">具体场景</span>
+          <nav class="scene-list" id="sceneList"></nav>
+        </div>
+        <p class="menu-note">这里仅展示当前场景分类下的具体场景。新增业务时只增加分类、场景和操作点，不改变生成区骨架。</p>
+      </aside>
+
+      <div class="workspace-frame">
+        <main class="workspace">
+          <div class="workspace-inner">
+            <header class="workspace-head">
+              <div class="workspace-title">
+                <div class="breadcrumbs">
+                  <button id="breadcrumbCategory" type="button">通用创作</button>
+                  <svg width="13" height="13"><use href="#i-chevron-right"></use></svg>
+                  <span id="breadcrumbScene">通用生图</span>
+                </div>
+                <h1 id="pageTitle">通用生图</h1>
+                <p id="pageDescription">一句话描述想法，也可以上传参考图或从图片灵感选择案例。</p>
+              </div>
+              <div class="head-actions">
+                <button class="quiet-button" id="browseCases" type="button"><svg><use href="#i-bulb"></use></svg>选参考案例</button>
+                <button class="quiet-button" type="button" id="historyButton"><svg><use href="#i-folder"></use></svg>历史记录</button>
+              </div>
+            </header>
+
+            <section class="operation-section" aria-label="具体操作点">
+              <span class="operation-label">具体操作</span>
+              <div class="operation-tabs" id="operationTabs"></div>
+            </section>
+
+            <div class="source-banner" id="sourceBanner">
+              <div><strong id="sourceTitle">已带入系统预置案例</strong><span id="sourceDescription">案例的提示词、比例与质量已应用，可以继续修改。</span></div>
+              <button id="clearSource" type="button">清除</button>
+            </div>
+
+            <div class="work-grid">
+              <section class="compose-panel" aria-label="生成操作">
+                <header class="panel-head">
+                  <div><h2 id="formTitle">生成设置</h2><p id="formSubtitle">按当前具体操作填写必要信息，其余参数已有默认值。</p></div>
+                  <button class="reset-button" id="resetButton" type="button">恢复默认</button>
+                </header>
+                <div class="compose-body">
+                  <section class="form-section">
+                    <div class="form-section-head"><h3>1. 图片输入</h3><span id="referenceHint">参考图可选</span></div>
+                    <div class="source-tabs">
+                      <button class="source-tab active" type="button" data-source-mode="upload">本地上传</button>
+                      <button class="source-tab" type="button" data-source-mode="inspiration">从图片灵感选择</button>
+                      <button class="source-tab" type="button" data-source-mode="none">不使用参考图</button>
+                    </div>
+                    <div class="reference-grid" id="referenceGrid">
+                      <div class="reference-slot required" id="referenceSlot">
+                        <div class="slot-copy">
+                          <svg><use href="#i-upload"></use></svg>
+                          <strong>上传主体或参考图</strong>
+                          <span>支持 JPG、PNG，原型点击后使用示例图</span>
+                          <button id="mockUpload" type="button">选择图片</button>
+                        </div>
+                        <button class="remove-reference" id="removeReference" type="button">移除</button>
+                      </div>
+                      <div class="reference-slot" id="styleSlot">
+                        <div class="slot-copy">
+                          <svg><use href="#i-bulb"></use></svg>
+                          <strong>风格参考</strong>
+                          <span>可选，用于复刻光影、构图或质感</span>
+                          <button id="chooseStyle" type="button">从案例选择</button>
+                        </div>
+                        <button class="remove-reference" id="removeStyle" type="button">移除</button>
+                      </div>
+                    </div>
+                  </section>
+
+                  <section class="form-section">
+                    <div class="form-section-head"><h3>2. 创作描述</h3><span>小白可以直接点示例</span></div>
+                    <div class="field">
+                      <label for="promptInput" id="promptLabel">一句话描述想要的图片</label>
+                      <textarea id="promptInput" maxlength="500" placeholder="例如：一瓶护肤精华放在浅灰色台面，柔和侧光，干净高级的商业摄影"></textarea>
+                      <span class="field-note" id="promptHelp">系统会根据当前场景补充专业提示词约束。</span>
+                    </div>
+                    <div class="prompt-examples" id="promptExamples"></div>
+                  </section>
+
+                  <section class="form-section">
+                    <div class="form-section-head"><h3>3. 画面比例</h3><span>按发布位置选择</span></div>
+                    <div class="ratio-grid" id="ratioGrid">
+                      <button class="ratio-button active" type="button" data-ratio="1:1"><i class="ratio-shape" style="--w:18px;--h:18px"></i><span>1:1</span></button>
+                      <button class="ratio-button" type="button" data-ratio="4:3"><i class="ratio-shape" style="--w:22px;--h:17px"></i><span>4:3</span></button>
+                      <button class="ratio-button" type="button" data-ratio="3:4"><i class="ratio-shape" style="--w:16px;--h:20px"></i><span>3:4</span></button>
+                      <button class="ratio-button" type="button" data-ratio="16:9"><i class="ratio-shape" style="--w:23px;--h:13px"></i><span>16:9</span></button>
+                      <button class="ratio-button" type="button" data-ratio="9:16"><i class="ratio-shape" style="--w:12px;--h:21px"></i><span>9:16</span></button>
+                      <button class="ratio-button" type="button" data-ratio="智能"><i class="ratio-shape" style="--w:15px;--h:19px"></i><span>智能</span></button>
+                    </div>
+                  </section>
+
+                  <section class="form-section">
+                    <div class="form-section-head"><h3>4. 生成设置</h3><span>默认值适合大多数场景</span></div>
+                    <div class="setting-grid">
+                      <div class="setting">
+                        <span>图片质量</span>
+                        <div class="segmented" data-setting="quality">
+                          <button class="segment" type="button">快速</button>
+                          <button class="segment active" type="button">标准</button>
+                          <button class="segment" type="button">高质量</button>
+                        </div>
+                      </div>
+                      <div class="setting">
+                        <span>清晰度</span>
+                        <div class="segmented" data-setting="clarity">
+                          <button class="segment" type="button">1K</button>
+                          <button class="segment active" type="button">2K</button>
+                          <button class="segment" type="button">4K</button>
+                        </div>
+                      </div>
+                      <label class="field">
+                        <span>生成模型</span>
+                        <select id="modelSelect" aria-label="生成模型"><option>GPT Image 2</option><option>Gemini 3.1 Flash Image</option><option>智能选择</option></select>
+                      </label>
+                      <div class="setting">
+                        <span>图片张数</span>
+                        <div class="count-control"><strong id="countValue">2</strong><div class="stepper"><button id="countMinus" type="button" aria-label="减少张数">−</button><button id="countPlus" type="button" aria-label="增加张数">＋</button></div></div>
+                      </div>
+                    </div>
+                  </section>
+
+                  <footer class="compose-footer">
+                    <span class="cost-note">预计消耗 <strong id="costValue">2</strong> 点 · 参数会随场景一起保存</span>
+                    <button class="generate-button" id="generateButton" type="button"><svg><use href="#i-sparkles"></use></svg><span>开始生成</span></button>
+                  </footer>
+                </div>
+              </section>
+
+              <section class="result-panel" aria-label="案例与生成结果">
+                <header class="panel-head">
+                  <div><h2 id="resultTitle">参考案例</h2><p id="resultSubtitle">选择相近案例，系统会应用它的视觉配方。</p></div>
+                  <div class="result-tabs">
+                    <button class="result-tab active" type="button" data-result-view="cases">参考案例</button>
+                    <button class="result-tab" type="button" data-result-view="generated">生成结果</button>
+                  </div>
+                </header>
+                <div class="result-body">
+                  <div id="caseView">
+                    <div class="recipe-note"><svg><use href="#i-bulb"></use></svg><span>案例不是只复制图片，还会带入提示词结构、比例、质量和场景约束。</span></div>
+                    <div class="case-grid" id="caseGrid"></div>
+                  </div>
+                  <div class="result-empty" id="resultEmpty">
+                    <div><svg><use href="#i-image"></use></svg><strong>还没有生成结果</strong><p>完成左侧设置后点击“开始生成”，结果会保留在当前场景。</p></div>
+                  </div>
+                  <div class="loading-grid" id="loadingGrid"><div class="skeleton"></div><div class="skeleton"></div></div>
+                  <div class="generated-grid" id="generatedGrid"></div>
+                </div>
+              </section>
+            </div>
+          </div>
+        </main>
+      </div>
+    </div>
+
+    <div class="picker-overlay" id="pickerOverlay">
+      <section class="picker" role="dialog" aria-modal="true" aria-labelledby="pickerTitle">
+        <header class="picker-head"><h2 id="pickerTitle">从图片灵感选择</h2><button class="picker-close" id="pickerClose" type="button" aria-label="关闭"><svg><use href="#i-x"></use></svg></button></header>
+        <div class="picker-tabs"><button class="picker-tab active" type="button" data-picker-type="system">系统预置</button><button class="picker-tab" type="button" data-picker-type="subscription">订阅灵感</button></div>
+        <div class="picker-grid" id="pickerGrid"></div>
+      </section>
+    </div>
+    <div class="toast" id="toast" role="status"></div>
+
+    <script>
+      (function () {
+        var assets = {
+          general: ["architecture-space.jpg", "botanical-detail.jpg", "travel-landscape.jpg", "workspace-productivity.jpg"],
+          ecommerce: ["ecommerce-tech.jpg", "ecommerce-beauty.jpg", "cosmetics-still-life.jpg", "food-editorial.jpg"],
+          portrait: ["portrait-editorial.jpg", "fashion-lookbook.jpg", "social-coffee.jpg", "travel-landscape.jpg"],
+          design: ["social-coffee.jpg", "workspace-productivity.jpg", "botanical-detail.jpg", "architecture-space.jpg"],
+          space: ["interior-living.jpg", "architecture-space.jpg", "travel-landscape.jpg", "workspace-productivity.jpg"]
+        };
+        var catalog = {
+          general: {
+            label: "通用创作",
+            scenes: {
+              free: { label: "通用生图", note: "从描述开始", icon: "i-sparkles", description: "一句话描述想法，也可以上传参考图或从图片灵感选择案例。", operations: [
+                { key: "text", label: "文生图", help: "描述主体、环境和风格，系统自动补全专业约束。", prompt: "一件具有高级质感的静物作品，干净构图，柔和自然光", examples: ["极简产品摄影", "电影感街景", "清新自然风"] },
+                { key: "image-reference", label: "图生图", help: "上传图片后描述想保留和改变的部分。", prompt: "保留主体和构图，替换为更干净的商业摄影风格", examples: ["保留构图换风格", "保留人物换场景", "生成相似版本"] },
+                { key: "style-reference", label: "风格参考", help: "用案例或参考图控制光影、材质和色彩。", prompt: "参考图片的光影和色调，重新创作一个新的主体", examples: ["复刻光影", "复刻配色", "复刻材质"] }
+              ]},
+              replicate: { label: "图片复刻", note: "参考图复现", icon: "i-copy", description: "上传或选择一张图片，复刻其构图、光影与视觉风格。", operations: [
+                { key: "replicate", label: "一键复刻", help: "尽量复现原图视觉配方，并允许替换主体。", prompt: "复刻参考图的构图、光影、镜头和材质表现", examples: ["只替换主体", "保留构图", "保留光影"] },
+                { key: "composition", label: "复刻构图", help: "锁定构图关系，允许风格和内容变化。", prompt: "保持参考图的构图和镜头位置，替换画面内容", examples: ["同机位", "同留白", "同景别"] },
+                { key: "style", label: "复刻风格", help: "提取风格特征，不复制原图主体。", prompt: "提取参考图的色彩、光影和质感，用于新画面", examples: ["同色调", "同材质", "同氛围"] }
+              ]},
+              edit: { label: "图片编辑", note: "局部修改与扩展", icon: "i-wand", description: "对已有图片做局部重绘、智能扩图和元素移除。", operations: [
+                { key: "inpaint", label: "局部重绘", help: "涂抹想修改的区域，再描述目标效果。", prompt: "将选中区域改为自然协调的新内容，保持其他区域不变", examples: ["修改局部", "替换元素", "修复瑕疵"] },
+                { key: "expand", label: "智能扩图", help: "扩展画布并自动补全周围环境。", prompt: "自然扩展画面，保持原有透视、光影和画面风格", examples: ["扩成横图", "扩成竖图", "增加留白"] },
+                { key: "remove", label: "移除元素", help: "移除选中元素，并智能补全背景。", prompt: "移除选中元素并无痕补全背景", examples: ["去除路人", "去除文字", "清理杂物"] }
+              ]}
+            }
+          },
+          ecommerce: {
+            label: "电商营销",
+            scenes: {
+              product: { label: "商品图", note: "主图与基础处理", icon: "i-image", description: "围绕单个商品完成主图、背景和基础修图。", operations: [
+                { key: "white-background", label: "主图白底", help: "上传商品图，自动抠图、校正并生成平台白底主图。", prompt: "纯白背景，商品居中，边缘干净，真实材质，标准电商主图", examples: ["纯白背景", "浅灰背景", "悬浮主图"] },
+                { key: "change-background", label: "换背景", help: "保持商品外观，替换为指定场景。", prompt: "保持商品完全一致，放在干净高级的生活方式场景中", examples: ["居家场景", "户外场景", "节日场景"] },
+                { key: "flatten", label: "抚平褶皱", help: "针对服装、布料和包装做自然修整。", prompt: "抚平褶皱并保持真实纹理、版型和印花不变", examples: ["服装抚平", "包装修整", "材质修复"] },
+                { key: "extend", label: "扩展画布", help: "为平台比例补足背景与留白。", prompt: "扩展画面并保留商品位置，补全自然背景和营销留白", examples: ["扩成 1:1", "扩成 4:5", "扩成 16:9"] }
+              ]},
+              campaign: { label: "商品大片", note: "商业场景与光影", icon: "i-sparkles", description: "从参考案例复刻商业摄影的布景、光影与质感。", operations: [
+                { key: "scene-shot", label: "场景大片", help: "选择案例后替换商品，快速复刻商业布景。", prompt: "高级商业摄影，具有明确布景层次与真实光影，突出商品质感", examples: ["水面倒影", "自然植物", "几何展台"] },
+                { key: "luxury", label: "奢华质感", help: "加强材质、高光和高级氛围。", prompt: "奢华商业摄影，精致高光，深色背景，克制高级", examples: ["黑金质感", "宝石光影", "丝绒背景"] },
+                { key: "seasonal", label: "节日营销", help: "按节日主题生成营销场景。", prompt: "节日营销场景，商品清晰突出，保留文案留白", examples: ["七夕", "圣诞", "新年"] }
+              ]},
+              model: { label: "AI 模特", note: "试衣与模特替换", icon: "i-shirt", description: "上传服装或人物，完成试衣、换模特与姿势调整。", operations: [
+                { key: "try-on", label: "AI 试衣", help: "上传服装图和模特图，保持服装细节完成自然试穿。", prompt: "保持服装版型、颜色和图案准确，生成自然真实的模特上身效果", examples: ["正面站姿", "街拍场景", "棚拍全身"] },
+                { key: "change-model", label: "更换模特", help: "保持服装和画面，替换人物外观。", prompt: "保持服装与构图，替换为自然协调的新模特", examples: ["亚洲模特", "欧美模特", "多元模特"] },
+                { key: "pose", label: "姿势调整", help: "保持人物和服装，调整姿态与镜头。", prompt: "保持人物身份与服装，调整为自然有表现力的姿势", examples: ["站姿", "坐姿", "行走"] }
+              ]},
+              detail: { label: "详情页素材", note: "卖点图与尺寸图", icon: "i-layout", description: "生成详情页需要的卖点、尺寸和场景模块。", operations: [
+                { key: "feature", label: "卖点图", help: "围绕一个商品卖点生成说明画面。", prompt: "突出商品核心卖点，结构清楚，保留文字说明区域", examples: ["功能拆解", "材质特写", "使用方式"] },
+                { key: "size-chart", label: "尺码图", help: "基于商品信息生成清晰的尺寸展示。", prompt: "简洁准确的商品尺寸示意，背景干净，层级清楚", examples: ["服装尺码", "商品尺寸", "包装尺寸"] },
+                { key: "long-detail", label: "详情长图", help: "组合多个模块形成完整详情页方向。", prompt: "完整电商详情长图，包含主视觉、卖点、细节和场景展示", examples: ["科技产品", "美妆产品", "家居产品"] }
+              ]}
+            }
+          },
+          portrait: {
+            label: "摄影写真",
+            scenes: {
+              portrait: { label: "人像写真", note: "肖像与形象照", icon: "i-user", description: "选择人物与风格，生成自然真实的人像作品。", operations: [
+                { key: "business", label: "商务肖像", help: "生成适合职业资料和个人品牌的肖像。", prompt: "自然专业的商务肖像，干净背景，柔和棚拍光", examples: ["半身肖像", "全身形象", "办公场景"] },
+                { key: "editorial", label: "杂志写真", help: "强化造型、布光与镜头表达。", prompt: "杂志编辑风人像，精致造型，电影感光影", examples: ["时尚大片", "黑白肖像", "胶片质感"] },
+                { key: "id-photo", label: "证件照", help: "生成规范、自然的证件形象。", prompt: "自然真实的标准证件照，正面，干净背景，清晰五官", examples: ["白底", "蓝底", "灰底"] }
+              ]},
+              photo: { label: "生活写真", note: "旅行、亲子与纪念", icon: "i-image", description: "把人物放入具体生活场景，获得自然纪实效果。", operations: [
+                { key: "travel", label: "旅行写真", help: "保持人物身份并替换为旅行场景。", prompt: "自然旅行纪实人像，真实环境光，轻松抓拍感", examples: ["海边", "城市", "山野"] },
+                { key: "family", label: "亲子写真", help: "生成温暖自然的家庭合影。", prompt: "温暖自然的亲子写真，真实互动，柔和光线", examples: ["室内", "草地", "节日"] }
+              ]}
+            }
+          },
+          design: {
+            label: "平面设计",
+            scenes: {
+              social: { label: "社媒配图", note: "封面与信息流", icon: "i-layout", description: "按平台比例生成封面、信息流图片和故事卡片。", operations: [
+                { key: "cover", label: "平台封面", help: "选择平台比例和风格，生成可继续排版的封面。", prompt: "社交媒体封面，主体明确，视觉吸引，保留标题区域", examples: ["小红书封面", "公众号封面", "视频号封面"] },
+                { key: "post", label: "正文配图", help: "根据内容主题生成信息流配图。", prompt: "适合信息流阅读的主题配图，画面清晰，风格统一", examples: ["知识分享", "生活方式", "品牌内容"] },
+                { key: "story", label: "竖版故事", help: "生成 9:16 竖版视觉。", prompt: "9:16 竖版故事视觉，层级清晰，保留文案空间", examples: ["活动预告", "产品上新", "每日分享"] }
+              ]},
+              poster: { label: "海报设计", note: "活动与品牌海报", icon: "i-image", description: "从主题和参考风格出发生成海报主视觉。", operations: [
+                { key: "event", label: "活动海报", help: "生成活动主视觉与排版方向。", prompt: "现代活动海报主视觉，主题突出，具有清晰信息层级", examples: ["展览", "音乐节", "发布会"] },
+                { key: "product", label: "产品海报", help: "围绕商品生成营销海报。", prompt: "产品营销海报，商品突出，光影高级，保留卖点区域", examples: ["新品发布", "促销活动", "品牌大片"] }
+              ]}
+            }
+          },
+          space: {
+            label: "建筑空间",
+            scenes: {
+              interior: { label: "室内空间", note: "改造与软装", icon: "i-home", description: "上传空间照片，完成风格改造、软装与光线调整。", operations: [
+                { key: "restyle", label: "风格改造", help: "保持空间结构，替换材质、色彩和家具风格。", prompt: "保持空间结构和透视，改造为现代简约室内风格", examples: ["现代简约", "侘寂", "中古"] },
+                { key: "furnish", label: "智能软装", help: "为空房添加协调的家具和装饰。", prompt: "保持房间结构，为空间添加比例合理的家具与软装", examples: ["客厅", "卧室", "办公室"] },
+                { key: "daylight", label: "光线调整", help: "改变时间与采光氛围。", prompt: "保持空间内容，调整为明亮自然的日间采光", examples: ["清晨", "日间", "夜景"] }
+              ]},
+              architecture: { label: "建筑外观", note: "立面与景观", icon: "i-layout", description: "围绕建筑外观生成立面、景观和氛围方案。", operations: [
+                { key: "facade", label: "立面改造", help: "保持建筑体量，更新外立面材料和语言。", prompt: "保持建筑体量和透视，更新为现代克制的建筑立面", examples: ["商业", "住宅", "文化建筑"] },
+                { key: "landscape", label: "景观方案", help: "补充植物、铺装和公共空间。", prompt: "为建筑周边增加层次清楚、尺度合理的景观设计", examples: ["庭院", "广场", "滨水"] }
+              ]}
+            }
+          }
+        };
+
+        var params = new URLSearchParams(window.location.search);
+        var state = {
+          category: catalog[params.get("category")] ? params.get("category") : "general",
+          scene: params.get("scene") || "free",
+          operation: params.get("operation") || "text",
+          resultView: "cases",
+          pickerType: "system",
+          count: 2,
+          source: params.get("source") || "",
+          preset: params.get("preset") || "",
+          reference: params.get("image") || ""
+        };
+        var categorySelect = document.getElementById("categorySelect");
+        var sceneList = document.getElementById("sceneList");
+        var operationTabs = document.getElementById("operationTabs");
+        var promptInput = document.getElementById("promptInput");
+        var toast = document.getElementById("toast");
+        var pickerOverlay = document.getElementById("pickerOverlay");
+        var pickerGrid = document.getElementById("pickerGrid");
+
+        function assetUrl(file) { return "assets/image-scenes/" + file; }
+        function currentCategory() { return catalog[state.category]; }
+        function currentScene() {
+          var scenes = currentCategory().scenes;
+          if (!scenes[state.scene]) state.scene = Object.keys(scenes)[0];
+          return scenes[state.scene];
+        }
+        function currentOperation() {
+          var scene = currentScene();
+          var operation = scene.operations.find(function (item) { return item.key === state.operation; });
+          if (!operation) {
+            operation = scene.operations[0];
+            state.operation = operation.key;
+          }
+          return operation;
+        }
+        function showToast(message) {
+          toast.textContent = message;
+          toast.classList.add("visible");
+          window.clearTimeout(showToast.timer);
+          showToast.timer = window.setTimeout(function () { toast.classList.remove("visible"); }, 1700);
+        }
+        function icon(id) { return '<svg aria-hidden="true"><use href="#' + id + '"></use></svg>'; }
+        function updateUrl() {
+          var next = new URLSearchParams(window.location.search);
+          next.set("category", state.category);
+          next.set("scene", state.scene);
+          next.set("operation", state.operation);
+          window.history.replaceState(null, "", "?" + next.toString());
+        }
+
+        function renderCategories() {
+          categorySelect.innerHTML = Object.keys(catalog).map(function (key) {
+            return '<option value="' + key + '"' + (key === state.category ? " selected" : "") + '>' + catalog[key].label + "</option>";
+          }).join("");
+        }
+        function renderScenes() {
+          var scenes = currentCategory().scenes;
+          sceneList.innerHTML = Object.keys(scenes).map(function (key) {
+            var scene = scenes[key];
+            return '<button class="scene-button' + (key === state.scene ? " active" : "") + '" type="button" data-scene="' + key + '">' +
+              '<span class="scene-icon">' + icon(scene.icon) + '</span>' +
+              '<span class="scene-copy"><strong>' + scene.label + '</strong><small>' + scene.note + '</small></span>' +
+              icon("i-chevron-right") + "</button>";
+          }).join("");
+          sceneList.querySelectorAll("[data-scene]").forEach(function (button) {
+            button.addEventListener("click", function () {
+              state.scene = button.dataset.scene;
+              state.operation = currentScene().operations[0].key;
+              renderAll();
+            });
+          });
+        }
+        function renderOperations() {
+          operationTabs.innerHTML = currentScene().operations.map(function (operation) {
+            return '<button class="operation-button' + (operation.key === state.operation ? " active" : "") + '" type="button" data-operation="' + operation.key + '">' + operation.label + "</button>";
+          }).join("");
+          operationTabs.querySelectorAll("[data-operation]").forEach(function (button) {
+            button.addEventListener("click", function () {
+              state.operation = button.dataset.operation;
+              renderAll();
+            });
+          });
+        }
+        function renderPrompt() {
+          var operation = currentOperation();
+          document.getElementById("promptHelp").textContent = operation.help;
+          document.getElementById("promptExamples").innerHTML = operation.examples.map(function (item) {
+            return '<button class="prompt-example" type="button">' + item + "</button>";
+          }).join("");
+          document.querySelectorAll(".prompt-example").forEach(function (button) {
+            button.addEventListener("click", function () {
+              promptInput.value = operation.prompt + "，" + button.textContent;
+            });
+          });
+          if (!promptInput.value || promptInput.dataset.auto === "true") {
+            promptInput.value = operation.prompt;
+            promptInput.dataset.auto = "true";
+          }
+          promptInput.oninput = function () { promptInput.dataset.auto = "false"; };
+        }
+        function renderCases() {
+          var files = assets[state.category] || assets.general;
+          var operation = currentOperation();
+          document.getElementById("caseGrid").innerHTML = files.map(function (file, index) {
+            return '<article class="case-card"><img src="' + assetUrl(file) + '" alt="' + operation.label + '参考案例 ' + (index + 1) + '" />' +
+              '<footer><span class="case-copy"><strong>' + operation.label + '案例 ' + (index + 1) + '</strong><span>' + (index % 2 ? "4:3 · 标准 · 2K" : "1:1 · 高质量 · 2K") + '</span></span>' +
+              '<button class="apply-case" type="button" data-case="' + index + '">参考创作</button></footer></article>';
+          }).join("");
+          document.querySelectorAll("[data-case]").forEach(function (button) {
+            button.addEventListener("click", function () {
+              var file = files[Number(button.dataset.case) || 0];
+              applyReference(file, "系统预置案例", operation.label + "的提示词、比例与质量已应用");
+            });
+          });
+        }
+        function renderHeader() {
+          var category = currentCategory();
+          var scene = currentScene();
+          var operation = currentOperation();
+          document.getElementById("breadcrumbCategory").textContent = category.label;
+          document.getElementById("breadcrumbScene").textContent = scene.label;
+          document.getElementById("pageTitle").textContent = scene.label;
+          document.getElementById("pageDescription").textContent = scene.description;
+          document.getElementById("formTitle").textContent = operation.label + "设置";
+          document.getElementById("referenceHint").textContent = ["text", "cover", "post"].includes(operation.key) ? "参考图可选" : "建议上传参考图";
+          document.getElementById("resultSubtitle").textContent = "参考案例会按“" + operation.label + "”带入视觉配方。";
+        }
+        function renderAll() {
+          renderCategories();
+          renderScenes();
+          renderOperations();
+          renderHeader();
+          renderPrompt();
+          renderCases();
+          updateUrl();
+        }
+
+        function slotHtml(file, alt) { return '<img src="' + assetUrl(file) + '" alt="' + alt + '" />'; }
+        function applyReference(file, title, description) {
+          var slot = document.getElementById("referenceSlot");
+          slot.classList.add("has-image");
+          slot.innerHTML = slotHtml(file, title) + '<button class="remove-reference" id="removeReference" type="button">移除</button>';
+          document.getElementById("removeReference").addEventListener("click", clearReference);
+          document.getElementById("sourceTitle").textContent = title;
+          document.getElementById("sourceDescription").textContent = description;
+          document.getElementById("sourceBanner").classList.add("visible");
+          pickerOverlay.classList.remove("visible");
+          promptInput.dataset.auto = "false";
+          showToast("已带入参考图和案例参数");
+        }
+        function clearReference() {
+          var slot = document.getElementById("referenceSlot");
+          slot.className = "reference-slot required";
+          slot.innerHTML = '<div class="slot-copy">' + icon("i-upload") + '<strong>上传主体或参考图</strong><span>支持 JPG、PNG，原型点击后使用示例图</span><button id="mockUpload" type="button">选择图片</button></div><button class="remove-reference" id="removeReference" type="button">移除</button>';
+          document.getElementById("mockUpload").addEventListener("click", mockUpload);
+          document.getElementById("sourceBanner").classList.remove("visible");
+        }
+        function mockUpload() {
+          var file = (assets[state.category] || assets.general)[0];
+          applyReference(file, "已上传参考图", "系统将保留主体，并按照当前操作处理");
+        }
+        function applyStyle(file) {
+          var slot = document.getElementById("styleSlot");
+          slot.classList.add("has-image");
+          slot.innerHTML = slotHtml(file, "风格参考图") + '<button class="remove-reference" id="removeStyle" type="button">移除</button>';
+          document.getElementById("removeStyle").addEventListener("click", clearStyle);
+          pickerOverlay.classList.remove("visible");
+          showToast("已应用风格参考");
+        }
+        function clearStyle() {
+          var slot = document.getElementById("styleSlot");
+          slot.className = "reference-slot";
+          slot.innerHTML = '<div class="slot-copy">' + icon("i-bulb") + '<strong>风格参考</strong><span>可选，用于复刻光影、构图或质感</span><button id="chooseStyle" type="button">从案例选择</button></div><button class="remove-reference" id="removeStyle" type="button">移除</button>';
+          document.getElementById("chooseStyle").addEventListener("click", openPicker);
+        }
+
+        function renderPicker() {
+          var isSystem = state.pickerType === "system";
+          var files = isSystem ? Object.keys(assets).flatMap(function (key) { return assets[key].slice(0, 2); }) : assets.general.concat(assets.portrait);
+          pickerGrid.innerHTML = files.map(function (file, index) {
+            return '<button class="picker-card" type="button" data-picker-index="' + index + '"><img src="' + assetUrl(file) + '" alt="图片灵感案例" /><strong>' + (isSystem ? "系统场景案例" : "每日一拍订阅图片") + '</strong><span>' + (isSystem ? "带提示词与生成参数" : "仅作为参考图片") + "</span></button>";
+          }).join("");
+          pickerGrid.querySelectorAll("[data-picker-index]").forEach(function (button) {
+            button.addEventListener("click", function () {
+              var file = files[Number(button.dataset.pickerIndex) || 0];
+              if (pickerOverlay.dataset.target === "style") applyStyle(file);
+              else applyReference(file, isSystem ? "已带入系统预置案例" : "已带入订阅灵感图片", isSystem ? "提示词、比例与质量已应用" : "订阅图片仅作为参考图，不带系统参数");
+            });
+          });
+        }
+        function openPicker(event) {
+          pickerOverlay.dataset.target = event && event.currentTarget && event.currentTarget.id === "chooseStyle" ? "style" : "reference";
+          pickerOverlay.classList.add("visible");
+          renderPicker();
+        }
+        function showResultView(view) {
+          state.resultView = view;
+          document.querySelectorAll(".result-tab").forEach(function (button) { button.classList.toggle("active", button.dataset.resultView === view); });
+          document.getElementById("caseView").style.display = view === "cases" ? "block" : "none";
+          var generated = document.getElementById("generatedGrid");
+          var empty = document.getElementById("resultEmpty");
+          var loading = document.getElementById("loadingGrid");
+          if (view === "cases") {
+            empty.classList.remove("visible");
+            generated.classList.remove("visible");
+            loading.classList.remove("visible");
+          } else if (!generated.children.length) {
+            empty.classList.add("visible");
+          } else {
+            generated.classList.add("visible");
+          }
+        }
+        function generate() {
+          var button = document.getElementById("generateButton");
+          var generated = document.getElementById("generatedGrid");
+          var loading = document.getElementById("loadingGrid");
+          var empty = document.getElementById("resultEmpty");
+          showResultView("generated");
+          empty.classList.remove("visible");
+          loading.classList.add("visible");
+          button.disabled = true;
+          button.querySelector("span").textContent = "生成中";
+          window.setTimeout(function () {
+            var files = assets[state.category] || assets.general;
+            generated.innerHTML = files.slice(0, state.count).map(function (file, index) {
+              return '<article class="generated-card"><img src="' + assetUrl(file) + '" alt="生成结果 ' + (index + 1) + '" /><div class="generated-actions"><button type="button" title="再次生成">' + icon("i-rotate") + '</button><button type="button" title="下载">' + icon("i-download") + "</button></div></article>";
+            }).join("");
+            loading.classList.remove("visible");
+            generated.classList.add("visible");
+            button.disabled = false;
+            button.querySelector("span").textContent = "再次生成";
+            document.getElementById("resultTitle").textContent = "生成结果";
+            showToast("生成完成，已保留到当前场景");
+          }, 900);
+        }
+
+        categorySelect.addEventListener("change", function () {
+          state.category = categorySelect.value;
+          state.scene = Object.keys(currentCategory().scenes)[0];
+          state.operation = currentScene().operations[0].key;
+          promptInput.value = "";
+          renderAll();
+        });
+        document.getElementById("mockUpload").addEventListener("click", mockUpload);
+        document.getElementById("chooseStyle").addEventListener("click", openPicker);
+        document.getElementById("removeReference").addEventListener("click", clearReference);
+        document.getElementById("removeStyle").addEventListener("click", clearStyle);
+        document.getElementById("browseCases").addEventListener("click", openPicker);
+        document.getElementById("clearSource").addEventListener("click", clearReference);
+        document.getElementById("pickerClose").addEventListener("click", function () { pickerOverlay.classList.remove("visible"); });
+        pickerOverlay.addEventListener("click", function (event) { if (event.target === pickerOverlay) pickerOverlay.classList.remove("visible"); });
+        document.querySelectorAll(".picker-tab").forEach(function (button) {
+          button.addEventListener("click", function () {
+            state.pickerType = button.dataset.pickerType;
+            document.querySelectorAll(".picker-tab").forEach(function (item) { item.classList.toggle("active", item === button); });
+            renderPicker();
+          });
+        });
+        document.querySelectorAll(".source-tab").forEach(function (button) {
+          button.addEventListener("click", function () {
+            document.querySelectorAll(".source-tab").forEach(function (item) { item.classList.toggle("active", item === button); });
+            if (button.dataset.sourceMode === "inspiration") openPicker();
+            if (button.dataset.sourceMode === "none") { clearReference(); clearStyle(); }
+          });
+        });
+        document.querySelectorAll(".ratio-button").forEach(function (button) {
+          button.addEventListener("click", function () { document.querySelectorAll(".ratio-button").forEach(function (item) { item.classList.toggle("active", item === button); }); });
+        });
+        document.querySelectorAll(".segmented").forEach(function (group) {
+          group.querySelectorAll(".segment").forEach(function (button) {
+            button.addEventListener("click", function () { group.querySelectorAll(".segment").forEach(function (item) { item.classList.toggle("active", item === button); }); });
+          });
+        });
+        document.querySelectorAll(".result-tab").forEach(function (button) { button.addEventListener("click", function () { showResultView(button.dataset.resultView); }); });
+        document.getElementById("countMinus").addEventListener("click", function () { state.count = Math.max(1, state.count - 1); updateCount(); });
+        document.getElementById("countPlus").addEventListener("click", function () { state.count = Math.min(4, state.count + 1); updateCount(); });
+        function updateCount() { document.getElementById("countValue").textContent = state.count; document.getElementById("costValue").textContent = state.count; }
+        document.getElementById("generateButton").addEventListener("click", generate);
+        document.getElementById("resetButton").addEventListener("click", function () {
+          promptInput.value = "";
+          promptInput.dataset.auto = "true";
+          clearReference();
+          clearStyle();
+          state.count = 2;
+          updateCount();
+          renderPrompt();
+          showToast("已恢复当前操作的默认设置");
+        });
+        document.getElementById("openLauncher").addEventListener("click", function () { window.location.href = "ai-image-scene-modal-prototype.html"; });
+        document.getElementById("backLauncher").addEventListener("click", function () { window.location.href = "ai-image-scene-modal-prototype.html"; });
+        document.getElementById("openInspiration").addEventListener("click", function () { window.location.href = "image-inspiration-scenes-prototype.html?view=system"; });
+        document.getElementById("historyButton").addEventListener("click", function () { showToast("历史记录沿用作品与任务体系，本原型不新增独立数据结构"); });
+        document.addEventListener("keydown", function (event) { if (event.key === "Escape") pickerOverlay.classList.remove("visible"); });
+
+        renderAll();
+        updateCount();
+        if (state.reference) applyReference(state.reference.replace(/^.*\//, ""), state.source === "subscription" ? "已带入订阅灵感图片" : "已带入系统预置案例", state.source === "subscription" ? "订阅图片仅作为参考图" : "提示词、比例与质量已应用");
+        else if (state.preset) applyReference((assets[state.category] || assets.general)[0], "已带入系统预置案例", "提示词、比例与质量已应用");
+      })();
+    </script>
+  </body>
+</html>

@@ -9,13 +9,9 @@ import com.pip.studio.module.inspiration.model.form.admin.InspirationAdminChanne
 import com.pip.studio.module.inspiration.model.form.admin.InspirationAdminBatchResultListForm;
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminBatchResultPageVO;
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminChannelCollectJobVO;
-import com.pip.studio.module.inspiration.service.admin.InspirationAdminChannelManagementService;
-import com.pip.studio.module.inspiration.service.admin.InspirationAdminChannelConfigSchemaService;
-import com.pip.studio.module.inspiration.service.admin.InspirationAdminChannelTaskService;
-import com.pip.studio.module.inspiration.service.admin.InspirationAdminBatchGovernanceService;
-import com.pip.studio.module.inspiration.service.admin.InspirationAdminPlatformManagementService;
-import com.pip.studio.module.inspiration.service.query.InspirationNewsAdminQueryService;
-import com.pip.studio.module.inspiration.service.query.InspirationAdminBatchResultQueryService;
+import com.pip.studio.module.inspiration.service.application.InspirationAdminCommandFacade;
+import com.pip.studio.module.inspiration.service.application.InspirationAdminJobFacade;
+import com.pip.studio.module.inspiration.service.application.InspirationAdminQueryFacade;
 import com.pip.studio.module.user.model.dto.CurrentUserIdentity;
 import com.pip.studio.module.user.service.UserService;
 import jakarta.servlet.http.HttpSession;
@@ -38,25 +34,13 @@ class InspirationNewsAdminControllerTest {
     private UserService userService;
 
     @Mock
-    private InspirationNewsAdminQueryService queryService;
+    private InspirationAdminQueryFacade queryFacade;
 
     @Mock
-    private InspirationAdminPlatformManagementService platformManagementService;
+    private InspirationAdminCommandFacade commandFacade;
 
     @Mock
-    private InspirationAdminChannelManagementService channelManagementService;
-
-    @Mock
-    private InspirationAdminChannelTaskService channelTaskService;
-
-    @Mock
-    private InspirationAdminChannelConfigSchemaService channelConfigSchemaService;
-
-    @Mock
-    private InspirationAdminBatchGovernanceService batchGovernanceService;
-
-    @Mock
-    private InspirationAdminBatchResultQueryService batchResultQueryService;
+    private InspirationAdminJobFacade jobFacade;
 
     private InspirationNewsAdminController controller;
 
@@ -65,13 +49,9 @@ class InspirationNewsAdminControllerTest {
         controller = new InspirationNewsAdminController(
                 userService,
                 new AdminAccessService(),
-                queryService,
-                platformManagementService,
-                channelManagementService,
-                channelTaskService,
-                channelConfigSchemaService,
-                batchGovernanceService,
-                batchResultQueryService
+                queryFacade,
+                commandFacade,
+                jobFacade
         );
     }
 
@@ -95,13 +75,13 @@ class InspirationNewsAdminControllerTest {
                 .asOfTime(java.time.LocalDateTime.of(2026, 8, 2, 12, 0))
                 .build();
         when(userService.currentUserIdentity(session)).thenReturn(admin);
-        when(queryService.overview("24h", "all")).thenReturn(overview);
+        when(queryFacade.overview("24h", "all")).thenReturn(overview);
 
         BaseResult<InspirationAdminOverviewVO> result = controller.overview(new InspirationAdminOverviewForm(), session);
 
         assertThat(result.getCode()).isEqualTo(Code.SUCCESS.getCode());
         assertThat(result.getData()).isSameAs(overview);
-        verify(queryService).overview("24h", "all");
+        verify(queryFacade).overview("24h", "all");
     }
 
     @Test
@@ -121,13 +101,13 @@ class InspirationNewsAdminControllerTest {
                 .jobStatus("queued")
                 .build();
         when(userService.currentUserIdentity(session)).thenReturn(admin);
-        when(channelTaskService.submit(form, 9L)).thenReturn(response);
+        when(jobFacade.submitChannelTask(form, 9L)).thenReturn(response);
 
         BaseResult<InspirationAdminChannelCollectJobVO> result = controller.submitChannelTask(form, session);
 
         assertThat(result.getCode()).isEqualTo(Code.SUCCESS.getCode());
         assertThat(result.getData()).isSameAs(response);
-        verify(channelTaskService).submit(form, 9L);
+        verify(jobFacade).submitChannelTask(form, 9L);
     }
 
     @Test
@@ -144,12 +124,12 @@ class InspirationNewsAdminControllerTest {
                 .totalCount(0L)
                 .build();
         when(userService.currentUserIdentity(session)).thenReturn(admin);
-        when(batchResultQueryService.list(form)).thenReturn(response);
+        when(queryFacade.listBatchResults(form)).thenReturn(response);
 
         BaseResult<InspirationAdminBatchResultPageVO> result = controller.listBatchResults(form, session);
 
         assertThat(result.getCode()).isEqualTo(Code.SUCCESS.getCode());
         assertThat(result.getData()).isSameAs(response);
-        verify(batchResultQueryService).list(form);
+        verify(queryFacade).listBatchResults(form);
     }
 }

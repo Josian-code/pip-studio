@@ -49,7 +49,7 @@
     "evidence": [
       {
         "name": "5,000/8,000基础设施容量验收",
-        "source": "src/test/java/com/pip/studio/module/inspiration/service/collect/HotspotInfrastructureCapacityAcceptanceIT.java",
+        "source": "src/test/java/com/pip/studio/module/inspiration/service/hotspot/HotspotInfrastructureCapacityAcceptanceIT.java",
         "result": "PASS",
         "durationSeconds": 9.572
       },
@@ -67,13 +67,13 @@
       },
       {
         "name": "独立JVM多实例故障恢复验收",
-        "source": "src/test/java/com/pip/studio/module/inspiration/service/collect/HotspotMultiInstanceAcceptanceIT.java",
+        "source": "src/test/java/com/pip/studio/module/inspiration/service/hotspot/HotspotMultiInstanceAcceptanceIT.java",
         "result": "PASS",
         "durationSeconds": 11
       },
       {
         "name": "WebSub协议与轮询兜底回归",
-        "source": "src/test/java/com/pip/studio/module/inspiration/service/websub",
+        "source": "src/test/java/com/pip/studio/module/inspiration/service/ops",
         "result": "PASS",
         "durationSeconds": 18
       }

@@ -429,9 +429,10 @@ class HotlistOriginalContentLiveAuditTest {
 
         OriginalContentExtractor extractor = new OriginalContentExtractor(
                 new WebArticleClient(fetch),
-                new HotspotReadabilityWorkerClient(readability)
+                new HotspotReadabilityWorkerClient(readability),
+                new OriginalMediaExtractor(),
+                new HotspotContentFallbackWorkerClient(trafilatura, browser)
         );
-        extractor.setFallbackWorkerClient(new HotspotContentFallbackWorkerClient(trafilatura, browser));
         return extractor;
     }
 

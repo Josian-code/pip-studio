@@ -10,7 +10,7 @@ import com.pip.studio.module.inspiration.entity.TbInspirationChannel;
 import com.pip.studio.module.inspiration.mapper.TbInspirationChannelMapper;
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminChannelConfigFieldVO;
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminChannelConfigSchemaVO;
-import com.pip.studio.module.inspiration.service.channel.HotspotChannelConfigGuard;
+import com.pip.studio.module.inspiration.service.hotspot.HotspotChannelConfigGuard;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 

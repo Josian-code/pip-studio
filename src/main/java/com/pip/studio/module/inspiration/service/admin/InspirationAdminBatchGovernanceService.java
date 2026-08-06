@@ -26,8 +26,8 @@ import com.pip.studio.module.inspiration.model.form.admin.InspirationAdminBatchP
 import com.pip.studio.module.inspiration.model.form.admin.InspirationAdminChannelListForm;
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminBatchJobVO;
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminBatchPreviewVO;
-import com.pip.studio.module.inspiration.service.cache.HotspotCacheService;
-import com.pip.studio.module.inspiration.service.config.InspirationNewsConfigService;
+import com.pip.studio.module.inspiration.service.ops.HotspotCacheService;
+import com.pip.studio.module.inspiration.service.ops.InspirationNewsConfigService;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
 import com.pip.studio.module.workspace.service.WorkspaceService;
 import lombok.RequiredArgsConstructor;

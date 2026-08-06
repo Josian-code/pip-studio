@@ -7,7 +7,7 @@ import com.pip.studio.module.inspiration.model.vo.HotspotInventoryVO;
 import com.pip.studio.module.inspiration.model.vo.HotspotItemVO;
 import com.pip.studio.module.inspiration.model.vo.HotspotListVO;
 import com.pip.studio.module.inspiration.model.vo.HotspotPaginationVO;
-import com.pip.studio.module.inspiration.service.query.HotspotLiveQueryService;
+import com.pip.studio.module.inspiration.service.hotspot.HotspotLiveQueryService;
 import com.pip.studio.module.user.model.dto.UserRefDTO;
 import com.pip.studio.module.user.service.UserService;
 import com.pip.studio.module.workspace.service.WorkspaceService;

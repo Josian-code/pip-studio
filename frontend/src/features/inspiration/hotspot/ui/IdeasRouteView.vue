@@ -5,12 +5,12 @@ import { appMessage as message } from "@/shared/lib/notification";
 
 import IdeasPageView from "./IdeasPageView.vue";
 import { useIdeasPageRuntime } from "../model/runtime/useIdeasPageRuntime";
-import { useInspirationStore } from "../../model/inspiration.store";
+import { useInspirationFollowStore } from "../../model/inspiration.follow.store";
 import type { InspirationFollow, InspirationTargetId } from "../../api";
 
 const router = useRouter();
 const route = useRoute();
-const inspirationStore = useInspirationStore();
+const followStore = useInspirationFollowStore();
 const followLoadingTarget = ref("");
 const {
   activeChannel,
@@ -132,7 +132,7 @@ const ideasPageProps = computed(() => ({
 
 function findFollow(targetType: "platform" | "channel", targetId: InspirationTargetId | undefined) {
   if (targetId === undefined) return undefined;
-  return inspirationStore.follows.find(
+  return followStore.follows.find(
     (item) =>
       item.followScene === "hotlist" &&
       item.targetType === targetType &&
@@ -147,10 +147,10 @@ async function toggleHotlistFollow() {
   try {
     const follow: InspirationFollow | undefined = activePlatformFollow.value;
     if (follow) {
-      await inspirationStore.cancelFollow(follow.followId);
+      await followStore.cancelFollow(follow.followId);
       message.success("已取消收藏平台");
     } else {
-      await inspirationStore.followTarget("platform", targetId, "hotlist", "hotlist");
+      await followStore.followTarget("platform", targetId, "hotlist", "hotlist");
       message.success("已收藏平台");
     }
   } catch (error) {

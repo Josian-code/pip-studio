@@ -34,16 +34,18 @@ import com.pip.studio.module.inspiration.model.form.InspirationActivationBatchFo
 import com.pip.studio.module.inspiration.model.form.InspirationActivationTargetForm;
 import com.pip.studio.module.inspiration.model.vo.InspirationActivationBatchVO;
 import com.pip.studio.module.inspiration.model.vo.InspirationActivationProgressVO;
-import com.pip.studio.module.inspiration.service.collect.HotspotAdaptiveRefreshPolicy;
-import com.pip.studio.module.inspiration.service.collect.HotspotDiscoveryEventPublisher;
-import com.pip.studio.module.inspiration.service.collect.HotspotPersistenceService;
-import com.pip.studio.module.inspiration.service.collect.HotspotRefreshOrchestrationService;
-import com.pip.studio.module.inspiration.service.collect.HotspotSourceFetchService;
-import com.pip.studio.module.inspiration.service.follow.InspirationActivationPlanService;
-import com.pip.studio.module.inspiration.service.follow.InspirationFollowService;
-import com.pip.studio.module.inspiration.service.identity.HotspotIdentityService;
-import com.pip.studio.module.inspiration.service.industry.HotspotTextClassifier;
-import com.pip.studio.module.inspiration.service.trend.HotspotTrendSnapshotCalculator;
+import com.pip.studio.module.inspiration.service.hotspot.HotspotAdaptiveRefreshPolicy;
+import com.pip.studio.module.inspiration.service.hotspot.HotspotDiscoveryEventPublisher;
+import com.pip.studio.module.inspiration.service.hotspot.HotspotPersistenceService;
+import com.pip.studio.module.inspiration.service.hotspot.PersistenceExecutionSnapshotFactory;
+import com.pip.studio.module.inspiration.service.hotspot.HotspotRefreshOrchestrationService;
+import com.pip.studio.module.inspiration.service.hotspot.HotspotSourceFetchService;
+import com.pip.studio.module.inspiration.service.content.InspirationMediaCodec;
+import com.pip.studio.module.inspiration.service.subscription.InspirationActivationPlanService;
+import com.pip.studio.module.inspiration.service.subscription.InspirationFollowService;
+import com.pip.studio.module.inspiration.service.hotspot.HotspotIdentityService;
+import com.pip.studio.module.inspiration.service.hotspot.HotspotTextClassifier;
+import com.pip.studio.module.inspiration.service.hotspot.HotspotTrendSnapshotCalculator;
 import com.pip.studio.module.external.hotspot.config.HotspotFetchProperties;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
 import com.pip.studio.module.workspace.service.WorkspaceService;
@@ -787,6 +789,12 @@ class HotspotBusinessSteadyStateAcceptanceIT {
                 new HotspotIdentityService(),
                 new HotspotTextClassifier(),
                 new HotspotTrendSnapshotCalculator(),
+                new InspirationMediaCodec(),
+                new PersistenceExecutionSnapshotFactory(
+                        session.getMapper(TbInspirationConfigProfileMapper.class),
+                        session.getMapper(TbInspirationPlatformMapper.class),
+                        new HotspotIdentityService()
+                ),
                 null,
                 new HotspotAdaptiveRefreshPolicy(clock),
                 new HotspotDiscoveryEventPublisher(event -> {

@@ -3,7 +3,7 @@ package com.pip.studio.module.execution.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.pip.studio.module.execution.entity.TbJob;
 import com.pip.studio.module.execution.model.dto.JobRefDTO;
-import com.pip.studio.module.inspiration.service.channel.InspirationOpmlImportExecutionService;
+import com.pip.studio.module.inspiration.service.subscription.InspirationOpmlImportExecutionService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;

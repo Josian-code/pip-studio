@@ -23,15 +23,10 @@ import com.pip.studio.module.inspiration.model.vo.HotspotTrendVO;
 import com.pip.studio.module.inspiration.model.vo.InspirationContentFetchVO;
 import com.pip.studio.module.inspiration.model.vo.InspirationContentStatusVO;
 import com.pip.studio.module.inspiration.model.vo.InspirationSubscriptionDetailVO;
-import com.pip.studio.module.inspiration.service.article.HotspotArticleReferenceService;
-import com.pip.studio.module.inspiration.service.collect.HotspotRefreshOrchestrationService;
-import com.pip.studio.module.inspiration.service.content.OriginalContentFetchService;
-import com.pip.studio.module.inspiration.service.expansion.HotspotExpansionService;
-import com.pip.studio.module.inspiration.service.query.HotspotFilterQueryService;
-import com.pip.studio.module.inspiration.service.query.HotspotLiveQueryService;
-import com.pip.studio.module.inspiration.service.query.HotspotChannelGovernanceQueryService;
-import com.pip.studio.module.inspiration.service.query.InspirationSubscriptionQueryService;
-import com.pip.studio.module.inspiration.service.trend.HotspotTrendService;
+import com.pip.studio.module.inspiration.service.application.HotspotContentFacade;
+import com.pip.studio.module.inspiration.service.application.HotspotExpansionFacade;
+import com.pip.studio.module.inspiration.service.application.HotspotQueryFacade;
+import com.pip.studio.module.inspiration.service.application.HotspotRefreshFacade;
 import com.pip.studio.module.user.model.dto.CurrentUserIdentity;
 import com.pip.studio.module.user.model.dto.UserRefDTO;
 import com.pip.studio.module.user.service.UserService;
@@ -59,15 +54,10 @@ import java.util.List;
 public class HotspotController {
 
     private final UserService userService;
-    private final HotspotLiveQueryService hotspotLiveQueryService;
-    private final HotspotFilterQueryService hotspotFilterQueryService;
-    private final HotspotChannelGovernanceQueryService hotspotChannelGovernanceQueryService;
-    private final HotspotTrendService hotspotTrendService;
-    private final HotspotExpansionService hotspotExpansionService;
-    private final HotspotArticleReferenceService hotspotArticleReferenceService;
-    private final HotspotRefreshOrchestrationService hotspotRefreshOrchestrationService;
-    private final InspirationSubscriptionQueryService subscriptionQueryService;
-    private final OriginalContentFetchService originalContentFetchService;
+    private final HotspotQueryFacade hotspotQueryFacade;
+    private final HotspotContentFacade hotspotContentFacade;
+    private final HotspotExpansionFacade hotspotExpansionFacade;
+    private final HotspotRefreshFacade hotspotRefreshFacade;
     private final WorkspaceContextService workspaceContextService;
 
     /**
@@ -81,7 +71,7 @@ public class HotspotController {
     @GetMapping("/hotspot/list")
     public BaseResult<HotspotListVO> globalHotspots(@ModelAttribute HotspotListForm form, HttpSession session) {
         userService.currentUserIdentity(session);
-        return BaseResultFactory.creatSuccessResult(hotspotLiveQueryService.listHotspots(
+        return BaseResultFactory.creatSuccessResult(hotspotQueryFacade.list(
                 form,
                 workspaceContextService.resolveCurrent("inspiration.hotspot.list")
         ));
@@ -98,7 +88,7 @@ public class HotspotController {
     @GetMapping("/hotspot/detail")
     public BaseResult<HotspotDetailVO> hotspotDetail(@ModelAttribute HotspotDetailForm form, HttpSession session) {
         userService.currentUserIdentity(session);
-        return BaseResultFactory.creatSuccessResult(hotspotLiveQueryService.detail(form));
+        return BaseResultFactory.creatSuccessResult(hotspotQueryFacade.detail(form));
     }
 
     @Operation(summary = "查询热点来源阅读详情")
@@ -109,7 +99,7 @@ public class HotspotController {
             HttpSession session
     ) {
         userService.currentUserIdentity(session);
-        return BaseResultFactory.creatSuccessResult(subscriptionQueryService.hotspotSourceDetail(
+        return BaseResultFactory.creatSuccessResult(hotspotQueryFacade.sourceDetail(
                 workspaceContextService.resolveCurrent("inspiration.hotspot.source.detail"),
                 hotspotItemId,
                 channelItemId
@@ -124,7 +114,7 @@ public class HotspotController {
             HttpSession session
     ) {
         userService.currentUserIdentity(session);
-        return BaseResultFactory.creatSuccessResult(originalContentFetchService.submitHotspotSource(
+        return BaseResultFactory.creatSuccessResult(hotspotContentFacade.fetchSourceContent(
                 workspaceContextService.resolveCurrent("inspiration.hotspot.source.content.fetch"),
                 hotspotItemId,
                 channelItemId
@@ -139,7 +129,7 @@ public class HotspotController {
             HttpSession session
     ) {
         userService.currentUserIdentity(session);
-        return BaseResultFactory.creatSuccessResult(originalContentFetchService.hotspotSourceStatus(
+        return BaseResultFactory.creatSuccessResult(hotspotQueryFacade.sourceContentStatus(
                 workspaceContextService.resolveCurrent("inspiration.hotspot.source.content.status"),
                 hotspotItemId,
                 channelItemId
@@ -157,7 +147,7 @@ public class HotspotController {
     @GetMapping("/hotspot/trend")
     public BaseResult<HotspotTrendVO> hotspotTrend(@ModelAttribute HotspotTrendForm form, HttpSession session) {
         userService.currentUserIdentity(session);
-        return BaseResultFactory.creatSuccessResult(hotspotTrendService.trend(form));
+        return BaseResultFactory.creatSuccessResult(hotspotQueryFacade.trend(form));
     }
 
     /**
@@ -170,7 +160,7 @@ public class HotspotController {
     @GetMapping("/hotspot/filter")
     public BaseResult<HotspotFilterVO> hotspotFilters(HttpSession session) {
         userService.currentUserIdentity(session);
-        return BaseResultFactory.creatSuccessResult(hotspotFilterQueryService.listFilters());
+        return BaseResultFactory.creatSuccessResult(hotspotQueryFacade.filters());
     }
 
     /**
@@ -183,7 +173,7 @@ public class HotspotController {
     @GetMapping("/hotspot/channel/list")
     public BaseResult<List<HotspotChannelVO>> hotspotChannels(HttpSession session) {
         userService.currentUserIdentity(session);
-        return BaseResultFactory.creatSuccessResult(hotspotFilterQueryService.listSourceFilters());
+        return BaseResultFactory.creatSuccessResult(hotspotQueryFacade.channels());
     }
 
     /**
@@ -208,7 +198,7 @@ public class HotspotController {
             HttpSession session
     ) {
         userService.currentUserIdentity(session);
-        return BaseResultFactory.creatSuccessResult(hotspotChannelGovernanceQueryService.listChannelStatuses(status, region, collectMode, limit, offset));
+        return BaseResultFactory.creatSuccessResult(hotspotQueryFacade.channelStatuses(status, region, collectMode, limit, offset));
     }
 
     /**
@@ -221,7 +211,7 @@ public class HotspotController {
     @GetMapping("/hotspot/industry/list")
     public BaseResult<List<HotspotIndustryVO>> hotspotIndustries(HttpSession session) {
         userService.currentUserIdentity(session);
-        return BaseResultFactory.creatSuccessResult(hotspotFilterQueryService.listIndustryFilters());
+        return BaseResultFactory.creatSuccessResult(hotspotQueryFacade.industries());
     }
 
     /**
@@ -235,7 +225,7 @@ public class HotspotController {
     @GetMapping("/hotspot/expansion/list")
     public BaseResult<List<HotspotExpansionVO>> hotspotExpansionList(@ModelAttribute HotspotExpansionListForm form, HttpSession session) {
         CurrentUserIdentity user = userService.currentUserIdentity(session);
-        return BaseResultFactory.creatSuccessResult(hotspotExpansionService.listExpansions(
+        return BaseResultFactory.creatSuccessResult(hotspotExpansionFacade.list(
                 workspaceContextService.resolveCurrent("web"),
                 toUserRef(user),
                 form
@@ -253,7 +243,7 @@ public class HotspotController {
     @GetMapping("/hotspot/expansion/session")
     public BaseResult<HotspotExpansionVO> hotspotExpansionSession(@RequestParam String sessionId, HttpSession session) {
         CurrentUserIdentity user = userService.currentUserIdentity(session);
-        return BaseResultFactory.creatSuccessResult(hotspotExpansionService.sessionExpansion(
+        return BaseResultFactory.creatSuccessResult(hotspotExpansionFacade.session(
                 workspaceContextService.resolveCurrent("web"),
                 toUserRef(user),
                 sessionId
@@ -275,7 +265,7 @@ public class HotspotController {
     ) {
         CurrentUserIdentity user = userService.currentUserIdentity(session);
         HotspotExpansionGenerateForm payload = form == null ? new HotspotExpansionGenerateForm() : form;
-        return BaseResultFactory.creatSuccessResult(hotspotExpansionService.submitGeneration(
+        return BaseResultFactory.creatSuccessResult(hotspotExpansionFacade.generate(
                 workspaceContextService.resolveCurrent("web"),
                 toUserRef(user),
                 payload
@@ -297,7 +287,7 @@ public class HotspotController {
     ) {
         CurrentUserIdentity user = userService.currentUserIdentity(session);
         HotspotExpansionSelectForm payload = form == null ? new HotspotExpansionSelectForm() : form;
-        return BaseResultFactory.creatSuccessResult(hotspotExpansionService.selectExpansionItem(
+        return BaseResultFactory.creatSuccessResult(hotspotExpansionFacade.select(
                 workspaceContextService.resolveCurrent("web"),
                 toUserRef(user),
                 payload
@@ -319,7 +309,7 @@ public class HotspotController {
     ) {
         CurrentUserIdentity user = userService.currentUserIdentity(session);
         HotspotArticlePreviewForm payload = form == null ? new HotspotArticlePreviewForm() : form;
-        return BaseResultFactory.creatSuccessResult(hotspotArticleReferenceService.previewArticle(
+        return BaseResultFactory.creatSuccessResult(hotspotContentFacade.previewArticle(
                 workspaceContextService.resolveCurrent("web"),
                 toUserRef(user),
                 payload
@@ -337,7 +327,7 @@ public class HotspotController {
     public BaseResult<HotspotRefreshVO> refreshGlobalHotspots(HttpSession session) {
         userService.currentUserIdentity(session);
         return BaseResultFactory.creatSuccessResult(
-                hotspotRefreshOrchestrationService.submitRefreshJob(
+                hotspotRefreshFacade.refresh(
                         workspaceContextService.resolveCurrent("manual")
                 )
         );
@@ -355,7 +345,7 @@ public class HotspotController {
     public BaseResult<HotspotRefreshVO> refreshHotspotChannel(@RequestParam String channelKey, HttpSession session) {
         userService.currentUserIdentity(session);
         return BaseResultFactory.creatSuccessResult(
-                hotspotRefreshOrchestrationService.submitHotlistSourceRefreshJob(
+                hotspotRefreshFacade.refreshChannel(
                         workspaceContextService.resolveCurrent("manual"),
                         channelKey
                 )

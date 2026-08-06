@@ -9,7 +9,7 @@ import com.pip.studio.module.inspiration.entity.TbHotspotItem;
 import com.pip.studio.module.inspiration.mapper.TbInspirationChannelMapper;
 import com.pip.studio.module.inspiration.mapper.TbInspirationChannelItemMapper;
 import com.pip.studio.module.inspiration.mapper.TbHotspotItemMapper;
-import com.pip.studio.module.inspiration.service.identity.HotspotItemIdentityService;
+import com.pip.studio.module.inspiration.service.hotspot.HotspotItemIdentityService;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.apache.ibatis.session.Configuration;
 import org.junit.jupiter.api.BeforeEach;

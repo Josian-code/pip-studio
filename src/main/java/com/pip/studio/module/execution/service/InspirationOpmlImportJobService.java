@@ -6,7 +6,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.pip.studio.common.enums.HotspotJobTypeEnum;
 import com.pip.studio.module.execution.entity.TbJob;
 import com.pip.studio.module.execution.model.dto.JobRefDTO;
-import com.pip.studio.module.inspiration.service.channel.InspirationOpmlImportExecutionService;
+import com.pip.studio.module.inspiration.service.subscription.InspirationOpmlImportExecutionService;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

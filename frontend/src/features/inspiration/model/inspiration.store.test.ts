@@ -3,37 +3,44 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   createInspirationFollow,
-  createTemplateInspirationSubscription,
   getInspirationSubscriptionDetail,
-  listInspirationDiscoveryCategories,
-  listInspirationDiscoveryChannels,
-  listInspirationDiscoveryPlatforms,
   listInspirationFollows,
   listInspirationImageMedia,
-  listPopularInspirationDiscoveryChannels,
   listInspirationSubscriptions,
   readAllInspirationChannels,
   readInspirationChannel,
-} from "../api/inspiration.api";
+} from "../api/subscription.api";
+import {
+  createTemplateInspirationSubscription,
+  listInspirationDiscoveryCategories,
+  listInspirationDiscoveryChannels,
+  listInspirationDiscoveryPlatforms,
+  listPopularInspirationDiscoveryChannels,
+} from "../api/discovery.api";
+import { useInspirationDiscoveryStore } from "./inspiration.discovery.store";
+import { useInspirationFollowStore } from "./inspiration.follow.store";
 import { useInspirationStore } from "./inspiration.store";
+import { useInspirationSubscriptionStore } from "./inspiration.subscription.store";
 
-vi.mock("../api/inspiration.api", () => ({
+vi.mock("../api/subscription.api", () => ({
   cancelInspirationFollow: vi.fn(),
-  createCustomInspirationSubscription: vi.fn(),
   createInspirationFollow: vi.fn(),
-  createTemplateInspirationSubscription: vi.fn(),
   getInspirationSubscriptionDetail: vi.fn(),
-  listInspirationDiscoveryCategories: vi.fn(),
-  listInspirationDiscoveryChannels: vi.fn(),
-  listInspirationDiscoveryPlatforms: vi.fn(),
   listInspirationFollows: vi.fn(),
   listInspirationImageMedia: vi.fn(),
-  listPopularInspirationDiscoveryChannels: vi.fn(),
   listInspirationSubscriptions: vi.fn(),
   readAllInspirationChannels: vi.fn(),
   readInspirationChannel: vi.fn(),
-  searchInspirationDiscoveryPlatforms: vi.fn(),
   updateInspirationFollow: vi.fn(),
+}));
+vi.mock("../api/discovery.api", () => ({
+  createCustomInspirationSubscription: vi.fn(),
+  createTemplateInspirationSubscription: vi.fn(),
+  listInspirationDiscoveryCategories: vi.fn(),
+  listInspirationDiscoveryChannels: vi.fn(),
+  listInspirationDiscoveryPlatforms: vi.fn(),
+  listPopularInspirationDiscoveryChannels: vi.fn(),
+  searchInspirationDiscoveryPlatforms: vi.fn(),
 }));
 
 const createFollowMock = vi.mocked(createInspirationFollow);
@@ -64,10 +71,13 @@ describe("inspiration store workspace isolation", () => {
   });
 
   it("clears tenant data when active workspace changes", () => {
-    const store = useInspirationStore();
-    store.activateWorkspace(10);
-    store.$patch({
-      discoveryPlatforms: [
+    const workspaceStore = useInspirationStore();
+    const discoveryStore = useInspirationDiscoveryStore();
+    const followStore = useInspirationFollowStore();
+    const subscriptionStore = useInspirationSubscriptionStore();
+    workspaceStore.activateWorkspace(10);
+    discoveryStore.$patch({
+      platforms: [
         {
           channelCount: 1,
           platformId: 101,
@@ -78,7 +88,11 @@ describe("inspiration store workspace isolation", () => {
           subscriptionTypeKeys: ["new-media"],
         },
       ],
+    });
+    followStore.$patch({
       followsLoaded: true,
+    });
+    subscriptionStore.$patch({
       timeline: [
         {
           channelId: 100,
@@ -91,14 +105,14 @@ describe("inspiration store workspace isolation", () => {
       ],
     });
 
-    store.activateWorkspace(20);
+    workspaceStore.activateWorkspace(20);
 
-    expect(store.workspaceKey).toBe("20");
-    expect(store.followsLoaded).toBe(false);
-    expect(store.timeline).toEqual([]);
-    expect(store.discoveryPlatforms).toEqual([]);
-    expect(store.discoveryChannels).toEqual([]);
-    expect(store.subscriptionDetail).toBeNull();
+    expect(workspaceStore.workspaceKey).toBe("20");
+    expect(followStore.followsLoaded).toBe(false);
+    expect(subscriptionStore.timeline).toEqual([]);
+    expect(discoveryStore.platforms).toEqual([]);
+    expect(discoveryStore.channels).toEqual([]);
+    expect(subscriptionStore.subscriptionDetail).toBeNull();
   });
 
   it("marks only the selected subscription channel as read", async () => {
@@ -117,7 +131,7 @@ describe("inspiration store workspace isolation", () => {
         unreadCount: 0,
       },
     ]);
-    const store = useInspirationStore();
+    const store = useInspirationSubscriptionStore();
     store.$patch({
       timeline: [
         {
@@ -162,7 +176,7 @@ describe("inspiration store workspace isolation", () => {
       targetType: "channel",
       unreadCount: 1,
     });
-    const store = useInspirationStore();
+    const store = useInspirationSubscriptionStore();
     store.$patch({
       imageTimeline: [
         {
@@ -218,10 +232,11 @@ describe("inspiration store workspace isolation", () => {
   });
 
   it("shares one follow request while the same workspace is loading", async () => {
-    const store = useInspirationStore();
+    const workspaceStore = useInspirationStore();
+    const store = useInspirationFollowStore();
     const pending = deferred<Awaited<ReturnType<typeof listInspirationFollows>>>();
     listFollowsMock.mockReturnValue(pending.promise);
-    store.activateWorkspace(10);
+    workspaceStore.activateWorkspace(10);
 
     const first = store.loadFollows();
     const second = store.loadFollows();
@@ -232,7 +247,7 @@ describe("inspiration store workspace isolation", () => {
   });
 
   it("keeps the newest timeline when an older request finishes last", async () => {
-    const store = useInspirationStore();
+    const store = useInspirationSubscriptionStore();
     const oldRequest = deferred<Awaited<ReturnType<typeof listInspirationSubscriptions>>>();
     const newRequest = deferred<Awaited<ReturnType<typeof listInspirationSubscriptions>>>();
     listSubscriptionsMock.mockReturnValueOnce(oldRequest.promise).mockReturnValueOnce(newRequest.promise);
@@ -260,7 +275,7 @@ describe("inspiration store workspace isolation", () => {
   });
 
   it("clears previous channel content while a new timeline is loading", async () => {
-    const store = useInspirationStore();
+    const store = useInspirationSubscriptionStore();
     const timelineRequest = deferred<Awaited<ReturnType<typeof listInspirationSubscriptions>>>();
     const imageRequest = deferred<Awaited<ReturnType<typeof listInspirationImageMedia>>>();
     store.$patch({
@@ -321,7 +336,7 @@ describe("inspiration store workspace isolation", () => {
   });
 
   it("refreshes the timeline first page without dropping loaded history", async () => {
-    const store = useInspirationStore();
+    const store = useInspirationSubscriptionStore();
     listSubscriptionsMock
       .mockResolvedValueOnce({
         hasMore: true,
@@ -386,7 +401,7 @@ describe("inspiration store workspace isolation", () => {
   });
 
   it("does not reopen detail when a closed request finishes later", async () => {
-    const store = useInspirationStore();
+    const store = useInspirationSubscriptionStore();
     const pending = deferred<Awaited<ReturnType<typeof getInspirationSubscriptionDetail>>>();
     getDetailMock.mockReturnValue(pending.promise);
 
@@ -411,13 +426,13 @@ describe("inspiration store workspace isolation", () => {
   });
 
   it("keeps the newest discovery platform query result", async () => {
-    const store = useInspirationStore();
+    const store = useInspirationDiscoveryStore();
     const oldRequest = deferred<Awaited<ReturnType<typeof listInspirationDiscoveryPlatforms>>>();
     const newRequest = deferred<Awaited<ReturnType<typeof listInspirationDiscoveryPlatforms>>>();
     listPlatformsMock.mockReturnValueOnce(oldRequest.promise).mockReturnValueOnce(newRequest.promise);
 
-    const oldLoad = store.loadDiscoveryPlatforms("category", { subscriptionTypeKey: "blog" });
-    const newLoad = store.loadDiscoveryPlatforms("category", { subscriptionTypeKey: "design" });
+    const oldLoad = store.loadPlatforms("category", { subscriptionTypeKey: "blog" });
+    const newLoad = store.loadPlatforms("category", { subscriptionTypeKey: "design" });
     newRequest.resolve({
       hasMore: false,
       items: [
@@ -439,11 +454,11 @@ describe("inspiration store workspace isolation", () => {
     oldRequest.resolve({ hasMore: false, items: [], pageNo: 1, pageSize: 20, total: 0 });
     await oldLoad;
 
-    expect(store.discoveryPlatforms.map((item) => item.platformId)).toEqual([2]);
+    expect(store.platforms.map((item) => item.platformId)).toEqual([2]);
   });
 
   it("appends discovery platform pages without replacing earlier results", async () => {
-    const store = useInspirationStore();
+    const store = useInspirationDiscoveryStore();
     listPlatformsMock
       .mockResolvedValueOnce({
         hasMore: true,
@@ -480,16 +495,17 @@ describe("inspiration store workspace isolation", () => {
         total: 2,
       });
 
-    await store.loadDiscoveryPlatforms("category", { pageNo: 1, pageSize: 20 });
-    await store.loadDiscoveryPlatforms("category", { pageNo: 2, pageSize: 20 }, { append: true });
+    await store.loadPlatforms("category", { pageNo: 1, pageSize: 20 });
+    await store.loadPlatforms("category", { pageNo: 2, pageSize: 20 }, { append: true });
 
-    expect(store.discoveryPlatforms.map((item) => item.platformId)).toEqual([1, 2]);
-    expect(store.discoveryPlatformsHasMore).toBe(false);
-    expect(store.discoveryPlatformsPageNo).toBe(2);
+    expect(store.platforms.map((item) => item.platformId)).toEqual([1, 2]);
+    expect(store.platformsHasMore).toBe(false);
+    expect(store.platformsPageNo).toBe(2);
   });
 
   it("loads categories and subscribes with the selected user inspiration type", async () => {
-    const store = useInspirationStore();
+    const discoveryStore = useInspirationDiscoveryStore();
+    const followStore = useInspirationFollowStore();
     listCategoriesMock.mockResolvedValue([{ key: "design", label: "设计", platformCount: 2 }]);
     listChannelsMock.mockResolvedValue({
       hasMore: false,
@@ -515,11 +531,11 @@ describe("inspiration store workspace isolation", () => {
       unreadCount: 0,
     });
 
-    await store.loadDiscoveryCategories();
-    await store.loadDiscoveryChannels({ platformId: 101 });
-    await store.followTarget("channel", 501, "subscription", "image");
+    await discoveryStore.loadCategories();
+    await discoveryStore.loadChannels({ platformId: 101 });
+    await followStore.followTarget("channel", 501, "subscription", "image");
 
-    expect(store.discoveryCategories).toEqual([{ key: "design", label: "设计", platformCount: 2 }]);
+    expect(discoveryStore.categories).toEqual([{ key: "design", label: "设计", platformCount: 2 }]);
     expect(createFollowMock).toHaveBeenCalledWith({
       followScene: "subscription",
       inspirationType: "image",
@@ -529,7 +545,7 @@ describe("inspiration store workspace isolation", () => {
   });
 
   it("loads popular RSS channels directly instead of returning platform cards", async () => {
-    const store = useInspirationStore();
+    const store = useInspirationDiscoveryStore();
     listPopularChannelsMock.mockResolvedValue({
       hasMore: false,
       items: [
@@ -557,15 +573,16 @@ describe("inspiration store workspace isolation", () => {
       total: 1,
     });
 
-    await store.loadPopularDiscoveryChannels({ pageNo: 1, pageSize: 20 });
+    await store.loadPopularChannels({ pageNo: 1, pageSize: 20 });
 
-    expect(store.discoveryChannels.map((item) => item.channelId)).toEqual([501]);
-    expect(store.discoveryPlatforms).toEqual([]);
+    expect(store.channels.map((item) => item.channelId)).toEqual([501]);
+    expect(store.platforms).toEqual([]);
     expect(listPopularChannelsMock).toHaveBeenCalledWith({ pageNo: 1, pageSize: 20 });
   });
 
   it("adds a parameterized template subscription to the shared follow menu", async () => {
-    const store = useInspirationStore();
+    const discoveryStore = useInspirationDiscoveryStore();
+    const followStore = useInspirationFollowStore();
     createTemplateSubscriptionMock.mockResolvedValue({
       channelId: 601,
       followId: 11,
@@ -580,14 +597,14 @@ describe("inspiration store workspace isolation", () => {
       unreadCount: 0,
     });
 
-    await store.createTemplateSubscription({
+    await discoveryStore.createTemplateSubscription({
       inspirationType: "video",
       parameters: { channelId: "UC123" },
       templateChannelId: 3203,
     });
 
-    expect(store.follows).toHaveLength(1);
-    expect(store.follows[0]?.channelId).toBe(601);
+    expect(followStore.follows).toHaveLength(1);
+    expect(followStore.follows[0]?.channelId).toBe(601);
     expect(createTemplateSubscriptionMock).toHaveBeenCalledWith({
       inspirationType: "video",
       parameters: { channelId: "UC123" },

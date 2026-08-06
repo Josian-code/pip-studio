@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { normalizeAdminOverview } from "./inspiration-admin.api";
+import { normalizeAdminOverview } from "./overview-normalizer";
 
 describe("normalizeAdminOverview", () => {
   it("restores scheduled trend values when an older backend omits the new fields", () => {

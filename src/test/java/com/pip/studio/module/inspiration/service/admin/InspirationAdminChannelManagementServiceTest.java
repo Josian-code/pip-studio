@@ -7,9 +7,8 @@ import com.pip.studio.module.inspiration.mapper.TbInspirationPlatformMapper;
 import com.pip.studio.module.inspiration.model.dto.InspirationAdminChangePreviewSnapshot;
 import com.pip.studio.module.inspiration.model.form.admin.InspirationAdminChannelUpdateForm;
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminSubscriptionSummaryVO;
-import com.pip.studio.module.inspiration.service.cache.HotspotCacheService;
-import com.pip.studio.module.inspiration.service.identity.HotspotIdentityService;
-import com.pip.studio.module.inspiration.service.query.InspirationNewsAdminQueryService;
+import com.pip.studio.module.inspiration.service.ops.HotspotCacheService;
+import com.pip.studio.module.inspiration.service.hotspot.HotspotIdentityService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -32,7 +31,7 @@ class InspirationAdminChannelManagementServiceTest {
     @Mock
     private TbInspirationPlatformMapper platformMapper;
     @Mock
-    private InspirationNewsAdminQueryService queryService;
+    private InspirationAdminCatalogQueryService queryService;
     @Mock
     private InspirationAdminChangePreviewCacheService previewCacheService;
     @Mock

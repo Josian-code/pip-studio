@@ -23,7 +23,7 @@ import com.pip.studio.module.inspiration.model.form.HotspotListForm;
 import com.pip.studio.module.inspiration.model.vo.HotspotInventoryVO;
 import com.pip.studio.module.inspiration.model.vo.HotspotListVO;
 import com.pip.studio.module.inspiration.model.vo.HotspotPaginationVO;
-import com.pip.studio.module.inspiration.service.query.HotspotLiveQueryService;
+import com.pip.studio.module.inspiration.service.hotspot.HotspotLiveQueryService;
 import com.pip.studio.module.account.service.PlatformAccountService;
 import com.pip.studio.module.material.model.dto.StyleLibraryItemDTO;
 import com.pip.studio.module.material.model.dto.TemplateOptionDTO;

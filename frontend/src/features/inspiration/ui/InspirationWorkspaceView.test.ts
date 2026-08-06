@@ -5,25 +5,30 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   cancelInspirationFollow,
-  listInspirationDiscoveryCategories,
-  listInspirationDiscoveryChannels,
   listInspirationFollows,
-  listPopularInspirationDiscoveryChannels,
   listInspirationSubscriptions,
   readAllInspirationChannels,
+} from "../api/subscription.api";
+import {
+  listInspirationDiscoveryCategories,
+  listInspirationDiscoveryChannels,
+  listPopularInspirationDiscoveryChannels,
   searchInspirationDiscoveryPlatforms,
-} from "../api/inspiration.api";
+} from "../api/discovery.api";
 import InspirationWorkspaceView from "./InspirationWorkspaceView.vue";
 
-vi.mock("../api/inspiration.api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../api/inspiration.api")>()),
+vi.mock("../api/subscription.api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../api/subscription.api")>()),
   cancelInspirationFollow: vi.fn(),
-  listInspirationDiscoveryCategories: vi.fn(),
-  listInspirationDiscoveryChannels: vi.fn(),
   listInspirationFollows: vi.fn(),
-  listPopularInspirationDiscoveryChannels: vi.fn(),
   listInspirationSubscriptions: vi.fn(),
   readAllInspirationChannels: vi.fn(),
+}));
+vi.mock("../api/discovery.api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../api/discovery.api")>()),
+  listInspirationDiscoveryCategories: vi.fn(),
+  listInspirationDiscoveryChannels: vi.fn(),
+  listPopularInspirationDiscoveryChannels: vi.fn(),
   searchInspirationDiscoveryPlatforms: vi.fn(),
 }));
 

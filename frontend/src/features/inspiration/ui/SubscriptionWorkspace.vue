@@ -1,21 +1,12 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { computed } from "vue";
 import {
   RefreshCw,
   Search,
 } from "lucide-vue-next";
 
 import { AppAlert, AppButton, AppInput } from "@/shared/ui";
-import {
-  inspirationPath,
-  normalizeInspirationRoute,
-  subscriptionTypeForRoute,
-} from "../model/route-state";
-import { useInspirationStore } from "../model/inspiration.store";
-import { useInfiniteScrollLoader } from "../model/useInfiniteScrollLoader";
-import { useVisibleAutoRefresh } from "../model/useVisibleAutoRefresh";
-import type { InspirationImageMediaItem, InspirationSubscriptionItem } from "../api";
+import { useSubscriptionWorkspaceRuntime } from "../model/runtime/useSubscriptionWorkspaceRuntime";
 import ArticleSubscriptionFeed from "./feed/ArticleSubscriptionFeed.vue";
 import AudioSubscriptionFeed from "./feed/AudioSubscriptionFeed.vue";
 import ImageSubscriptionFeed from "./feed/ImageSubscriptionFeed.vue";
@@ -23,39 +14,26 @@ import SocialSubscriptionFeed from "./feed/SocialSubscriptionFeed.vue";
 import VideoSubscriptionFeed from "./feed/VideoSubscriptionFeed.vue";
 import InspirationContentDetailDrawer from "./content/InspirationContentDetailDrawer.vue";
 
-const route = useRoute();
-const router = useRouter();
-const inspirationStore = useInspirationStore();
-const keyword = ref("");
-const workspaceRef = ref<HTMLElement | null>(null);
-const SUBSCRIPTION_AUTO_REFRESH_INTERVAL_MS = 30_000;
-const SUBSCRIPTION_AUTO_REFRESH_TOP_THRESHOLD_PX = 96;
-const SUBSCRIPTION_PAGE_SIZE = 30;
-let appliedTimelineQueryKey = "";
 const {
+  keyword,
+  workspaceRef,
+  subscriptionStore,
+  subscriptionType,
+  imageWorkspace,
+  workspaceItems,
+  workspaceLoading,
+  workspaceRefreshing,
+  workspaceHasMore,
+  detailOpen,
+  resultLabel,
   loaderRef,
-  refreshObserver,
-  resetScrollIntent,
-} = useInfiniteScrollLoader({
-  canLoadMore: () => workspaceHasMore.value,
-  isLoading: () => workspaceLoading.value || workspaceRefreshing.value,
-  loadMore: loadMoreTimeline,
-});
+  loadTimeline,
+  refreshTimeline,
+  openFeedItem,
+  openOriginal,
+  openTopicExpansion,
+} = useSubscriptionWorkspaceRuntime();
 
-const routeState = computed(() => normalizeInspirationRoute(route.query, route.path));
-const selectedChannel = computed(() =>
-  inspirationStore.follows.find(
-    (item) =>
-      item.followScene === "subscription" &&
-      String(item.channelId || item.targetId) === String(routeState.value.channelId || "")
-  )
-);
-const subscriptionType = computed(() =>
-  routeState.value.subscriptionType
-  || subscriptionTypeForRoute(selectedChannel.value?.inspirationType || "hotlist")
-  || subscriptionTypeForRoute(routeState.value.type)
-);
-const imageWorkspace = computed(() => subscriptionType.value === "image");
 const activeFeedComponent = computed(() => ({
   article: ArticleSubscriptionFeed,
   audio: AudioSubscriptionFeed,
@@ -63,190 +41,6 @@ const activeFeedComponent = computed(() => ({
   social: SocialSubscriptionFeed,
   video: VideoSubscriptionFeed,
 }[subscriptionType.value || "article"]));
-const workspaceItems = computed(() => imageWorkspace.value
-  ? inspirationStore.imageTimeline
-  : inspirationStore.timeline);
-const workspaceLoading = computed(() => imageWorkspace.value
-  ? inspirationStore.imageTimelineLoading
-  : inspirationStore.timelineLoading);
-const workspaceRefreshing = computed(() => imageWorkspace.value
-  ? inspirationStore.imageTimelineRefreshing
-  : inspirationStore.timelineRefreshing);
-const workspaceHasMore = computed(() => imageWorkspace.value
-  ? inspirationStore.imageTimelineHasMore
-  : inspirationStore.timelineHasMore);
-const timelineRouteKey = computed(
-  () =>
-    `${routeState.value.type}:${routeState.value.subscriptionType || ""}:${routeState.value.view}:${routeState.value.platformId || ""}:${routeState.value.channelId || ""}`
-);
-const detailOpen = computed({
-  get: () => Boolean(routeState.value.itemId),
-  set: (open: boolean) => {
-    if (!open) closeDetail();
-  },
-});
-const resultLabel = computed(() => {
-  if (selectedChannel.value) return selectedChannel.value.name;
-  if (routeState.value.platformId) {
-    return workspaceItems.value[0]?.platformName || "平台订阅";
-  }
-  const labels = {
-    article: "文章订阅",
-    social: "社交媒体订阅",
-    image: "图片订阅",
-    audio: "音乐订阅",
-    video: "视频订阅",
-  };
-  return labels[subscriptionType.value || "article"];
-});
-
-function timelineQuery() {
-  return {
-    inspirationType: subscriptionType.value,
-    channelId: routeState.value.channelId,
-    platformId: routeState.value.platformId,
-    keyword: keyword.value.trim(),
-    limit: SUBSCRIPTION_PAGE_SIZE,
-  };
-}
-
-function timelineQueryKey() {
-  return JSON.stringify(timelineQuery());
-}
-
-function isWorkspaceNearTop() {
-  const scrollRoot = workspaceRef.value?.closest<HTMLElement>(".studio-content");
-  return !scrollRoot || scrollRoot.scrollTop <= SUBSCRIPTION_AUTO_REFRESH_TOP_THRESHOLD_PX;
-}
-
-async function loadTimeline() {
-  resetScrollIntent();
-  const query = timelineQuery();
-  const queryKey = JSON.stringify(query);
-  appliedTimelineQueryKey = queryKey;
-  const page = imageWorkspace.value
-    ? await inspirationStore.loadImageTimeline(query).catch(() => undefined)
-    : await inspirationStore.loadTimeline(query).catch(() => undefined);
-  if (page) {
-    subscriptionAutoRefresh.markRefreshed();
-  }
-  await refreshObserver();
-}
-
-async function refreshTimeline(silent = false) {
-  if (timelineQueryKey() !== appliedTimelineQueryKey) {
-    await loadTimeline();
-    return;
-  }
-  if (imageWorkspace.value) {
-    await inspirationStore.refreshImageTimeline(timelineQuery(), { silent }).catch(() => undefined);
-  } else {
-    await inspirationStore.refreshTimeline(timelineQuery(), { silent }).catch(() => undefined);
-  }
-  if (!silent) {
-    subscriptionAutoRefresh.markRefreshed();
-  }
-  await refreshObserver();
-}
-
-async function loadMoreTimeline() {
-  if (
-    workspaceLoading.value ||
-    workspaceRefreshing.value ||
-    !workspaceHasMore.value
-  ) {
-    return;
-  }
-  if (imageWorkspace.value) {
-    await inspirationStore.loadMoreImageTimeline(timelineQuery()).catch(() => undefined);
-  } else {
-    await inspirationStore.loadMoreTimeline(timelineQuery()).catch(() => undefined);
-  }
-}
-
-const subscriptionAutoRefresh = useVisibleAutoRefresh({
-  canRefresh: () =>
-    Boolean(appliedTimelineQueryKey) &&
-    timelineQueryKey() === appliedTimelineQueryKey &&
-    isWorkspaceNearTop() &&
-    !workspaceLoading.value &&
-    !workspaceRefreshing.value,
-  delayMs: () => SUBSCRIPTION_AUTO_REFRESH_INTERVAL_MS,
-  refresh: () => refreshTimeline(true),
-});
-
-async function openFeedItem(item: InspirationSubscriptionItem | InspirationImageMediaItem) {
-  await router.push(
-    inspirationPath(
-      routeState.value.type,
-      "subscription",
-      routeState.value.channelId,
-      item.itemId,
-      routeState.value.platformId,
-      routeState.value.subscriptionType
-    )
-  );
-}
-
-function closeDetail() {
-  void router.push(
-    inspirationPath(
-      routeState.value.type,
-      "subscription",
-      routeState.value.channelId,
-      undefined,
-      routeState.value.platformId,
-      routeState.value.subscriptionType
-    )
-  );
-}
-
-function sourceUrl(item: InspirationSubscriptionItem | InspirationImageMediaItem) {
-  return String(item.sourceUrl || item.canonicalUrl || "").trim();
-}
-
-function openOriginal(item: InspirationSubscriptionItem | InspirationImageMediaItem) {
-  const url = sourceUrl(item);
-  if (!url) return;
-  window.open(url, "_blank", "noopener,noreferrer");
-}
-
-function openTopicExpansion(item: InspirationSubscriptionItem | InspirationImageMediaItem) {
-  const url = sourceUrl(item);
-  void router.push({
-    path: "/articles/new",
-    query: {
-      sourceType: url ? "link" : "title",
-      title: item.title,
-      ...(url ? { sourceUrl: url } : {}),
-      ...(item.summary ? { summary: item.summary } : {}),
-    },
-  });
-}
-
-watch(
-  timelineRouteKey,
-  async () => {
-    keyword.value = "";
-    await loadTimeline();
-  },
-  { immediate: true }
-);
-
-watch(
-  () => routeState.value.itemId,
-  async (itemId) => {
-    if (!itemId) {
-      inspirationStore.clearSubscriptionDetail();
-      return;
-    }
-    const loaded = await inspirationStore.loadSubscriptionDetail(itemId).catch(() => null);
-    if (loaded) {
-      await inspirationStore.markItemRead(loaded.channelId, loaded.itemId).catch(() => undefined);
-    }
-  },
-  { immediate: true }
-);
 </script>
 
 <template>
@@ -277,10 +71,10 @@ watch(
     </section>
 
     <AppAlert
-      v-if="inspirationStore.timelineError"
+      v-if="subscriptionStore.timelineError"
       type="error"
       show-icon
-      :message="inspirationStore.timelineError"
+      :message="subscriptionStore.timelineError"
     />
     <section
       class="inspiration-result-section"
@@ -311,8 +105,8 @@ watch(
       </header>
 
       <ImageSubscriptionFeed
-        v-if="imageWorkspace && inspirationStore.imageTimeline.length"
-        :items="inspirationStore.imageTimeline"
+        v-if="imageWorkspace && subscriptionStore.imageTimeline.length"
+        :items="subscriptionStore.imageTimeline"
         @expand="openTopicExpansion"
         @open="openFeedItem"
         @original="openOriginal"
@@ -320,8 +114,8 @@ watch(
 
       <component
         :is="activeFeedComponent"
-        v-else-if="!imageWorkspace && inspirationStore.timeline.length"
-        :items="inspirationStore.timeline"
+        v-else-if="!imageWorkspace && subscriptionStore.timeline.length"
+        :items="subscriptionStore.timeline"
         @expand="openTopicExpansion"
         @open="openFeedItem"
         @original="openOriginal"
@@ -347,9 +141,9 @@ watch(
 
     <InspirationContentDetailDrawer
       v-model:open="detailOpen"
-      :detail="inspirationStore.subscriptionDetail"
-      :error="inspirationStore.subscriptionDetailError"
-      :loading="inspirationStore.subscriptionDetailLoading"
+      :detail="subscriptionStore.subscriptionDetail"
+      :error="subscriptionStore.subscriptionDetailError"
+      :loading="subscriptionStore.subscriptionDetailLoading"
     />
   </section>
 </template>

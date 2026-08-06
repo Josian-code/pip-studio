@@ -24,4 +24,15 @@ class InspirationContentFacadePolicyTest {
         assertThat(InspirationContentFacadePolicy.feedContentSource(false, true, false))
                 .isEqualTo("feed-summary");
     }
+
+    @Test
+    void storedFeedBodyDoesNotDependOnPageExtractionEvidence() {
+        assertThat(InspirationContentFacadePolicy.hasFeedBody(
+                "",
+                "pipfile/10/inspiration/body.html",
+                "Feed title",
+                "Feed summary",
+                "{\"contentEvidence\":{\"status\":\"failed\"}}"
+        )).isTrue();
+    }
 }

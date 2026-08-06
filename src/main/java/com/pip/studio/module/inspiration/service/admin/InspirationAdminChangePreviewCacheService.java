@@ -4,7 +4,7 @@ import com.pip.studio.common.code.Code;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.config.redis.RedisConstant;
 import com.pip.studio.module.inspiration.model.dto.InspirationAdminChangePreviewSnapshot;
-import com.pip.studio.module.inspiration.service.cache.HotspotCacheService;
+import com.pip.studio.module.inspiration.service.ops.HotspotCacheService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 

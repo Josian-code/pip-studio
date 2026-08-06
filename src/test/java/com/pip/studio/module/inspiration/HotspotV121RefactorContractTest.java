@@ -23,7 +23,7 @@ class HotspotV121RefactorContractTest {
 
     @Test
     void refreshOrchestrationShouldUseChannelCollectRecordModel() throws IOException {
-        String source = read("src/main/java/com/pip/studio/module/inspiration/service/collect/HotspotRefreshOrchestrationService.java");
+        String source = read("src/main/java/com/pip/studio/module/inspiration/service/hotspot/HotspotRefreshOrchestrationService.java");
 
         assertThat(source)
                 .contains("TbInspirationChannelMapper")

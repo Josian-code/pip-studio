@@ -21,7 +21,9 @@ import com.pip.studio.module.inspiration.model.form.HotspotListForm;
 import com.pip.studio.module.inspiration.model.vo.HotspotDetailVO;
 import com.pip.studio.module.inspiration.model.vo.HotspotItemVO;
 import com.pip.studio.module.inspiration.model.vo.HotspotListVO;
-import com.pip.studio.module.inspiration.service.query.HotspotLightIndexQueryService;
+import com.pip.studio.module.inspiration.service.content.InspirationMediaCodec;
+import com.pip.studio.module.inspiration.service.hotspot.HotspotLightIndexQueryService;
+import com.pip.studio.module.inspiration.service.hotspot.HotspotReadModelAssembler;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.apache.ibatis.session.Configuration;
@@ -686,8 +688,9 @@ class HotspotLightIndexQueryServiceTest {
         )).thenReturn(List.of());
         when(itemMapper.snapshotState(null, 11L, "", "", cutoff))
                 .thenReturn(snapshotState(1L, 1L));
-        HotspotLightIndexQueryService service = service();
-        service.setClock(Clock.fixed(Instant.parse("2026-07-15T01:00:00Z"), ZoneOffset.ofHours(8)));
+        HotspotLightIndexQueryService service = service(
+                Clock.fixed(Instant.parse("2026-07-15T01:00:00Z"), ZoneOffset.ofHours(8))
+        );
 
         HotspotListVO result = service.listHotspotsFromPostgres(form);
 
@@ -786,13 +789,19 @@ class HotspotLightIndexQueryServiceTest {
     }
 
     private HotspotLightIndexQueryService service() {
+        return service(Clock.systemUTC());
+    }
+
+    private HotspotLightIndexQueryService service(Clock clock) {
         return new HotspotLightIndexQueryService(
                 itemMapper,
                 itemIndustryMapper,
                 channelMapper,
                 channelItemMapper,
                 industryMapper,
-                platformMapper
+                platformMapper,
+                new HotspotReadModelAssembler(new InspirationMediaCodec(), null),
+                clock
         );
     }
 

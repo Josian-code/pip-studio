@@ -10,7 +10,7 @@ import com.pip.studio.module.inspiration.mapper.TbInspirationPlatformMapper;
 import com.pip.studio.module.inspiration.model.vo.HotspotChannelVO;
 import com.pip.studio.module.inspiration.model.vo.HotspotFilterVO;
 import com.pip.studio.module.inspiration.model.vo.HotspotIndustryVO;
-import com.pip.studio.module.inspiration.service.query.HotspotFilterQueryService;
+import com.pip.studio.module.inspiration.service.hotspot.HotspotFilterQueryService;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.apache.ibatis.session.Configuration;
 import org.junit.jupiter.api.BeforeEach;

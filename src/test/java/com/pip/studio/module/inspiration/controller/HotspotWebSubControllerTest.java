@@ -1,6 +1,6 @@
 package com.pip.studio.module.inspiration.controller;
 
-import com.pip.studio.module.inspiration.service.websub.HotspotWebSubCallbackService;
+import com.pip.studio.module.inspiration.service.ops.HotspotWebSubCallbackService;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;

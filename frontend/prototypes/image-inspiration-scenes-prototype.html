@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Pip Studio 图片灵感订阅与系统预置原型" />
+    <title>Pip Studio · 图片灵感</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --text: #1d1d1f;
+        --secondary: #424245;
+        --muted: #6e6e73;
+        --faint: #86868b;
+        --line: rgb(29 29 31 / 8%);
+        --line-strong: rgb(29 29 31 / 14%);
+        --surface: #fff;
+        --surface-muted: #f2f2f4;
+        --surface-soft: #fafafd;
+        --accent: #5e5ce6;
+        --accent-dark: #4f4dcc;
+        --accent-soft: #f1efff;
+        --danger: #d70015;
+        --danger-soft: #fff1f2;
+        --unread: #ff3b30;
+        --shadow: 0 0 0 1px rgb(15 23 42 / 3.5%), 0 8px 22px rgb(15 23 42 / 4.5%);
+        --shell:
+          radial-gradient(circle at 8% 4%, rgb(166 119 255 / 8%) 0, transparent 30%),
+          radial-gradient(circle at 100% 10%, rgb(197 156 255 / 6%) 0, transparent 34%),
+          linear-gradient(180deg, #fbf8ff 0%, #f2f5ff 48%, #eff5ff 100%);
+      }
+      * { box-sizing: border-box; }
+      [hidden] { display: none !important; }
+      html, body { min-width: 360px; min-height: 100%; }
+      body {
+        margin: 0;
+        color: var(--text);
+        background: var(--shell);
+        font-family: "Geist", -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Microsoft YaHei", sans-serif;
+        letter-spacing: 0;
+      }
+      button, input, select { font: inherit; }
+      button { cursor: pointer; }
+      button:focus-visible, input:focus-visible, select:focus-visible { outline: none; box-shadow: 0 0 0 3px rgb(0 102 204 / 18%); }
+      svg { display: block; width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+      .app-shell { min-height: 100dvh; display: grid; grid-template-columns: 84px minmax(0, 1fr); }
+      .global-rail {
+        display: flex;
+        min-height: 100dvh;
+        flex-direction: column;
+        align-items: center;
+        gap: 7px;
+        padding: 14px 10px 16px;
+      }
+      .brand-button { display: grid; width: 46px; height: 46px; place-items: center; margin-bottom: 2px; border: 0; border-radius: 16px; background: transparent; }
+      .brand-button:hover { background: rgb(255 255 255 / 42%); }
+      .brand-button img { width: 38px; height: 38px; object-fit: contain; }
+      .rail-button {
+        display: grid;
+        width: 56px;
+        min-height: 48px;
+        place-items: center;
+        gap: 2px;
+        border: 0;
+        border-radius: 16px;
+        background: transparent;
+        color: #000;
+        padding: 5px 2px;
+        font-size: 11px;
+      }
+      .rail-button svg { width: 20px; height: 20px; }
+      .rail-button:hover { background: rgb(255 255 255 / 42%); }
+      .rail-button.active { background: rgb(255 255 255 / 62%); color: var(--accent); }
+      .rail-create { background: #1d1d1f; color: #fff; }
+      .rail-create:hover { background: #000; }
+      .rail-spacer { flex: 1; }
+      .rail-avatar { display: grid; width: 36px; height: 36px; place-items: center; border: 1px solid rgb(29 29 31 / 10%); border-radius: 50%; background: rgb(255 255 255 / 62%); color: var(--secondary); font-size: 12px; font-weight: 650; }
+
+      .workspace-frame { min-width: 0; min-height: 100dvh; margin: 8px 8px 8px 0; overflow: hidden; border-radius: 26px; background: #fff; }
+      .workspace { height: 100%; min-width: 0; overflow-y: auto; scrollbar-width: none; }
+      .workspace::-webkit-scrollbar { display: none; }
+      .workspace-inner { width: min(1520px, 100%); margin: 0 auto; padding: 32px 40px 64px; }
+      .page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; margin-bottom: 13px; }
+      .title-copy { min-width: 0; }
+      .title-copy h1 { margin: 0; font-size: 22px; font-weight: 600; line-height: 22px; }
+      .title-copy p { max-width: 720px; margin: 4px 0 0; color: var(--muted); font-size: 14px; line-height: 20px; }
+      .head-actions { display: flex; align-items: center; gap: 9px; flex: 0 0 auto; }
+      .head-button {
+        display: inline-flex;
+        min-height: 38px;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        border: 1px solid var(--line-strong);
+        border-radius: 999px;
+        background: #fff;
+        color: var(--text);
+        padding: 0 13px;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .head-button:hover { background: var(--surface-muted); }
+      .head-button svg { width: 15px; height: 15px; }
+      .head-button.danger { border-color: rgb(215 0 21 / 15%); background: var(--danger); color: #fff; }
+      .head-button.danger:hover { background: #b90012; }
+      .management-link { display: inline-flex; min-height: 34px; align-items: center; gap: 6px; margin-left: auto; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--secondary); padding: 0 11px; font-size: 12px; }
+      .management-link svg { width: 14px; height: 14px; }
+
+      .view-tabs { display: flex; align-items: center; gap: 24px; min-height: 44px; margin-bottom: 14px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+      .view-tabs::-webkit-scrollbar { display: none; }
+      .view-tab { position: relative; flex: 0 0 auto; height: 44px; border: 0; background: transparent; color: var(--muted); padding: 0; font-size: 16px; font-weight: 500; }
+      .view-tab:hover { color: var(--text); }
+      .view-tab.active { color: var(--accent-dark); font-weight: 600; }
+      .view-tab.active::after { position: absolute; right: 0; bottom: -1px; left: 0; height: 2px; content: ""; background: var(--accent); }
+      .view-tab small { margin-left: 5px; color: var(--faint); font-size: 11px; font-weight: 500; }
+      .view-tab.active small { color: var(--accent); }
+
+      .filter-panel {
+        display: grid;
+        gap: 14px;
+        margin-bottom: 16px;
+        border-radius: 16px;
+        background: #fff;
+        box-shadow: var(--shadow);
+        padding: 18px 20px 20px;
+      }
+      .subscription-search { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+      .filter-label { color: var(--muted); font-size: 14px; font-weight: 600; line-height: 20px; }
+      .search-control { display: flex; min-width: 0; height: 42px; align-items: center; gap: 8px; border: 1px solid var(--line-strong); border-radius: 12px; background: #fff; padding: 0 13px; }
+      .search-control svg { width: 17px; height: 17px; color: var(--muted); }
+      .search-control input { min-width: 0; flex: 1; border: 0; outline: 0; color: var(--text); font-size: 13px; }
+      .search-control input::placeholder { color: rgb(29 29 31 / 34%); }
+      .search-button {
+        display: inline-flex;
+        min-width: 88px;
+        height: 42px;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        border: 0;
+        border-radius: 999px;
+        background: linear-gradient(120deg, #4aa3ff 0%, #6657ff 48%, #7b3dff 100%);
+        color: #fff;
+        padding: 0 15px;
+        font-size: 13px;
+        font-weight: 650;
+        box-shadow: 0 8px 20px rgb(102 87 255 / 16%);
+      }
+      .search-button:hover { filter: brightness(1.04); }
+      .search-button svg { width: 15px; height: 15px; }
+
+      .system-filter { display: none; grid-template-columns: minmax(150px, 1fr) minmax(150px, 1fr) minmax(150px, 1fr) auto; align-items: end; gap: 10px; }
+      .system-filter.visible { display: grid; }
+      .filter-field { display: grid; gap: 6px; }
+      .filter-field label { color: var(--muted); font-size: 12px; font-weight: 600; }
+      .filter-field select { width: 100%; height: 40px; border: 1px solid var(--line-strong); border-radius: 10px; background: #fff; color: var(--text); padding: 0 10px; font-size: 12px; }
+      .clear-filter { min-height: 40px; border: 0; border-radius: 10px; background: var(--surface-muted); color: var(--muted); padding: 0 11px; font-size: 12px; font-weight: 600; }
+      .clear-filter:hover { color: var(--text); background: var(--surface-hover); }
+
+      .result-head { display: flex; min-height: 36px; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
+      .result-heading { display: flex; align-items: center; gap: 9px; }
+      .result-heading span { color: var(--muted); font-size: 12px; font-weight: 500; line-height: 16px; }
+      .result-heading strong { font-size: 16px; font-weight: 600; line-height: 24px; }
+      .result-meta { display: flex; align-items: center; gap: 7px; color: var(--faint); font-size: 12px; }
+      .refresh-button { display: inline-flex; min-height: 32px; align-items: center; gap: 6px; border: 1px solid var(--line-strong); border-radius: 999px; background: #fff; color: var(--muted); padding: 0 11px; font-size: 12px; }
+      .refresh-button:hover { background: var(--surface-muted); color: var(--text); }
+      .refresh-button svg { width: 14px; height: 14px; }
+      .active-filters { display: flex; flex-wrap: wrap; gap: 6px; margin: -3px 0 13px; }
+      .filter-chip { display: inline-flex; min-height: 26px; align-items: center; border-radius: 7px; background: var(--accent-soft); color: var(--accent-dark); padding: 0 8px; font-size: 11px; font-weight: 600; }
+
+      .image-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 14px; row-gap: 20px; }
+      .image-card { min-width: 0; display: grid; gap: 7px; cursor: pointer; }
+      .image-media { position: relative; overflow: hidden; aspect-ratio: 4 / 3; border-radius: 8px; background: var(--surface-muted); }
+      .image-media img { width: 100%; height: 100%; object-fit: cover; transition: transform 180ms ease; }
+      .image-card:hover .image-media img { transform: scale(1.02); }
+      .unread-dot { position: absolute; top: 8px; left: 8px; width: 8px; height: 8px; border: 2px solid #fff; border-radius: 50%; background: var(--unread); box-shadow: 0 1px 3px rgb(0 0 0 / 22%); }
+      .card-actions { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; opacity: 0; transform: translateY(-2px); transition: opacity 150ms ease, transform 150ms ease; }
+      .image-card:hover .card-actions, .card-actions:focus-within { opacity: 1; transform: translateY(0); }
+      .card-action { display: grid; width: 30px; height: 30px; place-items: center; border: 1px solid rgb(255 255 255 / 42%); border-radius: 9px; background: rgb(29 29 31 / 64%); color: #fff; }
+      .card-action:hover { background: rgb(29 29 31 / 82%); }
+      .card-action svg { width: 14px; height: 14px; }
+      .image-card h2 { display: -webkit-box; overflow: hidden; margin: 0; color: var(--text); font-size: 14px; font-weight: 600; line-height: 20px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+      .image-card p { overflow: hidden; margin: 0; color: var(--muted); font-size: 12px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+      .system-card .image-media { aspect-ratio: 4 / 3; }
+      .system-card footer { display: flex; align-items: center; justify-content: space-between; gap: 7px; }
+      .system-tags { display: flex; min-width: 0; flex-wrap: wrap; gap: 5px; }
+      .system-tag { display: inline-flex; min-height: 22px; align-items: center; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-muted); color: var(--muted); padding: 0 6px; font-size: 10px; }
+      .reference-button { flex: 0 0 auto; min-height: 28px; border: 0; border-radius: 8px; background: var(--accent-soft); color: var(--accent-dark); padding: 0 9px; font-size: 11px; font-weight: 650; }
+      .reference-button:hover { background: #e7e4ff; }
+      .empty-state { display: none; min-height: 300px; place-items: center; color: var(--muted); text-align: center; }
+      .empty-state.visible { display: grid; }
+      .empty-state strong { color: var(--text); font-size: 14px; }
+      .empty-state p { margin: 5px 0 0; font-size: 12px; }
+
+      .detail-overlay { position: fixed; inset: 0; z-index: 20; display: none; background: rgb(29 29 31 / 25%); }
+      .detail-overlay.visible { display: block; }
+      .detail-drawer { position: absolute; top: 0; right: 0; bottom: 0; width: min(520px, 94vw); overflow-y: auto; background: #fff; box-shadow: -24px 0 64px rgb(29 29 31 / 16%); padding: 24px; }
+      .detail-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+      .detail-head h2 { margin: 0; font-size: 18px; }
+      .detail-close { display: grid; width: 34px; height: 34px; place-items: center; border: 0; border-radius: 10px; background: var(--surface-muted); }
+      .detail-image { width: 100%; aspect-ratio: 4 / 3; border-radius: 12px; object-fit: cover; }
+      .detail-label { display: inline-flex; min-height: 25px; align-items: center; margin-top: 15px; border-radius: 7px; background: var(--accent-soft); color: var(--accent-dark); padding: 0 8px; font-size: 11px; font-weight: 600; }
+      .detail-drawer h3 { margin: 9px 0 0; font-size: 19px; line-height: 27px; }
+      .detail-drawer p { margin: 6px 0 0; color: var(--muted); font-size: 12px; line-height: 18px; }
+      .recipe-list { display: grid; gap: 9px; margin-top: 18px; border-top: 1px solid var(--line); padding-top: 16px; }
+      .recipe-row { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 10px; font-size: 12px; line-height: 18px; }
+      .recipe-row span:first-child { color: var(--faint); }
+      .recipe-row span:last-child { color: var(--secondary); }
+      .detail-action { width: 100%; min-height: 42px; margin-top: 20px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; font-size: 13px; font-weight: 650; }
+      .detail-action:hover { background: var(--accent-dark); }
+
+      .toast { position: fixed; right: 24px; bottom: 24px; z-index: 30; display: none; min-height: 40px; align-items: center; border-radius: 11px; background: #1d1d1f; color: #fff; padding: 0 13px; box-shadow: 0 15px 38px rgb(29 29 31 / 22%); font-size: 12px; }
+      .toast.visible { display: flex; }
+
+      @media (width <= 1180px) {
+        .workspace-inner { padding-right: 28px; padding-left: 28px; }
+        .image-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      }
+      @media (width <= 820px) {
+        .app-shell { grid-template-columns: 64px minmax(0, 1fr); }
+        .global-rail { padding-right: 6px; padding-left: 6px; }
+        .workspace-frame { margin-left: 0; border-radius: 22px 0 0 22px; }
+        .workspace-inner { padding: 24px 20px 48px; }
+        .page-head { display: grid; }
+        .head-actions { justify-content: flex-start; flex-wrap: wrap; }
+        .image-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .system-filter { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .clear-filter { grid-column: 1 / -1; }
+      }
+      @media (width <= 620px) {
+        .app-shell { display: block; }
+        .global-rail { position: sticky; top: 0; z-index: 10; height: 58px; min-height: 58px; flex-direction: row; background: rgb(250 248 255 / 94%); backdrop-filter: blur(16px); padding: 6px 10px; }
+        .brand-button { width: 40px; height: 40px; margin: 0 4px 0 0; }
+        .brand-button img { width: 34px; height: 34px; }
+        .rail-button { width: 44px; min-height: 42px; }
+        .rail-button span { display: none; }
+        .rail-spacer { flex: 1; }
+        .rail-avatar { width: 32px; height: 32px; }
+        .workspace-frame { min-height: calc(100dvh - 58px); margin: 0; border-radius: 0; overflow: visible; }
+        .workspace { height: auto; overflow: visible; }
+        .workspace-inner { padding: 20px 14px 40px; }
+        .subscription-search { grid-template-columns: 1fr auto; }
+        .filter-label { grid-column: 1 / -1; }
+        .search-control { grid-column: 1; }
+        .search-button { grid-column: 2; min-width: 78px; padding: 0 10px; }
+        .system-filter { grid-template-columns: 1fr; }
+        .clear-filter { grid-column: auto; }
+        .image-grid { grid-template-columns: 1fr; }
+        .image-media { aspect-ratio: 4 / 3; }
+        .management-link { display: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" aria-hidden="true" style="position:absolute">
+      <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"></path></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"></path></symbol>
+      <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 11 9-8 9 8"></path><path d="M5 10v10h14V10M9 20v-6h6v6"></path></symbol>
+      <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 22h4"></path><path d="M15.1 14c.6-.8 1.9-2.2 1.9-5A5 5 0 0 0 7 9c0 2.8 1.3 4.2 1.9 5 .5.7.7 1.2.8 2h4.6c.1-.8.3-1.3.8-2Z"></path></symbol>
+      <symbol id="i-image" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"></rect><circle cx="9" cy="9" r="2"></circle><path d="m21 15-5-5L5 21"></path></symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3Z"></path></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"></path></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 14h10l1-14M9 7V4h6v3"></path></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8.1 8.1 0 0 0-14.5-4.9L3 9"></path><path d="M3 4v5h5M4 13a8.1 8.1 0 0 0 14.5 4.9L21 15"></path><path d="M21 20v-5h-5"></path></symbol>
+      <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 5h5v5M19 5l-8 8"></path><path d="M19 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"></path></symbol>
+      <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="m12 3-1.9 4.7a2 2 0 0 1-1.1 1.1L4.3 10.7 9 12.6a2 2 0 0 1 1.1 1.1L12 18.4l1.9-4.7a2 2 0 0 1 1.1-1.1l4.7-1.9L15 8.8a2 2 0 0 1-1.1-1.1L12 3Z"></path><path d="M5 3v4M3 5h4M19 17v4M17 19h4"></path></symbol>
+      <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 5h16M7 12h10M10 19h4"></path></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"></path></symbol>
+      <symbol id="i-layout" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M3 9h18M9 21V9"></path></symbol>
+    </svg>
+
+    <div class="app-shell">
+      <aside class="global-rail" aria-label="Pip Studio 主导航">
+        <button class="brand-button" type="button" title="Pip Studio"><img src="../public/brand-assets/pip-brand-icon.png" alt="Pip Studio" /></button>
+        <button class="rail-button" type="button" title="展开菜单"><svg><use href="#i-menu"></use></svg><span>菜单</span></button>
+        <button class="rail-button rail-create" id="openCreate" type="button" title="AI 创作"><svg><use href="#i-plus"></use></svg><span>创作</span></button>
+        <button class="rail-button" type="button" title="首页"><svg><use href="#i-home"></use></svg><span>首页</span></button>
+        <button class="rail-button active" type="button" title="图片灵感"><svg><use href="#i-bulb"></use></svg><span>灵感</span></button>
+        <button class="rail-button" id="openWorkbench" type="button" title="图片创作"><svg><use href="#i-image"></use></svg><span>生图</span></button>
+        <span class="rail-spacer"></span>
+        <button class="rail-button" type="button" title="作品"><svg><use href="#i-folder"></use></svg><span>作品</span></button>
+        <span class="rail-avatar">BI</span>
+      </aside>
+
+      <div class="workspace-frame">
+        <main class="workspace">
+          <div class="workspace-inner">
+            <header class="page-head">
+              <div class="title-copy">
+                <h1 id="pageTitle">每日一拍</h1>
+                <p id="pageDescription">已收藏的固定 RSSHub 频道，用户关注后按需采集。</p>
+              </div>
+              <div class="head-actions" id="headActions"></div>
+            </header>
+
+            <nav class="view-tabs" aria-label="图片灵感类型">
+              <button class="view-tab active" type="button" data-view="subscription">订阅灵感 <small>30</small></button>
+              <button class="view-tab" type="button" data-view="system">系统预置 <small>12</small></button>
+            </nav>
+
+            <section class="filter-panel" id="subscriptionFilter">
+              <div class="subscription-search">
+                <span class="filter-label">搜索</span>
+                <label class="search-control"><svg><use href="#i-search"></use></svg><input id="subscriptionSearch" type="search" placeholder="搜索订阅标题、作者或摘要" /></label>
+                <button class="search-button" id="subscriptionSearchButton" type="button"><svg><use href="#i-search"></use></svg>搜索</button>
+              </div>
+            </section>
+
+            <section class="filter-panel" id="systemFilterPanel" hidden>
+              <div class="system-filter visible">
+                <label class="filter-field"><span>场景分类</span><select id="systemCategory"><option value="all">全部场景分类</option><option value="ecommerce">电商营销</option><option value="portrait">摄影写真</option><option value="design">平面设计</option><option value="space">建筑空间</option><option value="general">通用创作</option></select></label>
+                <label class="filter-field"><span>具体场景</span><select id="systemScene"><option value="all">全部具体场景</option></select></label>
+                <label class="filter-field"><span>具体操作点</span><select id="systemOperation"><option value="all">全部操作点</option></select></label>
+                <button class="clear-filter" id="clearSystemFilter" type="button">清除筛选</button>
+              </div>
+              <div class="subscription-search" style="margin-top:14px">
+                <span class="filter-label">搜索</span>
+                <label class="search-control"><svg><use href="#i-search"></use></svg><input id="systemSearch" type="search" placeholder="搜索案例名称或提示词" /></label>
+                <button class="search-button" id="systemSearchButton" type="button"><svg><use href="#i-filter"></use></svg>应用</button>
+              </div>
+            </section>
+
+            <section class="result-section">
+              <header class="result-head">
+                <div class="result-heading"><span id="resultPrefix">每日一拍</span><strong id="resultCount">30 条</strong></div>
+                <div class="result-meta"><span id="resultHint">按采集时间排序</span><button class="refresh-button" id="refreshButton" type="button"><svg><use href="#i-refresh"></use></svg><span id="refreshText">刷新列表</span></button></div>
+              </header>
+              <div class="active-filters" id="activeFilters" hidden></div>
+              <div class="image-grid" id="imageGrid"></div>
+              <div class="empty-state" id="emptyState"><div><strong>没有匹配的图片灵感</strong><p>调整搜索词或筛选条件后再试。</p></div></div>
+            </section>
+          </div>
+        </main>
+      </div>
+    </div>
+
+    <div class="detail-overlay" id="detailOverlay">
+      <aside class="detail-drawer" role="dialog" aria-modal="true">
+        <header class="detail-head"><h2>图片灵感详情</h2><button class="detail-close" id="detailClose" type="button" aria-label="关闭"><svg><use href="#i-x"></use></svg></button></header>
+        <img class="detail-image" id="detailImage" src="" alt="" />
+        <span class="detail-label" id="detailLabel">系统预置场景</span>
+        <h3 id="detailTitle"></h3>
+        <p id="detailDescription"></p>
+        <div class="recipe-list" id="recipeList"></div>
+        <button class="detail-action" id="detailAction" type="button">参考创作</button>
+      </aside>
+    </div>
+    <div class="toast" id="toast" role="status"></div>
+
+    <script>
+      (function () {
+        var assets = [
+          "ecommerce-tech.jpg", "ecommerce-beauty.jpg", "cosmetics-still-life.jpg", "food-editorial.jpg",
+          "portrait-editorial.jpg", "fashion-lookbook.jpg", "social-coffee.jpg", "workspace-productivity.jpg",
+          "interior-living.jpg", "architecture-space.jpg", "botanical-detail.jpg", "travel-landscape.jpg"
+        ];
+        var systemCases = [
+          { category: "ecommerce", categoryLabel: "电商营销", scene: "商品图", operation: "主图白底", title: "商品主图白底 · 轻质感护肤", file: "ecommerce-beauty.jpg", ratio: "1:1", size: "2K", quality: "标准", prompt: "纯白背景，商品居中，边缘干净，真实材质，标准电商主图" },
+          { category: "ecommerce", categoryLabel: "电商营销", scene: "商品图", operation: "换背景", title: "商品生活方式场景", file: "cosmetics-still-life.jpg", ratio: "4:3", size: "2K", quality: "高质量", prompt: "保持商品完全一致，放在干净高级的生活方式场景中" },
+          { category: "ecommerce", categoryLabel: "电商营销", scene: "商品大片", operation: "场景大片", title: "商业摄影 · 几何展台", file: "ecommerce-tech.jpg", ratio: "4:3", size: "4K", quality: "高质量", prompt: "高级商业摄影，具有明确布景层次与真实光影，突出商品质感" },
+          { category: "ecommerce", categoryLabel: "电商营销", scene: "商品大片", operation: "节日营销", title: "节日营销商品视觉", file: "food-editorial.jpg", ratio: "3:4", size: "2K", quality: "标准", prompt: "节日营销场景，商品清晰突出，保留文案留白" },
+          { category: "ecommerce", categoryLabel: "电商营销", scene: "AI 模特", operation: "AI 试衣", title: "AI 模特 · 棚拍全身", file: "fashion-lookbook.jpg", ratio: "3:4", size: "2K", quality: "标准", prompt: "保持服装版型、颜色和图案准确，生成自然真实的模特上身效果" },
+          { category: "ecommerce", categoryLabel: "电商营销", scene: "详情页素材", operation: "卖点图", title: "商品卖点拆解图", file: "ecommerce-tech.jpg", ratio: "4:3", size: "2K", quality: "标准", prompt: "突出商品核心卖点，结构清楚，保留文字说明区域" },
+          { category: "portrait", categoryLabel: "摄影写真", scene: "人像写真", operation: "商务肖像", title: "商务肖像 · 柔和棚拍光", file: "portrait-editorial.jpg", ratio: "3:4", size: "2K", quality: "高质量", prompt: "自然专业的商务肖像，干净背景，柔和棚拍光" },
+          { category: "portrait", categoryLabel: "摄影写真", scene: "生活写真", operation: "旅行写真", title: "城市旅行纪实人像", file: "travel-landscape.jpg", ratio: "4:3", size: "2K", quality: "标准", prompt: "自然旅行纪实人像，真实环境光，轻松抓拍感" },
+          { category: "design", categoryLabel: "平面设计", scene: "社媒配图", operation: "平台封面", title: "社媒封面 · 清爽留白", file: "social-coffee.jpg", ratio: "3:4", size: "2K", quality: "标准", prompt: "社交媒体封面，主体明确，视觉吸引，保留标题区域" },
+          { category: "design", categoryLabel: "平面设计", scene: "海报设计", operation: "产品海报", title: "产品营销海报主视觉", file: "workspace-productivity.jpg", ratio: "4:3", size: "2K", quality: "高质量", prompt: "产品营销海报，商品突出，光影高级，保留卖点区域" },
+          { category: "space", categoryLabel: "建筑空间", scene: "室内空间", operation: "风格改造", title: "室内风格改造 · 中古", file: "interior-living.jpg", ratio: "4:3", size: "2K", quality: "高质量", prompt: "保持空间结构和透视，改造为现代简约室内风格" },
+          { category: "general", categoryLabel: "通用创作", scene: "通用生图", operation: "文生图", title: "旅行风景 · 清晨雾气", file: "travel-landscape.jpg", ratio: "16:9", size: "2K", quality: "标准", prompt: "电影感旅行风景，清晨雾气，层次丰富的远山和柔和光线" }
+        ];
+        var subscriptionCases = Array.from({ length: 30 }, function (_, index) {
+          var file = assets[index % assets.length];
+          var day = 6 - index % 6;
+          return { file: file, title: "2026-08-" + String(day).padStart(2, "0") + " 每日一拍精选", meta: "每日一拍 · 2026/08/" + String(day).padStart(2, "0") + " " + (10 + index % 8) + ":3" + index % 10, unread: index < 3, source: "每日一拍" };
+        });
+        var sceneRoutes = {
+          "商品图": "product",
+          "商品大片": "campaign",
+          "AI 模特": "model",
+          "详情页素材": "detail",
+          "人像写真": "portrait",
+          "生活写真": "photo",
+          "社媒配图": "social",
+          "海报设计": "poster",
+          "室内空间": "interior",
+          "建筑外观": "architecture",
+          "通用生图": "free"
+        };
+        var operationRoutes = {
+          "主图白底": "white-background",
+          "换背景": "change-background",
+          "场景大片": "scene-shot",
+          "节日营销": "seasonal",
+          "AI 试衣": "try-on",
+          "卖点图": "feature",
+          "商务肖像": "business",
+          "旅行写真": "travel",
+          "平台封面": "cover",
+          "产品海报": "product",
+          "风格改造": "restyle",
+          "文生图": "text"
+        };
+        var state = {
+          view: new URLSearchParams(window.location.search).get("view") === "system" ? "system" : "subscription",
+          category: "all",
+          scene: "all",
+          operation: "all",
+          keyword: "",
+          unread: true,
+          systemFilterOpen: false,
+          activeDetail: null
+        };
+        var toast = document.getElementById("toast");
+        var imageGrid = document.getElementById("imageGrid");
+        var emptyState = document.getElementById("emptyState");
+        var systemCategory = document.getElementById("systemCategory");
+        var systemScene = document.getElementById("systemScene");
+        var systemOperation = document.getElementById("systemOperation");
+
+        function assetUrl(file) { return "assets/image-scenes/" + file; }
+        function showToast(message) {
+          toast.textContent = message;
+          toast.classList.add("visible");
+          window.clearTimeout(showToast.timer);
+          showToast.timer = window.setTimeout(function () { toast.classList.remove("visible"); }, 1700);
+        }
+        function icon(id) { return '<svg aria-hidden="true"><use href="#' + id + '"></use></svg>'; }
+        function navigateWorkbench(item) {
+          var params = new URLSearchParams({
+            category: item.category || "general",
+            scene: item.sceneKey || sceneRoutes[item.scene] || "free",
+            operation: item.operationKey || operationRoutes[item.operation] || "text",
+            source: item.source === "subscription" ? "subscription" : "system",
+            image: item.file
+          });
+          window.location.href = "image-generation-workbench-prototype.html?" + params.toString();
+        }
+        function updateHeader() {
+          var system = state.view === "system";
+          document.getElementById("pageTitle").textContent = system ? "系统预置图片灵感" : "每日一拍";
+          document.getElementById("pageDescription").textContent = system ? "系统整理的图片场景案例，带有提示词、比例和质量参数，可直接参考创作。" : "已收藏的固定 RSSHub 频道，用户关注后按需采集。";
+          document.getElementById("subscriptionFilter").hidden = system;
+          document.getElementById("systemFilterPanel").hidden = !system || !state.systemFilterOpen;
+          document.getElementById("resultPrefix").textContent = system ? "系统预置" : "每日一拍";
+          document.getElementById("resultHint").textContent = system ? "按场景分类筛选" : "按采集时间排序";
+          document.getElementById("refreshText").textContent = system ? "刷新案例" : "刷新列表";
+          document.getElementById("headActions").innerHTML = system
+            ? '<label class="filter-field" style="min-width:122px"><select id="headCategory" aria-label="场景分类"><option value="all">场景分类</option><option value="ecommerce">电商营销</option><option value="portrait">摄影写真</option><option value="design">平面设计</option><option value="space">建筑空间</option><option value="general">通用创作</option></select></label><label class="filter-field" style="min-width:122px"><select id="headScene" aria-label="具体场景"><option value="all">具体场景</option></select></label><button class="head-button" id="toggleSystemFilter" type="button"><svg><use href="#i-filter"></use></svg>筛选</button>'
+            : '<button class="head-button" id="moveCategory" type="button">移动分类</button><button class="head-button" id="markRead" type="button">' + icon("i-check") + '全部已读</button><button class="head-button danger" id="cancelSubscription" type="button">' + icon("i-trash") + '取消订阅</button>';
+          bindHeaderActions();
+          document.querySelectorAll(".view-tab").forEach(function (button) { button.classList.toggle("active", button.dataset.view === state.view); });
+        }
+        function fillSystemOptions() {
+          var category = state.category === "all" ? "" : state.category;
+          var filtered = systemCases.filter(function (item) { return !category || item.category === category; });
+          var scenes = Array.from(new Set(filtered.map(function (item) { return item.scene; })));
+          var operations = Array.from(new Set(filtered.map(function (item) { return item.operation; })));
+          systemScene.innerHTML = '<option value="all">全部具体场景</option>' + scenes.map(function (item) { return '<option>' + item + "</option>"; }).join("");
+          systemOperation.innerHTML = '<option value="all">全部操作点</option>' + operations.map(function (item) { return '<option>' + item + "</option>"; }).join("");
+          systemScene.value = scenes.includes(state.scene) ? state.scene : "all";
+          systemOperation.value = operations.includes(state.operation) ? state.operation : "all";
+          var headCategory = document.getElementById("headCategory");
+          if (headCategory) headCategory.value = state.category;
+          var headScene = document.getElementById("headScene");
+          if (headScene) headScene.innerHTML = '<option value="all">具体场景</option>' + scenes.map(function (item) { return '<option>' + item + "</option>"; }).join("");
+          if (headScene) headScene.value = state.scene;
+        }
+        function filteredItems() {
+          var keyword = state.keyword.toLowerCase();
+          if (state.view === "subscription") {
+            return subscriptionCases.filter(function (item) { return !keyword || (item.title + item.meta + item.source).toLowerCase().includes(keyword); });
+          }
+          return systemCases.filter(function (item) {
+            return (state.category === "all" || item.category === state.category) &&
+              (state.scene === "all" || item.scene === state.scene) &&
+              (state.operation === "all" || item.operation === state.operation) &&
+              (!keyword || (item.title + item.prompt + item.scene + item.operation).toLowerCase().includes(keyword));
+          });
+        }
+        function renderGrid() {
+          var items = filteredItems();
+          var system = state.view === "system";
+          document.getElementById("resultCount").textContent = items.length + " 条";
+          imageGrid.innerHTML = items.map(function (item, index) {
+            if (!system) {
+              return '<article class="image-card subscription-card" data-index="' + index + '"><div class="image-media"><img src="' + assetUrl(item.file) + '" alt="' + item.title + '" />' + (item.unread ? '<i class="unread-dot" aria-label="未读"></i>' : "") + '<div class="card-actions"><button class="card-action" type="button" data-action="original" title="查看原图">' + icon("i-external") + '</button><button class="card-action" type="button" data-action="create" title="参考创作">' + icon("i-sparkles") + '</button></div></div><h2>' + item.title + '</h2><p>' + item.meta + '</p></article>';
+            }
+            return '<article class="image-card system-card" data-index="' + index + '"><div class="image-media"><img src="' + assetUrl(item.file) + '" alt="' + item.title + '" /><div class="card-actions"><button class="card-action" type="button" data-action="detail" title="查看详情">' + icon("i-layout") + '</button><button class="card-action" type="button" data-action="create" title="参考创作">' + icon("i-sparkles") + '</button></div></div><h2>' + item.title + '</h2><footer><span class="system-tags"><small class="system-tag">' + item.categoryLabel + '</small><small class="system-tag">' + item.scene + '</small><small class="system-tag">' + item.operation + '</small></span><button class="reference-button" type="button" data-action="create">参考创作</button></footer></article>';
+          }).join("");
+          emptyState.classList.toggle("visible", items.length === 0);
+          imageGrid.style.display = items.length ? "grid" : "none";
+          bindCards(items);
+        }
+        function bindCards(items) {
+          imageGrid.querySelectorAll(".image-card").forEach(function (card, index) {
+            var item = items[index];
+            card.addEventListener("click", function () {
+              if (state.view === "subscription") {
+                item.unread = false;
+                openDetail({ file: item.file, title: item.title, label: "订阅图片灵感", description: "RSS 订阅图片只作为参考图，不携带系统视觉参数。", recipe: [["来源", item.source], ["时间", item.meta], ["使用方式", "可带入工作台作为参考图"]] }, item);
+                renderGrid();
+              } else {
+                openDetail({ file: item.file, title: item.title, label: item.categoryLabel + " · 系统预置", description: "系统案例带有场景、操作点、提示词和生成参数，可直接参考创作。", recipe: [["场景", item.scene], ["具体操作", item.operation], ["比例 / 清晰度", item.ratio + " · " + item.size], ["质量", item.quality], ["提示词", item.prompt]] }, item);
+              }
+            });
+            card.querySelectorAll("[data-action]").forEach(function (button) {
+              button.addEventListener("click", function (event) {
+                event.stopPropagation();
+                if (button.dataset.action === "create") navigateWorkbench(item);
+                else if (button.dataset.action === "detail") openDetail({ file: item.file, title: item.title, label: item.categoryLabel + " · 系统预置", description: "系统案例带有完整视觉配方。", recipe: [["场景", item.scene], ["具体操作", item.operation], ["比例 / 清晰度", item.ratio + " · " + item.size], ["质量", item.quality], ["提示词", item.prompt]] }, item);
+                else showToast("原型中保留原文跳转位置");
+              });
+            });
+          });
+        }
+        function openDetail(detail, item) {
+          state.activeDetail = item;
+          document.getElementById("detailImage").src = assetUrl(detail.file);
+          document.getElementById("detailImage").alt = detail.title;
+          document.getElementById("detailLabel").textContent = detail.label;
+          document.getElementById("detailTitle").textContent = detail.title;
+          document.getElementById("detailDescription").textContent = detail.description;
+          document.getElementById("recipeList").innerHTML = detail.recipe.map(function (row) { return '<div class="recipe-row"><span>' + row[0] + '</span><span>' + row[1] + "</span></div>"; }).join("");
+          document.getElementById("detailAction").textContent = state.view === "system" ? "参考创作" : "带入工作台";
+          document.getElementById("detailOverlay").classList.add("visible");
+        }
+        function bindHeaderActions() {
+          var system = state.view === "system";
+          if (!system) {
+            document.getElementById("moveCategory").addEventListener("click", function () { showToast("移动分类原型：选择目标灵感类型后确认"); });
+            document.getElementById("markRead").addEventListener("click", function () { subscriptionCases.forEach(function (item) { item.unread = false; }); renderGrid(); showToast("当前订阅已全部标记为已读"); });
+            document.getElementById("cancelSubscription").addEventListener("click", function () { showToast("取消订阅原型：保留确认弹窗入口"); });
+          } else {
+            document.getElementById("toggleSystemFilter").addEventListener("click", function () {
+              var panel = document.getElementById("systemFilterPanel");
+              state.systemFilterOpen = !state.systemFilterOpen;
+              panel.hidden = !state.systemFilterOpen;
+            });
+            document.getElementById("headCategory").addEventListener("change", function () { state.category = this.value; state.scene = "all"; state.operation = "all"; fillSystemOptions(); renderGrid(); });
+            document.getElementById("headScene").addEventListener("change", function () { state.scene = this.value; fillSystemOptions(); renderGrid(); });
+          }
+        }
+        function switchView(view) {
+          state.view = view;
+          state.category = "all";
+          state.scene = "all";
+          state.operation = "all";
+          state.keyword = "";
+          state.systemFilterOpen = false;
+          document.getElementById("subscriptionSearch").value = "";
+          document.getElementById("systemSearch").value = "";
+          updateHeader();
+          fillSystemOptions();
+          renderGrid();
+          window.history.replaceState(null, "", "?view=" + view);
+        }
+        document.querySelectorAll(".view-tab").forEach(function (button) { button.addEventListener("click", function () { switchView(button.dataset.view); }); });
+        document.getElementById("subscriptionSearchButton").addEventListener("click", function () { state.keyword = document.getElementById("subscriptionSearch").value.trim(); renderGrid(); });
+        document.getElementById("subscriptionSearch").addEventListener("keydown", function (event) { if (event.key === "Enter") document.getElementById("subscriptionSearchButton").click(); });
+        document.getElementById("systemSearchButton").addEventListener("click", function () { state.keyword = document.getElementById("systemSearch").value.trim(); renderGrid(); });
+        document.getElementById("systemSearch").addEventListener("keydown", function (event) { if (event.key === "Enter") document.getElementById("systemSearchButton").click(); });
+        systemCategory.addEventListener("change", function () { state.category = this.value; state.scene = "all"; state.operation = "all"; fillSystemOptions(); renderGrid(); });
+        systemScene.addEventListener("change", function () { state.scene = this.value; state.operation = "all"; fillSystemOptions(); renderGrid(); });
+        systemOperation.addEventListener("change", function () { state.operation = this.value; renderGrid(); });
+        document.getElementById("clearSystemFilter").addEventListener("click", function () { state.category = "all"; state.scene = "all"; state.operation = "all"; state.keyword = ""; document.getElementById("systemSearch").value = ""; systemCategory.value = "all"; fillSystemOptions(); renderGrid(); });
+        document.getElementById("refreshButton").addEventListener("click", function () { showToast(state.view === "system" ? "系统预置案例已刷新" : "订阅图片列表已刷新"); });
+        document.getElementById("detailClose").addEventListener("click", function () { document.getElementById("detailOverlay").classList.remove("visible"); });
+        document.getElementById("detailOverlay").addEventListener("click", function (event) { if (event.target === this) this.classList.remove("visible"); });
+        document.getElementById("detailAction").addEventListener("click", function () { if (state.activeDetail) navigateWorkbench(state.activeDetail); });
+        document.getElementById("openCreate").addEventListener("click", function () { window.location.href = "ai-image-scene-modal-prototype.html"; });
+        document.getElementById("openWorkbench").addEventListener("click", function () { window.location.href = "image-generation-workbench-prototype.html?category=general&scene=free&operation=text&source=inspiration"; });
+        document.addEventListener("keydown", function (event) { if (event.key === "Escape") document.getElementById("detailOverlay").classList.remove("visible"); });
+
+        updateHeader();
+        fillSystemOptions();
+        renderGrid();
+      })();
+    </script>
+  </body>
+</html>

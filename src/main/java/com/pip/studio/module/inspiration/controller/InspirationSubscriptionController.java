@@ -38,17 +38,9 @@ import com.pip.studio.module.inspiration.model.vo.InspirationSourceRecognitionVO
 import com.pip.studio.module.inspiration.model.vo.InspirationSubscriptionDetailVO;
 import com.pip.studio.module.inspiration.model.vo.InspirationSubscriptionItemVO;
 import com.pip.studio.module.inspiration.model.vo.InspirationSubscriptionPageVO;
-import com.pip.studio.module.inspiration.service.channel.InspirationChannelCatalogService;
-import com.pip.studio.module.inspiration.service.channel.InspirationHtmlSubscriptionService;
-import com.pip.studio.module.inspiration.service.channel.InspirationOpmlService;
-import com.pip.studio.module.inspiration.service.channel.InspirationTemplateSubscriptionService;
-import com.pip.studio.module.inspiration.service.content.OriginalContentFetchService;
-import com.pip.studio.module.inspiration.service.follow.InspirationFollowService;
-import com.pip.studio.module.inspiration.service.follow.InspirationActivationPlanService;
-import com.pip.studio.module.inspiration.service.query.InspirationCollectRecordQueryService;
-import com.pip.studio.module.inspiration.service.query.InspirationDiscoveryPreviewService;
-import com.pip.studio.module.inspiration.service.query.InspirationDiscoveryService;
-import com.pip.studio.module.inspiration.service.query.InspirationSubscriptionQueryService;
+import com.pip.studio.module.inspiration.service.application.SubscriptionActionFacade;
+import com.pip.studio.module.inspiration.service.application.SubscriptionDiscoveryFacade;
+import com.pip.studio.module.inspiration.service.application.SubscriptionQueryFacade;
 import com.pip.studio.module.user.service.UserService;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
 import com.pip.studio.module.workspace.service.WorkspaceContextService;
@@ -79,17 +71,9 @@ public class InspirationSubscriptionController {
 
     private final UserService userService;
     private final WorkspaceContextService workspaceContextService;
-    private final InspirationFollowService followService;
-    private final InspirationActivationPlanService activationPlanService;
-    private final InspirationSubscriptionQueryService subscriptionQueryService;
-    private final InspirationCollectRecordQueryService collectRecordQueryService;
-    private final InspirationDiscoveryService discoveryService;
-    private final InspirationDiscoveryPreviewService discoveryPreviewService;
-    private final InspirationChannelCatalogService channelCatalogService;
-    private final InspirationHtmlSubscriptionService htmlSubscriptionService;
-    private final InspirationOpmlService opmlService;
-    private final InspirationTemplateSubscriptionService templateSubscriptionService;
-    private final OriginalContentFetchService originalContentFetchService;
+    private final SubscriptionQueryFacade subscriptionQueryFacade;
+    private final SubscriptionActionFacade subscriptionActionFacade;
+    private final SubscriptionDiscoveryFacade subscriptionDiscoveryFacade;
 
     @Operation(summary = "查询当前用户灵感关注")
     @GetMapping("/follow/list")
@@ -99,7 +83,7 @@ public class InspirationSubscriptionController {
             HttpSession session
     ) {
         return BaseResultFactory.creatSuccessResult(
-                followService.list(context(session, "inspiration.follow.list"), followScene, inspirationType)
+                subscriptionQueryFacade.listFollows(context(session, "inspiration.follow.list"), followScene, inspirationType)
         );
     }
 
@@ -110,7 +94,7 @@ public class InspirationSubscriptionController {
             HttpSession session
     ) {
         return BaseResultFactory.creatSuccessResult(
-                followService.create(context(session, "inspiration.follow.create"), form)
+                subscriptionActionFacade.createFollow(context(session, "inspiration.follow.create"), form)
         );
     }
 
@@ -121,7 +105,7 @@ public class InspirationSubscriptionController {
             HttpSession session
     ) {
         return BaseResultFactory.creatSuccessResult(
-                activationPlanService.create(
+                subscriptionActionFacade.createActivation(
                         context(session, "inspiration.follow.activation.batch"),
                         form
                 )
@@ -135,7 +119,7 @@ public class InspirationSubscriptionController {
             HttpSession session
     ) {
         return BaseResultFactory.creatSuccessResult(
-                activationPlanService.progress(
+                subscriptionQueryFacade.activationProgress(
                         context(session, "inspiration.follow.activation.progress"),
                         activationPlanId
                 )
@@ -149,7 +133,7 @@ public class InspirationSubscriptionController {
             HttpSession session
     ) {
         return BaseResultFactory.creatSuccessResult(
-                activationPlanService.cancel(
+                subscriptionActionFacade.cancelActivation(
                         context(session, "inspiration.follow.activation.cancel"),
                         form
                 )
@@ -163,7 +147,7 @@ public class InspirationSubscriptionController {
             HttpSession session
     ) {
         return BaseResultFactory.creatSuccessResult(
-                followService.update(context(session, "inspiration.follow.update"), form)
+                subscriptionActionFacade.updateFollow(context(session, "inspiration.follow.update"), form)
         );
     }
 
@@ -174,7 +158,7 @@ public class InspirationSubscriptionController {
             HttpSession session
     ) {
         return BaseResultFactory.creatSuccessResult(
-                followService.cancel(context(session, "inspiration.follow.cancel"), form)
+                subscriptionActionFacade.cancelFollow(context(session, "inspiration.follow.cancel"), form)
         );
     }
 
@@ -185,7 +169,7 @@ public class InspirationSubscriptionController {
             HttpSession session
     ) {
         return BaseResultFactory.creatSuccessResult(
-                followService.read(context(session, "inspiration.follow.read"), form)
+                subscriptionActionFacade.readFollow(context(session, "inspiration.follow.read"), form)
         );
     }
 
@@ -196,7 +180,7 @@ public class InspirationSubscriptionController {
             HttpSession session
     ) {
         return BaseResultFactory.creatSuccessResult(
-                followService.readAll(context(session, "inspiration.follow.read-all"), form)
+                subscriptionActionFacade.readAllFollows(context(session, "inspiration.follow.read-all"), form)
         );
     }
 
@@ -207,7 +191,7 @@ public class InspirationSubscriptionController {
             HttpSession session
     ) {
         return BaseResultFactory.creatSuccessResult(
-                subscriptionQueryService.list(context(session, "inspiration.subscription.list"), form)
+                subscriptionQueryFacade.listSubscriptions(context(session, "inspiration.subscription.list"), form)
         );
     }
 
@@ -221,7 +205,7 @@ public class InspirationSubscriptionController {
             throw new BusinessException(Code.PARAM_VERIFY_FAILED);
         }
         return BaseResultFactory.creatSuccessResult(
-                subscriptionQueryService.listChannel(
+                subscriptionQueryFacade.listSubscriptionChannel(
                         context(session, "inspiration.subscription.channel"),
                         form
                 )
@@ -235,7 +219,7 @@ public class InspirationSubscriptionController {
             HttpSession session
     ) {
         return BaseResultFactory.creatSuccessResult(
-                subscriptionQueryService.listImageMedia(
+                subscriptionQueryFacade.listImageMedia(
                         context(session, "inspiration.subscription.image.list"),
                         form
                 )
@@ -249,7 +233,7 @@ public class InspirationSubscriptionController {
             HttpSession session
     ) {
         return BaseResultFactory.creatSuccessResult(
-                subscriptionQueryService.detail(
+                subscriptionQueryFacade.subscriptionDetail(
                         context(session, "inspiration.subscription.item.detail"),
                         itemId
                 )
@@ -263,7 +247,7 @@ public class InspirationSubscriptionController {
             HttpSession session
     ) {
         return BaseResultFactory.creatSuccessResult(
-                originalContentFetchService.submit(
+                subscriptionActionFacade.fetchContent(
                         context(session, "inspiration.subscription.item.content.fetch"),
                         itemId
                 )
@@ -277,7 +261,7 @@ public class InspirationSubscriptionController {
             HttpSession session
     ) {
         return BaseResultFactory.creatSuccessResult(
-                originalContentFetchService.status(
+                subscriptionQueryFacade.contentStatus(
                         context(session, "inspiration.subscription.item.content.status"),
                         itemId
                 )
@@ -292,7 +276,7 @@ public class InspirationSubscriptionController {
             HttpSession session
     ) {
         return BaseResultFactory.creatSuccessResult(
-                subscriptionQueryService.playback(
+                subscriptionQueryFacade.mediaPlayback(
                         context(session, "inspiration.subscription.item.media.playback"),
                         itemId,
                         mediaKey
@@ -307,7 +291,7 @@ public class InspirationSubscriptionController {
             HttpSession session
     ) {
         return BaseResultFactory.creatSuccessResult(
-                collectRecordQueryService.listItems(
+                subscriptionQueryFacade.listCollectRecordItems(
                         context(session, "inspiration.collect-record.item.list"),
                         collectRecordId
                 )
@@ -320,7 +304,7 @@ public class InspirationSubscriptionController {
             HttpSession session
     ) {
         return BaseResultFactory.creatSuccessResult(
-                discoveryService.categories(context(session, "inspiration.subscription.discovery.category"))
+                subscriptionDiscoveryFacade.categories(context(session, "inspiration.subscription.discovery.category"))
         );
     }
 
@@ -331,7 +315,7 @@ public class InspirationSubscriptionController {
             HttpSession session
     ) {
         return BaseResultFactory.creatSuccessResult(
-                discoveryService.platforms(context(session, "inspiration.subscription.discovery.platform"), form)
+                subscriptionDiscoveryFacade.platforms(context(session, "inspiration.subscription.discovery.platform"), form)
         );
     }
 
@@ -342,7 +326,7 @@ public class InspirationSubscriptionController {
             HttpSession session
     ) {
         return BaseResultFactory.creatSuccessResult(
-                discoveryService.popularChannels(
+                subscriptionDiscoveryFacade.popularChannels(
                         context(session, "inspiration.subscription.discovery.popular"),
                         form
                 )
@@ -356,7 +340,7 @@ public class InspirationSubscriptionController {
             HttpSession session
     ) {
         return BaseResultFactory.creatSuccessResult(
-                discoveryService.searchPlatforms(
+                subscriptionDiscoveryFacade.searchPlatforms(
                         context(session, "inspiration.subscription.discovery.search"),
                         form
                 )
@@ -370,7 +354,7 @@ public class InspirationSubscriptionController {
             HttpSession session
     ) {
         return BaseResultFactory.creatSuccessResult(
-                discoveryService.channels(context(session, "inspiration.subscription.discovery.channel"), form)
+                subscriptionDiscoveryFacade.channels(context(session, "inspiration.subscription.discovery.channel"), form)
         );
     }
 
@@ -382,7 +366,7 @@ public class InspirationSubscriptionController {
             HttpSession session
     ) {
         return BaseResultFactory.creatSuccessResult(
-                discoveryPreviewService.preview(
+                subscriptionDiscoveryFacade.previewChannel(
                         context(session, "inspiration.subscription.discovery.channel.preview"),
                         channelId,
                         limit
@@ -397,7 +381,7 @@ public class InspirationSubscriptionController {
             HttpSession session
     ) {
         return BaseResultFactory.creatSuccessResult(
-                channelCatalogService.validateCustomSubscription(
+                subscriptionDiscoveryFacade.validateCustomSubscription(
                         context(session, "inspiration.subscription.custom.validate"),
                         form
                 )
@@ -411,7 +395,7 @@ public class InspirationSubscriptionController {
             HttpSession session
     ) {
         return BaseResultFactory.creatSuccessResult(
-                channelCatalogService.recognizeSource(
+                subscriptionDiscoveryFacade.recognizeSource(
                         context(session, "inspiration.subscription.source.recognize"),
                         form
                 )
@@ -425,7 +409,7 @@ public class InspirationSubscriptionController {
             HttpSession session
     ) {
         return BaseResultFactory.creatSuccessResult(
-                channelCatalogService.createCustomSubscription(
+                subscriptionActionFacade.createCustomSubscription(
                         context(session, "inspiration.subscription.custom.create"),
                         form
                 )
@@ -439,7 +423,7 @@ public class InspirationSubscriptionController {
             HttpSession session
     ) {
         return BaseResultFactory.creatSuccessResult(
-                htmlSubscriptionService.preview(
+                subscriptionDiscoveryFacade.previewHtmlSubscription(
                         context(session, "inspiration.subscription.html.preview"),
                         form
                 )
@@ -453,7 +437,7 @@ public class InspirationSubscriptionController {
             HttpSession session
     ) {
         return BaseResultFactory.creatSuccessResult(
-                htmlSubscriptionService.create(
+                subscriptionActionFacade.createHtmlSubscription(
                         context(session, "inspiration.subscription.html.create"),
                         form
                 )
@@ -470,7 +454,7 @@ public class InspirationSubscriptionController {
             HttpSession session
     ) {
         return BaseResultFactory.creatSuccessResult(
-                opmlService.preview(
+                subscriptionDiscoveryFacade.previewOpml(
                         context(session, "inspiration.subscription.opml.preview"),
                         file
                 )
@@ -484,7 +468,7 @@ public class InspirationSubscriptionController {
             HttpSession session
     ) {
         return BaseResultFactory.creatSuccessResult(
-                opmlService.submitImport(
+                subscriptionActionFacade.importOpml(
                         context(session, "inspiration.subscription.opml.import"),
                         form
                 )
@@ -498,7 +482,7 @@ public class InspirationSubscriptionController {
             HttpSession session
     ) {
         return BaseResultFactory.creatSuccessResult(
-                templateSubscriptionService.createSubscription(
+                subscriptionActionFacade.createTemplateSubscription(
                         context(session, "inspiration.subscription.template.create"),
                         form
                 )

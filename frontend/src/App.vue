@@ -8,6 +8,7 @@ import { navGroups, resolveShellNavGroups } from "@/app/config/navigation";
 import { PortalAuthModal, usePortalAuthRuntime } from "@/features/portal";
 import { useShellRuntime } from "@/features/shell";
 import { appMessage } from "@/shared/lib/notification";
+import { getStudioSessionStorageItem, setStudioSessionStorageItem } from "@/shared/lib/storage";
 import { MotionProvider } from "@/shared/ui";
 
 const ADMIN_OVERVIEW_PATH = "/admin/inspiration/news/overview";
@@ -66,12 +67,8 @@ function isFrontendReturnPath(path: string) {
 }
 
 function readAdminReturnPath() {
-  try {
-    const stored = window.sessionStorage.getItem(ADMIN_RETURN_PATH_KEY) || "";
-    return isFrontendReturnPath(stored) ? stored : FRONTEND_FALLBACK_PATH;
-  } catch {
-    return FRONTEND_FALLBACK_PATH;
-  }
+  const stored = getStudioSessionStorageItem(ADMIN_RETURN_PATH_KEY);
+  return isFrontendReturnPath(stored) ? stored : FRONTEND_FALLBACK_PATH;
 }
 
 function switchWorkspaceMode() {
@@ -80,12 +77,8 @@ function switchWorkspaceMode() {
     go(readAdminReturnPath());
     return;
   }
-  try {
-    if (isFrontendReturnPath(route.fullPath)) {
-      window.sessionStorage.setItem(ADMIN_RETURN_PATH_KEY, route.fullPath);
-    }
-  } catch {
-    // 浏览器禁用会话存储时仍可正常进入管理台。
+  if (isFrontendReturnPath(route.fullPath)) {
+    setStudioSessionStorageItem(ADMIN_RETURN_PATH_KEY, route.fullPath);
   }
   go(ADMIN_OVERVIEW_PATH);
 }

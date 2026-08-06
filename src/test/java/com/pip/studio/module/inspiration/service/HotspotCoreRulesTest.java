@@ -1,8 +1,8 @@
 package com.pip.studio.module.inspiration.service;
 
-import com.pip.studio.module.inspiration.service.identity.HotspotIdentityService;
-import com.pip.studio.module.inspiration.service.industry.HotspotTextClassifier;
-import com.pip.studio.module.inspiration.service.trend.HotspotTrendSnapshotCalculator;
+import com.pip.studio.module.inspiration.service.hotspot.HotspotIdentityService;
+import com.pip.studio.module.inspiration.service.hotspot.HotspotTextClassifier;
+import com.pip.studio.module.inspiration.service.hotspot.HotspotTrendSnapshotCalculator;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;

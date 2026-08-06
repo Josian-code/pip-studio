@@ -1,7 +1,7 @@
 package com.pip.studio.module.inspiration.service;
 
 import com.pip.studio.config.redis.RedisConstant;
-import com.pip.studio.module.inspiration.service.cache.HotspotRedisKeyPolicy;
+import com.pip.studio.module.inspiration.service.ops.HotspotRedisKeyPolicy;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;

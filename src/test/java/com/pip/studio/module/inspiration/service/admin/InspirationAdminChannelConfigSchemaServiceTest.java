@@ -5,7 +5,7 @@ import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.util.JsonPayloads;
 import com.pip.studio.module.inspiration.entity.TbInspirationChannel;
 import com.pip.studio.module.inspiration.mapper.TbInspirationChannelMapper;
-import com.pip.studio.module.inspiration.service.channel.HotspotChannelConfigGuard;
+import com.pip.studio.module.inspiration.service.hotspot.HotspotChannelConfigGuard;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

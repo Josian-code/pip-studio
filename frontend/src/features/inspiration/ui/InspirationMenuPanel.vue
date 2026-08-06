@@ -28,6 +28,8 @@ import { appMessage as message } from "@/shared/lib/notification";
 import { PlatformAvatar } from "@/entities/platform";
 import { inspirationMenuPath, normalizeInspirationRoute } from "../model/route-state";
 import { useInspirationStore } from "../model/inspiration.store";
+import { useInspirationFollowStore } from "../model/inspiration.follow.store";
+import { useInspirationSubscriptionStore } from "../model/inspiration.subscription.store";
 import { listInspirationSubscriptions, previewInspirationDiscoveryChannel } from "../api";
 import type {
   InspirationContentType,
@@ -63,6 +65,8 @@ const emit = defineEmits<{
 
 const route = useRoute();
 const inspirationStore = useInspirationStore();
+const followStore = useInspirationFollowStore();
+const subscriptionStore = useInspirationSubscriptionStore();
 const expandedSubscriptionGroups = ref<Set<string>>(new Set());
 const selectedSubscription = ref<InspirationFollow | null>(null);
 const moveModalOpen = ref(false);
@@ -84,11 +88,11 @@ const inspirationTypeItems = [
 ] satisfies Array<{ key: InspirationRouteType; label: string; icon: unknown }>;
 
 const hotlistFollows = computed(() =>
-  inspirationStore.follows.filter((item) => item.followScene === "hotlist" && item.targetType === "platform")
+  followStore.follows.filter((item) => item.followScene === "hotlist" && item.targetType === "platform")
 );
 const visibleSubscriptionFollows = computed(() => {
   const type = inspirationRoute.value.type;
-  return inspirationStore.follows.filter(
+  return followStore.follows.filter(
     (item) => item.followScene === "subscription" && (type === "hotlist" || item.inspirationType === type)
   );
 });
@@ -158,7 +162,7 @@ const activeSubscriptionGroupKey = computed(() => {
 function inspirationTypePath(type: InspirationRouteType) {
   if (type !== "hotlist") {
     const firstChannel = buildSubscriptionPlatformGroups(
-      inspirationStore.follows.filter(
+      followStore.follows.filter(
         (item) => item.followScene === "subscription" && item.inspirationType === type
       )
     )[0]?.channels[0];
@@ -340,7 +344,7 @@ async function markSubscriptionReadAll(item: InspirationFollow) {
   if (!channelId || subscriptionActionLoading.value) return;
   subscriptionActionLoading.value = true;
   try {
-    await inspirationStore.markAllRead(channelId);
+    await subscriptionStore.markAllRead(channelId);
     message.success("当前频道已全部标记为已读");
   } catch (error) {
     message.error(error instanceof Error ? error.message : "标记全部已读失败");
@@ -359,7 +363,7 @@ async function confirmMoveSubscription() {
   }
   subscriptionActionLoading.value = true;
   try {
-    await inspirationStore.moveSubscription(item.followId, moveType.value);
+    await followStore.moveSubscription(item.followId, moveType.value);
     moveModalOpen.value = false;
     message.success(`已移动到${subscriptionTypeLabel(moveType.value)}`);
     if (isActiveSubscription(item)) {
@@ -378,7 +382,7 @@ async function confirmCancelSubscription() {
   const active = isActiveSubscription(item);
   subscriptionActionLoading.value = true;
   try {
-    await inspirationStore.cancelFollow(item.followId);
+    await followStore.cancelFollow(item.followId);
     cancelConfirmOpen.value = false;
     message.success("已取消订阅");
     if (active) {
@@ -412,7 +416,7 @@ watch(
   ([active, workspaceId]) => {
     if (active) {
       inspirationStore.activateWorkspace(workspaceId);
-      void inspirationStore.loadFollows().catch(() => undefined);
+      void followStore.loadFollows().catch(() => undefined);
     }
   },
   { immediate: true }

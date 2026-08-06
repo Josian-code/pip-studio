@@ -27,7 +27,7 @@ export {
   refreshHotspotChannel,
   refreshHotspots,
   selectHotspotExpansion,
-} from "./inspiration.api";
+} from "./hotspot.api";
 export type {
   HotspotArticlePreview,
   HotspotArticlePreviewRequest,
@@ -63,4 +63,4 @@ export type {
   InspirationContentFetchResult,
   InspirationContentStatusResult,
   InspirationSubscriptionDetail,
-} from "./inspiration.api";
+} from "./hotspot.api";

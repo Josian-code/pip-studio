@@ -3,11 +3,11 @@ import { createPinia, setActivePinia } from "pinia";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { listInspirationFollows } from "../api/inspiration.api";
+import { listInspirationFollows } from "../api/subscription.api";
 import InspirationMenuPanel from "./InspirationMenuPanel.vue";
 
-vi.mock("../api/inspiration.api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../api/inspiration.api")>()),
+vi.mock("../api/subscription.api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../api/subscription.api")>()),
   listInspirationFollows: vi.fn(),
 }));
 

@@ -7,14 +7,16 @@ import { AppButton, AppConfirmModal, AppModal, AppSelect } from "@/shared/ui";
 import { appMessage as message } from "@/shared/lib/notification";
 import IdeasRouteView from "../hotspot/ui/IdeasRouteView.vue";
 import { inspirationMenuPath, normalizeInspirationRoute } from "../model/route-state";
-import { useInspirationStore } from "../model/inspiration.store";
+import { useInspirationFollowStore } from "../model/inspiration.follow.store";
+import { useInspirationSubscriptionStore } from "../model/inspiration.subscription.store";
 import type { InspirationContentType, InspirationRouteType } from "../api";
 import SubscriptionDiscoverView from "./SubscriptionDiscoverView.vue";
 import SubscriptionWorkspace from "./SubscriptionWorkspace.vue";
 
 const route = useRoute();
 const router = useRouter();
-const inspirationStore = useInspirationStore();
+const followStore = useInspirationFollowStore();
+const subscriptionStore = useInspirationSubscriptionStore();
 const moveModalOpen = ref(false);
 const moveType = ref<InspirationContentType>("article");
 const moveLoading = ref(false);
@@ -39,7 +41,7 @@ const activeSubscriptionType = computed<InspirationContentType | "">(() => {
   return routeState.value.type === "hotlist" ? "" : routeState.value.type;
 });
 const selectedChannel = computed(() =>
-  inspirationStore.follows.find(
+  followStore.follows.find(
     (item) =>
       item.followScene === "subscription" &&
       String(item.channelId || item.targetId) === String(routeState.value.channelId || "")
@@ -48,7 +50,7 @@ const selectedChannel = computed(() =>
 const selectedSubscriptionPlatform = computed(() => {
   const platformId = String(routeState.value.platformId || "");
   if (!platformId || routeState.value.view !== "subscription") return null;
-  const channels = inspirationStore.follows.filter(
+  const channels = followStore.follows.filter(
     (item) =>
       item.followScene === "subscription" &&
       String(item.platformId || "") === platformId &&
@@ -85,11 +87,11 @@ const pageDescription = computed(() => {
   return "按发布时间混合展示已关注频道的新内容，不生成虚假排名和热度。";
 });
 const activeFollowCount = computed(
-  () => inspirationStore.follows.filter((item) => item.followScene === "subscription").length
+  () => followStore.follows.filter((item) => item.followScene === "subscription").length
 );
 const hasUnreadSubscriptions = computed(() => {
   if (selectedChannel.value) return Number(selectedChannel.value.unreadCount || 0) > 0;
-  return inspirationStore.follows.some(
+  return followStore.follows.some(
     (item) => item.followScene === "subscription" && Number(item.unreadCount || 0) > 0
   );
 });
@@ -110,7 +112,7 @@ async function confirmMoveSubscription() {
   if (!follow) return;
   moveLoading.value = true;
   try {
-    const moved = await inspirationStore.moveSubscription(follow.followId, moveType.value);
+    const moved = await followStore.moveSubscription(follow.followId, moveType.value);
     moveModalOpen.value = false;
     const keepHotlistType = routeState.value.type === "hotlist";
     await router.push({
@@ -135,7 +137,7 @@ async function markPageReadAll() {
   const channelId = selectedChannel.value?.channelId || selectedChannel.value?.targetId;
   readAllLoading.value = true;
   try {
-    await inspirationStore.markAllRead(channelId);
+    await subscriptionStore.markAllRead(channelId);
     message.success(channelId ? "当前频道已全部标记为已读" : "全部订阅已标记为已读");
   } catch (error) {
     message.error(error instanceof Error ? error.message : "标记全部已读失败");
@@ -149,7 +151,7 @@ async function confirmCancelSubscription() {
   if (!follow || cancelLoading.value) return;
   cancelLoading.value = true;
   try {
-    await inspirationStore.cancelFollow(follow.followId);
+    await followStore.cancelFollow(follow.followId);
     cancelConfirmOpen.value = false;
     message.success("已取消订阅");
     await router.push(inspirationMenuPath(routeState.value.type, { view: "subscription" }));
@@ -160,7 +162,7 @@ async function confirmCancelSubscription() {
   }
 }
 
-onMounted(() => inspirationStore.loadFollows().catch(() => undefined));
+onMounted(() => followStore.loadFollows().catch(() => undefined));
 </script>
 
 <template>

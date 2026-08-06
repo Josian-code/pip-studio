@@ -56,13 +56,9 @@ import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminRetentio
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminRunVO;
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminRunEvidenceVO;
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminSubscriptionSummaryVO;
-import com.pip.studio.module.inspiration.service.query.InspirationNewsAdminQueryService;
-import com.pip.studio.module.inspiration.service.admin.InspirationAdminChannelManagementService;
-import com.pip.studio.module.inspiration.service.admin.InspirationAdminChannelTaskService;
-import com.pip.studio.module.inspiration.service.admin.InspirationAdminChannelConfigSchemaService;
-import com.pip.studio.module.inspiration.service.admin.InspirationAdminBatchGovernanceService;
-import com.pip.studio.module.inspiration.service.admin.InspirationAdminPlatformManagementService;
-import com.pip.studio.module.inspiration.service.query.InspirationAdminBatchResultQueryService;
+import com.pip.studio.module.inspiration.service.application.InspirationAdminCommandFacade;
+import com.pip.studio.module.inspiration.service.application.InspirationAdminJobFacade;
+import com.pip.studio.module.inspiration.service.application.InspirationAdminQueryFacade;
 import com.pip.studio.module.user.model.dto.CurrentUserIdentity;
 import com.pip.studio.module.user.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -92,13 +88,9 @@ public class InspirationNewsAdminController {
 
     private final UserService userService;
     private final AdminAccessService adminAccessService;
-    private final InspirationNewsAdminQueryService queryService;
-    private final InspirationAdminPlatformManagementService platformManagementService;
-    private final InspirationAdminChannelManagementService channelManagementService;
-    private final InspirationAdminChannelTaskService channelTaskService;
-    private final InspirationAdminChannelConfigSchemaService channelConfigSchemaService;
-    private final InspirationAdminBatchGovernanceService batchGovernanceService;
-    private final InspirationAdminBatchResultQueryService batchResultQueryService;
+    private final InspirationAdminQueryFacade inspirationAdminQueryFacade;
+    private final InspirationAdminCommandFacade inspirationAdminCommandFacade;
+    private final InspirationAdminJobFacade inspirationAdminJobFacade;
 
     /**
      * 查询渠道结构化采集配置字段和值。敏感来源和凭据只返回状态。
@@ -110,7 +102,7 @@ public class InspirationNewsAdminController {
             HttpSession session
     ) {
         requireAdmin(session);
-        return BaseResultFactory.creatSuccessResult(channelConfigSchemaService.schema(
+        return BaseResultFactory.creatSuccessResult(inspirationAdminQueryFacade.channelConfigSchema(
                 form.getChannelId(), form.getSourceKind(), form.getCollectMode(), form.getEntryType()
         ));
     }
@@ -125,7 +117,7 @@ public class InspirationNewsAdminController {
         HttpSession session
     ) {
         requireAdmin(session);
-        return BaseResultFactory.creatSuccessResult(queryService.overview(form.getRange(), form.getScope()));
+        return BaseResultFactory.creatSuccessResult(inspirationAdminQueryFacade.overview(form.getRange(), form.getScope()));
     }
 
     /**
@@ -138,7 +130,7 @@ public class InspirationNewsAdminController {
             HttpSession session
     ) {
         requireAdmin(session);
-        return BaseResultFactory.creatSuccessResult(queryService.listIssues(
+        return BaseResultFactory.creatSuccessResult(inspirationAdminQueryFacade.listIssues(
                 form.getIssueType(), form.getKeyword(), form.getLimit(), form.getOffset()
         ));
     }
@@ -153,7 +145,7 @@ public class InspirationNewsAdminController {
             HttpSession session
     ) {
         requireAdmin(session);
-        return BaseResultFactory.creatSuccessResult(queryService.listPlatforms(
+        return BaseResultFactory.creatSuccessResult(inspirationAdminQueryFacade.listPlatforms(
                 InspirationNewsPlatformQuery.builder()
                         .platformKey(form.getPlatformKey())
                         .status(form.getStatus())
@@ -183,7 +175,7 @@ public class InspirationNewsAdminController {
             HttpSession session
     ) {
         requireAdmin(session);
-        return BaseResultFactory.creatSuccessResult(queryService.getPlatform(form.getPlatformKey()));
+        return BaseResultFactory.creatSuccessResult(inspirationAdminQueryFacade.getPlatform(form.getPlatformKey()));
     }
 
     /**
@@ -196,7 +188,7 @@ public class InspirationNewsAdminController {
             HttpSession session
     ) {
         requireAdmin(session);
-        return BaseResultFactory.creatSuccessResult(queryService.getPlatformRunSummary(form.getPlatformKey()));
+        return BaseResultFactory.creatSuccessResult(inspirationAdminQueryFacade.getPlatformRunSummary(form.getPlatformKey()));
     }
 
     /**
@@ -209,7 +201,7 @@ public class InspirationNewsAdminController {
             HttpSession session
     ) {
         requireAdmin(session);
-        return BaseResultFactory.creatSuccessResult(queryService.getPlatformUserSummary(form.getPlatformKey()));
+        return BaseResultFactory.creatSuccessResult(inspirationAdminQueryFacade.getPlatformUserSummary(form.getPlatformKey()));
     }
 
     /**
@@ -222,7 +214,7 @@ public class InspirationNewsAdminController {
             HttpSession session
     ) {
         CurrentUserIdentity user = requireAdmin(session);
-        return BaseResultFactory.creatSuccessResult(platformManagementService.create(form, user.userId()));
+        return BaseResultFactory.creatSuccessResult(inspirationAdminCommandFacade.createPlatform(form, user.userId()));
     }
 
     /**
@@ -235,7 +227,7 @@ public class InspirationNewsAdminController {
             HttpSession session
     ) {
         requireAdmin(session);
-        return BaseResultFactory.creatSuccessResult(platformManagementService.preview(form));
+        return BaseResultFactory.creatSuccessResult(inspirationAdminCommandFacade.previewPlatformChange(form));
     }
 
     /**
@@ -248,7 +240,7 @@ public class InspirationNewsAdminController {
             HttpSession session
     ) {
         CurrentUserIdentity user = requireAdmin(session);
-        return BaseResultFactory.creatSuccessResult(platformManagementService.update(form, user.userId()));
+        return BaseResultFactory.creatSuccessResult(inspirationAdminCommandFacade.updatePlatform(form, user.userId()));
     }
 
     /**
@@ -261,7 +253,7 @@ public class InspirationNewsAdminController {
             HttpSession session
     ) {
         requireAdmin(session);
-        return BaseResultFactory.creatSuccessResult(queryService.listChannels(
+        return BaseResultFactory.creatSuccessResult(inspirationAdminQueryFacade.listChannels(
                 HotspotChannelAdminQuery.builder()
                         .platformKey(form.getPlatformKey())
                         .status(form.getStatus())
@@ -294,7 +286,7 @@ public class InspirationNewsAdminController {
             HttpSession session
     ) {
         requireAdmin(session);
-        return BaseResultFactory.creatSuccessResult(queryService.getChannel(form.getChannelId()));
+        return BaseResultFactory.creatSuccessResult(inspirationAdminQueryFacade.getChannel(form.getChannelId()));
     }
 
     /**
@@ -307,7 +299,7 @@ public class InspirationNewsAdminController {
             HttpSession session
     ) {
         requireAdmin(session);
-        return BaseResultFactory.creatSuccessResult(queryService.getSubscriptionSummary(form.getChannelId()));
+        return BaseResultFactory.creatSuccessResult(inspirationAdminQueryFacade.getSubscriptionSummary(form.getChannelId()));
     }
 
     /**
@@ -320,7 +312,7 @@ public class InspirationNewsAdminController {
             HttpSession session
     ) {
         CurrentUserIdentity user = requireAdmin(session);
-        return BaseResultFactory.creatSuccessResult(channelManagementService.create(form, user.userId()));
+        return BaseResultFactory.creatSuccessResult(inspirationAdminCommandFacade.createChannel(form, user.userId()));
     }
 
     /**
@@ -333,7 +325,7 @@ public class InspirationNewsAdminController {
             HttpSession session
     ) {
         requireAdmin(session);
-        return BaseResultFactory.creatSuccessResult(channelManagementService.preview(form));
+        return BaseResultFactory.creatSuccessResult(inspirationAdminCommandFacade.previewChannelChange(form));
     }
 
     /**
@@ -346,7 +338,7 @@ public class InspirationNewsAdminController {
             HttpSession session
     ) {
         CurrentUserIdentity user = requireAdmin(session);
-        return BaseResultFactory.creatSuccessResult(channelManagementService.update(form, user.userId()));
+        return BaseResultFactory.creatSuccessResult(inspirationAdminCommandFacade.updateChannel(form, user.userId()));
     }
 
     /**
@@ -359,7 +351,7 @@ public class InspirationNewsAdminController {
             HttpSession session
     ) {
         CurrentUserIdentity user = requireAdmin(session);
-        return BaseResultFactory.creatSuccessResult(channelTaskService.submit(form, user.userId()));
+        return BaseResultFactory.creatSuccessResult(inspirationAdminJobFacade.submitChannelTask(form, user.userId()));
     }
 
     /**
@@ -372,7 +364,7 @@ public class InspirationNewsAdminController {
             HttpSession session
     ) {
         CurrentUserIdentity user = requireAdmin(session);
-        return BaseResultFactory.creatSuccessResult(batchGovernanceService.preview(form, user.userId()));
+        return BaseResultFactory.creatSuccessResult(inspirationAdminJobFacade.previewBatch(form, user.userId()));
     }
 
     /**
@@ -385,7 +377,7 @@ public class InspirationNewsAdminController {
             HttpSession session
     ) {
         CurrentUserIdentity user = requireAdmin(session);
-        return BaseResultFactory.creatSuccessResult(batchGovernanceService.submit(form, user.userId()));
+        return BaseResultFactory.creatSuccessResult(inspirationAdminJobFacade.submitBatch(form, user.userId()));
     }
 
     /**
@@ -398,7 +390,7 @@ public class InspirationNewsAdminController {
             HttpSession session
     ) {
         requireAdmin(session);
-        return BaseResultFactory.creatSuccessResult(batchResultQueryService.list(form));
+        return BaseResultFactory.creatSuccessResult(inspirationAdminQueryFacade.listBatchResults(form));
     }
 
     /**
@@ -411,7 +403,7 @@ public class InspirationNewsAdminController {
             HttpSession session
     ) {
         requireAdmin(session);
-        return BaseResultFactory.creatSuccessResult(queryService.listChannelItems(
+        return BaseResultFactory.creatSuccessResult(inspirationAdminQueryFacade.listChannelItems(
                 form.getChannelId(), form.getKeyword(), form.getPresenceStatus(), form.getLimit(), form.getOffset()
         ));
     }
@@ -426,7 +418,7 @@ public class InspirationNewsAdminController {
             HttpSession session
     ) {
         requireAdmin(session);
-        return BaseResultFactory.creatSuccessResult(queryService.getChannelItem(form.getChannelId(), form.getItemId()));
+        return BaseResultFactory.creatSuccessResult(inspirationAdminQueryFacade.getChannelItem(form.getChannelId(), form.getItemId()));
     }
 
     /**
@@ -439,7 +431,7 @@ public class InspirationNewsAdminController {
             HttpSession session
     ) {
         requireAdmin(session);
-        return BaseResultFactory.creatSuccessResult(queryService.listRuns(
+        return BaseResultFactory.creatSuccessResult(inspirationAdminQueryFacade.listRuns(
                 form.getPlatformKey(), form.getChannelId(), form.getStatus(), form.getTriggerType(),
                 form.getStartedFrom(), form.getStartedTo(), form.getLimit(), form.getOffset()
         ));
@@ -455,7 +447,7 @@ public class InspirationNewsAdminController {
             HttpSession session
     ) {
         requireAdmin(session);
-        return BaseResultFactory.creatSuccessResult(queryService.getRun(form.getRecordId()));
+        return BaseResultFactory.creatSuccessResult(inspirationAdminQueryFacade.getRun(form.getRecordId()));
     }
 
     /**
@@ -468,7 +460,7 @@ public class InspirationNewsAdminController {
             HttpSession session
     ) {
         requireAdmin(session);
-        return BaseResultFactory.creatSuccessResult(queryService.listRunItems(
+        return BaseResultFactory.creatSuccessResult(inspirationAdminQueryFacade.listRunItems(
                 form.getRecordId(), form.getKeyword(), form.getHitInRecord(), form.getLimit(), form.getOffset()
         ));
     }
@@ -483,7 +475,7 @@ public class InspirationNewsAdminController {
             HttpSession session
     ) {
         requireAdmin(session);
-        return BaseResultFactory.creatSuccessResult(queryService.getRunEvidence(form.getRecordId()));
+        return BaseResultFactory.creatSuccessResult(inspirationAdminQueryFacade.getRunEvidence(form.getRecordId()));
     }
 
     /**
@@ -496,7 +488,7 @@ public class InspirationNewsAdminController {
             HttpSession session
     ) {
         requireAdmin(session);
-        return BaseResultFactory.creatSuccessResult(queryService.getHotspot(form.getHotspotId()));
+        return BaseResultFactory.creatSuccessResult(inspirationAdminQueryFacade.getHotspot(form.getHotspotId()));
     }
 
     /**
@@ -509,7 +501,7 @@ public class InspirationNewsAdminController {
             HttpSession session
     ) {
         requireAdmin(session);
-        return BaseResultFactory.creatSuccessResult(queryService.listHotspotSources(
+        return BaseResultFactory.creatSuccessResult(inspirationAdminQueryFacade.listHotspotSources(
                 form.getHotspotId(), form.getLimit(), form.getOffset()
         ));
     }
@@ -524,7 +516,7 @@ public class InspirationNewsAdminController {
             HttpSession session
     ) {
         requireAdmin(session);
-        return BaseResultFactory.creatSuccessResult(queryService.listAuditLogs(
+        return BaseResultFactory.creatSuccessResult(inspirationAdminQueryFacade.listAuditLogs(
                 form.getResourceType(), form.getResourceId(), form.getAction(), form.getResult(),
                 form.getCreatedFrom(), form.getCreatedTo(), form.getLimit(), form.getOffset()
         ));
@@ -537,7 +529,7 @@ public class InspirationNewsAdminController {
     @GetMapping("/settings/dependency")
     public BaseResult<List<InspirationAdminDependencyVO>> dependencies(HttpSession session) {
         requireAdmin(session);
-        return BaseResultFactory.creatSuccessResult(queryService.listDependencies());
+        return BaseResultFactory.creatSuccessResult(inspirationAdminQueryFacade.dependencies());
     }
 
     /**
@@ -547,7 +539,7 @@ public class InspirationNewsAdminController {
     @GetMapping("/settings/retention")
     public BaseResult<List<InspirationAdminRetentionVO>> retention(HttpSession session) {
         requireAdmin(session);
-        return BaseResultFactory.creatSuccessResult(queryService.retention());
+        return BaseResultFactory.creatSuccessResult(inspirationAdminQueryFacade.retention());
     }
 
     /**
@@ -557,7 +549,7 @@ public class InspirationNewsAdminController {
     @GetMapping("/settings/batch-policy")
     public BaseResult<InspirationAdminBatchPolicyVO> batchPolicy(HttpSession session) {
         requireAdmin(session);
-        return BaseResultFactory.creatSuccessResult(queryService.batchPolicy());
+        return BaseResultFactory.creatSuccessResult(inspirationAdminQueryFacade.batchPolicy());
     }
 
     /**
@@ -567,7 +559,7 @@ public class InspirationNewsAdminController {
     @GetMapping("/settings/profile/list")
     public BaseResult<List<InspirationAdminConfigProfileVO>> listProfiles(HttpSession session) {
         requireAdmin(session);
-        return BaseResultFactory.creatSuccessResult(queryService.listProfiles());
+        return BaseResultFactory.creatSuccessResult(inspirationAdminQueryFacade.profiles());
     }
 
     /**
@@ -580,7 +572,7 @@ public class InspirationNewsAdminController {
             HttpSession session
     ) {
         requireAdmin(session);
-        return BaseResultFactory.creatSuccessResult(queryService.getProfile(form.getProfileId()));
+        return BaseResultFactory.creatSuccessResult(inspirationAdminQueryFacade.profile(form.getProfileId()));
     }
 
     /**
@@ -590,7 +582,7 @@ public class InspirationNewsAdminController {
     @GetMapping("/catalog/status")
     public BaseResult<InspirationAdminCatalogStatusVO> catalogStatus(HttpSession session) {
         requireAdmin(session);
-        return BaseResultFactory.creatSuccessResult(queryService.catalogStatus());
+        return BaseResultFactory.creatSuccessResult(inspirationAdminQueryFacade.catalogStatus());
     }
 
     private CurrentUserIdentity requireAdmin(HttpSession session) {

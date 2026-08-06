@@ -8,7 +8,7 @@ import com.pip.studio.module.inspiration.entity.TbInspirationChannelItem;
 import com.pip.studio.module.inspiration.mapper.TbInspirationChannelItemMapper;
 import com.pip.studio.module.inspiration.model.dto.EvidenceContext;
 import com.pip.studio.module.inspiration.model.dto.HotspotSourceContext;
-import com.pip.studio.module.inspiration.service.query.HotspotSourceContextQueryService;
+import com.pip.studio.module.inspiration.service.hotspot.HotspotSourceContextQueryService;
 import com.pip.studio.module.material.service.ObjectStorageService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

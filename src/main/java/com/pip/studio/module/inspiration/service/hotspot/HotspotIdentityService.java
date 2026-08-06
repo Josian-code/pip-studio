@@ -1,0 +1,291 @@
+package com.pip.studio.module.inspiration.service.hotspot;
+
+import com.pip.studio.common.util.JsonPayloads;
+import org.springframework.stereotype.Service;
+
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+/**
+ * 热点身份归一服务，负责生成来源命中和跨快照去重所需的稳定 key。
+ */
+@Service
+public class HotspotIdentityService {
+
+    /**
+     * 来源命中 key 在数据库中的最大长度，单位：字符。
+     */
+    private static final int SOURCE_ITEM_KEY_MAX_LENGTH = 160;
+    /**
+     * 来源命中 key 中来源前缀的最大长度，单位：字符。
+     */
+    private static final int SOURCE_ITEM_KEY_SOURCE_PREFIX_LIMIT = 96;
+
+    /**
+     * 需要从 URL 中忽略的跟踪参数。
+     */
+    private static final Set<String> TRACKING_QUERY_KEYS = Set.of(
+            "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content",
+            "fbclid", "gclid", "yclid", "mc_cid", "mc_eid", "spm",
+            "log_pb", "rank"
+    );
+
+    /**
+     * 构造来源内条目去重 key。
+     *
+     * @param sourceKey  来源 key
+     * @param externalId 外部条目 ID
+     * @param url        原文 URL
+     * @param title      标题
+     * @return 来源内稳定条目 key
+     */
+    public String sourceItemKey(String sourceKey, String externalId, String url, String title) {
+        String cleanSource = compactSourceKey(sourceKey);
+        String cleanExternalId = normalizeText(externalId);
+        if (!cleanExternalId.isBlank()) {
+            return cleanSource + ":external:" + digest(cleanExternalId);
+        }
+        String canonicalUrl = canonicalUrl(url);
+        if (!canonicalUrl.isBlank()) {
+            return cleanSource + ":url:" + digest(canonicalUrl);
+        }
+        return cleanSource + ":title:" + digest(normalizeTitle(title));
+    }
+
+    /**
+     * 收敛适配器传入的来源条目 key，避免外部 URL、长 slug 或未规范化 ID 击穿数据库字段长度。
+     *
+     * @param sourceKey     来源 key
+     * @param sourceItemKey 适配器传入的来源条目 key
+     * @param externalId    外部条目 ID
+     * @param url           原文 URL
+     * @param title         标题
+     * @return 数据库可保存的稳定来源条目 key
+     */
+    public String stableSourceItemKey(String sourceKey, String sourceItemKey, String externalId, String url, String title) {
+        String key = JsonPayloads.valueOrEmpty(sourceItemKey).trim();
+        if (!key.isBlank() && key.length() <= SOURCE_ITEM_KEY_MAX_LENGTH) {
+            return key;
+        }
+        if (!key.isBlank()) {
+            return compactSourceKey(sourceKey) + ":external:" + digest(key);
+        }
+        return sourceItemKey(sourceKey, externalId, url, title);
+    }
+
+    /**
+     * 构造热点主条目去重指纹。
+     *
+     * @param url   原文 URL
+     * @param title 标题
+     * @return 跨来源热点指纹
+     */
+    public String itemFingerprint(String url, String title) {
+        String canonicalUrl = canonicalUrl(url);
+        if (!canonicalUrl.isBlank()) {
+            return sha256("url:" + canonicalUrl);
+        }
+        return sha256("title:" + normalizeTitle(title));
+    }
+
+    /**
+     * 构造规范标题 SHA-256。
+     *
+     * @param title 标题
+     * @return 64 位十六进制摘要
+     */
+    public String titleFingerprint(String title) {
+        return sha256(normalizeTitle(title));
+    }
+
+    /**
+     * 构造渠道内容事实 SHA-256。
+     *
+     * @param title            标题
+     * @param summary          摘要
+     * @param author           作者
+     * @param canonicalUrl     规范 URL
+     * @param publishedAt      发布时间文本
+     * @param primaryMediaHash 主媒体摘要
+     * @param contentBodyHash  清洗后正文摘要
+     * @return 64 位十六进制摘要
+     */
+    public String contentFingerprint(
+            String title,
+            String summary,
+            String author,
+            String canonicalUrl,
+            String publishedAt,
+            String primaryMediaHash,
+            String contentBodyHash
+    ) {
+        return contentFingerprint(
+                title,
+                summary,
+                author,
+                canonicalUrl,
+                publishedAt,
+                primaryMediaHash,
+                contentBodyHash,
+                ""
+        );
+    }
+
+    /**
+     * 构造包含完整作者和媒体元数据的渠道内容事实 SHA-256。
+     *
+     * @param title              标题
+     * @param summary            摘要
+     * @param author             主作者
+     * @param canonicalUrl       规范 URL
+     * @param publishedAt        发布时间文本
+     * @param primaryMediaHash   主媒体摘要
+     * @param contentBodyHash    清洗后正文摘要
+     * @param sourceMetadataHash 完整作者和媒体元数据摘要
+     * @return 64 位十六进制摘要
+     */
+    public String contentFingerprint(
+            String title,
+            String summary,
+            String author,
+            String canonicalUrl,
+            String publishedAt,
+            String primaryMediaHash,
+            String contentBodyHash,
+            String sourceMetadataHash
+    ) {
+        return sha256(String.join("\n",
+                normalizeText(title),
+                normalizeText(summary),
+                normalizeText(author),
+                canonicalUrl(canonicalUrl),
+                normalizeText(publishedAt),
+                normalizeText(primaryMediaHash),
+                normalizeText(contentBodyHash),
+                normalizeText(sourceMetadataHash)
+        ));
+    }
+
+    /**
+     * 构造任意文本 SHA-256。
+     *
+     * @param value 原始文本
+     * @return 64 位十六进制摘要
+     */
+    public String sha256(String value) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] bytes = digest.digest(JsonPayloads.valueOrEmpty(value).getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(bytes);
+        } catch (Exception ex) {
+            throw new IllegalStateException("热点指纹生成失败", ex);
+        }
+    }
+
+    /**
+     * 归一化 URL，忽略常见跟踪参数和普通页面锚点，保留 SPA 条目路由。
+     *
+     * @param url 原始 URL
+     * @return 归一化 URL
+     */
+    public String canonicalUrl(String url) {
+        String text = JsonPayloads.valueOrEmpty(url).trim();
+        if (text.isBlank()) {
+            return "";
+        }
+        try {
+            URI uri = URI.create(text);
+            String scheme = JsonPayloads.blankDefault(uri.getScheme(), "https").toLowerCase(Locale.ROOT);
+            String host = JsonPayloads.valueOrEmpty(uri.getHost()).toLowerCase(Locale.ROOT);
+            if (host.isBlank()) {
+                return text;
+            }
+            String path = JsonPayloads.valueOrEmpty(uri.getRawPath());
+            if (path.length() > 1 && path.endsWith("/")) {
+                path = path.substring(0, path.length() - 1);
+            }
+            String query = canonicalQuery(uri.getRawQuery());
+            String spaFragment = canonicalSpaFragment(uri.getRawFragment());
+            return scheme + "://" + host + path
+                    + (query.isBlank() ? "" : "?" + query)
+                    + spaFragment;
+        } catch (Exception ignored) {
+            return text;
+        }
+    }
+
+    private String canonicalSpaFragment(String rawFragment) {
+        String fragment = JsonPayloads.valueOrEmpty(rawFragment).trim();
+        if (fragment.startsWith("!/")) {
+            fragment = fragment.substring(1);
+        }
+        if (!fragment.startsWith("/")) {
+            return "";
+        }
+        int queryIndex = fragment.indexOf('?');
+        String path = queryIndex < 0 ? fragment : fragment.substring(0, queryIndex);
+        if (path.length() > 1 && path.endsWith("/")) {
+            path = path.substring(0, path.length() - 1);
+        }
+        String query = queryIndex < 0 ? "" : canonicalQuery(fragment.substring(queryIndex + 1));
+        return "#" + path + (query.isBlank() ? "" : "?" + query);
+    }
+
+    private String canonicalQuery(String rawQuery) {
+        String query = JsonPayloads.valueOrEmpty(rawQuery);
+        if (query.isBlank()) {
+            return "";
+        }
+        ArrayList<String> parts = new ArrayList<>();
+        for (String part : query.split("&")) {
+            String key = part.contains("=") ? part.substring(0, part.indexOf('=')) : part;
+            if (TRACKING_QUERY_KEYS.contains(key.toLowerCase(Locale.ROOT))) {
+                continue;
+            }
+            if (!part.isBlank()) {
+                parts.add(part);
+            }
+        }
+        parts.sort(Comparator.naturalOrder());
+        return String.join("&", parts);
+    }
+
+    private String normalizeKey(String value) {
+        String key = JsonPayloads.valueOrEmpty(value).trim().toLowerCase(Locale.ROOT);
+        return key.isBlank() ? "unknown" : key.replaceAll("[^a-z0-9_-]+", "-");
+    }
+
+    private String compactSourceKey(String value) {
+        String key = normalizeKey(value);
+        if (key.length() <= SOURCE_ITEM_KEY_SOURCE_PREFIX_LIMIT) {
+            return key;
+        }
+        return key.substring(0, SOURCE_ITEM_KEY_SOURCE_PREFIX_LIMIT - 13) + "-" + digest(key).substring(0, 12);
+    }
+
+    private String normalizeText(String value) {
+        return JsonPayloads.valueOrEmpty(value).trim().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
+    }
+
+    private String normalizeTitle(String value) {
+        String text = normalizeText(value).replaceAll("[\\p{Punct}\\s]+", "");
+        return text.isBlank() ? "untitled" : text;
+    }
+
+    private String digest(String value) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] bytes = digest.digest(JsonPayloads.valueOrEmpty(value).getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(bytes).substring(0, 24);
+        } catch (Exception ex) {
+            throw new IllegalStateException("热点指纹生成失败", ex);
+        }
+    }
+}

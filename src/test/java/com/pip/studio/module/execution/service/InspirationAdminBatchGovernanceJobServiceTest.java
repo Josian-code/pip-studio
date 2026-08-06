@@ -10,7 +10,7 @@ import com.pip.studio.module.execution.entity.TbJob;
 import com.pip.studio.module.inspiration.model.dto.InspirationAdminBatchPolicyDTO;
 import com.pip.studio.module.inspiration.model.dto.InspirationAdminBatchTarget;
 import com.pip.studio.module.inspiration.service.admin.InspirationAdminBatchGovernanceMutationService;
-import com.pip.studio.module.inspiration.service.config.InspirationNewsConfigService;
+import com.pip.studio.module.inspiration.service.ops.InspirationNewsConfigService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

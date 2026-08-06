@@ -1,6 +1,6 @@
 package com.pip.studio.module.inspiration.controller;
 
-import com.pip.studio.module.inspiration.service.websub.HotspotWebSubCallbackService;
+import com.pip.studio.module.inspiration.service.ops.HotspotWebSubCallbackService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;

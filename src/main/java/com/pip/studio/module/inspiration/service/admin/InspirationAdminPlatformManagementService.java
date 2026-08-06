@@ -16,8 +16,7 @@ import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminChangePr
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminFieldChangeVO;
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminPlatformUserSummaryVO;
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminPlatformVO;
-import com.pip.studio.module.inspiration.service.cache.HotspotCacheService;
-import com.pip.studio.module.inspiration.service.query.InspirationNewsAdminQueryService;
+import com.pip.studio.module.inspiration.service.ops.HotspotCacheService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -51,7 +50,7 @@ public class InspirationAdminPlatformManagementService {
 
     private final TbInspirationPlatformMapper platformMapper;
     private final TbInspirationChannelMapper channelMapper;
-    private final InspirationNewsAdminQueryService queryService;
+    private final InspirationAdminCatalogQueryService queryService;
     private final InspirationAdminChangePreviewCacheService previewCacheService;
     private final HotspotCacheService hotspotCacheService;
     private final AuditLogService auditLogService;

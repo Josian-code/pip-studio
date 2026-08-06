@@ -8,7 +8,7 @@ import com.pip.studio.module.inspiration.mapper.TbInspirationChannelMapper;
 import com.pip.studio.module.inspiration.model.form.admin.InspirationAdminChannelCollectJobForm;
 import com.pip.studio.module.inspiration.model.vo.HotspotRefreshVO;
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminChannelCollectJobVO;
-import com.pip.studio.module.inspiration.service.collect.HotspotRefreshOrchestrationService;
+import com.pip.studio.module.inspiration.service.hotspot.HotspotRefreshOrchestrationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

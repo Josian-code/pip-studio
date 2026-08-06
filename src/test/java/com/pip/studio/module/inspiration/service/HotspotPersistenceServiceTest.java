@@ -24,11 +24,13 @@ import com.pip.studio.module.inspiration.mapper.TbInspirationPlatformMapper;
 import com.pip.studio.module.inspiration.model.dto.HotspotCollectExecutionContext;
 import com.pip.studio.module.inspiration.model.dto.HotspotDiscoveredDTO;
 import com.pip.studio.module.inspiration.model.dto.HotspotHeatRankRow;
-import com.pip.studio.module.inspiration.service.collect.HotspotAdaptiveRefreshPolicy;
-import com.pip.studio.module.inspiration.service.collect.HotspotDiscoveryEventPublisher;
-import com.pip.studio.module.inspiration.service.collect.HotspotPersistenceService;
-import com.pip.studio.module.inspiration.service.identity.HotspotIdentityService;
-import com.pip.studio.module.inspiration.service.trend.HotspotTrendSnapshotCalculator;
+import com.pip.studio.module.inspiration.service.hotspot.HotspotAdaptiveRefreshPolicy;
+import com.pip.studio.module.inspiration.service.hotspot.HotspotDiscoveryEventPublisher;
+import com.pip.studio.module.inspiration.service.hotspot.HotspotPersistenceService;
+import com.pip.studio.module.inspiration.service.hotspot.PersistenceExecutionSnapshotFactory;
+import com.pip.studio.module.inspiration.service.content.InspirationMediaCodec;
+import com.pip.studio.module.inspiration.service.hotspot.HotspotIdentityService;
+import com.pip.studio.module.inspiration.service.hotspot.HotspotTrendSnapshotCalculator;
 import com.pip.studio.module.inspiration.support.HotspotTestFixtures;
 import com.pip.studio.module.material.service.ObjectStorageService;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
@@ -1138,7 +1140,7 @@ class HotspotPersistenceServiceTest {
                 run,
                 HotspotPersistenceService.PersistResult.empty(),
                 true
-        )).isInstanceOf(com.pip.studio.module.inspiration.service.collect.HotspotExecutionFencedException.class);
+        )).isInstanceOf(com.pip.studio.module.inspiration.service.hotspot.HotspotExecutionFencedException.class);
 
         verify(channelMapper, never()).updateById(any(TbInspirationChannel.class));
         verify(collectRecordMapper, never()).updateById(any(TbInspirationCollectRecord.class));
@@ -1158,6 +1160,8 @@ class HotspotPersistenceServiceTest {
                 new HotspotIdentityService(),
                 null,
                 new HotspotTrendSnapshotCalculator(),
+                new InspirationMediaCodec(),
+                new PersistenceExecutionSnapshotFactory(null, platformMapper, new HotspotIdentityService()),
                 objectStorageService,
                 new HotspotAdaptiveRefreshPolicy(Clock.systemUTC()),
                 discoveryEventPublisher,

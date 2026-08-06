@@ -2,7 +2,7 @@ package com.pip.studio.module.inspiration.service;
 
 import com.pip.studio.config.redis.RedisConstant;
 import com.pip.studio.module.external.hotspot.config.HotspotFetchProperties;
-import com.pip.studio.module.inspiration.service.limit.HotspotRateLimitService;
+import com.pip.studio.module.inspiration.service.ops.HotspotRateLimitService;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.Test;
 import org.mockito.junit.jupiter.MockitoExtension;

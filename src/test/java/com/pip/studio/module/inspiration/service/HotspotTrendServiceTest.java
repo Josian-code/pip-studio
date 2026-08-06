@@ -10,9 +10,9 @@ import com.pip.studio.module.inspiration.mapper.TbInspirationItemObservationMapp
 import com.pip.studio.module.inspiration.model.dto.HotspotHeatRankRow;
 import com.pip.studio.module.inspiration.model.form.HotspotTrendForm;
 import com.pip.studio.module.inspiration.model.vo.HotspotTrendVO;
-import com.pip.studio.module.inspiration.service.cache.HotspotCacheService;
-import com.pip.studio.module.inspiration.service.identity.HotspotItemIdentityService;
-import com.pip.studio.module.inspiration.service.trend.HotspotTrendService;
+import com.pip.studio.module.inspiration.service.ops.HotspotCacheService;
+import com.pip.studio.module.inspiration.service.hotspot.HotspotItemIdentityService;
+import com.pip.studio.module.inspiration.service.hotspot.HotspotTrendService;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.apache.ibatis.session.Configuration;
 import org.junit.jupiter.api.BeforeEach;

@@ -8,11 +8,11 @@ import {
   listInspirationImageMedia,
   listInspirationSubscriptions,
   readInspirationChannel,
-} from "../api/inspiration.api";
+} from "../api/subscription.api";
 import SubscriptionWorkspace from "./SubscriptionWorkspace.vue";
 
-vi.mock("../api/inspiration.api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../api/inspiration.api")>()),
+vi.mock("../api/subscription.api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../api/subscription.api")>()),
   getInspirationSubscriptionDetail: vi.fn(),
   listInspirationImageMedia: vi.fn(),
   listInspirationSubscriptions: vi.fn(),

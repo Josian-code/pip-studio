@@ -8,9 +8,9 @@ import com.pip.studio.common.util.JsonPayloads;
 import com.pip.studio.common.util.RegistrableDomainNames;
 import com.pip.studio.module.external.hotspot.config.HotspotFetchProperties;
 import com.pip.studio.module.inspiration.model.dto.HotspotFetchedItem;
-import com.pip.studio.module.inspiration.service.channel.HotspotSubscriptionProviderProperties;
-import com.pip.studio.module.inspiration.service.collect.HotspotBuiltinAdapterService;
-import com.pip.studio.module.inspiration.service.collect.HotspotSourceFetchService;
+import com.pip.studio.module.inspiration.service.ops.HotspotSubscriptionProviderProperties;
+import com.pip.studio.module.inspiration.service.hotspot.HotspotBuiltinAdapterService;
+import com.pip.studio.module.inspiration.service.hotspot.HotspotSourceFetchService;
 
 import java.io.BufferedWriter;
 import java.io.IOException;

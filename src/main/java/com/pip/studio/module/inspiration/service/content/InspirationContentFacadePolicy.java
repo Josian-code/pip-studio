@@ -63,7 +63,7 @@ public final class InspirationContentFacadePolicy {
             String metaJson
     ) {
         if (!clean(contentStorageKey).isBlank()) {
-            return "ready".equalsIgnoreCase(evidenceText(metaJson, "status"));
+            return true;
         }
         String body = HotspotTextSanitizer.sanitizeOriginalBody(
                 contentBody,

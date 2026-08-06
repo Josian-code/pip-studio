@@ -6,7 +6,7 @@ import com.pip.studio.common.enums.HotspotExpansionStatusEnum;
 import com.pip.studio.common.enums.HotspotJobTypeEnum;
 import com.pip.studio.module.execution.entity.TbJob;
 import com.pip.studio.module.inspiration.model.vo.HotspotExpansionVO;
-import com.pip.studio.module.inspiration.service.expansion.HotspotExpansionService;
+import com.pip.studio.module.inspiration.service.hotspot.HotspotExpansionService;
 import com.pip.studio.module.user.model.dto.UserRefDTO;
 import com.pip.studio.module.user.service.UserService;
 import lombok.RequiredArgsConstructor;

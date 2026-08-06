@@ -4,7 +4,7 @@ import { routeLocationKey } from "vue-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import AppMenuPanel from "./AppMenuPanel.vue";
-import { useInspirationStore } from "@/features/inspiration";
+import { useInspirationFollowStore } from "@/features/inspiration";
 import { useContentLibraryStore } from "@/features/content/library";
 
 describe("AppMenuPanel", () => {
@@ -181,7 +181,7 @@ describe("AppMenuPanel", () => {
     const host = document.createElement("div");
     const pinia = createPinia();
     setActivePinia(pinia);
-    const store = useInspirationStore();
+    const store = useInspirationFollowStore();
     store.$patch({
       followsLoaded: true,
       follows: [

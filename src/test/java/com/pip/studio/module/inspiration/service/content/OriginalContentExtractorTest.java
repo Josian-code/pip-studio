@@ -81,7 +81,6 @@ class OriginalContentExtractorTest {
                 )
         ));
         OriginalContentExtractor service = service();
-        service.setFallbackWorkerClient(fallbackWorkerClient);
 
         OriginalContentExtractor.ExtractionResult result = service.extract(url);
 
@@ -110,7 +109,6 @@ class OriginalContentExtractorTest {
                 )
         ));
         OriginalContentExtractor service = service();
-        service.setFallbackWorkerClient(fallbackWorkerClient);
 
         OriginalContentExtractor.ExtractionResult result = service.extract(url);
 
@@ -744,7 +742,6 @@ class OriginalContentExtractorTest {
                 )
         ));
         OriginalContentExtractor service = service();
-        service.setFallbackWorkerClient(fallbackWorkerClient);
 
         OriginalContentExtractor.ExtractionResult result = service.extract(url);
 
@@ -757,6 +754,11 @@ class OriginalContentExtractorTest {
     }
 
     private OriginalContentExtractor service() {
-        return new OriginalContentExtractor(webArticleClient, readabilityWorkerClient);
+        return new OriginalContentExtractor(
+                webArticleClient,
+                readabilityWorkerClient,
+                new OriginalMediaExtractor(),
+                fallbackWorkerClient
+        );
     }
 }
