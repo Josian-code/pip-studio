@@ -1,7 +1,7 @@
 # 开发环境配置：提供本机 Docker 依赖的默认地址和开发凭据。
 server:
   # 本地 Spring Boot HTTP 监听端口。
-  port: 8080
+  port: 8088
   servlet:
     # 本地接口和静态资源统一挂载在 /pip；需与前端 VITE_BASE_PATH 保持一致。
     context-path: ${SERVER_SERVLET_CONTEXT_PATH:/pip}
