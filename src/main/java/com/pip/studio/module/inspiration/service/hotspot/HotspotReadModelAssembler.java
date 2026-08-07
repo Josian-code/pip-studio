@@ -322,6 +322,7 @@ public class HotspotReadModelAssembler {
                             .contentAvailable("ready".equals(contentStatus))
                             .contentStatus(contentStatus)
                             .latestRank(row.getCurrentRankNo())
+                            .latestRawHotText(clean(row.getCurrentRawHeatText()))
                             .latestRawHotValue(doubleValue(row.getCurrentRawHeatValue()))
                             .heatScore(doubleValue(row.getHeatScore()))
                             .firstSeenAt(formatTime(row.getFirstSeenTime()))

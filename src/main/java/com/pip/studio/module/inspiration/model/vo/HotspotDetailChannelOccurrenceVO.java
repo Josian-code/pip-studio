@@ -51,6 +51,9 @@ public class HotspotDetailChannelOccurrenceVO {
     @Schema(description = "最近排名")
     Integer latestRank;
 
+    @Schema(description = "最近原始热度文本")
+    String latestRawHotText;
+
     @Schema(description = "最近原始热度")
     Double latestRawHotValue;
 

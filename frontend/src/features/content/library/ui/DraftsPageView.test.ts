@@ -78,6 +78,7 @@ describe("DraftsPageView work card drag preview", () => {
       expect(host.querySelector('input[aria-label="搜索作品"]')).not.toBeNull();
       expect(host.querySelector('[role="status"]')).toBeNull();
       expect(host.querySelector(".app-empty")).toBeNull();
+      expect(host.querySelector(".works-folder-empty")).toBeNull();
     } finally {
       app.unmount();
     }

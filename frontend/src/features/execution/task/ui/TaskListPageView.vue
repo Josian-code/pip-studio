@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AppAlert, AppButton, AppCard, AppEmpty, AppTag } from "@/shared/ui";
+import { AppAlert, AppButton, AppCard, AppEmpty, AppTag, AppWorkspaceLoading } from "@/shared/ui";
 import type { TaskListState, TaskRecord } from "../model/state";
 
 type TaskId = string | number;
@@ -24,7 +24,8 @@ function taskId(item: TaskRecord): TaskId {
     <AppAlert v-if="state.error" type="error" show-icon :message="state.error" />
 
     <AppCard class="page-panel" :bordered="false" title="任务列表" :aria-busy="state.loading">
-      <div v-if="state.payload?.tasks?.length" class="rich-list-vue">
+      <AppWorkspaceLoading v-if="state.loading && !state.payload" compact />
+      <div v-else-if="state.payload?.tasks?.length" class="rich-list-vue">
         <article v-for="item in state.payload.tasks" :key="item.id" class="rich-row-vue">
           <button type="button" class="rich-row-main is-button" @click="emit('open-task', taskId(item))">
             <strong>#{{ item.id }} {{ item.displayType || item.type }}</strong>

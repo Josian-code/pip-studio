@@ -257,7 +257,7 @@ public final class OriginalContentReadabilityPolicy {
             String summary,
             String author
     ) {
-        return HotspotTextSanitizer.sanitizeOriginalBody(
+        return HotspotTextSanitizer.sanitizeStoredOriginalBody(
                 contentBody,
                 "html",
                 "",

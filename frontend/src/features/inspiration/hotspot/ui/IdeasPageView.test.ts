@@ -36,6 +36,35 @@ describe("IdeasPageView hotspot detail actions", () => {
     expect(opened[0]?.id).toBe(101);
   });
 
+  it("keeps the clicked platform identity visible while hotspot detail is loading", async () => {
+    const idea: InspirationIdea = {
+      id: 101,
+      title: "平台热点",
+      platformName: "微博",
+      channelName: "实时热搜",
+      platformLogoUrl: "/assets/images/platform-logos/weibo.png",
+    };
+    const { host } = mountView(idea, () => {}, {
+      hotspotDetailOpen: true,
+      hotspotDetailLoading: true,
+      hotspotDetail: null,
+    }, () => {}, () => {}, () => {}, {
+      activeChannel: "channel:11",
+      activePlatform: "platform:1",
+      sourceLabel: () => "微博",
+    });
+
+    host.querySelector<HTMLElement>(".ideas-news-row")?.click();
+    await nextTick();
+
+    const header = document.body.querySelector(".ideas-detail-header-context");
+    expect(header?.textContent).toContain("微博");
+    expect(header?.textContent).toContain("实时热搜");
+    expect(header?.textContent).not.toContain("热点来源");
+    expect(header?.querySelector<HTMLImageElement>(".platform-avatar img")?.getAttribute("src"))
+      .toBe("/assets/images/platform-logos/weibo.png");
+  });
+
   it("shows only real hotspot industries and never falls back to channel tags", () => {
     const { host } = mountView({
       id: 101,
@@ -368,6 +397,9 @@ describe("IdeasPageView hotspot detail actions", () => {
     expect(document.body.querySelector(".ideas-source-tab")?.textContent).toContain("可阅读");
     expect(document.body.querySelector(".ideas-source-tab-meta")?.textContent).toContain("来源排名#1");
     expect(document.body.querySelector(".ideas-source-tab-meta")?.textContent).toContain("原始热度128 积分");
+    const topRawHeat = document.body.querySelector(".ideas-detail-signal-raw")?.textContent?.replace(/\s+/g, "");
+    const sourceRawHeat = document.body.querySelector(".ideas-source-tab-meta .is-heat")?.textContent?.replace(/\s+/g, "");
+    expect(topRawHeat).toBe(sourceRawHeat);
     expect(document.body.querySelector(".ideas-source-toolbar")).toBeNull();
     expect(document.body.querySelector(".ideas-source-meta")).toBeNull();
     expect(document.body.querySelector(".ideas-source-identity")).toBeNull();

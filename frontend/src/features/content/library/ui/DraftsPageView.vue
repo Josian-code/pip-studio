@@ -845,7 +845,7 @@ onBeforeUnmount(() => {
           </button>
         </div>
 
-        <div v-else class="works-folder-grid works-folder-grid--empty">
+        <div v-else-if="!state.loading" class="works-folder-grid works-folder-grid--empty">
           <button class="works-folder-add-card works-folder-empty" type="button" @click="emit('create-folder')">
             <span class="works-folder-add-icon"><FolderPlus /></span>
             <span class="works-folder-copy">

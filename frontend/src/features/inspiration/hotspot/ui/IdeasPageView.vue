@@ -209,6 +209,7 @@ const hotspotDetailDisplayItem = computed<HotspotDisplayItem | null>(() => {
     rankNo: matched?.original?.rankNo ?? item.rankNo,
   } as InspirationIdea, 0);
 });
+const hotspotDetailContextItem = computed(() => hotspotDetailDisplayItem.value || selectedItem.value);
 const hotspotDetailIndustryLabels = computed(() => {
   const labels = (hotspotDetail.value?.industries || [])
     .map((industry) => String(industry.label || industry.key || "").trim())
@@ -230,12 +231,9 @@ const selectedHotspotSource = computed(() => {
     || hotspotSources.value[0]
     || null;
 });
-const hotspotSourceRawHeat = computed(() => {
-  const rawText = localizeRawMetricText(props.state.hotspotSourceDetail?.rawHeatText);
-  if (rawText && !["unavailable", "unknown", "未记录"].includes(rawText.toLowerCase())) return rawText;
-  const value = Number(selectedHotspotSource.value?.latestRawHotValue || 0);
-  return value > 0 ? formatRawMetricValue(value) : "未记录";
-});
+const selectedHotspotSourceRawHeat = computed(() =>
+  selectedHotspotSource.value ? hotspotSourceRawHeatText(selectedHotspotSource.value) : "未记录"
+);
 const hotspotSourceAuthor = computed(() => {
   const author = String(props.state.hotspotSourceDetail?.author || "").trim();
   return ["", "unknown", "未知"].includes(author.toLowerCase()) ? "" : author;
@@ -465,9 +463,19 @@ function hotspotSourceStatusText(source: HotspotDetailChannelOccurrence) {
 }
 
 function hotspotSourceRawHeatText(source: HotspotDetailChannelOccurrence) {
-  if (hasHotspotSourceDetail(source)) return hotspotSourceRawHeat.value;
+  if (hasHotspotSourceDetail(source)) {
+    const detailText = displayableRawHeatText(props.state.hotspotSourceDetail?.rawHeatText);
+    if (detailText) return detailText;
+  }
+  const sourceText = displayableRawHeatText(source.latestRawHotText);
+  if (sourceText) return sourceText;
   const value = Number(source.latestRawHotValue || 0);
   return value > 0 ? formatRawMetricValue(value) : "未记录";
+}
+
+function displayableRawHeatText(value: unknown) {
+  const text = localizeRawMetricText(value);
+  return text && !["unavailable", "unknown", "未记录"].includes(text.toLowerCase()) ? text : "";
 }
 
 function hotspotSourceAuthorText(source: HotspotDetailChannelOccurrence) {
@@ -810,13 +818,13 @@ function confirmTopicSelection() {
       <template #header-content>
         <div class="ideas-detail-header-context">
           <PlatformAvatar
-            :name="hotspotDetailDisplayItem?.platformLabel || hotspotDetailSource"
-            :src="hotspotDetailDisplayItem?.platformLogoUrl"
+            :name="hotspotDetailContextItem?.platformLabel || hotspotDetailSource"
+            :src="hotspotDetailContextItem?.platformLogoUrl"
             size="small"
           />
-          <strong>{{ hotspotDetailDisplayItem?.platformLabel || hotspotDetailSource }}</strong>
+          <strong>{{ hotspotDetailContextItem?.platformLabel || hotspotDetailSource }}</strong>
           <span>/</span>
-          <span>{{ hotspotDetailDisplayItem?.channelLabel || hotspotDetailItem?.channelName || "热榜" }}</span>
+          <span>{{ hotspotDetailContextItem?.channelLabel || hotspotDetailItem?.channelName || "热榜" }}</span>
         </div>
       </template>
       <AppSkeleton v-if="state.hotspotDetailLoading" active :paragraph="{ rows: 6 }" />
@@ -876,7 +884,10 @@ function confirmTopicSelection() {
               </div>
               <div class="ideas-detail-signal-raw">
                 <span>原始热度</span>
-                <div v-if="hotspotDetailDisplayItem?.rawMetrics.length" class="ideas-detail-raw-values">
+                <div v-if="selectedHotspotSource" class="ideas-detail-raw-values">
+                  <strong>{{ selectedHotspotSourceRawHeat }}</strong>
+                </div>
+                <div v-else-if="hotspotDetailDisplayItem?.rawMetrics.length" class="ideas-detail-raw-values">
                   <strong
                     v-for="metric in hotspotDetailDisplayItem.rawMetrics"
                     :key="`detail-${metric.key}`"
@@ -1028,7 +1039,8 @@ function confirmTopicSelection() {
                       <small>来源排名</small><strong>{{ formatDetailRank(source.latestRank) }}</strong>
                     </span>
                     <span class="is-heat">
-                      <small>原始热度</small><strong>{{ hotspotSourceRawHeatText(source) }}</strong>
+                      <small>原始热度</small>
+                      <strong :title="hotspotSourceRawHeatText(source)">{{ hotspotSourceRawHeatText(source) }}</strong>
                     </span>
                   </span>
                   <span class="ideas-source-published" :title="hotspotSourcePublishedText(source)">

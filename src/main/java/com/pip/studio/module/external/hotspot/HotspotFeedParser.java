@@ -207,7 +207,7 @@ final class HotspotFeedParser {
                     rawContent,
                     rawDescription
             );
-            HotspotTextSanitizer.SanitizedContent content = HotspotTextSanitizer.sanitizeContent(
+            HotspotTextSanitizer.SanitizedContent content = HotspotTextSanitizer.sanitizeFeedContent(
                     feedContent.body(),
                     "",
                     firstNotBlank(referer, endpointUrl)
@@ -283,7 +283,7 @@ final class HotspotFeedParser {
                     childRawText(element, "content"),
                     childRawText(element, "summary")
             );
-            HotspotTextSanitizer.SanitizedContent content = HotspotTextSanitizer.sanitizeContent(
+            HotspotTextSanitizer.SanitizedContent content = HotspotTextSanitizer.sanitizeFeedContent(
                     feedContent.body(),
                     "",
                     firstNotBlank(referer, endpointUrl)

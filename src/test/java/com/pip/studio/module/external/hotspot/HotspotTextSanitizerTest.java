@@ -115,6 +115,30 @@ class HotspotTextSanitizerTest {
     }
 
     @Test
+    void storedOriginalBodyKeepsReadmeTextAndImagesWithoutSelectingASecondContainer() {
+        HotspotTextSanitizer.SanitizedContent content = HotspotTextSanitizer.sanitizeStoredOriginalBody(
+                """
+                <p dir="auto">This README explains the project architecture and its runtime model.</p>
+                <h2 dir="auto">Quickstart</h2>
+                <p dir="auto">Install the dependencies, then run the command to start the local service.</p>
+                <p dir="auto"><img src="https://github.com/example/project/raw/main/docs/overview.png" alt="Architecture"></p>
+                <h2 dir="auto">Configuration</h2>
+                <p dir="auto">The configuration section contains the environment variables and deployment notes.</p>
+                """,
+                "html",
+                "https://github.com/example/project",
+                "example / project",
+                "Project description",
+                "",
+                ""
+        );
+
+        assertThat(content.body())
+                .contains("project architecture", "Quickstart", "Configuration", "overview.png")
+                .contains("Install the dependencies", "deployment notes");
+    }
+
+    @Test
     void originalBodyRemovesNestedHeadingWhenPageTitleAddsSiteContext() {
         HotspotTextSanitizer.SanitizedContent content = HotspotTextSanitizer.sanitizeOriginalBody(
                 """

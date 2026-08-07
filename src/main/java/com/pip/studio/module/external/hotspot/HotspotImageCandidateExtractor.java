@@ -31,6 +31,12 @@ final class HotspotImageCandidateExtractor {
      */
     private static final Pattern IMAGE_PATTERN = Pattern.compile("(?is)<img\\b[^>]*(?:src|data-src)\\s*=\\s*([\"'])(.*?)\\1");
     /**
+     * CSS 背景图地址，兼容资讯列表把封面放在 background-image 的常见写法。
+     */
+    private static final Pattern BACKGROUND_IMAGE_PATTERN = Pattern.compile(
+            "(?i)background(?:-image)?\\s*:\\s*url\\(\\s*['\"]?([^'\"\\)]+)['\"]?\\s*\\)"
+    );
+    /**
      * srcset 候选分隔符。只把逗号后出现空白或新 URL 起始符的场景视为候选边界，
      * 避免把图片处理参数中的逗号（例如 OSS x-oss-process）误拆成独立地址。
      */
@@ -98,6 +104,10 @@ final class HotspotImageCandidateExtractor {
             if (!value.isBlank()) {
                 return value;
             }
+        }
+        var backgroundImage = BACKGROUND_IMAGE_PATTERN.matcher(image.attr("style"));
+        if (backgroundImage.find()) {
+            return backgroundImage.group(1).strip();
         }
         return "";
     }

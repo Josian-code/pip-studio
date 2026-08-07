@@ -196,6 +196,42 @@ class FeedHotspotAdapterTest {
     }
 
     @Test
+    void extractsEveryImageFromFeedHtmlGallery() {
+        String images = java.util.stream.IntStream.rangeClosed(1, 10)
+                .mapToObj(index -> "<img src='/photos/" + index + ".jpg'>")
+                .collect(java.util.stream.Collectors.joining());
+        String body = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <rss version="2.0">
+                  <channel>
+                    <item>
+                      <title>Daily photo gallery</title>
+                      <link>https://example.com/gallery/1</link>
+                      <description><![CDATA[<p>Ten photos from today's gallery.</p>%s]]></description>
+                      <guid>gallery-1</guid>
+                    </item>
+                  </channel>
+                </rss>
+                """.formatted(images);
+        FeedHotspotAdapter adapter = FeedHotspotAdapter.withBodyLoader((url, referer) -> body);
+
+        HotspotFetchedItem item = adapter.fetch(
+                new HotspotFetchChannelDTO(
+                        "daily-photo-gallery",
+                        "Daily photo gallery",
+                        "rss",
+                        "https://example.com/",
+                        "{\"feedUrl\":\"https://example.com/feed.xml\"}"
+                ),
+                5
+        ).items().getFirst();
+
+        assertThat(item.media())
+                .filteredOn(media -> "image".equals(media.type()))
+                .hasSize(10);
+    }
+
+    @Test
     void fallsBackToCompatibleItemsWhenRomeDropsNestedHtmlTitles() {
         FeedHotspotAdapter adapter = FeedHotspotAdapter.withRequestLoader(request ->
                 new HotspotConfiguredRequest.Response(

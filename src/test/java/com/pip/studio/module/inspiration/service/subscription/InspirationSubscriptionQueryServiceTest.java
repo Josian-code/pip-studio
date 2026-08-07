@@ -17,6 +17,7 @@ import com.pip.studio.module.inspiration.service.content.MediaPlaybackResolver;
 import com.pip.studio.module.inspiration.service.ops.InspirationExpiredItemMarkerService;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
 import com.pip.studio.module.workspace.service.WorkspaceService;
+import org.jsoup.Jsoup;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -138,6 +139,32 @@ class InspirationSubscriptionQueryServiceTest {
                 .extracting("itemId", "channelId", "contentFormat", "contentBody", "contentStatus", "contentSource", "unread")
                 .containsExactly(9003L, 301L, "html", "<p>clean body</p>", "ready", "feed-content", true);
         verify(channelItemMapper).selectReadableSubscriptionDetail(10L, 20L, 9003L);
+    }
+
+    @Test
+    void subscriptionImageDetailKeepsEveryStoredFeedImage() {
+        when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
+        InspirationSubscriptionDetailRow row = detailRow();
+        row.setTitle("街拍中国精选");
+        row.setSummary("街拍不仅是一种记录，更是一种观点表达。");
+        row.setContentBody("<script>alert('unsafe')</script><p>街拍不仅是一种记录，更是一种观点表达。</p>"
+                + java.util.stream.IntStream.rangeClosed(1, 10)
+                .mapToObj(index -> "<img src='https://img.example.com/" + index + ".jpg'>")
+                .collect(java.util.stream.Collectors.joining()));
+        row.setMediaJson("""
+                {"schemaVersion":2,"items":[
+                  {"mediaKey":"m_1","type":"image","sourceUrl":"https://img.example.com/1.jpg"}
+                ]}
+                """);
+        row.setMetaJson("""
+                {"contentEvidence":{"status":"ready","source":"feed-content","contentSource":"description"}}
+                """);
+        when(channelItemMapper.selectReadableSubscriptionDetail(10L, 20L, 9003L)).thenReturn(row);
+
+        InspirationSubscriptionDetailVO result = service().detail(context(), 9003L);
+
+        assertThat(Jsoup.parseBodyFragment(result.getContentBody()).select("img")).hasSize(10);
+        assertThat(result.getContentBody()).doesNotContain("script", "alert", "unsafe");
     }
 
     @Test

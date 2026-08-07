@@ -65,13 +65,9 @@ public final class InspirationContentFacadePolicy {
         if (!clean(contentStorageKey).isBlank()) {
             return true;
         }
-        String body = HotspotTextSanitizer.sanitizeOriginalBody(
+        String body = HotspotTextSanitizer.sanitizeFeedContent(
                 contentBody,
                 "html",
-                "",
-                title,
-                summary,
-                "",
                 ""
         ).body();
         if (body.isBlank()) {

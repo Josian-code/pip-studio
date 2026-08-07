@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -111,7 +112,7 @@ public class HotspotRealtimeCacheWriter {
 
     private boolean preheatListCache(HotspotListForm form, String queryHash) {
         String cacheKey = HotspotRedisKeyPolicy.listCacheKey(queryHash);
-        if (cacheService.getJson(cacheKey, HotspotListVO.class).isPresent()) {
+        if (hasItems(cacheService.getJson(cacheKey, HotspotListVO.class))) {
             return false;
         }
         String lockKey = HotspotRedisKeyPolicy.cacheBuildLockKey(queryHash);
@@ -119,7 +120,7 @@ public class HotspotRealtimeCacheWriter {
             return false;
         }
         try {
-            if (cacheService.getJson(cacheKey, HotspotListVO.class).isPresent()) {
+            if (hasItems(cacheService.getJson(cacheKey, HotspotListVO.class))) {
                 return false;
             }
             HotspotListVO payload = lightIndexQueryService.listHotspotsFromPostgres(form);
@@ -204,6 +205,13 @@ public class HotspotRealtimeCacheWriter {
     private List<HotspotListForm> commonPreheatForms(TbInspirationChannel channel) {
         List<HotspotListForm> forms = new ArrayList<>();
         forms.add(new HotspotListForm());
+        if (channel != null && channel.getId() != null) {
+            HotspotListForm currentFrontendForm = new HotspotListForm();
+            currentFrontendForm.setChannelId(channel.getId());
+            currentFrontendForm.setPlatformId(channel.getPlatformId());
+            currentFrontendForm.setIndustryKey("all");
+            forms.add(currentFrontendForm);
+        }
         String channelKey = clean(channel == null ? "" : channel.getChannelKey());
         if (!channelKey.isBlank()) {
             HotspotListForm channelForm = new HotspotListForm();
@@ -218,6 +226,13 @@ public class HotspotRealtimeCacheWriter {
             forms.add(platformForm);
         }
         return forms;
+    }
+
+    private boolean hasItems(Optional<HotspotListVO> cached) {
+        return cached
+                .map(HotspotListVO::getItems)
+                .filter(items -> !items.isEmpty())
+                .isPresent();
     }
 
     private String channelLabel(TbInspirationChannel channel) {

@@ -49,6 +49,16 @@ class HotspotImageCandidateExtractorTest {
     }
 
     @Test
+    void imageUrlFromElementReadsCssBackgroundImage() {
+        org.jsoup.nodes.Element cover = Jsoup.parse("""
+                <div class="thumb" style="background-image:url(https://img.example.com/cover.jpg);"></div>
+                """).selectFirst(".thumb");
+
+        assertThat(HotspotImageCandidateExtractor.imageUrlFromElement(cover))
+                .isEqualTo("https://img.example.com/cover.jpg");
+    }
+
+    @Test
     void selectedImageAttributeValueHandlesSrcsetAndAbsoluteUrlAttributes() {
         org.jsoup.nodes.Element image = Jsoup.parse("""
                 <img srcset="/cover-480.jpg 480w, /cover-1080.jpg 1080w" data-src="/cover.png" />

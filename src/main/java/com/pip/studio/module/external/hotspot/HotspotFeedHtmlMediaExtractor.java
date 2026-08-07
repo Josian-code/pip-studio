@@ -17,11 +17,11 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * 从 Feed 正文 HTML 中提取结构化音视频事实，避免正文白名单清洗后丢失媒体地址。
+ * 从 Feed 正文 HTML 中提取结构化媒体事实，避免正文白名单清洗后丢失媒体地址。
  */
 final class HotspotFeedHtmlMediaExtractor {
 
-    /** 单条 Feed 正文最多保留的内嵌音视频和海报数量。 */
+    /** 单条 Feed 正文最多保留的内嵌图片、音视频和海报数量。 */
     private static final int MAX_EMBEDDED_MEDIA = 24;
     /** HTML 宽高属性中的首个正整数。 */
     private static final Pattern POSITIVE_INTEGER_PATTERN = Pattern.compile("(?:^|\\D)(\\d{1,6})(?:\\D|$)");
@@ -30,7 +30,7 @@ final class HotspotFeedHtmlMediaExtractor {
     }
 
     /**
-     * 提取 video、audio、source 和视频 poster，返回可进入统一媒体模型的事实列表。
+     * 提取图片、video、audio、source 和视频 poster，返回可进入统一媒体模型的事实列表。
      *
      * @param rawHtml     Feed description/content 原始 HTML
      * @param referer     来源主页或条目页
@@ -80,6 +80,9 @@ final class HotspotFeedHtmlMediaExtractor {
                 );
             }
         }
+        for (Element image : fragment.select("img")) {
+            addImage(result, image, referer, endpointUrl);
+        }
         return List.copyOf(new ArrayList<>(result.values()).subList(
                 0,
                 Math.min(result.size(), MAX_EMBEDDED_MEDIA)
@@ -116,7 +119,33 @@ final class HotspotFeedHtmlMediaExtractor {
 
     private static boolean containsEscapedMediaMarkup(String value) {
         String lower = JsonPayloads.valueOrEmpty(value).toLowerCase(Locale.ROOT);
-        return lower.contains("&lt;video") || lower.contains("&lt;audio");
+        return lower.contains("&lt;img") || lower.contains("&lt;video") || lower.contains("&lt;audio");
+    }
+
+    private static void addImage(
+            Map<String, HotspotSourceMediaDTO> result,
+            Element image,
+            String referer,
+            String endpointUrl
+    ) {
+        String sourceUrl = mediaUrl(firstNotBlank(
+                image.attr("data-original"),
+                image.attr("data-src"),
+                image.attr("data-lazy-src"),
+                image.attr("data-url"),
+                image.attr("src")
+        ), referer, endpointUrl);
+        addMedia(result, new HotspotSourceMediaDTO(
+                "image",
+                sourceUrl,
+                "feed_html_image",
+                inferredMimeType("image", sourceUrl),
+                mediaTitle(image),
+                0L,
+                0L,
+                positiveInt(image.attr("width")),
+                positiveInt(image.attr("height"))
+        ));
     }
 
     private static void addPoster(
@@ -204,7 +233,8 @@ final class HotspotFeedHtmlMediaExtractor {
         }
         return HotspotTextSanitizer.cleanHtmlText(firstNotBlank(
                 element.attr("title"),
-                element.attr("aria-label")
+                element.attr("aria-label"),
+                element.attr("alt")
         ));
     }
 

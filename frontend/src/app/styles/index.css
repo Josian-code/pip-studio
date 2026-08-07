@@ -1820,7 +1820,7 @@ svg {
 
 .studio-dashboard-menu-empty {
   display: grid;
-  min-height: 132px;
+  min-height: 76px;
   place-items: center;
   border: 2px dashed rgb(148 163 184 / 34%);
   border-radius: 22px;

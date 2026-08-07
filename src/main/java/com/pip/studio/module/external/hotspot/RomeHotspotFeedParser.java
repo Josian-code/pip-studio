@@ -252,7 +252,7 @@ final class RomeHotspotFeedParser {
                     rawContent,
                     rawDescription
             );
-            HotspotTextSanitizer.SanitizedContent content = HotspotTextSanitizer.sanitizeContent(
+            HotspotTextSanitizer.SanitizedContent content = HotspotTextSanitizer.sanitizeFeedContent(
                     feedContent.body(),
                     "",
                     firstNotBlank(referer, endpointUrl)

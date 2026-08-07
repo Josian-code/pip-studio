@@ -256,7 +256,7 @@ public class HotspotFeedParserWorkerClient implements HotspotFeedParserWorker {
         );
         String rawContent = limited(node.path("content").asText(""), MAX_CONTENT_CHARS);
         String contentType = JsonPayloads.text(node.path("contentType").asText(""));
-        HotspotTextSanitizer.SanitizedContent content = HotspotTextSanitizer.sanitizeContent(
+        HotspotTextSanitizer.SanitizedContent content = HotspotTextSanitizer.sanitizeFeedContent(
                 rawContent,
                 contentType.contains("html") ? "html" : "text",
                 firstNotBlank(url, request.homeUrl(), request.endpointUrl())

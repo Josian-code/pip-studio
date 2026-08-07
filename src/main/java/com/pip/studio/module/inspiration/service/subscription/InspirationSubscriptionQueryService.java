@@ -598,7 +598,7 @@ public class InspirationSubscriptionQueryService {
             body = objectStorageService.resolvePublicReferences(context.getWorkspaceId(), body);
         }
         if (hotspotOriginalBodyOnly) {
-            return HotspotTextSanitizer.sanitizeOriginalBody(
+            return HotspotTextSanitizer.sanitizeStoredOriginalBody(
                     body,
                     row.getContentFormat(),
                     firstNotBlank(row.getCanonicalUrl(), row.getSourceUrl()),
@@ -609,7 +609,7 @@ public class InspirationSubscriptionQueryService {
             ).body();
         }
         if ("html".equals(clean(row.getContentFormat()))) {
-            return HotspotTextSanitizer.sanitizeContent(
+            return HotspotTextSanitizer.sanitizeFeedContent(
                     body,
                     "html",
                     firstNotBlank(row.getCanonicalUrl(), row.getSourceUrl())

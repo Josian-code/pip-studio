@@ -202,6 +202,7 @@ export function normalizeHotspotDetailChannelOccurrence(
     contentAvailable: Boolean(channel?.["contentAvailable"] ?? false),
     contentStatus: normalizeInspirationContentStatus(channel?.["contentStatus"]),
     latestRank: Number(channel?.["latestRank"] ?? 0),
+    latestRawHotText: String(channel?.["latestRawHotText"] ?? ""),
     latestRawHotValue: Number(channel?.["latestRawHotValue"] ?? 0),
     heatScore: Number(channel?.["heatScore"] ?? 0),
     firstSeenAt: String(channel?.["firstSeenAt"] ?? ""),

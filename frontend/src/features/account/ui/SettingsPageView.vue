@@ -3,7 +3,16 @@ import { computed, ref, watch } from "vue";
 import { CalendarClock, CircleUserRound, Pencil, QrCode, Search, Target, Trash2 } from "lucide-vue-next";
 import { PlatformGrid, PlatformLogo, normalizePlatformKey, platformEntries } from "@/entities/platform";
 import type { PlatformEntry } from "@/entities/platform";
-import { AppAlert, AppButton, AppConfirmModal, AppInput, AppModal, AppSelect, AppTooltip } from "@/shared/ui";
+import {
+  AppAlert,
+  AppButton,
+  AppConfirmModal,
+  AppInput,
+  AppModal,
+  AppSelect,
+  AppTooltip,
+  AppWorkspaceLoading,
+} from "@/shared/ui";
 import type { SettingsAccountListItem, SettingsOption, SettingsPayload } from "../api";
 import type { AccountConfigTab, AccountRecord } from "../types";
 import AccountConfigEditor from "./AccountConfigEditor.vue";
@@ -370,7 +379,9 @@ watch(
   <div class="settings-page-vue">
     <AppAlert v-if="state.error" type="error" show-icon :message="state.error" />
 
-    <template v-if="activeTab === 'accounts'">
+    <AppWorkspaceLoading v-if="state.loading && !state.payload" />
+
+    <template v-else-if="activeTab === 'accounts'">
       <section v-if="showAccountEditor" class="settings-section settings-section-account-editor">
         <AccountConfigEditor
           :account-config-tab="accountConfigTab"

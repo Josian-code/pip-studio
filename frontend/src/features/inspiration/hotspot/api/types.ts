@@ -245,6 +245,7 @@ export interface HotspotDetailChannelOccurrence extends HotspotApiRecord {
   platformName?: string | undefined;
   externalId?: string | undefined;
   latestRank?: number | undefined;
+  latestRawHotText?: string | undefined;
   latestRawHotValue?: number | undefined;
   heatScore?: number | undefined;
   firstSeenAt?: string | undefined;
@@ -469,4 +470,3 @@ export interface HotspotArticlePreviewRequest {
   url?: string | undefined;
   workspaceScoped?: boolean | undefined;
 }
-

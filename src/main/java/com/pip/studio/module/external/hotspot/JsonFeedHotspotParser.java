@@ -59,7 +59,7 @@ final class JsonFeedHotspotParser {
             String rawText = item.path("content_text").asText("");
             String rawSummary = item.path("summary").asText("");
             String rawContent = firstNotBlank(rawHtml, rawText, rawSummary);
-            HotspotTextSanitizer.SanitizedContent content = HotspotTextSanitizer.sanitizeContent(
+            HotspotTextSanitizer.SanitizedContent content = HotspotTextSanitizer.sanitizeFeedContent(
                     rawContent,
                     rawHtml.isBlank() ? "text" : "html",
                     firstNotBlank(item.path("url").asText(""), referer, endpointUrl)

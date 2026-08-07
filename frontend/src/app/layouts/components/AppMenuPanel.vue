@@ -351,7 +351,7 @@ watch(
 
         <div v-else class="studio-dashboard-menu-empty" :class="{ loading: recentWorksLoading }">
           <strong>{{ recentWorksLoading ? "正在加载" : "最近创作记录" }}</strong>
-          <p>
+          <p v-if="recentWorksLoading || recentWorksError">
             {{
               recentWorksLoading
                 ? "正在读取你的最近作品。"

@@ -271,7 +271,52 @@ public final class HotspotTextSanitizer {
             String author,
             String coverUrl
     ) {
-        SanitizedContent sanitized = sanitizeContent(value, declaredFormat, baseUri);
+        return sanitizeBody(
+                sanitizeContent(value, declaredFormat, baseUri),
+                baseUri,
+                title,
+                summary,
+                author,
+                coverUrl
+        );
+    }
+
+    /**
+     * 清洗已经完成正文抽取并保存的内容。读取阶段不能再次选择正文容器，否则 README 等多段正文可能被误选成单个媒体块。
+     */
+    public static SanitizedContent sanitizeStoredOriginalBody(
+            String value,
+            String declaredFormat,
+            String baseUri,
+            String title,
+            String summary,
+            String author,
+            String coverUrl
+    ) {
+        SanitizedContent sanitized = sanitizeContent(value, declaredFormat, baseUri, false);
+        if (sanitized.body().isBlank()
+                || HotspotArticleBodySelector.looksLikeCollection(
+                Jsoup.parseBodyFragment(sanitized.body(), JsonPayloads.valueOrEmpty(baseUri)))) {
+            return SanitizedContent.empty();
+        }
+        return sanitizeBody(
+                sanitized,
+                baseUri,
+                title,
+                summary,
+                author,
+                coverUrl
+        );
+    }
+
+    private static SanitizedContent sanitizeBody(
+            SanitizedContent sanitized,
+            String baseUri,
+            String title,
+            String summary,
+            String author,
+            String coverUrl
+    ) {
         if (sanitized.body().isBlank()) {
             return SanitizedContent.empty();
         }
@@ -282,6 +327,7 @@ public final class HotspotTextSanitizer {
             return body.isBlank() ? SanitizedContent.empty() : new SanitizedContent(sanitized.format(), body);
         }
         Document fragment = Jsoup.parseBodyFragment(sanitized.body(), JsonPayloads.valueOrEmpty(baseUri));
+        unwrapSingleBodyContainer(fragment);
         removeDuplicateCover(fragment, coverUrl);
         removeTrailingContentActions(fragment.body());
         stripLeadingMetadataNodes(fragment, title, summary, author);
@@ -371,13 +417,34 @@ public final class HotspotTextSanitizer {
      * @return 清洗后的正文；无有效正文时返回 none
      */
     public static SanitizedContent sanitizeContent(String value, String declaredFormat, String baseUri) {
+        return sanitizeContent(value, declaredFormat, baseUri, true);
+    }
+
+    /**
+     * 清洗 Feed 已提供的正文片段。Feed 内容不是完整网页，不再执行网页正文选择。
+     *
+     * @param value          Feed 正文片段
+     * @param declaredFormat 来源显式声明的格式
+     * @param baseUri        相对链接归一化基准地址
+     * @return 清洗后的正文；无有效正文时返回 none
+     */
+    public static SanitizedContent sanitizeFeedContent(String value, String declaredFormat, String baseUri) {
+        return sanitizeContent(value, declaredFormat, baseUri, false);
+    }
+
+    private static SanitizedContent sanitizeContent(
+            String value,
+            String declaredFormat,
+            String baseUri,
+            boolean selectArticleBody
+    ) {
         String source = unwrapCdata(JsonPayloads.valueOrEmpty(value));
         if (source.isBlank()) {
             return SanitizedContent.empty();
         }
         String format = normalizeContentFormat(declaredFormat, source);
         String body = "html".equals(format)
-                ? cleanHtmlContent(source, baseUri)
+                ? cleanHtmlContent(source, baseUri, selectArticleBody)
                 : cleanStructuredTextContent(source, "text".equals(format));
         if (body.isBlank()) {
             return SanitizedContent.empty();
@@ -400,17 +467,19 @@ public final class HotspotTextSanitizer {
                 : JsonPayloads.valueOrEmpty(value);
     }
 
-    private static String cleanHtmlContent(String value, String baseUri) {
+    private static String cleanHtmlContent(String value, String baseUri, boolean selectArticleBody) {
         Document fragment = Jsoup.parseBodyFragment(
                 JsonPayloads.valueOrEmpty(value),
                 JsonPayloads.valueOrEmpty(baseUri)
         );
-        HotspotArticleBodySelector.Selection selection = HotspotArticleBodySelector.select(fragment);
-        if (selection.rejectedAsCollection()) {
-            return "";
-        }
-        if (selection.found()) {
-            fragment = Jsoup.parseBodyFragment(selection.html(), JsonPayloads.valueOrEmpty(baseUri));
+        if (selectArticleBody) {
+            HotspotArticleBodySelector.Selection selection = HotspotArticleBodySelector.select(fragment);
+            if (selection.rejectedAsCollection()) {
+                return "";
+            }
+            if (selection.found()) {
+                fragment = Jsoup.parseBodyFragment(selection.html(), JsonPayloads.valueOrEmpty(baseUri));
+            }
         }
         HotspotArticleBodySelector.removePageChrome(fragment);
         for (Element image : fragment.select("img")) {
@@ -444,6 +513,21 @@ public final class HotspotTextSanitizer {
             }
         }
         return CONTENT_HTML_POLICY.sanitize(fragment.body().html()).strip();
+    }
+
+    private static void unwrapSingleBodyContainer(Document fragment) {
+        if (fragment == null
+                || fragment.body() == null
+                || fragment.body().childNodeSize() != 1
+                || fragment.body().children().size() != 1) {
+            return;
+        }
+        Element container = fragment.body().child(0);
+        if (container != null && container.is(
+                "article,main,[role=article],[itemprop=articleBody],.markdown-body,.article-body,.article-content,.post-content,.entry-content"
+        )) {
+            fragment.body().html(container.html());
+        }
     }
 
     private static String firstNotBlank(String... values) {

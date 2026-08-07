@@ -306,6 +306,7 @@ describe("inspiration api", () => {
           channelName: "Hacker News",
           contentStatus: "empty",
           latestRank: 1,
+          latestRawHotText: "128 points",
           heatScore: 0.88,
         },
       ],
@@ -338,6 +339,7 @@ describe("inspiration api", () => {
           channelName: "Hacker News",
           contentStatus: "unavailable",
           latestRank: 1,
+          latestRawHotText: "128 points",
         },
       ],
     });

@@ -228,10 +228,21 @@ export function useHotspotDetailRuntime({
     state.hotspotTrendLoading = false;
     try {
       state.hotspotDetail = await getHotspotDetail(identityPayload(identity));
-      const preferredSource = state.hotspotDetail.channelOccurrences.find((source) => source.contentAvailable)
+      const activeSourceChannelId = cleanId(activeChannelId.value);
+      const preferredSource = state.hotspotDetail.channelOccurrences.find(
+          (source) => String(source.id || "") === String(item.channelItemId || "")
+        )
+        || state.hotspotDetail.channelOccurrences.find(
+          (source) => activeSourceChannelId !== undefined
+            && String(source.channelId || "") === String(activeSourceChannelId)
+        )
+        || state.hotspotDetail.channelOccurrences.find(
+          (source) => String(source.channelKey || "") === String(item.channelKey || "")
+        )
         || state.hotspotDetail.channelOccurrences.find(
           (source) => String(source.id || "") === String(state.hotspotDetail?.item.channelItemId || "")
         )
+        || state.hotspotDetail.channelOccurrences.find((source) => source.contentAvailable)
         || state.hotspotDetail.channelOccurrences[0];
       if (preferredSource?.id !== undefined) void loadHotspotSource(preferredSource.id);
       const detailIdentity = identify(state.hotspotDetail.item);
@@ -306,4 +317,3 @@ export function useHotspotDetailRuntime({
     previewHotspotArticle,
   };
 }
-

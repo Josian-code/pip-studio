@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Search } from "lucide-vue-next";
 
-import { AppConfirmModal, AppInput } from "@/shared/ui";
+import { AppConfirmModal, AppInput, AppWorkspaceLoading } from "@/shared/ui";
 import type { TemplateItem, TemplateLibraryPayload } from "../api";
 import type {
   TemplateAssetDrawerItem,
@@ -98,6 +98,7 @@ function handleDeleteConfirmOpenChange(open: boolean) {
 <template>
   <div class="template-page">
     <div v-if="state.error" class="template-error">{{ state.error }}</div>
+    <AppWorkspaceLoading v-if="state.loading && !state.payload" />
 
     <TemplateStatsPanel
       v-if="state.payload"
@@ -106,7 +107,7 @@ function handleDeleteConfirmOpenChange(open: boolean) {
         :total-template-count="totalTemplateCount"
       />
 
-      <section class="template-top-grid" :aria-busy="state.loading">
+      <section v-if="!state.loading || state.payload" class="template-top-grid" :aria-busy="state.loading">
         <TemplateImportPanel
           :before-template-file-upload="beforeTemplateFileUpload"
           :import-form="importForm"
@@ -126,7 +127,7 @@ function handleDeleteConfirmOpenChange(open: boolean) {
         />
       </section>
 
-      <section class="template-browser" :aria-busy="state.loading">
+      <section v-if="!state.loading || state.payload" class="template-browser" :aria-busy="state.loading">
         <TemplateScopeSidebar
           :active-scope="activeScope"
           :selected-system-category="selectedSystemCategory"

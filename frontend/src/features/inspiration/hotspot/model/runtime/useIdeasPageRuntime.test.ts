@@ -552,6 +552,79 @@ describe("useIdeasPageRuntime hotspot query contract", () => {
     expect(runtime.state.hotspotSourceDetail?.contentBody).toContain("正文");
   });
 
+  it("selects the channel item that opened the detail before another readable source", async () => {
+    apiMocks.getHotspotDetail.mockResolvedValue({
+      item: { id: 101, channelItemId: 501, title: "平台渠道热点" },
+      industries: [],
+      channelOccurrences: [
+        { id: 501, channelKey: "other", channelName: "其他热榜", contentAvailable: true },
+        { id: 502, channelKey: "github-trending", channelName: "GitHub Trending", contentAvailable: false },
+      ],
+    });
+    const { app, runtime } = mountRuntime({ initialChannelId: 11, initialPlatformId: 1011 });
+
+    try {
+      await runtime.openHotspotDetail({
+        id: 101,
+        channelItemId: 502,
+        channelKey: "github-trending",
+        title: "平台渠道热点",
+      }, "channel");
+      await flushRuntimePromises();
+
+      expect(apiMocks.getHotspotSourceDetail).toHaveBeenCalledWith({
+        channelItemId: 502,
+        hotspotItemId: 101,
+      });
+      expect(runtime.state.hotspotSourceItemId).toBe(502);
+    } finally {
+      app.unmount();
+    }
+  });
+
+  it("uses the active hotlist channel before the representative source key", async () => {
+    apiMocks.getHotspotFilters.mockResolvedValueOnce({
+      channels: [{
+        channelId: 11,
+        enabled: true,
+        key: "github-trending",
+        label: "GitHub Trending",
+        platformId: 1011,
+        platformKey: "github",
+        platformName: "GitHub",
+        primaryHotlist: true,
+      }],
+      industries: [],
+    });
+    apiMocks.getHotspotDetail.mockResolvedValue({
+      item: { id: 101, channelItemId: 501, title: "共振热点" },
+      industries: [],
+      channelOccurrences: [
+        { id: 501, channelId: 99, channelKey: "hacker-news", channelName: "Hacker News", contentAvailable: true },
+        { id: 502, channelId: 11, channelKey: "github-trending", channelName: "GitHub Trending", contentAvailable: false },
+      ],
+    });
+    const { app, runtime } = mountRuntime({ initialChannelId: 11, initialPlatformId: 1011 });
+
+    try {
+      await flushRuntimePromises();
+      await runtime.openHotspotDetail({
+        id: 101,
+        channelKey: "hacker-news",
+        title: "共振热点",
+      }, "channel");
+      await flushRuntimePromises();
+
+      expect(apiMocks.getHotspotSourceDetail).toHaveBeenCalledWith({
+        channelItemId: 502,
+        hotspotItemId: 101,
+      });
+      expect(runtime.state.hotspotSourceItemId).toBe(502);
+    } finally {
+      app.unmount();
+    }
+  });
+
   it("uses the normalized Feed summary without submitting page extraction", async () => {
     apiMocks.getHotspotDetail.mockResolvedValue({
       item: { id: 101, title: "知乎热点" },

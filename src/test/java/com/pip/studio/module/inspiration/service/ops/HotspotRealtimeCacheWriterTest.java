@@ -2,6 +2,7 @@ package com.pip.studio.module.inspiration.service.ops;
 
 import com.pip.studio.module.inspiration.model.dto.HotspotFetchedItem;
 import com.pip.studio.module.inspiration.entity.TbInspirationChannel;
+import com.pip.studio.module.inspiration.model.vo.HotspotItemVO;
 import com.pip.studio.module.inspiration.model.vo.HotspotListVO;
 import com.pip.studio.module.inspiration.service.hotspot.HotspotLightIndexQueryService;
 import com.pip.studio.module.inspiration.support.HotspotTestFixtures;
@@ -99,10 +100,13 @@ class HotspotRealtimeCacheWriterTest {
     }
 
     @Test
-    void existingListCacheSkipsRepeatedDatabasePreheat() {
+    void existingNonEmptyListCacheSkipsRepeatedDatabasePreheat() {
         TbInspirationChannel channel = channel();
         channel.setHotlistEnabled(true);
-        HotspotListVO cached = HotspotListVO.builder().ok(true).items(List.of()).build();
+        HotspotListVO cached = HotspotListVO.builder()
+                .ok(true)
+                .items(List.of(HotspotItemVO.builder().build()))
+                .build();
         when(cacheService.listQueryHash(any())).thenReturn("shared-query");
         when(cacheService.getJson(
                 HotspotRedisKeyPolicy.listCacheKey("shared-query"),
@@ -114,6 +118,29 @@ class HotspotRealtimeCacheWriterTest {
         assertThat(updated).isZero();
         verify(lightIndexQueryService, never()).listHotspotsFromPostgres(any());
         verify(cacheService, never()).tryBuildLock(any(), any());
+    }
+
+    @Test
+    void existingEmptyListCacheIsRebuiltAfterCollectionSucceeds() {
+        TbInspirationChannel channel = channel();
+        channel.setHotlistEnabled(true);
+        HotspotListVO empty = HotspotListVO.builder().ok(true).items(List.of()).build();
+        HotspotListVO fresh = HotspotListVO.builder()
+                .ok(true)
+                .items(List.of(HotspotItemVO.builder().build()))
+                .build();
+        String cacheKey = HotspotRedisKeyPolicy.listCacheKey("shared-query");
+        String lockKey = HotspotRedisKeyPolicy.cacheBuildLockKey("shared-query");
+        when(cacheService.listQueryHash(any())).thenReturn("shared-query");
+        when(cacheService.getJson(cacheKey, HotspotListVO.class)).thenReturn(Optional.of(empty));
+        when(cacheService.tryBuildLock(any(), any())).thenReturn(true);
+        when(lightIndexQueryService.listHotspotsFromPostgres(any())).thenReturn(fresh);
+
+        int updated = writer().preheatCommonListCaches(channel);
+
+        assertThat(updated).isEqualTo(1);
+        verify(cacheService).setJson(eq(cacheKey), any(HotspotListVO.class), any());
+        verify(cacheService).releaseBuildLock(lockKey);
     }
 
     @Test

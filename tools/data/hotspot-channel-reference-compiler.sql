@@ -12651,7 +12651,7 @@ INSERT INTO tmp_dailyhot_channel_seed VALUES
           "pageUrl":"https://www.gameres.com/",
           "sourceName":"GameRes 最新资讯",
           "referer":"https://www.gameres.com/",
-          "itemSelector":"div[data-news-pane-id=\"\"] article.feed-item",
+          "itemSelector":"article.feed-item",
           "externalIdSelector":".feed-item-title-a",
           "externalIdAttribute":"href",
           "titleSelector":".feed-item-title-a",
@@ -12659,8 +12659,7 @@ INSERT INTO tmp_dailyhot_channel_seed VALUES
           "urlAttribute":"href",
           "summarySelector":".feed-item-right > p",
           "imageSelector":".thumb",
-          "imageAttribute":"data-original",
-          "publishedAtSelector":".mark-info",
+          "publishedAtSelector":".feed-item-time",
           "headers":{"User-Agent":"Mozilla/5.0","Referer":"https://www.gameres.com/","Accept-Language":"zh-CN,zh;q=0.9"}
         }'::jsonb,
         1800, 500, 32010
