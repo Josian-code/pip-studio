@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, provide } from "vue";
+import { computed, provide, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import AppShell from "@/app/layouts/DefaultLayout.vue";
@@ -62,6 +62,15 @@ const isAdminSession = computed(() => String(session.value?.user?.["role"] || ""
 const isManagementConsole = computed(() => route.path.startsWith("/admin"));
 const shellNavGroups = computed(() => resolveShellNavGroups(session.value, route.path));
 
+watch(isManagementConsole, (active) => {
+  if (active) {
+    menuPanelOpen.value = false;
+    mobileNavOpen.value = false;
+    assistantPanelOpen.value = false;
+    creationLauncherOpen.value = false;
+  }
+});
+
 function isFrontendReturnPath(path: string) {
   return path.startsWith("/") && !path.startsWith("//") && !path.startsWith("/admin");
 }
@@ -92,9 +101,13 @@ provide("openCreationLauncher", () => {
 </script>
 
 <template>
-  <MotionProvider v-if="chromeHidden">
+  <MotionProvider v-if="chromeHidden && !isManagementConsole">
     <router-view />
   </MotionProvider>
+
+  <div v-else-if="isManagementConsole" class="admin-app-host h-screen min-h-screen overflow-hidden">
+    <router-view />
+  </div>
 
   <MotionProvider v-else>
     <AppShell

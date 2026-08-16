@@ -7,9 +7,9 @@ defineOptions({ name: "AppDropdown" });
 <template>
   <AppPopover v-bind="$attrs" trigger="click">
     <slot />
-    <template #content>
+    <template #content="slotProps">
       <slot name="overlay" />
-      <slot name="content" />
+      <slot name="content" v-bind="slotProps" />
     </template>
   </AppPopover>
 </template>

@@ -43,6 +43,13 @@ function authExpiredDetail(event: Event): AuthExpiredEventDetail {
     : {};
 }
 
+function safeRoutePath(value: unknown): string {
+  if (typeof value !== "string") return "";
+  const path = value.trim();
+  if (!path.startsWith("/") || path.startsWith("//")) return "";
+  return path;
+}
+
 export function cleanupRouterGuards(): void {
   authExpiredCleanup?.();
   authExpiredCleanup = null;
@@ -109,8 +116,15 @@ export function setupRouterGuards(router: Router): Router {
   const handleAuthExpired = (event: Event) => {
     const shellStore = useShellStore();
     const detail = authExpiredDetail(event);
+    const explicitRedirect = safeRoutePath(detail.redirectTo);
+    const currentRoute = safeRoutePath(router.currentRoute?.value?.fullPath);
+    const redirectTarget = explicitRedirect && explicitRedirect !== PORTAL_PATH ? explicitRedirect : currentRoute;
     shellStore.resetSession();
-    router.replace(detail.redirectTo || PORTAL_PATH);
+    if (redirectTarget && redirectTarget !== PORTAL_PATH) {
+      void router.replace({ path: PORTAL_PATH, query: { redirect: redirectTarget } });
+      return;
+    }
+    void router.replace(PORTAL_PATH);
   };
   window.addEventListener(AUTH_EXPIRED_EVENT, handleAuthExpired);
   authExpiredCleanup = () => window.removeEventListener(AUTH_EXPIRED_EVENT, handleAuthExpired);

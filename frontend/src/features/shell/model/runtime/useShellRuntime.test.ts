@@ -41,6 +41,23 @@ describe("useShellRuntime", () => {
     expect(router.replace).toHaveBeenCalledWith({ path: "/" });
   });
 
+  it("hides the C-end shell chrome and alert refresh on admin routes", () => {
+    const route = reactive({
+      fullPath: "/admin/inspiration/news/overview",
+      meta: {},
+      path: "/admin/inspiration/news/overview",
+    }) as RouteLocationNormalizedLoaded;
+    const router = {
+      push: vi.fn(),
+    } as unknown as Router;
+    const runtime = useShellRuntime({
+      route,
+      router,
+    });
+
+    expect(runtime.chromeHidden.value).toBe(true);
+  });
+
   it("opens creation launcher from create nav instead of navigating directly", () => {
     const route = reactive({
       fullPath: "/dashboard",

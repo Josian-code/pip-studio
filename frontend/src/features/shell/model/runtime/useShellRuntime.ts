@@ -123,7 +123,9 @@ export function useShellRuntime({
   const menuPanelOpen = ref(false);
   const mobileNavOpen = ref(false);
 
-  const chromeHidden = computed(() => Boolean(route.meta.public || route.meta.bare));
+  const chromeHidden = computed(() =>
+    route.path.startsWith(ADMIN_PATH) || Boolean(route.meta.public || route.meta.bare)
+  );
   const settingsNavKey = computed(() => getSettingsNavKey(route));
   const activeNavKey = computed(() => {
     if (route.path.startsWith("/admin")) {

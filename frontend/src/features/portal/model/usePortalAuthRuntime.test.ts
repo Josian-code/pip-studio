@@ -96,6 +96,42 @@ describe("usePortalAuthRuntime", () => {
     expect(replaceRoute).toHaveBeenCalledWith("/dashboard");
   });
 
+  it("returns to a safe internal route after a deep-link login", async () => {
+    const replaceRoute = vi.fn();
+    const refreshShellSession = vi.fn().mockResolvedValue(undefined);
+    loginMock.mockResolvedValue({ ok: true });
+    const runtime = usePortalAuthRuntime({
+      loginRedirect: () => "/admin/inspiration/news/channels/channel-1",
+      refreshShellSession,
+      replaceRoute,
+    });
+
+    runtime.openAuthModal("login");
+    runtime.updateAuthField("name", "admin");
+    runtime.updateAuthField("password", "Password1!");
+
+    await runtime.submitAuth();
+
+    expect(replaceRoute).toHaveBeenCalledWith("/admin/inspiration/news/channels/channel-1");
+  });
+
+  it("falls back to the dashboard for an external login redirect", async () => {
+    const replaceRoute = vi.fn();
+    loginMock.mockResolvedValue({ ok: true });
+    const runtime = usePortalAuthRuntime({
+      loginRedirect: "https://example.com/phishing",
+      replaceRoute,
+    });
+
+    runtime.openAuthModal("login");
+    runtime.updateAuthField("name", "admin");
+    runtime.updateAuthField("password", "Password1!");
+
+    await runtime.submitAuth();
+
+    expect(replaceRoute).toHaveBeenCalledWith("/dashboard");
+  });
+
   it("shows duplicate account message returned by register endpoint", async () => {
     registerMock.mockRejectedValue(new Error("账号已存在"));
     const runtime = usePortalAuthRuntime();

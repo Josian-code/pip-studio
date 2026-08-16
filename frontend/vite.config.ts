@@ -55,10 +55,20 @@ function studioAssetFileNames(assetInfo: PreRenderedAsset) {
   return "assets/misc/[name]-[hash][extname]";
 }
 
-const backendProxy = {
-  target: "http://127.0.0.1:8080",
-  changeOrigin: true,
-} satisfies ProxyOptions;
+const DEFAULT_BACKEND_DEV_TARGET = "http://127.0.0.1:8088";
+const DEFAULT_ADMIN_DEV_TARGET = "http://127.0.0.1:5666";
+
+function createProxyOptions(target: string, ws = false) {
+  return {
+    target,
+    changeOrigin: true,
+    ws,
+  } satisfies ProxyOptions;
+}
+
+function normalizeProxyTarget(value: string | undefined, fallback: string) {
+  return (value || fallback).trim() || fallback;
+}
 
 function normalizeAppBase(value: string | undefined, fallback = "/pip/") {
   const rawValue = (value || fallback).trim() || fallback;
@@ -67,13 +77,17 @@ function normalizeAppBase(value: string | undefined, fallback = "/pip/") {
   return `/${rawValue.replace(/^\/+|\/+$/g, "")}/`;
 }
 
-function createDevProxy(base: string) {
+function createDevProxy(base: string, backendTarget: string, adminDevBase: string, adminDevTarget: string) {
   const contextPath = base === "/" || /^https?:\/\//i.test(base) ? "" : base.replace(/\/+$/, "");
+  const backendProxy = createProxyOptions(backendTarget);
   const entries = API_PROXY_PREFIXES.flatMap((prefix) => {
     const prefixedPath = contextPath ? `${contextPath}${prefix}` : prefix;
     return prefixedPath === prefix ? [[prefix, backendProxy]] : [[prefix, backendProxy], [prefixedPath, backendProxy]];
   });
-  return Object.fromEntries(entries);
+  return {
+    [adminDevBase.replace(/\/+$/, "")]: createProxyOptions(adminDevTarget, true),
+    ...Object.fromEntries(entries),
+  };
 }
 
 function studioPublicAssetsPlugin() {
@@ -125,7 +139,9 @@ function studioDevPublicAssetsPlugin(base: string): Plugin {
     ["/assets/images/ai-tool-logos/", "/ai-tool-logos/"],
   ] as const;
   const aliases = basePath
-    ? imageAliases.flatMap(([source, target]) => [[`${basePath}${source}`, target], [source, target]] as const)
+    ? imageAliases.flatMap(
+        ([source, target]) => [[`${basePath}${source}`, `${basePath}${target}`], [source, target]] as const,
+      )
     : imageAliases;
 
   return {
@@ -147,6 +163,13 @@ function studioDevPublicAssetsPlugin(base: string): Plugin {
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
   const base = normalizeAppBase(env["VITE_PUBLIC_PATH"] || env["VITE_BASE_PATH"]);
+  const backendTarget = normalizeProxyTarget(env["VITE_DEV_BACKEND_TARGET"], DEFAULT_BACKEND_DEV_TARGET);
+  const adminDevTarget = normalizeProxyTarget(env["VITE_ADMIN_DEV_TARGET"], DEFAULT_ADMIN_DEV_TARGET);
+  const adminDevBase = normalizeAppBase(env["VITE_ADMIN_DEV_BASE_PATH"], `${base}admin-dev/`);
+
+  if (/^https?:\/\//i.test(adminDevBase)) {
+    throw new Error("VITE_ADMIN_DEV_BASE_PATH 必须是同源路径，不能配置为完整 URL。");
+  }
 
   return {
     base,
@@ -157,7 +180,7 @@ export default defineConfig(({ mode }) => {
       },
     },
     server: {
-      proxy: createDevProxy(base),
+      proxy: createDevProxy(base, backendTarget, adminDevBase, adminDevTarget),
     },
     build: {
       outDir: "dist",

@@ -31,6 +31,8 @@ type RuntimeOptions = {
   onAccountAdded?: (() => void) | undefined;
   refreshShellSession?: (() => Promise<unknown> | unknown) | undefined;
   replaceRoute?: ((target: string) => Promise<unknown> | unknown) | undefined;
+  /** 登录成功后的站内回跳地址，支持在提交时读取当前路由查询参数。 */
+  loginRedirect?: string | (() => string | undefined) | undefined;
 };
 
 type RuntimeError = {
@@ -54,8 +56,21 @@ function replaceHashRoute(target: string): void {
   window.location.hash = target.startsWith("#") ? target : `#${target}`;
 }
 
-function resolveLoginTarget(_result?: UserLoginResult): string {
-  return "/dashboard";
+function safeLoginRedirect(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const target = value.trim();
+  const hasControlCharacter = Array.from(target).some((character) => {
+    const code = character.charCodeAt(0);
+    return code <= 31 || code === 127;
+  });
+  if (!target.startsWith("/") || target.startsWith("//") || hasControlCharacter) {
+    return undefined;
+  }
+  return target;
+}
+
+function resolveLoginTarget(_result: UserLoginResult | undefined, loginRedirect: string | undefined): string {
+  return safeLoginRedirect(loginRedirect) || "/dashboard";
 }
 
 function createPasswordRules(password: string): PortalAuthPasswordRule[] {
@@ -72,6 +87,8 @@ export function usePortalAuthRuntime(options: RuntimeOptions = {}) {
   const onAccountAdded = options.onAccountAdded || (() => {});
   const refreshShellSession = options.refreshShellSession || (async () => {});
   const replaceRoute = options.replaceRoute || replaceHashRoute;
+  const resolveLoginRedirect = () =>
+    typeof options.loginRedirect === "function" ? options.loginRedirect() : options.loginRedirect;
   const open = ref(false);
   const mode = ref<PortalAuthMode>("login");
   const submitting = ref(false);
@@ -180,7 +197,7 @@ export function usePortalAuthRuntime(options: RuntimeOptions = {}) {
         const result = await loginUser(payload);
         await refreshShellSession();
         closeAuthModal();
-        await replaceRoute(resolveLoginTarget(result));
+        await replaceRoute(resolveLoginTarget(result, resolveLoginRedirect()));
         return;
       }
     } catch (error) {

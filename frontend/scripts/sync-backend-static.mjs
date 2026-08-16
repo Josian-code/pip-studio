@@ -32,7 +32,7 @@ await Promise.all(
   backendStaticDirs.map(async (backendStatic) => {
     await mkdir(backendStatic, { recursive: true });
     const entries = await readdir(frontendDist, { withFileTypes: true });
-    const contentEntries = entries.filter((entry) => entry.name !== "index.html");
+    const contentEntries = entries.filter((entry) => !["admin", "index.html"].includes(entry.name));
 
     await Promise.all(
       contentEntries.map((entry) =>

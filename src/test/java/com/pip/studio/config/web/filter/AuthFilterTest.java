@@ -93,6 +93,34 @@ class AuthFilterTest {
         }
     }
 
+    @Test
+    void allowsAnonymousAdminStaticEntryWithoutOpeningAdminApis() throws Exception {
+        MockHttpServletRequest staticEntry = request("/admin/index.html");
+        MockHttpServletResponse staticResponse = new MockHttpServletResponse();
+        AtomicBoolean staticChainCalled = new AtomicBoolean(false);
+
+        authFilter.doFilter(
+                staticEntry,
+                staticResponse,
+                (servletRequest, servletResponse) -> staticChainCalled.set(true)
+        );
+
+        assertThat(staticChainCalled).isTrue();
+
+        MockHttpServletRequest protectedApi = request("/admin/inspiration/news/overview");
+        MockHttpServletResponse apiResponse = new MockHttpServletResponse();
+        AtomicBoolean apiChainCalled = new AtomicBoolean(false);
+
+        authFilter.doFilter(
+                protectedApi,
+                apiResponse,
+                (servletRequest, servletResponse) -> apiChainCalled.set(true)
+        );
+
+        assertThat(apiChainCalled).isFalse();
+        assertThat(apiResponse.getStatus()).isEqualTo(401);
+    }
+
     private static MockHttpServletRequest request(String path) {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", path);
         request.setServletPath(path);

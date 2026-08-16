@@ -138,26 +138,7 @@ type ShellNavSession = {
   } | null | undefined;
 } | null | undefined;
 
-export function resolveShellNavGroups(_session: ShellNavSession, currentPath = ""): NavGroup[] {
-  if (String(_session?.user?.role || "").toLowerCase() !== "admin") {
-    return navGroups;
-  }
-  if (currentPath && !currentPath.startsWith("/admin")) {
-    return navGroups;
-  }
-  return [
-    {
-      label: "",
-      items: [
-        {
-          key: "/admin",
-          path: "/admin/inspiration/news/overview",
-          label: "灵感",
-          note: "管理",
-          icon: rawIcon(StudioIdeaIcon),
-          activeIcon: rawIcon(StudioIdeaFilledIcon),
-        },
-      ],
-    },
-  ];
+export function resolveShellNavGroups(_session: ShellNavSession, _currentPath = ""): NavGroup[] {
+  // 管理台使用独立的 route-scoped Vben 风格外壳，不再把后台菜单混入 C 端工作台导航。
+  return navGroups;
 }

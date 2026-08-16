@@ -126,6 +126,7 @@ public class AuthFilter implements Filter {
     private boolean isStaticResource(String requestURI) {
         return "/".equals(requestURI)
                 || "/index.html".equals(requestURI)
+                || "/admin/index.html".equals(requestURI)
                 || "/favicon.ico".equals(requestURI)
                 || requestURI.startsWith("/assets/")
                 || requestURI.startsWith("/static/")

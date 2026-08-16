@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Router } from "vue-router";
 
+import { AUTH_EXPIRED_EVENT } from "@/shared/config";
+
 import { cleanupRouterGuards, setupRouterGuards } from "./guards";
 
 const shellStoreRef = vi.hoisted(() => ({
@@ -29,6 +31,7 @@ function createRouterStub() {
       beforeEachGuard = guard;
       return () => {};
     }),
+    currentRoute: { value: { fullPath: "/" } },
     replace: vi.fn(),
   } as unknown as Router;
 
@@ -213,5 +216,21 @@ describe("router guards", () => {
     );
 
     expect(result).toBe("/dashboard");
+  });
+
+  it("preserves the current route when the session expires", () => {
+    const { router } = createRouterStub();
+    if (router.currentRoute) {
+      router.currentRoute.value = { fullPath: "/admin/inspiration/news/channels" } as never;
+    }
+    setupRouterGuards(router);
+
+    window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT));
+
+    expect(shellStoreRef.current?.resetSession).toHaveBeenCalledTimes(1);
+    expect(router.replace).toHaveBeenCalledWith({
+      path: "/",
+      query: { redirect: "/admin/inspiration/news/channels" },
+    });
   });
 });

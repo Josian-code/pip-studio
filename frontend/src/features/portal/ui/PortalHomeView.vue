@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, type Ref } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 
 import { usePortalAuthRuntime } from "../model/usePortalAuthRuntime";
 import { usePortalHomeRuntime } from "../model/usePortalHomeRuntime";
@@ -20,6 +20,7 @@ import PortalWorkbenchSection from "./blocks/PortalWorkbenchSection.vue";
 import "./PortalHomeView.css";
 
 const { portalRoot } = usePortalHomeRuntime();
+const route = useRoute();
 const router = useRouter();
 const shellStore = useShellStore();
 const refreshShellSession = inject<() => Promise<unknown> | unknown>("refreshShellSession", async () => {});
@@ -37,6 +38,11 @@ const {
   switchAuthMode,
   updateAuthField,
 } = usePortalAuthRuntime({
+  loginRedirect: () => {
+    const redirect = route.query["redirect"];
+    const target = Array.isArray(redirect) ? redirect[0] : redirect;
+    return typeof target === "string" ? target : undefined;
+  },
   refreshShellSession,
   replaceRoute: (target) => router.replace(target),
 });

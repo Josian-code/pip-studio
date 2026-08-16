@@ -8,6 +8,10 @@ declare module "vue-router" {
     bare?: boolean | undefined;
     /** 是否需要登录，默认除 public 外都需要。 */
     requiresAuth?: boolean | undefined;
+    /** 是否仅允许管理员访问。 */
+    requiresAdmin?: boolean | undefined;
+    /** 是否不出现在 Vben 菜单和标签菜单中。 */
+    hideInMenu?: boolean | undefined;
     /** 公开页是否允许已登录用户停留。 */
     allowAuthenticated?: boolean | undefined;
     /** 路由标题，用于浏览器标题。 */

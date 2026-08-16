@@ -22,6 +22,7 @@ pnpm-debug.log*
 
 # Backend static files generated from the frontend build
 src/main/resources/static/assets/
+src/main/resources/static/admin/
 src/main/resources/static/index.html
 src/main/resources/static/pip-brand-icon.png
 src/main/resources/static/app-static/
@@ -58,6 +59,9 @@ env/
 .env.*
 !.env.example
 !**/.env.example
+!web-admin/apps/web-antd/.env
+!web-admin/apps/web-antd/.env.development
+!web-admin/apps/web-antd/.env.production
 *.local
 application-local.yml
 application-local.yaml
