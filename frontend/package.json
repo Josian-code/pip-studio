@@ -28,6 +28,7 @@
   },
   "dependencies": {
     "@fontsource/geist": "^5.2.9",
+    "@heroicons/vue": "^2.2.0",
     "@internationalized/date": "^3.12.2",
     "@tanstack/vue-virtual": "^3.13.30",
     "@tiptap/extension-color": "^3.22.5",

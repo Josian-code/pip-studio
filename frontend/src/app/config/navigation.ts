@@ -1,28 +1,29 @@
 import type { Component } from "vue";
 import { markRaw } from "vue";
-
 import {
-  StudioAssetFilledIcon,
-  StudioAssetIcon,
-  StudioCreateFilledIcon,
-  StudioCreateIcon,
-  StudioGeoFilledIcon,
-  StudioGeoIcon,
-  StudioHomeFilledIcon,
-  StudioHomeIcon,
-  StudioIdeaFilledIcon,
-  StudioIdeaIcon,
-  StudioMoreFilledIcon,
-  StudioMoreIcon,
-  StudioOperationFilledIcon,
-  StudioOperationIcon,
-  StudioSkillFilledIcon,
-  StudioSkillIcon,
-  StudioSocialFilledIcon,
-  StudioSocialIcon,
-  StudioWorkFilledIcon,
-  StudioWorkIcon,
-} from "./icons";
+  ChartBarIcon,
+  ChatBubbleLeftRightIcon,
+  DocumentTextIcon,
+  EllipsisHorizontalIcon,
+  FolderOpenIcon,
+  HomeIcon,
+  LightBulbIcon,
+  PlusCircleIcon,
+  Squares2X2Icon,
+  ViewfinderCircleIcon,
+} from "@heroicons/vue/24/outline";
+import {
+  ChartBarIcon as ChartBarSolidIcon,
+  ChatBubbleLeftRightIcon as ChatBubbleLeftRightSolidIcon,
+  DocumentTextIcon as DocumentTextSolidIcon,
+  EllipsisHorizontalIcon as EllipsisHorizontalSolidIcon,
+  FolderOpenIcon as FolderOpenSolidIcon,
+  HomeIcon as HomeSolidIcon,
+  LightBulbIcon as LightBulbSolidIcon,
+  PlusCircleIcon as PlusCircleSolidIcon,
+  Squares2X2Icon as Squares2X2SolidIcon,
+  ViewfinderCircleIcon as ViewfinderCircleSolidIcon,
+} from "@heroicons/vue/24/solid";
 
 export type NavItem = {
   key: string;
@@ -52,91 +53,97 @@ export const navGroups: NavGroup[] = [
         path: "/articles/new",
         label: "Ai创作",
         note: "生成",
-        icon: rawIcon(StudioCreateIcon),
-        activeIcon: rawIcon(StudioCreateFilledIcon),
+        icon: rawIcon(PlusCircleIcon),
+        activeIcon: rawIcon(PlusCircleSolidIcon),
       },
       {
         key: "/dashboard",
         path: "/dashboard",
         label: "主页",
         note: "总览",
-        icon: rawIcon(StudioHomeIcon),
-        activeIcon: rawIcon(StudioHomeFilledIcon),
+        icon: rawIcon(HomeIcon),
+        activeIcon: rawIcon(HomeSolidIcon),
       },
       {
         key: "/ideas",
         path: "/ideas",
         label: "灵感",
         note: "选题",
-        icon: rawIcon(StudioIdeaIcon),
-        activeIcon: rawIcon(StudioIdeaFilledIcon),
+        icon: rawIcon(LightBulbIcon),
+        activeIcon: rawIcon(LightBulbSolidIcon),
       },
       {
         key: "/drafts",
         path: "/drafts",
         label: "作品",
         note: "内容",
-        icon: rawIcon(StudioWorkIcon),
-        activeIcon: rawIcon(StudioWorkFilledIcon),
+        icon: rawIcon(DocumentTextIcon),
+        activeIcon: rawIcon(DocumentTextSolidIcon),
       },
       {
         key: "/settings?section=accounts",
         path: "/settings?section=accounts",
         label: "社交媒体",
         note: "账号",
-        icon: rawIcon(StudioSocialIcon),
-        activeIcon: rawIcon(StudioSocialFilledIcon),
+        icon: rawIcon(ChatBubbleLeftRightIcon),
+        activeIcon: rawIcon(ChatBubbleLeftRightSolidIcon),
       },
       {
         key: "/materials",
         path: "/materials",
         label: "素材",
         note: "资产",
-        icon: rawIcon(StudioAssetIcon),
-        activeIcon: rawIcon(StudioAssetFilledIcon),
+        icon: rawIcon(FolderOpenIcon),
+        activeIcon: rawIcon(FolderOpenSolidIcon),
       },
       {
         key: "/tasks",
         path: "/tasks",
         label: "运营",
         note: "任务",
-        icon: rawIcon(StudioOperationIcon),
-        activeIcon: rawIcon(StudioOperationFilledIcon),
+        icon: rawIcon(ChartBarIcon),
+        activeIcon: rawIcon(ChartBarSolidIcon),
       },
       {
         key: "/geo",
         path: "/geo",
         label: "GEO",
         note: "投放",
-        icon: rawIcon(StudioGeoIcon),
-        activeIcon: rawIcon(StudioGeoFilledIcon),
+        icon: rawIcon(ViewfinderCircleIcon),
+        activeIcon: rawIcon(ViewfinderCircleSolidIcon),
       },
       {
         key: "/ai-tools",
         path: "/ai-tools",
         label: "AI工具",
         note: "AI",
-        icon: rawIcon(StudioSkillIcon),
-        activeIcon: rawIcon(StudioSkillFilledIcon),
+        icon: rawIcon(Squares2X2Icon),
+        activeIcon: rawIcon(Squares2X2SolidIcon),
       },
       {
         key: MORE_NAV_PATH,
         path: MORE_NAV_PATH,
         label: "更多",
         note: "更多",
-        icon: rawIcon(StudioMoreIcon),
-        activeIcon: rawIcon(StudioMoreFilledIcon),
+        icon: rawIcon(EllipsisHorizontalIcon),
+        activeIcon: rawIcon(EllipsisHorizontalSolidIcon),
       },
     ],
   },
 ];
 
-type ShellNavSession = {
-  authenticated?: boolean | undefined;
-  user?: {
-    role?: unknown;
-  } | null | undefined;
-} | null | undefined;
+type ShellNavSession =
+  | {
+      authenticated?: boolean | undefined;
+      user?:
+        | {
+            role?: unknown;
+          }
+        | null
+        | undefined;
+    }
+  | null
+  | undefined;
 
 export function resolveShellNavGroups(_session: ShellNavSession, _currentPath = ""): NavGroup[] {
   // 管理台使用独立的 route-scoped Vben 风格外壳，不再把后台菜单混入 C 端工作台导航。

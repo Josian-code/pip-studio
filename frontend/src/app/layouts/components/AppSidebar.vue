@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { NavGroup } from "@/app/config/navigation";
-import { SidebarExpandIcon, StudioNavFallbackIcon, StudioTrashIcon } from "@/app/config/icons";
+import { SidebarCollapseIcon, SidebarExpandIcon, StudioNavFallbackIcon, StudioTrashIcon } from "@/app/config/icons";
 import { AppButton, AppLayoutSider, AppMenu, AppMenuItem, AppTooltip } from "@/shared/ui";
 import AccountMenu from "./AccountMenu.vue";
 import AlertCenter from "./AlertCenter.vue";
@@ -51,11 +51,11 @@ const emit = defineEmits<{
         :class="{ open: menuOpen }"
         type="text"
         size="icon"
-        aria-label="展开菜单"
+        :aria-label="menuOpen ? '收起菜单' : '展开菜单'"
         :aria-expanded="menuOpen ? 'true' : 'false'"
         @click="emit('toggle-menu')"
       >
-        <SidebarExpandIcon />
+        <component :is="menuOpen ? SidebarCollapseIcon : SidebarExpandIcon" />
       </AppButton>
 
       <AppMenu class="studio-nav" aria-label="主导航">
