@@ -26,6 +26,9 @@ public class InspirationAdminOverviewRow {
     private Long parameterTemplateCount;
     private Long manualRequiredChannelCount;
     private Long abnormalChannelCount;
+    private Long expectedSupplyChannelCount;
+    private Long currentSupplyChannelCount;
+    private Long staleSupplyChannelCount;
     private Long activeSubscriptionCount;
     private Long activeSubscriptionWorkspaceCount;
     private Long activeSubscribedChannelCount;
@@ -43,6 +46,9 @@ public class InspirationAdminOverviewRow {
     private Long collectionFailedIssueCount;
     private Long collectionOverdueIssueCount;
     private Long noSnapshotIssueCount;
+    private Long longestOverdueSeconds;
+    private Long affectedSubscriptionCount;
+    private Long affectedWorkspaceCount;
     private Long activeChannelItemCount;
     private Long activeHotspotCount;
     private Long multiChannelHotspotCount;

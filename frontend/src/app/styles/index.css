@@ -833,7 +833,7 @@ svg {
   width: 24px;
   height: 24px;
   color: #000;
-  shape-rendering: geometricprecision;
+  shape-rendering: auto;
 }
 
 .studio-sider .studio-menu-toggle > svg {
@@ -1029,7 +1029,7 @@ svg {
   height: 24px;
   color: #000;
   overflow: visible;
-  shape-rendering: geometricprecision;
+  shape-rendering: auto;
   transition:
     color 180ms cubic-bezier(0.2, 0, 0, 1),
     transform 180ms cubic-bezier(0.2, 0, 0, 1);
@@ -2420,14 +2420,14 @@ svg {
   width: 24px;
   height: 24px;
   color: #000;
-  shape-rendering: geometricprecision;
+  shape-rendering: auto;
 }
 
 .studio-more-tool svg {
   width: 32px;
   height: 32px;
   color: #000;
-  shape-rendering: geometricprecision;
+  shape-rendering: auto;
 }
 
 .studio-sider-footer .studio-side-tool .studio-side-icon-slot > svg {
@@ -2655,7 +2655,7 @@ svg {
   width: 24px;
   height: 24px;
   color: #000;
-  shape-rendering: geometricprecision;
+  shape-rendering: auto;
 }
 
 .studio-alert-panel {

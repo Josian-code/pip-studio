@@ -32,6 +32,10 @@ public class InspirationAdminOverviewVO {
     Long parameterTemplateCount;
     Long manualRequiredChannelCount;
     Long abnormalChannelCount;
+    Long expectedSupplyChannelCount;
+    Long currentSupplyChannelCount;
+    Long staleSupplyChannelCount;
+    BigDecimal supplyAvailabilityRate;
     Long activeSubscriptionCount;
     Long activeSubscriptionWorkspaceCount;
     Long activeSubscribedChannelCount;
@@ -50,6 +54,9 @@ public class InspirationAdminOverviewVO {
     Long collectionFailedIssueCount;
     Long collectionOverdueIssueCount;
     Long noSnapshotIssueCount;
+    Long longestOverdueSeconds;
+    Long affectedSubscriptionCount;
+    Long affectedWorkspaceCount;
     Long activeChannelItemCount;
     Long activeHotspotCount;
     Long multiChannelHotspotCount;

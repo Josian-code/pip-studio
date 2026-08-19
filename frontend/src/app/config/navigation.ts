@@ -2,7 +2,7 @@ import type { Component } from "vue";
 import { markRaw } from "vue";
 import {
   ChartBarIcon,
-  ChatBubbleLeftRightIcon,
+  ChatBubbleOvalLeftIcon,
   DocumentTextIcon,
   EllipsisHorizontalIcon,
   FolderOpenIcon,
@@ -14,7 +14,7 @@ import {
 } from "@heroicons/vue/24/outline";
 import {
   ChartBarIcon as ChartBarSolidIcon,
-  ChatBubbleLeftRightIcon as ChatBubbleLeftRightSolidIcon,
+  ChatBubbleOvalLeftIcon as ChatBubbleOvalLeftSolidIcon,
   DocumentTextIcon as DocumentTextSolidIcon,
   EllipsisHorizontalIcon as EllipsisHorizontalSolidIcon,
   FolderOpenIcon as FolderOpenSolidIcon,
@@ -85,8 +85,8 @@ export const navGroups: NavGroup[] = [
         path: "/settings?section=accounts",
         label: "社交媒体",
         note: "账号",
-        icon: rawIcon(ChatBubbleLeftRightIcon),
-        activeIcon: rawIcon(ChatBubbleLeftRightSolidIcon),
+        icon: rawIcon(ChatBubbleOvalLeftIcon),
+        activeIcon: rawIcon(ChatBubbleOvalLeftSolidIcon),
       },
       {
         key: "/materials",

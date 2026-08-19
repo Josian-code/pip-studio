@@ -60,6 +60,8 @@ public class InspirationAdminOverviewQueryService {
         long completed = safeLong(row.getCompletedRunCount());
         long successful = safeLong(row.getSuccessfulRunCount());
         long totalLatency = safeLong(row.getTotalLatencyMillis());
+        long expectedSupplyChannelCount = safeLong(row.getExpectedSupplyChannelCount());
+        long currentSupplyChannelCount = safeLong(row.getCurrentSupplyChannelCount());
         List<InspirationAdminOverviewTrendPointVO> trend = safeList(adminMapper.listOverviewTrend(
                 windowStart, now, bucketSeconds, safeScope
         )).stream().map(this::toTrendPoint).toList();
@@ -109,6 +111,10 @@ public class InspirationAdminOverviewQueryService {
                 .parameterTemplateCount(safeLong(row.getParameterTemplateCount()))
                 .manualRequiredChannelCount(safeLong(row.getManualRequiredChannelCount()))
                 .abnormalChannelCount(safeLong(row.getAbnormalChannelCount()))
+                .expectedSupplyChannelCount(expectedSupplyChannelCount)
+                .currentSupplyChannelCount(currentSupplyChannelCount)
+                .staleSupplyChannelCount(safeLong(row.getStaleSupplyChannelCount()))
+                .supplyAvailabilityRate(rate(currentSupplyChannelCount, expectedSupplyChannelCount))
                 .activeSubscriptionCount(safeLong(row.getActiveSubscriptionCount()))
                 .activeSubscriptionWorkspaceCount(safeLong(row.getActiveSubscriptionWorkspaceCount()))
                 .activeSubscribedChannelCount(safeLong(row.getActiveSubscribedChannelCount()))
@@ -127,6 +133,9 @@ public class InspirationAdminOverviewQueryService {
                 .collectionFailedIssueCount(safeLong(row.getCollectionFailedIssueCount()))
                 .collectionOverdueIssueCount(safeLong(row.getCollectionOverdueIssueCount()))
                 .noSnapshotIssueCount(safeLong(row.getNoSnapshotIssueCount()))
+                .longestOverdueSeconds(safeLong(row.getLongestOverdueSeconds()))
+                .affectedSubscriptionCount(safeLong(row.getAffectedSubscriptionCount()))
+                .affectedWorkspaceCount(safeLong(row.getAffectedWorkspaceCount()))
                 .activeChannelItemCount(safeLong(row.getActiveChannelItemCount()))
                 .activeHotspotCount(safeLong(row.getActiveHotspotCount()))
                 .multiChannelHotspotCount(safeLong(row.getMultiChannelHotspotCount()))

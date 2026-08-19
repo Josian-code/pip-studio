@@ -1,20 +1,12 @@
 import type { Component } from 'vue';
+import type { AdminDependency, AdminIssue, AdminOverview } from '../../api';
 
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 
-import {
-  Activity,
-  Building2,
-  CircleAlert,
-  Layers3,
-  Plus,
-} from 'lucide-vue-next';
+import { Activity, Clock3, RadioTower, Users } from 'lucide-vue-next';
 
 import {
-  type AdminDependency,
-  type AdminIssue,
-  type AdminOverview,
   getAdminOverview,
   listAdminDependencies,
   listAdminIssues,
@@ -32,26 +24,24 @@ type SummaryMetric = {
 };
 
 type SummaryCard = {
-  corner: string;
-  cornerIcon?: Component | undefined;
-  cornerTone?: 'good' | 'neutral' | 'positive' | 'warning' | undefined;
   icon: Component;
   key: string;
   label: string;
-  primaryTone?: SummaryTone | undefined;
-  sideMetrics: SummaryMetric[];
-  statusDot?: boolean | undefined;
+  metrics: SummaryMetric[];
+  status: string;
+  statusTone: 'good' | 'neutral' | 'warning';
   tone: SummaryTone;
   unit: string;
   value: string;
 };
 
+const RUNTIME_ISSUE_PAGE_SIZE = 8;
+
 export function useAdminOverviewRuntime() {
   const overview = ref<AdminOverview | null>(null);
   const runtimeIssues = ref<AdminIssue[]>([]);
   const runtimeIssueTotal = ref(0);
-  const governanceIssues = ref<AdminIssue[]>([]);
-  const governanceIssueTotal = ref(0);
+  const runtimeIssuePage = ref(1);
   const dependencies = ref<AdminDependency[]>([]);
   const range = ref<OverviewRange>('24h');
   const collectionScope = ref<CollectionScope>('all');
@@ -87,8 +77,28 @@ export function useAdminOverviewRuntime() {
 
   const summaryCards = computed<SummaryCard[]>(() => {
     const value = overview.value;
-    const rangeLabel = range.value === '7d' ? '7天' : '24小时';
     const successRate = Number(value?.successRate);
+    const supplyRate = Number(value?.supplyAvailabilityRate);
+    const expectedSupply = Number(value?.expectedSupplyChannelCount || 0);
+    const staleSupply = Number(value?.staleSupplyChannelCount || 0);
+    const nonSuccessfulRuns = Math.max(
+      0,
+      Number(value?.completedRunCount || 0) -
+        Number(value?.successfulRunCount || 0),
+    );
+    let supplyStatus: {
+      label: string;
+      tone: 'good' | 'neutral' | 'warning';
+    } = { label: '暂无供给', tone: 'neutral' };
+    if (expectedSupply > 0) {
+      supplyStatus =
+        staleSupply === 0
+          ? { label: '供给正常', tone: 'good' }
+          : {
+              label: supplyRate >= 95 ? '轻微波动' : '需要处理',
+              tone: 'warning',
+            };
+    }
     let collectionStatus: {
       label: string;
       tone: 'good' | 'neutral' | 'warning';
@@ -108,89 +118,98 @@ export function useAdminOverviewRuntime() {
     }
     return [
       {
-        corner: `${rangeLabel} +${formatCount(value?.platformNewCount)}`,
-        cornerIcon: Plus,
-        cornerTone: 'positive',
-        icon: Building2,
-        key: 'platform',
-        label: '平台覆盖',
-        sideMetrics: [
+        icon: RadioTower,
+        key: 'supply',
+        label: '前台渠道供给',
+        metrics: [
           {
-            label: '热榜平台',
-            value: formatCount(value?.hotlistPlatformCount),
+            label: '正常渠道',
+            value: `${formatCount(value?.currentSupplyChannelCount)}/${formatCount(value?.expectedSupplyChannelCount)}`,
           },
           {
-            label: '可用热榜',
-            tone: 'green',
-            value: formatCount(value?.availableHotlistPlatformCount),
+            label: '异常',
+            tone: staleSupply > 0 ? 'orange' : undefined,
+            value: formatCount(value?.staleSupplyChannelCount),
           },
         ],
+        status: supplyStatus.label,
+        statusTone: supplyStatus.tone,
         tone: 'blue',
-        unit: '平台总数',
-        value: formatCount(value?.platformCount),
+        unit: '渠道供给率',
+        value: formatPercent(value?.supplyAvailabilityRate),
       },
       {
-        corner: `${rangeLabel} +${formatCount(value?.channelNewCount)}`,
-        cornerIcon: Plus,
-        cornerTone: 'positive',
-        icon: Layers3,
-        key: 'channel',
-        label: '渠道供给',
-        sideMetrics: [
-          { label: '渠道总数', value: formatCount(value?.channelCount) },
-          {
-            label: '可订阅',
-            value: formatCount(value?.availableSubscriptionChannelCount),
-          },
-        ],
-        tone: 'purple',
-        unit: '可用渠道',
-        value: formatCount(value?.availableChannelCount),
-      },
-      {
-        corner: collectionStatus.label,
-        cornerTone: collectionStatus.tone,
         icon: Activity,
         key: 'collection',
         label: '采集健康',
-        primaryTone: 'green',
-        sideMetrics: [
+        metrics: [
           {
-            label: '失败 / 超时',
-            tone: 'orange',
-            value: formatCount(value?.failedRunCount),
+            label: '完成调用',
+            value: formatCount(value?.completedRunCount),
           },
           {
-            label: '当前积压',
-            value: formatCount(value?.currentBacklogCount),
+            label: '失败 / 部分',
+            tone: 'orange',
+            value: formatCount(nonSuccessfulRuns),
           },
         ],
-        statusDot: true,
+        status: collectionStatus.label,
+        statusTone: collectionStatus.tone,
         tone: 'green',
         unit: '采集成功率',
         value: formatPercent(value?.successRate),
       },
       {
-        corner: `${rangeLabel} +${formatCount(value?.newIssueCount)}`,
-        cornerTone: 'warning',
-        icon: CircleAlert,
-        key: 'problem',
-        label: '服务风险',
-        primaryTone: 'orange',
-        sideMetrics: [
+        icon: Clock3,
+        key: 'freshness',
+        label: '数据时效',
+        metrics: [
           {
-            label: '采集阻断',
-            tone: 'orange',
-            value: formatCount(value?.runtimeIncidentCount),
+            label: '当前积压',
+            value: formatCount(value?.currentBacklogCount),
           },
           {
-            label: '人工介入',
-            value: formatCount(value?.manualRequiredChannelCount),
+            label: '最久超期',
+            value: formatDuration(value?.longestOverdueSeconds),
           },
         ],
+        status:
+          Number(value?.collectionOverdueIssueCount || 0) > 0
+            ? '存在过期'
+            : '时效正常',
+        statusTone:
+          Number(value?.collectionOverdueIssueCount || 0) > 0
+            ? 'warning'
+            : 'good',
         tone: 'orange',
-        unit: '影响前台的渠道',
-        value: formatCount(value?.abnormalChannelCount),
+        unit: '过期渠道',
+        value: formatCount(value?.collectionOverdueIssueCount),
+      },
+      {
+        icon: Users,
+        key: 'impact',
+        label: '用户影响',
+        metrics: [
+          {
+            label: '影响渠道',
+            value: formatCount(value?.staleSupplyChannelCount),
+          },
+          {
+            label: '影响工作区',
+            value: formatCount(value?.affectedWorkspaceCount),
+          },
+        ],
+        status:
+          Number(value?.affectedSubscriptionCount || 0) > 0
+            ? '影响中'
+            : '暂无影响',
+        statusTone:
+          Number(value?.affectedSubscriptionCount || 0) > 0
+            ? 'warning'
+            : 'good',
+        tone: 'purple',
+        unit: '受影响订阅',
+        value: formatCount(value?.affectedSubscriptionCount),
       },
     ];
   });
@@ -201,28 +220,23 @@ export function useAdminOverviewRuntime() {
     ),
   );
 
-  const dependencySummary = computed(() => {
-    const healthy = dependencies.value.filter(
-      (item) =>
-        item.enabled && ['healthy', 'ready'].includes(String(item.status)),
-    ).length;
-    const degraded = dependencies.value.filter(
-      (item) =>
-        item.enabled && !['healthy', 'ready'].includes(String(item.status)),
-    ).length;
-    const disabled = dependencies.value.filter((item) => !item.enabled).length;
-    return { degraded, disabled, healthy };
-  });
-
   function formatPercent(value: null | number | undefined) {
-    if (
-      value === null ||
-      value === undefined ||
-      Number.isNaN(Number(value))
-    ) {
-      return '暂无记录';
+    if (value === null || value === undefined || Number.isNaN(Number(value))) {
+      return '—';
     }
     return `${Number(value).toFixed(1)}%`;
+  }
+
+  function formatDuration(value: null | number | undefined) {
+    const seconds = Math.max(0, Math.floor(Number(value) || 0));
+    if (seconds === 0) return '—';
+    const days = Math.floor(seconds / 86_400);
+    const hours = Math.floor((seconds % 86_400) / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    if (days > 0) return `${days}天${hours}小时`;
+    if (hours > 0) return `${hours}小时${minutes}分`;
+    if (minutes > 0) return `${minutes}分钟`;
+    return `${seconds}秒`;
   }
 
   function issueTagColor(severity: unknown) {
@@ -265,33 +279,39 @@ export function useAdminOverviewRuntime() {
     structureDimension.value = String(value || 'capability');
   }
 
+  function changeRuntimeIssuePage(page: number) {
+    runtimeIssuePage.value = Math.max(1, Math.floor(page || 1));
+    void load(false);
+  }
+
   async function load(refreshDependencies: boolean) {
     const currentRequestId = ++requestId;
-    if (overview.value) {refreshing.value = true;}
-    else {loading.value = true;}
+    if (overview.value) {
+      refreshing.value = true;
+    } else {
+      loading.value = true;
+    }
     error.value = '';
     try {
       const dependencyRequest =
         refreshDependencies || dependencies.value.length === 0
           ? listAdminDependencies()
           : Promise.resolve(dependencies.value);
-      const [summary, runtimePage, governancePage, dependencyResult] =
-        await Promise.all([
-          getAdminOverview(range.value, collectionScope.value),
-          listAdminIssues({ issueType: 'runtime', limit: 8, offset: 0 }),
-          listAdminIssues({ issueType: 'governance', limit: 5, offset: 0 }),
-          dependencyRequest,
-        ]);
+      const [summary, runtimePage, dependencyResult] = await Promise.all([
+        getAdminOverview(range.value, collectionScope.value),
+        listAdminIssues({
+          issueType: 'runtime',
+          limit: RUNTIME_ISSUE_PAGE_SIZE,
+          offset: (runtimeIssuePage.value - 1) * RUNTIME_ISSUE_PAGE_SIZE,
+        }),
+        dependencyRequest,
+      ]);
       if (currentRequestId !== requestId) return;
       overview.value = summary;
       runtimeIssues.value = Array.isArray(runtimePage.records)
         ? runtimePage.records
         : [];
       runtimeIssueTotal.value = runtimePage.totalCount || 0;
-      governanceIssues.value = Array.isArray(governancePage.records)
-        ? governancePage.records
-        : [];
-      governanceIssueTotal.value = governancePage.totalCount || 0;
       dependencies.value = Array.isArray(dependencyResult)
         ? dependencyResult
         : [];
@@ -322,8 +342,8 @@ export function useAdminOverviewRuntime() {
     overview,
     runtimeIssues,
     runtimeIssueTotal,
-    governanceIssues,
-    governanceIssueTotal,
+    runtimeIssuePage,
+    runtimeIssuePageSize: RUNTIME_ISSUE_PAGE_SIZE,
     dependencies,
     range,
     collectionScope,
@@ -337,13 +357,13 @@ export function useAdminOverviewRuntime() {
     structureOptions,
     summaryCards,
     visibleBreakdown,
-    dependencySummary,
     issueTagColor,
     dependencyTagColor,
     openIssue,
     changeRange,
     changeCollectionScope,
     changeStructure,
+    changeRuntimeIssuePage,
     load,
     router,
   };

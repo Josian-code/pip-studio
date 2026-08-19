@@ -20,6 +20,10 @@ export interface AdminOverview {
   parameterTemplateCount: number;
   manualRequiredChannelCount: number;
   abnormalChannelCount: number;
+  expectedSupplyChannelCount: number;
+  currentSupplyChannelCount: number;
+  staleSupplyChannelCount: number;
+  supplyAvailabilityRate?: number | null;
   activeSubscriptionCount: number;
   activeSubscriptionWorkspaceCount: number;
   activeSubscribedChannelCount: number;
@@ -38,12 +42,15 @@ export interface AdminOverview {
   collectionFailedIssueCount: number;
   collectionOverdueIssueCount: number;
   noSnapshotIssueCount: number;
+  longestOverdueSeconds: number;
+  affectedSubscriptionCount: number;
+  affectedWorkspaceCount: number;
   activeChannelItemCount: number;
   activeHotspotCount: number;
   multiChannelHotspotCount: number;
   crossPlatformHotspotCount: number;
-  range: "24h" | "7d";
-  collectionScope: "all" | "hotlist" | "subscription";
+  range: '24h' | '7d';
+  collectionScope: 'all' | 'hotlist' | 'subscription';
   scheduledRunCount: number;
   scheduledSuccessCount: number;
   scheduledPartialCount: number;
@@ -238,7 +245,7 @@ export interface AdminChannel {
 export interface AdminChannelConfigField {
   fieldKey: string;
   label: string;
-  inputType: "text" | "number" | "boolean" | "select";
+  inputType: 'text' | 'number' | 'boolean' | 'select';
   description?: string | null;
   placeholder?: string | null;
   required?: boolean;
@@ -501,7 +508,7 @@ export interface AdminFieldChange {
 
 export interface AdminChangePreview {
   previewToken: string;
-  objectType: "platform" | "channel" | string;
+  objectType: 'platform' | 'channel' | string;
   objectId: number;
   objectVersion: number;
   riskLevel: string;
@@ -519,7 +526,7 @@ export interface AdminChangePreview {
 export interface AdminChannelCollectJob {
   channelId: number;
   channelKey: string;
-  action: "collect" | "validate" | "recover" | string;
+  action: 'collect' | 'validate' | 'recover' | string;
   accepted?: boolean | null;
   alreadyActive?: boolean | null;
   commandId?: number | null;
@@ -634,7 +641,7 @@ export interface AdminPlatformCreatePayload {
 
 export interface AdminPlatformUpdatePayload extends Omit<
   AdminPlatformCreatePayload,
-  "logoSourceUrl" | "logoStorageKey"
+  'logoSourceUrl' | 'logoStorageKey'
 > {
   version: number;
   logoSourceUrl?: string;
@@ -677,13 +684,13 @@ export interface AdminChannelCreatePayload {
 
 export interface AdminChannelUpdatePayload extends Omit<
   AdminChannelCreatePayload,
-  | "channelKey"
-  | "iconSourceUrl"
-  | "iconStorageKey"
-  | "sourceUrl"
-  | "templateSchemaJson"
-  | "configJson"
-  | "credentialProfileKey"
+  | 'channelKey'
+  | 'iconSourceUrl'
+  | 'iconStorageKey'
+  | 'sourceUrl'
+  | 'templateSchemaJson'
+  | 'configJson'
+  | 'credentialProfileKey'
 > {
   channelId: number;
   version: number;
@@ -710,17 +717,17 @@ export type PageQuery = {
   offset?: number;
 };
 
-export type AdminOverviewPayload = Omit<Partial<AdminOverview>, "trend"> & {
+export type AdminOverviewPayload = Omit<Partial<AdminOverview>, 'trend'> & {
   trend?: Array<Partial<AdminOverviewTrendPoint>>;
 };
 
 export type AdminBatchAction =
-  | "set_catalog_visible"
-  | "set_followable"
-  | "pause_collect"
-  | "resume_collect"
-  | "change_platform"
-  | "change_capability";
+  | 'set_catalog_visible'
+  | 'set_followable'
+  | 'pause_collect'
+  | 'resume_collect'
+  | 'change_platform'
+  | 'change_capability';
 
 export interface AdminBatchPreviewPayload {
   action: AdminBatchAction;
@@ -741,7 +748,7 @@ export interface AdminBatchPreviewPayload {
     issueStatus?: string;
     keyword?: string;
   };
-  catalog?: "hotlist" | "subscription" | "both";
+  catalog?: 'hotlist' | 'subscription' | 'both';
   visible?: boolean;
   followable?: boolean;
   platformId?: number | null;
@@ -749,4 +756,3 @@ export interface AdminBatchPreviewPayload {
   subscriptionEnabled?: boolean;
   reason?: string;
 }
-

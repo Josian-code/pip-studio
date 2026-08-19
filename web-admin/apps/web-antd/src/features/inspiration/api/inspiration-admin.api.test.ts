@@ -1,9 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from 'vitest';
 
-import { normalizeAdminOverview } from "./overview-normalizer";
+import { normalizeAdminOverview } from './overview-normalizer';
 
-describe("normalizeAdminOverview", () => {
-  it("restores scheduled trend values when an older backend omits the new fields", () => {
+describe('normalizeAdminOverview', () => {
+  it('restores scheduled trend values when an older backend omits the new fields', () => {
     const overview = normalizeAdminOverview(
       {
         abnormalChannelCount: 2,
@@ -11,9 +11,10 @@ describe("normalizeAdminOverview", () => {
         completedRunCount: 3,
         successfulRunCount: 2,
         failedRunCount: 1,
+        runtimeIncidentCount: 2,
         trend: [
           {
-            bucketTime: "2026-08-04T03:00:00",
+            bucketTime: '2026-08-04T03:00:00',
             completedRunCount: 3,
             successfulRunCount: 2,
             failedRunCount: 1,
@@ -21,14 +22,17 @@ describe("normalizeAdminOverview", () => {
           },
         ],
       },
-      "24h",
-      "all"
+      '24h',
+      'all',
     );
 
     expect(overview.scheduledRunCount).toBe(3);
     expect(overview.scheduledSuccessCount).toBe(2);
     expect(overview.scheduleCompletionRate).toBeCloseTo(66.7, 1);
     expect(overview.availableChannelCount).toBe(8);
+    expect(overview.expectedSupplyChannelCount).toBe(8);
+    expect(overview.currentSupplyChannelCount).toBe(6);
+    expect(overview.supplyAvailabilityRate).toBe(75);
     expect(overview.trend[0]).toMatchObject({
       runCount: 3,
       scheduledRunCount: 3,
@@ -39,7 +43,7 @@ describe("normalizeAdminOverview", () => {
     });
   });
 
-  it("keeps a real zero-percent window on the curve", () => {
+  it('keeps a real zero-percent window on the curve', () => {
     const overview = normalizeAdminOverview(
       {
         trend: [
@@ -52,8 +56,8 @@ describe("normalizeAdminOverview", () => {
           },
         ],
       },
-      "24h",
-      "hotlist"
+      '24h',
+      'hotlist',
     );
 
     expect(overview.trend[0]?.completionRate).toBe(0);
@@ -63,11 +67,17 @@ describe("normalizeAdminOverview", () => {
     expect(overview.trend[0]?.scheduledFailedRunCount).toBe(2);
   });
 
-  it("keeps all-call and scheduled counters separate for the redesigned collection chart", () => {
+  it('keeps all-call and scheduled counters separate for the redesigned collection chart', () => {
     const overview = normalizeAdminOverview(
       {
         channelCount: 12,
         availableChannelCount: 11,
+        expectedSupplyChannelCount: 10,
+        currentSupplyChannelCount: 8,
+        staleSupplyChannelCount: 2,
+        longestOverdueSeconds: 7200,
+        affectedSubscriptionCount: 6,
+        affectedWorkspaceCount: 4,
         scheduledRunCount: 4,
         trend: [
           {
@@ -85,7 +95,7 @@ describe("normalizeAdminOverview", () => {
         ],
         triggerBreakdown: [
           {
-            triggerType: "first_follow",
+            triggerType: 'first_follow',
             runCount: 3,
             successfulRunCount: 2,
             failedRunCount: 0,
@@ -93,12 +103,16 @@ describe("normalizeAdminOverview", () => {
           },
         ],
       },
-      "7d",
-      "subscription"
+      '7d',
+      'subscription',
     );
 
     expect(overview.availableChannelCount).toBe(11);
-    expect(overview.collectionScope).toBe("subscription");
+    expect(overview.supplyAvailabilityRate).toBe(80);
+    expect(overview.longestOverdueSeconds).toBe(7200);
+    expect(overview.affectedSubscriptionCount).toBe(6);
+    expect(overview.affectedWorkspaceCount).toBe(4);
+    expect(overview.collectionScope).toBe('subscription');
     expect(overview.trend[0]).toMatchObject({
       runCount: 7,
       scheduledRunCount: 4,

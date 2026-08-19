@@ -30,6 +30,13 @@ function formatBucket(value: unknown) {
 
 const option = computed<ECOption>(() => {
   const rows = props.overview.trend || [];
+  const emptySeries = [0, 0];
+  const xAxisData = rows.length
+    ? rows.map((item) => formatBucket(item.bucketTime))
+    : [
+        formatBucket(props.overview.windowStart),
+        formatBucket(props.overview.windowEnd || props.overview.asOfTime),
+      ];
   return {
     animationDuration: 280,
     color: ['#1677ff', '#faad14', '#ff4d4f', '#595959'],
@@ -48,7 +55,9 @@ const option = computed<ECOption>(() => {
     series: [
       {
         barMaxWidth: props.overview.range === '7d' ? 16 : 9,
-        data: rows.map((item) => Number(item.successfulRunCount || 0)),
+        data: rows.length
+          ? rows.map((item) => Number(item.successfulRunCount || 0))
+          : emptySeries,
         emphasis: { focus: 'series' },
         name: '成功',
         stack: 'result',
@@ -56,7 +65,9 @@ const option = computed<ECOption>(() => {
       },
       {
         barMaxWidth: props.overview.range === '7d' ? 16 : 9,
-        data: rows.map((item) => Number(item.partialRunCount || 0)),
+        data: rows.length
+          ? rows.map((item) => Number(item.partialRunCount || 0))
+          : emptySeries,
         emphasis: { focus: 'series' },
         name: '部分完成',
         stack: 'result',
@@ -64,19 +75,19 @@ const option = computed<ECOption>(() => {
       },
       {
         barMaxWidth: props.overview.range === '7d' ? 16 : 9,
-        data: rows.map((item) => Number(item.failedRunCount || 0)),
+        data: rows.length
+          ? rows.map((item) => Number(item.failedRunCount || 0))
+          : emptySeries,
         emphasis: { focus: 'series' },
         name: '失败 / 超时',
         stack: 'result',
         type: 'bar',
       },
       {
-        connectNulls: false,
-        data: rows.map((item) =>
-          item.successRate === null || item.successRate === undefined
-            ? null
-            : Number(item.successRate),
-        ),
+        connectNulls: true,
+        data: rows.length
+          ? rows.map((item) => Number(item.successRate || 0))
+          : emptySeries,
         name: '成功率',
         showSymbol: false,
         smooth: 0.2,
@@ -94,7 +105,7 @@ const option = computed<ECOption>(() => {
         interval: props.overview.range === '7d' ? 3 : 7,
       },
       axisTick: { show: false },
-      data: rows.map((item) => formatBucket(item.bucketTime)),
+      data: xAxisData,
       type: 'category',
     },
     yAxis: [

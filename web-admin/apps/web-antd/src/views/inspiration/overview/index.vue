@@ -1,10 +1,7 @@
 <script setup lang="ts">
 import type { TableColumnsType } from 'ant-design-vue';
 
-import type {
-  AdminDependency,
-  AdminIssue,
-} from '#/features/inspiration/api';
+import type { AdminDependency, AdminIssue } from '#/features/inspiration/api';
 
 import { computed } from 'vue';
 
@@ -18,12 +15,11 @@ import {
   Segmented,
   Select,
   Skeleton,
-  Statistic,
   Table,
   Tag,
   Tooltip,
 } from 'ant-design-vue';
-import { ArrowRight, Clock3, RefreshCw } from 'lucide-vue-next';
+import { Clock3, RefreshCw } from 'lucide-vue-next';
 
 import {
   formatAdminTime,
@@ -38,16 +34,14 @@ import OverviewTrendChart from './overview-trend-chart.vue';
 const {
   changeCollectionScope,
   changeRange,
+  changeRuntimeIssuePage,
   changeStructure,
   collectionScope,
   collectionScopeLabel,
   collectionScopeOptions,
   dependencies,
-  dependencySummary,
   dependencyTagColor,
   error,
-  governanceIssues,
-  governanceIssueTotal,
   issueTagColor,
   load,
   loading,
@@ -58,6 +52,8 @@ const {
   refreshing,
   router,
   runtimeIssues,
+  runtimeIssuePage,
+  runtimeIssuePageSize,
   runtimeIssueTotal,
   structureDimension,
   structureOptions,
@@ -91,56 +87,20 @@ const runtimeIssueColumns: TableColumnsType<AdminIssue> = [
   { align: 'right', key: 'action', title: '操作', width: 80 },
 ];
 
-const governanceIssueColumns: TableColumnsType<AdminIssue> = [
-  {
-    dataIndex: 'objectName',
-    key: 'objectName',
-    title: '对象',
-    width: 180,
-  },
-  { dataIndex: 'issueType', key: 'issueType', title: '待办', width: 140 },
-  {
-    dataIndex: 'reasonSummary',
-    key: 'reasonSummary',
-    title: '说明',
-    width: 260,
-  },
-  { align: 'right', key: 'action', title: '操作', width: 80 },
-];
-
 const dependencyColumns: TableColumnsType<AdminDependency> = [
   {
     dataIndex: 'dependencyName',
-    fixed: 'left',
     key: 'dependencyName',
     title: '扩展服务',
-    width: 190,
+    width: 180,
   },
-  { dataIndex: 'enabled', key: 'enabled', title: '开关', width: 90 },
-  { dataIndex: 'status', key: 'status', title: '健康状态', width: 130 },
-  {
-    dataIndex: 'affectedCapability',
-    key: 'affectedCapability',
-    title: '影响能力',
-    width: 220,
-  },
-  {
-    dataIndex: 'fallbackCapability',
-    key: 'fallbackCapability',
-    title: '降级路径',
-    width: 220,
-  },
+  { dataIndex: 'enabled', key: 'enabled', title: '开关', width: 80 },
+  { dataIndex: 'status', key: 'status', title: '状态', width: 100 },
   {
     dataIndex: 'responseTimeMillis',
     key: 'responseTimeMillis',
     title: '响应时间',
-    width: 120,
-  },
-  {
-    dataIndex: 'checkedTime',
-    key: 'checkedTime',
-    title: '检查时间',
-    width: 170,
+    width: 110,
   },
 ];
 
@@ -176,11 +136,10 @@ function summaryIconClass(tone: string) {
   return classes[tone] || classes.blue;
 }
 
-function summaryTagColor(tone: unknown) {
-  if (tone === 'good') return 'green';
-  if (tone === 'warning') return 'orange';
-  if (tone === 'positive') return 'blue';
-  return undefined;
+function summaryStatusClass(tone: unknown) {
+  if (tone === 'good') return 'text-green-600 dark:text-green-400';
+  if (tone === 'warning') return 'text-orange-600 dark:text-orange-400';
+  return 'text-muted-foreground';
 }
 
 function issueRowKey(record: AdminIssue) {
@@ -195,12 +154,20 @@ function canOpenIssue(record: Record<string, unknown>) {
   const issue = record as unknown as AdminIssue;
   return Boolean(
     (issue.objectType === 'channel' && issue.objectId) ||
-      (issue.objectType === 'platform' && issue.platformKey),
+    (issue.objectType === 'platform' && issue.platformKey),
   );
 }
 
 function openIssueRecord(record: Record<string, unknown>) {
   openIssue(record as unknown as AdminIssue);
+}
+
+function changeRuntimeIssueTable(pagination: { current?: number }) {
+  changeRuntimeIssuePage(Number(pagination.current || 1));
+}
+
+function showRuntimeIssueTotal(total: number) {
+  return `共 ${formatCount(total)} 条`;
 }
 
 function dependencyColor(record: Record<string, unknown>) {
@@ -243,187 +210,88 @@ function dependencyColor(record: Record<string, unknown>) {
       </template>
     </Alert>
 
-    <section aria-label="核心状态摘要" class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <Card v-for="item in summaryCards" :key="item.key" class="h-full">
+    <section
+      aria-label="核心状态摘要"
+      class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+    >
+      <Card
+        v-for="item in summaryCards"
+        :key="item.key"
+        class="summary-card h-full"
+      >
         <Skeleton
           v-if="loading"
           active
-          :paragraph="{ rows: 2 }"
+          :paragraph="{ rows: 1 }"
           :title="{ width: '45%' }"
         />
-        <template v-else>
-          <div class="mb-4 flex items-center gap-3">
+        <div v-else class="flex h-full flex-col">
+          <div class="flex items-center gap-3">
             <span
-              class="grid size-9 shrink-0 place-items-center rounded-lg"
+              class="grid size-8 shrink-0 place-items-center rounded-md"
               :class="summaryIconClass(item.tone)"
             >
               <component :is="item.icon" class="size-4" />
             </span>
-            <strong class="min-w-0 flex-1 text-sm font-medium">
+            <strong class="min-w-0 flex-1 text-sm font-semibold">
               {{ item.label }}
             </strong>
-            <Tag :color="summaryTagColor(item.cornerTone)">
-              {{ item.corner }}
-            </Tag>
-          </div>
-
-          <Statistic :title="item.unit" :value="item.value" />
-
-          <div class="mt-4 grid grid-cols-2 divide-x divide-border border-t pt-3">
-            <div
-              v-for="metric in item.sideMetrics"
-              :key="metric.label"
-              class="px-3 first:pl-0 last:pr-0"
+            <span
+              class="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium"
+              :class="summaryStatusClass(item.statusTone)"
             >
-              <div class="text-xs text-muted-foreground">{{ metric.label }}</div>
-              <div class="mt-1 text-sm font-semibold">{{ metric.value }}</div>
-            </div>
+              <i class="size-1.5 rounded-full bg-current"></i>
+              {{ item.status }}
+            </span>
           </div>
-        </template>
-      </Card>
-    </section>
 
-    <section aria-label="待处理问题" class="grid gap-4 2xl:grid-cols-[minmax(0,1.35fr)_minmax(420px,0.65fr)]">
-      <Card>
-        <template #title>
-          <div class="flex items-center gap-2">
-            <span>当前运行异常</span>
-            <Tag :color="runtimeIssueTotal ? 'red' : 'green'">
-              {{ formatCount(runtimeIssueTotal) }} 项
-            </Tag>
+          <div class="mt-3 flex items-baseline gap-2">
+            <span class="text-3xl font-semibold leading-none tabular-nums">
+              {{ item.value }}
+            </span>
+            <span class="text-xs text-muted-foreground">{{ item.unit }}</span>
           </div>
-        </template>
-        <template #extra>
-          <span class="text-xs text-muted-foreground">
-            只展示影响持续采集或活跃订阅的问题
-          </span>
-        </template>
 
-        <Table
-          :columns="runtimeIssueColumns"
-          :data-source="runtimeIssues"
-          :loading="loading"
-          :locale="{ emptyText: '当前没有运行异常' }"
-          :pagination="false"
-          :row-key="issueRowKey"
-          :scroll="{ x: 1000 }"
-          size="small"
-        >
-          <template #bodyCell="{ column, record }">
-            <template v-if="column.key === 'severity'">
-              <Tag :color="issueTagColor(record.severity)">
-                {{ labelOf(record.severity) }}
-              </Tag>
-            </template>
-            <template v-else-if="column.key === 'objectName'">
-              <div class="font-medium">
-                {{ record.objectName || record.objectKey || '未命名对象' }}
-              </div>
-              <div class="text-xs text-muted-foreground">
-                {{ record.platformName || labelOf(record.objectType) }}
-              </div>
-            </template>
-            <template v-else-if="column.key === 'issueType'">
-              {{ labelOf(record.issueType) }}
-            </template>
-            <template v-else-if="column.key === 'reasonSummary'">
-              <div>{{ record.reasonSummary || record.reasonCode || '未提供原因' }}</div>
-              <div
-                v-if="record.affectedUserCount || record.affectedWorkspaceCount"
-                class="text-xs text-muted-foreground"
-              >
-                影响订阅 {{ formatCount(record.affectedUserCount || 0) }}，工作区
-                {{ formatCount(record.affectedWorkspaceCount || 0) }}
-              </div>
-            </template>
-            <template v-else-if="column.key === 'lastDetectedTime'">
-              {{ formatAdminTime(record.lastDetectedTime || record.firstDetectedTime) }}
-            </template>
-            <template v-else-if="column.key === 'action'">
-              <Button
-                :disabled="!canOpenIssue(record)"
-                size="small"
-                type="link"
-                @click="openIssueRecord(record)"
-              >
-                查看
-              </Button>
-            </template>
-          </template>
-          <template #emptyText>
-            <Empty :image="simpleEmptyImage" description="当前没有运行异常" />
-          </template>
-        </Table>
-      </Card>
-
-      <Card>
-        <template #title>
-          <div class="flex items-center gap-2">
-            <span>治理待办</span>
-            <Tag color="orange">{{ formatCount(governanceIssueTotal) }} 项</Tag>
-          </div>
-        </template>
-        <template #extra>
-          <Button
-            size="small"
-            type="link"
-            @click="router.push('/admin/inspiration/news/channels')"
+          <div
+            class="mt-auto flex flex-wrap items-center gap-x-5 gap-y-1 pt-3 text-xs"
           >
-            进入渠道管理
-            <template #icon><ArrowRight class="size-4" /></template>
-          </Button>
-        </template>
-
-        <Table
-          :columns="governanceIssueColumns"
-          :data-source="governanceIssues"
-          :loading="loading"
-          :pagination="false"
-          :row-key="issueRowKey"
-          :scroll="{ x: 660 }"
-          size="small"
-        >
-          <template #bodyCell="{ column, record }">
-            <template v-if="column.key === 'objectName'">
-              <div class="font-medium">
-                {{ record.objectName || record.objectKey || '未命名对象' }}
-              </div>
-              <div class="text-xs text-muted-foreground">
-                {{ record.platformName || labelOf(record.objectType) }}
-              </div>
-            </template>
-            <template v-else-if="column.key === 'issueType'">
-              <Tag color="orange">{{ labelOf(record.issueType) }}</Tag>
-            </template>
-            <template v-else-if="column.key === 'reasonSummary'">
-              {{ record.reasonSummary || record.reasonCode || '待处理' }}
-            </template>
-            <template v-else-if="column.key === 'action'">
-              <Button
-                :disabled="!canOpenIssue(record)"
-                size="small"
-                type="link"
-                @click="openIssueRecord(record)"
+            <span
+              v-for="metric in item.metrics"
+              :key="metric.label"
+              class="inline-flex items-center gap-1.5 whitespace-nowrap text-muted-foreground"
+            >
+              {{ metric.label }}
+              <strong
+                class="font-semibold text-foreground"
+                :class="
+                  metric.tone === 'orange'
+                    ? 'text-orange-600 dark:text-orange-400'
+                    : ''
+                "
               >
-                查看
-              </Button>
-            </template>
-          </template>
-          <template #emptyText>
-            <Empty :image="simpleEmptyImage" description="当前没有治理待办" />
-          </template>
-        </Table>
+                {{ metric.value }}
+              </strong>
+            </span>
+          </div>
+        </div>
       </Card>
     </section>
 
-    <section aria-label="采集和渠道结构" class="grid gap-4 xl:grid-cols-[minmax(0,1.45fr)_minmax(380px,0.55fr)]">
+    <section
+      aria-label="采集运行和渠道结构"
+      class="grid gap-4 xl:grid-cols-[minmax(0,1.45fr)_minmax(380px,0.55fr)]"
+    >
       <Card>
         <template #title>
           <div>
             <div class="font-medium">采集运行</div>
             <div class="mt-1 text-xs font-normal text-muted-foreground">
               {{ collectionScopeLabel }} ·
-              {{ range === '7d' ? '最近7天，每6小时汇总' : '最近24小时，每30分钟汇总' }}
+              {{
+                range === '7d'
+                  ? '最近7天，每6小时汇总'
+                  : '最近24小时，每30分钟汇总'
+              }}
             </div>
           </div>
         </template>
@@ -435,25 +303,24 @@ function dependencyColor(record: Record<string, unknown>) {
           />
         </template>
 
-        <div class="mb-2 grid grid-cols-1 divide-y border-b sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-          <div v-for="item in trendSummary" :key="item.title" class="px-4 py-3 first:pl-0 last:pr-0">
-            <Statistic :title="item.title" :value="item.value" />
+        <div class="collection-metrics mb-3 grid sm:grid-cols-3">
+          <div
+            v-for="item in trendSummary"
+            :key="item.title"
+            class="collection-metric"
+          >
+            <span class="text-xs text-muted-foreground">{{ item.title }}</span>
+            <strong class="text-lg font-semibold leading-none tabular-nums">
+              {{ item.value }}
+            </strong>
           </div>
         </div>
 
         <Skeleton v-if="loading" active :paragraph="{ rows: 8 }" />
-        <OverviewTrendChart
-          v-else-if="overview && overview.trend.length > 0"
-          :overview="overview"
-        />
-        <Empty
-          v-else
-          :image="simpleEmptyImage"
-          description="当前时间范围内没有采集运行记录"
-        />
+        <OverviewTrendChart v-else-if="overview" :overview="overview" />
       </Card>
 
-      <Card>
+      <Card class="overview-structure-card h-full">
         <template #title>
           <div>
             <div class="font-medium">渠道供给结构</div>
@@ -474,6 +341,7 @@ function dependencyColor(record: Record<string, unknown>) {
         <Skeleton v-if="loading" active :paragraph="{ rows: 8 }" />
         <OverviewStructureChart
           v-else-if="overview && visibleBreakdown.length > 0"
+          class="min-h-[400px] flex-1"
           :dimension="structureDimension"
           :items="visibleBreakdown"
           :total="overview.channelCount"
@@ -486,20 +354,117 @@ function dependencyColor(record: Record<string, unknown>) {
       </Card>
     </section>
 
-    <Card>
-      <template #title>
-        <div>
-          <div class="font-medium">扩展服务状态</div>
-          <div class="mt-1 text-xs font-normal text-muted-foreground">
-            是否开启与健康状态分开显示，避免把“已配置”误判为“运行正常”
+    <section
+      aria-label="运行异常和扩展服务"
+      class="grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(440px,0.8fr)]"
+    >
+      <Card class="overview-status-card h-full">
+        <template #title>
+          <div>
+            <div class="font-medium">当前运行异常</div>
+            <div class="mt-1 text-xs font-normal text-muted-foreground">
+              只展示影响持续采集或活跃订阅的问题
+            </div>
           </div>
-        </div>
-      </template>
-      <template #extra>
-        <div class="flex items-center gap-3 text-xs text-muted-foreground">
-          <span>正常 {{ dependencySummary.healthy }}</span>
-          <span>异常 {{ dependencySummary.degraded }}</span>
-          <span>关闭 {{ dependencySummary.disabled }}</span>
+        </template>
+        <template #extra>
+          <Button
+            size="small"
+            type="link"
+            @click="
+              router.push({
+                path: '/admin/inspiration/news/channels',
+                query: { issueStatus: 'abnormal' },
+              })
+            "
+          >
+            查看更多
+          </Button>
+        </template>
+
+        <Table
+          class="overview-status-table flex-1"
+          :columns="runtimeIssueColumns"
+          :data-source="runtimeIssues"
+          :loading="loading || refreshing"
+          :locale="{ emptyText: '当前没有运行异常' }"
+          :pagination="{
+            current: runtimeIssuePage,
+            pageSize: runtimeIssuePageSize,
+            showLessItems: true,
+            showSizeChanger: false,
+            showTotal: showRuntimeIssueTotal,
+            total: runtimeIssueTotal,
+          }"
+          :row-key="issueRowKey"
+          :scroll="{ x: 1000 }"
+          size="small"
+          @change="changeRuntimeIssueTable"
+        >
+          <template #bodyCell="{ column, record }">
+            <template v-if="column.key === 'severity'">
+              <Tag :color="issueTagColor(record.severity)">
+                {{ labelOf(record.severity) }}
+              </Tag>
+            </template>
+            <template v-else-if="column.key === 'objectName'">
+              <div class="font-medium">
+                {{ record.objectName || record.objectKey || '未命名对象' }}
+              </div>
+              <div class="text-xs text-muted-foreground">
+                {{ record.platformName || labelOf(record.objectType) }}
+              </div>
+            </template>
+            <template v-else-if="column.key === 'issueType'">
+              {{ labelOf(record.issueType) }}
+            </template>
+            <template v-else-if="column.key === 'reasonSummary'">
+              <div>
+                {{ record.reasonSummary || record.reasonCode || '未提供原因' }}
+              </div>
+              <div
+                v-if="record.affectedUserCount || record.affectedWorkspaceCount"
+                class="text-xs text-muted-foreground"
+              >
+                影响订阅
+                {{ formatCount(record.affectedUserCount || 0) }}，工作区
+                {{ formatCount(record.affectedWorkspaceCount || 0) }}
+              </div>
+            </template>
+            <template v-else-if="column.key === 'lastDetectedTime'">
+              {{
+                formatAdminTime(
+                  record.lastDetectedTime || record.firstDetectedTime,
+                )
+              }}
+            </template>
+            <template v-else-if="column.key === 'action'">
+              <Button
+                :disabled="!canOpenIssue(record)"
+                size="small"
+                type="link"
+                @click="openIssueRecord(record)"
+              >
+                查看
+              </Button>
+            </template>
+          </template>
+          <template #emptyText>
+            <Empty :image="simpleEmptyImage" description="当前没有运行异常" />
+          </template>
+        </Table>
+      </Card>
+
+      <Card class="overview-status-card h-full">
+        <template #title>
+          <div>
+            <div class="font-medium">扩展服务状态</div>
+            <div class="mt-1 text-xs font-normal text-muted-foreground">
+              查看采集扩展能力是否可用
+            </div>
+          </div>
+        </template>
+        <template #extra>
           <Button
             size="small"
             type="link"
@@ -507,60 +472,140 @@ function dependencyColor(record: Record<string, unknown>) {
           >
             查看配置
           </Button>
-        </div>
-      </template>
-
-      <Table
-        :columns="dependencyColumns"
-        :data-source="dependencies"
-        :loading="loading"
-        :pagination="false"
-        row-key="dependencyKey"
-        :scroll="{ x: 1200 }"
-        size="small"
-      >
-        <template #bodyCell="{ column, record }">
-          <template v-if="column.key === 'dependencyName'">
-            <div class="font-medium">{{ record.dependencyName }}</div>
-            <div class="text-xs text-muted-foreground">
-              {{ record.dependencyKey }}
-            </div>
-          </template>
-          <template v-else-if="column.key === 'enabled'">
-            <Tag :color="record.enabled ? 'blue' : undefined">
-              {{ record.enabled ? '已开启' : '已关闭' }}
-            </Tag>
-          </template>
-          <template v-else-if="column.key === 'status'">
-            <Tag :color="dependencyColor(record)">
-              {{ record.enabled ? labelOf(record.status) : '不探测' }}
-            </Tag>
-          </template>
-          <template v-else-if="column.key === 'affectedCapability'">
-            {{ record.affectedCapability || '未声明' }}
-          </template>
-          <template v-else-if="column.key === 'fallbackCapability'">
-            {{ record.fallbackCapability || '无降级路径' }}
-          </template>
-          <template v-else-if="column.key === 'responseTimeMillis'">
-            <span v-if="record.responseTimeMillis != null" class="inline-flex items-center gap-1">
-              <Clock3 class="size-3.5" />
-              {{ record.responseTimeMillis }} ms
-            </span>
-            <span v-else>未记录</span>
-          </template>
-          <template v-else-if="column.key === 'checkedTime'">
-            {{ formatAdminTime(record.checkedTime) }}
-          </template>
         </template>
-        <template #emptyText>
-          <Empty :image="simpleEmptyImage" description="暂无扩展服务状态" />
-        </template>
-      </Table>
 
-      <div class="mt-3 text-right text-xs text-muted-foreground">
-        统计时间 {{ formatAdminTime(overview?.asOfTime) }}
-      </div>
-    </Card>
+        <Table
+          class="overview-status-table flex-1"
+          :columns="dependencyColumns"
+          :data-source="dependencies"
+          :loading="loading"
+          :pagination="false"
+          row-key="dependencyKey"
+          size="small"
+          table-layout="fixed"
+        >
+          <template #bodyCell="{ column, record }">
+            <template v-if="column.key === 'dependencyName'">
+              <div class="font-medium">{{ record.dependencyName }}</div>
+              <div class="text-xs text-muted-foreground">
+                {{ record.dependencyKey }}
+              </div>
+            </template>
+            <template v-else-if="column.key === 'enabled'">
+              <Tag :color="record.enabled ? 'blue' : undefined">
+                {{ record.enabled ? '已开启' : '已关闭' }}
+              </Tag>
+            </template>
+            <template v-else-if="column.key === 'status'">
+              <Tag :color="dependencyColor(record)">
+                {{ record.enabled ? labelOf(record.status) : '不探测' }}
+              </Tag>
+            </template>
+            <template v-else-if="column.key === 'responseTimeMillis'">
+              <span
+                v-if="record.responseTimeMillis != null"
+                class="inline-flex items-center gap-1"
+              >
+                <Clock3 class="size-3.5" />
+                {{ record.responseTimeMillis }} ms
+              </span>
+              <span v-else>未记录</span>
+            </template>
+          </template>
+          <template #emptyText>
+            <Empty :image="simpleEmptyImage" description="暂无扩展服务状态" />
+          </template>
+        </Table>
+        <div aria-hidden="true" class="overview-pagination-spacer"></div>
+      </Card>
+    </section>
   </Page>
 </template>
+
+<style scoped>
+:deep(.summary-card .ant-card-body) {
+  min-height: 132px;
+  padding: 18px;
+}
+
+.collection-metrics {
+  overflow: hidden;
+  background: hsl(var(--muted) / 18%);
+  border: 1px solid hsl(var(--border));
+  border-radius: 6px;
+}
+
+.collection-metric {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 54px;
+  padding: 10px 14px;
+}
+
+.collection-metric + .collection-metric {
+  border-top: 1px solid hsl(var(--border));
+}
+
+@media (min-width: 640px) {
+  .collection-metric + .collection-metric {
+    border-top: 0;
+    border-left: 1px solid hsl(var(--border));
+  }
+}
+
+.overview-structure-card {
+  display: flex;
+  flex-direction: column;
+}
+
+:deep(.overview-structure-card .ant-card-body) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.overview-status-card {
+  display: flex;
+  flex-direction: column;
+}
+
+:deep(.overview-status-card .ant-card-head) {
+  min-height: 65px;
+}
+
+:deep(.overview-status-card .ant-card-body) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+:deep(.overview-status-table) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  width: 100%;
+  min-height: 0;
+}
+
+:deep(.overview-status-table .ant-spin-nested-loading),
+:deep(.overview-status-table .ant-spin-container),
+:deep(.overview-status-table .ant-table) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  width: 100%;
+}
+
+:deep(.overview-status-table .ant-table-container) {
+  flex: 1;
+}
+
+.overview-pagination-spacer {
+  flex: none;
+  height: 64px;
+}
+</style>

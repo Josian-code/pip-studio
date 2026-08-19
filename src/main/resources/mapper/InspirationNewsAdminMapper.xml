@@ -40,6 +40,13 @@
                 COALESCE(follow.active_follow_count, 0) AS active_follow_count,
                 p.f_catalog_visible AS platform_catalog_visible,
                 p.f_lifecycle_status AS platform_lifecycle_status,
+                EXISTS (
+                    SELECT 1
+                    FROM tb_inspiration_channel_item item
+                    WHERE item.f_channel_id = c.f_id
+                      AND item.f_deleted = 0
+                      AND item.f_last_seen_time &gt;= #{recentContentStart}
+                ) AS has_recent_content,
                 (
                     c.f_hotlist_enabled = true
                     AND c.f_hotlist_catalog_visible = true
@@ -164,6 +171,22 @@
             FROM tb_inspiration_user_follow
             WHERE f_deleted = 0
         ),
+        affected_stats AS (
+            SELECT
+                COUNT(*) AS affected_subscription_count,
+                COUNT(DISTINCT follow.f_workspace_id) AS affected_workspace_count
+            FROM tb_inspiration_user_follow follow
+            JOIN channel_state channel
+              ON channel.f_id = follow.f_target_id
+             AND (
+                 channel.issue_type IN ('collection_failed', 'collection_overdue')
+                 OR (channel.issue_type = 'no_snapshot' AND channel.has_recent_content = false)
+             )
+            WHERE follow.f_follow_scene = 'subscription'
+              AND follow.f_target_type = 'channel'
+              AND follow.f_follow_status = 'active'
+              AND follow.f_deleted = 0
+        ),
         fact_stats AS (
             SELECT
                 (SELECT COUNT(*) FROM tb_inspiration_channel_item
@@ -211,6 +234,38 @@
             COUNT(*) FILTER (WHERE parameter_template) AS parameter_template_count,
             COUNT(*) FILTER (WHERE f_manual_required = true) AS manual_required_channel_count,
             COUNT(*) FILTER (WHERE issue_type IS NOT NULL) AS abnormal_channel_count,
+            COUNT(*) FILTER (
+                WHERE f_entry_type = 'executable_channel'
+                  AND f_lifecycle_status = 'active'
+                  AND f_config_status = 'ready'
+                  AND f_compliance_status = 'allowed'
+                  AND f_manual_required = false
+                  AND (f_collect_policy = 'always' OR active_follow_count &gt; 0)
+            ) AS expected_supply_channel_count,
+            COUNT(*) FILTER (
+                WHERE f_entry_type = 'executable_channel'
+                  AND f_lifecycle_status = 'active'
+                  AND f_config_status = 'ready'
+                  AND f_compliance_status = 'allowed'
+                  AND f_manual_required = false
+                  AND (f_collect_policy = 'always' OR active_follow_count &gt; 0)
+                  AND (
+                      issue_type IS NULL
+                      OR (issue_type = 'no_snapshot' AND has_recent_content = true)
+                  )
+            ) AS current_supply_channel_count,
+            COUNT(*) FILTER (
+                WHERE f_entry_type = 'executable_channel'
+                  AND f_lifecycle_status = 'active'
+                  AND f_config_status = 'ready'
+                  AND f_compliance_status = 'allowed'
+                  AND f_manual_required = false
+                  AND (f_collect_policy = 'always' OR active_follow_count &gt; 0)
+                  AND (
+                      issue_type IN ('collection_failed', 'collection_overdue')
+                      OR (issue_type = 'no_snapshot' AND has_recent_content = false)
+                  )
+            ) AS stale_supply_channel_count,
             MAX(follow_stats.active_subscription_count) AS active_subscription_count,
             MAX(follow_stats.active_subscription_workspace_count) AS active_subscription_workspace_count,
             MAX(follow_stats.active_subscribed_channel_count) AS active_subscribed_channel_count,
@@ -239,6 +294,11 @@
             COUNT(*) FILTER (WHERE issue_type = 'collection_failed') AS collection_failed_issue_count,
             COUNT(*) FILTER (WHERE issue_type = 'collection_overdue') AS collection_overdue_issue_count,
             COUNT(*) FILTER (WHERE issue_type = 'no_snapshot') AS no_snapshot_issue_count,
+            COALESCE(MAX(
+                GREATEST(EXTRACT(EPOCH FROM (#{now} - f_next_collect_time)), 0)
+            ) FILTER (WHERE issue_type = 'collection_overdue'), 0)::bigint AS longest_overdue_seconds,
+            MAX(affected_stats.affected_subscription_count) AS affected_subscription_count,
+            MAX(affected_stats.affected_workspace_count) AS affected_workspace_count,
             MAX(fact_stats.active_channel_item_count) AS active_channel_item_count,
             MAX(fact_stats.active_hotspot_count) AS active_hotspot_count,
             MAX(fact_stats.multi_channel_hotspot_count) AS multi_channel_hotspot_count,
@@ -246,6 +306,7 @@
         FROM channel_state
         CROSS JOIN run_stats
         CROSS JOIN follow_stats
+        CROSS JOIN affected_stats
         CROSS JOIN fact_stats
     </select>
 
