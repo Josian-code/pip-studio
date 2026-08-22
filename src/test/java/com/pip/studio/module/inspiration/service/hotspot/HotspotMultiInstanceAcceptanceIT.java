@@ -201,7 +201,11 @@ class HotspotMultiInstanceAcceptanceIT {
 
     private void initializeSchema(HikariDataSource dataSource) throws IOException {
         executeScript(dataSource, Path.of("sql/execution/01_schema.sql"));
-        executeScript(dataSource, Path.of("sql/inspiration/01_schema.sql"));
+        String inspirationSchema = Files.readString(
+                Path.of("sql/inspiration/01_schema.sql"),
+                StandardCharsets.UTF_8
+        ).replace("gin_trgm_ops", "public.gin_trgm_ops");
+        execute(dataSource, inspirationSchema);
     }
 
     private void createAcceptanceTables(HikariDataSource dataSource) {
