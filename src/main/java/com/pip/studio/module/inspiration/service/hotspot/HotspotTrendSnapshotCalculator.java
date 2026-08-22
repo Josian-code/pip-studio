@@ -264,6 +264,49 @@ public class HotspotTrendSnapshotCalculator {
     }
 
     /**
+     * 使用已保存的排名阶段分重新应用当前平台、渠道权重和可信度。
+     * 掉榜衰减不能把已经保存的原始排名重新解释成新的排名。
+     */
+    public HeatScoreCalculation calculateHeatScoreFromRankScore(
+            BigDecimal rankScore,
+            Integer sourceTopN,
+            BigDecimal platformWeight,
+            BigDecimal channelWeight,
+            BigDecimal credibility
+    ) {
+        double normalizedRankScore = clamp(
+                rankScore == null ? 0D : rankScore.doubleValue(),
+                0D,
+                SOURCE_SCORE_MAX
+        );
+        double effectivePlatformWeight = positiveWeight(platformWeight);
+        double effectiveChannelWeight = positiveWeight(channelWeight);
+        double combinedWeight = clamp(
+                effectivePlatformWeight * effectiveChannelWeight,
+                MIN_COMBINED_WEIGHT,
+                MAX_COMBINED_WEIGHT
+        );
+        double effectiveCredibility = confidence(credibility);
+        double score = clamp(
+                normalizedRankScore * combinedWeight * effectiveCredibility,
+                0D,
+                SOURCE_SCORE_MAX
+        );
+        return new HeatScoreCalculation(
+                decimal(score),
+                decimal(normalizedRankScore),
+                sourceTopN == null || sourceTopN <= 0 ? DEFAULT_SOURCE_TOP_N : sourceTopN,
+                decimal(effectivePlatformWeight),
+                decimal(effectiveChannelWeight),
+                decimal(combinedWeight),
+                decimal(effectiveCredibility),
+                decimal(effectiveCredibility),
+                decimal(effectiveCredibility),
+                decimal(effectiveCredibility)
+        );
+    }
+
+    /**
      * 按平台取最高渠道证据后聚合跨平台事实，避免同平台多个榜单重复放大。
      */
     public AggregatedHeatScore aggregateHeatScore(List<PlatformEvidence> evidence, LocalDateTime capturedAt) {

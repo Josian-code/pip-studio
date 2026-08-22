@@ -22,9 +22,9 @@ public interface TbInspirationPlatformMapper extends BaseMapper<TbInspirationPla
      */
     List<InspirationNewsPlatformSummaryRow> listAdminPlatformSummaries(
             @Param("platformKey") String platformKey,
-            @Param("status") String status,
-            @Param("region") String region,
-            @Param("contentType") String contentType,
+            @Param("lifecycleStatus") String lifecycleStatus,
+            @Param("defaultRegion") String defaultRegion,
+            @Param("platformType") String platformType,
             @Param("collectMode") String collectMode,
             @Param("capability") String capability,
             @Param("sourceScope") String sourceScope,
@@ -47,9 +47,9 @@ public interface TbInspirationPlatformMapper extends BaseMapper<TbInspirationPla
      */
     Long countAdminPlatformSummaries(
             @Param("platformKey") String platformKey,
-            @Param("status") String status,
-            @Param("region") String region,
-            @Param("contentType") String contentType,
+            @Param("lifecycleStatus") String lifecycleStatus,
+            @Param("defaultRegion") String defaultRegion,
+            @Param("platformType") String platformType,
             @Param("collectMode") String collectMode,
             @Param("capability") String capability,
             @Param("sourceScope") String sourceScope,

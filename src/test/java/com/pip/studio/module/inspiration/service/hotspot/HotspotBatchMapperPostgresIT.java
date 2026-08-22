@@ -99,6 +99,69 @@ class HotspotBatchMapperPostgresIT {
     }
 
     @Test
+    void latestHeatObservationsReturnNewestTwoPerChannelItem() throws Exception {
+        assertThat(Boolean.getBoolean("hotspot.mapper.postgres"))
+                .as("run with -Dhotspot.mapper.postgres=true")
+                .isTrue();
+
+        PooledDataSource dataSource = new PooledDataSource(
+                "org.postgresql.Driver",
+                property("hotspot.mapper.db.url", "jdbc:postgresql://localhost:15432/pip_studio"),
+                property("hotspot.mapper.db.username", "pip_studio"),
+                property("hotspot.mapper.db.password", "pip_studio_dev")
+        );
+        try {
+            SqlSessionFactory factory = sqlSessionFactory(dataSource);
+            try (SqlSession session = factory.openSession(false)) {
+                TbInspirationItemObservationMapper mapper =
+                        session.getMapper(TbInspirationItemObservationMapper.class);
+                LocalDateTime capturedBefore = LocalDateTime.of(2026, 8, 20, 7, 0);
+                mapper.ensurePartition(capturedBefore.toLocalDate());
+                TbInspirationItemObservation oldest = observation(
+                        uniqueId(931), uniqueId(941), uniqueId(951), uniqueId(961),
+                        capturedBefore.minusMinutes(3), 3
+                );
+                TbInspirationItemObservation middle = observation(
+                        uniqueId(932), uniqueId(942), uniqueId(951), uniqueId(961),
+                        capturedBefore.minusMinutes(2), 2
+                );
+                TbInspirationItemObservation newest = observation(
+                        uniqueId(933), uniqueId(943), uniqueId(951), uniqueId(961),
+                        capturedBefore.minusMinutes(1), 1
+                );
+                TbInspirationItemObservation otherChannelItem = observation(
+                        uniqueId(934), uniqueId(944), uniqueId(952), uniqueId(962),
+                        capturedBefore.minusMinutes(1), 1
+                );
+
+                assertThat(mapper.upsertBatch(
+                        List.of(oldest, middle, newest, otherChannelItem)
+                )).isEqualTo(4);
+
+                List<TbInspirationItemObservation> latest = mapper.listLatestHeatObservations(
+                        List.of(uniqueId(951), uniqueId(952)),
+                        capturedBefore.toLocalDate().minusDays(1),
+                        capturedBefore
+                );
+                assertThat(latest).hasSize(3);
+                assertThat(latest)
+                        .filteredOn(item -> item.getChannelItemId().equals(uniqueId(951)))
+                        .extracting(TbInspirationItemObservation::getId)
+                        .containsExactly(newest.getId(), middle.getId());
+                assertThat(latest)
+                        .filteredOn(item -> item.getChannelItemId().equals(uniqueId(952)))
+                        .extracting(TbInspirationItemObservation::getId)
+                        .containsExactly(otherChannelItem.getId());
+                assertThat(latest)
+                        .noneMatch(item -> item.getId().equals(oldest.getId()));
+                session.rollback();
+            }
+        } finally {
+            dataSource.forceCloseAll();
+        }
+    }
+
+    @Test
     void globalHeatRecalculationSkipsConcurrentHotspotWriteAndRetriesNextWindow() throws Exception {
         assertThat(Boolean.getBoolean("hotspot.mapper.postgres"))
                 .as("run with -Dhotspot.mapper.postgres=true")
@@ -285,6 +348,16 @@ class HotspotBatchMapperPostgresIT {
                 .findFirst()
                 .orElseThrow()
                 .getHeatScore();
+        TbHotspotItem refreshedFirst = refreshed.stream()
+                .filter(item -> item.getId().equals(firstId))
+                .findFirst()
+                .orElseThrow();
+        TbHotspotItem refreshedSecond = refreshed.stream()
+                .filter(item -> item.getId().equals(secondId))
+                .findFirst()
+                .orElseThrow();
+        first.setVersion(refreshedFirst.getVersion());
+        second.setVersion(refreshedSecond.getVersion());
         assertThat(firstHeat).isEqualByComparingTo(new BigDecimal("10.0000"));
         assertThat(secondHeat).isGreaterThan(firstHeat);
 
@@ -349,6 +422,33 @@ class HotspotBatchMapperPostgresIT {
                 now.minusMinutes(10),
                 10
         )).hasSize(2);
+
+        TbInspirationItemObservation oldest = observation(
+                uniqueId(34),
+                uniqueId(43),
+                uniqueId(11),
+                uniqueId(21),
+                now.minusMinutes(15),
+                5
+        );
+        assertThat(mapper.upsertBatch(List.of(oldest))).isEqualTo(1);
+        List<TbInspirationItemObservation> latestHeatObservations =
+                mapper.listLatestHeatObservations(
+                        List.of(uniqueId(11), uniqueId(12)),
+                        date,
+                        now.plusMinutes(1)
+                );
+        assertThat(latestHeatObservations).hasSize(3);
+        assertThat(latestHeatObservations)
+                .filteredOn(item -> item.getChannelItemId().equals(uniqueId(11)))
+                .extracting(TbInspirationItemObservation::getId)
+                .containsExactly(first.getId(), previous.getId());
+        assertThat(latestHeatObservations)
+                .filteredOn(item -> item.getChannelItemId().equals(uniqueId(12)))
+                .extracting(TbInspirationItemObservation::getId)
+                .containsExactly(second.getId());
+        assertThat(latestHeatObservations)
+                .noneMatch(item -> item.getId().equals(oldest.getId()));
 
         try (PreparedStatement statement = session.getConnection().prepareStatement("""
                 SELECT count(*) AS row_count, max(f_rank_no) AS max_rank,

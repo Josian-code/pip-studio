@@ -11,9 +11,9 @@
                 p.f_platform_key AS platform_key,
                 p.f_platform_name AS platform_name,
                 p.f_platform_type AS platform_type,
-                p.f_default_region AS region,
-                p.f_default_language AS language,
-                p.f_default_timezone AS timezone,
+                p.f_default_region AS default_region,
+                p.f_default_language AS default_language,
+                p.f_default_timezone AS default_timezone,
                 p.f_home_url AS home_url,
                 p.f_logo_source_url AS logo_source_url,
                 p.f_logo_storage_key AS logo_storage_key,
@@ -47,14 +47,14 @@
             <if test="platformKey != null and platformKey != ''">
                 AND p.f_platform_key = #{platformKey}
             </if>
-            <if test="region != null and region != ''">
-                AND p.f_default_region = #{region}
+            <if test="defaultRegion != null and defaultRegion != ''">
+                AND p.f_default_region = #{defaultRegion}
             </if>
-            <if test="contentType != null and contentType != ''">
-                AND p.f_platform_type = #{contentType}
+            <if test="platformType != null and platformType != ''">
+                AND p.f_platform_type = #{platformType}
             </if>
-            <if test="status != null and status != ''">
-                AND p.f_lifecycle_status = #{status}
+            <if test="lifecycleStatus != null and lifecycleStatus != ''">
+                AND p.f_lifecycle_status = #{lifecycleStatus}
             </if>
             <if test="catalogVisibility == 'visible'">
                 AND p.f_catalog_visible = true
@@ -140,7 +140,7 @@
                     )
                 )
             </if>
-            <if test="(status != null and status != '') or (collectMode != null and collectMode != '')">
+            <if test="collectMode != null and collectMode != ''">
                 AND EXISTS (
                     SELECT 1
                     FROM tb_inspiration_channel matching_channel
@@ -199,9 +199,9 @@
                 MAX(platform_key) AS platform_key,
                 MAX(platform_name) AS platform_name,
                 MAX(platform_type) AS platform_type,
-                MAX(region) AS region,
-                MAX(language) AS language,
-                MAX(timezone) AS timezone,
+                MAX(default_region) AS default_region,
+                MAX(default_language) AS default_language,
+                MAX(default_timezone) AS default_timezone,
                 MAX(home_url) AS home_url,
                 MAX(logo_source_url) AS logo_source_url,
                 MAX(logo_storage_key) AS logo_storage_key,
@@ -460,9 +460,9 @@
                 cs.platform_key,
                 cs.platform_name,
                 cs.platform_type,
-                cs.region,
-                cs.language,
-                cs.timezone,
+                cs.default_region,
+                cs.default_language,
+                cs.default_timezone,
                 cs.home_url,
                 cs.logo_source_url,
                 cs.logo_storage_key,
@@ -582,9 +582,9 @@
             platform_key,
             platform_name,
             platform_type,
-            region,
-            language,
-            timezone,
+            default_region,
+            default_language,
+            default_timezone,
             home_url,
             logo_source_url,
             logo_storage_key,

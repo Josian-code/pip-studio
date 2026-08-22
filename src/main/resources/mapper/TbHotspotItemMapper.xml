@@ -76,6 +76,26 @@
         h.f_update_time
     </sql>
 
+    <!-- 重算只读取计算器需要的事实字段，避免把标题和正文上下文带入批次。 -->
+    <sql id="heatRecalculationColumns">
+        h.f_id,
+        h.f_source_channel_item_ids_json,
+        h.f_heat_score,
+        h.f_heat_change,
+        h.f_heat_score_time,
+        h.f_channel_coverage_count,
+        h.f_platform_coverage_count,
+        h.f_trend_status,
+        h.f_last_seen_time,
+        h.f_display_status,
+        h.f_suppression_reason,
+        h.f_merge_evidence_json,
+        h.f_refresh_time,
+        h.f_version,
+        h.f_deleted,
+        h.f_update_time
+    </sql>
+
     <!-- 标题优先、概述次之的可解释搜索相关度，范围 1-100。 -->
     <sql id="globalHotspotSearchRank">
         CASE
@@ -258,7 +278,8 @@
             f_last_seen_time,
             f_display_status,
             f_suppression_reason,
-            f_merge_evidence_json
+            f_merge_evidence_json,
+            f_refresh_time
         ) VALUES (
             #{id},
             #{hotspotKey},
@@ -278,7 +299,8 @@
             #{lastSeenTime},
             #{displayStatus},
             #{suppressionReason},
-            #{mergeEvidenceJson,typeHandler=com.pip.studio.config.mybatis.handler.PostgresJsonbTypeHandler}
+            #{mergeEvidenceJson,typeHandler=com.pip.studio.config.mybatis.handler.PostgresJsonbTypeHandler},
+            COALESCE(#{refreshTime}, 0)
         )
         ON CONFLICT (f_hotspot_key)
         WHERE f_deleted = 0
@@ -308,7 +330,8 @@
             f_last_seen_time,
             f_display_status,
             f_suppression_reason,
-            f_merge_evidence_json
+            f_merge_evidence_json,
+            f_refresh_time
         ) VALUES
         <foreach collection="items" item="item" separator=",">
             (
@@ -330,7 +353,8 @@
                 #{item.lastSeenTime},
                 #{item.displayStatus},
                 #{item.suppressionReason},
-                #{item.mergeEvidenceJson,typeHandler=com.pip.studio.config.mybatis.handler.PostgresJsonbTypeHandler}
+                #{item.mergeEvidenceJson,typeHandler=com.pip.studio.config.mybatis.handler.PostgresJsonbTypeHandler},
+                COALESCE(#{item.refreshTime}, 0)
             )
         </foreach>
         ON CONFLICT (f_hotspot_key)
@@ -359,11 +383,17 @@
             f_display_status = EXCLUDED.f_display_status,
             f_suppression_reason = EXCLUDED.f_suppression_reason,
             f_merge_evidence_json = EXCLUDED.f_merge_evidence_json,
+            f_refresh_time = GREATEST(
+                COALESCE(tb_hotspot_item.f_refresh_time, 0),
+                COALESCE(EXCLUDED.f_refresh_time, 0)
+            ),
             f_version = tb_hotspot_item.f_version + 1,
             f_update_time = CURRENT_TIMESTAMP
         RETURNING
             f_id AS "id",
-            f_item_fingerprint AS "itemFingerprint"
+            f_item_fingerprint AS "itemFingerprint",
+            f_version AS "version",
+            f_refresh_time AS "refreshTime"
     </select>
 
     <select id="selectLatestBySourceChannelItemId"
@@ -407,19 +437,222 @@
         SELECT EXISTS (
             SELECT 1
             FROM tb_hotspot_item
-            WHERE f_display_status = 'active'
+            WHERE f_display_status IN ('active', 'suppressed')
               AND f_last_seen_time &gt;= #{cutoffTime}
               AND f_deleted = 0
-              AND (
-                  f_heat_score_time &lt; #{windowStart}
-                  OR COALESCE(f_merge_evidence_json -&gt;&gt; 'heatVersion', '') &lt;&gt; #{heatVersion}
-                  OR COALESCE(
-                      jsonb_typeof(f_merge_evidence_json -&gt; 'platformContributions'),
-                      'missing'
-                  ) &lt;&gt; 'array'
-              )
+              AND f_refresh_time = 1
         )
     </select>
+
+    <select id="listHeatRecalculationCandidates"
+            resultMap="hotspotItemResultMap">
+        SELECT
+            <include refid="heatRecalculationColumns"/>
+        FROM tb_hotspot_item h
+        WHERE h.f_display_status IN ('active', 'suppressed')
+          AND h.f_last_seen_time &gt;= #{cutoffTime}
+          AND h.f_deleted = 0
+          AND h.f_refresh_time = 1
+        ORDER BY h.f_id
+        LIMIT #{limit}
+    </select>
+
+    <select id="findOldestHeatRecalculationDirtyTime"
+            resultType="java.time.LocalDateTime">
+        SELECT MIN(h.f_update_time)
+        FROM tb_hotspot_item h
+        WHERE h.f_display_status IN ('active', 'suppressed')
+          AND h.f_last_seen_time &gt;= #{cutoffTime}
+          AND h.f_refresh_time = 1
+          AND h.f_deleted = 0
+    </select>
+
+    <select id="listAllHeatRecalculationCandidates"
+            resultMap="hotspotItemResultMap">
+        SELECT
+            <include refid="heatRecalculationColumns"/>
+        FROM tb_hotspot_item h
+        WHERE h.f_display_status IN ('active', 'suppressed')
+          AND h.f_last_seen_time &gt;= #{cutoffTime}
+          AND h.f_deleted = 0
+        <if test="afterId != null">
+          AND h.f_id &gt; #{afterId}
+        </if>
+        ORDER BY h.f_id
+        LIMIT #{limit}
+    </select>
+
+    <select id="listHeatSourceLinks"
+            resultType="com.pip.studio.module.inspiration.model.dto.HotspotHeatSourceLinkRow">
+        SELECT DISTINCT
+            h.f_id AS "hotspotItemId",
+            ci.f_id AS "channelItemId",
+            ci.f_channel_id AS "channelId"
+        FROM tb_hotspot_item h
+        CROSS JOIN LATERAL jsonb_array_elements_text(
+            CASE
+                WHEN jsonb_typeof(h.f_source_channel_item_ids_json) = 'array'
+                    THEN h.f_source_channel_item_ids_json
+                ELSE '[]'::jsonb
+            END
+        ) AS source(source_id)
+        JOIN tb_inspiration_channel_item ci
+          ON ci.f_id = CASE
+                WHEN source_id ~ '^[0-9]+$' THEN source_id::bigint
+                ELSE NULL
+             END
+         AND ci.f_deleted = 0
+        JOIN tb_inspiration_channel c
+          ON c.f_id = ci.f_channel_id
+        WHERE h.f_id IN
+        <foreach collection="hotspotItemIds" item="hotspotItemId"
+                 open="(" separator="," close=")">
+            #{hotspotItemId}
+        </foreach>
+    </select>
+
+    <update id="markDecayHotspotsDirty">
+        UPDATE tb_hotspot_item h
+        SET f_refresh_time = 1,
+            f_version = h.f_version + 1,
+            f_update_time = CURRENT_TIMESTAMP
+        FROM tb_inspiration_channel_item ci
+        JOIN tb_inspiration_channel c
+          ON c.f_id = ci.f_channel_id
+         AND c.f_deleted = 0
+        WHERE h.f_display_status IN ('active', 'suppressed')
+          AND h.f_last_seen_time &gt;= #{cutoffTime}
+          AND h.f_deleted = 0
+          AND h.f_refresh_time = 0
+          AND ci.f_deleted = 0
+          AND ci.f_presence_status IN ('off_board', 'stale')
+          AND ci.f_heat_score &gt; 0
+          AND ci.f_expire_time &gt; #{calculatedAt}
+          AND GREATEST(
+              ci.f_last_seen_time
+                  + GREATEST(600, COALESCE(c.f_refresh_interval_seconds, 1800) * 2)
+                    * INTERVAL '1 second',
+              COALESCE(h.f_heat_score_time, #{cutoffTime})
+                  + GREATEST(600, COALESCE(c.f_refresh_interval_seconds, 1800))
+                    * INTERVAL '1 second'
+          ) &lt;= #{calculatedAt}
+          AND h.f_source_channel_item_ids_json @&gt; jsonb_build_array(ci.f_id)
+    </update>
+
+    <update id="markHotspotsDirtyByPlatformIds">
+        UPDATE tb_hotspot_item h
+        SET f_refresh_time = 1,
+            f_version = h.f_version + 1,
+            f_update_time = CURRENT_TIMESTAMP
+        FROM tb_inspiration_channel_item ci
+        JOIN tb_inspiration_channel c
+          ON c.f_id = ci.f_channel_id
+         AND c.f_deleted = 0
+        WHERE c.f_platform_id IN
+        <foreach collection="platformIds" item="platformId"
+                 open="(" separator="," close=")">
+            #{platformId}
+        </foreach>
+          AND ci.f_deleted = 0
+          AND h.f_deleted = 0
+          AND h.f_display_status IN ('active', 'suppressed')
+          AND h.f_refresh_time = 0
+          AND h.f_source_channel_item_ids_json @&gt; jsonb_build_array(ci.f_id)
+    </update>
+
+    <update id="markHotspotsDirtyByChannelIds">
+        UPDATE tb_hotspot_item h
+        SET f_refresh_time = 1,
+            f_version = h.f_version + 1,
+            f_update_time = CURRENT_TIMESTAMP
+        FROM tb_inspiration_channel_item ci
+        WHERE ci.f_channel_id IN
+        <foreach collection="channelIds" item="channelId"
+                 open="(" separator="," close=")">
+            #{channelId}
+        </foreach>
+          AND ci.f_deleted = 0
+          AND h.f_deleted = 0
+          AND h.f_display_status IN ('active', 'suppressed')
+          AND h.f_refresh_time = 0
+          AND h.f_source_channel_item_ids_json @&gt; jsonb_build_array(ci.f_id)
+    </update>
+
+    <update id="updateIncrementalHeat">
+        UPDATE tb_hotspot_item h
+        SET
+            f_heat_score = facts.heat_score,
+            f_heat_change = facts.heat_change,
+            f_heat_score_time = #{calculatedAt},
+            f_channel_coverage_count = facts.channel_count,
+            f_platform_coverage_count = facts.platform_count,
+            f_trend_status = facts.trend_status,
+            f_display_status = facts.display_status,
+            f_suppression_reason = facts.suppression_reason,
+            f_merge_evidence_json = facts.merge_evidence_json,
+            f_refresh_time = 0,
+            f_version = h.f_version + 1,
+            f_update_time = CURRENT_TIMESTAMP
+        FROM (
+            VALUES
+            <foreach collection="items" item="item" separator=",">
+                (
+                    #{item.id}::bigint,
+                    #{item.version}::bigint,
+                    #{item.heatScore}::numeric,
+                    #{item.heatChange}::numeric,
+                    #{item.channelCoverageCount}::integer,
+                    #{item.platformCoverageCount}::integer,
+                    #{item.trendStatus}::varchar,
+                    #{item.displayStatus}::varchar,
+                    #{item.suppressionReason}::varchar,
+                    #{item.mergeEvidenceJson,typeHandler=com.pip.studio.config.mybatis.handler.PostgresJsonbTypeHandler}::jsonb
+                )
+            </foreach>
+        ) AS facts(
+            hotspot_item_id,
+            version_no,
+            heat_score,
+            heat_change,
+            channel_count,
+            platform_count,
+            trend_status,
+            display_status,
+            suppression_reason,
+            merge_evidence_json
+        )
+        WHERE h.f_id = facts.hotspot_item_id
+          AND h.f_version = facts.version_no
+          AND h.f_deleted = 0
+          <if test="requireDirty">
+          AND h.f_refresh_time = 1
+          </if>
+          AND (
+              h.f_heat_score IS DISTINCT FROM facts.heat_score
+              OR h.f_heat_change IS DISTINCT FROM facts.heat_change
+              OR h.f_channel_coverage_count IS DISTINCT FROM facts.channel_count
+              OR h.f_platform_coverage_count IS DISTINCT FROM facts.platform_count
+              OR h.f_trend_status IS DISTINCT FROM facts.trend_status
+              OR h.f_display_status IS DISTINCT FROM facts.display_status
+              OR h.f_suppression_reason IS DISTINCT FROM facts.suppression_reason
+              OR h.f_merge_evidence_json IS DISTINCT FROM facts.merge_evidence_json
+          )
+    </update>
+
+    <update id="clearHeatRecalculationDirty">
+        UPDATE tb_hotspot_item h
+        SET f_refresh_time = 0
+        FROM (
+            VALUES
+            <foreach collection="items" item="item" separator=",">
+                (#{item.id}::bigint, #{item.version}::bigint)
+            </foreach>
+        ) AS facts(hotspot_item_id, version_no)
+        WHERE h.f_id = facts.hotspot_item_id
+          AND h.f_version = facts.version_no
+          AND h.f_refresh_time = 1
+          AND h.f_deleted = 0
+    </update>
 
     <update id="recalculateGlobalHeat">
         <![CDATA[
@@ -1041,12 +1274,15 @@
             <foreach collection="items" item="item" separator=",">
                 (
                     #{item.id}::bigint,
+                    #{item.version}::bigint,
                     #{item.heatChange}::numeric,
                     #{item.trendStatus}::varchar
                 )
             </foreach>
-        ) AS facts(hotspot_item_id, heat_change, trend_status)
+        ) AS facts(hotspot_item_id, version_no, heat_change, trend_status)
         WHERE hotspot.f_id = facts.hotspot_item_id
+          AND facts.version_no IS NOT NULL
+          AND hotspot.f_version = facts.version_no
           AND (
               hotspot.f_heat_change IS DISTINCT FROM facts.heat_change
               OR hotspot.f_trend_status IS DISTINCT FROM facts.trend_status

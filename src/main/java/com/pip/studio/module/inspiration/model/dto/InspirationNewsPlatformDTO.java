@@ -22,11 +22,11 @@ public class InspirationNewsPlatformDTO {
 
     String platformType;
 
-    String region;
+    String defaultRegion;
 
-    String language;
+    String defaultLanguage;
 
-    String timezone;
+    String defaultTimezone;
 
     String homeUrl;
 

@@ -23,7 +23,6 @@ import com.pip.studio.module.inspiration.mapper.TbInspirationItemObservationMapp
 import com.pip.studio.module.inspiration.mapper.TbInspirationPlatformMapper;
 import com.pip.studio.module.inspiration.model.dto.HotspotCollectExecutionContext;
 import com.pip.studio.module.inspiration.model.dto.HotspotDiscoveredDTO;
-import com.pip.studio.module.inspiration.model.dto.HotspotHeatRankRow;
 import com.pip.studio.module.inspiration.service.hotspot.HotspotAdaptiveRefreshPolicy;
 import com.pip.studio.module.inspiration.service.hotspot.HotspotDiscoveryEventPublisher;
 import com.pip.studio.module.inspiration.service.hotspot.HotspotPersistenceService;
@@ -473,13 +472,6 @@ class HotspotPersistenceServiceTest {
             previous.setCapturedTime(LocalDateTime.of(2026, 7, 16, 11, 55));
             return List.of(previous);
         });
-        when(hotspotItemMapper.listGlobalHeatRanks(any(), any())).thenAnswer(invocation -> {
-            HotspotHeatRankRow rank = new HotspotHeatRankRow();
-            rank.setHotspotItemId(persistedHotspot.get().getId());
-            rank.setHeatRankNo(12);
-            rank.setHeatScore(persistedHotspot.get().getHeatScore());
-            return List.of(rank);
-        });
 
         HotspotPersistenceService.PersistResult result = service().persistFetchedItems(
                 hotlistChannel(),
@@ -511,7 +503,7 @@ class HotspotPersistenceServiceTest {
         assertThat(observation.getHeatScore())
                 .isEqualByComparingTo(persistedHotspot.get().getHeatScore())
                 .isBetween(BigDecimal.ZERO, new BigDecimal("100.0000"));
-        assertThat(observation.getHeatRankNo()).isEqualTo(12);
+        assertThat(observation.getHeatRankNo()).isZero();
 
         ArgumentCaptor<Collection<TbHotspotItem>> trendCaptor = collectionCaptor();
         verify(hotspotItemMapper).updateTrendFacts(trendCaptor.capture());

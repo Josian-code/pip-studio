@@ -17,10 +17,10 @@ public class InspirationAdminPlatformListForm {
     private String platformKey = "";
 
     @Size(max = 32)
-    private String status = "";
+    private String lifecycleStatus = "";
 
     @Size(max = 32)
-    private String region = "";
+    private String defaultRegion = "";
 
     @Size(max = 32)
     private String platformType = "";
@@ -51,7 +51,7 @@ public class InspirationAdminPlatformListForm {
 
     @Min(1)
     @Max(100)
-    private Integer limit = 30;
+    private Integer limit = 10;
 
     @Min(0)
     private Integer offset = 0;

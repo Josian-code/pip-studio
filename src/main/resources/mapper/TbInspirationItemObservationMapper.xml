@@ -141,6 +141,151 @@
             observation.f_id DESC
     </select>
 
+    <select id="listLatestHeatObservations"
+            resultType="com.pip.studio.module.inspiration.entity.TbInspirationItemObservation">
+        WITH ranked AS (
+            SELECT
+                observation.f_observation_date AS "observationDate",
+                observation.f_id AS "id",
+                observation.f_collect_record_id AS "collectRecordId",
+                observation.f_channel_item_id AS "channelItemId",
+                observation.f_captured_time AS "capturedTime",
+                observation.f_rank_no AS "rankNo",
+                observation.f_raw_heat_value AS "rawHeatValue",
+                observation.f_heat_score AS "heatScore",
+                observation.f_observation_status AS "observationStatus",
+                ROW_NUMBER() OVER (
+                    PARTITION BY observation.f_channel_item_id
+                    ORDER BY observation.f_captured_time DESC, observation.f_id DESC
+                ) AS row_no
+            FROM tb_inspiration_item_observation observation
+            WHERE observation.f_channel_item_id IN
+            <foreach collection="channelItemIds" item="channelItemId"
+                     open="(" separator="," close=")">
+                #{channelItemId}
+            </foreach>
+              AND observation.f_observation_date &gt;= #{cutoffDate}
+              AND observation.f_observation_date &lt; (CAST(#{capturedBefore} AS date) + 1)
+              AND observation.f_captured_time &lt; #{capturedBefore}
+              AND observation.f_hit_in_record = true
+              AND observation.f_observation_status = 'observed'
+        )
+        SELECT
+            ranked."observationDate",
+            ranked."id",
+            ranked."collectRecordId",
+            ranked."channelItemId",
+            ranked."capturedTime",
+            ranked."rankNo",
+            ranked."rawHeatValue",
+            ranked."heatScore",
+            ranked."observationStatus"
+        FROM ranked
+        WHERE ranked.row_no &lt;= 2
+        ORDER BY ranked."channelItemId",
+                 ranked."capturedTime" DESC,
+                 ranked."id" DESC
+    </select>
+
+    <select id="listPendingHeatRankWindows"
+            resultType="java.time.LocalDateTime">
+        SELECT DISTINCT
+            date_trunc('hour', observation.f_captured_time)
+                + floor(extract(minute FROM observation.f_captured_time) / #{windowMinutes})
+                    * #{windowMinutes} * INTERVAL '1 minute' AS window_start
+        FROM tb_inspiration_item_observation observation
+        WHERE observation.f_observation_date &gt;= CAST(#{cutoffTime} AS date)
+          AND observation.f_observation_date &lt; (
+              CAST(#{closedBefore} AS date)
+              + CASE
+                    WHEN CAST(#{closedBefore} AS time) &gt; TIME '00:00:00' THEN 1
+                    ELSE 0
+                END
+          )
+          AND observation.f_captured_time &gt;= #{cutoffTime}
+          AND observation.f_captured_time &lt; #{closedBefore}
+          AND observation.f_heat_rank_no = 0
+          AND observation.f_hit_in_record = true
+          AND observation.f_hotspot_item_id IS NOT NULL
+          AND observation.f_heat_score &gt; 0
+          AND observation.f_observation_status = 'observed'
+        ORDER BY window_start
+        LIMIT #{limit}
+    </select>
+
+    <select id="tryLockHeatRankMaterialization"
+            resultType="java.lang.Boolean">
+        SELECT pg_try_advisory_xact_lock(
+            hashtext('pip-studio:inspiration:observation-heat-rank-materialization')
+        )
+    </select>
+
+    <update id="materializeHeatRanks">
+        WITH window_observations AS (
+            SELECT
+                observation.f_id,
+                observation.f_hotspot_item_id,
+                observation.f_heat_score,
+                observation.f_captured_time
+            FROM tb_inspiration_item_observation observation
+            WHERE observation.f_captured_time &gt;= #{windowStart}
+              AND observation.f_captured_time &lt; #{windowEnd}
+              AND observation.f_observation_date &gt;= CAST(#{windowStart} AS date)
+              AND observation.f_observation_date &lt; (
+                  CAST(#{windowEnd} AS date)
+                  + CASE
+                        WHEN CAST(#{windowEnd} AS time) &gt; TIME '00:00:00' THEN 1
+                        ELSE 0
+                    END
+              )
+              AND observation.f_hit_in_record = true
+              AND observation.f_hotspot_item_id IS NOT NULL
+              AND observation.f_heat_score &gt; 0
+              AND observation.f_observation_status = 'observed'
+        ), hotspot_scores AS (
+            SELECT
+                f_hotspot_item_id,
+                f_heat_score AS heat_score,
+                f_captured_time AS captured_time
+            FROM (
+                SELECT
+                    window_observations.*,
+                    ROW_NUMBER() OVER (
+                        PARTITION BY f_hotspot_item_id
+                        ORDER BY f_heat_score DESC, f_captured_time DESC, f_id DESC
+                    ) AS source_no
+                FROM window_observations
+            ) ranked_sources
+            WHERE source_no = 1
+        ), ranked_hotspots AS (
+            SELECT
+                f_hotspot_item_id,
+                CAST(ROW_NUMBER() OVER (
+                    ORDER BY heat_score DESC, captured_time DESC, f_hotspot_item_id DESC
+                ) AS INTEGER) AS heat_rank_no
+            FROM hotspot_scores
+        )
+        UPDATE tb_inspiration_item_observation observation
+        SET f_heat_rank_no = ranked_hotspots.heat_rank_no
+        FROM ranked_hotspots
+        WHERE observation.f_hotspot_item_id = ranked_hotspots.f_hotspot_item_id
+          AND observation.f_captured_time &gt;= #{windowStart}
+          AND observation.f_captured_time &lt; #{windowEnd}
+          AND observation.f_observation_date &gt;= CAST(#{windowStart} AS date)
+          AND observation.f_observation_date &lt; (
+              CAST(#{windowEnd} AS date)
+              + CASE
+                    WHEN CAST(#{windowEnd} AS time) &gt; TIME '00:00:00' THEN 1
+                    ELSE 0
+                END
+          )
+          AND observation.f_hit_in_record = true
+          AND observation.f_hotspot_item_id IS NOT NULL
+          AND observation.f_heat_score &gt; 0
+          AND observation.f_observation_status = 'observed'
+          AND observation.f_heat_rank_no IS DISTINCT FROM ranked_hotspots.heat_rank_no
+    </update>
+
     <select id="selectLatestByHotspotItemIds"
             resultType="com.pip.studio.module.inspiration.entity.TbInspirationItemObservation">
         SELECT DISTINCT ON (observation.f_hotspot_item_id)

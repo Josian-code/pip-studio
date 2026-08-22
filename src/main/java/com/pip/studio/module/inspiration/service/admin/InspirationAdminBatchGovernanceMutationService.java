@@ -7,6 +7,7 @@ import com.pip.studio.common.util.JsonPayloads;
 import com.pip.studio.module.audit.service.AuditLogService;
 import com.pip.studio.module.inspiration.entity.TbInspirationChannel;
 import com.pip.studio.module.inspiration.entity.TbInspirationPlatform;
+import com.pip.studio.module.inspiration.mapper.TbHotspotItemMapper;
 import com.pip.studio.module.inspiration.mapper.TbInspirationChannelMapper;
 import com.pip.studio.module.inspiration.mapper.TbInspirationPlatformMapper;
 import com.pip.studio.module.inspiration.model.dto.InspirationAdminBatchTarget;
@@ -33,6 +34,7 @@ public class InspirationAdminBatchGovernanceMutationService {
     private static final int DEFAULT_OBJECT_TIMEOUT_SECONDS = 30;
 
     private final TbInspirationChannelMapper channelMapper;
+    private final TbHotspotItemMapper hotspotItemMapper;
     private final TbInspirationPlatformMapper platformMapper;
     private final HotspotCacheService hotspotCacheService;
     private final AuditLogService auditLogService;
@@ -139,6 +141,9 @@ public class InspirationAdminBatchGovernanceMutationService {
         if (channelMapper.update(null, update) != 1) {
             throw new BusinessException(Code.INSP_VERSION_CONFLICT);
         }
+        if (heatAffectingAction(action)) {
+            hotspotItemMapper.markHotspotsDirtyByChannelIds(java.util.List.of(current.getId()));
+        }
 
         var summary = JsonPayloads.toJsonNode(Map.of(
                 "action", action,
@@ -162,6 +167,13 @@ public class InspirationAdminBatchGovernanceMutationService {
                 jobId
         );
         invalidateAfterCommit();
+    }
+
+    private boolean heatAffectingAction(String action) {
+        return InspirationAdminBatchGovernanceService.ACTION_PAUSE_COLLECT.equals(action)
+                || InspirationAdminBatchGovernanceService.ACTION_RESUME_COLLECT.equals(action)
+                || InspirationAdminBatchGovernanceService.ACTION_CHANGE_PLATFORM.equals(action)
+                || InspirationAdminBatchGovernanceService.ACTION_CHANGE_CAPABILITY.equals(action);
     }
 
     private void applyCatalog(

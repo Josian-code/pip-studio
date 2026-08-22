@@ -43,7 +43,7 @@ export const overridesPreferences = defineOverridesPreferences({
     languageToggle: false,
     lockScreen: true,
     notification: true,
-    refresh: true,
+    refresh: false,
     sidebarToggle: true,
     themeToggle: true,
     timezone: false,

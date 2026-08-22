@@ -35,15 +35,15 @@ public class InspirationAdminPlatformCreateForm {
 
     @NotBlank
     @Size(max = 32)
-    private String region = "global";
+    private String defaultRegion = "global";
 
     @NotBlank
     @Size(max = 32)
-    private String language = "und";
+    private String defaultLanguage = "und";
 
     @NotBlank
     @Size(max = 64)
-    private String timezone = "UTC";
+    private String defaultTimezone = "UTC";
 
     @Size(max = 2048)
     private String homeUrl = "";
@@ -56,9 +56,6 @@ public class InspirationAdminPlatformCreateForm {
 
     @Size(max = 32)
     private List<@Size(max = 255) String> aliases = new ArrayList<>();
-
-    @NotNull
-    private Boolean catalogVisible = false;
 
     @NotBlank
     @Size(max = 32)

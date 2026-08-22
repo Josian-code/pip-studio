@@ -9,6 +9,7 @@ import com.pip.studio.module.audit.service.AuditLogService;
 import com.pip.studio.module.inspiration.entity.TbInspirationPlatform;
 import com.pip.studio.module.inspiration.mapper.TbInspirationChannelMapper;
 import com.pip.studio.module.inspiration.mapper.TbInspirationPlatformMapper;
+import com.pip.studio.module.inspiration.mapper.TbHotspotItemMapper;
 import com.pip.studio.module.inspiration.model.dto.InspirationAdminChangePreviewSnapshot;
 import com.pip.studio.module.inspiration.model.form.admin.InspirationAdminPlatformCreateForm;
 import com.pip.studio.module.inspiration.model.form.admin.InspirationAdminPlatformUpdateForm;
@@ -49,6 +50,7 @@ public class InspirationAdminPlatformManagementService {
     );
 
     private final TbInspirationPlatformMapper platformMapper;
+    private final TbHotspotItemMapper hotspotItemMapper;
     private final TbInspirationChannelMapper channelMapper;
     private final InspirationAdminCatalogQueryService queryService;
     private final InspirationAdminChangePreviewCacheService previewCacheService;
@@ -72,9 +74,9 @@ public class InspirationAdminPlatformManagementService {
                     platformKey,
                     form.getPlatformName(),
                     form.getPlatformType(),
-                    form.getRegion(),
-                    form.getLanguage(),
-                    form.getTimezone(),
+                    form.getDefaultRegion(),
+                    form.getDefaultLanguage(),
+                    form.getDefaultTimezone(),
                     form.getHomeUrl(),
                     form.getLogoSourceUrl(),
                     form.getLifecycleStatus(),
@@ -82,16 +84,16 @@ public class InspirationAdminPlatformManagementService {
             );
             if (platformMapper.selectCount(Wrappers.<TbInspirationPlatform>lambdaQuery()
                     .eq(TbInspirationPlatform::getPlatformKey, platformKey)) > 0L) {
-                throw new BusinessException(Code.INSP_DUPLICATE_IDENTITY, "Platform Key 已存在");
+                throw new BusinessException(Code.INSP_DUPLICATE_IDENTITY, "平台标识已存在");
             }
 
             TbInspirationPlatform platform = new TbInspirationPlatform();
             platform.setPlatformKey(platformKey);
             platform.setPlatformName(clean(form.getPlatformName()));
             platform.setPlatformType(normalizeEnum(form.getPlatformType()));
-            platform.setDefaultRegion(normalizeEnum(form.getRegion()));
-            platform.setDefaultLanguage(normalizeLanguage(form.getLanguage()));
-            platform.setDefaultTimezone(clean(form.getTimezone()));
+            platform.setDefaultRegion(normalizeEnum(form.getDefaultRegion()));
+            platform.setDefaultLanguage(normalizeLanguage(form.getDefaultLanguage()));
+            platform.setDefaultTimezone(clean(form.getDefaultTimezone()));
             platform.setHomeUrl(nullableUrl(form.getHomeUrl()));
             platform.setLogoSourceUrl(nullableText(form.getLogoSourceUrl()));
             platform.setLogoStorageKey(nullableText(form.getLogoStorageKey()));
@@ -138,9 +140,9 @@ public class InspirationAdminPlatformManagementService {
                 current.getPlatformKey(),
                 form.getPlatformName(),
                 form.getPlatformType(),
-                form.getRegion(),
-                form.getLanguage(),
-                form.getTimezone(),
+                form.getDefaultRegion(),
+                form.getDefaultLanguage(),
+                form.getDefaultTimezone(),
                 form.getHomeUrl(),
                 form.getLogoSourceUrl(),
                 form.getLifecycleStatus(),
@@ -215,9 +217,9 @@ public class InspirationAdminPlatformManagementService {
                     current.getPlatformKey(),
                     form.getPlatformName(),
                     form.getPlatformType(),
-                    form.getRegion(),
-                    form.getLanguage(),
-                    form.getTimezone(),
+                    form.getDefaultRegion(),
+                    form.getDefaultLanguage(),
+                    form.getDefaultTimezone(),
                     form.getHomeUrl(),
                     form.getLogoSourceUrl(),
                     form.getLifecycleStatus(),
@@ -245,9 +247,9 @@ public class InspirationAdminPlatformManagementService {
                     .eq(TbInspirationPlatform::getVersion, form.getVersion())
                     .set(TbInspirationPlatform::getPlatformName, clean(form.getPlatformName()))
                     .set(TbInspirationPlatform::getPlatformType, normalizeEnum(form.getPlatformType()))
-                    .set(TbInspirationPlatform::getDefaultRegion, normalizeEnum(form.getRegion()))
-                    .set(TbInspirationPlatform::getDefaultLanguage, normalizeLanguage(form.getLanguage()))
-                    .set(TbInspirationPlatform::getDefaultTimezone, clean(form.getTimezone()))
+                    .set(TbInspirationPlatform::getDefaultRegion, normalizeEnum(form.getDefaultRegion()))
+                    .set(TbInspirationPlatform::getDefaultLanguage, normalizeLanguage(form.getDefaultLanguage()))
+                    .set(TbInspirationPlatform::getDefaultTimezone, clean(form.getDefaultTimezone()))
                     .set(TbInspirationPlatform::getHomeUrl, nullableUrl(form.getHomeUrl()))
                     .set(TbInspirationPlatform::getLogoSourceUrl, nullableText(form.getLogoSourceUrl()))
                     .set(TbInspirationPlatform::getLogoStorageKey, nullableText(form.getLogoStorageKey()))
@@ -261,6 +263,7 @@ public class InspirationAdminPlatformManagementService {
             if (updated != 1) {
                 throw new BusinessException(Code.INSP_VERSION_CONFLICT);
             }
+            hotspotItemMapper.markHotspotsDirtyByPlatformIds(List.of(current.getId()));
 
             TbInspirationPlatform after = requirePlatform(current.getPlatformKey());
             auditLogService.recordSystemAction(
@@ -335,11 +338,11 @@ public class InspirationAdminPlatformManagementService {
         List<InspirationAdminFieldChangeVO> changes = new ArrayList<>();
         addChange(changes, "platformName", "平台名称", current.getPlatformName(), clean(form.getPlatformName()), false);
         addChange(changes, "platformType", "平台类型", current.getPlatformType(), normalizeEnum(form.getPlatformType()), false);
-        addChange(changes, "region", "默认地区", current.getDefaultRegion(), normalizeEnum(form.getRegion()), false);
-        addChange(changes, "language", "默认语言", current.getDefaultLanguage(), normalizeLanguage(form.getLanguage()), false);
-        addChange(changes, "timezone", "默认时区", current.getDefaultTimezone(), clean(form.getTimezone()), false);
-        addChange(changes, "homeUrl", "官网", clean(current.getHomeUrl()), clean(form.getHomeUrl()), false);
-        addChange(changes, "logoSourceUrl", "Logo", clean(current.getLogoSourceUrl()), clean(form.getLogoSourceUrl()), false);
+        addChange(changes, "defaultRegion", "默认区域", current.getDefaultRegion(), normalizeEnum(form.getDefaultRegion()), false);
+        addChange(changes, "defaultLanguage", "默认语言", current.getDefaultLanguage(), normalizeLanguage(form.getDefaultLanguage()), false);
+        addChange(changes, "defaultTimezone", "默认时区", current.getDefaultTimezone(), clean(form.getDefaultTimezone()), false);
+        addChange(changes, "homeUrl", "平台官网", clean(current.getHomeUrl()), clean(form.getHomeUrl()), false);
+        addChange(changes, "logoSourceUrl", "平台 Logo", clean(current.getLogoSourceUrl()), clean(form.getLogoSourceUrl()), false);
         addChange(changes, "logoStorageKey", "Logo 存储", clean(current.getLogoStorageKey()), clean(form.getLogoStorageKey()), false);
         addChange(
                 changes,
@@ -349,10 +352,10 @@ public class InspirationAdminPlatformManagementService {
                 String.join("、", normalizeAliases(form.getAliases())),
                 false
         );
-        addChange(changes, "catalogVisible", "目录可见", current.getCatalogVisible(), form.getCatalogVisible(), true);
-        addChange(changes, "lifecycleStatus", "生命周期", current.getLifecycleStatus(), normalizeEnum(form.getLifecycleStatus()), true);
-        addChange(changes, "heatWeight", "热度权重", current.getHeatWeight(), form.getHeatWeight(), true);
-        addChange(changes, "sortWeight", "目录排序", current.getSortWeight(), form.getSortWeight(), false);
+        addChange(changes, "catalogVisible", "前台目录入口", current.getCatalogVisible(), form.getCatalogVisible(), true);
+        addChange(changes, "lifecycleStatus", "平台生命周期", current.getLifecycleStatus(), normalizeEnum(form.getLifecycleStatus()), true);
+        addChange(changes, "heatWeight", "平台热度权重", current.getHeatWeight(), form.getHeatWeight(), true);
+        addChange(changes, "sortWeight", "目录排序值", current.getSortWeight(), form.getSortWeight(), false);
         return changes;
     }
 
@@ -362,9 +365,9 @@ public class InspirationAdminPlatformManagementService {
         payload.put("version", form.getVersion());
         payload.put("platformName", clean(form.getPlatformName()));
         payload.put("platformType", normalizeEnum(form.getPlatformType()));
-        payload.put("region", normalizeEnum(form.getRegion()));
-        payload.put("language", normalizeLanguage(form.getLanguage()));
-        payload.put("timezone", clean(form.getTimezone()));
+        payload.put("defaultRegion", normalizeEnum(form.getDefaultRegion()));
+        payload.put("defaultLanguage", normalizeLanguage(form.getDefaultLanguage()));
+        payload.put("defaultTimezone", clean(form.getDefaultTimezone()));
         payload.put("homeUrl", clean(form.getHomeUrl()));
         payload.put("logoSourceUrl", clean(form.getLogoSourceUrl()));
         payload.put("logoStorageKey", clean(form.getLogoStorageKey()));
@@ -411,9 +414,9 @@ public class InspirationAdminPlatformManagementService {
             String platformKey,
             String platformName,
             String platformType,
-            String region,
-            String language,
-            String timezone,
+            String defaultRegion,
+            String defaultLanguage,
+            String defaultTimezone,
             String homeUrl,
             String logoSourceUrl,
             String lifecycleStatus,
@@ -422,15 +425,15 @@ public class InspirationAdminPlatformManagementService {
         if (platformKey.isBlank()
                 || clean(platformName).isBlank()
                 || !PLATFORM_TYPES.contains(normalizeEnum(platformType))
-                || normalizeEnum(region).isBlank()
-                || normalizeLanguage(language).isBlank()
+                || normalizeEnum(defaultRegion).isBlank()
+                || normalizeLanguage(defaultLanguage).isBlank()
                 || !LIFECYCLE_STATUSES.contains(normalizeEnum(lifecycleStatus))
                 || heatWeight == null
                 || heatWeight.compareTo(new BigDecimal("0.1000")) < 0
                 || heatWeight.compareTo(new BigDecimal("10.0000")) > 0) {
             throw new BusinessException(Code.INSP_INVALID_ARGUMENT);
         }
-        validateTimezone(timezone);
+        validateTimezone(defaultTimezone);
         validateOptionalHttpUrl(homeUrl);
         validateOptionalAssetUrl(logoSourceUrl);
     }

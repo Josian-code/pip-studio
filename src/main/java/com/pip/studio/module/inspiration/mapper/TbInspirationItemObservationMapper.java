@@ -49,6 +49,52 @@ public interface TbInspirationItemObservationMapper extends BaseMapper<TbInspira
     );
 
     /**
+     * 批量查询指定渠道事实最近两条有效热榜观测。
+     *
+     * @param capturedBefore 不读取未来观测，并用于分区上界裁剪
+     */
+    List<TbInspirationItemObservation> listLatestHeatObservations(
+            @Param("channelItemIds") Collection<Long> channelItemIds,
+            @Param("cutoffDate") LocalDate cutoffDate,
+            @Param("capturedBefore") LocalDateTime capturedBefore
+    );
+
+    /**
+     * 查询最近保留窗口内尚未完成全网排名物化的已关闭采集窗口。
+     *
+     * @param cutoffTime 最早保留时间
+     * @param closedBefore 只处理该时间之前已经关闭的窗口
+     * @param windowMinutes 窗口大小，单位分钟
+     * @param limit 本轮最多领取的窗口数量
+     * @return 待物化窗口开始时间
+     */
+    List<LocalDateTime> listPendingHeatRankWindows(
+            @Param("cutoffTime") LocalDateTime cutoffTime,
+            @Param("closedBefore") LocalDateTime closedBefore,
+            @Param("windowMinutes") Integer windowMinutes,
+            @Param("limit") Integer limit
+    );
+
+    /**
+     * 获取观测排名物化事务锁；锁只在当前短事务内有效。
+     *
+     * @return 是否获得锁
+     */
+    Boolean tryLockHeatRankMaterialization();
+
+    /**
+     * 为一个已关闭采集窗口批量补齐全网热度排名。
+     *
+     * @param windowStart 窗口开始时间
+     * @param windowEnd 窗口结束时间
+     * @return 更新观测数量
+     */
+    int materializeHeatRanks(
+            @Param("windowStart") LocalDateTime windowStart,
+            @Param("windowEnd") LocalDateTime windowEnd
+    );
+
+    /**
      * 批量查询每个归一化热点最近一次历史观测，用于计算统一热度变化。
      */
     List<TbInspirationItemObservation> selectLatestByHotspotItemIds(

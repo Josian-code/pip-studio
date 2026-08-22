@@ -2,15 +2,19 @@ package com.pip.studio.module.inspiration.service.hotspot;
 
 import com.pip.studio.module.inspiration.mapper.TbHotspotItemMapper;
 import com.pip.studio.module.inspiration.service.ops.HotspotCacheService;
+import org.springframework.beans.factory.annotation.Autowired;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.function.Supplier;
 
 /**
  * 全局热点热度重算服务，独立于渠道采集推进掉榜新鲜度衰减、跨平台共振和统一热度更新。
@@ -31,13 +35,37 @@ public class HotspotHeatRecalculationService {
     private final TbHotspotItemMapper hotspotItemMapper;
     private final HotspotCacheService hotspotCacheService;
     private final Clock clock;
+    private HotspotIncrementalHeatRecalculationService incrementalService;
+    private TransactionTemplate legacyTransactionTemplate;
+
+    /**
+     * 注入新的增量重算实现。旧 SQL 仅作为人工兼容入口保留。
+     *
+     * @param service 增量热度重算服务
+     */
+    @Autowired(required = false)
+    public void setIncrementalService(HotspotIncrementalHeatRecalculationService service) {
+        this.incrementalService = service;
+    }
+
+    /**
+     * 旧 SQL 兼容入口只在短事务内执行；正常调度不会进入该路径。
+     */
+    @Autowired(required = false)
+    public void setTransactionManager(PlatformTransactionManager transactionManager) {
+        if (transactionManager == null) {
+            return;
+        }
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.legacyTransactionTemplate = template;
+    }
 
     /**
      * 执行调度触发的全局热度重算。同一时间窗只允许一个实例实际执行。
      *
      * @return 本次重算结果
      */
-    @Transactional(rollbackFor = Exception.class)
     public RecalculationResult recalculateScheduled() {
         return recalculateScheduled(currentTime());
     }
@@ -48,22 +76,26 @@ public class HotspotHeatRecalculationService {
      * @param calculatedAt 本轮计算时间
      * @return 本次重算结果
      */
-    @Transactional(rollbackFor = Exception.class)
     public RecalculationResult recalculateScheduled(LocalDateTime calculatedAt) {
-        LocalDateTime calculationTime = normalizedTime(calculatedAt);
-        LocalDateTime windowStart = windowStart(calculationTime);
-        LocalDateTime cutoffTime = calculationTime.minusDays(ACTIVE_HOTSPOT_WINDOW_DAYS);
-        if (!Boolean.TRUE.equals(hotspotItemMapper.tryLockGlobalHeatRecalculation())) {
-            return RecalculationResult.lockSkipped(calculationTime);
+        if (incrementalService != null) {
+            return adapt(incrementalService.recalculateScheduled(calculatedAt, false));
         }
-        if (!Boolean.TRUE.equals(hotspotItemMapper.hasGlobalHeatRecalculationDue(
-                cutoffTime,
-                windowStart,
-                HotspotTrendSnapshotCalculator.HEAT_ALGORITHM_VERSION
-        ))) {
-            return RecalculationResult.windowSkipped(calculationTime);
-        }
-        return executeRecalculation(cutoffTime, calculationTime);
+        return inLegacyTransaction(() -> {
+            LocalDateTime calculationTime = normalizedTime(calculatedAt);
+            LocalDateTime windowStart = windowStart(calculationTime);
+            LocalDateTime cutoffTime = calculationTime.minusDays(ACTIVE_HOTSPOT_WINDOW_DAYS);
+            if (!Boolean.TRUE.equals(hotspotItemMapper.tryLockGlobalHeatRecalculation())) {
+                return RecalculationResult.lockSkipped(calculationTime);
+            }
+            if (!Boolean.TRUE.equals(hotspotItemMapper.hasGlobalHeatRecalculationDue(
+                    cutoffTime,
+                    windowStart,
+                    HotspotTrendSnapshotCalculator.HEAT_ALGORITHM_VERSION
+            ))) {
+                return RecalculationResult.windowSkipped(calculationTime);
+            }
+            return executeRecalculation(cutoffTime, calculationTime);
+        });
     }
 
     /**
@@ -71,16 +103,20 @@ public class HotspotHeatRecalculationService {
      *
      * @return 本次重算结果
      */
-    @Transactional(rollbackFor = Exception.class)
     public RecalculationResult forceRecalculate() {
-        LocalDateTime calculationTime = currentTime();
-        if (!Boolean.TRUE.equals(hotspotItemMapper.tryLockGlobalHeatRecalculation())) {
-            return RecalculationResult.lockSkipped(calculationTime);
+        if (incrementalService != null) {
+            return adapt(incrementalService.recalculateAll(currentTime()));
         }
-        return executeRecalculation(
-                calculationTime.minusDays(ACTIVE_HOTSPOT_WINDOW_DAYS),
-                calculationTime
-        );
+        return inLegacyTransaction(() -> {
+            LocalDateTime calculationTime = currentTime();
+            if (!Boolean.TRUE.equals(hotspotItemMapper.tryLockGlobalHeatRecalculation())) {
+                return RecalculationResult.lockSkipped(calculationTime);
+            }
+            return executeRecalculation(
+                    calculationTime.minusDays(ACTIVE_HOTSPOT_WINDOW_DAYS),
+                    calculationTime
+            );
+        });
     }
 
     private RecalculationResult executeRecalculation(
@@ -114,6 +150,24 @@ public class HotspotHeatRecalculationService {
 
     private LocalDateTime currentTime() {
         return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+    }
+
+    private <T> T inLegacyTransaction(Supplier<T> operation) {
+        if (legacyTransactionTemplate == null) {
+            return operation.get();
+        }
+        return legacyTransactionTemplate.execute(status -> operation.get());
+    }
+
+    private RecalculationResult adapt(
+            HotspotIncrementalHeatRecalculationService.RecalculationResult result
+    ) {
+        return new RecalculationResult(
+                result.calculatedAt(),
+                result.updatedCount(),
+                result.skipped(),
+                result.skipReason()
+        );
     }
 
     private LocalDateTime normalizedTime(LocalDateTime value) {

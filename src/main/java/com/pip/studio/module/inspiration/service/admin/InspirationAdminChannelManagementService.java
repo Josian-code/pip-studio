@@ -11,6 +11,7 @@ import com.pip.studio.module.audit.service.AuditLogService;
 import com.pip.studio.module.inspiration.entity.TbInspirationChannel;
 import com.pip.studio.module.inspiration.entity.TbInspirationPlatform;
 import com.pip.studio.module.inspiration.mapper.TbInspirationChannelMapper;
+import com.pip.studio.module.inspiration.mapper.TbHotspotItemMapper;
 import com.pip.studio.module.inspiration.mapper.TbInspirationPlatformMapper;
 import com.pip.studio.module.inspiration.model.dto.InspirationAdminChangePreviewSnapshot;
 import com.pip.studio.module.inspiration.model.form.admin.InspirationAdminChannelCreateForm;
@@ -65,6 +66,7 @@ public class InspirationAdminChannelManagementService {
     );
 
     private final TbInspirationChannelMapper channelMapper;
+    private final TbHotspotItemMapper hotspotItemMapper;
     private final TbInspirationPlatformMapper platformMapper;
     private final InspirationAdminCatalogQueryService queryService;
     private final InspirationAdminChangePreviewCacheService previewCacheService;
@@ -330,6 +332,7 @@ public class InspirationAdminChannelManagementService {
             if (updated != 1) {
                 throw new BusinessException(Code.INSP_VERSION_CONFLICT);
             }
+            hotspotItemMapper.markHotspotsDirtyByChannelIds(List.of(current.getId()));
 
             TbInspirationChannel after = requireChannel(current.getId());
             auditLogService.recordSystemAction(

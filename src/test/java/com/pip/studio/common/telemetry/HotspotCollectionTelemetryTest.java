@@ -96,6 +96,45 @@ class HotspotCollectionTelemetryTest {
     }
 
     @Test
+    void recordsHeatTaskCountsAndPhaseTimings() {
+        SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+        HotspotCollectionTelemetry telemetry = new HotspotCollectionTelemetry(
+                meterRegistry,
+                ObservationRegistry.create()
+        );
+
+        telemetry.recordHeatTask(
+                HotspotCollectionTelemetry.HEAT_RECALCULATION,
+                "success",
+                100L,
+                5L,
+                5L,
+                3L,
+                1L,
+                0L,
+                1L,
+                42L,
+                10L,
+                20L,
+                30L
+        );
+
+        assertThat(meterRegistry.get(HotspotCollectionTelemetry.HEAT_RECALCULATION)
+                .tag("result", "success")
+                .timer()
+                .count()).isEqualTo(1L);
+        assertThat(meterRegistry.get(HotspotCollectionTelemetry.HEAT_RECALCULATION + ".updated")
+                .tag("result", "success")
+                .counter()
+                .count()).isEqualTo(3D);
+        assertThat(meterRegistry.get(HotspotCollectionTelemetry.HEAT_RECALCULATION
+                        + ".oldest_dirty_age_seconds")
+                .tag("result", "success")
+                .summary()
+                .totalAmount()).isEqualTo(42D);
+    }
+
+    @Test
     void createsOpenTelemetrySpanThroughMicrometerObservationBridge() {
         CollectingSpanExporter exporter = new CollectingSpanExporter();
         SdkTracerProvider tracerProvider = SdkTracerProvider.builder()

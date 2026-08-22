@@ -127,9 +127,9 @@ export interface AdminPlatform {
   platformKey: string;
   platformName: string;
   platformType?: string | null;
-  region?: string | null;
-  language?: string | null;
-  timezone?: string | null;
+  defaultRegion?: string | null;
+  defaultLanguage?: string | null;
+  defaultTimezone?: string | null;
   homeUrl?: string | null;
   logoUrl?: string | null;
   logoStatus?: string | null;
@@ -626,14 +626,12 @@ export interface AdminPlatformCreatePayload {
   platformKey: string;
   platformName: string;
   platformType: string;
-  region: string;
-  language: string;
-  timezone: string;
+  defaultRegion: string;
+  defaultLanguage: string;
+  defaultTimezone: string;
   homeUrl: string;
   logoSourceUrl: string;
-  logoStorageKey: string;
   aliases: string[];
-  catalogVisible: boolean;
   lifecycleStatus: string;
   heatWeight: number;
   sortWeight: number;
@@ -641,8 +639,9 @@ export interface AdminPlatformCreatePayload {
 
 export interface AdminPlatformUpdatePayload extends Omit<
   AdminPlatformCreatePayload,
-  'logoSourceUrl' | 'logoStorageKey'
+  'logoSourceUrl'
 > {
+  catalogVisible: boolean;
   version: number;
   logoSourceUrl?: string;
   logoStorageKey?: string;

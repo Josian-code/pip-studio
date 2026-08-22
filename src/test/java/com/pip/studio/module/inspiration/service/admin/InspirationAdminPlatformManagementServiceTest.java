@@ -2,6 +2,7 @@ package com.pip.studio.module.inspiration.service.admin;
 
 import com.pip.studio.module.audit.service.AuditLogService;
 import com.pip.studio.module.inspiration.entity.TbInspirationPlatform;
+import com.pip.studio.module.inspiration.mapper.TbHotspotItemMapper;
 import com.pip.studio.module.inspiration.mapper.TbInspirationChannelMapper;
 import com.pip.studio.module.inspiration.mapper.TbInspirationPlatformMapper;
 import com.pip.studio.module.inspiration.model.dto.InspirationAdminChangePreviewSnapshot;
@@ -27,6 +28,8 @@ class InspirationAdminPlatformManagementServiceTest {
 
     @Mock
     private TbInspirationPlatformMapper platformMapper;
+    @Mock
+    private TbHotspotItemMapper hotspotItemMapper;
     @Mock
     private TbInspirationChannelMapper channelMapper;
     @Mock
@@ -66,6 +69,7 @@ class InspirationAdminPlatformManagementServiceTest {
     private InspirationAdminPlatformManagementService service() {
         return new InspirationAdminPlatformManagementService(
                 platformMapper,
+                hotspotItemMapper,
                 channelMapper,
                 queryService,
                 previewCacheService,
@@ -101,9 +105,9 @@ class InspirationAdminPlatformManagementServiceTest {
         form.setVersion(4L);
         form.setPlatformName("Daily Hot News");
         form.setPlatformType("media");
-        form.setRegion("global");
-        form.setLanguage("zh-CN");
-        form.setTimezone("Asia/Shanghai");
+        form.setDefaultRegion("global");
+        form.setDefaultLanguage("zh-CN");
+        form.setDefaultTimezone("Asia/Shanghai");
         form.setHomeUrl("https://daily.example");
         form.setAliases(List.of("Daily"));
         form.setCatalogVisible(true);

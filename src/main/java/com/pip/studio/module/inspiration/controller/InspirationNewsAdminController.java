@@ -148,9 +148,9 @@ public class InspirationNewsAdminController {
         return BaseResultFactory.creatSuccessResult(inspirationAdminQueryFacade.listPlatforms(
                 InspirationNewsPlatformQuery.builder()
                         .platformKey(form.getPlatformKey())
-                        .status(form.getStatus())
-                        .region(form.getRegion())
-                        .contentType(form.getPlatformType())
+                        .lifecycleStatus(form.getLifecycleStatus())
+                        .defaultRegion(form.getDefaultRegion())
+                        .platformType(form.getPlatformType())
                         .collectMode(form.getCollectMode())
                         .capability(form.getCapability())
                         .sourceScope(form.getSourceScope())

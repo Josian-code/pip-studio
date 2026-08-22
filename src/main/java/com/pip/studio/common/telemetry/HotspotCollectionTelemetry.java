@@ -28,6 +28,10 @@ public class HotspotCollectionTelemetry {
     public static final String PARSE = "hotspot.parse";
     public static final String PERSIST = "hotspot.persist";
     public static final String OBSERVE = "hotspot.observe";
+    public static final String HEAT_RECALCULATION = "hotspot.heat.recalculation";
+    public static final String HEAT_DECAY = "hotspot.heat.decay";
+    public static final String HEAT_FULL_RECALCULATION = "hotspot.heat.full_recalculation";
+    public static final String HEAT_RANK_MATERIALIZATION = "hotspot.heat.rank_materialization";
 
     private static final Set<String> OPERATIONS = Set.of(
             SCHEDULE,
@@ -36,7 +40,11 @@ public class HotspotCollectionTelemetry {
             FETCH,
             PARSE,
             PERSIST,
-            OBSERVE
+            OBSERVE,
+            HEAT_RECALCULATION,
+            HEAT_DECAY,
+            HEAT_FULL_RECALCULATION,
+            HEAT_RANK_MATERIALIZATION
     );
     private static final Set<String> MODES = Set.of("rss", "json", "html", "adapter", "unknown");
     private static final Set<String> RESULTS = Set.of(
@@ -145,6 +153,105 @@ public class HotspotCollectionTelemetry {
                 0L,
                 Math.max(0L, itemCount)
         );
+    }
+
+    /**
+     * 记录热点热度任务的低基数运行指标。计数项使用 Counter，年龄使用 Summary，避免把任务明细放进 metric tag。
+     */
+    public void recordHeatTask(
+            String task,
+            String result,
+            long durationNanos,
+            long candidateCount,
+            long calculatedCount,
+            long updatedCount,
+            long conflictCount,
+            long failureCount,
+            long retryCount,
+            long oldestDirtyAgeSeconds
+    ) {
+        recordHeatTask(
+                task,
+                result,
+                durationNanos,
+                candidateCount,
+                calculatedCount,
+                updatedCount,
+                conflictCount,
+                failureCount,
+                retryCount,
+                oldestDirtyAgeSeconds,
+                0L,
+                0L,
+                0L
+        );
+    }
+
+    /**
+     * 记录热度任务总耗时及读、算、写三个阶段耗时。
+     */
+    public void recordHeatTask(
+            String task,
+            String result,
+            long durationNanos,
+            long candidateCount,
+            long calculatedCount,
+            long updatedCount,
+            long conflictCount,
+            long failureCount,
+            long retryCount,
+            long oldestDirtyAgeSeconds,
+            long readDurationNanos,
+            long calculationDurationNanos,
+            long writeDurationNanos
+    ) {
+        String safeTask = operation(task);
+        String safeResult = result(result);
+        if (meterRegistry == null) {
+            return;
+        }
+        String[] tags = {"result", safeResult};
+        Timer.builder(safeTask)
+                .description("热点热度任务耗时")
+                .tags(tags)
+                .register(meterRegistry)
+                .record(Math.max(0L, durationNanos), TimeUnit.NANOSECONDS);
+        recordHeatTimer(safeTask + ".read", tags, readDurationNanos);
+        recordHeatTimer(safeTask + ".calculate", tags, calculationDurationNanos);
+        recordHeatTimer(safeTask + ".write", tags, writeDurationNanos);
+        recordHeatCounter(safeTask + ".candidates", tags, candidateCount);
+        recordHeatCounter(safeTask + ".calculated", tags, calculatedCount);
+        recordHeatCounter(safeTask + ".updated", tags, updatedCount);
+        recordHeatCounter(safeTask + ".conflicts", tags, conflictCount);
+        recordHeatCounter(safeTask + ".failures", tags, failureCount);
+        recordHeatCounter(safeTask + ".retries", tags, retryCount);
+        DistributionSummary.builder(safeTask + ".oldest_dirty_age_seconds")
+                .description("热点热度任务最老待处理数据年龄")
+                .baseUnit("seconds")
+                .tags(tags)
+                .register(meterRegistry)
+                .record(Math.max(0L, oldestDirtyAgeSeconds));
+    }
+
+    private void recordHeatTimer(String name, String[] tags, long durationNanos) {
+        if (durationNanos <= 0L) {
+            return;
+        }
+        Timer.builder(name)
+                .description("热点热度任务阶段耗时")
+                .tags(tags)
+                .register(meterRegistry)
+                .record(durationNanos, TimeUnit.NANOSECONDS);
+    }
+
+    private void recordHeatCounter(String name, String[] tags, long value) {
+        if (value <= 0L) {
+            return;
+        }
+        Counter.builder(name)
+                .tags(tags)
+                .register(meterRegistry)
+                .increment(value);
     }
 
     private void recordMetrics(

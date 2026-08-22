@@ -293,6 +293,36 @@
           )
     </select>
 
+    <select id="listHeatRecalculationItems"
+            resultType="com.pip.studio.module.inspiration.entity.TbInspirationChannelItem">
+        SELECT
+            i.f_id AS "id",
+            i.f_channel_id AS "channelId",
+            i.f_current_rank_no AS "currentRankNo",
+            i.f_heat_available AS "heatAvailable",
+            i.f_current_raw_heat_value AS "currentRawHeatValue",
+            i.f_heat_score AS "heatScore",
+            CAST(i.f_meta_json AS text) AS "metaJson",
+            i.f_last_seen_time AS "lastSeenTime",
+            i.f_presence_status AS "presenceStatus"
+        FROM tb_inspiration_channel_item i
+        WHERE i.f_channel_id IN
+        <foreach collection="channelIds" item="channelId"
+                 open="(" separator="," close=")">
+            #{channelId}
+        </foreach>
+          AND i.f_deleted = 0
+          AND i.f_last_seen_time &gt;= #{cutoffTime}
+          AND i.f_expire_time &gt; #{calculatedAt}
+          AND (
+              i.f_presence_status = 'active'
+              OR (
+                  i.f_presence_status IN ('off_board', 'stale')
+                  AND i.f_heat_score &gt; 0
+              )
+          )
+    </select>
+
     <select id="selectHotspotSourceContext"
             resultType="com.pip.studio.module.inspiration.model.dto.HotspotSourceContext">
         SELECT

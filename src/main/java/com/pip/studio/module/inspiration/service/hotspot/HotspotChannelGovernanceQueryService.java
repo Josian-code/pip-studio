@@ -270,9 +270,9 @@ public class HotspotChannelGovernanceQueryService {
         LocalDateTime runSince = now.minusHours(PLATFORM_RUN_WINDOW_HOURS);
         LocalDateTime itemSince = now.minusDays(PLATFORM_ACTIVE_ITEM_DAYS);
         String platformKey = clean(safeQuery.getPlatformKey());
-        String status = clean(safeQuery.getStatus());
-        String region = clean(safeQuery.getRegion());
-        String contentType = clean(safeQuery.getContentType());
+        String lifecycleStatus = clean(safeQuery.getLifecycleStatus());
+        String defaultRegion = clean(safeQuery.getDefaultRegion());
+        String platformType = clean(safeQuery.getPlatformType());
         String collectMode = clean(safeQuery.getCollectMode());
         String capability = clean(safeQuery.getCapability());
         String sourceScope = clean(safeQuery.getSourceScope());
@@ -283,9 +283,9 @@ public class HotspotChannelGovernanceQueryService {
         String keyword = clean(safeQuery.getKeyword());
         List<InspirationNewsPlatformDTO> platforms = safeList(platformMapper.listAdminPlatformSummaries(
                 platformKey,
-                status,
-                region,
-                contentType,
+                lifecycleStatus,
+                defaultRegion,
+                platformType,
                 collectMode,
                 capability,
                 sourceScope,
@@ -302,9 +302,9 @@ public class HotspotChannelGovernanceQueryService {
         )).stream().map(this::toInspirationNewsPlatformDTO).toList();
         long total = safeLong(platformMapper.countAdminPlatformSummaries(
                 platformKey,
-                status,
-                region,
-                contentType,
+                lifecycleStatus,
+                defaultRegion,
+                platformType,
                 collectMode,
                 capability,
                 sourceScope,
@@ -706,9 +706,9 @@ public class HotspotChannelGovernanceQueryService {
                 .platformKey(clean(row.getPlatformKey()))
                 .platformName(firstNotBlank(row.getPlatformName(), row.getPlatformKey()))
                 .platformType(firstNotBlank(row.getPlatformType(), "other"))
-                .region(firstNotBlank(row.getRegion(), "-"))
-                .language(firstNotBlank(row.getLanguage(), "-"))
-                .timezone(firstNotBlank(row.getTimezone(), "UTC"))
+                .defaultRegion(firstNotBlank(row.getDefaultRegion(), "-"))
+                .defaultLanguage(firstNotBlank(row.getDefaultLanguage(), "-"))
+                .defaultTimezone(firstNotBlank(row.getDefaultTimezone(), "UTC"))
                 .homeUrl(clean(row.getHomeUrl()))
                 .logoSourceUrl(clean(row.getLogoSourceUrl()))
                 .logoStorageKey(clean(row.getLogoStorageKey()))

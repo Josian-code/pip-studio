@@ -36,15 +36,15 @@ public class InspirationAdminPlatformUpdateForm {
 
     @NotBlank
     @Size(max = 32)
-    private String region;
+    private String defaultRegion;
 
     @NotBlank
     @Size(max = 32)
-    private String language;
+    private String defaultLanguage;
 
     @NotBlank
     @Size(max = 64)
-    private String timezone;
+    private String defaultTimezone;
 
     @Size(max = 2048)
     private String homeUrl = "";

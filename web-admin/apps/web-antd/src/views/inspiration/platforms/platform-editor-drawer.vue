@@ -15,8 +15,10 @@ import {
   platformTypeOptions,
   regionOptions,
 } from '#/features/inspiration/model';
+import { getPipAssetUrl } from '#/lib/pip-entry';
 import {
   Alert,
+  Avatar,
   Button,
   Col,
   Drawer,
@@ -34,19 +36,18 @@ import {
 interface PlatformFormState {
   aliasesText: string;
   catalogVisible: boolean;
+  defaultLanguage: string;
+  defaultRegion: string;
+  defaultTimezone: string;
   heatWeight: number;
   homeUrl: string;
-  language: string;
   lifecycleStatus: string;
   logoSourceUrl: string;
-  logoStorageKey: string;
   platformKey: string;
   platformName: string;
   platformType: string;
   reason: string;
-  region: string;
   sortWeight: number;
-  timezone: string;
 }
 
 const props = withDefaults(
@@ -72,19 +73,18 @@ const formRef = ref<FormInstance>();
 const form = reactive<PlatformFormState>({
   aliasesText: '',
   catalogVisible: false,
+  defaultLanguage: 'zh-CN',
+  defaultRegion: 'global',
+  defaultTimezone: 'Asia/Shanghai',
   heatWeight: 1,
   homeUrl: '',
-  language: 'zh-CN',
   lifecycleStatus: 'active',
   logoSourceUrl: '',
-  logoStorageKey: '',
   platformKey: '',
   platformName: '',
   platformType: 'other',
   reason: '',
-  region: 'global',
   sortWeight: 0,
-  timezone: 'Asia/Shanghai',
 });
 
 const editing = computed(() => Boolean(props.platform));
@@ -95,11 +95,11 @@ const title = computed(() =>
 );
 
 const rules: Record<string, Rule[]> = {
+  defaultLanguage: [{ message: '请输入默认语言', required: true }],
+  defaultTimezone: [{ message: '请输入默认时区', required: true }],
   homeUrl: [{ message: '请输入有效的网址', type: 'url' }],
-  language: [{ message: '请输入默认语言', required: true }],
-  platformKey: [{ message: '请输入 Platform Key', required: true }],
+  platformKey: [{ message: '请输入平台标识', required: true }],
   platformName: [{ message: '请输入平台名称', required: true }],
-  timezone: [{ message: '请输入默认时区', required: true }],
 };
 
 function resetForm() {
@@ -108,17 +108,16 @@ function resetForm() {
   form.catalogVisible = Boolean(platform?.catalogVisible);
   form.heatWeight = Number(platform?.heatWeight ?? 1);
   form.homeUrl = platform?.homeUrl || '';
-  form.language = platform?.language || 'zh-CN';
+  form.defaultLanguage = platform?.defaultLanguage || 'zh-CN';
   form.lifecycleStatus = platform?.lifecycleStatus || 'active';
   form.logoSourceUrl = '';
-  form.logoStorageKey = '';
   form.platformKey = platform?.platformKey || '';
   form.platformName = platform?.platformName || '';
   form.platformType = platform?.platformType || 'other';
   form.reason = '';
-  form.region = platform?.region || 'global';
+  form.defaultRegion = platform?.defaultRegion || 'global';
   form.sortWeight = Number(platform?.sortWeight ?? 0);
-  form.timezone = platform?.timezone || 'Asia/Shanghai';
+  form.defaultTimezone = platform?.defaultTimezone || 'Asia/Shanghai';
   void nextTick(() => formRef.value?.clearValidate());
 }
 
@@ -138,19 +137,17 @@ function parseAliases() {
 function createPayload(): AdminPlatformCreatePayload {
   return {
     aliases: parseAliases(),
-    catalogVisible: form.catalogVisible,
+    defaultLanguage: form.defaultLanguage.trim(),
+    defaultRegion: form.defaultRegion,
+    defaultTimezone: form.defaultTimezone.trim(),
     heatWeight: Number(form.heatWeight),
     homeUrl: form.homeUrl.trim(),
-    language: form.language.trim(),
     lifecycleStatus: form.lifecycleStatus,
     logoSourceUrl: form.logoSourceUrl.trim(),
-    logoStorageKey: form.logoStorageKey.trim(),
     platformKey: form.platformKey.trim(),
     platformName: form.platformName.trim(),
     platformType: form.platformType,
-    region: form.region,
     sortWeight: Number(form.sortWeight),
-    timezone: form.timezone.trim(),
   };
 }
 
@@ -160,13 +157,13 @@ function buildPayload() {
     return created;
   }
 
-  const { logoSourceUrl, logoStorageKey, ...common } = created;
+  const { logoSourceUrl, ...common } = created;
   return {
     ...common,
+    catalogVisible: form.catalogVisible,
     reason: form.reason.trim(),
     version: Number(props.platform.version || 0),
     ...(logoSourceUrl ? { logoSourceUrl } : {}),
-    ...(logoStorageKey ? { logoStorageKey } : {}),
   } satisfies AdminPlatformUpdatePayload;
 }
 
@@ -183,6 +180,10 @@ function close() {
   if (!props.loading) {
     emit('update:open', false);
   }
+}
+
+function platformLogoUrl(value: null | string | undefined) {
+  return getPipAssetUrl(value, import.meta.env.BASE_URL);
 }
 </script>
 
@@ -220,14 +221,8 @@ function close() {
         @finish="submit"
       >
         <Row :gutter="16">
-          <Col :xs="24" :sm="12">
-            <FormItem label="Platform Key" name="platformKey">
-              <Input
-                v-model:value="form.platformKey"
-                :disabled="editing"
-                placeholder="例如 bilibili"
-              />
-            </FormItem>
+          <Col :span="24">
+            <div class="mb-4 text-base font-semibold">基础资料</div>
           </Col>
           <Col :xs="24" :sm="12">
             <FormItem label="平台名称" name="platformName">
@@ -235,6 +230,18 @@ function close() {
                 v-model:value="form.platformName"
                 placeholder="用户看到的平台名称"
               />
+            </FormItem>
+          </Col>
+          <Col :xs="24" :sm="12">
+            <FormItem label="平台标识" name="platformKey">
+              <Input
+                v-model:value="form.platformKey"
+                :disabled="editing"
+                placeholder="例如 bilibili"
+              />
+              <div class="mt-1 text-xs text-muted-foreground">
+                系统唯一标识，创建后不可修改
+              </div>
             </FormItem>
           </Col>
           <Col :xs="24" :sm="12">
@@ -246,29 +253,11 @@ function close() {
             </FormItem>
           </Col>
           <Col :xs="24" :sm="12">
-            <FormItem label="默认区域" name="region">
-              <Select v-model:value="form.region" :options="regionOptions" />
-            </FormItem>
-          </Col>
-          <Col :xs="24" :sm="12">
-            <FormItem label="默认语言" name="language">
-              <Input v-model:value="form.language" placeholder="例如 zh-CN" />
-            </FormItem>
-          </Col>
-          <Col :xs="24" :sm="12">
-            <FormItem label="默认时区" name="timezone">
-              <Input
-                v-model:value="form.timezone"
-                placeholder="例如 Asia/Shanghai"
-              />
-            </FormItem>
-          </Col>
-          <Col :span="24">
             <FormItem label="平台官网" name="homeUrl">
               <Input v-model:value="form.homeUrl" placeholder="https://..." />
             </FormItem>
           </Col>
-          <Col :span="24">
+          <Col :xs="24" :sm="12">
             <FormItem label="别名">
               <Input
                 v-model:value="form.aliasesText"
@@ -276,28 +265,75 @@ function close() {
               />
             </FormItem>
           </Col>
+          <Col :span="24">
+            <FormItem label="平台 Logo">
+              <div class="flex items-center gap-3">
+                <Avatar
+                  shape="square"
+                  :size="44"
+                  :src="platformLogoUrl(platform?.logoUrl) || undefined"
+                >
+                  {{ form.platformName.slice(0, 1) || 'P' }}
+                </Avatar>
+                <Input
+                  v-model:value="form.logoSourceUrl"
+                  :placeholder="
+                    editing
+                      ? '留空保持现有 Logo'
+                      : '填写本地受管资源路径或 HTTPS 地址'
+                  "
+                />
+              </div>
+            </FormItem>
+          </Col>
+
+          <Col :span="24">
+            <div class="mb-4 mt-2 text-base font-semibold">默认设置</div>
+          </Col>
           <Col :xs="24" :sm="12">
-            <FormItem label="Logo 来源地址">
-              <Input
-                v-model:value="form.logoSourceUrl"
-                :placeholder="
-                  editing
-                    ? '留空表示保持现有 Logo 来源'
-                    : '可选，填写受管资源地址'
-                "
+            <FormItem label="默认区域" name="defaultRegion">
+              <Select
+                v-model:value="form.defaultRegion"
+                :options="regionOptions"
               />
             </FormItem>
           </Col>
           <Col :xs="24" :sm="12">
-            <FormItem label="Logo 存储 Key">
+            <FormItem label="默认语言" name="defaultLanguage">
               <Input
-                v-model:value="form.logoStorageKey"
-                :placeholder="
-                  editing
-                    ? '留空表示保持现有存储 Key'
-                    : '可选，填写对象存储 Key'
-                "
+                v-model:value="form.defaultLanguage"
+                placeholder="例如 zh-CN"
               />
+            </FormItem>
+          </Col>
+          <Col :xs="24" :sm="12">
+            <FormItem label="默认时区" name="defaultTimezone">
+              <Input
+                v-model:value="form.defaultTimezone"
+                placeholder="例如 Asia/Shanghai"
+              />
+            </FormItem>
+          </Col>
+
+          <Col :span="24">
+            <div class="mb-4 mt-2 text-base font-semibold">治理与排序</div>
+          </Col>
+          <Col :xs="24" :sm="12">
+            <FormItem label="平台生命周期" name="lifecycleStatus">
+              <Select
+                v-model:value="form.lifecycleStatus"
+                :options="platformLifecycleOptions"
+              />
+            </FormItem>
+          </Col>
+          <Col v-if="editing" :xs="24" :sm="12">
+            <FormItem label="前台目录入口">
+              <div class="flex min-h-8 items-center justify-between gap-4">
+                <span class="text-sm text-muted-foreground">
+                  只控制平台入口，不停止渠道采集
+                </span>
+                <Switch v-model:checked="form.catalogVisible" />
+              </div>
             </FormItem>
           </Col>
           <Col :xs="24" :sm="12">
@@ -313,7 +349,7 @@ function close() {
             </FormItem>
           </Col>
           <Col :xs="24" :sm="12">
-            <FormItem label="目录排序权重">
+            <FormItem label="目录排序值">
               <InputNumber
                 v-model:value="form.sortWeight"
                 class="w-full"
@@ -321,23 +357,8 @@ function close() {
                 :precision="0"
                 :step="1"
               />
-            </FormItem>
-          </Col>
-          <Col :xs="24" :sm="12">
-            <FormItem label="平台生命周期" name="lifecycleStatus">
-              <Select
-                v-model:value="form.lifecycleStatus"
-                :options="platformLifecycleOptions"
-              />
-            </FormItem>
-          </Col>
-          <Col :xs="24" :sm="12">
-            <FormItem label="目录入口">
-              <div class="flex min-h-8 items-center justify-between gap-4">
-                <span class="text-muted-foreground text-sm">
-                  隐藏入口不会暂停所属渠道采集
-                </span>
-                <Switch v-model:checked="form.catalogVisible" />
+              <div class="mt-1 text-xs text-muted-foreground">
+                数值越小，在平台目录中越靠前
               </div>
             </FormItem>
           </Col>

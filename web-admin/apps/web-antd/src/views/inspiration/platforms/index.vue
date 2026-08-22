@@ -1,119 +1,259 @@
 <script setup lang="ts">
+import type { VbenFormSchema } from '#/adapter/form';
+import type { VxeTableGridOptions } from '#/adapter/vxe-table';
 import type {
   AdminPlatform,
   AdminPlatformCreatePayload,
   AdminPlatformUpdatePayload,
 } from '#/features/inspiration/api';
-
-import type { TableColumnsType } from 'ant-design-vue';
-
-import { computed } from 'vue';
+import type { AdminPlatformListFilters } from '#/features/inspiration/model/runtime/useAdminPlatformListRuntime';
 
 import { Page } from '@vben/common-ui';
 
+import { Avatar, Button, Space, Tag, message } from 'ant-design-vue';
+import { Pencil, Plus } from 'lucide-vue-next';
+
+import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import {
   formatAdminTime,
   formatCount,
   labelOf,
 } from '#/features/inspiration/model';
 import { useAdminPlatformListRuntime } from '#/features/inspiration/model/runtime/useAdminPlatformListRuntime';
-import {
-  Alert,
-  Avatar,
-  Button,
-  Card,
-  Col,
-  Form,
-  FormItem,
-  Input,
-  Pagination,
-  Row,
-  Select,
-  Space,
-  Table,
-  Tag,
-  message,
-} from 'ant-design-vue';
-import { Pencil, Plus, RefreshCw, Search } from 'lucide-vue-next';
+import { getPipAssetUrl } from '#/lib/pip-entry';
 
 import PlatformChangePreviewModal from './platform-change-preview-modal.vue';
 import PlatformEditorDrawer from './platform-editor-drawer.vue';
 
 const {
-  rows,
-  total,
-  loading,
-  error,
-  editorOpen,
+  channelCapabilityOptions,
+  channelCollectModeOptions,
+  channelIssueOptions,
+  channelSourceOptions,
+  cancelPreview,
+  catalogVisibilityOptions,
+  closeEditor,
+  confirmPreview,
   editorError,
   editorLoading,
+  editorOpen,
   editorPlatform,
-  previewOpen,
-  previewLoading,
-  previewError,
-  preview,
-  pendingPayload,
-  keyword,
-  status,
-  region,
-  collectMode,
-  platformType,
-  capabilityFilter,
-  sourceScope,
-  catalogVisibility,
-  issueStatus,
-  logoStatus,
-  limit,
-  offset,
-  statusOptions,
-  regionOptions,
-  modeOptions,
-  platformTypeOptions,
-  capabilityOptions,
-  sourceScopeOptions,
-  catalogVisibilityOptions,
-  issueStatusOptions,
-  logoStatusLabels,
+  initialFilters,
+  initialPage,
+  initialPageSize,
+  defaultRegionOptions,
+  lifecycleStatusOptions,
   logoStatusOptions,
-  hasFilters,
-  load,
-  search,
-  changePage,
-  changeLimit,
-  openPlatform,
   openCreate,
   openEdit,
-  closeEditor,
+  openPlatform,
+  pendingPayload,
+  platformTypeOptions,
+  preview,
+  previewError,
+  previewLoading,
+  previewOpen,
+  queryPlatforms,
   submitPlatform,
-  cancelPreview,
-  confirmPreview,
 } = useAdminPlatformListRuntime();
 
-const columns: TableColumnsType<AdminPlatform> = [
-  { dataIndex: 'platformName', key: 'platformName', title: '平台', width: 250 },
+function selectProps(options: Array<{ label: string; value: string }>) {
+  return {
+    allowClear: true,
+    options,
+    placeholder: '请选择',
+  };
+}
+
+const formSchema: VbenFormSchema[] = [
   {
-    dataIndex: 'lifecycleStatus',
-    key: 'lifecycleStatus',
-    title: '生命周期',
-    width: 104,
+    component: 'Input',
+    componentProps: {
+      allowClear: true,
+      placeholder: '平台名称、Key 或别名',
+    },
+    defaultValue: initialFilters.keyword,
+    fieldName: 'keyword',
+    label: '搜索平台',
   },
-  { key: 'capability', title: '能力', width: 220 },
-  { dataIndex: 'channelCount', key: 'channelCount', title: '渠道', width: 120 },
-  { dataIndex: 'healthStatus', key: 'healthStatus', title: '运行', width: 130 },
-  { dataIndex: 'logoStatus', key: 'logoStatus', title: 'Logo', width: 108 },
-  { key: 'users', title: '用户', width: 150 },
   {
-    dataIndex: 'lastSuccessTime',
-    key: 'lastSuccessTime',
-    title: '最近成功',
-    width: 168,
+    component: 'Select',
+    componentProps: selectProps(lifecycleStatusOptions),
+    defaultValue: initialFilters.lifecycleStatus,
+    fieldName: 'lifecycleStatus',
+    label: '平台生命周期',
   },
-  { fixed: 'right', key: 'action', title: '操作', width: 130 },
+  {
+    component: 'Select',
+    componentProps: selectProps(defaultRegionOptions),
+    defaultValue: initialFilters.defaultRegion,
+    fieldName: 'defaultRegion',
+    label: '默认区域',
+  },
+  {
+    component: 'Select',
+    componentProps: selectProps(platformTypeOptions),
+    defaultValue: initialFilters.platformType,
+    fieldName: 'platformType',
+    label: '平台类型',
+  },
+  {
+    component: 'Select',
+    componentProps: selectProps(channelCapabilityOptions),
+    defaultValue: initialFilters.capability,
+    fieldName: 'capability',
+    label: '所属渠道能力',
+  },
+  {
+    component: 'Select',
+    componentProps: selectProps(channelCollectModeOptions),
+    defaultValue: initialFilters.collectMode,
+    fieldName: 'collectMode',
+    label: '所属渠道采集方式',
+  },
+  {
+    component: 'Select',
+    componentProps: selectProps(channelSourceOptions),
+    defaultValue: initialFilters.sourceScope,
+    fieldName: 'sourceScope',
+    label: '所属渠道来源',
+  },
+  {
+    component: 'Select',
+    componentProps: selectProps(catalogVisibilityOptions),
+    defaultValue: initialFilters.catalogVisibility,
+    fieldName: 'catalogVisibility',
+    label: '前台目录入口',
+  },
+  {
+    component: 'Select',
+    componentProps: selectProps(channelIssueOptions),
+    defaultValue: initialFilters.issueStatus,
+    fieldName: 'issueStatus',
+    label: '渠道异常情况',
+  },
+  {
+    component: 'Select',
+    componentProps: selectProps(logoStatusOptions),
+    defaultValue: initialFilters.logoStatus,
+    fieldName: 'logoStatus',
+    label: 'Logo 状态',
+  },
 ];
 
-const currentPage = computed(
-  () => Math.floor(offset.value / Math.max(limit.value, 1)) + 1,
-);
+const gridOptions: VxeTableGridOptions<AdminPlatform> = {
+  columns: [
+    {
+      align: 'left',
+      field: 'platformName',
+      minWidth: 210,
+      slots: { default: 'platformName' },
+      title: '平台名称',
+    },
+    {
+      align: 'left',
+      field: 'platformKey',
+      minWidth: 170,
+      slots: { default: 'platformKey' },
+      title: '平台标识',
+    },
+    {
+      align: 'left',
+      field: 'platformType',
+      slots: { default: 'platformType' },
+      title: '平台类型',
+      width: 116,
+    },
+    {
+      align: 'left',
+      field: 'capability',
+      minWidth: 220,
+      slots: { default: 'capability' },
+      title: '渠道能力',
+    },
+    {
+      align: 'left',
+      field: 'channelCount',
+      minWidth: 190,
+      slots: { default: 'channelCount' },
+      title: '渠道概况',
+    },
+    {
+      align: 'left',
+      field: 'platformStatus',
+      minWidth: 180,
+      slots: { default: 'platformStatus' },
+      title: '平台状态',
+    },
+    {
+      align: 'left',
+      field: 'healthStatus',
+      slots: { default: 'healthStatus' },
+      minWidth: 190,
+      title: '采集运行',
+    },
+    {
+      align: 'left',
+      field: 'users',
+      minWidth: 170,
+      slots: { default: 'users' },
+      title: '用户数据',
+    },
+    {
+      align: 'left',
+      field: 'action',
+      fixed: 'right',
+      slots: { default: 'action' },
+      title: '操作',
+      width: 130,
+    },
+  ],
+  height: 'auto',
+  headerAlign: 'left',
+  keepSource: true,
+  pagerConfig: {
+    currentPage: initialPage,
+    pageSize: initialPageSize,
+    pageSizes: [10, 20, 30, 50, 100],
+  },
+  proxyConfig: {
+    autoLoad: true,
+    ajax: {
+      query: async ({ page }, formValues) =>
+        queryPlatforms(
+          page.currentPage,
+          page.pageSize,
+          formValues as AdminPlatformListFilters,
+        ),
+    },
+  },
+  cellConfig: {
+    height: 78,
+  },
+  rowConfig: {
+    keyField: 'platformId',
+  },
+  toolbarConfig: {
+    custom: true,
+    export: false,
+    refresh: true,
+    search: true,
+    zoom: true,
+  },
+  virtualYConfig: {
+    scrollToTopOnChange: true,
+  },
+};
+
+const [Grid, gridApi] = useVbenVxeGrid<AdminPlatform>({
+  formOptions: {
+    collapsed: true,
+    schema: formSchema,
+    showCollapseButton: true,
+    submitOnEnter: true,
+  },
+  gridOptions,
+});
 
 function lifecycleColor(value: unknown) {
   if (value === 'active') return 'green';
@@ -135,54 +275,33 @@ function healthLabel(value: unknown) {
     critical: '严重异常',
     degraded: '降级',
     healthy: '正常',
-    unknown: '未知',
+    normal: '正常',
+    unknown: '待采集',
+    warning: '需关注',
   };
   const key = String(value || 'unknown');
   return labels[key] || labelOf(key);
 }
 
-function logoColor(value: unknown) {
-  if (value === 'brand_logo') return 'green';
-  if (value === 'missing_logo' || value === 'unavailable_logo') return 'red';
-  return 'orange';
+function capabilityCount(
+  label: string,
+  configuredValue: null | number | undefined,
+  availableValue: null | number | undefined,
+) {
+  const configured = Number(configuredValue || 0);
+  const available = Number(availableValue || 0);
+  return available < configured
+    ? `${label} ${available}/${configured} 可用`
+    : `${label} ${available} 可用`;
 }
 
-function toPlatform(record: unknown): AdminPlatform {
-  return record as AdminPlatform;
-}
-
-function resetFilters() {
-  keyword.value = '';
-  status.value = '';
-  region.value = '';
-  collectMode.value = '';
-  platformType.value = '';
-  capabilityFilter.value = '';
-  sourceScope.value = '';
-  catalogVisibility.value = '';
-  issueStatus.value = '';
-  logoStatus.value = '';
-  search();
-}
-
-function changePagination(page: number, pageSize: number) {
-  if (pageSize !== limit.value) {
-    changeLimit(pageSize);
-    return;
-  }
-  changePage((page - 1) * pageSize);
-}
-
-function showTotal(value: number) {
-  return `共 ${formatCount(value)} 个平台`;
+function platformLogoUrl(value: null | string | undefined) {
+  return getPipAssetUrl(value, import.meta.env.BASE_URL);
 }
 
 function changeEditorOpen(open: boolean) {
-  if (open) {
-    editorOpen.value = true;
-  } else {
-    closeEditor();
-  }
+  if (open) editorOpen.value = true;
+  else closeEditor();
 }
 
 async function handleSubmit(
@@ -192,280 +311,186 @@ async function handleSubmit(
   await submitPlatform(payload);
   if (creating && !editorOpen.value && !editorError.value) {
     message.success('平台已创建');
+    await gridApi.reload();
   }
 }
 
 async function handleConfirmPreview() {
   await confirmPreview();
-  if (!previewError.value) {
+  if (!previewError.value && !editorOpen.value) {
     previewOpen.value = false;
     preview.value = null;
     pendingPayload.value = null;
     message.success('平台已更新');
+    await gridApi.query();
   }
 }
 </script>
 
 <template>
-  <Page
-    content-class="space-y-4"
-    description="平台是用户入口，业务能力和运行状态由所属渠道聚合。"
-    title="平台管理"
-  >
-    <template #extra>
-      <Space wrap>
-        <Button type="primary" @click="openCreate">
-          <template #icon><Plus :size="16" /></template>
-          新增平台
-        </Button>
-        <Button :loading="loading" @click="load">
-          <template #icon><RefreshCw :size="16" /></template>
-          刷新
-        </Button>
-      </Space>
-    </template>
-
-    <Alert v-if="error" show-icon type="error" :message="error">
-      <template #action>
-        <Button size="small" @click="load">重新加载</Button>
-      </template>
-    </Alert>
-
-    <Card title="筛选条件">
-      <Form layout="vertical">
-        <Row :gutter="16">
-          <Col :xs="24" :sm="12" :lg="8" :xl="6" :xxl="5">
-            <FormItem label="搜索平台">
-              <Input
-                v-model:value="keyword"
-                allow-clear
-                placeholder="平台名称、Key 或别名"
-                @press-enter="search"
-              >
-                <template #prefix><Search :size="16" /></template>
-              </Input>
-            </FormItem>
-          </Col>
-          <Col :xs="24" :sm="12" :lg="8" :xl="6" :xxl="4">
-            <FormItem label="生命周期">
-              <Select v-model:value="status" :options="statusOptions" />
-            </FormItem>
-          </Col>
-          <Col :xs="24" :sm="12" :lg="8" :xl="6" :xxl="4">
-            <FormItem label="区域">
-              <Select v-model:value="region" :options="regionOptions" />
-            </FormItem>
-          </Col>
-          <Col :xs="24" :sm="12" :lg="8" :xl="6" :xxl="4">
-            <FormItem label="平台类型">
-              <Select
-                v-model:value="platformType"
-                :options="platformTypeOptions"
-              />
-            </FormItem>
-          </Col>
-          <Col :xs="24" :sm="12" :lg="8" :xl="6" :xxl="4">
-            <FormItem label="能力">
-              <Select
-                v-model:value="capabilityFilter"
-                :options="capabilityOptions"
-              />
-            </FormItem>
-          </Col>
-          <Col :xs="24" :sm="12" :lg="8" :xl="6" :xxl="4">
-            <FormItem label="采集模式">
-              <Select v-model:value="collectMode" :options="modeOptions" />
-            </FormItem>
-          </Col>
-          <Col :xs="24" :sm="12" :lg="8" :xl="6" :xxl="4">
-            <FormItem label="来源作用域">
-              <Select
-                v-model:value="sourceScope"
-                :options="sourceScopeOptions"
-              />
-            </FormItem>
-          </Col>
-          <Col :xs="24" :sm="12" :lg="8" :xl="6" :xxl="4">
-            <FormItem label="目录状态">
-              <Select
-                v-model:value="catalogVisibility"
-                :options="catalogVisibilityOptions"
-              />
-            </FormItem>
-          </Col>
-          <Col :xs="24" :sm="12" :lg="8" :xl="6" :xxl="4">
-            <FormItem label="异常状态">
-              <Select
-                v-model:value="issueStatus"
-                :options="issueStatusOptions"
-              />
-            </FormItem>
-          </Col>
-          <Col :xs="24" :sm="12" :lg="8" :xl="6" :xxl="4">
-            <FormItem label="Logo 状态">
-              <Select v-model:value="logoStatus" :options="logoStatusOptions" />
-            </FormItem>
-          </Col>
-          <Col :span="24">
-            <Space wrap>
-              <Button type="primary" @click="search">查询</Button>
-              <Button v-if="hasFilters" @click="resetFilters">重置</Button>
-            </Space>
-          </Col>
-        </Row>
-      </Form>
-    </Card>
-
-    <Card>
-      <template #title>
-        <Space>
-          <span>平台列表</span>
-          <Tag>{{ formatCount(total) }}</Tag>
-        </Space>
-      </template>
-
-      <Table
-        :columns="columns"
-        :data-source="rows"
-        :loading="loading"
-        :pagination="false"
-        row-key="platformId"
-        :scroll="{ x: 1380 }"
-      >
-        <template #bodyCell="{ column, record }">
-          <template v-if="column.key === 'platformName'">
-            <div class="flex min-w-0 items-center gap-3">
-              <Avatar
-                shape="square"
-                :size="42"
-                :src="record.logoUrl || undefined"
-              >
-                {{ record.platformName?.slice(0, 1) }}
-              </Avatar>
-              <div class="min-w-0">
-                <Button
-                  class="h-auto max-w-full p-0 text-left"
-                  type="link"
-                  @click="openPlatform(toPlatform(record))"
-                >
-                  <span class="truncate font-medium">
-                    {{ record.platformName }}
-                  </span>
-                </Button>
-                <div class="text-muted-foreground truncate text-xs">
-                  {{ record.platformKey }} ·
-                  {{ labelOf(record.platformType) }} ·
-                  {{ labelOf(record.region) }}
-                </div>
-              </div>
-            </div>
-          </template>
-          <template v-else-if="column.key === 'lifecycleStatus'">
-            <Tag :color="lifecycleColor(record.lifecycleStatus)">
-              {{ labelOf(record.lifecycleStatus) }}
-            </Tag>
-            <div class="text-muted-foreground mt-1 text-xs">
-              {{ record.catalogVisible ? '目录可见' : '目录隐藏' }}
-            </div>
-          </template>
-          <template v-else-if="column.key === 'capability'">
-            <Space wrap :size="[4, 4]">
-              <Tag
-                v-if="Number(record.configuredHotlistChannelCount || 0) > 0"
-                color="blue"
-              >
-                热榜 {{ formatCount(record.configuredHotlistChannelCount) }}
-              </Tag>
-              <Tag
-                v-if="
-                  Number(record.configuredSubscriptionChannelCount || 0) > 0
-                "
-                color="green"
-              >
-                订阅
-                {{ formatCount(record.configuredSubscriptionChannelCount) }}
-              </Tag>
-              <Tag
-                v-if="
-                  !Number(record.configuredHotlistChannelCount || 0) &&
-                  !Number(record.configuredSubscriptionChannelCount || 0)
-                "
-              >
-                未配置
-              </Tag>
-            </Space>
-            <div class="text-muted-foreground mt-1 text-xs">
-              前台可用：热榜
-              {{ formatCount(record.availableHotlistChannelCount) }} / 订阅
-              {{ formatCount(record.availableSubscriptionChannelCount) }}
-            </div>
-          </template>
-          <template v-else-if="column.key === 'channelCount'">
-            <div class="font-medium">
-              {{ formatCount(record.channelCount) }}
-            </div>
-            <div class="text-muted-foreground text-xs">
-              可执行 {{ formatCount(record.executableChannelCount) }} · 模板
-              {{ formatCount(record.templateChannelCount) }}
-            </div>
-          </template>
-          <template v-else-if="column.key === 'healthStatus'">
-            <Tag :color="healthColor(record.healthStatus)">
-              {{ healthLabel(record.healthStatus) }}
-            </Tag>
-            <div class="text-muted-foreground mt-1 text-xs">
-              异常渠道 {{ formatCount(record.abnormalChannelCount) }}
-            </div>
-          </template>
-          <template v-else-if="column.key === 'logoStatus'">
-            <Tag :color="logoColor(record.logoStatus)">
-              {{ logoStatusLabels[record.logoStatus || ''] || '未知' }}
-            </Tag>
-          </template>
-          <template v-else-if="column.key === 'users'">
-            <div>收藏 {{ formatCount(record.favoriteUserCount) }}</div>
-            <div class="text-muted-foreground text-xs">
-              订阅 {{ formatCount(record.subscriptionCount) }}
-            </div>
-          </template>
-          <template v-else-if="column.key === 'lastSuccessTime'">
-            {{ formatAdminTime(record.lastSuccessTime) }}
-          </template>
-          <template v-else-if="column.key === 'action'">
-            <Space :size="4">
-              <Button
-                size="small"
-                type="link"
-                @click.stop="openPlatform(toPlatform(record))"
-              >
-                详情
-              </Button>
-              <Button
-                size="small"
-                type="link"
-                @click.stop="openEdit(toPlatform(record))"
-              >
-                <template #icon><Pencil :size="14" /></template>
-                编辑
-              </Button>
-            </Space>
-          </template>
+  <div class="h-full">
+    <Page
+      auto-content-height
+      description="统一维护平台资料、渠道归属和前台展示状态。"
+      title="平台管理"
+    >
+      <Grid table-title="平台列表">
+        <template #toolbar-tools>
+          <Button type="primary" @click="openCreate">
+            <template #icon><Plus :size="16" /></template>
+            新增平台
+          </Button>
         </template>
-        <template #emptyText>当前筛选没有平台</template>
-      </Table>
 
-      <div class="mt-4 flex justify-end">
-        <Pagination
-          :current="currentPage"
-          :page-size="limit"
-          :page-size-options="[30, 50, 100]"
-          show-size-changer
-          :show-total="showTotal"
-          :total="total"
-          @change="changePagination"
-        />
-      </div>
-    </Card>
+        <template #platformName="{ row }">
+          <div class="flex min-w-0 items-center gap-3">
+            <Avatar
+              shape="square"
+              :size="36"
+              :src="platformLogoUrl(row.logoUrl) || undefined"
+            >
+              {{ row.platformName?.slice(0, 1) }}
+            </Avatar>
+            <Button
+              class="h-auto min-w-0 max-w-full p-0 text-left"
+              type="link"
+              @click="openPlatform(row)"
+            >
+              <span class="block truncate font-medium">{{
+                row.platformName
+              }}</span>
+            </Button>
+          </div>
+        </template>
+
+        <template #platformKey="{ row }">
+          <span class="font-mono text-sm text-muted-foreground">
+            {{ row.platformKey }}
+          </span>
+        </template>
+
+        <template #platformType="{ row }">
+          {{ labelOf(row.platformType) }}
+        </template>
+
+        <template #capability="{ row }">
+          <Space wrap :size="[4, 4]">
+            <Tag
+              v-if="Number(row.configuredHotlistChannelCount || 0) > 0"
+              :color="
+                Number(row.availableHotlistChannelCount || 0) > 0
+                  ? 'blue'
+                  : 'orange'
+              "
+            >
+              {{
+                capabilityCount(
+                  '热榜',
+                  row.configuredHotlistChannelCount,
+                  row.availableHotlistChannelCount,
+                )
+              }}
+            </Tag>
+            <Tag
+              v-if="Number(row.configuredSubscriptionChannelCount || 0) > 0"
+              :color="
+                Number(row.availableSubscriptionChannelCount || 0) > 0
+                  ? 'green'
+                  : 'orange'
+              "
+            >
+              {{
+                capabilityCount(
+                  '订阅',
+                  row.configuredSubscriptionChannelCount,
+                  row.availableSubscriptionChannelCount,
+                )
+              }}
+            </Tag>
+            <Tag
+              v-if="
+                !Number(row.configuredHotlistChannelCount || 0) &&
+                !Number(row.configuredSubscriptionChannelCount || 0)
+              "
+            >
+              未配置渠道能力
+            </Tag>
+          </Space>
+        </template>
+
+        <template #channelCount="{ row }">
+          <div class="space-y-1 whitespace-nowrap text-sm">
+            <div>
+              共
+              <strong class="font-semibold">{{
+                formatCount(row.channelCount)
+              }}</strong>
+              个
+            </div>
+            <div class="text-xs text-muted-foreground">
+              可执行 {{ formatCount(row.executableChannelCount) }} · 模板
+              {{ formatCount(row.templateChannelCount) }} · 异常
+              {{ formatCount(row.abnormalChannelCount) }}
+            </div>
+          </div>
+        </template>
+
+        <template #platformStatus="{ row }">
+          <Space wrap :size="[4, 4]">
+            <Tag :color="lifecycleColor(row.lifecycleStatus)">
+              {{ labelOf(row.lifecycleStatus) }}
+            </Tag>
+            <Tag :color="row.catalogVisible ? 'blue' : 'default'">
+              {{ row.catalogVisible ? '目录可见' : '目录隐藏' }}
+            </Tag>
+          </Space>
+        </template>
+
+        <template #healthStatus="{ row }">
+          <div class="space-y-1 whitespace-nowrap">
+            <Tag :color="healthColor(row.healthStatus)">
+              {{ healthLabel(row.healthStatus) }}
+            </Tag>
+            <div class="text-xs text-muted-foreground">
+              最近成功 {{ formatAdminTime(row.lastSuccessTime) }}
+            </div>
+          </div>
+        </template>
+
+        <template #users="{ row }">
+          <div class="flex items-center gap-3 whitespace-nowrap text-sm">
+            <span class="text-muted-foreground">
+              收藏
+              <strong class="ml-1 font-semibold text-foreground">
+                {{ formatCount(row.favoriteUserCount) }}
+              </strong>
+            </span>
+            <span class="text-muted-foreground">
+              订阅
+              <strong class="ml-1 font-semibold text-foreground">
+                {{ formatCount(row.subscriptionCount) }}
+              </strong>
+            </span>
+          </div>
+        </template>
+
+        <template #action="{ row }">
+          <Space :size="4">
+            <Button size="small" type="link" @click.stop="openPlatform(row)">
+              详情
+            </Button>
+            <Button size="small" type="link" @click.stop="openEdit(row)">
+              <template #icon><Pencil :size="14" /></template>
+              编辑
+            </Button>
+          </Space>
+        </template>
+
+        <template #empty>
+          <div class="py-8 text-sm text-muted-foreground">当前筛选没有平台</div>
+        </template>
+      </Grid>
+    </Page>
 
     <PlatformEditorDrawer
       :error="editorError"
@@ -483,5 +508,5 @@ async function handleConfirmPreview() {
       @cancel="cancelPreview"
       @confirm="handleConfirmPreview"
     />
-  </Page>
+  </div>
 </template>

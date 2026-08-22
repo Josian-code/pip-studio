@@ -34,7 +34,6 @@ import com.pip.studio.module.inspiration.mapper.TbInspirationItemObservationMapp
 import com.pip.studio.module.inspiration.mapper.TbInspirationPlatformMapper;
 import com.pip.studio.module.inspiration.model.dto.HotspotCollectExecutionContext;
 import com.pip.studio.module.inspiration.model.dto.HotspotDiscoveredDTO;
-import com.pip.studio.module.inspiration.model.dto.HotspotHeatRankRow;
 import com.pip.studio.module.inspiration.service.content.InspirationMediaCodec;
 import com.pip.studio.module.material.service.ObjectStorageService;
 import lombok.extern.slf4j.Slf4j;
@@ -51,6 +50,7 @@ import java.time.Clock;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -685,6 +685,8 @@ public class HotspotPersistenceService {
         int skipped = 0;
         int observations = 0;
         long payloadBytes = 0L;
+        boolean removalHeatChanged = false;
+        int offBoardObservationCount = 0;
         Set<Long> hitChannelItemIds = new LinkedHashSet<>();
         List<HotspotFetchedItem> activeRows = new ArrayList<>();
         List<HotspotFetchedItem> removalRows = new ArrayList<>();
@@ -821,6 +823,7 @@ public class HotspotPersistenceService {
             );
             if (changed) {
                 updated++;
+                removalHeatChanged = true;
             } else {
                 unchanged++;
             }
@@ -844,18 +847,27 @@ public class HotspotPersistenceService {
         }
         classifyTargets(classificationTargets);
         if (authoritativeCurrentState && failed == 0) {
-            observations += appendOffBoardObservations(
+            offBoardObservationCount = appendOffBoardObservations(
                     channel,
                     runId,
                     hitChannelItemIds,
                     capturedTime,
                     batchContext
             );
+            observations += offBoardObservationCount;
         }
         flushDirtyChannelItems(batchContext);
         flushDirtyHotspots(batchContext);
         synchronizeObservationGlobalHeat(batchContext, runId);
         flushDirtyObservations(batchContext, capturedTime);
+        markAffectedHotspotsDirty(
+                channel,
+                hotlist && (
+                        channelResults.stream().anyMatch(PreparedChannelResult::heatInputChanged)
+                                || removalHeatChanged
+                                || offBoardObservationCount > 0
+                )
+        );
         if (discoveryEventPublisher != null && !discoveryEvents.isEmpty()) {
             discoveryEventPublisher.publishAfterCommit(discoveryEvents);
         }
@@ -872,6 +884,13 @@ public class HotspotPersistenceService {
                 observations,
                 payloadBytes
         );
+    }
+
+    private void markAffectedHotspotsDirty(TbInspirationChannel channel, boolean heatChanged) {
+        if (!heatChanged || hotspotItemMapper == null || channel == null || channel.getId() == null) {
+            return;
+        }
+        hotspotItemMapper.markHotspotsDirtyByChannelIds(List.of(channel.getId()));
     }
 
     private List<PreparedFetchedItem> prepareFetchedItems(
@@ -1234,6 +1253,7 @@ public class HotspotPersistenceService {
         HotspotFetchedItem row = prepared.row();
         TbInspirationChannelItem channelItem = prepared.channelItem();
         boolean inserted = prepared.inserted();
+        ChannelHeatInput previousHeatInput = channelHeatInput(channelItem);
         boolean changed = inserted || !Objects.equals(
                 channelItem.getContentFingerprint(),
                 prepared.contentFingerprint()
@@ -1255,7 +1275,74 @@ public class HotspotPersistenceService {
                 authoritativeCurrentState
         );
         ChangeType changeType = inserted ? ChangeType.INSERTED : changed ? ChangeType.UPDATED : ChangeType.UNCHANGED;
-        return new PreparedChannelResult(prepared, changeType, fallbackRank);
+        boolean heatInputChanged = inserted || authoritativeCurrentState
+                && !Objects.equals(previousHeatInput, channelHeatInput(channelItem));
+        return new PreparedChannelResult(prepared, changeType, fallbackRank, heatInputChanged);
+    }
+
+    private ChannelHeatInput channelHeatInput(TbInspirationChannelItem item) {
+        if (item == null) {
+            return ChannelHeatInput.empty();
+        }
+        return new ChannelHeatInput(
+                defaultInt(item.getCurrentRankNo(), 0),
+                Boolean.TRUE.equals(item.getHeatAvailable()),
+                canonicalDecimal(item.getCurrentRawHeatValue()),
+                canonicalDecimal(item.getHeatScore()),
+                clean(item.getPresenceStatus()),
+                heatEvidenceFingerprint(item.getMetaJson())
+        );
+    }
+
+    private String heatEvidenceFingerprint(String metaJson) {
+        JsonNode evidence = JsonPayloads.parseJson(metaJson);
+        evidence = evidence == null ? null : evidence.path("heatEvidence");
+        String[] fields = {
+                "heatVersion",
+                "rankScore",
+                "sourceTopN",
+                "platformWeight",
+                "channelWeight",
+                "combinedWeight",
+                "rankConfidence",
+                "metricConfidence",
+                "signalConfidence",
+                "compositeConfidence",
+                "metricPercentile",
+                "momentum",
+                "heatScore"
+        };
+        StringBuilder fingerprint = new StringBuilder();
+        for (String field : fields) {
+            if (fingerprint.length() > 0) {
+                fingerprint.append('|');
+            }
+            fingerprint.append(field).append('=').append(heatEvidenceValue(evidence, field));
+        }
+        return fingerprint.toString();
+    }
+
+    private String heatEvidenceValue(JsonNode evidence, String field) {
+        if (evidence == null || !evidence.isObject()) {
+            return "";
+        }
+        JsonNode value = evidence.get(field);
+        if (value == null || value.isNull() || value.isMissingNode()) {
+            return "";
+        }
+        if (value.isNumber()) {
+            return canonicalDecimal(value.decimalValue()).toPlainString();
+        }
+        return clean(value.asText());
+    }
+
+    private BigDecimal canonicalDecimal(BigDecimal value) {
+        if (value == null) {
+            return null;
+        }
+        return value.compareTo(BigDecimal.ZERO) == 0
+                ? BigDecimal.ZERO
+                : value.stripTrailingZeros();
     }
 
     private void upsertChannelItems(List<PreparedChannelResult> results) {
@@ -1439,6 +1526,8 @@ public class HotspotPersistenceService {
             );
             item = null;
         }
+        boolean inserted = item == null;
+        HotspotFactState previousState = hotspotFactState(item);
         if (item == null) {
             item = new TbHotspotItem();
             item.setId(IdWorker.getId());
@@ -1467,8 +1556,22 @@ public class HotspotPersistenceService {
         }
         batchContext.putHotspot(item);
         batchContext.assignHotspot(channelItem.getId(), item);
-        batchContext.markHotspotDirty(item);
+        batchContext.markHotspotDirty(item, inserted || !Objects.equals(previousState, hotspotFactState(item)));
         return item;
+    }
+
+    private HotspotFactState hotspotFactState(TbHotspotItem item) {
+        if (item == null) {
+            return HotspotFactState.empty();
+        }
+        return new HotspotFactState(
+                Set.copyOf(numericIds(item.getSourceChannelItemIdsJson())),
+                canonicalDecimal(item.getHeatScore()),
+                defaultInt(item.getChannelCoverageCount(), 0),
+                defaultInt(item.getPlatformCoverageCount(), 0),
+                clean(item.getDisplayStatus()),
+                clean(item.getSuppressionReason())
+        );
     }
 
     /**
@@ -1880,20 +1983,21 @@ public class HotspotPersistenceService {
             return;
         }
         List<TbHotspotItem> persisted = safeList(hotspotItemMapper.upsertBatch(uniqueByHotspotKey.values()));
-        Map<String, Long> persistedIds = persisted.stream()
+        Map<String, TbHotspotItem> persistedByFingerprint = persisted.stream()
                 .filter(item -> item != null
                         && item.getId() != null
                         && !clean(item.getItemFingerprint()).isBlank())
                 .collect(java.util.stream.Collectors.toMap(
                         item -> clean(item.getItemFingerprint()),
-                        TbHotspotItem::getId,
+                        item -> item,
                         (left, right) -> left,
                         LinkedHashMap::new
                 ));
         for (TbHotspotItem item : dirty) {
-            Long persistedId = persistedIds.get(clean(item.getItemFingerprint()));
-            if (persistedId != null) {
-                batchContext.rekeyHotspot(item, persistedId);
+            TbHotspotItem persistedItem = persistedByFingerprint.get(clean(item.getItemFingerprint()));
+            if (persistedItem != null) {
+                batchContext.rekeyHotspot(item, persistedItem.getId());
+                item.setVersion(persistedItem.getVersion());
             }
         }
     }
@@ -1920,17 +2024,6 @@ public class HotspotPersistenceService {
         ).stream().collect(java.util.stream.Collectors.toMap(
                 TbInspirationItemObservation::getHotspotItemId,
                 observation -> observation,
-                (left, right) -> left,
-                LinkedHashMap::new
-        ));
-        Map<Long, HotspotHeatRankRow> heatRankByHotspotId = safeList(
-                hotspotItemMapper.listGlobalHeatRanks(
-                        hotspotIds,
-                        utcNow().minusDays(ROLLING_RETENTION_DAYS)
-                )
-        ).stream().collect(java.util.stream.Collectors.toMap(
-                HotspotHeatRankRow::getHotspotItemId,
-                row -> row,
                 (left, right) -> left,
                 LinkedHashMap::new
         ));
@@ -1965,10 +2058,8 @@ public class HotspotPersistenceService {
                     ? BigDecimal.ZERO
                     : defaultDecimal(trend.heatDelta(), BigDecimal.ZERO).setScale(4, RoundingMode.HALF_UP);
             observation.setHeatScore(heatScore);
-            HotspotHeatRankRow heatRank = heatRankByHotspotId.get(hotspotItem.getId());
-            observation.setHeatRankNo(heatRank == null || heatRank.getHeatRankNo() == null
-                    ? 0
-                    : Math.max(heatRank.getHeatRankNo(), 0));
+            // 全网排名由独立的已关闭采集窗口物化任务异步补齐，采集快路径不能扫描全网热点。
+            observation.setHeatRankNo(0);
             observation.setChannelCoverageCount(hotspotItem.getChannelCoverageCount());
             observation.setPlatformCoverageCount(hotspotItem.getPlatformCoverageCount());
             observation.setTrendStatus(trendStatus);
@@ -3022,10 +3113,19 @@ public class HotspotPersistenceService {
             List<HotspotTrendSnapshotCalculator.PlatformContribution> contributions
     ) {
         ArrayNode result = JsonNodeFactory.instance.arrayNode();
-        for (HotspotTrendSnapshotCalculator.PlatformContribution contribution : safeList(contributions)) {
-            if (contribution == null) {
-                continue;
-            }
+        List<HotspotTrendSnapshotCalculator.PlatformContribution> ordered = safeList(contributions).stream()
+                .filter(Objects::nonNull)
+                .sorted(Comparator
+                        .comparing(
+                                HotspotTrendSnapshotCalculator.PlatformContribution::platformId,
+                                Comparator.nullsLast(Long::compareTo)
+                        )
+                        .thenComparing(
+                                HotspotTrendSnapshotCalculator.PlatformContribution::channelId,
+                                Comparator.nullsLast(Long::compareTo)
+                        ))
+                .toList();
+        for (HotspotTrendSnapshotCalculator.PlatformContribution contribution : ordered) {
             ObjectNode item = result.addObject();
             putNullableLong(item, "platformId", contribution.platformId());
             putNullableLong(item, "channelId", contribution.channelId());
@@ -3572,8 +3672,17 @@ public class HotspotPersistenceService {
         }
 
         private void markHotspotDirty(TbHotspotItem item) {
+            markHotspotDirty(item, true);
+        }
+
+        private void markHotspotDirty(TbHotspotItem item, boolean heatDirty) {
             if (item == null) {
                 return;
+            }
+            if (heatDirty) {
+                item.setRefreshTime(1L);
+            } else if (item.getRefreshTime() == null) {
+                item.setRefreshTime(0L);
             }
             String key = firstNotBlank(item.getHotspotKey(), item.getItemFingerprint());
             if (key.isBlank()) {
@@ -3821,8 +3930,35 @@ public class HotspotPersistenceService {
     private record PreparedChannelResult(
             PreparedFetchedItem prepared,
             ChangeType changeType,
-            int fallbackRank
+            int fallbackRank,
+            boolean heatInputChanged
     ) {
+    }
+
+    private record ChannelHeatInput(
+            int rankNo,
+            boolean heatAvailable,
+            BigDecimal rawHeat,
+            BigDecimal heatScore,
+            String presenceStatus,
+            String heatEvidence
+    ) {
+        private static ChannelHeatInput empty() {
+            return new ChannelHeatInput(0, false, null, null, "", "");
+        }
+    }
+
+    private record HotspotFactState(
+            Set<Long> sourceChannelItemIds,
+            BigDecimal heatScore,
+            int channelCoverageCount,
+            int platformCoverageCount,
+            String displayStatus,
+            String suppressionReason
+    ) {
+        private static HotspotFactState empty() {
+            return new HotspotFactState(Set.of(), null, 0, 0, "", "");
+        }
     }
 
     private record PreparedHotspotResult(

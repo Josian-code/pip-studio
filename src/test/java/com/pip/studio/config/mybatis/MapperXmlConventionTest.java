@@ -253,6 +253,79 @@ class MapperXmlConventionTest {
     }
 
     @Test
+    void incrementalHeatAndRankSqlKeepRecoveryPathsNarrow() throws Exception {
+        Configuration configuration = new Configuration();
+        for (String mapperName : List.of(
+                "TbHotspotItemMapper.xml",
+                "TbInspirationChannelItemMapper.xml",
+                "TbInspirationItemObservationMapper.xml"
+        )) {
+            Path mapperXml = MAPPER_DIRECTORY.resolve(mapperName);
+            try (InputStream inputStream = Files.newInputStream(mapperXml)) {
+                new XMLMapperBuilder(
+                        inputStream,
+                        configuration,
+                        mapperXml.toString(),
+                        configuration.getSqlFragments()
+                ).parse();
+            }
+        }
+
+        String candidates = configuration.getMappedStatement(
+                        TbHotspotItemMapper.class.getName() + ".listHeatRecalculationCandidates"
+                )
+                .getBoundSql(Map.of(
+                        "cutoffTime", LocalDateTime.of(2026, 7, 15, 0, 0),
+                        "limit", 500
+                ))
+                .getSql();
+        String ranks = configuration.getMappedStatement(
+                        TbInspirationItemObservationMapper.class.getName() + ".materializeHeatRanks"
+                )
+                .getBoundSql(Map.of(
+                        "windowStart", LocalDateTime.of(2026, 7, 22, 18, 0),
+                        "windowEnd", LocalDateTime.of(2026, 7, 22, 18, 5)
+                ))
+                .getSql();
+
+        assertThat(candidates)
+                .contains("h.f_refresh_time = 1")
+                .doesNotContain("heatVersion");
+        assertThat(ranks)
+                .contains("f_heat_rank_no IS DISTINCT FROM")
+                .doesNotContain("observation.f_heat_rank_no = 0");
+
+        String latestHeatObservations = configuration.getMappedStatement(
+                        TbInspirationItemObservationMapper.class.getName() + ".listLatestHeatObservations"
+                )
+                .getBoundSql(Map.of(
+                        "channelItemIds", List.of(101L, 102L),
+                        "cutoffDate", java.time.LocalDate.of(2026, 7, 15),
+                        "capturedBefore", LocalDateTime.of(2026, 7, 22, 18, 0)
+                ))
+                .getSql();
+        assertThat(latestHeatObservations)
+                .contains("ROW_NUMBER() OVER")
+                .contains("PARTITION BY observation.f_channel_item_id")
+                .contains("row_no <= 2")
+                .doesNotContain("CROSS JOIN LATERAL");
+
+        String sourceItems = configuration.getMappedStatement(
+                        TbInspirationChannelItemMapper.class.getName() + ".listHeatRecalculationItems"
+                )
+                .getBoundSql(Map.of(
+                        "channelIds", List.of(11L),
+                        "cutoffTime", LocalDateTime.of(2026, 7, 15, 0, 0),
+                        "calculatedAt", LocalDateTime.of(2026, 7, 22, 18, 0)
+                ))
+                .getSql();
+        assertThat(sourceItems)
+                .contains("i.f_expire_time > ?")
+                .contains("i.f_presence_status IN ('off_board', 'stale')")
+                .contains("i.f_heat_score > 0");
+    }
+
+    @Test
     void hotspotSearchSqlRanksTitleBeforeSummaryAndHeat() throws Exception {
         Configuration configuration = new Configuration();
         Path mapperXml = MAPPER_DIRECTORY.resolve("TbHotspotItemMapper.xml");

@@ -34,7 +34,7 @@ CREATE TABLE tb_inspiration_platform (
     f_logo_source_url text,
     f_logo_storage_key text,
     f_alias_json jsonb NOT NULL DEFAULT '[]'::jsonb,
-    f_catalog_visible boolean NOT NULL DEFAULT true,
+    f_catalog_visible boolean NOT NULL DEFAULT false,
     f_lifecycle_status varchar(32) NOT NULL DEFAULT 'active',
     f_heat_weight numeric(8, 4) NOT NULL DEFAULT 1.0000,
     f_sort_weight integer NOT NULL DEFAULT 0,
@@ -579,6 +579,11 @@ CREATE INDEX idx_tb_hotspot_item_heat_change
 CREATE INDEX idx_tb_hotspot_item_heat_time
     ON tb_hotspot_item (f_display_status, f_heat_score_time DESC, f_id DESC)
     WHERE f_deleted = 0;
+CREATE INDEX idx_tb_hotspot_item_heat_recalc_dirty
+    ON tb_hotspot_item (f_id)
+    WHERE f_deleted = 0
+      AND f_display_status IN ('active', 'suppressed')
+      AND f_refresh_time = 1;
 CREATE INDEX idx_tb_hotspot_item_trend
     ON tb_hotspot_item (f_trend_status, f_last_seen_time DESC, f_id DESC)
     WHERE f_deleted = 0;
@@ -790,6 +795,12 @@ CREATE INDEX idx_tb_inspiration_item_observation_channel_item
 CREATE INDEX idx_tb_inspiration_item_observation_hotspot
     ON tb_inspiration_item_observation (f_hotspot_item_id, f_captured_time DESC, f_id DESC)
     WHERE f_hotspot_item_id IS NOT NULL;
+CREATE INDEX idx_tb_inspiration_item_observation_pending_heat_rank
+    ON tb_inspiration_item_observation (f_captured_time, f_id)
+    WHERE f_heat_rank_no = 0
+      AND f_hit_in_record = true
+      AND f_hotspot_item_id IS NOT NULL
+      AND f_observation_status = 'observed';
 
 CREATE OR REPLACE FUNCTION fn_inspiration_ensure_item_observation_partition(p_observation_date date)
 RETURNS void

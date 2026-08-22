@@ -15,11 +15,11 @@ public class InspirationNewsPlatformQuery {
     String platformKey;
 
     /** 平台生命周期状态，不是渠道生命周期状态。 */
-    String status;
+    String lifecycleStatus;
 
-    String region;
+    String defaultRegion;
 
-    String contentType;
+    String platformType;
 
     String collectMode;
 

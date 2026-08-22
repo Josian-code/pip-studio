@@ -18,9 +18,9 @@ public class InspirationAdminPlatformVO {
     String platformKey;
     String platformName;
     String platformType;
-    String region;
-    String language;
-    String timezone;
+    String defaultRegion;
+    String defaultLanguage;
+    String defaultTimezone;
     String homeUrl;
     String logoUrl;
     String logoStatus;

@@ -19,6 +19,7 @@ import {
   labelOf,
 } from '#/features/inspiration/model';
 import { useAdminPlatformDetailRuntime } from '#/features/inspiration/model/runtime/useAdminPlatformDetailRuntime';
+import { getPipAssetUrl } from '#/lib/pip-entry';
 import {
   Alert,
   Avatar,
@@ -176,6 +177,10 @@ function auditSummary(value: null | string | undefined) {
   }
 }
 
+function platformLogoUrl(value: null | string | undefined) {
+  return getPipAssetUrl(value, import.meta.env.BASE_URL);
+}
+
 function toChannel(record: unknown): AdminChannel {
   return record as AdminChannel;
 }
@@ -272,7 +277,7 @@ watch(
 <template>
   <Page
     content-class="space-y-4"
-    :description="`${platform?.platformKey || platformKey} · 平台资料、渠道结构、运行和用户摘要`"
+    :description="`${platform?.platformKey || platformKey} · 平台主数据、所属渠道、运行和用户数据`"
     :title="platform?.platformName || platformKey || '平台详情'"
   >
     <template #extra>
@@ -311,132 +316,151 @@ watch(
     <Card v-else>
       <Tabs v-model:active-key="activeTab" @change="changeTab">
         <TabPane key="overview" tab="概览">
-          <Space direction="vertical" :size="16" class="w-full">
-            <Row :gutter="[16, 16]">
-              <Col :xs="24" :lg="16">
-                <Card size="small" title="平台资料">
-                  <Descriptions
-                    bordered
-                    size="small"
-                    :column="{ xs: 1, sm: 2, xl: 3 }"
+          <div class="space-y-6 py-1">
+            <section>
+              <div class="mb-4 text-base font-semibold">品牌资料</div>
+              <div class="flex flex-col gap-5 sm:flex-row sm:items-start">
+                <div class="flex min-w-52 items-center gap-3">
+                  <Avatar
+                    shape="square"
+                    :size="64"
+                    :src="platformLogoUrl(platform.logoUrl) || undefined"
                   >
-                    <DescriptionsItem label="Platform Key">
-                      {{ platform.platformKey }}
-                    </DescriptionsItem>
-                    <DescriptionsItem label="平台类型">
-                      {{ labelOf(platform.platformType) }}
-                    </DescriptionsItem>
-                    <DescriptionsItem label="生命周期">
-                      <Tag :color="lifecycleColor(platform.lifecycleStatus)">
-                        {{ labelOf(platform.lifecycleStatus) }}
-                      </Tag>
-                    </DescriptionsItem>
-                    <DescriptionsItem label="区域 / 语言">
-                      {{ labelOf(platform.region) }} /
-                      {{ platform.language || '未设置' }}
-                    </DescriptionsItem>
-                    <DescriptionsItem label="时区">
-                      {{ platform.timezone || '未设置' }}
-                    </DescriptionsItem>
-                    <DescriptionsItem label="目录入口">
-                      <Tag
-                        :color="platform.catalogVisible ? 'green' : 'default'"
-                      >
-                        {{ platform.catalogVisible ? '可见' : '隐藏' }}
-                      </Tag>
-                    </DescriptionsItem>
-                    <DescriptionsItem label="热度权重">
-                      {{ platform.heatWeight ?? '未设置' }}
-                    </DescriptionsItem>
-                    <DescriptionsItem label="目录排序">
-                      {{ platform.sortWeight ?? '未设置' }}
-                    </DescriptionsItem>
-                    <DescriptionsItem label="主记录版本">
-                      {{ platform.version ?? '未知' }}
-                    </DescriptionsItem>
-                    <DescriptionsItem label="最后修改">
-                      {{ formatAdminTime(platform.updateTime) }}
-                    </DescriptionsItem>
-                    <DescriptionsItem label="统计时间">
-                      {{ formatAdminTime(platform.asOfTime) }}
-                    </DescriptionsItem>
-                    <DescriptionsItem label="别名">
-                      <Space v-if="platform.aliases?.length" wrap :size="4">
-                        <Tag v-for="alias in platform.aliases" :key="alias">
-                          {{ alias }}
-                        </Tag>
-                      </Space>
-                      <span v-else>未设置</span>
-                    </DescriptionsItem>
-                  </Descriptions>
-                </Card>
-              </Col>
-              <Col :xs="24" :lg="8">
-                <Card size="small" title="品牌资料">
-                  <div
-                    class="flex min-h-52 flex-col items-center justify-center gap-4"
-                  >
-                    <Avatar
-                      shape="square"
-                      :size="80"
-                      :src="platform.logoUrl || undefined"
-                    >
-                      {{ platform.platformName.slice(0, 1) }}
-                    </Avatar>
-                    <div class="text-center">
-                      <div class="font-medium">{{ platform.platformName }}</div>
-                      <div class="text-muted-foreground mt-1 text-xs">
-                        {{ platform.logoStatus || 'Logo 状态未知' }}
-                      </div>
+                    {{ platform.platformName.slice(0, 1) }}
+                  </Avatar>
+                  <div class="min-w-0">
+                    <div class="truncate text-base font-semibold">
+                      {{ platform.platformName }}
                     </div>
+                    <div
+                      class="mt-1 truncate font-mono text-xs text-muted-foreground"
+                    >
+                      {{ platform.platformKey }}
+                    </div>
+                  </div>
+                </div>
+                <Descriptions
+                  class="min-w-0 flex-1"
+                  size="small"
+                  :column="{ xs: 1, sm: 2 }"
+                >
+                  <DescriptionsItem label="平台类型">
+                    {{ labelOf(platform.platformType) }}
+                  </DescriptionsItem>
+                  <DescriptionsItem label="平台 Logo">
+                    {{ labelOf(platform.logoStatus, '状态未知') }}
+                  </DescriptionsItem>
+                  <DescriptionsItem label="平台官网">
                     <Button
                       v-if="platform.homeUrl"
+                      class="h-auto p-0"
                       :href="platform.homeUrl"
                       target="_blank"
                       type="link"
                     >
-                      <template #icon><ExternalLink :size="14" /></template>
-                      打开平台官网
+                      打开官网
+                      <ExternalLink :size="14" />
                     </Button>
-                    <span v-else class="text-muted-foreground text-sm">
-                      未配置平台官网
-                    </span>
-                  </div>
-                </Card>
-              </Col>
-            </Row>
+                    <span v-else>未设置</span>
+                  </DescriptionsItem>
+                  <DescriptionsItem label="平台别名">
+                    <Space v-if="platform.aliases?.length" wrap :size="4">
+                      <Tag v-for="alias in platform.aliases" :key="alias">
+                        {{ alias }}
+                      </Tag>
+                    </Space>
+                    <span v-else>未设置</span>
+                  </DescriptionsItem>
+                </Descriptions>
+              </div>
+            </section>
 
-            <Card size="small" title="渠道与能力">
-              <Row :gutter="[16, 16]">
+            <section class="border-t pt-5">
+              <div class="mb-4 text-base font-semibold">默认设置</div>
+              <Descriptions size="small" :column="{ xs: 1, sm: 3 }">
+                <DescriptionsItem label="默认区域">
+                  {{ labelOf(platform.defaultRegion) }}
+                </DescriptionsItem>
+                <DescriptionsItem label="默认语言">
+                  {{ platform.defaultLanguage || '未设置' }}
+                </DescriptionsItem>
+                <DescriptionsItem label="默认时区">
+                  {{ platform.defaultTimezone || '未设置' }}
+                </DescriptionsItem>
+              </Descriptions>
+            </section>
+
+            <section class="border-t pt-5">
+              <div class="mb-4 text-base font-semibold">平台治理</div>
+              <Descriptions size="small" :column="{ xs: 1, sm: 2, lg: 4 }">
+                <DescriptionsItem label="平台生命周期">
+                  <Tag :color="lifecycleColor(platform.lifecycleStatus)">
+                    {{ labelOf(platform.lifecycleStatus) }}
+                  </Tag>
+                </DescriptionsItem>
+                <DescriptionsItem label="前台目录入口">
+                  <Tag :color="platform.catalogVisible ? 'blue' : 'default'">
+                    {{ platform.catalogVisible ? '目录可见' : '目录隐藏' }}
+                  </Tag>
+                </DescriptionsItem>
+                <DescriptionsItem label="平台热度权重">
+                  {{ platform.heatWeight ?? '未设置' }}
+                </DescriptionsItem>
+                <DescriptionsItem label="目录排序值">
+                  {{ platform.sortWeight ?? '未设置' }}
+                </DescriptionsItem>
+                <DescriptionsItem label="最后修改时间">
+                  {{ formatAdminTime(platform.updateTime) }}
+                </DescriptionsItem>
+              </Descriptions>
+            </section>
+
+            <section class="border-t pt-5">
+              <div class="mb-4 text-base font-semibold">渠道摘要</div>
+              <Row :gutter="[24, 16]">
                 <Col :xs="12" :md="6">
                   <Statistic
-                    title="全部渠道"
-                    :value="formatCount(platform.channelCount)"
+                    title="渠道总数"
+                    :value="platform.channelCount || 0"
                   />
+                  <div class="mt-1 text-xs text-muted-foreground">
+                    模板 {{ formatCount(platform.templateChannelCount) }}
+                  </div>
                 </Col>
                 <Col :xs="12" :md="6">
                   <Statistic
                     title="可执行渠道"
-                    :value="formatCount(platform.executableChannelCount)"
+                    :value="platform.executableChannelCount || 0"
                   />
+                  <div class="mt-1 text-xs text-muted-foreground">
+                    异常 {{ formatCount(platform.abnormalChannelCount) }}
+                  </div>
                 </Col>
                 <Col :xs="12" :md="6">
                   <Statistic
-                    title="可用热榜"
-                    :value="formatCount(platform.availableHotlistChannelCount)"
+                    title="可用热榜渠道"
+                    :value="platform.availableHotlistChannelCount || 0"
                   />
+                  <div class="mt-1 text-xs text-muted-foreground">
+                    已配置
+                    {{ formatCount(platform.configuredHotlistChannelCount) }}
+                  </div>
                 </Col>
                 <Col :xs="12" :md="6">
                   <Statistic
-                    title="可用订阅"
-                    :value="
-                      formatCount(platform.availableSubscriptionChannelCount)
-                    "
+                    title="可用订阅渠道"
+                    :value="platform.availableSubscriptionChannelCount || 0"
                   />
+                  <div class="mt-1 text-xs text-muted-foreground">
+                    已配置
+                    {{
+                      formatCount(platform.configuredSubscriptionChannelCount)
+                    }}
+                  </div>
                 </Col>
               </Row>
-            </Card>
-          </Space>
+            </section>
+          </div>
         </TabPane>
 
         <TabPane key="channels" tab="渠道">

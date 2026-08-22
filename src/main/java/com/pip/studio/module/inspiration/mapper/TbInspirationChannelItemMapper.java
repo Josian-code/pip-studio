@@ -30,6 +30,15 @@ public interface TbInspirationChannelItemMapper extends BaseMapper<TbInspiration
     );
 
     /**
+     * 查询热度重算所需的渠道事实轻量字段，避免读取正文、媒体和大 JSON。
+     */
+    List<TbInspirationChannelItem> listHeatRecalculationItems(
+            @Param("channelIds") Collection<Long> channelIds,
+            @Param("cutoffTime") LocalDateTime cutoffTime,
+            @Param("calculatedAt") LocalDateTime calculatedAt
+    );
+
+    /**
      * 按来源明确删除或撤回信号中的稳定身份查询已有渠道事实。
      * 空身份集合不会命中任何记录，调用方不得据此创建占位事实。
      */

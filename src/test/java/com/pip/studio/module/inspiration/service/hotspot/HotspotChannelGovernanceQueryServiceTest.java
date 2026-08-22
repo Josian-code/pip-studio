@@ -139,9 +139,9 @@ class HotspotChannelGovernanceQueryServiceTest {
         row.setPlatformKey("empty-platform");
         row.setPlatformName("Empty Platform");
         row.setPlatformType("media");
-        row.setRegion("global");
-        row.setLanguage("en");
-        row.setTimezone("UTC");
+        row.setDefaultRegion("global");
+        row.setDefaultLanguage("en");
+        row.setDefaultTimezone("UTC");
         row.setAliasJson("[\"Empty News\"]");
         row.setCatalogVisible(false);
         row.setLifecycleStatus("active");
@@ -301,9 +301,9 @@ class HotspotChannelGovernanceQueryServiceTest {
         row.setPlatformKey(key);
         row.setPlatformName(name);
         row.setPlatformType("media");
-        row.setRegion("global");
-        row.setLanguage("zh-CN");
-        row.setTimezone("Asia/Shanghai");
+        row.setDefaultRegion("global");
+        row.setDefaultLanguage("zh-CN");
+        row.setDefaultTimezone("Asia/Shanghai");
         row.setAliasJson("[]");
         row.setCatalogVisible(true);
         row.setLifecycleStatus("active");

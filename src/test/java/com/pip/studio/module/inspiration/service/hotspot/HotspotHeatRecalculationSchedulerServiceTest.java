@@ -12,10 +12,11 @@ class HotspotHeatRecalculationSchedulerServiceTest {
 
     @Test
     void schedulerDelegatesToGlobalHeatRecalculationService() {
-        HotspotHeatRecalculationService service = mock(HotspotHeatRecalculationService.class);
+        HotspotIncrementalHeatRecalculationService service = mock(HotspotIncrementalHeatRecalculationService.class);
         when(service.recalculateScheduled()).thenReturn(
-                new HotspotHeatRecalculationService.RecalculationResult(
+                new HotspotIncrementalHeatRecalculationService.RecalculationResult(
                         LocalDateTime.of(2026, 7, 19, 8, 0),
+                        20,
                         20,
                         false,
                         "none"
@@ -25,5 +26,23 @@ class HotspotHeatRecalculationSchedulerServiceTest {
         new HotspotHeatRecalculationSchedulerService(service).recalculateGlobalHeat();
 
         verify(service).recalculateScheduled();
+    }
+
+    @Test
+    void schedulerDelegatesDecayToIncrementalService() {
+        HotspotIncrementalHeatRecalculationService service = mock(HotspotIncrementalHeatRecalculationService.class);
+        when(service.recalculateDecay()).thenReturn(
+                new HotspotIncrementalHeatRecalculationService.RecalculationResult(
+                        LocalDateTime.of(2026, 7, 19, 8, 0),
+                        4,
+                        2,
+                        false,
+                        "none"
+                )
+        );
+
+        new HotspotHeatRecalculationSchedulerService(service).recalculateDecay();
+
+        verify(service).recalculateDecay();
     }
 }

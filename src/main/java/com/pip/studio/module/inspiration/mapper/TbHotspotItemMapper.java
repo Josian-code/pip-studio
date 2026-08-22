@@ -5,6 +5,7 @@ import com.pip.studio.module.inspiration.entity.TbHotspotItem;
 import com.pip.studio.module.inspiration.model.dto.HotspotHeatRankRow;
 import com.pip.studio.module.inspiration.model.dto.HotspotChannelItemRow;
 import com.pip.studio.module.inspiration.model.dto.HotspotSnapshotStateRow;
+import com.pip.studio.module.inspiration.model.dto.HotspotHeatSourceLinkRow;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
@@ -57,11 +58,11 @@ public interface TbHotspotItemMapper extends BaseMapper<TbHotspotItem> {
     Boolean tryLockGlobalHeatRecalculation();
 
     /**
-     * 判断当前重算时间窗是否存在尚未重算的活跃热点。
+     * 判断当前重算时间窗是否存在尚未处理的脏热点。
      *
      * @param cutoffTime 活跃热点时间下限
-     * @param windowStart 当前重算窗口开始时间
-     * @param heatVersion 热度算法版本
+     * @param windowStart 兼容旧路径保留的重算窗口开始时间
+     * @param heatVersion 兼容旧路径保留的热度算法版本
      * @return 是否需要执行全局重算
      */
     Boolean hasGlobalHeatRecalculationDue(
@@ -69,6 +70,67 @@ public interface TbHotspotItemMapper extends BaseMapper<TbHotspotItem> {
             @Param("windowStart") LocalDateTime windowStart,
             @Param("heatVersion") String heatVersion
     );
+
+    /**
+     * 查询本轮需要补偿的有限热点候选，不展开正文和媒体字段。
+     */
+    List<TbHotspotItem> listHeatRecalculationCandidates(
+            @Param("cutoffTime") LocalDateTime cutoffTime,
+            @Param("limit") Integer limit
+    );
+
+    /**
+     * 查询当前最早的热点重算脏标记时间，供积压年龄监控使用。
+     */
+    LocalDateTime findOldestHeatRecalculationDirtyTime(@Param("cutoffTime") LocalDateTime cutoffTime);
+
+    /**
+     * 按主键游标查询全量活跃热点，供人工低频回填复用 Java 热度计算器。
+     */
+    List<TbHotspotItem> listAllHeatRecalculationCandidates(
+            @Param("cutoffTime") LocalDateTime cutoffTime,
+            @Param("limit") Integer limit,
+            @Param("afterId") Long afterId
+    );
+
+    /**
+     * 查询候选热点对应的可执行热榜来源关系。
+     */
+    List<HotspotHeatSourceLinkRow> listHeatSourceLinks(
+            @Param("hotspotItemIds") Collection<Long> hotspotItemIds
+    );
+
+    /**
+     * 将掉榜或陈旧来源达到衰减时间点的热点标记为待重算。
+     */
+    int markDecayHotspotsDirty(
+            @Param("calculatedAt") LocalDateTime calculatedAt,
+            @Param("cutoffTime") LocalDateTime cutoffTime
+    );
+
+    /**
+     * 渠道榜单发生变化时，标记该渠道参与的全部归一化热点。
+     */
+    int markHotspotsDirtyByChannelIds(@Param("channelIds") Collection<Long> channelIds);
+
+    /**
+     * 平台配置变化时，标记该平台所有热榜渠道参与的归一化热点。
+     */
+    int markHotspotsDirtyByPlatformIds(@Param("platformIds") Collection<Long> platformIds);
+
+    /**
+     * 按读取时版本乐观更新一批热点；常规调度可要求读取时仍为脏状态，全量回填可绕过该条件。
+     */
+    int updateIncrementalHeat(
+            @Param("items") Collection<TbHotspotItem> items,
+            @Param("calculatedAt") LocalDateTime calculatedAt,
+            @Param("requireDirty") boolean requireDirty
+    );
+
+    /**
+     * 计算结果未发生业务变化时，仅按读取版本清除脏标记。
+     */
+    int clearHeatRecalculationDirty(@Param("items") Collection<TbHotspotItem> items);
 
     /**
      * 按当前平台、渠道权重、可信度、新鲜度和跨平台共振重算全部活跃热点热度与趋势。

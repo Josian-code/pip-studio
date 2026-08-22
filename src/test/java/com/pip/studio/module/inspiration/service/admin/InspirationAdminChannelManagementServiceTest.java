@@ -3,6 +3,7 @@ package com.pip.studio.module.inspiration.service.admin;
 import com.pip.studio.module.audit.service.AuditLogService;
 import com.pip.studio.module.inspiration.entity.TbInspirationChannel;
 import com.pip.studio.module.inspiration.mapper.TbInspirationChannelMapper;
+import com.pip.studio.module.inspiration.mapper.TbHotspotItemMapper;
 import com.pip.studio.module.inspiration.mapper.TbInspirationPlatformMapper;
 import com.pip.studio.module.inspiration.model.dto.InspirationAdminChangePreviewSnapshot;
 import com.pip.studio.module.inspiration.model.form.admin.InspirationAdminChannelUpdateForm;
@@ -28,6 +29,8 @@ class InspirationAdminChannelManagementServiceTest {
 
     @Mock
     private TbInspirationChannelMapper channelMapper;
+    @Mock
+    private TbHotspotItemMapper hotspotItemMapper;
     @Mock
     private TbInspirationPlatformMapper platformMapper;
     @Mock
@@ -78,6 +81,7 @@ class InspirationAdminChannelManagementServiceTest {
     private InspirationAdminChannelManagementService service() {
         return new InspirationAdminChannelManagementService(
                 channelMapper,
+                hotspotItemMapper,
                 platformMapper,
                 queryService,
                 previewCacheService,

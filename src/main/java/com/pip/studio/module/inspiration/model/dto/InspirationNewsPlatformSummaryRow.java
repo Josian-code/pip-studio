@@ -15,9 +15,9 @@ public class InspirationNewsPlatformSummaryRow {
     private String platformKey;
     private String platformName;
     private String platformType;
-    private String region;
-    private String language;
-    private String timezone;
+    private String defaultRegion;
+    private String defaultLanguage;
+    private String defaultTimezone;
     private String homeUrl;
     private String logoSourceUrl;
     private String logoStorageKey;
