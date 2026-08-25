@@ -155,7 +155,6 @@
               <include refid="executableHotlistChannelConditions"/>
               JOIN tb_inspiration_platform p
                 ON p.f_id = c.f_platform_id
-               AND p.f_lifecycle_status = 'active'
                AND p.f_deleted = 0
               WHERE ci.f_id = h.f_primary_channel_item_id
                 AND ci.f_deleted = 0
@@ -199,7 +198,6 @@
                 <include refid="executableHotlistChannelConditions"/>
                 JOIN tb_inspiration_platform p
                   ON p.f_id = c.f_platform_id
-                 AND p.f_lifecycle_status = 'active'
                  AND p.f_deleted = 0
                 WHERE ci.f_id = h.f_primary_channel_item_id
                   AND ci.f_deleted = 0
@@ -759,7 +757,6 @@
         <![CDATA[
             JOIN tb_inspiration_platform p
               ON p.f_id = c.f_platform_id
-             AND p.f_lifecycle_status = 'active'
              AND p.f_deleted = 0
             LEFT JOIN LATERAL (
                 SELECT
@@ -1369,7 +1366,6 @@
               <include refid="executableHotlistChannelConditions"/>
               JOIN tb_inspiration_platform p
                 ON p.f_id = c.f_platform_id
-               AND p.f_lifecycle_status = 'active'
                AND p.f_deleted = 0
               WHERE ci.f_id = h.f_primary_channel_item_id
                 AND ci.f_deleted = 0
@@ -1439,7 +1435,6 @@
             <include refid="executableHotlistChannelConditions"/>
             JOIN tb_inspiration_platform p
               ON p.f_id = c.f_platform_id
-             AND p.f_lifecycle_status = 'active'
              AND p.f_deleted = 0
             WHERE ci.f_deleted = 0
             <if test="publishedStart != null">
@@ -1463,7 +1458,6 @@
             FROM tb_inspiration_channel c
             JOIN tb_inspiration_platform p
               ON p.f_id = c.f_platform_id
-             AND p.f_lifecycle_status = 'active'
              AND p.f_deleted = 0
             WHERE c.f_hotlist_enabled = true
               AND c.f_lifecycle_status = 'active'
@@ -1673,7 +1667,6 @@
             FROM tb_inspiration_channel c
             JOIN tb_inspiration_platform p
               ON p.f_id = c.f_platform_id
-             AND p.f_lifecycle_status = 'active'
              AND p.f_deleted = 0
             JOIN tb_inspiration_channel_item ci
               ON ci.f_channel_id = c.f_id
@@ -1752,7 +1745,6 @@
                     ON c.f_id = ci.f_channel_id
                   JOIN tb_inspiration_platform p
                     ON p.f_id = c.f_platform_id
-                   AND p.f_lifecycle_status = 'active'
                    AND p.f_deleted = 0
                   WHERE ci.f_id = h.f_primary_channel_item_id
                     AND ci.f_deleted = 0
@@ -1783,7 +1775,6 @@
         FROM tb_inspiration_channel c
         JOIN tb_inspiration_platform p
           ON p.f_id = c.f_platform_id
-         AND p.f_lifecycle_status = 'active'
          AND p.f_deleted = 0
         LEFT JOIN tb_inspiration_collect_record r
           ON r.f_id = c.f_last_snapshot_collect_record_id

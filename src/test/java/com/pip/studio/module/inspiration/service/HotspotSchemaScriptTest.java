@@ -132,15 +132,15 @@ class HotspotSchemaScriptTest {
         assertThat(platform)
                 .contains("f_platform_key")
                 .contains("f_platform_name")
-                .contains("f_default_region")
-                .contains("f_default_language")
-                .contains("f_default_timezone")
                 .contains("f_logo_source_url")
                 .contains("f_logo_storage_key")
                 .contains("f_catalog_visible")
                 .doesNotContain("f_subscription_type_keys")
                 .doesNotContain("f_collect_mode")
-                .doesNotContain("f_last_collect_record_id");
+                .doesNotContain("f_last_collect_record_id")
+                .doesNotContain("f_default_region")
+                .doesNotContain("f_default_language")
+                .doesNotContain("f_default_timezone");
 
         assertThat(channel)
                 .contains("f_source_scope")

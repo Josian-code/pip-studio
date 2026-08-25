@@ -345,9 +345,7 @@
             p.f_id AS "platformId",
             p.f_platform_key AS "platformKey",
             p.f_platform_name AS "platformName",
-            p.f_platform_type AS "platformType",
-            p.f_default_region AS "defaultRegion",
-            p.f_default_language AS "defaultLanguage"
+            p.f_platform_type AS "platformType"
         FROM tb_inspiration_channel_item i
         LEFT JOIN tb_inspiration_channel c
           ON c.f_id = i.f_channel_id

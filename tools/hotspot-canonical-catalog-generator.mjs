@@ -24,17 +24,51 @@ const sqlPaths = {
 const checkOnly = process.argv.includes("--check");
 const snapshotFromDevDatabase = process.argv.includes("--snapshot-from-dev-db");
 
+// 平台级安全标记只维护明确的成人内容平台，不能用“国外平台”推断 NSFW。
+const NSFW_PLATFORM_KEYS = new Set([
+  "0xxx",
+  "141jav",
+  "91porn",
+  "abskoop",
+  "dlsite",
+  "e-hentai",
+  "ehentai",
+  "fanbox",
+  "fansly",
+  "fantube",
+  "furaffinity",
+  "imxxz-cn",
+  "javbus",
+  "javdb",
+  "javis-me",
+  "javlibrary",
+  "javtiful",
+  "javtrailers",
+  "literotica",
+  "manyvids",
+  "missav",
+  "mox",
+  "nhentai",
+  "pornhub",
+  "projectjav",
+  "rule34",
+  "rule34paheal",
+  "rule34video",
+  "spankbang",
+  "xhamster",
+  "xvideos",
+]);
+
 const PLATFORM_COLUMNS = [
   ["f_id", "bigint"],
   ["f_platform_key", "varchar(128)"],
   ["f_platform_name", "varchar(255)"],
   ["f_platform_type", "varchar(32)"],
-  ["f_default_region", "varchar(32)"],
-  ["f_default_language", "varchar(32)"],
-  ["f_default_timezone", "varchar(64)"],
+  ["f_access_region", "varchar(16)"],
+  ["f_nsfw", "boolean"],
+  ["f_catalog_visible", "boolean"],
   ["f_home_url", "text"],
   ["f_alias_json", "jsonb"],
-  ["f_lifecycle_status", "varchar(32)"],
   ["f_heat_weight", "numeric(8, 4)"],
   ["f_sort_weight", "integer"],
   ["f_meta_json", "jsonb"],
@@ -179,6 +213,12 @@ function text(value) {
   return String(value ?? "").trim();
 }
 
+function booleanValue(value) {
+  if (typeof value === "boolean") return value;
+  const normalized = text(value).toLowerCase();
+  return normalized === "true" || normalized === "1" || normalized === "yes";
+}
+
 function values(value) {
   return Array.isArray(value) ? value.map(text).filter(Boolean) : [];
 }
@@ -312,14 +352,33 @@ function normalizeChannelAvailability(channel) {
 
 function enrichCatalog(catalog) {
   const platformsById = new Map(
-    catalog.platforms.map((platform) => [String(platform.f_id), platform]),
+    catalog.platforms.map((platform) => {
+      const currentPlatform = { ...platform };
+      const legacyDefaultRegion = currentPlatform.f_default_region;
+      delete currentPlatform.f_default_region;
+      delete currentPlatform.f_default_language;
+      delete currentPlatform.f_default_timezone;
+      delete currentPlatform.f_lifecycle_status;
+      return [String(platform.f_id), {
+        ...currentPlatform,
+        f_access_region: text(platform.f_access_region)
+          || (text(legacyDefaultRegion) === "domestic" ? "domestic" : "foreign"),
+        f_nsfw: platform.f_nsfw == null
+          ? NSFW_PLATFORM_KEYS.has(text(platform.f_platform_key))
+          : booleanValue(platform.f_nsfw),
+        f_catalog_visible: platform.f_catalog_visible == null
+          ? true
+          : booleanValue(platform.f_catalog_visible),
+      }];
+    }),
   );
+  const platforms = [...platformsById.values()];
   const channels = catalog.channels
     .map(normalizeChannelAvailability)
     .filter(Boolean);
   const payload = {
     schemaVersion: catalog.schemaVersion,
-    platforms: catalog.platforms,
+    platforms,
     channels: channels.map((channel) => ({
       ...channel,
       f_recommended_inspiration_type: classifyRecommendedInspirationType(
@@ -541,18 +600,10 @@ function tempTable(name, columns, rows) {
 
 function buildPlatformSql(catalog) {
   const columns = PLATFORM_COLUMNS.map(([column]) => column);
-  const updateColumns = columns.filter((column) => !["f_id", "f_platform_key"].includes(column));
   return `-- Pip Studio canonical inspiration platform projection.\n`
     + `-- Generated from the unified channel catalog; do not maintain platform membership separately.\n`
     + `-- Catalog SHA-256: ${catalog.catalogHash}\n`
     + `BEGIN;\n\n`
-    + `-- Remove identifiers from the former build-time reference compiler before re-seeding canonical keys.\n`
-    + `DELETE FROM tb_inspiration_channel\n`
-    + `WHERE f_source_scope = 'system'\n`
-    + `  AND f_deleted = 0\n`
-    + `  AND (LOWER(f_channel_key) LIKE 'folo-%'\n`
-    + `       OR LOWER(f_channel_key) LIKE 'dailyhot-%'\n`
-    + `       OR LOWER(f_channel_key) LIKE 'newsnow-%');\n\n`
     + `${tempTable("tmp_canonical_platform_seed", PLATFORM_COLUMNS, catalog.platforms)}\n\n`
     + `DO $$\nBEGIN\n`
     + `    IF EXISTS (\n`
@@ -564,21 +615,8 @@ function buildPlatformSql(catalog) {
     + `    END IF;\nEND\n$$;\n\n`
     + `INSERT INTO tb_inspiration_platform (${columns.join(", ")})\n`
     + `SELECT ${columns.join(", ")} FROM tmp_canonical_platform_seed\n`
-    + `ON CONFLICT (f_platform_key) WHERE f_deleted = 0 DO UPDATE SET\n`
-    + `${updateColumns.map((column) => `    ${column} = EXCLUDED.${column}`).join(",\n")},\n`
-    + `    f_update_time = CURRENT_TIMESTAMP;\n\n`
-    + `DELETE FROM tb_inspiration_platform target\n`
-    + `WHERE target.f_deleted = 0\n`
-    + `  AND NOT EXISTS (\n`
-    + `      SELECT 1 FROM tmp_canonical_platform_seed seed\n`
-    + `      WHERE seed.f_platform_key = target.f_platform_key\n`
-    + `  )\n`
-    + `  AND NOT EXISTS (\n`
-    + `      SELECT 1 FROM tb_inspiration_channel channel\n`
-    + `      WHERE channel.f_platform_id = target.f_id\n`
-    + `        AND channel.f_source_scope = 'workspace'\n`
-    + `        AND channel.f_deleted = 0\n`
-    + `  );\n\nCOMMIT;\n`;
+    + `ON CONFLICT (f_platform_key) WHERE f_deleted = 0 DO NOTHING;\n\n`
+    + `COMMIT;\n`;
 }
 
 function channelGroup(channel) {
@@ -589,53 +627,15 @@ function channelGroup(channel) {
   return "template";
 }
 
-function groupCleanup(group) {
-  if (group === "subscription") {
-    return "target.f_hotlist_enabled = false\n"
-      + "  AND target.f_subscription_enabled = true\n"
-      + "  AND target.f_entry_type = 'executable_channel'";
-  }
-  return "target.f_hotlist_enabled = false\n"
-    + "  AND (target.f_subscription_enabled = false\n"
-    + "       OR target.f_entry_type <> 'executable_channel')";
-}
-
-function buildChannelCleanupSql(group, tempName) {
-  if (group === "hotlist") return "";
-  return `DELETE FROM tb_inspiration_channel target\n`
-    + `WHERE target.f_source_scope = 'system'\n`
-    + `  AND target.f_deleted = 0\n`
-    + `  AND ${groupCleanup(group)}\n`
-    + `  AND NOT EXISTS (\n`
-    + `      SELECT 1 FROM ${tempName} seed\n`
-    + `      WHERE seed.f_channel_key = target.f_channel_key\n`
-    + `  );\n\n`;
-}
-
-function buildChannelStateNormalizationSql(group) {
-  if (group !== "hotlist") return "";
-  return `UPDATE tb_inspiration_channel target\n`
-    + `SET f_manual_required_time = NULL,\n`
-    + `    f_update_time = CURRENT_TIMESTAMP\n`
-    + `WHERE target.f_hotlist_enabled = true\n`
-    + `  AND target.f_deleted = 0\n`
-    + `  AND target.f_manual_required = false\n`
-    + `  AND target.f_manual_required_time IS NOT NULL;\n\n`;
-}
-
 function buildChannelSql(catalog, group) {
   const rows = catalog.channels.filter((channel) => channelGroup(channel) === group);
   const columns = CHANNEL_COLUMNS.map(([column]) => column);
-  const immutableColumns = new Set(["f_id", "f_source_scope", "f_channel_key"]);
-  const updateColumns = columns.filter((column) => !immutableColumns.has(column));
   const labels = {
     hotlist: "hotlist channels, including dual-capability ranking RSS",
     subscription: "executable subscription-only RSS channels",
     template: "RSS route, bridge, account templates, and catalog-only channels",
   };
   const tempName = `tmp_canonical_${group}_channel_seed`;
-  const cleanupSql = buildChannelCleanupSql(group, tempName);
-  const stateNormalizationSql = buildChannelStateNormalizationSql(group);
   return `-- Pip Studio canonical ${labels[group]}.\n`
     + `-- Generated from one unified channel catalog; every channel key belongs to exactly one shard.\n`
     + `-- Catalog SHA-256: ${catalog.catalogHash}\n`
@@ -654,11 +654,7 @@ function buildChannelSql(catalog, group) {
     + `INSERT INTO tb_inspiration_channel (${columns.join(", ")})\n`
     + `SELECT ${columns.join(", ")} FROM ${tempName}\n`
     + `ON CONFLICT (f_channel_key) WHERE f_source_scope = 'system' AND f_deleted = 0\n`
-    + `DO UPDATE SET\n`
-    + `${updateColumns.map((column) => `    ${column} = EXCLUDED.${column}`).join(",\n")},\n`
-    + `    f_update_time = CURRENT_TIMESTAMP;\n\n`
-    + stateNormalizationSql
-    + cleanupSql
+    + `DO NOTHING;\n\n`
     + `COMMIT;\n`;
 }
 

@@ -507,7 +507,7 @@ public class HotspotLightIndexQueryService {
                 .eq(TbInspirationChannel::getManualRequired, false)
                 .orderByAsc(TbInspirationChannel::getSortWeight)
                 .orderByAsc(TbInspirationChannel::getChannelKey));
-        Map<Long, TbInspirationPlatform> platforms = activePlatformsById(channels);
+        Map<Long, TbInspirationPlatform> platforms = visiblePlatformsById(channels);
         return (channels == null ? List.<TbInspirationChannel>of() : channels).stream()
                 .filter(channel -> "active".equals(clean(channel.getLifecycleStatus())))
                 .filter(channel -> "executable_channel".equals(clean(channel.getEntryType())))
@@ -528,14 +528,8 @@ public class HotspotLightIndexQueryService {
                         .platformKey(platformKey)
                         .platformName(platformName)
                         .platformLogoUrl(readModelAssembler.platformLogoUrl(platform))
-                        .region(firstNotBlank(
-                                channel.getRegionOverride(),
-                                platform == null ? "" : platform.getDefaultRegion()
-                        ))
-                        .language(firstNotBlank(
-                                channel.getLanguageOverride(),
-                                platform == null ? "" : platform.getDefaultLanguage()
-                        ))
+                        .region(clean(channel.getRegionOverride()))
+                        .language(clean(channel.getLanguageOverride()))
                         .contentType("")
                         .defaultIndustry("")
                         .collectMode(channel.getCollectMode())
@@ -830,7 +824,7 @@ public class HotspotLightIndexQueryService {
         return result;
     }
 
-    private Map<Long, TbInspirationPlatform> activePlatformsById(List<TbInspirationChannel> channels) {
+    private Map<Long, TbInspirationPlatform> visiblePlatformsById(List<TbInspirationChannel> channels) {
         if (platformMapper == null || channels == null || channels.isEmpty()) {
             return Map.of();
         }
@@ -845,9 +839,9 @@ public class HotspotLightIndexQueryService {
         Map<Long, TbInspirationPlatform> result = new HashMap<>();
         safeList(platformMapper.selectList(new LambdaQueryWrapper<TbInspirationPlatform>()
                 .in(TbInspirationPlatform::getId, ids)
-                .eq(TbInspirationPlatform::getLifecycleStatus, "active")))
+                .eq(TbInspirationPlatform::getCatalogVisible, true)))
                 .stream()
-                .filter(platform -> "active".equals(clean(platform.getLifecycleStatus())))
+                .filter(platform -> Boolean.TRUE.equals(platform.getCatalogVisible()))
                 .forEach(platform -> result.put(platform.getId(), platform));
         return result;
     }

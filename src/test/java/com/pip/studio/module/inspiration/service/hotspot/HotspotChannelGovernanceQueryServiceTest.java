@@ -52,10 +52,10 @@ class HotspotChannelGovernanceQueryServiceTest {
         LocalDateTime runSince = now.minusHours(24);
         LocalDateTime itemSince = now.minusDays(7);
         when(platformMapper.listAdminPlatformSummaries(
-                "", "", "", "", "", "", "", "", "", "", "", "", now, runSince, itemSince, 20, 0
+                "", "", (Boolean) null, "", "", "", "", now, runSince, itemSince, 20, 0
         )).thenReturn(List.of());
         when(platformMapper.countAdminPlatformSummaries(
-                "", "", "", "", "", "", "", "", "", "", "", "", now, runSince, itemSince
+                "", "", (Boolean) null, "", "", "", "", now, runSince, itemSince
         )).thenReturn(0L);
         HotspotChannelGovernanceQueryService service = service();
         service.setClock(Clock.fixed(Instant.parse("2026-07-15T01:00:00Z"), ZoneOffset.ofHours(8)));
@@ -66,7 +66,7 @@ class HotspotChannelGovernanceQueryServiceTest {
 
         assertThat(result.getTotal()).isZero();
         verify(platformMapper).listAdminPlatformSummaries(
-                "", "", "", "", "", "", "", "", "", "", "", "", now, runSince, itemSince, 20, 0
+                "", "", (Boolean) null, "", "", "", "", now, runSince, itemSince, 20, 0
         );
     }
 
@@ -78,13 +78,14 @@ class HotspotChannelGovernanceQueryServiceTest {
         LocalDateTime runSince = now.minusHours(24);
         LocalDateTime itemSince = now.minusDays(7);
         when(platformMapper.listAdminPlatformSummaries(
-                "", "", "", "", "", "", "", "", "", "", "", "", now, runSince, itemSince, 10, 20
+                "", "", (Boolean) null, "", "", "warning", "", now, runSince, itemSince, 10, 20
         )).thenReturn(List.of(daily, bbc));
         when(platformMapper.countAdminPlatformSummaries(
-                "", "", "", "", "", "", "", "", "", "", "", "", now, runSince, itemSince
+                "", "", (Boolean) null, "", "", "warning", "", now, runSince, itemSince
         )).thenReturn(502L);
 
         InspirationNewsPlatformListDTO result = service().listAdminPlatforms(InspirationNewsPlatformQuery.builder()
+                .healthStatus("warning")
                 .limit(10)
                 .offset(20)
                 .now(now)
@@ -104,32 +105,6 @@ class HotspotChannelGovernanceQueryServiceTest {
     }
 
     @Test
-    void listAdminPlatformsPassesAggregatedCollectionStatusToDatabase() {
-        LocalDateTime now = LocalDateTime.of(2026, 7, 8, 12, 0, 0);
-        LocalDateTime runSince = now.minusHours(24);
-        LocalDateTime itemSince = now.minusDays(7);
-        InspirationNewsPlatformSummaryRow daily = platformSummary("daily", "Daily Hot", "risk");
-        when(platformMapper.listAdminPlatformSummaries(
-                "", "", "", "", "", "", "", "", "", "", "risk", "", now, runSince, itemSince, 10, 0
-        )).thenReturn(List.of(daily));
-        when(platformMapper.countAdminPlatformSummaries(
-                "", "", "", "", "", "", "", "", "", "", "risk", "", now, runSince, itemSince
-        )).thenReturn(1L);
-
-        InspirationNewsPlatformListDTO result = service().listAdminPlatforms(InspirationNewsPlatformQuery.builder()
-                .collectionStatus("risk")
-                .limit(10)
-                .offset(0)
-                .now(now)
-                .build());
-
-        assertThat(result.getTotal()).isEqualTo(1L);
-        assertThat(result.getItems()).extracting(InspirationNewsPlatformDTO::getPlatformKey)
-                .containsExactly("daily");
-        assertThat(result.getItems().getFirst().getCollectionStatus()).isEqualTo("risk");
-    }
-
-    @Test
     void listAdminPlatformsKeepsPlatformWithoutChannelsAndMapsPlatformFacts() {
         LocalDateTime now = LocalDateTime.of(2026, 8, 1, 2, 0);
         LocalDateTime runSince = now.minusHours(24);
@@ -139,12 +114,10 @@ class HotspotChannelGovernanceQueryServiceTest {
         row.setPlatformKey("empty-platform");
         row.setPlatformName("Empty Platform");
         row.setPlatformType("media");
-        row.setDefaultRegion("global");
-        row.setDefaultLanguage("en");
-        row.setDefaultTimezone("UTC");
+        row.setAccessRegion("domestic");
+        row.setNsfw(false);
         row.setAliasJson("[\"Empty News\"]");
         row.setCatalogVisible(false);
-        row.setLifecycleStatus("active");
         row.setVersion(3L);
         row.setUpdateTime(now.minusMinutes(5));
         row.setChannelKeysJson("[]");
@@ -164,15 +137,14 @@ class HotspotChannelGovernanceQueryServiceTest {
         row.setSubscriptionCount(0L);
         row.setSubscriptionWorkspaceCount(0L);
         when(platformMapper.listAdminPlatformSummaries(
-                "empty-platform", "", "", "", "", "", "", "", "", "", "no_channels", "", now, runSince, itemSince, 30, 0
+                "empty-platform", "", (Boolean) null, "", "", "", "", now, runSince, itemSince, 30, 0
         )).thenReturn(List.of(row));
         when(platformMapper.countAdminPlatformSummaries(
-                "empty-platform", "", "", "", "", "", "", "", "", "", "no_channels", "", now, runSince, itemSince
+                "empty-platform", "", (Boolean) null, "", "", "", "", now, runSince, itemSince
         )).thenReturn(1L);
 
         InspirationNewsPlatformListDTO result = service().listAdminPlatforms(InspirationNewsPlatformQuery.builder()
                 .platformKey("empty-platform")
-                .collectionStatus("no_channels")
                 .limit(30)
                 .offset(0)
                 .now(now)
@@ -301,12 +273,10 @@ class HotspotChannelGovernanceQueryServiceTest {
         row.setPlatformKey(key);
         row.setPlatformName(name);
         row.setPlatformType("media");
-        row.setDefaultRegion("global");
-        row.setDefaultLanguage("zh-CN");
-        row.setDefaultTimezone("Asia/Shanghai");
+        row.setAccessRegion("domestic");
+        row.setNsfw(false);
         row.setAliasJson("[]");
         row.setCatalogVisible(true);
-        row.setLifecycleStatus("active");
         row.setVersion(1L);
         row.setChannelKeysJson("[\"daily-news\",\"daily-video\"]");
         row.setCollectModesJson("[\"adapter\",\"json\"]");

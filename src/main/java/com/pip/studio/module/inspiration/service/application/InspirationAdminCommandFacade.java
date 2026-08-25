@@ -24,10 +24,6 @@ public class InspirationAdminCommandFacade {
         return platformManagementService.create(form, operatorUserId);
     }
 
-    public InspirationAdminChangePreviewVO previewPlatformChange(InspirationAdminPlatformUpdateForm form) {
-        return platformManagementService.preview(form);
-    }
-
     public InspirationAdminPlatformVO updatePlatform(
             InspirationAdminPlatformUpdateForm form,
             Long operatorUserId

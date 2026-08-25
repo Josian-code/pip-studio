@@ -5,9 +5,7 @@ import {
   getAdminPlatformRunSummary,
   getAdminPlatformUserSummary,
   listAdminChannels,
-  previewAdminPlatformChange,
   updateAdminPlatform,
-  type AdminChangePreview,
   type AdminChannel,
   type AdminPlatform,
   type AdminPlatformCreatePayload,
@@ -30,11 +28,6 @@ const error = ref("");
 const editorOpen = ref(false);
 const editorError = ref("");
 const editorLoading = ref(false);
-const previewOpen = ref(false);
-const previewLoading = ref(false);
-const previewError = ref("");
-const preview = ref<AdminChangePreview | null>(null);
-const pendingPayload = ref<AdminPlatformUpdatePayload | null>(null);
 
 function capability(channel: AdminChannel) { if (channel.hotlistEnabled && channel.subscriptionEnabled) return "双能力"; if (channel.hotlistEnabled) return "仅热榜"; if (channel.subscriptionEnabled) return "仅订阅"; return "未启用"; }
 function openChannel(channel: AdminChannel) { void router.push({ path: `/admin/inspiration/news/channels/${channel.channelId}`, query: route.query }); }
@@ -49,42 +42,13 @@ async function submitPlatform(payload: AdminPlatformCreatePayload | AdminPlatfor
   editorError.value = "";
   editorLoading.value = true;
   try {
-    const updatePayload = payload as AdminPlatformUpdatePayload;
-    pendingPayload.value = updatePayload;
-    previewError.value = "";
-    previewOpen.value = true;
-    previewLoading.value = true;
-    preview.value = await previewAdminPlatformChange(updatePayload);
-  } catch (reason) {
-    const message = reason instanceof Error ? reason.message : "平台变更预览失败";
-    if (previewOpen.value) previewError.value = message;
-    else editorError.value = message;
-  } finally {
-    editorLoading.value = false;
-    previewLoading.value = false;
-  }
-}
-
-function cancelPreview() {
-  if (previewLoading.value) return;
-  previewOpen.value = false;
-  preview.value = null;
-  pendingPayload.value = null;
-}
-
-async function confirmPreview() {
-  if (!preview.value || !pendingPayload.value) return;
-  previewLoading.value = true;
-  previewError.value = "";
-  try {
-    platform.value = await updateAdminPlatform({ ...pendingPayload.value, previewToken: preview.value.previewToken });
-    cancelPreview();
+    platform.value = await updateAdminPlatform(payload as AdminPlatformUpdatePayload);
     editorOpen.value = false;
     await load();
   } catch (reason) {
-    previewError.value = reason instanceof Error ? reason.message : "平台更新失败";
+    editorError.value = reason instanceof Error ? reason.message : "平台保存失败";
   } finally {
-    previewLoading.value = false;
+    editorLoading.value = false;
   }
 }
 
@@ -132,20 +96,12 @@ onMounted(load);
     editorOpen,
     editorError,
     editorLoading,
-    previewOpen,
-    previewLoading,
-    previewError,
-    preview,
-    pendingPayload,
     capability,
     openChannel,
     summaryValue,
     openEdit,
     submitPlatform,
-    cancelPreview,
-    confirmPreview,
     load,
     changeChannelPage,
   };
 }
-

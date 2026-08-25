@@ -270,29 +270,19 @@ public class HotspotChannelGovernanceQueryService {
         LocalDateTime runSince = now.minusHours(PLATFORM_RUN_WINDOW_HOURS);
         LocalDateTime itemSince = now.minusDays(PLATFORM_ACTIVE_ITEM_DAYS);
         String platformKey = clean(safeQuery.getPlatformKey());
-        String lifecycleStatus = clean(safeQuery.getLifecycleStatus());
-        String defaultRegion = clean(safeQuery.getDefaultRegion());
+        String accessRegion = clean(safeQuery.getAccessRegion());
+        Boolean nsfw = safeQuery.getNsfw();
         String platformType = clean(safeQuery.getPlatformType());
-        String collectMode = clean(safeQuery.getCollectMode());
-        String capability = clean(safeQuery.getCapability());
-        String sourceScope = clean(safeQuery.getSourceScope());
         String catalogVisibility = clean(safeQuery.getCatalogVisibility());
-        String issueStatus = clean(safeQuery.getIssueStatus());
-        String logoStatus = clean(safeQuery.getLogoStatus());
-        String collectionStatus = clean(safeQuery.getCollectionStatus());
+        String healthStatus = clean(safeQuery.getHealthStatus());
         String keyword = clean(safeQuery.getKeyword());
         List<InspirationNewsPlatformDTO> platforms = safeList(platformMapper.listAdminPlatformSummaries(
                 platformKey,
-                lifecycleStatus,
-                defaultRegion,
+                accessRegion,
+                nsfw,
                 platformType,
-                collectMode,
-                capability,
-                sourceScope,
                 catalogVisibility,
-                issueStatus,
-                logoStatus,
-                collectionStatus,
+                healthStatus,
                 keyword,
                 now,
                 runSince,
@@ -302,16 +292,11 @@ public class HotspotChannelGovernanceQueryService {
         )).stream().map(this::toInspirationNewsPlatformDTO).toList();
         long total = safeLong(platformMapper.countAdminPlatformSummaries(
                 platformKey,
-                lifecycleStatus,
-                defaultRegion,
+                accessRegion,
+                nsfw,
                 platformType,
-                collectMode,
-                capability,
-                sourceScope,
                 catalogVisibility,
-                issueStatus,
-                logoStatus,
-                collectionStatus,
+                healthStatus,
                 keyword,
                 now,
                 runSince,
@@ -706,9 +691,8 @@ public class HotspotChannelGovernanceQueryService {
                 .platformKey(clean(row.getPlatformKey()))
                 .platformName(firstNotBlank(row.getPlatformName(), row.getPlatformKey()))
                 .platformType(firstNotBlank(row.getPlatformType(), "other"))
-                .defaultRegion(firstNotBlank(row.getDefaultRegion(), "-"))
-                .defaultLanguage(firstNotBlank(row.getDefaultLanguage(), "-"))
-                .defaultTimezone(firstNotBlank(row.getDefaultTimezone(), "UTC"))
+                .accessRegion(firstNotBlank(row.getAccessRegion(), "domestic"))
+                .nsfw(Boolean.TRUE.equals(row.getNsfw()))
                 .homeUrl(clean(row.getHomeUrl()))
                 .logoSourceUrl(clean(row.getLogoSourceUrl()))
                 .logoStorageKey(clean(row.getLogoStorageKey()))
@@ -720,7 +704,6 @@ public class HotspotChannelGovernanceQueryService {
                 .logoHotspotReady(row.getLogoHotspotReady())
                 .aliases(JsonPayloads.parseTextArray(JsonPayloads.blankDefault(row.getAliasJson(), "[]")))
                 .catalogVisible(Boolean.TRUE.equals(row.getCatalogVisible()))
-                .lifecycleStatus(firstNotBlank(row.getLifecycleStatus(), "active"))
                 .heatWeight(row.getHeatWeight())
                 .sortWeight(numberOrZero(row.getSortWeight()))
                 .version(row.getVersion())
@@ -737,6 +720,8 @@ public class HotspotChannelGovernanceQueryService {
                 .availableHotlistChannelCount(numberOrZero(row.getAvailableHotlistChannelCount()))
                 .configuredSubscriptionChannelCount(numberOrZero(row.getConfiguredSubscriptionChannelCount()))
                 .availableSubscriptionChannelCount(numberOrZero(row.getAvailableSubscriptionChannelCount()))
+                .abnormalHotlistChannelCount(numberOrZero(row.getAbnormalHotlistChannelCount()))
+                .abnormalSubscriptionChannelCount(numberOrZero(row.getAbnormalSubscriptionChannelCount()))
                 .abnormalChannelCount(numberOrZero(row.getAbnormalChannelCount()))
                 .activeChannelCount(numberOrZero(row.getActiveChannelCount()))
                 .pausedChannelCount(numberOrZero(row.getPausedChannelCount()))

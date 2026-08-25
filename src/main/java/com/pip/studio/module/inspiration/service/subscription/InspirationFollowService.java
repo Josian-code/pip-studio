@@ -456,7 +456,7 @@ public class InspirationFollowService {
                 throw new BusinessException(Code.PARAM_VERIFY_FAILED);
             }
             TbInspirationPlatform platform = platformMapper.selectById(targetId);
-            if (platform == null || !STATUS_ACTIVE.equals(clean(platform.getLifecycleStatus()))) {
+            if (platform == null || !Boolean.TRUE.equals(platform.getCatalogVisible())) {
                 throw new BusinessException(Code.RESOURCE_NOT_FOUND);
             }
             return new Target(SCENE_HOTLIST, platform, null);

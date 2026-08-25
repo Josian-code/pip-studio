@@ -153,11 +153,11 @@ public class HotspotFilterQueryService {
         List<TbInspirationPlatform> platforms = platformMapper.selectList(
                 new LambdaQueryWrapper<TbInspirationPlatform>()
                         .in(TbInspirationPlatform::getId, platformIds)
-                        .eq(TbInspirationPlatform::getLifecycleStatus, "active")
+                        .eq(TbInspirationPlatform::getCatalogVisible, true)
         );
         (platforms == null ? List.<TbInspirationPlatform>of() : platforms)
                 .stream()
-                .filter(platform -> "active".equals(clean(platform.getLifecycleStatus())))
+                .filter(platform -> Boolean.TRUE.equals(platform.getCatalogVisible()))
                 .forEach(platform -> result.put(platform.getId(), platform));
         return result;
     }

@@ -2337,11 +2337,6 @@ function buildPlatforms(channels, platformIds, sourceClassification) {
       if (sourceCategoryKeys.length === 0) {
         sourceCategoryKeys.push("pending_review");
       }
-      const active = platformChannels.some((channel) => (
-        channel.subscriptionCatalogVisible
-        || channel.lifecycleStatus === "active"
-      ));
-      const allDisabled = platformChannels.every((channel) => channel.lifecycleStatus === "disabled");
       const firstChannel = platformChannels[0];
       const region = platformChannels.some((channel) => text(channel.platformRegion) === "国内平台")
         ? "domestic"
@@ -2359,12 +2354,11 @@ function buildPlatforms(channels, platformIds, sourceClassification) {
         platformType: platformTypeFromCategories(sourceCategoryKeys),
         sourceCategoryKeys,
         region,
-        language: region === "domestic" ? "zh-CN" : "und",
-        timezone: region === "domestic" ? "Asia/Shanghai" : "UTC",
+        nsfw: false,
+        catalogVisible: true,
         homeUrl: identity.homeUrl,
         sourceUrls: identity.sourceUrls,
         logoSourceUrls: identity.logoSourceUrls,
-        lifecycleStatus: active ? "active" : allDisabled ? "disabled" : "paused",
         sortWeight: 10_000 + index,
         meta: {
           generatedCatalog: true,
@@ -2397,9 +2391,9 @@ function buildPlatforms(channels, platformIds, sourceClassification) {
 function platformSqlRows(rows) {
   return rows.map((row) => (
     `    (${row.id}::bigint, ${sqlText(row.platformKey)}, ${sqlText(row.platformName)}, `
-    + `${sqlText(row.platformType)}, ${sqlText(row.region)}, `
-    + `${sqlText(row.language)}, ${sqlText(row.timezone)}, ${sqlText(row.homeUrl || null)}, `
-    + `${sqlText(row.lifecycleStatus)}, ${row.sortWeight}, ${sqlJson(row.meta)})`
+    + `${sqlText(row.platformType)}, ${sqlText(row.region)}, ${row.nsfw}, `
+    + `${row.catalogVisible}, ${sqlText(row.homeUrl || null)}, `
+    + `${row.sortWeight}, ${sqlJson(row.meta)})`
   )).join(",\n");
 }
 
@@ -2595,11 +2589,10 @@ CREATE TEMP TABLE tmp_hotspot_reference_platform_seed (
     f_platform_key varchar(128),
     f_platform_name varchar(255),
     f_platform_type varchar(32),
-    f_default_region varchar(32),
-    f_default_language varchar(32),
-    f_default_timezone varchar(64),
+    f_access_region varchar(16),
+    f_nsfw boolean,
+    f_catalog_visible boolean,
     f_home_url text,
-    f_lifecycle_status varchar(32),
     f_sort_weight integer,
     f_meta_json jsonb
 ) ON COMMIT DROP;
@@ -2609,14 +2602,14 @@ ${platformSqlRows(platforms)};
 
 INSERT INTO tb_inspiration_platform (
     f_id, f_platform_key, f_platform_name, f_platform_type,
-    f_default_region, f_default_language, f_default_timezone, f_home_url,
-    f_alias_json, f_lifecycle_status, f_sort_weight, f_meta_json
+    f_access_region, f_nsfw, f_catalog_visible, f_home_url,
+    f_alias_json, f_sort_weight, f_meta_json
 )
 SELECT
     seed.f_id, seed.f_platform_key, seed.f_platform_name, seed.f_platform_type,
-    seed.f_default_region, seed.f_default_language,
-    seed.f_default_timezone, seed.f_home_url, '[]'::jsonb,
-    seed.f_lifecycle_status, seed.f_sort_weight, seed.f_meta_json
+    seed.f_access_region, seed.f_nsfw, seed.f_catalog_visible,
+    seed.f_home_url, '[]'::jsonb,
+    seed.f_sort_weight, seed.f_meta_json
 FROM tmp_hotspot_reference_platform_seed seed
 WHERE NOT EXISTS (
     SELECT 1
@@ -2628,28 +2621,8 @@ WHERE NOT EXISTS (
 UPDATE tb_inspiration_platform target
 SET f_platform_name = seed.f_platform_name,
     f_platform_type = seed.f_platform_type,
-    f_default_region = seed.f_default_region,
-    f_default_language = seed.f_default_language,
-    f_default_timezone = seed.f_default_timezone,
+    f_access_region = seed.f_access_region,
     f_home_url = seed.f_home_url,
-    f_lifecycle_status = CASE
-        WHEN EXISTS (
-             SELECT 1
-             FROM tb_inspiration_channel runtime_channel
-             WHERE runtime_channel.f_platform_id = target.f_id
-               AND runtime_channel.f_hotlist_enabled = true
-               AND runtime_channel.f_entry_type = 'executable_channel'
-               AND runtime_channel.f_lifecycle_status IN ('active', 'restricted')
-               AND runtime_channel.f_config_status = 'ready'
-               AND runtime_channel.f_compliance_status = 'allowed'
-               AND runtime_channel.f_deleted = 0
-         )
-            THEN CASE
-                WHEN target.f_lifecycle_status = 'restricted' THEN 'restricted'
-                ELSE 'active'
-            END
-        ELSE seed.f_lifecycle_status
-    END,
     f_sort_weight = seed.f_sort_weight,
     f_meta_json = target.f_meta_json || seed.f_meta_json,
     f_update_time = CURRENT_TIMESTAMP
@@ -3073,25 +3046,6 @@ SET f_is_primary_hotlist = true,
     f_update_time = CURRENT_TIMESTAMP
 FROM missing_primary selected
 WHERE channel.f_id = selected.f_id;
-
-UPDATE tb_inspiration_platform platform
-SET f_lifecycle_status = CASE
-        WHEN platform.f_lifecycle_status = 'restricted' THEN 'restricted'
-        ELSE 'active'
-    END,
-    f_update_time = CURRENT_TIMESTAMP
-WHERE platform.f_deleted = 0
-  AND EXISTS (
-      SELECT 1
-      FROM tb_inspiration_channel channel
-      WHERE channel.f_platform_id = platform.f_id
-        AND channel.f_hotlist_enabled = true
-        AND channel.f_entry_type = 'executable_channel'
-        AND channel.f_lifecycle_status IN ('active', 'restricted')
-        AND channel.f_config_status = 'ready'
-        AND channel.f_compliance_status = 'allowed'
-        AND channel.f_deleted = 0
-  );
 
 DELETE FROM tb_inspiration_platform platform
 WHERE platform.f_deleted = 0

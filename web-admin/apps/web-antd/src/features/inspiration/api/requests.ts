@@ -22,6 +22,7 @@ import type {
   AdminHotspot,
   AdminHotspotSource,
   AdminIssue,
+  AdminMaterialAsset,
   AdminOverviewPayload,
   AdminPage,
   AdminPlatform,
@@ -59,16 +60,11 @@ export async function listAdminIssues(
 export async function listAdminPlatforms(
   query: PageQuery & {
     platformKey?: string;
-    lifecycleStatus?: string;
-    defaultRegion?: string;
+    accessRegion?: string;
     platformType?: string;
-    collectMode?: string;
-    capability?: string;
-    sourceScope?: string;
     catalogVisibility?: string;
-    issueStatus?: string;
-    logoStatus?: string;
-    collectionStatus?: string;
+    healthStatus?: string;
+    nsfw?: string;
     keyword?: string;
   } = {},
 ) {
@@ -289,12 +285,12 @@ export async function createAdminPlatform(payload: AdminPlatformCreatePayload) {
   );
 }
 
-export async function previewAdminPlatformChange(
-  payload: AdminPlatformUpdatePayload,
-) {
-  return requestClient.post<AdminChangePreview>(
-    '/admin/inspiration/news/platform/change/preview',
-    payload,
+export async function uploadAdminPlatformLogo(file: File) {
+  const formData = new FormData();
+  formData.append('file', file);
+  return requestClient.post<AdminMaterialAsset>(
+    '/material/asset/upload',
+    formData,
   );
 }
 

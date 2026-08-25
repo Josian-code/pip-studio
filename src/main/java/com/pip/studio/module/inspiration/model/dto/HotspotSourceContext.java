@@ -26,8 +26,6 @@ import java.time.LocalDateTime;
  * @param platformKey        平台稳定 key
  * @param platformName       平台名称
  * @param platformType       平台类型
- * @param defaultRegion      平台默认区域
- * @param defaultLanguage    平台默认语言
  */
 public record HotspotSourceContext(
         Long channelItemId,
@@ -49,9 +47,7 @@ public record HotspotSourceContext(
         Long platformId,
         String platformKey,
         String platformName,
-        String platformType,
-        String defaultRegion,
-        String defaultLanguage
+        String platformType
 ) {
 
     /**
@@ -78,8 +74,6 @@ public record HotspotSourceContext(
                 "",
                 "",
                 null,
-                "",
-                "",
                 "",
                 "",
                 ""

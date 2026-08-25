@@ -77,13 +77,13 @@ class HotspotFilterQueryServiceTest {
     }
 
     @Test
-    void listSourceFiltersExcludesChannelsOwnedByPausedPlatforms() {
+    void listSourceFiltersExcludesChannelsOwnedByHiddenPlatforms() {
         when(channelMapper.selectList(any())).thenReturn(List.of(
                 channel("weibo-hot", "weibo", "微博热搜", "json", "active", 10),
                 channel("douyin-hot", "douyin", "抖音热点", "adapter", "active", 20)
         ));
         when(platformMapper.selectList(any())).thenReturn(List.of(
-                platform(101L, "weibo", "微博", "active")
+                platform(101L, "weibo", "微博")
         ));
 
         List<HotspotChannelVO> result = service().listSourceFilters();
@@ -178,16 +178,12 @@ class HotspotFilterQueryServiceTest {
     }
 
     private TbInspirationPlatform platform(Long id, String key, String name) {
-        return platform(id, key, name, "active");
-    }
-
-    private TbInspirationPlatform platform(Long id, String key, String name, String status) {
         TbInspirationPlatform platform = new TbInspirationPlatform();
         platform.setId(id);
         platform.setPlatformKey(key);
         platform.setPlatformName(name);
         platform.setLogoSourceUrl("assets/images/platform-logos/" + key + ".png");
-        platform.setLifecycleStatus(status);
+        platform.setCatalogVisible(true);
         return platform;
     }
 

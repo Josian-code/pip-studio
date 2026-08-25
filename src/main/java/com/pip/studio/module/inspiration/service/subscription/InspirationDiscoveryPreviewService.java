@@ -332,7 +332,7 @@ public class InspirationDiscoveryPreviewService {
 
     private TbInspirationPlatform requirePlatform(Long platformId) {
         TbInspirationPlatform platform = platformId == null ? null : platformMapper.selectById(platformId);
-        if (platform == null || !"active".equals(clean(platform.getLifecycleStatus()))) {
+        if (platform == null || !Boolean.TRUE.equals(platform.getCatalogVisible())) {
             throw new BusinessException(Code.RESOURCE_NOT_FOUND);
         }
         return platform;

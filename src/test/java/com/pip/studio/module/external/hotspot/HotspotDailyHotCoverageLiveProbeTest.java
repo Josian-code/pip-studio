@@ -219,9 +219,9 @@ class HotspotDailyHotCoverageLiveProbeTest {
                        c.f_source_kind AS source_kind,
                        c.f_hotlist_enabled AS hotlist_enabled,
                        c.f_subscription_enabled AS subscription_enabled,
-                       COALESCE(NULLIF(c.f_region_override, ''), p.f_default_region, 'global') AS region,
-                       COALESCE(NULLIF(c.f_language_override, ''), p.f_default_language, 'und') AS language,
-                       COALESCE(NULLIF(c.f_timezone_override, ''), p.f_default_timezone, 'UTC') AS timezone
+                       COALESCE(NULLIF(c.f_region_override, ''), 'global') AS region,
+                       COALESCE(NULLIF(c.f_language_override, ''), 'und') AS language,
+                       COALESCE(NULLIF(c.f_timezone_override, ''), 'UTC') AS timezone
                 FROM tb_inspiration_channel c
                 JOIN tb_inspiration_platform p
                   ON p.f_id = c.f_platform_id

@@ -11,9 +11,8 @@
                 p.f_platform_key AS platform_key,
                 p.f_platform_name AS platform_name,
                 p.f_platform_type AS platform_type,
-                p.f_default_region AS default_region,
-                p.f_default_language AS default_language,
-                p.f_default_timezone AS default_timezone,
+                p.f_access_region AS access_region,
+                p.f_nsfw AS nsfw,
                 p.f_home_url AS home_url,
                 p.f_logo_source_url AS logo_source_url,
                 p.f_logo_storage_key AS logo_storage_key,
@@ -37,7 +36,6 @@
                 END AS logo_hotspot_ready,
                 CAST(p.f_alias_json AS text) AS alias_json,
                 p.f_catalog_visible AS catalog_visible,
-                p.f_lifecycle_status AS platform_lifecycle_status,
                 p.f_heat_weight AS heat_weight,
                 p.f_sort_weight AS platform_sort_weight,
                 p.f_version AS platform_version,
@@ -47,14 +45,14 @@
             <if test="platformKey != null and platformKey != ''">
                 AND p.f_platform_key = #{platformKey}
             </if>
-            <if test="defaultRegion != null and defaultRegion != ''">
-                AND p.f_default_region = #{defaultRegion}
+            <if test="accessRegion != null and accessRegion != ''">
+                AND p.f_access_region = #{accessRegion}
+            </if>
+            <if test="nsfw != null">
+                AND p.f_nsfw = #{nsfw}
             </if>
             <if test="platformType != null and platformType != ''">
                 AND p.f_platform_type = #{platformType}
-            </if>
-            <if test="lifecycleStatus != null and lifecycleStatus != ''">
-                AND p.f_lifecycle_status = #{lifecycleStatus}
             </if>
             <if test="catalogVisibility == 'visible'">
                 AND p.f_catalog_visible = true
@@ -62,93 +60,11 @@
             <if test="catalogVisibility == 'hidden'">
                 AND COALESCE(p.f_catalog_visible, false) = false
             </if>
-            <if test="logoStatus == 'brand_logo'">
-                AND (NULLIF(p.f_logo_storage_key, '') IS NOT NULL OR NULLIF(p.f_logo_source_url, '') IS NOT NULL)
-                AND COALESCE(p.f_meta_json #&gt;&gt; '{platformLogo,sourceKind}', '') != 'local_default'
-                AND COALESCE(p.f_logo_storage_key, p.f_logo_source_url, '') NOT LIKE '%platform-default.svg'
-                AND COALESCE(p.f_meta_json #&gt;&gt; '{platformLogo,hotspotReady}', 'true') != 'false'
-            </if>
-            <if test="logoStatus == 'placeholder_logo'">
-                AND (
-                    COALESCE(p.f_meta_json #&gt;&gt; '{platformLogo,sourceKind}', '') = 'local_default'
-                    OR COALESCE(p.f_logo_storage_key, p.f_logo_source_url, '') LIKE '%platform-default.svg'
-                )
-            </if>
-            <if test="logoStatus == 'missing_logo'">
-                AND NULLIF(p.f_logo_storage_key, '') IS NULL
-                AND NULLIF(p.f_logo_source_url, '') IS NULL
-            </if>
-            <if test="logoStatus == 'unavailable_logo'">
-                AND (NULLIF(p.f_logo_storage_key, '') IS NOT NULL OR NULLIF(p.f_logo_source_url, '') IS NOT NULL)
-                AND COALESCE(p.f_meta_json #&gt;&gt; '{platformLogo,sourceKind}', '') != 'local_default'
-                AND COALESCE(p.f_logo_storage_key, p.f_logo_source_url, '') NOT LIKE '%platform-default.svg'
-                AND COALESCE(p.f_meta_json #&gt;&gt; '{platformLogo,hotspotReady}', 'true') = 'false'
-            </if>
-            <if test="sourceScope != null and sourceScope != ''">
-                AND EXISTS (
-                    SELECT 1
-                    FROM tb_inspiration_channel scoped_channel
-                    WHERE scoped_channel.f_platform_id = p.f_id
-                      AND scoped_channel.f_source_scope = #{sourceScope}
-                      AND scoped_channel.f_deleted = 0
-                )
-            </if>
-            <if test="capability == 'hotlist'">
-                AND EXISTS (
-                    SELECT 1
-                    FROM tb_inspiration_channel capability_channel
-                    WHERE capability_channel.f_platform_id = p.f_id
-                      AND capability_channel.f_hotlist_enabled = true
-                      AND capability_channel.f_subscription_enabled = false
-                      AND capability_channel.f_deleted = 0
-                )
-            </if>
-            <if test="capability == 'subscription'">
-                AND EXISTS (
-                    SELECT 1
-                    FROM tb_inspiration_channel capability_channel
-                    WHERE capability_channel.f_platform_id = p.f_id
-                      AND capability_channel.f_hotlist_enabled = false
-                      AND capability_channel.f_subscription_enabled = true
-                      AND capability_channel.f_deleted = 0
-                )
-            </if>
-            <if test="capability == 'dual'">
-                AND EXISTS (
-                    SELECT 1
-                    FROM tb_inspiration_channel capability_channel
-                    WHERE capability_channel.f_platform_id = p.f_id
-                      AND capability_channel.f_hotlist_enabled = true
-                      AND capability_channel.f_subscription_enabled = true
-                      AND capability_channel.f_deleted = 0
-                )
-            </if>
             <if test="keyword != null and keyword != ''">
                 AND (
                     p.f_platform_key ILIKE CONCAT('%', #{keyword}, '%')
                     OR p.f_platform_name ILIKE CONCAT('%', #{keyword}, '%')
                     OR CAST(p.f_alias_json AS text) ILIKE CONCAT('%', #{keyword}, '%')
-                    OR EXISTS (
-                        SELECT 1
-                        FROM tb_inspiration_channel keyword_channel
-                        WHERE keyword_channel.f_platform_id = p.f_id
-                          AND keyword_channel.f_deleted = 0
-                          AND (
-                              keyword_channel.f_channel_key ILIKE CONCAT('%', #{keyword}, '%')
-                              OR keyword_channel.f_channel_name ILIKE CONCAT('%', #{keyword}, '%')
-                          )
-                    )
-                )
-            </if>
-            <if test="collectMode != null and collectMode != ''">
-                AND EXISTS (
-                    SELECT 1
-                    FROM tb_inspiration_channel matching_channel
-                    WHERE matching_channel.f_platform_id = p.f_id
-                      AND matching_channel.f_deleted = 0
-                    <if test="collectMode != null and collectMode != ''">
-                        AND matching_channel.f_collect_mode = #{collectMode}
-                    </if>
                 )
             </if>
         ),
@@ -185,9 +101,6 @@
             LEFT JOIN tb_inspiration_channel c
               ON c.f_platform_id = platform.platform_id
              AND c.f_deleted = 0
-            <if test="collectMode != null and collectMode != ''">
-             AND c.f_collect_mode = #{collectMode}
-            </if>
             LEFT JOIN tb_inspiration_collect_record r
               ON r.f_id = c.f_last_collect_record_id
              AND r.f_channel_id = c.f_id
@@ -199,9 +112,8 @@
                 MAX(platform_key) AS platform_key,
                 MAX(platform_name) AS platform_name,
                 MAX(platform_type) AS platform_type,
-                MAX(default_region) AS default_region,
-                MAX(default_language) AS default_language,
-                MAX(default_timezone) AS default_timezone,
+                MAX(access_region) AS access_region,
+                BOOL_OR(nsfw) AS nsfw,
                 MAX(home_url) AS home_url,
                 MAX(logo_source_url) AS logo_source_url,
                 MAX(logo_storage_key) AS logo_storage_key,
@@ -213,7 +125,6 @@
                 BOOL_OR(logo_hotspot_ready) FILTER (WHERE logo_hotspot_ready IS NOT NULL) AS logo_hotspot_ready,
                 MAX(alias_json) AS alias_json,
                 BOOL_OR(catalog_visible) AS catalog_visible,
-                MAX(platform_lifecycle_status) AS platform_lifecycle_status,
                 MAX(heat_weight) AS heat_weight,
                 MAX(platform_sort_weight) AS platform_sort_weight,
                 MAX(platform_version) AS platform_version,
@@ -258,6 +169,28 @@
                           OR (entry_type = 'executable_channel' AND followable = true)
                       )
                 )::integer AS available_subscription_channel_count,
+                COUNT(channel_id) FILTER (
+                    WHERE hotlist_enabled = true
+                      AND (
+                          lifecycle_status IN ('restricted', 'disabled')
+                          OR config_status IN ('incomplete', 'invalid')
+                          OR compliance_status != 'allowed'
+                          OR manual_required = true
+                          OR last_status IN ('failed', 'timeout')
+                          OR COALESCE(last_risk_level, 'normal') != 'normal'
+                      )
+                )::integer AS abnormal_hotlist_channel_count,
+                COUNT(channel_id) FILTER (
+                    WHERE subscription_enabled = true
+                      AND (
+                          lifecycle_status IN ('restricted', 'disabled')
+                          OR config_status IN ('incomplete', 'invalid')
+                          OR compliance_status != 'allowed'
+                          OR manual_required = true
+                          OR last_status IN ('failed', 'timeout')
+                          OR COALESCE(last_risk_level, 'normal') != 'normal'
+                      )
+                )::integer AS abnormal_subscription_channel_count,
                 COUNT(channel_id) FILTER (
                     WHERE lifecycle_status IN ('restricted', 'disabled')
                        OR config_status IN ('incomplete', 'invalid')
@@ -460,9 +393,8 @@
                 cs.platform_key,
                 cs.platform_name,
                 cs.platform_type,
-                cs.default_region,
-                cs.default_language,
-                cs.default_timezone,
+                cs.access_region,
+                cs.nsfw,
                 cs.home_url,
                 cs.logo_source_url,
                 cs.logo_storage_key,
@@ -474,7 +406,6 @@
                 cs.logo_hotspot_ready,
                 cs.alias_json,
                 cs.catalog_visible,
-                cs.platform_lifecycle_status AS lifecycle_status,
                 cs.heat_weight,
                 cs.platform_sort_weight,
                 cs.platform_version AS version,
@@ -489,6 +420,8 @@
                 cs.available_hotlist_channel_count,
                 cs.configured_subscription_channel_count,
                 cs.available_subscription_channel_count,
+                cs.abnormal_hotlist_channel_count,
+                cs.abnormal_subscription_channel_count,
                 cs.abnormal_channel_count,
                 cs.active_channel_count,
                 cs.paused_channel_count,
@@ -582,9 +515,8 @@
             platform_key,
             platform_name,
             platform_type,
-            default_region,
-            default_language,
-            default_timezone,
+            access_region,
+            nsfw,
             home_url,
             logo_source_url,
             logo_storage_key,
@@ -596,7 +528,6 @@
             logo_hotspot_ready,
             alias_json,
             catalog_visible,
-            lifecycle_status,
             heat_weight,
             platform_sort_weight AS sort_weight,
             version,
@@ -611,6 +542,8 @@
             available_hotlist_channel_count,
             configured_subscription_channel_count,
             available_subscription_channel_count,
+            abnormal_hotlist_channel_count,
+            abnormal_subscription_channel_count,
             abnormal_channel_count,
             active_channel_count,
             paused_channel_count,
@@ -648,16 +581,8 @@
             subscription_count,
             subscription_workspace_count
         FROM platform_summary
-        WHERE 1 = 1
-        <if test="collectionStatus != null and collectionStatus != ''">
-            AND collection_status = #{collectionStatus}
-        </if>
-        <if test="issueStatus == 'abnormal'">
-            AND (abnormal_channel_count &gt; 0 OR health_status IN ('warning', 'blocked', 'disabled'))
-        </if>
-        <if test="issueStatus == 'normal'">
-            AND abnormal_channel_count = 0
-            AND health_status IN ('stable', 'healthy', 'normal')
+        <if test="healthStatus != null and healthStatus != ''">
+            WHERE health_status = #{healthStatus}
         </if>
         ORDER BY platform_sort_weight ASC, platform_name ASC, platform_key ASC
         LIMIT #{limit} OFFSET #{offset}
@@ -667,16 +592,8 @@
         <include refid="adminPlatformSummaryCtes"/>
         SELECT COUNT(*)
         FROM platform_summary
-        WHERE 1 = 1
-        <if test="collectionStatus != null and collectionStatus != ''">
-            AND collection_status = #{collectionStatus}
-        </if>
-        <if test="issueStatus == 'abnormal'">
-            AND (abnormal_channel_count &gt; 0 OR health_status IN ('warning', 'blocked', 'disabled'))
-        </if>
-        <if test="issueStatus == 'normal'">
-            AND abnormal_channel_count = 0
-            AND health_status IN ('stable', 'healthy', 'normal')
+        <if test="healthStatus != null and healthStatus != ''">
+            WHERE health_status = #{healthStatus}
         </if>
     </select>
 </mapper>

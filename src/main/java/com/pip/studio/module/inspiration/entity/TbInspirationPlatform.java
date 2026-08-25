@@ -28,14 +28,11 @@ public class TbInspirationPlatform extends BaseEntity {
     @TableField("f_platform_type")
     private String platformType;
 
-    @TableField("f_default_region")
-    private String defaultRegion;
+    @TableField("f_access_region")
+    private String accessRegion;
 
-    @TableField("f_default_language")
-    private String defaultLanguage;
-
-    @TableField("f_default_timezone")
-    private String defaultTimezone;
+    @TableField("f_nsfw")
+    private Boolean nsfw;
 
     @TableField("f_home_url")
     private String homeUrl;
@@ -51,9 +48,6 @@ public class TbInspirationPlatform extends BaseEntity {
 
     @TableField("f_catalog_visible")
     private Boolean catalogVisible;
-
-    @TableField("f_lifecycle_status")
-    private String lifecycleStatus;
 
     @TableField("f_heat_weight")
     private BigDecimal heatWeight;

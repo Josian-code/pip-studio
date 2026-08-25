@@ -327,7 +327,7 @@ class InspirationDiscoveryServiceTest {
         platform.setId(101L);
         platform.setPlatformKey("bilibili");
         platform.setPlatformName("哔哩哔哩");
-        platform.setLifecycleStatus("active");
+        platform.setCatalogVisible(true);
         return platform;
     }
 }

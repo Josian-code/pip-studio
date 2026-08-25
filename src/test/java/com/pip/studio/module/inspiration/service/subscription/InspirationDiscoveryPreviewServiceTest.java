@@ -288,7 +288,7 @@ class InspirationDiscoveryPreviewServiceTest {
         platform.setPlatformKey("example");
         platform.setPlatformName("示例平台");
         platform.setLogoSourceUrl("https://example.com/logo.png");
-        platform.setLifecycleStatus("active");
+        platform.setCatalogVisible(true);
         return platform;
     }
 

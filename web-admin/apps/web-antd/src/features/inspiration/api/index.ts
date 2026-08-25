@@ -2,6 +2,7 @@ export {
   cancelAdminExecutionTask,
   createAdminChannel,
   createAdminPlatform,
+  uploadAdminPlatformLogo,
   getAdminBatchPolicy,
   getAdminCatalogStatus,
   getAdminChannel,
@@ -30,13 +31,12 @@ export {
   listAdminRuns,
   previewAdminBatch,
   previewAdminChannelChange,
-  previewAdminPlatformChange,
   retryAdminExecutionTask,
   submitAdminBatch,
   submitAdminChannelTask,
   updateAdminChannel,
   updateAdminPlatform,
-} from "./requests";
+} from './requests';
 
 export type {
   AdminAudit,
@@ -79,6 +79,6 @@ export type {
   AdminRunItem,
   AdminSubscriptionSummary,
   PageQuery,
-} from "./types";
+} from './types';
 
-export { normalizeAdminOverview } from "./overview-normalizer";
+export { normalizeAdminOverview } from './overview-normalizer';

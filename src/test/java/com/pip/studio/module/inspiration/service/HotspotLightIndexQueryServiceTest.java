@@ -87,6 +87,8 @@ class HotspotLightIndexQueryServiceTest {
     @Test
     void listHotspotsFromPostgresBuildsFallbackPayloadFromChannelFacts() {
         TbInspirationChannel channel = channel(11L, "hacker-news-top", "hacker-news", "Top", "html");
+        channel.setRegionOverride("international");
+        channel.setLanguageOverride("en");
         TbHotspotItem item = item(101L, 201L, "[201]");
         item.setHeatScore(new BigDecimal("91.2500"));
         TbInspirationChannelItem channelItem = channelItem(201L, 11L, "hacker-news-top", "hacker-news", 3);
@@ -194,10 +196,10 @@ class HotspotLightIndexQueryServiceTest {
     }
 
     @Test
-    void listHotspotsFromPostgresKeepsPlatformMetadataForPausedHistoricalPlatform() {
+    void listHotspotsFromPostgresKeepsPlatformMetadataForHiddenHistoricalPlatform() {
         TbInspirationChannel channel = channel(11L, "tieba-hot", "tieba", "热议", "json");
         TbInspirationPlatform platform = platform(1011L, "tieba", "百度贴吧");
-        platform.setLifecycleStatus("paused");
+        platform.setCatalogVisible(false);
         when(channelMapper.selectList(any())).thenReturn(List.of(), List.of(channel));
         when(itemMapper.countGlobalHotspots(anyString(), any(), any(), any())).thenReturn(1L);
         when(itemMapper.listGlobalHotspots(anyString(), any(), any(), any(), anyInt(), anyInt()))
@@ -899,10 +901,10 @@ class HotspotLightIndexQueryServiceTest {
         platform.setId(id);
         platform.setPlatformKey(key);
         platform.setPlatformName(name);
-        platform.setLifecycleStatus("active");
+        platform.setCatalogVisible(true);
         platform.setLogoSourceUrl("assets/images/platform-logos/" + key + ".png");
-        platform.setDefaultRegion("international");
-        platform.setDefaultLanguage("en");
+        platform.setAccessRegion("foreign");
+        platform.setNsfw(false);
         return platform;
     }
 

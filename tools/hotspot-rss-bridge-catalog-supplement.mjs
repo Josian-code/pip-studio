@@ -734,10 +734,9 @@ function createPlatform(bridgeName, bridge, id, sortWeight) {
     f_platform_key: platformKey,
     f_platform_name: platformName,
     f_platform_type: platformTypeFor(type),
-    f_default_region: "global",
-    f_default_language: "multi",
-    f_default_timezone: "UTC",
-    f_lifecycle_status: "active",
+    f_access_region: "foreign",
+    f_nsfw: false,
+    f_catalog_visible: true,
   };
 }
 

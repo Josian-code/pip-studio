@@ -12,7 +12,7 @@ export {
   inspirationTypeOptions,
   labelOf,
   parseAdminTime,
-  platformLifecycleOptions,
+  platformAccessRegionOptions,
   platformTypeOptions,
   regionOptions,
   sourceKindOptions,

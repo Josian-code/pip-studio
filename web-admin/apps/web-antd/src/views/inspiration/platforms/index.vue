@@ -22,18 +22,11 @@ import {
 import { useAdminPlatformListRuntime } from '#/features/inspiration/model/runtime/useAdminPlatformListRuntime';
 import { getPipAssetUrl } from '#/lib/pip-entry';
 
-import PlatformChangePreviewModal from './platform-change-preview-modal.vue';
 import PlatformEditorDrawer from './platform-editor-drawer.vue';
 
 const {
-  channelCapabilityOptions,
-  channelCollectModeOptions,
-  channelIssueOptions,
-  channelSourceOptions,
-  cancelPreview,
   catalogVisibilityOptions,
   closeEditor,
-  confirmPreview,
   editorError,
   editorLoading,
   editorOpen,
@@ -41,18 +34,13 @@ const {
   initialFilters,
   initialPage,
   initialPageSize,
-  defaultRegionOptions,
-  lifecycleStatusOptions,
-  logoStatusOptions,
+  accessRegionOptions,
+  healthStatusOptions,
+  nsfwOptions,
   openCreate,
   openEdit,
   openPlatform,
-  pendingPayload,
   platformTypeOptions,
-  preview,
-  previewError,
-  previewLoading,
-  previewOpen,
   queryPlatforms,
   submitPlatform,
 } = useAdminPlatformListRuntime();
@@ -78,17 +66,17 @@ const formSchema: VbenFormSchema[] = [
   },
   {
     component: 'Select',
-    componentProps: selectProps(lifecycleStatusOptions),
-    defaultValue: initialFilters.lifecycleStatus,
-    fieldName: 'lifecycleStatus',
-    label: '平台生命周期',
+    componentProps: selectProps(accessRegionOptions),
+    defaultValue: initialFilters.accessRegion,
+    fieldName: 'accessRegion',
+    label: '平台归属',
   },
   {
     component: 'Select',
-    componentProps: selectProps(defaultRegionOptions),
-    defaultValue: initialFilters.defaultRegion,
-    fieldName: 'defaultRegion',
-    label: '默认区域',
+    componentProps: selectProps(nsfwOptions),
+    defaultValue: initialFilters.nsfw,
+    fieldName: 'nsfw',
+    label: 'NSFW 状态',
   },
   {
     component: 'Select',
@@ -99,54 +87,33 @@ const formSchema: VbenFormSchema[] = [
   },
   {
     component: 'Select',
-    componentProps: selectProps(channelCapabilityOptions),
-    defaultValue: initialFilters.capability,
-    fieldName: 'capability',
-    label: '所属渠道能力',
-  },
-  {
-    component: 'Select',
-    componentProps: selectProps(channelCollectModeOptions),
-    defaultValue: initialFilters.collectMode,
-    fieldName: 'collectMode',
-    label: '所属渠道采集方式',
-  },
-  {
-    component: 'Select',
-    componentProps: selectProps(channelSourceOptions),
-    defaultValue: initialFilters.sourceScope,
-    fieldName: 'sourceScope',
-    label: '所属渠道来源',
-  },
-  {
-    component: 'Select',
     componentProps: selectProps(catalogVisibilityOptions),
     defaultValue: initialFilters.catalogVisibility,
     fieldName: 'catalogVisibility',
-    label: '前台目录入口',
+    label: '前台显示',
   },
   {
     component: 'Select',
-    componentProps: selectProps(channelIssueOptions),
-    defaultValue: initialFilters.issueStatus,
-    fieldName: 'issueStatus',
-    label: '渠道异常情况',
-  },
-  {
-    component: 'Select',
-    componentProps: selectProps(logoStatusOptions),
-    defaultValue: initialFilters.logoStatus,
-    fieldName: 'logoStatus',
-    label: 'Logo 状态',
+    componentProps: selectProps(healthStatusOptions),
+    defaultValue: initialFilters.healthStatus,
+    fieldName: 'healthStatus',
+    label: '采集运行',
   },
 ];
 
 const gridOptions: VxeTableGridOptions<AdminPlatform> = {
   columns: [
     {
+      align: 'center',
+      field: 'logoUrl',
+      slots: { default: 'logoUrl' },
+      title: '平台 Logo',
+      width: 92,
+    },
+    {
       align: 'left',
       field: 'platformName',
-      minWidth: 210,
+      minWidth: 150,
       slots: { default: 'platformName' },
       title: '平台名称',
     },
@@ -166,24 +133,31 @@ const gridOptions: VxeTableGridOptions<AdminPlatform> = {
     },
     {
       align: 'left',
-      field: 'capability',
-      minWidth: 220,
-      slots: { default: 'capability' },
-      title: '渠道能力',
+      field: 'accessRegion',
+      slots: { default: 'accessRegion' },
+      title: '平台归属',
+      width: 110,
     },
     {
       align: 'left',
-      field: 'channelCount',
-      minWidth: 190,
-      slots: { default: 'channelCount' },
-      title: '渠道概况',
+      field: 'nsfw',
+      slots: { default: 'nsfw' },
+      title: 'NSFW',
+      width: 84,
     },
     {
       align: 'left',
-      field: 'platformStatus',
-      minWidth: 180,
-      slots: { default: 'platformStatus' },
-      title: '平台状态',
+      field: 'configuredHotlistChannelCount',
+      minWidth: 150,
+      slots: { default: 'hotlistChannels' },
+      title: '热榜渠道',
+    },
+    {
+      align: 'left',
+      field: 'configuredSubscriptionChannelCount',
+      minWidth: 150,
+      slots: { default: 'subscriptionChannels' },
+      title: '订阅渠道',
     },
     {
       align: 'left',
@@ -255,13 +229,6 @@ const [Grid, gridApi] = useVbenVxeGrid<AdminPlatform>({
   gridOptions,
 });
 
-function lifecycleColor(value: unknown) {
-  if (value === 'active') return 'green';
-  if (value === 'disabled') return 'red';
-  if (value === 'restricted') return 'volcano';
-  return 'orange';
-}
-
 function healthColor(value: unknown) {
   if (value === 'healthy' || value === 'normal') return 'green';
   if (value === 'unknown') return 'blue';
@@ -278,21 +245,11 @@ function healthLabel(value: unknown) {
     normal: '正常',
     unknown: '待采集',
     warning: '需关注',
+    risk: '风险',
+    blocked: '严重异常',
   };
   const key = String(value || 'unknown');
   return labels[key] || labelOf(key);
-}
-
-function capabilityCount(
-  label: string,
-  configuredValue: null | number | undefined,
-  availableValue: null | number | undefined,
-) {
-  const configured = Number(configuredValue || 0);
-  const available = Number(availableValue || 0);
-  return available < configured
-    ? `${label} ${available}/${configured} 可用`
-    : `${label} ${available} 可用`;
 }
 
 function platformLogoUrl(value: null | string | undefined) {
@@ -309,20 +266,9 @@ async function handleSubmit(
 ) {
   const creating = !editorPlatform.value;
   await submitPlatform(payload);
-  if (creating && !editorOpen.value && !editorError.value) {
-    message.success('平台已创建');
+  if (!editorOpen.value && !editorError.value) {
+    message.success(creating ? '平台已创建' : '平台已更新');
     await gridApi.reload();
-  }
-}
-
-async function handleConfirmPreview() {
-  await confirmPreview();
-  if (!previewError.value && !editorOpen.value) {
-    previewOpen.value = false;
-    preview.value = null;
-    pendingPayload.value = null;
-    message.success('平台已更新');
-    await gridApi.query();
   }
 }
 </script>
@@ -342,25 +288,26 @@ async function handleConfirmPreview() {
           </Button>
         </template>
 
+        <template #logoUrl="{ row }">
+          <Avatar
+            shape="square"
+            :size="36"
+            :src="platformLogoUrl(row.logoUrl) || undefined"
+          >
+            {{ row.platformName?.slice(0, 1) }}
+          </Avatar>
+        </template>
+
         <template #platformName="{ row }">
-          <div class="flex min-w-0 items-center gap-3">
-            <Avatar
-              shape="square"
-              :size="36"
-              :src="platformLogoUrl(row.logoUrl) || undefined"
-            >
-              {{ row.platformName?.slice(0, 1) }}
-            </Avatar>
-            <Button
-              class="h-auto min-w-0 max-w-full p-0 text-left"
-              type="link"
-              @click="openPlatform(row)"
-            >
-              <span class="block truncate font-medium">{{
-                row.platformName
-              }}</span>
-            </Button>
-          </div>
+          <Button
+            class="h-auto min-w-0 max-w-full p-0 text-left"
+            type="link"
+            @click="openPlatform(row)"
+          >
+            <span class="block truncate font-medium">{{
+              row.platformName
+            }}</span>
+          </Button>
         </template>
 
         <template #platformKey="{ row }">
@@ -373,77 +320,56 @@ async function handleConfirmPreview() {
           {{ labelOf(row.platformType) }}
         </template>
 
-        <template #capability="{ row }">
-          <Space wrap :size="[4, 4]">
-            <Tag
-              v-if="Number(row.configuredHotlistChannelCount || 0) > 0"
-              :color="
-                Number(row.availableHotlistChannelCount || 0) > 0
-                  ? 'blue'
-                  : 'orange'
-              "
-            >
-              {{
-                capabilityCount(
-                  '热榜',
-                  row.configuredHotlistChannelCount,
-                  row.availableHotlistChannelCount,
-                )
-              }}
-            </Tag>
-            <Tag
-              v-if="Number(row.configuredSubscriptionChannelCount || 0) > 0"
-              :color="
-                Number(row.availableSubscriptionChannelCount || 0) > 0
-                  ? 'green'
-                  : 'orange'
-              "
-            >
-              {{
-                capabilityCount(
-                  '订阅',
-                  row.configuredSubscriptionChannelCount,
-                  row.availableSubscriptionChannelCount,
-                )
-              }}
-            </Tag>
-            <Tag
-              v-if="
-                !Number(row.configuredHotlistChannelCount || 0) &&
-                !Number(row.configuredSubscriptionChannelCount || 0)
-              "
-            >
-              未配置渠道能力
-            </Tag>
-          </Space>
+        <template #accessRegion="{ row }">
+          <Tag>{{ labelOf(row.accessRegion, '未设置') }}</Tag>
         </template>
 
-        <template #channelCount="{ row }">
+        <template #nsfw="{ row }">
+          <Tag :color="row.nsfw ? 'red' : 'default'">
+            {{ row.nsfw ? '是' : '否' }}
+          </Tag>
+        </template>
+
+        <template #hotlistChannels="{ row }">
           <div class="space-y-1 whitespace-nowrap text-sm">
             <div>
-              共
-              <strong class="font-semibold">{{
-                formatCount(row.channelCount)
+              总数
+              <strong>{{
+                formatCount(row.configuredHotlistChannelCount)
               }}</strong>
-              个
             </div>
             <div class="text-xs text-muted-foreground">
-              可执行 {{ formatCount(row.executableChannelCount) }} · 模板
-              {{ formatCount(row.templateChannelCount) }} · 异常
-              {{ formatCount(row.abnormalChannelCount) }}
+              可用
+              <strong class="font-semibold text-green-600 dark:text-green-400">
+                {{ formatCount(row.availableHotlistChannelCount) }}
+              </strong>
+              · 异常
+              <strong class="font-semibold text-red-600 dark:text-red-400">
+                {{ formatCount(row.abnormalHotlistChannelCount ?? 0) }}
+              </strong>
             </div>
           </div>
         </template>
 
-        <template #platformStatus="{ row }">
-          <Space wrap :size="[4, 4]">
-            <Tag :color="lifecycleColor(row.lifecycleStatus)">
-              {{ labelOf(row.lifecycleStatus) }}
-            </Tag>
-            <Tag :color="row.catalogVisible ? 'blue' : 'default'">
-              {{ row.catalogVisible ? '目录可见' : '目录隐藏' }}
-            </Tag>
-          </Space>
+        <template #subscriptionChannels="{ row }">
+          <div class="space-y-1 whitespace-nowrap text-sm">
+            <div>
+              总数
+              <strong>{{
+                formatCount(row.configuredSubscriptionChannelCount)
+              }}</strong>
+            </div>
+            <div class="text-xs text-muted-foreground">
+              可用
+              <strong class="font-semibold text-green-600 dark:text-green-400">
+                {{ formatCount(row.availableSubscriptionChannelCount) }}
+              </strong>
+              · 异常
+              <strong class="font-semibold text-red-600 dark:text-red-400">
+                {{ formatCount(row.abnormalSubscriptionChannelCount ?? 0) }}
+              </strong>
+            </div>
+          </div>
         </template>
 
         <template #healthStatus="{ row }">
@@ -499,14 +425,6 @@ async function handleConfirmPreview() {
       :platform="editorPlatform"
       @submit="handleSubmit"
       @update:open="changeEditorOpen"
-    />
-    <PlatformChangePreviewModal
-      :confirm-loading="previewLoading"
-      :error="previewError"
-      :open="previewOpen"
-      :preview="preview"
-      @cancel="cancelPreview"
-      @confirm="handleConfirmPreview"
     />
   </div>
 </template>

@@ -627,9 +627,6 @@ public class InspirationAdminChannelManagementService {
         if (platform == null) {
             throw new BusinessException(Code.INSP_RESOURCE_NOT_FOUND, "目标平台不存在");
         }
-        if ("disabled".equals(normalizeEnum(platform.getLifecycleStatus()))) {
-            throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED, "停用平台不能作为渠道归属");
-        }
         return platform;
     }
 

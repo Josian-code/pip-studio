@@ -1296,14 +1296,13 @@ class HotspotBusinessSteadyStateAcceptanceIT {
                     f_platform_key,
                     f_platform_name,
                     f_platform_type,
-                    f_default_region,
-                    f_default_language,
-                    f_default_timezone,
-                    f_lifecycle_status,
+                    f_access_region,
+                    f_nsfw,
+                    f_catalog_visible,
                     f_sort_weight,
                     f_meta_json
                 ) VALUES (?, ?, ?, 'media',
-                          'global', 'zh-CN', 'UTC', 'active', ?, ?::jsonb)
+                          'foreign', false, true, ?, ?::jsonb)
                 """;
         String channelSql = """
                 INSERT INTO tb_inspiration_channel (

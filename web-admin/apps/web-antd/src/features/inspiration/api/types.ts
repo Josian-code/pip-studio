@@ -127,9 +127,8 @@ export interface AdminPlatform {
   platformKey: string;
   platformName: string;
   platformType?: string | null;
-  defaultRegion?: string | null;
-  defaultLanguage?: string | null;
-  defaultTimezone?: string | null;
+  accessRegion?: string | null;
+  nsfw?: boolean | null;
   homeUrl?: string | null;
   logoUrl?: string | null;
   logoStatus?: string | null;
@@ -140,7 +139,6 @@ export interface AdminPlatform {
   logoHotspotReady?: boolean | null;
   aliases?: string[];
   catalogVisible?: boolean;
-  lifecycleStatus?: string | null;
   heatWeight?: number | null;
   sortWeight?: number | null;
   version?: number | null;
@@ -155,6 +153,8 @@ export interface AdminPlatform {
   availableHotlistChannelCount?: number | null;
   configuredSubscriptionChannelCount?: number | null;
   availableSubscriptionChannelCount?: number | null;
+  abnormalHotlistChannelCount?: number | null;
+  abnormalSubscriptionChannelCount?: number | null;
   abnormalChannelCount?: number | null;
   collectableChannelCount?: number | null;
   healthStatus?: string | null;
@@ -626,15 +626,19 @@ export interface AdminPlatformCreatePayload {
   platformKey: string;
   platformName: string;
   platformType: string;
-  defaultRegion: string;
-  defaultLanguage: string;
-  defaultTimezone: string;
+  accessRegion: string;
+  nsfw: boolean;
   homeUrl: string;
   logoSourceUrl: string;
   aliases: string[];
-  lifecycleStatus: string;
+  catalogVisible: boolean;
   heatWeight: number;
   sortWeight: number;
+}
+
+export interface AdminMaterialAsset {
+  publicUrl?: string | null;
+  fileName?: string | null;
 }
 
 export interface AdminPlatformUpdatePayload extends Omit<
@@ -645,8 +649,6 @@ export interface AdminPlatformUpdatePayload extends Omit<
   version: number;
   logoSourceUrl?: string;
   logoStorageKey?: string;
-  reason?: string;
-  previewToken?: string;
 }
 
 export interface AdminChannelCreatePayload {

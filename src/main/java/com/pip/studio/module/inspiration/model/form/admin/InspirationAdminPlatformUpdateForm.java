@@ -35,16 +35,11 @@ public class InspirationAdminPlatformUpdateForm {
     private String platformType;
 
     @NotBlank
-    @Size(max = 32)
-    private String defaultRegion;
+    @Size(max = 16)
+    private String accessRegion;
 
-    @NotBlank
-    @Size(max = 32)
-    private String defaultLanguage;
-
-    @NotBlank
-    @Size(max = 64)
-    private String defaultTimezone;
+    @NotNull
+    private Boolean nsfw;
 
     @Size(max = 2048)
     private String homeUrl = "";
@@ -61,21 +56,12 @@ public class InspirationAdminPlatformUpdateForm {
     @NotNull
     private Boolean catalogVisible;
 
-    @NotBlank
-    @Size(max = 32)
-    private String lifecycleStatus;
-
     @NotNull
     @DecimalMin("0.1000")
-    @DecimalMax("10.0000")
+    @DecimalMax("1.0000")
     private BigDecimal heatWeight;
 
     @NotNull
     private Integer sortWeight;
 
-    @Size(max = 500)
-    private String reason = "";
-
-    @Size(max = 128)
-    private String previewToken = "";
 }

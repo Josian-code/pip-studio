@@ -5,12 +5,11 @@ import { Select } from 'ant-design-vue';
 
 import type { AdminPlatform } from '#/features/inspiration/api';
 import { listAdminPlatforms } from '#/features/inspiration/api';
-import { formatCount, labelOf } from '#/features/inspiration/model';
+import { formatCount } from '#/features/inspiration/model';
 
 const props = withDefaults(
   defineProps<{
     disabled?: boolean;
-    initialLifecycleStatus?: null | string;
     initialPlatformKey?: null | string;
     initialPlatformName?: null | string;
     modelValue?: null | number;
@@ -18,7 +17,6 @@ const props = withDefaults(
   }>(),
   {
     disabled: false,
-    initialLifecycleStatus: null,
     initialPlatformKey: null,
     initialPlatformName: null,
     modelValue: null,
@@ -37,11 +35,12 @@ let requestId = 0;
 let searchTimer: number | undefined;
 
 function optionLabel(platform: AdminPlatform) {
-  const availableCount =
-    platform.availableHotlistChannelCount ||
-    platform.availableSubscriptionChannelCount ||
-    0;
-  return `${platform.platformName} · ${platform.platformKey} · ${labelOf(platform.lifecycleStatus)} · ${formatCount(availableCount)} 个可用渠道`;
+  const hotlistCount = formatCount(platform.availableHotlistChannelCount ?? 0);
+  const subscriptionCount = formatCount(
+    platform.availableSubscriptionChannelCount ?? 0,
+  );
+  const visibility = platform.catalogVisible === false ? '前台隐藏' : '前台显示';
+  return `${platform.platformName} · ${platform.platformKey} · ${visibility} · 热榜 ${hotlistCount} / 订阅 ${subscriptionCount} 可用`;
 }
 
 const options = computed(() =>
@@ -59,7 +58,6 @@ function currentPlaceholderPlatform(): AdminPlatform | null {
     return null;
   }
   return {
-    lifecycleStatus: props.initialLifecycleStatus || 'unknown',
     platformId: props.modelValue,
     platformKey: props.initialPlatformKey || '',
     platformName:
@@ -106,7 +104,6 @@ watch(
     props.modelValue,
     props.initialPlatformKey,
     props.initialPlatformName,
-    props.initialLifecycleStatus,
   ],
   () => {
     const current = currentPlaceholderPlatform();

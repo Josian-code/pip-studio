@@ -15,9 +15,8 @@ public class InspirationNewsPlatformSummaryRow {
     private String platformKey;
     private String platformName;
     private String platformType;
-    private String defaultRegion;
-    private String defaultLanguage;
-    private String defaultTimezone;
+    private String accessRegion;
+    private Boolean nsfw;
     private String homeUrl;
     private String logoSourceUrl;
     private String logoStorageKey;
@@ -29,7 +28,6 @@ public class InspirationNewsPlatformSummaryRow {
     private Boolean logoHotspotReady;
     private String aliasJson;
     private Boolean catalogVisible;
-    private String lifecycleStatus;
     private BigDecimal heatWeight;
     private Integer sortWeight;
     private Long version;
@@ -44,6 +42,8 @@ public class InspirationNewsPlatformSummaryRow {
     private Integer availableHotlistChannelCount;
     private Integer configuredSubscriptionChannelCount;
     private Integer availableSubscriptionChannelCount;
+    private Integer abnormalHotlistChannelCount;
+    private Integer abnormalSubscriptionChannelCount;
     private Integer abnormalChannelCount;
     private Integer activeChannelCount;
     private Integer pausedChannelCount;

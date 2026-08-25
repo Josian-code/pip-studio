@@ -10,7 +10,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class InspirationAdminPlatformLogoContractTest {
 
     @Test
-    void platformMapperKeepsFourLogoStatesAndMatchingFiltersAligned() throws Exception {
+    void platformMapperKeepsLogoStatusForDisplayWithoutListFilter() throws Exception {
         String mapper = Files.readString(Path.of("src/main/resources/mapper/TbInspirationPlatformMapper.xml"));
 
         assertThat(mapper)
@@ -18,9 +18,8 @@ class InspirationAdminPlatformLogoContractTest {
                 .contains("THEN 'placeholder_logo'")
                 .contains("THEN 'unavailable_logo'")
                 .contains("ELSE 'brand_logo'")
-                .contains("logoStatus == 'brand_logo'")
-                .contains("logoStatus == 'placeholder_logo'")
-                .contains("logoStatus == 'missing_logo'")
-                .contains("logoStatus == 'unavailable_logo'");
+                .contains("END AS logo_status")
+                .contains("WHERE health_status = #{healthStatus}")
+                .doesNotContain("logoStatus ==");
     }
 }

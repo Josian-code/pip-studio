@@ -43,16 +43,14 @@ class HotspotChannelSeedConfigTest {
     }
 
     @Test
-    void generatedCatalogCannotPauseVerifiedExecutableHotlistPlatforms() throws Exception {
+    void generatedCatalogKeepsLifecycleOnChannelsOnly() throws Exception {
         String initSql = initSql();
+        int platformSeedStart = initSql.indexOf("CREATE TEMP TABLE tmp_hotspot_reference_platform_seed");
+        int channelSeedStart = initSql.indexOf("CREATE TEMP TABLE tmp_hotspot_reference_channel_seed");
+        String platformSeedSql = initSql.substring(platformSeedStart, channelSeedStart);
 
-        assertThat(initSql)
-                .contains("runtime_channel.f_hotlist_enabled = true")
-                .contains("runtime_channel.f_entry_type = 'executable_channel'")
-                .contains("runtime_channel.f_config_status = 'ready'")
-                .contains("runtime_channel.f_compliance_status = 'allowed'")
-                .contains("WHEN target.f_lifecycle_status = 'restricted' THEN 'restricted'")
-                .contains("ELSE 'active'");
+        assertThat(platformSeedSql).doesNotContain("f_lifecycle_status");
+        assertThat(initSql.substring(channelSeedStart)).contains("f_lifecycle_status");
     }
 
     @Test

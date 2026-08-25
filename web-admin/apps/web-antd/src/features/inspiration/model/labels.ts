@@ -49,6 +49,7 @@ export const adminStatusLabel: Record<string, string> = {
   organization: '机构',
   other: '其他',
   domestic: '国内',
+  foreign: '国外',
   international: '国际',
   global: '全球',
   und: '未指定',
@@ -103,11 +104,9 @@ export const regionOptions = [
   { label: '国际', value: 'international' },
 ];
 
-export const platformLifecycleOptions = [
-  { label: '正常', value: 'active' },
-  { label: '已暂停', value: 'paused' },
-  { label: '受限', value: 'restricted' },
-  { label: '已停用', value: 'disabled' },
+export const platformAccessRegionOptions = [
+  { label: '国内平台', value: 'domestic' },
+  { label: '国外平台', value: 'foreign' },
 ];
 
 export const inspirationTypeOptions = [

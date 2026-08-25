@@ -148,16 +148,11 @@ public class InspirationNewsAdminController {
         return BaseResultFactory.creatSuccessResult(inspirationAdminQueryFacade.listPlatforms(
                 InspirationNewsPlatformQuery.builder()
                         .platformKey(form.getPlatformKey())
-                        .lifecycleStatus(form.getLifecycleStatus())
-                        .defaultRegion(form.getDefaultRegion())
+                        .accessRegion(form.getAccessRegion())
+                        .nsfw(form.getNsfw())
                         .platformType(form.getPlatformType())
-                        .collectMode(form.getCollectMode())
-                        .capability(form.getCapability())
-                        .sourceScope(form.getSourceScope())
                         .catalogVisibility(form.getCatalogVisibility())
-                        .issueStatus(form.getIssueStatus())
-                        .logoStatus(form.getLogoStatus())
-                        .collectionStatus(form.getCollectionStatus())
+                        .healthStatus(form.getHealthStatus())
                         .keyword(form.getKeyword())
                         .limit(form.getLimit())
                         .offset(form.getOffset())
@@ -215,19 +210,6 @@ public class InspirationNewsAdminController {
     ) {
         CurrentUserIdentity user = requireAdmin(session);
         return BaseResultFactory.creatSuccessResult(inspirationAdminCommandFacade.createPlatform(form, user.userId()));
-    }
-
-    /**
-     * 预览平台变更影响。
-     */
-    @Operation(summary = "预览灵感平台变更影响")
-    @PostMapping("/platform/change/preview")
-    public BaseResult<InspirationAdminChangePreviewVO> previewPlatformChange(
-            @RequestBody @Valid InspirationAdminPlatformUpdateForm form,
-            HttpSession session
-    ) {
-        requireAdmin(session);
-        return BaseResultFactory.creatSuccessResult(inspirationAdminCommandFacade.previewPlatformChange(form));
     }
 
     /**

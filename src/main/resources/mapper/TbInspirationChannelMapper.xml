@@ -318,7 +318,7 @@
             AND c.f_lifecycle_status = #{status}
         </if>
         <if test="region != null and region != ''">
-            AND p.f_default_region = #{region}
+            AND COALESCE(c.f_region_override, '') = #{region}
         </if>
         <if test="collectMode != null and collectMode != ''">
             AND c.f_collect_mode = #{collectMode}
@@ -430,8 +430,8 @@
             c.f_priority AS priority,
             COALESCE(p.f_platform_key, '') AS platform_key,
             COALESCE(p.f_platform_name, '') AS platform_name,
-            COALESCE(p.f_default_region, '') AS region,
-            COALESCE(p.f_default_language, '') AS language,
+            COALESCE(c.f_region_override, '') AS region,
+            COALESCE(c.f_language_override, '') AS language,
             c.f_region_override AS region_override,
             c.f_language_override AS language_override,
             c.f_timezone_override AS timezone_override,
@@ -541,8 +541,7 @@
           ON relation.f_target_type = 'platform'
          AND relation.f_target_id = p.f_id
          AND relation.f_deleted = 0
-        WHERE p.f_lifecycle_status = 'active'
-          AND p.f_deleted = 0
+        WHERE p.f_deleted = 0
           AND EXISTS (
               SELECT 1
               FROM tb_inspiration_channel c
@@ -598,8 +597,7 @@
                   AND relation.f_deleted = 0
             ) source_category
         ) category ON true
-        WHERE p.f_lifecycle_status = 'active'
-          AND p.f_deleted = 0
+        WHERE p.f_deleted = 0
         <if test="subscriptionTypeKey != null and subscriptionTypeKey != ''">
             AND EXISTS (
                 SELECT 1
@@ -643,8 +641,7 @@
         <if test="inspirationType != null and inspirationType != ''">
          AND c.f_recommended_inspiration_type = #{inspirationType}
         </if>
-        WHERE p.f_lifecycle_status = 'active'
-          AND p.f_deleted = 0
+        WHERE p.f_deleted = 0
         <if test="subscriptionTypeKey != null and subscriptionTypeKey != ''">
             AND EXISTS (
                 SELECT 1
@@ -743,7 +740,6 @@
         FROM tb_inspiration_channel c
         JOIN tb_inspiration_platform p
           ON p.f_id = c.f_platform_id
-         AND p.f_lifecycle_status = 'active'
          AND p.f_deleted = 0
         LEFT JOIN tb_inspiration_user_follow f
           ON f.f_target_type = 'channel'
@@ -804,7 +800,6 @@
         FROM tb_inspiration_channel c
         JOIN tb_inspiration_platform p
           ON p.f_id = c.f_platform_id
-         AND p.f_lifecycle_status = 'active'
          AND p.f_deleted = 0
         WHERE <include refid="discoverableSubscriptionChannel"/>
         <if test="platformId != null">

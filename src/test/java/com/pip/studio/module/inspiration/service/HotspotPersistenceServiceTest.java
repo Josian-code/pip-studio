@@ -124,7 +124,7 @@ class HotspotPersistenceServiceTest {
         platform.setId(1001L);
         platform.setPlatformKey("openai");
         platform.setPlatformName("OpenAI");
-        platform.setHeatWeight(new BigDecimal("1.2500"));
+        platform.setHeatWeight(BigDecimal.ONE);
         when(platformMapper.selectById(1001L)).thenReturn(platform);
         when(collectRecordMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(null);
 
@@ -137,7 +137,7 @@ class HotspotPersistenceServiceTest {
         assertThat(platformSnapshot.path("platformId").asLong()).isEqualTo(1001L);
         assertThat(platformSnapshot.path("platformKey").asText()).isEqualTo("openai");
         assertThat(platformSnapshot.path("platformName").asText()).isEqualTo("OpenAI");
-        assertThat(platformSnapshot.path("heatWeight").decimalValue()).isEqualByComparingTo("1.2500");
+        assertThat(platformSnapshot.path("heatWeight").decimalValue()).isEqualByComparingTo("1.0000");
         verify(platformMapper).selectById(1001L);
     }
 
@@ -223,7 +223,7 @@ class HotspotPersistenceServiceTest {
     void hotlistBatchPrefetchesIdentitiesAndObservationsOnce() {
         TbInspirationPlatform platform = new TbInspirationPlatform();
         platform.setId(1002L);
-        platform.setHeatWeight(new BigDecimal("1.2500"));
+        platform.setHeatWeight(BigDecimal.ONE);
         when(platformMapper.selectById(1002L)).thenReturn(platform);
         when(channelItemMapper.upsertBatch(any())).thenAnswer(invocation ->
                 new ArrayList<>((Collection<TbInspirationChannelItem>) invocation.getArgument(0)));
@@ -289,7 +289,7 @@ class HotspotPersistenceServiceTest {
         assertThat(channelItemCaptor.getValue())
                 .allSatisfy(item -> assertThat(item.getMetaJson())
                         .contains("\"heatVersion\":\"heat-v8\"")
-                        .contains("\"platformWeight\":1.2500"));
+                        .contains("\"platformWeight\":1.0000"));
         ArgumentCaptor<Collection<TbHotspotItem>> hotspotCaptor = collectionCaptor();
         verify(hotspotItemMapper, times(1)).upsertBatch(hotspotCaptor.capture());
         assertThat(hotspotCaptor.getValue())

@@ -39,7 +39,6 @@
                 c.f_create_time,
                 COALESCE(follow.active_follow_count, 0) AS active_follow_count,
                 p.f_catalog_visible AS platform_catalog_visible,
-                p.f_lifecycle_status AS platform_lifecycle_status,
                 EXISTS (
                     SELECT 1
                     FROM tb_inspiration_channel_item item
@@ -56,7 +55,6 @@
                     AND c.f_compliance_status = 'allowed'
                     AND c.f_manual_required = false
                     AND p.f_catalog_visible = true
-                    AND p.f_lifecycle_status = 'active'
                 ) AS hotlist_available,
                 (
                     c.f_subscription_enabled = true

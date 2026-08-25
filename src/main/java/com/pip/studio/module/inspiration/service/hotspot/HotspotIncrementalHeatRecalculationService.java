@@ -659,7 +659,7 @@ public class HotspotIncrementalHeatRecalculationService {
                 continue;
             }
             TbInspirationPlatform platform = platforms.get(channel.getPlatformId());
-            if (!isActivePlatform(platform)) {
+            if (!isExistingPlatform(platform)) {
                 continue;
             }
             List<RankedItem> ranked = rankItems(entry.getValue(), observations);
@@ -742,10 +742,9 @@ public class HotspotIncrementalHeatRecalculationService {
                 && !Boolean.TRUE.equals(channel.getManualRequired());
     }
 
-    private boolean isActivePlatform(TbInspirationPlatform platform) {
+    private boolean isExistingPlatform(TbInspirationPlatform platform) {
         return platform != null
-                && !Integer.valueOf(1).equals(platform.getDeleted())
-                && "active".equals(clean(platform.getLifecycleStatus()));
+                && !Integer.valueOf(1).equals(platform.getDeleted());
     }
 
     private List<RankedItem> rankItems(

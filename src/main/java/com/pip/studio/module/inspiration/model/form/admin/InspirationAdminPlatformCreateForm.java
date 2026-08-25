@@ -34,16 +34,11 @@ public class InspirationAdminPlatformCreateForm {
     private String platformType = "other";
 
     @NotBlank
-    @Size(max = 32)
-    private String defaultRegion = "global";
+    @Size(max = 16)
+    private String accessRegion = "domestic";
 
-    @NotBlank
-    @Size(max = 32)
-    private String defaultLanguage = "und";
-
-    @NotBlank
-    @Size(max = 64)
-    private String defaultTimezone = "UTC";
+    @NotNull
+    private Boolean nsfw = false;
 
     @Size(max = 2048)
     private String homeUrl = "";
@@ -57,13 +52,12 @@ public class InspirationAdminPlatformCreateForm {
     @Size(max = 32)
     private List<@Size(max = 255) String> aliases = new ArrayList<>();
 
-    @NotBlank
-    @Size(max = 32)
-    private String lifecycleStatus = "active";
+    @NotNull
+    private Boolean catalogVisible = true;
 
     @NotNull
     @DecimalMin("0.1000")
-    @DecimalMax("10.0000")
+    @DecimalMax("1.0000")
     private BigDecimal heatWeight = BigDecimal.ONE;
 
     @NotNull

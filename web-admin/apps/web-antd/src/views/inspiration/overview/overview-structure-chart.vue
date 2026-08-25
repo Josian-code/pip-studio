@@ -46,12 +46,10 @@ function labelLayout(params: StructureLabelLayout): StructureLabelLayout {
   ];
   const radialX = elbow[0] - anchor[0];
   const radialY = elbow[1] - anchor[1];
-  const isTopLabel = radialY < 0 && Math.abs(radialY) > Math.abs(radialX);
+  if (!(radialY < 0 && Math.abs(radialY) > Math.abs(radialX))) return {};
 
-  if (!isTopLabel) return {};
-
-  // ponytail: only lift the top labels; keep the anchor on the ring and the guide line short.
-  const dy = -22;
+  // ponytail: keep top guide segments at the same height as the bottom labels.
+  const dy = 0;
   return {
     dy,
     labelLinePoints: [
@@ -75,7 +73,7 @@ const option = computed<ECOption>(() => ({
   series: [
     {
       avoidLabelOverlap: false,
-      center: ['50%', '50%'],
+      center: ['50%', '45%'],
       data: props.items.map((item) => ({
         name: segmentLabel(item.segment),
         value: Number(item.channelCount || 0),
@@ -126,7 +124,7 @@ const option = computed<ECOption>(() => ({
       fontSize: 22,
       fontWeight: 600,
     },
-    top: '43%',
+    top: '38%',
   },
   tooltip: {
     confine: true,

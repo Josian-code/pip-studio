@@ -67,10 +67,9 @@ function platformSeed(platformKey, platformName, homeUrl, platformType, aliases,
     f_platform_key: platformKey,
     f_platform_name: platformName,
     f_platform_type: platformType,
-    f_default_region: "domestic",
-    f_default_language: "zh-CN",
-    f_default_timezone: "Asia/Shanghai",
-    f_lifecycle_status: "active",
+    f_access_region: "domestic",
+    f_nsfw: false,
+    f_catalog_visible: true,
   };
 }
 

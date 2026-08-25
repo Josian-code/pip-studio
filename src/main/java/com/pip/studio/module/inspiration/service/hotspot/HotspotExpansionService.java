@@ -768,14 +768,10 @@ public class HotspotExpansionService {
                 platformKey
         );
         String url = primaryUrl(sourceContext);
-        String region = firstNotBlank(
-                sourceContext.regionOverride(),
-                sourceContext.defaultRegion()
-        );
+        String region = clean(sourceContext.regionOverride());
         String language = firstNotBlank(
                 sourceContext.contentLanguage(),
-                sourceContext.languageOverride(),
-                sourceContext.defaultLanguage()
+                sourceContext.languageOverride()
         );
         Double heatScore = doubleValue(item.getHeatScore());
         return HotspotItemVO.builder()

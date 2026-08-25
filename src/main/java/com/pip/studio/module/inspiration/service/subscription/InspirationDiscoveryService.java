@@ -130,7 +130,7 @@ public class InspirationDiscoveryService {
             throw new BusinessException(Code.PARAM_VERIFY_FAILED);
         }
         TbInspirationPlatform platform = platformMapper.selectById(platformId);
-        if (platform == null || !"active".equals(clean(platform.getLifecycleStatus()))) {
+        if (platform == null || !Boolean.TRUE.equals(platform.getCatalogVisible())) {
             throw new BusinessException(Code.RESOURCE_NOT_FOUND);
         }
         Page page = page(form);

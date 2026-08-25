@@ -22,11 +22,9 @@ public class InspirationNewsPlatformDTO {
 
     String platformType;
 
-    String defaultRegion;
+    String accessRegion;
 
-    String defaultLanguage;
-
-    String defaultTimezone;
+    Boolean nsfw;
 
     String homeUrl;
 
@@ -49,8 +47,6 @@ public class InspirationNewsPlatformDTO {
     List<String> aliases;
 
     Boolean catalogVisible;
-
-    String lifecycleStatus;
 
     BigDecimal heatWeight;
 
@@ -83,6 +79,10 @@ public class InspirationNewsPlatformDTO {
     Integer configuredSubscriptionChannelCount;
 
     Integer availableSubscriptionChannelCount;
+
+    Integer abnormalHotlistChannelCount;
+
+    Integer abnormalSubscriptionChannelCount;
 
     Integer abnormalChannelCount;
 

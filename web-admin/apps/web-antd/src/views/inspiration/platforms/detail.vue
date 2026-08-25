@@ -42,7 +42,6 @@ import {
 } from 'ant-design-vue';
 import { ArrowLeft, ExternalLink, Pencil, RefreshCw } from 'lucide-vue-next';
 
-import PlatformChangePreviewModal from './platform-change-preview-modal.vue';
 import PlatformEditorDrawer from './platform-editor-drawer.vue';
 
 const {
@@ -61,18 +60,11 @@ const {
   editorOpen,
   editorError,
   editorLoading,
-  previewOpen,
-  previewLoading,
-  previewError,
-  preview,
-  pendingPayload,
   capability,
   openChannel,
   summaryValue,
   openEdit,
   submitPlatform,
-  cancelPreview,
-  confirmPreview,
   load,
   changeChannelPage,
 } = useAdminPlatformDetailRuntime();
@@ -245,14 +237,7 @@ async function handleSubmit(
   payload: AdminPlatformCreatePayload | AdminPlatformUpdatePayload,
 ) {
   await submitPlatform(payload);
-}
-
-async function handleConfirmPreview() {
-  await confirmPreview();
-  if (!previewError.value) {
-    previewOpen.value = false;
-    preview.value = null;
-    pendingPayload.value = null;
+  if (!editorOpen.value && !editorError.value) {
     auditLoaded.value = false;
     if (activeTab.value === 'audit') {
       await loadAudits();
@@ -347,6 +332,14 @@ watch(
                   <DescriptionsItem label="平台类型">
                     {{ labelOf(platform.platformType) }}
                   </DescriptionsItem>
+                  <DescriptionsItem label="平台归属">
+                    {{ labelOf(platform.accessRegion, '未设置') }}
+                  </DescriptionsItem>
+                  <DescriptionsItem label="NSFW 平台">
+                    <Tag :color="platform.nsfw ? 'red' : 'default'">
+                      {{ platform.nsfw ? '是' : '否' }}
+                    </Tag>
+                  </DescriptionsItem>
                   <DescriptionsItem label="平台 Logo">
                     {{ labelOf(platform.logoStatus, '状态未知') }}
                   </DescriptionsItem>
@@ -376,31 +369,11 @@ watch(
             </section>
 
             <section class="border-t pt-5">
-              <div class="mb-4 text-base font-semibold">默认设置</div>
-              <Descriptions size="small" :column="{ xs: 1, sm: 3 }">
-                <DescriptionsItem label="默认区域">
-                  {{ labelOf(platform.defaultRegion) }}
-                </DescriptionsItem>
-                <DescriptionsItem label="默认语言">
-                  {{ platform.defaultLanguage || '未设置' }}
-                </DescriptionsItem>
-                <DescriptionsItem label="默认时区">
-                  {{ platform.defaultTimezone || '未设置' }}
-                </DescriptionsItem>
-              </Descriptions>
-            </section>
-
-            <section class="border-t pt-5">
               <div class="mb-4 text-base font-semibold">平台治理</div>
               <Descriptions size="small" :column="{ xs: 1, sm: 2, lg: 4 }">
-                <DescriptionsItem label="平台生命周期">
-                  <Tag :color="lifecycleColor(platform.lifecycleStatus)">
-                    {{ labelOf(platform.lifecycleStatus) }}
-                  </Tag>
-                </DescriptionsItem>
-                <DescriptionsItem label="前台目录入口">
+                <DescriptionsItem label="前台显示">
                   <Tag :color="platform.catalogVisible ? 'blue' : 'default'">
-                    {{ platform.catalogVisible ? '目录可见' : '目录隐藏' }}
+                    {{ platform.catalogVisible ? '前台展示' : '前台隐藏' }}
                   </Tag>
                 </DescriptionsItem>
                 <DescriptionsItem label="平台热度权重">
@@ -433,7 +406,7 @@ watch(
                     :value="platform.executableChannelCount || 0"
                   />
                   <div class="mt-1 text-xs text-muted-foreground">
-                    异常 {{ formatCount(platform.abnormalChannelCount) }}
+                    异常 {{ formatCount(platform.abnormalChannelCount ?? 0) }}
                   </div>
                 </Col>
                 <Col :xs="12" :md="6">
@@ -824,14 +797,6 @@ watch(
       :platform="platform"
       @submit="handleSubmit"
       @update:open="changeEditorOpen"
-    />
-    <PlatformChangePreviewModal
-      :confirm-loading="previewLoading"
-      :error="previewError"
-      :open="previewOpen"
-      :preview="preview"
-      @cancel="cancelPreview"
-      @confirm="handleConfirmPreview"
     />
   </Page>
 </template>

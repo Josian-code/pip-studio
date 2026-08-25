@@ -18,9 +18,8 @@ public class InspirationAdminPlatformVO {
     String platformKey;
     String platformName;
     String platformType;
-    String defaultRegion;
-    String defaultLanguage;
-    String defaultTimezone;
+    String accessRegion;
+    Boolean nsfw;
     String homeUrl;
     String logoUrl;
     String logoStatus;
@@ -31,7 +30,6 @@ public class InspirationAdminPlatformVO {
     Boolean logoHotspotReady;
     List<String> aliases;
     Boolean catalogVisible;
-    String lifecycleStatus;
     BigDecimal heatWeight;
     Integer sortWeight;
     Long version;
@@ -46,6 +44,8 @@ public class InspirationAdminPlatformVO {
     Integer availableHotlistChannelCount;
     Integer configuredSubscriptionChannelCount;
     Integer availableSubscriptionChannelCount;
+    Integer abnormalHotlistChannelCount;
+    Integer abnormalSubscriptionChannelCount;
     Integer abnormalChannelCount;
     Integer collectableChannelCount;
     String healthStatus;

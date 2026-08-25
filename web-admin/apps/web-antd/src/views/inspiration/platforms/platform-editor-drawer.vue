@@ -10,10 +10,10 @@ import type { Rule } from 'ant-design-vue/es/form';
 
 import { computed, nextTick, reactive, ref, watch } from 'vue';
 
+import { uploadAdminPlatformLogo } from '#/features/inspiration/api';
 import {
-  platformLifecycleOptions,
+  platformAccessRegionOptions,
   platformTypeOptions,
-  regionOptions,
 } from '#/features/inspiration/model';
 import { getPipAssetUrl } from '#/lib/pip-entry';
 import {
@@ -30,23 +30,21 @@ import {
   Select,
   Space,
   Switch,
-  Textarea,
+  Tooltip,
 } from 'ant-design-vue';
+import { CircleHelp, Upload } from 'lucide-vue-next';
 
 interface PlatformFormState {
+  accessRegion: string;
   aliasesText: string;
   catalogVisible: boolean;
-  defaultLanguage: string;
-  defaultRegion: string;
-  defaultTimezone: string;
   heatWeight: number;
   homeUrl: string;
-  lifecycleStatus: string;
   logoSourceUrl: string;
   platformKey: string;
   platformName: string;
   platformType: string;
-  reason: string;
+  nsfw: boolean;
   sortWeight: number;
 }
 
@@ -71,21 +69,22 @@ const emit = defineEmits<{
 
 const formRef = ref<FormInstance>();
 const form = reactive<PlatformFormState>({
+  accessRegion: 'domestic',
   aliasesText: '',
-  catalogVisible: false,
-  defaultLanguage: 'zh-CN',
-  defaultRegion: 'global',
-  defaultTimezone: 'Asia/Shanghai',
+  catalogVisible: true,
   heatWeight: 1,
   homeUrl: '',
-  lifecycleStatus: 'active',
   logoSourceUrl: '',
   platformKey: '',
   platformName: '',
   platformType: 'other',
-  reason: '',
+  nsfw: false,
   sortWeight: 0,
 });
+
+const logoInput = ref<HTMLInputElement>();
+const logoUploading = ref(false);
+const logoError = ref('');
 
 const editing = computed(() => Boolean(props.platform));
 const title = computed(() =>
@@ -95,8 +94,6 @@ const title = computed(() =>
 );
 
 const rules: Record<string, Rule[]> = {
-  defaultLanguage: [{ message: '请输入默认语言', required: true }],
-  defaultTimezone: [{ message: '请输入默认时区', required: true }],
   homeUrl: [{ message: '请输入有效的网址', type: 'url' }],
   platformKey: [{ message: '请输入平台标识', required: true }],
   platformName: [{ message: '请输入平台名称', required: true }],
@@ -105,20 +102,54 @@ const rules: Record<string, Rule[]> = {
 function resetForm() {
   const platform = props.platform;
   form.aliasesText = (platform?.aliases || []).join(', ');
-  form.catalogVisible = Boolean(platform?.catalogVisible);
+  form.catalogVisible = platform?.catalogVisible ?? true;
   form.heatWeight = Number(platform?.heatWeight ?? 1);
   form.homeUrl = platform?.homeUrl || '';
-  form.defaultLanguage = platform?.defaultLanguage || 'zh-CN';
-  form.lifecycleStatus = platform?.lifecycleStatus || 'active';
+  form.accessRegion = platform?.accessRegion || 'domestic';
   form.logoSourceUrl = '';
   form.platformKey = platform?.platformKey || '';
   form.platformName = platform?.platformName || '';
   form.platformType = platform?.platformType || 'other';
-  form.reason = '';
-  form.defaultRegion = platform?.defaultRegion || 'global';
+  form.nsfw = Boolean(platform?.nsfw);
   form.sortWeight = Number(platform?.sortWeight ?? 0);
-  form.defaultTimezone = platform?.defaultTimezone || 'Asia/Shanghai';
   void nextTick(() => formRef.value?.clearValidate());
+}
+
+const logoPreviewUrl = computed(() =>
+  getPipAssetUrl(
+    form.logoSourceUrl || props.platform?.logoUrl,
+    import.meta.env.BASE_URL,
+  ),
+);
+
+function chooseLogo() {
+  logoInput.value?.click();
+}
+
+async function handleLogoChange(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  if (!file.type.startsWith('image/')) {
+    logoError.value = '请选择图片文件';
+    return;
+  }
+  if (file.size > 2 * 1024 * 1024) {
+    logoError.value = 'Logo 文件不能超过 2MB';
+    return;
+  }
+  logoError.value = '';
+  logoUploading.value = true;
+  try {
+    const asset = await uploadAdminPlatformLogo(file);
+    if (!asset.publicUrl) throw new Error('Logo 上传后未返回地址');
+    form.logoSourceUrl = asset.publicUrl;
+  } catch (error) {
+    logoError.value = error instanceof Error ? error.message : 'Logo 上传失败';
+  } finally {
+    logoUploading.value = false;
+  }
 }
 
 watch(
@@ -136,17 +167,16 @@ function parseAliases() {
 
 function createPayload(): AdminPlatformCreatePayload {
   return {
+    accessRegion: form.accessRegion,
     aliases: parseAliases(),
-    defaultLanguage: form.defaultLanguage.trim(),
-    defaultRegion: form.defaultRegion,
-    defaultTimezone: form.defaultTimezone.trim(),
+    catalogVisible: form.catalogVisible,
     heatWeight: Number(form.heatWeight),
     homeUrl: form.homeUrl.trim(),
-    lifecycleStatus: form.lifecycleStatus,
     logoSourceUrl: form.logoSourceUrl.trim(),
     platformKey: form.platformKey.trim(),
     platformName: form.platformName.trim(),
     platformType: form.platformType,
+    nsfw: form.nsfw,
     sortWeight: Number(form.sortWeight),
   };
 }
@@ -161,7 +191,6 @@ function buildPayload() {
   return {
     ...common,
     catalogVisible: form.catalogVisible,
-    reason: form.reason.trim(),
     version: Number(props.platform.version || 0),
     ...(logoSourceUrl ? { logoSourceUrl } : {}),
   } satisfies AdminPlatformUpdatePayload;
@@ -181,10 +210,6 @@ function close() {
     emit('update:open', false);
   }
 }
-
-function platformLogoUrl(value: null | string | undefined) {
-  return getPipAssetUrl(value, import.meta.env.BASE_URL);
-}
 </script>
 
 <template>
@@ -199,20 +224,13 @@ function platformLogoUrl(value: null | string | undefined) {
       <Space>
         <Button :disabled="loading" @click="close">取消</Button>
         <Button type="primary" :loading="loading" @click="submit">
-          {{ editing ? '预览变更影响' : '创建平台' }}
+          保存
         </Button>
       </Space>
     </template>
 
     <Space direction="vertical" :size="20" class="w-full">
       <Alert v-if="error" show-icon type="error" :message="error" />
-      <Alert
-        show-icon
-        type="info"
-        message="平台是主数据和用户入口"
-        description="热榜、订阅与运行能力由所属渠道聚合，这里只维护平台资料、目录入口和平台生命周期。"
-      />
-
       <Form
         ref="formRef"
         :model="form"
@@ -222,7 +240,44 @@ function platformLogoUrl(value: null | string | undefined) {
       >
         <Row :gutter="16">
           <Col :span="24">
-            <div class="mb-4 text-base font-semibold">基础资料</div>
+            <div class="mb-4 text-base font-semibold">平台资料</div>
+          </Col>
+          <Col :span="24">
+            <FormItem label="Logo">
+              <button
+                aria-label="更换平台 Logo"
+                class="group cursor-pointer rounded-md border-0 bg-transparent p-0 disabled:cursor-not-allowed disabled:opacity-60"
+                type="button"
+                :disabled="logoUploading"
+                @click="chooseLogo"
+              >
+                <span class="relative block size-16 overflow-hidden rounded-md">
+                  <Avatar
+                    shape="square"
+                    :size="64"
+                    :src="logoPreviewUrl || undefined"
+                  >
+                    {{ form.platformName.slice(0, 1) || 'P' }}
+                  </Avatar>
+                  <span
+                    class="pointer-events-none absolute inset-0 grid place-items-center bg-black/45 text-white opacity-0 transition-opacity group-hover:opacity-100"
+                  >
+                    <Upload class="size-5" />
+                  </span>
+                </span>
+              </button>
+              <span v-if="logoError" class="text-xs text-red-500">{{
+                logoError
+              }}</span>
+              <input
+                ref="logoInput"
+                accept="image/png,image/jpeg,image/webp"
+                aria-hidden="true"
+                style="display: none"
+                type="file"
+                @change="handleLogoChange"
+              />
+            </FormItem>
           </Col>
           <Col :xs="24" :sm="12">
             <FormItem label="平台名称" name="platformName">
@@ -233,15 +288,20 @@ function platformLogoUrl(value: null | string | undefined) {
             </FormItem>
           </Col>
           <Col :xs="24" :sm="12">
-            <FormItem label="平台标识" name="platformKey">
+            <FormItem name="platformKey">
+              <template #label>
+                平台标识
+                <Tooltip title="系统唯一标识，创建后不可修改">
+                  <CircleHelp
+                    class="ml-1 inline-block size-3.5 text-muted-foreground"
+                  />
+                </Tooltip>
+              </template>
               <Input
                 v-model:value="form.platformKey"
                 :disabled="editing"
                 placeholder="例如 bilibili"
               />
-              <div class="mt-1 text-xs text-muted-foreground">
-                系统唯一标识，创建后不可修改
-              </div>
             </FormItem>
           </Col>
           <Col :xs="24" :sm="12">
@@ -258,90 +318,88 @@ function platformLogoUrl(value: null | string | undefined) {
             </FormItem>
           </Col>
           <Col :xs="24" :sm="12">
-            <FormItem label="别名">
+            <FormItem>
+              <template #label>
+                搜索别名
+                <Tooltip title="用于后台搜索平台，不改变前台展示名称">
+                  <CircleHelp
+                    class="ml-1 inline-block size-3.5 text-muted-foreground"
+                  />
+                </Tooltip>
+              </template>
               <Input
                 v-model:value="form.aliasesText"
-                placeholder="多个别名用英文逗号分隔"
+                placeholder="例如 B站, 哔哩哔哩"
               />
             </FormItem>
           </Col>
-          <Col :span="24">
-            <FormItem label="平台 Logo">
-              <div class="flex items-center gap-3">
-                <Avatar
-                  shape="square"
-                  :size="44"
-                  :src="platformLogoUrl(platform?.logoUrl) || undefined"
-                >
-                  {{ form.platformName.slice(0, 1) || 'P' }}
-                </Avatar>
-                <Input
-                  v-model:value="form.logoSourceUrl"
-                  :placeholder="
-                    editing
-                      ? '留空保持现有 Logo'
-                      : '填写本地受管资源路径或 HTTPS 地址'
-                  "
-                />
+          <Col :xs="24" :sm="12">
+            <FormItem name="accessRegion">
+              <template #label>
+                平台归属
+                <Tooltip title="区分国内平台和国外平台，用于访问策略标记">
+                  <CircleHelp
+                    class="ml-1 inline-block size-3.5 text-muted-foreground"
+                  />
+                </Tooltip>
+              </template>
+              <Select
+                v-model:value="form.accessRegion"
+                :options="platformAccessRegionOptions"
+              />
+            </FormItem>
+          </Col>
+          <Col :xs="24" :sm="12">
+            <FormItem>
+              <template #label>
+                NSFW 平台
+                <Tooltip title="标记成人或敏感内容平台；中国大陆环境不开放">
+                  <CircleHelp
+                    class="ml-1 inline-block size-3.5 text-muted-foreground"
+                  />
+                </Tooltip>
+              </template>
+              <div class="flex min-h-8 items-center">
+                <Switch v-model:checked="form.nsfw" />
               </div>
             </FormItem>
           </Col>
-
-          <Col :span="24">
-            <div class="mb-4 mt-2 text-base font-semibold">默认设置</div>
-          </Col>
-          <Col :xs="24" :sm="12">
-            <FormItem label="默认区域" name="defaultRegion">
-              <Select
-                v-model:value="form.defaultRegion"
-                :options="regionOptions"
-              />
-            </FormItem>
-          </Col>
-          <Col :xs="24" :sm="12">
-            <FormItem label="默认语言" name="defaultLanguage">
-              <Input
-                v-model:value="form.defaultLanguage"
-                placeholder="例如 zh-CN"
-              />
-            </FormItem>
-          </Col>
-          <Col :xs="24" :sm="12">
-            <FormItem label="默认时区" name="defaultTimezone">
-              <Input
-                v-model:value="form.defaultTimezone"
-                placeholder="例如 Asia/Shanghai"
-              />
-            </FormItem>
-          </Col>
-
           <Col :span="24">
             <div class="mb-4 mt-2 text-base font-semibold">治理与排序</div>
           </Col>
           <Col :xs="24" :sm="12">
-            <FormItem label="平台生命周期" name="lifecycleStatus">
-              <Select
-                v-model:value="form.lifecycleStatus"
-                :options="platformLifecycleOptions"
-              />
-            </FormItem>
-          </Col>
-          <Col v-if="editing" :xs="24" :sm="12">
-            <FormItem label="前台目录入口">
-              <div class="flex min-h-8 items-center justify-between gap-4">
-                <span class="text-sm text-muted-foreground">
-                  只控制平台入口，不停止渠道采集
+            <FormItem>
+              <template #label>
+                <span class="inline-flex items-center gap-1 whitespace-nowrap">
+                  前台显示
+                  <Tooltip
+                    title="关闭后用户无法在前台平台列表中看到该平台，但不影响后台管理和渠道采集"
+                  >
+                    <CircleHelp class="size-3.5 text-muted-foreground" />
+                  </Tooltip>
                 </span>
+              </template>
+              <div class="flex min-h-8 items-center">
                 <Switch v-model:checked="form.catalogVisible" />
               </div>
             </FormItem>
           </Col>
           <Col :xs="24" :sm="12">
-            <FormItem label="平台热度权重">
+            <FormItem>
+              <template #label>
+                平台热度权重
+                <Tooltip
+                  title="权重越大，平台热点热度越高；1 为最高权重。"
+                >
+                  <CircleHelp
+                    class="ml-1 inline-block size-3.5 text-muted-foreground"
+                  />
+                </Tooltip>
+              </template>
               <InputNumber
                 v-model:value="form.heatWeight"
                 class="w-full"
-                :max="10"
+                :max="1"
                 :min="0.1"
                 :precision="4"
                 :step="0.1"
@@ -349,27 +407,21 @@ function platformLogoUrl(value: null | string | undefined) {
             </FormItem>
           </Col>
           <Col :xs="24" :sm="12">
-            <FormItem label="目录排序值">
+            <FormItem>
+              <template #label>
+                目录排序值
+                <Tooltip title="数值越小，在平台目录中越靠前">
+                  <CircleHelp
+                    class="ml-1 inline-block size-3.5 text-muted-foreground"
+                  />
+                </Tooltip>
+              </template>
               <InputNumber
                 v-model:value="form.sortWeight"
                 class="w-full"
                 :min="-999999"
                 :precision="0"
                 :step="1"
-              />
-              <div class="mt-1 text-xs text-muted-foreground">
-                数值越小，在平台目录中越靠前
-              </div>
-            </FormItem>
-          </Col>
-          <Col v-if="editing" :span="24">
-            <FormItem label="变更原因（高风险变更必填）">
-              <Textarea
-                v-model:value="form.reason"
-                :maxlength="500"
-                :rows="4"
-                show-count
-                placeholder="说明本次变更原因和预期影响"
               />
             </FormItem>
           </Col>

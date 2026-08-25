@@ -16,35 +16,19 @@ public class InspirationAdminPlatformListForm {
     @Size(max = 128)
     private String platformKey = "";
 
-    @Size(max = 32)
-    private String lifecycleStatus = "";
+    @Size(max = 16)
+    private String accessRegion = "";
 
-    @Size(max = 32)
-    private String defaultRegion = "";
+    private Boolean nsfw;
 
     @Size(max = 32)
     private String platformType = "";
 
     @Size(max = 32)
-    private String collectMode = "";
-
-    @Size(max = 32)
-    private String capability = "";
-
-    @Size(max = 32)
-    private String sourceScope = "";
-
-    @Size(max = 32)
     private String catalogVisibility = "";
 
     @Size(max = 32)
-    private String issueStatus = "";
-
-    @Size(max = 32)
-    private String logoStatus = "";
-
-    @Size(max = 32)
-    private String collectionStatus = "";
+    private String healthStatus = "";
 
     @Size(max = 255)
     private String keyword = "";

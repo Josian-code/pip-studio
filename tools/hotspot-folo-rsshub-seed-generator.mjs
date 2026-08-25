@@ -2347,7 +2347,7 @@ function buildFinalPlatformLogoInventory(
 function platformRows(platforms) {
   return platforms.map((platform, index) => (
     `    (${platform.id}::bigint, ${sqlText(platform.key)}, ${sqlText(boundedText(platform.name, 255))}, `
-    + `${sqlText(platform.type)}, ${sqlText(platform.homeUrl)}, ${index + 30_000}, `
+    + `${sqlText(platform.type)}, 'foreign', false, true, ${sqlText(platform.homeUrl)}, ${index + 30_000}, `
     + `${sqlJson({
       generatedFoloRsshubCatalog: true,
       snapshotVersion: "2026-07-18",
@@ -2440,7 +2440,7 @@ function foloInstanceRows(channels) {
 function foloDirectPlatformRows(platforms) {
   return platforms.map((platform, index) => (
     `    (${platform.id}::bigint, ${sqlText(platform.key)}, ${sqlText(boundedText(platform.name, 255))}, `
-    + `${sqlText(platform.type)}, ${sqlText(platform.homeUrl)}, ${40_000 + index}, `
+    + `${sqlText(platform.type)}, 'foreign', false, true, ${sqlText(platform.homeUrl)}, ${40_000 + index}, `
     + `${sqlJson({
       generatedFoloChannelCatalog: true,
       catalogType: "direct_feed_platform",
@@ -2492,6 +2492,9 @@ CREATE TEMP TABLE tmp_folo_rsshub_platform_seed (
     f_platform_key varchar(128),
     f_platform_name varchar(255),
     f_platform_type varchar(32),
+    f_access_region varchar(16),
+    f_nsfw boolean,
+    f_catalog_visible boolean,
     f_home_url text,
     f_sort_weight integer,
     f_meta_json jsonb
@@ -2502,13 +2505,14 @@ ${platformRows(catalog.platforms)};
 
 INSERT INTO tb_inspiration_platform (
     f_id, f_platform_key, f_platform_name, f_platform_type,
-    f_default_region, f_default_language, f_default_timezone,
-    f_home_url, f_alias_json, f_lifecycle_status, f_sort_weight, f_meta_json
+    f_access_region, f_nsfw, f_catalog_visible,
+    f_home_url, f_alias_json, f_sort_weight, f_meta_json
 )
 SELECT
     seed.f_id, seed.f_platform_key, seed.f_platform_name, seed.f_platform_type,
-    'international', 'und', 'UTC', seed.f_home_url, '[]'::jsonb,
-    'active', seed.f_sort_weight, seed.f_meta_json
+    seed.f_access_region, seed.f_nsfw, seed.f_catalog_visible,
+    seed.f_home_url, '[]'::jsonb,
+    seed.f_sort_weight, seed.f_meta_json
 FROM tmp_folo_rsshub_platform_seed seed
 WHERE NOT EXISTS (
     SELECT 1
@@ -2518,8 +2522,7 @@ WHERE NOT EXISTS (
 );
 
 UPDATE tb_inspiration_platform target
-SET f_lifecycle_status = 'active',
-    f_home_url = COALESCE(NULLIF(target.f_home_url, ''), seed.f_home_url),
+SET f_home_url = COALESCE(NULLIF(target.f_home_url, ''), seed.f_home_url),
     f_meta_json = target.f_meta_json || seed.f_meta_json,
     f_update_time = CURRENT_TIMESTAMP
 FROM tmp_folo_rsshub_platform_seed seed
@@ -2998,6 +3001,9 @@ CREATE TEMP TABLE tmp_folo_direct_platform_seed (
     f_platform_key varchar(128),
     f_platform_name varchar(255),
     f_platform_type varchar(32),
+    f_access_region varchar(16),
+    f_nsfw boolean,
+    f_catalog_visible boolean,
     f_home_url text,
     f_sort_weight integer,
     f_meta_json jsonb
@@ -3027,13 +3033,14 @@ ${foloDirectChannelRows(foloCatalog.directChannels)};
 
 INSERT INTO tb_inspiration_platform (
     f_id, f_platform_key, f_platform_name, f_platform_type,
-    f_default_region, f_default_language, f_default_timezone,
-    f_home_url, f_alias_json, f_lifecycle_status, f_sort_weight, f_meta_json
+    f_access_region, f_nsfw, f_catalog_visible,
+    f_home_url, f_alias_json, f_sort_weight, f_meta_json
 )
 SELECT
     seed.f_id, seed.f_platform_key, seed.f_platform_name, seed.f_platform_type,
-    'international', 'und', 'UTC', NULLIF(seed.f_home_url, ''), '[]'::jsonb,
-    'active', seed.f_sort_weight, seed.f_meta_json
+    seed.f_access_region, seed.f_nsfw, seed.f_catalog_visible,
+    NULLIF(seed.f_home_url, ''), '[]'::jsonb,
+    seed.f_sort_weight, seed.f_meta_json
 FROM tmp_folo_direct_platform_seed seed
 WHERE NOT EXISTS (
     SELECT 1

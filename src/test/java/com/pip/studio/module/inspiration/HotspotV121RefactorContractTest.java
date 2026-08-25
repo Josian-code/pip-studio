@@ -92,8 +92,8 @@ class HotspotV121RefactorContractTest {
                 .contains("enforceHotlistCollectionPolicy");
         assertThat(canonicalGenerator)
                 .contains("normalized.f_hotlist_enabled && normalized.f_collect_policy === \"on_follow\"")
-                .contains("if (group === \"hotlist\") return \"\";")
-                .contains("buildChannelStateNormalizationSql");
+                .contains("function channelGroup(channel)")
+                .contains("if (channel.f_hotlist_enabled) return \"hotlist\";");
     }
 
     @Test

@@ -156,6 +156,7 @@ class HotspotIncrementalHeatRecalculationServiceTest {
         TbInspirationPlatform platform = new TbInspirationPlatform();
         platform.setId(301L);
         platform.setHeatWeight(BigDecimal.ONE);
+        platform.setCatalogVisible(true);
 
         when(hotspotItemMapper.tryLockGlobalHeatRecalculation()).thenReturn(true);
         when(hotspotItemMapper.listHeatRecalculationCandidates(
@@ -217,7 +218,7 @@ class HotspotIncrementalHeatRecalculationServiceTest {
 
         TbInspirationPlatform platform = new TbInspirationPlatform();
         platform.setId(301L);
-        platform.setLifecycleStatus("active");
+        platform.setCatalogVisible(true);
 
         when(hotspotItemMapper.tryLockGlobalHeatRecalculation()).thenReturn(true);
         when(hotspotItemMapper.listHeatRecalculationCandidates(
@@ -248,6 +249,68 @@ class HotspotIncrementalHeatRecalculationServiceTest {
             assertThat(item.getHeatScore()).isZero();
             assertThat(item.getDisplayStatus()).isEqualTo("suppressed");
             assertThat(item.getSuppressionReason()).isEqualTo("no_executable_hotlist_source");
+        });
+    }
+
+    @Test
+    void hiddenPlatformStillContributesToHeatRecalculation() {
+        TbHotspotItem hotspot = candidate();
+        HotspotHeatSourceLinkRow link = new HotspotHeatSourceLinkRow();
+        link.setHotspotItemId(hotspot.getId());
+        link.setChannelItemId(101L);
+        link.setChannelId(201L);
+
+        TbInspirationChannelItem channelItem = new TbInspirationChannelItem();
+        channelItem.setId(101L);
+        channelItem.setChannelId(201L);
+        channelItem.setCurrentRankNo(1);
+        channelItem.setCurrentRawHeatValue(new BigDecimal("100"));
+        channelItem.setHeatScore(new BigDecimal("70"));
+        channelItem.setLastSeenTime(CALCULATED_AT);
+        channelItem.setPresenceStatus("active");
+
+        TbInspirationChannel channel = new TbInspirationChannel();
+        channel.setId(201L);
+        channel.setPlatformId(301L);
+        channel.setHotlistEnabled(true);
+        channel.setLifecycleStatus("active");
+        channel.setEntryType("executable_channel");
+        channel.setConfigStatus("ready");
+        channel.setComplianceStatus("allowed");
+        channel.setCollectPolicy("always");
+        channel.setManualRequired(false);
+        channel.setRefreshIntervalSeconds(1800);
+        channel.setHeatWeight(BigDecimal.ONE);
+
+        TbInspirationPlatform platform = new TbInspirationPlatform();
+        platform.setId(301L);
+        platform.setCatalogVisible(false);
+        platform.setHeatWeight(BigDecimal.ONE);
+
+        when(hotspotItemMapper.tryLockGlobalHeatRecalculation()).thenReturn(true);
+        when(hotspotItemMapper.listHeatRecalculationCandidates(CUTOFF_TIME, 500))
+                .thenReturn(List.of(hotspot));
+        when(hotspotItemMapper.listHeatSourceLinks(Set.of(hotspot.getId())))
+                .thenReturn(List.of(link));
+        when(channelItemMapper.listHeatRecalculationItems(Set.of(201L), CUTOFF_TIME, CALCULATED_AT))
+                .thenReturn(List.of(channelItem));
+        when(channelMapper.selectBatchIds(any())).thenReturn(List.of(channel));
+        when(platformMapper.selectBatchIds(any())).thenReturn(List.of(platform));
+        when(observationMapper.listLatestHeatObservations(Set.of(101L), CUTOFF_TIME.toLocalDate(), CALCULATED_AT))
+                .thenReturn(List.of());
+        when(hotspotItemMapper.updateIncrementalHeat(any(), eq(CALCULATED_AT), eq(true)))
+                .thenReturn(1);
+
+        HotspotIncrementalHeatRecalculationService.RecalculationResult result = service()
+                .recalculateScheduled(CALCULATED_AT, false);
+
+        assertThat(result.updatedCount()).isEqualTo(1);
+        ArgumentCaptor<List<TbHotspotItem>> facts = ArgumentCaptor.forClass(List.class);
+        verify(hotspotItemMapper).updateIncrementalHeat(facts.capture(), eq(CALCULATED_AT), eq(true));
+        assertThat(facts.getValue()).singleElement().satisfies(item -> {
+            assertThat(item.getHeatScore()).isPositive();
+            assertThat(item.getDisplayStatus()).isEqualTo("active");
+            assertThat(item.getSuppressionReason()).isEqualTo("none");
         });
     }
 
