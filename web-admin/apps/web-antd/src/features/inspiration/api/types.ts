@@ -175,8 +175,11 @@ export interface AdminPlatform {
   latestErrorCode?: string | null;
   latestErrorMessage?: string | null;
   favoriteUserCount?: number | null;
+  favoriteUserIncrement?: number | null;
   favoriteWorkspaceCount?: number | null;
   subscriptionCount?: number | null;
+  subscriptionUserCount?: number | null;
+  subscriptionUserIncrement?: number | null;
   subscriptionWorkspaceCount?: number | null;
 }
 

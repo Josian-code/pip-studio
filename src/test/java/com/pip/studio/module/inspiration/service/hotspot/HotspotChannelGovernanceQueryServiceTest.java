@@ -51,11 +51,12 @@ class HotspotChannelGovernanceQueryServiceTest {
         LocalDateTime now = LocalDateTime.of(2026, 7, 15, 1, 0);
         LocalDateTime runSince = now.minusHours(24);
         LocalDateTime itemSince = now.minusDays(7);
+        LocalDateTime followSince = now.minusDays(7);
         when(platformMapper.listAdminPlatformSummaries(
-                "", "", (Boolean) null, "", "", "", "", now, runSince, itemSince, 20, 0
+                "", "", (Boolean) null, "", "", "", "", now, runSince, itemSince, followSince, 20, 0
         )).thenReturn(List.of());
         when(platformMapper.countAdminPlatformSummaries(
-                "", "", (Boolean) null, "", "", "", "", now, runSince, itemSince
+                "", "", (Boolean) null, "", "", "", "", now, runSince, itemSince, followSince
         )).thenReturn(0L);
         HotspotChannelGovernanceQueryService service = service();
         service.setClock(Clock.fixed(Instant.parse("2026-07-15T01:00:00Z"), ZoneOffset.ofHours(8)));
@@ -66,7 +67,7 @@ class HotspotChannelGovernanceQueryServiceTest {
 
         assertThat(result.getTotal()).isZero();
         verify(platformMapper).listAdminPlatformSummaries(
-                "", "", (Boolean) null, "", "", "", "", now, runSince, itemSince, 20, 0
+                "", "", (Boolean) null, "", "", "", "", now, runSince, itemSince, followSince, 20, 0
         );
     }
 
@@ -77,11 +78,12 @@ class HotspotChannelGovernanceQueryServiceTest {
         InspirationNewsPlatformSummaryRow bbc = platformSummary("bbc", "BBC", "normal");
         LocalDateTime runSince = now.minusHours(24);
         LocalDateTime itemSince = now.minusDays(7);
+        LocalDateTime followSince = now.minusDays(7);
         when(platformMapper.listAdminPlatformSummaries(
-                "", "", (Boolean) null, "", "", "warning", "", now, runSince, itemSince, 10, 20
+                "", "", (Boolean) null, "", "", "warning", "", now, runSince, itemSince, followSince, 10, 20
         )).thenReturn(List.of(daily, bbc));
         when(platformMapper.countAdminPlatformSummaries(
-                "", "", (Boolean) null, "", "", "warning", "", now, runSince, itemSince
+                "", "", (Boolean) null, "", "", "warning", "", now, runSince, itemSince, followSince
         )).thenReturn(502L);
 
         InspirationNewsPlatformListDTO result = service().listAdminPlatforms(InspirationNewsPlatformQuery.builder()
@@ -109,6 +111,7 @@ class HotspotChannelGovernanceQueryServiceTest {
         LocalDateTime now = LocalDateTime.of(2026, 8, 1, 2, 0);
         LocalDateTime runSince = now.minusHours(24);
         LocalDateTime itemSince = now.minusDays(7);
+        LocalDateTime followSince = now.minusDays(7);
         InspirationNewsPlatformSummaryRow row = new InspirationNewsPlatformSummaryRow();
         row.setPlatformId(101L);
         row.setPlatformKey("empty-platform");
@@ -137,10 +140,10 @@ class HotspotChannelGovernanceQueryServiceTest {
         row.setSubscriptionCount(0L);
         row.setSubscriptionWorkspaceCount(0L);
         when(platformMapper.listAdminPlatformSummaries(
-                "empty-platform", "", (Boolean) null, "", "", "", "", now, runSince, itemSince, 30, 0
+                "empty-platform", "", (Boolean) null, "", "", "", "", now, runSince, itemSince, followSince, 30, 0
         )).thenReturn(List.of(row));
         when(platformMapper.countAdminPlatformSummaries(
-                "empty-platform", "", (Boolean) null, "", "", "", "", now, runSince, itemSince
+                "empty-platform", "", (Boolean) null, "", "", "", "", now, runSince, itemSince, followSince
         )).thenReturn(1L);
 
         InspirationNewsPlatformListDTO result = service().listAdminPlatforms(InspirationNewsPlatformQuery.builder()

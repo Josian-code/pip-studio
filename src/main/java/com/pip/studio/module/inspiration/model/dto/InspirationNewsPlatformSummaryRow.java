@@ -77,7 +77,10 @@ public class InspirationNewsPlatformSummaryRow {
     private String latestErrorCode;
     private String latestErrorMessage;
     private Long favoriteUserCount;
+    private Long favoriteUserIncrement;
     private Long favoriteWorkspaceCount;
     private Long subscriptionCount;
+    private Long subscriptionUserCount;
+    private Long subscriptionUserIncrement;
     private Long subscriptionWorkspaceCount;
 }

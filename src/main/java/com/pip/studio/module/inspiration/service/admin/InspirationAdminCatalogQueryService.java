@@ -86,8 +86,11 @@ public class InspirationAdminCatalogQueryService {
         return InspirationAdminPlatformUserSummaryVO.builder()
                 .platformId(platform.getPlatformId())
                 .favoriteUserCount(safeLong(platform.getFavoriteUserCount()))
+                .favoriteUserIncrement(safeLong(platform.getFavoriteUserIncrement()))
                 .favoriteWorkspaceCount(safeLong(platform.getFavoriteWorkspaceCount()))
                 .subscriptionCount(safeLong(platform.getSubscriptionCount()))
+                .subscriptionUserCount(safeLong(platform.getSubscriptionUserCount()))
+                .subscriptionUserIncrement(safeLong(platform.getSubscriptionUserIncrement()))
                 .subscriptionWorkspaceCount(safeLong(platform.getSubscriptionWorkspaceCount()))
                 .asOfTime(utcNow())
                 .build();
@@ -290,8 +293,11 @@ public class InspirationAdminCatalogQueryService {
                 .latestErrorCode(clean(row.getLatestErrorCode()))
                 .latestErrorMessage(clean(row.getLatestErrorMessage()))
                 .favoriteUserCount(row.getFavoriteUserCount())
+                .favoriteUserIncrement(row.getFavoriteUserIncrement())
                 .favoriteWorkspaceCount(row.getFavoriteWorkspaceCount())
                 .subscriptionCount(row.getSubscriptionCount())
+                .subscriptionUserCount(row.getSubscriptionUserCount())
+                .subscriptionUserIncrement(row.getSubscriptionUserIncrement())
                 .subscriptionWorkspaceCount(row.getSubscriptionWorkspaceCount())
                 .build();
     }

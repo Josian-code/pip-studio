@@ -300,32 +300,61 @@
              AND r.f_deleted = 0
             GROUP BY fc.platform_id
         ),
-        item_stats AS (
+        hotspot_source_stats AS (
             SELECT
                 fc.platform_id,
-                COUNT(*)::integer AS active_hotspot_count,
-                COUNT(*) FILTER (
-                    WHERE NULLIF(COALESCE(i.f_cover_source_url, i.f_cover_storage_key, ''), '') IS NOT NULL
-                )::integer AS cover_count,
-                COUNT(*) FILTER (WHERE i.f_published_time IS NOT NULL)::integer AS published_count,
-                COUNT(*) FILTER (
-                    WHERE i.f_current_rank_no &gt; 0
-                       OR i.f_heat_available = true
-                       OR i.f_current_raw_heat_text NOT IN ('', 'unavailable')
-                       OR i.f_metric_json != '{}'::jsonb
-                )::integer AS heat_evidence_count,
+                h.f_id AS hotspot_id,
+                BOOL_OR(
+                    NULLIF(COALESCE(i.f_cover_source_url, i.f_cover_storage_key, ''), '') IS NOT NULL
+                ) AS has_cover,
+                BOOL_OR(i.f_published_time IS NOT NULL) AS has_published_time,
+                BOOL_OR(
+                    i.f_current_rank_no &gt; 0
+                    OR i.f_heat_available = true
+                    OR i.f_current_raw_heat_text NOT IN ('', 'unavailable')
+                    OR i.f_metric_json != '{}'::jsonb
+                ) AS has_heat_evidence,
                 BOOL_OR(i.f_current_rank_no &gt; 0) AS has_rank_evidence,
                 BOOL_OR(
                     i.f_heat_available = true
                     OR i.f_current_raw_heat_text NOT IN ('', 'unavailable')
                     OR i.f_metric_json != '{}'::jsonb
                 ) AS has_metric_evidence
-            FROM filtered_channels fc
+            FROM tb_hotspot_item h
+            CROSS JOIN LATERAL (
+                SELECT source_id::bigint AS channel_item_id
+                FROM jsonb_array_elements_text(
+                    CASE
+                        WHEN jsonb_typeof(h.f_source_channel_item_ids_json) = 'array'
+                            THEN h.f_source_channel_item_ids_json
+                        ELSE '[]'::jsonb
+                    END
+                ) source(source_id)
+                WHERE source_id ~ '^[0-9]+$'
+            ) source
             JOIN tb_inspiration_channel_item i
-              ON i.f_channel_id = fc.channel_id
+              ON i.f_id = source.channel_item_id
              AND i.f_last_seen_time &gt;= #{itemSince}
              AND i.f_deleted = 0
-            GROUP BY fc.platform_id
+            JOIN filtered_channels fc
+              ON fc.channel_id = i.f_channel_id
+             AND fc.hotlist_enabled = true
+            WHERE h.f_last_seen_time &gt;= #{itemSince}
+              AND h.f_display_status = 'active'
+              AND h.f_deleted = 0
+            GROUP BY fc.platform_id, h.f_id
+        ),
+        item_stats AS (
+            SELECT
+                platform_id,
+                COUNT(*)::integer AS active_hotspot_count,
+                COUNT(*) FILTER (WHERE has_cover)::integer AS cover_count,
+                COUNT(*) FILTER (WHERE has_published_time)::integer AS published_count,
+                COUNT(*) FILTER (WHERE has_heat_evidence)::integer AS heat_evidence_count,
+                BOOL_OR(has_rank_evidence) AS has_rank_evidence,
+                BOOL_OR(has_metric_evidence) AS has_metric_evidence
+            FROM hotspot_source_stats
+            GROUP BY platform_id
         ),
         risk_stats AS (
             SELECT
@@ -364,6 +393,9 @@
             SELECT
                 follow.f_target_id AS platform_id,
                 COUNT(DISTINCT follow.f_user_id) AS favorite_user_count,
+                COUNT(DISTINCT follow.f_user_id) FILTER (
+                    WHERE follow.f_followed_time &gt;= #{followSince}
+                ) AS favorite_user_increment,
                 COUNT(DISTINCT follow.f_workspace_id) AS favorite_workspace_count
             FROM tb_inspiration_user_follow follow
             WHERE follow.f_follow_scene = 'hotlist'
@@ -376,6 +408,10 @@
             SELECT
                 channel.f_platform_id AS platform_id,
                 COUNT(DISTINCT follow.f_id) AS subscription_count,
+                COUNT(DISTINCT follow.f_user_id) AS subscription_user_count,
+                COUNT(DISTINCT follow.f_user_id) FILTER (
+                    WHERE follow.f_followed_time &gt;= #{followSince}
+                ) AS subscription_user_increment,
                 COUNT(DISTINCT follow.f_workspace_id) AS subscription_workspace_count
             FROM tb_inspiration_user_follow follow
             JOIN tb_inspiration_channel channel
@@ -493,8 +529,11 @@
                 COALESCE(latest.last_error_code, '') AS latest_error_code,
                 COALESCE(latest.last_error_message, '') AS latest_error_message,
                 COALESCE(platform_follow.favorite_user_count, 0) AS favorite_user_count,
+                COALESCE(platform_follow.favorite_user_increment, 0) AS favorite_user_increment,
                 COALESCE(platform_follow.favorite_workspace_count, 0) AS favorite_workspace_count,
                 COALESCE(channel_follow.subscription_count, 0) AS subscription_count,
+                COALESCE(channel_follow.subscription_user_count, 0) AS subscription_user_count,
+                COALESCE(channel_follow.subscription_user_increment, 0) AS subscription_user_increment,
                 COALESCE(channel_follow.subscription_workspace_count, 0) AS subscription_workspace_count
             FROM channel_summary cs
             LEFT JOIN latest_run latest ON latest.platform_id = cs.platform_id
@@ -577,8 +616,11 @@
             latest_error_code,
             latest_error_message,
             favorite_user_count,
+            favorite_user_increment,
             favorite_workspace_count,
             subscription_count,
+            subscription_user_count,
+            subscription_user_increment,
             subscription_workspace_count
         FROM platform_summary
         <if test="healthStatus != null and healthStatus != ''">

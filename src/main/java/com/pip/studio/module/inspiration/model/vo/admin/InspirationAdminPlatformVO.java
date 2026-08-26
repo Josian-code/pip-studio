@@ -66,7 +66,10 @@ public class InspirationAdminPlatformVO {
     String latestErrorCode;
     String latestErrorMessage;
     Long favoriteUserCount;
+    Long favoriteUserIncrement;
     Long favoriteWorkspaceCount;
     Long subscriptionCount;
+    Long subscriptionUserCount;
+    Long subscriptionUserIncrement;
     Long subscriptionWorkspaceCount;
 }

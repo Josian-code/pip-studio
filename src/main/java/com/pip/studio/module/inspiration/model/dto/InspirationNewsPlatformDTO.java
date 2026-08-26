@@ -152,9 +152,15 @@ public class InspirationNewsPlatformDTO {
 
     Long favoriteUserCount;
 
+    Long favoriteUserIncrement;
+
     Long favoriteWorkspaceCount;
 
     Long subscriptionCount;
+
+    Long subscriptionUserCount;
+
+    Long subscriptionUserIncrement;
 
     Long subscriptionWorkspaceCount;
 }

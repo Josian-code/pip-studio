@@ -86,9 +86,13 @@ public class HotspotChannelGovernanceQueryService {
      */
     private static final int PLATFORM_RUN_WINDOW_HOURS = 24;
     /**
-     * 平台活跃内容统计窗口，单位天。
+     * 平台活跃热点统计窗口，单位天。
      */
     private static final int PLATFORM_ACTIVE_ITEM_DAYS = 7;
+    /**
+     * 平台收藏和订阅用户增量统计窗口，单位天。
+     */
+    private static final int PLATFORM_USER_INCREMENT_DAYS = 7;
     /**
      * 渠道未配置优先级时使用的后台展示默认值。
      */
@@ -269,6 +273,7 @@ public class HotspotChannelGovernanceQueryService {
         LocalDateTime now = safeQuery.getNow() == null ? currentTime() : safeQuery.getNow();
         LocalDateTime runSince = now.minusHours(PLATFORM_RUN_WINDOW_HOURS);
         LocalDateTime itemSince = now.minusDays(PLATFORM_ACTIVE_ITEM_DAYS);
+        LocalDateTime followSince = now.minusDays(PLATFORM_USER_INCREMENT_DAYS);
         String platformKey = clean(safeQuery.getPlatformKey());
         String accessRegion = clean(safeQuery.getAccessRegion());
         Boolean nsfw = safeQuery.getNsfw();
@@ -287,6 +292,7 @@ public class HotspotChannelGovernanceQueryService {
                 now,
                 runSince,
                 itemSince,
+                followSince,
                 safeLimit,
                 safeOffset
         )).stream().map(this::toInspirationNewsPlatformDTO).toList();
@@ -300,7 +306,8 @@ public class HotspotChannelGovernanceQueryService {
                 keyword,
                 now,
                 runSince,
-                itemSince
+                itemSince,
+                followSince
         ));
         return InspirationNewsPlatformListDTO.builder()
                 .items(platforms)
@@ -756,8 +763,11 @@ public class HotspotChannelGovernanceQueryService {
                 .latestErrorCode(JsonPayloads.valueOrEmpty(row.getLatestErrorCode()))
                 .latestErrorMessage(JsonPayloads.valueOrEmpty(row.getLatestErrorMessage()))
                 .favoriteUserCount(safeLong(row.getFavoriteUserCount()))
+                .favoriteUserIncrement(safeLong(row.getFavoriteUserIncrement()))
                 .favoriteWorkspaceCount(safeLong(row.getFavoriteWorkspaceCount()))
                 .subscriptionCount(safeLong(row.getSubscriptionCount()))
+                .subscriptionUserCount(safeLong(row.getSubscriptionUserCount()))
+                .subscriptionUserIncrement(safeLong(row.getSubscriptionUserIncrement()))
                 .subscriptionWorkspaceCount(safeLong(row.getSubscriptionWorkspaceCount()))
                 .build();
     }

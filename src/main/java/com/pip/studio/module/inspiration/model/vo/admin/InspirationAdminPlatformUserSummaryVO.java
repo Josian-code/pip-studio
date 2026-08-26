@@ -14,8 +14,11 @@ public class InspirationAdminPlatformUserSummaryVO {
 
     Long platformId;
     Long favoriteUserCount;
+    Long favoriteUserIncrement;
     Long favoriteWorkspaceCount;
     Long subscriptionCount;
+    Long subscriptionUserCount;
+    Long subscriptionUserIncrement;
     Long subscriptionWorkspaceCount;
     LocalDateTime asOfTime;
 }

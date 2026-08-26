@@ -31,6 +31,7 @@ public interface TbInspirationPlatformMapper extends BaseMapper<TbInspirationPla
             @Param("now") LocalDateTime now,
             @Param("runSince") LocalDateTime runSince,
             @Param("itemSince") LocalDateTime itemSince,
+            @Param("followSince") LocalDateTime followSince,
             @Param("limit") Integer limit,
             @Param("offset") Integer offset
     );
@@ -50,6 +51,7 @@ public interface TbInspirationPlatformMapper extends BaseMapper<TbInspirationPla
             @Param("keyword") String keyword,
             @Param("now") LocalDateTime now,
             @Param("runSince") LocalDateTime runSince,
-            @Param("itemSince") LocalDateTime itemSince
+            @Param("itemSince") LocalDateTime itemSince,
+            @Param("followSince") LocalDateTime followSince
     );
 }
