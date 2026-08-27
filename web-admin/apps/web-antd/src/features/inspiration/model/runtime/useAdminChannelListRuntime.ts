@@ -1,8 +1,6 @@
-import { computed, onMounted, ref, watch } from 'vue';
+import { ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type {
-  AdminBatchAction,
-  AdminBatchPreview,
   AdminChangePreview,
   AdminChannel,
   AdminChannelCreatePayload,
@@ -11,9 +9,7 @@ import type {
 import {
   createAdminChannel,
   listAdminChannels,
-  previewAdminBatch,
   previewAdminChannelChange,
-  submitAdminBatch,
   updateAdminChannel,
 } from '../../api';
 export function useAdminChannelListRuntime() {
@@ -32,23 +28,6 @@ export function useAdminChannelListRuntime() {
   const previewError = ref('');
   const preview = ref<AdminChangePreview | null>(null);
   const pendingPayload = ref<AdminChannelUpdatePayload | null>(null);
-  const selectedChannelIds = ref<string[]>([]);
-  const selectionMode = ref<'page' | 'filter'>('page');
-  const batchOpen = ref(false);
-  const batchStage = ref<'form' | 'preview'>('form');
-  const batchAction = ref<AdminBatchAction>('set_catalog_visible');
-  const batchCatalog = ref<'hotlist' | 'subscription' | 'both'>('both');
-  const batchVisible = ref(true);
-  const batchFollowable = ref(true);
-  const batchPlatformId = ref<number | null>(null);
-  const batchHotlistEnabled = ref(true);
-  const batchSubscriptionEnabled = ref(true);
-  const batchReason = ref('');
-  const batchLoading = ref(false);
-  const batchError = ref('');
-  const batchPreview = ref<AdminBatchPreview | null>(null);
-  const batchJobId = ref<number | null>(null);
-  const batchNotice = ref('');
   const keyword = ref(String(route.query['keyword'] || ''));
   const platformKey = ref(String(route.query['platformKey'] || ''));
   const status = ref(String(route.query['status'] || ''));
@@ -138,99 +117,6 @@ export function useAdminChannelListRuntime() {
     { label: '存在异常', value: 'abnormal' },
     { label: '无异常', value: 'normal' },
   ];
-  const pageSizes = [30, 50, 100].map((value) => ({
-    label: `${value} 条/页`,
-    value,
-  }));
-  const hasFilters = computed(() =>
-    Boolean(
-      keyword.value ||
-      platformKey.value ||
-      status.value ||
-      collectMode.value ||
-      capabilityFilter.value ||
-      sourceScope.value ||
-      entryType.value ||
-      inspirationType.value ||
-      catalogVisibility.value ||
-      followable.value ||
-      configStatus.value ||
-      complianceStatus.value ||
-      manualRequired.value ||
-      issueStatus.value,
-    ),
-  );
-  const batchActionOptions = [
-    { label: '设置目录展示', value: 'set_catalog_visible' },
-    { label: '设置可关注', value: 'set_followable' },
-    { label: '暂停采集', value: 'pause_collect' },
-    { label: '恢复采集', value: 'resume_collect' },
-    { label: '变更所属平台', value: 'change_platform' },
-    { label: '变更渠道能力', value: 'change_capability' },
-  ] satisfies Array<{ label: string; value: AdminBatchAction }>;
-  const catalogOptions = [
-    { label: '热榜和订阅目录', value: 'both' },
-    { label: '热榜目录', value: 'hotlist' },
-    { label: '订阅目录', value: 'subscription' },
-  ];
-  const selectedRowKeys = computed(() =>
-    selectionMode.value === 'filter'
-      ? rows.value.map((row) => String(row.channelId))
-      : selectedChannelIds.value,
-  );
-  const selectedCount = computed(() =>
-    selectionMode.value === 'filter'
-      ? total.value
-      : selectedChannelIds.value.length,
-  );
-  const hasSelection = computed(() => selectedCount.value > 0);
-  const batchActionLabel = computed(
-    () =>
-      batchActionOptions.find((option) => option.value === batchAction.value)
-        ?.label || '批量治理',
-  );
-  const previewEligibleCount = computed(
-    () =>
-      batchPreview.value?.eligibleCount ??
-      Math.max(
-        0,
-        (batchPreview.value?.matchedCount || 0) -
-          (batchPreview.value?.blockedCount || 0),
-      ),
-  );
-  const batchCanSubmit = computed(() =>
-    Boolean(
-      batchPreview.value &&
-      previewEligibleCount.value > 0 &&
-      !batchPreview.value.blockingReasonCodes?.length &&
-      batchReason.value.trim(),
-    ),
-  );
-
-  function currentFilter() {
-    return {
-      ...(platformKey.value ? { platformKey: platformKey.value.trim() } : {}),
-      ...(status.value ? { status: status.value } : {}),
-      ...(collectMode.value ? { collectMode: collectMode.value } : {}),
-      ...(capabilityFilter.value ? { capability: capabilityFilter.value } : {}),
-      ...(sourceScope.value ? { sourceScope: sourceScope.value } : {}),
-      ...(entryType.value ? { entryType: entryType.value } : {}),
-      ...(inspirationType.value
-        ? { inspirationType: inspirationType.value }
-        : {}),
-      ...(catalogVisibility.value
-        ? { catalogVisibility: catalogVisibility.value }
-        : {}),
-      ...(followable.value ? { followable: followable.value } : {}),
-      ...(configStatus.value ? { configStatus: configStatus.value } : {}),
-      ...(complianceStatus.value
-        ? { complianceStatus: complianceStatus.value }
-        : {}),
-      ...(manualRequired.value ? { manualRequired: manualRequired.value } : {}),
-      ...(issueStatus.value ? { issueStatus: issueStatus.value } : {}),
-      ...(keyword.value ? { keyword: keyword.value.trim() } : {}),
-    };
-  }
 
   function updateUrl(nextOffset = 0) {
     void router.replace({
@@ -299,21 +185,6 @@ export function useAdminChannelListRuntime() {
       if (currentRequestId === requestId) loading.value = false;
     }
   }
-  function search() {
-    offset.value = 0;
-    clearSelection();
-    updateUrl();
-    void load();
-  }
-  function changePage(nextOffset: number) {
-    offset.value = nextOffset;
-    updateUrl(nextOffset);
-    void load();
-  }
-  function changeLimit(value: unknown) {
-    limit.value = Number(value) || 30;
-    search();
-  }
   function openChannel(channel: AdminChannel) {
     void router.push({
       path: `/admin/inspiration/news/channels/${channel.channelId}`,
@@ -327,132 +198,6 @@ export function useAdminChannelListRuntime() {
     return '未启用';
   }
 
-  function clearSelection() {
-    selectedChannelIds.value = [];
-    selectionMode.value = 'page';
-  }
-
-  function updateSelectedRows(keys: Array<string | number>) {
-    selectionMode.value = 'page';
-    selectedChannelIds.value = keys.map((key) => String(key));
-  }
-
-  function selectAllFiltered() {
-    if (!total.value) return;
-    selectionMode.value = 'filter';
-    selectedChannelIds.value = [];
-  }
-
-  function openBatch() {
-    batchStage.value = 'form';
-    batchAction.value = 'set_catalog_visible';
-    batchCatalog.value = 'both';
-    batchVisible.value = true;
-    batchFollowable.value = true;
-    batchPlatformId.value = null;
-    batchHotlistEnabled.value = true;
-    batchSubscriptionEnabled.value = true;
-    batchReason.value = '';
-    batchError.value = '';
-    batchPreview.value = null;
-    batchJobId.value = null;
-    batchOpen.value = true;
-  }
-
-  function closeBatch() {
-    if (batchLoading.value) return;
-    resetBatchDialog();
-  }
-
-  function resetBatchDialog() {
-    batchOpen.value = false;
-    batchPreview.value = null;
-    batchError.value = '';
-  }
-
-  function batchTargetIds() {
-    return selectionMode.value === 'filter'
-      ? []
-      : selectedChannelIds.value
-          .map((id) => Number(id))
-          .filter((id) => Number.isInteger(id) && id > 0);
-  }
-
-  function batchPayload() {
-    return {
-      action: batchAction.value,
-      filter: currentFilter(),
-      channelIds: batchTargetIds(),
-      catalog: batchCatalog.value,
-      visible: batchVisible.value,
-      followable: batchFollowable.value,
-      ...(batchPlatformId.value ? { platformId: batchPlatformId.value } : {}),
-      hotlistEnabled: batchHotlistEnabled.value,
-      subscriptionEnabled: batchSubscriptionEnabled.value,
-      reason: batchReason.value.trim(),
-    };
-  }
-
-  async function previewBatch() {
-    batchLoading.value = true;
-    batchError.value = '';
-    try {
-      if (batchAction.value === 'change_platform' && !batchPlatformId.value) {
-        throw new Error('请选择目标平台');
-      }
-      if (
-        batchAction.value === 'change_capability' &&
-        !batchHotlistEnabled.value &&
-        !batchSubscriptionEnabled.value
-      ) {
-        throw new Error('至少保留一种渠道能力');
-      }
-      batchPreview.value = await previewAdminBatch(batchPayload());
-      batchStage.value = 'preview';
-    } catch (reason) {
-      batchError.value =
-        reason instanceof Error ? reason.message : '批量影响预览失败';
-    } finally {
-      batchLoading.value = false;
-    }
-  }
-
-  function newBatchIdempotencyKey() {
-    return (
-      globalThis.crypto?.randomUUID?.() ||
-      `admin-batch-${Date.now()}-${Math.random().toString(36).slice(2)}`
-    );
-  }
-
-  async function submitBatch() {
-    if (!batchPreview.value || !batchCanSubmit.value) return;
-    batchLoading.value = true;
-    batchError.value = '';
-    try {
-      const result = await submitAdminBatch({
-        previewToken: batchPreview.value.previewToken,
-        idempotencyKey: newBatchIdempotencyKey(),
-        reason: batchReason.value.trim(),
-      });
-      batchJobId.value = result.jobId ?? null;
-      batchNotice.value = result.alreadyActive
-        ? `已有批量任务正在处理：Job ${result.jobId ?? '未知'}`
-        : `${batchActionLabel.value}任务已受理：Job ${result.jobId ?? '未知'}`;
-      resetBatchDialog();
-      clearSelection();
-      await load();
-    } catch (reason) {
-      batchError.value =
-        reason instanceof Error ? reason.message : '批量任务提交失败';
-    } finally {
-      batchLoading.value = false;
-    }
-  }
-
-  function openBatchJob() {
-    if (!batchJobId.value) return;
-    void router.push(`/admin/inspiration/news/batches/${batchJobId.value}`);
-  }
 
   function openCreate() {
     editorChannel.value = null;
@@ -475,7 +220,6 @@ export function useAdminChannelListRuntime() {
       if (!editorChannel.value) {
         await createAdminChannel(payload as AdminChannelCreatePayload);
         editorOpen.value = false;
-        await load();
         return;
       }
       const updatePayload = payload as AdminChannelUpdatePayload;
@@ -512,7 +256,6 @@ export function useAdminChannelListRuntime() {
       });
       cancelPreview();
       editorOpen.value = false;
-      await load();
     } catch (reason) {
       previewError.value =
         reason instanceof Error ? reason.message : '渠道更新失败';
@@ -541,8 +284,6 @@ export function useAdminChannelListRuntime() {
       offset.value = Number(query['offset'] || 0);
     },
   );
-  onMounted(load);
-
   return {
     route,
     router,
@@ -559,23 +300,6 @@ export function useAdminChannelListRuntime() {
     previewError,
     preview,
     pendingPayload,
-    selectedChannelIds,
-    selectionMode,
-    batchOpen,
-    batchStage,
-    batchAction,
-    batchCatalog,
-    batchVisible,
-    batchFollowable,
-    batchPlatformId,
-    batchHotlistEnabled,
-    batchSubscriptionEnabled,
-    batchReason,
-    batchLoading,
-    batchError,
-    batchPreview,
-    batchJobId,
-    batchNotice,
     keyword,
     platformKey,
     status,
@@ -592,7 +316,6 @@ export function useAdminChannelListRuntime() {
     issueStatus,
     limit,
     offset,
-    requestId,
     statusOptions,
     modeOptions,
     capabilityOptions,
@@ -604,35 +327,10 @@ export function useAdminChannelListRuntime() {
     configStatusOptions,
     complianceStatusOptions,
     issueStatusOptions,
-    pageSizes,
-    hasFilters,
-    batchActionOptions,
-    catalogOptions,
-    selectedRowKeys,
-    selectedCount,
-    hasSelection,
-    batchActionLabel,
-    previewEligibleCount,
-    batchCanSubmit,
-    currentFilter,
     updateUrl,
     load,
-    search,
-    changePage,
-    changeLimit,
     openChannel,
     capability,
-    clearSelection,
-    updateSelectedRows,
-    selectAllFiltered,
-    openBatch,
-    closeBatch,
-    batchTargetIds,
-    batchPayload,
-    previewBatch,
-    newBatchIdempotencyKey,
-    submitBatch,
-    openBatchJob,
     openCreate,
     openEdit,
     submitChannel,

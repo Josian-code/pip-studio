@@ -79,6 +79,10 @@ public class HotspotChannelAdminDTO {
 
     String platformName;
 
+    String platformLogoSourceUrl;
+
+    String platformLogoStorageKey;
+
     String region;
 
     String language;

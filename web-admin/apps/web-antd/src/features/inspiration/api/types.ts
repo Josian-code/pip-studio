@@ -193,6 +193,7 @@ export interface AdminChannel {
   platformId?: number | null;
   platformKey?: string | null;
   platformName?: string | null;
+  platformLogoUrl?: string | null;
   iconUrl?: string | null;
   sourceKind?: string | null;
   collectMode?: string | null;

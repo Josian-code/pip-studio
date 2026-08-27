@@ -22,6 +22,7 @@ public class InspirationAdminChannelVO {
     Long platformId;
     String platformKey;
     String platformName;
+    String platformLogoUrl;
     String iconUrl;
     String sourceKind;
     String collectMode;

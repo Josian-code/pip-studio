@@ -470,6 +470,8 @@ public class HotspotChannelGovernanceQueryService {
                 .priority(row.getPriority())
                 .platformKey(clean(row.getPlatformKey()))
                 .platformName(firstNotBlank(row.getPlatformName(), row.getPlatformKey()))
+                .platformLogoSourceUrl(clean(row.getPlatformLogoSourceUrl()))
+                .platformLogoStorageKey(clean(row.getPlatformLogoStorageKey()))
                 .region(clean(row.getRegion()))
                 .language(clean(row.getLanguage()))
                 .regionOverride(clean(row.getRegionOverride()))

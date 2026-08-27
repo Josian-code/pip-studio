@@ -104,18 +104,11 @@ const formSchema: VbenFormSchema[] = [
 const gridOptions: VxeTableGridOptions<AdminPlatform> = {
   columns: [
     {
-      align: 'center',
-      field: 'logoUrl',
-      slots: { default: 'logoUrl' },
-      title: '平台 Logo',
-      width: 92,
-    },
-    {
       align: 'left',
       field: 'platformName',
-      minWidth: 150,
-      slots: { default: 'platformName' },
-      title: '平台名称',
+      minWidth: 220,
+      slots: { default: 'platform' },
+      title: '平台',
     },
     {
       align: 'left',
@@ -127,23 +120,23 @@ const gridOptions: VxeTableGridOptions<AdminPlatform> = {
     {
       align: 'left',
       field: 'platformType',
+      minWidth: 120,
       slots: { default: 'platformType' },
       title: '平台类型',
-      width: 116,
     },
     {
       align: 'left',
       field: 'accessRegion',
+      minWidth: 120,
       slots: { default: 'accessRegion' },
       title: '平台归属',
-      width: 110,
     },
     {
       align: 'left',
       field: 'nsfw',
+      minWidth: 100,
       slots: { default: 'nsfw' },
       title: 'NSFW',
-      width: 84,
     },
     {
       align: 'left',
@@ -288,26 +281,28 @@ async function handleSubmit(
           </Button>
         </template>
 
-        <template #logoUrl="{ row }">
-          <Avatar
-            shape="square"
-            :size="36"
-            :src="platformLogoUrl(row.logoUrl) || undefined"
-          >
-            {{ row.platformName?.slice(0, 1) }}
-          </Avatar>
-        </template>
-
-        <template #platformName="{ row }">
-          <Button
-            class="h-auto min-w-0 max-w-full p-0 text-left"
-            type="link"
-            @click="openPlatform(row)"
-          >
-            <span class="block truncate font-medium">{{
-              row.platformName
-            }}</span>
-          </Button>
+        <template #platform="{ row }">
+          <div class="flex min-w-0 items-center gap-3">
+            <Avatar
+              class="shrink-0"
+              shape="square"
+              :size="36"
+              :src="platformLogoUrl(row.logoUrl) || undefined"
+            >
+              {{ row.platformName?.slice(0, 1) || 'P' }}
+            </Avatar>
+            <div class="min-w-0">
+              <Button
+                class="h-auto min-w-0 max-w-full p-0 text-left"
+                type="link"
+                @click.stop="openPlatform(row)"
+              >
+                <span class="block truncate font-medium">
+                  {{ row.platformName }}
+                </span>
+              </Button>
+            </div>
+          </div>
         </template>
 
         <template #platformKey="{ row }">

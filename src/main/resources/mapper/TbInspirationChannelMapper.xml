@@ -430,6 +430,8 @@
             c.f_priority AS priority,
             COALESCE(p.f_platform_key, '') AS platform_key,
             COALESCE(p.f_platform_name, '') AS platform_name,
+            p.f_logo_source_url AS platform_logo_source_url,
+            p.f_logo_storage_key AS platform_logo_storage_key,
             COALESCE(c.f_region_override, '') AS region,
             COALESCE(c.f_language_override, '') AS language,
             c.f_region_override AS region_override,

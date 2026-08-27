@@ -35,6 +35,8 @@ public class HotspotChannelGovernanceRow {
     private Integer priority;
     private String platformKey;
     private String platformName;
+    private String platformLogoSourceUrl;
+    private String platformLogoStorageKey;
     private String region;
     private String language;
     private String regionOverride;

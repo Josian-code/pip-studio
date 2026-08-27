@@ -313,6 +313,7 @@ public class InspirationAdminCatalogQueryService {
                 .platformId(row.getPlatformId())
                 .platformKey(clean(row.getPlatformKey()))
                 .platformName(clean(row.getPlatformName()))
+                .platformLogoUrl(publicAsset(row.getPlatformLogoStorageKey(), row.getPlatformLogoSourceUrl()))
                 .iconUrl(publicAsset(row.getIconStorageKey(), row.getIconSourceUrl()))
                 .sourceKind(clean(row.getSourceKind()))
                 .collectMode(clean(row.getCollectMode()))
