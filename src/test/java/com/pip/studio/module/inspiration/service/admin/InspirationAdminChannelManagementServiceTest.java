@@ -1,6 +1,7 @@
 package com.pip.studio.module.inspiration.service.admin;
 
 import com.pip.studio.module.audit.service.AuditLogService;
+import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.module.inspiration.entity.TbInspirationChannel;
 import com.pip.studio.module.inspiration.mapper.TbInspirationChannelMapper;
 import com.pip.studio.module.inspiration.mapper.TbHotspotItemMapper;
@@ -20,6 +21,7 @@ import java.math.BigDecimal;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -65,17 +67,25 @@ class InspirationAdminChannelManagementServiceTest {
 
         var preview = service().preview(form);
 
-        assertThat(form.getIconSourceUrl()).isEqualTo("https://img.example/rss.png");
-        assertThat(form.getIconStorageKey()).isEqualTo("channel/rss.png");
         assertThat(form.getSourceUrl()).isEqualTo("https://feed.example/rss.xml");
         assertThat(form.getTemplateSchemaJson()).isEqualTo("{\"type\":\"object\"}");
         assertThat(form.getConfigJson()).isEqualTo("{\"route\":\"/rss\"}");
-        assertThat(form.getCredentialProfileKey()).isEqualTo("none");
         assertThat(preview.getPreviewToken()).isEqualTo("preview-token");
         ArgumentCaptor<InspirationAdminChangePreviewSnapshot> captor =
                 ArgumentCaptor.forClass(InspirationAdminChangePreviewSnapshot.class);
         verify(previewCacheService).save(captor.capture());
         assertThat(captor.getValue().getPayloadHash()).isEqualTo("payload-hash");
+    }
+
+    @Test
+    void previewRejectsHeatWeightAboveOne() {
+        TbInspirationChannel current = channel();
+        InspirationAdminChannelUpdateForm form = updateForm();
+        form.setHeatWeight(new BigDecimal("1.0001"));
+        when(channelMapper.selectById(10L)).thenReturn(current);
+
+        assertThatThrownBy(() -> service().preview(form))
+                .isInstanceOf(BusinessException.class);
     }
 
     private InspirationAdminChannelManagementService service() {
@@ -153,18 +163,13 @@ class InspirationAdminChannelManagementServiceTest {
         form.setRecommendedInspirationType("article");
         form.setEntryType("executable_channel");
         form.setPrimaryHotlist(false);
-        form.setRegionOverride("global");
-        form.setLanguageOverride("zh-CN");
-        form.setTimezoneOverride("Asia/Shanghai");
         form.setHotlistCatalogVisible(false);
         form.setSubscriptionCatalogVisible(false);
         form.setFollowable(false);
         form.setCollectPolicy("always");
         form.setCollectMode("rss");
         form.setAdapterCode("rss");
-        form.setAuthMode("none");
         form.setHomeUrl("https://feed.example");
-        form.setConfigSchemaVersion("inspiration-channel-v1");
         form.setRefreshIntervalSeconds(300);
         form.setPriority(100);
         form.setLifecycleStatus("active");

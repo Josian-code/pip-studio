@@ -9,21 +9,11 @@ import type {
 
 import { Page } from '@vben/common-ui';
 
-import {
-  Alert,
-  Avatar,
-  Button,
-  Space,
-  Tag,
-  Tooltip,
-} from 'ant-design-vue';
+import { Alert, Avatar, Button, Space, Tag, Tooltip } from 'ant-design-vue';
 import { Pencil, Plus } from 'lucide-vue-next';
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
-import {
-  formatAdminTime,
-  labelOf,
-} from '#/features/inspiration/model';
+import { formatAdminTime, labelOf } from '#/features/inspiration/model';
 import { useAdminChannelListRuntime } from '#/features/inspiration/model/runtime/useAdminChannelListRuntime';
 import { getPipAssetUrl } from '#/lib/pip-entry';
 
@@ -33,6 +23,7 @@ import ChannelEditor from './components/channel-editor.vue';
 const {
   cancelPreview,
   capability,
+  canEdit,
   capabilityFilter,
   capabilityOptions,
   catalogVisibility,
@@ -531,7 +522,12 @@ async function handleConfirmPreview() {
             <Button size="small" type="link" @click.stop="openChannel(row)">
               详情
             </Button>
-            <Button size="small" type="link" @click.stop="openEdit(row)">
+            <Button
+              v-if="canEdit(row)"
+              size="small"
+              type="link"
+              @click.stop="openEdit(row)"
+            >
               <template #icon><Pencil :size="14" /></template>
               编辑
             </Button>

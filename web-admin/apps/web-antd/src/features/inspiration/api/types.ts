@@ -660,27 +660,19 @@ export interface AdminChannelCreatePayload {
   channelKey: string;
   channelName: string;
   channelDescription: string;
-  iconSourceUrl: string;
-  iconStorageKey: string;
   sourceKind: string;
   hotlistEnabled: boolean;
   subscriptionEnabled: boolean;
   recommendedInspirationType: string;
   entryType: string;
   primaryHotlist: boolean;
-  regionOverride: string;
-  languageOverride: string;
-  timezoneOverride: string;
   collectPolicy: string;
   collectMode: string;
   adapterCode: string;
-  authMode: string;
   sourceUrl: string;
   homeUrl: string;
   templateSchemaJson: string;
-  configSchemaVersion: string;
   configJson: string;
-  credentialProfileKey: string;
   refreshIntervalSeconds: number;
   priority: number;
   heatWeight: number;
@@ -690,22 +682,16 @@ export interface AdminChannelCreatePayload {
 export interface AdminChannelUpdatePayload extends Omit<
   AdminChannelCreatePayload,
   | 'channelKey'
-  | 'iconSourceUrl'
-  | 'iconStorageKey'
   | 'sourceUrl'
   | 'templateSchemaJson'
   | 'configJson'
-  | 'credentialProfileKey'
 > {
   channelId: number;
   version: number;
-  iconSourceUrl?: string;
-  iconStorageKey?: string;
   sourceUrl?: string;
   templateSchemaJson?: string;
   configJson?: string;
   configPatchJson?: string;
-  credentialProfileKey?: string;
   hotlistCatalogVisible: boolean;
   subscriptionCatalogVisible: boolean;
   followable: boolean;

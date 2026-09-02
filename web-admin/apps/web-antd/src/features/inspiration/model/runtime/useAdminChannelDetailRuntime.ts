@@ -107,8 +107,13 @@ function openItem(item: AdminChannelItem) {
 }
 
 function openEdit() {
+  if (!canEdit()) return;
   editorError.value = "";
   editorOpen.value = true;
+}
+
+function canEdit() {
+  return channel.value?.sourceScope === "system";
 }
 
 function taskLabel(action: "collect" | "validate" | "recover") {
@@ -338,6 +343,7 @@ onBeforeUnmount(() => {
     taskOutput,
     load,
     capability,
+    canEdit,
     changeItemPage,
     openRun,
     openItem,

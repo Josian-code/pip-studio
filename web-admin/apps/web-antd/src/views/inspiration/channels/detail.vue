@@ -57,6 +57,7 @@ const {
   cancelPreview,
   cancelTask,
   canCollect,
+  canEdit,
   canRecover,
   canValidate,
   capability,
@@ -154,8 +155,8 @@ const runColumns: TableColumnsType<AdminRun> = [
   { fixed: 'right', key: 'action', title: '操作', width: 82 },
 ];
 
-const currentItemPage = computed(() =>
-  Math.floor(itemOffset.value / itemLimit) + 1,
+const currentItemPage = computed(
+  () => Math.floor(itemOffset.value / itemLimit) + 1,
 );
 
 const taskDescription = computed(() => {
@@ -287,7 +288,7 @@ async function handleRetryTask() {
           <template #icon><RotateCcw :size="16" /></template>
           恢复采集
         </Button>
-        <Button :disabled="!channel" @click="openEdit">
+        <Button v-if="canEdit()" :disabled="!channel" @click="openEdit">
           <template #icon><Pencil :size="16" /></template>
           编辑渠道
         </Button>
@@ -467,9 +468,7 @@ async function handleRetryTask() {
                         Object.entries(
                           subscription?.inspirationTypeCounts || {},
                         )
-                          .map(
-                            ([key, value]) => `${labelOf(key)} ${value}`,
-                          )
+                          .map(([key, value]) => `${labelOf(key)} ${value}`)
                           .join(' · ') || '暂无统计'
                       }}
                     </DescriptionsItem>

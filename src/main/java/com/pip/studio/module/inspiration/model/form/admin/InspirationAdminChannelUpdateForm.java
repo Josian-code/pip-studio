@@ -33,12 +33,6 @@ public class InspirationAdminChannelUpdateForm {
     @Size(max = 4000)
     private String channelDescription = "";
 
-    @Size(max = 2048)
-    private String iconSourceUrl;
-
-    @Size(max = 1024)
-    private String iconStorageKey;
-
     @NotBlank
     @Size(max = 32)
     private String sourceKind;
@@ -59,15 +53,6 @@ public class InspirationAdminChannelUpdateForm {
 
     @NotNull
     private Boolean primaryHotlist;
-
-    @Size(max = 32)
-    private String regionOverride = "";
-
-    @Size(max = 32)
-    private String languageOverride = "";
-
-    @Size(max = 64)
-    private String timezoneOverride = "";
 
     @NotNull
     private Boolean hotlistCatalogVisible;
@@ -90,10 +75,6 @@ public class InspirationAdminChannelUpdateForm {
     @Size(max = 128)
     private String adapterCode;
 
-    @NotBlank
-    @Size(max = 32)
-    private String authMode;
-
     @Size(max = 4096)
     private String sourceUrl;
 
@@ -103,19 +84,12 @@ public class InspirationAdminChannelUpdateForm {
     @Size(max = 32000)
     private String templateSchemaJson;
 
-    @NotBlank
-    @Size(max = 64)
-    private String configSchemaVersion;
-
     @Size(max = 64000)
     private String configJson;
 
     /** 结构化表单生成的顶层 JSON Merge Patch；普通后台页面优先使用该字段。 */
     @Size(max = 32000)
     private String configPatchJson;
-
-    @Size(max = 128)
-    private String credentialProfileKey;
 
     @NotNull
     @Min(60)
@@ -142,7 +116,7 @@ public class InspirationAdminChannelUpdateForm {
 
     @NotNull
     @DecimalMin("0.1000")
-    @DecimalMax("10.0000")
+    @DecimalMax("1.0000")
     private BigDecimal heatWeight;
 
     @NotNull

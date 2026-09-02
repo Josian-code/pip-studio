@@ -34,12 +34,6 @@ public class InspirationAdminChannelCreateForm {
     @Size(max = 4000)
     private String channelDescription = "";
 
-    @Size(max = 2048)
-    private String iconSourceUrl = "";
-
-    @Size(max = 1024)
-    private String iconStorageKey = "";
-
     @NotBlank
     @Size(max = 32)
     private String sourceKind;
@@ -61,15 +55,6 @@ public class InspirationAdminChannelCreateForm {
     @NotNull
     private Boolean primaryHotlist = false;
 
-    @Size(max = 32)
-    private String regionOverride = "";
-
-    @Size(max = 32)
-    private String languageOverride = "";
-
-    @Size(max = 64)
-    private String timezoneOverride = "";
-
     @NotBlank
     @Size(max = 32)
     private String collectPolicy = "manual";
@@ -82,10 +67,6 @@ public class InspirationAdminChannelCreateForm {
     @Size(max = 128)
     private String adapterCode;
 
-    @NotBlank
-    @Size(max = 32)
-    private String authMode = "none";
-
     @Size(max = 4096)
     private String sourceUrl = "";
 
@@ -95,16 +76,8 @@ public class InspirationAdminChannelCreateForm {
     @Size(max = 32000)
     private String templateSchemaJson = "{}";
 
-    @NotBlank
-    @Size(max = 64)
-    private String configSchemaVersion = "inspiration-channel-v1";
-
     @Size(max = 64000)
     private String configJson = "{}";
-
-    @NotBlank
-    @Size(max = 128)
-    private String credentialProfileKey = "none";
 
     @NotNull
     @Min(60)
@@ -116,7 +89,7 @@ public class InspirationAdminChannelCreateForm {
 
     @NotNull
     @DecimalMin("0.1000")
-    @DecimalMax("10.0000")
+    @DecimalMax("1.0000")
     private BigDecimal heatWeight = BigDecimal.ONE;
 
     @NotNull

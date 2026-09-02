@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue';
+import type { FormInstance } from 'ant-design-vue';
+import type { Rule } from 'ant-design-vue/es/form';
+
+import { computed, nextTick, reactive, ref, toRaw, watch } from 'vue';
 
 import {
   Alert,
   Button,
-  Card,
   Col,
-  Divider,
   Drawer,
   Form,
   FormItem,
@@ -17,9 +18,9 @@ import {
   Space,
   Spin,
   Switch,
-  TypographyText,
+  Tooltip,
 } from 'ant-design-vue';
-import { Plus, Trash2 } from 'lucide-vue-next';
+import { CircleHelp, Plus, Trash2 } from 'lucide-vue-next';
 
 import type {
   AdminChannel,
@@ -29,7 +30,6 @@ import type {
 } from '#/features/inspiration/api';
 import { getAdminChannelConfigSchema } from '#/features/inspiration/api';
 import {
-  authModeOptions,
   channelLifecycleOptions,
   collectModeOptions,
   collectPolicyOptions,
@@ -67,24 +67,19 @@ const emit = defineEmits<{
 }>();
 
 const form = reactive({
-  adapterCode: 'none',
-  authMode: 'none',
+  adapterCode: 'generic_rss',
   channelDescription: '',
   channelKey: '',
   channelName: '',
   collectMode: 'rss',
   collectPolicy: 'manual',
   complianceStatus: 'review',
-  configSchemaVersion: 'inspiration-channel-v1',
   entryType: 'executable_channel',
   followable: false,
   heatWeight: 1,
   homeUrl: '',
   hotlistCatalogVisible: false,
   hotlistEnabled: false,
-  iconSourceUrl: '',
-  iconStorageKey: '',
-  languageOverride: '',
   lifecycleStatus: 'candidate',
   manualRequired: false,
   manualRequiredReason: 'none',
@@ -93,14 +88,12 @@ const form = reactive({
   priority: 100,
   recommendedInspirationType: 'article',
   refreshIntervalSeconds: 1800,
-  regionOverride: '',
   reason: '',
   sortWeight: 0,
   sourceKind: 'rss',
   sourceUrl: '',
   subscriptionCatalogVisible: false,
   subscriptionEnabled: true,
-  timezoneOverride: '',
 });
 
 const configSchema = ref<AdminChannelConfigSchema | null>(null);
@@ -132,13 +125,54 @@ const templateSchemaBase = ref<Record<string, unknown>>({
   type: 'object',
 });
 const initialTemplateSchemaJson = ref('{}');
+const localError = ref('');
+
+const templateParameterTypeOptions = [
+  { label: '文本', value: 'string' },
+  { label: '数字', value: 'number' },
+  { label: '布尔', value: 'boolean' },
+];
 
 const editing = computed(() => Boolean(props.channel));
+const executable = computed(() => form.entryType === 'executable_channel');
+const entryTypeLocked = computed(
+  () => editing.value && props.channel?.entryType !== 'executable_channel',
+);
+const lifecycleOptions = computed(() => {
+  const current = props.channel?.lifecycleStatus;
+  if (current === 'disabled') {
+    return channelLifecycleOptions.filter(
+      (option) => option.value === 'disabled',
+    );
+  }
+  if (current === 'restricted') {
+    return channelLifecycleOptions.filter(
+      (option) => option.value !== 'active',
+    );
+  }
+  return channelLifecycleOptions;
+});
 const title = computed(() =>
   editing.value
     ? `编辑渠道 · ${props.channel?.channelName || ''}`
     : '新增系统渠道',
 );
+
+const formRef = ref<FormInstance>();
+const rules: Record<string, Rule[]> = {
+  adapterCode: [{ message: '请输入 Adapter Code', required: true }],
+  channelKey: [
+    { message: '请输入 Channel Key', required: true },
+    {
+      message: '只能使用小写字母、数字和 . _ : -',
+      pattern: /^[a-z0-9][a-z0-9._:-]*$/,
+    },
+  ],
+  channelName: [{ message: '请输入渠道名称', required: true }],
+  homeUrl: [{ message: '请输入有效的网址', type: 'url' }],
+  platformId: [{ message: '请选择所属平台', required: true }],
+  sourceUrl: [{ message: '请输入有效的网址', type: 'url' }],
+};
 
 function reset() {
   const channel = props.channel;
@@ -146,8 +180,6 @@ function reset() {
   form.channelKey = channel?.channelKey || '';
   form.channelName = channel?.channelName || '';
   form.channelDescription = channel?.channelDescription || '';
-  form.iconSourceUrl = '';
-  form.iconStorageKey = '';
   form.sourceKind = channel?.sourceKind || 'rss';
   form.hotlistEnabled = Boolean(channel?.hotlistEnabled);
   form.subscriptionEnabled = Boolean(channel?.subscriptionEnabled);
@@ -155,9 +187,6 @@ function reset() {
     channel?.recommendedInspirationType || 'article';
   form.entryType = channel?.entryType || 'executable_channel';
   form.primaryHotlist = Boolean(channel?.primaryHotlist);
-  form.regionOverride = channel?.regionOverride || '';
-  form.languageOverride = channel?.languageOverride || '';
-  form.timezoneOverride = channel?.timezoneOverride || '';
   form.hotlistCatalogVisible = Boolean(channel?.hotlistCatalogVisible);
   form.subscriptionCatalogVisible = Boolean(
     channel?.subscriptionCatalogVisible,
@@ -165,12 +194,9 @@ function reset() {
   form.followable = Boolean(channel?.followable);
   form.collectPolicy = channel?.collectPolicy || 'manual';
   form.collectMode = channel?.collectMode || 'rss';
-  form.adapterCode = channel?.adapterCode || 'none';
-  form.authMode = channel?.authMode || 'none';
+  form.adapterCode = channel?.adapterCode || 'generic_rss';
   form.sourceUrl = '';
   form.homeUrl = channel?.homeUrl || '';
-  form.configSchemaVersion =
-    channel?.configSchemaVersion || 'inspiration-channel-v1';
   form.refreshIntervalSeconds = Number(channel?.refreshIntervalSeconds ?? 1800);
   form.priority = Number(channel?.priority ?? 100);
   form.lifecycleStatus = channel?.lifecycleStatus || 'candidate';
@@ -180,6 +206,8 @@ function reset() {
   form.heatWeight = Number(channel?.heatWeight ?? 1);
   form.sortWeight = Number(channel?.sortWeight ?? 0);
   form.reason = '';
+  localError.value = '';
+  void nextTick(() => formRef.value?.clearValidate());
 }
 
 watch(
@@ -192,6 +220,26 @@ watch(
   ],
   reset,
   { immediate: true },
+);
+
+watch(
+  () => form.hotlistEnabled,
+  (enabled) => {
+    if (!enabled) {
+      form.hotlistCatalogVisible = false;
+      form.primaryHotlist = false;
+    }
+  },
+);
+
+watch(
+  () => form.subscriptionEnabled,
+  (enabled) => {
+    if (!enabled) {
+      form.followable = false;
+      form.subscriptionCatalogVisible = false;
+    }
+  },
 );
 
 function normalizedConfigValue(value: unknown, inputType: string) {
@@ -231,7 +279,6 @@ function configObject(onlyChanged: boolean) {
 function configSelectOptions(field: { inputType: string; options?: string[] }) {
   if (field.inputType === 'boolean') {
     return [
-      ...(editing.value ? [{ label: '保持现状', value: '' }] : []),
       { label: '启用', value: 'true' },
       { label: '关闭', value: 'false' },
     ];
@@ -288,7 +335,7 @@ function hydrateTemplateSchema(value?: Record<string, unknown>) {
 }
 
 function buildTemplateSchema() {
-  const schema = structuredClone(templateSchemaBase.value || {}) as Record<
+  const schema = structuredClone(toRaw(templateSchemaBase.value || {})) as Record<
     string,
     unknown
   >;
@@ -332,6 +379,46 @@ function removeTemplateParameter(index: number) {
   templateParameters.value.splice(index, 1);
 }
 
+function validateConfigFields() {
+  if (configError.value) return configError.value;
+  if (!configSchema.value) return '解析配置尚未加载完成，请稍候';
+  for (const field of configSchema.value.fields || []) {
+    if (
+      field.required &&
+      normalizedConfigValue(configValues[field.fieldKey], field.inputType) ===
+        null
+    ) {
+      return `请填写${field.label}`;
+    }
+  }
+  return '';
+}
+
+function validateTemplateParameters() {
+  const keys = new Set<string>();
+  for (const [index, parameter] of templateParameters.value.entries()) {
+    const key = parameter.key.trim();
+    if (!key) return `模板参数 ${index + 1} 请输入参数 Key`;
+    if (keys.has(key)) return `模板参数 Key 重复：${key}`;
+    if (!parameter.title.trim()) return `模板参数 ${index + 1} 请输入显示名称`;
+    keys.add(key);
+  }
+  return '';
+}
+
+function validateBusinessFields() {
+  if (!form.hotlistEnabled && !form.subscriptionEnabled) {
+    return '热榜能力和订阅能力至少开启一项';
+  }
+  if (form.primaryHotlist && !form.hotlistEnabled) {
+    return '开启热榜能力后才能设置平台主热榜';
+  }
+  if (form.collectPolicy === 'on_follow' && !form.subscriptionEnabled) {
+    return '订阅能力关闭后不能使用订阅后采集';
+  }
+  return '';
+}
+
 async function loadConfigSchema() {
   if (!props.open) return;
   const currentRequestId = ++configRequestId;
@@ -359,7 +446,6 @@ async function loadConfigSchema() {
       initial[field.fieldKey] = value;
     }
     initialConfigValues.value = initial;
-    form.configSchemaVersion = result.schemaVersion || form.configSchemaVersion;
     hydrateTemplateSchema(result.templateSchema);
   } catch (reason) {
     if (currentRequestId === configRequestId) {
@@ -386,27 +472,22 @@ watch(
 function commonPayload() {
   return {
     adapterCode: form.adapterCode.trim(),
-    authMode: form.authMode,
     channelDescription: form.channelDescription.trim(),
     channelName: form.channelName.trim(),
     collectMode: form.collectMode,
     collectPolicy: form.collectPolicy,
-    configSchemaVersion: form.configSchemaVersion.trim(),
     entryType: form.entryType,
     heatWeight: Number(form.heatWeight),
     homeUrl: form.homeUrl.trim(),
     hotlistEnabled: form.hotlistEnabled,
-    languageOverride: form.languageOverride.trim(),
     platformId: Number(form.platformId),
     primaryHotlist: form.primaryHotlist,
     priority: Number(form.priority),
     recommendedInspirationType: form.recommendedInspirationType,
     refreshIntervalSeconds: Number(form.refreshIntervalSeconds),
-    regionOverride: form.regionOverride.trim(),
     sortWeight: Number(form.sortWeight),
     sourceKind: form.sourceKind,
     subscriptionEnabled: form.subscriptionEnabled,
-    timezoneOverride: form.timezoneOverride.trim(),
   };
 }
 
@@ -417,9 +498,6 @@ function buildPayload() {
       ...commonPayload(),
       channelKey: form.channelKey.trim(),
       configJson: JSON.stringify(configObject(false)),
-      credentialProfileKey: 'none',
-      iconSourceUrl: form.iconSourceUrl.trim(),
-      iconStorageKey: form.iconStorageKey.trim(),
       sourceUrl: form.sourceUrl.trim(),
       templateSchemaJson:
         form.entryType === 'executable_channel' ? '{}' : templateSchemaJson,
@@ -427,6 +505,9 @@ function buildPayload() {
   }
 
   const configPatch = configObject(true);
+  const clearsTemplateSchema =
+    props.channel.entryType !== 'executable_channel' &&
+    form.entryType === 'executable_channel';
   return {
     ...commonPayload(),
     channelId: props.channel.channelId,
@@ -439,462 +520,549 @@ function buildPayload() {
     reason: form.reason.trim(),
     subscriptionCatalogVisible: form.subscriptionCatalogVisible,
     version: Number(props.channel.version || 0),
-    ...(form.iconSourceUrl.trim()
-      ? { iconSourceUrl: form.iconSourceUrl.trim() }
-      : {}),
-    ...(form.iconStorageKey.trim()
-      ? { iconStorageKey: form.iconStorageKey.trim() }
-      : {}),
     ...(form.sourceUrl.trim() ? { sourceUrl: form.sourceUrl.trim() } : {}),
-    ...(form.entryType !== 'executable_channel' &&
-    templateSchemaJson !== initialTemplateSchemaJson.value
-      ? { templateSchemaJson }
-      : {}),
+    ...(clearsTemplateSchema
+      ? { templateSchemaJson: '{}' }
+      : form.entryType !== 'executable_channel' &&
+          templateSchemaJson !== initialTemplateSchemaJson.value
+        ? { templateSchemaJson }
+        : {}),
     ...(Object.keys(configPatch).length
       ? { configPatchJson: JSON.stringify(configPatch) }
       : {}),
   } satisfies AdminChannelUpdatePayload;
 }
 
-function handleSubmit() {
-  if (
-    !form.platformId ||
-    !form.channelName.trim() ||
-    (!editing.value && !form.channelKey.trim()) ||
-    !form.adapterCode.trim()
-  ) {
+async function handleSubmit() {
+  localError.value = '';
+  try {
+    await formRef.value?.validate();
+  } catch {
+    return;
+  }
+  const validationError =
+    validateBusinessFields() ||
+    validateConfigFields() ||
+    (executable.value ? '' : validateTemplateParameters());
+  if (validationError) {
+    localError.value = validationError;
     return;
   }
   emit('submit', buildPayload());
+}
+
+function close() {
+  if (!props.loading) emit('update:open', false);
 }
 </script>
 
 <template>
   <Drawer
-    :destroy-on-close="true"
+    destroy-on-close
     :open="open"
     :title="title"
-    width="900"
-    @close="emit('update:open', false)"
+    width="min(820px, 100vw)"
+    @close="close"
   >
-    <Form layout="vertical" @finish="handleSubmit">
-      <div class="space-y-5">
-        <Alert v-if="error" :message="error" show-icon type="error" />
-        <Alert
-          description="来源形式、采集模式、目录类型和业务能力分别维护；受保护配置在编辑时留空即保持现状。"
-          message="渠道是采集、热榜、订阅和状态治理的核心对象"
-          show-icon
-          type="info"
-        />
+    <template #extra>
+      <Space>
+        <Button :disabled="loading" @click="close">取消</Button>
+        <Button type="primary" :loading="loading" @click="handleSubmit">
+          {{ editing ? '预览变更影响' : '创建候选渠道' }}
+        </Button>
+      </Space>
+    </template>
 
-        <Divider orientation="left">基础身份</Divider>
-        <Row :gutter="16">
-          <Col :md="12" :xs="24">
-            <FormItem label="所属平台" required>
-              <PlatformPicker
-                v-model="form.platformId"
-                :initial-platform-key="
-                  channel?.platformKey || initialPlatformKey
-                "
-                :initial-platform-name="
-                  channel?.platformName || initialPlatformName
-                "
-              />
-            </FormItem>
-          </Col>
-          <Col :md="12" :xs="24">
-            <FormItem label="Channel Key" required>
-              <Input
-                v-model:value="form.channelKey"
-                :disabled="editing"
-                placeholder="例如 bilibili.hot"
-              />
-            </FormItem>
-          </Col>
-          <Col :md="12" :xs="24">
-            <FormItem label="渠道名称" required>
-              <Input
-                v-model:value="form.channelName"
-                placeholder="用户看到的渠道名称"
-              />
-            </FormItem>
-          </Col>
-          <Col :md="12" :xs="24">
-            <FormItem label="推荐灵感类型">
-              <Select
-                v-model:value="form.recommendedInspirationType"
-                :options="inspirationTypeOptions"
-              />
-            </FormItem>
-          </Col>
-          <Col :md="12" :xs="24">
-            <FormItem label="图标来源地址">
-              <Input
-                v-model:value="form.iconSourceUrl"
-                :placeholder="editing ? '留空表示保持现状' : 'https://...'"
-              />
-            </FormItem>
-          </Col>
-          <Col :md="12" :xs="24">
-            <FormItem label="图标本地存储 Key">
-              <Input
-                v-model:value="form.iconStorageKey"
-                :placeholder="
-                  editing ? '留空表示保持现状' : '可选，本地资源 Key'
-                "
-              />
-            </FormItem>
-          </Col>
-        </Row>
-        <FormItem label="渠道描述">
-          <Input.TextArea v-model:value="form.channelDescription" :rows="3" />
-        </FormItem>
+    <div class="space-y-6">
+      <Alert v-if="error" :message="error" show-icon type="error" />
+      <Alert v-if="localError" :message="localError" show-icon type="error" />
 
-        <Divider orientation="left">能力与目录</Divider>
-        <Row :gutter="16">
-          <Col :md="12" :xs="24">
-            <Card size="small" title="热榜能力">
-              <template #extra
-                ><Switch v-model:checked="form.hotlistEnabled"
-              /></template>
-              参与热榜采集和全网归一化。
-            </Card>
-          </Col>
-          <Col :md="12" :xs="24">
-            <Card size="small" title="订阅能力">
-              <template #extra
-                ><Switch v-model:checked="form.subscriptionEnabled"
-              /></template>
-              进入订阅发现和用户订阅。
-            </Card>
-          </Col>
-        </Row>
-        <Row v-if="editing" :gutter="16">
-          <Col :md="8" :xs="24">
-            <FormItem label="热榜目录可见">
-              <Switch v-model:checked="form.hotlistCatalogVisible" />
-            </FormItem>
-          </Col>
-          <Col :md="8" :xs="24">
-            <FormItem label="订阅目录可见">
-              <Switch v-model:checked="form.subscriptionCatalogVisible" />
-            </FormItem>
-          </Col>
-          <Col :md="8" :xs="24">
-            <FormItem label="允许新关注">
-              <Switch v-model:checked="form.followable" />
-            </FormItem>
-          </Col>
-        </Row>
-        <Row :gutter="16">
-          <Col :md="12" :xs="24">
-            <FormItem label="目录类型">
-              <Select
-                v-model:value="form.entryType"
-                :options="entryTypeOptions"
-              />
-            </FormItem>
-          </Col>
-          <Col :md="12" :xs="24">
-            <FormItem label="平台主热榜">
-              <Switch v-model:checked="form.primaryHotlist" />
-            </FormItem>
-          </Col>
-        </Row>
+      <Form
+        ref="formRef"
+        :model="form"
+        :rules="rules"
+        layout="vertical"
+        @finish="handleSubmit"
+      >
+        <section>
+          <div class="mb-4 text-base font-semibold">渠道资料</div>
+          <Row :gutter="16">
+            <Col :xs="24" :sm="12">
+              <FormItem label="所属平台" name="platformId">
+                <PlatformPicker
+                  v-model="form.platformId"
+                  :initial-platform-key="
+                    channel?.platformKey || initialPlatformKey
+                  "
+                  :initial-platform-name="
+                    channel?.platformName || initialPlatformName
+                  "
+                />
+              </FormItem>
+            </Col>
+            <Col :xs="24" :sm="12">
+              <FormItem label="渠道名称" name="channelName">
+                <Input
+                  v-model:value="form.channelName"
+                  placeholder="用户看到的渠道名称"
+                />
+              </FormItem>
+            </Col>
+            <Col :xs="24" :sm="12">
+              <FormItem label="Channel Key" name="channelKey">
+                <Input
+                  v-model:value="form.channelKey"
+                  :disabled="editing"
+                  placeholder="例如 bilibili.hot"
+                />
+              </FormItem>
+            </Col>
+            <Col :xs="24" :sm="12">
+              <FormItem label="推荐灵感类型">
+                <Select
+                  v-model:value="form.recommendedInspirationType"
+                  :options="inspirationTypeOptions"
+                />
+              </FormItem>
+            </Col>
+            <Col :span="24">
+              <FormItem label="渠道描述">
+                <Input.TextArea
+                  v-model:value="form.channelDescription"
+                  :maxlength="4000"
+                  placeholder="说明这个渠道提供什么内容"
+                  :rows="3"
+                  show-count
+                />
+              </FormItem>
+            </Col>
+          </Row>
+        </section>
 
-        <Divider orientation="left">来源与采集</Divider>
-        <Row :gutter="16">
-          <Col :md="8" :xs="24">
-            <FormItem label="来源形式">
-              <Select
-                v-model:value="form.sourceKind"
-                :options="sourceKindOptions"
-              />
-            </FormItem>
-          </Col>
-          <Col :md="8" :xs="24">
-            <FormItem label="采集模式">
-              <Select
-                v-model:value="form.collectMode"
-                :options="collectModeOptions"
-              />
-            </FormItem>
-          </Col>
-          <Col :md="8" :xs="24">
-            <FormItem label="采集策略">
-              <Select
-                v-model:value="form.collectPolicy"
-                :options="collectPolicyOptions"
-              />
-            </FormItem>
-          </Col>
-          <Col :md="12" :xs="24">
-            <FormItem label="Adapter Code" required>
-              <Input
-                v-model:value="form.adapterCode"
-                placeholder="none 或已注册 Code"
-              />
-            </FormItem>
-          </Col>
-          <Col :md="12" :xs="24">
-            <FormItem label="认证模式">
-              <Select
-                v-model:value="form.authMode"
-                :options="authModeOptions"
-              />
-            </FormItem>
-          </Col>
-          <Col :md="12" :xs="24">
-            <FormItem label="来源地址">
-              <Input
-                v-model:value="form.sourceUrl"
-                :placeholder="
-                  editing
-                    ? '留空表示保持现有脱敏地址'
-                    : 'RSS/JSON/HTML 来源地址'
-                "
-              />
-            </FormItem>
-          </Col>
-          <Col :md="12" :xs="24">
-            <FormItem label="来源主页">
-              <Input v-model:value="form.homeUrl" placeholder="https://..." />
-            </FormItem>
-          </Col>
-        </Row>
-
-        <Spin :spinning="configLoading">
-          <Alert
-            v-if="configError"
-            :message="configError"
-            show-icon
-            type="error"
-          />
-          <template v-else>
-            <Row v-if="configSchema?.fields?.length" :gutter="16">
-              <Col
-                v-for="field in configSchema.fields"
-                :key="field.fieldKey"
-                :md="12"
-                :xs="24"
-              >
-                <FormItem
-                  :label="field.label"
-                  :required="field.required"
-                  :help="field.description || undefined"
-                >
-                  <InputNumber
-                    v-if="field.inputType === 'number'"
-                    class="w-full"
-                    :min="0"
-                    :value="
-                      configValues[field.fieldKey] === '' ||
-                      configValues[field.fieldKey] === null
-                        ? undefined
-                        : Number(configValues[field.fieldKey])
-                    "
-                    @update:value="updateConfigNumber(field.fieldKey, $event)"
+        <section>
+          <div class="mb-4 text-base font-semibold">能力与目录</div>
+          <Row :gutter="16">
+            <Col :xs="24" :sm="12">
+              <FormItem label="热榜能力">
+                <div class="flex min-h-8 items-center gap-3">
+                  <Switch v-model:checked="form.hotlistEnabled" />
+                  <span class="text-sm text-muted-foreground"
+                    >参与热点采集</span
+                  >
+                </div>
+              </FormItem>
+            </Col>
+            <Col :xs="24" :sm="12">
+              <FormItem label="订阅能力">
+                <div class="flex min-h-8 items-center gap-3">
+                  <Switch v-model:checked="form.subscriptionEnabled" />
+                  <span class="text-sm text-muted-foreground"
+                    >允许用户订阅</span
+                  >
+                </div>
+              </FormItem>
+            </Col>
+            <Col :xs="24" :sm="12">
+              <FormItem>
+                <template #label>
+                  目录类型
+                  <Tooltip
+                    v-if="entryTypeLocked"
+                    title="参数模板的目录类型由模板身份决定，编辑时不可修改"
+                  >
+                    <CircleHelp
+                      class="ml-1 inline-block size-3.5 text-muted-foreground"
+                    />
+                  </Tooltip>
+                </template>
+                <Select
+                  v-model:value="form.entryType"
+                  :disabled="entryTypeLocked"
+                  :options="entryTypeOptions"
+                />
+              </FormItem>
+            </Col>
+            <Col :xs="24" :sm="12">
+              <FormItem label="平台主热榜">
+                <div class="flex min-h-8 items-center gap-3">
+                  <Switch
+                    v-model:checked="form.primaryHotlist"
+                    :disabled="!form.hotlistEnabled"
                   />
-                  <Select
-                    v-else-if="
-                      field.inputType === 'boolean' ||
-                      field.inputType === 'select'
-                    "
-                    :options="configSelectOptions(field)"
-                    :placeholder="field.placeholder || '请选择'"
-                    :value="configSelectValue(field.fieldKey)"
-                    @update:value="updateConfigSelect(field.fieldKey, $event)"
+                  <span class="text-sm text-muted-foreground"
+                    >每个平台仅一个</span
+                  >
+                </div>
+              </FormItem>
+            </Col>
+            <template v-if="editing">
+              <Col :xs="24" :sm="8">
+                <FormItem label="热榜目录显示">
+                  <Switch
+                    v-model:checked="form.hotlistCatalogVisible"
+                    :disabled="!form.hotlistEnabled"
                   />
-                  <Input
-                    v-else
-                    :placeholder="field.placeholder || ''"
-                    :value="String(configValues[field.fieldKey] ?? '')"
-                    @update:value="
-                      configValues[field.fieldKey] = String($event ?? '')
+                </FormItem>
+              </Col>
+              <Col :xs="24" :sm="8">
+                <FormItem label="订阅目录显示">
+                  <Switch
+                    v-model:checked="form.subscriptionCatalogVisible"
+                    :disabled="!form.subscriptionEnabled"
+                  />
+                </FormItem>
+              </Col>
+              <Col :xs="24" :sm="8">
+                <FormItem label="允许新订阅">
+                  <Switch
+                    v-model:checked="form.followable"
+                    :disabled="
+                      !form.subscriptionEnabled &&
+                      form.entryType === 'executable_channel'
                     "
                   />
                 </FormItem>
               </Col>
-            </Row>
-            <Alert
-              :description="
-                configSchema?.advancedFieldKeys?.length
-                  ? `未展开字段会原样保留：${configSchema.advancedFieldKeys.join('、')}`
-                  : '所有已知配置均由结构化字段维护，后台不回显任意原始 JSON。'
-              "
-              :message="`结构化配置 · 已配置 ${configSchema?.configuredFieldCount ?? 0} 个字段`"
-              type="info"
-            />
-          </template>
-        </Spin>
+            </template>
+          </Row>
+        </section>
 
-        <template v-if="form.entryType !== 'executable_channel'">
-          <Divider orientation="left">模板参数</Divider>
-          <div class="space-y-3">
-            <div class="flex justify-end">
-              <Button @click="addTemplateParameter">
-                <template #icon><Plus class="size-4" /></template>
-                新增参数
-              </Button>
-            </div>
-            <Card
+        <section>
+          <div class="mb-4 text-base font-semibold">来源与解析</div>
+          <Row :gutter="16">
+            <Col :xs="24" :sm="12">
+              <FormItem>
+                <template #label>
+                  来源形式
+                  <Tooltip title="来源的协议或页面形式，用于选择对应解析配置">
+                    <CircleHelp
+                      class="ml-1 inline-block size-3.5 text-muted-foreground"
+                    />
+                  </Tooltip>
+                </template>
+                <Select
+                  v-model:value="form.sourceKind"
+                  :options="sourceKindOptions"
+                />
+              </FormItem>
+            </Col>
+            <Col :xs="24" :sm="12">
+              <FormItem>
+                <template #label>
+                  采集方式
+                  <Tooltip title="决定解析配置字段和采集适配方式">
+                    <CircleHelp
+                      class="ml-1 inline-block size-3.5 text-muted-foreground"
+                    />
+                  </Tooltip>
+                </template>
+                <Select
+                  v-model:value="form.collectMode"
+                  :options="collectModeOptions"
+                />
+              </FormItem>
+            </Col>
+            <Col :xs="24" :sm="12">
+              <FormItem label="来源地址" name="sourceUrl">
+                <Input
+                  v-model:value="form.sourceUrl"
+                  :placeholder="
+                    editing ? '留空表示保持现有来源地址' : 'https://...'
+                  "
+                />
+              </FormItem>
+            </Col>
+            <Col :xs="24" :sm="12">
+              <FormItem label="渠道主页" name="homeUrl">
+                <Input v-model:value="form.homeUrl" placeholder="https://..." />
+              </FormItem>
+            </Col>
+            <Col :xs="24" :sm="12">
+              <FormItem name="adapterCode">
+                <template #label>
+                  采集适配器
+                  <Tooltip title="执行采集时使用的适配器标识">
+                    <CircleHelp
+                      class="ml-1 inline-block size-3.5 text-muted-foreground"
+                    />
+                  </Tooltip>
+                </template>
+                <Input
+                  v-model:value="form.adapterCode"
+                  placeholder="例如 generic_json"
+                />
+              </FormItem>
+            </Col>
+          </Row>
+
+          <Spin :spinning="configLoading">
+            <Alert
+              v-if="configError"
+              :message="configError"
+              show-icon
+              type="error"
+            />
+            <template v-else-if="configSchema?.fields?.length">
+              <div
+                class="mb-4 mt-2 flex items-center gap-1 text-sm font-medium"
+              >
+                <span>解析配置</span>
+                <Tooltip
+                  title="只显示当前采集方式支持的字段，未展开字段会保留原值"
+                >
+                  <CircleHelp class="size-3.5 text-muted-foreground" />
+                </Tooltip>
+              </div>
+              <Row :gutter="16">
+                <Col
+                  v-for="field in configSchema.fields"
+                  :key="field.fieldKey"
+                  :xs="24"
+                  :sm="12"
+                >
+                  <FormItem :required="field.required">
+                    <template #label>
+                      {{ field.label }}
+                      <Tooltip
+                        v-if="field.description"
+                        :title="field.description"
+                      >
+                        <CircleHelp
+                          class="ml-1 inline-block size-3.5 text-muted-foreground"
+                        />
+                      </Tooltip>
+                    </template>
+                    <InputNumber
+                      v-if="field.inputType === 'number'"
+                      class="w-full"
+                      :min="0"
+                      :value="
+                        configValues[field.fieldKey] === '' ||
+                        configValues[field.fieldKey] === null
+                          ? undefined
+                          : Number(configValues[field.fieldKey])
+                      "
+                      @update:value="updateConfigNumber(field.fieldKey, $event)"
+                    />
+                    <Select
+                      v-else-if="
+                        field.inputType === 'boolean' ||
+                        field.inputType === 'select'
+                      "
+                      :allow-clear="!field.required"
+                      :options="configSelectOptions(field)"
+                      :placeholder="field.placeholder || '请选择'"
+                      :value="configSelectValue(field.fieldKey)"
+                      @update:value="updateConfigSelect(field.fieldKey, $event)"
+                    />
+                    <Input
+                      v-else
+                      :placeholder="field.placeholder || ''"
+                      :value="String(configValues[field.fieldKey] ?? '')"
+                      @update:value="
+                        configValues[field.fieldKey] = String($event ?? '')
+                      "
+                    />
+                  </FormItem>
+                </Col>
+              </Row>
+              <div
+                v-if="configSchema.advancedFieldKeys?.length"
+                class="text-xs text-muted-foreground"
+              >
+                未在本页展开的配置会保留：{{
+                  configSchema.advancedFieldKeys.join('、')
+                }}
+              </div>
+            </template>
+          </Spin>
+        </section>
+
+        <section v-if="form.entryType !== 'executable_channel'">
+          <div class="mb-4 flex items-center justify-between gap-3">
+            <div class="text-base font-semibold">模板参数</div>
+            <Button @click="addTemplateParameter">
+              <template #icon><Plus :size="16" /></template>
+              新增参数
+            </Button>
+          </div>
+          <div class="space-y-4">
+            <div
               v-for="(parameter, index) in templateParameters"
               :key="`${parameter.key}-${index}`"
-              size="small"
-              :title="`参数 ${index + 1}`"
+              class="border-b border-border pb-1"
             >
-              <template #extra>
+              <div class="mb-3 flex items-center justify-between">
+                <span class="text-sm font-medium">参数 {{ index + 1 }}</span>
                 <Button
                   danger
                   type="text"
                   @click="removeTemplateParameter(index)"
                 >
-                  <template #icon><Trash2 class="size-4" /></template>
+                  <template #icon><Trash2 :size="16" /></template>
                 </Button>
-              </template>
+              </div>
               <Row :gutter="16">
-                <Col :md="12" :xs="24">
+                <Col :xs="24" :sm="12">
                   <FormItem label="参数 Key"
                     ><Input v-model:value="parameter.key"
                   /></FormItem>
                 </Col>
-                <Col :md="12" :xs="24">
+                <Col :xs="24" :sm="12">
                   <FormItem label="显示名称"
                     ><Input v-model:value="parameter.title"
                   /></FormItem>
                 </Col>
-                <Col :md="12" :xs="24">
+                <Col :xs="24" :sm="8">
                   <FormItem label="参数类型">
                     <Select
                       v-model:value="parameter.type"
-                      :options="[
-                        { label: '文本', value: 'string' },
-                        { label: '数字', value: 'number' },
-                        { label: '布尔', value: 'boolean' },
-                      ]"
+                      :options="templateParameterTypeOptions"
                     />
                   </FormItem>
                 </Col>
-                <Col :md="12" :xs="24">
+                <Col :xs="24" :sm="8">
                   <FormItem label="必填参数"
                     ><Switch v-model:checked="parameter.required"
                   /></FormItem>
                 </Col>
-                <Col :md="12" :xs="24">
-                  <FormItem label="输入提示"
-                    ><Input v-model:value="parameter.placeholder"
-                  /></FormItem>
-                </Col>
-                <Col :md="12" :xs="24">
+                <Col :xs="24" :sm="8">
                   <FormItem label="填写示例"
                     ><Input v-model:value="parameter.example"
                   /></FormItem>
                 </Col>
+                <Col :span="24">
+                  <FormItem label="输入提示"
+                    ><Input v-model:value="parameter.placeholder"
+                  /></FormItem>
+                </Col>
+                <Col :span="24">
+                  <FormItem label="参数说明">
+                    <Input.TextArea
+                      v-model:value="parameter.description"
+                      :rows="2"
+                    />
+                  </FormItem>
+                </Col>
               </Row>
-              <FormItem label="查找说明">
-                <Input.TextArea
-                  v-model:value="parameter.description"
-                  :rows="2"
+            </div>
+            <div
+              v-if="!templateParameters.length"
+              class="py-2 text-sm text-muted-foreground"
+            >
+              当前模板没有参数。
+            </div>
+          </div>
+        </section>
+
+        <section>
+          <div class="mb-4 text-base font-semibold">运行与治理</div>
+          <Row :gutter="16">
+            <template v-if="executable">
+              <Col :xs="24" :sm="12">
+                <FormItem label="采集策略">
+                  <Select
+                    v-model:value="form.collectPolicy"
+                    :options="collectPolicyOptions"
+                  />
+                </FormItem>
+              </Col>
+              <Col :xs="24" :sm="12">
+                <FormItem label="采集间隔（秒）">
+                  <InputNumber
+                    v-model:value="form.refreshIntervalSeconds"
+                    class="w-full"
+                    :min="60"
+                  />
+                </FormItem>
+              </Col>
+              <Col :xs="24" :sm="12">
+                <FormItem label="调度优先级">
+                  <InputNumber
+                    v-model:value="form.priority"
+                    class="w-full"
+                    :min="0"
+                  />
+                </FormItem>
+              </Col>
+            </template>
+            <Col :xs="24" :sm="12">
+              <FormItem>
+                <template #label>
+                  热度权重
+                  <Tooltip title="权重越大，热点排序越靠前">
+                    <CircleHelp
+                      class="ml-1 inline-block size-3.5 text-muted-foreground"
+                    />
+                  </Tooltip>
+                </template>
+                <InputNumber
+                  v-model:value="form.heatWeight"
+                  class="w-full"
+                  :max="1"
+                  :min="0.1"
+                  :precision="4"
+                  :step="0.1"
                 />
               </FormItem>
-            </Card>
-            <TypographyText v-if="!templateParameters.length" type="secondary">
-              当前模板没有参数。无需参数时可以保持为空。
-            </TypographyText>
-          </div>
-        </template>
-
-        <Divider orientation="left">运行与治理</Divider>
-        <Row :gutter="16">
-          <Col :md="8" :xs="24">
-            <FormItem label="刷新间隔（秒）">
-              <InputNumber
-                v-model:value="form.refreshIntervalSeconds"
-                class="w-full"
-                :min="60"
-              />
-            </FormItem>
-          </Col>
-          <Col :md="8" :xs="24">
-            <FormItem label="优先级">
-              <InputNumber
-                v-model:value="form.priority"
-                class="w-full"
-                :min="0"
-              />
-            </FormItem>
-          </Col>
-          <Col :md="8" :xs="24">
-            <FormItem label="热度权重">
-              <InputNumber
-                v-model:value="form.heatWeight"
-                class="w-full"
-                :max="10"
-                :min="0.1"
-                :step="0.1"
-              />
-            </FormItem>
-          </Col>
-          <Col :md="8" :xs="24">
-            <FormItem label="排序权重">
-              <InputNumber v-model:value="form.sortWeight" class="w-full" />
-            </FormItem>
-          </Col>
-          <Col :md="8" :xs="24">
-            <FormItem label="渠道生命周期">
-              <Select
-                v-model:value="form.lifecycleStatus"
-                :options="channelLifecycleOptions"
-              />
-            </FormItem>
-          </Col>
-          <Col :md="8" :xs="24">
-            <FormItem label="合规状态">
-              <Select
-                v-model:value="form.complianceStatus"
-                :options="complianceStatusOptions"
-              />
-            </FormItem>
-          </Col>
-          <Col :md="8" :xs="24">
-            <FormItem label="需要人工介入"
-              ><Switch v-model:checked="form.manualRequired"
-            /></FormItem>
-          </Col>
-          <Col :md="16" :xs="24">
-            <FormItem label="人工介入原因码">
-              <Input
-                v-model:value="form.manualRequiredReason"
-                placeholder="例如 missing_token、manual_review"
-              />
-            </FormItem>
-          </Col>
-        </Row>
-        <Row :gutter="16">
-          <Col :md="8" :xs="24"
-            ><FormItem label="区域覆盖"
-              ><Input v-model:value="form.regionOverride" /></FormItem
-          ></Col>
-          <Col :md="8" :xs="24"
-            ><FormItem label="语言覆盖"
-              ><Input v-model:value="form.languageOverride" /></FormItem
-          ></Col>
-          <Col :md="8" :xs="24"
-            ><FormItem label="时区覆盖"
-              ><Input v-model:value="form.timezoneOverride" /></FormItem
-          ></Col>
-        </Row>
-        <FormItem v-if="editing" label="变更原因（高风险变更必填）">
-          <Input.TextArea v-model:value="form.reason" :rows="3" />
-        </FormItem>
-
-        <Space class="flex justify-end">
-          <Button @click="emit('update:open', false)">取消</Button>
-          <Button html-type="submit" :loading="loading" type="primary">
-            {{ editing ? '预览变更影响' : '创建候选渠道' }}
-          </Button>
-        </Space>
-      </div>
-    </Form>
+            </Col>
+            <Col :xs="24" :sm="12">
+              <FormItem label="目录排序值">
+                <InputNumber
+                  v-model:value="form.sortWeight"
+                  class="w-full"
+                  :precision="0"
+                />
+              </FormItem>
+            </Col>
+            <template v-if="editing">
+              <Col :xs="24" :sm="12">
+                <FormItem label="生命周期">
+                  <Select
+                    v-model:value="form.lifecycleStatus"
+                    :options="lifecycleOptions"
+                  />
+                </FormItem>
+              </Col>
+              <Col :xs="24" :sm="12">
+                <FormItem label="合规状态">
+                  <Select
+                    v-model:value="form.complianceStatus"
+                    :options="complianceStatusOptions"
+                  />
+                </FormItem>
+              </Col>
+              <Col :xs="24" :sm="12">
+                <FormItem label="需要人工介入">
+                  <div class="flex min-h-8 items-center">
+                    <Switch v-model:checked="form.manualRequired" />
+                  </div>
+                </FormItem>
+              </Col>
+              <Col :xs="24" :sm="12">
+                <FormItem label="人工介入原因">
+                  <Input
+                    v-model:value="form.manualRequiredReason"
+                    :disabled="!form.manualRequired"
+                    placeholder="例如 missing_token"
+                  />
+                </FormItem>
+              </Col>
+              <Col :span="24">
+                <FormItem label="变更原因">
+                  <Input.TextArea
+                    v-model:value="form.reason"
+                    :maxlength="500"
+                    placeholder="涉及来源、能力、目录或运行状态的变更需要填写原因"
+                    :rows="3"
+                    show-count
+                  />
+                </FormItem>
+              </Col>
+            </template>
+          </Row>
+        </section>
+      </Form>
+    </div>
   </Drawer>
 </template>

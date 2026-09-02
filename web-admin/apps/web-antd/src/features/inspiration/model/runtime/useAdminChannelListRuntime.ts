@@ -198,6 +198,9 @@ export function useAdminChannelListRuntime() {
     return '未启用';
   }
 
+  function canEdit(channel: AdminChannel) {
+    return channel.sourceScope === 'system';
+  }
 
   function openCreate() {
     editorChannel.value = null;
@@ -206,6 +209,7 @@ export function useAdminChannelListRuntime() {
   }
 
   function openEdit(channel: AdminChannel) {
+    if (!canEdit(channel)) return;
     editorChannel.value = channel;
     editorError.value = '';
     editorOpen.value = true;
@@ -331,6 +335,7 @@ export function useAdminChannelListRuntime() {
     load,
     openChannel,
     capability,
+    canEdit,
     openCreate,
     openEdit,
     submitChannel,

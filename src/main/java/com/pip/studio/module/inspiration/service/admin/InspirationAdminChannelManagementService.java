@@ -31,7 +31,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.math.BigDecimal;
 import java.net.URI;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -46,6 +45,7 @@ import java.util.Set;
 public class InspirationAdminChannelManagementService {
 
     private static final String SYSTEM_SCOPE = "system";
+    private static final String DEFAULT_CONFIG_SCHEMA_VERSION = "inspiration-channel-v1";
     private static final String EXECUTABLE_ENTRY = "executable_channel";
     private static final Set<String> SOURCE_KINDS = Set.of("rss", "json", "html", "custom");
     private static final Set<String> COLLECT_MODES = Set.of("rss", "json", "html", "adapter");
@@ -60,11 +60,6 @@ public class InspirationAdminChannelManagementService {
     private static final Set<String> COMPLIANCE_STATUSES = Set.of(
             "allowed", "review", "restricted", "blocked"
     );
-    private static final Set<String> AUTH_MODES = Set.of(
-            "none", "api_key", "bearer_token", "basic", "cookie", "preflight_cookie",
-            "manual_cookie", "oauth2", "custom"
-    );
-
     private final TbInspirationChannelMapper channelMapper;
     private final TbHotspotItemMapper hotspotItemMapper;
     private final TbInspirationPlatformMapper platformMapper;
@@ -109,8 +104,8 @@ public class InspirationAdminChannelManagementService {
             channel.setChannelKey(channelKey);
             channel.setChannelName(clean(form.getChannelName()));
             channel.setChannelDescription(clean(form.getChannelDescription()));
-            channel.setIconSourceUrl(nullableText(form.getIconSourceUrl()));
-            channel.setIconStorageKey(nullableText(form.getIconStorageKey()));
+            channel.setIconSourceUrl(null);
+            channel.setIconStorageKey(null);
             channel.setSourceKind(normalizeEnum(form.getSourceKind()));
             channel.setHotlistEnabled(form.getHotlistEnabled());
             channel.setSubscriptionEnabled(form.getSubscriptionEnabled());
@@ -120,25 +115,25 @@ public class InspirationAdminChannelManagementService {
             channel.setTemplateChannelId(null);
             channel.setTemplateVersion(executable ? "none" : "v1");
             channel.setInstanceParameterHash(null);
-            channel.setRegionOverride(nullableText(form.getRegionOverride()));
-            channel.setLanguageOverride(nullableText(normalizeLanguage(form.getLanguageOverride())));
-            channel.setTimezoneOverride(nullableText(form.getTimezoneOverride()));
+            channel.setRegionOverride(null);
+            channel.setLanguageOverride(null);
+            channel.setTimezoneOverride(null);
             channel.setHotlistCatalogVisible(false);
             channel.setSubscriptionCatalogVisible(false);
             channel.setFollowable(false);
             channel.setCollectPolicy(normalizeEnum(form.getCollectPolicy()));
             channel.setCollectMode(normalizeEnum(form.getCollectMode()));
             channel.setAdapterCode(clean(form.getAdapterCode()));
-            channel.setAuthMode(normalizeEnum(form.getAuthMode()));
+            channel.setAuthMode("none");
             channel.setSourceUrl(nullableText(sourceUrl));
             channel.setSourceUrlHash(sourceUrlHash);
             channel.setHomeUrl(nullableHttpUrl(form.getHomeUrl()));
             channel.setTemplateSchemaJson(templateSchemaJson);
-            channel.setConfigSchemaVersion(clean(form.getConfigSchemaVersion()));
+            channel.setConfigSchemaVersion(DEFAULT_CONFIG_SCHEMA_VERSION);
             channel.setConfigStatus(configReady(form, sourceUrl) ? "ready" : "incomplete");
             channel.setConfigHash(identityService.sha256(configJson));
             channel.setConfigJson(configJson);
-            channel.setCredentialProfileKey(clean(form.getCredentialProfileKey()));
+            channel.setCredentialProfileKey("none");
             channel.setFetchCheckpointJson("{}");
             channel.setRefreshIntervalSeconds(form.getRefreshIntervalSeconds());
             channel.setPriority(form.getPriority());
@@ -289,32 +284,24 @@ public class InspirationAdminChannelManagementService {
                     .set(TbInspirationChannel::getPlatformId, platform.getId())
                     .set(TbInspirationChannel::getChannelName, clean(form.getChannelName()))
                     .set(TbInspirationChannel::getChannelDescription, clean(form.getChannelDescription()))
-                    .set(TbInspirationChannel::getIconSourceUrl, nullableText(form.getIconSourceUrl()))
-                    .set(TbInspirationChannel::getIconStorageKey, nullableText(form.getIconStorageKey()))
                     .set(TbInspirationChannel::getSourceKind, normalizeEnum(form.getSourceKind()))
                     .set(TbInspirationChannel::getHotlistEnabled, form.getHotlistEnabled())
                     .set(TbInspirationChannel::getSubscriptionEnabled, form.getSubscriptionEnabled())
                     .set(TbInspirationChannel::getRecommendedInspirationType, normalizeEnum(form.getRecommendedInspirationType()))
                     .set(TbInspirationChannel::getEntryType, normalizeEnum(form.getEntryType()))
                     .set(TbInspirationChannel::getPrimaryHotlist, form.getPrimaryHotlist())
-                    .set(TbInspirationChannel::getRegionOverride, nullableText(form.getRegionOverride()))
-                    .set(TbInspirationChannel::getLanguageOverride, nullableText(normalizeLanguage(form.getLanguageOverride())))
-                    .set(TbInspirationChannel::getTimezoneOverride, nullableText(form.getTimezoneOverride()))
                     .set(TbInspirationChannel::getHotlistCatalogVisible, form.getHotlistCatalogVisible())
                     .set(TbInspirationChannel::getSubscriptionCatalogVisible, form.getSubscriptionCatalogVisible())
                     .set(TbInspirationChannel::getFollowable, form.getFollowable())
                     .set(TbInspirationChannel::getCollectPolicy, normalizeEnum(form.getCollectPolicy()))
                     .set(TbInspirationChannel::getCollectMode, normalizeEnum(form.getCollectMode()))
                     .set(TbInspirationChannel::getAdapterCode, clean(form.getAdapterCode()))
-                    .set(TbInspirationChannel::getAuthMode, normalizeEnum(form.getAuthMode()))
                     .set(TbInspirationChannel::getSourceUrl, nullableText(sourceUrl))
                     .set(TbInspirationChannel::getSourceUrlHash, sourceUrlHash)
                     .set(TbInspirationChannel::getHomeUrl, nullableHttpUrl(form.getHomeUrl()))
                     .set(TbInspirationChannel::getTemplateSchemaJson, templateSchemaJson)
-                    .set(TbInspirationChannel::getConfigSchemaVersion, clean(form.getConfigSchemaVersion()))
                     .set(TbInspirationChannel::getConfigHash, identityService.sha256(configJson))
                     .set(TbInspirationChannel::getConfigJson, configJson)
-                    .set(TbInspirationChannel::getCredentialProfileKey, clean(form.getCredentialProfileKey()))
                     .set(TbInspirationChannel::getRefreshIntervalSeconds, form.getRefreshIntervalSeconds())
                     .set(TbInspirationChannel::getPriority, form.getPriority())
                     .set(TbInspirationChannel::getLifecycleStatus, normalizeEnum(form.getLifecycleStatus()))
@@ -375,11 +362,6 @@ public class InspirationAdminChannelManagementService {
                 form.getCollectPolicy(),
                 form.getCollectMode(),
                 form.getAdapterCode(),
-                form.getAuthMode(),
-                form.getCredentialProfileKey(),
-                form.getRegionOverride(),
-                form.getLanguageOverride(),
-                form.getTimezoneOverride(),
                 form.getSourceUrl(),
                 form.getHomeUrl(),
                 form.getRefreshIntervalSeconds(),
@@ -390,9 +372,6 @@ public class InspirationAdminChannelManagementService {
                 "none",
                 form.getHeatWeight()
         );
-        if (!"none".equals(normalizeEnum(form.getAuthMode()))) {
-            throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED, "当前后台尚不创建明文或新的受管凭据，新渠道只能使用 auth_mode=none");
-        }
     }
 
     private void validateUpdateFields(TbInspirationChannel current, InspirationAdminChannelUpdateForm form) {
@@ -412,11 +391,6 @@ public class InspirationAdminChannelManagementService {
                 form.getCollectPolicy(),
                 form.getCollectMode(),
                 form.getAdapterCode(),
-                form.getAuthMode(),
-                form.getCredentialProfileKey(),
-                form.getRegionOverride(),
-                form.getLanguageOverride(),
-                form.getTimezoneOverride(),
                 form.getSourceUrl(),
                 form.getHomeUrl(),
                 form.getRefreshIntervalSeconds(),
@@ -433,19 +407,13 @@ public class InspirationAdminChannelManagementService {
     }
 
     /**
-     * 详情接口不会回显完整来源地址、凭据引用和采集 JSON。编辑请求省略这些字段时保持原值，
+     * 详情接口不会回显完整来源地址、参数 Schema 和采集 JSON。编辑请求省略这些字段时保持原值，
      * 避免管理员只修改展示字段却误清空渠道运行配置。
      */
     private void hydrateProtectedUpdateFields(
             TbInspirationChannel current,
             InspirationAdminChannelUpdateForm form
     ) {
-        if (form.getIconSourceUrl() == null) {
-            form.setIconSourceUrl(current.getIconSourceUrl());
-        }
-        if (form.getIconStorageKey() == null) {
-            form.setIconStorageKey(current.getIconStorageKey());
-        }
         if (form.getSourceUrl() == null) {
             form.setSourceUrl(current.getSourceUrl());
         }
@@ -462,9 +430,6 @@ public class InspirationAdminChannelManagementService {
         } else if (form.getConfigPatchJson() != null && !clean(form.getConfigPatchJson()).isBlank()) {
             throw new BusinessException(Code.INSP_INVALID_ARGUMENT, "configJson 与 configPatchJson 不能同时提交");
         }
-        if (form.getCredentialProfileKey() == null) {
-            form.setCredentialProfileKey(current.getCredentialProfileKey());
-        }
     }
 
     private void validateCommonFields(
@@ -480,11 +445,6 @@ public class InspirationAdminChannelManagementService {
             String collectPolicy,
             String collectMode,
             String adapterCode,
-            String authMode,
-            String credentialProfileKey,
-            String regionOverride,
-            String languageOverride,
-            String timezoneOverride,
             String sourceUrl,
             String homeUrl,
             Integer refreshIntervalSeconds,
@@ -501,7 +461,6 @@ public class InspirationAdminChannelManagementService {
                 || !ENTRY_TYPES.contains(normalizedEntryType)
                 || !INSPIRATION_TYPES.contains(normalizeEnum(inspirationType))
                 || !COLLECT_POLICIES.contains(normalizeEnum(collectPolicy))
-                || !AUTH_MODES.contains(normalizeEnum(authMode))
                 || !LIFECYCLE_STATUSES.contains(normalizeEnum(lifecycleStatus))
                 || !COMPLIANCE_STATUSES.contains(normalizeEnum(complianceStatus))
                 || clean(adapterCode).isBlank()
@@ -511,7 +470,7 @@ public class InspirationAdminChannelManagementService {
                 || priority < 0
                 || heatWeight == null
                 || heatWeight.compareTo(new BigDecimal("0.1000")) < 0
-                || heatWeight.compareTo(new BigDecimal("10.0000")) > 0) {
+                || heatWeight.compareTo(BigDecimal.ONE) > 0) {
             throw new BusinessException(Code.INSP_INVALID_ARGUMENT);
         }
         if (!Boolean.TRUE.equals(hotlistEnabled) && !Boolean.TRUE.equals(subscriptionEnabled)) {
@@ -536,21 +495,11 @@ public class InspirationAdminChannelManagementService {
                 && EXECUTABLE_ENTRY.equals(normalizedEntryType)) {
             throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED, "公共系统订阅渠道当前必须产出 RSS/Atom 契约");
         }
-        if (!"none".equals(normalizeEnum(authMode)) && "none".equals(normalizeEnum(credentialProfileKey))) {
-            throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED, "认证渠道必须引用已存在的受管凭据");
-        }
         if (Boolean.TRUE.equals(manualRequired) && normalizeEnum(manualRequiredReason).equals("none")) {
             throw new BusinessException(Code.INSP_INVALID_ARGUMENT, "需要人工介入时必须填写稳定原因码");
         }
-        validateOptionalTimezone(timezoneOverride);
         validateOptionalHttpUrl(homeUrl, "渠道主页");
         validateOptionalHttpUrl(sourceUrl, "来源地址");
-        if (!clean(regionOverride).isBlank() && clean(regionOverride).length() > 32) {
-            throw new BusinessException(Code.INSP_INVALID_ARGUMENT);
-        }
-        if (!clean(languageOverride).isBlank() && clean(languageOverride).length() > 32) {
-            throw new BusinessException(Code.INSP_INVALID_ARGUMENT);
-        }
     }
 
     private void validateChannelIdentityBoundary(TbInspirationChannel current, InspirationAdminChannelUpdateForm form) {
@@ -567,7 +516,7 @@ public class InspirationAdminChannelManagementService {
                     || changed(current.getSourceUrl(), form.getSourceUrl())
                     || changed(current.getCollectMode(), form.getCollectMode())
                     || changed(current.getConfigJson(), requireJsonObject(form.getConfigJson(), "采集配置"))) {
-                throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED, "System 共享用户 RSS 默认只允许纠正平台、名称、图标和运行状态");
+                throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED, "System 共享用户 RSS 默认只允许纠正平台、名称和运行状态");
             }
         }
         if (templateInstance && (changed(current.getSourceUrl(), form.getSourceUrl())
@@ -699,30 +648,22 @@ public class InspirationAdminChannelManagementService {
         addChange(changes, "platformId", "所属平台", current.getPlatformId(), form.getPlatformId(), true);
         addChange(changes, "channelName", "渠道名称", current.getChannelName(), clean(form.getChannelName()), false);
         addChange(changes, "channelDescription", "渠道说明", current.getChannelDescription(), clean(form.getChannelDescription()), false);
-        addChange(changes, "iconSourceUrl", "图标", current.getIconSourceUrl(), clean(form.getIconSourceUrl()), false);
-        addChange(changes, "iconStorageKey", "图标存储", current.getIconStorageKey(), clean(form.getIconStorageKey()), false);
         addChange(changes, "sourceKind", "来源形式", current.getSourceKind(), normalizeEnum(form.getSourceKind()), true);
         addChange(changes, "hotlistEnabled", "热榜能力", current.getHotlistEnabled(), form.getHotlistEnabled(), true);
         addChange(changes, "subscriptionEnabled", "订阅能力", current.getSubscriptionEnabled(), form.getSubscriptionEnabled(), true);
         addChange(changes, "recommendedInspirationType", "推荐灵感类型", current.getRecommendedInspirationType(), normalizeEnum(form.getRecommendedInspirationType()), false);
         addChange(changes, "entryType", "目录类型", current.getEntryType(), normalizeEnum(form.getEntryType()), true);
         addChange(changes, "primaryHotlist", "平台主榜", current.getPrimaryHotlist(), form.getPrimaryHotlist(), true);
-        addChange(changes, "regionOverride", "地区覆盖", current.getRegionOverride(), clean(form.getRegionOverride()), false);
-        addChange(changes, "languageOverride", "语言覆盖", current.getLanguageOverride(), normalizeLanguage(form.getLanguageOverride()), false);
-        addChange(changes, "timezoneOverride", "时区覆盖", current.getTimezoneOverride(), clean(form.getTimezoneOverride()), false);
         addChange(changes, "hotlistCatalogVisible", "热榜目录可见", current.getHotlistCatalogVisible(), form.getHotlistCatalogVisible(), true);
         addChange(changes, "subscriptionCatalogVisible", "订阅目录可见", current.getSubscriptionCatalogVisible(), form.getSubscriptionCatalogVisible(), true);
         addChange(changes, "followable", "允许新订阅", current.getFollowable(), form.getFollowable(), true);
         addChange(changes, "collectPolicy", "采集策略", current.getCollectPolicy(), normalizeEnum(form.getCollectPolicy()), false);
         addChange(changes, "collectMode", "采集模式", current.getCollectMode(), normalizeEnum(form.getCollectMode()), true);
         addChange(changes, "adapterCode", "Adapter", current.getAdapterCode(), clean(form.getAdapterCode()), true);
-        addChange(changes, "authMode", "认证模式", current.getAuthMode(), normalizeEnum(form.getAuthMode()), true);
         addChange(changes, "sourceUrl", "来源地址", current.getSourceUrl(), normalizeSourceUrl(form.getSourceUrl()), true);
         addChange(changes, "homeUrl", "渠道主页", current.getHomeUrl(), clean(form.getHomeUrl()), false);
         addChange(changes, "templateSchemaJson", "参数 Schema", current.getTemplateSchemaJson(), requireJsonObject(form.getTemplateSchemaJson(), "参数 Schema"), true);
-        addChange(changes, "configSchemaVersion", "配置结构版本", current.getConfigSchemaVersion(), clean(form.getConfigSchemaVersion()), true);
         addChange(changes, "configJson", "采集配置", current.getConfigJson(), requireJsonObject(form.getConfigJson(), "采集配置"), true);
-        addChange(changes, "credentialProfileKey", "凭据引用", current.getCredentialProfileKey(), clean(form.getCredentialProfileKey()), true);
         addChange(changes, "refreshIntervalSeconds", "采集间隔", current.getRefreshIntervalSeconds(), form.getRefreshIntervalSeconds(), false);
         addChange(changes, "priority", "调度优先级", current.getPriority(), form.getPriority(), false);
         addChange(changes, "lifecycleStatus", "生命周期", current.getLifecycleStatus(), normalizeEnum(form.getLifecycleStatus()), true);
@@ -745,7 +686,7 @@ public class InspirationAdminChannelManagementService {
     private boolean rebuildRequired(List<InspirationAdminFieldChangeVO> changes) {
         Set<String> rebuildFields = Set.of(
                 "platformId", "sourceKind", "hotlistEnabled", "subscriptionEnabled", "primaryHotlist",
-                "collectMode", "adapterCode", "sourceUrl", "configSchemaVersion", "configJson", "heatWeight"
+                "collectMode", "adapterCode", "sourceUrl", "configJson", "heatWeight"
         );
         return changes.stream().map(InspirationAdminFieldChangeVO::getFieldCode).anyMatch(rebuildFields::contains);
     }
@@ -767,30 +708,22 @@ public class InspirationAdminChannelManagementService {
         payload.put("platformId", form.getPlatformId());
         payload.put("channelName", clean(form.getChannelName()));
         payload.put("channelDescription", clean(form.getChannelDescription()));
-        payload.put("iconSourceUrl", clean(form.getIconSourceUrl()));
-        payload.put("iconStorageKey", clean(form.getIconStorageKey()));
         payload.put("sourceKind", normalizeEnum(form.getSourceKind()));
         payload.put("hotlistEnabled", Boolean.TRUE.equals(form.getHotlistEnabled()));
         payload.put("subscriptionEnabled", Boolean.TRUE.equals(form.getSubscriptionEnabled()));
         payload.put("recommendedInspirationType", normalizeEnum(form.getRecommendedInspirationType()));
         payload.put("entryType", normalizeEnum(form.getEntryType()));
         payload.put("primaryHotlist", Boolean.TRUE.equals(form.getPrimaryHotlist()));
-        payload.put("regionOverride", clean(form.getRegionOverride()));
-        payload.put("languageOverride", normalizeLanguage(form.getLanguageOverride()));
-        payload.put("timezoneOverride", clean(form.getTimezoneOverride()));
         payload.put("hotlistCatalogVisible", Boolean.TRUE.equals(form.getHotlistCatalogVisible()));
         payload.put("subscriptionCatalogVisible", Boolean.TRUE.equals(form.getSubscriptionCatalogVisible()));
         payload.put("followable", Boolean.TRUE.equals(form.getFollowable()));
         payload.put("collectPolicy", normalizeEnum(form.getCollectPolicy()));
         payload.put("collectMode", normalizeEnum(form.getCollectMode()));
         payload.put("adapterCode", clean(form.getAdapterCode()));
-        payload.put("authMode", normalizeEnum(form.getAuthMode()));
         payload.put("sourceUrl", normalizeSourceUrl(form.getSourceUrl()));
         payload.put("homeUrl", clean(form.getHomeUrl()));
         payload.set("templateSchema", JsonPayloads.parseJson(requireJsonObject(form.getTemplateSchemaJson(), "参数 Schema")));
-        payload.put("configSchemaVersion", clean(form.getConfigSchemaVersion()));
         payload.set("config", JsonPayloads.parseJson(requireJsonObject(form.getConfigJson(), "采集配置")));
-        payload.put("credentialProfileKey", clean(form.getCredentialProfileKey()));
         payload.put("refreshIntervalSeconds", form.getRefreshIntervalSeconds());
         payload.put("priority", form.getPriority());
         payload.put("lifecycleStatus", normalizeEnum(form.getLifecycleStatus()));
@@ -915,18 +848,6 @@ public class InspirationAdminChannelManagementService {
         }
     }
 
-    private void validateOptionalTimezone(String value) {
-        String timezone = clean(value);
-        if (timezone.isBlank()) {
-            return;
-        }
-        try {
-            ZoneId.of(timezone);
-        } catch (Exception exception) {
-            throw new BusinessException(Code.INSP_INVALID_ARGUMENT, "渠道时区必须使用有效 IANA 时区");
-        }
-    }
-
     private String normalizeManualReason(InspirationAdminChannelUpdateForm form) {
         return Boolean.TRUE.equals(form.getManualRequired())
                 ? normalizeEnum(form.getManualRequiredReason())
@@ -1027,10 +948,6 @@ public class InspirationAdminChannelManagementService {
 
     private String normalizeEnum(String value) {
         return clean(value).toLowerCase(Locale.ROOT);
-    }
-
-    private String normalizeLanguage(String value) {
-        return clean(value).toLowerCase(Locale.ROOT).replace('_', '-');
     }
 
     private String nullableText(String value) {
