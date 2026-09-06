@@ -237,10 +237,7 @@ public final class InspirationChannelStatePolicy {
         if ("blocked".equals(complianceStatus)) {
             return "compliance_blocked";
         }
-        if ("restricted".equals(lifecycleStatus)) {
-            return "lifecycle_restricted";
-        }
-        if (!Set.of("active", "paused", "disabled").contains(lifecycleStatus)) {
+        if (!Set.of("active", "paused", "restricted").contains(lifecycleStatus)) {
             return "lifecycle_" + defaultText(lifecycleStatus, "candidate");
         }
         return "none";

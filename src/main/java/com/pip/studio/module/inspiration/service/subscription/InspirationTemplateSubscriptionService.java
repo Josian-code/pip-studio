@@ -11,6 +11,8 @@ import com.pip.studio.module.inspiration.entity.TbInspirationChannel;
 import com.pip.studio.module.inspiration.mapper.TbInspirationChannelMapper;
 import com.pip.studio.module.inspiration.model.form.InspirationTemplateSubscriptionForm;
 import com.pip.studio.module.inspiration.model.vo.InspirationFollowVO;
+import com.pip.studio.module.inspiration.model.vo.InspirationSourceRecognitionVO;
+import com.pip.studio.module.inspiration.model.vo.InspirationSourceSampleVO;
 import com.pip.studio.module.inspiration.service.hotspot.HotspotIdentityService;
 import com.pip.studio.module.inspiration.service.hotspot.HotspotSourceFetchService;
 import com.pip.studio.module.inspiration.service.ops.HotspotSubscriptionProviderProperties;
@@ -23,7 +25,6 @@ import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -81,44 +82,65 @@ public class InspirationTemplateSubscriptionService {
             WorkspaceRequestContext context,
             InspirationTemplateSubscriptionForm form
     ) {
-        WorkspaceRequestContext safeContext = requireContext(context);
-        TbInspirationChannel template = requireTemplate(form == null ? null : form.getTemplateChannelId());
-        String inspirationType = requireInspirationType(form == null ? "" : form.getInspirationType());
+        PreparedTemplate prepared = prepare(context, form);
+        return persistenceService.createOrReuseTemplateInstance(context, prepared.template(), prepared.url(),
+                prepared.name(), form.getInspirationType(), prepared.homeUrl(), prepared.parameterHash(),
+                prepared.parametersJson(), form,
+                JsonPayloads.parseJson(prepared.result().diagnosticJson()).path("feedMetadata"));
+    }
+
+    public InspirationSourceRecognitionVO preview(
+            WorkspaceRequestContext context, InspirationTemplateSubscriptionForm form) {
+        PreparedTemplate prepared = prepare(context, form);
+        JsonNode metadata = JsonPayloads.parseJson(prepared.result().diagnosticJson()).path("feedMetadata");
+        return InspirationSourceRecognitionVO.builder()
+                .status("feed_ready").normalizedUrl(prepared.url()).suggestedName(prepared.name())
+                .description(metadata.path("description").asText("")).iconUrl(metadata.path("iconUrl").asText(""))
+                .homeUrl(prepared.homeUrl()).htmlDiscovered(false)
+                .recommendedType(InspirationChannelCatalogService.recommendedType(prepared.result().items()))
+                .sampleCount(prepared.result().items().size()).message("模板来源预览成功")
+                .samples(InspirationSourceSampleVO.from(prepared.result().items(), VALIDATION_SAMPLE_LIMIT)).build();
+    }
+
+    private PreparedTemplate prepare(WorkspaceRequestContext context, InspirationTemplateSubscriptionForm form) {
+        requireContext(context);
+        persistenceService.requireSourceCreation(false);
+        if (form == null) throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        form.validateSettings();
+        TbInspirationChannel template = requireTemplate(form.getTemplateChannelId());
+        requireInspirationType(form.getInspirationType());
         Map<String, String> parameters = requireParameters(
                 template.getTemplateSchemaJson(),
-                form == null ? Map.of() : form.getParameters()
+                form.getParameters()
         );
         JsonNode config = requireObject(template.getConfigJson());
         RenderedFeed renderedFeed = renderFeedUrl(template, config, parameters);
         String requestedUrl = renderedFeed.url();
         String channelName = channelName(template, config, parameters);
-        String normalizedRequestedUrl = requirePublicUrl(identityService.canonicalUrl(requestedUrl));
-        HotspotFetchResult validation = sourceFetchService.fetchResult(fetchChannel(template, channelName, normalizedRequestedUrl),
+        String normalizedRequestedUrl = identityService.canonicalSourceUrl(requestedUrl);
+        ObjectNode instanceParameters = instanceParameters(renderedFeed, parameters);
+        HotspotFetchResult validation = sourceFetchService.fetchResult(
+                fetchChannel(template, channelName, normalizedRequestedUrl, instanceParameters),
                 VALIDATION_SAMPLE_LIMIT
         );
-        if (validation == null || validation.items() == null || validation.items().isEmpty()) {
+        if (validation == null || validation.items() == null || validation.items().isEmpty()
+                && !JsonPayloads.parseJson(validation.diagnosticJson()).path("feedParsed").asBoolean(false)) {
             throw new BusinessException(Code.HOTSPOT_SOURCE_EMPTY_RESULT);
         }
         String finalRequestUrl = JsonPayloads.textField(
                 JsonPayloads.parseJson(validation.diagnosticJson()),
-                "finalRequestUrl"
+                "resolvedFeedUrl"
         );
-        String normalizedUrl = requirePublicUrl(identityService.canonicalUrl(
-                finalRequestUrl.isBlank() ? normalizedRequestedUrl : finalRequestUrl
-        ));
-        ObjectNode instanceParameters = instanceParameters(renderedFeed, parameters);
+        String normalizedUrl = identityService.canonicalSourceUrl(
+                !"direct".equals(renderedFeed.providerType()) || finalRequestUrl.isBlank()
+                        ? normalizedRequestedUrl : finalRequestUrl);
         String instanceParametersJson = JsonPayloads.toJsonString(instanceParameters);
         String instanceParameterHash = identityService.sha256(instanceParametersJson);
-        return persistenceService.createOrReuseTemplateInstance(
-                safeContext,
-                template,
-                normalizedUrl,
-                channelName,
-                inspirationType,
-                renderedHomeUrl(template, config, parameters),
-                instanceParameterHash,
-                instanceParametersJson
-        );
+        JsonNode metadata = JsonPayloads.parseJson(validation.diagnosticJson()).path("feedMetadata");
+        return new PreparedTemplate(template, normalizedUrl,
+                firstNotBlank(metadata.path("title").asText(""), channelName),
+                firstNotBlank(metadata.path("homeUrl").asText(""), renderedHomeUrl(template, config, parameters)),
+                instanceParameterHash, instanceParametersJson, validation);
     }
 
     private TbInspirationChannel requireTemplate(Long templateChannelId) {
@@ -240,8 +262,7 @@ public class InspirationTemplateSubscriptionService {
         if (!urlTemplate.isBlank()) {
             return new RenderedFeed(
                     renderTemplate(urlTemplate, renderedParameters),
-                    "direct",
-                    ""
+                    "direct"
             );
         }
         String routeTemplate = firstNotBlank(
@@ -254,24 +275,27 @@ public class InspirationTemplateSubscriptionService {
         if (isHttpUrl(routeTemplate)) {
             return new RenderedFeed(
                     renderTemplate(routeTemplate, renderedParameters),
-                    "direct",
-                    ""
+                    "direct"
             );
         }
         String providerType = providerType(template, config, routeTemplate);
-        String providerBaseUrl = providerBaseUrl(providerType);
+        providerBaseUrl(providerType);
         if ("rss-bridge".equals(providerType)) {
+            ObjectNode bridgeParameters = JsonPayloads.objectNode();
+            parameters.forEach(bridgeParameters::put);
+            bridgeParameters.put("providerType", providerType);
+            ObjectNode bridgeConfig = HotspotSubscriptionProviderProperties.templateSourceConfig(
+                    "", "", config, bridgeParameters);
             return new RenderedFeed(
-                    renderBridgeUrl(config, providerBaseUrl, routeTemplate, renderedParameters),
-                    providerType,
-                    providerBaseUrl
+                    JsonPayloads.parseJson(providerProperties.resolveRuntimeConfig(
+                            JsonPayloads.toJsonString(bridgeConfig))).path("feedUrl").asText(""),
+                    providerType
             );
         }
         String route = renderTemplate(routeTemplate, renderedParameters);
         return new RenderedFeed(
-                providerBaseUrl.replaceAll("/+$", "") + "/" + route.replaceAll("^/+", ""),
-                providerType,
-                providerBaseUrl
+                "rsshub://" + route.replaceAll("^/+", ""),
+                providerType
         );
     }
 
@@ -323,44 +347,7 @@ public class InspirationTemplateSubscriptionService {
         if (configured.isBlank()) {
             throw new BusinessException(Code.HOTSPOT_SUBSCRIPTION_PROVIDER_UNAVAILABLE);
         }
-        return requirePublicUrl(identityService.canonicalUrl(configured));
-    }
-
-    private String renderBridgeUrl(
-            JsonNode config,
-            String providerBaseUrl,
-            String routeTemplate,
-            Map<String, String> parameters
-    ) {
-        String bridgeName = firstNotBlank(
-                JsonPayloads.textField(config, "bridgeName"),
-                routeTemplate
-        );
-        if (bridgeName.isBlank()) {
-            throw new BusinessException(Code.PARAM_VERIFY_FAILED);
-        }
-        Map<String, String> query = new LinkedHashMap<>();
-        query.put("action", "display");
-        query.put("bridge", bridgeName);
-        String bridgeContext = clean(JsonPayloads.textField(config, "bridgeContext"));
-        if (isNamedBridgeContext(bridgeContext)) {
-            query.put("context", bridgeContext);
-        }
-        parameters.forEach(query::put);
-        query.put("format", "Atom");
-        String queryString = query.entrySet().stream()
-                .map(entry -> urlEncode(entry.getKey()) + "=" + urlEncode(entry.getValue()))
-                .reduce((left, right) -> left + "&" + right)
-                .orElse("");
-        return providerBaseUrl.replaceAll("[?&/]+$", "") + "/?" + queryString;
-    }
-
-    private boolean isNamedBridgeContext(String bridgeContext) {
-        String context = clean(bridgeContext);
-        return !context.isBlank()
-                && !"default".equalsIgnoreCase(context)
-                && !"global".equalsIgnoreCase(context)
-                && !context.chars().allMatch(Character::isDigit);
+        return requirePublicUrl(identityService.canonicalSourceUrl(configured));
     }
 
     private String renderTemplate(String template, Map<String, String> parameters) {
@@ -479,7 +466,7 @@ public class InspirationTemplateSubscriptionService {
     ) {
         String homeUrlTemplate = JsonPayloads.textField(config, "homeUrlTemplate");
         if (!homeUrlTemplate.isBlank()) {
-            return requirePublicUrl(identityService.canonicalUrl(
+            return requirePublicUrl(identityService.canonicalSourceUrl(
                     renderCurlyTemplate(homeUrlTemplate, parameters)
             ));
         }
@@ -489,11 +476,11 @@ public class InspirationTemplateSubscriptionService {
     private HotspotFetchChannelDTO fetchChannel(
             TbInspirationChannel template,
             String channelName,
-            String normalizedUrl
+            String normalizedUrl,
+            JsonNode parameters
     ) {
-        ObjectNode config = JsonPayloads.objectNode();
-        config.put("feedUrl", normalizedUrl);
-        config.put("sourceName", channelName);
+        ObjectNode config = HotspotSubscriptionProviderProperties.templateSourceConfig(
+                normalizedUrl, channelName, JsonPayloads.parseJson(template.getConfigJson()), parameters);
         return new HotspotFetchChannelDTO(
                 "template-rss-validation-" + template.getId(),
                 channelName,
@@ -516,9 +503,6 @@ public class InspirationTemplateSubscriptionService {
         ObjectNode result = JsonPayloads.objectNode();
         if (!renderedFeed.providerType().isBlank() && !"direct".equals(renderedFeed.providerType())) {
             result.put("providerType", renderedFeed.providerType());
-        }
-        if (!renderedFeed.providerBaseUrl().isBlank()) {
-            result.put("providerBaseUrl", renderedFeed.providerBaseUrl());
         }
         parameters.forEach(result::put);
         return result;
@@ -587,6 +571,9 @@ public class InspirationTemplateSubscriptionService {
         return "";
     }
 
-    private record RenderedFeed(String url, String providerType, String providerBaseUrl) {
+    private record RenderedFeed(String url, String providerType) {
     }
+
+    private record PreparedTemplate(TbInspirationChannel template, String url, String name, String homeUrl,
+                                    String parameterHash, String parametersJson, HotspotFetchResult result) {}
 }

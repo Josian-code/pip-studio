@@ -18,9 +18,13 @@ public class InspirationHtmlSubscriptionPreviewVO {
     String suggestedName;
     String itemSelector;
     String titleSelector;
+    String titleAttribute;
     String linkSelector;
     String linkAttribute;
     String summarySelector;
+    String summaryAttribute;
+    String contentSelector;
+    String encoding;
     String publishedTimeSelector;
     String publishedTimeAttribute;
     String imageSelector;

@@ -10,7 +10,6 @@ import com.pip.studio.common.util.TextValues;
 import com.pip.studio.module.material.entity.TbMediaAsset;
 import com.pip.studio.module.material.mapper.TbMediaAssetMapper;
 import com.pip.studio.module.material.model.dto.MediaAssetRefDTO;
-import com.pip.studio.module.material.model.vo.FilePreviewVO;
 import com.pip.studio.module.material.model.vo.MaterialAssetVO;
 import com.pip.studio.module.material.service.MediaStorageService.StoredMedia;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
@@ -44,7 +43,6 @@ public class MediaAssetService {
 
     private final TbMediaAssetMapper mediaAssetMapper;
     private final MediaStorageService mediaStorageService;
-    private final FileService fileService;
     private final ObjectStorageService objectStorageService;
 
     /**
@@ -146,28 +144,6 @@ public class MediaAssetService {
             throw new BusinessException(Code.RESOURCE_NOT_FOUND);
         }
         return toMaterialAssetVO(asset);
-    }
-
-    /**
-     * 按工作空间归属获取素材文件预览地址。
-     *
-     * @param context         工作空间上下文
-     * @param materialAssetId 素材资产 ID
-     * @return 素材文件预览地址
-     */
-    public FilePreviewVO previewMaterialAsset(WorkspaceRequestContext context, Long materialAssetId) {
-        requireWorkspaceContext(context);
-        TbMediaAsset asset = findWorkspaceAsset(context.getWorkspaceId(), materialAssetId);
-        if (asset == null || !STATUS_ACTIVE.equals(asset.getStatus())) {
-            throw new BusinessException(Code.RESOURCE_NOT_FOUND);
-        }
-        if (isObjectStorageKind(asset.getStorageKind())) {
-            return fileService.previewFile(context, asset.getStorageKey());
-        }
-        return FilePreviewVO.builder()
-                .storageKey(blank(asset.getStorageKey()))
-                .fileUrl(blank(asset.getStorageKey()))
-                .build();
     }
 
     /**

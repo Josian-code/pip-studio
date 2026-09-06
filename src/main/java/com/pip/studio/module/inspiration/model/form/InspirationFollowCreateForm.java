@@ -8,7 +8,8 @@ import lombok.Data;
  */
 @Data
 @Schema(name = "InspirationFollowCreateForm", description = "创建灵感关注请求")
-public class InspirationFollowCreateForm {
+@lombok.EqualsAndHashCode(callSuper = true)
+public class InspirationFollowCreateForm extends InspirationSubscriptionSettingsForm {
 
     @Schema(description = "关注场景：hotlist、subscription")
     private String followScene;

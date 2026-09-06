@@ -44,6 +44,12 @@ public class HotspotChannelValidationService {
             TbInspirationChannel channel,
             BooleanSupplier cancellationChecker
     ) {
+        return validate(channel, cancellationChecker, false);
+    }
+
+    HotspotSourceValidationResult validate(
+            TbInspirationChannel channel, BooleanSupplier cancellationChecker, boolean adminInspection
+    ) {
         String safeChannelKey = channelKey(channel);
         String safeChannelName = channelLabel(channel);
         BooleanSupplier safeChecker = safeCancellationChecker(cancellationChecker);
@@ -56,7 +62,7 @@ public class HotspotChannelValidationService {
                     "entry_not_executable"
             );
         }
-        if ("blocked".equals(clean(channel == null ? "" : channel.getComplianceStatus()))) {
+        if (!adminInspection && "blocked".equals(clean(channel == null ? "" : channel.getComplianceStatus()))) {
             return validationFailure(
                     safeChannelKey,
                     safeChannelName,
@@ -156,6 +162,16 @@ public class HotspotChannelValidationService {
         }
     }
 
+    /** 对待保存草稿执行同一采集链路，只返回样例，不写入采集事实。 */
+    public HotspotFetchResult preview(TbInspirationChannel channel) {
+        if (channel == null || !"executable_channel".equals(channel.getEntryType())
+                || "blocked".equals(channel.getComplianceStatus())) {
+            throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED);
+        }
+        channelConfigGuard.validateRawConfigJson(channel.getConfigJson());
+        return stageExecutor.executeFetch(() -> channelFetchService.fetch(channel));
+    }
+
     private HotspotSourceValidationResult validationFailure(
             String channelKey,
             String channelName,
@@ -192,7 +208,7 @@ public class HotspotChannelValidationService {
             try {
                 return checker.getAsBoolean();
             } catch (Exception ignored) {
-                return false;
+                return true;
             }
         };
     }

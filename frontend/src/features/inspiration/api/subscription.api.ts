@@ -13,6 +13,7 @@ import type {
   InspirationSubscriptionPage,
   InspirationSubscriptionQuery,
   InspirationTargetId,
+  InspirationSubscriptionSettings,
 } from "./types";
 
 export type {
@@ -71,24 +72,28 @@ export function listInspirationFollows(
 /**
  * 创建或重新激活平台、热榜渠道或订阅频道关注。
  */
-export function createInspirationFollow(payload: {
-  followScene: "hotlist" | "subscription";
-  inspirationType?: InspirationContentType | "hotlist" | undefined;
-  targetId: InspirationTargetId;
-  targetType: "platform" | "channel";
-}) {
+export function createInspirationFollow(
+  payload: InspirationSubscriptionSettings & {
+    followScene: "hotlist" | "subscription";
+    inspirationType?: InspirationContentType | "hotlist" | undefined;
+    targetId: InspirationTargetId;
+    targetType: "platform" | "channel";
+  }
+) {
   return apiPostJson<InspirationFollow>("/inspiration/follow/create", payload);
 }
 
 /**
  * 更新关注项的置顶和排序。
  */
-export function updateInspirationFollow(payload: {
-  followId: InspirationTargetId;
-  inspirationType?: InspirationContentType | undefined;
-  pinned?: boolean | undefined;
-  sortWeight?: number | undefined;
-}) {
+export function updateInspirationFollow(
+  payload: InspirationSubscriptionSettings & {
+    followId: InspirationTargetId;
+    inspirationType?: InspirationContentType | undefined;
+    pinned?: boolean | undefined;
+    sortWeight?: number | undefined;
+  }
+) {
   return apiPostJson<InspirationFollow>("/inspiration/follow/update", payload);
 }
 
@@ -145,22 +150,24 @@ export function getInspirationSubscriptionDetail(itemId: InspirationTargetId) {
 export function fetchInspirationSubscriptionContent(itemId: InspirationTargetId) {
   const formData = new FormData();
   formData.append("itemId", String(itemId));
-  return apiPostForm<InspirationContentFetchResult>("/inspiration/subscription/item/content/fetch", formData)
-    .then((result) => ({
+  return apiPostForm<InspirationContentFetchResult>("/inspiration/subscription/item/content/fetch", formData).then(
+    (result) => ({
       ...result,
       contentStatus: normalizeInspirationContentStatus(result.contentStatus),
-    }));
+    })
+  );
 }
 
 /**
  * 查询按需原文补齐状态。
  */
 export function getInspirationSubscriptionContentStatus(itemId: InspirationTargetId) {
-  return apiGet<InspirationContentStatusResult>("/inspiration/subscription/item/content/status", { query: { itemId } })
-    .then((result) => ({
-      ...result,
-      contentStatus: normalizeInspirationContentStatus(result.contentStatus),
-    }));
+  return apiGet<InspirationContentStatusResult>("/inspiration/subscription/item/content/status", {
+    query: { itemId },
+  }).then((result) => ({
+    ...result,
+    contentStatus: normalizeInspirationContentStatus(result.contentStatus),
+  }));
 }
 
 /**

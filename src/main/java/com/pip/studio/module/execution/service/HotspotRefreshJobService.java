@@ -10,6 +10,7 @@ import com.pip.studio.module.inspiration.model.dto.HotspotCollectExecutionContex
 import com.pip.studio.module.inspiration.model.dto.HotspotSourceValidationResult;
 import com.pip.studio.module.inspiration.model.vo.HotspotRefreshVO;
 import com.pip.studio.module.inspiration.service.hotspot.HotspotRefreshOrchestrationService;
+import com.pip.studio.module.inspiration.service.admin.InspirationAdminChannelManagementService;
 import com.pip.studio.module.inspiration.service.ops.HotspotRateLimitService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -55,6 +56,12 @@ public class HotspotRefreshJobService implements JobQueueTaskHandler {
     private final String workerId = buildWorkerId();
     private TaskScheduler jobLeaseHeartbeatScheduler;
     private HotspotCollectionTelemetry telemetry;
+    private InspirationAdminChannelManagementService channelManagementService;
+
+    @Autowired
+    public void setChannelManagementService(InspirationAdminChannelManagementService channelManagementService) {
+        this.channelManagementService = channelManagementService;
+    }
 
     /**
      * 注入独立 Job 租约心跳调度器。单元测试直接构造服务时允许为空。
@@ -173,17 +180,16 @@ public class HotspotRefreshJobService implements JobQueueTaskHandler {
      * @param task 已认领任务
      */
     public void executeClaimedJob(TbJob task) {
-        JsonNode input = JobPayloads.parseJsonNode(task.getInputJson());
-        Long userId = longValue(input.get("user_id"));
+        // 权限始终绑定持久化操作者，不能让任务载荷里的 user_id 冒充管理员。
         try {
             if (isCancelRequested(task)) {
                 finishJob(task, "canceled", currentOutput(task.getId()), "任务已取消");
                 return;
             }
             if ("validateHotspotChannel".equals(action(task))) {
-                runValidationJob(task, userId);
+                runValidationJob(task);
             } else {
-                runGlobalRefreshJob(task, userId);
+                runGlobalRefreshJob(task);
             }
         } catch (Exception ex) {
             ObjectNode output = JobPayloads.objectNode();
@@ -192,8 +198,8 @@ public class HotspotRefreshJobService implements JobQueueTaskHandler {
         }
     }
 
-    private void runValidationJob(TbJob task, Long inputUserId) {
-        Long operatorUserId = inputUserId == null ? task.getUserId() : inputUserId;
+    private void runValidationJob(TbJob task) {
+        Long operatorUserId = task.getUserId();
         String channelKey = channelKey(task);
         if (channelKey.isBlank()) {
             throw new IllegalStateException("热点验证 Job 必须绑定单个渠道");
@@ -203,7 +209,8 @@ public class HotspotRefreshJobService implements JobQueueTaskHandler {
                 task.getExecutionToken(),
                 task.getWorkspaceId(),
                 operatorUserId,
-                triggerType(task)
+                triggerType(task),
+                channelId(task)
         );
         HotspotSourceValidationResult validation = hotspotRefreshOrchestrationService.validateSource(
                 executionContext,
@@ -236,8 +243,8 @@ public class HotspotRefreshJobService implements JobQueueTaskHandler {
         finishJob(task, validation.ok() ? "completed" : "failed", output, validation.message());
     }
 
-    private void runGlobalRefreshJob(TbJob task, Long inputUserId) {
-        Long operatorUserId = inputUserId == null ? task.getUserId() : inputUserId;
+    private void runGlobalRefreshJob(TbJob task) {
+        Long operatorUserId = task.getUserId();
         String channelKey = channelKey(task);
         String triggerType = triggerType(task);
         if (channelKey.isBlank()) {
@@ -248,14 +255,20 @@ public class HotspotRefreshJobService implements JobQueueTaskHandler {
                 task.getExecutionToken(),
                 task.getWorkspaceId(),
                 operatorUserId,
-                triggerType
+                triggerType,
+                channelId(task)
         );
-        HotspotRefreshVO refresh = hotspotRefreshOrchestrationService.refreshSource(
-                executionContext,
-                channelKey,
-                () -> isCancelRequested(task)
-        );
+        boolean recovery = "recoverHotspotChannel".equals(action(task));
+        boolean enable = "validateAndEnableHotspotChannel".equals(action(task));
+        boolean adminCollect = enable || "adminCollectHotspotChannel".equals(action(task));
+        HotspotRefreshVO refresh = recovery
+                ? hotspotRefreshOrchestrationService.recoverSource(executionContext, channelKey, () -> isCancelRequested(task))
+                : adminCollect
+                    ? hotspotRefreshOrchestrationService.collectAdminSource(executionContext, channelKey, () -> isCancelRequested(task))
+                    : hotspotRefreshOrchestrationService.refreshSource(executionContext, channelKey, () -> isCancelRequested(task));
         ObjectNode output = JobPayloads.objectNode();
+        output.put("taskAction", enable ? "validate_enable" : recovery ? "recover" : "collect");
+        if (enable) output.put("enabled", false);
         output.put("refreshScope", "channel");
         output.put("channelKey", channelKey);
         output.put("count", intValue(refresh == null ? null : refresh.getCount()));
@@ -285,12 +298,23 @@ public class HotspotRefreshJobService implements JobQueueTaskHandler {
         }
         boolean domainFailed = refresh == null
                 || !Boolean.TRUE.equals(refresh.getOk())
-                || intValue(refresh.getFailedCount()) > 0;
+                || intValue(refresh.getFailedCount()) > 0
+                || (recovery || adminCollect) && (intValue(refresh.getSkippedCount()) > 0
+                || intValue(refresh.getCooldownCount()) > 0
+                || (recovery || enable) && intValue(refresh.getRefreshedCount()) == 0
+                || Boolean.TRUE.equals(refresh.getPartial()));
+        if (enable && !domainFailed) {
+            channelManagementService.enableAfterValidation(executionContext);
+            output.put("enabled", true);
+        }
         finishJob(
                 task,
                 domainFailed ? "failed" : "completed",
                 output,
-                globalRefreshMessage(refresh)
+                enable ? (domainFailed
+                        ? "检测未通过，渠道未启用；请查看本次采集的有效内容和失败诊断。" + globalRefreshMessage(refresh)
+                        : "检测通过，渠道已启用并进入恢复观察，原有归属和订阅设置保持不变。")
+                        : globalRefreshMessage(refresh)
         );
     }
 
@@ -304,6 +328,12 @@ public class HotspotRefreshJobService implements JobQueueTaskHandler {
     private String channelKey(TbJob task) {
         JsonNode input = JobPayloads.parseJsonNode(task == null ? "" : task.getInputJson());
         return JobPayloads.valueOrEmpty(input.path("channel_key").asText(""));
+    }
+
+    private Long channelId(TbJob task) {
+        JsonNode input = JobPayloads.parseJsonNode(task == null ? "" : task.getInputJson());
+        long id = input.path("channel_id").asLong(0);
+        return id > 0 ? id : null;
     }
 
     private String action(TbJob task) {
@@ -405,27 +435,6 @@ public class HotspotRefreshJobService implements JobQueueTaskHandler {
     private String shortToken(String executionToken) {
         String value = JobPayloads.text(executionToken);
         return value.length() <= 8 ? value : value.substring(0, 8);
-    }
-
-    /**
-     * 将对象转换为长整数。
-     *
-     * @param value 原始值
-     * @return 长整数；无法转换时返回 null
-     */
-    private Long longValue(JsonNode value) {
-        if (value == null || value.isMissingNode() || value.isNull()) {
-            return null;
-        }
-        if (value.isNumber()) {
-            return value.asLong();
-        }
-        try {
-            String text = value.asText("").trim();
-            return text.isBlank() ? null : Long.parseLong(text);
-        } catch (Exception ignored) {
-            return null;
-        }
     }
 
     private int intValue(Integer value) {

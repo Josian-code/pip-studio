@@ -7,6 +7,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 class InspirationChannelStatePolicyTest {
 
     @Test
+    void routesEachCapabilityToItsOwnFrontendEntry() {
+        for (String purpose : java.util.List.of("hotlist", "subscription", "dual")) {
+            boolean hotlist = !"subscription".equals(purpose);
+            boolean subscription = !"hotlist".equals(purpose);
+            var state = evaluate("executable_channel", "rss", hotlist, subscription,
+                    true, true, true, "active", "ready", "allowed", false);
+            assertThat(state.hotlistDiscoverable()).as(purpose).isEqualTo(hotlist);
+            assertThat(state.subscriptionDiscoverable()).as(purpose).isEqualTo(subscription);
+            assertThat(state.followable()).as(purpose).isEqualTo(subscription);
+        }
+    }
+
+    @Test
     void derivesIndependentCollectionDiscoveryFollowAndReadStates() {
         InspirationChannelStatePolicy.State active = evaluate(
                 "executable_channel", "rss", true, true, true, true, true,
@@ -28,6 +41,25 @@ class InspirationChannelStatePolicyTest {
         assertThat(paused.subscriptionDiscoverable()).isTrue();
         assertThat(paused.followable()).isTrue();
         assertThat(paused.existingUserReadable()).isTrue();
+    }
+
+    @Test
+    void maintenanceKeepsHistoryReadableButDisabledAndBlockedChannelsDoNot() {
+        for (String lifecycle : java.util.List.of("active", "paused", "restricted", "disabled", "candidate")) {
+            var state = evaluate(
+                    "executable_channel", "rss", false, true, false, false, false,
+                    lifecycle, "invalid", "review", true
+            );
+            assertThat(state.existingUserReadable())
+                    .as(lifecycle)
+                    .isEqualTo(java.util.Set.of("active", "paused", "restricted").contains(lifecycle));
+            var blocked = evaluate(
+                    "executable_channel", "rss", false, true, false, false, true,
+                    lifecycle, "ready", "blocked", false
+            );
+            assertThat(blocked.existingUserReadable()).as(lifecycle).isFalse();
+            assertThat(blocked.readBlockReasonCode()).isEqualTo("compliance_blocked");
+        }
     }
 
     @Test

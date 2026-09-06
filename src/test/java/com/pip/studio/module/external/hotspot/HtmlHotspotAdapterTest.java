@@ -6,8 +6,84 @@ import org.junit.jupiter.api.Test;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class HtmlHotspotAdapterTest {
+
+    @Test
+    void readsAttributesEncodingAndDetailContent() {
+        var calls = new java.util.ArrayList<String>();
+        var adapter = HtmlHotspotAdapter.withResponseLoader(request -> {
+            calls.add(request.url());
+            String body = request.url().endsWith("robots.txt") ? "User-agent: *\nAllow: /"
+                    : request.url().endsWith("/one") ? "<main><div class='body'><p>Detailed article content for this source with meaningful body paragraphs.</p></div></main>"
+                    : "<html><head><title>中文来源</title></head><body><article><a href='/one' title='中文标题'>link</a><p data-summary='中文摘要'></p></article></body></html>";
+            return new HotspotConfiguredRequest.Response(body.getBytes(java.nio.charset.Charset.forName("GB18030")),
+                    200, java.util.Map.of(), request.url(), 0L);
+        });
+        var result = adapter.fetch(new HotspotFetchChannelDTO("test", "test", "html", "https://example.com",
+                """
+                {"pageUrl":"https://example.com","itemSelector":"article","titleSelector":"a","titleAttribute":"title",
+                 "urlSelector":"a","summarySelector":"p","summaryAttribute":"data-summary","encoding":"GB18030",
+                 "detailContentSelector":".body"}
+                """), 5);
+        assertThat(result.items()).hasSize(1);
+        assertThat(result.items().getFirst().title()).isEqualTo("中文标题");
+        assertThat(result.items().getFirst().description()).isEqualTo("中文摘要");
+        assertThat(result.items().getFirst().contentBody()).contains("Detailed article content");
+        assertThat(calls).contains("https://example.com/robots.txt", "https://example.com/one");
+    }
+
+    @Test
+    void fetchesEveryRequestedDetailAndPreservesRichDescriptionWithoutADetailSelector() {
+        String list = "<main>" + java.util.stream.IntStream.rangeClosed(1, 12)
+                .mapToObj(index -> "<article><a href='/items/" + index + "'>Item " + index
+                        + "</a><p><b>Brief</b><img src='/cover.png' onerror='alert(1)'></p></article>")
+                .collect(java.util.stream.Collectors.joining()) + "</main>";
+        var calls = new java.util.ArrayList<String>();
+        var adapter = HtmlHotspotAdapter.withBodyLoader((url, referer) -> {
+            calls.add(url);
+            return url.endsWith("robots.txt") ? "User-agent: *\nAllow: /"
+                    : url.contains("/items/") ? "<div class='body'>Full body " + url + "</div>" : list;
+        });
+        String config = """
+                {"pageUrl":"https://example.com","itemSelector":"article","titleSelector":"a",
+                 "urlSelector":"a","summarySelector":"p","collectionMode":"feed"}
+                """;
+        var detailConfig = com.pip.studio.common.util.JsonPayloads.parseJson(config);
+        ((com.fasterxml.jackson.databind.node.ObjectNode) detailConfig).put("detailContentSelector", ".body");
+        var result = adapter.fetch(new HotspotFetchChannelDTO("test", "test", "html", "https://example.com",
+                detailConfig.toString()), 12);
+        assertThat(result.items()).hasSize(12).allSatisfy(item ->
+                assertThat(item.contentBody()).contains("Full body", item.url()));
+        assertThat(calls.stream().filter(url -> url.contains("/items/"))).hasSize(12);
+
+        calls.clear();
+        var preview = adapter.fetch(new HotspotFetchChannelDTO("test", "test", "html", "https://example.com", config), 3);
+        assertThat(preview.items()).hasSize(3).allSatisfy(item ->
+                assertThat(item.contentBody()).contains("<b>Brief</b>", "https://example.com/cover.png")
+                        .doesNotContain("onerror"));
+        assertThat(calls).containsExactly("https://example.com");
+    }
+
+    @Test
+    void doesNotPublishPartialFullContentWhenRobotsDisallowsOrCollectionIsCancelled() {
+        var adapter = HtmlHotspotAdapter.withBodyLoader((url, referer) -> url.endsWith("robots.txt")
+                ? "User-agent: *\nDisallow: /"
+                : "<article><a href='/item'>Example title</a></article>");
+        var channel = new HotspotFetchChannelDTO("test", "test", "html", "https://example.com", """
+                {"pageUrl":"https://example.com","itemSelector":"article","titleSelector":"a",
+                 "urlSelector":"a","detailContentSelector":".body","collectionMode":"feed"}
+                """);
+        assertThatThrownBy(() -> adapter.fetch(channel, 10)).hasMessageContaining("robots");
+        Thread.currentThread().interrupt();
+        try {
+            assertThatThrownBy(() -> adapter.fetch(channel, 10)).hasMessageContaining("已取消");
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+        } finally {
+            Thread.interrupted();
+        }
+    }
 
     @Test
     void parsesDongchediServerRenderedTodayNewsLinks() {
@@ -441,6 +517,8 @@ class HtmlHotspotAdapterTest {
         assertThat(item.hot()).isGreaterThan(0D);
         assertThat(item.rawHeatValue()).isEqualTo(0D);
         assertThat(item.heatSignalType()).isEqualTo("rankFallback");
+        assertThat(item.rawHeatText()).isBlank();
+        assertThat(item.metricJson()).isEqualTo("{}");
         assertThat(item.heatConfidence()).isLessThan(0.5D);
         assertThat(result.diagnosticJson()).contains("\"parsedItemCount\":1");
     }

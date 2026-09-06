@@ -61,14 +61,212 @@ import static org.assertj.core.api.Assertions.assertThat;
 class HotspotBatchMapperPostgresIT {
 
     private static final String[] MAPPER_RESOURCES = {
+            "mapper/TbJobMapper.xml",
             "mapper/TbInspirationChannelItemMapper.xml",
             "mapper/TbHotspotItemMapper.xml",
             "mapper/TbInspirationItemObservationMapper.xml",
             "mapper/TbInspirationIndustryRelationMapper.xml",
             "mapper/TbInspirationChannelMapper.xml",
             "mapper/TbInspirationCollectRecordMapper.xml",
+            "mapper/TbInspirationConfigProfileMapper.xml",
             "mapper/TbInspirationWebSubSubscriptionMapper.xml"
     };
+
+    @Test
+    void currentPolicySaveLocksReplacesAndAuditsWithoutCommittingLiveSettings() throws Exception {
+        assertThat(Boolean.getBoolean("hotspot.mapper.postgres")).isTrue();
+        var dataSource = new PooledDataSource("org.postgresql.Driver",
+                property("hotspot.mapper.db.url", "jdbc:postgresql://localhost:15432/pip_studio"),
+                property("hotspot.mapper.db.username", "pip_studio"),
+                property("hotspot.mapper.db.password", "pip_studio_dev"));
+        Long savedId;
+        long originalCount;
+        try {
+            var factory = sqlSessionFactory(dataSource);
+            try (var session = factory.openSession(false)) {
+                var mapper = session.getMapper(TbInspirationConfigProfileMapper.class);
+                var auditMapper = session.getMapper(com.pip.studio.module.audit.mapper.TbAuditLogMapper.class);
+                var service = new com.pip.studio.module.inspiration.service.ops.InspirationNewsConfigService(
+                        mapper, new com.pip.studio.module.audit.service.AuditLogService(auditMapper), Clock.systemUTC());
+                originalCount = mapper.selectCount(null);
+                var current = service.currentPublishedProfile("reading");
+                var form = new com.pip.studio.module.inspiration.model.form.admin.InspirationAdminConfigSaveForm();
+                form.setConfigType("reading");
+                form.setExpectedProfileId(current == null ? 0L : current.getProfileId());
+                form.setValues(service.effectiveConfig("reading").put("listCacheSeconds", 42));
+                var saved = service.saveCurrent(form, 9L);
+                savedId = saved.getProfileId();
+                assertThat(service.integer("reading", "listCacheSeconds")).isEqualTo(42);
+                assertThat(service.listProfiles()).hasSize(9);
+                assertThat(mapper.selectCount(null)).isEqualTo(originalCount + 1);
+                if (current != null) {
+                    assertThat(mapper.selectById(current.getProfileId()).getStatus()).isEqualTo("archived");
+                    assertThat(mapper.selectById(current.getProfileId()).getConfigJson()).isEqualTo(current.getConfigJson());
+                }
+                assertThat(auditMapper.selectList(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<com.pip.studio.module.audit.entity.TbAuditLog>()
+                        .eq("f_resource_type", "inspiration_config").eq("f_resource_id", savedId)))
+                        .singleElement().satisfies(row -> {
+                            assertThat(row.getOperatorUserId()).isEqualTo(9L);
+                            assertThat(row.getSummaryJson()).contains("changes", "listCacheSeconds", "42");
+                        });
+                org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.saveCurrent(form, 9L))
+                        .hasMessageContaining("其他管理员");
+                try (var concurrent = factory.openSession(false);
+                     var statement = concurrent.getConnection().prepareStatement(
+                             "SELECT pg_try_advisory_xact_lock(hashtextextended('inspiration:global-policy:reading', 0))")) {
+                    try (var result = statement.executeQuery()) {
+                        assertThat(result.next()).isTrue();
+                        assertThat(result.getBoolean(1)).isFalse();
+                    }
+                    concurrent.rollback();
+                }
+                session.rollback();
+            }
+            try (var session = factory.openSession(false)) {
+                var mapper = session.getMapper(TbInspirationConfigProfileMapper.class);
+                assertThat(mapper.selectById(savedId)).isNull();
+                assertThat(mapper.selectCount(null)).isEqualTo(originalCount);
+                assertThat(session.getMapper(com.pip.studio.module.audit.mapper.TbAuditLogMapper.class)
+                        .selectCount(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<com.pip.studio.module.audit.entity.TbAuditLog>()
+                                .eq("f_resource_type", "inspiration_config").eq("f_resource_id", savedId))).isZero();
+            }
+        } finally {
+            dataSource.forceCloseAll();
+        }
+    }
+
+    @Test
+    void detectEnableUsesRealPostgresLeaseAndStateChecksWithoutCommittingFixtures() throws Exception {
+        assertThat(Boolean.getBoolean("hotspot.mapper.postgres")).isTrue();
+        PooledDataSource dataSource = new PooledDataSource("org.postgresql.Driver",
+                property("hotspot.mapper.db.url", "jdbc:postgresql://localhost:15432/pip_studio"),
+                property("hotspot.mapper.db.username", "pip_studio"),
+                property("hotspot.mapper.db.password", "pip_studio_dev"));
+        long channelId = uniqueId(711), jobId = uniqueId(712), recordId = uniqueId(713);
+        try {
+            var factory = sqlSessionFactory(dataSource);
+            try (SqlSession session = factory.openSession(false)) {
+                insertExecutionFixture(session, channelId, jobId, recordId, "enable-token", LocalDateTime.now(Clock.systemUTC()));
+                var channels = session.getMapper(TbInspirationChannelMapper.class);
+                var records = session.getMapper(TbInspirationCollectRecordMapper.class);
+                var jobs = session.getMapper(com.pip.studio.module.execution.mapper.TbJobMapper.class);
+                var channel = channels.selectById(channelId);
+                channel.setLifecycleStatus("disabled");
+                channel.setComplianceStatus("blocked");
+                channel.setManualRequired(true);
+                channel.setLastCollectRecordId(recordId);
+                assertThat(channels.updateById(channel)).isEqualTo(1);
+                var input = com.pip.studio.common.util.JsonPayloads.objectNode();
+                input.put("action", "validateAndEnableHotspotChannel");
+                input.put("channel_id", channelId);
+                input.put("enable_fingerprint", HotspotChannelRecoveryPolicy.enableFingerprint(channel));
+                var job = jobs.selectById(jobId);
+                job.setWorkspaceId(com.pip.studio.common.constant.BasicConstant.SYSTEM_WORKSPACE_ID);
+                job.setUserId(9L);
+                job.setInputJson(input.toString());
+                job.setCancelRequested(true);
+                job.setLeaseExpiresAt(Instant.now().plusSeconds(900).toString());
+                assertThat(jobs.updateById(job)).isEqualTo(1);
+                var run = records.selectById(recordId);
+                run.setStatus("succeeded");
+                run.setValidCount(1);
+                run.setInvalidCount(0);
+                run.setFailedCount(0);
+                run.setDiagnosticJson("{\"statusCode\":200,\"partial\":false}");
+                var snapshot = com.pip.studio.common.util.JsonPayloads.objectNode();
+                snapshot.putObject("channel").put("executionConfigFingerprint", HotspotChannelRecoveryPolicy.configFingerprint(channel));
+                run.setExecutionSnapshotJson(snapshot.toString());
+                assertThat(records.updateById(run)).isEqualTo(1);
+                var workspace = org.mockito.Mockito.mock(com.pip.studio.module.workspace.service.WorkspaceService.class);
+                org.mockito.Mockito.when(workspace.isSystemWorkspaceOperator(job.getWorkspaceId(), 9L)).thenReturn(true);
+                var jobService = new com.pip.studio.module.execution.service.JobService(jobs, null, null, workspace, null, null);
+                var audit = org.mockito.Mockito.mock(com.pip.studio.module.audit.service.AuditLogService.class);
+                var cache = org.mockito.Mockito.mock(com.pip.studio.module.inspiration.service.ops.HotspotCacheService.class);
+                var service = new com.pip.studio.module.inspiration.service.admin.InspirationAdminChannelManagementService(
+                        channels, session.getMapper(TbHotspotItemMapper.class), null, null, null, null,
+                        cache, new HotspotIdentityService(), audit, null);
+                service.setExecutionServices(jobService, records);
+                var context = new com.pip.studio.module.inspiration.model.dto.HotspotCollectExecutionContext(
+                        jobId, "enable-token", job.getWorkspaceId(), 9L, "manual", channelId);
+                org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.enableAfterValidation(context))
+                        .hasMessageContaining("已取消或租约失效");
+                job.setCancelRequested(false);
+                job.setLeaseExpiresAt(Instant.now().minusSeconds(60).toString());
+                assertThat(jobs.updateById(job)).isEqualTo(1);
+                org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.enableAfterValidation(context))
+                        .hasMessageContaining("已取消或租约失效");
+                assertThat(channels.selectById(channelId).getLifecycleStatus()).isEqualTo("disabled");
+                job.setLeaseExpiresAt(Instant.now().plusSeconds(900).toString());
+                assertThat(jobs.updateById(job)).isEqualTo(1);
+                service.enableAfterValidation(context);
+                var enabled = channels.selectById(channelId);
+                assertThat(enabled.getLifecycleStatus()).isEqualTo("active");
+                assertThat(enabled.getComplianceStatus()).isEqualTo("allowed");
+                assertThat(enabled.getManualRequired()).isFalse();
+                assertThat(enabled.getManualRequiredTime()).isNull();
+                assertThat(enabled.getRecoveryStatus()).isEqualTo("observing");
+                assertThat(enabled.getSourceScope()).isEqualTo(channel.getSourceScope());
+                assertThat(enabled.getCollectPolicy()).isEqualTo(channel.getCollectPolicy());
+                session.rollback();
+            }
+            try (SqlSession session = factory.openSession(false)) {
+                assertThat(session.getMapper(TbInspirationChannelMapper.class).selectById(channelId)).isNull();
+            }
+        } finally {
+            dataSource.forceCloseAll();
+        }
+    }
+
+    @Test
+    void recoveryFieldsAndActiveJobProjectionRoundTripWithoutCommittingFixtures() throws Exception {
+        assertThat(Boolean.getBoolean("hotspot.mapper.postgres")).isTrue();
+        PooledDataSource dataSource = new PooledDataSource(
+                "org.postgresql.Driver",
+                property("hotspot.mapper.db.url", "jdbc:postgresql://localhost:15432/pip_studio"),
+                property("hotspot.mapper.db.username", "pip_studio"),
+                property("hotspot.mapper.db.password", "pip_studio_dev"));
+        long channelId = uniqueId(701);
+        long jobId = uniqueId(702);
+        try {
+            try (SqlSession session = sqlSessionFactory(dataSource).openSession(false)) {
+                insertExecutionFixture(session, channelId, jobId, uniqueId(703),
+                        "recovery-it-token", LocalDateTime.now(Clock.systemUTC()));
+                var mapper = session.getMapper(TbInspirationChannelMapper.class);
+                assertThat(mapper.lockChannelForUpdate(channelId)).isEqualTo(channelId);
+                var channel = mapper.selectById(channelId);
+                assertThat(channel.getRecoveryStatus()).isEqualTo("healthy");
+                channel.setRecoveryStatus("pending_it");
+                channel.setManualRequired(true);
+                channel.setRecoveryIncidentId("recovery-mapper-it");
+                channel.setRecoveryFailureCount(5);
+                channel.setRecoveryRepairJobId(jobId);
+                assertThat(mapper.updateById(channel)).isEqualTo(1);
+                var rows = mapper.listGovernanceChannels(channelId, null,
+                        "", "", "", "", "", "", "", "", "", "", "", "", "",
+                        "repairing", "", 10, 0);
+                assertThat(rows).singleElement().satisfies(row -> {
+                    assertThat(row.getRecoveryStatus()).isEqualTo("repairing");
+                    assertThat(row.getRecoveryRepairJobId()).isEqualTo(jobId);
+                    assertThat(row.getRecoveryFailureCount()).isEqualTo(5);
+                });
+                try (var statement = session.getConnection().prepareStatement(
+                        "UPDATE tb_job SET f_status = 'cancelled' WHERE f_id = ?")) {
+                    statement.setLong(1, jobId);
+                    statement.executeUpdate();
+                }
+                session.clearCache();
+                assertThat(mapper.countGovernanceChannels(channelId, null,
+                        "", "", "", "", "", "", "", "", "", "", "", "", "",
+                        "pending_it", "")).isEqualTo(1L);
+                assertThat(mapper.countGovernanceChannels(channelId, null,
+                        "", "", "", "", "", "", "", "", "", "", "", "", "",
+                        "repairing", "")).isZero();
+                session.rollback();
+            }
+        } finally {
+            dataSource.forceCloseAll();
+        }
+    }
 
     @Test
     void batchMappersWorkAgainstRealPostgresSchema() throws Exception {
@@ -933,9 +1131,8 @@ class HotspotBatchMapperPostgresIT {
                 INSERT INTO tb_inspiration_platform (
                     f_id,
                     f_platform_key,
-                    f_platform_name,
-                    f_lifecycle_status
-                ) VALUES (?, ?, 'Mapper IT 平台', 'active')
+                    f_platform_name
+                ) VALUES (?, ?, 'Mapper IT 平台')
                 """)) {
             platform.setLong(1, uniqueId(100));
             platform.setString(2, "mapper-it-platform-" + channelId);
@@ -1067,6 +1264,7 @@ class HotspotBatchMapperPostgresIT {
         interceptor.addInnerInterceptor(new OptimisticLockerInnerInterceptor());
         configuration.addInterceptor(interceptor);
         configuration.addMapper(TbInspirationChannelItemMapper.class);
+        configuration.addMapper(com.pip.studio.module.execution.mapper.TbJobMapper.class);
         configuration.addMapper(TbHotspotItemMapper.class);
         configuration.addMapper(TbInspirationItemObservationMapper.class);
         configuration.addMapper(TbInspirationIndustryRelationMapper.class);
@@ -1074,6 +1272,7 @@ class HotspotBatchMapperPostgresIT {
         configuration.addMapper(TbInspirationCollectRecordMapper.class);
         configuration.addMapper(TbInspirationIndustryMapper.class);
         configuration.addMapper(TbInspirationConfigProfileMapper.class);
+        configuration.addMapper(com.pip.studio.module.audit.mapper.TbAuditLogMapper.class);
         configuration.addMapper(TbInspirationPlatformMapper.class);
         configuration.addMapper(TbInspirationWebSubSubscriptionMapper.class);
         for (String mapperResource : MAPPER_RESOURCES) {

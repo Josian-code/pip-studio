@@ -78,7 +78,7 @@ redisson:
 minio:
   # 后端服务访问对象存储的内网API地址，必须显式配置。
   url: ${MINIO_ENDPOINT}
-  # 浏览器访问对象文件和分片预签名 URL 的公网基址，通常为网关、Nginx 或 CDN 地址。
+  # 分片预签名 URL 的浏览器公网基址，通常为网关或 Nginx 地址。
   public-url: ${MINIO_PUBLIC_ENDPOINT}
   # MinIO Access Key，必须通过环境变量或密钥系统注入。
   access-key: ${MINIO_ACCESS_KEY}

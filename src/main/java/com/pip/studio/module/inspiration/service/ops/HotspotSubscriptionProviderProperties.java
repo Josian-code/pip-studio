@@ -50,6 +50,32 @@ public class HotspotSubscriptionProviderProperties {
         };
     }
 
+    public static ObjectNode sourceConfig(String normalizedUrl, String sourceName) {
+        ObjectNode config = JsonPayloads.objectNode();
+        if (normalizedUrl.startsWith("rsshub://")) {
+            config.put("providerType", "rsshub");
+            config.put("route", "/" + normalizedUrl.substring("rsshub://".length()));
+        } else {
+            config.put("feedUrl", normalizedUrl);
+        }
+        config.put("sourceName", sourceName);
+        return config;
+    }
+
+    public static ObjectNode templateSourceConfig(String url, String name, JsonNode template, JsonNode parameters) {
+        if (!"rss-bridge".equals(parameters.path("providerType").asText())) return sourceConfig(url, name);
+        ObjectNode config = JsonPayloads.objectNode();
+        config.put("providerType", "rss-bridge");
+        config.put("sourceName", name);
+        config.put("bridgeName", template.path("bridgeName").asText(
+                template.path("routeTemplate").asText(template.path("route").asText(""))));
+        config.put("bridgeContext", template.path("bridgeContext").asText(""));
+        ObjectNode bridgeParameters = ((ObjectNode) parameters).deepCopy();
+        bridgeParameters.remove("providerType");
+        config.set("bridgeParameters", bridgeParameters);
+        return config;
+    }
+
     /**
      * 将系统目录中的稳定 Provider 路由编译为当前环境可执行的 Feed URL。
      * Provider 基址只在运行时注入，不持久化到渠道配置。

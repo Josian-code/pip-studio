@@ -19,30 +19,30 @@ import java.math.BigDecimal;
 @Schema(name = "InspirationAdminChannelCreateForm", description = "资讯选题后台新增 System 候选渠道请求")
 public class InspirationAdminChannelCreateForm {
 
-    @NotNull
     private Long platformId;
 
-    @NotBlank
     @Size(max = 128)
-    @Pattern(regexp = "[a-z0-9][a-z0-9._:-]*")
-    private String channelKey;
+    @Pattern(regexp = "([a-z0-9][a-z0-9._:-]*)?")
+    private String channelKey = "";
 
-    @NotBlank
     @Size(max = 255)
-    private String channelName;
+    private String channelName = "";
+
+    @Pattern(regexp = "rss|html")
+    private String sourceMode = "rss";
 
     @Size(max = 4000)
     private String channelDescription = "";
 
     @NotBlank
     @Size(max = 32)
-    private String sourceKind;
+    private String sourceKind = "rss";
 
     @NotNull
     private Boolean hotlistEnabled = false;
 
     @NotNull
-    private Boolean subscriptionEnabled = false;
+    private Boolean subscriptionEnabled = true;
 
     @NotBlank
     @Size(max = 32)
@@ -57,15 +57,29 @@ public class InspirationAdminChannelCreateForm {
 
     @NotBlank
     @Size(max = 32)
-    private String collectPolicy = "manual";
+    private String collectPolicy = "on_follow";
 
     @NotBlank
     @Size(max = 32)
-    private String collectMode;
+    private String collectMode = "rss";
 
     @NotBlank
     @Size(max = 128)
-    private String adapterCode;
+    private String adapterCode = "generic_rss";
+
+    @NotNull
+    private Boolean subscriptionCatalogVisible = false;
+
+    @NotNull
+    private Boolean followable = true;
+
+    @NotBlank
+    @Pattern(regexp = "candidate|active|paused")
+    private String lifecycleStatus = "candidate";
+
+    @NotBlank
+    @Pattern(regexp = "allowed|review|restricted|blocked")
+    private String complianceStatus = "review";
 
     @Size(max = 4096)
     private String sourceUrl = "";

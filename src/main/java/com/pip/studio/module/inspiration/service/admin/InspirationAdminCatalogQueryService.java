@@ -23,6 +23,10 @@ import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminPlatform
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminPlatformVO;
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminSubscriptionSummaryVO;
 import com.pip.studio.module.inspiration.service.hotspot.HotspotChannelGovernanceQueryService;
+import com.pip.studio.module.inspiration.service.content.InspirationMediaCodec;
+import com.pip.studio.module.inspiration.service.content.MediaPlaybackResolver;
+import com.pip.studio.module.inspiration.model.dto.InspirationMediaDTO;
+import com.pip.studio.module.inspiration.service.subscription.InspirationSubscriptionSourceScopePolicy;
 import com.pip.studio.module.material.service.ObjectStorageService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -36,6 +40,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 查询灵感后台的平台、渠道、渠道事实与归一化热点目录。
@@ -46,11 +51,16 @@ public class InspirationAdminCatalogQueryService {
 
     private static final int DEFAULT_LIMIT = 30;
     private static final int MAX_LIMIT = 100;
+    /** 后台正文预览读取上限，单位字节；不触发来源抓取。 */
+    private static final long MAX_PREVIEW_CONTENT_BYTES = 1024 * 1024;
 
     private final HotspotChannelGovernanceQueryService governanceQueryService;
     private final InspirationNewsAdminMapper adminMapper;
     private final ObjectStorageService objectStorageService;
     private final Clock clock;
+    private final InspirationMediaCodec mediaCodec;
+    private final MediaPlaybackResolver playbackResolver;
+    private final InspirationSubscriptionSourceScopePolicy sourceScopePolicy;
 
     public PageResponseVO<InspirationAdminPlatformVO> listPlatforms(InspirationNewsPlatformQuery query) {
         InspirationNewsPlatformQuery safe = query == null
@@ -140,6 +150,14 @@ public class InspirationAdminCatalogQueryService {
         return toChannel(page.getItems().getFirst());
     }
 
+    /** 子列表只校验渠道存在，不重复构建含历史采集统计的完整详情。 */
+    public void requireChannelExists(Long channelId) {
+        requirePositive(channelId);
+        if (!adminMapper.existsChannel(channelId)) {
+            throw new BusinessException(Code.INSP_RESOURCE_NOT_FOUND);
+        }
+    }
+
     public PageResponseVO<InspirationAdminChannelItemVO> listChannelItems(
             Long channelId,
             String keyword,
@@ -147,7 +165,7 @@ public class InspirationAdminCatalogQueryService {
             Integer limit,
             Integer offset
     ) {
-        getChannel(channelId);
+        requireChannelExists(channelId);
         int safeLimit = normalizeLimit(limit);
         int safeOffset = normalizeOffset(offset);
         List<InspirationAdminChannelItemVO> records = safeList(adminMapper.listChannelItems(
@@ -160,17 +178,54 @@ public class InspirationAdminCatalogQueryService {
     }
 
     public InspirationAdminChannelItemVO getChannelItem(Long channelId, Long itemId) {
-        getChannel(channelId);
+        var channel = getChannel(channelId);
         requirePositive(itemId);
         InspirationAdminChannelItemRow row = adminMapper.selectChannelItem(channelId, itemId);
         if (row == null) {
             throw new BusinessException(Code.INSP_RESOURCE_NOT_FOUND);
         }
-        return toChannelItem(row);
+        var builder = toChannelItem(row).toBuilder();
+        var media = mediaCodec.withEntryPlaybackCandidate(mediaCodec.decode(
+                row.getMediaJson(), mediaUrl(row.getSourceUrl()), mediaUrl(row.getCoverSourceUrl())),
+                channel.getRecommendedInspirationType(), mediaUrl(row.getCanonicalUrl()), mediaUrl(row.getCoverSourceUrl()));
+        var safeMedia = media.stream().map(item -> new InspirationMediaDTO(item.mediaKey(), item.type(),
+                mediaUrl(item.sourceUrl()), mediaUrl(item.posterUrl()), mediaUrl(item.pageUrl()),
+                item.source(), item.mimeType(), item.title(), item.sizeBytes(), item.durationSeconds(),
+                item.width(), item.height(), item.provider(), item.providerMediaId())).toList();
+        builder.media(playbackResolver.resolveAll(safeMedia)).mediaJson(mediaCodec.encode(safeMedia));
+        try {
+            String body = clean(row.getContentBody());
+            if (!clean(row.getContentStorageKey()).isBlank()) {
+                body = row.getWorkspaceId() == null
+                        ? objectStorageService.readTrustedUtf8Text(row.getContentStorageKey(), MAX_PREVIEW_CONTENT_BYTES)
+                        : objectStorageService.readUtf8Text(row.getWorkspaceId(), row.getContentStorageKey(), MAX_PREVIEW_CONTENT_BYTES);
+            }
+            if ("html".equals(row.getContentFormat())) {
+                var document = org.jsoup.Jsoup.parse(body);
+                document.select("script,style,noscript").remove();
+                body = document.wholeText();
+            }
+            builder.contentText(body).contentPreviewStatus(clean(body).isBlank() ? "missing" : "ready");
+        } catch (RuntimeException exception) {
+            builder.contentText("").contentPreviewStatus("unavailable");
+        }
+        return builder.build();
+    }
+
+    private String mediaUrl(String value) {
+        String url = clean(value);
+        try {
+            URI uri = URI.create(url);
+            return ("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))
+                    && uri.getHost() != null && uri.getUserInfo() == null
+                    && !sourceScopePolicy.requiresWorkspaceScope(url) ? url : "";
+        } catch (IllegalArgumentException exception) {
+            return "";
+        }
     }
 
     public InspirationAdminSubscriptionSummaryVO getSubscriptionSummary(Long channelId) {
-        getChannel(channelId);
+        requireChannelExists(channelId);
         InspirationAdminSubscriptionSummaryRow row = adminMapper.selectSubscriptionSummary(channelId);
         if (row == null) {
             throw new BusinessException(Code.INSP_RESOURCE_NOT_FOUND);
@@ -190,6 +245,23 @@ public class InspirationAdminCatalogQueryService {
                 .webSubLastErrorMessage(clean(row.getWebSubLastErrorMessage()))
                 .asOfTime(utcNow())
                 .build();
+    }
+
+    /** 分页查询模板已有实例，只读展示归属和版本，不跨实例修改配置。 */
+    public PageResponseVO<InspirationAdminChannelVO> listChannelInstances(Long channelId, Integer limit, Integer offset) {
+        InspirationAdminChannelVO template = getChannel(channelId);
+        if ("executable_channel".equals(template.getEntryType())) {
+            throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED, "可执行渠道不是参数模板");
+        }
+        var records = safeList(adminMapper.listChannelInstances(channelId, normalizeLimit(limit), normalizeOffset(offset)))
+                .stream().map(row -> InspirationAdminChannelVO.builder()
+                        .channelId(row.getChannelId()).channelKey(row.getChannelKey()).channelName(row.getChannelName())
+                        .sourceScope(row.getSourceScope()).workspaceId(row.getWorkspaceId())
+                        .platformName(row.getPlatformName()).templateChannelId(row.getTemplateChannelId())
+                        .templateVersion(row.getTemplateVersion()).lifecycleStatus(row.getLifecycleStatus())
+                        .configStatus(row.getConfigStatus()).complianceStatus(row.getComplianceStatus())
+                        .updateTime(row.getUpdateTime()).build()).toList();
+        return new PageResponseVO<>(records, safeLong(adminMapper.countChannelInstances(channelId)));
     }
 
     public InspirationAdminHotspotVO getHotspot(Long hotspotId) {
@@ -310,6 +382,8 @@ public class InspirationAdminCatalogQueryService {
                 .channelDescription(clean(row.getChannelDescription()))
                 .sourceScope(clean(row.getSourceScope()))
                 .workspaceId(row.getWorkspaceId())
+                .templateChannelId(row.getTemplateChannelId())
+                .templateVersion(row.getTemplateVersion())
                 .platformId(row.getPlatformId())
                 .platformKey(clean(row.getPlatformKey()))
                 .platformName(clean(row.getPlatformName()))
@@ -320,7 +394,7 @@ public class InspirationAdminCatalogQueryService {
                 .adapterCode(clean(row.getAdapterCode()))
                 .authMode(clean(row.getAuthMode()))
                 .credentialStatus(credentialStatus(row.getCredentialProfileKey(), row.getAuthMode()))
-                .sourceUrlSummary("已脱敏，详情不回显完整地址")
+                .sourceUrlSummary(sanitizeUrl(row.getSourceUrl()))
                 .homeUrl(sanitizeUrl(row.getHomeUrl()))
                 .regionOverride(clean(row.getRegionOverride()))
                 .languageOverride(clean(row.getLanguageOverride()))
@@ -351,6 +425,12 @@ public class InspirationAdminCatalogQueryService {
                 .complianceStatus(clean(row.getComplianceStatus()))
                 .manualRequired(Boolean.TRUE.equals(row.getManualRequired()))
                 .manualRequiredReason(clean(row.getManualRequiredReason()))
+                .recoveryStatus(row.getRecoveryStatus())
+                .recoveryIncidentId(row.getRecoveryIncidentId())
+                .recoveryStartedTime(row.getRecoveryStartedTime())
+                .recoveryFailureCount(row.getRecoveryFailureCount())
+                .recoveryRepairJobId(row.getRecoveryRepairJobId())
+                .recoveryRepairJobStatus(row.getRecoveryRepairJobStatus())
                 .heatWeight(row.getHeatWeight())
                 .sortWeight(row.getSortWeight())
                 .version(row.getVersion())
@@ -360,12 +440,13 @@ public class InspirationAdminCatalogQueryService {
                 .lastAttemptTime(row.getLastRunStartedTime())
                 .lastSnapshotTime(row.getDataFreshnessTime())
                 .lastSuccessTime(row.getLastSuccessTime())
+                .lastFailureTime(row.getLastFailureTime())
                 .lastRunStatus(clean(row.getLastRunStatus()))
                 .lastErrorCode(clean(row.getLastErrorCode()))
                 .lastErrorMessage(clean(row.getLastErrorMessage()))
                 .nextCollectTime(row.getNextCollectTime())
-                .subscriptionCount(0L)
-                .subscriptionWorkspaceCount(0L)
+                .subscriptionCount(safeLong(row.getSubscriptionCount()))
+                .subscriptionWorkspaceCount(safeLong(row.getSubscriptionWorkspaceCount()))
                 .asOfTime(utcNow())
                 .build();
     }
@@ -392,6 +473,12 @@ public class InspirationAdminCatalogQueryService {
                 .feedTime(row.getFeedTime())
                 .currentRankNo(row.getCurrentRankNo())
                 .heatAvailable(row.getHeatAvailable())
+                .hotspotId(row.getHotspotId())
+                .globalHeatScore(row.getGlobalHeatScore())
+                .heatChange(row.getHeatChange())
+                .trendStatus(row.getTrendStatus())
+                .channelCoverageCount(row.getChannelCoverageCount())
+                .platformCoverageCount(row.getPlatformCoverageCount())
                 .currentRawHeatText(clean(row.getCurrentRawHeatText()))
                 .currentRawHeatValue(row.getCurrentRawHeatValue())
                 .heatScore(row.getHeatScore())
@@ -446,13 +533,16 @@ public class InspirationAdminCatalogQueryService {
         return clean(sourceUrl);
     }
 
-    private String sanitizeUrl(String value) {
-        String url = clean(value);
+    static String sanitizeUrl(String value) {
+        String url = value == null ? "" : value.trim();
         if (url.isBlank()) {
             return "";
         }
         try {
             URI uri = URI.create(url);
+            if (!Set.of("http", "https").contains(uri.getScheme()) || uri.getHost() == null || uri.getRawUserInfo() != null) {
+                return "[redacted-url]";
+            }
             if (uri.getQuery() == null || uri.getQuery().isBlank()) {
                 return url;
             }

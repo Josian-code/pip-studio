@@ -65,22 +65,7 @@
               AND channel.f_entry_type = 'executable_channel'
               AND (
                   channel.f_hotlist_enabled = true
-                  OR (
-                      channel.f_subscription_enabled = true
-                      AND (
-                          channel.f_source_kind = 'rss'
-                          OR (
-                              channel.f_source_kind = 'html'
-                              AND channel.f_collect_mode = 'html'
-                              AND channel.f_adapter_code = 'generic_html'
-                              AND channel.f_source_scope = 'workspace'
-                              AND COALESCE(
-                                  channel.f_meta_json::jsonb ->> 'htmlToRss',
-                                  'false'
-                              ) = 'true'
-                          )
-                      )
-                  )
+                  OR channel.f_subscription_enabled = true
               )
               AND channel.f_config_status = 'ready'
               AND channel.f_compliance_status = 'allowed'
@@ -192,16 +177,7 @@
             f_update_time = CURRENT_TIMESTAMP
         WHERE f_id = #{channelId}
           AND f_subscription_enabled = true
-          AND (
-              f_source_kind = 'rss'
-              OR (
-                  f_source_kind = 'html'
-                  AND f_collect_mode = 'html'
-                  AND f_adapter_code = 'generic_html'
-                  AND f_source_scope = 'workspace'
-                  AND COALESCE(f_meta_json::jsonb ->> 'htmlToRss', 'false') = 'true'
-              )
-          )
+          AND f_entry_type = 'executable_channel'
           AND f_hotlist_enabled = false
           AND f_collect_policy = 'on_follow'
           AND f_deleted = 0
@@ -230,16 +206,6 @@
             f_update_time = CURRENT_TIMESTAMP
         WHERE f_id = #{channelId}
           AND f_subscription_enabled = true
-          AND (
-              f_source_kind = 'rss'
-              OR (
-                  f_source_kind = 'html'
-                  AND f_collect_mode = 'html'
-                  AND f_adapter_code = 'generic_html'
-                  AND f_source_scope = 'workspace'
-                  AND COALESCE(f_meta_json::jsonb ->> 'htmlToRss', 'false') = 'true'
-              )
-          )
           AND f_entry_type = 'executable_channel'
           AND f_lifecycle_status = 'active'
           AND f_config_status = 'ready'
@@ -268,16 +234,7 @@
             f_update_time = CURRENT_TIMESTAMP
         WHERE f_id = #{channelId}
           AND f_subscription_enabled = true
-          AND (
-              f_source_kind = 'rss'
-              OR (
-                  f_source_kind = 'html'
-                  AND f_collect_mode = 'html'
-                  AND f_adapter_code = 'generic_html'
-                  AND f_source_scope = 'workspace'
-                  AND COALESCE(f_meta_json::jsonb ->> 'htmlToRss', 'false') = 'true'
-              )
-          )
+          AND f_entry_type = 'executable_channel'
           AND f_hotlist_enabled = false
           AND f_collect_policy = 'on_follow'
           AND f_deleted = 0
@@ -292,6 +249,38 @@
           AND f_deleted = 0
     </update>
 
+    <select id="lockChannelForUpdate" resultType="java.lang.Long" flushCache="true" useCache="false">
+        SELECT f_id FROM tb_inspiration_channel
+        WHERE f_id = #{channelId} AND f_deleted = 0
+        FOR UPDATE
+    </select>
+
+    <sql id="channelRecoveryStatus">
+        CASE WHEN c.f_recovery_status = 'pending_it' AND repair.f_status IN ('queued', 'running')
+             THEN 'repairing' ELSE c.f_recovery_status END
+    </sql>
+
+    <!-- 与管理台 channelOperationState 的主状态优先级一致，筛选在分页和计数之前执行。 -->
+    <sql id="channelOperationStatus">
+        CASE
+            WHEN c.f_lifecycle_status = 'disabled' THEN 'disabled'
+            WHEN c.f_lifecycle_status = 'candidate' THEN 'candidate'
+            WHEN c.f_entry_type = 'executable_channel' AND c.f_lifecycle_status = 'paused' THEN 'paused'
+            WHEN COALESCE(c.f_entry_type, '') NOT IN ('executable_channel', 'route_template', 'account_template', 'bridge_template')
+                 OR COALESCE(c.f_lifecycle_status, '') NOT IN ('active', 'paused')
+                 OR c.f_compliance_status IS DISTINCT FROM 'allowed'
+                 OR c.f_config_status IS DISTINCT FROM 'ready'
+                 OR (LOWER(TRIM(COALESCE(c.f_auth_mode, ''))) NOT IN ('', 'none')
+                     AND LOWER(TRIM(COALESCE(c.f_credential_profile_key, ''))) IN ('', 'none'))
+                 OR c.f_manual_required = true THEN 'abnormal'
+            WHEN c.f_entry_type = 'executable_channel' AND (
+                COALESCE((<include refid="channelRecoveryStatus"/>), '') NOT IN ('', 'healthy', 'observing')
+                OR r.f_status IN ('failed', 'partial_failed', 'timeout')
+            ) THEN 'abnormal'
+            ELSE 'normal'
+        END
+    </sql>
+
     <sql id="governanceChannelFromWhere">
         FROM tb_inspiration_channel c
         LEFT JOIN tb_inspiration_platform p
@@ -301,6 +290,8 @@
           ON r.f_id = c.f_last_collect_record_id
          AND r.f_channel_id = c.f_id
          AND r.f_deleted = 0
+        LEFT JOIN tb_job repair
+          ON repair.f_id = c.f_recovery_repair_job_id AND repair.f_deleted = 0
         WHERE c.f_deleted = 0
         <if test="channelIds != null and channelIds.size() > 0">
             AND c.f_id IN
@@ -375,23 +366,18 @@
         <if test="manualRequired == 'false'">
             AND COALESCE(c.f_manual_required, false) = false
         </if>
+        <if test="issueStatus != null and issueStatus.startsWith('display_')">
+            <bind name="displayStatus" value="issueStatus.substring(8)"/>
+            AND (<include refid="channelOperationStatus"/>) = #{displayStatus}
+        </if>
         <if test="issueStatus == 'abnormal'">
-            AND (
-                c.f_lifecycle_status IN ('restricted', 'disabled')
-                OR c.f_config_status IN ('incomplete', 'invalid')
-                OR c.f_compliance_status != 'allowed'
-                OR c.f_manual_required = true
-                OR r.f_status IN ('failed', 'timeout')
-                OR COALESCE(r.f_risk_level, 'normal') != 'normal'
-            )
+            AND (<include refid="channelOperationStatus"/>) = 'abnormal'
         </if>
         <if test="issueStatus == 'normal'">
-            AND c.f_lifecycle_status NOT IN ('restricted', 'disabled')
-            AND COALESCE(c.f_config_status, 'ready') NOT IN ('incomplete', 'invalid')
-            AND COALESCE(c.f_compliance_status, 'allowed') = 'allowed'
-            AND COALESCE(c.f_manual_required, false) = false
-            AND COALESCE(r.f_status, 'none') NOT IN ('failed', 'timeout')
-            AND COALESCE(r.f_risk_level, 'normal') = 'normal'
+            AND (<include refid="channelOperationStatus"/>) = 'normal'
+        </if>
+        <if test="issueStatus == 'self_healing' or issueStatus == 'pending_operator' or issueStatus == 'repairing' or issueStatus == 'pending_it' or issueStatus == 'observing'">
+            AND (<include refid="channelRecoveryStatus"/>) = #{issueStatus}
         </if>
         <if test="keyword != null and keyword != ''">
             AND (
@@ -399,6 +385,8 @@
                 OR p.f_platform_name ILIKE CONCAT('%', #{keyword}, '%')
                 OR c.f_channel_key ILIKE CONCAT('%', #{keyword}, '%')
                 OR c.f_channel_name ILIKE CONCAT('%', #{keyword}, '%')
+                OR c.f_source_url ILIKE CONCAT('%', #{keyword}, '%')
+                OR c.f_home_url ILIKE CONCAT('%', #{keyword}, '%')
             )
         </if>
     </sql>
@@ -409,6 +397,19 @@
             c.f_id AS channel_id,
             c.f_source_scope AS source_scope,
             c.f_workspace_id AS workspace_id,
+            c.f_source_url AS source_url,
+            c.f_template_channel_id AS template_channel_id,
+            c.f_template_version AS template_version,
+            (
+                SELECT COUNT(*) FROM tb_inspiration_user_follow f
+                WHERE f.f_target_id = c.f_id AND f.f_target_type = 'channel'
+                  AND f.f_follow_scene = 'subscription' AND f.f_follow_status = 'active' AND f.f_deleted = 0
+            ) AS subscription_count,
+            (
+                SELECT COUNT(DISTINCT f.f_workspace_id) FROM tb_inspiration_user_follow f
+                WHERE f.f_target_id = c.f_id AND f.f_target_type = 'channel'
+                  AND f.f_follow_scene = 'subscription' AND f.f_follow_status = 'active' AND f.f_deleted = 0
+            ) AS subscription_workspace_count,
             c.f_platform_id AS platform_id,
             c.f_channel_key AS channel_key,
             c.f_channel_name AS channel_name,
@@ -451,6 +452,12 @@
             c.f_manual_required AS manual_required,
             c.f_manual_required_reason AS manual_required_reason,
             c.f_manual_required_time AS manual_required_time,
+            <include refid="channelRecoveryStatus"/> AS recovery_status,
+            c.f_recovery_incident_id AS recovery_incident_id,
+            c.f_recovery_started_time AS recovery_started_time,
+            c.f_recovery_failure_count AS recovery_failure_count,
+            c.f_recovery_repair_job_id AS recovery_repair_job_id,
+            repair.f_status AS recovery_repair_job_status,
             c.f_last_collect_record_id AS last_collect_record_id,
             c.f_last_snapshot_collect_record_id AS last_snapshot_collect_record_id,
             c.f_heat_weight AS heat_weight,
@@ -495,6 +502,9 @@
             CAST(r.f_diagnostic_json AS text) AS last_diagnostic_json
         <include refid="governanceChannelFromWhere"/>
         ORDER BY
+            <if test="issueStatus != null and issueStatus != '' and issueStatus != 'normal'">
+                c.f_recovery_started_time ASC NULLS LAST,
+            </if>
             p.f_sort_weight ASC NULLS LAST,
             p.f_platform_key ASC NULLS LAST,
             c.f_sort_weight ASC,
@@ -519,10 +529,19 @@
 
     <sql id="discoverableSubscriptionChannel">
         c.f_source_scope = 'system'
-        AND c.f_source_kind = 'rss'
+        AND c.f_workspace_id IS NULL
         AND c.f_subscription_enabled = true
         AND c.f_subscription_catalog_visible = true
         AND c.f_compliance_status = 'allowed'
+        AND c.f_lifecycle_status IN ('active', 'paused')
+        AND (
+            c.f_entry_type = 'executable_channel'
+            OR (
+                c.f_entry_type IN ('route_template', 'account_template', 'bridge_template')
+                AND c.f_config_status = 'ready'
+                AND c.f_manual_required = false
+            )
+        )
         AND c.f_deleted = 0
     </sql>
 
@@ -766,7 +785,7 @@
             CASE
                 WHEN c.f_entry_type = 'executable_channel'
                      AND c.f_followable = true
-                     AND c.f_lifecycle_status = 'active'
+                     AND c.f_lifecycle_status IN ('active', 'paused')
                      AND c.f_config_status = 'ready'
                      AND c.f_compliance_status = 'allowed'
                      AND c.f_manual_required = false

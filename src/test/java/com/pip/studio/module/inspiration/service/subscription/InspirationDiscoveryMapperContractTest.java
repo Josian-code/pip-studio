@@ -13,7 +13,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class InspirationDiscoveryMapperContractTest {
 
     @Test
-    void subscriptionDiscoveryRequiresRssBusinessCapability() throws Exception {
+    void subscriptionDiscoveryRequiresBusinessCapabilityNotSourceFormat() throws Exception {
         String mapperXml = Files.readString(Path.of(
                 "src/main/resources/mapper/TbInspirationChannelMapper.xml"
         ));
@@ -24,7 +24,8 @@ class InspirationDiscoveryMapperContractTest {
         String fragment = mapperXml.substring(start, end);
 
         assertThat(fragment)
-                .contains("c.f_source_kind = 'rss'")
+                .doesNotContain("f_source_kind", "htmlToRss")
+                .contains("c.f_workspace_id IS NULL")
                 .contains("c.f_subscription_enabled = true")
                 .contains("c.f_subscription_catalog_visible = true")
                 .doesNotContain("c.f_followable = true")

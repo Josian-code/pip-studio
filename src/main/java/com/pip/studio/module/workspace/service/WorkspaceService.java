@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.pip.studio.common.code.Code;
+import com.pip.studio.common.constant.BasicConstant;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.module.user.model.dto.UserRefDTO;
 import com.pip.studio.module.user.service.UserReferenceService;
@@ -173,6 +174,21 @@ public class WorkspaceService {
      */
     public boolean isActiveMember(Long workspaceId, Long userId) {
         return getActiveMember(workspaceId, userId) != null;
+    }
+
+    /**
+     * 校验系统任务空间的管理员操作资格，不创建成员关系，也不授予其他租户访问权。
+     *
+     * @param workspaceId 任务归属空间
+     * @param userId 真实操作者 ID
+     * @return 仅系统任务空间内、数据库中的现任系统管理员返回 true
+     */
+    public boolean isSystemWorkspaceOperator(Long workspaceId, Long userId) {
+        if (!Long.valueOf(BasicConstant.SYSTEM_WORKSPACE_ID).equals(workspaceId) || userId == null) {
+            return false;
+        }
+        UserRefDTO user = userReferenceService.userRef(userId);
+        return user != null && ROLE_ADMIN.equalsIgnoreCase(user.role());
     }
 
     /**

@@ -25,6 +25,11 @@ public class InspirationAdminChangePreviewVO {
     Boolean reasonRequired;
     List<String> blockingReasonCodes;
     List<InspirationAdminFieldChangeVO> changes;
+    List<InspirationAdminFieldChangeVO> serviceChanges;
+    Boolean cursorReset;
+    Boolean reschedule;
+    Boolean historyPreserved;
+    Long affectedInstanceCount;
     LocalDateTime asOfTime;
     LocalDateTime expiresTime;
 }

@@ -7,7 +7,9 @@ export type InspirationContentStatus = "ready" | "fetching" | "unavailable";
 
 /** 将历史或内部正文状态收敛为用户侧三态。 */
 export function normalizeInspirationContentStatus(value: unknown): InspirationContentStatus {
-  const status = String(value || "").trim().toLowerCase();
+  const status = String(value || "")
+    .trim()
+    .toLowerCase();
   if (status === "ready") return "ready";
   if (status === "fetching") return "fetching";
   return "unavailable";
@@ -59,7 +61,16 @@ export interface InspirationSocialContext {
   sourceThreadId?: string | undefined;
 }
 
-export interface InspirationFollow {
+export interface InspirationSubscriptionSettings {
+  customTitle?: string | undefined;
+  category?: string | undefined;
+  isPrivate?: boolean | undefined;
+  hideFromTimeline?: boolean | undefined;
+}
+
+export interface InspirationFollow extends InspirationSubscriptionSettings {
+  sourceKind?: string | undefined;
+  sourceUrl?: string | undefined;
   channelId?: InspirationTargetId | undefined;
   customSource?: boolean | undefined;
   description?: string | undefined;
@@ -259,12 +270,21 @@ export interface InspirationCustomValidation {
 }
 
 export interface InspirationSourceSample {
+  summary?: string | undefined;
+  author?: string | undefined;
+  imageUrl?: string | undefined;
+  media?: { type: string; sourceUrl: string; mimeType?: string; previewImageUrl?: string }[] | undefined;
   publishedAt?: string | undefined;
   title: string;
   url?: string | undefined;
 }
 
 export interface InspirationSourceRecognition {
+  description?: string | undefined;
+  homeUrl?: string | undefined;
+  iconUrl?: string | undefined;
+  recommendedType?: InspirationContentType | undefined;
+  feedCandidates?: string[] | undefined;
   htmlDiscovered: boolean;
   message: string;
   normalizedUrl: string;
@@ -274,7 +294,11 @@ export interface InspirationSourceRecognition {
   suggestedName: string;
 }
 
-export interface InspirationHtmlSubscriptionInput {
+export interface InspirationHtmlSubscriptionInput extends InspirationSubscriptionSettings {
+  titleAttribute?: string | undefined;
+  summaryAttribute?: string | undefined;
+  contentSelector?: string | undefined;
+  encoding?: string | undefined;
   imageAttribute?: string | undefined;
   imageSelector?: string | undefined;
   inspirationType: InspirationContentType;
@@ -297,16 +321,19 @@ export interface InspirationHtmlSubscriptionPreview extends InspirationHtmlSubsc
 }
 
 export interface InspirationOpmlPreviewItem {
+  inspirationType?: InspirationContentType | undefined;
   existingChannelId?: InspirationTargetId | undefined;
   feedUrl: string;
   folderPath?: string | undefined;
   homeUrl?: string | undefined;
   itemKey: string;
-  status: "ready" | "existing" | "duplicate";
+  status: "ready" | "existing" | "duplicate" | "invalid" | "blocked";
+  reason?: string | undefined;
   title: string;
 }
 
 export interface InspirationOpmlPreview {
+  invalidCount?: number | undefined;
   duplicateCount: number;
   existingCount: number;
   expiresInSeconds: number;
@@ -356,21 +383,28 @@ export interface InspirationDiscoveryChannelQuery {
   sort?: "hot" | "catalog" | undefined;
 }
 
-export interface InspirationCustomSubscriptionInput {
+export interface InspirationCustomSubscriptionInput extends InspirationSubscriptionSettings {
   inspirationType: InspirationContentType;
   name?: string | undefined;
   url: string;
 }
 
-export interface InspirationTemplateSubscriptionInput {
+export interface InspirationTemplateSubscriptionInput extends InspirationSubscriptionSettings {
   inspirationType: InspirationContentType;
   parameters: Record<string, string>;
   templateChannelId: InspirationTargetId;
 }
 
 export interface InspirationOpmlImportInput {
+  typeOverrides?: Record<string, InspirationContentType> | undefined;
   inspirationType: InspirationContentType;
   previewToken: string;
   selectedKeys: string[];
 }
-
+/** 新增来源流程只消费与用户操作相关的公开系统配置。 */
+export interface InspirationSubscriptionOptions {
+  sourceCreationEnabled: boolean;
+  opmlImportEnabled: boolean;
+  htmlToRssEnabled: boolean;
+  opmlMaxFeeds: number;
+}

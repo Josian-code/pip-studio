@@ -67,6 +67,10 @@ public enum HotspotJobTypeEnum {
     /**
      * 用户 OPML 批量导入。
      */
+    ADMIN_OPML_IMPORT(
+            "inspiration_admin_opml_import", "系统渠道导入", "导入系统 RSS 渠道",
+            "inspiration.adminOpmlImport", "渠道导入结果", false, true, false
+    ),
     OPML_IMPORT(
             "inspiration_opml_import",
             "RSS 订阅导入",

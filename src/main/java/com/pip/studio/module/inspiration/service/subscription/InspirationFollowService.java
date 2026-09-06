@@ -21,6 +21,7 @@ import com.pip.studio.module.inspiration.model.form.InspirationFollowCreateForm;
 import com.pip.studio.module.inspiration.model.form.InspirationFollowReadAllForm;
 import com.pip.studio.module.inspiration.model.form.InspirationFollowReadForm;
 import com.pip.studio.module.inspiration.model.form.InspirationFollowUpdateForm;
+import com.pip.studio.module.inspiration.model.form.InspirationSubscriptionSettingsForm;
 import com.pip.studio.module.inspiration.model.vo.InspirationFollowVO;
 import com.pip.studio.module.inspiration.service.hotspot.HotspotRefreshOrchestrationService;
 import com.pip.studio.module.inspiration.service.content.InspirationAssetUrlService;
@@ -179,6 +180,8 @@ public class InspirationFollowService {
     @Transactional(rollbackFor = Exception.class)
     public InspirationFollowVO create(WorkspaceRequestContext context, InspirationFollowCreateForm form) {
         WorkspaceRequestContext safeContext = requireContext(context);
+        if (form == null) throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        form.validateSettings();
         String targetType = clean(form == null ? "" : form.getTargetType());
         Long targetId = form == null ? null : form.getTargetId();
         if (!List.of(TARGET_PLATFORM, TARGET_CHANNEL).contains(targetType) || targetId == null) {
@@ -223,6 +226,11 @@ public class InspirationFollowService {
             follow.setSortWeight(0);
             follow.setLastReadChannelItemId(null);
             follow.setLastReadFeedTime(null);
+            follow.setCustomTitle("");
+            follow.setCategory("");
+            follow.setIsPrivate(false);
+            follow.setHideFromTimeline(false);
+            applySettings(follow, form);
             followMapper.insert(follow);
             activatedNow = true;
         } else if (!STATUS_ACTIVE.equals(follow.getFollowStatus())) {
@@ -235,16 +243,20 @@ public class InspirationFollowService {
             follow.setLastReadChannelItemId(null);
             follow.setLastReadFeedTime(null);
             follow.setUpdateTime(now);
+            applySettings(follow, form);
             followMapper.updateById(follow);
             activatedNow = true;
         } else if (!inspirationType.equals(clean(follow.getInspirationType()))
                 || !ACTIVATION_PLAN_NONE.equals(activationPlanId)
-                && !activationPlanId.equals(clean(follow.getActivationPlanId()))) {
+                && !activationPlanId.equals(clean(follow.getActivationPlanId()))
+                || form.getCustomTitle() != null || form.getCategory() != null
+                || form.getIsPrivate() != null || form.getHideFromTimeline() != null) {
             follow.setInspirationType(inspirationType);
             if (!ACTIVATION_PLAN_NONE.equals(activationPlanId)) {
                 follow.setActivationPlanId(activationPlanId);
             }
             follow.setUpdateTime(now);
+            applySettings(follow, form);
             followMapper.updateById(follow);
         }
 
@@ -281,6 +293,8 @@ public class InspirationFollowService {
     @Transactional(rollbackFor = Exception.class)
     public InspirationFollowVO update(WorkspaceRequestContext context, InspirationFollowUpdateForm form) {
         WorkspaceRequestContext safeContext = requireContext(context);
+        if (form == null) throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        form.validateSettings();
         TbInspirationUserFollow follow = requireOwnedFollow(
                 safeContext,
                 form == null ? null : form.getFollowId(),
@@ -299,9 +313,19 @@ public class InspirationFollowService {
             }
             follow.setInspirationType(requireSubscriptionType(requestedType));
         }
+        applySettings(follow, form);
         follow.setUpdateTime(utcNow());
         followMapper.updateById(follow);
         return resolveVO(followMapper.selectById(follow.getId()));
+    }
+
+    private void applySettings(TbInspirationUserFollow follow,
+            InspirationSubscriptionSettingsForm settings) {
+        if (!SCENE_SUBSCRIPTION.equals(follow.getFollowScene())) return;
+        if (settings.getCustomTitle() != null) follow.setCustomTitle(clean(settings.getCustomTitle()));
+        if (settings.getCategory() != null) follow.setCategory(clean(settings.getCategory()));
+        if (settings.getIsPrivate() != null) follow.setIsPrivate(settings.getIsPrivate());
+        if (settings.getHideFromTimeline() != null) follow.setHideFromTimeline(settings.getHideFromTimeline());
     }
 
     /**
@@ -484,13 +508,14 @@ public class InspirationFollowService {
                 throw new BusinessException(Code.PARAM_VERIFY_FAILED);
             }
             if (!STATUS_ACTIVE.equals(clean(channel.getLifecycleStatus()))
-                    || !Boolean.TRUE.equals(channel.getFollowable())) {
+                    || !Boolean.TRUE.equals(channel.getFollowable())
+                    || !"allowed".equals(clean(channel.getComplianceStatus()))) {
                 throw new BusinessException(Code.RESOURCE_NOT_FOUND);
             }
         }
         if (SCENE_SUBSCRIPTION.equals(scene)
                 && (!Boolean.TRUE.equals(channel.getSubscriptionEnabled())
-                || !isSubscriptionSource(context, channel))) {
+                || !"executable_channel".equals(clean(channel.getEntryType())))) {
             throw new BusinessException(Code.PARAM_VERIFY_FAILED);
         }
         if (SCENE_SUBSCRIPTION.equals(scene)
@@ -504,23 +529,6 @@ public class InspirationFollowService {
                 ? null
                 : platformMapper.selectById(channel.getPlatformId());
         return new Target(scene, platform, channel);
-    }
-
-    private boolean isSubscriptionSource(
-            WorkspaceRequestContext context,
-            TbInspirationChannel channel
-    ) {
-        if ("rss".equals(clean(channel.getSourceKind()))) {
-            return true;
-        }
-        JsonNode meta = JsonPayloads.parseJson(channel.getMetaJson());
-        return "html".equals(clean(channel.getSourceKind()))
-                && "html".equals(clean(channel.getCollectMode()))
-                && "generic_html".equals(clean(channel.getAdapterCode()))
-                && "ready".equals(clean(channel.getConfigStatus()))
-                && "workspace".equals(clean(channel.getSourceScope()))
-                && Objects.equals(context.getWorkspaceId(), channel.getWorkspaceId())
-                && meta.path("htmlToRss").asBoolean(false);
     }
 
     private TbInspirationUserFollow requireOwnedFollow(
@@ -569,8 +577,7 @@ public class InspirationFollowService {
         TbInspirationChannel channel = channelMapper.selectById(channelId);
         if (channel == null
                 || !Boolean.TRUE.equals(channel.getSubscriptionEnabled())
-                || !"executable_channel".equals(clean(channel.getEntryType()))
-                || !STATUS_ACTIVE.equals(clean(channel.getLifecycleStatus()))) {
+                || !InspirationChannelStatePolicy.evaluate(channel).existingUserReadable()) {
             throw new BusinessException(Code.RESOURCE_NOT_FOUND);
         }
         String sourceScope = clean(channel.getSourceScope());
@@ -746,7 +753,13 @@ public class InspirationFollowService {
                 .platformId(channel.getPlatformId())
                 .channelId(channel.getId())
                 .key(channel.getChannelKey())
-                .name(channel.getChannelName())
+                .name(firstNotBlank(follow.getCustomTitle(), channel.getChannelName()))
+                .customTitle(clean(follow.getCustomTitle()))
+                .category(clean(follow.getCategory()))
+                .isPrivate(Boolean.TRUE.equals(follow.getIsPrivate()))
+                .hideFromTimeline(Boolean.TRUE.equals(follow.getHideFromTimeline()))
+                .sourceKind(channel.getSourceKind())
+                .sourceUrl(subscriptionSourceUrl(channel))
                 .description(clean(channel.getChannelDescription()))
                 .iconSourceUrl(channelIconUrl(channel, platform))
                 .iconStorageKey(firstNotBlank(channel.getIconStorageKey(), platform == null ? "" : platform.getLogoStorageKey()))
@@ -765,6 +778,17 @@ public class InspirationFollowService {
                 .unreadCount(unreadCounts.getOrDefault(channel.getId(), 0L))
                 .followedTime(follow.getFollowedTime())
                 .build();
+    }
+
+    private String subscriptionSourceUrl(TbInspirationChannel channel) {
+        if (!clean(channel.getSourceUrl()).isBlank()) return channel.getSourceUrl();
+        JsonNode config = JsonPayloads.parseJson(channel.getConfigJson());
+        String direct = firstNotBlank(config.path("feedUrl").asText(""), config.path("rssUrl").asText(""),
+                config.path("feed_url").asText(""));
+        if (!direct.isBlank()) return direct;
+        String provider = firstNotBlank(config.path("runtimeProviderType").asText(""), config.path("providerType").asText(""));
+        String route = firstNotBlank(config.path("route").asText(""), config.path("routeTemplate").asText(""));
+        return "rsshub".equals(provider) && !route.isBlank() ? "rsshub://" + route.replaceAll("^/+", "") : "";
     }
 
     private String channelIconUrl(TbInspirationChannel channel, TbInspirationPlatform platform) {

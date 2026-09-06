@@ -55,7 +55,8 @@ function studioAssetFileNames(assetInfo: PreRenderedAsset) {
   return "assets/misc/[name]-[hash][extname]";
 }
 
-const DEFAULT_BACKEND_DEV_TARGET = "http://127.0.0.1:8088";
+const DEFAULT_BACKEND_DEV_TARGET = "http://127.0.0.1:9999";
+const DEFAULT_OBJECT_STORAGE_DEV_TARGET = "http://127.0.0.1:19000";
 const DEFAULT_ADMIN_DEV_TARGET = "http://127.0.0.1:5666";
 
 function createProxyOptions(target: string, ws = false) {
@@ -77,7 +78,13 @@ function normalizeAppBase(value: string | undefined, fallback = "/pip/") {
   return `/${rawValue.replace(/^\/+|\/+$/g, "")}/`;
 }
 
-function createDevProxy(base: string, backendTarget: string, adminDevBase: string, adminDevTarget: string) {
+function createDevProxy(
+  base: string,
+  backendTarget: string,
+  objectStorageTarget: string,
+  adminDevBase: string,
+  adminDevTarget: string,
+) {
   const contextPath = base === "/" || /^https?:\/\//i.test(base) ? "" : base.replace(/\/+$/, "");
   const backendProxy = createProxyOptions(backendTarget);
   const entries = API_PROXY_PREFIXES.flatMap((prefix) => {
@@ -86,6 +93,7 @@ function createDevProxy(base: string, backendTarget: string, adminDevBase: strin
   });
   return {
     [adminDevBase.replace(/\/+$/, "")]: createProxyOptions(adminDevTarget, true),
+    "/pip-studio": createProxyOptions(objectStorageTarget),
     ...Object.fromEntries(entries),
   };
 }
@@ -164,6 +172,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
   const base = normalizeAppBase(env["VITE_PUBLIC_PATH"] || env["VITE_BASE_PATH"]);
   const backendTarget = normalizeProxyTarget(env["VITE_DEV_BACKEND_TARGET"], DEFAULT_BACKEND_DEV_TARGET);
+  const objectStorageTarget = normalizeProxyTarget(env["VITE_DEV_OBJECT_STORAGE_TARGET"], DEFAULT_OBJECT_STORAGE_DEV_TARGET);
   const adminDevTarget = normalizeProxyTarget(env["VITE_ADMIN_DEV_TARGET"], DEFAULT_ADMIN_DEV_TARGET);
   const adminDevBase = normalizeAppBase(env["VITE_ADMIN_DEV_BASE_PATH"], `${base}admin-dev/`);
 
@@ -180,7 +189,7 @@ export default defineConfig(({ mode }) => {
       },
     },
     server: {
-      proxy: createDevProxy(base, backendTarget, adminDevBase, adminDevTarget),
+      proxy: createDevProxy(base, backendTarget, objectStorageTarget, adminDevBase, adminDevTarget),
     },
     build: {
       outDir: "dist",

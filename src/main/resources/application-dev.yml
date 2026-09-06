@@ -73,7 +73,7 @@ redisson:
 minio:
   # 后端 MinIO SDK 使用的 API 地址，本地默认映射到 MinIO 9000 API 端口。
   url: ${MINIO_ENDPOINT:http://localhost:19000}
-  # 浏览器可访问的对象和分片预签名 URL 地址；生产环境通常配置为网关、Nginx 或 CDN 地址。
+  # 分片预签名 URL 的浏览器可访问地址；生产环境通常配置为网关或 Nginx 地址。
   public-url: ${MINIO_PUBLIC_ENDPOINT:http://localhost:19000}
   # 本地 MinIO Access Key。
   access-key: ${MINIO_ACCESS_KEY:pip_studio_minio}

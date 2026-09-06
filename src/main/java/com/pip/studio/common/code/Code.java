@@ -113,6 +113,7 @@ public enum Code implements BaseCode {
     INSP_ACTION_NOT_SUPPORTED(14033, "当前渠道不支持该后台操作"),
     INSP_BATCH_LIMIT_EXCEEDED(14034, "批量操作命中范围超过限制"),
     INSP_JOB_CANCELLED(14035, "后台任务已取消"),
+    INSPIRATION_SOURCE_CREATION_DISABLED(14036, "管理员已暂停新增渠道"),
 
     /**
      * 15:content 内容、文章、AIGC 质量和贴图内容。

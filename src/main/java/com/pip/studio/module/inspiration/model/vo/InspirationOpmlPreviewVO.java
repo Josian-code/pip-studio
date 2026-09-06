@@ -19,6 +19,7 @@ public class InspirationOpmlPreviewVO {
     Integer importableCount;
     Integer duplicateCount;
     Integer existingCount;
+    Integer invalidCount;
     Integer expiresInSeconds;
 
     @Builder.Default

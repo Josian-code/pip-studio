@@ -233,7 +233,8 @@ public class HotspotChannelGovernanceQueryService {
                 safeLimit,
                 safeOffset
         )).stream().map(this::toAdminChannelDTO).toList();
-        long total = safeLong(channelMapper.countGovernanceChannels(
+        long total = safeQuery.getChannelId() != null && safeOffset == 0
+                ? rows.size() : safeLong(channelMapper.countGovernanceChannels(
                 safeQuery.getChannelId(),
                 null,
                 platformKey,
@@ -440,6 +441,11 @@ public class HotspotChannelGovernanceQueryService {
                 .channelId(row.getChannelId())
                 .sourceScope(firstNotBlank(row.getSourceScope(), "system"))
                 .workspaceId(row.getWorkspaceId())
+                .sourceUrl(row.getSourceUrl())
+                .templateChannelId(row.getTemplateChannelId())
+                .templateVersion(row.getTemplateVersion())
+                .subscriptionCount(row.getSubscriptionCount())
+                .subscriptionWorkspaceCount(row.getSubscriptionWorkspaceCount())
                 .platformId(row.getPlatformId())
                 .channelKey(row.getChannelKey())
                 .channelName(row.getChannelName())
@@ -524,6 +530,12 @@ public class HotspotChannelGovernanceQueryService {
                 .manualRequired(Boolean.TRUE.equals(row.getManualRequired()))
                 .manualRequiredReason(clean(row.getManualRequiredReason()))
                 .manualRequiredTime(row.getManualRequiredTime())
+                .recoveryStatus(row.getRecoveryStatus())
+                .recoveryIncidentId(row.getRecoveryIncidentId())
+                .recoveryStartedTime(row.getRecoveryStartedTime())
+                .recoveryFailureCount(row.getRecoveryFailureCount())
+                .recoveryRepairJobId(row.getRecoveryRepairJobId())
+                .recoveryRepairJobStatus(row.getRecoveryRepairJobStatus())
                 .lastCollectRecordId(row.getLastCollectRecordId())
                 .lastSnapshotCollectRecordId(row.getLastSnapshotCollectRecordId())
                 .heatWeight(row.getHeatWeight())
@@ -882,7 +894,8 @@ public class HotspotChannelGovernanceQueryService {
     }
 
     private boolean isRecoveryAvailable(HotspotChannelGovernanceRow row) {
-        if (!isExecutableBase(row)) {
+        if (!isExecutableBase(row) || !Boolean.TRUE.equals(row.getManualRequired())
+                || List.of("pending_it", "repairing").contains(clean(row.getRecoveryStatus()))) {
             return false;
         }
         String lifecycleStatus = clean(row.getLifecycleStatus());

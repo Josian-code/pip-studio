@@ -16,8 +16,13 @@ public record HotspotCollectExecutionContext(
         String executionToken,
         Long workspaceId,
         Long operatorUserId,
-        String triggerType
+        String triggerType,
+        Long channelId
 ) {
+    public HotspotCollectExecutionContext(Long jobId, String executionToken, Long workspaceId,
+                                         Long operatorUserId, String triggerType) {
+        this(jobId, executionToken, workspaceId, operatorUserId, triggerType, null);
+    }
 
     /**
      * 兼容不经过真实队列领取的领域测试和受控调用。

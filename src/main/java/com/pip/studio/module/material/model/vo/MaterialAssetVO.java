@@ -27,7 +27,7 @@ public class MaterialAssetVO {
     @Schema(description = "来源类型")
     String sourceType;
 
-    @Schema(description = "业务文件完整公开访问 URL")
+    @Schema(description = "业务文件同源访问路径")
     String publicUrl;
 
     @Schema(description = "文件名")

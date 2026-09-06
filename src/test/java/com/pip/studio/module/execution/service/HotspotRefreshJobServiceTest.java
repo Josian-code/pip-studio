@@ -11,6 +11,8 @@ import com.pip.studio.module.inspiration.service.hotspot.HotspotRefreshOrchestra
 import com.pip.studio.module.inspiration.service.ops.HotspotRateLimitService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -217,7 +219,7 @@ class HotspotRefreshJobServiceTest {
         assertThat(context.jobId()).isEqualTo(93L);
         assertThat(context.executionToken()).isEqualTo(task.getExecutionToken());
         assertThat(context.workspaceId()).isEqualTo(11L);
-        assertThat(context.operatorUserId()).isEqualTo(100L);
+        assertThat(context.operatorUserId()).isEqualTo(99L);
         assertThat(context.normalizedTriggerType()).isEqualTo("manual");
 
         ArgumentCaptor<String> outputCaptor = ArgumentCaptor.forClass(String.class);
@@ -478,6 +480,39 @@ class HotspotRefreshJobServiceTest {
         verifyNoInteractions(jobPlatformFactService);
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            "1,0,0,false,false,completed",
+            "0,0,0,false,false,failed",
+            "1,1,0,false,false,failed",
+            "1,0,1,false,false,failed",
+            "1,0,0,true,false,failed",
+            "0,0,0,true,true,canceled"
+    })
+    void repairUsesRecoveryExecutionAndNeverReportsIncompleteWorkAsSuccess(
+            int refreshed, int skipped, int cooldown, boolean partial, boolean canceled, String status
+    ) throws Exception {
+        TbJob task = task(100L, """
+                {"action":"recoverHotspotChannel","source":"retry","channel_key":"repair-feed","channel_id":71}
+                """);
+        when(jobMapper.selectById(100L)).thenReturn(task);
+        when(jobMapper.finishRunningHotspotJob(eq(100L), anyString(), anyString(), eq(status),
+                anyString(), anyString(), anyString())).thenReturn(1);
+        when(orchestrationService.recoverSource(any(), eq("repair-feed"), any())).thenReturn(
+                HotspotRefreshVO.builder().ok(true).refreshedCount(refreshed).skippedCount(skipped)
+                        .cooldownCount(cooldown).partial(partial).canceled(canceled).build());
+        service().executeClaimedJob(task);
+        var context = ArgumentCaptor.forClass(HotspotCollectExecutionContext.class);
+        verify(orchestrationService).recoverSource(context.capture(), eq("repair-feed"), any());
+        assertThat(context.getValue().channelId()).isEqualTo(71L);
+        assertThat(context.getValue().normalizedTriggerType()).isEqualTo("retry");
+        verify(orchestrationService, org.mockito.Mockito.never()).refreshSource(any(), anyString(), any());
+        var output = ArgumentCaptor.forClass(String.class);
+        verify(jobMapper).finishRunningHotspotJob(eq(100L), anyString(), anyString(), eq(status),
+                output.capture(), anyString(), anyString());
+        assertThat(OBJECT_MAPPER.readTree(output.getValue()).path("taskAction").asText()).isEqualTo("recover");
+    }
+
     private HotspotRefreshJobService service() {
         return new HotspotRefreshJobService(
                 jobMapper,
@@ -486,6 +521,38 @@ class HotspotRefreshJobServiceTest {
                 jobPlatformFactService,
                 jobQueueDispatchService
         );
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "validateAndEnableHotspotChannel,1,0,false,false,completed,true",
+            "validateAndEnableHotspotChannel,0,0,false,false,failed,false",
+            "validateAndEnableHotspotChannel,1,1,false,false,failed,false",
+            "validateAndEnableHotspotChannel,1,0,true,false,failed,false",
+            "validateAndEnableHotspotChannel,1,0,false,true,canceled,false",
+            "adminCollectHotspotChannel,1,0,false,false,completed,false"
+    })
+    void administratorCollectionUsesRealActorAndOnlyEnablesAfterCompleteSuccess(
+            String action, int refreshed, int failed, boolean partial, boolean canceled, String status, boolean enabled
+    ) {
+        var management = mock(com.pip.studio.module.inspiration.service.admin.InspirationAdminChannelManagementService.class);
+        var service = service();
+        service.setChannelManagementService(management);
+        TbJob task = task(201L, "{\"action\":\"" + action
+                + "\",\"channel_key\":\"workspace-feed\",\"channel_id\":71,\"user_id\":999}");
+        task.setUserId(9L);
+        when(jobMapper.selectById(201L)).thenReturn(task);
+        when(orchestrationService.collectAdminSource(any(), eq("workspace-feed"), any()))
+                .thenReturn(HotspotRefreshVO.builder().ok(true).refreshedCount(refreshed)
+                        .failedCount(failed).partial(partial).canceled(canceled).build());
+        service.executeClaimedJob(task);
+        var context = ArgumentCaptor.forClass(HotspotCollectExecutionContext.class);
+        verify(orchestrationService).collectAdminSource(context.capture(), eq("workspace-feed"), any());
+        assertThat(context.getValue().operatorUserId()).isEqualTo(9L);
+        if (enabled) verify(management).enableAfterValidation(context.getValue());
+        else verifyNoInteractions(management);
+        verify(jobMapper).finishRunningHotspotJob(eq(201L), anyString(), anyString(), eq(status),
+                anyString(), anyString(), anyString());
     }
 
     private static TbJob task(Long id, String inputJson) {

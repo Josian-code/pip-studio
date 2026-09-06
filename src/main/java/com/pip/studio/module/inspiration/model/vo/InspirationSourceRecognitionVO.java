@@ -20,6 +20,12 @@ public class InspirationSourceRecognitionVO {
     Integer sampleCount;
     Boolean htmlDiscovered;
     String message;
+    String description;
+    String homeUrl;
+    String iconUrl;
+    String recommendedType;
+    @Builder.Default
+    List<String> feedCandidates = List.of();
 
     @Builder.Default
     List<InspirationSourceSampleVO> samples = List.of();

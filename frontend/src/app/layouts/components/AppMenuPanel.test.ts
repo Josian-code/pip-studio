@@ -292,7 +292,7 @@ describe("AppMenuPanel", () => {
       await nextTick();
       await new Promise((resolve) => window.setTimeout(resolve, 0));
       expect(document.body.textContent).toContain("全部已读");
-      expect(document.body.textContent).toContain("移动分类");
+      expect(document.body.textContent).toContain("订阅设置");
       expect(document.body.textContent).toContain("取消订阅");
     } finally {
       app.unmount();

@@ -10,6 +10,13 @@ public record InspirationOpmlPreviewEntry(
         String feedUrl,
         String homeUrl,
         String status,
-        Long existingChannelId
+        Long existingChannelId,
+        String inspirationType,
+        Boolean isPrivate,
+        Boolean hideFromTimeline
 ) {
+    public InspirationOpmlPreviewEntry(String itemKey, String folderPath, String title, String feedUrl,
+            String homeUrl, String status, Long existingChannelId) {
+        this(itemKey, folderPath, title, feedUrl, homeUrl, status, existingChannelId, null, null, null);
+    }
 }

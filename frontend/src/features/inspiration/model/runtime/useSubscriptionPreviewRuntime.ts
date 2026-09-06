@@ -1,4 +1,4 @@
-import { ref } from "vue";
+import { onBeforeUnmount, ref, watch } from "vue";
 import type { Router } from "vue-router";
 
 import { appMessage as message } from "@/shared/lib/notification";
@@ -7,6 +7,7 @@ import type {
   InspirationContentType,
   InspirationDiscoveryChannel,
   InspirationSubscriptionItem,
+  InspirationSubscriptionSettings,
 } from "../../api";
 import { useInspirationDiscoveryStore } from "../inspiration.discovery.store";
 import { useInspirationFollowStore } from "../inspiration.follow.store";
@@ -21,16 +22,12 @@ interface SubscriptionPreviewRuntimeOptions {
   router: Router;
 }
 
-/** 订阅前预览、直接订阅和取消订阅交互。 */
+/** 订阅前预览与个人订阅设置。 */
 export function useSubscriptionPreviewRuntime(options: SubscriptionPreviewRuntimeOptions) {
-  const {
-    defaultContentType,
-    discoveryStore,
-    followStore,
-    openTemplateModal,
-    router,
-  } = options;
+  const { defaultContentType, discoveryStore, followStore, openTemplateModal, router } = options;
   const subscribeModalOpen = ref(false);
+  const subscribeSettings = ref<InspirationSubscriptionSettings>({});
+  let previewSequence = 0;
   const subscribeType = ref<InspirationContentType>("article");
   const subscribeChannel = ref<InspirationDiscoveryChannel | null>(null);
   const subscribePreviewItems = ref<InspirationSubscriptionItem[]>([]);
@@ -46,30 +43,43 @@ export function useSubscriptionPreviewRuntime(options: SubscriptionPreviewRuntim
   }
 
   async function openSubscribePreview(item: InspirationDiscoveryChannel) {
-    if (!item.subscriptionAvailable) return;
+    if (!item.subscriptionAvailable && !discoveryFollow(item)) return;
+    const sequence = ++previewSequence;
     subscribeChannel.value = item;
-    subscribeType.value = normalizeSubscriptionType(item.recommendedType || defaultContentType());
+    const existing = discoveryFollow(item);
+    subscribeSettings.value = {
+      customTitle: existing?.customTitle || "",
+      category: existing?.category || "",
+      isPrivate: Boolean(existing?.isPrivate),
+      hideFromTimeline: Boolean(existing?.hideFromTimeline),
+    };
+    subscribeType.value = normalizeSubscriptionType(
+      existing?.inspirationType || item.recommendedType || defaultContentType()
+    );
     subscribePreviewItems.value = [];
     subscribePreviewError.value = "";
+    subscribePreviewLoading.value = false;
     subscribeModalOpen.value = true;
     if (!item.followable) return;
     subscribePreviewLoading.value = true;
     try {
-      subscribePreviewItems.value = await previewInspirationDiscoveryChannel(item.channelId, 6);
+      const items = await previewInspirationDiscoveryChannel(item.channelId, 6);
+      if (sequence === previewSequence) subscribePreviewItems.value = items;
     } catch (error) {
-      subscribePreviewError.value = error instanceof Error ? error.message : "频道预览加载失败";
+      if (sequence === previewSequence)
+        subscribePreviewError.value = error instanceof Error ? error.message : "频道预览加载失败";
     } finally {
-      subscribePreviewLoading.value = false;
+      if (sequence === previewSequence) subscribePreviewLoading.value = false;
     }
   }
 
   function requestSubscribe(item: InspirationDiscoveryChannel) {
-    if (!item.subscriptionAvailable) return;
     const follow = discoveryFollow(item);
     if (follow) {
-      void toggleExistingFollow(item, follow.followId);
+      void openSubscribePreview(item);
       return;
     }
+    if (!item.subscriptionAvailable) return;
     if (!item.followable) {
       openTemplateModal(item);
       return;
@@ -77,40 +87,59 @@ export function useSubscriptionPreviewRuntime(options: SubscriptionPreviewRuntim
     void openSubscribePreview(item);
   }
 
-  async function toggleExistingFollow(item: InspirationDiscoveryChannel, followId: string | number) {
+  async function confirmSubscribe() {
+    const item = subscribeChannel.value;
+    if (!item) return;
+    const existing = discoveryFollow(item);
+    if (!item.subscriptionAvailable && !existing) return;
     const channelId = String(item.channelId);
     if (followOperatingChannelId.value === channelId) return;
+    const sequence = previewSequence;
     followOperatingChannelId.value = channelId;
     try {
-      await followStore.cancelFollow(followId);
-      discoveryStore.setChannelFollowed(item.channelId, false);
-      message.success("已取消订阅");
+      const selectedType = subscribeType.value;
+      if (existing) {
+        await followStore.updateSubscription(existing.followId, selectedType, subscribeSettings.value);
+      } else {
+        await followStore.followTarget(
+          "channel",
+          item.channelId,
+          "subscription",
+          selectedType,
+          subscribeSettings.value
+        );
+      }
+      if (sequence !== previewSequence) return;
+      discoveryStore.setChannelFollowed(item.channelId, true);
+      subscribeModalOpen.value = false;
+      message.success("订阅已保存");
+      await router.push(inspirationPath(routeTypeForSubscription(selectedType), "subscription", item.channelId));
     } catch (error) {
-      message.error(error instanceof Error ? error.message : "取消订阅失败");
+      if (sequence === previewSequence) message.error(error instanceof Error ? error.message : "订阅失败");
     } finally {
       followOperatingChannelId.value = "";
     }
   }
 
-  async function confirmSubscribe() {
-    const item = subscribeChannel.value;
-    if (!item || !item.subscriptionAvailable) return;
-    const channelId = String(item.channelId);
-    if (followOperatingChannelId.value === channelId) return;
-    followOperatingChannelId.value = channelId;
-    try {
-      const selectedType = subscribeType.value;
-      await followStore.followTarget("channel", item.channelId, "subscription", selectedType);
-      discoveryStore.setChannelFollowed(item.channelId, true);
+  watch(
+    subscribeModalOpen,
+    (open) => {
+      if (!open) {
+        previewSequence++;
+        subscribePreviewLoading.value = false;
+      }
+    },
+    { flush: "sync" }
+  );
+  watch(
+    () => followStore.workspaceKey,
+    () => {
       subscribeModalOpen.value = false;
-      message.success("订阅成功，系统将开始采集该频道");
-      await router.push(inspirationPath(routeTypeForSubscription(selectedType), "subscription", item.channelId));
-    } catch (error) {
-      message.error(error instanceof Error ? error.message : "订阅失败");
-    } finally {
-      followOperatingChannelId.value = "";
     }
-  }
+  );
+  onBeforeUnmount(() => {
+    previewSequence++;
+  });
 
   return {
     confirmSubscribe,
@@ -124,5 +153,6 @@ export function useSubscriptionPreviewRuntime(options: SubscriptionPreviewRuntim
     subscribePreviewItems,
     subscribePreviewLoading,
     subscribeType,
+    subscribeSettings,
   };
 }

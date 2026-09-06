@@ -19,6 +19,32 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class FeedHotspotAdapterTest {
 
     @Test
+    void discoversAlternateAfterBrokenCandidateAndExtractsEmptyFeedMetadata() {
+        var adapter = FeedHotspotAdapter.withBodyLoader((url, referer) -> {
+            if (url.endsWith("/broken")) return "<rss>not a valid feed";
+            if (url.endsWith("/empty")) return """
+                    <rss version="2.0"><channel><title>Actual feed</title><description>Feed description</description>
+                    <link>https://example.com/home</link><image><url>https://example.com/icon.png</url></image></channel></rss>
+                    """;
+            return """
+                    <html><head>
+                    <link rel="alternate" type="application/rss+xml" href="/broken">
+                    <link rel="alternate" type="application/rss+xml" href="/empty">
+                    </head></html>
+                    """;
+        });
+        var result = adapter.fetch(new HotspotFetchChannelDTO("test", "Fallback", "rss", "https://example.com",
+                "{\"feedUrl\":\"https://example.com\"}"), 5);
+        assertThat(result.items()).isEmpty();
+        var diagnostic = com.pip.studio.common.util.JsonPayloads.parseJson(result.diagnosticJson());
+        assertThat(diagnostic.path("feedParsed").asBoolean()).isTrue();
+        assertThat(diagnostic.path("feedCandidates")).hasSize(2);
+        assertThat(diagnostic.path("resolvedFeedUrl").asText()).isEqualTo("https://example.com/empty");
+        assertThat(diagnostic.path("feedMetadata").path("title").asText()).isEqualTo("Actual feed");
+        assertThat(diagnostic.path("feedMetadata").path("iconUrl").asText()).isEqualTo("https://example.com/icon.png");
+    }
+
+    @Test
     void forwardsConfiguredPublicHeadersToFeedRequests() {
         AtomicReference<HotspotConfiguredRequest> captured = new AtomicReference<>();
         FeedHotspotAdapter adapter = FeedHotspotAdapter.withRequestLoader(request -> {

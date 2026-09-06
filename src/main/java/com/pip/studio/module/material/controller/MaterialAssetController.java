@@ -2,7 +2,6 @@ package com.pip.studio.module.material.controller;
 
 import com.pip.studio.common.result.BaseResult;
 import com.pip.studio.common.result.BaseResultFactory;
-import com.pip.studio.module.material.model.vo.FilePreviewVO;
 import com.pip.studio.module.material.model.vo.MaterialAssetVO;
 import com.pip.studio.module.material.service.MediaAssetService;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
@@ -52,18 +51,6 @@ public class MaterialAssetController {
     @GetMapping("/asset/detail")
     public BaseResult<MaterialAssetVO> materialAssetDetail(@RequestParam("materialAssetId") Long materialAssetId) {
         return BaseResultFactory.creatSuccessResult(mediaAssetService.materialAssetDetail(context(), materialAssetId));
-    }
-
-    /**
-     * 获取素材文件预览地址。
-     *
-     * @param materialAssetId 素材资产 ID
-     * @return 素材文件预览地址
-     */
-    @Operation(summary = "素材文件预览")
-    @GetMapping("/asset/viewFile")
-    public BaseResult<FilePreviewVO> viewMaterialAssetFile(@RequestParam("materialAssetId") Long materialAssetId) {
-        return BaseResultFactory.creatSuccessResult(mediaAssetService.previewMaterialAsset(context(), materialAssetId));
     }
 
     private WorkspaceRequestContext context() {

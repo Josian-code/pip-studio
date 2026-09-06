@@ -2,7 +2,6 @@ package com.pip.studio.module.material.controller;
 
 import com.pip.studio.common.result.BaseResult;
 import com.pip.studio.config.minio.MinioPearVO;
-import com.pip.studio.module.material.model.vo.FilePreviewVO;
 import com.pip.studio.module.material.model.vo.FileUploadVO;
 import com.pip.studio.module.material.service.FileService;
 import com.pip.studio.module.material.service.FileService.FileDownload;
@@ -37,30 +36,22 @@ class FileControllerTest {
     private FileService fileService;
 
     @Test
-    void uploadAndPreviewReturnCompletePublicUrl() {
+    void uploadReturnsSameOriginObjectPath() {
         WorkspaceRequestContext context = context();
         MockMultipartFile file = new MockMultipartFile("file", "plan.pdf", "application/pdf", new byte[]{1});
         String storageKey = "pipfile/100/material/2026/07/10/uuid-plan.pdf";
-        String fileUrl = "https://files.example.com/pip-studio/" + storageKey;
+        String fileUrl = "/pip-studio/" + storageKey;
         when(workspaceContextService.resolveCurrent("web")).thenReturn(context);
         when(fileService.uploadFile(context, file, "material")).thenReturn(FileUploadVO.builder()
                 .fileName("uuid-plan.pdf")
                 .storageKey(storageKey)
                 .fileUrl(fileUrl)
                 .build());
-        when(fileService.previewFile(context, storageKey)).thenReturn(FilePreviewVO.builder()
-                .storageKey(storageKey)
-                .fileUrl(fileUrl)
-                .build());
-
         BaseResult<FileUploadVO> upload = controller().uploadFile(file, "material");
-        BaseResult<FilePreviewVO> preview = controller().viewFile(storageKey);
 
         assertThat(upload.getData().getFileName()).isEqualTo("uuid-plan.pdf");
         assertThat(upload.getData().getStorageKey()).isEqualTo(storageKey);
         assertThat(upload.getData().getFileUrl()).isEqualTo(fileUrl);
-        assertThat(preview.getData().getStorageKey()).isEqualTo(storageKey);
-        assertThat(preview.getData().getFileUrl()).isEqualTo(fileUrl);
     }
 
     @Test

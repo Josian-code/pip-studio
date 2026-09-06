@@ -26,6 +26,8 @@ import java.util.List;
 @Mapper
 public interface InspirationNewsAdminMapper {
 
+    boolean existsChannel(@Param("channelId") Long channelId);
+
     InspirationAdminOverviewRow selectOverview(
             @Param("windowStart") LocalDateTime windowStart,
             @Param("recentContentStart") LocalDateTime recentContentStart,
@@ -69,6 +71,7 @@ public interface InspirationNewsAdminMapper {
     List<InspirationAdminRunRow> listRuns(
             @Param("platformKey") String platformKey,
             @Param("channelId") Long channelId,
+            @Param("jobId") Long jobId,
             @Param("status") String status,
             @Param("triggerType") String triggerType,
             @Param("startedFrom") LocalDateTime startedFrom,
@@ -80,6 +83,7 @@ public interface InspirationNewsAdminMapper {
     Long countRuns(
             @Param("platformKey") String platformKey,
             @Param("channelId") Long channelId,
+            @Param("jobId") Long jobId,
             @Param("status") String status,
             @Param("triggerType") String triggerType,
             @Param("startedFrom") LocalDateTime startedFrom,
@@ -122,6 +126,11 @@ public interface InspirationNewsAdminMapper {
     );
 
     InspirationAdminSubscriptionSummaryRow selectSubscriptionSummary(@Param("channelId") Long channelId);
+
+    List<com.pip.studio.module.inspiration.model.dto.HotspotChannelGovernanceRow> listChannelInstances(
+            @Param("channelId") Long channelId, @Param("limit") Integer limit, @Param("offset") Integer offset);
+
+    Long countChannelInstances(@Param("channelId") Long channelId);
 
     /**
      * 聚合批量命中渠道的有效订阅影响，避免逐渠道查询和跨渠道重复计算 Workspace。

@@ -30,6 +30,8 @@ import { ArrowLeft, RefreshCw, RotateCcw, XCircle } from 'lucide-vue-next';
 
 import {
   formatAdminTime,
+  formatAdminText,
+  formatAdminReason,
   formatCount,
   labelOf,
 } from '#/features/inspiration/model';
@@ -188,7 +190,7 @@ function showTotal(value: number) {
                 </Tag>
               </DescriptionsItem>
               <DescriptionsItem label="任务消息">
-                {{ detail.jobMessage || '未记录' }}
+                {{ formatAdminText(detail.jobMessage, '未记录') }}
               </DescriptionsItem>
               <DescriptionsItem label="结果时间">
                 {{ formatAdminTime(detail.artifactTime) }}
@@ -296,11 +298,11 @@ function showTotal(value: number) {
               </template>
               <template v-else-if="column.key === 'reasonCode'">
                 <TypographyText code>
-                  {{ record.reasonCode || '-' }}
+                  {{ formatAdminText(record.reasonCode, '-') }}
                 </TypographyText>
               </template>
               <template v-else-if="column.key === 'message'">
-                {{ record.message || '-' }}
+                {{ formatAdminReason(record.message, '-') }}
               </template>
               <template v-else-if="column.key === 'action'">
                 <Button

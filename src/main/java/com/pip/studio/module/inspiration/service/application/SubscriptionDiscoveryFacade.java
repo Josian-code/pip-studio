@@ -34,6 +34,22 @@ public class SubscriptionDiscoveryFacade {
     private final InspirationChannelCatalogService channelCatalogService;
     private final InspirationHtmlSubscriptionService htmlSubscriptionService;
     private final InspirationOpmlService opmlService;
+    private final com.pip.studio.module.inspiration.service.subscription.InspirationTemplateSubscriptionService templateSubscriptionService;
+    private final com.pip.studio.module.inspiration.service.ops.InspirationNewsConfigService configService;
+
+    /** 读取新增来源的公开能力边界，不返回系统策略原始 JSON。 */
+    public com.pip.studio.module.inspiration.model.vo.InspirationSubscriptionOptionsVO options() {
+        var policy = configService.effectiveConfig("subscription");
+        boolean enabled = policy.path("userSourceCreationEnabled").asBoolean(true);
+        return new com.pip.studio.module.inspiration.model.vo.InspirationSubscriptionOptionsVO(
+                enabled, enabled && policy.path("opmlImportEnabled").asBoolean(true),
+                enabled && policy.path("workspaceHtmlToRssEnabled").asBoolean(), policy.path("opmlMaxFeeds").asInt());
+    }
+
+    public InspirationSourceRecognitionVO previewTemplate(WorkspaceRequestContext context,
+            com.pip.studio.module.inspiration.model.form.InspirationTemplateSubscriptionForm form) {
+        return templateSubscriptionService.preview(context, form);
+    }
 
     public List<InspirationDiscoveryCategoryVO> categories(WorkspaceRequestContext context) {
         return discoveryService.categories(context);

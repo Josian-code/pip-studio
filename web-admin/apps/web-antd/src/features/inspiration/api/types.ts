@@ -3,6 +3,34 @@ export interface AdminPage<T> {
   totalCount: number;
 }
 
+export interface AdminIndustry {
+  industryId: number | string;
+  version: number;
+  name: string;
+  description: string;
+  enabled: boolean;
+  visible: boolean;
+  fallback: boolean;
+  sortOrder: number;
+  matchPriority: number;
+  keywords: string[];
+  excludedKeywords: string[];
+  ambiguousKeywords: string[];
+}
+
+export type AdminIndustrySavePayload = Omit<AdminIndustry, 'industryId' | 'version' | 'fallback'> & {
+  industryId?: number | string;
+  expectedVersion?: number;
+};
+
+export interface AdminIndustryPreview {
+  automaticEnabled: boolean;
+  minimumScore: number;
+  selectedIndustry: string;
+  message: string;
+  matches: { name: string; score: number; keywords: string[] }[];
+}
+
 export interface AdminOverview {
   platformCount: number;
   hotlistPlatformCount: number;
@@ -190,6 +218,8 @@ export interface AdminChannel {
   channelDescription?: string | null;
   sourceScope?: string | null;
   workspaceId?: number | null;
+  templateChannelId?: number | null;
+  templateVersion?: string | null;
   platformId?: number | null;
   platformKey?: string | null;
   platformName?: string | null;
@@ -231,6 +261,12 @@ export interface AdminChannel {
   complianceStatus?: string | null;
   manualRequired?: boolean;
   manualRequiredReason?: string | null;
+  recoveryStatus?: string | null;
+  recoveryIncidentId?: string | null;
+  recoveryStartedTime?: string | null;
+  recoveryFailureCount?: number | null;
+  recoveryRepairJobId?: number | null;
+  recoveryRepairJobStatus?: string | null;
   heatWeight?: number | null;
   sortWeight?: number | null;
   version?: number | null;
@@ -238,22 +274,34 @@ export interface AdminChannel {
   lastAttemptTime?: string | null;
   lastSnapshotTime?: string | null;
   lastSuccessTime?: string | null;
+  lastFailureTime?: string | null;
   lastRunStatus?: string | null;
   lastErrorCode?: string | null;
   lastErrorMessage?: string | null;
   nextCollectTime?: string | null;
+  lastCollectRecordId?: number | null;
+  lastSnapshotCollectRecordId?: number | null;
   subscriptionCount?: number | null;
   subscriptionWorkspaceCount?: number | null;
+  asOfTime?: string | null;
 }
 
 export interface AdminChannelConfigField {
   fieldKey: string;
   label: string;
-  inputType: 'text' | 'number' | 'boolean' | 'select';
+  inputType: 'text' | 'number' | 'boolean' | 'select' | 'json';
   description?: string | null;
   placeholder?: string | null;
   required?: boolean;
-  value?: string | number | boolean | null;
+  value?:
+    | string
+    | number
+    | boolean
+    | Record<string, unknown>
+    | unknown[]
+    | null;
+  configured?: boolean;
+  writeOnly?: boolean;
   options?: string[];
 }
 
@@ -268,7 +316,12 @@ export interface AdminChannelConfigSchema {
   advancedFieldKeys?: string[];
   templateSchema?: Record<string, unknown>;
   sourceUrlConfigured?: boolean;
+  sourceUrlSummary?: string;
   credentialStatus?: string | null;
+  templateChannelId?: number | null;
+  templateVersion?: string | null;
+  creatorUserId?: number | null;
+  htmlToRss?: boolean;
   asOfTime?: string | null;
 }
 
@@ -323,6 +376,20 @@ export interface AdminChannelItem {
   canonicalUrl?: string | null;
   coverUrl?: string | null;
   contentFormat?: string | null;
+  contentText?: string | null;
+  contentPreviewStatus?: string;
+  media?: {
+    mediaKey: string;
+    type: string;
+    sourceUrl?: string;
+    posterUrl?: string;
+    pageUrl?: string;
+    title?: string;
+    playbackMode?: string;
+    playbackUrl?: string;
+    playbackAvailable?: boolean;
+    playbackReason?: string;
+  }[];
   publishedTime?: string | null;
   feedTime?: string | null;
   currentRankNo?: number | null;
@@ -330,6 +397,17 @@ export interface AdminChannelItem {
   currentRawHeatText?: string | null;
   currentRawHeatValue?: number | null;
   heatScore?: number | null;
+  hotspotId?: number | null;
+  globalHeatScore?: number | null;
+  heatChange?: number | null;
+  trendStatus?: string | null;
+  channelCoverageCount?: number | null;
+  platformCoverageCount?: number | null;
+  metricJson?: string | null;
+  mediaJson?: string | null;
+  complianceStatus?: string | null;
+  rightsStatus?: string | null;
+  firstSeenTime?: string | null;
   presenceStatus?: string | null;
   lastSeenTime?: string | null;
   updateTime?: string | null;
@@ -376,16 +454,31 @@ export interface AdminBatchPolicy {
 }
 
 export interface AdminProfile {
-  profileId: number;
+  profileId: number | string;
   configType: string;
-  configVersion: string;
-  status: string;
-  runtimeStatus?: string | null;
-  runtimeStatusReason?: string | null;
   title?: string | null;
   summary?: string | null;
-  publishedTime?: string | null;
   updateTime?: string | null;
+  fields: AdminConfigField[];
+  values: Record<string, unknown>;
+  operatorUserId?: number | string | null;
+}
+
+export interface AdminConfigField {
+  path: string;
+  group: string;
+  label: string;
+  description?: string;
+  type: 'boolean' | 'integer' | 'integerList';
+  defaultValue: boolean | number | number[];
+  min: number;
+  max: number;
+}
+
+export interface AdminConfigSavePayload {
+  configType: string;
+  expectedProfileId: number | string;
+  values: Record<string, unknown>;
 }
 
 export interface AdminCatalogStatus {
@@ -416,8 +509,16 @@ export interface AdminSubscriptionSummary {
 }
 
 export interface AdminRunItem {
+  channelCoverageCount?: number | null;
+  platformCoverageCount?: number | null;
   observationId: number;
   collectRecordId: number;
+  channelItemId?: number | null;
+  heatConfidence?: number | null;
+  heatReason?: string | null;
+  metricJson?: string | null;
+  trendStatus?: string | null;
+  missCount?: number | null;
   itemTitle?: string | null;
   capturedTime?: string | null;
   hitInRecord?: boolean;
@@ -523,8 +624,33 @@ export interface AdminChangePreview {
   reasonRequired?: boolean | null;
   blockingReasonCodes?: string[];
   changes?: AdminFieldChange[];
+  serviceChanges?: AdminFieldChange[];
+  cursorReset?: boolean;
+  reschedule?: boolean;
+  historyPreserved?: boolean;
+  affectedInstanceCount?: number;
   asOfTime?: string | null;
   expiresTime?: string | null;
+}
+
+export interface AdminChannelRepair {
+  repairId: number;
+  channelId: number;
+  jobId: number | null;
+  action: string;
+  status: string;
+  message?: string | null;
+  errorCode?: string | null;
+  statusCode?: number | null;
+  reason?: string | null;
+  operatorUserId?: number | null;
+  submittedTime?: string | null;
+  startedTime?: string | null;
+  finishedTime?: string | null;
+  cancelRequested?: boolean;
+  reused?: boolean;
+  enabled?: boolean | null;
+  validationItemCount?: number | null;
 }
 
 export interface AdminChannelCollectJob {
@@ -656,7 +782,12 @@ export interface AdminPlatformUpdatePayload extends Omit<
 }
 
 export interface AdminChannelCreatePayload {
-  platformId: number;
+  platformId: number | null;
+  sourceMode?: 'rss' | 'html';
+  subscriptionCatalogVisible?: boolean;
+  followable?: boolean;
+  lifecycleStatus?: string;
+  complianceStatus?: string;
   channelKey: string;
   channelName: string;
   channelDescription: string;
@@ -679,12 +810,60 @@ export interface AdminChannelCreatePayload {
   sortWeight: number;
 }
 
+export interface AdminSourcePreview {
+  status: string;
+  normalizedUrl: string;
+  suggestedName: string;
+  configJson: string;
+  samples: {
+    title: string;
+    url: string;
+    publishedAt?: string;
+    summary?: string;
+    imageUrl?: string;
+    author?: string;
+    media?: { type: string; sourceUrl: string }[];
+  }[];
+}
+
+export interface AdminOpmlPreview {
+  previewToken: string;
+  totalCount: number;
+  importableCount: number;
+  duplicateCount: number;
+  existingCount: number;
+  invalidCount?: number;
+  items: {
+    itemKey: string;
+    title: string;
+    folderPath: string;
+    feedUrl: string;
+    homeUrl: string;
+    status: string;
+    reason?: string;
+    existingChannelId?: number | null;
+  }[];
+}
+
+export interface AdminHotspotTrend {
+  empty: boolean;
+  heatVersion: string;
+  timeRange: string;
+  rankScope: string;
+  points: {
+    capturedAt: string;
+    heatScore?: number | null;
+    heatDelta?: number | null;
+    heatRankNo?: number | null;
+    rawHeatValue?: number | null;
+    rawHeatText?: string | null;
+    observationStatus?: string;
+  }[];
+}
+
 export interface AdminChannelUpdatePayload extends Omit<
   AdminChannelCreatePayload,
-  | 'channelKey'
-  | 'sourceUrl'
-  | 'templateSchemaJson'
-  | 'configJson'
+  'channelKey' | 'sourceUrl' | 'templateSchemaJson' | 'configJson'
 > {
   channelId: number;
   version: number;

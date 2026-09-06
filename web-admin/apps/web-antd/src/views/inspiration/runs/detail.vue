@@ -1,98 +1,171 @@
 <script setup lang="ts">
-import type { TableColumnsType } from 'ant-design-vue';
-
-import type { AdminRunItem } from '#/features/inspiration/api';
-
-import { computed, watch } from 'vue';
-
+import { computed, ref, watch } from 'vue';
 import { Page } from '@vben/common-ui';
-
 import {
-  Alert,
   Button,
-  Card,
-  Col,
   Descriptions,
   DescriptionsItem,
   Empty,
-  Pagination,
-  Row,
+  Grid as AntGrid,
+  Modal,
   Skeleton,
   Space,
-  Statistic,
-  Table,
   Tag,
 } from 'ant-design-vue';
-import { ArrowLeft, ExternalLink, RefreshCw } from 'lucide-vue-next';
-
+import { ArrowLeft, RefreshCw } from 'lucide-vue-next';
+import { useVbenVxeGrid } from '#/adapter/vxe-table';
+import type { AdminRunItem } from '#/features/inspiration/api';
+import { listAdminRunItems } from '#/features/inspiration/api';
 import {
   formatAdminTime,
+  formatAdminRawHeat,
+  formatAdminReason,
   formatCount,
   labelOf,
+  runResultNote,
 } from '#/features/inspiration/model';
 import { useAdminRunDetailRuntime } from '#/features/inspiration/model/runtime/useAdminRunDetailRuntime';
 
 const {
-  changePage,
   error,
-  evidence,
   goBack,
-  limit,
   load,
   loading,
-  observations,
-  offset,
   openHotspot,
+  openItem,
   recordId,
   run,
   statusColor,
-  total,
 } = useAdminRunDetailRuntime();
-
-const tableColumns: TableColumnsType<AdminRunItem> = [
-  { dataIndex: 'itemTitle', key: 'itemTitle', title: '条目', width: 320 },
-  {
-    dataIndex: 'capturedTime',
-    key: 'capturedTime',
-    title: '采集时间',
-    width: 168,
+const selected = ref<AdminRunItem | null>(null);
+const screens = AntGrid.useBreakpoint();
+const detailColumns = computed(() =>
+  screens.value.xl ? 3 : screens.value.sm ? 2 : 1,
+);
+const observationColumns = computed(() => (screens.value.sm ? 2 : 1));
+const metrics = computed(() => {
+  try {
+    return JSON.stringify(
+      JSON.parse(selected.value?.metricJson || '{}'),
+      null,
+      2,
+    );
+  } catch {
+    return '{}';
+  }
+});
+const [Grid, gridApi] = useVbenVxeGrid<AdminRunItem>({
+  formOptions: {
+    submitOnEnter: true,
+    schema: [
+      {
+        fieldName: 'keyword',
+        component: 'Input',
+        label: '条目',
+        componentProps: { allowClear: true, placeholder: '标题、摘要、标识' },
+      },
+      {
+        fieldName: 'hitInRecord',
+        component: 'Select',
+        label: '本批次命中',
+        componentProps: {
+          allowClear: true,
+          options: [
+            { label: '是', value: 'true' },
+            { label: '否', value: 'false' },
+          ],
+        },
+      },
+    ],
   },
-  { dataIndex: 'hitInRecord', key: 'hitInRecord', title: '本批次', width: 90 },
-  { dataIndex: 'rankNo', key: 'rankNo', title: '原始排名', width: 100 },
-  {
-    dataIndex: 'heatRankNo',
-    key: 'heatRankNo',
-    title: '热度排名',
-    width: 100,
+  gridOptions: {
+    align: 'left',
+    headerAlign: 'left',
+    columns: [
+      {
+        field: 'itemTitle',
+        title: '条目（当前标题）',
+        minWidth: 260,
+        align: 'left',
+        slots: { default: 'title' },
+      },
+      {
+        field: 'hitInRecord',
+        visible: false,
+        title: '本批次命中',
+        minWidth: 110,
+        formatter: ({ cellValue }: { cellValue: unknown }) =>
+          cellValue ? '是' : '否',
+      },
+      { field: 'rankNo', title: '原始排名', minWidth: 95 },
+      {
+        field: 'rawHeatText',
+        title: '原始热度',
+        minWidth: 120,
+        slots: { default: 'rawHeat' },
+      },
+      { field: 'heatScore', title: '观测热度', minWidth: 95, visible: false },
+      { field: 'heatRankNo', title: '热度排名', minWidth: 95, visible: false },
+      {
+        field: 'observationStatus',
+        title: '观测状态',
+        minWidth: 110,
+        formatter: ({ cellValue }: { cellValue: unknown }) =>
+          labelOf(cellValue),
+      },
+      {
+        field: 'capturedTime',
+        title: '观测时间',
+        minWidth: 168,
+        formatter: ({ cellValue }: { cellValue: unknown }) =>
+          formatAdminTime(cellValue),
+      },
+      {
+        title: '操作',
+        minWidth: 130,
+        fixed: 'right',
+        slots: { default: 'action' },
+      },
+    ],
+    height: 560,
+    cellConfig: { height: 60 },
+    rowConfig: { keyField: 'observationId' },
+    pagerConfig: { pageSize: 10, pageSizes: [10, 20, 30, 50, 100] },
+    toolbarConfig: {
+      refresh: true,
+      search: true,
+      zoom: true,
+      custom: true,
+      export: false,
+    },
+    proxyConfig: {
+      ajax: {
+        query: async (
+          { page }: { page: { currentPage: number; pageSize: number } },
+          filters: Record<string, unknown>,
+        ) => {
+          const result = await listAdminRunItems(recordId.value, {
+            keyword: String(filters.keyword || ''),
+            hitInRecord: filters.hitInRecord
+              ? filters.hitInRecord === 'true'
+              : undefined,
+            limit: page.pageSize,
+            offset: (page.currentPage - 1) * page.pageSize,
+          });
+          return { items: result.records, total: result.totalCount };
+        },
+      },
+    },
   },
-  { dataIndex: 'heatScore', key: 'heatScore', title: '热度分', width: 90 },
-  {
-    dataIndex: 'observationStatus',
-    key: 'observationStatus',
-    title: '状态',
-    width: 110,
-  },
-  { fixed: 'right', key: 'action', title: '下钻', width: 82 },
-];
-
-const currentPage = computed(() => Math.floor(offset.value / limit) + 1);
-
-function toRunItem(record: unknown) {
-  return record as AdminRunItem;
+});
+async function refresh() {
+  await load();
+  if (run.value) await gridApi.query();
 }
-
-function changePagination(page: number) {
-  changePage((page - 1) * limit);
-}
-
-function showTotal(value: number) {
-  return `共 ${formatCount(value)} 条观测`;
-}
-
 watch(
   recordId,
   () => {
-    offset.value = 0;
+    selected.value = null;
     void load();
   },
   { immediate: true },
@@ -100,233 +173,146 @@ watch(
 </script>
 
 <template>
-  <Page
-    content-class="space-y-4"
-    :description="`${run?.channelName || run?.channelKey || `记录 ${recordId}`} · 只读运行事实和批次观测`"
-    title="采集记录详情"
-  >
-    <template #extra>
-      <Space wrap>
-        <Button type="link" @click="goBack">
-          <template #icon><ArrowLeft :size="16" /></template>
-          返回来源
-        </Button>
-        <Button :loading="loading" @click="load">
-          <template #icon><RefreshCw :size="16" /></template>
-          刷新
-        </Button>
-      </Space>
-    </template>
-
-    <Alert v-if="error" :message="error" show-icon type="error">
-      <template #action>
-        <Button size="small" @click="load">重新加载</Button>
-      </template>
-    </Alert>
-
-    <Card v-if="loading && !run">
-      <Skeleton active />
-    </Card>
-
-    <Card v-else-if="!error && !run">
-      <Empty description="没有找到该采集记录">
-        <Button type="primary" @click="goBack">返回来源</Button>
-      </Empty>
-    </Card>
-
-    <template v-else-if="run">
-      <Row :gutter="[16, 16]">
-        <Col :xs="24" :xl="12">
-          <Card title="运行摘要">
-            <Descriptions bordered :column="1" size="small">
-              <DescriptionsItem label="渠道">
-                {{ run.channelName || run.channelKey || '-' }}
-              </DescriptionsItem>
-              <DescriptionsItem label="平台">
-                {{ run.platformName || run.platformKey || '未归属平台' }}
-              </DescriptionsItem>
-              <DescriptionsItem label="触发方式">
-                {{ labelOf(run.triggerType) }}
-              </DescriptionsItem>
-              <DescriptionsItem label="采集模式">
-                {{ labelOf(run.collectMode) }}
-              </DescriptionsItem>
-              <DescriptionsItem label="结果">
-                <Tag :color="statusColor(run.status)">
-                  {{ labelOf(run.status) }}
-                </Tag>
-              </DescriptionsItem>
-              <DescriptionsItem label="权威快照">
-                {{ run.snapshotAuthoritative ? '是' : '否' }}
-              </DescriptionsItem>
-            </Descriptions>
-          </Card>
-        </Col>
-
-        <Col :xs="24" :xl="12">
-          <Card title="数量与质量">
-            <Row :gutter="[12, 12]">
-              <Col :sm="12" :xs="24">
-                <Statistic
-                  title="抓取 / 有效"
-                  :value="`${formatCount(run.fetchedCount)} / ${formatCount(run.validCount)}`"
-                />
-              </Col>
-              <Col :sm="12" :xs="24">
-                <Statistic
-                  title="新增 / 更新"
-                  :value="`${formatCount(run.insertedCount)} / ${formatCount(run.updatedCount)}`"
-                />
-              </Col>
-              <Col :sm="12" :xs="24">
-                <Statistic
-                  title="归一化 / 观测"
-                  :value="`${formatCount(run.normalizedCount)} / ${formatCount(run.observationCount)}`"
-                />
-              </Col>
-              <Col :sm="12" :xs="24">
-                <Statistic
-                  title="质量"
-                  :value="`${run.qualityScore ?? '未知'} · ${labelOf(run.qualityLevel)}`"
-                />
-              </Col>
-            </Row>
-            <Descriptions bordered :column="1" size="small">
-              <DescriptionsItem label="开始 / 完成">
-                {{ formatAdminTime(run.startedTime) }} /
-                {{ formatAdminTime(run.finishedTime) }}
-              </DescriptionsItem>
-              <DescriptionsItem label="耗时">
-                {{
-                  run.latencyMillis == null
-                    ? '未知'
-                    : `${formatCount(run.latencyMillis)} ms`
-                }}
-              </DescriptionsItem>
-              <DescriptionsItem label="失败 / 跳过 / 未变">
-                {{ formatCount(run.failedCount) }} /
-                {{ formatCount(run.skippedCount) }} /
-                {{ formatCount(run.unchangedCount) }}
-              </DescriptionsItem>
-            </Descriptions>
-          </Card>
-        </Col>
-      </Row>
-
-      <Card title="失败证据">
-        <Space class="w-full" direction="vertical" :size="16">
-          <Alert
-            v-if="run.errorCode || run.errorMessage || run.diagnosticSummary"
-            :description="
-              run.errorMessage ||
-              run.diagnosticSummary ||
-              run.statusReason ||
-              '未返回诊断摘要'
-            "
-            :message="run.errorCode || labelOf(run.status)"
-            show-icon
-            type="warning"
-          />
-          <Descriptions bordered :column="{ xs: 1, sm: 2 }" size="small">
-            <DescriptionsItem label="证据状态">
-              <Tag :color="evidence?.available ? 'green' : 'default'">
-                {{ evidence?.available ? '可查看' : '不可用' }}
-              </Tag>
-            </DescriptionsItem>
-            <DescriptionsItem label="类型 / 大小">
-              {{ evidence?.contentType || '-' }} /
-              {{
-                evidence?.sizeBytes == null
-                  ? '未知'
-                  : `${formatCount(evidence.sizeBytes)} bytes`
-              }}
-            </DescriptionsItem>
-            <DescriptionsItem label="保留到">
-              {{ formatAdminTime(evidence?.expiresTime) }}
-            </DescriptionsItem>
-            <DescriptionsItem label="Payload Hash">
-              {{ evidence?.payloadHash || '未记录' }}
-            </DescriptionsItem>
-            <DescriptionsItem label="诊断" :span="2">
-              {{
-                evidence?.diagnosticSummary ||
-                evidence?.unavailableReasonCode ||
-                '无'
-              }}
-            </DescriptionsItem>
-          </Descriptions>
-        </Space>
-      </Card>
-
-      <Card title="本批次观测条目">
-        <Space class="w-full" direction="vertical" :size="16">
-          <Table
-            :columns="tableColumns"
-            :data-source="observations"
-            :loading="loading"
-            :pagination="false"
-            row-key="observationId"
-            :scroll="{ x: 1160 }"
-          >
-            <template #emptyText>该采集批次没有观测条目</template>
-            <template #bodyCell="{ column, record }">
-              <template v-if="column.key === 'itemTitle'">
-                <div>
-                  <strong>{{ record.itemTitle || '未命名条目' }}</strong>
-                  <div class="text-xs text-muted-foreground">
-                    {{ record.observationReason || record.heatSource || '' }}
-                  </div>
-                </div>
-              </template>
-              <template v-else-if="column.key === 'capturedTime'">
-                {{ formatAdminTime(record.capturedTime) }}
-              </template>
-              <template v-else-if="column.key === 'hitInRecord'">
-                {{ record.hitInRecord ? '命中' : '未命中' }}
-              </template>
-              <template v-else-if="column.key === 'rankNo'">
-                {{ record.rankNo ?? '未记录' }}
-              </template>
-              <template v-else-if="column.key === 'heatRankNo'">
-                {{ record.heatRankNo ?? '未记录' }}
-              </template>
-              <template v-else-if="column.key === 'heatScore'">
-                {{ record.heatScore ?? '未知' }}
-              </template>
-              <template v-else-if="column.key === 'observationStatus'">
-                <Tag
-                  :color="
-                    record.observationStatus === 'present' ? 'green' : 'orange'
-                  "
-                >
-                  {{ labelOf(record.observationStatus) }}
-                </Tag>
-              </template>
-              <template v-else-if="column.key === 'action'">
-                <Button
-                  v-if="record.hotspotItemId"
-                  size="small"
-                  type="link"
-                  @click="openHotspot(toRunItem(record))"
-                >
-                  <template #icon><ExternalLink :size="15" /></template>
-                  热点
-                </Button>
-                <span v-else>-</span>
-              </template>
-            </template>
-          </Table>
-          <div class="flex justify-end">
-            <Pagination
-              :current="currentPage"
-              :page-size="limit"
-              :show-total="showTotal"
-              :total="total"
-              @change="changePagination"
-            />
+  <Page :title="`${run?.channelName || '渠道'} · 采集记录`">
+    <template #extra
+      ><Space
+        ><Button type="link" @click="goBack"
+          ><template #icon><ArrowLeft :size="16" /></template>返回</Button
+        ><Button :loading="loading" @click="refresh"
+          ><template #icon><RefreshCw :size="16" /></template>刷新</Button
+        ></Space
+      ></template
+    >
+    <div class="flex min-w-0 flex-col gap-4">
+      <p v-if="error" role="alert" class="text-sm text-red-600">{{ error }}</p>
+      <Skeleton v-if="loading && !run" active />
+      <Empty v-else-if="!run" description="没有找到该采集批次" />
+      <template v-if="run">
+        <section class="bg-background p-6">
+          <div class="mb-4 flex flex-wrap items-center gap-3">
+            <h2 class="m-0 text-base font-semibold">本次采集结果</h2>
+            <Tag :color="statusColor(run.status)">{{
+              labelOf(run.status)
+            }}</Tag>
           </div>
-        </Space>
-      </Card>
-    </template>
+          <p
+            v-if="runResultNote(run)"
+            class="mb-4 max-w-3xl whitespace-pre-wrap break-words text-sm"
+          >
+            {{ runResultNote(run) }}
+          </p>
+          <Descriptions
+            :column="detailColumns"
+            :label-style="{ width: '112px' }"
+          >
+            <DescriptionsItem label="开始时间">{{
+              formatAdminTime(run.startedTime)
+            }}</DescriptionsItem>
+            <DescriptionsItem label="完成时间">{{
+              formatAdminTime(run.finishedTime)
+            }}</DescriptionsItem>
+            <DescriptionsItem label="耗时"
+              >{{ formatCount(run.latencyMillis) }} ms</DescriptionsItem
+            >
+            <DescriptionsItem label="有效内容">{{
+              formatCount(run.validCount)
+            }}</DescriptionsItem>
+            <DescriptionsItem label="新增内容">{{
+              formatCount(run.insertedCount)
+            }}</DescriptionsItem>
+            <DescriptionsItem label="更新内容">{{
+              formatCount(run.updatedCount)
+            }}</DescriptionsItem>
+          </Descriptions>
+        </section>
+        <Grid
+          :key="recordId"
+          class="h-auto min-w-0 shrink-0"
+          table-title="本次采集内容"
+        >
+          <template #title="{ row }"
+            ><Button
+              type="link"
+              class="h-auto! max-w-full justify-start! p-0! text-left!"
+              :disabled="!row.channelItemId"
+              @click="openItem(row)"
+              ><span class="truncate">{{
+                row.itemTitle || '未命名条目'
+              }}</span></Button
+            ></template
+          >
+          <template #rawHeat="{ row }">{{
+            formatAdminRawHeat(row.rawHeatText, row.rawHeatValue)
+          }}</template>
+          <template #action="{ row }"
+            ><Space
+              ><Button type="link" class="p-0!" @click="selected = row"
+                >观测</Button
+              ><Button
+                v-if="row.hotspotItemId"
+                type="link"
+                class="p-0!"
+                @click="openHotspot(row)"
+                >热点</Button
+              ></Space
+            ></template
+          >
+        </Grid>
+      </template>
+    </div>
+    <Modal
+      :body-style="{
+        maxHeight: '70vh',
+        overflowY: 'auto',
+        overflowWrap: 'anywhere',
+      }"
+      :open="Boolean(selected)"
+      title="批次观测"
+      width="760px"
+      :footer="null"
+      @cancel="selected = null"
+    >
+      <Descriptions
+        v-if="selected"
+        :column="observationColumns"
+        :label-style="{ width: '112px' }"
+      >
+        <DescriptionsItem label="观测时间" :span="observationColumns">{{
+          formatAdminTime(selected.capturedTime)
+        }}</DescriptionsItem>
+        <DescriptionsItem label="热度">{{
+          selected.heatScore ?? '-'
+        }}</DescriptionsItem>
+        <DescriptionsItem label="可信度">{{
+          selected.heatConfidence ?? '-'
+        }}</DescriptionsItem>
+        <DescriptionsItem label="渠道覆盖">{{
+          selected.channelCoverageCount ?? '-'
+        }}</DescriptionsItem>
+        <DescriptionsItem label="平台覆盖">{{
+          selected.platformCoverageCount ?? '-'
+        }}</DescriptionsItem>
+        <DescriptionsItem label="趋势">{{
+          labelOf(selected.trendStatus)
+        }}</DescriptionsItem>
+        <DescriptionsItem label="连续未命中">{{
+          selected.missCount ?? 0
+        }}</DescriptionsItem>
+        <DescriptionsItem label="热度依据" :span="observationColumns">{{
+          formatAdminReason(selected.heatReason, '') ||
+          labelOf(selected.heatSource, '未提供')
+        }}</DescriptionsItem>
+        <DescriptionsItem label="观测原因" :span="observationColumns">{{
+          formatAdminReason(selected.observationReason)
+        }}</DescriptionsItem>
+      </Descriptions>
+      <details class="mt-4 border-t pt-4">
+        <summary class="cursor-pointer text-sm font-medium">原始指标</summary>
+        <pre
+          class="mt-3 max-h-72 overflow-auto whitespace-pre-wrap break-all text-xs"
+          >{{ metrics }}</pre
+        >
+      </details>
+    </Modal>
   </Page>
 </template>

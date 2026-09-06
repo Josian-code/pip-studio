@@ -26,7 +26,6 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 
 /**
  * 查询灵感后台采集批次、批次观测、失败证据与审计记录。
@@ -46,6 +45,7 @@ public class InspirationAdminRunQueryService {
     public PageResponseVO<InspirationAdminRunVO> listRuns(
             String platformKey,
             Long channelId,
+            Long jobId,
             String status,
             String triggerType,
             LocalDateTime startedFrom,
@@ -60,13 +60,13 @@ public class InspirationAdminRunQueryService {
         int safeLimit = normalizeLimit(limit);
         int safeOffset = normalizeOffset(offset);
         List<InspirationAdminRunVO> records = safeList(adminMapper.listRuns(
-                        clean(platformKey), channelId, clean(status), clean(triggerType), startedFrom, startedTo,
+                        clean(platformKey), channelId, jobId, clean(status), clean(triggerType), startedFrom, startedTo,
                         safeLimit, safeOffset
                 )).stream()
                 .map(this::toRun)
                 .toList();
         long total = safeLong(adminMapper.countRuns(
-                clean(platformKey), channelId, clean(status), clean(triggerType), startedFrom, startedTo
+                clean(platformKey), channelId, jobId, clean(status), clean(triggerType), startedFrom, startedTo
         ));
         return new PageResponseVO<>(records, total);
     }
@@ -258,11 +258,14 @@ public class InspirationAdminRunQueryService {
         List<String> keys = new ArrayList<>();
         node.fieldNames().forEachRemaining(keys::add);
         Collections.sort(keys);
-        return JsonPayloads.toJsonString(Map.of(
-                "redacted", true,
-                "fieldCount", keys.size(),
-                "fields", keys
-        ));
+        var summary = JsonPayloads.objectNode();
+        summary.put("redacted", true);
+        summary.put("fieldCount", keys.size());
+        keys.forEach(summary.putArray("fields")::add);
+        int statusCode = node.path("statusCode").asInt(0);
+        // 仅保留非敏感的 HTTP 状态码供运营诊断，地址、请求头和上游正文继续脱敏。
+        if (statusCode >= 100 && statusCode <= 599) summary.put("statusCode", statusCode);
+        return JsonPayloads.toJsonString(summary);
     }
 
     private long latencyMillis(LocalDateTime started, LocalDateTime finished) {

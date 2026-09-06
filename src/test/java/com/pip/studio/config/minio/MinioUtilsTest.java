@@ -35,7 +35,7 @@ class MinioUtilsTest {
         String objectKey = "pipfile/100/material/2026/07/10/选题方案.pdf";
 
         assertThat(minioUtils.publicUrl(objectKey))
-                .isEqualTo("http://cdn.example.com/pip-studio/pipfile/100/material/2026/07/10/%E9%80%89%E9%A2%98%E6%96%B9%E6%A1%88.pdf");
+                .isEqualTo("/pip-studio/pipfile/100/material/2026/07/10/%E9%80%89%E9%A2%98%E6%96%B9%E6%A1%88.pdf");
         assertThat(minioUtils.objectKey(minioUtils.publicUrl(objectKey))).isEqualTo(objectKey);
         assertThat(minioUtils.objectKey("pip-studio/" + objectKey)).isEqualTo(objectKey);
         assertThat(minioUtils.objectKey(objectKey)).isEqualTo(objectKey);

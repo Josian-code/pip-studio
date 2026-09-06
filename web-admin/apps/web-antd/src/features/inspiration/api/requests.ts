@@ -2,6 +2,9 @@ import { requestClient } from '#/api/request';
 
 import { normalizeAdminOverview } from './overview-normalizer';
 import type {
+  AdminIndustry,
+  AdminIndustrySavePayload,
+  AdminIndustryPreview,
   AdminAudit,
   AdminBatchJob,
   AdminBatchPolicy,
@@ -15,6 +18,7 @@ import type {
   AdminChannelConfigSchema,
   AdminChannelCreatePayload,
   AdminChannelItem,
+  AdminChannelRepair,
   AdminChannelUpdatePayload,
   AdminDependency,
   AdminExecutionTaskAction,
@@ -29,13 +33,95 @@ import type {
   AdminPlatformCreatePayload,
   AdminPlatformUpdatePayload,
   AdminProfile,
+  AdminConfigSavePayload,
   AdminRetention,
   AdminRun,
   AdminRunEvidence,
   AdminRunItem,
   AdminSubscriptionSummary,
+  AdminSourcePreview,
+  AdminOpmlPreview,
+  AdminHotspotTrend,
   PageQuery,
 } from './types';
+
+/** 按名称和启用状态物理分页查询内容行业目录。 */
+export function listAdminIndustries(query: { keyword?: string; enabled?: boolean; page: number; pageSize: number }) {
+  return requestClient.get<AdminPage<AdminIndustry>>('/admin/inspiration/news/settings/industry/list', { params: query });
+}
+
+/** 保存行业及词库，携带原并发标识，不填写修改原因。 */
+export async function saveAdminIndustry(payload: AdminIndustrySavePayload) {
+  try {
+    return await requestClient.post<AdminIndustry>('/admin/inspiration/news/settings/industry/save', payload);
+  } catch (error) {
+    throw adminRequestError(error, '行业保存失败');
+  }
+}
+
+/** 试分类标题与摘要；可使用未保存草稿，不会创建行业或改写内容。 */
+export async function previewAdminIndustry(payload: { title: string; summary: string; draft?: AdminIndustrySavePayload }) {
+  try {
+    return await requestClient.post<AdminIndustryPreview>('/admin/inspiration/news/settings/industry/preview', payload);
+  } catch (error) {
+    throw adminRequestError(error, '试分类失败');
+  }
+}
+
+export function previewAdminSource(payload: AdminChannelCreatePayload) {
+  return requestClient.post<AdminSourcePreview>(
+    '/admin/inspiration/news/channel/source/preview',
+    payload,
+    { timeout: 120_000 },
+  );
+}
+
+export function previewAdminChannelDraft(payload: AdminChannelUpdatePayload) {
+  return requestClient.post<AdminSourcePreview>(
+    '/admin/inspiration/news/channel/draft/preview',
+    payload,
+    { timeout: 120_000 },
+  );
+}
+
+export function previewAdminOpml(file: File) {
+  const data = new FormData();
+  data.append('file', file);
+  return requestClient.post<AdminOpmlPreview>(
+    '/admin/inspiration/news/channel/opml/preview',
+    data,
+  );
+}
+
+export function importAdminOpml(payload: {
+  previewToken: string;
+  selectedKeys: string[];
+  defaults: AdminChannelCreatePayload;
+  platformOverrides?: Record<string, number>;
+}) {
+  return requestClient.post<AdminBatchJob>(
+    '/admin/inspiration/news/channel/opml/import',
+    payload,
+  );
+}
+
+export function getAdminHotspotTrend(
+  itemId: number | string,
+  timeRange = '24h',
+  channelKey = '',
+) {
+  return requestClient.get<AdminHotspotTrend>(
+    '/admin/inspiration/news/hotspot/trend',
+    {
+      params: {
+        itemId,
+        timeRange,
+        channelKey,
+        rankScope: channelKey ? 'channel' : 'global',
+      },
+    },
+  );
+}
 
 export async function getAdminOverview(
   range: '24h' | '7d' = '24h',
@@ -127,6 +213,35 @@ export async function getAdminChannel(channelId: number | string) {
   );
 }
 
+export function listAdminChannelRepairs(
+  channelId: number | string,
+  query: PageQuery & { jobId?: number | null } = {},
+) {
+  return requestClient.get<AdminPage<AdminChannelRepair>>(
+    '/admin/inspiration/news/channel/repair/list',
+    { params: { ...query, channelId } },
+  );
+}
+
+export function getAdminChannelRepair(channelId: number | string, repairId: number) {
+  return requestClient.get<AdminChannelRepair>(
+    '/admin/inspiration/news/channel/repair/detail',
+    { params: { channelId, repairId } },
+  );
+}
+
+export function listAdminChannelInstances(
+  channelId: number | string,
+  query: PageQuery = {},
+) {
+  return requestClient.get<AdminPage<AdminChannel>>(
+    '/admin/inspiration/news/channel/instance/list',
+    {
+      params: { channelId, ...query },
+    },
+  );
+}
+
 export async function getAdminChannelConfigSchema(query: {
   channelId?: number | string;
   sourceKind?: string;
@@ -176,6 +291,7 @@ export async function listAdminRuns(
   query: PageQuery & {
     platformKey?: string;
     channelId?: number | string;
+    jobId?: number | string;
     status?: string;
     triggerType?: string;
     startedFrom?: string;
@@ -272,6 +388,18 @@ export async function listAdminProfiles() {
   );
 }
 
+/** 保存当前全局灵感策略，携带读取时的档案标识防止覆盖他人的修改。 */
+export async function saveAdminConfig(payload: AdminConfigSavePayload) {
+  try {
+    return await requestClient.post<AdminProfile>(
+      '/admin/inspiration/news/settings/profile/save',
+      payload,
+    );
+  } catch (error) {
+    throw adminRequestError(error, '配置保存失败');
+  }
+}
+
 export async function getAdminCatalogStatus() {
   return requestClient.get<AdminCatalogStatus>(
     '/admin/inspiration/news/catalog/status',
@@ -305,6 +433,7 @@ export async function createAdminChannel(payload: AdminChannelCreatePayload) {
   return requestClient.post<AdminChannel>(
     '/admin/inspiration/news/channel/create',
     payload,
+    { timeout: 120_000 },
   );
 }
 
@@ -321,18 +450,35 @@ export async function updateAdminChannel(payload: AdminChannelUpdatePayload) {
   return requestClient.post<AdminChannel>(
     '/admin/inspiration/news/channel/update',
     payload,
+    { timeout: 120_000 },
   );
 }
 
+/** 提交渠道采集、检测或修复任务，并保留服务端拒绝原因供页面展示。 */
 export async function submitAdminChannelTask(payload: {
   channelId: number | string;
-  action: 'collect' | 'validate' | 'recover';
+  action: 'collect' | 'check' | 'validate' | 'validate_enable' | 'recover' | 'verify_recovery';
   idempotencyKey: string;
   reason?: string;
 }) {
-  return requestClient.post<AdminChannelCollectJob>(
-    '/admin/inspiration/news/channel/collect/job',
-    payload,
+  try {
+    return await requestClient.post<AdminChannelCollectJob>(
+      '/admin/inspiration/news/channel/collect/job',
+      payload,
+    );
+  } catch (error) {
+    throw adminRequestError(error, '渠道操作未能开始');
+  }
+}
+
+/** Vben 的业务拒绝是响应对象，转换后供表单保留服务端原因。 */
+function adminRequestError(error: unknown, fallback: string) {
+  const failure = error as { message?: unknown; response?: { data?: { message?: unknown } } } | null;
+  const message = failure?.response?.data?.message ?? failure?.message;
+  return new Error(
+    typeof message === 'string' && message.trim()
+      ? message : error instanceof Error ? error.message : fallback,
+    { cause: error },
   );
 }
 
@@ -372,9 +518,13 @@ export async function listAdminBatchResults(
 }
 
 export async function getAdminExecutionTask(jobId: number | string) {
-  return requestClient.get<AdminExecutionTaskDetail>('/execution/job/detail', {
-    params: { jobId },
-  });
+  try {
+    return await requestClient.get<AdminExecutionTaskDetail>('/execution/job/detail', {
+      params: { jobId },
+    });
+  } catch (error) {
+    throw adminRequestError(error, '操作结果加载失败');
+  }
 }
 
 export async function cancelAdminExecutionTask(jobId: number | string) {

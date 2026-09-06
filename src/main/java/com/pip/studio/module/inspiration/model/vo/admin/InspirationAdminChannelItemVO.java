@@ -10,7 +10,7 @@ import java.time.LocalDateTime;
  * 资讯选题后台渠道内容响应。
  */
 @Value
-@Builder
+@Builder(toBuilder = true)
 public class InspirationAdminChannelItemVO {
 
     Long itemId;
@@ -26,6 +26,9 @@ public class InspirationAdminChannelItemVO {
     String canonicalUrl;
     String coverUrl;
     String contentFormat;
+    String contentText;
+    String contentPreviewStatus;
+    java.util.List<com.pip.studio.module.inspiration.model.vo.InspirationMediaVO> media;
     Long contentSizeBytes;
     String mediaJson;
     LocalDateTime publishedTime;
@@ -36,6 +39,12 @@ public class InspirationAdminChannelItemVO {
     String currentRawHeatText;
     BigDecimal currentRawHeatValue;
     BigDecimal heatScore;
+    Long hotspotId;
+    BigDecimal globalHeatScore;
+    BigDecimal heatChange;
+    String trendStatus;
+    Integer channelCoverageCount;
+    Integer platformCoverageCount;
     String metricJson;
     String complianceStatus;
     String rightsStatus;

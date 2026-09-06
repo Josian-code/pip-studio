@@ -17,6 +17,8 @@ import java.util.List;
  */
 @Mapper
 public interface TbInspirationChannelMapper extends BaseMapper<TbInspirationChannel> {
+    /** 锁定渠道当前事实，避免采集完成与运营编辑相互覆盖；仅在短事务内调用。 */
+    Long lockChannelForUpdate(@Param("channelId") Long channelId);
 
     /**
      * 为当前事务设置 PostgreSQL 语句超时。

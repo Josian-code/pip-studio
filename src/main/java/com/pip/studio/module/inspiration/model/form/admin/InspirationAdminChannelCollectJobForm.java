@@ -3,6 +3,7 @@ package com.pip.studio.module.inspiration.model.form.admin;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
@@ -14,11 +15,12 @@ import lombok.Data;
 public class InspirationAdminChannelCollectJobForm {
 
     @NotNull
+    @Positive
     private Long channelId;
 
     @NotBlank
     @Size(max = 32)
-    @Schema(description = "任务动作：collect / validate / recover / replay")
+    @Schema(description = "任务动作：collect / check / validate / validate_enable / recover / verify_recovery")
     private String action;
 
     @NotBlank
@@ -27,7 +29,7 @@ public class InspirationAdminChannelCollectJobForm {
     private String idempotencyKey;
 
     @Size(max = 500)
-    @Schema(description = "恢复或回放原因")
+    @Schema(description = "IT 检查与处理记录，verify_recovery 必填；recover 可使用默认审计原因")
     private String reason = "";
 
     @Schema(description = "失败采集记录 ID，仅 replay 动作使用")

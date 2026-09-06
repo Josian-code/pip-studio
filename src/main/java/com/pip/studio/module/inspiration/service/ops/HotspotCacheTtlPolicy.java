@@ -9,6 +9,17 @@ import java.time.Duration;
  */
 @Component
 public class HotspotCacheTtlPolicy {
+    private InspirationNewsConfigService configService;
+
+    /** 注入运营缓存参数；既有缓存按原 TTL 到期，新写入使用当前值。 */
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setConfigService(InspirationNewsConfigService service) {
+        this.configService = service;
+    }
+
+    private Duration configured(String field, Duration fallback) {
+        return configService == null ? fallback : Duration.ofSeconds(configService.integer("reading", field));
+    }
 
     /**
      * Redis JSON 默认短缓存 TTL，单位分钟。
@@ -58,7 +69,7 @@ public class HotspotCacheTtlPolicy {
      * @return 列表缓存 TTL
      */
     public Duration listCacheTtl() {
-        return LIST_CACHE_TTL;
+        return configured("listCacheSeconds", LIST_CACHE_TTL);
     }
 
     /**
@@ -67,7 +78,7 @@ public class HotspotCacheTtlPolicy {
      * @return 详情缓存 TTL
      */
     public Duration itemDetailCacheTtl() {
-        return ITEM_DETAIL_CACHE_TTL;
+        return configured("detailCacheSeconds", ITEM_DETAIL_CACHE_TTL);
     }
 
     /**
@@ -94,7 +105,7 @@ public class HotspotCacheTtlPolicy {
      * @return 原文成功缓存 TTL
      */
     public Duration articlePreviewCacheTtl() {
-        return ARTICLE_PREVIEW_CACHE_TTL;
+        return configured("articleCacheSeconds", ARTICLE_PREVIEW_CACHE_TTL);
     }
 
     /**
@@ -103,7 +114,7 @@ public class HotspotCacheTtlPolicy {
      * @return 原文失败缓存 TTL
      */
     public Duration articleFailureCacheTtl() {
-        return ARTICLE_FAILURE_CACHE_TTL;
+        return configured("articleFailureCacheSeconds", ARTICLE_FAILURE_CACHE_TTL);
     }
 
     /**

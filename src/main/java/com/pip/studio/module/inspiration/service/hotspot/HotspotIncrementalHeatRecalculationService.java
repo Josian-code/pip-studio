@@ -78,6 +78,17 @@ public class HotspotIncrementalHeatRecalculationService {
     private PlatformTransactionManager transactionManager;
     private DataSource dataSource;
     private HotspotCollectionTelemetry telemetry;
+    private com.pip.studio.module.inspiration.service.ops.InspirationNewsConfigService configService;
+
+    /** 注入下一轮重算的批量上限，不改变热度算法或历史观测。 */
+    @Autowired
+    public void setConfigService(com.pip.studio.module.inspiration.service.ops.InspirationNewsConfigService service) {
+        this.configService = service;
+    }
+
+    private int batchSize() {
+        return configService == null ? BATCH_SIZE : configService.integer("heat", "recalculationBatchSize");
+    }
 
     private static final String COORDINATOR_LOCK_KEY =
             "pip-studio:inspiration:global-heat-recalculation";
@@ -191,6 +202,7 @@ public class HotspotIncrementalHeatRecalculationService {
      * 低频人工全量回填入口，按主键游标分批复用同一 Java 热度计算器。
      */
     public RecalculationResult recalculateAll(LocalDateTime calculatedAt) {
+        int batchSize = batchSize();
         LocalDateTime calculationTime = calculatedAt == null ? currentTime() : calculatedAt.withNano(0);
         LocalDateTime cutoffTime = calculationTime.minusDays(ACTIVE_WINDOW_DAYS);
         long startedNanos = System.nanoTime();
@@ -220,7 +232,7 @@ public class HotspotIncrementalHeatRecalculationService {
                     List<TbHotspotItem> candidates = safe(inTransaction(
                             () -> hotspotItemMapper.listAllHeatRecalculationCandidates(
                                     cutoffTime,
-                                    BATCH_SIZE,
+                                    batchSize,
                                     cursor
                             )
                     ));
@@ -242,7 +254,7 @@ public class HotspotIncrementalHeatRecalculationService {
                     conflictCount += persisted.conflictCount();
                     candidateCount += candidates.size();
                     afterId = candidates.getLast().getId();
-                    if (candidates.size() < BATCH_SIZE) {
+                    if (candidates.size() < batchSize) {
                         coordinatorLock.commit();
                         return RecalculationResult.completed(calculationTime, candidateCount, updatedCount);
                     }
@@ -281,7 +293,7 @@ public class HotspotIncrementalHeatRecalculationService {
             hotspotItemMapper.markDecayHotspotsDirty(calculatedAt, cutoffTime);
         }
         return new CandidateBatch(
-                safe(hotspotItemMapper.listHeatRecalculationCandidates(cutoffTime, BATCH_SIZE)),
+                safe(hotspotItemMapper.listHeatRecalculationCandidates(cutoffTime, batchSize())),
                 hotspotItemMapper.findOldestHeatRecalculationDirtyTime(cutoffTime)
         );
     }

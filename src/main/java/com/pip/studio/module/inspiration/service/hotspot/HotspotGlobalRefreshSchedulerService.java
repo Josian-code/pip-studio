@@ -21,10 +21,6 @@ import java.util.concurrent.atomic.AtomicLong;
 public class HotspotGlobalRefreshSchedulerService {
 
     /**
-     * 全局热点调度扫描窗口秒数。真实采集节奏由各渠道 refreshIntervalSeconds 控制。
-     */
-    private static final int REFRESH_WINDOW_SECONDS = 2;
-    /**
      * 到期渠道扫描固定延迟，单位毫秒。
      */
     private static final long SCHEDULER_SCAN_DELAY_MILLIS = 2_000L;
@@ -41,6 +37,13 @@ public class HotspotGlobalRefreshSchedulerService {
     private final AtomicBoolean dispatching = new AtomicBoolean(false);
     private final AtomicLong lastDispatchedWindow = new AtomicLong(Long.MIN_VALUE);
     private HotspotCollectionTelemetry telemetry;
+    private com.pip.studio.module.inspiration.service.ops.InspirationNewsConfigService configService;
+
+    /** 注入当前采集开关和扫描周期，调度线程自身仍按固定短周期唤醒。 */
+    @Autowired
+    public void setConfigService(com.pip.studio.module.inspiration.service.ops.InspirationNewsConfigService service) {
+        this.configService = service;
+    }
 
     public HotspotGlobalRefreshSchedulerService(
             HotspotRefreshOrchestrationService hotspotRefreshOrchestrationService
@@ -75,11 +78,16 @@ public class HotspotGlobalRefreshSchedulerService {
             return null;
         }
         try {
-            long window = refreshWindow(referenceUtc);
-            if (isWindowDispatched(lastDispatchedWindow, window)) {
+            var policy = configService == null
+                    ? com.pip.studio.module.inspiration.service.ops.InspirationConfigPolicy.effective("collection", null)
+                    : configService.effectiveConfig("collection");
+            if (!policy.path("scheduledEnabled").asBoolean()) return null;
+            long window = referenceUtc.getEpochSecond();
+            long previous = lastDispatchedWindow.get();
+            if (previous != Long.MIN_VALUE && window - previous < policy.path("scanIntervalSeconds").asInt()) {
                 return null;
             }
-            WorkspaceRequestContext context = refreshContext(window);
+            WorkspaceRequestContext context = refreshContext(window / (SCHEDULER_SCAN_DELAY_MILLIS / 1000));
             HotspotRefreshVO result = telemetry == null
                     ? hotspotRefreshOrchestrationService.submitDueSourceRefreshJobs(context)
                     : telemetry.observe(
@@ -93,14 +101,6 @@ public class HotspotGlobalRefreshSchedulerService {
         } finally {
             dispatching.set(false);
         }
-    }
-
-    private long refreshWindow(Instant referenceUtc) {
-        return referenceUtc.getEpochSecond() / REFRESH_WINDOW_SECONDS;
-    }
-
-    private boolean isWindowDispatched(AtomicLong dispatchedWindow, long refreshWindow) {
-        return refreshWindow <= dispatchedWindow.get();
     }
 
     private void markWindowDispatched(AtomicLong dispatchedWindow, long refreshWindow) {

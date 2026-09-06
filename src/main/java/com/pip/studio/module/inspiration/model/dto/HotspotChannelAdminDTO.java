@@ -19,6 +19,16 @@ public class HotspotChannelAdminDTO {
 
     Long workspaceId;
 
+    String sourceUrl;
+
+    Long templateChannelId;
+
+    String templateVersion;
+
+    Long subscriptionCount;
+
+    Long subscriptionWorkspaceCount;
+
     Long platformId;
 
     String channelKey;
@@ -172,6 +182,18 @@ public class HotspotChannelAdminDTO {
     String manualRequiredReason;
 
     LocalDateTime manualRequiredTime;
+    /** 故障恢复阶段，与运营启停独立。 */
+    String recoveryStatus;
+    /** 当前或最近一次故障编号。 */
+    String recoveryIncidentId;
+    /** 本轮故障首次失败时间（UTC）。 */
+    LocalDateTime recoveryStartedTime;
+    /** 本轮实际采集失败次数，含首次失败。 */
+    Integer recoveryFailureCount;
+    /** 最近一次运营修复或 IT 验证 Job。 */
+    Long recoveryRepairJobId;
+    /** 修复任务真实执行状态。 */
+    String recoveryRepairJobStatus;
 
     Long lastCollectRecordId;
 

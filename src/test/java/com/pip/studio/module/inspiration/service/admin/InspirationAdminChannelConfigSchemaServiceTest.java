@@ -47,7 +47,7 @@ class InspirationAdminChannelConfigSchemaServiceTest {
                 .collect(Collectors.toMap(field -> field.getFieldKey(), field -> field.getValue()));
         assertThat(values).containsEntry("itemsPath", "data.list");
         assertThat(values).containsEntry("titlePath", "title");
-        assertThat(schema.getAdvancedFieldKeys()).containsExactly("headers", "privateExtension");
+        assertThat(schema.getAdvancedFieldKeys()).containsExactly("privateExtension");
         assertThat(schema.getFields()).noneMatch(field -> "private-value".equals(field.getValue()));
         assertThat(schema.getSourceUrlConfigured()).isTrue();
         assertThat(schema.getCredentialStatus()).isEqualTo("configured_redacted");
@@ -90,6 +90,32 @@ class InspirationAdminChannelConfigSchemaServiceTest {
                 .contains("route", "providerType", "requiresInstantiation");
         assertThat(schema.getSourceUrlConfigured()).isFalse();
         assertThat(schema.getCredentialStatus()).isEqualTo("not_required");
+    }
+
+    @Test
+    void configDiffShowsParserFieldsButRedactsSecretsAndUnknownExtensions() {
+        var changes = service.configChanges(
+                "{\"titlePath\":\"title\",\"headers\":{\"Authorization\":\"before-secret\"},\"privateExtension\":\"old-secret\"}",
+                "{\"titlePath\":\"headline\",\"headers\":{\"Authorization\":\"after-secret\"},\"privateExtension\":\"new-secret\"}",
+                "json", "executable_channel", "json");
+        assertThat(changes).hasSize(3);
+        assertThat(changes.toString()).contains("headline", "title").doesNotContain("before-secret", "after-secret", "old-secret", "new-secret");
+        assertThat(changes).allMatch(change -> change.getHighRisk());
+    }
+
+    @Test
+    void adapterKeepsItsRealSchemaAndSensitiveContainersAreWriteOnly() {
+        TbInspirationChannel channel = channel();
+        channel.setCollectMode("adapter");
+        channel.setAdapterCode("rss_hotlist_adapter");
+        when(channelMapper.selectOne(any())).thenReturn(channel);
+        var schema = service.schema(10L, "json", "json", "executable_channel");
+        assertThat(schema.getCollectMode()).isEqualTo("adapter");
+        assertThat(schema.getFields()).extracting("fieldKey").contains("feedKind", "rankingOrder").doesNotContain("itemsPath");
+        var headers = schema.getFields().stream().filter(field -> field.getFieldKey().equals("headers")).findFirst().orElseThrow();
+        assertThat(headers.getConfigured()).isTrue();
+        assertThat(headers.getWriteOnly()).isTrue();
+        assertThat(headers.getValue()).isNull();
     }
 
     private TbInspirationChannel channel() {

@@ -9,4 +9,6 @@ import org.apache.ibatis.annotations.Mapper;
  */
 @Mapper
 public interface TbInspirationConfigProfileMapper extends BaseMapper<TbInspirationConfigProfile> {
+    /** 串行化同类型全局策略保存，包括尚无配置行的首次保存。 */
+    void lockGlobalPolicy(@org.apache.ibatis.annotations.Param("configType") String configType);
 }

@@ -213,11 +213,57 @@ public class HotspotIdentityService {
             }
             String query = canonicalQuery(uri.getRawQuery());
             String spaFragment = canonicalSpaFragment(uri.getRawFragment());
-            return scheme + "://" + host + path
+            String authority = (uri.getRawUserInfo() == null ? "" : uri.getRawUserInfo() + "@")
+                    + host + (uri.getPort() < 0 ? "" : ":" + uri.getPort());
+            return scheme + "://" + authority + path
                     + (query.isBlank() ? "" : "?" + query)
                     + spaFragment;
         } catch (Exception ignored) {
             return text;
+        }
+    }
+
+    /** Executable source URLs must retain path separators, query order and signed parameters. */
+    public String canonicalSourceUrl(String url) {
+        String text = JsonPayloads.valueOrEmpty(url).trim();
+        try {
+            URI uri = URI.create(text);
+            String scheme = JsonPayloads.valueOrEmpty(uri.getScheme()).toLowerCase(Locale.ROOT);
+            if (java.util.Set.of("folo", "follow").contains(scheme)) {
+                for (String parameter : JsonPayloads.valueOrEmpty(uri.getRawQuery()).split("&")) {
+                    String[] pair = parameter.split("=", 2);
+                    if (pair.length == 2 && "url".equals(pair[0])) {
+                        text = java.net.URLDecoder.decode(pair[1], java.nio.charset.StandardCharsets.UTF_8);
+                        uri = URI.create(text);
+                        scheme = JsonPayloads.valueOrEmpty(uri.getScheme()).toLowerCase(Locale.ROOT);
+                        break;
+                    }
+                }
+            }
+            if ("rsshub".equals(scheme)) {
+                if (uri.getRawAuthority() == null || uri.getRawUserInfo() != null
+                        || uri.getPort() != -1 || uri.getRawFragment() != null
+                        || uri.getRawAuthority().contains(":")) {
+                    throw new IllegalArgumentException();
+                }
+                return "rsshub://" + uri.getRawAuthority()
+                        + JsonPayloads.valueOrEmpty(uri.getRawPath())
+                        + (uri.getRawQuery() == null ? "" : "?" + uri.getRawQuery());
+            }
+            if (!java.util.Set.of("http", "https").contains(scheme)
+                    || uri.getHost() == null || uri.getPort() > 65535) {
+                throw new IllegalArgumentException();
+            }
+            return scheme + "://"
+                    + (uri.getRawUserInfo() == null ? "" : uri.getRawUserInfo() + "@")
+                    + uri.getHost().toLowerCase(Locale.ROOT)
+                    + (uri.getPort() < 0 ? "" : ":" + uri.getPort())
+                    + JsonPayloads.valueOrEmpty(uri.getRawPath())
+                    + (uri.getRawQuery() == null ? "" : "?" + uri.getRawQuery());
+        } catch (IllegalArgumentException ex) {
+            throw new com.pip.studio.common.exception.BusinessException(
+                    com.pip.studio.common.code.Code.PARAM_VERIFY_FAILED,
+                    "请输入 HTTP/HTTPS 或 rsshub:// 地址；Folo 链接须包含原始 url，不能仅包含 Feed ID");
         }
     }
 

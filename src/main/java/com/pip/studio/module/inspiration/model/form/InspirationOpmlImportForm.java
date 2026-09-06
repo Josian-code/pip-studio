@@ -15,9 +15,10 @@ public class InspirationOpmlImportForm {
     @Schema(description = "OPML 预览令牌")
     private String previewToken;
 
-    @Schema(description = "选中的预览条目 key；为空时导入全部可用条目")
+    @Schema(description = "选中的预览条目 key，至少选择一个")
     private List<String> selectedKeys = List.of();
 
     @Schema(description = "统一导入到的灵感类型：article、social、image、audio、video")
     private String inspirationType = "article";
+    private java.util.Map<String, String> typeOverrides = java.util.Map.of();
 }

@@ -42,6 +42,9 @@ class InspirationNewsAdminControllerTest {
     @Mock
     private InspirationAdminJobFacade jobFacade;
 
+    @Mock
+    private com.pip.studio.module.inspiration.service.admin.InspirationAdminIndustryService industryService;
+
     private InspirationNewsAdminController controller;
 
     @BeforeEach
@@ -51,8 +54,40 @@ class InspirationNewsAdminControllerTest {
                 new AdminAccessService(),
                 queryFacade,
                 commandFacade,
-                jobFacade
+                jobFacade,
+                industryService
         );
+    }
+
+    @Test
+    void industryManagementIsAdminOnlyAndUsesTheAuthenticatedOperator() {
+        HttpSession session = new MockHttpSession();
+        var form = new com.pip.studio.module.inspiration.model.form.admin.InspirationAdminIndustrySaveForm();
+        when(userService.currentUserIdentity(session)).thenReturn(new CurrentUserIdentity(7L, "member", "user"));
+        assertThatThrownBy(() -> controller.saveIndustry(form, session)).hasMessage(Code.INSP_ADMIN_FORBIDDEN.getMessage());
+        org.mockito.Mockito.verifyNoInteractions(industryService);
+        when(userService.currentUserIdentity(session)).thenReturn(new CurrentUserIdentity(9L, "admin", "admin"));
+        controller.saveIndustry(form, session);
+        org.mockito.Mockito.verify(industryService).save(form, 9L);
+    }
+
+    @Test
+    void currentPolicySaveIsAdminOnlyAndUsesAuthenticatedOperator() {
+        var form = new com.pip.studio.module.inspiration.model.form.admin.InspirationAdminConfigSaveForm();
+        form.setConfigType("heat");
+        form.setExpectedProfileId(0L);
+        form.setValues(com.pip.studio.module.inspiration.service.ops.InspirationConfigPolicy.effective("heat", null));
+        try (var factory = jakarta.validation.Validation.buildDefaultValidatorFactory()) {
+            assertThat(factory.getValidator().validate(form)).isEmpty();
+        }
+        HttpSession session = new MockHttpSession();
+        when(userService.currentUserIdentity(session)).thenReturn(new CurrentUserIdentity(7L, "member", "user"));
+        assertThatThrownBy(() -> controller.saveProfile(form, session))
+                .hasMessage(Code.INSP_ADMIN_FORBIDDEN.getMessage());
+        org.mockito.Mockito.verifyNoInteractions(commandFacade);
+        when(userService.currentUserIdentity(session)).thenReturn(new CurrentUserIdentity(9L, "admin", "admin"));
+        controller.saveProfile(form, session);
+        verify(commandFacade).saveConfig(form, 9L);
     }
 
     @Test
@@ -63,6 +98,52 @@ class InspirationNewsAdminControllerTest {
 
         assertThatThrownBy(() -> controller.overview(new InspirationAdminOverviewForm(), session))
                 .hasMessage(Code.INSP_ADMIN_FORBIDDEN.getMessage());
+    }
+
+    @Test
+    void templateInstanceQueryIsAdminOnlyAndPassesPaginationUnchanged() {
+        var form = new com.pip.studio.module.inspiration.model.form.admin.InspirationAdminChannelItemListForm();
+        form.setChannelId(10L);
+        form.setLimit(20);
+        form.setOffset(40);
+        HttpSession session = new MockHttpSession();
+        when(userService.currentUserIdentity(session)).thenReturn(new CurrentUserIdentity(7L, "member", "user"));
+        assertThatThrownBy(() -> controller.channelInstances(form, session))
+                .hasMessage(Code.INSP_ADMIN_FORBIDDEN.getMessage());
+        org.mockito.Mockito.verifyNoInteractions(queryFacade);
+        when(userService.currentUserIdentity(session)).thenReturn(new CurrentUserIdentity(9L, "admin", "admin"));
+        controller.channelInstances(form, session);
+        verify(queryFacade).listChannelInstances(10L, 20, 40);
+    }
+
+    @Test
+    void repairHistoryIsAdminOnlyAndKeepsChannelScope() {
+        var list = new com.pip.studio.module.inspiration.model.form.admin.InspirationAdminChannelRepairListForm();
+        list.setChannelId(10L);
+        var detail = new com.pip.studio.module.inspiration.model.form.admin.InspirationAdminChannelRepairDetailForm();
+        detail.setChannelId(10L);
+        detail.setRepairId(20L);
+        HttpSession session = new MockHttpSession();
+        when(userService.currentUserIdentity(session)).thenReturn(new CurrentUserIdentity(7L, "member", "user"));
+        assertThatThrownBy(() -> controller.channelRepairs(list, session)).hasMessage(Code.INSP_ADMIN_FORBIDDEN.getMessage());
+        assertThatThrownBy(() -> controller.channelRepairDetail(detail, session)).hasMessage(Code.INSP_ADMIN_FORBIDDEN.getMessage());
+        org.mockito.Mockito.verifyNoInteractions(queryFacade);
+        when(userService.currentUserIdentity(session)).thenReturn(new CurrentUserIdentity(9L, "admin", "admin"));
+        controller.channelRepairs(list, session);
+        controller.channelRepairDetail(detail, session);
+        verify(queryFacade).listChannelRepairs(list);
+        verify(queryFacade).getChannelRepair(10L, 20L);
+    }
+
+    @Test
+    void runQueryCarriesExactJobIdAlongsideChannelId() {
+        var form = new com.pip.studio.module.inspiration.model.form.admin.InspirationAdminRunListForm();
+        form.setChannelId(10L);
+        form.setJobId(99L);
+        HttpSession session = new MockHttpSession();
+        when(userService.currentUserIdentity(session)).thenReturn(new CurrentUserIdentity(9L, "admin", "admin"));
+        controller.listRuns(form, session);
+        verify(queryFacade).listRuns("", 10L, 99L, "", "", null, null, 30, 0);
     }
 
     @Test

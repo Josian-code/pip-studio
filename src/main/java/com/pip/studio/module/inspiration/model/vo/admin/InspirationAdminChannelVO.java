@@ -19,6 +19,8 @@ public class InspirationAdminChannelVO {
     String channelDescription;
     String sourceScope;
     Long workspaceId;
+    Long templateChannelId;
+    String templateVersion;
     Long platformId;
     String platformKey;
     String platformName;
@@ -60,6 +62,18 @@ public class InspirationAdminChannelVO {
     String complianceStatus;
     Boolean manualRequired;
     String manualRequiredReason;
+    /** healthy / self_healing / pending_operator / repairing / pending_it / observing。 */
+    String recoveryStatus;
+    /** 当前或最近一次故障编号，供 IT 定位。 */
+    String recoveryIncidentId;
+    /** 本轮故障开始时间（UTC）。 */
+    LocalDateTime recoveryStartedTime;
+    /** 本轮实际采集失败次数，含首次失败。 */
+    Integer recoveryFailureCount;
+    /** 最近修复或 IT 验证 Job ID。 */
+    Long recoveryRepairJobId;
+    /** 关联 Job 的真实状态，失败、超时或取消均需 IT 检查。 */
+    String recoveryRepairJobStatus;
     BigDecimal heatWeight;
     Integer sortWeight;
     Long version;
@@ -69,6 +83,7 @@ public class InspirationAdminChannelVO {
     LocalDateTime lastAttemptTime;
     LocalDateTime lastSnapshotTime;
     LocalDateTime lastSuccessTime;
+    LocalDateTime lastFailureTime;
     String lastRunStatus;
     String lastErrorCode;
     String lastErrorMessage;

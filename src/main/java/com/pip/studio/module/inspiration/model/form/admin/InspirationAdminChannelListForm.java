@@ -53,6 +53,7 @@ public class InspirationAdminChannelListForm {
     private String manualRequired = "";
 
     @Size(max = 32)
+    @Schema(description = "display_ 前缀按表格主运行状态筛选；无前缀保留原故障汇总查询")
     private String issueStatus = "";
 
     @Size(max = 255)

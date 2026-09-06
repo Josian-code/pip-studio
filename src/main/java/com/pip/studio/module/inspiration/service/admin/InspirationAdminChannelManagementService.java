@@ -8,9 +8,13 @@ import com.pip.studio.common.exception.BaseException;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.util.JsonPayloads;
 import com.pip.studio.module.audit.service.AuditLogService;
+import com.pip.studio.module.execution.service.JobService;
 import com.pip.studio.module.inspiration.entity.TbInspirationChannel;
+import com.pip.studio.module.inspiration.entity.TbInspirationCollectRecord;
 import com.pip.studio.module.inspiration.entity.TbInspirationPlatform;
 import com.pip.studio.module.inspiration.mapper.TbInspirationChannelMapper;
+import com.pip.studio.module.inspiration.mapper.TbInspirationCollectRecordMapper;
+import com.pip.studio.module.inspiration.model.dto.HotspotCollectExecutionContext;
 import com.pip.studio.module.inspiration.mapper.TbHotspotItemMapper;
 import com.pip.studio.module.inspiration.mapper.TbInspirationPlatformMapper;
 import com.pip.studio.module.inspiration.model.dto.InspirationAdminChangePreviewSnapshot;
@@ -22,7 +26,11 @@ import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminFieldCha
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminSubscriptionSummaryVO;
 import com.pip.studio.module.inspiration.service.ops.HotspotCacheService;
 import com.pip.studio.module.inspiration.service.hotspot.HotspotIdentityService;
+import com.pip.studio.module.inspiration.service.hotspot.HotspotChannelRecoveryPolicy;
+import com.pip.studio.module.inspiration.service.subscription.InspirationCustomSubscriptionPersistenceService;
+import com.pip.studio.module.inspiration.service.subscription.InspirationChannelStatePolicy;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -69,6 +77,77 @@ public class InspirationAdminChannelManagementService {
     private final HotspotCacheService hotspotCacheService;
     private final HotspotIdentityService identityService;
     private final AuditLogService auditLogService;
+    private final InspirationCustomSubscriptionPersistenceService subscriptionPersistenceService;
+    private JobService jobService;
+    private TbInspirationCollectRecordMapper collectRecordMapper;
+
+    @Autowired
+    public void setExecutionServices(JobService jobService, TbInspirationCollectRecordMapper collectRecordMapper) {
+        this.jobService = jobService;
+        this.collectRecordMapper = collectRecordMapper;
+    }
+
+    /** 仅由检测并启用任务提交；网络请求不占事务，启用、审计和失效检查在同一事务内完成。 */
+    @Transactional(rollbackFor = Exception.class)
+    public void enableAfterValidation(HotspotCollectExecutionContext context) {
+        var job = jobService.lockRunningAdminJob(context.jobId(), context.executionToken(),
+                context.workspaceId(), context.operatorUserId());
+        JsonNode input = JsonPayloads.parseJson(job.inputJson());
+        if (!"hotspot_global_refresh".equals(job.type())
+                || !"validateAndEnableHotspotChannel".equals(input.path("action").asText())
+                || !Objects.equals(context.channelId(), input.path("channel_id").asLong())) {
+            throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED, "当前任务不能启用该渠道");
+        }
+        channelMapper.lockChannelForUpdate(context.channelId());
+        TbInspirationChannel current = requireChannel(context.channelId());
+        if (!EXECUTABLE_ENTRY.equals(current.getEntryType())
+                || !HotspotChannelRecoveryPolicy.enableFingerprint(current)
+                .equals(input.path("enable_fingerprint").asText())) {
+            throw new BusinessException(Code.INSP_VERSION_CONFLICT, "检测期间渠道配置或治理状态已变更，请重新检测并启用");
+        }
+        TbInspirationCollectRecord run = current.getLastCollectRecordId() == null
+                ? null : collectRecordMapper.selectById(current.getLastCollectRecordId());
+        JsonNode evidence = JsonPayloads.parseJson(run == null ? "{}" : run.getDiagnosticJson());
+        if (run == null || !Objects.equals(run.getChannelId(), current.getId())
+                || !Objects.equals(run.getJobId(), context.jobId())
+                || !Objects.equals(run.getExecutionToken(), context.executionToken())
+                || !"succeeded".equals(run.getStatus())
+                || !Objects.equals(run.getInvalidCount(), 0) || !Objects.equals(run.getFailedCount(), 0)
+                || (Objects.requireNonNullElse(run.getValidCount(), 0) < 1 && !Boolean.TRUE.equals(run.getSnapshotAuthoritative()))
+                || evidence.path("statusCode").asInt() < 200 || evidence.path("statusCode").asInt() >= 300
+                || evidence.path("partial").asBoolean()
+                || !HotspotChannelRecoveryPolicy.configFingerprint(current).equals(
+                JsonPayloads.parseJson(run.getExecutionSnapshotJson()).path("channel").path("executionConfigFingerprint").asText())) {
+            throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED, "本次检测未形成完整有效的采集结果，未启用渠道");
+        }
+        int updated = channelMapper.update(null, Wrappers.<TbInspirationChannel>lambdaUpdate()
+                .eq(TbInspirationChannel::getId, current.getId())
+                .eq(TbInspirationChannel::getVersion, current.getVersion())
+                .set(TbInspirationChannel::getLifecycleStatus, "active")
+                .set(TbInspirationChannel::getConfigStatus, "ready")
+                .set(TbInspirationChannel::getComplianceStatus, "allowed")
+                .set(TbInspirationChannel::getManualRequired, false)
+                .set(TbInspirationChannel::getManualRequiredReason, "none")
+                .set(TbInspirationChannel::getManualRequiredTime, null)
+                .set(TbInspirationChannel::getRecoveryStatus, "observing")
+                .set(TbInspirationChannel::getRecoveryFailureCount, 0)
+                .set(TbInspirationChannel::getRecoveryRepairJobId, context.jobId())
+                .set(TbInspirationChannel::getRecoveryRepairConfigHash, HotspotChannelRecoveryPolicy.configFingerprint(current))
+                .set(TbInspirationChannel::getOperatorUserId, context.operatorUserId())
+                .setSql("f_version = f_version + 1, f_update_time = CURRENT_TIMESTAMP"));
+        if (updated != 1) throw new BusinessException(Code.INSP_VERSION_CONFLICT);
+        hotspotItemMapper.markHotspotsDirtyByChannelIds(List.of(current.getId()));
+        var summary = JsonPayloads.objectNode();
+        summary.put("collectRecordId", run.getId());
+        summary.put("previousComplianceStatus", current.getComplianceStatus());
+        summary.put("previousManualRequired", current.getManualRequired());
+        summary.put("workspaceId", current.getWorkspaceId());
+        summary.put("reason", "管理员检测并启用：完整采集通过，解除启停、合规与人工限制");
+        auditLogService.recordSystemExecutionAction(context.operatorUserId(), "inspiration_channel", current.getId(),
+                "channel.validate_enable", current.getLifecycleStatus(), "active", "succeeded", "200",
+                summary, job.commandId(), context.jobId());
+        invalidateAfterCommit();
+    }
 
     /**
      * 新增一个 System 候选渠道。新渠道默认不进入目录，验证和审核后再激活。
@@ -89,22 +168,22 @@ public class InspirationAdminChannelManagementService {
 
             String sourceUrl = normalizeSourceUrl(form.getSourceUrl());
             String sourceUrlHash = sourceUrl.isBlank() ? null : identityService.sha256(sourceUrl);
-            requireUniqueSourceIdentity(sourceUrlHash, null, form.getSourceKind(), form.getSubscriptionEnabled());
+            requireUniqueSourceIdentity(sourceUrlHash, sourceUrl, null, form.getSourceKind(), form.getSubscriptionEnabled(), SYSTEM_SCOPE, null);
             requirePrimaryHotlistAvailable(form.getPlatformId(), form.getPrimaryHotlist(), form.getHotlistEnabled(), null);
 
-            String configJson = requireJsonObject(form.getConfigJson(), "采集配置");
+            String configJson = configSchemaService.validateConfig(form.getConfigJson());
             String templateSchemaJson = requireJsonObject(form.getTemplateSchemaJson(), "参数 Schema");
             boolean executable = EXECUTABLE_ENTRY.equals(normalizeEnum(form.getEntryType()));
 
             TbInspirationChannel channel = new TbInspirationChannel();
             channel.setSourceScope(SYSTEM_SCOPE);
             channel.setWorkspaceId(null);
-            channel.setCreatorUserId(null);
-            channel.setPlatformId(platform.getId());
+            channel.setCreatorUserId(operatorUserId);
+            channel.setPlatformId(platform == null ? null : platform.getId());
             channel.setChannelKey(channelKey);
             channel.setChannelName(clean(form.getChannelName()));
             channel.setChannelDescription(clean(form.getChannelDescription()));
-            channel.setIconSourceUrl(null);
+            channel.setIconSourceUrl(nullableHttpUrl(JsonPayloads.parseJson(configJson).path("feedIconUrl").asText("")));
             channel.setIconStorageKey(null);
             channel.setSourceKind(normalizeEnum(form.getSourceKind()));
             channel.setHotlistEnabled(form.getHotlistEnabled());
@@ -119,8 +198,8 @@ public class InspirationAdminChannelManagementService {
             channel.setLanguageOverride(null);
             channel.setTimezoneOverride(null);
             channel.setHotlistCatalogVisible(false);
-            channel.setSubscriptionCatalogVisible(false);
-            channel.setFollowable(false);
+            channel.setSubscriptionCatalogVisible(form.getSubscriptionCatalogVisible());
+            channel.setFollowable(form.getFollowable());
             channel.setCollectPolicy(normalizeEnum(form.getCollectPolicy()));
             channel.setCollectMode(normalizeEnum(form.getCollectMode()));
             channel.setAdapterCode(clean(form.getAdapterCode()));
@@ -137,17 +216,27 @@ public class InspirationAdminChannelManagementService {
             channel.setFetchCheckpointJson("{}");
             channel.setRefreshIntervalSeconds(form.getRefreshIntervalSeconds());
             channel.setPriority(form.getPriority());
-            channel.setLifecycleStatus("candidate");
-            channel.setComplianceStatus("review");
+            channel.setLifecycleStatus(form.getLifecycleStatus());
+            channel.setComplianceStatus(form.getComplianceStatus());
             channel.setComplianceJson("{}");
             channel.setNextCollectTime(LocalDateTime.now(java.time.Clock.systemUTC()));
             channel.setManualRequired(false);
             channel.setManualRequiredReason("none");
             channel.setHeatWeight(form.getHeatWeight());
             channel.setSortWeight(form.getSortWeight());
-            channel.setMetaJson("{}");
+            channel.setMetaJson("html".equals(form.getSourceMode()) ? "{\"htmlToRss\":true,\"createdFrom\":\"admin\"}" : "{\"createdFrom\":\"admin\"}");
+            if ("html".equals(form.getSourceMode())) {
+                channel.setConfigSchemaVersion("inspiration-html-rss-v1");
+                channel.setTemplateVersion("html-rss-" + channel.getConfigHash().substring(0, 12) + "-1");
+                ObjectNode meta = (ObjectNode) JsonPayloads.parseJson(channel.getMetaJson());
+                meta.put("recipeVersion", channel.getTemplateVersion());
+                channel.setMetaJson(meta.toString());
+            }
             channel.setOperatorUserId(operatorUserId);
             channelMapper.insert(channel);
+            if ("html".equals(form.getSourceMode())) {
+                subscriptionPersistenceService.publishHtmlRecipeProfile(channel, operatorUserId, "管理员创建网页转 RSS 渠道");
+            }
 
             auditLogService.recordSystemAction(
                     operatorUserId,
@@ -198,10 +287,17 @@ public class InspirationAdminChannelManagementService {
                 .affectedSubscriptionCount(subscriptionCount)
                 .affectedWorkspaceCount(workspaceCount)
                 .rebuildRequired(rebuildRequired)
-                .reasonRequired(reasonRequired(changes))
+                .reasonRequired(false)
                 .changesJson(JsonPayloads.toJsonString(changes))
                 .build();
         String token = previewCacheService.save(snapshot);
+        boolean sourceChanged = sourceConfigurationChanged(current, form);
+        var beforeState = InspirationChannelStatePolicy.evaluate(current);
+        var afterState = InspirationChannelStatePolicy.evaluate(
+                form.getEntryType(), form.getCollectMode(), form.getHotlistEnabled(), form.getSubscriptionEnabled(),
+                form.getHotlistCatalogVisible(), form.getSubscriptionCatalogVisible(), form.getFollowable(),
+                form.getLifecycleStatus(), sourceChanged && EXECUTABLE_ENTRY.equals(current.getEntryType()) ? "ready" : current.getConfigStatus(),
+                form.getComplianceStatus(), form.getManualRequired(), form.getManualRequiredReason());
         return InspirationAdminChangePreviewVO.builder()
                 .previewToken(token)
                 .objectType("channel")
@@ -215,9 +311,61 @@ public class InspirationAdminChannelManagementService {
                 .reasonRequired(snapshot.getReasonRequired())
                 .blockingReasonCodes(List.of())
                 .changes(changes)
+                .serviceChanges(List.of(
+                        serviceChange("collectable", "采集", beforeState.collectBlockReasonCode(), afterState.collectBlockReasonCode()),
+                        serviceChange("hotlistDiscoverable", "热榜目录", beforeState.hotlistDiscoverBlockReasonCode(), afterState.hotlistDiscoverBlockReasonCode()),
+                        serviceChange("subscriptionDiscoverable", "订阅目录", beforeState.subscriptionDiscoverBlockReasonCode(), afterState.subscriptionDiscoverBlockReasonCode()),
+                        serviceChange("followable", "新订阅", beforeState.followBlockReasonCode(), afterState.followBlockReasonCode()),
+                        serviceChange("existingUserReadable", "已有用户阅读", beforeState.readBlockReasonCode(), afterState.readBlockReasonCode())))
+                .cursorReset(sourceChanged)
+                .reschedule(shouldReschedule(current, form))
+                .historyPreserved(true)
+                .affectedInstanceCount(EXECUTABLE_ENTRY.equals(current.getEntryType()) ? 0L
+                        : channelMapper.selectCount(Wrappers.<TbInspirationChannel>lambdaQuery()
+                        .eq(TbInspirationChannel::getTemplateChannelId, current.getId())))
                 .asOfTime(snapshot.getAsOfTime())
                 .expiresTime(snapshot.getExpiresTime())
                 .build();
+    }
+
+    /** 构造只读验证草稿，不更新持久化实体。运营字段独立修改不触发外网访问。 */
+    public TbInspirationChannel sourceDraft(InspirationAdminChannelUpdateForm form, boolean changedOnly) {
+        requireForm(form);
+        TbInspirationChannel current = requireChannel(form.getChannelId());
+        requireVersion(current.getVersion(), form.getVersion());
+        hydrateProtectedUpdateFields(current, form);
+        validateUpdateFields(current, form);
+        if (changedOnly && (!EXECUTABLE_ENTRY.equals(current.getEntryType()) || !sourceConfigurationChanged(current, form))) {
+            return null;
+        }
+        TbInspirationChannel draft = new TbInspirationChannel();
+        org.springframework.beans.BeanUtils.copyProperties(current, draft);
+        draft.setChannelName(form.getChannelName());
+        draft.setHomeUrl(form.getHomeUrl());
+        draft.setSourceUrl(form.getSourceUrl());
+        draft.setConfigJson(form.getConfigJson());
+        draft.setFetchCheckpointJson("{}");
+        draft.setHotlistEnabled(form.getHotlistEnabled());
+        draft.setSubscriptionEnabled(form.getSubscriptionEnabled());
+        draft.setComplianceStatus(form.getComplianceStatus());
+        return draft;
+    }
+
+    /** 重排自动采集到期时间，实际执行仍经过配置、订阅数量和调度门禁。 */
+    private boolean shouldReschedule(TbInspirationChannel current, InspirationAdminChannelUpdateForm form) {
+        return EXECUTABLE_ENTRY.equals(form.getEntryType())
+                && "active".equals(form.getLifecycleStatus())
+                && "allowed".equals(form.getComplianceStatus())
+                && !Boolean.TRUE.equals(form.getManualRequired())
+                && !"manual".equals(form.getCollectPolicy())
+                && (sourceConfigurationChanged(current, form)
+                    || !"active".equals(current.getLifecycleStatus())
+                    || !"allowed".equals(current.getComplianceStatus())
+                    || Boolean.TRUE.equals(current.getManualRequired())
+                    || !Objects.equals(current.getHotlistEnabled(), form.getHotlistEnabled())
+                    || !Objects.equals(current.getSubscriptionEnabled(), form.getSubscriptionEnabled())
+                    || !Objects.equals(current.getRefreshIntervalSeconds(), form.getRefreshIntervalSeconds())
+                    || !Objects.equals(current.getCollectPolicy(), form.getCollectPolicy()));
     }
 
     /**
@@ -240,48 +388,39 @@ public class InspirationAdminChannelManagementService {
             requireVersion(current.getVersion(), form.getVersion());
             hydrateProtectedUpdateFields(current, form);
             validateUpdateFields(current, form);
-            List<InspirationAdminFieldChangeVO> changes = channelChanges(current, form);
-            boolean highRisk = changes.stream().anyMatch(change -> Boolean.TRUE.equals(change.getHighRisk()));
-            boolean requiresReason = reasonRequired(changes);
-            if (requiresReason) {
-                requireReason(form.getReason());
-            }
-            if (highRisk) {
-                previewCacheService.require(
-                        form.getPreviewToken(),
-                        "channel",
-                        current.getId(),
-                        current.getVersion(),
-                        channelPayloadHash(form)
-                );
-            }
-
-            TbInspirationPlatform platform = requireTargetPlatform(form.getPlatformId());
+            TbInspirationPlatform platform = form.getPlatformId() == null ? null : requireTargetPlatform(form.getPlatformId());
             String sourceUrl = normalizeSourceUrl(form.getSourceUrl());
             String sourceUrlHash = sourceUrl.isBlank() ? null : identityService.sha256(sourceUrl);
             requireUniqueSourceIdentity(
                     sourceUrlHash,
+                    sourceUrl,
                     current.getId(),
                     form.getSourceKind(),
-                    form.getSubscriptionEnabled()
+                    form.getSubscriptionEnabled(),
+                    current.getSourceScope(),
+                    current.getWorkspaceId()
             );
             requirePrimaryHotlistAvailable(
-                    platform.getId(),
+                    platform == null ? null : platform.getId(),
                     form.getPrimaryHotlist(),
                     form.getHotlistEnabled(),
                     current.getId()
             );
             String configJson = requireJsonObject(form.getConfigJson(), "采集配置");
             String templateSchemaJson = requireJsonObject(form.getTemplateSchemaJson(), "参数 Schema");
-            boolean sourceIdentityChanged = changed(current.getSourceUrlHash(), sourceUrlHash)
-                    || changed(current.getCollectMode(), normalizeEnum(form.getCollectMode()))
-                    || changed(current.getAdapterCode(), clean(form.getAdapterCode()))
-                    || changed(current.getConfigHash(), identityService.sha256(configJson));
+            boolean sourceIdentityChanged = sourceConfigurationChanged(current, form);
+            boolean htmlRecipe = "html".equals(current.getCollectMode())
+                    && JsonPayloads.parseJson(current.getMetaJson()).path("htmlToRss").asBoolean(false);
+            String recipeVersion = sourceIdentityChanged || "none".equals(current.getTemplateVersion())
+                    ? "html-rss-" + identityService.sha256(configJson).substring(0, 12) + "-" + (form.getVersion() + 1)
+                    : current.getTemplateVersion();
+            ObjectNode meta = (ObjectNode) JsonPayloads.parseJson(requireJsonObject(current.getMetaJson(), "渠道元数据"));
+            if (htmlRecipe) meta.put("recipeVersion", recipeVersion);
 
             int updated = channelMapper.update(null, Wrappers.<TbInspirationChannel>lambdaUpdate()
                     .eq(TbInspirationChannel::getId, current.getId())
                     .eq(TbInspirationChannel::getVersion, form.getVersion())
-                    .set(TbInspirationChannel::getPlatformId, platform.getId())
+                    .set(TbInspirationChannel::getPlatformId, platform == null ? null : platform.getId())
                     .set(TbInspirationChannel::getChannelName, clean(form.getChannelName()))
                     .set(TbInspirationChannel::getChannelDescription, clean(form.getChannelDescription()))
                     .set(TbInspirationChannel::getSourceKind, normalizeEnum(form.getSourceKind()))
@@ -300,8 +439,16 @@ public class InspirationAdminChannelManagementService {
                     .set(TbInspirationChannel::getSourceUrlHash, sourceUrlHash)
                     .set(TbInspirationChannel::getHomeUrl, nullableHttpUrl(form.getHomeUrl()))
                     .set(TbInspirationChannel::getTemplateSchemaJson, templateSchemaJson)
+                    .set(!EXECUTABLE_ENTRY.equals(current.getEntryType())
+                                    && (sourceIdentityChanged || changed(current.getTemplateSchemaJson(), templateSchemaJson)),
+                            TbInspirationChannel::getTemplateVersion, "admin-" + (form.getVersion() + 1))
                     .set(TbInspirationChannel::getConfigHash, identityService.sha256(configJson))
                     .set(TbInspirationChannel::getConfigJson, configJson)
+                    .set(htmlRecipe, TbInspirationChannel::getConfigSchemaVersion, "inspiration-html-rss-v1")
+                    .set(htmlRecipe, TbInspirationChannel::getTemplateVersion, recipeVersion)
+                    .set(htmlRecipe, TbInspirationChannel::getMetaJson, meta.toString())
+                    .set(EXECUTABLE_ENTRY.equals(current.getEntryType()) && sourceConfigurationChanged(current, form),
+                            TbInspirationChannel::getConfigStatus, "ready")
                     .set(TbInspirationChannel::getRefreshIntervalSeconds, form.getRefreshIntervalSeconds())
                     .set(TbInspirationChannel::getPriority, form.getPriority())
                     .set(TbInspirationChannel::getLifecycleStatus, normalizeEnum(form.getLifecycleStatus()))
@@ -313,7 +460,7 @@ public class InspirationAdminChannelManagementService {
                     .set(TbInspirationChannel::getSortWeight, form.getSortWeight())
                     .set(TbInspirationChannel::getOperatorUserId, operatorUserId)
                     .set(sourceIdentityChanged, TbInspirationChannel::getFetchCheckpointJson, "{}")
-                    .set(sourceIdentityChanged, TbInspirationChannel::getNextCollectTime,
+                    .set(shouldReschedule(current, form), TbInspirationChannel::getNextCollectTime,
                             LocalDateTime.now(java.time.Clock.systemUTC()))
                     .setSql("f_version = f_version + 1, f_update_time = CURRENT_TIMESTAMP"));
             if (updated != 1) {
@@ -322,6 +469,10 @@ public class InspirationAdminChannelManagementService {
             hotspotItemMapper.markHotspotsDirtyByChannelIds(List.of(current.getId()));
 
             TbInspirationChannel after = requireChannel(current.getId());
+            if (htmlRecipe) {
+                subscriptionPersistenceService.publishHtmlRecipeProfile(after, operatorUserId,
+                        clean(form.getReason()).isBlank() ? "同步网页转 RSS 配方快照" : clean(form.getReason()));
+            }
             auditLogService.recordSystemAction(
                     operatorUserId,
                     "inspiration_channel",
@@ -349,6 +500,16 @@ public class InspirationAdminChannelManagementService {
     }
 
     private void validateCreateFields(InspirationAdminChannelCreateForm form) {
+        if (clean(form.getChannelName()).isBlank() || !Set.of("rss", "html").contains(form.getSourceMode())
+                || !"executable_channel".equals(form.getEntryType())
+                || !Boolean.TRUE.equals(form.getSubscriptionEnabled())
+                || Boolean.TRUE.equals(form.getHotlistEnabled())) {
+            throw new BusinessException(Code.INSP_INVALID_ARGUMENT, "新增仅支持 RSS 订阅渠道");
+        }
+        if (Boolean.TRUE.equals(form.getSubscriptionCatalogVisible())
+                && (form.getPlatformId() == null || !"active".equals(form.getLifecycleStatus()) || !"allowed".equals(form.getComplianceStatus()))) {
+            throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED, "公开目录需要归属平台、正常运行且合规允许");
+        }
         validateCommonFields(
                 form.getSourceKind(),
                 form.getHotlistEnabled(),
@@ -357,8 +518,8 @@ public class InspirationAdminChannelManagementService {
                 form.getEntryType(),
                 form.getPrimaryHotlist(),
                 false,
-                false,
-                false,
+                form.getSubscriptionCatalogVisible(),
+                form.getFollowable(),
                 form.getCollectPolicy(),
                 form.getCollectMode(),
                 form.getAdapterCode(),
@@ -366,8 +527,8 @@ public class InspirationAdminChannelManagementService {
                 form.getHomeUrl(),
                 form.getRefreshIntervalSeconds(),
                 form.getPriority(),
-                "candidate",
-                "review",
+                form.getLifecycleStatus(),
+                form.getComplianceStatus(),
                 false,
                 "none",
                 form.getHeatWeight()
@@ -375,8 +536,14 @@ public class InspirationAdminChannelManagementService {
     }
 
     private void validateUpdateFields(TbInspirationChannel current, InspirationAdminChannelUpdateForm form) {
-        if (!SYSTEM_SCOPE.equals(normalizeEnum(current.getSourceScope()))) {
-            throw new BusinessException(Code.INSP_SCOPE_PROTECTED, "Workspace 私有渠道不允许通过系统目录编辑接口修改");
+        if (!Set.of("system", "workspace").contains(normalizeEnum(current.getSourceScope()))) {
+            throw new BusinessException(Code.INSP_SCOPE_PROTECTED);
+        }
+        if ("workspace".equals(current.getSourceScope()) && (Boolean.TRUE.equals(form.getHotlistEnabled())
+                || Boolean.TRUE.equals(form.getPrimaryHotlist())
+                || Boolean.TRUE.equals(form.getHotlistCatalogVisible())
+                || Boolean.TRUE.equals(form.getSubscriptionCatalogVisible()))) {
+            throw new BusinessException(Code.INSP_SCOPE_PROTECTED, "Workspace 渠道不能进入公共目录或公共热榜");
         }
         validateCommonFields(
                 form.getSourceKind(),
@@ -414,6 +581,12 @@ public class InspirationAdminChannelManagementService {
             TbInspirationChannel current,
             InspirationAdminChannelUpdateForm form
     ) {
+        if (clean(form.getHomeUrl()).equals(InspirationAdminCatalogQueryService.sanitizeUrl(current.getHomeUrl()))) {
+            form.setHomeUrl(current.getHomeUrl());
+        }
+        form.setManualRequired(Boolean.TRUE.equals(current.getManualRequired()));
+        form.setManualRequiredReason(firstNotBlank(current.getManualRequiredReason(), "none"));
+        boolean sourceChanged = form.getSourceUrl() != null && changed(current.getSourceUrl(), form.getSourceUrl());
         if (form.getSourceUrl() == null) {
             form.setSourceUrl(current.getSourceUrl());
         }
@@ -421,14 +594,39 @@ public class InspirationAdminChannelManagementService {
             form.setTemplateSchemaJson(current.getTemplateSchemaJson());
         }
         if (form.getConfigJson() == null) {
-            form.setConfigJson(configSchemaService.mergePatch(
-                    current.getConfigJson(),
-                    form.getConfigPatchJson(),
+            form.setConfigJson("adapter".equals(firstNotBlank(form.getCollectMode(), current.getCollectMode()))
+                    ? configSchemaService.mergePatch(
+                    current.getConfigJson(), form.getConfigPatchJson(),
                     firstNotBlank(form.getCollectMode(), current.getCollectMode()),
-                    firstNotBlank(form.getEntryType(), current.getEntryType())
-            ));
+                    firstNotBlank(form.getEntryType(), current.getEntryType()), current.getAdapterCode())
+                    : configSchemaService.mergePatch(
+                    current.getConfigJson(), form.getConfigPatchJson(),
+                    firstNotBlank(form.getCollectMode(), current.getCollectMode()),
+                    firstNotBlank(form.getEntryType(), current.getEntryType())));
+            form.setConfigPatchJson(null);
         } else if (form.getConfigPatchJson() != null && !clean(form.getConfigPatchJson()).isBlank()) {
             throw new BusinessException(Code.INSP_INVALID_ARGUMENT, "configJson 与 configPatchJson 不能同时提交");
+        }
+        if (sourceChanged) {
+            ObjectNode config = (ObjectNode) JsonPayloads.parseJson(requireJsonObject(form.getConfigJson(), "采集配置"));
+            String urlKey = switch (current.getCollectMode()) {
+                case "rss" -> "feedUrl";
+                case "html" -> "pageUrl";
+                case "json" -> "apiUrl";
+                default -> "rss_hotlist_adapter".equals(current.getAdapterCode()) ? "feedUrl" : "apiUrl";
+            };
+            String normalizedSourceUrl = normalizeSourceUrl(form.getSourceUrl());
+            if ("feedUrl".equals(urlKey)) {
+                config.remove(java.util.List.of("feedUrl", "rssUrl", "feed_url", "providerType",
+                        "runtimeProviderType", "route", "routeTemplate", "providerBaseUrl", "bridgeBaseUrl"));
+                config.setAll(com.pip.studio.module.inspiration.service.ops.HotspotSubscriptionProviderProperties
+                        .sourceConfig(normalizedSourceUrl, form.getChannelName()));
+            } else {
+                config.put(urlKey, normalizedSourceUrl);
+            }
+            form.setConfigJson(configSchemaService.validateConfig(config.toString()));
+        } else if (changed(current.getConfigJson(), form.getConfigJson())) {
+            form.setConfigJson(configSchemaService.validateConfig(form.getConfigJson()));
         }
     }
 
@@ -485,75 +683,101 @@ public class InspirationAdminChannelManagementService {
         if (Boolean.TRUE.equals(subscriptionCatalogVisible) && !Boolean.TRUE.equals(subscriptionEnabled)) {
             throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED, "未开启订阅能力时不能显示订阅目录");
         }
-        if (Boolean.TRUE.equals(followable)
-                && !Boolean.TRUE.equals(subscriptionEnabled)
-                && EXECUTABLE_ENTRY.equals(normalizedEntryType)) {
-            throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED, "可执行渠道未开启订阅能力时不能允许新订阅");
+        if ("on_follow".equals(collectPolicy) && !Boolean.TRUE.equals(subscriptionEnabled)) {
+            throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED, "订阅后采集需要开启订阅能力");
         }
-        if (Boolean.TRUE.equals(subscriptionEnabled)
-                && !"rss".equals(normalizeEnum(sourceKind))
-                && EXECUTABLE_ENTRY.equals(normalizedEntryType)) {
-            throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED, "公共系统订阅渠道当前必须产出 RSS/Atom 契约");
+        if (Boolean.TRUE.equals(hotlistEnabled) && !"always".equals(collectPolicy)) {
+            throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED, "热榜渠道必须持续采集");
         }
         if (Boolean.TRUE.equals(manualRequired) && normalizeEnum(manualRequiredReason).equals("none")) {
             throw new BusinessException(Code.INSP_INVALID_ARGUMENT, "需要人工介入时必须填写稳定原因码");
         }
         validateOptionalHttpUrl(homeUrl, "渠道主页");
-        validateOptionalHttpUrl(sourceUrl, "来源地址");
+        if (!clean(sourceUrl).isBlank() && "rss".equals(normalizeEnum(sourceKind))) {
+            identityService.canonicalSourceUrl(sourceUrl);
+        } else {
+            validateOptionalHttpUrl(sourceUrl, "来源地址");
+        }
     }
 
     private void validateChannelIdentityBoundary(TbInspirationChannel current, InspirationAdminChannelUpdateForm form) {
-        JsonNode meta = JsonPayloads.parseJson(current.getMetaJson());
-        boolean sharedUserRss = meta != null && meta.path("publicShared").asBoolean(false);
         boolean templateInstance = current.getTemplateChannelId() != null;
-        boolean template = !EXECUTABLE_ENTRY.equals(normalizeEnum(current.getEntryType()));
-
-        if (sharedUserRss) {
-            if (!Objects.equals(Boolean.TRUE.equals(current.getHotlistEnabled()), Boolean.TRUE.equals(form.getHotlistEnabled()))
-                    || !Objects.equals(Boolean.TRUE.equals(current.getSubscriptionEnabled()), Boolean.TRUE.equals(form.getSubscriptionEnabled()))
-                    || !Objects.equals(Boolean.TRUE.equals(current.getHotlistCatalogVisible()), Boolean.TRUE.equals(form.getHotlistCatalogVisible()))
-                    || !Objects.equals(Boolean.TRUE.equals(current.getSubscriptionCatalogVisible()), Boolean.TRUE.equals(form.getSubscriptionCatalogVisible()))
-                    || changed(current.getSourceUrl(), form.getSourceUrl())
-                    || changed(current.getCollectMode(), form.getCollectMode())
-                    || changed(current.getConfigJson(), requireJsonObject(form.getConfigJson(), "采集配置"))) {
-                throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED, "System 共享用户 RSS 默认只允许纠正平台、名称和运行状态");
+        if (!EXECUTABLE_ENTRY.equals(current.getEntryType())) {
+            if (Boolean.TRUE.equals(form.getHotlistEnabled()) || Boolean.TRUE.equals(form.getFollowable())
+                    || !"manual".equals(form.getCollectPolicy()) || "active".equals(form.getLifecycleStatus())) {
+                throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED, "参数模板不能直接采集、关注或参与热榜");
             }
+            JsonNode before = JsonPayloads.parseJson(current.getConfigJson());
+            JsonNode after = JsonPayloads.parseJson(form.getConfigJson());
+            if (!Objects.equals(before.path("providerType"), after.path("providerType"))
+                    || !Objects.equals(before.path("requiresInstantiation"), after.path("requiresInstantiation"))) {
+                throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED, "模板 Provider 和实例化身份不可切换");
+            }
+            JsonNode previousProperties = JsonPayloads.parseJson(current.getTemplateSchemaJson()).path("properties");
+            JsonNode properties = JsonPayloads.parseJson(form.getTemplateSchemaJson()).path("properties");
+            previousProperties.fields().forEachRemaining(parameter -> {
+                JsonNode next = properties.path(parameter.getKey());
+                if (!next.isObject() || !Objects.equals(parameter.getValue().path("type"), next.path("type"))
+                        || !Objects.equals(parameter.getValue().path("transport"), next.path("transport"))) {
+                    throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED, "现有模板参数 Key、类型和传输位置属于路由协议，不能删除或切换");
+                }
+            });
         }
-        if (templateInstance && (changed(current.getSourceUrl(), form.getSourceUrl())
-                || changed(current.getEntryType(), form.getEntryType())
+        if (EXECUTABLE_ENTRY.equals(current.getEntryType()) && !"active".equals(current.getLifecycleStatus())
+                && "active".equals(form.getLifecycleStatus()) && (!"allowed".equals(form.getComplianceStatus())
+                || Boolean.TRUE.equals(current.getManualRequired())
+                || !"ready".equals(current.getConfigStatus()) && !sourceConfigurationChanged(current, form))) {
+            throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED, "启用前必须完成配置、合规审核和故障修复");
+        }
+        if (changed(current.getEntryType(), form.getEntryType())
                 || changed(current.getSourceKind(), form.getSourceKind())
                 || changed(current.getCollectMode(), form.getCollectMode())
-                || changed(current.getConfigJson(), requireJsonObject(form.getConfigJson(), "采集配置")))) {
-            throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED, "模板实例的参数、规范来源和模板身份不允许普通编辑");
+                || changed(current.getAdapterCode(), form.getAdapterCode())) {
+            throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED, "渠道技术类型和适配器不可在编辑中切换");
         }
-        if (template && !normalizeEnum(current.getEntryType()).equals(normalizeEnum(form.getEntryType()))) {
-            throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED, "参数模板的目录类型不允许普通编辑修改");
+        if (templateInstance) {
+            JsonNode before = JsonPayloads.parseJson(current.getConfigJson());
+            JsonNode after = JsonPayloads.parseJson(form.getConfigJson());
+            if (changed(current.getSourceUrl(), form.getSourceUrl())
+                    || !Objects.equals(before.path("instanceParameters"), after.path("instanceParameters"))
+                    || !Objects.equals(before.path("feedUrl"), after.path("feedUrl"))) {
+                throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED, "模板实例的参数和来源身份不可修改");
+            }
         }
     }
 
     private void validateDiscoverability(TbInspirationChannel current, InspirationAdminChannelUpdateForm form) {
-        boolean visible = Boolean.TRUE.equals(form.getHotlistCatalogVisible())
-                || Boolean.TRUE.equals(form.getSubscriptionCatalogVisible());
-        if (!visible) {
+        boolean newlyVisible = (Boolean.TRUE.equals(form.getHotlistCatalogVisible()) && !Boolean.TRUE.equals(current.getHotlistCatalogVisible()))
+                || (Boolean.TRUE.equals(form.getSubscriptionCatalogVisible()) && !Boolean.TRUE.equals(current.getSubscriptionCatalogVisible()));
+        if (!newlyVisible) {
             return;
         }
         boolean executable = EXECUTABLE_ENTRY.equals(normalizeEnum(form.getEntryType()));
         if (executable && (!"active".equals(normalizeEnum(form.getLifecycleStatus()))
-                || !"ready".equals(normalizeEnum(current.getConfigStatus()))
+                || (!"ready".equals(normalizeEnum(current.getConfigStatus())) && !sourceConfigurationChanged(current, form))
                 || !"allowed".equals(normalizeEnum(form.getComplianceStatus()))
                 || Boolean.TRUE.equals(form.getManualRequired()))) {
             throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED, "只有激活、配置就绪、合规允许且无人工阻塞的渠道才能进入公共目录");
         }
     }
 
+    private boolean sourceConfigurationChanged(TbInspirationChannel current, InspirationAdminChannelUpdateForm form) {
+        return changed(current.getSourceUrl(), form.getSourceUrl())
+                || !Objects.equals(JsonPayloads.parseJson(current.getConfigJson()), JsonPayloads.parseJson(form.getConfigJson()));
+    }
+
     private void validateLifecycleTransition(String currentStatus, String targetStatus) {
         String current = normalizeEnum(currentStatus);
         String target = normalizeEnum(targetStatus);
-        if ("disabled".equals(current) && !"disabled".equals(target)) {
-            throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED, "停用渠道本期不允许直接恢复");
+        if (!current.equals(target) && Set.of("candidate", "restricted").contains(target)) {
+            throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED, "待启用和异常由系统判定，编辑只允许启用、暂停或停用");
         }
-        if ("restricted".equals(current) && "active".equals(target)) {
-            throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED, "受限渠道必须先回到候选状态并重新验证");
+        if ("disabled".equals(current) && !"disabled".equals(target)) {
+            throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED, "停用渠道请通过检查修复并启用恢复");
+        }
+        if (("restricted".equals(current) && !Set.of("restricted", "disabled").contains(target))
+                || ("candidate".equals(current) && "active".equals(target))) {
+            throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED, "请通过检查修复并启用，不能直接修改为已启用");
         }
     }
 
@@ -593,9 +817,12 @@ public class InspirationAdminChannelManagementService {
 
     private void requireUniqueSourceIdentity(
             String sourceUrlHash,
+            String sourceUrl,
             Long excludeChannelId,
             String sourceKind,
-            Boolean subscriptionEnabled
+            Boolean subscriptionEnabled,
+            String sourceScope,
+            Long workspaceId
     ) {
         if (clean(sourceUrlHash).isBlank()
                 || !"rss".equals(normalizeEnum(sourceKind))
@@ -603,11 +830,19 @@ public class InspirationAdminChannelManagementService {
             return;
         }
         var query = Wrappers.<TbInspirationChannel>lambdaQuery()
-                .eq(TbInspirationChannel::getSourceScope, SYSTEM_SCOPE)
+                .eq(TbInspirationChannel::getSourceScope, sourceScope)
+                .eq("workspace".equals(sourceScope), TbInspirationChannel::getWorkspaceId, workspaceId)
                 .eq(TbInspirationChannel::getSourceKind, "rss")
-                .eq(TbInspirationChannel::getSubscriptionEnabled, true)
                 .eq(TbInspirationChannel::getEntryType, EXECUTABLE_ENTRY)
-                .eq(TbInspirationChannel::getSourceUrlHash, sourceUrlHash);
+                .and(identity -> {
+                    identity.eq(TbInspirationChannel::getSourceUrlHash, sourceUrlHash);
+                    if (sourceUrl.startsWith("rsshub://")) {
+                        identity.or(route -> route
+                                .apply("COALESCE(f_config_json ->> 'runtimeProviderType', f_config_json ->> 'providerType') = 'rsshub'")
+                                .apply("COALESCE(f_config_json ->> 'route', f_config_json ->> 'routeTemplate') = {0}",
+                                        "/" + sourceUrl.substring("rsshub://".length())));
+                    }
+                });
         if (excludeChannelId != null) {
             query.ne(TbInspirationChannel::getId, excludeChannelId);
         }
@@ -624,6 +859,9 @@ public class InspirationAdminChannelManagementService {
     ) {
         if (!Boolean.TRUE.equals(primaryHotlist)) {
             return;
+        }
+        if (platformId == null) {
+            throw new BusinessException(Code.INSP_INVALID_ARGUMENT, "平台主热榜必须归属平台");
         }
         if (!Boolean.TRUE.equals(hotlistEnabled)) {
             throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED);
@@ -656,7 +894,7 @@ public class InspirationAdminChannelManagementService {
         addChange(changes, "primaryHotlist", "平台主榜", current.getPrimaryHotlist(), form.getPrimaryHotlist(), true);
         addChange(changes, "hotlistCatalogVisible", "热榜目录可见", current.getHotlistCatalogVisible(), form.getHotlistCatalogVisible(), true);
         addChange(changes, "subscriptionCatalogVisible", "订阅目录可见", current.getSubscriptionCatalogVisible(), form.getSubscriptionCatalogVisible(), true);
-        addChange(changes, "followable", "允许新订阅", current.getFollowable(), form.getFollowable(), true);
+        addChange(changes, "followable", "允许新关注", current.getFollowable(), form.getFollowable(), true);
         addChange(changes, "collectPolicy", "采集策略", current.getCollectPolicy(), normalizeEnum(form.getCollectPolicy()), false);
         addChange(changes, "collectMode", "采集模式", current.getCollectMode(), normalizeEnum(form.getCollectMode()), true);
         addChange(changes, "adapterCode", "Adapter", current.getAdapterCode(), clean(form.getAdapterCode()), true);
@@ -664,6 +902,8 @@ public class InspirationAdminChannelManagementService {
         addChange(changes, "homeUrl", "渠道主页", current.getHomeUrl(), clean(form.getHomeUrl()), false);
         addChange(changes, "templateSchemaJson", "参数 Schema", current.getTemplateSchemaJson(), requireJsonObject(form.getTemplateSchemaJson(), "参数 Schema"), true);
         addChange(changes, "configJson", "采集配置", current.getConfigJson(), requireJsonObject(form.getConfigJson(), "采集配置"), true);
+        changes.addAll(configSchemaService.configChanges(current.getConfigJson(), form.getConfigJson(),
+                current.getCollectMode(), current.getEntryType(), current.getAdapterCode()));
         addChange(changes, "refreshIntervalSeconds", "采集间隔", current.getRefreshIntervalSeconds(), form.getRefreshIntervalSeconds(), false);
         addChange(changes, "priority", "调度优先级", current.getPriority(), form.getPriority(), false);
         addChange(changes, "lifecycleStatus", "生命周期", current.getLifecycleStatus(), normalizeEnum(form.getLifecycleStatus()), true);
@@ -675,12 +915,9 @@ public class InspirationAdminChannelManagementService {
         return changes;
     }
 
-    private boolean reasonRequired(List<InspirationAdminFieldChangeVO> changes) {
-        return changes.stream().anyMatch(change -> Boolean.TRUE.equals(change.getHighRisk())
-                || "recommendedInspirationType".equals(change.getFieldCode())
-                || "collectPolicy".equals(change.getFieldCode())
-                || "refreshIntervalSeconds".equals(change.getFieldCode())
-                || "priority".equals(change.getFieldCode()));
+    private InspirationAdminFieldChangeVO serviceChange(String code, String name, String before, String after) {
+        return InspirationAdminFieldChangeVO.builder().fieldCode(code).fieldName(name)
+                .beforeValue(before).afterValue(after).highRisk(!Objects.equals(before, after)).build();
     }
 
     private boolean rebuildRequired(List<InspirationAdminFieldChangeVO> changes) {
@@ -770,6 +1007,9 @@ public class InspirationAdminChannelManagementService {
         node.put("manualRequired", Boolean.TRUE.equals(channel.getManualRequired()));
         node.put("heatWeight", channel.getHeatWeight());
         node.put("version", channel.getVersion());
+        node.put("configHash", channel.getConfigHash());
+        node.put("templateVersion", channel.getTemplateVersion());
+        node.put("sourceUrlHash", channel.getSourceUrlHash());
         return node;
     }
 
@@ -787,8 +1027,8 @@ public class InspirationAdminChannelManagementService {
         changes.add(InspirationAdminFieldChangeVO.builder()
                 .fieldCode(code)
                 .fieldName(name)
-                .beforeValue(value(before))
-                .afterValue(value(after))
+                .beforeValue(Set.of("sourceUrl", "configJson", "templateSchemaJson").contains(code) ? "已配置（不回显）" : value(before))
+                .afterValue(Set.of("sourceUrl", "configJson", "templateSchemaJson").contains(code) ? "已修改（不回显）" : value(after))
                 .highRisk(highRisk)
                 .build());
     }
@@ -824,7 +1064,7 @@ public class InspirationAdminChannelManagementService {
 
     private String normalizeSourceUrl(String value) {
         String text = clean(value);
-        return text.isBlank() ? "" : identityService.canonicalUrl(text);
+        return text.isBlank() ? "" : identityService.canonicalSourceUrl(text);
     }
 
     private String nullableHttpUrl(String value) {
@@ -862,12 +1102,6 @@ public class InspirationAdminChannelManagementService {
             return current.getManualRequiredTime();
         }
         return LocalDateTime.now(java.time.Clock.systemUTC());
-    }
-
-    private void requireReason(String reason) {
-        if (clean(reason).isBlank()) {
-            throw new BusinessException(Code.INSP_INVALID_ARGUMENT, "该变更必须填写原因");
-        }
     }
 
     private void requireVersion(Long actual, Long expected) {

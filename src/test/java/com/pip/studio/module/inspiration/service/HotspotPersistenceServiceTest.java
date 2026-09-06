@@ -37,6 +37,8 @@ import org.apache.ibatis.session.Configuration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
@@ -164,6 +166,82 @@ class HotspotPersistenceServiceTest {
         assertThat(record.getFinishedTime()).isNull();
         verify(collectRecordMapper).updateById(record);
         verify(collectRecordMapper, never()).insert(any(TbInspirationCollectRecord.class));
+    }
+
+    @Test
+    void contentExpiryUsesTheFrozenBatchPolicy() {
+        AtomicReference<TbInspirationChannelItem> insertedItem = captureChannelItemBatch();
+        var record = runningRecord(8101L, 71L);
+        record.setStartedTime(LocalDateTime.of(2026, 7, 12, 12, 0));
+        record.setExecutionSnapshotJson("{\"profiles\":{\"retention\":{\"config\":{\"channelItemDays\":2}}}}");
+        when(collectRecordMapper.selectById(8101L)).thenReturn(record);
+        service().persistFetchedItems(subscriptionChannel(), 8101L, List.of(fetchedItem()));
+        assertThat(insertedItem.get().getExpireTime()).isEqualTo(record.getStartedTime().plusDays(2));
+    }
+
+    @Test
+    void rankFallbackIsNeverPersistedAsAnObservedRawMetric() {
+        var captured = captureChannelItemBatch();
+        when(collectRecordMapper.selectById(8101L)).thenReturn(runningRecord(8101L, 72L));
+        var row = HotspotTestFixtures.sourceItem(
+                "只有排名的新闻", "格隆汇事件", "https://example.com/news/1", "",
+                75D, "新闻摘要", "2026-09-06T00:00:00Z", false, "1", 9,
+                "", "{}", "", "", "rank-only");
+        assertThat(row.rawHeatValue()).isZero();
+        assertThat(row.hot()).isPositive();
+        service().persistFetchedItems(hotlistChannel(), 8101L, List.of(row));
+        assertThat(captured.get().getCurrentRawHeatText()).isEqualTo("unavailable");
+        assertThat(captured.get().getCurrentRawHeatValue()).isZero();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,0,false,false", "true,100,false,false", "true,80,false,true", "true,80,true,false"})
+    void industryConfigurationControlsActualClassificationWithoutOverwritingManualLabels(
+            boolean enabled, int threshold, boolean manual, boolean writes) {
+        var capturedItem = captureChannelItemBatch();
+        var industryMapper = org.mockito.Mockito.mock(com.pip.studio.module.inspiration.mapper.TbInspirationIndustryMapper.class);
+        var relationMapper = org.mockito.Mockito.mock(com.pip.studio.module.inspiration.mapper.TbInspirationIndustryRelationMapper.class);
+        var profiles = org.mockito.Mockito.mock(com.pip.studio.module.inspiration.mapper.TbInspirationConfigProfileMapper.class);
+        var classifier = org.mockito.Mockito.mock(com.pip.studio.module.inspiration.service.hotspot.HotspotTextClassifier.class);
+        var service = service();
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "industryMapper", industryMapper);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "itemIndustryMapper", relationMapper);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "configProfileMapper", profiles);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "textClassifier", classifier);
+        initTableInfo(com.pip.studio.module.inspiration.entity.TbInspirationIndustry.class);
+        initTableInfo(com.pip.studio.module.inspiration.entity.TbInspirationIndustryRelation.class);
+        var record = runningRecord(8101L, 71L);
+        record.setExecutionSnapshotJson("""
+                {"profiles":{"industry":{"config":{"autoClassificationEnabled":%s,"minimumAutoConfidencePercent":%s}}}}
+                """.formatted(enabled, threshold));
+        when(collectRecordMapper.selectById(8101L)).thenReturn(record);
+        if (enabled) {
+            var industry = new com.pip.studio.module.inspiration.entity.TbInspirationIndustry();
+            industry.setId(1L);
+            industry.setIndustryKey("tech");
+            industry.setIndustryName("科技");
+            industry.setClassificationScope("content");
+            industry.setLifecycleStatus("active");
+            industry.setKeywordJson("[\"openai\"]");
+            when(industryMapper.selectList(any())).thenReturn(List.of(industry));
+            when(classifier.compile(any())).thenReturn(
+                    new com.pip.studio.module.inspiration.service.hotspot.HotspotTextClassifier().compile(List.of(industry)));
+            when(relationMapper.selectList(any())).thenAnswer(invocation -> {
+                if (!manual) return List.of();
+                var relation = new com.pip.studio.module.inspiration.entity.TbInspirationIndustryRelation();
+                relation.setTargetType("channel_item");
+                relation.setTargetId(capturedItem.get().getId());
+                relation.setPrimary(true);
+                relation.setMatchType("manual");
+                return List.of(relation);
+            });
+        }
+        service.persistFetchedItems(subscriptionChannel(), 8101L, List.of(fetchedItem()));
+        assertThat(capturedItem.get()).isNotNull();
+        if (writes) verify(relationMapper).upsertBatch(any());
+        else verify(relationMapper, never()).upsertBatch(any());
+        if (!enabled) org.mockito.Mockito.verifyNoInteractions(industryMapper, relationMapper, classifier);
+        org.mockito.Mockito.verifyNoInteractions(profiles);
     }
 
     @Test
@@ -822,6 +900,7 @@ class HotspotPersistenceServiceTest {
         channel.setFetchCheckpointJson("{\"etag\":\"old\"}");
         when(channelMapper.selectById(72L)).thenReturn(channel);
         TbInspirationCollectRecord run = runningRecord(8201L, 72L);
+        run.setChannelConfigHash(channel.getConfigHash());
         run.setInputCheckpointJson("{\"etag\":\"old\"}");
 
         service().markRunSuccess(
@@ -864,6 +943,70 @@ class HotspotPersistenceServiceTest {
         assertThat(result.observationCount()).isZero();
         verify(channelItemMapper, never()).selectList(any(LambdaQueryWrapper.class));
         verify(observationMapper, never()).upsertBatch(any());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "restricted,allowed,retry,1,active,false",
+            "active,allowed,retry,1,active,false",
+            "restricted,allowed,retry,0,restricted,true",
+            "restricted,allowed,manual,1,restricted,true",
+            "paused,allowed,retry,1,paused,true",
+            "restricted,blocked,retry,1,restricted,true"
+    })
+    void recoveryOnlyClearsManualStateAfterValidSuccessfulRetry(
+            String lifecycle, String compliance, String trigger, int validCount,
+            String expectedLifecycle, boolean expectedManual
+    ) {
+        TbInspirationChannel channel = hotlistChannel();
+        channel.setLifecycleStatus(lifecycle);
+        channel.setComplianceStatus(compliance);
+        channel.setConfigStatus("ready");
+        channel.setManualRequired(true);
+        when(channelMapper.selectById(72L)).thenReturn(channel);
+        TbInspirationCollectRecord run = runningRecord(8201L, 72L);
+        run.setTriggerType(trigger);
+        if ("retry".equals(trigger)) {
+            channel.setRecoveryRepairJobId(run.getJobId());
+            channel.setRecoveryRepairConfigHash(
+                    com.pip.studio.module.inspiration.service.hotspot.HotspotChannelRecoveryPolicy.configFingerprint(channel));
+        }
+        var fetched = new HotspotFetchResult("weibo-hot", "微博热搜", "", List.of(),
+                false, false, "", "", "", "digest", "{}");
+        service().markRunSuccess(run,
+                new HotspotPersistenceService.PersistResult(validCount, validCount, 0, 0, 0, validCount, 0, 0, 0, 0, 0L),
+                false, fetched);
+        verify(channelMapper).updateById(any(TbInspirationChannel.class));
+        assertThat(channel.getLifecycleStatus()).isEqualTo(expectedLifecycle);
+        assertThat(channel.getManualRequired()).isEqualTo(expectedManual);
+    }
+
+    @Test
+    void staleConfigResultsNeverUpdateCurrentChannelGovernanceOrCursor() {
+        TbInspirationChannel channel = hotlistChannel();
+        channel.setLifecycleStatus("paused");
+        channel.setFetchCheckpointJson("{\"etag\":\"new-config\"}");
+        when(channelMapper.selectById(72L)).thenReturn(channel);
+        TbInspirationCollectRecord success = runningRecord(8201L, 72L);
+        success.setChannelConfigHash("old-config");
+        service().markRunSuccess(success, HotspotPersistenceService.PersistResult.empty(), false, null);
+        TbInspirationCollectRecord failure = runningRecord(8202L, 72L);
+        failure.setChannelConfigHash("old-config");
+        service().markRunFailed(failure, "14003", "旧请求失败");
+        verify(channelMapper, never()).updateById(any(TbInspirationChannel.class));
+        assertThat(channel.getLifecycleStatus()).isEqualTo("paused");
+        assertThat(channel.getFetchCheckpointJson()).contains("new-config");
+    }
+
+    @Test
+    void failedRepairPreservesManualRestrictionEvenBeforeFailureThreshold() {
+        TbInspirationChannel channel = hotlistChannel();
+        channel.setLifecycleStatus("restricted");
+        channel.setManualRequired(true);
+        when(channelMapper.selectById(72L)).thenReturn(channel);
+        service().markRunFailed(runningRecord(8201L, 72L), "14003", "来源仍不可用");
+        assertThat(channel.getLifecycleStatus()).isEqualTo("restricted");
+        assertThat(channel.getManualRequired()).isTrue();
     }
 
     @Test
@@ -959,16 +1102,12 @@ class HotspotPersistenceServiceTest {
     }
 
     @Test
-    void repeatedPartialFailuresKeepHotlistScheduledWithBackoff() {
+    void repeatedPartialFailuresExhaustHotlistSelfHealingWithoutChangingLifecycle() {
         TbInspirationChannel channel = hotlistChannel();
+        channel.setRecoveryStatus("self_healing");
+        channel.setRecoveryIncidentId("incident-1");
+        channel.setRecoveryFailureCount(4);
         when(channelMapper.selectById(72L)).thenReturn(channel);
-        when(collectRecordMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(
-                partialFailedRecord(5L),
-                partialFailedRecord(4L),
-                partialFailedRecord(3L),
-                partialFailedRecord(2L),
-                partialFailedRecord(1L)
-        ));
         TbInspirationCollectRecord run = partialFailedRecord(6L);
         run.setChannelId(72L);
         run.setInputCheckpointJson("{\"etag\":\"old\"}");
@@ -987,23 +1126,19 @@ class HotspotPersistenceServiceTest {
         assertThat(updated.getLastCollectRecordId()).isEqualTo(6L);
         assertThat(updated.getLastSnapshotCollectRecordId()).isNull();
         assertThat(updated.getFetchCheckpointJson()).isEqualTo("{}");
-        assertThat(updated.getManualRequired()).isFalse();
-        assertThat(updated.getManualRequiredReason()).isEqualTo("none");
+        assertThat(updated.getManualRequired()).isTrue();
+        assertThat(updated.getRecoveryStatus()).isEqualTo("pending_operator");
         assertThat(updated.getLifecycleStatus()).isEqualTo("active");
         assertThat(updated.getNextCollectTime()).isNotNull();
     }
 
     @Test
-    void repeatedFailuresKeepHotlistScheduledWithBackoff() {
+    void repeatedFailuresExhaustHotlistSelfHealingWithoutChangingLifecycle() {
         TbInspirationChannel channel = hotlistChannel();
+        channel.setRecoveryStatus("self_healing");
+        channel.setRecoveryIncidentId("incident-1");
+        channel.setRecoveryFailureCount(4);
         when(channelMapper.selectById(72L)).thenReturn(channel);
-        when(collectRecordMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(
-                failedRecord(5L),
-                failedRecord(4L),
-                failedRecord(3L),
-                failedRecord(2L),
-                failedRecord(1L)
-        ));
         TbInspirationCollectRecord run = failedRecord(6L);
         run.setChannelId(72L);
 
@@ -1013,8 +1148,8 @@ class HotspotPersistenceServiceTest {
         verify(channelMapper).updateById(channelCaptor.capture());
         TbInspirationChannel updated = channelCaptor.getValue();
         assertThat(updated.getLastCollectRecordId()).isEqualTo(6L);
-        assertThat(updated.getManualRequired()).isFalse();
-        assertThat(updated.getManualRequiredReason()).isEqualTo("none");
+        assertThat(updated.getManualRequired()).isTrue();
+        assertThat(updated.getRecoveryStatus()).isEqualTo("pending_operator");
         assertThat(updated.getLifecycleStatus()).isEqualTo("active");
         assertThat(updated.getNextCollectTime()).isNotNull();
     }
@@ -1022,16 +1157,12 @@ class HotspotPersistenceServiceTest {
     @Test
     void repeatedFailuresStillRequireManualInterventionForSubscriptionOnlyChannel() {
         TbInspirationChannel channel = subscriptionChannel();
+        channel.setRecoveryStatus("self_healing");
+        channel.setRecoveryIncidentId("incident-1");
+        channel.setRecoveryFailureCount(4);
         channel.setLifecycleStatus("active");
         channel.setManualRequired(false);
         when(channelMapper.selectById(71L)).thenReturn(channel);
-        when(collectRecordMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(
-                failedRecord(5L),
-                failedRecord(4L),
-                failedRecord(3L),
-                failedRecord(2L),
-                failedRecord(1L)
-        ));
         TbInspirationCollectRecord run = failedRecord(6L);
         run.setChannelId(71L);
 
@@ -1041,24 +1172,19 @@ class HotspotPersistenceServiceTest {
         verify(channelMapper).updateById(channelCaptor.capture());
         TbInspirationChannel updated = channelCaptor.getValue();
         assertThat(updated.getManualRequired()).isTrue();
-        assertThat(updated.getManualRequiredReason()).contains("上游连续失败");
-        assertThat(updated.getLifecycleStatus()).isEqualTo("restricted");
+        assertThat(updated.getRecoveryStatus()).isEqualTo("pending_operator");
+        assertThat(updated.getLifecycleStatus()).isEqualTo("active");
     }
 
     @Test
-    void repeatedFailuresKeepSubscriptionWithReadableItemsOnLowFrequencyRetry() {
+    void repeatedFailuresStopRetryingEvenWhenSubscriptionHasReadableHistory() {
         TbInspirationChannel channel = subscriptionChannel();
+        channel.setRecoveryStatus("self_healing");
+        channel.setRecoveryIncidentId("incident-1");
+        channel.setRecoveryFailureCount(4);
         channel.setLifecycleStatus("active");
         channel.setManualRequired(false);
         when(channelMapper.selectById(71L)).thenReturn(channel);
-        when(channelItemMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(15L);
-        when(collectRecordMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(
-                failedRecord(5L),
-                failedRecord(4L),
-                failedRecord(3L),
-                failedRecord(2L),
-                failedRecord(1L)
-        ));
         TbInspirationCollectRecord run = failedRecord(6L);
         run.setChannelId(71L);
 
@@ -1067,10 +1193,10 @@ class HotspotPersistenceServiceTest {
         ArgumentCaptor<TbInspirationChannel> channelCaptor = ArgumentCaptor.forClass(TbInspirationChannel.class);
         verify(channelMapper).updateById(channelCaptor.capture());
         TbInspirationChannel updated = channelCaptor.getValue();
-        assertThat(updated.getManualRequired()).isFalse();
-        assertThat(updated.getManualRequiredReason()).isEqualTo("none");
+        assertThat(updated.getManualRequired()).isTrue();
+        assertThat(updated.getRecoveryStatus()).isEqualTo("pending_operator");
         assertThat(updated.getLifecycleStatus()).isEqualTo("active");
-        assertThat(updated.getNextCollectTime()).isAfter(LocalDateTime.now(Clock.systemUTC()).plusHours(5));
+        verify(channelItemMapper, never()).delete(any(LambdaQueryWrapper.class));
     }
 
     @Test
@@ -1367,6 +1493,7 @@ class HotspotPersistenceServiceTest {
         record.setJobId(90_000L + id);
         record.setExecutionToken("token-" + id);
         record.setStatus("failed");
+        record.setChannelConfigHash("a".repeat(64));
         return record;
     }
 
@@ -1376,6 +1503,7 @@ class HotspotPersistenceServiceTest {
         record.setJobId(90_000L + id);
         record.setExecutionToken("token-" + id);
         record.setStatus("partial_failed");
+        record.setChannelConfigHash("a".repeat(64));
         return record;
     }
 
@@ -1386,6 +1514,7 @@ class HotspotPersistenceServiceTest {
         record.setJobId(90_000L + id);
         record.setExecutionToken("token-" + id);
         record.setStatus("running");
+        record.setChannelConfigHash("a".repeat(64));
         return record;
     }
 

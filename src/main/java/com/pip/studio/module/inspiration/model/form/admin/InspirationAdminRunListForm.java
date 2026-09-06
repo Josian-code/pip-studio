@@ -21,6 +21,10 @@ public class InspirationAdminRunListForm {
 
     private Long channelId;
 
+    @Min(1)
+    @Schema(description = "仅查询此 Job 实际产生的采集批次")
+    private Long jobId;
+
     @Size(max = 32)
     private String status = "";
 

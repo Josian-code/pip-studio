@@ -57,17 +57,10 @@
         JOIN tb_inspiration_channel c
          ON c.f_id = f.f_target_id
          AND c.f_deleted = 0
-         AND (
-             c.f_source_kind = 'rss'
-             OR (
-                 c.f_source_kind = 'html'
-                 AND c.f_collect_mode = 'html'
-                 AND c.f_adapter_code = 'generic_html'
-                 AND c.f_source_scope = 'workspace'
-                 AND COALESCE(c.f_meta_json::jsonb ->> 'htmlToRss', 'false') = 'true'
-             )
-         )
          AND c.f_subscription_enabled = true
+         AND c.f_entry_type = 'executable_channel'
+         AND c.f_lifecycle_status IN ('active', 'paused', 'restricted')
+         AND c.f_compliance_status != 'blocked'
         LEFT JOIN tb_inspiration_channel_item i
           ON i.f_channel_id = f.f_target_id
          AND i.f_deleted = 0

@@ -322,6 +322,16 @@ public class JobService {
         return ExecutionRefs.toJobRef(jobMapper.selectActiveHotspotChannelJob(safeChannelKey));
     }
 
+    public JobRefDTO findActiveHotspotChannelJobRef(String channelKey, Long channelId) {
+        if (channelId == null) return findActiveHotspotChannelJobRef(channelKey);
+        return ExecutionRefs.toJobRef(jobMapper.selectOne(new LambdaQueryWrapper<TbJob>()
+                .eq(TbJob::getType, HotspotJobTypeEnum.GLOBAL_REFRESH.getValue())
+                .in(TbJob::getStatus, "queued", "running")
+                .apply("f_input_json::jsonb ->> 'channel_id' = {0}", channelId.toString())
+                .orderByDesc(TbJob::getId)
+                .last("LIMIT 1")));
+    }
+
     /**
      * 批量查询已有排队或执行中热点采集 Job 的渠道。
      *
@@ -449,6 +459,13 @@ public class JobService {
             return null;
         }
         return ExecutionRefs.toJobRef(jobMapper.selectById(jobId));
+    }
+
+    /** 批量读取指定执行记录的跨模块快照；空集合不查询，无写入副作用，调用方负责业务授权。 */
+    public List<JobRefDTO> findJobRefs(List<Long> jobIds) {
+        if (jobIds == null || jobIds.isEmpty()) return List.of();
+        return jobMapper.selectList(new LambdaQueryWrapper<TbJob>().in(TbJob::getId, jobIds))
+                .stream().map(ExecutionRefs::toJobRef).toList();
     }
 
     /**
@@ -1362,9 +1379,38 @@ public class JobService {
     }
 
     private void requireWorkspaceMember(Long workspaceId, Long operatorUserId) {
-        if (!workspaceApplicationService.isActiveMember(workspaceId, operatorUserId)) {
+        if (!workspaceApplicationService.isActiveMember(workspaceId, operatorUserId)
+                && !workspaceApplicationService.isSystemWorkspaceOperator(workspaceId, operatorUserId)) {
             throw new BusinessException(Code.ACCESS_DENIED);
         }
+    }
+
+    public void requireSystemTaskOperator(Long workspaceId, Long operatorUserId) {
+        if (!workspaceApplicationService.isSystemWorkspaceOperator(workspaceId, operatorUserId)) {
+            throw new BusinessException(Code.INSP_ADMIN_FORBIDDEN);
+        }
+    }
+
+    /** 调用方事务内锁定仍有效的管理员任务，防止取消或失去租约后提交治理变更。 */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public JobRefDTO lockRunningAdminJob(Long jobId, String executionToken, Long workspaceId, Long operatorUserId) {
+        requireSystemTaskOperator(workspaceId, operatorUserId);
+        if (jobId == null || executionToken == null || executionToken.isBlank()) {
+            throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED, "检测任务已失效，请重新检测");
+        }
+        TbJob job = jobMapper.selectOne(new LambdaQueryWrapper<TbJob>()
+                .eq(TbJob::getId, jobId)
+                .eq(TbJob::getWorkspaceId, workspaceId)
+                .eq(TbJob::getUserId, operatorUserId)
+                .eq(TbJob::getStatus, "running")
+                .eq(TbJob::getExecutionToken, executionToken)
+                .eq(TbJob::getCancelRequested, false)
+                .apply("NULLIF(f_lease_expires_at, '')::timestamptz > clock_timestamp()")
+                .last("FOR UPDATE"));
+        if (job == null) {
+            throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED, "检测任务已取消或租约失效，未启用渠道");
+        }
+        return ExecutionRefs.toJobRef(job);
     }
 
     private String normalizeArtifactStorageKind(String value) {

@@ -13,6 +13,7 @@ import com.pip.studio.module.inspiration.model.form.InspirationFollowCancelForm;
 import com.pip.studio.module.inspiration.model.form.InspirationFollowCreateForm;
 import com.pip.studio.module.inspiration.model.form.InspirationFollowReadAllForm;
 import com.pip.studio.module.inspiration.model.form.InspirationFollowReadForm;
+import com.pip.studio.module.inspiration.model.form.InspirationFollowUpdateForm;
 import com.pip.studio.module.inspiration.model.vo.InspirationFollowVO;
 import com.pip.studio.module.inspiration.service.hotspot.HotspotRefreshOrchestrationService;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
@@ -20,6 +21,9 @@ import com.pip.studio.module.workspace.service.WorkspaceService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -72,8 +76,48 @@ class InspirationFollowServiceTest {
     }
 
     @Test
-    void firstSubscriptionFollowSubmitsImmediateCollectionAfterCommit() {
+    void personalSettingsUpdatePreservesOmittedFieldsAndDoesNotChangeSharedChannel() {
         TbInspirationChannel channel = subscriptionChannel();
+        channel.setConfigJson("{\"providerType\":\"rsshub\",\"route\":\"/example/news\"}");
+        channel.setSourceUrl(null);
+        TbInspirationUserFollow follow = new TbInspirationUserFollow();
+        follow.setId(501L);
+        follow.setWorkspaceId(10L);
+        follow.setUserId(20L);
+        follow.setTargetId(99L);
+        follow.setTargetType("channel");
+        follow.setFollowScene("subscription");
+        follow.setFollowStatus("active");
+        follow.setInspirationType("article");
+        follow.setCustomTitle("Old");
+        follow.setCategory("Work");
+        follow.setIsPrivate(true);
+        follow.setHideFromTimeline(true);
+        when(followMapper.selectOne(any())).thenReturn(follow);
+        when(followMapper.selectById(501L)).thenReturn(follow);
+        when(channelMapper.selectById(99L)).thenReturn(channel);
+        InspirationFollowUpdateForm form = new InspirationFollowUpdateForm();
+        form.setFollowId(501L);
+        form.setCustomTitle("  ");
+        form.setCategory(" Research ");
+        form.setInspirationType("audio");
+        InspirationFollowVO result = service.update(context(), form);
+        assertThat(result.getCustomTitle()).isEmpty();
+        assertThat(result.getCategory()).isEqualTo("Research");
+        assertThat(result.getIsPrivate()).isTrue();
+        assertThat(result.getHideFromTimeline()).isTrue();
+        assertThat(result.getInspirationType()).isEqualTo("audio");
+        assertThat(result.getSourceUrl()).isEqualTo("rsshub://example/news");
+        verify(channelMapper, never()).updateById(any(TbInspirationChannel.class));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"rss", "json", "html"})
+    void firstSubscriptionFollowSubmitsImmediateCollectionAfterCommit(String sourceKind) {
+        TbInspirationChannel channel = subscriptionChannel();
+        channel.setSourceKind(sourceKind);
+        channel.setCollectMode(sourceKind);
+        channel.setMetaJson("{}");
         when(channelMapper.selectById(99L)).thenReturn(channel);
         when(followMapper.countActiveSubscriptionWorkspaces(99L)).thenReturn(0L);
         when(followMapper.selectOne(any())).thenReturn(null);
@@ -145,10 +189,13 @@ class InspirationFollowServiceTest {
         verify(refreshOrchestrationService, never()).submitSourceRefreshJob(any(), any());
     }
 
-    @Test
-    void maintenanceSubscriptionCannotBeFollowed() {
+    @ParameterizedTest
+    @CsvSource({"active,allowed,true", "active,blocked,false", "disabled,allowed,false", "restricted,allowed,false"})
+    void maintenanceSubscriptionCannotBeFollowed(String lifecycle, String compliance, boolean manualRequired) {
         TbInspirationChannel channel = subscriptionChannel();
-        channel.setManualRequired(true);
+        channel.setManualRequired(manualRequired);
+        channel.setLifecycleStatus(lifecycle);
+        channel.setComplianceStatus(compliance);
         when(channelMapper.selectById(99L)).thenReturn(channel);
         InspirationFollowCreateForm form = new InspirationFollowCreateForm();
         form.setFollowScene("subscription");
@@ -390,9 +437,11 @@ class InspirationFollowServiceTest {
         verify(followMapper, never()).updateById(any(TbInspirationUserFollow.class));
     }
 
-    @Test
-    void readAllCanAdvanceOnlyTheSelectedSubscriptionChannel() {
+    @ParameterizedTest
+    @ValueSource(strings = {"active", "paused", "restricted"})
+    void readAllCanAdvanceOnlyTheSelectedReadableSubscriptionChannel(String lifecycle) {
         TbInspirationChannel channel = subscriptionChannel();
+        channel.setLifecycleStatus(lifecycle);
         TbInspirationUserFollow follow = followRow(501L, "subscription", "article");
         InspirationLatestCursorRow latest = new InspirationLatestCursorRow();
         latest.setChannelId(99L);
@@ -415,6 +464,54 @@ class InspirationFollowServiceTest {
         verify(followMapper).updateById(follow);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"active", "paused", "restricted"})
+    void readCanAdvanceHistoricalContentDuringMaintenance(String lifecycle) {
+        TbInspirationChannel channel = subscriptionChannel();
+        channel.setLifecycleStatus(lifecycle);
+        channel.setConfigStatus("invalid");
+        channel.setManualRequired(true);
+        TbInspirationUserFollow follow = followRow(501L, "subscription", "article");
+        TbInspirationChannelItem item = new TbInspirationChannelItem();
+        item.setId(801L);
+        item.setChannelId(99L);
+        item.setFeedTime(LocalDateTime.of(2026, 9, 5, 0, 0));
+        when(channelMapper.selectById(99L)).thenReturn(channel);
+        when(followMapper.selectOne(any())).thenReturn(follow);
+        when(followMapper.selectById(501L)).thenReturn(follow);
+        when(channelItemMapper.selectOne(any())).thenReturn(item);
+        InspirationFollowReadForm form = new InspirationFollowReadForm();
+        form.setChannelId(99L);
+        form.setChannelItemId(801L);
+
+        service.read(context(), form);
+
+        assertThat(follow.getLastReadChannelItemId()).isEqualTo(801L);
+        verify(followMapper).updateById(follow);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"disabled,allowed", "candidate,allowed", "active,blocked", "paused,blocked", "restricted,blocked"})
+    void unreadableChannelsCannotAdvanceReadOrReadAllCursors(String lifecycle, String compliance) {
+        TbInspirationChannel channel = subscriptionChannel();
+        channel.setLifecycleStatus(lifecycle);
+        channel.setComplianceStatus(compliance);
+        when(channelMapper.selectById(99L)).thenReturn(channel);
+        when(followMapper.selectOne(any())).thenReturn(followRow(501L, "subscription", "article"));
+        InspirationFollowReadForm readForm = new InspirationFollowReadForm();
+        readForm.setChannelId(99L);
+        readForm.setChannelItemId(801L);
+        InspirationFollowReadAllForm readAllForm = new InspirationFollowReadAllForm();
+        readAllForm.setChannelId(99L);
+
+        assertThatThrownBy(() -> service.read(context(), readForm))
+                .isInstanceOf(com.pip.studio.common.exception.BusinessException.class);
+        assertThatThrownBy(() -> service.readAll(context(), readAllForm))
+                .isInstanceOf(com.pip.studio.common.exception.BusinessException.class);
+        verify(followMapper, never()).updateById(any(TbInspirationUserFollow.class));
+        verify(channelItemMapper, never()).listLatestSubscriptionCursors(any(), any(), any());
+    }
+
     @Test
     void dualCapabilityChannelRequiresExplicitFollowScene() {
         TbInspirationChannel channel = subscriptionChannel();
@@ -429,6 +526,22 @@ class InspirationFollowServiceTest {
                 .isInstanceOf(com.pip.studio.common.exception.BusinessException.class);
 
         verify(followMapper, never()).lockFollowTarget(any());
+        verify(followMapper, never()).insert(any(TbInspirationUserFollow.class));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"review", "restricted", "blocked"})
+    void contentUseRestrictionsAlsoBlockNewHotlistBookmarks(String compliance) {
+        TbInspirationChannel channel = subscriptionChannel();
+        channel.setHotlistEnabled(true);
+        channel.setComplianceStatus(compliance);
+        when(channelMapper.selectById(99L)).thenReturn(channel);
+        var form = new InspirationFollowCreateForm();
+        form.setFollowScene("hotlist");
+        form.setTargetType("channel");
+        form.setTargetId(99L);
+        assertThatThrownBy(() -> service.create(context(), form))
+                .isInstanceOf(com.pip.studio.common.exception.BusinessException.class);
         verify(followMapper, never()).insert(any(TbInspirationUserFollow.class));
     }
 
@@ -503,10 +616,19 @@ class InspirationFollowServiceTest {
 
     @Test
     void managedWorkspaceHtmlChannelCanBeSubscribedAndCollected() {
+        assertManagedHtmlSubscription("workspace", 10L);
+    }
+
+    @Test
+    void managedSystemHtmlChannelCanBeSubscribedAndCollected() {
+        assertManagedHtmlSubscription("system", null);
+    }
+
+    private void assertManagedHtmlSubscription(String scope, Long workspaceId) {
         TbInspirationChannel channel = subscriptionChannel();
         channel.setChannelKey("workspace-html-feed");
-        channel.setSourceScope("workspace");
-        channel.setWorkspaceId(10L);
+        channel.setSourceScope(scope);
+        channel.setWorkspaceId(workspaceId);
         channel.setSourceKind("html");
         channel.setCollectMode("html");
         channel.setAdapterCode("generic_html");
@@ -544,7 +666,7 @@ class InspirationFollowServiceTest {
     }
 
     @Test
-    void arbitraryHtmlChannelCannotBeUsedAsSubscriptionSource() {
+    void htmlChannelWithoutSubscriptionCapabilityCannotBeSubscribed() {
         TbInspirationChannel channel = subscriptionChannel();
         channel.setSourceScope("workspace");
         channel.setWorkspaceId(10L);
@@ -553,6 +675,7 @@ class InspirationFollowServiceTest {
         channel.setAdapterCode("generic_html");
         channel.setConfigStatus("ready");
         channel.setMetaJson("{}");
+        channel.setSubscriptionEnabled(false);
         when(channelMapper.selectById(99L)).thenReturn(channel);
         InspirationFollowCreateForm form = new InspirationFollowCreateForm();
         form.setFollowScene("subscription");

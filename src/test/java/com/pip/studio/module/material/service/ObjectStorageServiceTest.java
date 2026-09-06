@@ -57,7 +57,7 @@ class ObjectStorageServiceTest {
         assertThat(result.storageKey())
                 .matches("pipfile/100/stickers/generated/\\d{4}/\\d{2}/\\d{2}/[0-9a-f-]+-image\\.png");
         assertThat(result.publicUrl())
-                .matches("http://cdn\\.example\\.com/pip-studio/pipfile/100/stickers/generated/\\d{4}/\\d{2}/\\d{2}/[0-9a-f-]+-image\\.png");
+                .matches("/pip-studio/pipfile/100/stickers/generated/\\d{4}/\\d{2}/\\d{2}/[0-9a-f-]+-image\\.png");
         assertThat(result.fileName()).matches("[0-9a-f-]+-image\\.png");
         assertThat(result.contentType()).isEqualTo("image/png");
         assertThat(result.sizeBytes()).isEqualTo(3L);
@@ -95,7 +95,7 @@ class ObjectStorageServiceTest {
         assertThat(service.previewUrl(
                 100L,
                 "pipfile/100/material/2026/07/10/image.png"
-        )).isEqualTo("http://cdn.example.com/pip-studio/pipfile/100/material/2026/07/10/image.png");
+        )).isEqualTo("/pip-studio/pipfile/100/material/2026/07/10/image.png");
         assertThatThrownBy(() -> service.previewUrl(
                 200L,
                 "pipfile/100/material/2026/07/10/image.png"
@@ -121,7 +121,7 @@ class ObjectStorageServiceTest {
 
         assertThat(stored).isEqualTo("<p><img src=\"pipfile/100/content/2026/07/10/配图.png\"></p>");
         assertThat(service.resolvePublicReferences(100L, stored))
-                .isEqualTo("<p><img src=\"http://cdn.example.com/pip-studio/pipfile/100/content/2026/07/10/%E9%85%8D%E5%9B%BE.png\"></p>");
+                .isEqualTo("<p><img src=\"/pip-studio/pipfile/100/content/2026/07/10/%E9%85%8D%E5%9B%BE.png\"></p>");
     }
 
     @Test
@@ -268,7 +268,7 @@ class ObjectStorageServiceTest {
     }
 
     private String publicUrl(String objectKey) {
-        return "http://cdn.example.com/pip-studio/" + java.util.Arrays.stream(objectKey.split("/"))
+        return "/pip-studio/" + java.util.Arrays.stream(objectKey.split("/"))
                 .map(part -> URLEncoder.encode(part, StandardCharsets.UTF_8).replace("+", "%20"))
                 .collect(java.util.stream.Collectors.joining("/"));
     }

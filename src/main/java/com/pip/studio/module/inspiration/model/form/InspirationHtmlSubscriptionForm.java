@@ -8,7 +8,8 @@ import lombok.Data;
  */
 @Data
 @Schema(name = "InspirationHtmlSubscriptionForm", description = "网页转 RSS 配方")
-public class InspirationHtmlSubscriptionForm {
+@lombok.EqualsAndHashCode(callSuper = true)
+public class InspirationHtmlSubscriptionForm extends InspirationSubscriptionSettingsForm {
 
     @Schema(description = "公开列表页地址")
     private String url;
@@ -24,6 +25,7 @@ public class InspirationHtmlSubscriptionForm {
 
     @Schema(description = "标题 CSS selector；为空时自动建议")
     private String titleSelector;
+    private String titleAttribute;
 
     @Schema(description = "链接 CSS selector；为空时自动建议")
     private String linkSelector;
@@ -33,6 +35,9 @@ public class InspirationHtmlSubscriptionForm {
 
     @Schema(description = "摘要 CSS selector，可为空")
     private String summarySelector;
+    private String summaryAttribute;
+    private String contentSelector;
+    private String encoding;
 
     @Schema(description = "发布时间 CSS selector，可为空")
     private String publishedTimeSelector;

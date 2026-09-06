@@ -9,6 +9,7 @@ export const API_PROXY_PREFIXES = [
   "/billing",
   "/content",
   "/execution",
+  "/file",
   "/inspiration",
   "/material",
   "/notification",

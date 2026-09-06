@@ -3,7 +3,6 @@ package com.pip.studio.module.material.service;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.config.minio.MinioPearVO;
 import com.pip.studio.config.minio.MinioUtils;
-import com.pip.studio.module.material.model.vo.FilePreviewVO;
 import com.pip.studio.module.material.model.vo.FileUploadVO;
 import com.pip.studio.module.material.service.FileService.FileDownload;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
@@ -59,19 +58,6 @@ class FileServiceTest {
                 any(InputStream.class),
                 eq(3L)
         );
-    }
-
-    @Test
-    void previewFileReturnsWorkspaceValidatedPublicUrl() {
-        String storageKey = "pipfile/100/material/2026/07/10/uuid-plan.pdf";
-        String fileUrl = "https://files.example.com/pip-studio/" + storageKey;
-        when(objectStorageService.storageKey(100L, storageKey)).thenReturn(storageKey);
-        when(minioUtils.publicUrl(storageKey)).thenReturn(fileUrl);
-
-        FilePreviewVO result = service().previewFile(readContext(), storageKey);
-
-        assertThat(result.getStorageKey()).isEqualTo(storageKey);
-        assertThat(result.getFileUrl()).isEqualTo(fileUrl);
     }
 
     @Test

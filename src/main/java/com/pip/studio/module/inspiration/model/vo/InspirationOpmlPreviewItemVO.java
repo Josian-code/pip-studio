@@ -18,5 +18,7 @@ public class InspirationOpmlPreviewItemVO {
     String feedUrl;
     String homeUrl;
     String status;
+    String reason;
+    String inspirationType;
     Long existingChannelId;
 }

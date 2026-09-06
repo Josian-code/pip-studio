@@ -32,7 +32,7 @@ class MediaStorageServiceTest {
                 .thenReturn(new StoredObject(
                         "object_storage",
                         "pipfile/100/stickers/generated-sticker-image/2026/07/10/object-image.png",
-                        "http://localhost:19000/pip-studio/pipfile/100/stickers/generated-sticker-image/2026/07/10/object-image.png",
+                        "/pip-studio/pipfile/100/stickers/generated-sticker-image/2026/07/10/object-image.png",
                         "image.png",
                         "image/png",
                         3L,
@@ -47,7 +47,7 @@ class MediaStorageServiceTest {
                 "image/png"
         );
 
-        assertThat(result.publicUrl()).isEqualTo("http://localhost:19000/pip-studio/pipfile/100/stickers/generated-sticker-image/2026/07/10/object-image.png");
+        assertThat(result.publicUrl()).isEqualTo("/pip-studio/pipfile/100/stickers/generated-sticker-image/2026/07/10/object-image.png");
         assertThat(result.storageKind()).isEqualTo("object_storage");
         assertThat(result.storageKey()).isEqualTo("pipfile/100/stickers/generated-sticker-image/2026/07/10/object-image.png");
         assertThat(result.checksum()).isEqualTo("sha256-value");

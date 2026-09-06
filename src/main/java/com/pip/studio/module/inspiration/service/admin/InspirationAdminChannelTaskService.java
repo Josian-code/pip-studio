@@ -57,9 +57,15 @@ public class InspirationAdminChannelTaskService {
             recordFailure(operatorUserId, form.getChannelId(), action, "invalid_action", Code.INSP_INVALID_ARGUMENT);
             throw new BusinessException(Code.INSP_INVALID_ARGUMENT, "不支持的渠道任务动作");
         }
-        if ("recover".equals(action) && clean(form.getReason()).isBlank()) {
+        if ("verify_recovery".equals(action) && clean(form.getReason()).isBlank()) {
             recordFailure(operatorUserId, form.getChannelId(), action, "reason_required", Code.INSP_INVALID_ARGUMENT);
-            throw new BusinessException(Code.INSP_INVALID_ARGUMENT, "恢复采集必须填写处理原因");
+            throw new BusinessException(Code.INSP_INVALID_ARGUMENT, "验证恢复必须填写 IT 检查与处理记录");
+        }
+        if ("recover".equals(action) && clean(form.getReason()).isBlank()) {
+            form.setReason("运营一键修复：重新请求当前来源并验证有效采集，不修改来源配置");
+        }
+        if ("validate_enable".equals(action) && clean(form.getReason()).isBlank()) {
+            form.setReason("管理员检测并启用：完整采集通过后解除启停、合规与人工限制，保留渠道归属和订阅设置");
         }
         TbInspirationChannel channel = channelMapper.selectOne(new LambdaQueryWrapper<TbInspirationChannel>()
                 .eq(TbInspirationChannel::getId, form.getChannelId())
@@ -78,24 +84,33 @@ public class InspirationAdminChannelTaskService {
                 .build();
         try {
             HotspotRefreshVO result = switch (action) {
-                case "collect" -> orchestrationService.submitAdminSourceCollectJob(
+                case "collect", "check" -> orchestrationService.submitAdminSourceCollectJob(
                         context,
-                        channel.getChannelKey(),
+                        channel.getId(),
                         form.getIdempotencyKey()
                 );
                 case "validate" -> orchestrationService.submitAdminSourceValidationJob(
                         context,
-                        channel.getChannelKey(),
+                        channel.getId(),
                         form.getIdempotencyKey()
+                );
+                case "validate_enable" -> orchestrationService.submitAdminSourceEnableJob(
+                        context, channel.getId(), form.getIdempotencyKey()
                 );
                 case "recover" -> orchestrationService.submitAdminSourceRecoveryJob(
                         context,
-                        channel.getChannelKey(),
+                        channel.getId(),
                         form.getIdempotencyKey()
+                );
+                case "verify_recovery" -> orchestrationService.submitAdminSourceRecoveryJob(
+                        context, channel.getId(), form.getIdempotencyKey(), true
                 );
                 default -> throw new BusinessException(Code.INSP_INVALID_ARGUMENT);
             };
             InspirationAdminChannelCollectJobVO response = toResponse(channel, action, result);
+            if (!Boolean.TRUE.equals(response.getAccepted()) || response.getJobId() == null) {
+                throw new BusinessException(Code.INSP_JOB_NOT_ACCEPTED, response.getMessage());
+            }
             auditLogService.recordSystemExecutionAction(
                     operatorUserId,
                     RESOURCE_TYPE,
@@ -202,7 +217,8 @@ public class InspirationAdminChannelTaskService {
     }
 
     private boolean isSupportedAction(String action) {
-        return "collect".equals(action) || "validate".equals(action) || "recover".equals(action);
+        return "collect".equals(action) || "check".equals(action) || "validate".equals(action) || "recover".equals(action)
+                || "verify_recovery".equals(action) || "validate_enable".equals(action);
     }
 
     private String normalizeAction(String value) {

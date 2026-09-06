@@ -131,7 +131,7 @@ class InspirationAdminSystemQueryServiceTest {
         var retention = service.retention();
 
         assertThat(retention).hasSize(5).allSatisfy(item -> {
-            assertThat(item.getRetentionDays()).isEqualTo(7);
+            assertThat(item.getRetentionDays()).isEqualTo("failure_evidence".equals(item.getDataType()) ? 1 : 7);
             assertThat(item.getLastCleanupStatus()).isEqualTo("unknown");
             assertThat(item.getLastCleanupDeletedCount()).isNull();
             assertThat(item.getNextCleanupTime()).isNull();

@@ -12,6 +12,8 @@ import { useInspirationSubscriptionStore } from "../model/inspiration.subscripti
 import type { InspirationContentType, InspirationRouteType } from "../api";
 import SubscriptionDiscoverView from "./SubscriptionDiscoverView.vue";
 import SubscriptionWorkspace from "./SubscriptionWorkspace.vue";
+import SubscriptionSettingsFields from "./SubscriptionSettingsFields.vue";
+import type { InspirationSubscriptionSettings } from "../api";
 
 const route = useRoute();
 const router = useRouter();
@@ -19,6 +21,10 @@ const followStore = useInspirationFollowStore();
 const subscriptionStore = useInspirationSubscriptionStore();
 const moveModalOpen = ref(false);
 const moveType = ref<InspirationContentType>("article");
+const moveSettings = ref<InspirationSubscriptionSettings>({});
+const subscriptionCategories = computed(() => [
+  ...new Set(followStore.follows.map((item) => item.category || "").filter(Boolean)),
+]);
 const moveLoading = ref(false);
 const readAllLoading = ref(false);
 const cancelConfirmOpen = ref(false);
@@ -91,9 +97,7 @@ const activeFollowCount = computed(
 );
 const hasUnreadSubscriptions = computed(() => {
   if (selectedChannel.value) return Number(selectedChannel.value.unreadCount || 0) > 0;
-  return followStore.follows.some(
-    (item) => item.followScene === "subscription" && Number(item.unreadCount || 0) > 0
-  );
+  return followStore.follows.some((item) => item.followScene === "subscription" && Number(item.unreadCount || 0) > 0);
 });
 
 function contentType(value: unknown): InspirationContentType {
@@ -104,6 +108,12 @@ function contentType(value: unknown): InspirationContentType {
 function openMoveModal() {
   if (!selectedChannel.value) return;
   moveType.value = contentType(selectedChannel.value.inspirationType);
+  moveSettings.value = {
+    customTitle: selectedChannel.value.customTitle || "",
+    category: selectedChannel.value.category || "",
+    isPrivate: Boolean(selectedChannel.value.isPrivate),
+    hideFromTimeline: Boolean(selectedChannel.value.hideFromTimeline),
+  };
   moveModalOpen.value = true;
 }
 
@@ -112,7 +122,7 @@ async function confirmMoveSubscription() {
   if (!follow) return;
   moveLoading.value = true;
   try {
-    const moved = await followStore.moveSubscription(follow.followId, moveType.value);
+    const moved = await followStore.updateSubscription(follow.followId, moveType.value, moveSettings.value);
     moveModalOpen.value = false;
     const keepHotlistType = routeState.value.type === "hotlist";
     await router.push({
@@ -124,7 +134,7 @@ async function confirmMoveSubscription() {
         ...(keepHotlistType ? { subscriptionType: moved.inspirationType } : {}),
       },
     });
-    message.success("订阅分类已更新");
+    message.success("订阅设置已保存");
   } catch (error) {
     message.error(error instanceof Error ? error.message : "订阅分类更新失败");
   } finally {
@@ -180,7 +190,7 @@ onMounted(() => followStore.loadFollows().catch(() => undefined));
 
       <div class="inspiration-workspace-actions">
         <AppButton v-if="isSubscriptionView && selectedChannel" :icon="FolderInput" @click="openMoveModal">
-          移动分类
+          订阅设置
         </AppButton>
         <AppButton
           v-if="isSubscriptionView && activeFollowCount"
@@ -202,14 +212,18 @@ onMounted(() => followStore.loadFollows().catch(() => undefined));
 
     <AppModal
       :open="moveModalOpen"
-      title="移动订阅分类"
-      description="只修改你的订阅归类，不复制 RSS 频道和历史内容。"
+      title="订阅设置"
       :confirm-loading="moveLoading"
-      ok-text="确认移动"
+      ok-text="保存"
       @ok="confirmMoveSubscription"
       @update:open="moveModalOpen = $event"
     >
       <div class="inspiration-custom-form">
+        <SubscriptionSettingsFields
+          v-model="moveSettings"
+          :categories="subscriptionCategories"
+          :suggested-name="selectedChannel?.name"
+        />
         <label>
           <span>订阅频道</span>
           <strong>{{ selectedChannel?.name }}</strong>

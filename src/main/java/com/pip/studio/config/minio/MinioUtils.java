@@ -401,18 +401,13 @@ public class MinioUtils {
     }
 
     /**
-     * 将对象 Key 转为当前公开访问地址。
+     * 将对象 Key 转为同源对象访问路径，由网关将 Bucket 路径转发到 MinIO。
      *
      * @param objectName 对象 Key
-     * @return 公开访问地址
+     * @return 浏览器可直接访问的相对路径
      */
     public String publicUrl(String objectName) {
-        String endpoint = text(minioConfig.getPublicUrl());
-        if (endpoint.isBlank()) {
-            endpoint = text(minioConfig.getUrl());
-        }
-        return trimRightSlash(endpoint)
-                + "/"
+        return "/"
                 + encodePath(bucket())
                 + "/"
                 + encodeObjectKey(objectName);

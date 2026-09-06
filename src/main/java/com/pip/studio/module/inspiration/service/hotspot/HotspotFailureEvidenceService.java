@@ -119,6 +119,13 @@ public class HotspotFailureEvidenceService {
     private final HotspotFetchProperties fetchProperties;
     private final Clock clock;
     private final SecureRandom secureRandom = new SecureRandom();
+    private com.pip.studio.module.inspiration.service.ops.InspirationNewsConfigService configService;
+
+    /** 新证据有效期与保留任务使用同一个系统策略。 */
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setConfigService(com.pip.studio.module.inspiration.service.ops.InspirationNewsConfigService service) {
+        this.configService = service;
+    }
 
     /**
      * 保存公共来源的脱敏失败证据。私有来源、未配置加密密钥、超限和非文本响应均直接跳过。
@@ -164,7 +171,8 @@ public class HotspotFailureEvidenceService {
                     payloadHash,
                     sanitized.length,
                     normalizedContentType,
-                    Instant.now(clock).plus(EVIDENCE_TTL).toString()
+                    Instant.now(clock).plus(configService == null ? EVIDENCE_TTL
+                            : Duration.ofDays(configService.integer("retention", "failureEvidenceDays"))).toString()
             );
         } catch (Exception ex) {
             log.warn("热点失败证据保存失败，已降级为仅记录结构化诊断。", ex);

@@ -29,6 +29,13 @@ public class HotspotViewedSourcePriorityService {
     private final TbInspirationChannelMapper channelMapper;
     private final HotspotRateLimitService rateLimitService;
     private final Clock clock;
+    private com.pip.studio.module.inspiration.service.ops.InspirationNewsConfigService configService;
+
+    /** 注入阅读提速开关，不影响普通定时采集或手动刷新。 */
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setConfigService(com.pip.studio.module.inspiration.service.ops.InspirationNewsConfigService service) {
+        this.configService = service;
+    }
 
     /**
      * 为当前用户已订阅且可采集的频道设置短时优先级。失败不影响读取接口。
@@ -43,6 +50,10 @@ public class HotspotViewedSourcePriorityService {
             return false;
         }
         try {
+            if (configService != null
+                    && !configService.effectiveConfig("subscription").path("viewedSourcePriorityEnabled").asBoolean()) {
+                return false;
+            }
             Long followCount = followMapper.selectCount(
                     new LambdaQueryWrapper<TbInspirationUserFollow>()
                             .eq(TbInspirationUserFollow::getWorkspaceId, context.getWorkspaceId())
@@ -86,7 +97,6 @@ public class HotspotViewedSourcePriorityService {
             TbInspirationChannel channel
     ) {
         if (channel == null
-                || !isSubscriptionSource(channel)
                 || !Boolean.TRUE.equals(channel.getSubscriptionEnabled())
                 || !"executable_channel".equals(clean(channel.getEntryType()))
                 || !"active".equals(clean(channel.getLifecycleStatus()))
@@ -101,16 +111,6 @@ public class HotspotViewedSourcePriorityService {
         }
         return "workspace".equals(clean(channel.getSourceScope()))
                 && Objects.equals(context.getWorkspaceId(), channel.getWorkspaceId());
-    }
-
-    private boolean isSubscriptionSource(TbInspirationChannel channel) {
-        if ("rss".equals(clean(channel.getSourceKind()))) {
-            return true;
-        }
-        return "html".equals(clean(channel.getSourceKind()))
-                && "html".equals(clean(channel.getCollectMode()))
-                && "generic_html".equals(clean(channel.getAdapterCode()))
-                && JsonPayloads.parseJson(channel.getMetaJson()).path("htmlToRss").asBoolean(false);
     }
 
     private String clean(String value) {

@@ -22,6 +22,12 @@ public class InspirationFollowVO {
     Long channelId;
     String key;
     String name;
+    String customTitle;
+    String category;
+    Boolean isPrivate;
+    Boolean hideFromTimeline;
+    String sourceUrl;
+    String sourceKind;
     String description;
     String iconSourceUrl;
     String iconStorageKey;

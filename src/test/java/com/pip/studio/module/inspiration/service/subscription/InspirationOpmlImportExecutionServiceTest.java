@@ -28,6 +28,25 @@ class InspirationOpmlImportExecutionServiceTest {
     private InspirationCustomSubscriptionPersistenceService persistenceService;
 
     @Test
+    void closingTheSwitchDuringImportKeepsSuccessAndStopsRemainingCreation() {
+        String token = "previewtoken1234567890";
+        when(cacheService.require(10L, 20L, token)).thenReturn(new InspirationOpmlPreviewSnapshot(10L, 20L, token,
+                List.of(entry("one", "One", "https://example.com/one.xml", "ready"),
+                        entry("two", "Two", "https://example.com/two.xml", "ready"),
+                        entry("three", "Three", "https://example.com/three.xml", "ready"))));
+        org.mockito.Mockito.doNothing().doThrow(new com.pip.studio.common.exception.BusinessException(
+                com.pip.studio.common.code.Code.INSPIRATION_SOURCE_CREATION_DISABLED))
+                .when(persistenceService).requireSourceCreation(true);
+        var result = new InspirationOpmlImportExecutionService(cacheService, persistenceService)
+                .execute(context(), token, List.of(), "article", null);
+        assertThat(result.succeeded()).isEqualTo(1);
+        assertThat(result.failed()).isEqualTo(2);
+        assertThat(result.failures()).extracting(InspirationOpmlImportExecutionService.ImportFailure::itemKey)
+                .containsExactly("two", "three");
+        verify(persistenceService, times(1)).createOrReuseImportedSubscription(any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
     void keepsSuccessfulImportsWhenOneFeedFailsAndReportsFinalProgress() {
         InspirationOpmlPreviewSnapshot snapshot = new InspirationOpmlPreviewSnapshot(
                 10L,
@@ -46,13 +65,14 @@ class InspirationOpmlImportExecutionServiceTest {
                 throw new IllegalStateException("network failed");
             }
             return null;
-        }).when(persistenceService).createOrReuseImportedFeed(
+        }).when(persistenceService).createOrReuseImportedSubscription(
                 eq(context()),
                 any(),
                 any(),
                 eq("article"),
                 any(),
-                eq("opml_previewtoken1234567890")
+                eq("opml_previewtoken1234567890"),
+                any()
         );
         InspirationOpmlImportExecutionService service =
                 new InspirationOpmlImportExecutionService(cacheService, persistenceService);
@@ -84,13 +104,14 @@ class InspirationOpmlImportExecutionServiceTest {
                     assertThat(item.succeeded()).isEqualTo(1);
                     assertThat(item.failed()).isEqualTo(1);
                 });
-        verify(persistenceService, times(2)).createOrReuseImportedFeed(
+        verify(persistenceService, times(2)).createOrReuseImportedSubscription(
                 eq(context()),
                 any(),
                 any(),
                 eq("article"),
                 any(),
-                eq("opml_previewtoken1234567890")
+                eq("opml_previewtoken1234567890"),
+                any()
         );
     }
 

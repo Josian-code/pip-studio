@@ -11,7 +11,7 @@ import java.util.Map;
  * 热点刷新响应。
  */
 @Value
-@Builder
+@Builder(toBuilder = true)
 @Schema(name = "HotspotRefreshVO", description = "热点刷新响应")
 public class HotspotRefreshVO {
 

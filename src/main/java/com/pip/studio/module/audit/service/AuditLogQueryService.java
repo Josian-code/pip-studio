@@ -46,6 +46,14 @@ public class AuditLogQueryService {
         return new PageResponseVO<>(records, total);
     }
 
+    /** 读取系统管理员审计事实；不存在或不属于管理员操作时返回 null，不改变数据。 */
+    public AuditLogSummaryDTO getSystemAuditLog(Long auditId) {
+        if (auditId == null || auditId <= 0L) return null;
+        TbAuditLog row = auditLogMapper.selectOne(conditions(AuditLogQueryDTO.builder().build())
+                .eq(TbAuditLog::getId, auditId));
+        return row == null ? null : toSummary(row);
+    }
+
     /**
      * 查询最近一次无人值守系统维护事实。
      *
@@ -78,6 +86,13 @@ public class AuditLogQueryService {
         if (!clean(query.getAction()).isBlank()) {
             wrapper.eq(TbAuditLog::getAction, clean(query.getAction()));
         }
+        if (query.getActions() != null && !query.getActions().isEmpty()) {
+            wrapper.in(TbAuditLog::getAction, query.getActions());
+        }
+        if (query.getResults() != null && !query.getResults().isEmpty()) {
+            wrapper.in(TbAuditLog::getResult, query.getResults());
+        }
+        if (query.getJobId() != null) wrapper.eq(TbAuditLog::getJobId, query.getJobId());
         if (!clean(query.getResult()).isBlank()) {
             wrapper.eq(TbAuditLog::getResult, clean(query.getResult()));
         }

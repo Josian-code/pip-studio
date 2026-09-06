@@ -235,7 +235,7 @@ public class HotspotFetchClient {
                 feedParsingClient
         );
         this.jsonApiAdapter = JsonApiHotspotAdapter.withResponseLoader(this::requestResponse);
-        this.htmlAdapter = HtmlHotspotAdapter.withRequestLoader(this::request);
+        this.htmlAdapter = HtmlHotspotAdapter.withResponseLoader(this::requestResponse);
     }
 
     @Autowired(required = false)

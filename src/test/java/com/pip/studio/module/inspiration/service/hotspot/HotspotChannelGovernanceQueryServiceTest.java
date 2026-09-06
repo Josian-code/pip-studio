@@ -168,6 +168,21 @@ class HotspotChannelGovernanceQueryServiceTest {
     }
 
     @Test
+    void singleChannelLookupDoesNotRepeatTheCountQuery() {
+        var row = new HotspotChannelGovernanceRow();
+        row.setChannelId(11L);
+        when(channelMapper.listGovernanceChannels(
+                11L, null, "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", 1, 0
+        )).thenReturn(List.of(row));
+        var result = service().listAdminChannels(HotspotChannelAdminQuery.builder()
+                .channelId(11L).limit(1).offset(0).build());
+        assertThat(result.getTotal()).isEqualTo(1L);
+        verify(channelMapper).listGovernanceChannels(
+                11L, null, "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", 1, 0);
+        org.mockito.Mockito.verifyNoMoreInteractions(channelMapper);
+    }
+
+    @Test
     void listAdminChannelsUsesDatabaseLimitOffsetAndCount() {
         LocalDateTime now = LocalDateTime.of(2026, 7, 15, 6, 0);
         HotspotChannelGovernanceRow row = new HotspotChannelGovernanceRow();

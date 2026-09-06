@@ -10,6 +10,7 @@ import type {
   InspirationContentType,
   InspirationFollow,
   InspirationTargetId,
+  InspirationSubscriptionSettings,
 } from "../api";
 
 interface FollowRequest {
@@ -99,21 +100,26 @@ export const useInspirationFollowStore = defineStore("inspiration-follow", {
       targetType: "platform" | "channel",
       targetId: InspirationTargetId,
       followScene: "hotlist" | "subscription",
-      inspirationType?: InspirationContentType | "hotlist"
+      inspirationType?: InspirationContentType | "hotlist",
+      settings?: InspirationSubscriptionSettings
     ) {
+      const workspaceKey = this.workspaceKey;
       const follow = await createInspirationFollow({
+        ...settings,
         followScene,
         targetType,
         targetId,
         inspirationType,
       });
-      this.upsertFollow(follow);
+      if (workspaceKey === this.workspaceKey) this.upsertFollow(follow);
       return follow;
     },
 
     /** 取消一个收藏或订阅，并返回被移除的关注记录。 */
     async cancelFollow(followId: InspirationTargetId) {
+      const workspaceKey = this.workspaceKey;
       await cancelInspirationFollow(followId);
+      if (workspaceKey !== this.workspaceKey) return;
       const removed = this.follows.find((item) => String(item.followId) === String(followId));
       this.follows = this.follows.filter((item) => String(item.followId) !== String(followId));
       return removed;
@@ -121,14 +127,27 @@ export const useInspirationFollowStore = defineStore("inspiration-follow", {
 
     /** 更新关注项置顶状态。 */
     async setFollowPinned(followId: InspirationTargetId, pinned: boolean) {
+      const workspaceKey = this.workspaceKey;
       const follow = await updateInspirationFollow({ followId, pinned });
-      this.upsertFollow(follow);
+      if (workspaceKey === this.workspaceKey) this.upsertFollow(follow);
     },
 
     /** 将现有 RSS 订阅移动到另一个用户灵感类型。 */
     async moveSubscription(followId: InspirationTargetId, inspirationType: InspirationContentType) {
+      const workspaceKey = this.workspaceKey;
       const follow = await updateInspirationFollow({ followId, inspirationType });
-      this.upsertFollow(follow);
+      if (workspaceKey === this.workspaceKey) this.upsertFollow(follow);
+      return follow;
+    },
+
+    async updateSubscription(
+      followId: InspirationTargetId,
+      inspirationType: InspirationContentType,
+      settings: InspirationSubscriptionSettings
+    ) {
+      const workspaceKey = this.workspaceKey;
+      const follow = await updateInspirationFollow({ followId, inspirationType, ...settings });
+      if (workspaceKey === this.workspaceKey) this.upsertFollow(follow);
       return follow;
     },
 

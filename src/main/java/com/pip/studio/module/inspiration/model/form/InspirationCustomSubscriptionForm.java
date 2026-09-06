@@ -8,7 +8,8 @@ import lombok.Data;
  */
 @Data
 @Schema(name = "InspirationCustomSubscriptionForm", description = "自定义 RSS 校验和创建请求")
-public class InspirationCustomSubscriptionForm {
+@lombok.EqualsAndHashCode(callSuper = true)
+public class InspirationCustomSubscriptionForm extends InspirationSubscriptionSettingsForm {
 
     @Schema(description = "公开 RSS/Atom URL")
     private String url;

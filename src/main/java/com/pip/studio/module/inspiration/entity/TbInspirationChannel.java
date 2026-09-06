@@ -216,6 +216,30 @@ public class TbInspirationChannel extends BaseEntity {
     @TableField("f_manual_required_time")
     private LocalDateTime manualRequiredTime;
 
+    @Schema(description = "采集恢复阶段，与运营生命周期独立")
+    @TableField("f_recovery_status")
+    private String recoveryStatus;
+
+    @Schema(description = "本轮故障编号，恢复观察通过前不重置")
+    @TableField("f_recovery_incident_id")
+    private String recoveryIncidentId;
+
+    @Schema(description = "本轮首次失败 UTC 时间")
+    @TableField("f_recovery_started_time")
+    private LocalDateTime recoveryStartedTime;
+
+    @Schema(description = "本轮失败次数，包含首次失败，观察期复发继续累计")
+    @TableField("f_recovery_failure_count")
+    private Integer recoveryFailureCount;
+
+    @Schema(description = "本轮最近一次受控修复 Job ID")
+    @TableField("f_recovery_repair_job_id")
+    private Long recoveryRepairJobId;
+
+    @Schema(description = "最近一次修复采用的配置 Hash")
+    @TableField("f_recovery_repair_config_hash")
+    private String recoveryRepairConfigHash;
+
     @Schema(description = "渠道热度权重，承载榜单类型和渠道质量差异；默认 1，不得复用目录排序权重")
     @TableField("f_heat_weight")
     private BigDecimal heatWeight;

@@ -21,9 +21,36 @@ import static org.assertj.core.api.SoftAssertions.assertSoftly;
  */
 class HotspotCoreRulesTest {
 
-    private final HotspotTextClassifier classifier = new HotspotTextClassifier();
+    private final HotspotTextClassifier.CompiledRules classifier = seededClassifier();
     private final HotspotIdentityService identityService = new HotspotIdentityService();
     private final HotspotTrendSnapshotCalculator trendSnapshotCalculator = new HotspotTrendSnapshotCalculator();
+
+    private static HotspotTextClassifier.CompiledRules seededClassifier() {
+        try {
+            String sql = java.nio.file.Files.readString(java.nio.file.Path.of("sql/inspiration/07_init_data.sql"));
+            var rows = new java.util.LinkedHashMap<String, com.pip.studio.module.inspiration.entity.TbInspirationIndustry>();
+            var names = java.util.regex.Pattern.compile("\\(\\d+::bigint, '([^']+)', '([^']+)', \\d+\\)").matcher(sql);
+            while (names.find()) {
+                var row = new com.pip.studio.module.inspiration.entity.TbInspirationIndustry();
+                row.setClassificationScope("content");
+                row.setLifecycleStatus("active");
+                row.setIndustryKey(names.group(1));
+                row.setIndustryName(names.group(2));
+                rows.put(row.getIndustryKey(), row);
+            }
+            var words = java.util.regex.Pattern.compile("\\('([^']+)', '(\\[[^\\n]+?\\])'::jsonb, (\\d+)\\)").matcher(sql);
+            while (words.find()) {
+                var row = rows.get(words.group(1));
+                assertThat(row).as(words.group(1)).isNotNull();
+                row.setKeywordJson(words.group(2).replace("''", "'"));
+                row.setMatchWeight(Integer.parseInt(words.group(3)));
+            }
+            assertThat(rows).hasSize(43);
+            return new HotspotTextClassifier().compile(rows.values());
+        } catch (java.io.IOException ex) {
+            throw new java.io.UncheckedIOException(ex);
+        }
+    }
 
     @Test
     void classifyAiContentAheadOfGenericTechnology() {

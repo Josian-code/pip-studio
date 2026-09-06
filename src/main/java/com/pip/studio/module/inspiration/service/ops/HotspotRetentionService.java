@@ -10,7 +10,6 @@ import com.pip.studio.module.inspiration.mapper.TbInspirationCollectRecordMapper
 import com.pip.studio.module.inspiration.mapper.TbInspirationIndustryRelationMapper;
 import com.pip.studio.module.inspiration.mapper.TbHotspotItemMapper;
 import com.pip.studio.module.inspiration.mapper.TbInspirationItemObservationMapper;
-import com.pip.studio.module.inspiration.service.hotspot.HotspotFailureEvidenceService;
 import com.pip.studio.module.material.service.ObjectStorageService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -35,14 +34,6 @@ import java.util.List;
 @Slf4j
 public class HotspotRetentionService {
 
-    // 渠道内容事实默认保留天数。
-    private static final long DEFAULT_PUBLIC_ITEM_RETENTION_DAYS = 7L;
-    // 归一化热点未再次出现后的默认保留天数。
-    private static final long DEFAULT_PUBLIC_ITEM_ABSENT_DAYS = 7L;
-    // 热度观测分区默认保留天数。
-    private static final long DEFAULT_OBSERVATION_RETENTION_DAYS = 7L;
-    // 采集记录默认保留天数，与观测历史保持一致。
-    private static final long DEFAULT_COLLECT_RECORD_RETENTION_DAYS = DEFAULT_OBSERVATION_RETENTION_DAYS;
     // 单次保留任务最多清理的失败证据对象数，避免对象存储故障拖慢数据库清理事务。
     private static final int FAILURE_EVIDENCE_CLEANUP_BATCH_SIZE = 1000;
     // 保留任务提前创建的未来观测分区天数。
@@ -59,6 +50,13 @@ public class HotspotRetentionService {
     private final ObjectStorageService objectStorageService;
     private InspirationExpiredItemMarkerService expiredItemMarkerService;
     private Clock clock = Clock.systemUTC();
+    private InspirationNewsConfigService configService;
+
+    /** 清理开始时读取一次保留策略，整个事务使用同一份参数。 */
+    @Autowired
+    public void setConfigService(InspirationNewsConfigService service) {
+        this.configService = service;
+    }
 
     /**
      * 注入统一 UTC 时钟，保证保留窗口和观测分区边界不依赖服务器默认时区。
@@ -98,11 +96,13 @@ public class HotspotRetentionService {
         if (!Boolean.TRUE.equals(channelMapper.tryLockRetentionCleanup())) {
             return RetentionCleanupResult.lockSkipped();
         }
-        LocalDateTime observationCutoff = current.minusDays(DEFAULT_OBSERVATION_RETENTION_DAYS);
-        LocalDateTime collectRecordCutoff = current.minusDays(DEFAULT_COLLECT_RECORD_RETENTION_DAYS);
-        LocalDateTime failureEvidenceCutoff = current.minus(HotspotFailureEvidenceService.EVIDENCE_TTL);
-        LocalDateTime publicItemCutoff = current.minusDays(DEFAULT_PUBLIC_ITEM_RETENTION_DAYS);
-        LocalDateTime publicItemAbsentCutoff = current.minusDays(DEFAULT_PUBLIC_ITEM_ABSENT_DAYS);
+        var policy = configService == null ? InspirationConfigPolicy.effective("retention", null)
+                : configService.effectiveConfig("retention");
+        LocalDateTime observationCutoff = current.minusDays(policy.path("rawObservationDays").asInt());
+        LocalDateTime collectRecordCutoff = current.minusDays(policy.path("collectRecordDays").asInt());
+        LocalDateTime failureEvidenceCutoff = current.minusDays(policy.path("failureEvidenceDays").asInt());
+        LocalDateTime publicItemCutoff = current.minusDays(policy.path("publicHotspotDays").asInt());
+        LocalDateTime publicItemAbsentCutoff = publicItemCutoff;
 
         String expiredItemIdSql = expiredPublicItemIdSql(publicItemCutoff, publicItemAbsentCutoff);
         List<TbInspirationChannelItem> expiredChannelItems = channelItemMapper.selectList(

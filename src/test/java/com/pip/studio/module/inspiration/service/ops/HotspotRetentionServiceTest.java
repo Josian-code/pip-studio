@@ -51,6 +51,22 @@ class HotspotRetentionServiceTest {
     private InspirationExpiredItemMarkerService expiredItemMarkerService;
 
     @Test
+    void cleanupReadsCurrentPolicyOnceForAllCutoffs() {
+        var config = org.mockito.Mockito.mock(InspirationNewsConfigService.class);
+        when(config.effectiveConfig("retention")).thenReturn(InspirationConfigPolicy.effective("retention", null)
+                .put("rawObservationDays", 14).put("collectRecordDays", 30).put("failureEvidenceDays", 3));
+        when(channelMapper.tryLockRetentionCleanup()).thenReturn(true);
+        var service = service();
+        service.setConfigService(config);
+        LocalDateTime now = LocalDateTime.of(2026, 9, 5, 12, 0);
+        service.cleanupDefault(now);
+        verify(config).effectiveConfig("retention");
+        verify(observationMapper).dropExpiredPartitions(now.minusDays(14).toLocalDate());
+        verify(collectRecordMapper).physicalDeleteExpired(now.minusDays(30));
+        verify(collectRecordMapper).selectExpiredFailureEvidenceStorageKeys(now.minusDays(3), 1000);
+    }
+
+    @Test
     void cleanupDefaultUsesInjectedUtcClockWhenBusinessTimeIsMissing() {
         LocalDateTime now = LocalDateTime.of(2026, 7, 15, 1, 0);
         when(channelMapper.tryLockRetentionCleanup()).thenReturn(true);

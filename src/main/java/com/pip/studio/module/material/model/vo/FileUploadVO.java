@@ -18,6 +18,6 @@ public class FileUploadVO {
     @Schema(description = "数据库应保存的稳定对象 Key")
     String storageKey;
 
-    @Schema(description = "浏览器可直接访问的完整文件 URL")
+    @Schema(description = "浏览器可直接访问的同源文件路径")
     String fileUrl;
 }

@@ -10,6 +10,7 @@ import com.pip.studio.module.inspiration.entity.TbInspirationConfigProfile;
 import com.pip.studio.module.inspiration.entity.TbInspirationPlatform;
 import com.pip.studio.module.inspiration.mapper.TbInspirationConfigProfileMapper;
 import com.pip.studio.module.inspiration.mapper.TbInspirationPlatformMapper;
+import com.pip.studio.module.inspiration.service.ops.InspirationConfigPolicy;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -23,8 +24,8 @@ import java.util.Set;
 /**
  * 生成采集批次执行快照。
  *
- * <p>快照属于持久化审计事实：记录渠道、平台和当时采用的已发布策略，
- * 同时脱敏令牌、Cookie、密码等配置。它不参与采集、归一化或查询排序。</p>
+ * <p>冻结批次使用的当前策略及渠道、平台证据，脱敏令牌等敏感信息。
+ * 保留期限、自愈及分类阈值使用本快照，后续保存不改变已开始批次。</p>
  */
 @Component
 public class PersistenceExecutionSnapshotFactory {
@@ -72,6 +73,7 @@ public class PersistenceExecutionSnapshotFactory {
                 defaultText(channel.getConfigSchemaVersion(), "inspiration-channel-v1")
         );
         channelSnapshot.put("configHash", configHash(channel));
+        channelSnapshot.put("executionConfigFingerprint", HotspotChannelRecoveryPolicy.configFingerprint(channel));
         channelSnapshot.set("config", redact(JsonPayloads.parseJson(channel.getConfigJson())));
 
         ObjectNode platformSnapshot = root.putObject("platform");
@@ -98,6 +100,7 @@ public class PersistenceExecutionSnapshotFactory {
                             .eq(TbInspirationConfigProfile::getStatus, PROFILE_STATUS_PUBLISHED)
                             .orderByAsc(TbInspirationConfigProfile::getConfigType)
                             .orderByDesc(TbInspirationConfigProfile::getPublishedTime)
+                            .orderByDesc(TbInspirationConfigProfile::getId)
             ));
             Map<String, TbInspirationConfigProfile> latest = new LinkedHashMap<>();
             for (TbInspirationConfigProfile profile : published) {
@@ -111,8 +114,18 @@ public class PersistenceExecutionSnapshotFactory {
                 node.put("version", clean(profile.getConfigVersion()));
                 node.put("schemaVersion", clean(profile.getSchemaVersion()));
                 node.put("hash", clean(profile.getConfigHash()));
-                node.set("config", redact(JsonPayloads.parseJson(profile.getConfigJson())));
+                JsonNode raw = redact(JsonPayloads.parseJson(profile.getConfigJson()));
+                ObjectNode config = raw instanceof ObjectNode object ? object : JsonPayloads.objectNode();
+                ObjectNode effective = InspirationConfigPolicy.effective(type, raw);
+                InspirationConfigPolicy.fields(type).forEach(field ->
+                        InspirationConfigPolicy.put(config, field.path(), InspirationConfigPolicy.at(effective, field.path())));
+                node.set("config", config);
             });
+        }
+        for (String type : EXECUTION_PROFILE_TYPES) {
+            if (!profiles.has(type)) {
+                profiles.putObject(type).set("config", InspirationConfigPolicy.effective(type, null));
+            }
         }
         return JsonPayloads.toJsonString(root);
     }

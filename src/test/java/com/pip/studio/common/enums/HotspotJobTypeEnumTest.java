@@ -20,6 +20,7 @@ class HotspotJobTypeEnumTest {
                         "hotspot_expansion_generate",
                         "inspiration_admin_batch_governance",
                         "inspiration_original_content_fetch",
+                        "inspiration_admin_opml_import",
                         "inspiration_opml_import"
                 );
 

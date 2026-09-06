@@ -70,6 +70,96 @@ class HotspotRateLimitServiceTest {
     private RPermitExpirableSemaphore adapterRefreshSemaphore;
 
     @Test
+    void currentReadingPolicyControlsNewRedisCooldownsAndCacheWrites() {
+        var config = org.mockito.Mockito.mock(com.pip.studio.module.inspiration.service.ops.InspirationNewsConfigService.class);
+        when(config.integer("reading", "workspaceRefreshCooldownSeconds")).thenReturn(120);
+        when(config.integer("reading", "listCacheSeconds")).thenReturn(45);
+        when(redissonClientProvider.getIfAvailable()).thenReturn(redissonClient);
+        when(redissonClient.<String>getBucket(RedisConstant.HOTSPOT_RATE_LIMIT_WORKSPACE_REFRESH + "100")).thenReturn(bucket);
+        when(bucket.trySet(anyString(), eq(120L), eq(TimeUnit.SECONDS))).thenReturn(true);
+        var service = new HotspotRateLimitService(redissonClientProvider);
+        service.setConfigService(config);
+        assertThat(service.acquireWorkspaceRefresh(100L).allowed()).isTrue();
+        verify(bucket).trySet(anyString(), eq(120L), eq(TimeUnit.SECONDS));
+        var ttl = new com.pip.studio.module.inspiration.service.ops.HotspotCacheTtlPolicy();
+        ttl.setConfigService(config);
+        assertThat(ttl.listCacheTtl()).isEqualTo(java.time.Duration.ofSeconds(45));
+    }
+
+    @Test
+    void expansionUsesConfiguredCooldownAndBindsOnlyItsOwnUnexpiredReservation() {
+        var config = org.mockito.Mockito.mock(com.pip.studio.module.inspiration.service.ops.InspirationNewsConfigService.class);
+        var script = org.mockito.Mockito.mock(org.redisson.api.RScript.class);
+        String key = RedisConstant.HOTSPOT_RATE_LIMIT_EXPANSION + "100:77:topic";
+        when(config.integer("expansion", "cooldownSeconds")).thenReturn(120);
+        when(config.integer("expansion", "workspaceActiveLimit")).thenReturn(2);
+        when(redissonClientProvider.getIfAvailable()).thenReturn(redissonClient);
+        when(redissonClient.<String>getBucket(key)).thenReturn(bucket);
+        when(redissonClient.getScript()).thenReturn(script);
+        when(bucket.trySet("pending:session-1", 120L, TimeUnit.SECONDS)).thenReturn(true);
+        when(redissonClient.getAtomicLong(RedisConstant.HOTSPOT_RATE_LIMIT_EXPANSION_WORKSPACE_ACTIVE + "100"))
+                .thenReturn(workspaceExpansionCounter);
+        when(workspaceExpansionCounter.incrementAndGet()).thenReturn(1L);
+        var service = new HotspotRateLimitService(redissonClientProvider);
+        service.setConfigService(config);
+        assertThat(service.reserveExpansion(100L, 77L, "topic", "session-1").allowed()).isTrue();
+        verify(bucket).trySet("pending:session-1", 120L, TimeUnit.SECONDS);
+        service.bindExpansionSession(100L, 77L, "topic", "session-1");
+        verify(script).eval(eq(org.redisson.api.RScript.Mode.READ_WRITE),
+                org.mockito.ArgumentMatchers.argThat(lua -> lua.contains("KEEPTTL")
+                        && lua.contains("== ARGV[1]") && lua.contains("'pttl', KEYS[1]) > 0")),
+                eq(org.redisson.api.RScript.ReturnType.INTEGER), eq(java.util.List.of(key)),
+                eq("pending:session-1"), eq("session-1"));
+        org.mockito.Mockito.verifyNoMoreInteractions(bucket);
+        verify(config, org.mockito.Mockito.times(1)).integer("expansion", "cooldownSeconds");
+    }
+
+    @Test
+    @org.junit.jupiter.api.condition.EnabledIfSystemProperty(named = "hotspot.redis.integration", matches = "true")
+    void realRedisBindingKeepsExpiryAndCannotOverwriteAnotherReservationOrRecreateExpiredKeys() {
+        var redisConfig = new org.redisson.config.Config();
+        redisConfig.useSingleServer()
+                .setAddress(System.getProperty("hotspot.redis.url", "redis://localhost:16379"))
+                .setPassword(System.getenv("REDIS_PASSWORD"))
+                .setConnectionMinimumIdleSize(1).setConnectionPoolSize(2);
+        var client = org.redisson.Redisson.create(redisConfig);
+        String topic = "config-test-" + java.util.UUID.randomUUID();
+        String key = com.pip.studio.module.inspiration.service.ops.HotspotRedisKeyPolicy.expansionRateLimitKey(0L, 0L, topic);
+        RBucket<String> liveBucket = client.getBucket(key);
+        try {
+            when(redissonClientProvider.getIfAvailable()).thenReturn(client);
+            var service = new HotspotRateLimitService(redissonClientProvider);
+            liveBucket.set("pending:first", java.time.Duration.ofSeconds(120));
+            long expiry = liveBucket.remainTimeToLive();
+            service.bindExpansionSession(0L, 0L, topic, "first");
+            assertThat(liveBucket.get()).isEqualTo("first");
+            assertThat(liveBucket.remainTimeToLive()).isBetween(100_000L, expiry);
+            liveBucket.set("pending:second", java.time.Duration.ofSeconds(120));
+            service.bindExpansionSession(0L, 0L, topic, "first");
+            assertThat(liveBucket.get()).isEqualTo("pending:second");
+            liveBucket.delete();
+            service.bindExpansionSession(0L, 0L, topic, "first");
+            assertThat(liveBucket.isExists()).isFalse();
+        } finally {
+            liveBucket.delete();
+            client.shutdown();
+        }
+    }
+
+    @Test
+    void pendingExpansionNeverReturnsAnUncreatedSession() {
+        when(redissonClientProvider.getIfAvailable()).thenReturn(redissonClient);
+        when(redissonClient.<String>getBucket(RedisConstant.HOTSPOT_RATE_LIMIT_EXPANSION + "100:77:topic"))
+                .thenReturn(bucket);
+        when(bucket.get()).thenReturn("pending:session-1");
+        when(bucket.remainTimeToLive()).thenReturn(2000L);
+        var result = new HotspotRateLimitService(redissonClientProvider).reserveExpansion(100L, 77L, "topic", "session-2");
+        assertThat(result.allowed()).isFalse();
+        assertThat(result.existingSessionId()).isEmpty();
+        assertThat(result.cooldownSeconds()).isEqualTo(2);
+    }
+
+    @Test
     void acquireWorkspaceRefreshAllowsFirstRequestAndBlocksSecondWithinCooldown() {
         when(redissonClientProvider.getIfAvailable()).thenReturn(redissonClient);
         when(redissonClient.<String>getBucket(RedisConstant.HOTSPOT_RATE_LIMIT_WORKSPACE_REFRESH + "100")).thenReturn(bucket);
@@ -251,7 +341,7 @@ class HotspotRateLimitServiceTest {
         when(bucket.get()).thenReturn("session-001");
         HotspotRateLimitService service = new HotspotRateLimitService(redissonClientProvider);
 
-        HotspotRateLimitService.ExpansionRateLimitResult result = service.reserveExpansion(100L, 77L, "hotspot:openai");
+        HotspotRateLimitService.ExpansionRateLimitResult result = service.reserveExpansion(100L, 77L, "hotspot:openai", "new-session");
 
         assertThat(result.allowed()).isFalse();
         assertThat(result.cooldownSeconds()).isEqualTo(121);
@@ -271,7 +361,7 @@ class HotspotRateLimitServiceTest {
         when(workspaceExpansionCounter.remainTimeToLive()).thenReturn(222_000L);
         HotspotRateLimitService service = new HotspotRateLimitService(redissonClientProvider);
 
-        HotspotRateLimitService.ExpansionRateLimitResult result = service.reserveExpansion(100L, 77L, "hotspot:openai");
+        HotspotRateLimitService.ExpansionRateLimitResult result = service.reserveExpansion(100L, 77L, "hotspot:openai", "new-session");
 
         assertThat(result.allowed()).isFalse();
         assertThat(result.cooldownSeconds()).isEqualTo(222);
@@ -279,7 +369,7 @@ class HotspotRateLimitServiceTest {
         assertThat(result.existingSessionId()).isBlank();
         assertThat(result.reason()).isEqualTo("workspace_generation_concurrency");
         verify(workspaceExpansionCounter).decrementAndGet();
-        verify(bucket).delete();
+        verify(bucket).compareAndSet("pending:new-session", null);
     }
 
     @Test

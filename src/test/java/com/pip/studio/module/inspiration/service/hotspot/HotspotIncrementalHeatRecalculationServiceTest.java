@@ -57,6 +57,18 @@ class HotspotIncrementalHeatRecalculationServiceTest {
     private HotspotCacheService hotspotCacheService;
 
     @Test
+    void scheduledRecalculationUsesTheCurrentConfiguredBatchSize() {
+        var config = org.mockito.Mockito.mock(com.pip.studio.module.inspiration.service.ops.InspirationNewsConfigService.class);
+        when(config.integer("heat", "recalculationBatchSize")).thenReturn(1000);
+        when(hotspotItemMapper.tryLockGlobalHeatRecalculation()).thenReturn(true);
+        when(hotspotItemMapper.listHeatRecalculationCandidates(CUTOFF_TIME, 1000)).thenReturn(List.of());
+        var service = service();
+        service.setConfigService(config);
+        assertThat(service.recalculateScheduled(CALCULATED_AT, false).skipReason()).isEqualTo("no_candidates");
+        verify(hotspotItemMapper).listHeatRecalculationCandidates(CUTOFF_TIME, 1000);
+    }
+
+    @Test
     void scheduledRecalculationSkipsWithoutCandidates() {
         when(hotspotItemMapper.tryLockGlobalHeatRecalculation()).thenReturn(true);
         when(hotspotItemMapper.listHeatRecalculationCandidates(

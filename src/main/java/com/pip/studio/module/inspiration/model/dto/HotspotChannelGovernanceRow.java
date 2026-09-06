@@ -14,6 +14,11 @@ public class HotspotChannelGovernanceRow {
     private Long channelId;
     private String sourceScope;
     private Long workspaceId;
+    private String sourceUrl;
+    private Long templateChannelId;
+    private String templateVersion;
+    private Long subscriptionCount;
+    private Long subscriptionWorkspaceCount;
     private Long platformId;
     private String channelKey;
     private String channelName;
@@ -56,6 +61,12 @@ public class HotspotChannelGovernanceRow {
     private Boolean manualRequired;
     private String manualRequiredReason;
     private LocalDateTime manualRequiredTime;
+    private String recoveryStatus;
+    private String recoveryIncidentId;
+    private LocalDateTime recoveryStartedTime;
+    private Integer recoveryFailureCount;
+    private Long recoveryRepairJobId;
+    private String recoveryRepairJobStatus;
     private Long lastCollectRecordId;
     private Long lastSnapshotCollectRecordId;
     private BigDecimal heatWeight;

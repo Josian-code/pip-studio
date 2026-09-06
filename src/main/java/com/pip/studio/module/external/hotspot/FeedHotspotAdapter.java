@@ -149,17 +149,19 @@ class FeedHotspotAdapter {
         if (response == null) {
             throw new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED);
         }
-        String discoveredFeedUrl = "";
         if (!response.notModified() && looksLikeHtml(response)) {
-            discoveredFeedUrl = discoverFeedUrl(response, config);
-            if (discoveredFeedUrl.isBlank()) {
+            List<String> feedCandidates = discoverFeedUrls(response, config);
+            if (feedCandidates.isEmpty()) {
                 throw unavailableFeed("页面未发现 RSS、Atom 或 JSON Feed");
             }
-            Map<String, String> discoveredHeaders = discoveredFeedUrl.equals(
-                    JsonPayloads.valueOrEmpty(config.fetchCheckpoint().path("resolvedFeedUrl").asText("")).strip()
-            ) ? conditionalHeaders(config.fetchCheckpoint()) : Map.of();
-            response = requestLoader.apply(
-                    HotspotConfiguredRequest.get(discoveredFeedUrl, config.referer(), config.headers())
+            RuntimeException lastFailure = unavailableFeed("页面声明的 Feed 均不可用");
+            for (String discoveredFeedUrl : feedCandidates) {
+                try {
+                    Map<String, String> discoveredHeaders = discoveredFeedUrl.equals(
+                            config.fetchCheckpoint().path("resolvedFeedUrl").asText(""))
+                            ? conditionalHeaders(config.fetchCheckpoint()) : Map.of();
+                    HotspotConfiguredRequest.Response candidate = requestLoader.apply(
+                            HotspotConfiguredRequest.get(discoveredFeedUrl, config.referer(), config.headers())
                             .withTrustedProviderRuntime(
                                     safeChannel.trustedPrivateNetworkOrigin(),
                                     safeChannel.trustedProviderResponseTimeoutMillis(),
@@ -167,14 +169,23 @@ class FeedHotspotAdapter {
                             )
                             .withMaxResponseBytes(config.maxResponseBytes())
                             .withRuntimeHeaders(discoveredHeaders)
-            );
-            if (response == null) {
-                throw new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED);
+                    );
+                    if (candidate == null) throw new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED);
+                    if (!candidate.notModified() && looksLikeHtml(candidate)) {
+                        throw unavailableFeed("自动发现地址仍返回 HTML");
+                    }
+                    return parseResponse(safeChannel, config, candidate, discoveredFeedUrl, feedCandidates, limit);
+                } catch (RuntimeException ex) {
+                    lastFailure = ex;
+                }
             }
-            if (!response.notModified() && looksLikeHtml(response)) {
-                throw unavailableFeed("自动发现地址仍返回 HTML");
-            }
+            throw lastFailure;
         }
+        return parseResponse(safeChannel, config, response, "", List.of(), limit);
+    }
+
+    private HotspotFetchResult parseResponse(HotspotFetchChannelDTO safeChannel, FeedConfig config,
+            HotspotConfiguredRequest.Response response, String discoveredFeedUrl, List<String> feedCandidates, int limit) {
         if (response.notModified()) {
             return HotspotFetchResult.httpSuccess(
                     safeChannel,
@@ -229,6 +240,12 @@ class FeedHotspotAdapter {
                 ),
                 parsed.diagnosticJson()
         );
+        ObjectNode diagnostic = (ObjectNode) JsonPayloads.parseJson(diagnosticJson);
+        diagnostic.set("feedCandidates", JsonPayloads.toJsonNode(feedCandidates));
+        diagnostic.set("feedMetadata", feedMetadata(preparedPayload, jsonFeed,
+                effectiveEndpointUrl(config, response, discoveredFeedUrl)));
+        diagnostic.put("feedParsed", true);
+        diagnosticJson = diagnostic.toString();
         return HotspotFetchResult.httpSuccess(
                 safeChannel,
                 items,
@@ -520,12 +537,10 @@ class FeedHotspotAdapter {
         );
     }
 
-    private String discoverFeedUrl(
-            HotspotConfiguredRequest.Response response,
-            FeedConfig config
-    ) {
+    private List<String> discoverFeedUrls(HotspotConfiguredRequest.Response response, FeedConfig config) {
         String baseUrl = JsonPayloads.blankDefault(response.finalUrl(), config.endpointUrl());
         Document document = Jsoup.parse(response.body(), baseUrl);
+        java.util.LinkedHashSet<String> candidates = new java.util.LinkedHashSet<>();
         for (Element link : document.select("link[rel~=(?i)alternate][href]")) {
             String type = JsonPayloads.valueOrEmpty(link.attr("type")).strip().toLowerCase();
             if (!List.of(
@@ -539,10 +554,48 @@ class FeedHotspotAdapter {
             }
             String href = JsonPayloads.valueOrEmpty(link.absUrl("href")).strip();
             if (HotspotUrlNormalizer.looksAbsoluteUrl(href)) {
-                return href;
+                candidates.add(href);
+                if (candidates.size() >= 8) break;
             }
         }
-        return "";
+        return List.copyOf(candidates);
+    }
+
+    private ObjectNode feedMetadata(PreparedFeedPayload payload, boolean jsonFeed, String baseUrl) {
+        ObjectNode metadata = JsonPayloads.objectNode();
+        String body = HotspotHttpBodyDecoder.decode(payload.payloadBytes(), payload.contentType());
+        if (jsonFeed) {
+            JsonNode root = JsonPayloads.parseJson(body);
+            metadata.put("title", HotspotTextSanitizer.cleanHtmlText(root.path("title").asText("")));
+            metadata.put("description", HotspotTextSanitizer.summary(root.path("description").asText(""), 1000));
+            metadata.put("homeUrl", feedMetadataUrl(root.path("home_page_url").asText(""), baseUrl));
+            metadata.put("iconUrl", feedMetadataUrl(
+                    firstNotBlank(root.path("icon").asText(""), root.path("favicon").asText("")), baseUrl));
+        } else {
+            Document document = Jsoup.parse(body, baseUrl, org.jsoup.parser.Parser.xmlParser());
+            Element root = document.selectFirst("channel");
+            if (root == null) root = document.selectFirst("feed");
+            if (root == null) return metadata;
+            metadata.put("title", HotspotTextSanitizer.cleanHtmlText(root.children().select("title").text()));
+            metadata.put("description", HotspotTextSanitizer.summary(root.children().select("description, subtitle").text(), 1000));
+            Element link = root.children().select("link:not([rel]), link[rel=alternate]").first();
+            metadata.put("homeUrl", link == null ? "" : feedMetadataUrl(
+                    firstNotBlank(link.attr("href"), link.text()), baseUrl));
+            metadata.put("iconUrl", feedMetadataUrl(
+                    firstNotBlank(root.children().select("image").select("url").text(),
+                            root.children().select("icon, logo").text()), baseUrl));
+        }
+        return metadata;
+    }
+
+    private String feedMetadataUrl(String value, String baseUrl) {
+        String url = HotspotUrlNormalizer.normalize(value, baseUrl, baseUrl);
+        try {
+            java.net.URI uri = java.net.URI.create(url);
+            return HotspotUrlNormalizer.looksAbsoluteUrl(url) && uri.getHost() != null && uri.getUserInfo() == null ? url : "";
+        } catch (IllegalArgumentException ignored) {
+            return "";
+        }
     }
 
     private String effectiveEndpointUrl(

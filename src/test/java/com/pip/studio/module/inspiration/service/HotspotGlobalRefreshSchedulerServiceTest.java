@@ -118,6 +118,26 @@ class HotspotGlobalRefreshSchedulerServiceTest {
     }
 
     @Test
+    void currentPolicyCanPauseResumeAndChangeScanIntervalWithoutRestart() {
+        var config = org.mockito.Mockito.mock(com.pip.studio.module.inspiration.service.ops.InspirationNewsConfigService.class);
+        var policy = com.pip.studio.module.inspiration.service.ops.InspirationConfigPolicy.effective("collection", null)
+                .put("scheduledEnabled", false).put("scanIntervalSeconds", 30);
+        when(config.effectiveConfig("collection")).thenReturn(policy);
+        when(hotspotRefreshOrchestrationService.submitDueSourceRefreshJobs(any()))
+                .thenReturn(HotspotRefreshVO.builder().ok(true).build());
+        var scheduler = new HotspotGlobalRefreshSchedulerService(hotspotRefreshOrchestrationService);
+        scheduler.setConfigService(config);
+        Instant now = Instant.parse("2026-09-05T08:00:00Z");
+        assertThat(scheduler.dispatchDueRefresh(now)).isNull();
+        verify(hotspotRefreshOrchestrationService, never()).submitDueSourceRefreshJobs(any());
+        policy.put("scheduledEnabled", true);
+        assertThat(scheduler.dispatchDueRefresh(now.plusSeconds(2))).isNotNull();
+        assertThat(scheduler.dispatchDueRefresh(now.plusSeconds(10))).isNull();
+        policy.put("scanIntervalSeconds", 5);
+        assertThat(scheduler.dispatchDueRefresh(now.plusSeconds(12))).isNotNull();
+    }
+
+    @Test
     void systemPrincipalAndWorkspaceSeedsAreNonInteractiveAndActiveMembers() throws Exception {
         String userSeed = java.nio.file.Files.readString(java.nio.file.Path.of("sql/user/02_init_data.sql"));
         String workspaceSeed = java.nio.file.Files.readString(java.nio.file.Path.of("sql/workspace/02_init_data.sql"));

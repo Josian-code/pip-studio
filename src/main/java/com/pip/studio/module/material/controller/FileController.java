@@ -3,7 +3,6 @@ package com.pip.studio.module.material.controller;
 import com.pip.studio.common.result.BaseResult;
 import com.pip.studio.common.result.BaseResultFactory;
 import com.pip.studio.config.minio.MinioPearVO;
-import com.pip.studio.module.material.model.vo.FilePreviewVO;
 import com.pip.studio.module.material.model.vo.FileUploadVO;
 import com.pip.studio.module.material.service.FileService;
 import com.pip.studio.module.material.service.FileService.FileDownload;
@@ -28,9 +27,9 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 
 /**
- * 统一文件接口，负责普通上传、分片上传、预览地址和下载。
+ * 统一文件接口，负责普通上传、分片上传和下载。
  */
-@Tag(name = "文件服务", description = "工作空间文件上传、预览和下载接口")
+@Tag(name = "文件服务", description = "工作空间文件上传、分片上传、下载和删除接口")
 @RestController
 @RequestMapping("/file")
 @RequiredArgsConstructor
@@ -44,7 +43,7 @@ public class FileController {
      *
      * @param file         上传文件
      * @param businessType 文件业务类型
-     * @return 文件名、稳定对象 Key 和当前公开 URL
+     * @return 文件名、稳定对象 Key 和同源访问路径
      */
     @Operation(summary = "文件上传")
     @PostMapping(value = "/uploadFile", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -53,18 +52,6 @@ public class FileController {
             @RequestParam("businessType") String businessType
     ) {
         return BaseResultFactory.creatSuccessResult(fileService.uploadFile(context(), file, businessType));
-    }
-
-    /**
-     * 按稳定对象 Key 获取文件公开预览地址。
-     *
-     * @param storageKey 数据库保存的稳定对象 Key
-     * @return 文件预览地址
-     */
-    @Operation(summary = "文件预览")
-    @GetMapping("/viewFile")
-    public BaseResult<FilePreviewVO> viewFile(@RequestParam("storageKey") String storageKey) {
-        return BaseResultFactory.creatSuccessResult(fileService.previewFile(context(), storageKey));
     }
 
     /**

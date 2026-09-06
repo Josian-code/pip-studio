@@ -8,6 +8,9 @@ export {
   complianceStatusOptions,
   entryTypeOptions,
   formatAdminTime,
+  formatAdminText,
+  formatAdminRawHeat,
+  formatAdminReason,
   formatCount,
   inspirationTypeOptions,
   labelOf,
@@ -15,5 +18,6 @@ export {
   platformAccessRegionOptions,
   platformTypeOptions,
   regionOptions,
+  runResultNote,
   sourceKindOptions,
-} from "./labels";
+} from './labels';

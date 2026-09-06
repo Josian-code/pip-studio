@@ -25,6 +25,8 @@ public class InspirationAdminChannelItemRow {
     private String coverSourceUrl;
     private String coverStorageKey;
     private String contentFormat;
+    private String contentBody;
+    private String contentStorageKey;
     private Long contentSizeBytes;
     private String mediaJson;
     private LocalDateTime publishedTime;
@@ -35,6 +37,12 @@ public class InspirationAdminChannelItemRow {
     private String currentRawHeatText;
     private BigDecimal currentRawHeatValue;
     private BigDecimal heatScore;
+    private Long hotspotId;
+    private BigDecimal globalHeatScore;
+    private BigDecimal heatChange;
+    private String trendStatus;
+    private Integer channelCoverageCount;
+    private Integer platformCoverageCount;
     private String metricJson;
     private String complianceStatus;
     private String rightsStatus;

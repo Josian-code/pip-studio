@@ -38,6 +38,20 @@ public class InspirationHtmlSubscriptionService {
     private final HotspotIdentityService identityService;
     private final InspirationCustomSubscriptionPersistenceService persistenceService;
     private final WorkspaceService workspaceService;
+    private com.pip.studio.module.inspiration.service.ops.InspirationNewsConfigService configService;
+
+    /** 注入前台网页转换开关；不限制已鉴权的后台配方检测。 */
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setConfigService(com.pip.studio.module.inspiration.service.ops.InspirationNewsConfigService service) {
+        this.configService = service;
+    }
+
+    private void requireHtmlEnabled() {
+        persistenceService.requireSourceCreation(false);
+        if (configService != null && !configService.effectiveConfig("subscription").path("workspaceHtmlToRssEnabled").asBoolean()) {
+            throw new BusinessException(Code.INSPIRATION_HTML_RECIPE_INVALID, "网页转 RSS 已由管理员关闭");
+        }
+    }
 
     /**
      * 预览网页转 RSS 结果。selector 为空时由 HTML adapter 自动建议确定性配方。
@@ -47,6 +61,12 @@ public class InspirationHtmlSubscriptionService {
             InspirationHtmlSubscriptionForm form
     ) {
         requireContext(context);
+        requireHtmlEnabled();
+        return previewRecipe(form);
+    }
+
+    /** 不写入渠道或关注关系，供已鉴权的前后台入口共用。 */
+    public InspirationHtmlSubscriptionPreviewVO previewRecipe(InspirationHtmlSubscriptionForm form) {
         HtmlRecipe recipe = normalize(form);
         HotspotFetchResult result;
         try {
@@ -67,12 +87,16 @@ public class InspirationHtmlSubscriptionService {
         JsonNode diagnostic = JsonPayloads.parseJson(result.diagnosticJson());
         return InspirationHtmlSubscriptionPreviewVO.builder()
                 .normalizedUrl(recipe.normalizedUrl())
-                .suggestedName(recipe.name())
+                .suggestedName(firstNotBlank(diagnostic.path("pageTitle").asText(""), recipe.name()))
                 .itemSelector(resolved(diagnostic, "resolvedItemSelector", recipe.itemSelector()))
                 .titleSelector(resolved(diagnostic, "resolvedTitleSelector", recipe.titleSelector()))
+                .titleAttribute(recipe.titleAttribute())
                 .linkSelector(resolved(diagnostic, "resolvedUrlSelector", recipe.linkSelector()))
                 .linkAttribute(resolved(diagnostic, "resolvedUrlAttribute", recipe.linkAttribute()))
                 .summarySelector(resolved(diagnostic, "resolvedSummarySelector", recipe.summarySelector()))
+                .summaryAttribute(recipe.summaryAttribute())
+                .contentSelector(recipe.contentSelector())
+                .encoding(recipe.encoding())
                 .publishedTimeSelector(resolved(
                         diagnostic,
                         "resolvedPublishedAtSelector",
@@ -86,18 +110,28 @@ public class InspirationHtmlSubscriptionService {
                 .imageSelector(resolved(diagnostic, "resolvedImageSelector", recipe.imageSelector()))
                 .imageAttribute(resolved(diagnostic, "resolvedImageAttribute", recipe.imageAttribute()))
                 .sampleCount(result.items().size())
-                .samples(samples(result.items()))
+                .samples(InspirationSourceSampleVO.from(result.items(), PREVIEW_LIMIT))
                 .build();
     }
 
+    public String configFor(InspirationHtmlSubscriptionForm form, InspirationHtmlSubscriptionPreviewVO preview) {
+        return config(normalize(form), preview.getItemSelector(), preview.getTitleSelector(),
+                preview.getLinkSelector(), preview.getLinkAttribute(), preview.getSummarySelector(),
+                preview.getPublishedTimeSelector(), preview.getPublishedTimeAttribute(),
+                preview.getImageSelector(), preview.getImageAttribute(), false).toString();
+    }
+
     /**
-     * 创建或复用 Workspace 私有网页转 RSS 频道并关注。
+     * 优先复用 System 网页订阅，否则在当前 Workspace 创建或复用频道并关注。
      */
     public InspirationFollowVO create(
             WorkspaceRequestContext context,
             InspirationHtmlSubscriptionForm form
     ) {
         WorkspaceRequestContext safeContext = requireContext(context);
+        if (form == null) throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        if (form.getCustomTitle() == null && !clean(form.getName()).isBlank()) form.setCustomTitle(form.getName());
+        form.validateSettings();
         HtmlRecipe requestRecipe = normalize(form);
         InspirationHtmlSubscriptionPreviewVO preview = preview(safeContext, form);
         ObjectNode config = config(
@@ -118,14 +152,16 @@ public class InspirationHtmlSubscriptionService {
         String recipeHash = identityService.sha256(
                 requestRecipe.normalizedUrl() + "\n" + JsonPayloads.toJsonString(identityConfig)
         );
+        requireHtmlEnabled();
         return persistenceService.createOrReuseHtmlRecipe(
                 safeContext,
                 requestRecipe.normalizedUrl(),
-                requestRecipe.name(),
+                preview.getSuggestedName(),
                 requestRecipe.inspirationType(),
                 requestRecipe.homeUrl(),
                 recipeHash,
-                JsonPayloads.toJsonString(config)
+                JsonPayloads.toJsonString(config),
+                form
         );
     }
 
@@ -184,9 +220,13 @@ public class InspirationHtmlSubscriptionService {
         config.put("sourceName", recipe.name());
         config.put("itemSelector", clean(itemSelector));
         config.put("titleSelector", clean(titleSelector));
+        config.put("titleAttribute", recipe.titleAttribute());
         config.put("urlSelector", clean(linkSelector));
         config.put("urlAttribute", blankDefault(linkAttribute, "href"));
         config.put("summarySelector", clean(summarySelector));
+        config.put("summaryAttribute", recipe.summaryAttribute());
+        config.put("detailContentSelector", recipe.contentSelector());
+        config.put("encoding", recipe.encoding());
         config.put("publishedAtSelector", clean(publishedTimeSelector));
         config.put("publishedAtAttribute", clean(publishedTimeAttribute));
         config.put("imageSelector", clean(imageSelector));
@@ -222,7 +262,7 @@ public class InspirationHtmlSubscriptionService {
             name = name.substring(0, 255);
         }
         return new HtmlRecipe(
-                identityService.canonicalUrl(url),
+                identityService.canonicalSourceUrl(url),
                 name,
                 type,
                 scheme + "://" + uri.getAuthority(),
@@ -234,8 +274,22 @@ public class InspirationHtmlSubscriptionService {
                 selector(form == null ? "" : form.getPublishedTimeSelector()),
                 selector(form == null ? "" : form.getPublishedTimeAttribute()),
                 selector(form == null ? "" : form.getImageSelector()),
-                selector(form == null ? "" : form.getImageAttribute())
+                selector(form == null ? "" : form.getImageAttribute()),
+                selector(form == null ? "" : form.getTitleAttribute()),
+                selector(form == null ? "" : form.getSummaryAttribute()),
+                selector(form == null ? "" : form.getContentSelector()),
+                encoding(form == null ? "" : form.getEncoding())
         );
+    }
+
+    private String encoding(String value) {
+        String text = clean(value);
+        if (text.isBlank()) return "";
+        try {
+            return java.nio.charset.Charset.forName(text).name();
+        } catch (IllegalArgumentException ex) {
+            throw new BusinessException(Code.PARAM_VERIFY_FAILED, "不支持的网页字符编码");
+        }
     }
 
     private List<InspirationSourceSampleVO> samples(List<HotspotFetchedItem> items) {
@@ -307,7 +361,11 @@ public class InspirationHtmlSubscriptionService {
             String publishedTimeSelector,
             String publishedTimeAttribute,
             String imageSelector,
-            String imageAttribute
+            String imageAttribute,
+            String titleAttribute,
+            String summaryAttribute,
+            String contentSelector,
+            String encoding
     ) {
     }
 }

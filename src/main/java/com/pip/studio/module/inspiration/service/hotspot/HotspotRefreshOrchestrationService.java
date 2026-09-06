@@ -92,6 +92,8 @@ public class HotspotRefreshOrchestrationService {
      * 单渠道热点刷新动作标识。
      */
     private static final String ACTION_REFRESH_HOTSPOT_CHANNEL = "refreshHotspotChannel";
+    private static final String ACTION_ADMIN_COLLECT_CHANNEL = "adminCollectHotspotChannel";
+    private static final String ACTION_VALIDATE_ENABLE_CHANNEL = "validateAndEnableHotspotChannel";
     /**
      * 管理后台联网验证动作，不写入渠道事实。
      */
@@ -517,19 +519,33 @@ public class HotspotRefreshOrchestrationService {
     @Transactional(rollbackFor = Exception.class)
     public HotspotRefreshVO submitAdminSourceCollectJob(
             WorkspaceRequestContext context,
-            String channelKey,
+            Long channelId,
             String idempotencyKey
     ) {
         WorkspaceRequestContext safeContext = refreshContext(context);
-        TbInspirationChannel channel = requireAdminChannel(channelKey);
+        jobApplicationService.requireSystemTaskOperator(safeContext.getWorkspaceId(), safeContext.getOperatorUserId());
+        TbInspirationChannel channel = requireAdminChannelById(channelId);
+        requireExecutableChannel(channel);
         return submitSourceRefreshJob(
                 safeContext,
                 channel,
-                true,
-                ACTION_REFRESH_HOTSPOT_CHANNEL,
-                true,
+                false,
+                ACTION_ADMIN_COLLECT_CHANNEL,
+                false,
                 idempotencyKey
         );
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public HotspotRefreshVO submitAdminSourceEnableJob(
+            WorkspaceRequestContext context, Long channelId, String idempotencyKey
+    ) {
+        WorkspaceRequestContext safeContext = refreshContext(context);
+        jobApplicationService.requireSystemTaskOperator(safeContext.getWorkspaceId(), safeContext.getOperatorUserId());
+        TbInspirationChannel channel = requireAdminChannelById(channelId);
+        requireExecutableChannel(channel);
+        return submitSourceRefreshJob(safeContext, channel, false,
+                ACTION_VALIDATE_ENABLE_CHANNEL, false, idempotencyKey);
     }
 
     /**
@@ -545,15 +561,17 @@ public class HotspotRefreshOrchestrationService {
     @Transactional(rollbackFor = Exception.class)
     public HotspotRefreshVO submitAdminSourceValidationJob(
             WorkspaceRequestContext context,
-            String channelKey,
+            Long channelId,
             String idempotencyKey
     ) {
         WorkspaceRequestContext safeContext = refreshContext(context);
-        TbInspirationChannel channel = requireAdminChannel(channelKey);
+        jobApplicationService.requireSystemTaskOperator(safeContext.getWorkspaceId(), safeContext.getOperatorUserId());
+        TbInspirationChannel channel = requireAdminChannelById(channelId);
+        requireExecutableChannel(channel);
         return submitSourceRefreshJob(
                 safeContext,
                 channel,
-                true,
+                false,
                 ACTION_VALIDATE_HOTSPOT_CHANNEL,
                 false,
                 idempotencyKey
@@ -618,7 +636,7 @@ public class HotspotRefreshOrchestrationService {
             WorkspaceRequestContext context,
             String channelKey
     ) {
-        return submitAdminSourceRecoveryJob(context, channelKey, "");
+        return submitAdminSourceRecoveryJob(context, requireAdminChannel(channelKey).getId(), "");
     }
 
     /**
@@ -632,37 +650,66 @@ public class HotspotRefreshOrchestrationService {
     @Transactional(rollbackFor = Exception.class)
     public HotspotRefreshVO submitAdminSourceRecoveryJob(
             WorkspaceRequestContext context,
-            String channelKey,
+            Long channelId,
             String idempotencyKey
+    ) {
+        return submitAdminSourceRecoveryJob(context, channelId, idempotencyKey, false);
+    }
+
+    /** 受理运营修复或 IT 处理后的验证恢复；复用渠道任务锁、限流、幂等和事务。 */
+    @Transactional(rollbackFor = Exception.class)
+    public HotspotRefreshVO submitAdminSourceRecoveryJob(
+            WorkspaceRequestContext context, Long channelId, String idempotencyKey, boolean itVerification
     ) {
         WorkspaceRequestContext safeContext = refreshContext(context).toBuilder()
                 .requestSource(HotspotCollectTriggerTypeEnum.RETRY.getValue())
                 .build();
-        TbInspirationChannel channel = requireAdminChannel(channelKey);
+        jobApplicationService.requireSystemTaskOperator(safeContext.getWorkspaceId(), safeContext.getOperatorUserId());
+        TbInspirationChannel channel = requireAdminChannelById(channelId);
+        jobApplicationService.lockHotspotChannelJobCreation(channelKey(channel));
+        JobRefDTO active = jobApplicationService.findActiveHotspotChannelJobRef(channelKey(channel), channelId);
+        if (active != null) return channelRefreshAlreadyActive(channel, safeContext.getTraceId(), active);
+        channelMapper.lockChannelForUpdate(channelId);
+        channel = requireAdminChannelById(channelId);
         if (!isRecoveryCandidate(channel)) {
             throw new BusinessException(
                     Code.HOTSPOT_SOURCE_RESTRICTED,
                     "当前渠道不满足恢复采集条件，请先检查启停、配置和合规状态"
             );
         }
-        if (Boolean.TRUE.equals(channel.getManualRequired())) {
-            channel.setManualRequired(false);
-            channel.setManualRequiredReason("");
-            channel.setManualRequiredTime(null);
-            if (STATUS_RESTRICTED.equals(clean(channel.getLifecycleStatus()))) {
-                channel.setLifecycleStatus(STATUS_ACTIVE);
-            }
-            channel.setNextCollectTime(utcNow());
-            channelMapper.updateById(channel);
+        boolean pendingIt = "pending_it".equals(channel.getRecoveryStatus());
+        if (pendingIt != itVerification) {
+            throw new BusinessException(Code.HOTSPOT_SOURCE_RESTRICTED,
+                    pendingIt ? "一键修复已执行，请由 IT 检查后使用验证恢复" : "当前渠道不处于待 IT 处理状态");
         }
-        return submitSourceRefreshJob(
+        if (!pendingIt && !Boolean.TRUE.equals(channel.getManualRequired())) {
+            throw new BusinessException(Code.HOTSPOT_SOURCE_RESTRICTED, "请先等待自动自愈结束");
+        }
+        HotspotRefreshVO result = submitSourceRefreshJob(
                 safeContext,
                 channel,
                 true,
                 ACTION_RECOVER_HOTSPOT_CHANNEL,
-                true,
+                false,
                 idempotencyKey
         );
+        if (Boolean.TRUE.equals(result.getOk()) && result.getJobId() != null
+                && List.of("queued", "running").contains(clean(result.getJobStatus()))) {
+            // 保守落为待 IT：排队/运行时由关联 Job 投影为修复中，进程崩溃或取消也不会永久卡住。
+            channel.setRecoveryStatus("pending_it");
+            if (clean(channel.getRecoveryIncidentId()).isBlank()) {
+                channel.setRecoveryIncidentId(UUID.randomUUID().toString());
+                channel.setRecoveryStartedTime(utcNow());
+            }
+            channel.setRecoveryRepairJobId(result.getJobId());
+            channel.setRecoveryRepairConfigHash(HotspotChannelRecoveryPolicy.configFingerprint(channel));
+            channel.setManualRequired(true);
+            channel.setManualRequiredReason("recovery_requires_it");
+            if (channelMapper.updateById(channel) != 1) {
+                throw new BusinessException(Code.INSP_VERSION_CONFLICT);
+            }
+        }
+        return result;
     }
 
     private HotspotRefreshVO submitSourceRefreshJob(WorkspaceRequestContext safeContext, TbInspirationChannel channel) {
@@ -699,15 +746,20 @@ public class HotspotRefreshOrchestrationService {
             boolean requireCollectable,
             String requestedIdempotencyKey
     ) {
-        if (requireCollectable && !isCollectableChannel(channel)) {
-            throw new BusinessException(Code.HOTSPOT_NOT_FOUND);
+        if (requireCollectable && !collectPlan().isCollectableChannel(
+                channel, HotspotCollectTriggerTypeEnum.MANUAL.getValue().equals(refreshTriggerType(safeContext)))) {
+            throw new BusinessException(Code.HOTSPOT_SOURCE_RESTRICTED, nonCollectableChannelReason(channel));
         }
         String traceId = firstNotBlank(safeContext.getTraceId(), UUID.randomUUID().toString());
         String safeChannelKey = channelKey(channel);
         String taskKey = taskIdempotencyKey(safeChannelKey, action, requestedIdempotencyKey, safeContext);
         jobApplicationService.lockHotspotChannelJobCreation(safeChannelKey);
-        JobRefDTO activeJob = jobApplicationService.findActiveHotspotChannelJobRef(safeChannelKey);
+        JobRefDTO activeJob = jobApplicationService.findActiveHotspotChannelJobRef(safeChannelKey, channel.getId());
         if (activeJob != null) {
+            if (ACTION_VALIDATE_ENABLE_CHANNEL.equals(action)
+                    && !action.equals(JsonPayloads.parseJson(activeJob.inputJson()).path("action").asText())) {
+                throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED, "该渠道已有其他任务正在执行，请完成或取消后再检测并启用");
+            }
             return channelRefreshAlreadyActive(channel, traceId, activeJob);
         }
         if (applySubmissionRateLimit) {
@@ -774,6 +826,7 @@ public class HotspotRefreshOrchestrationService {
     private String taskMessage(TbInspirationChannel channel, String action) {
         String label = channelLabel(channel);
         return switch (clean(action)) {
+            case ACTION_VALIDATE_ENABLE_CHANNEL -> "资讯渠道 " + label + " 检测并启用任务已提交，检测失败将保留原启停状态。";
             case ACTION_VALIDATE_HOTSPOT_CHANNEL -> "资讯渠道 " + label + " 联网验证任务已提交。";
             case ACTION_RECOVER_HOTSPOT_CHANNEL -> "资讯渠道 " + label + " 恢复采集任务已提交。";
             default -> "资讯渠道 " + label + " 采集任务已提交，后台正在处理。";
@@ -1037,11 +1090,67 @@ public class HotspotRefreshOrchestrationService {
         if (context == null || context.jobId() == null) {
             throw new BusinessException(Code.HOTSPOT_REFRESH_FAILED, "热点采集缺少 Job 上下文");
         }
-        TbInspirationChannel channel = requireAdminChannel(channelKey);
-        if (!isCollectableChannel(channel)) {
+        TbInspirationChannel channel = requireExecutionChannel(context, channelKey);
+        if (!collectPlan().isCollectableChannel(
+                channel, HotspotCollectTriggerTypeEnum.MANUAL.getValue().equals(context.normalizedTriggerType()))) {
             return skippedChannelRefresh(channel, context);
         }
         return refreshChannel(channel, context, safeCancellationChecker(cancellationChecker));
+    }
+
+    /** 管理员显式采集不受调度治理限制；不会替换渠道归属或主动启用渠道。 */
+    public HotspotRefreshVO collectAdminSource(
+            HotspotCollectExecutionContext context, String channelKey, BooleanSupplier cancellationChecker
+    ) {
+        requireAdminExecution(context);
+        TbInspirationChannel channel = requireExecutionChannel(context, channelKey);
+        requireExecutableChannel(channel);
+        channel.setFetchCheckpointJson("{}");
+        return refreshChannel(channel, context, cancellationChecker == null ? () -> false : cancellationChecker);
+    }
+
+    private void requireAdminExecution(HotspotCollectExecutionContext context) {
+        if (context == null || context.jobId() == null) {
+            throw new BusinessException(Code.INSP_ADMIN_FORBIDDEN);
+        }
+        jobApplicationService.requireSystemTaskOperator(context.workspaceId(), context.operatorUserId());
+    }
+
+    private void requireExecutableChannel(TbInspirationChannel channel) {
+        if (!"executable_channel".equals(channel.getEntryType())) {
+            throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED, "参数模板需填写参数生成渠道后，再对具体渠道执行检测或采集");
+        }
+    }
+
+    /**
+     * 执行管理员恢复探测。重新检查治理状态，不提前解除人工介入；成功事实落库后才允许恢复调度。
+     * 本次忽略旧 HTTP 缓存游标，避免没有可读内容时以 304 误判恢复；失败不清空持久化游标。
+     */
+    public HotspotRefreshVO recoverSource(
+            HotspotCollectExecutionContext context,
+            String channelKey,
+            BooleanSupplier cancellationChecker
+    ) {
+        requireAdminExecution(context);
+        TbInspirationChannel channel = requireExecutionChannel(context, channelKey);
+        if (!isRecoveryCandidate(channel) || !context.jobId().equals(channel.getRecoveryRepairJobId())
+                || !HotspotChannelRecoveryPolicy.configFingerprint(channel).equals(channel.getRecoveryRepairConfigHash())) {
+            throw new BusinessException(Code.HOTSPOT_SOURCE_RESTRICTED, "渠道状态已改变，恢复未执行");
+        }
+        channel.setFetchCheckpointJson("{}");
+        HotspotRefreshVO result = refreshChannel(channel, context, safeCancellationChecker(cancellationChecker));
+        if (result == null || Boolean.TRUE.equals(result.getCanceled())) return result;
+        TbInspirationChannel current = requireExecutionChannel(context, channelKey);
+        if (Boolean.TRUE.equals(current.getManualRequired())
+                || !clean(channel.getConfigHash()).equals(clean(current.getConfigHash()))
+                || !clean(channel.getSourceUrl()).equals(clean(current.getSourceUrl()))
+                || !STATUS_ACTIVE.equals(current.getLifecycleStatus())
+                || !"ready".equals(current.getConfigStatus())
+                || !"allowed".equals(current.getComplianceStatus())) {
+            return result.toBuilder().ok(false)
+                    .message("本次探测未恢复渠道服务，请查看诊断结果；人工限制和运营设置未解除。").build();
+        }
+        return result;
     }
 
     /**
@@ -1059,11 +1168,10 @@ public class HotspotRefreshOrchestrationService {
             String channelKey,
             BooleanSupplier cancellationChecker
     ) {
-        if (context == null || context.jobId() == null) {
-            throw new BusinessException(Code.HOTSPOT_REFRESH_FAILED, "热点渠道验证缺少 Job 上下文");
-        }
-        TbInspirationChannel channel = requireAdminChannel(channelKey);
-        return channelValidationService().validate(channel, cancellationChecker);
+        requireAdminExecution(context);
+        TbInspirationChannel channel = requireExecutionChannel(context, channelKey);
+        channel.setFetchCheckpointJson("{}");
+        return channelValidationService().validate(channel, cancellationChecker, true);
     }
 
     /**
@@ -1239,7 +1347,7 @@ public class HotspotRefreshOrchestrationService {
 
     private boolean isWaitingFirstActivation(TbInspirationChannel channel) {
         if (channel == null
-                || !isManagedSubscriptionSource(channel)
+                || !"executable_channel".equals(clean(channel.getEntryType()))
                 || !Boolean.TRUE.equals(channel.getSubscriptionEnabled())
                 || !"on_follow".equals(clean(channel.getCollectPolicy()))) {
             return false;
@@ -1247,21 +1355,6 @@ public class HotspotRefreshOrchestrationService {
         JsonNode meta = JsonPayloads.parseJson(channel.getMetaJson());
         String activationStatus = clean(meta.path("collectionRuntime").path("activationStatus").asText(""));
         return activationStatus.isBlank() || "waiting_activation".equals(activationStatus);
-    }
-
-    private boolean isManagedSubscriptionSource(TbInspirationChannel channel) {
-        if (channel == null) {
-            return false;
-        }
-        if ("rss".equals(clean(channel.getSourceKind()))) {
-            return true;
-        }
-        JsonNode meta = JsonPayloads.parseJson(channel.getMetaJson());
-        return "html".equals(clean(channel.getSourceKind()))
-                && "html".equals(clean(channel.getCollectMode()))
-                && "generic_html".equals(clean(channel.getAdapterCode()))
-                && "workspace".equals(clean(channel.getSourceScope()))
-                && meta.path("htmlToRss").asBoolean(false);
     }
 
     private CommandCreateForm refreshCommandForm(
@@ -1354,10 +1447,14 @@ public class HotspotRefreshOrchestrationService {
         inputJson.put("channel_count", channelCount);
         inputJson.put("cooldown_count", cooldownCount);
         if (channel != null) {
+            inputJson.put("channel_id", channel.getId());
             inputJson.put("channel_key", channelKey(channel));
             inputJson.put("channel_name", channelLabel(channel));
             inputJson.put("collect_mode", clean(channel.getCollectMode()));
             inputJson.put("adapter_code", clean(channel.getAdapterCode()));
+            if (ACTION_VALIDATE_ENABLE_CHANNEL.equals(action)) {
+                inputJson.put("enable_fingerprint", HotspotChannelRecoveryPolicy.enableFingerprint(channel));
+            }
         }
 
         JobCreateForm request = new JobCreateForm();
@@ -1578,6 +1675,19 @@ public class HotspotRefreshOrchestrationService {
         if (channel == null) {
             throw new BusinessException(Code.HOTSPOT_NOT_FOUND);
         }
+        return channel;
+    }
+
+    private TbInspirationChannel requireAdminChannelById(Long channelId) {
+        TbInspirationChannel channel = channelId == null ? null : channelMapper.selectById(channelId);
+        if (channel == null) throw new BusinessException(Code.HOTSPOT_NOT_FOUND);
+        return channel;
+    }
+
+    private TbInspirationChannel requireExecutionChannel(HotspotCollectExecutionContext context, String channelKey) {
+        if (context.channelId() == null) return requireAdminChannel(channelKey);
+        TbInspirationChannel channel = requireAdminChannelById(context.channelId());
+        if (!clean(channelKey).equals(channel.getChannelKey())) throw new BusinessException(Code.HOTSPOT_NOT_FOUND);
         return channel;
     }
 

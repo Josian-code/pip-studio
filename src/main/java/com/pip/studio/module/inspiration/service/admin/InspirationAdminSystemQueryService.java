@@ -24,6 +24,7 @@ import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminDependen
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminRetentionVO;
 import com.pip.studio.module.inspiration.service.ops.HotspotSubscriptionProviderProperties;
 import com.pip.studio.module.inspiration.service.ops.InspirationNewsConfigService;
+import com.pip.studio.module.inspiration.service.ops.InspirationConfigPolicy;
 import com.pip.studio.module.inspiration.service.ops.HotspotWebSubProperties;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -98,10 +99,11 @@ public class InspirationAdminSystemQueryService {
                 "inspiration_retention", "retention_cleanup"
         );
         InspirationNewsConfigProfileDTO profile = configService.currentPublishedProfile("retention");
-        JsonNode policy = JsonPayloads.parseJson(profile == null ? "{}" : profile.getConfigJson());
+        JsonNode policy = InspirationConfigPolicy.effective("retention",
+                JsonPayloads.parseJson(profile == null ? "{}" : profile.getConfigJson()));
         String source = profile == null
                 ? "HotspotRetentionService 默认策略"
-                : "策略档案 " + clean(profile.getConfigVersion());
+                : "当前系统配置";
         return List.of(
                 retention("channel_item", retentionDays(policy, "channelItemDays"), source, cleanup,
                         "channelItemDeleted", now),
@@ -152,21 +154,15 @@ public class InspirationAdminSystemQueryService {
                 .build();
     }
 
-    private InspirationAdminConfigProfileVO toProfile(InspirationNewsConfigProfileDTO profile) {
+    /** 将当前策略投影为运营字段；不把持久化档案误报为实例加载证明。 */
+    public InspirationAdminConfigProfileVO toProfile(InspirationNewsConfigProfileDTO profile) {
         return InspirationAdminConfigProfileVO.builder()
                 .profileId(profile.getProfileId())
                 .configType(clean(profile.getConfigType()))
-                .configVersion(clean(profile.getConfigVersion()))
-                .status(clean(profile.getStatus()))
-                .runtimeStatus("unknown")
-                .runtimeStatusReason("当前配置服务只保存档案，尚未提供运行实例加载证据")
-                .title(clean(profile.getTitle()))
-                .summary(clean(profile.getSummary()))
-                .configJson(JsonPayloads.blankDefault(profile.getConfigJson(), "{}"))
-                .impactPreviewJson(JsonPayloads.blankDefault(profile.getImpactPreviewJson(), "{}"))
-                .changeReason(clean(profile.getChangeReason()))
-                .publishedTime(profile.getPublishedTime())
-                .archivedTime(profile.getArchivedTime())
+                .title(InspirationConfigPolicy.title(profile.getConfigType()))
+                .summary(InspirationConfigPolicy.scope(profile.getConfigType()))
+                .fields(InspirationConfigPolicy.fields(profile.getConfigType()))
+                .values(InspirationConfigPolicy.effective(profile.getConfigType(), JsonPayloads.parseJson(profile.getConfigJson())))
                 .operatorUserId(profile.getOperatorUserId())
                 .createTime(profile.getCreateTime())
                 .updateTime(profile.getUpdateTime())

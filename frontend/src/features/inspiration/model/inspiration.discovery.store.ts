@@ -145,9 +145,7 @@ export const useInspirationDiscoveryStore = defineStore("inspiration-discovery",
         const page = await request(query);
         if (isCurrentRequest(this, "platforms", requestVersion)) {
           const items = Array.isArray(page.items) ? page.items : [];
-          this.platforms = append
-            ? mergeItems(this.platforms, items, (item) => String(item.platformId))
-            : items;
+          this.platforms = append ? mergeItems(this.platforms, items, (item) => String(item.platformId)) : items;
           this.platformsHasMore = Boolean(page.hasMore);
           this.platformsPageNo = Number(page.pageNo || 1);
           this.platformsPageSize = Number(page.pageSize || query.pageSize || 20);
@@ -171,10 +169,7 @@ export const useInspirationDiscoveryStore = defineStore("inspiration-discovery",
     },
 
     /** 按真实订阅人数分页查询跨平台热门 RSS 渠道。 */
-    async loadPopularChannels(
-      query: InspirationDiscoveryChannelQuery = {},
-      options: DiscoveryLoadOptions = {}
-    ) {
+    async loadPopularChannels(query: InspirationDiscoveryChannelQuery = {}, options: DiscoveryLoadOptions = {}) {
       const append = options.append === true;
       const requestVersion = nextRequestVersion(this, "channels");
       this.loading = true;
@@ -183,9 +178,7 @@ export const useInspirationDiscoveryStore = defineStore("inspiration-discovery",
         const page = await listPopularInspirationDiscoveryChannels(query);
         if (isCurrentRequest(this, "channels", requestVersion)) {
           const items = Array.isArray(page.items) ? page.items : [];
-          this.channels = append
-            ? mergeItems(this.channels, items, (item) => String(item.channelId))
-            : items;
+          this.channels = append ? mergeItems(this.channels, items, (item) => String(item.channelId)) : items;
           this.channelsHasMore = Boolean(page.hasMore);
           this.channelsPlatformKey = "";
           this.channelsPlatformName = "";
@@ -222,9 +215,7 @@ export const useInspirationDiscoveryStore = defineStore("inspiration-discovery",
         const page = await listInspirationDiscoveryChannels(query);
         if (isCurrentRequest(this, "channels", requestVersion)) {
           const items = Array.isArray(page.items) ? page.items : [];
-          this.channels = append
-            ? mergeItems(this.channels, items, (item) => String(item.channelId))
-            : items;
+          this.channels = append ? mergeItems(this.channels, items, (item) => String(item.channelId)) : items;
           this.channelsHasMore = Boolean(page.hasMore);
           this.channelsPlatformKey = String(page.platformKey || "");
           this.channelsPlatformName = String(page.platformName || "");
@@ -253,15 +244,19 @@ export const useInspirationDiscoveryStore = defineStore("inspiration-discovery",
 
     /** 创建自定义 RSS，并把新的关注关系同步到关注 Store。 */
     async createCustomSubscription(payload: InspirationCustomSubscriptionInput) {
+      const follows = useInspirationFollowStore();
+      const workspaceKey = follows.workspaceKey;
       const follow = await createCustomInspirationSubscription(payload);
-      useInspirationFollowStore().upsertFollow(follow);
+      if (workspaceKey === follows.workspaceKey) follows.upsertFollow(follow);
       return follow;
     },
 
     /** 实例化系统 RSS 参数模板，并把新的关注关系同步到关注 Store。 */
     async createTemplateSubscription(payload: InspirationTemplateSubscriptionInput) {
+      const follows = useInspirationFollowStore();
+      const workspaceKey = follows.workspaceKey;
       const follow = await createTemplateInspirationSubscription(payload);
-      useInspirationFollowStore().upsertFollow(follow);
+      if (workspaceKey === follows.workspaceKey) follows.upsertFollow(follow);
       return follow;
     },
 

@@ -5,6 +5,7 @@ import com.pip.studio.module.inspiration.model.dto.*;
 import com.pip.studio.module.inspiration.model.form.admin.*;
 import com.pip.studio.module.inspiration.model.vo.admin.*;
 import com.pip.studio.module.inspiration.service.admin.InspirationAdminChannelConfigSchemaService;
+import com.pip.studio.module.inspiration.service.admin.InspirationAdminChannelRepairQueryService;
 import com.pip.studio.module.inspiration.service.admin.InspirationAdminBatchResultQueryService;
 import com.pip.studio.module.inspiration.service.admin.InspirationAdminCatalogQueryService;
 import com.pip.studio.module.inspiration.service.admin.InspirationAdminOverviewQueryService;
@@ -27,6 +28,16 @@ public class InspirationAdminQueryFacade {
     private final InspirationAdminSystemQueryService systemQueryService;
     private final InspirationAdminChannelConfigSchemaService channelConfigSchemaService;
     private final InspirationAdminBatchResultQueryService batchResultQueryService;
+    private final InspirationAdminChannelRepairQueryService channelRepairQueryService;
+    private final com.pip.studio.module.inspiration.service.hotspot.HotspotTrendService trendService;
+
+    public com.pip.studio.module.inspiration.model.vo.HotspotTrendVO hotspotTrend(
+            com.pip.studio.module.inspiration.model.form.HotspotTrendForm form) {
+        var hotspot = catalogQueryService.getHotspot(form.getItemId());
+        form.setHotspotKey(hotspot.getHotspotKey());
+        form.setUrl("");
+        return trendService.trend(form);
+    }
 
     public InspirationAdminChannelConfigSchemaVO channelConfigSchema(
             Long channelId,
@@ -70,8 +81,21 @@ public class InspirationAdminQueryFacade {
         return catalogQueryService.listChannels(query);
     }
 
+    /** 查询模板实例分页。 */
+    public PageResponseVO<InspirationAdminChannelVO> listChannelInstances(Long channelId, Integer limit, Integer offset) {
+        return catalogQueryService.listChannelInstances(channelId, limit, offset);
+    }
+
     public InspirationAdminChannelVO getChannel(Long channelId) {
         return catalogQueryService.getChannel(channelId);
+    }
+
+    public PageResponseVO<InspirationAdminChannelRepairVO> listChannelRepairs(InspirationAdminChannelRepairListForm form) {
+        return channelRepairQueryService.list(form);
+    }
+
+    public InspirationAdminChannelRepairVO getChannelRepair(Long channelId, Long repairId) {
+        return channelRepairQueryService.detail(channelId, repairId);
     }
 
     public InspirationAdminSubscriptionSummaryVO getSubscriptionSummary(Long channelId) {
@@ -99,6 +123,7 @@ public class InspirationAdminQueryFacade {
     public PageResponseVO<InspirationAdminRunVO> listRuns(
             String platformKey,
             Long channelId,
+            Long jobId,
             String status,
             String triggerType,
             LocalDateTime startedFrom,
@@ -109,6 +134,7 @@ public class InspirationAdminQueryFacade {
         return runQueryService.listRuns(
                 platformKey,
                 channelId,
+                jobId,
                 status,
                 triggerType,
                 startedFrom,

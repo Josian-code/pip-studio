@@ -62,6 +62,8 @@ public class InspirationOpmlImportJobService implements JobQueueTaskHandler {
         String previewToken = input.path("preview_token").asText("").trim();
         String inspirationType = input.path("inspiration_type").asText("article").trim();
         List<String> selectedKeys = textValues(input.path("selected_keys"));
+        java.util.Map<String, String> typeOverrides = new java.util.LinkedHashMap<>();
+        input.path("type_overrides").fields().forEachRemaining(entry -> typeOverrides.put(entry.getKey(), entry.getValue().asText()));
         JobRefDTO jobRef = ExecutionRefs.toJobRef(task);
         WorkspaceRequestContext context = WorkspaceRequestContext.builder()
                 .workspaceId(workspaceId)
@@ -77,6 +79,7 @@ public class InspirationOpmlImportJobService implements JobQueueTaskHandler {
                     previewToken,
                     selectedKeys,
                     inspirationType,
+                    typeOverrides,
                     progress -> appendProgress(jobRef, progress)
             );
             ObjectNode output = resultOutput(result);
@@ -151,6 +154,7 @@ public class InspirationOpmlImportJobService implements JobQueueTaskHandler {
             item.put("feedUrl", safeArtifactUrl(failure.feedUrl()));
             item.put("reason", safeArtifactText(failure.reason()));
         });
+        output.put("failuresTruncated", Math.max(0, result.failures().size() - failures.size()));
         return output;
     }
 

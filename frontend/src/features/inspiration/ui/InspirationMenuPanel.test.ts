@@ -86,12 +86,44 @@ describe("InspirationMenuPanel subscription groups", () => {
       host.querySelector<HTMLButtonElement>(".studio-inspiration-subscription-toggle")?.click();
       await flushUi();
 
-      const channelLogos = host.querySelectorAll<HTMLImageElement>(".studio-inspiration-channel-list .platform-avatar img");
+      const channelLogos = host.querySelectorAll<HTMLImageElement>(
+        ".studio-inspiration-channel-list .platform-avatar img"
+      );
       expect(channelLogos).toHaveLength(2);
       channelLogos.forEach((logo) => {
         expect(logo.getAttribute("src")).toContain("assets/images/platform-logos/twitter.svg");
         expect(logo.getAttribute("src")).not.toContain("channel-icons");
       });
+    } finally {
+      app.unmount();
+    }
+  });
+
+  it("keeps personal folders independent of the first channel's platform", async () => {
+    const follows = await listInspirationFollows();
+    listFollowsMock.mockResolvedValue(
+      follows.map((item, index) => ({
+        ...item,
+        category: "Research",
+        platformId: index === 0 ? 88 : 99,
+        platformLogoSourceUrl:
+          index === 0 ? "assets/images/platform-logos/twitter.svg" : "assets/images/platform-logos/github.svg",
+      }))
+    );
+    const { app, host } = await mountMenu();
+    try {
+      await vi.waitFor(() => expect(host.textContent).toContain("Research"));
+      const parent = host.querySelector(".studio-inspiration-subscription-platform");
+      expect(parent?.querySelector(".platform-avatar")).toBeNull();
+      host.querySelector<HTMLButtonElement>(".studio-inspiration-subscription-toggle")?.click();
+      await flushUi();
+      const logos = [
+        ...host.querySelectorAll<HTMLImageElement>(".studio-inspiration-channel-list .platform-avatar img"),
+      ];
+      expect(logos.map((logo) => logo.getAttribute("src"))).toEqual([
+        "/assets/images/platform-logos/twitter.svg",
+        "/assets/images/platform-logos/github.svg",
+      ]);
     } finally {
       app.unmount();
     }

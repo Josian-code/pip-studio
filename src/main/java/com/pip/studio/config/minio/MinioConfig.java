@@ -21,7 +21,7 @@ public class MinioConfig {
     private String url = "";
 
     /**
-     * 浏览器访问对象和分片预签名 URL 的地址。
+     * 分片预签名 URL 使用的浏览器可访问地址。
      */
     private String publicUrl = "";
 

@@ -6,7 +6,6 @@ import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.util.TextValues;
 import com.pip.studio.config.minio.MinioPearVO;
 import com.pip.studio.config.minio.MinioUtils;
-import com.pip.studio.module.material.model.vo.FilePreviewVO;
 import com.pip.studio.module.material.model.vo.FileUploadVO;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
 import lombok.RequiredArgsConstructor;
@@ -61,7 +60,7 @@ public class FileService {
      * @param context      工作空间上下文
      * @param file         上传文件
      * @param businessType 文件业务类型
-     * @return 文件名、稳定对象 Key 和当前公开 URL；不额外创建数据库文件记录
+     * @return 文件名、稳定对象 Key 和同源访问路径；不额外创建数据库文件记录
      */
     public FileUploadVO uploadFile(
             WorkspaceRequestContext context,
@@ -104,22 +103,6 @@ public class FileService {
         } catch (RuntimeException ex) {
             throw new BusinessException(Code.OBJECT_STORAGE_UPLOAD_FAILED, ex);
         }
-    }
-
-    /**
-     * 将数据库保存的对象 Key 转换为当前公开预览地址。
-     *
-     * @param context    工作空间上下文
-     * @param storageKey 数据库保存的稳定对象 Key
-     * @return 文件预览响应
-     */
-    public FilePreviewVO previewFile(WorkspaceRequestContext context, String storageKey) {
-        requireReadPermission(context);
-        String normalizedStorageKey = objectStorageService.storageKey(context.getWorkspaceId(), storageKey);
-        return FilePreviewVO.builder()
-                .storageKey(normalizedStorageKey)
-                .fileUrl(minioUtils.publicUrl(normalizedStorageKey))
-                .build();
     }
 
     /**
@@ -209,7 +192,7 @@ public class FileService {
      * @param fileMinioUrl 初始化接口返回的稳定对象 Key
      * @param contentType  初始化时使用的文件 MIME 类型
      * @param uploadId     初始化接口返回的 MinIO uploadId
-     * @return 合并后的文件名、稳定对象 Key 和公开 URL
+     * @return 合并后的文件名、稳定对象 Key 和同源访问路径
      */
     public FileUploadVO completeCut(
             WorkspaceRequestContext context,

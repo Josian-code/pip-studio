@@ -8,6 +8,9 @@ import com.pip.studio.module.admin.service.AdminAccessService;
 import com.pip.studio.module.inspiration.model.dto.HotspotChannelAdminQuery;
 import com.pip.studio.module.inspiration.model.dto.InspirationNewsPlatformQuery;
 import com.pip.studio.module.inspiration.model.form.admin.InspirationAdminChannelDetailForm;
+import com.pip.studio.module.inspiration.model.form.admin.InspirationAdminChannelRepairListForm;
+import com.pip.studio.module.inspiration.model.form.admin.InspirationAdminChannelRepairDetailForm;
+import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminChannelRepairVO;
 import com.pip.studio.module.inspiration.model.form.admin.InspirationAdminAuditListForm;
 import com.pip.studio.module.inspiration.model.form.admin.InspirationAdminChannelItemDetailForm;
 import com.pip.studio.module.inspiration.model.form.admin.InspirationAdminChannelItemListForm;
@@ -28,6 +31,7 @@ import com.pip.studio.module.inspiration.model.form.admin.InspirationAdminBatchJ
 import com.pip.studio.module.inspiration.model.form.admin.InspirationAdminBatchPreviewForm;
 import com.pip.studio.module.inspiration.model.form.admin.InspirationAdminBatchResultListForm;
 import com.pip.studio.module.inspiration.model.form.admin.InspirationAdminProfileDetailForm;
+import com.pip.studio.module.inspiration.model.form.admin.InspirationAdminConfigSaveForm;
 import com.pip.studio.module.inspiration.model.form.admin.InspirationAdminRecordDetailForm;
 import com.pip.studio.module.inspiration.model.form.admin.InspirationAdminRunListForm;
 import com.pip.studio.module.inspiration.model.form.admin.InspirationAdminRunItemListForm;
@@ -35,6 +39,7 @@ import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminCatalogS
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminChangePreviewVO;
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminAuditVO;
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminChannelItemVO;
+import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminSourcePreviewVO;
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminChannelVO;
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminChannelCollectJobVO;
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminChannelConfigSchemaVO;
@@ -59,6 +64,12 @@ import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminSubscrip
 import com.pip.studio.module.inspiration.service.application.InspirationAdminCommandFacade;
 import com.pip.studio.module.inspiration.service.application.InspirationAdminJobFacade;
 import com.pip.studio.module.inspiration.service.application.InspirationAdminQueryFacade;
+import com.pip.studio.module.inspiration.service.admin.InspirationAdminIndustryService;
+import com.pip.studio.module.inspiration.model.form.admin.InspirationAdminIndustryListForm;
+import com.pip.studio.module.inspiration.model.form.admin.InspirationAdminIndustrySaveForm;
+import com.pip.studio.module.inspiration.model.form.admin.InspirationAdminIndustryPreviewForm;
+import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminIndustryVO;
+import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminIndustryPreviewVO;
 import com.pip.studio.module.user.model.dto.CurrentUserIdentity;
 import com.pip.studio.module.user.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -91,6 +102,7 @@ public class InspirationNewsAdminController {
     private final InspirationAdminQueryFacade inspirationAdminQueryFacade;
     private final InspirationAdminCommandFacade inspirationAdminCommandFacade;
     private final InspirationAdminJobFacade inspirationAdminJobFacade;
+    private final InspirationAdminIndustryService industryService;
 
     /**
      * 查询渠道结构化采集配置字段和值。敏感来源和凭据只返回状态。
@@ -271,6 +283,33 @@ public class InspirationNewsAdminController {
         return BaseResultFactory.creatSuccessResult(inspirationAdminQueryFacade.getChannel(form.getChannelId()));
     }
 
+    @Operation(summary = "分页查询渠道检查修复记录")
+    @GetMapping("/channel/repair/list")
+    public BaseResult<PageResponseVO<InspirationAdminChannelRepairVO>> channelRepairs(
+            @ModelAttribute @Valid InspirationAdminChannelRepairListForm form, HttpSession session) {
+        requireAdmin(session);
+        return BaseResultFactory.creatSuccessResult(inspirationAdminQueryFacade.listChannelRepairs(form));
+    }
+
+    @Operation(summary = "查询渠道检查修复详情")
+    @GetMapping("/channel/repair/detail")
+    public BaseResult<InspirationAdminChannelRepairVO> channelRepairDetail(
+            @ModelAttribute @Valid InspirationAdminChannelRepairDetailForm form, HttpSession session) {
+        requireAdmin(session);
+        return BaseResultFactory.creatSuccessResult(inspirationAdminQueryFacade.getChannelRepair(
+                form.getChannelId(), form.getRepairId()));
+    }
+
+    /** 分页查询模板实例，不返回实例参数和来源凭据。 */
+    @Operation(summary = "分页查询渠道模板实例")
+    @GetMapping("/channel/instance/list")
+    public BaseResult<PageResponseVO<InspirationAdminChannelVO>> channelInstances(
+            @ModelAttribute @Valid InspirationAdminChannelItemListForm form, HttpSession session) {
+        requireAdmin(session);
+        return BaseResultFactory.creatSuccessResult(inspirationAdminQueryFacade.listChannelInstances(
+                form.getChannelId(), form.getLimit(), form.getOffset()));
+    }
+
     /**
      * 查询渠道订阅与 WebSub 摘要。
      */
@@ -295,6 +334,29 @@ public class InspirationNewsAdminController {
     ) {
         CurrentUserIdentity user = requireAdmin(session);
         return BaseResultFactory.creatSuccessResult(inspirationAdminCommandFacade.createChannel(form, user.userId()));
+    }
+
+    @PostMapping("/channel/source/preview")
+    public BaseResult<com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminSourcePreviewVO> previewSource(
+            @RequestBody @Valid InspirationAdminChannelCreateForm form, HttpSession session) {
+        requireAdmin(session);
+        return BaseResultFactory.creatSuccessResult(inspirationAdminCommandFacade.previewSource(form));
+    }
+
+    @PostMapping("/channel/opml/preview")
+    public BaseResult<com.pip.studio.module.inspiration.model.vo.InspirationOpmlPreviewVO> previewOpml(
+            @org.springframework.web.bind.annotation.RequestParam("file") org.springframework.web.multipart.MultipartFile file,
+            HttpSession session) {
+        var user = requireAdmin(session);
+        return BaseResultFactory.creatSuccessResult(inspirationAdminCommandFacade.previewOpml(file, user.userId()));
+    }
+
+    @PostMapping("/channel/opml/import")
+    public BaseResult<InspirationAdminBatchJobVO> importOpml(
+            @RequestBody @Valid com.pip.studio.module.inspiration.model.form.admin.InspirationAdminOpmlImportForm form,
+            HttpSession session) {
+        var user = requireAdmin(session);
+        return BaseResultFactory.creatSuccessResult(inspirationAdminCommandFacade.importOpml(form, user.userId()));
     }
 
     /**
@@ -334,6 +396,14 @@ public class InspirationNewsAdminController {
     ) {
         CurrentUserIdentity user = requireAdmin(session);
         return BaseResultFactory.creatSuccessResult(inspirationAdminJobFacade.submitChannelTask(form, user.userId()));
+    }
+
+    @Operation(summary = "预览渠道编辑草稿，不写入渠道或内容事实")
+    @PostMapping("/channel/draft/preview")
+    public BaseResult<InspirationAdminSourcePreviewVO> previewChannelDraft(
+            @RequestBody @Valid InspirationAdminChannelUpdateForm form, HttpSession session) {
+        requireAdmin(session);
+        return BaseResultFactory.creatSuccessResult(inspirationAdminCommandFacade.previewChannelDraft(form));
     }
 
     /**
@@ -414,7 +484,7 @@ public class InspirationNewsAdminController {
     ) {
         requireAdmin(session);
         return BaseResultFactory.creatSuccessResult(inspirationAdminQueryFacade.listRuns(
-                form.getPlatformKey(), form.getChannelId(), form.getStatus(), form.getTriggerType(),
+                form.getPlatformKey(), form.getChannelId(), form.getJobId(), form.getStatus(), form.getTriggerType(),
                 form.getStartedFrom(), form.getStartedTo(), form.getLimit(), form.getOffset()
         ));
     }
@@ -471,6 +541,13 @@ public class InspirationNewsAdminController {
     ) {
         requireAdmin(session);
         return BaseResultFactory.creatSuccessResult(inspirationAdminQueryFacade.getHotspot(form.getHotspotId()));
+    }
+
+    @GetMapping("/hotspot/trend")
+    public BaseResult<com.pip.studio.module.inspiration.model.vo.HotspotTrendVO> hotspotTrend(
+            @ModelAttribute com.pip.studio.module.inspiration.model.form.HotspotTrendForm form, HttpSession session) {
+        requireAdmin(session);
+        return BaseResultFactory.creatSuccessResult(inspirationAdminQueryFacade.hotspotTrend(form));
     }
 
     /**
@@ -542,6 +619,42 @@ public class InspirationNewsAdminController {
     public BaseResult<List<InspirationAdminConfigProfileVO>> listProfiles(HttpSession session) {
         requireAdmin(session);
         return BaseResultFactory.creatSuccessResult(inspirationAdminQueryFacade.profiles());
+    }
+
+    /** 查询可维护的内容行业目录与识别词库，不包含来源分类。 */
+    @Operation(summary = "查询内容行业目录")
+    @GetMapping("/settings/industry/list")
+    public BaseResult<PageResponseVO<InspirationAdminIndustryVO>> industries(
+            @ModelAttribute @Valid InspirationAdminIndustryListForm form, HttpSession session) {
+        requireAdmin(session);
+        return BaseResultFactory.creatSuccessResult(industryService.list(form));
+    }
+
+    /** 保存行业当前配置，不要求修改原因。 */
+    @Operation(summary = "保存内容行业及词库")
+    @PostMapping("/settings/industry/save")
+    public BaseResult<InspirationAdminIndustryVO> saveIndustry(
+            @RequestBody @Valid InspirationAdminIndustrySaveForm form, HttpSession session) {
+        var user = requireAdmin(session);
+        return BaseResultFactory.creatSuccessResult(industryService.save(form, user.userId()));
+    }
+
+    /** 使用标题、摘要及可选未保存草稿试分类，不写入业务数据。 */
+    @Operation(summary = "试分类内容行业")
+    @PostMapping("/settings/industry/preview")
+    public BaseResult<InspirationAdminIndustryPreviewVO> previewIndustry(
+            @RequestBody @Valid InspirationAdminIndustryPreviewForm form, HttpSession session) {
+        requireAdmin(session);
+        return BaseResultFactory.creatSuccessResult(industryService.preview(form));
+    }
+
+    /** 管理员直接保存当前策略，无草稿、版本选择和发布任务。 */
+    @Operation(summary = "保存当前灵感系统配置")
+    @PostMapping("/settings/profile/save")
+    public BaseResult<InspirationAdminConfigProfileVO> saveProfile(
+            @RequestBody @Valid InspirationAdminConfigSaveForm form, HttpSession session) {
+        CurrentUserIdentity user = requireAdmin(session);
+        return BaseResultFactory.creatSuccessResult(inspirationAdminCommandFacade.saveConfig(form, user.userId()));
     }
 
     /**

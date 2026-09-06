@@ -42,6 +42,18 @@ public class TbInspirationUserFollow extends BaseEntity {
     @TableField("f_inspiration_type")
     private String inspirationType;
 
+    @TableField("f_custom_title")
+    private String customTitle;
+
+    @TableField("f_category")
+    private String category;
+
+    @TableField("f_is_private")
+    private Boolean isPrivate;
+
+    @TableField("f_hide_from_timeline")
+    private Boolean hideFromTimeline;
+
     @Schema(description = "关注状态：active、inactive")
     @TableField("f_follow_status")
     private String followStatus;

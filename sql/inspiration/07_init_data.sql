@@ -54,7 +54,9 @@ INSERT INTO tmp_inspiration_industry_seed VALUES
     (1101000000003438::bigint, 'story', '故事', 380),
     (1101000000003439::bigint, 'pet', '宠物', 390),
     (1101000000003440::bigint, 'rumor', '辟谣', 400),
-    (1101000000003441::bigint, 'other', '其他', 410);
+    (1101000000003441::bigint, 'other', '其他', 410),
+    (1101000000003442::bigint, 'astrology', '星座', 420),
+    (1101000000003443::bigint, 'lottery', '彩票', 430);
 
 INSERT INTO tb_inspiration_industry (
     f_id,
@@ -75,6 +77,60 @@ SELECT
     true
 FROM tmp_inspiration_industry_seed
 ON CONFLICT DO NOTHING;
+
+-- Content keyword defaults migrated from rule-v12; never overwrite operator-maintained rules.
+WITH word_seed(industry_key, keywords, match_weight) AS (VALUES
+    ('agriculture', '["三农","农业","农村","农民","农产品","粮食","种植","养殖","春耕","秋收","乡村振兴","agriculture","farming","farmer","farmers","rural","crop","crops","livestock"]'::jsonb, 1000),
+    ('anime', '["动漫","动画","漫画","国漫","番剧","二次元","声优","anime","manga","animation","cartoon","cosplay"]'::jsonb, 999),
+    ('movie', '["电影","影片","院线","票房","导演","演员","路演","影评","cinema","box office","movie","movies","film","films","director","theater","theatre"]'::jsonb, 998),
+    ('digital', '["数码","手机","平板","相机","耳机","智能硬件","旗舰机","折叠屏","影像芯片","digital gadget","smartphone","smartphones","tablet","camera","headphones","wearable","wearables"]'::jsonb, 997),
+    ('science', '["科学","科研","科学家","天文","物理","化学","生物","太空","航天","实验室","science","scientist","scientists","physics","chemistry","biology","astronomy","space exploration","nasa"]'::jsonb, 996),
+    ('rumor', '["辟谣","谣言","不实信息","网传","事实核查","澄清","虚假消息","fake news","misinformation","disinformation","fact check","fact-check","debunk","debunked"]'::jsonb, 995),
+    ('pet', '["宠物","养宠","猫咪","狗狗","猫狗","宠物医院","宠物用品","疫苗驱虫","铲屎官","pet","pets","cat","cats","dog","dogs","veterinary","vet clinic"]'::jsonb, 994),
+    ('media', '["传媒","媒体","新闻业","广电","出版","发行","宣发","广告投放","内容平台","media","journalism","publisher","publishers","newsroom","broadcast","advertising"]'::jsonb, 993),
+    ('military', '["军事","军队","军演","演训","国防","军工","航母","导弹","战机","military","defense","defence","army","navy","air force","missile","aircraft carrier"]'::jsonb, 992),
+    ('culture', '["文化","传统文化","非遗","博物馆","文物","艺术","展览","文学","戏剧","culture","museum","museums","heritage","art exhibition","literature","theatre"]'::jsonb, 991),
+    ('history', '["历史","古代","考古","文物","朝代","史料","文明","historical","history","archaeology","ancient","civilization","civilisation"]'::jsonb, 990),
+    ('fashion', '["时尚","穿搭","潮流","美妆","护肤","服饰","妆容","种草","fashion","style","beauty","skincare","makeup","outfit","trendwear"]'::jsonb, 989),
+    ('funny', '["搞笑","段子","梗图","喜剧","脱口秀","整活","笑话","funny","comedy","comedian","joke","meme","memes","humor","humour"]'::jsonb, 988),
+    ('emotion', '["情感","婚恋","恋爱","分手","复合","亲密关系","心理陪伴","relationship","relationships","dating","breakup","marriage","emotional support"]'::jsonb, 987),
+    ('astrology', '["星座","运势","水逆","占星","塔罗","十二星座","horoscope","astrology","zodiac","mercury retrograde","tarot"]'::jsonb, 986),
+    ('lottery', '["彩票","双色球","大乐透","开奖","奖池","足彩","lottery","jackpot","powerball","mega millions"]'::jsonb, 985),
+    ('story', '["故事","真实故事","人物故事","小说","连载","纪实","story","stories","fiction","novel","memoir","case story"]'::jsonb, 984),
+    ('ai', '["ai","openai","anthropic","ai agent","ai agents","autonomous agent","autonomous agents","大模型","模型","智能体","推理","训练","llm","gpt"]'::jsonb, 983),
+    ('real_estate', '["房产","房地产","楼市","买房","卖房","租房","房贷","按揭","房价","住宅","商品房","real estate","housing","mortgage","home price","home prices","brokerage","brokerages","realtor","rent","rental","property market","housing market","hits the market","on the market","listed","listing","listings","home listing","home listings"]'::jsonb, 982),
+    ('career', '["职场","就业","招聘","求职","裁员","薪资","岗位","人力资源","劳动者","工会","劳动法","workplace","workforce","employee","employees","employer","employers","hiring","layoff","layoffs","career","job market","human resources","hr","labor market","union","payroll","compensation","benefits"]'::jsonb, 981),
+    ('finance', '["股票","股价","a股","美股","港股","财报","融资","利率","基金","债券","央行","通胀","fintech","business","markets","economy","inflation","startup","earnings","bank","banks","banking","lending","lender","lenders","loan","loans","credit","deposit","deposits","payment","payments"]'::jsonb, 980),
+    ('auto', '["汽车","新能源车","电动车","车企","智能驾驶","自动驾驶","特斯拉","比亚迪","electric vehicle","electric vehicles","ev","tesla","byd","charging","autonomous driving"]'::jsonb, 979),
+    ('education', '["教育","高考","考研","学校","课程","培训","老师","学生","education","school","schools","student","students","teacher","teachers","college","university","universities","campus","classroom","district","districts","k-12","higher ed","enrollment","tutoring"]'::jsonb, 978),
+    ('health', '["医疗","医药","医院","健康","药物","疫苗","临床","医保","health","medicine","medical","drug","vaccine","clinical","disease","cancer"]'::jsonb, 977),
+    ('entertainment', '["娱乐","电视剧","综艺","明星","音乐","演唱会","热播","追星","艺人","music","tv","television","streaming","netflix","concert","concerts","grammy","grammys","awards season","documentary","actor","actress","celebrity"]'::jsonb, 976),
+    ('game', '["游戏","steam","电竞","主机","手游","原神","崩坏","ps5","xbox","nintendo","playstation","video game","gaming"]'::jsonb, 975),
+    ('sports', '["体育","足球","篮球","nba","英超","中超","世界杯","奥运","nfl","mlb","nhl","tennis","soccer","basketball"]'::jsonb, 974),
+    ('food', '["美食","食品","餐饮","restaurant","restaurants","food","foods","foodservice","fast food","menu","menus","grocery","grocer","grocers","meal","meals","beverage","beverages"]'::jsonb, 973),
+    ('consumer', '["消费","品牌","零售","餐饮","旅游","酒店","咖啡","食品","retail","retailer","retailers","shopper","shoppers","shopping","brand","brands","store","stores","consumer","consumers","black friday","prime day"]'::jsonb, 972),
+    ('ecommerce', '["电商","淘宝","京东","拼多多","直播带货","双11","618","ecommerce","e-commerce","online merchant","online merchants","marketplace","marketplaces","seller","sellers","seller-fulfilled","shopping platform"]'::jsonb, 971),
+    ('local_life', '["本地生活","同城","社区","街区","商圈","城市服务","公共交通","地铁","停车","city","cities","local","neighborhood","neighborhoods","transit","public transit","parking","public safety","city services","community event","community events","local council"]'::jsonb, 970),
+    ('travel', '["旅游","旅行","酒店","民宿","航班","度假","景点","travel","traveler","travellers","vacation","vacations","resort","resorts","destination","destinations","flight","flights","airbnb","luggage","getaway","getaways"]'::jsonb, 969),
+    ('parenting', '["母婴","育儿","亲子","婴儿","宝宝","儿童","孩子","孕产","怀孕","月子","baby","babies","parent","parents","parenting","childcare","child care","pregnancy","pregnant","postpartum","pediatrician","pediatricians","toddler","toddlers"]'::jsonb, 968),
+    ('home', '["家居","装修","室内设计","收纳","家具","软装","home","homes","apartment","apartments","kitchen","bedroom","bathroom","backyard","decor","decoration","furniture","interiors","interior design","storage","renter-friendly","renovation","makeover","paint"]'::jsonb, 967),
+    ('policy', '["政策","监管","条例","法规","发改委","工信部","证监会","policy","policies","regulation","regulations","regulatory","rulemaking","legislation","compliance","government","federal","agency","agencies","public policy","supreme court","court","courts","legal","law","administrative law","lawmaker","lawmakers","justice","judge","judges"]'::jsonb, 966),
+    ('society', '["社会","民生","警方","公安","事故","案件","交通事故","公共安全","居民","群众","救援","通报","social issue","public safety","accident","residents","community safety"]'::jsonb, 965),
+    ('international', '["国际","美国","欧洲","日本","韩国","联合国","白宫","外交","world news","global affairs","reuters","bbc"]'::jsonb, 964),
+    ('creator', '["创作者","自媒体","公众号","小红书","短视频","内容创作","写作","seo","search engine","content marketing","creator economy","newsletter","marketing","advertising","advertiser","advertisers","campaign","campaigns","brand marketer","brand marketers","social media","short-form video"]'::jsonb, 963),
+    ('cross_border', '["出海","跨境","亚马逊","tiktok shop","独立站","shopify","global expansion","cross-border","cross border","e-commerce","ecommerce","amazon","etsy","ebay","eu customs","customs duty","de minimis"]'::jsonb, 962),
+    ('overseas', '["出海","海外市场","全球化","china tech","chinese startup","global market"]'::jsonb, 961),
+    ('tech', '["科技","互联网","开发者","github","芯片","云计算","服务器","开源","软件","硬件","research","robot","robotics","semiconductor","computing","cybersecurity","cyber security","ransomware","malware","data breach","data breaches","phishing","hacker","hackers","zero-day","zeroday","cloud security","security patch"]'::jsonb, 960),
+    ('other', '["其他","其它","杂项","综合频道","未明确归类","其它内容","其他内容","综合信息","未分类","暂未分类"]'::jsonb, 959)
+)
+UPDATE tb_inspiration_industry AS industry
+SET f_keyword_json = seed.keywords, f_match_weight = seed.match_weight,
+    f_version = industry.f_version + 1, f_update_time = now()
+FROM word_seed AS seed
+WHERE industry.f_classification_scope = 'content'
+  AND industry.f_industry_key = seed.industry_key
+  AND industry.f_deleted = 0 AND industry.f_operator_user_id IS NULL
+  AND industry.f_keyword_json = '[]'::jsonb;
 
 WITH inspiration_config_profile_seed(
     f_id,
@@ -439,5 +495,16 @@ SELECT
     1101000000003603::bigint,
     'none'
 FROM numbered_relation relation;
+
+-- 种子中的可执行人工维护渠道进入运营待办，不把参数模板的暂停视为采集故障。
+UPDATE tb_inspiration_channel
+SET f_recovery_status = 'pending_operator',
+    f_recovery_incident_id = gen_random_uuid()::text,
+    f_recovery_started_time = COALESCE(f_manual_required_time, CURRENT_TIMESTAMP AT TIME ZONE 'UTC')
+WHERE f_manual_required = true
+  AND f_entry_type = 'executable_channel'
+  AND f_recovery_status = 'healthy'
+  AND f_recovery_incident_id IS NULL
+  AND f_deleted = 0;
 
 COMMIT;

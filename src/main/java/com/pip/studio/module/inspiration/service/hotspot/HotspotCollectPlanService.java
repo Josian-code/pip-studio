@@ -207,6 +207,11 @@ public class HotspotCollectPlanService {
     }
 
     boolean isCollectableChannel(TbInspirationChannel channel) {
+        return isCollectableChannel(channel, false);
+    }
+
+    /** 显式手动采集不要求已有订阅；自动调度和重试仍保持按订阅采集的约束。 */
+    boolean isCollectableChannel(TbInspirationChannel channel, boolean manualRefresh) {
         if (channel == null) {
             return false;
         }
@@ -220,7 +225,7 @@ public class HotspotCollectPlanService {
                 || !COMPLIANCE_ALLOWED.equals(clean(channel.getComplianceStatus()))) {
             return false;
         }
-        if ("on_follow".equals(clean(channel.getCollectPolicy())) && !hasActiveSubscription(channel)) {
+        if (!manualRefresh && "on_follow".equals(clean(channel.getCollectPolicy())) && !hasActiveSubscription(channel)) {
             return false;
         }
         String collectMode = HotspotCollectModeEnum.normalize(channel.getCollectMode());

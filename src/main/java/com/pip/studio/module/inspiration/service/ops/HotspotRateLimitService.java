@@ -10,6 +10,7 @@ import org.redisson.api.RBucket;
 import org.redisson.api.RLock;
 import org.redisson.api.RMapCache;
 import org.redisson.api.RPermitExpirableSemaphore;
+import org.redisson.api.RScript;
 import org.redisson.api.RedissonClient;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.ObjectProvider;
@@ -121,8 +122,30 @@ public class HotspotRateLimitService {
      * 发散限流未绑定 session 前的占位 token。
      */
     private static final String EXPANSION_PENDING_TOKEN = "pending";
+    /**
+     * 绑定自己的发散占位且保留原冷却。RBucket 的 CAS 会移除 TTL，
+     * setAndKeepTTL 会重新创建过期键，故用同一条 Redis 原子操作校验占位和剩余期限。
+     */
+    private static final String BIND_EXPANSION_SESSION_SCRIPT = """
+            if redis.call('get', KEYS[1]) == ARGV[1] and redis.call('pttl', KEYS[1]) > 0 then
+                redis.call('set', KEYS[1], ARGV[2], 'KEEPTTL')
+                return 1
+            end
+            return 0
+            """;
     private final ObjectProvider<RedissonClient> redissonClientProvider;
     private HotspotFetchProperties hotspotFetchProperties;
+    private InspirationNewsConfigService configService;
+
+    /** 注入用户阅读及发散额度；后台管理员专属入口继续保持独立。 */
+    @Autowired
+    public void setConfigService(InspirationNewsConfigService service) {
+        this.configService = service;
+    }
+
+    private long configured(String type, String field, long fallback) {
+        return configService == null ? fallback : configService.integer(type, field);
+    }
 
     @Autowired(required = false)
     public void setHotspotFetchProperties(HotspotFetchProperties hotspotFetchProperties) {
@@ -141,7 +164,7 @@ public class HotspotRateLimitService {
         }
         return acquire(
                 HotspotRedisKeyPolicy.workspaceRefreshRateLimitKey(workspaceId),
-                DEFAULT_WORKSPACE_REFRESH_COOLDOWN_SECONDS
+                configured("reading", "workspaceRefreshCooldownSeconds", DEFAULT_WORKSPACE_REFRESH_COOLDOWN_SECONDS)
         );
     }
 
@@ -159,7 +182,7 @@ public class HotspotRateLimitService {
         }
         return acquire(
                 HotspotRedisKeyPolicy.channelRefreshRateLimitKey(workspaceId, channelKey),
-                DEFAULT_CHANNEL_REFRESH_COOLDOWN_SECONDS
+                configured("reading", "channelRefreshCooldownSeconds", DEFAULT_CHANNEL_REFRESH_COOLDOWN_SECONDS)
         );
     }
 
@@ -176,7 +199,7 @@ public class HotspotRateLimitService {
         }
         RateLimitResult minute = acquireCounter(
                 HotspotRedisKeyPolicy.articlePreviewMinuteRateLimitKey(workspaceId, userId),
-                DEFAULT_ARTICLE_PREVIEW_MINUTE_LIMIT,
+                configured("reading", "articlePreviewMinuteLimit", DEFAULT_ARTICLE_PREVIEW_MINUTE_LIMIT),
                 60L
         );
         if (!minute.allowed()) {
@@ -184,7 +207,7 @@ public class HotspotRateLimitService {
         }
         return acquireCounter(
                 HotspotRedisKeyPolicy.articlePreviewHourRateLimitKey(workspaceId, userId),
-                DEFAULT_ARTICLE_PREVIEW_HOUR_LIMIT,
+                configured("reading", "articlePreviewHourLimit", DEFAULT_ARTICLE_PREVIEW_HOUR_LIMIT),
                 3600L
         );
     }
@@ -195,14 +218,15 @@ public class HotspotRateLimitService {
      * @param workspaceId Workspace ID
      * @param userId      用户 ID
      * @param hotspotKey  热点稳定 key
+     * @param sessionId   本次发散会话 ID，仅用于占位身份，绑定成功前不向重复请求返回
      * @return 发散限流结果
      */
-    public ExpansionRateLimitResult reserveExpansion(Long workspaceId, Long userId, String hotspotKey) {
+    public ExpansionRateLimitResult reserveExpansion(Long workspaceId, Long userId, String hotspotKey, String sessionId) {
         String safeHotspotKey = safeKeyPart(hotspotKey);
-        if (workspaceId == null || userId == null || safeHotspotKey.isBlank()) {
+        if (workspaceId == null || userId == null || safeHotspotKey.isBlank() || clean(sessionId).isBlank()) {
             return ExpansionRateLimitResult.passed();
         }
-        long cooldownSeconds = DEFAULT_EXPANSION_COOLDOWN_SECONDS;
+        long cooldownSeconds = configured("expansion", "cooldownSeconds", DEFAULT_EXPANSION_COOLDOWN_SECONDS);
         String key = HotspotRedisKeyPolicy.expansionRateLimitKey(workspaceId, userId, hotspotKey);
         RedissonClient redissonClient = redissonClient();
         if (redissonClient == null) {
@@ -210,13 +234,17 @@ public class HotspotRateLimitService {
         }
         try {
             RBucket<String> bucket = redissonClient.getBucket(key);
-            boolean acquired = bucket.trySet(EXPANSION_PENDING_TOKEN, cooldownSeconds, TimeUnit.SECONDS);
+            boolean acquired = bucket.trySet(EXPANSION_PENDING_TOKEN + ":" + clean(sessionId), cooldownSeconds, TimeUnit.SECONDS);
             if (acquired) {
                 ExpansionRateLimitResult workspace = reserveExpansionWorkspaceSlot(workspaceId);
                 if (workspace.allowed()) {
                     return ExpansionRateLimitResult.passed();
                 }
-                deleteBucketQuietly(bucket);
+                try {
+                    bucket.compareAndSet(EXPANSION_PENDING_TOKEN + ":" + clean(sessionId), null);
+                } catch (Exception ignored) {
+                    // 清理失败仍返回额度不足，占位按原冷却自然到期。
+                }
                 return workspace;
             }
             int remainingSeconds = remainingSeconds(bucket, cooldownSeconds);
@@ -275,14 +303,15 @@ public class HotspotRateLimitService {
         if (workspaceId == null || userId == null || safeHotspotKey.isBlank() || safeSessionId.isBlank()) {
             return;
         }
-        long cooldownSeconds = DEFAULT_EXPANSION_COOLDOWN_SECONDS;
         String key = HotspotRedisKeyPolicy.expansionRateLimitKey(workspaceId, userId, hotspotKey);
         RedissonClient redissonClient = redissonClient();
         if (redissonClient == null) {
             return;
         }
         try {
-            redissonClient.<String>getBucket(key).set(safeSessionId, cooldownSeconds, TimeUnit.SECONDS);
+            redissonClient.getScript().eval(RScript.Mode.READ_WRITE, BIND_EXPANSION_SESSION_SCRIPT,
+                    RScript.ReturnType.INTEGER, List.of(key),
+                    EXPANSION_PENDING_TOKEN + ":" + safeSessionId, safeSessionId);
         } catch (Exception ex) {
             log.warn("热点 AI 发散限流 session 绑定失败，key={}", key, ex);
         }
@@ -594,7 +623,7 @@ public class HotspotRateLimitService {
         if (workspaceId == null) {
             return ExpansionRateLimitResult.passed();
         }
-        long limit = DEFAULT_EXPANSION_WORKSPACE_ACTIVE_LIMIT;
+        long limit = configured("expansion", "workspaceActiveLimit", DEFAULT_EXPANSION_WORKSPACE_ACTIVE_LIMIT);
         long ttlSeconds = DEFAULT_EXPANSION_WORKSPACE_ACTIVE_TTL_SECONDS;
         String key = HotspotRedisKeyPolicy.expansionWorkspaceActiveRateLimitKey(workspaceId);
         RedissonClient redissonClient = redissonClient();
@@ -658,19 +687,9 @@ public class HotspotRateLimitService {
     private String existingSessionId(RBucket<String> bucket) {
         try {
             String value = clean(bucket == null ? "" : bucket.get());
-            return EXPANSION_PENDING_TOKEN.equals(value) ? "" : value;
+            return value.equals(EXPANSION_PENDING_TOKEN) || value.startsWith(EXPANSION_PENDING_TOKEN + ":") ? "" : value;
         } catch (Exception ignored) {
             return "";
-        }
-    }
-
-    private void deleteBucketQuietly(RBucket<String> bucket) {
-        try {
-            if (bucket != null) {
-                bucket.delete();
-            }
-        } catch (Exception ignored) {
-            // 清理失败时依赖短 TTL 自动过期。
         }
     }
 

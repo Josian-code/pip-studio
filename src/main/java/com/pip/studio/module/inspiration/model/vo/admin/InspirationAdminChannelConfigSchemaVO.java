@@ -23,6 +23,11 @@ public class InspirationAdminChannelConfigSchemaVO {
     List<String> advancedFieldKeys;
     Object templateSchema;
     Boolean sourceUrlConfigured;
+    String sourceUrlSummary;
     String credentialStatus;
+    Long templateChannelId;
+    String templateVersion;
+    Long creatorUserId;
+    Boolean htmlToRss;
     LocalDateTime asOfTime;
 }

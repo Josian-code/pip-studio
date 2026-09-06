@@ -749,6 +749,9 @@
           ON p.f_id = c.f_platform_id
          AND p.f_deleted = 0
         WHERE r.f_deleted = 0
+        <if test="jobId != null">
+            AND r.f_job_id = #{jobId}
+        </if>
         <if test="platformKey != null and platformKey != ''">
             AND p.f_platform_key = #{platformKey}
         </if>
@@ -895,6 +898,13 @@
         <include refid="adminRunItemFromWhere"/>
     </select>
 
+    <select id="existsChannel" resultType="java.lang.Boolean">
+        SELECT EXISTS (
+            SELECT 1 FROM tb_inspiration_channel
+            WHERE f_id = #{channelId} AND f_deleted = 0
+        )
+    </select>
+
     <sql id="adminChannelItemWhere">
         FROM tb_inspiration_channel_item i
         WHERE i.f_deleted = 0
@@ -909,6 +919,17 @@
         <if test="presenceStatus != null and presenceStatus != ''">
             AND i.f_presence_status = #{presenceStatus}
         </if>
+    </sql>
+
+    <sql id="adminChannelItemHotspotJoin">
+        LEFT JOIN LATERAL (
+            SELECT h.f_id, h.f_heat_score, h.f_heat_change, h.f_trend_status,
+                   h.f_channel_coverage_count, h.f_platform_coverage_count
+            FROM tb_hotspot_item h
+            WHERE h.f_deleted = 0 AND h.f_source_channel_item_ids_json @&gt; jsonb_build_array(i.f_id)
+            ORDER BY h.f_update_time DESC, h.f_id DESC
+            LIMIT 1
+        ) hotspot ON true
     </sql>
 
     <sql id="adminChannelItemColumns">
@@ -936,6 +957,12 @@
         i.f_current_raw_heat_text AS current_raw_heat_text,
         i.f_current_raw_heat_value AS current_raw_heat_value,
         i.f_heat_score AS heat_score,
+        hotspot.f_id AS hotspot_id,
+        hotspot.f_heat_score AS global_heat_score,
+        hotspot.f_heat_change AS heat_change,
+        hotspot.f_trend_status AS trend_status,
+        hotspot.f_channel_coverage_count AS channel_coverage_count,
+        hotspot.f_platform_coverage_count AS platform_coverage_count,
         CAST(i.f_metric_json AS text) AS metric_json,
         i.f_compliance_status AS compliance_status,
         i.f_rights_status AS rights_status,
@@ -949,9 +976,14 @@
     <select id="listChannelItems"
             resultType="com.pip.studio.module.inspiration.model.dto.InspirationAdminChannelItemRow">
         SELECT <include refid="adminChannelItemColumns"/>
-        <include refid="adminChannelItemWhere"/>
+        FROM (
+            SELECT i.*
+            <include refid="adminChannelItemWhere"/>
+            ORDER BY COALESCE(i.f_feed_time, i.f_published_time, i.f_last_seen_time) DESC, i.f_id DESC
+            LIMIT #{limit} OFFSET #{offset}
+        ) i
+        <include refid="adminChannelItemHotspotJoin"/>
         ORDER BY COALESCE(i.f_feed_time, i.f_published_time, i.f_last_seen_time) DESC, i.f_id DESC
-        LIMIT #{limit} OFFSET #{offset}
     </select>
 
     <select id="countChannelItems" resultType="java.lang.Long">
@@ -961,32 +993,59 @@
 
     <select id="selectChannelItem"
             resultType="com.pip.studio.module.inspiration.model.dto.InspirationAdminChannelItemRow">
-        SELECT <include refid="adminChannelItemColumns"/>
+        SELECT <include refid="adminChannelItemColumns"/>,
+               i.f_content_body AS content_body, i.f_content_storage_key AS content_storage_key
         FROM tb_inspiration_channel_item i
+        <include refid="adminChannelItemHotspotJoin"/>
         WHERE i.f_id = #{itemId}
           AND i.f_channel_id = #{channelId}
           AND i.f_deleted = 0
         LIMIT 1
     </select>
 
+    <select id="listChannelInstances" resultType="com.pip.studio.module.inspiration.model.dto.HotspotChannelGovernanceRow">
+        SELECT c.f_id AS channel_id, c.f_channel_name AS channel_name, c.f_channel_key AS channel_key,
+               c.f_source_scope AS source_scope, c.f_workspace_id AS workspace_id,
+               c.f_template_channel_id AS template_channel_id, c.f_template_version AS template_version,
+               c.f_lifecycle_status AS lifecycle_status, c.f_config_status AS config_status,
+               c.f_compliance_status AS compliance_status, c.f_update_time AS update_time,
+               p.f_platform_name AS platform_name
+        FROM tb_inspiration_channel c
+        LEFT JOIN tb_inspiration_platform p ON p.f_id = c.f_platform_id AND p.f_deleted = 0
+        WHERE c.f_template_channel_id = #{channelId} AND c.f_deleted = 0
+        ORDER BY c.f_update_time DESC, c.f_id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countChannelInstances" resultType="java.lang.Long">
+        SELECT COUNT(*) FROM tb_inspiration_channel
+        WHERE f_template_channel_id = #{channelId} AND f_deleted = 0
+    </select>
+
     <select id="selectSubscriptionSummary"
             resultType="com.pip.studio.module.inspiration.model.dto.InspirationAdminSubscriptionSummaryRow">
-        WITH follow_summary AS (
+        WITH active_follows AS (
+            SELECT f_workspace_id, f_inspiration_type
+            FROM tb_inspiration_user_follow
+            WHERE f_target_id = #{channelId}
+              AND f_target_type = 'channel'
+              AND f_follow_scene = 'subscription'
+              AND f_follow_status = 'active'
+              AND f_deleted = 0
+        ), follow_summary AS (
             SELECT
                 COUNT(*) AS subscription_count,
                 COUNT(DISTINCT f_workspace_id) AS workspace_count,
-                CAST(COALESCE(jsonb_object_agg(f_inspiration_type, type_count), '{}'::jsonb) AS text)
+                CAST(COALESCE((
+                    SELECT jsonb_object_agg(f_inspiration_type, type_count)
+                    FROM (
+                        SELECT f_inspiration_type, COUNT(*) AS type_count
+                        FROM active_follows
+                        GROUP BY f_inspiration_type
+                    ) type_counts
+                ), '{}'::jsonb) AS text)
                     AS inspiration_type_counts_json
-            FROM (
-                SELECT f_inspiration_type, COUNT(*) AS type_count
-                FROM tb_inspiration_user_follow
-                WHERE f_target_id = #{channelId}
-                  AND f_target_type = 'channel'
-                  AND f_follow_scene = 'subscription'
-                  AND f_follow_status = 'active'
-                  AND f_deleted = 0
-                GROUP BY f_inspiration_type
-            ) type_counts
+            FROM active_follows
         ),
         websub AS (
             SELECT *

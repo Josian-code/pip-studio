@@ -2,10 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { apiGet, apiPostForm, apiPostJson } from "@/shared/api/request";
 
-import {
-  createInspirationFollow,
-  getInspirationSubscriptionDetail,
-} from "./subscription.api";
+import { createInspirationFollow, getInspirationSubscriptionDetail } from "./subscription.api";
 import {
   createHtmlInspirationSubscription,
   createTemplateInspirationSubscription,
@@ -87,10 +84,10 @@ describe("inspiration subscription api", () => {
 
     await previewInspirationDiscoveryChannel(501, 6);
 
-    expect(getMock).toHaveBeenCalledWith(
-      "/inspiration/subscription/discovery/channel/preview",
-      { query: { channelId: 501, limit: 6 } }
-    );
+    expect(getMock).toHaveBeenCalledWith("/inspiration/subscription/discovery/channel/preview", {
+      query: { channelId: 501, limit: 6 },
+      timeoutMs: 120_000,
+    });
   });
 
   it("sends the user-selected inspiration type when subscribing to RSS", async () => {
@@ -120,11 +117,15 @@ describe("inspiration subscription api", () => {
       templateChannelId: 3203,
     });
 
-    expect(postMock).toHaveBeenCalledWith("/inspiration/subscription/template/create", {
-      inspirationType: "video",
-      parameters: { channelId: "UC123" },
-      templateChannelId: 3203,
-    });
+    expect(postMock).toHaveBeenCalledWith(
+      "/inspiration/subscription/template/create",
+      {
+        inspirationType: "video",
+        parameters: { channelId: "UC123" },
+        templateChannelId: 3203,
+      },
+      { timeoutMs: 120_000 }
+    );
   });
 
   it("loads subscription body by item id without widening the list query", async () => {
@@ -164,11 +165,9 @@ describe("inspiration subscription api", () => {
       titleSelector: "h2",
     });
 
-    expect(postMock).toHaveBeenNthCalledWith(
-      1,
-      "/inspiration/subscription/source/recognize",
-      payload
-    );
+    expect(postMock).toHaveBeenNthCalledWith(1, "/inspiration/subscription/source/recognize", payload, {
+      timeoutMs: 120_000,
+    });
     expect(postMock).toHaveBeenNthCalledWith(
       2,
       "/inspiration/subscription/html/preview",
@@ -177,7 +176,8 @@ describe("inspiration subscription api", () => {
         itemSelector: "article",
         linkSelector: "a",
         titleSelector: "h2",
-      }
+      },
+      { timeoutMs: 120_000 }
     );
     expect(postMock).toHaveBeenNthCalledWith(
       3,
@@ -187,7 +187,8 @@ describe("inspiration subscription api", () => {
         itemSelector: "article",
         linkSelector: "a",
         titleSelector: "h2",
-      }
+      },
+      { timeoutMs: 120_000 }
     );
   });
 

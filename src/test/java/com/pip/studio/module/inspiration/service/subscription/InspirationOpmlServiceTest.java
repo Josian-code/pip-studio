@@ -1,5 +1,7 @@
 package com.pip.studio.module.inspiration.service.subscription;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.pip.studio.common.code.Code;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.module.execution.model.dto.JobRefDTO;
@@ -15,6 +17,8 @@ import com.pip.studio.module.inspiration.model.vo.InspirationOpmlPreviewVO;
 import com.pip.studio.module.inspiration.service.hotspot.HotspotIdentityService;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
 import com.pip.studio.module.workspace.service.WorkspaceService;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
+import org.apache.ibatis.session.Configuration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -62,6 +66,22 @@ class InspirationOpmlServiceTest {
                 new InspirationSubscriptionSourceScopePolicy()
         );
         when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
+    }
+
+    @Test
+    void previewEnforcesTheCurrentOperationalLimitBeforeSavingAPlan() {
+        var config = org.mockito.Mockito.mock(com.pip.studio.module.inspiration.service.ops.InspirationNewsConfigService.class);
+        when(config.integer("subscription", "opmlMaxFeeds")).thenReturn(1);
+        service.setConfigService(config);
+        stubIdentity();
+        var file = file("""
+                <opml><body>
+                  <outline xmlUrl="https://example.com/a.xml"/>
+                  <outline xmlUrl="https://example.com/b.xml"/>
+                </body></opml>
+                """);
+        assertThatThrownBy(() -> service.preview(context(), file)).hasMessageContaining("最多允许 1");
+        org.mockito.Mockito.verifyNoInteractions(cacheService, jobService, channelMapper);
     }
 
     @Test
@@ -125,6 +145,46 @@ class InspirationOpmlServiceTest {
         verify(cacheService).save(snapshotCaptor.capture());
         assertThat(snapshotCaptor.getValue().workspaceId()).isEqualTo(10L);
         assertThat(snapshotCaptor.getValue().userId()).isEqualTo(20L);
+    }
+
+    @Test
+    void previewPrefersSystemAndFindsPublicFeedsAlreadyCreatedInCurrentWorkspace() {
+        stubIdentity();
+        if (TableInfoHelper.getTableInfo(TbInspirationChannel.class) == null) {
+            TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new Configuration(), ""), TbInspirationChannel.class);
+        }
+        String systemHash = hash("https://example.com/system.xml");
+        String workspaceHash = hash("https://example.com/workspace.xml");
+        String privateHash = hash("https://example.com/private.xml?token=secret");
+        when(channelMapper.selectList(any())).thenReturn(
+                List.of(channel(101L, systemHash)),
+                List.of(channel(201L, systemHash), channel(202L, workspaceHash), channel(203L, privateHash))
+        );
+
+        var result = service.preview(context(), file("""
+                <opml><body>
+                  <outline xmlUrl="https://example.com/system.xml"/>
+                  <outline xmlUrl="https://example.com/workspace.xml"/>
+                  <outline xmlUrl="https://example.com/private.xml?token=secret"/>
+                </body></opml>
+                """));
+
+        assertThat(result.getItems()).extracting(item -> item.getExistingChannelId())
+                .containsExactly(101L, 202L, 203L);
+        ArgumentCaptor<LambdaQueryWrapper<TbInspirationChannel>> queries =
+                ArgumentCaptor.forClass(LambdaQueryWrapper.class);
+        verify(channelMapper, times(2)).selectList(queries.capture());
+        var system = queries.getAllValues().getFirst();
+        assertThat(system.getSqlSegment()).contains("f_workspace_id IS NULL")
+                .doesNotContain("f_subscription_enabled", "f_compliance_status", "f_lifecycle_status");
+        assertThat(system.getParamNameValuePairs())
+                .containsValue(systemHash).containsValue(workspaceHash).doesNotContainValue(privateHash);
+        var workspace = queries.getAllValues().getLast();
+        assertThat(workspace.getSqlSegment()).contains("f_workspace_id")
+                .doesNotContain("f_source_kind", "f_subscription_enabled");
+        assertThat(workspace.getParamNameValuePairs())
+                .containsValue("workspace").containsValue(10L)
+                .containsValue(systemHash).containsValue(workspaceHash).containsValue(privateHash);
     }
 
     @Test
@@ -221,7 +281,7 @@ class InspirationOpmlServiceTest {
     }
 
     private void stubIdentity() {
-        when(identityService.canonicalUrl(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(identityService.canonicalSourceUrl(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
         stubSha256();
     }
 

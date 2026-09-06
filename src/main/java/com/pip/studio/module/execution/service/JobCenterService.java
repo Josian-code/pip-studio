@@ -421,7 +421,7 @@ public class JobCenterService {
             return failure(resolved.code());
         }
         TbJob task = resolved.task();
-        TbCommandRequest command = createTaskActionCommand(task, "task.cancel", "task.cancel:" + task.getId(), "normal", "/execution/job/cancel");
+        TbCommandRequest command = createTaskActionCommand(user, task, "task.cancel", "task.cancel:" + task.getId(), "normal", "/execution/job/cancel");
         String now = utcNowText();
         String beforeStatus = JobPayloads.valueOrEmpty(task.getStatus());
         task.setCancelRequested(true);
@@ -488,7 +488,7 @@ public class JobCenterService {
         if (retryPayload.isEmpty()) {
             return failure(Code.TASK_RETRY_FAILED);
         }
-        TbCommandRequest command = createTaskActionCommand(source, "task.retry", "", "normal", "/execution/job/retry");
+        TbCommandRequest command = createTaskActionCommand(user, source, "task.retry", "", "normal", "/execution/job/retry");
 
         ObjectNode policy = jobPolicy(source.getType());
         TbJob created = new TbJob();
@@ -502,11 +502,16 @@ public class JobCenterService {
         created.setArticleId(longValue(retryPayload.path("article_id")));
         created.setType(JobPayloads.valueOrEmpty(source.getType()));
         created.setStatus("queued");
-        created.setInputJson(JobPayloads.toJsonString(
-                HotspotJobTypeEnum.ADMIN_BATCH_GOVERNANCE.getValue().equals(source.getType())
-                        ? retryPayload
-                        : JobPayloads.parseObject(source.getInputJson())
-        ));
+        ObjectNode input = HotspotJobTypeEnum.ADMIN_BATCH_GOVERNANCE.getValue().equals(source.getType())
+                ? retryPayload : JobPayloads.parseObject(source.getInputJson());
+        if (isAdminHotspotTask(user, source) && HotspotJobTypeEnum.GLOBAL_REFRESH.getValue().equals(source.getType())) {
+            if ("refreshHotspotChannel".equals(input.path("action").asText())) {
+                input.put("action", "adminCollectHotspotChannel");
+            }
+            input.put("user_id", user.userId());
+            input.put("workspace_id", created.getWorkspaceId());
+        }
+        created.setInputJson(JobPayloads.toJsonString(input));
         created.setOutputJson("{}");
         created.setMessage("重试任务已提交");
         created.setTimeoutSeconds(intValue(policy.path("timeout_seconds"), 300));
@@ -1528,18 +1533,21 @@ public class JobCenterService {
     private JobResolveResult resolveWorkspaceJob(UserRefDTO user, Long taskId) {
         TbJob task = taskId == null ? null : jobMapper.selectById(taskId);
         boolean ownedByUser = task != null && user != null && Objects.equals(task.getUserId(), user.userId());
-        boolean adminSystemHotspotTask = task != null
-                && user != null
-                && "admin".equalsIgnoreCase(JobPayloads.text(user.role()))
-                && Objects.equals(task.getWorkspaceId(), BasicConstant.SYSTEM_WORKSPACE_ID)
-                && Set.of(
-                HotspotJobTypeEnum.GLOBAL_REFRESH.getValue(),
-                HotspotJobTypeEnum.ADMIN_BATCH_GOVERNANCE.getValue()
-        ).contains(JobPayloads.text(task.getType()));
-        if (task == null || (!ownedByUser && !adminSystemHotspotTask)) {
+        if (task == null || (!ownedByUser && !isAdminHotspotTask(user, task))) {
             return new JobResolveResult(null, Code.TASK_NOT_FOUND);
         }
         return new JobResolveResult(task, Code.SUCCESS);
+    }
+
+    private boolean isAdminHotspotTask(UserRefDTO user, TbJob task) {
+        return task != null
+                && user != null
+                && "admin".equalsIgnoreCase(JobPayloads.text(user.role()))
+                && (HotspotJobTypeEnum.GLOBAL_REFRESH.getValue().equals(task.getType())
+                || Objects.equals(task.getWorkspaceId(), BasicConstant.SYSTEM_WORKSPACE_ID) && Set.of(
+                HotspotJobTypeEnum.ADMIN_OPML_IMPORT.getValue(),
+                HotspotJobTypeEnum.ADMIN_BATCH_GOVERNANCE.getValue()
+        ).contains(JobPayloads.text(task.getType())));
     }
 
     /**
@@ -2028,6 +2036,10 @@ public class JobCenterService {
             return result;
         }
         if (HotspotJobTypeEnum.isRefreshTask(type)) {
+            if (List.of("recoverHotspotChannel", "validateAndEnableHotspotChannel")
+                    .contains(inputPayload.path("action").asText())) {
+                return result;
+            }
             result.put("kind", type);
             putNullable(result, "user_id", task.getUserId());
             putNullable(result, "account_id", task.getAccountId());
@@ -2087,15 +2099,21 @@ public class JobCenterService {
      * @param commandEntry   业务入口
      * @return Command 记录；缺少当前上下文时返回 null
      */
-    private TbCommandRequest createTaskActionCommand(TbJob task, String commandType, String idempotencyKey, String riskLevel, String commandEntry) {
+    private TbCommandRequest createTaskActionCommand(UserRefDTO user, TbJob task, String commandType, String idempotencyKey, String riskLevel, String commandEntry) {
         if (task == null || task.getId() == null) {
             return null;
         }
-        WorkspaceRequestContext context = workspaceContextResolver.resolveCurrent("web");
+        boolean adminTask = isAdminHotspotTask(user, task);
+        if (adminTask) jobApplicationService.requireSystemTaskOperator(BasicConstant.SYSTEM_WORKSPACE_ID, user.userId());
+        WorkspaceRequestContext context = adminTask
+                ? WorkspaceRequestContext.builder().workspaceId(BasicConstant.SYSTEM_WORKSPACE_ID)
+                    .operatorUserId(user.userId()).requestSource(commandEntry)
+                    .traceId(UUID.randomUUID().toString()).build()
+                : workspaceContextResolver.resolveCurrent("web");
         if (context == null) {
             return null;
         }
-        if (!Objects.equals(context.getWorkspaceId(), task.getWorkspaceId())) {
+        if (!adminTask && !Objects.equals(context.getWorkspaceId(), task.getWorkspaceId())) {
             context = context.toBuilder()
                     .workspaceId(task.getWorkspaceId())
                     .operatorUserId(task.getUserId())

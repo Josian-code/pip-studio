@@ -6,7 +6,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pip.studio.module.material.entity.TbMediaAsset;
 import com.pip.studio.module.material.mapper.TbMediaAssetMapper;
-import com.pip.studio.module.material.model.vo.FilePreviewVO;
 import com.pip.studio.module.material.model.vo.MaterialAssetVO;
 import com.pip.studio.module.material.service.MediaStorageService.StoredMedia;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
@@ -51,8 +50,6 @@ class MediaAssetServiceTest {
     private TbMediaAssetMapper mediaAssetMapper;
     @Mock
     private MediaStorageService mediaStorageService;
-    @Mock
-    private FileService fileService;
     @Mock
     private ObjectStorageService objectStorageService;
 
@@ -173,7 +170,7 @@ class MediaAssetServiceTest {
                 any(byte[].class),
                 eq("image/png")
         )).thenAnswer(invocation -> new StoredMedia(
-                "http://localhost:19000/pip-studio/pipfile/100/material-asset-upload/2026/07/10/" + invocation.getArgument(2),
+                "/pip-studio/pipfile/100/material-asset-upload/2026/07/10/" + invocation.getArgument(2),
                 "object_storage",
                 "pipfile/100/material-asset-upload/2026/07/10/" + invocation.getArgument(2),
                 "sha256-value",
@@ -183,7 +180,7 @@ class MediaAssetServiceTest {
         when(objectStorageService.storageKey(eq(100L), any(String.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
         when(objectStorageService.previewUrl(eq(100L), any(String.class)))
-                .thenAnswer(invocation -> "http://localhost:19000/pip-studio/" + invocation.getArgument(1));
+                .thenAnswer(invocation -> "/pip-studio/" + invocation.getArgument(1));
         when(mediaAssetMapper.selectOne(any())).thenReturn(null);
         when(mediaAssetMapper.insert(any(TbMediaAsset.class))).thenAnswer(invocation -> {
             TbMediaAsset asset = invocation.getArgument(0);
@@ -219,29 +216,9 @@ class MediaAssetServiceTest {
         assertThat(asset.getHeight()).isEqualTo(2);
         assertThat(result.getMaterialAssetId()).isEqualTo(6000L);
         assertThat(result.getPublicUrl()).isEqualTo(
-                "http://localhost:19000/pip-studio/pipfile/100/material-asset-upload/2026/07/10/"
+                "/pip-studio/pipfile/100/material-asset-upload/2026/07/10/"
                         + fileNameCaptor.getValue()
         );
-    }
-
-    @Test
-    void previewMaterialAssetReturnsCompletePublicUrl() {
-        TbMediaAsset asset = new TbMediaAsset();
-        asset.setId(5000L);
-        asset.setWorkspaceId(100L);
-        asset.setStatus("active");
-        asset.setStorageKind("minio");
-        asset.setStorageKey("pipfile/100/material/2026/07/10/image.png");
-        String publicUrl = "http://localhost:19000/pip-studio/pipfile/100/material/2026/07/10/image.png";
-        FilePreviewVO preview = FilePreviewVO.builder().fileUrl(publicUrl).build();
-
-        when(mediaAssetMapper.selectOne(any())).thenReturn(asset);
-        when(fileService.previewFile(context(), asset.getStorageKey())).thenReturn(preview);
-
-        FilePreviewVO result = service().previewMaterialAsset(context(), 5000L);
-
-        verify(fileService).previewFile(context(), asset.getStorageKey());
-        assertThat(result.getFileUrl()).isEqualTo(publicUrl);
     }
 
     private JsonNode readJson(String value) {
@@ -264,7 +241,7 @@ class MediaAssetServiceTest {
     }
 
     private MediaAssetService service() {
-        return new MediaAssetService(mediaAssetMapper, mediaStorageService, fileService, objectStorageService);
+        return new MediaAssetService(mediaAssetMapper, mediaStorageService, objectStorageService);
     }
 
     private WorkspaceRequestContext context() {

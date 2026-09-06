@@ -79,9 +79,20 @@ class HotspotSchemaScriptTest {
                 "04_channel_hotlist.sql",
                 "05_channel_subscription.sql",
                 "06_channel_template.sql",
-                "07_init_data.sql"
+                "07_init_data.sql",
+                "08_incremental.sql"
         );
         assertThat(Path.of("sql/inspiration/catalog")).doesNotExist();
+    }
+
+    @Test
+    void existingDatabaseUpgradeOnlyAddsPersonalSubscriptionFields() throws Exception {
+        String migration = Files.readString(Path.of("sql/inspiration/08_incremental.sql"));
+        assertThat(migration).contains("ALTER TABLE tb_inspiration_user_follow",
+                "ADD COLUMN IF NOT EXISTS f_custom_title", "ADD COLUMN IF NOT EXISTS f_category",
+                "ADD COLUMN IF NOT EXISTS f_is_private", "ADD COLUMN IF NOT EXISTS f_hide_from_timeline");
+        assertThat(migration.toUpperCase(java.util.Locale.ROOT))
+                .doesNotContain("DROP TABLE", "DELETE FROM", "TRUNCATE", "INSERT INTO", "UPDATE TB_");
     }
 
     @Test
@@ -464,11 +475,15 @@ class HotspotSchemaScriptTest {
                 .doesNotContain("BEGIN GENERATED PLATFORM LOGO CATALOG")
                 .contains("INSERT INTO tb_inspiration_industry")
                 .contains("INSERT INTO tb_inspiration_industry_relation")
-                .contains("INSERT INTO tb_inspiration_config_profile");
+                .contains("INSERT INTO tb_inspiration_config_profile")
+                .doesNotContain("INSERT INTO tb_inspiration_channel")
+                .contains("UPDATE tb_inspiration_channel", "f_recovery_status = 'pending_operator'",
+                        "f_entry_type = 'executable_channel'");
         assertThat(modifiedTables(initSql)).containsExactlyInAnyOrder(
                 "tb_inspiration_industry",
                 "tb_inspiration_industry_relation",
-                "tb_inspiration_config_profile"
+                "tb_inspiration_config_profile",
+                "tb_inspiration_channel"
         );
         assertThat(catalogSql)
                 .contains("BEGIN GENERATED PLATFORM LOGO CATALOG")

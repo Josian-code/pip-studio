@@ -6,6 +6,7 @@ import {
   CheckCheck,
   ChevronRight,
   CirclePlus,
+  Folder,
   FolderInput,
   Headphones,
   Image,
@@ -39,13 +40,16 @@ import type {
   InspirationTargetId,
 } from "../api";
 import SubscriptionTypePreviewModal from "./SubscriptionTypePreviewModal.vue";
-import { normalizeSubscriptionType, subscriptionTypeLabel } from "./subscription-type-options";
+import SubscriptionSettingsFields from "./SubscriptionSettingsFields.vue";
+import type { InspirationSubscriptionSettings } from "../api";
+import { normalizeSubscriptionType } from "./subscription-type-options";
 
 interface SubscriptionPlatformGroup {
   channelCount: number;
   channelId?: InspirationTargetId | undefined;
   channels: InspirationFollow[];
   customSource: boolean;
+  category?: string | undefined;
   iconSourceUrl?: string | undefined;
   key: string;
   name: string;
@@ -71,6 +75,8 @@ const expandedSubscriptionGroups = ref<Set<string>>(new Set());
 const selectedSubscription = ref<InspirationFollow | null>(null);
 const moveModalOpen = ref(false);
 const moveType = ref<InspirationContentType>("article");
+const moveSettings = ref<InspirationSubscriptionSettings>({});
+const categories = computed(() => [...new Set(followStore.follows.map((item) => item.category || "").filter(Boolean))]);
 const movePreviewItems = ref<InspirationSubscriptionItem[]>([]);
 const movePreviewLoading = ref(false);
 const movePreviewError = ref("");
@@ -97,7 +103,9 @@ const visibleSubscriptionFollows = computed(() => {
   );
 });
 const totalSubscriptionUnread = computed(() =>
-  visibleSubscriptionFollows.value.reduce((total, item) => total + Number(item.unreadCount || 0), 0)
+  visibleSubscriptionFollows.value
+    .filter((item) => !item.hideFromTimeline)
+    .reduce((total, item) => total + Number(item.unreadCount || 0), 0)
 );
 function buildSubscriptionPlatformGroups(follows: InspirationFollow[]): SubscriptionPlatformGroup[] {
   const groups = new Map<string, SubscriptionPlatformGroup>();
@@ -105,27 +113,33 @@ function buildSubscriptionPlatformGroups(follows: InspirationFollow[]): Subscrip
     if (item.inspirationType === "hotlist") return;
     const platformId = String(item.platformId || "").trim();
     const channelId = item.channelId || item.targetId;
-    const key = platformId ? `platform:${platformId}` : `channel:${String(channelId)}`;
+    const category = item.category || "";
+    const key = category
+      ? `category:${category}`
+      : platformId
+        ? `platform:${platformId}`
+        : `channel:${String(channelId)}`;
     const existing = groups.get(key);
     if (existing) {
       existing.channels.push(item);
       existing.channelCount += 1;
       existing.unreadCount += Number(item.unreadCount || 0);
-      if (!existing.platformLogoSourceUrl && item.platformLogoSourceUrl) {
+      if (!category && !existing.platformLogoSourceUrl && item.platformLogoSourceUrl) {
         existing.platformLogoSourceUrl = item.platformLogoSourceUrl;
       }
       return;
     }
     groups.set(key, {
       channelCount: 1,
-      channelId: platformId ? undefined : channelId,
+      channelId: category || platformId ? undefined : channelId,
       channels: [item],
       customSource: !platformId && Boolean(item.customSource),
+      category,
       iconSourceUrl: item.iconSourceUrl,
       key,
-      name: platformId ? item.platformName || item.name : item.name,
-      platformId: platformId ? item.platformId : undefined,
-      platformLogoSourceUrl: platformId ? item.platformLogoSourceUrl : undefined,
+      name: category || (platformId ? item.platformName || item.name : item.name),
+      platformId: !category && platformId ? item.platformId : undefined,
+      platformLogoSourceUrl: !category && platformId ? item.platformLogoSourceUrl : undefined,
       sourceScope: item.sourceScope,
       unreadCount: Number(item.unreadCount || 0),
     });
@@ -140,9 +154,7 @@ function buildSubscriptionPlatformGroups(follows: InspirationFollow[]): Subscrip
   }));
 }
 
-const subscriptionPlatformGroups = computed(() =>
-  buildSubscriptionPlatformGroups(visibleSubscriptionFollows.value)
-);
+const subscriptionPlatformGroups = computed(() => buildSubscriptionPlatformGroups(visibleSubscriptionFollows.value));
 const activeSubscriptionGroupKey = computed(() => {
   if (inspirationRoute.value.view !== "subscription") return "";
   const channelId = String(inspirationRoute.value.channelId || "");
@@ -162,9 +174,7 @@ const activeSubscriptionGroupKey = computed(() => {
 function inspirationTypePath(type: InspirationRouteType) {
   if (type !== "hotlist") {
     const firstChannel = buildSubscriptionPlatformGroups(
-      followStore.follows.filter(
-        (item) => item.followScene === "subscription" && item.inspirationType === type
-      )
+      followStore.follows.filter((item) => item.followScene === "subscription" && item.inspirationType === type)
     )[0]?.channels[0];
     if (firstChannel) return subscriptionChannelPathForType(firstChannel, type);
   }
@@ -237,7 +247,7 @@ function isSubscriptionGroupExpanded(item: SubscriptionPlatformGroup) {
 }
 
 function toggleSubscriptionGroup(item: SubscriptionPlatformGroup) {
-  if (item.channelCount <= 1) return;
+  if (item.channelCount <= 1 && !item.category) return;
   const next = new Set(expandedSubscriptionGroups.value);
   if (next.has(item.key)) {
     next.delete(item.key);
@@ -248,7 +258,7 @@ function toggleSubscriptionGroup(item: SubscriptionPlatformGroup) {
 }
 
 function openSubscriptionGroup(item: SubscriptionPlatformGroup) {
-  if (item.channelCount > 1 && !expandedSubscriptionGroups.value.has(item.key)) {
+  if ((item.channelCount > 1 || item.category) && !expandedSubscriptionGroups.value.has(item.key)) {
     expandedSubscriptionGroups.value = new Set([...expandedSubscriptionGroups.value, item.key]);
   }
   emit("nav-click", subscriptionFollowPath(item));
@@ -302,6 +312,12 @@ async function loadMovePreview(item: InspirationFollow) {
 function openMoveModal(item: InspirationFollow) {
   selectedSubscription.value = item;
   moveType.value = normalizeSubscriptionType(item.inspirationType);
+  moveSettings.value = {
+    customTitle: item.customTitle || "",
+    category: item.category || "",
+    isPrivate: Boolean(item.isPrivate),
+    hideFromTimeline: Boolean(item.hideFromTimeline),
+  };
   moveModalOpen.value = true;
   void loadMovePreview(item);
 }
@@ -319,7 +335,7 @@ function subscriptionContextItems(item: InspirationFollow): AppContextMenuOption
       icon: CheckCheck,
       disabled: Number(item.unreadCount || 0) <= 0,
     },
-    { key: "move", label: "移动分类", icon: FolderInput },
+    { key: "move", label: "订阅设置", icon: FolderInput },
     { key: "cancel", label: "取消订阅", icon: Trash2, danger: true, separated: true },
   ];
 }
@@ -356,16 +372,11 @@ async function markSubscriptionReadAll(item: InspirationFollow) {
 async function confirmMoveSubscription() {
   const item = selectedSubscription.value;
   if (!item || subscriptionActionLoading.value) return;
-  const previousType = normalizeSubscriptionType(item.inspirationType);
-  if (previousType === moveType.value) {
-    moveModalOpen.value = false;
-    return;
-  }
   subscriptionActionLoading.value = true;
   try {
-    await followStore.moveSubscription(item.followId, moveType.value);
+    await followStore.updateSubscription(item.followId, moveType.value, moveSettings.value);
     moveModalOpen.value = false;
-    message.success(`已移动到${subscriptionTypeLabel(moveType.value)}`);
+    message.success("订阅设置已保存");
     if (isActiveSubscription(item)) {
       emit("nav-click", movedSubscriptionPath(item, moveType.value));
     }
@@ -405,7 +416,7 @@ watch(
   (groupKey) => {
     if (!groupKey || expandedSubscriptionGroups.value.has(groupKey)) return;
     const group = subscriptionPlatformGroups.value.find((item) => item.key === groupKey);
-    if (!group || group.channelCount <= 1) return;
+    if (!group || (group.channelCount <= 1 && !group.category)) return;
     expandedSubscriptionGroups.value = new Set([...expandedSubscriptionGroups.value, groupKey]);
   },
   { immediate: true }
@@ -474,7 +485,7 @@ watch(
       <AppMenu v-if="subscriptionPlatformGroups.length" class="studio-inspiration-follow-list">
         <div v-for="item in subscriptionPlatformGroups" :key="item.key" class="studio-inspiration-subscription-group">
           <div
-            v-if="item.platformId && item.channelCount > 1"
+            v-if="item.category || (item.platformId && item.channelCount > 1)"
             class="studio-inspiration-subscription-platform"
             :class="{ active: isSubscriptionPlatformActive(item) }"
           >
@@ -493,7 +504,8 @@ watch(
               :active="isSubscriptionPlatformActive(item)"
               @click="openSubscriptionGroup(item)"
             >
-              <PlatformAvatar :name="item.name" :src="item.platformLogoSourceUrl" size="small" />
+              <Folder v-if="item.category" class="size-6 shrink-0" aria-hidden="true" />
+              <PlatformAvatar v-else :name="item.name" :src="item.platformLogoSourceUrl" size="small" />
               <span class="studio-inspiration-follow-copy">
                 <strong>{{ item.name }}</strong>
                 <small>{{ item.channelCount }} 个订阅频道</small>
@@ -520,7 +532,7 @@ watch(
               <span class="studio-inspiration-follow-copy">
                 <strong>{{ item.channels[0]?.name || item.name }}</strong>
                 <small>
-                  {{ item.platformId ? item.name : item.customSource ? "自定义 RSS" : "RSS 频道" }}
+                  {{ item.category || (item.platformId ? item.name : item.customSource ? "自定义 RSS" : "RSS 频道") }}
                 </small>
               </span>
               <span v-if="item.unreadCount" class="studio-inspiration-unread">{{ unreadLabel(item.unreadCount) }}</span>
@@ -528,7 +540,7 @@ watch(
           </AppContextMenu>
 
           <div
-            v-if="item.platformId && item.channelCount > 1 && isSubscriptionGroupExpanded(item)"
+            v-if="(item.category || (item.platformId && item.channelCount > 1)) && isSubscriptionGroupExpanded(item)"
             class="studio-inspiration-channel-list"
             role="group"
             :aria-label="`${item.name}订阅频道`"
@@ -546,7 +558,7 @@ watch(
               >
                 <PlatformAvatar
                   :name="channel.name"
-                  :src="item.platformLogoSourceUrl || channel.iconSourceUrl || item.iconSourceUrl"
+                  :src="item.platformLogoSourceUrl || channel.platformLogoSourceUrl || channel.iconSourceUrl"
                   size="small"
                 />
                 <span class="studio-inspiration-follow-copy">
@@ -574,9 +586,8 @@ watch(
 
     <SubscriptionTypePreviewModal
       :open="moveModalOpen"
-      title="移动订阅分类"
-      description="选择新的灵感类型，并预览该频道移动后的展示方式。"
-      ok-text="确认移动"
+      title="订阅设置"
+      ok-text="保存"
       :confirm-loading="subscriptionActionLoading"
       :channel-name="selectedSubscription?.name"
       :platform-name="selectedSubscription?.platformName"
@@ -593,7 +604,15 @@ watch(
       @confirm="confirmMoveSubscription"
       @update:selected-type="moveType = $event"
       @update:open="moveModalOpen = $event"
-    />
+    >
+      <template #settings>
+        <SubscriptionSettingsFields
+          v-model="moveSettings"
+          :categories="categories"
+          :suggested-name="selectedSubscription?.name"
+        />
+      </template>
+    </SubscriptionTypePreviewModal>
 
     <AppConfirmModal
       v-model:open="cancelConfirmOpen"

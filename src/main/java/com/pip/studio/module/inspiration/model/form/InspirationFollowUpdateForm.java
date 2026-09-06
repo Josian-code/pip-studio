@@ -8,7 +8,8 @@ import lombok.Data;
  */
 @Data
 @Schema(name = "InspirationFollowUpdateForm", description = "更新灵感关注菜单状态请求")
-public class InspirationFollowUpdateForm {
+@lombok.EqualsAndHashCode(callSuper = true)
+public class InspirationFollowUpdateForm extends InspirationSubscriptionSettingsForm {
 
     @Schema(description = "关注关系 ID")
     private Long followId;

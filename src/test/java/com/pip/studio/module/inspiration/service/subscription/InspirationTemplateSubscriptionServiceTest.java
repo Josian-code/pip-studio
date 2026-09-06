@@ -70,7 +70,7 @@ class InspirationTemplateSubscriptionServiceTest {
 
         when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
         when(channelMapper.selectById(3202L)).thenReturn(template);
-        when(identityService.canonicalUrl(feedUrl)).thenReturn(feedUrl);
+        when(identityService.canonicalSourceUrl(feedUrl)).thenReturn(feedUrl);
         when(fetchService.fetchResult(any(), eq(5))).thenReturn(
                 new HotspotFetchResult(
                         "template-rss-validation-3202",
@@ -111,7 +111,9 @@ class InspirationTemplateSubscriptionServiceTest {
                 "article",
                 "https://github.com/",
                 parameterHash,
-                parametersJson
+                parametersJson,
+                form,
+                com.fasterxml.jackson.databind.node.MissingNode.getInstance()
         )).thenReturn(expected);
 
         InspirationFollowVO actual = service.createSubscription(context, form);
@@ -212,18 +214,18 @@ class InspirationTemplateSubscriptionServiceTest {
                 {"routeTemplate":"/bilibili/user/dynamic/:uid/:type?",
                  "providerType":"rsshub","sourceName":"Bilibili 用户动态"}
                 """);
-        String feedUrl = "https://rsshub.example.com/bilibili/user/dynamic/123456";
+        String feedUrl = "rsshub://bilibili/user/dynamic/123456";
         String parametersJson = """
-                {"providerType":"rsshub","providerBaseUrl":"https://rsshub.example.com/","uid":"123456"}\
+                {"providerType":"rsshub","uid":"123456"}\
                 """;
         String parameterHash = "b".repeat(64);
         InspirationFollowVO expected = InspirationFollowVO.builder().followId(101L).build();
 
         when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
         when(channelMapper.selectById(3203L)).thenReturn(template);
-        when(identityService.canonicalUrl("https://rsshub.example.com/"))
+        when(identityService.canonicalSourceUrl("https://rsshub.example.com/"))
                 .thenReturn("https://rsshub.example.com/");
-        when(identityService.canonicalUrl(feedUrl)).thenReturn(feedUrl);
+        when(identityService.canonicalSourceUrl(feedUrl)).thenReturn(feedUrl);
         when(fetchService.fetchResult(any(), eq(5))).thenReturn(
                 new HotspotFetchResult(
                         "template-rss-validation-3203",
@@ -264,7 +266,9 @@ class InspirationTemplateSubscriptionServiceTest {
                 "video",
                 "https://github.com/",
                 parameterHash,
-                parametersJson
+                parametersJson,
+                form,
+                com.fasterxml.jackson.databind.node.MissingNode.getInstance()
         )).thenReturn(expected);
 
         InspirationFollowVO actual = service.createSubscription(context, form);
@@ -272,7 +276,8 @@ class InspirationTemplateSubscriptionServiceTest {
         ArgumentCaptor<HotspotFetchChannelDTO> channelCaptor =
                 ArgumentCaptor.forClass(HotspotFetchChannelDTO.class);
         verify(fetchService).fetchResult(channelCaptor.capture(), eq(5));
-        assertThat(channelCaptor.getValue().rawConfigJson()).contains("\"feedUrl\":\"" + feedUrl + "\"");
+        assertThat(channelCaptor.getValue().rawConfigJson()).contains("\"route\":\"/bilibili/user/dynamic/123456\"")
+                .doesNotContain("feedUrl", "providerBaseUrl");
         assertThat(actual).isSameAs(expected);
     }
 
@@ -312,7 +317,7 @@ class InspirationTemplateSubscriptionServiceTest {
 
         when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
         when(channelMapper.selectById(3204L)).thenReturn(template);
-        when(identityService.canonicalUrl("https://rsshub.example.com/"))
+        when(identityService.canonicalSourceUrl("https://rsshub.example.com/"))
                 .thenReturn("https://rsshub.example.com/");
 
         assertThatThrownBy(() -> service.createSubscription(context, form))
@@ -358,14 +363,14 @@ class InspirationTemplateSubscriptionServiceTest {
                 {"routeTemplate":"/twitter/user/:id/:routeParams?",
                  "providerType":"rsshub","sourceName":"Twitter 用户"}
                 """);
-        String feedUrl = "https://rsshub.example.com/twitter/user/durov/readable=1&includeReplies=true";
+        String feedUrl = "rsshub://twitter/user/durov/readable=1&includeReplies=true";
         InspirationFollowVO expected = InspirationFollowVO.builder().followId(102L).build();
 
         when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
         when(channelMapper.selectById(3205L)).thenReturn(template);
-        when(identityService.canonicalUrl("https://rsshub.example.com/"))
+        when(identityService.canonicalSourceUrl("https://rsshub.example.com/"))
                 .thenReturn("https://rsshub.example.com/");
-        when(identityService.canonicalUrl(feedUrl)).thenReturn(feedUrl);
+        when(identityService.canonicalSourceUrl(feedUrl)).thenReturn(feedUrl);
         when(fetchService.fetchResult(any(), eq(5))).thenReturn(
                 new HotspotFetchResult(
                         "template-rss-validation-3205",
@@ -406,6 +411,8 @@ class InspirationTemplateSubscriptionServiceTest {
                 eq("social"),
                 any(),
                 eq("c".repeat(64)),
+                any(),
+                any(),
                 any()
         )).thenReturn(expected);
 
@@ -415,7 +422,7 @@ class InspirationTemplateSubscriptionServiceTest {
                 ArgumentCaptor.forClass(HotspotFetchChannelDTO.class);
         verify(fetchService).fetchResult(channelCaptor.capture(), eq(5));
         assertThat(channelCaptor.getValue().rawConfigJson())
-                .contains("\"feedUrl\":\"" + feedUrl + "\"");
+                .contains("\"route\":\"/twitter/user/durov/readable=1&includeReplies=true\"");
         assertThat(actual).isSameAs(expected);
     }
 
@@ -437,7 +444,7 @@ class InspirationTemplateSubscriptionServiceTest {
                 {"providerType":"rss-bridge","runtimeProviderType":"rsshub",
                  "routeTemplate":"/blizzard/news/en-US","sourceName":"Blizzard News"}
                 """);
-        String feedUrl = "https://rsshub.example.com/blizzard/news/en-US";
+        String feedUrl = "rsshub://blizzard/news/en-US";
         InspirationFollowVO expected = InspirationFollowVO.builder().followId(103L).build();
 
         stubSuccessfulCreation(context, template, feedUrl, "article", "d".repeat(64), expected);
@@ -448,7 +455,7 @@ class InspirationTemplateSubscriptionServiceTest {
                 ArgumentCaptor.forClass(HotspotFetchChannelDTO.class);
         verify(fetchService).fetchResult(channelCaptor.capture(), eq(5));
         assertThat(channelCaptor.getValue().rawConfigJson())
-                .contains("\"feedUrl\":\"" + feedUrl + "\"");
+                .contains("\"route\":\"/blizzard/news/en-US\"");
         assertThat(actual).isSameAs(expected);
     }
 
@@ -603,14 +610,14 @@ class InspirationTemplateSubscriptionServiceTest {
         when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
         when(channelMapper.selectById(template.getId())).thenReturn(template);
         if (template.getConfigJson().contains("runtimeProviderType\":\"rsshub")) {
-            when(identityService.canonicalUrl("https://rsshub.example.com/"))
+            when(identityService.canonicalSourceUrl("https://rsshub.example.com/"))
                     .thenReturn("https://rsshub.example.com/");
         } else if (template.getConfigJson().contains("providerType\":\"rss-bridge")
                 && !template.getConfigJson().contains("runtimeProviderType\":\"direct")) {
-            when(identityService.canonicalUrl("https://rssbridge.example.com/"))
+            when(identityService.canonicalSourceUrl("https://rssbridge.example.com/"))
                     .thenReturn("https://rssbridge.example.com/");
         }
-        when(identityService.canonicalUrl(feedUrl)).thenReturn(feedUrl);
+        when(identityService.canonicalSourceUrl(feedUrl)).thenReturn(feedUrl);
         when(fetchService.fetchResult(any(), eq(5))).thenReturn(successfulResult(template.getId(), feedUrl));
         when(identityService.sha256(any())).thenReturn(parameterHash);
         when(persistenceService.createOrReuseTemplateInstance(
@@ -621,6 +628,8 @@ class InspirationTemplateSubscriptionServiceTest {
                 eq(inspirationType),
                 any(),
                 eq(parameterHash),
+                any(),
+                any(),
                 any()
         )).thenReturn(expected);
     }

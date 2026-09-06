@@ -246,6 +246,29 @@ describe("inspiration store workspace isolation", () => {
     expect(listFollowsMock).toHaveBeenCalledTimes(1);
   });
 
+  it("does not insert a late subscription into another workspace", async () => {
+    const store = useInspirationFollowStore();
+    store.activateWorkspace("10");
+    const pending = deferred<Awaited<ReturnType<typeof createInspirationFollow>>>();
+    createFollowMock.mockReturnValue(pending.promise);
+    const creation = store.followTarget("channel", 1, "subscription", "article");
+    store.activateWorkspace("20");
+    pending.resolve({
+      followId: 1,
+      targetId: 1,
+      targetType: "channel",
+      followScene: "subscription",
+      key: "old",
+      name: "Old",
+      inspirationType: "article",
+      pinned: false,
+      sortWeight: 0,
+      unreadCount: 0,
+    });
+    await creation;
+    expect(store.follows).toEqual([]);
+  });
+
   it("keeps the newest timeline when an older request finishes last", async () => {
     const store = useInspirationSubscriptionStore();
     const oldRequest = deferred<Awaited<ReturnType<typeof listInspirationSubscriptions>>>();
@@ -279,33 +302,37 @@ describe("inspiration store workspace isolation", () => {
     const timelineRequest = deferred<Awaited<ReturnType<typeof listInspirationSubscriptions>>>();
     const imageRequest = deferred<Awaited<ReturnType<typeof listInspirationImageMedia>>>();
     store.$patch({
-      timeline: [{
-        channelId: 10,
-        channelKey: "old-social",
-        channelName: "Old social",
-        inspirationType: "social",
-        itemId: 1,
-        title: "Old Twitter content",
-      }],
+      timeline: [
+        {
+          channelId: 10,
+          channelKey: "old-social",
+          channelName: "Old social",
+          inspirationType: "social",
+          itemId: 1,
+          title: "Old Twitter content",
+        },
+      ],
       timelineHasMore: true,
       timelineLoadedMore: true,
       timelineNextCursorFeedTime: "2026-07-18T12:30:00+08:00",
       timelineNextCursorItemId: 1,
-      imageTimeline: [{
-        channelId: 20,
-        channelKey: "old-image",
-        channelName: "Old image",
-        itemId: 2,
-        media: {
-          mediaKey: "old-image-2",
-          playbackAvailable: false,
-          playbackMode: "external",
-          type: "image",
+      imageTimeline: [
+        {
+          channelId: 20,
+          channelKey: "old-image",
+          channelName: "Old image",
+          itemId: 2,
+          media: {
+            mediaKey: "old-image-2",
+            playbackAvailable: false,
+            playbackMode: "external",
+            type: "image",
+          },
+          mediaPosition: 1,
+          sameItemMediaCount: 1,
+          title: "Old image content",
         },
-        mediaPosition: 1,
-        sameItemMediaCount: 1,
-        title: "Old image content",
-      }],
+      ],
       imageTimelineHasMore: true,
       imageTimelineLoadedMore: true,
       imageTimelineNextCursorFeedTime: "2026-07-18T12:30:00+08:00",

@@ -37,7 +37,7 @@ class InspirationOpmlImportJobServiceTest {
         doAnswer(invocation -> {
             @SuppressWarnings("unchecked")
             Consumer<InspirationOpmlImportExecutionService.ImportProgress> consumer =
-                    invocation.getArgument(4);
+                    invocation.getArgument(5);
             consumer.accept(new InspirationOpmlImportExecutionService.ImportProgress(2, 2, 1, 1));
             return new InspirationOpmlImportExecutionService.ImportResult(
                     2,
@@ -51,7 +51,7 @@ class InspirationOpmlImportJobServiceTest {
                             "failed https://example.com/feed.xml?access_token=secret"
                     ))
             );
-        }).when(executionService).execute(any(), any(), any(), any(), any());
+        }).when(executionService).execute(any(), any(), any(), any(), any(), any());
         InspirationOpmlImportJobService service =
                 new InspirationOpmlImportJobService(jobCenterService, jobService, executionService);
 
@@ -97,7 +97,7 @@ class InspirationOpmlImportJobServiceTest {
         TbJob job = job();
         doThrow(new IllegalStateException("snapshot expired"))
                 .when(executionService)
-                .execute(any(), any(), any(), any(), any());
+                .execute(any(), any(), any(), any(), any(), any());
         InspirationOpmlImportJobService service =
                 new InspirationOpmlImportJobService(jobCenterService, jobService, executionService);
 
@@ -125,7 +125,7 @@ class InspirationOpmlImportJobServiceTest {
                 1800,
                 true
         )).thenReturn(job);
-        when(executionService.execute(any(), any(), any(), any(), any())).thenReturn(
+        when(executionService.execute(any(), any(), any(), any(), any(), any())).thenReturn(
                 new InspirationOpmlImportExecutionService.ImportResult(
                         0,
                         0,

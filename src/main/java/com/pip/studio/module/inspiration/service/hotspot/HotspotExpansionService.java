@@ -218,9 +218,10 @@ public class HotspotExpansionService {
         String targetPlatformKey = targetPlatformKey(request, account, safeContext, sourceContext);
         int angleCount = angleCount(request.getAngleCount());
         String hotspotRateLimitKey = hotspotRateLimitKey(item);
+        String sessionId = expansionSessionService.newSessionId();
         HotspotRateLimitService.ExpansionRateLimitResult rateLimit = rateLimitService == null
                 ? null
-                : rateLimitService.reserveExpansion(safeContext.getWorkspaceId(), safeUser.userId(), hotspotRateLimitKey);
+                : rateLimitService.reserveExpansion(safeContext.getWorkspaceId(), safeUser.userId(), hotspotRateLimitKey, sessionId);
         if (rateLimit != null && !rateLimit.allowed()) {
             return rateLimitedExpansionVO(item, targetPlatformKey, rateLimit);
         }
@@ -232,7 +233,6 @@ public class HotspotExpansionService {
                     .activePlatformKey(targetPlatformKey)
                     .traceId(traceId)
                     .build();
-            String sessionId = expansionSessionService.newSessionId();
             ExpansionRequestState expansion = new ExpansionRequestState(
                     safeContext.getWorkspaceId(),
                     safeUser.userId(),

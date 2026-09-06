@@ -58,7 +58,7 @@ class InspirationChannelCatalogServiceTest {
         InspirationFollowVO expected = InspirationFollowVO.builder().followId(100L).build();
 
         when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
-        when(identityService.canonicalUrl("https://example.com/feed.xml"))
+        when(identityService.canonicalSourceUrl("https://example.com/feed.xml"))
                 .thenReturn("https://example.com/feed.xml");
         when(fetchService.fetchResult(any(), eq(5))).thenReturn(
                 new HotspotFetchResult(
@@ -91,14 +91,16 @@ class InspirationChannelCatalogServiceTest {
                         "{\"finalRequestUrl\":\"https://cdn.example.com/temporary.xml\",\"resolvedFeedUrl\":\"https://feeds.example.com/main.xml\"}"
                 )
         );
-        when(identityService.canonicalUrl("https://feeds.example.com/main.xml"))
+        when(identityService.canonicalSourceUrl("https://feeds.example.com/main.xml"))
                 .thenReturn("https://feeds.example.com/main.xml");
         when(persistenceService.createOrReuse(
                 context,
                 "https://feeds.example.com/main.xml",
                 "Example Feed",
                 "article",
-                "https://feeds.example.com"
+                "https://feeds.example.com",
+                form,
+                com.fasterxml.jackson.databind.node.MissingNode.getInstance()
         )).thenReturn(expected);
 
         InspirationFollowVO actual = service.createCustomSubscription(context, form);
@@ -110,7 +112,9 @@ class InspirationChannelCatalogServiceTest {
                 "https://feeds.example.com/main.xml",
                 "Example Feed",
                 "article",
-                "https://feeds.example.com"
+                "https://feeds.example.com",
+                form,
+                com.fasterxml.jackson.databind.node.MissingNode.getInstance()
         );
         assertThat(actual).isSameAs(expected);
     }
@@ -122,9 +126,9 @@ class InspirationChannelCatalogServiceTest {
         InspirationSourceRecognitionForm form = recognitionForm();
 
         when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
-        when(identityService.canonicalUrl("https://example.com"))
+        when(identityService.canonicalSourceUrl("https://example.com"))
                 .thenReturn("https://example.com");
-        when(identityService.canonicalUrl("https://example.com/feed.xml"))
+        when(identityService.canonicalSourceUrl("https://example.com/feed.xml"))
                 .thenReturn("https://example.com/feed.xml");
         when(fetchService.fetchResult(any(), eq(5)))
                 .thenReturn(feedResult("{\"resolvedFeedUrl\":\"https://example.com/feed.xml\"}"))
@@ -152,7 +156,7 @@ class InspirationChannelCatalogServiceTest {
         InspirationSourceRecognitionForm form = recognitionForm();
 
         when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
-        when(identityService.canonicalUrl("https://example.com"))
+        when(identityService.canonicalSourceUrl("https://example.com"))
                 .thenReturn("https://example.com");
         when(fetchService.fetchResult(any(), eq(5))).thenThrow(
                 new BusinessException(

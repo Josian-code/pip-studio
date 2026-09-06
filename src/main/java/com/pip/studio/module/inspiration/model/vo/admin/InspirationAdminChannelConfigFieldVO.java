@@ -18,6 +18,8 @@ public class InspirationAdminChannelConfigFieldVO {
     String description;
     String placeholder;
     Boolean required;
+    Boolean configured;
+    Boolean writeOnly;
     Object value;
     List<String> options;
 }

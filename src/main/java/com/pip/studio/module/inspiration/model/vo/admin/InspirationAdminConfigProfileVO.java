@@ -14,18 +14,12 @@ public class InspirationAdminConfigProfileVO {
 
     Long profileId;
     String configType;
-    String configVersion;
-    String status;
-    String runtimeStatus;
-    String runtimeStatusReason;
     String title;
     String summary;
-    String configJson;
-    String impactPreviewJson;
-    String changeReason;
-    LocalDateTime publishedTime;
-    LocalDateTime archivedTime;
     Long operatorUserId;
     LocalDateTime createTime;
     LocalDateTime updateTime;
+    /** 实际消费的可编辑字段，不包含私有配方。 */
+    java.util.List<com.pip.studio.module.inspiration.model.dto.InspirationConfigFieldDTO> fields;
+    com.fasterxml.jackson.databind.JsonNode values;
 }

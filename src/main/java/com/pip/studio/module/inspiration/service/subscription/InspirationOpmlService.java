@@ -63,6 +63,18 @@ public class InspirationOpmlService {
     private final JobService jobService;
     private final WorkspaceService workspaceService;
     private final InspirationSubscriptionSourceScopePolicy sourceScopePolicy;
+    private com.pip.studio.module.inspiration.service.ops.InspirationNewsConfigService configService;
+
+    /** 前台导入上限在预览及提交时复查，后台解析仍保留固定安全上限。 */
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setConfigService(com.pip.studio.module.inspiration.service.ops.InspirationNewsConfigService service) {
+        this.configService = service;
+    }
+
+    private void requireImportCount(int count) {
+        int limit = configService == null ? MAX_FEED_COUNT : configService.integer("subscription", "opmlMaxFeeds");
+        if (count > limit) throw new BusinessException(Code.INSPIRATION_OPML_INVALID, "单次 OPML 最多允许 " + limit + " 个来源");
+    }
 
     /**
      * 安全解析 OPML/XML，保留目录层级并完成本地重复和已有频道识别。
@@ -79,6 +91,7 @@ public class InspirationOpmlService {
             throw new BusinessException(Code.INSPIRATION_OPML_INVALID, "请选择不超过 5 MB 的 OPML 或 XML 文件");
         }
         List<ParsedEntry> parsed = parse(file);
+        requireImportCount(parsed.size());
         if (parsed.isEmpty()) {
             throw new BusinessException(Code.INSPIRATION_OPML_INVALID, "OPML 中没有可导入的 Feed 地址");
         }
@@ -86,13 +99,16 @@ public class InspirationOpmlService {
         Set<String> uniqueUrls = new HashSet<>();
         int duplicates = 0;
         int existing = 0;
+        int invalid = 0;
         List<InspirationOpmlPreviewEntry> entries = new ArrayList<>();
         for (int index = 0; index < parsed.size(); index++) {
             ParsedEntry item = parsed.get(index);
-            boolean duplicate = !uniqueUrls.add(item.feedUrl());
-            Long existingChannelId = existingChannels.get(scopeKey(item));
-            String status = duplicate ? "duplicate" : existingChannelId == null ? "ready" : "existing";
-            if (duplicate) {
+            boolean duplicate = item.valid() && !uniqueUrls.add(item.feedUrl());
+            Long existingChannelId = existingChannels.get(item.sourceUrlHash());
+            String status = !item.valid() ? "invalid" : duplicate ? "duplicate" : existingChannelId == null ? "ready" : "existing";
+            if (!item.valid()) {
+                invalid++;
+            } else if (duplicate) {
                 duplicates++;
             } else if (existingChannelId != null) {
                 existing++;
@@ -104,7 +120,8 @@ public class InspirationOpmlService {
                     item.feedUrl(),
                     item.homeUrl(),
                     status,
-                    existingChannelId
+                    existingChannelId,
+                    item.inspirationType(), item.isPrivate(), item.hideFromTimeline()
             ));
         }
         String token = UUID.randomUUID().toString().replace("-", "");
@@ -118,7 +135,8 @@ public class InspirationOpmlService {
         return InspirationOpmlPreviewVO.builder()
                 .previewToken(token)
                 .totalCount(entries.size())
-                .importableCount(entries.size() - duplicates)
+                .importableCount(entries.size() - duplicates - invalid)
+                .invalidCount(invalid)
                 .duplicateCount(duplicates)
                 .existingCount(existing)
                 .expiresInSeconds((int) InspirationOpmlPreviewCacheService.TTL.toSeconds())
@@ -146,7 +164,7 @@ public class InspirationOpmlService {
         );
         cacheService.retainForImport(snapshot);
         Set<String> available = snapshot.items().stream()
-                .filter(item -> !"duplicate".equals(item.status()))
+                .filter(item -> Set.of("ready", "existing").contains(item.status()))
                 .map(InspirationOpmlPreviewEntry::itemKey)
                 .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
         List<String> selected = form == null || form.getSelectedKeys() == null
@@ -155,7 +173,8 @@ public class InspirationOpmlService {
         if (!selected.isEmpty() && !available.containsAll(selected)) {
             throw new BusinessException(Code.PARAM_VERIFY_FAILED);
         }
-        List<String> effectiveSelected = selected.isEmpty() ? List.copyOf(available) : selected;
+        List<String> effectiveSelected = selected;
+        requireImportCount(effectiveSelected.size());
         if (effectiveSelected.isEmpty() || effectiveSelected.size() > MAX_FEED_COUNT) {
             throw new BusinessException(Code.PARAM_VERIFY_FAILED);
         }
@@ -165,6 +184,11 @@ public class InspirationOpmlService {
         input.put("user_id", safeContext.getOperatorUserId());
         input.put("preview_token", token);
         input.put("inspiration_type", type);
+        Map<String, String> overrides = form.getTypeOverrides() == null ? Map.of() : form.getTypeOverrides();
+        if (!selected.containsAll(overrides.keySet()) || overrides.values().stream().anyMatch(value -> !TYPES.contains(value))) {
+            throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        }
+        input.set("type_overrides", JsonPayloads.toJsonNode(new java.util.TreeMap<>(overrides)));
         ArrayNode selectedKeys = input.putArray("selected_keys");
         effectiveSelected.forEach(selectedKeys::add);
 
@@ -177,7 +201,7 @@ public class InspirationOpmlService {
                 + ":"
                 + token
                 + ":"
-                + identityService.sha256(type + effectiveSelected).substring(0, 12));
+                + identityService.sha256(type + effectiveSelected + new java.util.TreeMap<>(overrides)).substring(0, 12));
         request.setJobType(HotspotJobTypeEnum.OPML_IMPORT.getValue());
         request.setInputJson(JsonPayloads.toJsonString(input));
         request.setMessage("OPML 导入任务已提交");
@@ -193,7 +217,11 @@ public class InspirationOpmlService {
                 .build();
     }
 
-    private List<ParsedEntry> parse(MultipartFile file) {
+    /** 共用安全 XML 解析器；不创建渠道、不执行网络请求。 */
+    public List<ParsedEntry> parse(MultipartFile file) {
+        if (file == null || file.isEmpty() || file.getSize() > MAX_FILE_BYTES) {
+            throw new BusinessException(Code.INSPIRATION_OPML_INVALID, "请选择不超过 5 MB 的 OPML 或 XML 文件");
+        }
         XMLInputFactory factory = XMLInputFactory.newFactory();
         setProperty(factory, XMLInputFactory.SUPPORT_DTD, false);
         setProperty(factory, "javax.xml.stream.isSupportingExternalEntities", false);
@@ -215,6 +243,7 @@ public class InspirationOpmlService {
                 }
                 if (event == XMLStreamConstants.START_ELEMENT) {
                     elementDepth++;
+                    if (elementDepth > 32) throw new BusinessException(Code.INSPIRATION_OPML_INVALID, "XML 层级超过限制");
                     String localName = reader.getLocalName();
                     if (elementDepth == 1) {
                         if (!"opml".equalsIgnoreCase(localName)) {
@@ -240,12 +269,15 @@ public class InspirationOpmlService {
                         validateAttributes(reader);
                         String xmlUrl = attribute(reader, "xmlUrl");
                         String title = firstNotBlank(attribute(reader, "title"), attribute(reader, "text"));
-                        if (!xmlUrl.isBlank()) {
+                        if (!xmlUrl.isBlank() || Set.of("rss", "atom", "feed").contains(attribute(reader, "type"))) {
                             ParsedEntry item = normalizeEntry(
                                     String.join(" / ", folders),
                                     title,
                                     xmlUrl,
-                                    attribute(reader, "htmlUrl")
+                                    attribute(reader, "htmlUrl"),
+                                    attribute(reader, "view"),
+                                    attribute(reader, "isPrivate"),
+                                    attribute(reader, "hideFromTimeline")
                             );
                             if (item != null) {
                                 result.add(item);
@@ -286,10 +318,12 @@ public class InspirationOpmlService {
         }
     }
 
-    private ParsedEntry normalizeEntry(String folderPath, String title, String feedUrl, String homeUrl) {
+    private ParsedEntry normalizeEntry(String folderPath, String title, String feedUrl, String homeUrl,
+            String view, String isPrivate, String hideFromTimeline) {
         String normalizedFeedUrl = publicUrl(feedUrl);
         if (normalizedFeedUrl.isBlank()) {
-            return null;
+            return new ParsedEntry(clean(folderPath), firstNotBlank(title, feedUrl),
+                    clean(feedUrl), "", "", false, false, null, null, null);
         }
         URI uri = URI.create(normalizedFeedUrl);
         String safeTitle = clean(title);
@@ -301,7 +335,7 @@ public class InspirationOpmlService {
         }
         String normalizedHomeUrl = publicUrl(homeUrl);
         if (normalizedHomeUrl.isBlank()) {
-            normalizedHomeUrl = uri.getScheme() + "://" + uri.getAuthority();
+            normalizedHomeUrl = "rsshub".equals(uri.getScheme()) ? "" : uri.getScheme() + "://" + uri.getAuthority();
         }
         return new ParsedEntry(
                 clean(folderPath),
@@ -309,8 +343,24 @@ public class InspirationOpmlService {
                 normalizedFeedUrl,
                 normalizedHomeUrl,
                 identityService.sha256(normalizedFeedUrl),
-                sourceScopePolicy.requiresWorkspaceScope(normalizedFeedUrl)
+                sourceScopePolicy.requiresWorkspaceScope(normalizedFeedUrl),
+                folderPath.length() <= 1024,
+                inspirationType(view),
+                isPrivate.isBlank() ? null : Boolean.parseBoolean(isPrivate),
+                hideFromTimeline.isBlank() ? null : Boolean.parseBoolean(hideFromTimeline)
         );
+    }
+
+    private String inspirationType(String view) {
+        // FeedViewType from the reference Folo SDK; unknown views use the user's import default.
+        return switch (view) {
+            case "0", "article" -> "article";
+            case "1", "social" -> "social";
+            case "2", "image" -> "image";
+            case "3", "video" -> "video";
+            case "4", "audio" -> "audio";
+            default -> null;
+        };
     }
 
     private Map<String, Long> existingChannels(
@@ -318,7 +368,24 @@ public class InspirationOpmlService {
             List<ParsedEntry> items
     ) {
         Map<String, Long> result = new HashMap<>();
+        List<String> routes = items.stream().filter(item -> item.valid() && !item.workspacePrivate()
+                        && item.feedUrl().startsWith("rsshub://"))
+                .map(item -> "/" + item.feedUrl().substring("rsshub://".length())).distinct().toList();
+        if (!routes.isEmpty()) {
+            channelMapper.selectList(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<TbInspirationChannel>()
+                    .eq("f_source_scope", "system").isNull("f_workspace_id")
+                    .eq("f_entry_type", "executable_channel").eq("f_source_kind", "rss")
+                    .eq("COALESCE(f_config_json ->> 'runtimeProviderType', f_config_json ->> 'providerType')", "rsshub")
+                    .in("COALESCE(f_config_json ->> 'route', f_config_json ->> 'routeTemplate')", routes)
+                    .orderByAsc("f_id"))
+                    .forEach(channel -> {
+                        var config = JsonPayloads.parseJson(channel.getConfigJson());
+                        String route = firstNotBlank(config.path("route").asText(""), config.path("routeTemplate").asText(""));
+                        result.putIfAbsent(identityService.sha256("rsshub://" + route.replaceFirst("^/", "")), channel.getId());
+                    });
+        }
         List<String> publicHashes = items.stream()
+                .filter(ParsedEntry::valid)
                 .filter(item -> !item.workspacePrivate())
                 .map(ParsedEntry::sourceUrlHash)
                 .distinct()
@@ -327,13 +394,13 @@ public class InspirationOpmlService {
             channelMapper.selectList(
                             existingChannelQuery("system", null, publicHashes)
                     )
-                    .forEach(channel -> result.put(
-                            scopeKey(false, channel.getSourceUrlHash()),
+                    .forEach(channel -> result.putIfAbsent(
+                            channel.getSourceUrlHash(),
                             channel.getId()
                     ));
         }
         List<String> workspaceHashes = items.stream()
-                .filter(ParsedEntry::workspacePrivate)
+                .filter(ParsedEntry::valid)
                 .map(ParsedEntry::sourceUrlHash)
                 .distinct()
                 .toList();
@@ -345,8 +412,8 @@ public class InspirationOpmlService {
                                     workspaceHashes
                             )
                     )
-                    .forEach(channel -> result.put(
-                            scopeKey(true, channel.getSourceUrlHash()),
+                    .forEach(channel -> result.putIfAbsent(
+                            channel.getSourceUrlHash(),
                             channel.getId()
                     ));
         }
@@ -358,21 +425,21 @@ public class InspirationOpmlService {
             Long workspaceId,
             List<String> hashes
     ) {
-        return new LambdaQueryWrapper<TbInspirationChannel>()
+        LambdaQueryWrapper<TbInspirationChannel> query = new LambdaQueryWrapper<TbInspirationChannel>()
                 .eq(TbInspirationChannel::getSourceScope, sourceScope)
                 .eq(workspaceId != null, TbInspirationChannel::getWorkspaceId, workspaceId)
-                .eq(TbInspirationChannel::getSourceKind, "rss")
-                .eq(TbInspirationChannel::getSubscriptionEnabled, true)
-                .eq(TbInspirationChannel::getEntryType, "executable_channel")
-                .in(TbInspirationChannel::getSourceUrlHash, hashes);
-    }
-
-    private String scopeKey(ParsedEntry item) {
-        return scopeKey(item.workspacePrivate(), item.sourceUrlHash());
-    }
-
-    private String scopeKey(boolean workspacePrivate, String sourceUrlHash) {
-        return (workspacePrivate ? "workspace:" : "system:") + sourceUrlHash;
+                .isNull(workspaceId == null, TbInspirationChannel::getWorkspaceId)
+                .in(TbInspirationChannel::getSourceUrlHash, hashes)
+                .orderByAsc(TbInspirationChannel::getId);
+        if ("system".equals(sourceScope)) {
+            query.eq(TbInspirationChannel::getEntryType, "executable_channel")
+                    .and(source -> source.eq(TbInspirationChannel::getSourceKind, "rss")
+                            .or(html -> html.eq(TbInspirationChannel::getSourceKind, "html")
+                                    .eq(TbInspirationChannel::getCollectMode, "html")
+                                    .eq(TbInspirationChannel::getAdapterCode, "generic_html")
+                                    .apply("COALESCE(f_meta_json ->> 'htmlToRss', 'false') = 'true'")));
+        }
+        return query;
     }
 
     private InspirationOpmlPreviewItemVO toVO(InspirationOpmlPreviewEntry item) {
@@ -383,8 +450,20 @@ public class InspirationOpmlService {
                 .feedUrl(item.feedUrl())
                 .homeUrl(item.homeUrl())
                 .status(item.status())
+                .reason(statusReason(item.status()))
+                .inspirationType(item.inspirationType())
                 .existingChannelId(item.existingChannelId())
                 .build();
+    }
+
+    public static String statusReason(String status) {
+        return switch (status) {
+            case "invalid" -> "无效地址：仅支持 HTTP/HTTPS、rsshub:// 或包含原始 url 的 Folo 链接";
+            case "blocked" -> "地址含私有凭据，不能导入系统公共目录";
+            case "duplicate" -> "文件内重复来源";
+            case "existing" -> "已存在渠道，将复用已有来源";
+            default -> "";
+        };
     }
 
     private WorkspaceRequestContext requireContext(WorkspaceRequestContext context) {
@@ -394,6 +473,7 @@ public class InspirationOpmlService {
                 || !workspaceService.isActiveMember(context.getWorkspaceId(), context.getOperatorUserId())) {
             throw new BusinessException(Code.ACCESS_DENIED);
         }
+        if (configService != null) configService.requireUserSourceCreation(true);
         return context;
     }
 
@@ -403,13 +483,7 @@ public class InspirationOpmlService {
             return "";
         }
         try {
-            String normalized = identityService.canonicalUrl(text);
-            URI uri = URI.create(normalized);
-            String scheme = clean(uri.getScheme()).toLowerCase(Locale.ROOT);
-            if (!Set.of("http", "https").contains(scheme) || clean(uri.getHost()).isBlank()) {
-                return "";
-            }
-            return normalized;
+            return identityService.canonicalSourceUrl(text);
         } catch (Exception ignored) {
             return "";
         }
@@ -461,13 +535,17 @@ public class InspirationOpmlService {
         return value == null ? "" : value.trim();
     }
 
-    private record ParsedEntry(
+    public record ParsedEntry(
             String folderPath,
             String title,
             String feedUrl,
             String homeUrl,
             String sourceUrlHash,
-            boolean workspacePrivate
+            boolean workspacePrivate,
+            boolean valid,
+            String inspirationType,
+            Boolean isPrivate,
+            Boolean hideFromTimeline
     ) {
     }
 }

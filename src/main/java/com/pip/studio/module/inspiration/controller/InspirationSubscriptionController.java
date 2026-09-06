@@ -75,6 +75,14 @@ public class InspirationSubscriptionController {
     private final SubscriptionActionFacade subscriptionActionFacade;
     private final SubscriptionDiscoveryFacade subscriptionDiscoveryFacade;
 
+    /** 已登录成员读取新增来源的公开配置。 */
+    @Operation(summary = "读取当前 RSS 新增选项")
+    @GetMapping("/subscription/options")
+    public BaseResult<com.pip.studio.module.inspiration.model.vo.InspirationSubscriptionOptionsVO> options(HttpSession session) {
+        context(session, "inspiration.subscription.options");
+        return BaseResultFactory.creatSuccessResult(subscriptionDiscoveryFacade.options());
+    }
+
     @Operation(summary = "查询当前用户灵感关注")
     @GetMapping("/follow/list")
     public BaseResult<List<InspirationFollowVO>> followList(
@@ -487,6 +495,14 @@ public class InspirationSubscriptionController {
                         form
                 )
         );
+    }
+
+    @Operation(summary = "预览参数模板，不创建渠道或订阅")
+    @PostMapping("/subscription/template/preview")
+    public BaseResult<InspirationSourceRecognitionVO> templateSubscriptionPreview(
+            @RequestBody InspirationTemplateSubscriptionForm form, HttpSession session) {
+        return BaseResultFactory.creatSuccessResult(subscriptionDiscoveryFacade.previewTemplate(
+                context(session, "inspiration.subscription.template.preview"), form));
     }
 
     private WorkspaceRequestContext context(HttpSession session, String requestSource) {

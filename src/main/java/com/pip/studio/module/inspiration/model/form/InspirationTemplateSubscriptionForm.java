@@ -10,7 +10,8 @@ import java.util.Map;
  */
 @Data
 @Schema(name = "InspirationTemplateSubscriptionForm", description = "参数化 RSS 模板实例化并订阅请求")
-public class InspirationTemplateSubscriptionForm {
+@lombok.EqualsAndHashCode(callSuper = true)
+public class InspirationTemplateSubscriptionForm extends InspirationSubscriptionSettingsForm {
 
     @Schema(description = "系统参数模板渠道 ID", requiredMode = Schema.RequiredMode.REQUIRED)
     private Long templateChannelId;

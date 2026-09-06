@@ -33,6 +33,18 @@ class HotspotViewedSourcePriorityServiceTest {
     private HotspotRateLimitService rateLimitService;
 
     @Test
+    void disabledReadingPriorityDoesNotReadChannelsOrReserveQuota() {
+        var config = org.mockito.Mockito.mock(com.pip.studio.module.inspiration.service.ops.InspirationNewsConfigService.class);
+        var policy = com.pip.studio.module.inspiration.service.ops.InspirationConfigPolicy.effective("subscription", null);
+        when(config.effectiveConfig("subscription")).thenReturn(policy.put("viewedSourcePriorityEnabled", false));
+        var service = new HotspotViewedSourcePriorityService(followMapper, channelMapper, rateLimitService, Clock.systemUTC());
+        service.setConfigService(config);
+        assertThat(service.prioritize(WorkspaceRequestContext.builder().workspaceId(10L).operatorUserId(20L).build(), 301L))
+                .isFalse();
+        org.mockito.Mockito.verifyNoInteractions(followMapper, channelMapper, rateLimitService);
+    }
+
+    @Test
     void prioritizesOnlyFollowedCollectableSubscriptionChannel() {
         Clock clock = Clock.fixed(Instant.parse("2026-07-15T01:00:00Z"), ZoneOffset.UTC);
         HotspotViewedSourcePriorityService service = new HotspotViewedSourcePriorityService(

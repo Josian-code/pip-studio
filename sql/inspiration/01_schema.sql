@@ -127,6 +127,12 @@ CREATE TABLE tb_inspiration_channel (
     f_manual_required boolean NOT NULL DEFAULT false,
     f_manual_required_reason varchar(255) NOT NULL DEFAULT 'none',
     f_manual_required_time timestamp without time zone,
+    f_recovery_status varchar(32) NOT NULL DEFAULT 'healthy',
+    f_recovery_incident_id varchar(64),
+    f_recovery_started_time timestamp without time zone,
+    f_recovery_failure_count integer NOT NULL DEFAULT 0,
+    f_recovery_repair_job_id bigint,
+    f_recovery_repair_config_hash varchar(128),
     f_heat_weight numeric(8, 4) NOT NULL DEFAULT 1.0000,
     f_sort_weight integer NOT NULL DEFAULT 0,
     f_meta_json jsonb NOT NULL DEFAULT '{}'::jsonb,
@@ -188,6 +194,15 @@ COMMENT ON COLUMN tb_inspiration_channel.f_next_collect_time IS '下次允许调
 COMMENT ON COLUMN tb_inspiration_channel.f_manual_required IS '是否需要人工介入';
 COMMENT ON COLUMN tb_inspiration_channel.f_manual_required_reason IS '人工介入原因代码';
 COMMENT ON COLUMN tb_inspiration_channel.f_manual_required_time IS '进入人工介入状态的时间，未进入时为空';
+COMMENT ON COLUMN tb_inspiration_channel.f_recovery_status IS '故障恢复阶段：healthy/self_healing/pending_operator/pending_it/observing；repairing 由关联活跃 Job 派生';
+COMMENT ON COLUMN tb_inspiration_channel.f_recovery_incident_id IS '当前或最近一轮故障编号，观察通过前不重置';
+COMMENT ON COLUMN tb_inspiration_channel.f_recovery_started_time IS '本轮首次失败 UTC 时间';
+COMMENT ON COLUMN tb_inspiration_channel.f_recovery_failure_count IS '本轮实际采集失败次数，含首次失败和观察期复发';
+COMMENT ON COLUMN tb_inspiration_channel.f_recovery_repair_job_id IS '最近一次受控修复 Job ID，不设物理外键';
+COMMENT ON COLUMN tb_inspiration_channel.f_recovery_repair_config_hash IS '最近修复配置指纹，防止同一故障无限重复修复';
+CREATE INDEX idx_tb_inspiration_channel_recovery
+    ON tb_inspiration_channel (f_recovery_status, f_recovery_started_time, f_id)
+    WHERE f_deleted = 0;
 COMMENT ON COLUMN tb_inspiration_channel.f_heat_weight IS '渠道热度权重，承载榜单类型和渠道质量差异；默认 1，不得复用目录排序权重';
 COMMENT ON COLUMN tb_inspiration_channel.f_sort_weight IS '目录展示排序';
 COMMENT ON COLUMN tb_inspiration_channel.f_meta_json IS '参考项目、机构标签、customRss、htmlToRss 和配方版本等低频扩展信息';
@@ -1072,6 +1087,10 @@ CREATE TABLE tb_inspiration_user_follow (
     f_target_type varchar(32) NOT NULL,
     f_target_id bigint NOT NULL,
     f_inspiration_type varchar(32) NOT NULL,
+    f_custom_title varchar(255) NOT NULL DEFAULT '',
+    f_category varchar(1024) NOT NULL DEFAULT '',
+    f_is_private boolean NOT NULL DEFAULT false,
+    f_hide_from_timeline boolean NOT NULL DEFAULT false,
     f_follow_status varchar(32) NOT NULL DEFAULT 'active',
     f_activation_plan_id varchar(64) NOT NULL DEFAULT 'none',
     f_followed_time timestamp without time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -1094,6 +1113,10 @@ COMMENT ON COLUMN tb_inspiration_user_follow.f_follow_scene IS '关注场景：h
 COMMENT ON COLUMN tb_inspiration_user_follow.f_target_type IS '关注目标类型：platform、channel';
 COMMENT ON COLUMN tb_inspiration_user_follow.f_target_id IS '平台或渠道 ID';
 COMMENT ON COLUMN tb_inspiration_user_follow.f_inspiration_type IS '用户菜单分类：hotlist、article、social、image、video、audio';
+COMMENT ON COLUMN tb_inspiration_user_follow.f_custom_title IS '个人订阅别名，不修改共享渠道名称';
+COMMENT ON COLUMN tb_inspiration_user_follow.f_category IS '个人订阅目录路径，OPML 层级以 / 分隔';
+COMMENT ON COLUMN tb_inspiration_user_follow.f_is_private IS '个人订阅隐私偏好，关注关系始终按 Workspace 和用户隔离';
+COMMENT ON COLUMN tb_inspiration_user_follow.f_hide_from_timeline IS '不在聚合订阅时间线展示，仍可直接阅读此渠道';
 COMMENT ON COLUMN tb_inspiration_user_follow.f_follow_status IS '关注状态：active、inactive';
 COMMENT ON COLUMN tb_inspiration_user_follow.f_activation_plan_id IS '首次订阅激活计划 ID；非批量激活为 none';
 COMMENT ON COLUMN tb_inspiration_user_follow.f_followed_time IS '本次关注或重新关注时间';

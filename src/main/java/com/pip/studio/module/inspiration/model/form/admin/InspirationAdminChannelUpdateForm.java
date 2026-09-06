@@ -122,6 +122,7 @@ public class InspirationAdminChannelUpdateForm {
     @NotNull
     private Integer sortWeight;
 
+    @Schema(description = "可选操作备注，单渠道编辑不要求填写；批量任务可传入其操作原因")
     @Size(max = 500)
     private String reason = "";
 

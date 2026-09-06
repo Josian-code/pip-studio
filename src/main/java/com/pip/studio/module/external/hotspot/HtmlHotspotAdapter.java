@@ -31,16 +31,10 @@ class HtmlHotspotAdapter {
     private static final Set<String> URL_ATTRIBUTES = Set.of(
             "href", "src", "data-src", "data-original", "data-lazy-src", "data-lazy", "data-url", "data-image", "poster"
     );
-    private final BiFunction<String, String, String> bodyLoader;
-    private final Function<HotspotConfiguredRequest, String> requestLoader;
+    private final Function<HotspotConfiguredRequest, HotspotConfiguredRequest.Response> requestLoader;
+    private final HotspotWebCrawlPolicy crawlPolicy = new HotspotWebCrawlPolicy();
 
-    private HtmlHotspotAdapter(BiFunction<String, String, String> bodyLoader) {
-        this.bodyLoader = bodyLoader;
-        this.requestLoader = null;
-    }
-
-    private HtmlHotspotAdapter(Function<HotspotConfiguredRequest, String> requestLoader) {
-        this.bodyLoader = null;
+    private HtmlHotspotAdapter(Function<HotspotConfiguredRequest, HotspotConfiguredRequest.Response> requestLoader) {
         this.requestLoader = requestLoader;
     }
 
@@ -51,7 +45,7 @@ class HtmlHotspotAdapter {
      * @return HTML adapter
      */
     public static HtmlHotspotAdapter withBodyLoader(BiFunction<String, String, String> bodyLoader) {
-        return new HtmlHotspotAdapter(bodyLoader);
+        return withRequestLoader(request -> bodyLoader.apply(request.url(), request.referer()));
     }
 
     /**
@@ -61,7 +55,21 @@ class HtmlHotspotAdapter {
      * @return HTML adapter
      */
     public static HtmlHotspotAdapter withRequestLoader(Function<HotspotConfiguredRequest, String> requestLoader) {
-        return new HtmlHotspotAdapter(requestLoader);
+        return withResponseLoader(request -> new HotspotConfiguredRequest.Response(
+                requestLoader.apply(request), Map.of(), request.url()));
+    }
+
+    public static HtmlHotspotAdapter withResponseLoader(
+            Function<HotspotConfiguredRequest, HotspotConfiguredRequest.Response> loader) {
+        return new HtmlHotspotAdapter(loader);
+    }
+
+    private String loadBody(HotspotConfiguredRequest request, HtmlConfig config) {
+        HotspotConfiguredRequest.Response response = requestLoader.apply(request.withMaxResponseBytes(4 * 1024 * 1024));
+        if (response == null) throw new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED);
+        String encoding = config.rawConfig().path("encoding").asText("");
+        return encoding.isBlank() ? response.body()
+                : new String(response.bodyBytes(), java.nio.charset.Charset.forName(encoding));
     }
 
     public HotspotFetchResult fetch(HotspotFetchChannelDTO channel, int limit) {
@@ -71,9 +79,7 @@ class HtmlHotspotAdapter {
             return HotspotFetchResult.success(safeChannel, List.of(), HotspotChannelBlockedStageEnum.DISCOVER_URL.getValue(), true);
         }
         HotspotConfiguredRequest request = config.request();
-        String body = JsonPayloads.valueOrEmpty(requestLoader == null
-                ? bodyLoader.apply(config.endpointUrl(), config.referer())
-                : requestLoader.apply(request));
+        String body = JsonPayloads.valueOrEmpty(loadBody(request, config));
         if (body.strip().isBlank()) {
             throw new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED);
         }
@@ -92,12 +98,18 @@ class HtmlHotspotAdapter {
                 "",
                 "",
                 "",
-                diagnosticJson(
+                withPageTitle(document, diagnosticJson(
                         effectiveConfig,
                         items.size(),
                         partial ? "empty_selector_result" : ""
-                )
+                ))
         );
+    }
+
+    private String withPageTitle(Document document, String diagnosticJson) {
+        ObjectNode diagnostic = (ObjectNode) JsonPayloads.parseJson(diagnosticJson);
+        diagnostic.put("pageTitle", HotspotTextSanitizer.cleanHtmlText(document.title()));
+        return diagnostic.toString();
     }
 
     private HtmlConfig htmlConfig(HotspotFetchChannelDTO channel) {
@@ -274,11 +286,13 @@ class HtmlHotspotAdapter {
         }
         List<Element> candidates = HotspotSelectorCache.select(document, itemSelector);
         ArrayList<HotspotFetchedItem> result = new ArrayList<>();
+        long detailDeadline = System.nanoTime() + java.time.Duration.ofSeconds(45).toNanos();
         for (Element element : candidates) {
             if (limit > 0 && result.size() >= limit) {
                 break;
             }
-            String title = HotspotTextSanitizer.cleanHtmlText(selectedText(element, config.titleSelector()));
+            String title = HotspotTextSanitizer.cleanHtmlText(selectedValue(element, config.titleSelector(),
+                    config.rawConfig().path("titleAttribute").asText("")));
             if (title.isBlank()) {
                 continue;
             }
@@ -291,13 +305,14 @@ class HtmlHotspotAdapter {
                     : Math.max(candidates.size(), 1);
             HeatSignal heatSignal = heatSignal(rawHeatValue, rankNo, rankWindow * 5D);
             String publishedAt = selectedValue(element, config.publishedAtSelector(), config.publishedAtAttribute());
-            String summary = HotspotTextSanitizer.summary(selectedText(element, config.summarySelector()), 0);
+            String summary = HotspotTextSanitizer.summary(selectedValue(element, config.summarySelector(),
+                    config.rawConfig().path("summaryAttribute").asText("")), 0);
             if (summary.isBlank()) {
                 summary = title;
             }
             String rawHeatText = firstNotBlank(
                     configuredHtmlRawHeatText(element, config),
-                    selectedText(element, config.hotSelector())
+                    selectedOptionalValue(element, config.hotSelector(), "")
             );
             String url = configuredHtmlUrl(element, config);
             String imageUrl = configuredHtmlImageUrl(element, config);
@@ -319,7 +334,36 @@ class HtmlHotspotAdapter {
             String rawContent = config.contentSelector().isBlank() || contentElement == null
                     ? ""
                     : contentElement.html();
-            HotspotTextSanitizer.SanitizedContent content = HotspotTextSanitizer.sanitizeConfiguredBody(
+            if (rawContent.isBlank() && "feed".equals(config.rawConfig().path("collectionMode").asText(""))) {
+                Element description = selectedElement(element, config.summarySelector());
+                String attribute = config.rawConfig().path("summaryAttribute").asText("");
+                rawContent = description == null ? "" : attribute.isBlank()
+                        ? description.html() : description.attr(attribute);
+            }
+            String detailSelector = config.rawConfig().path("detailContentSelector").asText("");
+            if (!detailSelector.isBlank()) {
+                if (url.isBlank()) {
+                    throw new BusinessException(Code.HOTSPOT_SOURCE_PARSE_FAILED, "详情正文抓取缺少条目链接");
+                }
+                checkDetailDeadline(detailDeadline);
+                var decision = crawlPolicy.evaluate(url, true, false, List.of(),
+                        robots -> requestLoader.apply(HotspotConfiguredRequest.get(robots, url)));
+                if (!decision.allowed()) {
+                    throw new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED, "详情页 robots 禁止采集");
+                }
+                checkDetailDeadline(detailDeadline);
+                Document detail = Jsoup.parse(loadBody(HotspotConfiguredRequest.get(url, config.endpointUrl()), config), url);
+                checkDetailDeadline(detailDeadline);
+                Element bodyElement = HotspotSelectorCache.selectFirst(detail, detailSelector);
+                if (bodyElement == null) {
+                    throw new BusinessException(Code.HOTSPOT_SOURCE_PARSE_FAILED, "详情正文选择器未匹配内容");
+                }
+                rawContent = bodyElement.html();
+            }
+            HotspotTextSanitizer.SanitizedContent content = "feed".equals(config.rawConfig().path("collectionMode").asText(""))
+                    ? HotspotTextSanitizer.sanitizeFeedContent(rawContent, config.contentFormat(),
+                            firstNotBlank(url, config.referer(), config.endpointUrl()))
+                    : HotspotTextSanitizer.sanitizeConfiguredBody(
                     rawContent,
                     config.contentFormat(),
                     firstNotBlank(url, config.referer(), config.endpointUrl()),
@@ -377,6 +421,13 @@ class HtmlHotspotAdapter {
             ).withContent(content.format(), content.body(), sourceUpdatedAt));
         }
         return result;
+    }
+
+    private void checkDetailDeadline(long deadline) {
+        // ponytail: reuse bounded HTTP requests and collection retries; never publish an incomplete full-content batch.
+        if (Thread.currentThread().isInterrupted() || System.nanoTime() >= deadline) {
+            throw new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED, "详情正文抓取超时或已取消，请减少单次条目数后重试");
+        }
     }
 
     private HeatSignal heatSignal(double rawHeatValue, int rankNo, double rankFallbackHot) {
@@ -452,7 +503,7 @@ class HtmlHotspotAdapter {
     private String configuredHtmlMetricJson(Element element, HtmlConfig config) {
         if (config.metricSelectors().isEmpty()) {
             ObjectNode fallback = JsonPayloads.objectNode();
-            String hotValue = HotspotTextSanitizer.cleanHtmlText(selectedText(element, config.hotSelector()));
+            String hotValue = HotspotTextSanitizer.cleanHtmlText(selectedOptionalValue(element, config.hotSelector(), ""));
             if (!hotValue.isBlank()) {
                 if (!HotspotMetricTextParser.putNumberMetricText(fallback, "hot", hotValue)) {
                     fallback.put("hot", hotValue);

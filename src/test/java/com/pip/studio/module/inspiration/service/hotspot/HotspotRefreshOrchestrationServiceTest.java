@@ -560,7 +560,7 @@ class HotspotRefreshOrchestrationServiceTest {
     }
 
     @Test
-    void adminRecoveryClearsManualInterventionAndSubmitsStandardRetryJob() {
+    void adminRecoveryKeepsManualInterventionWhileStandardRetryJobIsQueued() {
         TbInspirationChannel channel = executableChannel();
         channel.setId(71L);
         channel.setChannelKey("recovery-channel");
@@ -578,6 +578,8 @@ class HotspotRefreshOrchestrationServiceTest {
         when(channelMapper.selectOne(any())).thenReturn(channel);
         when(fetchService.hasExecutableConfig(any(HotspotFetchChannelDTO.class))).thenReturn(true);
         when(jobService.hasActiveHotspotChannelJob("recovery-channel")).thenReturn(false);
+        when(channelMapper.selectById(channel.getId())).thenReturn(channel);
+        when(channelMapper.updateById(any(TbInspirationChannel.class))).thenReturn(1);
         when(rateLimitService.acquireChannelRefresh(100L, "recovery-channel"))
                 .thenReturn(HotspotRateLimitService.RateLimitResult.passed());
         when(commandService.createCommandRef(any(WorkspaceRequestContext.class), any()))
@@ -615,13 +617,16 @@ class HotspotRefreshOrchestrationServiceTest {
 
         assertThat(result.getJobId()).isEqualTo(201L);
         assertThat(result.getJobStatus()).isEqualTo("queued");
-        assertThat(channel.getLifecycleStatus()).isEqualTo("active");
-        assertThat(channel.getManualRequired()).isFalse();
-        assertThat(channel.getManualRequiredReason()).isEmpty();
-        assertThat(channel.getManualRequiredTime()).isNull();
-        assertThat(channel.getNextCollectTime()).isNotNull();
-        verify(channelMapper).updateById(channel);
-        verify(jobService).lockHotspotChannelJobCreation("recovery-channel");
+        assertThat(channel.getLifecycleStatus()).isEqualTo("restricted");
+        assertThat(channel.getManualRequired()).isTrue();
+        assertThat(channel.getRecoveryStatus()).isEqualTo("pending_it");
+        assertThat(channel.getRecoveryRepairJobId()).isEqualTo(201L);
+        assertThat(channel.getManualRequiredTime()).isNotNull();
+        verify(channelMapper).updateById(any(TbInspirationChannel.class));
+        verify(jobService, times(2)).lockHotspotChannelJobCreation("recovery-channel");
+        assertThatThrownBy(() -> service.submitAdminSourceRecoveryJob(
+                WorkspaceRequestContext.builder().workspaceId(100L).operatorUserId(200L).build(),
+                71L, "another-key")).isInstanceOf(BusinessException.class).hasMessageContaining("IT");
         verify(commandService).createCommandRef(
                 any(WorkspaceRequestContext.class),
                 any()
@@ -630,6 +635,48 @@ class HotspotRefreshOrchestrationServiceTest {
                 any(WorkspaceRequestContext.class),
                 any()
         );
+    }
+
+    @Test
+    void recoveryDoesNotClearRestrictionWhenCollectedChannelWasChangedDuringFetch() {
+        TbInspirationChannel channel = executableChannel();
+        channel.setId(71L);
+        channel.setChannelKey("recovery-channel");
+        channel.setLifecycleStatus("restricted");
+        channel.setManualRequired(true);
+        channel.setConfigHash("current-config");
+        channel.setSourceUrl("https://example.com/current.xml");
+        channel.setRecoveryRepairJobId(1L);
+        channel.setRecoveryRepairConfigHash(HotspotChannelRecoveryPolicy.configFingerprint(channel));
+        TbInspirationChannel changed = executableChannel();
+        changed.setId(71L);
+        changed.setChannelKey("recovery-channel");
+        changed.setLifecycleStatus("restricted");
+        changed.setManualRequired(true);
+        changed.setConfigHash("new-config");
+        changed.setSourceUrl("https://example.com/new.xml");
+
+        var channelMapper = mock(TbInspirationChannelMapper.class);
+        var sourceFetchService = mock(HotspotSourceFetchService.class);
+        var executor = mock(HotspotChannelCollectionExecutor.class);
+        var service = new HotspotRefreshOrchestrationService(
+                channelMapper, null, sourceFetchService, null, null, mock(JobService.class), null, null, null, null, null, null
+        );
+        service.setChannelCollectionExecutor(executor);
+        when(sourceFetchService.hasExecutableConfig(any())).thenReturn(true);
+        when(channelMapper.selectById(71L)).thenReturn(channel, changed);
+        when(executor.execute(any(), any(), any())).thenReturn(
+                HotspotRefreshVO.builder().ok(true).refreshedCount(1).build());
+
+        var result = service.recoverSource(
+                new HotspotCollectExecutionContext(1L, "token", 100L, 200L, "retry", 71L),
+                "recovery-channel",
+                () -> false
+        );
+
+        assertThat(result.getOk()).isFalse();
+        assertThat(result.getMessage()).contains("未恢复");
+        verify(channelMapper, times(2)).selectById(71L);
     }
 
     @Test
@@ -1170,6 +1217,90 @@ class HotspotRefreshOrchestrationServiceTest {
         when(followMapper.countActiveSubscriptionWorkspaces(71L)).thenReturn(1L);
 
         assertThat(isCollectableChannel(onFollowSubscriptionChannel(), followMapper)).isTrue();
+    }
+
+    @Test
+    void manualOnFollowCollectionWithoutSubscribersIsAcceptedAndExecutedButNotScheduled() {
+        TbInspirationChannel channel = onFollowSubscriptionChannel();
+        var channels = mock(TbInspirationChannelMapper.class);
+        var follows = mock(TbInspirationUserFollowMapper.class);
+        var fetch = mock(HotspotSourceFetchService.class);
+        var commands = mock(CommandService.class);
+        var jobs = mock(JobService.class);
+        var executor = mock(HotspotChannelCollectionExecutor.class);
+        var rateLimit = mock(HotspotRateLimitService.class);
+        var plan = new HotspotCollectPlanService(channels, null, fetch, null, follows);
+        when(channels.selectById(channel.getId())).thenReturn(channel);
+        when(fetch.hasExecutableConfig(any())).thenReturn(true);
+        when(follows.countActiveSubscriptionWorkspaces(channel.getId())).thenReturn(0L);
+        when(commands.createCommandRef(any(), any())).thenAnswer(invocation -> commandRef(101L, invocation.getArgument(0)));
+        when(jobs.createJobRef(any(), any())).thenAnswer(invocation ->
+                jobRef(201L, invocation.getArgument(0), invocation.getArgument(1)));
+        var service = new HotspotRefreshOrchestrationService(channels, null, fetch, null, commands,
+                jobs, null, null, rateLimit, null, null, null);
+        service.setCollectPlanService(plan);
+        service.setChannelCollectionExecutor(executor);
+        var context = WorkspaceRequestContext.builder().workspaceId(100L).operatorUserId(200L)
+                .requestSource("admin.inspiration.news.channel.collect").build();
+
+        HotspotRefreshVO accepted = service.submitAdminSourceCollectJob(context, channel.getId(), "manual-zero-follow");
+        assertThat(accepted.getJobId()).isEqualTo(201L);
+        assertThat(plan.isScheduledCollectableChannel(channel)).isFalse();
+        var execution = new HotspotCollectExecutionContext(201L, "lease", 100L, 200L, "manual", channel.getId());
+        service.refreshSource(execution, channel.getChannelKey());
+        verify(executor).execute(eq(channel), eq(execution), any());
+
+        for (String status : List.of("paused", "disabled", "restricted")) {
+            channel.setLifecycleStatus(status);
+            channel.setSourceScope("workspace");
+            channel.setWorkspaceId(999L);
+            channel.setComplianceStatus("blocked");
+            channel.setManualRequired(true);
+            assertThat(service.submitAdminSourceCollectJob(context, channel.getId(), status).getOk()).isTrue();
+            assertThat(service.submitAdminSourceValidationJob(context, channel.getId(), status).getOk()).isTrue();
+            assertThat(service.submitAdminSourceEnableJob(context, channel.getId(), status).getOk()).isTrue();
+            service.collectAdminSource(execution, channel.getChannelKey(), () -> false);
+            assertThat(plan.isCollectableChannel(channel, true)).isFalse();
+            assertThat(channel.getLifecycleStatus()).isEqualTo(status);
+            assertThat(channel.getWorkspaceId()).isEqualTo(999L);
+        }
+        verify(rateLimit, never()).acquireChannelRefresh(any(), any());
+        var submitted = org.mockito.ArgumentCaptor.forClass(JobCreateForm.class);
+        verify(jobs, times(10)).createJobRef(any(), submitted.capture());
+        assertThat(submitted.getValue().getInputJson()).contains("validateAndEnableHotspotChannel", "enable_fingerprint");
+        channel.setEntryType("route_template");
+        assertThatThrownBy(() -> service.submitAdminSourceCollectJob(context, channel.getId(), "template"))
+                .hasMessageContaining("参数模板");
+        channel.setEntryType("executable_channel");
+        org.mockito.Mockito.doThrow(new BusinessException(Code.INSP_ADMIN_FORBIDDEN))
+                .when(jobs).requireSystemTaskOperator(100L, 200L);
+        assertThatThrownBy(() -> service.submitAdminSourceCollectJob(context, channel.getId(), "forged"))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.collectAdminSource(execution, channel.getChannelKey(), () -> false))
+                .isInstanceOf(BusinessException.class);
+        channel.setLifecycleStatus("active");
+        channel.setComplianceStatus("blocked");
+        assertThat(plan.isCollectableChannel(channel, true)).isFalse();
+        channel.setComplianceStatus("allowed");
+        channel.setManualRequired(true);
+        assertThat(plan.isCollectableChannel(channel, true)).isFalse();
+    }
+
+    @Test
+    void onlyAuthorizedAdminValidationBypassesGovernanceWithoutWritingFacts() {
+        TbInspirationChannel channel = executableChannel();
+        channel.setComplianceStatus("blocked");
+        channel.setLifecycleStatus("disabled");
+        var fetch = mock(HotspotChannelFetchService.class);
+        var stages = new HotspotCollectStageExecutor();
+        var validation = new HotspotChannelValidationService(mock(HotspotChannelConfigGuard.class),
+                fetch, stages, java.time.Clock.systemUTC());
+        assertThat(validation.validate(channel, () -> false).blockedStage()).isEqualTo("compliance_blocked");
+        verify(fetch, never()).fetch(any());
+        validation.validate(channel, () -> false, true);
+        verify(fetch).fetch(channel);
+        assertThat(channel.getLifecycleStatus()).isEqualTo("disabled");
+        assertThat(channel.getComplianceStatus()).isEqualTo("blocked");
     }
 
     private String channelRequestDomain(TbInspirationChannel channel) throws Exception {

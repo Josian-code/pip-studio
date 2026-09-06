@@ -32,6 +32,11 @@ public class InspirationOpmlImportExecutionService {
             String inspirationType,
             Consumer<ImportProgress> progressConsumer
     ) {
+        return execute(context, previewToken, selectedKeys, inspirationType, java.util.Map.of(), progressConsumer);
+    }
+
+    public ImportResult execute(WorkspaceRequestContext context, String previewToken, List<String> selectedKeys,
+            String inspirationType, java.util.Map<String, String> typeOverrides, Consumer<ImportProgress> progressConsumer) {
         InspirationOpmlPreviewSnapshot snapshot = cacheService.require(
                 context.getWorkspaceId(),
                 context.getOperatorUserId(),
@@ -41,7 +46,7 @@ public class InspirationOpmlImportExecutionService {
                 ? Set.of()
                 : new LinkedHashSet<>(selectedKeys);
         List<InspirationOpmlPreviewEntry> targets = snapshot.items().stream()
-                .filter(item -> !"duplicate".equals(item.status()))
+                .filter(item -> Set.of("ready", "existing").contains(item.status()))
                 .filter(item -> selected.isEmpty() || selected.contains(item.itemKey()))
                 .toList();
         String activationPlanId = "opml_" + previewToken.substring(0, Math.min(24, previewToken.length()));
@@ -50,13 +55,31 @@ public class InspirationOpmlImportExecutionService {
         for (int index = 0; index < targets.size(); index++) {
             InspirationOpmlPreviewEntry item = targets.get(index);
             try {
-                persistenceService.createOrReuseImportedFeed(
+                persistenceService.requireSourceCreation(true);
+            } catch (com.pip.studio.common.exception.BusinessException ex) {
+                // 关闭开关后停止剩余新增，保留已导入结果及逐项失败清单。
+                if (!java.util.Objects.equals(ex.getCodeInt(), com.pip.studio.common.code.Code.INSPIRATION_SOURCE_CREATION_DISABLED.getCode())) throw ex;
+                for (int remaining = index; remaining < targets.size(); remaining++) {
+                    InspirationOpmlPreviewEntry skipped = targets.get(remaining);
+                    failures.add(new ImportFailure(skipped.itemKey(), skipped.title(), skipped.feedUrl(), clean(ex.getMessage())));
+                }
+                break;
+            }
+            try {
+                var settings = new com.pip.studio.module.inspiration.model.form.InspirationSubscriptionSettingsForm();
+                settings.setCustomTitle(item.title());
+                settings.setCategory(item.folderPath());
+                settings.setIsPrivate(item.isPrivate());
+                settings.setHideFromTimeline(item.hideFromTimeline());
+                persistenceService.createOrReuseImportedSubscription(
                         context,
                         item.feedUrl(),
                         item.title(),
-                        inspirationType,
+                        typeOverrides.getOrDefault(item.itemKey(),
+                                item.inspirationType() == null ? inspirationType : item.inspirationType()),
                         item.homeUrl(),
-                        activationPlanId
+                        activationPlanId,
+                        settings
                 );
                 succeeded++;
             } catch (Exception ex) {

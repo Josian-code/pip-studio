@@ -485,7 +485,8 @@ public class CommandService {
     }
 
     private void requireWorkspaceMember(Long workspaceId, Long operatorUserId) {
-        if (!workspaceApplicationService.isActiveMember(workspaceId, operatorUserId)) {
+        if (!workspaceApplicationService.isActiveMember(workspaceId, operatorUserId)
+                && !workspaceApplicationService.isSystemWorkspaceOperator(workspaceId, operatorUserId)) {
             throw new BusinessException(Code.ACCESS_DENIED);
         }
     }

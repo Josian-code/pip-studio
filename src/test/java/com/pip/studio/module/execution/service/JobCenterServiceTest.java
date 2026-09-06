@@ -180,6 +180,81 @@ class JobCenterServiceTest {
         assertThat(event.getPayload().toString()).contains("\"beforeStatus\":\"failed\"", "\"afterStatus\":\"queued\"");
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"recoverHotspotChannel", "validateAndEnableHotspotChannel"})
+    void genericTaskRetryCannotBypassChannelRepairEscalation(String action) {
+        UserRefDTO user = user(77L);
+        TbJob source = queuedTask(501L);
+        source.setWorkspaceId(100L);
+        source.setUserId(user.userId());
+        source.setType("hotspot_global_refresh");
+        source.setStatus("failed");
+        source.setInputJson("{\"action\":\"" + action + "\",\"channel_id\":71}");
+        when(jobMapper.selectById(501L)).thenReturn(source);
+        var result = service().retryJob(user, 501L);
+        assertThat(result.code()).isEqualTo(Code.TASK_RETRY_FAILED);
+        verify(jobMapper, never()).insert(any(TbJob.class));
+    }
+
+    @Test
+    void adminCanCancelUserChannelTaskWithoutImpersonatingItsCreator() {
+        var admin = new UserRefDTO(9L, "admin", "admin");
+        TbJob task = queuedTask(501L);
+        task.setWorkspaceId(999L);
+        task.setUserId(77L);
+        task.setType("hotspot_global_refresh");
+        task.setInputJson("{\"action\":\"refreshHotspotChannel\",\"channel_id\":71}");
+        when(jobMapper.selectById(501L)).thenReturn(task);
+        when(commandApplicationService.createCommand(any(), any())).thenAnswer(invocation ->
+                command(901L, "task.cancel", invocation.getArgument(0)));
+        assertThat(service().cancelJob(admin, 501L).code()).isEqualTo(Code.SUCCESS);
+        var context = ArgumentCaptor.forClass(WorkspaceRequestContext.class);
+        verify(commandApplicationService).createCommand(context.capture(), any());
+        assertThat(context.getValue().getWorkspaceId()).isEqualTo(com.pip.studio.common.constant.BasicConstant.SYSTEM_WORKSPACE_ID);
+        assertThat(context.getValue().getOperatorUserId()).isEqualTo(9L);
+        assertThat(task.getUserId()).isEqualTo(77L);
+        assertThat(task.getWorkspaceId()).isEqualTo(999L);
+        verify(workspaceContextResolver, never()).resolveCurrent(anyString());
+    }
+
+    @Test
+    void channelAdminAuthorityDoesNotGrantAccessToOtherUsersArticleJobs() {
+        TbJob task = queuedTask(501L);
+        task.setUserId(77L);
+        task.setType("article_generate");
+        when(jobMapper.selectById(501L)).thenReturn(task);
+        assertThat(service().cancelJob(new UserRefDTO(9L, "admin", "admin"), 501L).code()).isEqualTo(Code.TASK_NOT_FOUND);
+        task.setType("hotspot_global_refresh");
+        assertThat(service().cancelJob(user(9L), 501L).code()).isEqualTo(Code.TASK_NOT_FOUND);
+        verify(jobMapper, never()).updateById(any(TbJob.class));
+    }
+
+    @Test
+    void adminRetryOfWorkspaceChannelUsesSystemCommandAndExplicitAdminCollection() {
+        var admin = new UserRefDTO(9L, "admin", "admin");
+        TbJob source = queuedTask(501L);
+        source.setWorkspaceId(999L);
+        source.setUserId(77L);
+        source.setType("hotspot_global_refresh");
+        source.setStatus("failed");
+        source.setInputJson("{\"action\":\"refreshHotspotChannel\",\"channel_key\":\"user-feed\",\"channel_id\":71}");
+        when(jobMapper.selectById(501L)).thenReturn(source);
+        when(commandApplicationService.createCommand(any(), any())).thenAnswer(invocation ->
+                command(901L, "task.retry", invocation.getArgument(0)));
+        doAnswer(invocation -> {
+            ((TbJob) invocation.getArgument(0)).setId(777L);
+            return 1;
+        }).when(jobMapper).insert(any(TbJob.class));
+        assertThat(service().retryJob(admin, 501L).code()).isEqualTo(Code.SUCCESS);
+        var created = ArgumentCaptor.forClass(TbJob.class);
+        verify(jobMapper).insert(created.capture());
+        assertThat(created.getValue().getUserId()).isEqualTo(9L);
+        assertThat(created.getValue().getWorkspaceId()).isEqualTo(com.pip.studio.common.constant.BasicConstant.SYSTEM_WORKSPACE_ID);
+        assertThat(created.getValue().getInputJson()).contains("\"action\":\"adminCollectHotspotChannel\"", "\"channel_id\":71");
+        assertThat(source.getUserId()).isEqualTo(77L);
+        assertThat(source.getWorkspaceId()).isEqualTo(999L);
+    }
+
     @Test
     void taskDetailIncludesJobEventsAndArtifacts() {
         UserRefDTO user = user(77L);

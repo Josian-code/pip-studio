@@ -10,7 +10,7 @@ package com.pip.studio.module.material.model.dto;
  * @param sourceType        来源类型
  * @param storageKind       存储类型
  * @param storageKey        存储 Key
- * @param publicUrl         公开访问 URL
+ * @param publicUrl         同源访问路径
  * @param fileName          文件名
  * @param contentType       内容类型
  * @param sizeBytes         字节大小

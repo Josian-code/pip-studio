@@ -1,6 +1,7 @@
 package com.pip.studio.module.inspiration.service.hotspot;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -70,10 +71,6 @@ public class HotspotPersistenceService {
     private static final int MAX_OFF_BOARD_TRACKING_ITEMS = 100;
     // 渠道未配置采集间隔时使用的默认秒数。
     private static final int DEFAULT_REFRESH_INTERVAL_SECONDS = 1800;
-    // 订阅专属渠道连续失败达到人工介入状态的阈值；系统热榜保持退避重试，不自动停采。
-    private static final int MANUAL_REQUIRED_FAILURE_THRESHOLD = 5;
-    // 已有可读内容的订阅渠道连续失败后使用的低频探测间隔，避免短时故障永久锁死渠道。
-    private static final int DEGRADED_SUBSCRIPTION_RETRY_SECONDS = 6 * 60 * 60;
     // 渠道内容和采集历史的滚动保留天数。
     private static final int ROLLING_RETENTION_DAYS = 7;
     // 公共热榜渠道场景值。
@@ -154,6 +151,12 @@ public class HotspotPersistenceService {
     private final ChannelItemContentStorage contentStorage;
     private final InspirationMediaCodec mediaCodec;
     private final PersistenceExecutionSnapshotFactory executionSnapshotFactory;
+    private HotspotChannelRecoveryPolicy recoveryPolicy = new HotspotChannelRecoveryPolicy();
+
+    @Autowired
+    public void setRecoveryPolicy(HotspotChannelRecoveryPolicy recoveryPolicy) {
+        this.recoveryPolicy = recoveryPolicy;
+    }
 
     @Autowired
     public HotspotPersistenceService(
@@ -669,6 +672,10 @@ public class HotspotPersistenceService {
             return PersistResult.empty();
         }
         TbInspirationCollectRecord collectRecord = findCollectRecord(runId);
+        JsonNode executionProfiles = JsonPayloads.parseJson(collectRecord == null ? "{}" : collectRecord.getExecutionSnapshotJson())
+                .path("profiles");
+        int retentionDays = com.pip.studio.module.inspiration.service.ops.InspirationConfigPolicy
+                .effective("retention", executionProfiles.path("retention").path("config")).path("channelItemDays").asInt();
         LocalDateTime capturedTime = collectRecord == null
                 ? utcNow()
                 : defaultTime(collectRecord.getStartedTime(), utcNow());
@@ -724,7 +731,8 @@ public class HotspotPersistenceService {
                     prepared,
                     channelResults.size() + 1,
                     capturedTime,
-                    authoritativeCurrentState
+                    authoritativeCurrentState,
+                    retentionDays
             ));
         }
         upsertChannelItems(channelResults);
@@ -819,7 +827,8 @@ public class HotspotPersistenceService {
                     channelItem,
                     row,
                     capturedTime,
-                    batchContext
+                    batchContext,
+                    retentionDays
             );
             if (changed) {
                 updated++;
@@ -845,7 +854,7 @@ public class HotspotPersistenceService {
                     capturedTime
             ));
         }
-        classifyTargets(classificationTargets);
+        classifyTargets(classificationTargets, executionProfiles.path("industry"));
         if (authoritativeCurrentState && failed == 0) {
             offBoardObservationCount = appendOffBoardObservations(
                     channel,
@@ -1248,7 +1257,8 @@ public class HotspotPersistenceService {
             PreparedFetchedItem prepared,
             int fallbackRank,
             LocalDateTime capturedTime,
-            boolean authoritativeCurrentState
+            boolean authoritativeCurrentState,
+            int retentionDays
     ) {
         HotspotFetchedItem row = prepared.row();
         TbInspirationChannelItem channelItem = prepared.channelItem();
@@ -1272,7 +1282,8 @@ public class HotspotPersistenceService {
                 prepared.channelItemKey(),
                 changed,
                 inserted,
-                authoritativeCurrentState
+                authoritativeCurrentState,
+                retentionDays
         );
         ChangeType changeType = inserted ? ChangeType.INSERTED : changed ? ChangeType.UPDATED : ChangeType.UNCHANGED;
         boolean heatInputChanged = inserted || authoritativeCurrentState
@@ -1416,7 +1427,8 @@ public class HotspotPersistenceService {
             String channelItemKey,
             boolean changed,
             boolean inserted,
-            boolean authoritativeCurrentState
+            boolean authoritativeCurrentState,
+            int retentionDays
     ) {
         boolean hotlist = isHotlist(channel);
         HotspotTrendSnapshotCalculator.HeatScoreCalculation heatCalculation = hotlist
@@ -1490,7 +1502,7 @@ public class HotspotPersistenceService {
         } else if (inserted) {
             item.setPresenceStatus("suppressed");
         }
-        item.setExpireTime(capturedTime.plusDays(ROLLING_RETENTION_DAYS));
+        item.setExpireTime(capturedTime.plusDays(retentionDays));
         item.setMetaJson(channelItemMetaJson(item.getMetaJson(), channel, row, heatCalculation, capturedTime));
     }
 
@@ -1664,7 +1676,8 @@ public class HotspotPersistenceService {
             TbInspirationChannelItem channelItem,
             HotspotFetchedItem row,
             LocalDateTime capturedTime,
-            PersistenceBatchContext batchContext
+            PersistenceBatchContext batchContext,
+            int retentionDays
     ) {
         String lifecycle = RETRACTED.equals(clean(row.sourceLifecycle())) ? RETRACTED : DELETED;
         boolean changed = !lifecycle.equals(clean(channelItem.getPresenceStatus()));
@@ -1676,7 +1689,7 @@ public class HotspotPersistenceService {
         channelItem.setHeatScore(BigDecimal.ZERO);
         channelItem.setSourceUpdatedTime(defaultTime(parseTime(row.sourceUpdatedAt()), capturedTime));
         channelItem.setLastSeenTime(capturedTime);
-        channelItem.setExpireTime(capturedTime.plusDays(ROLLING_RETENTION_DAYS));
+        channelItem.setExpireTime(capturedTime.plusDays(retentionDays));
         channelItem.setMetricJson(mergeRemovalMetricJson(channelItem.getMetricJson(), row));
         channelItem.setMetaJson(mergeRemovalMetaJson(channelItem.getMetaJson(), row, capturedTime));
         batchContext.markChannelItemDirty(channelItem);
@@ -2100,7 +2113,7 @@ public class HotspotPersistenceService {
         batchContext.markObservationPartitionReady();
     }
 
-    private void classifyTargets(List<ClassificationTarget> targets) {
+    private void classifyTargets(List<ClassificationTarget> targets, JsonNode snapshot) {
         if (targets == null
                 || targets.isEmpty()
                 || itemIndustryMapper == null
@@ -2109,10 +2122,14 @@ public class HotspotPersistenceService {
                 || textClassifier == null) {
             return;
         }
-        TbInspirationConfigProfile industryProfile = publishedProfile("industry");
-        if (industryProfile == null) {
-            return;
-        }
+        TbInspirationConfigProfile industryProfile = snapshot.path("id").canConvertToLong()
+                ? configProfileMapper.selectById(snapshot.path("id").asLong())
+                : snapshot.has("config") ? null : publishedProfile("industry");
+        JsonNode policy = com.pip.studio.module.inspiration.service.ops.InspirationConfigPolicy
+                .effective("industry", snapshot.has("config") ? snapshot.path("config")
+                        : JsonPayloads.parseJson(industryProfile == null ? "{}" : industryProfile.getConfigJson()));
+        if (!policy.path("autoClassificationEnabled").asBoolean()) return;
+        int minimumConfidencePercent = policy.path("minimumAutoConfidencePercent").asInt();
         Map<String, TbInspirationIndustry> industriesByKey = safeList(industryMapper.selectList(
                 new LambdaQueryWrapper<TbInspirationIndustry>()
                         .eq(TbInspirationIndustry::getClassificationScope, "content")
@@ -2128,6 +2145,7 @@ public class HotspotPersistenceService {
         if (industriesByKey.isEmpty()) {
             return;
         }
+        var classificationRules = textClassifier.compile(industriesByKey.values());
         Map<IndustryTargetRef, ClassificationTarget> uniqueTargets = new LinkedHashMap<>();
         for (ClassificationTarget target : targets) {
             if (target != null && target.targetId() != null && !clean(target.targetType()).isBlank()) {
@@ -2167,15 +2185,18 @@ public class HotspotPersistenceService {
         List<PendingIndustryRelation> pending = new ArrayList<>();
         for (Map.Entry<IndustryTargetRef, ClassificationTarget> entry : uniqueTargets.entrySet()) {
             ClassificationTarget target = entry.getValue();
-            List<HotspotTextClassifier.IndustryMatch> matches = textClassifier.classify(
+            List<HotspotTextClassifier.IndustryMatch> matches = classificationRules.classify(
                     target.title(),
                     target.summary(),
-                    target.mediaType()
+                    ""
             );
             if (matches == null || matches.isEmpty()) {
                 continue;
             }
             HotspotTextClassifier.IndustryMatch match = matches.getFirst();
+            if (match.confidence().multiply(BigDecimal.valueOf(100)).compareTo(BigDecimal.valueOf(minimumConfidencePercent)) < 0) {
+                continue;
+            }
             TbInspirationIndustry industry = industriesByKey.get(clean(match.industryKey()));
             if (industry == null) {
                 continue;
@@ -2185,9 +2206,7 @@ public class HotspotPersistenceService {
                     List.of()
             );
             boolean hasManualPrimary = existingRelations.stream().anyMatch(relation ->
-                    Boolean.TRUE.equals(relation.getPrimary())
-                            && "manual".equals(clean(relation.getMatchType()))
-            );
+                    "manual".equals(clean(relation.getMatchType())));
             if (hasManualPrimary) {
                 continue;
             }
@@ -2235,7 +2254,7 @@ public class HotspotPersistenceService {
             relation.setConfidence(clampConfidence(match.confidence()));
             relation.setEvidenceJson(industryEvidenceJson(match));
             relation.setClassifierVersion(defaultText(match.classifierVersion(), "unknown"));
-            relation.setIndustryProfileId(industryProfile.getId());
+            relation.setIndustryProfileId(industryProfile == null ? null : industryProfile.getId());
             relation.setOperatorUserId(null);
             relation.setCorrectedTime(null);
             relation.setCorrectionReason(REASON_NONE);
@@ -2257,6 +2276,11 @@ public class HotspotPersistenceService {
         if (channel == null) {
             return;
         }
+        // 旧配置的在途结果不能覆盖管理员刚保存的配置、游标或治理状态。
+        if (!matchesExecutionConfig(channel, record)) {
+            return;
+        }
+        boolean wasManualRequired = Boolean.TRUE.equals(channel.getManualRequired());
         channel.setLastCollectRecordId(record.getId());
         if (authoritative) {
             channel.setLastSnapshotCollectRecordId(record.getId());
@@ -2272,10 +2296,17 @@ public class HotspotPersistenceService {
             adaptiveRefreshPolicy.apply(channel, decision);
         }
         channel.setNextCollectTime(finishedTime.plusSeconds(effectiveIntervalSeconds));
-        channel.setManualRequired(false);
-        channel.setManualRequiredReason(REASON_NONE);
-        channel.setManualRequiredTime(null);
+        if (fetchResult != null && !fetchResult.partial() && fetchResult.errorCode().isBlank()
+                && result != null && (result.validCount() > 0 || authoritative
+                || fetchResult.notModified() && channel.getLastSnapshotCollectRecordId() != null)) {
+            recoveryPolicy.succeeded(channel, record);
+        }
         channelMapper.updateById(channel);
+        if (wasManualRequired && !Boolean.TRUE.equals(channel.getManualRequired())) {
+            channelMapper.update(null, Wrappers.<TbInspirationChannel>lambdaUpdate()
+                    .eq(TbInspirationChannel::getId, channel.getId())
+                    .set(TbInspirationChannel::getManualRequiredTime, null));
+        }
     }
 
     private void updateChannelAfterFailure(
@@ -2285,40 +2316,14 @@ public class HotspotPersistenceService {
             int retryAfterSeconds
     ) {
         TbInspirationChannel channel = findChannel(record.getChannelId());
-        if (channel == null) {
+        if (channel == null || !matchesExecutionConfig(channel, record)) {
             return;
         }
-        int consecutiveFailures = consecutiveFailureCount(channel.getId());
-        int backoffSeconds = Math.max(
-                failureBackoffSeconds(consecutiveFailures),
-                Math.max(0, retryAfterSeconds)
-        );
-        boolean hotlistChannel = Boolean.TRUE.equals(channel.getHotlistEnabled());
-        boolean failureThresholdReached = consecutiveFailures >= MANUAL_REQUIRED_FAILURE_THRESHOLD;
-        boolean preserveReadableSubscription = !hotlistChannel
-                && failureThresholdReached
-                && hasReadableChannelItems(channel);
-        boolean manualRequired = !hotlistChannel
-                && failureThresholdReached
-                && !preserveReadableSubscription;
-        if (preserveReadableSubscription) {
-            backoffSeconds = Math.max(backoffSeconds, DEGRADED_SUBSCRIPTION_RETRY_SECONDS);
-        }
+        Long previousRepairJob = channel.getRecoveryRepairJobId();
+        int backoffSeconds = recoveryPolicy.failed(channel, record, finishedTime, retryAfterSeconds);
+        boolean manualRequired = Boolean.TRUE.equals(channel.getManualRequired());
         channel.setLastCollectRecordId(record.getId());
         channel.setNextCollectTime(finishedTime.plusSeconds(backoffSeconds));
-        if (manualRequired) {
-            channel.setManualRequired(true);
-            channel.setManualRequiredReason(bounded(defaultText(errorMessage, "consecutive_collect_failure"), 255));
-            channel.setManualRequiredTime(finishedTime);
-            channel.setLifecycleStatus("restricted");
-        } else if (hotlistChannel || preserveReadableSubscription) {
-            channel.setManualRequired(false);
-            channel.setManualRequiredReason(REASON_NONE);
-            channel.setManualRequiredTime(null);
-            if ("restricted".equals(channel.getLifecycleStatus())) {
-                channel.setLifecycleStatus("active");
-            }
-        }
         if (adaptiveRefreshPolicy != null) {
             adaptiveRefreshPolicy.apply(
                     channel,
@@ -2331,33 +2336,17 @@ public class HotspotPersistenceService {
             );
         }
         channelMapper.updateById(channel);
-    }
-
-    private boolean hasReadableChannelItems(TbInspirationChannel channel) {
-        if (channel == null || channel.getId() == null || channelItemMapper == null) {
-            return false;
-        }
-        try {
-            LambdaQueryWrapper<TbInspirationChannelItem> query =
-                    new LambdaQueryWrapper<TbInspirationChannelItem>()
-                            .eq(TbInspirationChannelItem::getChannelId, channel.getId())
-                            .eq(TbInspirationChannelItem::getPresenceStatus, "active");
-            if ("system".equals(clean(channel.getSourceScope()))) {
-                query.isNull(TbInspirationChannelItem::getWorkspaceId);
-            } else if (channel.getWorkspaceId() != null) {
-                query.eq(TbInspirationChannelItem::getWorkspaceId, channel.getWorkspaceId());
-            }
-            Long count = channelItemMapper.selectCount(query);
-            return count != null && count > 0L;
-        } catch (Exception ex) {
-            log.warn("检查订阅渠道已有可读内容失败，保留低频重试，channelId={}", channel.getId(), ex);
-            return true;
+        if (previousRepairJob != null && channel.getRecoveryRepairJobId() == null) {
+            channelMapper.update(null, Wrappers.<TbInspirationChannel>lambdaUpdate()
+                    .eq(TbInspirationChannel::getId, channel.getId())
+                    .set(TbInspirationChannel::getRecoveryRepairJobId, null)
+                    .set(TbInspirationChannel::getRecoveryRepairConfigHash, null));
         }
     }
 
     private void updateChannelAfterSkipped(TbInspirationCollectRecord record, LocalDateTime finishedTime) {
         TbInspirationChannel channel = findChannel(record.getChannelId());
-        if (channel == null) {
+        if (channel == null || !matchesExecutionConfig(channel, record)) {
             return;
         }
         channel.setLastCollectRecordId(record.getId());
@@ -2365,35 +2354,11 @@ public class HotspotPersistenceService {
         channelMapper.updateById(channel);
     }
 
-    private int consecutiveFailureCount(Long channelId) {
-        if (collectRecordMapper == null || channelId == null) {
-            return 1;
-        }
-        List<TbInspirationCollectRecord> records = safeList(collectRecordMapper.selectList(
-                new LambdaQueryWrapper<TbInspirationCollectRecord>()
-                        .eq(TbInspirationCollectRecord::getChannelId, channelId)
-                        .orderByDesc(TbInspirationCollectRecord::getStartedTime)
-                        .orderByDesc(TbInspirationCollectRecord::getId)
-                        .last("limit " + MANUAL_REQUIRED_FAILURE_THRESHOLD)
-        ));
-        int count = 0;
-        for (TbInspirationCollectRecord record : records) {
-            if (!HotspotCollectRecordStatusEnum.isFailedValue(record.getStatus())
-                    && !HotspotCollectRecordStatusEnum.isPartialFailureValue(record.getStatus())) {
-                break;
-            }
-            count++;
-        }
-        return Math.max(1, count);
-    }
-
-    private int failureBackoffSeconds(int failureCount) {
-        return switch (Math.max(1, failureCount)) {
-            case 1 -> 60;
-            case 2 -> 300;
-            case 3 -> 900;
-            default -> 3600;
-        };
+    private boolean matchesExecutionConfig(TbInspirationChannel channel, TbInspirationCollectRecord record) {
+        String fingerprint = JsonPayloads.parseJson(record.getExecutionSnapshotJson())
+                .path("channel").path("executionConfigFingerprint").asText("");
+        return clean(record.getChannelConfigHash()).equals(configHash(channel))
+                && (fingerprint.isBlank() || fingerprint.equals(HotspotChannelRecoveryPolicy.configFingerprint(channel)));
     }
 
     private void applyCounts(TbInspirationCollectRecord record, PersistResult result) {
@@ -2467,7 +2432,9 @@ public class HotspotPersistenceService {
     }
 
     private TbInspirationChannel findChannel(Long channelId) {
-        return channelMapper == null || channelId == null ? null : channelMapper.selectById(channelId);
+        if (channelMapper == null || channelId == null) return null;
+        channelMapper.lockChannelForUpdate(channelId);
+        return channelMapper.selectById(channelId);
     }
 
     private TbInspirationPlatform findPlatform(Long platformId) {
@@ -3160,6 +3127,7 @@ public class HotspotPersistenceService {
     private String industryEvidenceJson(HotspotTextClassifier.IndustryMatch match) {
         ObjectNode evidence = JsonPayloads.objectNode();
         evidence.put("evidence", clean(match.evidence()));
+        evidence.set("matchedKeywords", JsonPayloads.toJsonNode(match.matchedKeywords()));
         return JsonPayloads.toJsonString(evidence);
     }
 
@@ -3296,7 +3264,8 @@ public class HotspotPersistenceService {
         if (row == null) {
             return BigDecimal.ZERO;
         }
-        double value = row.rawHeatValue() > 0 ? row.rawHeatValue() : row.hot();
+        // 排名估算值只用于计算渠道分，不能冒充来源原始指标。
+        double value = row.rawHeatValue();
         return BigDecimal.valueOf(Math.max(0D, value)).setScale(4, RoundingMode.HALF_UP);
     }
 

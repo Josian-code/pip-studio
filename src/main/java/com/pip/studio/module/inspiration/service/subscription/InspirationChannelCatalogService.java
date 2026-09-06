@@ -15,6 +15,7 @@ import com.pip.studio.module.inspiration.model.vo.InspirationSourceRecognitionVO
 import com.pip.studio.module.inspiration.model.vo.InspirationSourceSampleVO;
 import com.pip.studio.module.inspiration.service.hotspot.HotspotIdentityService;
 import com.pip.studio.module.inspiration.service.hotspot.HotspotSourceFetchService;
+import com.pip.studio.module.inspiration.service.ops.HotspotSubscriptionProviderProperties;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
 import com.pip.studio.module.workspace.service.WorkspaceService;
 import lombok.RequiredArgsConstructor;
@@ -54,14 +55,14 @@ public class InspirationChannelCatalogService {
                 VALIDATION_SAMPLE_LIMIT
         );
         int sampleCount = result == null || result.items() == null ? 0 : result.items().size();
-        if (sampleCount <= 0) {
+        if (sampleCount <= 0 && !parsedFeed(result)) {
             throw new BusinessException(Code.HOTSPOT_SOURCE_EMPTY_RESULT);
         }
         ValidatedFeed validatedFeed = validatedFeed(feed, result);
         return InspirationCustomSubscriptionValidationVO.builder()
                 .valid(true)
                 .normalizedUrl(validatedFeed.normalizedUrl())
-                .suggestedName(feed.name())
+                .suggestedName(feedName(feed, result))
                 .sampleCount(sampleCount)
                 .message("RSS/Atom 校验通过")
                 .build();
@@ -75,6 +76,11 @@ public class InspirationChannelCatalogService {
             InspirationSourceRecognitionForm form
     ) {
         requireContext(context);
+        return recognizeSource(form);
+    }
+
+    /** 来源识别的共享内核；调用方分别执行 Workspace 或管理员权限校验。 */
+    public InspirationSourceRecognitionVO recognizeSource(InspirationSourceRecognitionForm form) {
         InspirationCustomSubscriptionForm request = new InspirationCustomSubscriptionForm();
         request.setUrl(form == null ? "" : form.getUrl());
         request.setName(form == null ? "" : form.getName());
@@ -86,7 +92,7 @@ public class InspirationChannelCatalogService {
                     VALIDATION_SAMPLE_LIMIT
             );
             int sampleCount = result == null || result.items() == null ? 0 : result.items().size();
-            if (sampleCount <= 0) {
+            if (sampleCount <= 0 && !parsedFeed(result)) {
                 throw new BusinessException(Code.HOTSPOT_SOURCE_EMPTY_RESULT);
             }
             ValidatedFeed validatedFeed = validatedFeed(feed, result);
@@ -96,11 +102,18 @@ public class InspirationChannelCatalogService {
             return InspirationSourceRecognitionVO.builder()
                     .status(htmlDiscovered ? "feed_discovered" : "feed_ready")
                     .normalizedUrl(validatedFeed.normalizedUrl())
-                    .suggestedName(feed.name())
+                    .suggestedName(feedName(feed, result))
+                    .description(metadata(result, "description"))
+                    .homeUrl(validatedFeed.homeUrl())
+                    .iconUrl(metadata(result, "iconUrl"))
+                    .recommendedType(recommendedType(result.items()))
+                    .feedCandidates(java.util.stream.StreamSupport.stream(
+                            JsonPayloads.parseJson(result.diagnosticJson()).path("feedCandidates").spliterator(), false)
+                            .map(com.fasterxml.jackson.databind.JsonNode::asText).toList())
                     .sampleCount(sampleCount)
                     .htmlDiscovered(htmlDiscovered)
                     .message(htmlDiscovered ? "已从网站发现可订阅 Feed" : "订阅源识别成功")
-                    .samples(samples(result.items()))
+                    .samples(InspirationSourceSampleVO.from(result.items(), VALIDATION_SAMPLE_LIMIT))
                     .build();
         } catch (BusinessException ex) {
             if (Integer.valueOf(Code.HOTSPOT_SOURCE_EMPTY_RESULT.getCode()).equals(ex.getCodeInt())
@@ -120,27 +133,32 @@ public class InspirationChannelCatalogService {
     }
 
     /**
-     * 创建或复用全局共享的公开无认证 RSS，并为当前 Workspace 自动创建关注关系。
+     * 优先复用 System RSS，否则在当前 Workspace 创建或复用，并建立当前用户关注关系。
      */
     public InspirationFollowVO createCustomSubscription(
             WorkspaceRequestContext context,
             InspirationCustomSubscriptionForm form
     ) {
         WorkspaceRequestContext safeContext = requireContext(context);
+        if (form == null) throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        if (form.getCustomTitle() == null && !clean(form.getName()).isBlank()) form.setCustomTitle(form.getName());
+        form.validateSettings();
         CustomFeed feed = normalizeForm(form);
         HotspotFetchResult validation = sourceFetchService.fetchResult(fetchChannel(feed),
                 VALIDATION_SAMPLE_LIMIT
         );
-        if (validation == null || validation.items() == null || validation.items().isEmpty()) {
+        if (validation == null || (validation.items().isEmpty() && !parsedFeed(validation))) {
             throw new BusinessException(Code.HOTSPOT_SOURCE_EMPTY_RESULT);
         }
         ValidatedFeed validatedFeed = validatedFeed(feed, validation);
         return persistenceService.createOrReuse(
                 safeContext,
                 validatedFeed.normalizedUrl(),
-                feed.name(),
+                feedName(feed, validation),
                 feed.inspirationType(),
-                validatedFeed.homeUrl()
+                validatedFeed.homeUrl(),
+                form,
+                JsonPayloads.parseJson(validation.diagnosticJson()).path("feedMetadata")
         );
     }
 
@@ -149,8 +167,8 @@ public class InspirationChannelCatalogService {
                 JsonPayloads.parseJson(result == null ? "" : result.diagnosticJson()),
                 "resolvedFeedUrl"
         );
-        String normalizedUrl = identityService.canonicalUrl(
-                resolvedFeedUrl.isBlank() ? feed.normalizedUrl() : resolvedFeedUrl
+        String normalizedUrl = identityService.canonicalSourceUrl(
+                feed.normalizedUrl().startsWith("rsshub://") || resolvedFeedUrl.isBlank() ? feed.normalizedUrl() : resolvedFeedUrl
         );
         URI uri;
         try {
@@ -159,16 +177,16 @@ public class InspirationChannelCatalogService {
             throw new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED);
         }
         String scheme = clean(uri.getScheme()).toLowerCase();
-        if (!Set.of("http", "https").contains(scheme) || clean(uri.getHost()).isBlank()) {
+        if (!Set.of("http", "https", "rsshub").contains(scheme) || clean(uri.getHost()).isBlank()) {
             throw new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED);
         }
-        return new ValidatedFeed(normalizedUrl, scheme + "://" + uri.getAuthority());
+        String homeUrl = metadata(result, "homeUrl");
+        if (homeUrl.isBlank()) homeUrl = "rsshub".equals(scheme) ? "" : scheme + "://" + uri.getAuthority();
+        return new ValidatedFeed(normalizedUrl, homeUrl);
     }
 
     private HotspotFetchChannelDTO fetchChannel(CustomFeed feed) {
-        ObjectNode config = JsonPayloads.objectNode();
-        config.put("feedUrl", feed.normalizedUrl());
-        config.put("sourceName", feed.name());
+        ObjectNode config = HotspotSubscriptionProviderProperties.sourceConfig(feed.normalizedUrl(), feed.name());
         return new HotspotFetchChannelDTO(
                 "custom-rss-validation",
                 feed.name(),
@@ -188,7 +206,7 @@ public class InspirationChannelCatalogService {
     }
 
     private CustomFeed normalizeForm(InspirationCustomSubscriptionForm form) {
-        String url = clean(form == null ? "" : form.getUrl());
+        String url = identityService.canonicalSourceUrl(form == null ? "" : form.getUrl());
         URI uri;
         try {
             uri = URI.create(url);
@@ -196,10 +214,10 @@ public class InspirationChannelCatalogService {
             throw new BusinessException(Code.PARAM_VERIFY_FAILED);
         }
         String scheme = clean(uri.getScheme()).toLowerCase();
-        if (!Set.of("http", "https").contains(scheme) || clean(uri.getHost()).isBlank()) {
+        if (!Set.of("http", "https", "rsshub").contains(scheme) || clean(uri.getHost()).isBlank()) {
             throw new BusinessException(Code.PARAM_VERIFY_FAILED);
         }
-        String normalizedUrl = identityService.canonicalUrl(url);
+        String normalizedUrl = url;
         String type = clean(form == null ? "" : form.getInspirationType()).toLowerCase();
         if (!TYPES.contains(type)) {
             throw new BusinessException(Code.PARAM_VERIFY_FAILED);
@@ -211,8 +229,31 @@ public class InspirationChannelCatalogService {
         if (name.length() > 255) {
             name = name.substring(0, 255);
         }
-        String homeUrl = scheme + "://" + uri.getAuthority();
+        String homeUrl = "rsshub".equals(scheme) ? "" : scheme + "://" + uri.getAuthority();
         return new CustomFeed(normalizedUrl, name, type, homeUrl);
+    }
+
+    private boolean parsedFeed(HotspotFetchResult result) {
+        return result != null && JsonPayloads.parseJson(result.diagnosticJson()).path("feedParsed").asBoolean(false);
+    }
+
+    private String metadata(HotspotFetchResult result, String field) {
+        return JsonPayloads.parseJson(result == null ? "" : result.diagnosticJson())
+                .path("feedMetadata").path(field).asText("");
+    }
+
+    private String feedName(CustomFeed feed, HotspotFetchResult result) {
+        String title = metadata(result, "title");
+        return title.isBlank() ? feed.name() : title.substring(0, Math.min(255, title.length()));
+    }
+
+    public static String recommendedType(List<HotspotFetchedItem> items) {
+        if (items == null || items.isEmpty()) return "article";
+        for (String type : List.of("audio", "video")) {
+            if (items.stream().filter(item -> item.media().stream().anyMatch(media -> type.equals(media.type())))
+                    .count() * 2 >= items.size()) return type;
+        }
+        return "article";
     }
 
     private WorkspaceRequestContext requireContext(WorkspaceRequestContext context) {
@@ -222,22 +263,8 @@ public class InspirationChannelCatalogService {
                 || !workspaceService.isActiveMember(context.getWorkspaceId(), context.getOperatorUserId())) {
             throw new BusinessException(Code.ACCESS_DENIED);
         }
+        persistenceService.requireSourceCreation(false);
         return context;
-    }
-
-    private List<InspirationSourceSampleVO> samples(List<HotspotFetchedItem> items) {
-        if (items == null || items.isEmpty()) {
-            return List.of();
-        }
-        return items.stream()
-                .filter(item -> item != null && !clean(item.title()).isBlank())
-                .limit(VALIDATION_SAMPLE_LIMIT)
-                .map(item -> InspirationSourceSampleVO.builder()
-                        .title(clean(item.title()))
-                        .url(clean(item.url()))
-                        .publishedAt(clean(item.publishedAt()))
-                        .build())
-                .toList();
     }
 
     private boolean isMissingFeedMessage(String message) {
