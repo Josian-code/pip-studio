@@ -89,7 +89,11 @@ function createDevProxy(
   const backendProxy = createProxyOptions(backendTarget);
   const entries = API_PROXY_PREFIXES.flatMap((prefix) => {
     const prefixedPath = contextPath ? `${contextPath}${prefix}` : prefix;
-    return prefixedPath === prefix ? [[prefix, backendProxy]] : [[prefix, backendProxy], [prefixedPath, backendProxy]];
+    const paths = prefixedPath === prefix ? [prefix] : [prefix, prefixedPath];
+    return paths.map((apiPath) => [
+      `^${apiPath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:/|\\?|$)`,
+      backendProxy,
+    ]);
   });
   return {
     [adminDevBase.replace(/\/+$/, "")]: createProxyOptions(adminDevTarget, true),
