@@ -282,8 +282,40 @@ COMMENT ON COLUMN tb_job_artifact.f_update_time IS '更新时间';
 
 
 CREATE INDEX IF NOT EXISTS idx_tb_command_request_workspace_status ON tb_command_request (f_workspace_id, f_status, f_create_time DESC);
+CREATE INDEX IF NOT EXISTS idx_tb_job_workspace_legacy_publish
+    ON tb_job (f_workspace_id, f_id)
+    WHERE f_type IN ('article_publish', 'sticker_publish');
+COMMENT ON INDEX idx_tb_job_workspace_legacy_publish IS '历史微信发送任务有界游标盘点，包含软删除记录';
+
+CREATE INDEX IF NOT EXISTS idx_tb_command_publish_unsettled
+    ON tb_command_request (f_command_type, f_status, f_id, f_workspace_id)
+    WHERE f_confirmed_time IS NOT NULL AND f_deleted = 0;
+COMMENT ON INDEX idx_tb_command_publish_unsettled IS '有界轮询已确认但尚未收敛的发布命令';
+
+CREATE UNIQUE INDEX IF NOT EXISTS ux_tb_command_request_workspace_idempotency
+    ON tb_command_request (f_workspace_id, f_idempotency_key)
+    WHERE f_deleted = 0
+      AND f_idempotency_key IS NOT NULL
+      AND f_idempotency_key <> ''
+      AND (f_command_type LIKE 'content.%' OR f_command_type LIKE 'publish.%');
+COMMENT ON INDEX ux_tb_command_request_workspace_idempotency IS '内容创作与发布空间内非空受控意图键唯一；不约束灵感采集等其他 Owner 的历史键';
+
+CREATE UNIQUE INDEX IF NOT EXISTS ux_tb_command_admin_permission_request
+    ON tb_command_request (f_workspace_id, f_operator_user_id, f_idempotency_key)
+    WHERE f_command_type = 'admin.permission.change';
+COMMENT ON INDEX ux_tb_command_admin_permission_request IS '全局授权命令永久幂等键，逻辑删除不释放';
+
+CREATE UNIQUE INDEX IF NOT EXISTS ux_tb_confirmation_admin_permission_command
+    ON tb_command_confirmation (f_command_id)
+    WHERE f_confirmation_type = 'adminPermission';
+COMMENT ON INDEX ux_tb_confirmation_admin_permission_command IS '每个全局授权命令只有一份确认，逻辑删除不释放';
 
 CREATE INDEX IF NOT EXISTS idx_tb_job_workspace_status ON tb_job (f_workspace_id, f_status, f_update_time DESC);
+
+CREATE INDEX IF NOT EXISTS idx_tb_job_command_settlement
+    ON tb_job (f_workspace_id, f_command_id, f_type, f_status)
+    WHERE f_deleted = 0;
+COMMENT ON INDEX idx_tb_job_command_settlement IS '发布命令收敛扫描按空间、命令和任务状态检查';
 
 CREATE UNIQUE INDEX IF NOT EXISTS ux_tb_job_workspace_job_key ON tb_job (f_workspace_id, f_job_key) WHERE f_deleted = 0 AND f_job_key IS NOT NULL AND f_job_key <> '';
 

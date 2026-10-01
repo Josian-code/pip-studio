@@ -18,6 +18,9 @@ CREATE TABLE IF NOT EXISTS tb_media_asset (
     f_content_type varchar(255), -- MIME 类型
     f_size_bytes bigint, -- 文件大小
     f_checksum varchar(255), -- 文件校验值
+    f_immutable boolean NOT NULL DEFAULT false, -- 不可变创作资产
+    f_ingest_request_id varchar(64), -- 原操作者的上传请求键
+    f_ingest_request_hash varchar(64), -- 原请求摘要
     f_width integer, -- 图片宽度
     f_height integer, -- 图片高度
     f_prompt text, -- 生成提示词
@@ -33,6 +36,11 @@ CREATE TABLE IF NOT EXISTS tb_media_asset (
     PRIMARY KEY (f_id)
 );
 
+ALTER TABLE tb_media_asset
+    ADD COLUMN IF NOT EXISTS f_immutable boolean NOT NULL DEFAULT false,
+    ADD COLUMN IF NOT EXISTS f_ingest_request_id varchar(64),
+    ADD COLUMN IF NOT EXISTS f_ingest_request_hash varchar(64);
+
 COMMENT ON TABLE tb_media_asset IS '素材、图片、附件和对象存储资源引用表';
 COMMENT ON COLUMN tb_media_asset.f_id IS '主键 ID';
 COMMENT ON COLUMN tb_media_asset.f_workspace_id IS '工作空间 ID';
@@ -46,6 +54,9 @@ COMMENT ON COLUMN tb_media_asset.f_file_name IS '文件名';
 COMMENT ON COLUMN tb_media_asset.f_content_type IS 'MIME 类型';
 COMMENT ON COLUMN tb_media_asset.f_size_bytes IS '文件大小';
 COMMENT ON COLUMN tb_media_asset.f_checksum IS '文件校验值';
+COMMENT ON COLUMN tb_media_asset.f_immutable IS '不可变创作资产；原对象和核心元数据禁止覆盖与直接删除，旧素材默认为 false';
+COMMENT ON COLUMN tb_media_asset.f_ingest_request_id IS '当前空间和原操作者范围的永久图片上传请求键；旧素材为空，逻辑删除后仍保留占用';
+COMMENT ON COLUMN tb_media_asset.f_ingest_request_hash IS '原图片摘要、文件名、类型、大小和首帧尺寸的上传请求 SHA-256；由服务端计算';
 COMMENT ON COLUMN tb_media_asset.f_width IS '图片宽度';
 COMMENT ON COLUMN tb_media_asset.f_height IS '图片高度';
 COMMENT ON COLUMN tb_media_asset.f_prompt IS '生成提示词';
@@ -213,6 +224,12 @@ COMMENT ON COLUMN tb_style_library.f_update_time IS '更新时间';
 
 
 CREATE INDEX IF NOT EXISTS idx_tb_media_asset_workspace_content ON tb_media_asset (f_workspace_id, f_content_item_id, f_asset_type);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_tb_media_asset_ingest_request
+    ON tb_media_asset (f_workspace_id, f_create_user_id, f_ingest_request_id)
+    WHERE f_ingest_request_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_tb_media_asset_immutable_directory
+    ON tb_media_asset (f_workspace_id, f_id DESC)
+    WHERE f_immutable = true AND f_deleted = 0;
 
 CREATE UNIQUE INDEX IF NOT EXISTS ux_tb_template_asset_template ON tb_template_asset (f_workspace_id, f_template_id) WHERE f_deleted = 0;
 

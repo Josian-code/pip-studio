@@ -5,6 +5,23 @@
 
 BEGIN;
 
+-- 新目录仅登记真实平台身份和待验证场景，不激活新发布链路，不覆盖已有配置。
+INSERT INTO tb_social_platform (
+    f_id, f_platform_key, f_name, f_status, f_allow_add_account, f_allow_prepare, f_allow_submit
+) VALUES (
+    1101000000002001, 'wechat_mp', '微信公众号', 'active', true, false, false
+) ON CONFLICT (f_platform_key) DO NOTHING;
+
+INSERT INTO tb_platform_scene (
+    f_id, f_platform_key, f_scene_key, f_name, f_content_type, f_presentation_subtype,
+    f_delivery_mode, f_delivery_action, f_current_rule_bundle_id, f_next_version_no, f_disabled
+) VALUES
+    (1101000000002011, 'wechat_mp', 'wechat_mp.article.draft', '公众号文章草稿',
+     'article', 'richArticle', 'serverApi', 'saveDraft', NULL, 1, true),
+    (1101000000002012, 'wechat_mp', 'wechat_mp.newspic.draft', '公众号贴图草稿',
+     'image', 'imageGallery', 'serverApi', 'saveDraft', NULL, 1, true)
+ON CONFLICT (f_scene_key) DO NOTHING;
+
 INSERT INTO tb_platform_account (
     f_id, f_workspace_id, f_platform_key, f_account_name, f_display_name,
     f_external_account_id, f_author_name, f_auth_status, f_credential_ref,
