@@ -83,7 +83,8 @@ public class CreativeSourceReferenceService {
         String adoptionRequestId = source.adoptionRequestId();
         var legacy = source.legacyContent();
         boolean valid = switch (source.kind()) {
-            case INSPIRATION -> source.channelItemId() != null && source.materialAssetId() == null && storageKey == null
+            case INSPIRATION -> (source.hotspotItemId() != null || source.channelItemId() != null)
+                    && source.materialAssetId() == null && storageKey == null
                     && url == null && text == null && legacy == null;
             case MATERIAL -> (source.materialAssetId() != null ^ storageKey != null)
                     && source.channelItemId() == null && source.hotspotItemId() == null

@@ -65,6 +65,18 @@ class CreativeSourceRoleContractTest {
         assertThatThrownBy(() -> references.normalize(List.of(link))).isInstanceOf(BusinessException.class);
     }
 
+    @Test void hotspotOnlyInspirationReferenceIsAccepted() {
+        var source = new CreativeSourceInputDTO(CreationSourceKindEnum.INSPIRATION, 101L, null, null,
+                null, null, null, null, null, null, null, null);
+        assertThat(references.normalize(List.of(source)).getFirst().hotspotItemId()).isEqualTo(101L);
+    }
+
+    @Test void inspirationReferenceWithoutHotspotOrChannelIsRejected() {
+        var source = new CreativeSourceInputDTO(CreationSourceKindEnum.INSPIRATION, null, null, null,
+                null, null, null, null, null, null, null, null);
+        assertThatThrownBy(() -> references.normalize(List.of(source))).isInstanceOf(BusinessException.class);
+    }
+
     @Test void rolesAreFrozenIntoBothProductionPromptsAndHaveNewVersions() throws Exception {
         var context = WorkspaceRequestContext.builder().workspaceId(11L).operatorUserId(12L).build();
         var textQuotes = spy(fixtures.textHash);

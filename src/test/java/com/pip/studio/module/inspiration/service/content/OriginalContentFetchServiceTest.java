@@ -4,8 +4,11 @@ import com.pip.studio.module.execution.model.dto.JobRefDTO;
 import com.pip.studio.module.execution.model.form.JobCreateForm;
 import com.pip.studio.module.execution.service.JobService;
 import com.pip.studio.module.external.hotspot.model.dto.HotspotSourceMediaDTO;
+import com.pip.studio.module.inspiration.entity.TbHotspotItem;
 import com.pip.studio.module.inspiration.entity.TbInspirationChannelItem;
 import com.pip.studio.module.inspiration.mapper.TbInspirationChannelItemMapper;
+import com.pip.studio.module.inspiration.mapper.TbHotspotItemMapper;
+import com.pip.studio.module.inspiration.model.dto.InspirationCreationRefDTO;
 import com.pip.studio.module.inspiration.model.dto.InspirationSubscriptionDetailRow;
 import com.pip.studio.module.inspiration.model.vo.InspirationContentFetchVO;
 import com.pip.studio.module.inspiration.model.vo.InspirationContentStatusVO;
@@ -33,6 +36,7 @@ import static org.mockito.Mockito.when;
 class OriginalContentFetchServiceTest {
 
     @Mock private TbInspirationChannelItemMapper channelItemMapper;
+    @Mock private TbHotspotItemMapper hotspotItemMapper;
     @Mock private WorkspaceService workspaceService;
     @Mock private OriginalContentExtractor extractor;
     @Mock private ObjectStorageService objectStorageService;
@@ -106,6 +110,29 @@ class OriginalContentFetchServiceTest {
         assertThat(result.getExistingContent()).isTrue();
         verify(jobService, never()).lockJobCreation(any(), any());
         verify(jobService, never()).createJobRef(any(), any());
+    }
+
+    @Test
+    void hotspotOnlyReferenceResolvesReadableSourceWithoutChangingSubmittedIdentity() {
+        when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
+        TbHotspotItem hotspot = new TbHotspotItem();
+        hotspot.setId(101L);
+        hotspot.setSourceChannelItemIdsJson("[501,502]");
+        when(hotspotItemMapper.selectById(101L)).thenReturn(hotspot);
+
+        InspirationSubscriptionDetailRow row = new InspirationSubscriptionDetailRow();
+        row.setItemId(502L);
+        row.setTitle("热点来源");
+        row.setInspirationType("article");
+        when(channelItemMapper.selectHotspotSourceDetail(101L, 501L)).thenReturn(null);
+        when(channelItemMapper.selectHotspotSourceDetail(101L, 502L)).thenReturn(row);
+
+        InspirationCreationRefDTO result = service().creationReference(context(), 101L, null);
+
+        assertThat(result.hotspotItemId()).isEqualTo(101L);
+        assertThat(result.channelItemId()).isNull();
+        assertThat(result.title()).isEqualTo("热点来源");
+        verify(channelItemMapper).selectHotspotSourceDetail(101L, 502L);
     }
 
     @Test
@@ -398,6 +425,7 @@ class OriginalContentFetchServiceTest {
     private OriginalContentFetchService service() {
         return new OriginalContentFetchService(
                 channelItemMapper,
+                hotspotItemMapper,
                 workspaceService,
                 extractor,
                 new InspirationMediaCodec(),

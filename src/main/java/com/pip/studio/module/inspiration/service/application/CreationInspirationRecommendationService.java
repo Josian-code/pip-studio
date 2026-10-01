@@ -110,7 +110,7 @@ public class CreationInspirationRecommendationService {
                 continue;
             }
             for (var item : page.getItems()) {
-                if (item.getId() == null || item.getChannelItemId() == null) {
+                if (item.getId() == null) {
                     continue;
                 }
                 String title = item.getDisplayTitle() == null || item.getDisplayTitle().isBlank()

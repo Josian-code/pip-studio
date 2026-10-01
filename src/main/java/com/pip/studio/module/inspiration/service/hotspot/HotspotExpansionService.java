@@ -420,7 +420,8 @@ public class HotspotExpansionService {
     public HotspotAdoptionSelectionDTO adoptionSource(WorkspaceRequestContext context, Long hotspotItemId) {
         var safe = requireContext(context, WorkspacePermissionEnum.CONTENT_WRITE);
         var item = requireItem(hotspotItemId);
-        var source = originalContentFetchService.creationReference(safe, item.getId(), item.getPrimaryChannelItemId());
+        // 直采只把用户选择的归一热点交给 content；渠道事实由读取服务按热点关系解析。
+        var source = originalContentFetchService.creationReference(safe, item.getId(), null);
         return new HotspotAdoptionSelectionDTO(item.getId(), source.channelItemId(), source.title(),
                 null, null, null, null, List.of(), List.of(), List.of(), null, null);
     }

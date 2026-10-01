@@ -13,7 +13,9 @@ import com.pip.studio.module.execution.model.dto.JobRefDTO;
 import com.pip.studio.module.execution.model.form.JobCreateForm;
 import com.pip.studio.module.execution.service.JobService;
 import com.pip.studio.module.inspiration.entity.TbInspirationChannelItem;
+import com.pip.studio.module.inspiration.entity.TbHotspotItem;
 import com.pip.studio.module.inspiration.mapper.TbInspirationChannelItemMapper;
+import com.pip.studio.module.inspiration.mapper.TbHotspotItemMapper;
 import com.pip.studio.module.inspiration.model.dto.InspirationMediaDTO;
 import com.pip.studio.module.inspiration.model.dto.InspirationCreationRefDTO;
 import com.pip.studio.module.inspiration.model.dto.InspirationSourceContentDTO;
@@ -51,6 +53,7 @@ public class OriginalContentFetchService {
     /** 创作读取已有原文的字节/字符硬上限，不启动新的原文抓取。 */
     private static final int CREATION_BODY_LIMIT = 1_000_000;
     private final TbInspirationChannelItemMapper channelItemMapper;
+    private final TbHotspotItemMapper hotspotItemMapper;
     private final WorkspaceService workspaceService;
     private final OriginalContentExtractor extractor;
     private final InspirationMediaCodec mediaCodec;
@@ -62,15 +65,20 @@ public class OriginalContentFetchService {
      *
      * @param context 明确空间及当前有效成员
      * @param hotspotItemId 可空归一热点 ID；为空按当前成员订阅权限读取
-     * @param itemId 渠道条目 ID
+     * @param itemId 渠道条目 ID；热点直采可为空，由服务端从热点来源关系解析
      * @return 当前可读引用；不抓取原文、不创建 Job、不承诺使用权或全文完整性
      */
     public InspirationCreationRefDTO creationReference(WorkspaceRequestContext context, Long hotspotItemId, Long itemId) {
-        if (itemId == null || itemId <= 0 || (hotspotItemId != null && hotspotItemId <= 0)) {
+        if (hotspotItemId == null && itemId == null
+                || hotspotItemId != null && !hasPositiveId(hotspotItemId)
+                || itemId != null && !hasPositiveId(itemId)) {
             throw new BusinessException(Code.PARAM_VERIFY_FAILED);
         }
-        var row = requireReadable(requireContext(context), hotspotItemId, itemId);
-        return new InspirationCreationRefDTO(hotspotItemId, row.getItemId(), row.getTitle(), row.getInspirationType());
+        WorkspaceRequestContext safeContext = requireContext(context);
+        Long requestedItemId = hasPositiveId(itemId) ? itemId : null;
+        Long resolvedItemId = resolveChannelItemId(hotspotItemId, requestedItemId);
+        var row = requireReadable(safeContext, hotspotItemId, resolvedItemId);
+        return new InspirationCreationRefDTO(hotspotItemId, requestedItemId, row.getTitle(), row.getInspirationType());
     }
 
     /**
@@ -78,16 +86,21 @@ public class OriginalContentFetchService {
      *
      * @param context 明确空间及当前有效成员
      * @param hotspotItemId 可空公开热点 ID，否则按本人订阅权限读取
-     * @param itemId 渠道条目 ID
+     * @param itemId 渠道条目 ID；热点直采可为空，由服务端从热点来源关系解析
      * @return 正文、摘要或标题及实际范围；不抓网页、不调用 AI、不修改灵感
      */
     @Transactional(propagation = Propagation.NEVER)
     public InspirationSourceContentDTO creationContent(WorkspaceRequestContext context, Long hotspotItemId, Long itemId) {
-        if (itemId == null || itemId <= 0 || hotspotItemId != null && hotspotItemId <= 0) {
+        if (hotspotItemId == null && itemId == null
+                || hotspotItemId != null && !hasPositiveId(hotspotItemId)
+                || itemId != null && !hasPositiveId(itemId)) {
             throw new BusinessException(Code.CREATIVE_SOURCE_INVALID);
         }
-        var row = requireReadable(requireContext(context), hotspotItemId, itemId);
-        var reference = new InspirationCreationRefDTO(hotspotItemId, row.getItemId(), row.getTitle(), row.getInspirationType());
+        WorkspaceRequestContext safeContext = requireContext(context);
+        Long requestedItemId = hasPositiveId(itemId) ? itemId : null;
+        Long resolvedItemId = resolveChannelItemId(hotspotItemId, requestedItemId);
+        var row = requireReadable(safeContext, hotspotItemId, resolvedItemId);
+        var reference = new InspirationCreationRefDTO(hotspotItemId, requestedItemId, row.getTitle(), row.getInspirationType());
         String url = firstNotBlank(row.getCanonicalUrl(), row.getSourceUrl());
         boolean bodyReadable = usesFeedSource(row)
                 ? InspirationContentFacadePolicy.hasFeedBody(row.getContentBody(), row.getContentStorageKey(),
@@ -596,6 +609,46 @@ public class OriginalContentFetchService {
             throw new BusinessException(Code.RESOURCE_NOT_FOUND);
         }
         return row;
+    }
+
+    /**
+     * 热点直采只提交归一热点 ID 时，按主来源优先、来源数组顺序回查一个仍可读的渠道事实。
+     * 解析出的渠道 ID 只用于服务端读取，不回填到调用方的原始引用。
+     */
+    private Long resolveChannelItemId(Long hotspotItemId, Long itemId) {
+        if (itemId != null) {
+            return itemId;
+        }
+        TbHotspotItem hotspot = hotspotItemMapper.selectById(hotspotItemId);
+        if (hotspot == null) {
+            throw new BusinessException(Code.RESOURCE_NOT_FOUND);
+        }
+        List<Long> candidates = new ArrayList<>();
+        addCandidate(candidates, hotspot.getPrimaryChannelItemId());
+        JsonNode sourceIds = JsonPayloads.parseJson(clean(hotspot.getSourceChannelItemIdsJson()));
+        if (sourceIds != null && sourceIds.isArray()) {
+            for (JsonNode sourceId : sourceIds) {
+                if (sourceId != null && sourceId.canConvertToLong()) {
+                    addCandidate(candidates, sourceId.asLong());
+                }
+            }
+        }
+        for (Long candidate : candidates) {
+            if (channelItemMapper.selectHotspotSourceDetail(hotspotItemId, candidate) != null) {
+                return candidate;
+            }
+        }
+        throw new BusinessException(Code.RESOURCE_NOT_FOUND);
+    }
+
+    private void addCandidate(List<Long> candidates, Long candidate) {
+        if (candidate != null && candidate > 0 && !candidates.contains(candidate)) {
+            candidates.add(candidate);
+        }
+    }
+
+    private boolean hasPositiveId(Long value) {
+        return value != null && value > 0;
     }
 
     private WorkspaceRequestContext requireContext(WorkspaceRequestContext context) {
