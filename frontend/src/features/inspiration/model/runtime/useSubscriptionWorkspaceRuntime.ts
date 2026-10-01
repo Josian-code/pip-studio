@@ -191,19 +191,6 @@ export function useSubscriptionWorkspaceRuntime() {
     if (url) window.open(url, "_blank", "noopener,noreferrer");
   }
 
-  function openTopicExpansion(item: InspirationSubscriptionItem | InspirationImageMediaItem) {
-    const url = sourceUrl(item);
-    void router.push({
-      path: "/articles/new",
-      query: {
-        sourceType: url ? "link" : "title",
-        title: item.title,
-        ...(url ? { sourceUrl: url } : {}),
-        ...(item.summary ? { summary: item.summary } : {}),
-      },
-    });
-  }
-
   watch(
     timelineRouteKey,
     async () => {
@@ -245,6 +232,5 @@ export function useSubscriptionWorkspaceRuntime() {
     refreshTimeline,
     openFeedItem,
     openOriginal,
-    openTopicExpansion,
   };
 }

@@ -9,6 +9,7 @@ import {
   Flame,
   Heart,
   HelpCircle,
+  Newspaper,
   RefreshCw,
   Search,
   Sparkles,
@@ -20,13 +21,20 @@ import {
   AppButton,
   AppDateTimePicker,
   AppInput,
+  AppInputNumber,
   AppModal,
   AppSkeleton,
   AppTextarea,
   AppTooltip,
 } from "@/shared/ui";
 import type { InspirationIdea } from "@/entities/inspiration";
+import type { CreationContentType } from "@/entities/content";
+import type { CreationMode, CreativeRequirements } from "@/features/content/creation";
 import { PlatformAvatar } from "@/entities/platform";
+import { appMessage } from "@/shared/lib/notification";
+import type { CreationAccountSuggestion } from "../../api/creation-subscription.api";
+import { useSubscriptionExpansionRuntime } from "../../model/runtime/useSubscriptionExpansionRuntime";
+import SubscriptionExpansionPanel from "../../ui/SubscriptionExpansionPanel.vue";
 import type {
   HotspotDetailChannelOccurrence,
   HotspotExpansionItem,
@@ -35,19 +43,13 @@ import InspirationContentRenderer from "../../ui/content/InspirationContentRende
 import SubscriptionContentStatus from "../../ui/content/SubscriptionContentStatus.vue";
 import { hotspotSortFilterKey } from "../model/runtime/useIdeasPageRuntime";
 import type {
-  HotspotExpansionGenerateAction,
   HotspotExpansionSelectAction,
   HotspotArticleReferenceAction,
   IdeasChannelOption,
   IdeasFilterOption,
 } from "../model/runtime/useIdeasPageRuntime";
 import type { IdeasState } from "../model/types";
-import {
-  HOTSPOT_CREATION_TYPE_OPTIONS,
-  HOTSPOT_FILTER_GROUPS,
-  HOTSPOT_TARGET_OPTIONS,
-  type HotspotFilterGroup,
-} from "../model/hotspotViewConfig";
+import { HOTSPOT_FILTER_GROUPS, type HotspotFilterGroup } from "../model/hotspotViewConfig";
 import {
   createHotspotDisplayItem,
   formatDetailRank,
@@ -70,6 +72,28 @@ import {
 import HotspotCover from "./HotspotCover.vue";
 
 type ChannelOption = IdeasChannelOption;
+
+export interface HotspotAdoptionAction {
+  hotspotItemId: string;
+  sessionId?: string;
+  candidateId?: string;
+  accountId?: string;
+  creationMode: CreationMode;
+  contentType: CreationContentType;
+  userAngle: string;
+  requirements?: CreativeRequirements;
+}
+
+/** 本版有可用工作区的输出形式；来源类型和推荐形式均不限制这两个选项。 */
+const CREATION_FORMS: { key: CreationContentType; label: string }[] = [
+  { key: "article", label: "图文" },
+  { key: "image", label: "图片" },
+];
+/** 两个入口共享同一个 Brief，社交账号在创作工作区从真实账号目录选择。 */
+const CREATION_MODES: { key: CreationMode; label: string }[] = [
+  { key: "general", label: "通用创作" },
+  { key: "social", label: "社交媒体创作" },
+];
 
 interface IdeaColumnItem {
   item: InspirationIdea;
@@ -103,11 +127,18 @@ const props = defineProps<{
   sourceLabel: (item: InspirationIdea) => string;
   state: IdeasState;
   platformOptions: ChannelOption[];
+  adoptionBusy?: boolean;
+  accountRecommendations?: CreationAccountSuggestion[];
+  accountRecommendationBusy?: boolean;
+  accountRecommendationError?: string;
+  workspaceId: string;
+  identity: string;
+  authenticated: boolean;
+  writable: boolean;
 }>();
 
 const emit = defineEmits<{
   (event: "close-hotspot-detail"): void;
-  (event: "generate-hotspot-expansion", payload: HotspotExpansionGenerateAction): void;
   (event: "open-idea", item: InspirationIdea): void;
   (event: "open-hotspot-expansion", item: InspirationIdea): void;
   (event: "open-hotspot-detail", item: InspirationIdea, rankScope: "global" | "channel"): void;
@@ -116,6 +147,7 @@ const emit = defineEmits<{
   (event: "preview-hotspot-article", payload?: HotspotArticleReferenceAction): void;
   (event: "refresh-hotspots"): void;
   (event: "select-hotspot-expansion-item", payload: HotspotExpansionSelectAction): void;
+  (event: "adopt-hotspot", payload: HotspotAdoptionAction): void;
   (event: "set-loader-element", element: HTMLElement | null): void;
   (event: "switch-channel", key: string): void;
   (event: "switch-industry", key: string): void;
@@ -132,9 +164,58 @@ const draftSearchKeyword = ref(props.searchKeyword);
 const topicModalOpen = ref(false);
 const selectedItem = ref<HotspotDisplayItem | null>(null);
 const selectedExpansionItemId = ref("");
-const selectedCreationType = ref(HOTSPOT_CREATION_TYPE_OPTIONS[0]?.key || "");
-const selectedTargetKey = ref(HOTSPOT_TARGET_OPTIONS[0]?.key || "");
+const selectedCreationType = ref<CreationContentType>("article");
+const selectedMode = ref<CreationMode>("general");
+const selectedAccountId = ref("");
 const creationBrief = ref("");
+const audience = ref("");
+const writingStyle = ref("");
+const notes = ref("");
+const widthPx = ref<number | null>(null);
+const heightPx = ref<number | null>(null);
+const restoredRequirements = ref("");
+const expansionRequirements = computed(() => {
+  if (!audience.value && !writingStyle.value && !creationBrief.value &&
+      notes.value && notes.value === restoredRequirements.value) return notes.value;
+  return [
+    audience.value.trim() && `目标受众：${audience.value.trim()}`,
+    writingStyle.value.trim() && `表达风格：${writingStyle.value.trim()}`,
+    notes.value.trim() && `本次要求：${notes.value.trim()}`,
+    creationBrief.value.trim() && `我的角度：${creationBrief.value.trim()}`,
+  ].filter(Boolean).join("\n");
+});
+const managedExpansion = useSubscriptionExpansionRuntime({
+  sourceKind: "hotspot",
+  workspaceId: computed(() => props.workspaceId),
+  identity: computed(() => props.identity),
+  authenticated: computed(() => props.authenticated),
+  writable: computed(() => props.writable),
+  sourceId: computed(() => String(selectedItem.value?.original.id ?? "")),
+  creationMode: selectedMode,
+  accountId: selectedAccountId,
+  contentType: selectedCreationType,
+  userRequirements: expansionRequirements,
+  onRestoreSource: (itemId, title) => {
+    const existing = props.ideaColumns.flat().find(({ item }) => String(item.id) === itemId)?.item;
+    const original = existing ?? { id: itemId, title: title || "恢复原热点" };
+    selectedItem.value = createHotspotDisplayItem(original, 0, props);
+    topicModalOpen.value = true;
+    emit("open-hotspot-expansion", original);
+  },
+});
+const managedContextChanged = computed(() => {
+  const snapshot = managedExpansion.snapshot.value;
+  return Boolean(snapshot && (snapshot.creationMode !== selectedMode.value ||
+    (snapshot.accountId || "") !== (selectedMode.value === "social" ? selectedAccountId.value : "") ||
+    snapshot.contentType !== selectedCreationType.value ||
+    snapshot.userRequirements !== expansionRequirements.value));
+});
+const dimensionsInvalid = computed(() =>
+  selectedCreationType.value === "image" &&
+  ((widthPx.value == null) !== (heightPx.value == null) ||
+    [widthPx.value, heightPx.value].some((size) =>
+      size != null && (!Number.isInteger(size) || size < 1 || size > 16384)))
+);
 const hotspotTrendHoverIndex = ref<number | null>(null);
 const hotspotDetailSummaryExpanded = ref(false);
 const activeFilterGroups = computed<HotspotFilterGroup[]>(() =>
@@ -172,14 +253,6 @@ const selectedExpansionItem = computed(
     currentExpansionItems.value.find((item) => expansionItemKey(item) === selectedExpansionItemId.value) ||
     currentExpansionItems.value[0] ||
     null
-);
-const selectedCreation = computed(
-  () =>
-    HOTSPOT_CREATION_TYPE_OPTIONS.find((item) => item.key === selectedCreationType.value) ||
-    HOTSPOT_CREATION_TYPE_OPTIONS[0]
-);
-const selectedTarget = computed(
-  () => HOTSPOT_TARGET_OPTIONS.find((item) => item.key === selectedTargetKey.value) || HOTSPOT_TARGET_OPTIONS[0]
 );
 const hotspotDetail = computed(() => props.state.hotspotDetail);
 const hotspotDetailItem = computed(() => hotspotDetail.value?.item);
@@ -327,8 +400,20 @@ const snapshotStatusMessage = computed(() => {
 watch(topicModalOpen, (open) => {
   if (!open) return;
   selectedExpansionItemId.value = expansionItemKey(currentExpansionItems.value[0]);
-  selectedCreationType.value = HOTSPOT_CREATION_TYPE_OPTIONS[0]?.key || "";
-  selectedTargetKey.value = HOTSPOT_TARGET_OPTIONS[0]?.key || "";
+  if (managedExpansion.snapshot.value?.hotspotItemId === String(selectedItem.value?.original.id ?? "")) return;
+  selectedCreationType.value = "article";
+  selectedMode.value = "general";
+  selectedAccountId.value = "";
+});
+watch(managedExpansion.snapshot, (snapshot) => {
+  if (!snapshot || snapshot.hotspotItemId !== String(selectedItem.value?.original.id ?? "")) return;
+  selectedMode.value = snapshot.creationMode === "social" ? "social" : "general";
+  selectedCreationType.value = snapshot.contentType === "image" ? "image" : "article";
+  selectedAccountId.value = snapshot.accountId || "";
+  if (snapshot.userRequirements && !expansionRequirements.value) {
+    restoredRequirements.value = snapshot.userRequirements;
+    notes.value = snapshot.userRequirements;
+  }
 });
 
 watch(hotspotTrendPoints, () => {
@@ -410,8 +495,24 @@ function submitSearch() {
 }
 
 function openTopicModal(item: HotspotDisplayItem) {
+  if (managedExpansion.requestId.value && !managedExpansion.canPrepare.value &&
+      managedExpansion.snapshot.value?.hotspotItemId !== String(item.original.id ?? "")) {
+    appMessage.warning("原方向任务尚未结束，请先恢复或完成原任务");
+    return;
+  }
+  const sameRequest = Boolean(managedExpansion.requestId.value &&
+    String(selectedItem.value?.original.id ?? "") === String(item.original.id ?? ""));
   selectedItem.value = item;
-  creationBrief.value = `${item.title}。${item.summary}`;
+  if (!sameRequest) {
+    creationBrief.value = "";
+    audience.value = "";
+    writingStyle.value = "";
+    notes.value = "";
+    restoredRequirements.value = "";
+    widthPx.value = null;
+    heightPx.value = null;
+  }
+  if (props.state.hotspotDetailOpen) emit("close-hotspot-detail");
   topicModalOpen.value = true;
   emit("open-hotspot-expansion", item.original);
 }
@@ -540,29 +641,40 @@ function expansionItemOutline(item: HotspotExpansionItem) {
   return (item.outline || []).slice(0, 2).join(" / ");
 }
 
-function requestHotspotExpansion(force = false) {
+function adoptHotspot(useCandidate: boolean) {
   const item = selectedItem.value;
-  if (!item) return;
-  emit("generate-hotspot-expansion", {
-    angleCount: 6,
-    contentForm: selectedCreation.value?.label || selectedCreationType.value,
-    force,
-    item: item.original,
-    targetPlatformKey: selectedTarget.value?.key || selectedTargetKey.value,
-  });
-}
-
-function confirmTopicSelection() {
-  const item = selectedItem.value;
-  if (!item) return;
-  const sessionId = currentExpansion.value?.sessionId;
-  const sessionItemId = selectedExpansionItem.value?.sessionItemId;
-  if (sessionId && sessionItemId) {
-    emit("select-hotspot-expansion-item", { sessionId, sessionItemId });
-    topicModalOpen.value = false;
-    return;
+  const hotspotItemId = String(item?.original.id ?? "");
+  if (!/^[1-9]\d*$/.test(hotspotItemId)) return;
+  if (dimensionsInvalid.value) return;
+  const requirements: CreativeRequirements = {
+    ...(audience.value.trim() ? { audience: audience.value.trim() } : {}),
+    ...(writingStyle.value.trim() ? { writingStyle: writingStyle.value.trim() } : {}),
+    ...(notes.value.trim() ? { notes: notes.value.trim() } : {}),
+    ...(selectedCreationType.value === "image" && widthPx.value != null && heightPx.value != null
+      ? { widthPx: widthPx.value, heightPx: heightPx.value }
+      : {}),
+  };
+  const payload: HotspotAdoptionAction = {
+    hotspotItemId,
+    creationMode: selectedMode.value,
+    contentType: selectedCreationType.value,
+    userAngle: creationBrief.value.trim(),
+    ...(Object.keys(requirements).length ? { requirements } : {}),
+    ...(selectedMode.value === "social" && selectedAccountId.value ? { accountId: selectedAccountId.value } : {}),
+  };
+  if (useCandidate) {
+    const managed = managedExpansion.snapshot.value;
+    if (managedExpansion.requestId.value && (managed?.status !== "completed" || !managedExpansion.candidate.value)) return;
+    const sessionId = managedExpansion.requestId.value
+      ? managed?.sessionId : currentExpansion.value?.sessionId;
+    const candidateId = managedExpansion.requestId.value
+      ? String(managedExpansion.candidate.value?.candidateId ?? "")
+      : String(selectedExpansionItem.value?.sessionItemId ?? "");
+    if (!sessionId || !candidateId) return;
+    payload.sessionId = sessionId;
+    payload.candidateId = candidateId;
   }
-  requestHotspotExpansion(false);
+  emit("adopt-hotspot", payload);
 }
 
 </script>
@@ -848,6 +960,15 @@ function confirmTopicSelection() {
                   <span v-if="hotspotDetailPublishedLabel">{{ hotspotDetailPublishedLabel }} 发布</span>
                 </div>
                 <h3>{{ hotspotDetailTitle }}</h3>
+                <AppButton
+                  v-if="hotspotDetailDisplayItem?.original.id"
+                  type="primary"
+                  size="small"
+                  @click="openTopicModal(hotspotDetailDisplayItem)"
+                >
+                  <template #icon><Sparkles aria-hidden="true" /></template>
+                  用这个热点创作
+                </AppButton>
                 <div v-if="hotspotDetailSummary" class="ideas-detail-summary">
                   <p :class="{ 'is-expanded': hotspotDetailSummaryExpanded }">{{ hotspotDetailSummary }}</p>
                   <AppButton
@@ -1100,7 +1221,7 @@ function confirmTopicSelection() {
     <AppModal
       v-model:open="topicModalOpen"
       title="话题拓展"
-      :description="selectedItem ? `基于「${selectedItem.title}」选择话题方向、内容形态和账号目标。` : ''"
+      :description="selectedItem ? `基于「${selectedItem.title}」开始创作。` : ''"
       size="xl"
       body-class="ideas-topic-modal-body"
     >
@@ -1117,7 +1238,7 @@ function confirmTopicSelection() {
         <section class="ideas-topic-block" aria-label="热点拓展选题包">
           <div class="ideas-modal-section-title">
             <strong>个性化选题包</strong>
-            <span>来自后端 AI 拓展结果，按当前用户和目标平台保存</span>
+            <span>发散结果仅临时保留，采用后才进入创作条件</span>
           </div>
           <div class="ideas-topic-actions">
             <AppButton
@@ -1127,20 +1248,6 @@ function confirmTopicSelection() {
             >
               <template #icon><Newspaper aria-hidden="true" /></template>
               预览原文
-            </AppButton>
-            <AppButton
-              size="small"
-              :loading="state.hotspotExpansionGenerating"
-              @click="requestHotspotExpansion(false)"
-            >
-              生成拓展
-            </AppButton>
-            <AppButton
-              size="small"
-              :loading="state.hotspotExpansionGenerating"
-              @click="requestHotspotExpansion(true)"
-            >
-              刷新拓展
             </AppButton>
           </div>
           <div
@@ -1162,14 +1269,14 @@ function confirmTopicSelection() {
               </div>
             </template>
           </div>
-          <AppSkeleton v-if="state.hotspotExpansionLoading" active :paragraph="{ rows: 4 }" />
+          <AppSkeleton v-if="!managedExpansion.requestId.value && state.hotspotExpansionLoading" active :paragraph="{ rows: 4 }" />
           <AppAlert
-            v-else-if="state.hotspotExpansionError"
+            v-else-if="!managedExpansion.requestId.value && state.hotspotExpansionError"
             type="error"
             show-icon
             :message="state.hotspotExpansionError"
           />
-          <div v-else-if="currentExpansionItems.length" class="ideas-topic-grid ideas-expansion-grid">
+          <div v-else-if="!managedExpansion.requestId.value && currentExpansionItems.length" class="ideas-topic-grid ideas-expansion-grid">
             <button
               v-for="option in currentExpansionItems"
               :key="expansionItemKey(option)"
@@ -1185,76 +1292,146 @@ function confirmTopicSelection() {
             </button>
           </div>
           <AppAlert
-            v-else
+            v-else-if="!managedExpansion.snapshot.value && !managedExpansion.requestId.value"
             type="info"
             show-icon
-            message="暂无拓展结果"
-            description="可以先生成拓展；如果任务刚提交，稍后刷新历史结果。"
+            message="可直接采用热点，也可在填写创作条件后生成方向"
           />
         </section>
 
         <section class="ideas-topic-block" aria-label="内容形态">
           <div class="ideas-modal-section-title">
-            <strong>选择内容形态</strong>
-            <span>保存选题时记录输出形态</span>
+            <strong>选择创作模式</strong>
+            <span>社交媒体模式会在创作工作区推荐并选择实际账号</span>
           </div>
           <div class="ideas-create-type-grid">
             <button
-              v-for="type in HOTSPOT_CREATION_TYPE_OPTIONS"
-              :key="type.key"
+              v-for="mode in CREATION_MODES"
+              :key="mode.key"
               type="button"
-              :class="{ active: selectedCreationType === type.key }"
-              @click="selectedCreationType = type.key"
+              :class="{ active: selectedMode === mode.key }"
+              @click="selectedMode = mode.key"
             >
-              <Sparkles aria-hidden="true" />
-              <strong>{{ type.label }}</strong>
-              <span>{{ type.description }}</span>
+              <Users aria-hidden="true" />
+              <strong>{{ mode.label }}</strong>
             </button>
           </div>
         </section>
 
-        <section class="ideas-topic-block" aria-label="匹配账号或矩阵">
+        <section class="ideas-topic-block" aria-label="内容形式">
           <div class="ideas-modal-section-title">
-            <strong>匹配账号 / 矩阵</strong>
-            <span>发布准备阶段会回到具体账号或矩阵</span>
+            <strong>内容形式</strong>
+            <span>灵感来源形式不限制输出；视频和音频工作区尚未接入</span>
           </div>
-          <div class="ideas-target-grid">
+          <div class="ideas-create-type-grid">
             <button
-              v-for="target in HOTSPOT_TARGET_OPTIONS"
-              :key="target.key"
+              v-for="form in CREATION_FORMS"
+              :key="form.key"
               type="button"
-              :class="{ active: selectedTargetKey === target.key }"
-              @click="selectedTargetKey = target.key"
+              :class="{ active: selectedCreationType === form.key }"
+              @click="selectedCreationType = form.key"
             >
-              <Users aria-hidden="true" />
-              <strong>{{ target.label }}</strong>
-              <span>{{ target.platform }}</span>
-              <em>{{ target.description }}</em>
+              <Sparkles aria-hidden="true" />
+              <strong>{{ form.label }}</strong>
             </button>
           </div>
+        </section>
+
+        <section v-if="selectedMode === 'social'" class="ideas-topic-block" aria-label="目标账号">
+          <div class="ideas-modal-section-title">
+            <strong>目标账号</strong>
+            <span>可先选实际账号，也可进入创作工作区再选</span>
+          </div>
+          <AppSkeleton v-if="accountRecommendationBusy" active :paragraph="{ rows: 2 }" />
+          <AppAlert v-else-if="accountRecommendationError" type="warning" :message="accountRecommendationError" />
+          <div v-else-if="accountRecommendations?.length" class="ideas-target-grid">
+            <button
+              v-for="account in accountRecommendations"
+              :key="account.accountId"
+              type="button"
+              :disabled="adoptionBusy"
+              :class="{ active: selectedAccountId === account.accountId }"
+              :aria-pressed="selectedAccountId === account.accountId"
+              @click="selectedAccountId = selectedAccountId === account.accountId ? '' : account.accountId"
+            >
+              <Users aria-hidden="true" />
+              <strong>{{ account.accountName || "未命名账号" }} · {{ account.platformName }}</strong>
+              <span>{{ account.reasons.join("；") }}</span>
+              <em v-if="account.attentionReasons.length">发送前需处理：{{ account.attentionReasons.join("；") }}</em>
+            </button>
+          </div>
+          <p v-else class="ideas-detail-empty">暂无匹配账号，可进入创作工作区查找或配置账号。</p>
         </section>
 
         <label class="ideas-brief-field">
-          <span>选题补充</span>
-          <AppTextarea v-model:value="creationBrief" :rows="3" />
+          <span>我的角度（可选）</span>
+          <AppTextarea v-model:value="creationBrief" :rows="3" :maxlength="4000" :disabled="adoptionBusy" />
         </label>
+        <section class="ideas-topic-block" aria-label="本次创作条件">
+          <div class="ideas-modal-section-title"><strong>本次创作条件</strong></div>
+          <label class="ideas-brief-field">
+            <span>给谁看</span>
+            <AppTextarea v-model:value="audience" :rows="2" :maxlength="4000" :disabled="adoptionBusy" />
+          </label>
+          <label class="ideas-brief-field">
+            <span>表达风格</span>
+            <AppTextarea v-model:value="writingStyle" :rows="2" :maxlength="8000" :disabled="adoptionBusy" />
+          </label>
+          <label class="ideas-brief-field">
+            <span>本次要求</span>
+            <AppTextarea v-model:value="notes" :rows="2" :maxlength="8000" :disabled="adoptionBusy" />
+          </label>
+          <div v-if="selectedCreationType === 'image'" class="ideas-image-dimensions">
+            <label class="ideas-brief-field">
+              <span>宽度 (px)</span>
+              <AppInputNumber v-model:value="widthPx" :min="1" :max="16384" :precision="0" :disabled="adoptionBusy" />
+            </label>
+            <label class="ideas-brief-field">
+              <span>高度 (px)</span>
+              <AppInputNumber v-model:value="heightPx" :min="1" :max="16384" :precision="0" :disabled="adoptionBusy" />
+            </label>
+          </div>
+          <p v-if="dimensionsInvalid" role="status">请填写有效的宽度和高度（1–16384 px）</p>
+        </section>
+        <section class="ideas-topic-block" aria-label="创作方向">
+          <div class="ideas-modal-section-title"><strong>创作方向</strong></div>
+          <p v-if="managedContextChanged" role="status">
+            本轮方向使用准备时的账号、形式和要求；如需按新条件生成，请先完成原任务，再发起新一轮。
+          </p>
+          <AppAlert v-if="expansionRequirements.length > 2000" type="warning"
+            message="用于生成方向的本次要求不能超过 2000 字，请精简后再试。" show-icon />
+          <SubscriptionExpansionPanel :runtime="managedExpansion" source-label="热点"
+            :locked="adoptionBusy || !authenticated || !writable" />
+        </section>
       </div>
 
       <template #footer>
         <div class="ideas-modal-summary">
-          <span>{{ selectedExpansionItem?.topicTitle || "待生成拓展" }}</span>
+          <span>{{ managedExpansion.candidate.value?.angleTitle || selectedExpansionItem?.topicTitle || selectedItem?.title || "当前热点" }}</span>
           <ArrowUpRight aria-hidden="true" />
-          <span>{{ selectedCreation?.label }}</span>
+          <span>{{ CREATION_FORMS.find((form) => form.key === selectedCreationType)?.label }}</span>
           <ArrowUpRight aria-hidden="true" />
-          <span>{{ selectedTarget?.label }}</span>
+          <span>{{ selectedMode === "social" ? "社交媒体" : "通用创作" }}</span>
         </div>
-        <AppButton @click="topicModalOpen = false">先留在灵感池</AppButton>
+        <AppButton :disabled="adoptionBusy" @click="topicModalOpen = false">先留在灵感池</AppButton>
         <AppButton
           type="primary"
-          :loading="state.hotspotExpansionSelecting || state.hotspotExpansionGenerating"
-          @click="confirmTopicSelection"
+          :loading="adoptionBusy"
+          :disabled="!selectedItem?.original.id || dimensionsInvalid"
+          @click="adoptHotspot(false)"
         >
-          {{ !currentExpansionItems.length ? "生成拓展" : "保存选题" }}
+          直接用热点创作
+        </AppButton>
+        <AppButton
+          v-if="(managedExpansion.snapshot.value?.status === 'completed' && managedExpansion.candidate.value) ||
+            (!managedExpansion.requestId.value && currentExpansionItems.length)"
+          type="primary"
+          :loading="adoptionBusy"
+          :disabled="dimensionsInvalid || (managedExpansion.requestId.value
+            ? !managedExpansion.candidate.value : !currentExpansion?.sessionId || !selectedExpansionItem?.sessionItemId)"
+          @click="adoptHotspot(true)"
+        >
+          用选中方向创作
         </AppButton>
       </template>
     </AppModal>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.content.mapper.TbCreativeBriefAdoptionMapper">
+    <insert id="reserve">
+        INSERT INTO tb_creative_brief_adoption
+            (f_id, f_workspace_id, f_create_user_id, f_request_id, f_request_hash)
+        VALUES
+            (#{row.id}, #{row.workspaceId}, #{row.createUserId}, #{row.requestId}, #{row.requestHash})
+        ON CONFLICT (f_workspace_id, f_create_user_id, f_request_id) DO NOTHING
+    </insert>
+    <update id="complete">
+        UPDATE tb_creative_brief_adoption
+        SET f_brief_id = #{row.briefId}, f_hotspot_item_id = #{row.hotspotItemId},
+            f_session_id = #{row.sessionId,jdbcType=VARCHAR},
+            f_candidate_id = #{row.candidateId,jdbcType=BIGINT},
+            f_selected_json = CAST(#{row.selectedJson} AS jsonb),
+            f_update_time = CURRENT_TIMESTAMP
+        WHERE f_id = #{row.id} AND f_workspace_id = #{row.workspaceId}
+          AND f_create_user_id = #{row.createUserId} AND f_request_hash = #{row.requestHash}
+          AND f_brief_id IS NULL AND f_deleted = 0
+    </update>
+</mapper>

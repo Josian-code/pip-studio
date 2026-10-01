@@ -1,5 +1,15 @@
 export { default as RichEditor } from "./ui/RichPreviewEditor.vue";
 export { default as RichPreviewEditor } from "./ui/RichPreviewEditor.vue";
+export { default as NeutralRichTextEditor } from "./ui/NeutralRichTextEditor.vue";
+export {
+  neutralRichTextHasText,
+  neutralRichTextHtml,
+  previewNeutralMarkdownConversion,
+  previewNeutralHtmlConversion,
+  neutralImageIds,
+} from "./engine/neutral/neutralRichText";
+export type { NeutralImageResolver, NeutralImageResource } from "./engine/neutral/neutralImage";
+export type { NeutralTextSelection, NeutralTextRange } from "./engine/neutral/neutralTextSelection";
 export {
   AiTool,
   AlignmentTool,

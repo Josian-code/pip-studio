@@ -9,7 +9,7 @@ import BoundedVirtualFeed from "./BoundedVirtualFeed.vue";
 
 defineProps<{ items: InspirationImageMediaItem[] }>();
 const emit = defineEmits<{
-  expand: [item: InspirationImageMediaItem];
+  create: [item: InspirationImageMediaItem];
   open: [item: InspirationImageMediaItem];
   original: [item: InspirationImageMediaItem];
 }>();
@@ -51,7 +51,7 @@ function imageUrl(item: InspirationImageMediaItem) {
           <AppButton type="text" size="small" aria-label="查看原文" title="查看原文" @click="emit('original', item)">
             <ExternalLink aria-hidden="true" />
           </AppButton>
-          <AppButton type="text" size="small" aria-label="话题拓展" title="话题拓展" @click="emit('expand', item)">
+          <AppButton type="text" size="small" aria-label="去创作" title="去创作" @click="emit('create', item)">
             <Sparkles aria-hidden="true" />
           </AppButton>
         </div>

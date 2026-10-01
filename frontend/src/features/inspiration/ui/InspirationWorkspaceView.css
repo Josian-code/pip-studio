@@ -70,6 +70,12 @@
   gap: 16px;
 }
 
+.inspiration-adoption-recovery {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
 .inspiration-filter-panel {
   display: grid;
   gap: 14px;
@@ -579,6 +585,36 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
+}
+
+.inspiration-reader-commands {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.inspiration-creation-fields {
+  display: grid;
+  gap: 18px;
+}
+
+.inspiration-creation-fields > strong {
+  overflow-wrap: anywhere;
+}
+
+.inspiration-creation-fields > label {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.inspiration-creation-fields > label > span {
+  font-weight: 600;
+}
+
+.inspiration-creation-fields small {
+  color: var(--studio-ui-text-muted);
+  overflow-wrap: anywhere;
 }
 
 .inspiration-reader-actions > span {

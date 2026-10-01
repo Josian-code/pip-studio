@@ -1,5 +1,7 @@
 package com.pip.studio.module.inspiration.model.vo;
 
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
+import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Builder;
 import lombok.Value;
@@ -15,9 +17,11 @@ import java.util.List;
 public class HotspotItemVO {
 
     @Schema(description = "热点 ID")
+    @JsonSerialize(using = ToStringSerializer.class)
     Long id;
 
     @Schema(description = "当前卡片对应的渠道内容事实 ID")
+    @JsonSerialize(using = ToStringSerializer.class)
     Long channelItemId;
 
     @Schema(description = "热点稳定 key")

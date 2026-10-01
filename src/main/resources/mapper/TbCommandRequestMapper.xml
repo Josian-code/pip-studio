@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.execution.mapper.TbCommandRequestMapper">
+    <select id="lockLegacyStickerCommand" resultType="com.pip.studio.module.execution.entity.TbCommandRequest"
+            useCache="false" flushCache="true">
+        SELECT f_id AS id, f_workspace_id AS workspaceId, f_operator_user_id AS operatorUserId,
+               f_active_platform_account_id AS activePlatformAccountId, f_command_type AS commandType,
+               f_status AS status, f_request_json AS requestJson, f_result_json AS resultJson,
+               f_deleted AS deleted
+        FROM tb_command_request
+        WHERE f_workspace_id = #{workspaceId} AND f_id = #{commandId}
+          AND f_command_type = #{commandType} AND f_deleted = 0
+        FOR UPDATE
+    </select>
+    <select id="findLegacyCreationCommand" resultType="com.pip.studio.module.execution.entity.TbCommandRequest"
+            useCache="false">
+        SELECT f_id AS id, f_workspace_id AS workspaceId, f_operator_user_id AS operatorUserId,
+               f_active_platform_account_id AS activePlatformAccountId,
+               f_command_type AS commandType, f_status AS status, f_result_json AS resultJson, f_deleted AS deleted
+        FROM tb_command_request
+        WHERE f_workspace_id = #{workspaceId} AND f_operator_user_id = #{operatorId}
+          AND f_id = #{commandId}
+          AND f_command_type IN ('content.generate_article', 'content.generate_sticker_post',
+                                 'content.generate_media')
+        LIMIT 1
+    </select>
+    <select id="listUnsettledPublishCommands" resultType="com.pip.studio.module.execution.entity.TbCommandRequest"
+            useCache="false">
+        SELECT c.f_id AS id, c.f_workspace_id AS workspaceId
+        FROM tb_command_request c
+        WHERE c.f_id &gt; #{afterId} AND c.f_command_type = #{commandType}
+          AND c.f_status = 'approved' AND c.f_confirmed_time IS NOT NULL AND c.f_deleted = 0
+          AND EXISTS (
+            SELECT 1 FROM tb_job j
+            WHERE j.f_workspace_id = c.f_workspace_id AND j.f_command_id = c.f_id
+              AND j.f_type = #{jobType} AND j.f_deleted = 0
+              AND j.f_status IN ('completed', 'failed', 'canceled')
+          )
+          AND NOT EXISTS (
+            SELECT 1 FROM tb_job j
+            WHERE j.f_workspace_id = c.f_workspace_id AND j.f_command_id = c.f_id
+              AND j.f_type = #{jobType} AND j.f_deleted = 0
+              AND (j.f_status IS NULL OR j.f_status NOT IN ('completed', 'failed', 'canceled'))
+          )
+        ORDER BY c.f_id
+        LIMIT #{limit}
+    </select>
+    <select id="lockPublishPlanCommand" resultType="com.pip.studio.module.execution.entity.TbCommandRequest"
+            useCache="false" flushCache="true">
+        SELECT f_id AS id, f_workspace_id AS workspaceId, f_operator_user_id AS operatorUserId,
+               f_command_type AS commandType, f_status AS status,
+               f_requires_confirmation AS requiresConfirmation, f_confirmed_time AS confirmedTime,
+               f_request_json AS requestJson, f_result_json AS resultJson, f_trace_id AS traceId,
+               f_version AS version, f_deleted AS deleted
+        FROM tb_command_request
+        WHERE f_workspace_id = #{workspaceId} AND f_id = #{commandId}
+          AND f_command_type = #{commandType} AND f_deleted = 0
+        FOR UPDATE
+    </select>
+    <insert id="reservePermissionCommand">
+        INSERT INTO tb_command_request
+            (f_id, f_workspace_id, f_operator_user_id, f_active_platform_account_id, f_command_type,
+             f_command_source, f_idempotency_key, f_status, f_risk_level, f_requires_confirmation,
+             f_request_json, f_operating_brief_snapshot_id, f_policy_snapshot_json, f_quota_reservation_id,
+             f_result_json, f_error_code, f_error_message, f_trace_id, f_meta_json,
+             f_create_user_id, f_update_user_id, f_version, f_deleted, f_create_time, f_update_time)
+        VALUES (#{row.id}, #{row.workspaceId}, #{row.operatorUserId}, 0, #{row.commandType},
+                #{row.commandSource}, #{row.idempotencyKey}, #{row.status}, #{row.riskLevel}, true,
+                #{row.requestJson}, 0, #{row.policySnapshotJson}, 0, '{}', '', '', #{row.traceId}, '{}',
+                #{row.operatorUserId}, #{row.operatorUserId}, 0, 0,
+                timezone('UTC', clock_timestamp()), timezone('UTC', clock_timestamp()))
+        ON CONFLICT DO NOTHING
+    </insert>
+    <select id="findPermissionCommand" resultType="com.pip.studio.module.execution.entity.TbCommandRequest"
+            useCache="false" flushCache="true">
+        SELECT f_id AS id, f_workspace_id AS workspaceId, f_operator_user_id AS operatorUserId,
+               f_active_platform_account_id AS activePlatformAccountId, f_command_type AS commandType,
+               f_command_source AS commandSource, f_idempotency_key AS idempotencyKey, f_status AS status,
+               f_risk_level AS riskLevel, f_requires_confirmation AS requiresConfirmation,
+               f_confirmed_time AS confirmedTime, f_request_json AS requestJson,
+               f_operating_brief_snapshot_id AS operatingBriefSnapshotId,
+               f_policy_snapshot_json AS policySnapshotJson, f_quota_reservation_id AS quotaReservationId,
+               f_result_json AS resultJson, f_trace_id AS traceId, f_version AS version, f_deleted AS deleted,
+               f_create_time AS createTime, f_update_time AS updateTime
+        FROM tb_command_request
+        WHERE f_workspace_id = #{workspaceId} AND f_operator_user_id = #{operatorId}
+          AND f_command_type = #{commandType}
+        <if test="commandId != null">AND f_id = #{commandId}</if>
+        <if test="requestKey != null">AND f_idempotency_key = #{requestKey}</if>
+        <if test="lock">FOR UPDATE</if>
+    </select>
+    <update id="finishPermissionCommand">
+        UPDATE tb_command_request
+        SET f_status = #{nextStatus}, f_result_json = #{resultJson},
+            f_confirmed_time = <choose><when test="confirmed">timezone('UTC', clock_timestamp())</when><otherwise>NULL</otherwise></choose>,
+            f_update_user_id = #{row.operatorUserId}, f_version = f_version + 1,
+            f_update_time = timezone('UTC', clock_timestamp())
+        WHERE f_id = #{row.id} AND f_workspace_id = #{row.workspaceId}
+          AND f_operator_user_id = #{row.operatorUserId} AND f_command_type = #{row.commandType}
+          AND f_status = #{pendingStatus} AND f_version = #{row.version}
+          AND f_deleted = 0 AND f_requires_confirmation = true
+        <if test="confirmed">
+          AND f_create_time &gt; timezone('UTC', clock_timestamp()) - make_interval(mins =&gt; #{expiryMinutes})
+        </if>
+    </update>
+</mapper>

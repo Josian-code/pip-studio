@@ -92,7 +92,7 @@ export function useAiReducerRuntime(options: RuntimeOptions = {}) {
   }
 
   function openDraft(articleId: ArticleId) {
-    router.push({ path: "/articles/edit", query: { contentItemId: String(articleId) } });
+    router.push({ path: "/creation", query: { itemId: String(articleId) } });
   }
 
   function draftHasQualityScore(item: ReducibleDraftItem | undefined) {

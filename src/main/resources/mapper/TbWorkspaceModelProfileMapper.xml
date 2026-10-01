@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.ai.mapper.TbWorkspaceModelProfileMapper">
+    <sql id="creationMetadataColumns">
+        f_id AS "id", f_version AS "version", f_profile_type AS "profileType",
+               f_profile_name AS "name", f_provider AS "provider", f_base_url AS "baseUrl",
+               f_model AS "model", f_meta_json AS "metaJson",
+               (COALESCE(f_api_key, '') ~ '[^[:space:]]') AS "keyConfigured",
+               (COALESCE(f_api_secret, '') ~ '[^[:space:]]') AS "secretConfigured"
+    </sql>
+    <select id="selectForCreation" resultType="com.pip.studio.module.ai.model.dto.WorkspaceModelSelectionRefDTO"
+            useCache="false" flushCache="true">
+        SELECT <include refid="creationMetadataColumns"/>
+        FROM tb_workspace_model_profile
+        WHERE f_workspace_id = #{workspaceId} AND f_id = #{profileId}
+          AND f_deleted = 0 AND f_status = 'active'
+    </select>
+    <select id="selectCreationPage" resultType="com.pip.studio.module.ai.model.dto.WorkspaceModelSelectionRefDTO"
+            useCache="false" flushCache="true">
+        SELECT <include refid="creationMetadataColumns"/>
+        FROM tb_workspace_model_profile
+        WHERE f_workspace_id = #{workspaceId} AND f_profile_type = #{profileType}
+          AND f_deleted = 0 AND f_status = 'active'
+        ORDER BY f_create_time DESC, f_id DESC
+    </select>
+    <!-- 与 ModelProfileService 的角色优先、active 回退及创建顺序保持一致，不加载密钥值。 -->
+    <select id="selectConfigurationReadiness"
+            resultType="com.pip.studio.module.ai.model.dto.ModelConfigurationReadinessDTO">
+        SELECT f_id AS id, f_version AS version,
+               (COALESCE(f_api_key, '') ~ '[^[:space:]]') AS credentialConfigured
+        FROM tb_workspace_model_profile
+        WHERE f_workspace_id = #{workspaceId} AND f_deleted = 0
+          AND f_profile_type = #{profileType} AND f_status = #{status}
+        ORDER BY
+        <choose>
+            <when test="role == 'executor'">
+                COALESCE(f_is_executor, false) DESC,
+            </when>
+            <when test="role == 'strategy'">
+                COALESCE(f_is_strategy, false) DESC,
+            </when>
+        </choose>
+        f_is_active DESC, f_create_time ASC, f_id ASC
+        LIMIT 1
+    </select>
+</mapper>

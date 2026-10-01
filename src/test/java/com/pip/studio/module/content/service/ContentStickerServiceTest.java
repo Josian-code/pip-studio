@@ -1,6 +1,7 @@
 package com.pip.studio.module.content.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pip.studio.module.account.model.dto.PlatformAccountShellDTO;
 import com.pip.studio.module.account.service.PlatformAccountService;
 import com.pip.studio.module.user.entity.TbUser;
@@ -20,6 +21,9 @@ import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
 import com.pip.studio.module.ai.service.ImageModelRuntimeService;
 import com.pip.studio.module.ai.service.TextModelRuntimeService;
 import com.pip.studio.module.user.service.UserService;
+import com.pip.studio.common.code.Code;
+import com.pip.studio.common.enums.WorkspacePermissionEnum;
+import com.pip.studio.common.exception.BusinessException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -30,12 +34,16 @@ import java.math.BigDecimal;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -72,7 +80,7 @@ class ContentStickerServiceTest {
     private MediaStorageService mediaStorageApplicationService;
 
     @Test
-    void planStickerPostRecordsModelUsageAfterPersistingContentItem() {
+    void planStickerPostRecordsModelUsageAfterPersistingContentItem() throws Exception {
         TbUser user = user();
         PlatformAccountShellDTO account = account();
         Long workspaceId = 100L;
@@ -135,9 +143,9 @@ class ContentStickerServiceTest {
                 null,
                 null,
                 null,
-                null,
-                null,
-                null,
+                9007199254740993L,
+                9007199254740995L,
+                9007199254740997L,
                 null
         ));
 
@@ -153,6 +161,18 @@ class ContentStickerServiceTest {
         assertThat(commandRequest.getCommandType()).isEqualTo("content.generate_sticker_post");
         assertThat(commandRequest.getRiskLevel()).isEqualTo("normal");
         assertThat(commandRequest.getRequestJson()).contains("\"sourceType\":\"custom\"");
+        JsonNode frozenInput = new ObjectMapper().readTree(commandRequest.getRequestJson()).path("stickerPlanInput");
+        assertThat(frozenInput.path("imageCount").asInt()).isEqualTo(1);
+        assertThat(frozenInput.path("imageTitle").asText()).isEqualTo("增长贴图");
+        assertThat(frozenInput.has("commandId")).isFalse();
+        assertThat(frozenInput.path("contentItemId").isIntegralNumber()).isTrue();
+        assertThat(frozenInput.path("contentItemId").longValue()).isEqualTo(9007199254740993L);
+        assertThat(frozenInput.path("publishPackageId").longValue()).isEqualTo(9007199254740995L);
+        assertThat(frozenInput.path("sourceContentItemId").longValue()).isEqualTo(9007199254740997L);
+        ArgumentCaptor<JsonNode> claimInputCaptor = ArgumentCaptor.forClass(JsonNode.class);
+        verify(commandApplicationService).claimLegacyStickerPlan(any(WorkspaceRequestContext.class),
+                eq(command.commandId()), eq(account.getId()), claimInputCaptor.capture());
+        assertThat(claimInputCaptor.getValue()).isEqualTo(frozenInput);
 
         ArgumentCaptor<JsonNode> savedPayloadCaptor = ArgumentCaptor.forClass(JsonNode.class);
         ArgumentCaptor<JsonNode> savedPlanCaptor = ArgumentCaptor.forClass(JsonNode.class);
@@ -192,6 +212,172 @@ class ContentStickerServiceTest {
         assertThat(usagePayload.path("estimateBasis").asText()).isEqualTo("stickerPlanModelCall");
         assertThat(usagePayload.path("rawTextChars").asInt()).isGreaterThan(0);
         assertThat(usagePayload.path("planChars").asInt()).isGreaterThan(0);
+    }
+
+    @Test
+    void oldCommandFromAnotherOperatorCannotBeReusedForStickerPlanning() {
+        assertRejectedOriginalCommand(8L, 200L, "content.generate_sticker_post");
+    }
+
+    @Test
+    void oldCommandOfAnotherActionCannotBeReusedForStickerPlanning() {
+        assertRejectedOriginalCommand(9L, 200L, "content.generate_media");
+    }
+
+    @Test
+    void oldCommandBoundToAnotherAccountCannotBeReusedForStickerPlanning() {
+        assertRejectedOriginalCommand(9L, 201L, "content.generate_sticker_post");
+    }
+
+    @Test
+    void completedStickerPlanReturnsOriginalResultWithoutCallingModelOrSavingAgain() throws Exception {
+        TbUser user = user();
+        when(workspaceApplicationService.ensureDefaultWorkspaceId(user.getId(), user.getName())).thenReturn(100L);
+        when(commandApplicationService.requireCommandRef(100L, 900L)).thenReturn(command());
+        JsonNode saved = new ObjectMapper().readTree("""
+                {"ok":true,"plan":{"title":"原规划","usedModel":true},"contentItemId":801,"commandId":900}
+                """);
+        when(commandApplicationService.claimLegacyStickerPlan(any(WorkspaceRequestContext.class),
+                eq(900L), eq(200L), any(JsonNode.class))).thenReturn(saved);
+        var request = new ContentStickerService.StickerPlanRequest(
+                "custom", null, null, null, null, null, null, null, "原规划", null,
+                null, null, null, "1280:1707", null, null, 1, null, null,
+                null, null, 900L, null, null, 801L, null);
+
+        var result = service().planStickerPostForAccount(userRef(user), account(), request);
+        assertThat(result.payload().getContentItemId()).isEqualTo(801L);
+        assertThat(result.payload().getPlan().path("title").asText()).isEqualTo("原规划");
+        verifyNoInteractions(textModelRuntimeService, contentApplicationService, billingApplicationService);
+    }
+
+    @Test
+    void invalidSourceArticleStopsPlanningBeforeModelOrContentWrite() {
+        TbUser user = user();
+        Long sourceId = 801L;
+        doThrow(new BusinessException(Code.CONTENT_ITEM_NOT_FOUND)).when(contentApplicationService)
+                .validateStickerSourceArticle(userRef(user), account(), sourceId);
+        var request = new ContentStickerService.StickerPlanRequest(
+                "custom", null, null, null, null, null, null, null, "派生贴图", null,
+                null, null, null, "1280:1707", null, null, 1, null, null,
+                null, null, null, null, null, sourceId, null);
+
+        assertThatThrownBy(() -> service().planStickerPostForAccount(userRef(user), account(), request))
+                .isInstanceOf(BusinessException.class)
+                .extracting("codeInt").isEqualTo(Code.CONTENT_ITEM_NOT_FOUND.getCode());
+        verifyNoInteractions(textModelRuntimeService, billingApplicationService);
+        verifyNoInteractions(commandApplicationService);
+        verify(contentApplicationService, never()).saveStickerPostPlan(any(), any(), any(), any());
+    }
+
+    @Test
+    void unfinishedOriginalPlanWithInvalidSourceDoesNotCallModel() {
+        TbUser user = user();
+        Long sourceId = 801L;
+        when(workspaceApplicationService.ensureDefaultWorkspaceId(user.getId(), user.getName())).thenReturn(100L);
+        when(commandApplicationService.requireCommandRef(100L, 900L)).thenReturn(command());
+        doThrow(new BusinessException(Code.CONTENT_ITEM_NOT_FOUND)).when(contentApplicationService)
+                .validateStickerSourceArticle(userRef(user), account(), sourceId);
+        var request = new ContentStickerService.StickerPlanRequest(
+                "custom", null, null, null, null, null, null, null, "派生贴图", null,
+                null, null, null, "1280:1707", null, null, 1, null, null,
+                null, null, 900L, null, null, sourceId, null);
+
+        assertThatThrownBy(() -> service().planStickerPostForAccount(userRef(user), account(), request))
+                .isInstanceOf(BusinessException.class)
+                .extracting("codeInt").isEqualTo(Code.CONTENT_ITEM_NOT_FOUND.getCode());
+        verify(commandApplicationService).claimLegacyStickerPlan(any(WorkspaceRequestContext.class),
+                eq(900L), eq(200L), any(JsonNode.class));
+        verifyNoInteractions(textModelRuntimeService, billingApplicationService);
+        verify(contentApplicationService, never()).saveStickerPostPlan(any(), any(), any(), any());
+    }
+
+    @Test
+    void accountFromAnotherWorkspaceCannotCreateStickerPlanCommand() {
+        TbUser user = user();
+        when(workspaceApplicationService.ensureDefaultWorkspaceId(user.getId(), user.getName())).thenReturn(100L);
+        PlatformAccountShellDTO foreign = PlatformAccountShellDTO.builder().id(200L).workspaceId(999L).build();
+
+        assertThatThrownBy(() -> service().planStickerPostForAccount(
+                userRef(user), foreign, ContentStickerService.StickerPlanRequest.empty()))
+                .isInstanceOf(BusinessException.class)
+                .extracting("codeInt").isEqualTo(Code.WORKSPACE_FORBIDDEN.getCode());
+        verifyNoInteractions(commandApplicationService, contentApplicationService, textModelRuntimeService,
+                billingApplicationService, operatingBriefApplicationService);
+    }
+
+    @Test
+    void revokedContentWriteStopsStickerPlanBeforeCommandOrModel() {
+        TbUser user = user();
+        when(workspaceApplicationService.ensureDefaultWorkspaceId(user.getId(), user.getName())).thenReturn(100L);
+        doThrow(new BusinessException(Code.WORKSPACE_FORBIDDEN)).when(workspaceApplicationService)
+                .requirePermission(100L, user.getId(), WorkspacePermissionEnum.CONTENT_WRITE);
+
+        assertThatThrownBy(() -> service().planStickerPostForAccount(
+                userRef(user), account(), ContentStickerService.StickerPlanRequest.empty()))
+                .isInstanceOf(BusinessException.class)
+                .extracting("codeInt").isEqualTo(Code.WORKSPACE_FORBIDDEN.getCode());
+        verifyNoInteractions(commandApplicationService, contentApplicationService, textModelRuntimeService,
+                billingApplicationService, operatingBriefApplicationService);
+    }
+
+    @Test
+    void revokedContentWriteStopsCopyAndImageBeforeCallingModels() {
+        TbUser user = user();
+        when(platformAccountService.activeShell(user.getId())).thenReturn(account());
+        when(workspaceApplicationService.ensureDefaultWorkspaceId(user.getId(), user.getName())).thenReturn(100L);
+        doThrow(new BusinessException(Code.WORKSPACE_FORBIDDEN)).when(workspaceApplicationService)
+                .requirePermission(100L, user.getId(), WorkspacePermissionEnum.CONTENT_WRITE);
+
+        assertThatThrownBy(() -> service().regenerateStickerCopy(userRef(user),
+                new com.pip.studio.module.content.model.form.StickerPostCopyRegenerateForm()))
+                .isInstanceOf(BusinessException.class)
+                .extracting("codeInt").isEqualTo(Code.WORKSPACE_FORBIDDEN.getCode());
+        assertThatThrownBy(() -> service().generateStickerImageForAccount(userRef(user), account(),
+                ContentStickerService.StickerImageRequest.of("封面", "1280:1707")))
+                .isInstanceOf(BusinessException.class)
+                .extracting("codeInt").isEqualTo(Code.WORKSPACE_FORBIDDEN.getCode());
+        verifyNoInteractions(commandApplicationService, contentApplicationService,
+                textModelRuntimeService, imageModelRuntimeService, billingApplicationService);
+    }
+
+    @Test
+    void savingPlanFailureDoesNotSaveFallbackOrCompleteCommand() {
+        TbUser user = user();
+        when(workspaceApplicationService.ensureDefaultWorkspaceId(user.getId(), user.getName())).thenReturn(100L);
+        when(commandApplicationService.createCommandRef(any(WorkspaceRequestContext.class), any(CommandCreateForm.class)))
+                .thenReturn(command());
+        when(contentApplicationService.saveStickerPostPlan(any(), any(), any(), any()))
+                .thenThrow(new BusinessException(Code.STICKER_PLAN_FAILED));
+
+        assertThatThrownBy(() -> service().planStickerPostForAccount(userRef(user), account(),
+                ContentStickerService.StickerPlanRequest.empty()))
+                .isInstanceOf(BusinessException.class)
+                .extracting("codeInt").isEqualTo(Code.STICKER_PLAN_FAILED.getCode());
+        verify(contentApplicationService).saveStickerPostPlan(any(), any(), any(), any());
+        verify(commandApplicationService, never()).completeLegacyStickerPlan(any(), any(), any(), any());
+        verifyNoInteractions(billingApplicationService);
+    }
+
+    private void assertRejectedOriginalCommand(Long operatorId, Long accountId, String type) {
+        TbUser user = user();
+        when(workspaceApplicationService.ensureDefaultWorkspaceId(user.getId(), user.getName())).thenReturn(100L);
+        CommandRefDTO original = command();
+        when(commandApplicationService.requireCommandRef(100L, original.commandId())).thenReturn(new CommandRefDTO(
+                original.commandId(), 100L, operatorId, accountId, type, original.commandSource(),
+                original.idempotencyKey(), original.status(), original.requiresConfirmation(), original.riskLevel(),
+                original.confirmedTime(), original.requestJson(), original.operatingBriefSnapshotId(),
+                original.policySnapshotJson(), original.quotaReservationId(), original.resultJson(),
+                original.errorCode(), original.errorMessage(), original.traceId(), original.createTime(),
+                original.updateTime(), original.metaJson()));
+        var request = new ContentStickerService.StickerPlanRequest(
+                "custom", null, null, null, null, null, null, null, "旧贴图", null,
+                null, null, null, "1280:1707", null, null, 1, null, null, null,
+                null, original.commandId(), null, null, null, null);
+
+        assertThatThrownBy(() -> service().planStickerPostForAccount(userRef(user), account(), request))
+                .isInstanceOf(BusinessException.class)
+                .extracting("codeInt").isEqualTo(Code.COMMAND_NOT_FOUND.getCode());
+        verifyNoInteractions(textModelRuntimeService, contentApplicationService, billingApplicationService);
     }
 
     private ContentStickerService service() {

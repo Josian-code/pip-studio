@@ -27,6 +27,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.Collection;
+import java.util.Map;
 
 /**
  * 媒体资产服务，负责媒体事实的查询和写入。
@@ -72,6 +74,22 @@ public class MediaAssetService {
                 .map(this::toMediaAssetRef)
                 .filter(asset -> asset != null)
                 .toList();
+    }
+
+    /**
+     * 按当前工作空间批量读取媒体资产证据；调用方只能拿到快照，不能凭 ID 越权读取其他空间。
+     */
+    @Transactional(readOnly = true)
+    public List<MediaAssetRefDTO> references(WorkspaceRequestContext context, Collection<Long> assetIds) {
+        requireWorkspaceContext(context);
+        if (assetIds == null || assetIds.isEmpty()) return List.of();
+        var ids = assetIds.stream().filter(id -> id != null && id > 0).distinct().toList();
+        if (ids.isEmpty()) return List.of();
+        return mediaAssetMapper.selectList(new LambdaQueryWrapper<TbMediaAsset>()
+                        .eq(TbMediaAsset::getWorkspaceId, context.getWorkspaceId())
+                        .eq(TbMediaAsset::getStatus, STATUS_ACTIVE)
+                        .in(TbMediaAsset::getId, ids))
+                .stream().map(this::toMediaAssetRef).toList();
     }
 
     /**
@@ -143,6 +161,9 @@ public class MediaAssetService {
         if (asset == null) {
             throw new BusinessException(Code.RESOURCE_NOT_FOUND);
         }
+        if (Boolean.TRUE.equals(asset.getImmutable()) || objectStorageService.isImmutableImageReference(asset.getStorageKey())) {
+            throw new BusinessException(Code.MATERIAL_IMAGE_IMMUTABLE, "请通过创作图片接口读取该资产");
+        }
         return toMaterialAssetVO(asset);
     }
 
@@ -183,7 +204,11 @@ public class MediaAssetService {
         requireWorkspaceContext(context);
         String safeStorageKind = normalizedStorageKind(storageKind);
         String safeStorageKey = normalizedStorageKey(context, safeStorageKind, storageKey);
+        objectStorageService.requireNonImmutableImage(safeStorageKey);
         TbMediaAsset asset = findMediaAsset(context.getWorkspaceId(), contentItemId, safeStorageKey, sourceType);
+        if (asset != null && Boolean.TRUE.equals(asset.getImmutable())) {
+            throw new BusinessException(Code.MATERIAL_IMAGE_IMMUTABLE);
+        }
         if (asset == null) {
             asset = new TbMediaAsset();
             asset.setWorkspaceId(context.getWorkspaceId());
@@ -265,6 +290,26 @@ public class MediaAssetService {
         return toMediaAssetRef(upsertMediaAsset(context, contentItemId, assetType, sourceType, fileName, contentType, sizeBytes, prompt, storageKind, storageKey, checksum, width, height));
     }
 
+    /**
+     * 写入视频/音频成品资产及其时长、编码证据。媒体元数据属于 material Owner，content 只保存快照。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public MediaAssetRefDTO upsertGeneratedMediaAssetRef(
+            WorkspaceRequestContext context, Long contentItemId, String sourceType, String fileName,
+            String contentType, long sizeBytes, String storageKind, String storageKey, String checksum,
+            int width, int height, long durationMillis, String codec) {
+        var asset = upsertMediaAsset(context, contentItemId, "video".equals(mediaKind(contentType)) ? "video" : "audio",
+                sourceType, fileName, contentType, sizeBytes, "", storageKind, storageKey, checksum, width, height);
+        ObjectNode meta = parseJsonObject(asset.getMetaJson());
+        ObjectNode derivative = objectField(meta, "derivative");
+        derivative.put("durationMillis", durationMillis);
+        derivative.put("codec", blank(codec));
+        meta.set("derivative", derivative);
+        asset.setMetaJson(meta.toString());
+        mediaAssetMapper.updateById(asset);
+        return toMediaAssetRef(asset);
+    }
+
     private MediaAssetRefDTO toMediaAssetRef(TbMediaAsset asset) {
         if (asset == null || asset.getId() == null) {
             return null;
@@ -284,7 +329,8 @@ public class MediaAssetService {
                 asset.getWidth(),
                 asset.getHeight(),
                 asset.getStatus(),
-                asset.getMetaJson()
+                asset.getMetaJson(),
+                asset.getChecksum()
         );
     }
 
@@ -336,6 +382,9 @@ public class MediaAssetService {
         if (asset == null) {
             return "";
         }
+        if (Boolean.TRUE.equals(asset.getImmutable()) || objectStorageService.isImmutableImageReference(asset.getStorageKey())) {
+            return "";
+        }
         String storageKey = blank(asset.getStorageKey());
         if (storageKey.isBlank()) {
             return "";
@@ -356,6 +405,13 @@ public class MediaAssetService {
         return STORAGE_KIND_LEGACY_MINIO.equals(normalized)
                 ? ObjectStorageService.STORAGE_KIND
                 : normalized;
+    }
+
+    private String mediaKind(String contentType) {
+        if (contentType == null) return "";
+        if (contentType.startsWith("video/")) return "video";
+        if (contentType.startsWith("audio/")) return "audio";
+        return "";
     }
 
     private void requireWorkspaceContext(WorkspaceRequestContext context) {

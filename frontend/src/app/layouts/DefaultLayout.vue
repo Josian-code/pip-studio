@@ -138,7 +138,7 @@ function openCreationPath(path: string) {
     </div>
 
     <AppAssistantPanel v-model:open="assistantPanelOpen" />
-    <CreationLauncher v-model:open="creationLauncherOpen" @nav-click="openCreationPath" />
+    <CreationLauncher v-model:open="creationLauncherOpen" :session="session" @nav-click="openCreationPath" />
   </AppLayout>
 
   <AppMobileDrawer

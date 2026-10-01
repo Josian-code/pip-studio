@@ -1,5 +1,6 @@
 package com.pip.studio.module.content.service;
 
+import cn.hutool.crypto.digest.DigestUtil;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -10,6 +11,7 @@ import com.pip.studio.module.ai.model.dto.ModelProfileSnapshot;
 import com.pip.studio.module.ai.service.ImageModelRuntimeService;
 import com.pip.studio.module.ai.service.TextModelRuntimeService;
 import com.pip.studio.common.code.Code;
+import com.pip.studio.common.enums.WorkspacePermissionEnum;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.module.account.model.dto.PlatformAccountShellDTO;
 import com.pip.studio.module.account.service.PlatformAccountService;
@@ -30,6 +32,7 @@ import com.pip.studio.module.content.model.vo.StickerPostPlanResultVO;
 import com.pip.studio.module.content.model.dto.WebpageReferenceDTO;
 import com.pip.studio.module.material.service.MediaStorageService;
 import com.pip.studio.module.material.service.MediaStorageService.StoredMedia;
+import com.pip.studio.module.material.model.dto.MediaAssetRefDTO;
 import com.pip.studio.module.operation.model.dto.OperatingBriefSnapshotRefDTO;
 import com.pip.studio.module.operation.service.OperatingBriefService;
 import com.pip.studio.module.workspace.service.WorkspaceService;
@@ -63,6 +66,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -76,6 +80,8 @@ import java.util.regex.Pattern;
 public class ContentStickerService {
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    /** 浏览器能无损表示的最大整数，超过后冻结输入必须使用十进制字符串。 */
+    private static final long MAX_BROWSER_SAFE_INTEGER = 9_007_199_254_740_991L;
 
     /**
      * 贴图文件名时间格式。
@@ -347,31 +353,42 @@ public class ContentStickerService {
      * @return 规划动作结果
      */
     private OperationResult planStickerPostForAccountAction(UserRefDTO user, PlatformAccountShellDTO account, StickerPlanRequest request) {
-        PayloadObject payload = enrichLinkReference(planPayload(request));
-        Long commandId = resolveOrCreateCommandId(user, account, payload, "content.generate_sticker_post", "normal", "/content/sticker/plan", stickerPlanCommandRequestJson(payload));
+        StickerPlanRequest source = request == null ? StickerPlanRequest.empty() : request;
+        Long workspaceId = requireStickerDefaultWorkspace(user, account);
+        if (source.commandId() == null) {
+            contentApplicationService.validateStickerSourceArticle(user, account, source.sourceContentItemId());
+        }
+        ObjectNode input = OBJECT_MAPPER.valueToTree(source);
+        input.remove("commandId");
+        PayloadObject payload = planPayload(source);
+        Long commandId = resolveOrCreateCommandId(user, account, payload, "content.generate_sticker_post",
+                "normal", "/content/sticker/plan", stickerPlanCommandRequestJson(payload, input));
+        WorkspaceRequestContext commandContext = WorkspaceRequestContext.builder()
+                .workspaceId(workspaceId)
+                .operatorUserId(user.userId())
+                .activePlatformAccountId(account == null ? null : account.getId())
+                .requestSource("content.sticker.plan")
+                .build();
+        JsonNode previous = commandApplicationService.claimLegacyStickerPlan(commandContext, commandId,
+                account == null ? null : account.getId(), input);
+        if (previous != null) {
+            return operationResult(Code.SUCCESS, previous);
+        }
+        // 已完成原命令优先回放；未完成的旧请求在重新调用模型前仍须核对来源。
+        if (source.commandId() != null) {
+            contentApplicationService.validateStickerSourceArticle(user, account, source.sourceContentItemId());
+        }
         if (commandId != null) {
             payload.put("commandId", commandId);
         }
+        payload = enrichLinkReference(payload);
         payload = attachOperatingBrief(user, account, payload, "sticker.plan");
         PayloadObject fallback = fallbackPlan(payload, account);
-        if (!textModelRuntimeService.ready(user, TextModelRuntimeService.ROLE_STRATEGY)) {
-            fallback.put("used_model", false);
-            PayloadObject response = new PayloadObject();
-            response.put("ok", true);
-            response.put("plan", fallback);
-            if (commandId != null) {
-                response.put("commandId", commandId);
-            }
-            TbContentItem contentItem = contentApplicationService.saveStickerPostPlan(user, account, toJsonNode(payload), toJsonNode(fallback));
-            Long savedContentItemId = contentItemId(contentItem);
-            if (savedContentItemId != null) {
-                payload.put("contentItemId", savedContentItemId);
-            }
-            response.put("contentItemId", savedContentItemId);
-            return operationResult(response);
-        }
-        try {
-            String rawText = textModelRuntimeService.invokeText(
+        String rawText = null;
+        PayloadObject plan = fallback;
+        if (textModelRuntimeService.ready(user, TextModelRuntimeService.ROLE_STRATEGY)) {
+            try {
+                rawText = textModelRuntimeService.invokeText(
                     user,
                     TextModelRuntimeService.ROLE_STRATEGY,
                     stickerPlanSystemPrompt(),
@@ -379,40 +396,34 @@ public class ContentStickerService {
                     0.55,
                     3600,
                     STICKER_PLAN_TIMEOUT_SECONDS
-            );
-            PayloadObject parsed = extractJsonObject(rawText);
-            PayloadObject plan = parsed == null ? fallback : normalizePlan(parsed, payload, account);
-            plan.put("used_model", parsed != null);
-            PayloadObject response = new PayloadObject();
-            response.put("ok", true);
-            response.put("plan", plan);
-            if (commandId != null) {
-                response.put("commandId", commandId);
+                );
+                PayloadObject parsed = extractJsonObject(rawText);
+                if (parsed != null) {
+                    plan = normalizePlan(parsed, payload, account);
+                    plan.put("used_model", true);
+                }
+            } catch (Exception ignored) {
+                // 模型结果可能已在供应商侧产生；保持原 Command 占用，使用本次兜底结果。
             }
-            TbContentItem contentItem = contentApplicationService.saveStickerPostPlan(user, account, toJsonNode(payload), toJsonNode(plan));
-            Long savedContentItemId = contentItemId(contentItem);
-            if (savedContentItemId != null) {
-                payload.put("contentItemId", savedContentItemId);
-            }
-            response.put("contentItemId", savedContentItemId);
-            recordStickerPlanUsage(user, account, payload, commandId, rawText, plan);
-            return operationResult(response);
-        } catch (Exception ignored) {
-            fallback.put("used_model", false);
-            PayloadObject response = new PayloadObject();
-            response.put("ok", true);
-            response.put("plan", fallback);
-            if (commandId != null) {
-                response.put("commandId", commandId);
-            }
-            TbContentItem contentItem = contentApplicationService.saveStickerPostPlan(user, account, toJsonNode(payload), toJsonNode(fallback));
-            Long savedContentItemId = contentItemId(contentItem);
-            if (savedContentItemId != null) {
-                payload.put("contentItemId", savedContentItemId);
-            }
-            response.put("contentItemId", savedContentItemId);
-            return operationResult(response);
         }
+        plan.put("used_model", plan != fallback);
+        TbContentItem contentItem = contentApplicationService.saveStickerPostPlan(user, account, toJsonNode(payload), toJsonNode(plan));
+        Long savedContentItemId = contentItemId(contentItem);
+        if (savedContentItemId == null) {
+            throw new BusinessException(Code.STICKER_PLAN_FAILED);
+        }
+        payload.put("contentItemId", savedContentItemId);
+        PayloadObject response = new PayloadObject();
+        response.put("ok", true);
+        response.put("plan", plan);
+        response.put("commandId", commandId);
+        response.put("contentItemId", savedContentItemId);
+        if (rawText != null) {
+            recordStickerPlanUsage(user, account, payload, commandId, rawText, plan);
+        }
+        commandApplicationService.completeLegacyStickerPlan(commandContext, commandId,
+                account == null ? null : account.getId(), toCamelNode(response));
+        return operationResult(response);
     }
 
     private void recordStickerPlanUsage(UserRefDTO user, PlatformAccountShellDTO account, PayloadObject request, Long commandId, String rawText, PayloadObject plan) {
@@ -420,7 +431,7 @@ public class ContentStickerService {
             return;
         }
         try {
-            Long workspaceId = workspaceApplicationService.ensureDefaultWorkspaceId(user.userId(), user.name());
+            Long workspaceId = requireStickerDefaultWorkspace(user, account);
             ModelProfileSnapshot modelProfile = textModelRuntimeService.resolveProfile(user, TextModelRuntimeService.ROLE_STRATEGY);
             ObjectNode usagePayload = OBJECT_MAPPER.createObjectNode();
             usagePayload.put("contentItemId", longValue(firstNotBlank(request == null ? null : request.get("contentItemId"), request == null ? null : request.get("content_item_id"))));
@@ -467,6 +478,7 @@ public class ContentStickerService {
      */
     private OperationResult regenerateStickerCopy(UserRefDTO user, StickerCopyRequest request) {
         PlatformAccountShellDTO account = platformAccountService.activeShell(user.userId());
+        requireStickerDefaultWorkspace(user, account);
         PayloadObject payload = copyPayload(request);
         PayloadObject plan = objectValue(payload.get("plan"));
         String mode = ContentPayloads.blankDefault(payload.get("mode"), "all");
@@ -511,8 +523,9 @@ public class ContentStickerService {
         if (image == null || image.isEmpty()) {
             return failure(Code.FILE_UPLOAD_INVALID);
         }
+        PlatformAccountShellDTO account = platformAccountService.activeShell(user.userId());
+        Long workspaceId = requireStickerDefaultWorkspace(user, account);
         try {
-            Long workspaceId = workspaceApplicationService.ensureDefaultWorkspaceId(user.userId(), user.name());
             String contentType = ContentPayloads.blankDefault(image.getContentType(), "");
             StoredStickerMedia stored = storeUploadedStickerMedia(workspaceId, image, "uploadedStickerImage", contentType);
             Size imageSize = imageSize(stored.bytes());
@@ -520,9 +533,9 @@ public class ContentStickerService {
             payload.put("ok", true);
             payload.put("url", stored.media().publicUrl());
             payload.put("name", ContentPayloads.blankDefault(image.getOriginalFilename(), stored.fileName()));
-            contentApplicationService.recordStickerImageAsset(
+            MediaAssetRefDTO asset = contentApplicationService.recordStickerImageAsset(
                     user,
-                    platformAccountService.activeShell(user.userId()),
+                    account,
                     null,
                     "uploadedStickerImage",
                     payload.string("name"),
@@ -535,6 +548,10 @@ public class ContentStickerService {
                     imageSize.width(),
                     imageSize.height()
             );
+            if (asset == null || asset.mediaAssetId() == null || asset.mediaAssetId() <= 0) {
+                return failure(Code.FILE_UPLOAD_INVALID);
+            }
+            payload.put("mediaAssetId", asset.mediaAssetId().toString());
             return operationResult(payload);
         } catch (IOException ex) {
             return failure(Code.FILE_UPLOAD_INVALID);
@@ -576,34 +593,55 @@ public class ContentStickerService {
      * @return 图片生成结果
      */
     private OperationResult generateStickerImageForAccountAction(UserRefDTO user, PlatformAccountShellDTO account, StickerImageRequest request) {
+        Long workspaceId = requireStickerDefaultWorkspace(user, account);
         PayloadObject payloadRequest = imagePayload(request);
         String prompt = ContentPayloads.text(payloadRequest.get("prompt"));
-        if (!imageModelRuntimeService.ready(user)) {
-            return failure(Code.IMAGE_MODEL_CONFIG_INVALID);
-        }
         if (prompt.isBlank()) {
             return failure(Code.STICKER_PARAM_INVALID);
         }
         String ratio = normalizeRatio(payloadRequest.get("ratio"));
-        try {
-            Long commandId = resolveOrCreateCommandId(user, account, payloadRequest, "content.generate_media", "normal", "/material/asset/stickerGenerate", stickerImageCommandRequestJson(payloadRequest, prompt, ratio));
-            if (commandId != null) {
-                payloadRequest.put("commandId", commandId);
+        Long contentItemId = longValue(firstNotBlank(payloadRequest.get("contentItemId"), payloadRequest.get("content_item_id")));
+        ObjectNode imageInput = frozenStickerImageInput(contentItemId, prompt, ratio);
+        if (!imageModelRuntimeService.ready(user)) {
+            if (request != null && request.commandId() != null) {
+                WorkspaceRequestContext context = WorkspaceRequestContext.builder()
+                        .workspaceId(workspaceId)
+                        .operatorUserId(user.userId())
+                        .activePlatformAccountId(account == null ? null : account.getId())
+                        .requestSource("content.sticker.image.generate")
+                        .build();
+                JsonNode completed = commandApplicationService.replayLegacyStickerImage(context, request.commandId(),
+                        account == null ? null : account.getId(), imageInput);
+                if (completed != null) {
+                    return operationResult(Code.SUCCESS, completed);
+                }
             }
+            return failure(Code.IMAGE_MODEL_CONFIG_INVALID);
+        }
+        Long commandId = resolveOrCreateCommandId(user, account, payloadRequest, "content.generate_media",
+                "normal", "/material/asset/stickerGenerate", stickerImageCommandRequestJson(payloadRequest, prompt, ratio, imageInput));
+        WorkspaceRequestContext commandContext = WorkspaceRequestContext.builder()
+                .workspaceId(workspaceId)
+                .operatorUserId(user.userId())
+                .activePlatformAccountId(account == null ? null : account.getId())
+                .requestSource("content.sticker.image.generate")
+                .build();
+        JsonNode previous = commandApplicationService.claimLegacyStickerImage(commandContext, commandId,
+                account == null ? null : account.getId(), imageInput);
+        if (previous != null) {
+            return operationResult(Code.SUCCESS, previous);
+        }
+        try {
             String sizeLabel = sizeLabel(ratio);
             byte[] imageBytes = imageModelRuntimeService.generateStickerImage(user, stickerImagePrompt(account, prompt, ratio), sizeLabel);
-            Long workspaceId = workspaceApplicationService.ensureDefaultWorkspaceId(user.userId(), user.name());
             StoredStickerMedia stored = storeGeneratedStickerMedia(workspaceId, imageBytes, ratio, "generatedStickerImage");
             PayloadObject payload = new PayloadObject();
             payload.put("ok", true);
             payload.put("url", stored.media().publicUrl());
             payload.put("name", stored.fileName());
-            if (commandId != null) {
-                payload.put("commandId", commandId);
-            }
-            Long contentItemId = longValue(firstNotBlank(payloadRequest.get("contentItemId"), payloadRequest.get("content_item_id")));
+            payload.put("commandId", commandId);
             Size size = sizeFromRatio(ratio);
-            contentApplicationService.recordStickerImageAsset(
+            MediaAssetRefDTO asset = contentApplicationService.recordStickerImageAsset(
                     user,
                     account,
                     contentItemId,
@@ -618,13 +656,33 @@ public class ContentStickerService {
                     size.width(),
                     size.height()
             );
+            if (asset == null || asset.mediaAssetId() == null || asset.mediaAssetId() <= 0) {
+                return failure(Code.STICKER_IMAGE_GENERATION_FAILED);
+            }
+            payload.put("mediaAssetId", asset.mediaAssetId().toString());
             recordStickerImageGenerationUsage(user, account, commandId, prompt, ratio, sizeLabel, contentItemId, stored.bytes().length);
+            commandApplicationService.completeLegacyStickerImage(commandContext, commandId,
+                    account == null ? null : account.getId(), toCamelNode(payload));
             return operationResult(payload);
+        } catch (BusinessException ex) {
+            throw ex;
         } catch (IllegalStateException ex) {
             return failure(Code.STICKER_IMAGE_GENERATION_FAILED);
         } catch (Exception ex) {
             return failure(Code.STICKER_IMAGE_GENERATION_FAILED);
         }
+    }
+
+    ObjectNode frozenStickerImageInput(Long contentItemId, String prompt, String ratio) {
+        ObjectNode input = OBJECT_MAPPER.createObjectNode();
+        if (contentItemId != null && contentItemId > MAX_BROWSER_SAFE_INTEGER) {
+            input.put("contentItemId", contentItemId.toString());
+        } else {
+            input.put("contentItemId", contentItemId);
+        }
+        input.put("promptHash", DigestUtil.sha256Hex(prompt));
+        input.put("ratio", ratio);
+        return input;
     }
 
     private void recordStickerImageGenerationUsage(
@@ -640,42 +698,38 @@ public class ContentStickerService {
         if (user == null || user.userId() == null) {
             return;
         }
-        try {
-            Long workspaceId = workspaceApplicationService.ensureDefaultWorkspaceId(user.userId(), user.name());
-            ModelProfileSnapshot modelProfile = imageModelRuntimeService.resolveActiveImageProfile(user);
-            ObjectNode usagePayload = OBJECT_MAPPER.createObjectNode();
-            usagePayload.put("contentItemId", contentItemId);
-            usagePayload.put("ratio", text(ratio));
-            usagePayload.put("sizeLabel", text(sizeLabel));
-            usagePayload.put("byteLength", byteLength);
-            usagePayload.put("promptChars", text(prompt).length());
-            usagePayload.put("estimateBasis", "singleStickerImage");
-            BigDecimal costUnits = BigDecimal.ONE.setScale(6, RoundingMode.HALF_UP);
-            billingApplicationService.recordActualUsage(
-                    WorkspaceRequestContext.builder()
-                            .workspaceId(workspaceId)
-                            .operatorUserId(user.userId())
-                            .requestSource("content.sticker.image.generate")
-                            .activePlatformAccountId(account == null ? null : account.getId())
-                            .traceId(UUID.randomUUID().toString())
-                            .build(),
-                    commandId,
-                    0L,
-                    "image",
-                    "stickerImageGeneration",
-                    modelProfile.provider(),
-                    modelProfile.model(),
-                    "image",
-                    BigDecimal.ONE.setScale(6, RoundingMode.HALF_UP),
-                    costUnits,
-                    costUnits,
-                    "sticker.image.generate",
-                    usagePayload,
-                    ""
-            );
-        } catch (Exception ignored) {
-            // 用量骨架记录不能影响当前贴图生图响应。
-        }
+        Long workspaceId = requireStickerDefaultWorkspace(user, account);
+        ModelProfileSnapshot modelProfile = imageModelRuntimeService.resolveActiveImageProfile(user);
+        ObjectNode usagePayload = OBJECT_MAPPER.createObjectNode();
+        usagePayload.put("contentItemId", contentItemId);
+        usagePayload.put("ratio", text(ratio));
+        usagePayload.put("sizeLabel", text(sizeLabel));
+        usagePayload.put("byteLength", byteLength);
+        usagePayload.put("promptChars", text(prompt).length());
+        usagePayload.put("estimateBasis", "singleStickerImage");
+        BigDecimal costUnits = BigDecimal.ONE.setScale(6, RoundingMode.HALF_UP);
+        billingApplicationService.recordActualUsage(
+                WorkspaceRequestContext.builder()
+                        .workspaceId(workspaceId)
+                        .operatorUserId(user.userId())
+                        .requestSource("content.sticker.image.generate")
+                        .activePlatformAccountId(account == null ? null : account.getId())
+                        .traceId(UUID.randomUUID().toString())
+                        .build(),
+                commandId,
+                0L,
+                "image",
+                "stickerImageGeneration",
+                modelProfile.provider(),
+                modelProfile.model(),
+                "image",
+                BigDecimal.ONE.setScale(6, RoundingMode.HALF_UP),
+                costUnits,
+                costUnits,
+                "sticker.image.generate",
+                usagePayload,
+                ""
+        );
     }
 
     /**
@@ -694,16 +748,21 @@ public class ContentStickerService {
         if (user == null || user.userId() == null) {
             return null;
         }
-        Long workspaceId = workspaceApplicationService.ensureDefaultWorkspaceId(user.userId(), user.name());
+        Long workspaceId = requireStickerDefaultWorkspace(user, account);
         Long existingCommandId = longValue(firstNotBlank(payload == null ? null : payload.get("commandId"), payload == null ? null : payload.get("command_id")));
         if (existingCommandId != null) {
-            commandApplicationService.requireCommandRef(workspaceId, existingCommandId);
+            CommandRefDTO original = commandApplicationService.requireCommandRef(workspaceId, existingCommandId);
+            if (!Objects.equals(original.operatorUserId(), user.userId())
+                    || !Objects.equals(original.commandType(), commandType)
+                    || original.activePlatformAccountId() != null
+                        && !Objects.equals(original.activePlatformAccountId(), account == null ? null : account.getId())) {
+                throw new BusinessException(Code.COMMAND_NOT_FOUND);
+            }
             return existingCommandId;
         }
         WorkspaceRequestContext context = WorkspaceRequestContext.builder()
                 .workspaceId(workspaceId)
                 .operatorUserId(user.userId())
-                .memberRole(WorkspaceService.ROLE_OWNER)
                 .requestSource("web")
                 .activePlatformAccountId(account == null ? null : account.getId())
                 .traceId(UUID.randomUUID().toString())
@@ -723,7 +782,7 @@ public class ContentStickerService {
         return command == null ? null : command.commandId();
     }
 
-    private String stickerPlanCommandRequestJson(PayloadObject payload) {
+    private String stickerPlanCommandRequestJson(PayloadObject payload, ObjectNode input) {
         PayloadObject request = new PayloadObject();
         request.put("sourceType", text(payload == null ? "" : payload.get("source_type")));
         request.put("hotspotTitle", text(payload == null ? "" : payload.get("hotspot_title")));
@@ -731,15 +790,17 @@ public class ContentStickerService {
         request.put("imageCount", payload == null ? null : firstNotBlank(payload.get("image_count"), payload.get("imageCount")));
         request.put("ratio", text(payload == null ? "" : payload.get("ratio")));
         request.put("sourceUrl", text(payload == null ? "" : payload.get("source_url")));
+        request.put("stickerPlanInput", input);
         return request.toJsonString();
     }
 
-    private String stickerImageCommandRequestJson(PayloadObject payload, String prompt, String ratio) {
+    private String stickerImageCommandRequestJson(PayloadObject payload, String prompt, String ratio, JsonNode input) {
         PayloadObject request = new PayloadObject();
         request.put("contentItemId", payload == null ? null : firstNotBlank(payload.get("contentItemId"), payload.get("content_item_id")));
         request.put("mediaType", "stickerImage");
         request.put("ratio", text(ratio));
         request.put("promptChars", text(prompt).length());
+        request.put("stickerImageInput", input);
         return request.toJsonString();
     }
 
@@ -748,6 +809,16 @@ public class ContentStickerService {
         meta.put("commandEntry", text(commandEntry));
         meta.put("service", "ContentStickerService");
         return meta.toJsonString();
+    }
+
+    private Long requireStickerDefaultWorkspace(UserRefDTO user, PlatformAccountShellDTO account) {
+        Long workspaceId = workspaceApplicationService.ensureDefaultWorkspaceId(user.userId(), user.name());
+        if (account != null && account.getWorkspaceId() != null
+                && !Objects.equals(workspaceId, account.getWorkspaceId())) {
+            throw new BusinessException(Code.WORKSPACE_FORBIDDEN);
+        }
+        workspaceApplicationService.requirePermission(workspaceId, user.userId(), WorkspacePermissionEnum.CONTENT_WRITE);
+        return workspaceId;
     }
 
     /**
@@ -1026,12 +1097,11 @@ public class ContentStickerService {
         if (user == null || user.userId() == null) {
             return next;
         }
-        Long workspaceId = workspaceApplicationService.ensureDefaultWorkspaceId(user.userId(), user.name());
+        Long workspaceId = requireStickerDefaultWorkspace(user, account);
         OperatingBriefSnapshotRefDTO snapshot = operatingBriefApplicationService.createSnapshotRefForContext(
                 WorkspaceRequestContext.builder()
                         .workspaceId(workspaceId)
                         .operatorUserId(user.userId())
-                        .memberRole(WorkspaceService.ROLE_OWNER)
                         .requestSource("content.sticker")
                         .activePlatformAccountId(account == null ? null : account.getId())
                         .traceId(UUID.randomUUID().toString())
@@ -2441,13 +2511,14 @@ public class ContentStickerService {
      */
     StickerPostResult<StickerPostImageResultVO> toImageResult(OperationResult result) {
         JsonNode source = payload(result);
+        Long mediaAssetId = nodeLong(source, "mediaAssetId");
         StickerPostImageResultVO response = StickerPostImageResultVO.builder()
                 .ok(nodeBoolean(source, "ok"))
                 .url(nodeText(source, "url"))
                 .name(nodeText(source, "name"))
                 .commandId(nodeLong(source, "commandId"))
                 .contentItemId(nodeLong(source, "contentItemId"))
-                .mediaAssetId(nodeLong(source, "mediaAssetId"))
+                .mediaAssetId(mediaAssetId == null ? null : mediaAssetId.toString())
                 .message(nodeText(source, "message"))
                 .build();
         return toStickerResult(result, response);

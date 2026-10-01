@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.billing.mapper.TbUsageRecordMapper">
+    <select id="lockStep" resultType="com.pip.studio.module.billing.entity.TbUsageRecord" flushCache="true" useCache="false">
+        SELECT f_id AS "id", f_workspace_id AS "workspaceId", f_command_id AS "commandId",
+               f_job_id AS "jobId", f_quota_reservation_id AS "quotaReservationId",
+               f_step_key AS "stepKey", f_input_hash AS "inputHash", f_usage_category AS "usageCategory",
+               f_model_policy_id AS "modelPolicyId", f_model_configuration_hash AS "modelConfigurationHash",
+               f_provider AS "provider", f_model_name AS "modelName", f_unit AS "unit",
+               f_quantity AS "quantity", f_estimated_cost_units AS "estimatedCostUnits",
+               f_actual_cost_units AS "actualCostUnits", f_payload_json AS "payloadJson", f_meta_json AS "metaJson",
+               f_dispatch_token AS "dispatchToken", f_dispatched_time AS "dispatchedTime",
+               f_resolved_time AS "resolvedTime", f_status AS "status", f_version AS "version",
+               f_create_user_id AS "createUserId", f_trace_id AS "traceId"
+        FROM tb_usage_record
+        WHERE f_workspace_id = #{workspaceId} AND f_id = #{stepId} AND f_deleted = 0
+        FOR UPDATE
+    </select>
+    <update id="updateStep">
+        UPDATE tb_usage_record
+        SET f_status = #{row.status}, f_dispatch_token = #{row.dispatchToken},
+            f_dispatched_time = #{row.dispatchedTime}, f_resolved_time = #{row.resolvedTime},
+            f_actual_cost_units = #{row.actualCostUnits}, f_quantity = #{row.quantity},
+            f_unit = #{row.unit}, f_payload_json = #{row.payloadJson}, f_meta_json = #{row.metaJson},
+            f_update_user_id = #{row.updateUserId},
+            f_update_time = CURRENT_TIMESTAMP, f_version = f_version + 1
+        WHERE f_workspace_id = #{row.workspaceId} AND f_id = #{row.id}
+          AND f_quota_reservation_id = #{row.quotaReservationId} AND f_version = #{expectedVersion} AND f_deleted = 0
+    </update>
+</mapper>

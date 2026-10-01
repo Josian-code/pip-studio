@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.pip.studio.common.code.Code;
 import com.pip.studio.common.constant.BasicConstant;
 import com.pip.studio.common.enums.HotspotJobTypeEnum;
+import com.pip.studio.common.enums.CreativeSourceScopeEnum;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.util.JsonPayloads;
 import com.pip.studio.module.external.hotspot.HotspotTextSanitizer;
@@ -14,6 +15,8 @@ import com.pip.studio.module.execution.service.JobService;
 import com.pip.studio.module.inspiration.entity.TbInspirationChannelItem;
 import com.pip.studio.module.inspiration.mapper.TbInspirationChannelItemMapper;
 import com.pip.studio.module.inspiration.model.dto.InspirationMediaDTO;
+import com.pip.studio.module.inspiration.model.dto.InspirationCreationRefDTO;
+import com.pip.studio.module.inspiration.model.dto.InspirationSourceContentDTO;
 import com.pip.studio.module.inspiration.model.dto.InspirationSubscriptionDetailRow;
 import com.pip.studio.module.inspiration.model.vo.InspirationContentFetchVO;
 import com.pip.studio.module.inspiration.model.vo.InspirationContentStatusVO;
@@ -24,6 +27,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
+import org.jsoup.Jsoup;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -43,12 +48,92 @@ public class OriginalContentFetchService {
 
     private static final int INLINE_CONTENT_MAX_BYTES = 64 * 1024;
     private static final String CONTENT_STORAGE_SCENE = "inspiration/subscription-content";
+    /** 创作读取已有原文的字节/字符硬上限，不启动新的原文抓取。 */
+    private static final int CREATION_BODY_LIMIT = 1_000_000;
     private final TbInspirationChannelItemMapper channelItemMapper;
     private final WorkspaceService workspaceService;
     private final OriginalContentExtractor extractor;
     private final InspirationMediaCodec mediaCodec;
     private final ObjectStorageService objectStorageService;
     private final JobService jobService;
+
+    /**
+     * 读取创作来源的最小引用，复用订阅可读或公开热点来源关系校验。
+     *
+     * @param context 明确空间及当前有效成员
+     * @param hotspotItemId 可空归一热点 ID；为空按当前成员订阅权限读取
+     * @param itemId 渠道条目 ID
+     * @return 当前可读引用；不抓取原文、不创建 Job、不承诺使用权或全文完整性
+     */
+    public InspirationCreationRefDTO creationReference(WorkspaceRequestContext context, Long hotspotItemId, Long itemId) {
+        if (itemId == null || itemId <= 0 || (hotspotItemId != null && hotspotItemId <= 0)) {
+            throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        }
+        var row = requireReadable(requireContext(context), hotspotItemId, itemId);
+        return new InspirationCreationRefDTO(hotspotItemId, row.getItemId(), row.getTitle(), row.getInspirationType());
+    }
+
+    /**
+     * 为创作快照提供现有文字，复用来源可读性判断；绝不把媒体地址当转写。
+     *
+     * @param context 明确空间及当前有效成员
+     * @param hotspotItemId 可空公开热点 ID，否则按本人订阅权限读取
+     * @param itemId 渠道条目 ID
+     * @return 正文、摘要或标题及实际范围；不抓网页、不调用 AI、不修改灵感
+     */
+    @Transactional(propagation = Propagation.NEVER)
+    public InspirationSourceContentDTO creationContent(WorkspaceRequestContext context, Long hotspotItemId, Long itemId) {
+        if (itemId == null || itemId <= 0 || hotspotItemId != null && hotspotItemId <= 0) {
+            throw new BusinessException(Code.CREATIVE_SOURCE_INVALID);
+        }
+        var row = requireReadable(requireContext(context), hotspotItemId, itemId);
+        var reference = new InspirationCreationRefDTO(hotspotItemId, row.getItemId(), row.getTitle(), row.getInspirationType());
+        String url = firstNotBlank(row.getCanonicalUrl(), row.getSourceUrl());
+        boolean bodyReadable = usesFeedSource(row)
+                ? InspirationContentFacadePolicy.hasFeedBody(row.getContentBody(), row.getContentStorageKey(),
+                    row.getTitle(), row.getSummary(), row.getMetaJson())
+                : OriginalContentReadabilityPolicy.hasReadableContent(row.getContentBody(), row.getContentStorageKey(),
+                    row.getTitle(), row.getSummary(), row.getAuthor(), row.getMetaJson());
+        String body = "";
+        boolean truncated = false;
+        boolean bodyUnavailable = false;
+        if (bodyReadable) {
+            body = clean(row.getContentBody());
+            if (!clean(row.getContentStorageKey()).isBlank()) {
+                try {
+                    body = objectStorageService.readTrustedUtf8Text(row.getContentStorageKey(), CREATION_BODY_LIMIT);
+                } catch (BusinessException exception) {
+                    // 已存正文撤回、丢失或超限时只使用还可见的摘要，不冒充全文读取。
+                    body = "";
+                    bodyUnavailable = true;
+                }
+            }
+            if (body.length() > CREATION_BODY_LIMIT) {
+                body = body.substring(0, CREATION_BODY_LIMIT);
+                truncated = true;
+            }
+            if ("html".equalsIgnoreCase(row.getContentFormat())) {
+                var document = Jsoup.parse(body);
+                document.select("script,style,noscript,iframe,object,embed,form").remove();
+                body = document.body().wholeText().strip();
+            }
+        }
+        if (!body.isBlank()) {
+            return new InspirationSourceContentDTO(reference, url, CreativeSourceScopeEnum.EXTRACTED_TEXT, body, truncated, bodyUnavailable);
+        }
+        String summary = clean(row.getSummary());
+        if (summary.length() > CREATION_BODY_LIMIT) {
+            summary = summary.substring(0, CREATION_BODY_LIMIT);
+            truncated = true;
+        }
+        summary = Jsoup.parse(summary).text();
+        if (!summary.isBlank()) {
+            return new InspirationSourceContentDTO(reference, url, CreativeSourceScopeEnum.SUMMARY, summary, truncated, bodyUnavailable);
+        }
+        String title = clean(row.getTitle());
+        return new InspirationSourceContentDTO(reference, url, title.isBlank() ? CreativeSourceScopeEnum.UNAVAILABLE
+                : CreativeSourceScopeEnum.TITLE, title, truncated, bodyUnavailable);
+    }
 
     /**
      * 提交内容补齐任务；RSS 订阅直接返回 Feed 内容，热榜来源缺少可信主体内容时才创建网页抽取任务。

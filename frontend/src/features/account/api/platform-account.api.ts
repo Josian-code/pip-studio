@@ -4,6 +4,7 @@ type PlatformAccountId = string | number;
 
 export interface PlatformAccountSwitchPayload {
   platformAccountId: PlatformAccountId;
+  workspaceId?: PlatformAccountId | null | undefined;
 }
 
 export interface PlatformAccountSwitchResult {

@@ -13,7 +13,7 @@ import BoundedVirtualFeed from "./BoundedVirtualFeed.vue";
 
 defineProps<{ items: InspirationSubscriptionItem[] }>();
 const emit = defineEmits<{
-  expand: [item: InspirationSubscriptionItem];
+  create: [item: InspirationSubscriptionItem];
   open: [item: InspirationSubscriptionItem];
   original: [item: InspirationSubscriptionItem];
 }>();
@@ -75,8 +75,8 @@ function plainText(value: string | undefined): string {
             <AppButton type="text" size="small" @click="emit('original', item)">
               <ExternalLink aria-hidden="true" />查看原文
             </AppButton>
-            <AppButton type="text" size="small" @click="emit('expand', item)">
-              <Sparkles aria-hidden="true" />话题拓展
+            <AppButton type="text" size="small" @click="emit('create', item)">
+              <Sparkles aria-hidden="true" />去创作
             </AppButton>
           </div>
         </footer>

@@ -38,6 +38,19 @@ public class MediaReferenceService {
     }
 
     /**
+     * 仅解析明确 Workspace 下的媒体引用，用于冻结包的执行，不允许跨空间引用。
+     */
+    public Path resolveWorkspaceMediaPath(Long workspaceId, String value) {
+        String raw = text(value);
+        Path objectFile = objectStorageService.downloadWorkspaceToTempFile(
+                workspaceId, raw, suffixFromMediaValue(raw));
+        if (objectFile != null && Files.isRegularFile(objectFile)) {
+            return objectFile;
+        }
+        throw invalidManagedMediaReference();
+    }
+
+    /**
      * 判断是否为平台管理的媒体引用。
      *
      * @param value 媒体引用
@@ -45,6 +58,13 @@ public class MediaReferenceService {
      */
     public boolean isManagedMediaReference(String value) {
         return objectStorageService.isObjectStorageReference(text(value));
+    }
+
+    /**
+     * 判断媒体 Key 是否归属明确空间；不替代资产、MIME 和真实字节证据校验。
+     */
+    public boolean isWorkspaceManagedMediaReference(Long workspaceId, String value) {
+        return objectStorageService.isWorkspaceObjectStorageReference(workspaceId, text(value));
     }
 
     /**

@@ -48,8 +48,8 @@ const {
   accountConfigTab,
   accountForm,
   accountFormMode,
+  accountListRevision,
   accountPlatformFilter,
-  accountOptions,
   accountView,
   activeTab,
   cancelNewAccount,
@@ -57,6 +57,8 @@ const {
   deleteAccount,
   deletingAccountId,
   editAccount,
+  editorPlatformKey,
+  editorPlatformName,
   identityForm,
   deactivateAccount,
   loadInviteRecords,
@@ -269,14 +271,17 @@ function handleProfileAction(action: string) {
 
 <template>
   <SettingsPageView
+    :workspace-id="workspaceId"
     v-model:account-config-tab="accountConfigTab"
     v-model:identity-confirm-password="identityForm.confirmPassword"
     v-model:identity-name="identityForm.name"
     v-model:identity-password="identityForm.password"
     :account-form="accountForm"
     :account-form-mode="accountFormMode"
+    :account-list-revision="accountListRevision"
+    :editor-platform-key="editorPlatformKey"
+    :editor-platform-name="editorPlatformName"
     :account-platform-filter="accountPlatformFilter"
-    :account-options="accountOptions"
     :account-view="accountView"
     :active-tab="activeTab"
     :deleting-account-id="deletingAccountId"
@@ -295,6 +300,7 @@ function handleProfileAction(action: string) {
     @open-platform-account="openPlatformAccount"
     @profile-action="handleProfileAction"
     @save-account="saveAccount"
+    @connection-changed="refreshShellSession"
     @save-identity="saveIdentity"
     @set-account-sticker-size-from-ratio="setAccountStickerSizeFromRatio"
     @sync-account-sticker-custom-size="syncAccountStickerCustomSize"

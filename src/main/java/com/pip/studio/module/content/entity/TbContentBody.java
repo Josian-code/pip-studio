@@ -83,4 +83,23 @@ public class TbContentBody extends BaseEntity {
     @Schema(description = "更新用户 ID")
     @TableField("f_update_user_id")
     private Long updateUserId;
+
+    @TableField("f_schema_version") @Schema(description = "中立正文封装版本，历史记录为空")
+    private Integer schemaVersion;
+    @TableField("f_body_hash") @Schema(description = "原样正文封装 SHA-256，不是跨作品精确指纹")
+    private String bodyHash;
+    @TableField("f_media_manifest_json") @Schema(description = "原样媒体清单；v1/v2 为空，v3 与正文图片证据完全一致")
+    private String mediaManifestJson;
+    @TableField("f_brief_version_id") @Schema(description = "生成时不可变 BriefVersion，手工稿可空")
+    private Long briefVersionId;
+    @TableField("f_base_body_id") @Schema(description = "原正文引用；候选指向生成时工作行，采用/复制指向原候选或冻结行")
+    private Long baseBodyId;
+    @TableField("f_frozen_from_item_version") @Schema(description = "首次冻结前的作品头 CAS；用于精确重放，不是当前头")
+    private Long frozenFromItemVersion;
+    @TableField("f_generation_job_id") @Schema(description = "仅原生成候选填写，空间内每个 Job 最多一个候选")
+    private Long generationJobId;
+    @TableField("f_generation_json") @Schema(description = "候选原输入/编辑基线/结构分析/核实事项原样 JSON，无 Prompt")
+    private String generationJson;
+    @TableField("f_generation_hash") @Schema(description = "原生成归因 JSON 的 UTF-8 SHA-256")
+    private String generationHash;
 }

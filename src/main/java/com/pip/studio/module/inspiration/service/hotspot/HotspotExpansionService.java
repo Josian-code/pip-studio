@@ -10,6 +10,7 @@ import com.pip.studio.common.enums.HotspotExpansionStatusEnum;
 import com.pip.studio.common.enums.HotspotJobTypeEnum;
 import com.pip.studio.common.enums.HotspotRateLimitReasonEnum;
 import com.pip.studio.common.enums.HotspotTrendStatusEnum;
+import com.pip.studio.common.enums.WorkspacePermissionEnum;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.util.JsonPayloads;
 import com.pip.studio.module.account.model.dto.PlatformAccountShellDTO;
@@ -25,6 +26,7 @@ import com.pip.studio.module.inspiration.entity.TbHotspotItem;
 import com.pip.studio.module.inspiration.mapper.TbHotspotItemMapper;
 import com.pip.studio.module.inspiration.model.dto.EvidenceContext;
 import com.pip.studio.module.inspiration.model.dto.HotspotSourceContext;
+import com.pip.studio.module.inspiration.model.dto.HotspotAdoptionSelectionDTO;
 import com.pip.studio.module.inspiration.model.form.HotspotExpansionGenerateForm;
 import com.pip.studio.module.inspiration.model.form.HotspotExpansionListForm;
 import com.pip.studio.module.inspiration.model.form.HotspotExpansionSelectForm;
@@ -34,9 +36,11 @@ import com.pip.studio.module.inspiration.model.vo.HotspotExpansionVO;
 import com.pip.studio.module.inspiration.model.vo.HotspotItemVO;
 import com.pip.studio.module.inspiration.service.ops.HotspotRateLimitService;
 import com.pip.studio.module.inspiration.service.content.ContentEvidenceResolver;
+import com.pip.studio.module.inspiration.service.content.OriginalContentFetchService;
 import com.pip.studio.module.inspiration.service.ops.HotspotUtcTimeCodec;
 import com.pip.studio.module.user.model.dto.UserRefDTO;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
+import com.pip.studio.module.workspace.service.WorkspaceContextService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
@@ -105,8 +109,10 @@ public class HotspotExpansionService {
     private final HotspotRateLimitService rateLimitService;
     private final HotspotItemIdentityService itemIdentityService;
     private final ContentEvidenceResolver contentEvidenceResolver;
+    private final OriginalContentFetchService originalContentFetchService;
     private final HotspotExpansionPreferenceSnapshotService preferenceSnapshotService;
     private final HotspotExpansionPromptBuilder promptBuilder;
+    private final WorkspaceContextService workspaceContextService;
     private final ObjectProvider<TextModelRuntimeService> textModelRuntimeServiceProvider;
     private final HotspotExpansionResultParser resultParser = new HotspotExpansionResultParser();
 
@@ -121,8 +127,10 @@ public class HotspotExpansionService {
             HotspotRateLimitService rateLimitService,
             HotspotItemIdentityService itemIdentityService,
             ContentEvidenceResolver contentEvidenceResolver,
+            OriginalContentFetchService originalContentFetchService,
             HotspotExpansionPreferenceSnapshotService preferenceSnapshotService,
             HotspotExpansionPromptBuilder promptBuilder,
+            WorkspaceContextService workspaceContextService,
             ObjectProvider<TextModelRuntimeService> textModelRuntimeServiceProvider
     ) {
         this.itemMapper = itemMapper;
@@ -134,8 +142,10 @@ public class HotspotExpansionService {
         this.rateLimitService = rateLimitService;
         this.itemIdentityService = itemIdentityService;
         this.contentEvidenceResolver = contentEvidenceResolver;
+        this.originalContentFetchService = originalContentFetchService;
         this.preferenceSnapshotService = preferenceSnapshotService;
         this.promptBuilder = promptBuilder;
+        this.workspaceContextService = workspaceContextService;
         this.textModelRuntimeServiceProvider = textModelRuntimeServiceProvider;
     }
 
@@ -148,8 +158,8 @@ public class HotspotExpansionService {
      * @return 拓展结果列表
      */
     public List<HotspotExpansionVO> listExpansions(WorkspaceRequestContext context, UserRefDTO user, Long itemId) {
-        requireContext(context);
-        requireUser(user);
+        WorkspaceRequestContext safeContext = requireContext(context, WorkspacePermissionEnum.CONTENT_READ);
+        requireUser(safeContext, user);
         if (itemId == null || itemId <= 0) {
             throw new BusinessException(Code.HOTSPOT_NOT_FOUND);
         }
@@ -184,8 +194,8 @@ public class HotspotExpansionService {
      * @return 发散 session 响应
      */
     public HotspotExpansionVO sessionExpansion(WorkspaceRequestContext context, UserRefDTO user, String sessionId) {
-        WorkspaceRequestContext safeContext = requireContext(context);
-        UserRefDTO safeUser = requireUser(user);
+        WorkspaceRequestContext safeContext = requireContext(context, WorkspacePermissionEnum.CONTENT_READ);
+        UserRefDTO safeUser = requireUser(safeContext, user);
         HotspotExpansionSessionService.ExpansionSessionPayload session = expansionSessionService.require(
                 safeContext.getWorkspaceId(),
                 safeUser.userId(),
@@ -204,8 +214,8 @@ public class HotspotExpansionService {
      */
     @Transactional(rollbackFor = Exception.class)
     public HotspotExpansionVO submitGeneration(WorkspaceRequestContext context, UserRefDTO user, HotspotExpansionGenerateForm form) {
-        WorkspaceRequestContext safeContext = requireContext(context);
-        UserRefDTO safeUser = requireUser(user);
+        WorkspaceRequestContext safeContext = requireContext(context, WorkspacePermissionEnum.CONTENT_WRITE);
+        UserRefDTO safeUser = requireUser(safeContext, user);
         HotspotExpansionGenerateForm request = form == null ? new HotspotExpansionGenerateForm() : form;
         TbHotspotItem item = itemIdentityService.resolveRequired(
                 request.getItemId(),
@@ -214,7 +224,7 @@ public class HotspotExpansionService {
                 request.getUrl()
         );
         HotspotSourceContext sourceContext = sourceContext(item);
-        PlatformAccountShellDTO account = resolveAccount(safeUser, request.getTargetAccountId());
+        PlatformAccountShellDTO account = resolveAccount(safeContext, request.getTargetAccountId());
         String targetPlatformKey = targetPlatformKey(request, account, safeContext, sourceContext);
         int angleCount = angleCount(request.getAngleCount());
         String hotspotRateLimitKey = hotspotRateLimitKey(item);
@@ -287,15 +297,18 @@ public class HotspotExpansionService {
     /**
      * 执行已提交的热点拓展生成任务，调用文本模型并把临时选题包写入 Redis session。
      *
-     * @param user        当前任务用户
-     * @param workspaceId 工作空间 ID
+     * @param context     由实际 Job 行构造的空间、操作者及 trace 上下文，不读取 HTTP 默认空间
+     * @param jobId       已认领 Job ID，必须与 session 所属 Job 一致
      * @param sessionId   发散 session ID
      * @return 生成完成后的拓展响应
      */
-    public HotspotExpansionVO executeGeneration(UserRefDTO user, Long workspaceId, String sessionId) {
-        UserRefDTO safeUser = requireUser(user);
-        HotspotExpansionSessionService.ExpansionSessionPayload session = expansionSessionService.require(workspaceId, safeUser.userId(), sessionId);
-        if (!safeUser.userId().equals(session.userId())) {
+    public HotspotExpansionVO executeGeneration(WorkspaceRequestContext context, Long jobId, String sessionId) {
+        WorkspaceRequestContext safeContext = requireContext(context, WorkspacePermissionEnum.CONTENT_WRITE);
+        Long workspaceId = safeContext.getWorkspaceId();
+        Long userId = safeContext.getOperatorUserId();
+        HotspotExpansionSessionService.ExpansionSessionPayload session = expansionSessionService.require(workspaceId, userId, sessionId);
+        if (!userId.equals(session.userId()) || !workspaceId.equals(session.workspaceId())
+                || jobId == null || !jobId.equals(session.jobId())) {
             throw new BusinessException(Code.ACCESS_DENIED);
         }
         if (HotspotExpansionStatusEnum.isCompleted(session.generationStatus())) {
@@ -303,13 +316,12 @@ public class HotspotExpansionService {
         }
         try {
             TbHotspotItem item = requireItem(session.itemId());
-            PlatformAccountShellDTO account = resolveAccount(safeUser, session.targetAccountId());
+            resolveAccount(safeContext, session.targetAccountId());
             EvidenceContext evidence = contentEvidenceResolver.resolve(item);
             TextModelRuntimeService textModelRuntimeService = textModelRuntimeService();
-            textModelRuntimeService.resolveProfile(safeUser, TextModelRuntimeService.ROLE_STRATEGY);
             HotspotSourceContext sourceContext = sourceContext(item);
             String reply = textModelRuntimeService.invokeText(
-                    safeUser,
+                    safeContext,
                     TextModelRuntimeService.ROLE_STRATEGY,
                     promptBuilder.systemPrompt(),
                     promptBuilder.userPrompt(
@@ -318,14 +330,14 @@ public class HotspotExpansionService {
                             session.targetPlatformKey(),
                             session.contentForm(),
                             requestedAngleCount(session.requestJson()),
-                            account,
+                            session.personaSnapshotJson(),
                             session.preferenceSnapshotJson(),
                             evidence
                     ),
                     EXPANSION_TEMPERATURE,
                     EXPANSION_MAX_TOKENS,
                     EXPANSION_TIMEOUT_SECONDS
-            );
+            ).reply();
             List<HotspotExpansionSessionService.ExpansionSessionItemPayload> sessionItems = resultParser.parse(
                     reply,
                     item,
@@ -344,10 +356,10 @@ public class HotspotExpansionService {
             expansionSessionService.save(completed);
             return toSessionVO(completed, item);
         } catch (BusinessException ex) {
-            markGenerationFailed(workspaceId, safeUser.userId(), sessionId, String.valueOf(ex.getCodeInt()), ex.getMessage());
+            markGenerationFailed(workspaceId, userId, sessionId, String.valueOf(ex.getCodeInt()), ex.getMessage());
             throw ex;
         } catch (Exception ex) {
-            markGenerationFailed(workspaceId, safeUser.userId(), sessionId, String.valueOf(Code.TEXT_MODEL_NO_CONTENT.getCode()), JsonPayloads.valueOrEmpty(ex.getMessage()));
+            markGenerationFailed(workspaceId, userId, sessionId, String.valueOf(Code.TEXT_MODEL_NO_CONTENT.getCode()), JsonPayloads.valueOrEmpty(ex.getMessage()));
             throw new BusinessException(Code.TEXT_MODEL_NO_CONTENT);
         }
     }
@@ -362,12 +374,55 @@ public class HotspotExpansionService {
      */
     @Transactional(rollbackFor = Exception.class)
     public HotspotExpansionCreatePayloadVO selectExpansionItem(WorkspaceRequestContext context, UserRefDTO user, HotspotExpansionSelectForm form) {
-        WorkspaceRequestContext safeContext = requireContext(context);
-        UserRefDTO safeUser = requireUser(user);
+        WorkspaceRequestContext safeContext = requireContext(context, WorkspacePermissionEnum.CONTENT_WRITE);
+        UserRefDTO safeUser = requireUser(safeContext, user);
         if (form == null || clean(form.getSessionId()).isBlank()) {
             throw new BusinessException(Code.HOTSPOT_EXPANSION_INVALID);
         }
         return selectSessionExpansionItem(safeContext, safeUser, form);
+    }
+
+    /**
+     * 采用前复核本人会话、完整候选及原始来源；不保存未采用候选或启动模型。
+     *
+     * @param context 当前空间和操作者
+     * @param sessionId 发散会话 ID
+     * @param candidateId 本次选中的候选 ID
+     * @return 当前可读来源与选中方向的服务端快照
+     */
+    public HotspotAdoptionSelectionDTO adoptionCandidate(WorkspaceRequestContext context,
+            String sessionId, Long candidateId) {
+        var safe = requireContext(context, WorkspacePermissionEnum.CONTENT_WRITE);
+        if (candidateId == null || candidateId <= 0) {
+            throw new BusinessException(Code.HOTSPOT_EXPANSION_INVALID);
+        }
+        var session = expansionSessionService.require(safe.getWorkspaceId(), safe.getOperatorUserId(), sessionId);
+        if (!HotspotExpansionStatusEnum.isCompleted(session.generationStatus())) {
+            throw new BusinessException(Code.HOTSPOT_EXPANSION_INVALID);
+        }
+        var selected = safeList(session.items()).stream()
+                .filter(item -> candidateId.equals(item.sessionItemId())).findFirst()
+                .orElseThrow(() -> new BusinessException(Code.HOTSPOT_EXPANSION_NOT_FOUND));
+        var source = adoptionSource(safe, session.itemId());
+        return new HotspotAdoptionSelectionDTO(source.hotspotItemId(), source.channelItemId(),
+                source.sourceTitle(), sessionId, candidateId, selected.topicTitle(), selected.coreViewpoint(),
+                List.copyOf(safeList(selected.outline())), List.copyOf(safeList(selected.referenceLinks())),
+                List.copyOf(safeList(selected.riskTips())), selected.targetAudience(), selected.angleType());
+    }
+
+    /**
+     * 不发散时直采原始热点来源；仍核实当前成员可读性，不创建空 Job。
+     *
+     * @param context 当前空间和操作者
+     * @param hotspotItemId 已存在的归一热点
+     * @return 来源身份快照
+     */
+    public HotspotAdoptionSelectionDTO adoptionSource(WorkspaceRequestContext context, Long hotspotItemId) {
+        var safe = requireContext(context, WorkspacePermissionEnum.CONTENT_WRITE);
+        var item = requireItem(hotspotItemId);
+        var source = originalContentFetchService.creationReference(safe, item.getId(), item.getPrimaryChannelItemId());
+        return new HotspotAdoptionSelectionDTO(item.getId(), source.channelItemId(), source.title(),
+                null, null, null, null, List.of(), List.of(), List.of(), null, null);
     }
 
     private HotspotExpansionCreatePayloadVO selectSessionExpansionItem(WorkspaceRequestContext context, UserRefDTO user, HotspotExpansionSelectForm form) {
@@ -648,22 +703,37 @@ public class HotspotExpansionService {
         );
     }
 
-    private WorkspaceRequestContext requireContext(WorkspaceRequestContext context) {
+    private WorkspaceRequestContext requireContext(WorkspaceRequestContext context, WorkspacePermissionEnum permission) {
         if (context == null || context.getWorkspaceId() == null || context.getOperatorUserId() == null) {
             throw new BusinessException(Code.ACCESS_DENIED);
         }
-        return context;
+        WorkspaceRequestContext checked = workspaceContextService.resolveExecution(
+                context.getWorkspaceId(), context.getOperatorUserId(), context.getRequestSource(), context.getTraceId(), permission);
+        return checked.toBuilder()
+                .activePlatformAccountId(context.getActivePlatformAccountId())
+                .activePlatformKey(context.getActivePlatformKey())
+                .build();
     }
 
-    private UserRefDTO requireUser(UserRefDTO user) {
+    private UserRefDTO requireUser(WorkspaceRequestContext context, UserRefDTO user) {
         if (user == null || user.userId() == null) {
             throw new BusinessException(Code.USER_NOT_FOUND);
+        }
+        if (!user.userId().equals(context.getOperatorUserId())) {
+            throw new BusinessException(Code.ACCESS_DENIED);
         }
         return user;
     }
 
-    private PlatformAccountShellDTO resolveAccount(UserRefDTO user, Long accountId) {
-        return accountId == null ? null : platformAccountService.shellByIdOrNull(user.userId(), accountId);
+    private PlatformAccountShellDTO resolveAccount(WorkspaceRequestContext context, Long accountId) {
+        if (accountId == null) {
+            return null;
+        }
+        PlatformAccountShellDTO account = platformAccountService.shellForContext(context, accountId);
+        if (account == null) {
+            throw new BusinessException(Code.PLATFORM_ACCOUNT_NOT_FOUND);
+        }
+        return account;
     }
 
     private TextModelRuntimeService textModelRuntimeService() {

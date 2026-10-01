@@ -1,11 +1,13 @@
 package com.pip.studio.module.content.service;
 
+import cn.hutool.crypto.digest.DigestUtil;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.pip.studio.module.ai.service.TextModelRuntimeService;
 import com.pip.studio.common.code.Code;
+import com.pip.studio.common.enums.WorkspacePermissionEnum;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.module.content.entity.TbArticle;
 import com.pip.studio.module.content.entity.TbArticleVersion;
@@ -67,6 +69,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
@@ -562,13 +565,13 @@ public class ContentGenerationService {
             WorkspaceShellDTO workspace = workspaceApplicationService.ensureDefaultWorkspaceShell(user.userId(), user.name());
             payload.put("workspaceId", workspace.id());
             payload.put("workspace_id", workspace.id());
-            Long commandId = commandIdFromFields(workspace.id(), formFields);
-            CommandRefDTO command = commandId == null
-                    ? createArticleGenerationCommand(user, account, workspace, sourceType, payload)
-                    : commandApplicationService.requireCommandRef(workspace.id(), commandId);
-            if (command != null) {
-                commandId = command.commandId();
+            CommandRefDTO original = commandFromFields(user, account, workspace.id(), formFields);
+            CommandRefDTO command = original == null
+                    ? createArticleGenerationCommand(user, account, workspace, sourceType, payload) : original;
+            if (original != null) {
+                requireMatchingArticleCommandRequest(original, sourceType, payload);
             }
+            Long commandId = command == null ? null : command.commandId();
             PayloadObject input = new PayloadObject();
             input.put("source_type", sourceType);
             input.put("payload", payload);
@@ -587,7 +590,8 @@ public class ContentGenerationService {
             jobRequest.setMessage("正在准备写作素材");
             jobRequest.setMaxAttempts(intValue(policy.get("max_attempts"), 2));
             jobRequest.setTimeoutSeconds(intValue(policy.get("timeout_seconds"), 180));
-            JobRefDTO task = jobApplicationService.createJobRef(articleGenerationContext(user, account, workspace, traceId), jobRequest);
+            JobRefDTO task = jobApplicationService.createOrReplayLegacyArticleGenerationRef(
+                    articleGenerationContext(user, account, workspace, traceId), jobRequest);
 
             PayloadObject response = new PayloadObject();
             response.put("ok", true);
@@ -839,7 +843,6 @@ public class ContentGenerationService {
         return WorkspaceRequestContext.builder()
                 .workspaceId(workspace == null ? null : workspace.id())
                 .operatorUserId(user == null ? null : user.userId())
-                .memberRole(WorkspaceService.ROLE_OWNER)
                 .requestSource("web")
                 .activePlatformAccountId(account == null ? null : account.getId())
                 .activePlatformKey(account == null ? null : account.getPlatformKey())
@@ -874,7 +877,71 @@ public class ContentGenerationService {
         request.put("targetPlatformKey", ContentPayloads.valueOrEmpty(safePayload.get("target_platform_key")));
         request.put("customTitle", ContentPayloads.valueOrEmpty(safePayload.get("custom_title")));
         request.put("sourceUrl", ContentPayloads.valueOrEmpty(safePayload.get("source_url")));
+        request.put("payloadHash", DigestUtil.sha256Hex(ContentPayloads.toJsonString(safePayload)));
         return request.toJsonString();
+    }
+
+    /** 旧网页 Command 的有限摘要只校验已记录字段；其他来源缺完整生成输入时不自动执行。 */
+    private void requireMatchingArticleCommandRequest(CommandRefDTO command, String sourceType, PayloadObject payload) {
+        JsonNode request = com.pip.studio.common.util.JsonPayloads.parseJson(command.requestJson());
+        if (request == null || !request.isObject() || !request.has("sourceType")
+                || !request.has("contentFormat")
+                || !"web".equals(command.commandSource()) && !request.has("payloadHash")) {
+            throw new BusinessException(Code.COMMAND_STATUS_INVALID);
+        }
+        if (!com.pip.studio.common.util.JsonPayloads.nodeText(request.get("sourceType")).equals(sourceType)) {
+            throw new BusinessException(Code.COMMAND_STATUS_INVALID);
+        }
+        if (request.has("payloadHash")) {
+            if (!DigestUtil.sha256Hex(ContentPayloads.toJsonString(payload))
+                    .equals(request.path("payloadHash").asText())) {
+                throw new BusinessException(Code.COMMAND_STATUS_INVALID);
+            }
+            return;
+        }
+        // 历史网页命令只有附件存在标记，没有冻结原文件字节；不能据此重启收费任务。
+        if ("file".equals(sourceType) || request.path("hasFile").asBoolean()
+                || !ContentPayloads.valueOrEmpty(payload.get("file_name")).isBlank()) {
+            throw new BusinessException(Code.COMMAND_STATUS_INVALID);
+        }
+        Map<String, String> fields = Map.ofEntries(
+                Map.entry("sourceType", sourceType),
+                Map.entry("contentFormat", ContentPayloads.valueOrEmpty(payload.get("content_format"))),
+                Map.entry("customTitle", ContentPayloads.valueOrEmpty(payload.get("custom_title"))),
+                Map.entry("hotspotId", ContentPayloads.valueOrEmpty(payload.get("hotspot_id"))),
+                Map.entry("hotspotTitle", ContentPayloads.valueOrEmpty(payload.get("hotspot_title"))),
+                Map.entry("contentForm", ContentPayloads.valueOrEmpty(payload.get("content_form"))),
+                Map.entry("coreViewpoint", ContentPayloads.valueOrEmpty(payload.get("core_viewpoint"))),
+                Map.entry("targetAccountId", ContentPayloads.valueOrEmpty(payload.get("target_account_id"))),
+                Map.entry("targetPlatformKey", ContentPayloads.valueOrEmpty(payload.get("target_platform_key"))),
+                Map.entry("sourceUrl", ContentPayloads.valueOrEmpty(payload.get("source_url"))),
+                Map.entry("templateKey", ContentPayloads.valueOrEmpty(payload.get("template_key"))),
+                Map.entry("templateKind", ContentPayloads.valueOrEmpty(payload.get("template_kind"))),
+                Map.entry("wordCountRange", ContentPayloads.valueOrEmpty(payload.get("word_count_range"))));
+        for (var field : fields.entrySet()) {
+            if (request.has(field.getKey())
+                    && !com.pip.studio.common.util.JsonPayloads.nodeText(request.get(field.getKey()))
+                        .equals(field.getValue().strip())) {
+                throw new BusinessException(Code.COMMAND_STATUS_INVALID);
+            }
+        }
+        if (request.has("hasFile") && request.path("hasFile").asBoolean()
+                != !ContentPayloads.valueOrEmpty(payload.get("file_name")).isBlank()) {
+            throw new BusinessException(Code.COMMAND_STATUS_INVALID);
+        }
+        for (var entry : Map.of("referenceLinks", "reference_links", "riskTips", "risk_tips").entrySet()) {
+            if (request.has(entry.getKey())
+                    && !textArrayField(Map.of(entry.getValue(),
+                        com.pip.studio.common.util.JsonPayloads.nodeText(request.get(entry.getKey()))),
+                        entry.getValue()).equals(payload.get(entry.getValue()))) {
+                throw new BusinessException(Code.COMMAND_STATUS_INVALID);
+            }
+        }
+        if (request.has("keywords") && !splitList(
+                com.pip.studio.common.util.JsonPayloads.nodeText(request.get("keywords")), ",")
+                .equals(payload.get("keywords"))) {
+            throw new BusinessException(Code.COMMAND_STATUS_INVALID);
+        }
     }
 
     /**
@@ -893,16 +960,24 @@ public class ContentGenerationService {
     /**
      * 从兼容表单中读取 Command ID，并校验它属于当前 workspace。
      *
+     * @param user 当前原操作者
+     * @param account 当前绑定账号
      * @param workspaceId 当前 workspace ID
      * @param formFields  表单字段
-     * @return Command ID；未传则返回 null
+     * @return 经身份核对的原 Command；未传则返回 null
      */
-    private Long commandIdFromFields(Long workspaceId, Map<String, String> formFields) {
+    private CommandRefDTO commandFromFields(UserRefDTO user, PlatformAccountShellDTO account,
+            Long workspaceId, Map<String, String> formFields) {
         Long commandId = longValue(firstNotBlank(field(formFields, "commandId"), field(formFields, "command_id")));
-        if (commandId != null) {
-            commandApplicationService.requireCommandRef(workspaceId, commandId);
+        if (commandId == null) return null;
+        CommandRefDTO original = commandApplicationService.requireCommandRef(workspaceId, commandId);
+        if (!Objects.equals(original.operatorUserId(), user.userId())
+                || !"content.generate_article".equals(original.commandType())
+                || original.activePlatformAccountId() != null
+                    && !Objects.equals(original.activePlatformAccountId(), account.getId())) {
+            throw new BusinessException(Code.COMMAND_NOT_FOUND);
         }
-        return commandId;
+        return original;
     }
 
     /**
@@ -919,8 +994,11 @@ public class ContentGenerationService {
         String sourceType = blankDefault(input.get("source_type"), "hotspot");
         String contentFormat = resolveContentFormat(payload.get("template_kind"), payload.get("content_format"));
         try {
+            workspaceApplicationService.requirePermission(task.getWorkspaceId(), task.getUserId(), WorkspacePermissionEnum.CONTENT_WRITE);
             UserRefDTO user = userReferenceService.userRef(task.getUserId());
-            PlatformAccountShellDTO account = platformAccountService.shellByIdOrNull(task.getUserId(), task.getAccountId());
+            PlatformAccountShellDTO account = platformAccountService.shellForContext(
+                    WorkspaceRequestContext.builder().workspaceId(task.getWorkspaceId()).operatorUserId(task.getUserId()).build(),
+                    task.getAccountId());
             if (user == null || account == null) {
                 finishJob(task.getId(), "failed", taskOutput(contentFormat, "collect_source", "", null, null), "任务账号信息不存在。");
                 return;
@@ -1264,6 +1342,9 @@ public class ContentGenerationService {
         if (file != null && !file.isEmpty() && !ContentPayloads.valueOrEmpty(file.getOriginalFilename()).isBlank()) {
             String originalName = ContentPayloads.valueOrEmpty(file.getOriginalFilename());
             payload.put("file_name", originalName);
+            try (var stream = file.getInputStream()) {
+                payload.put("file_sha256", DigestUtil.sha256Hex(stream));
+            }
             payload.put("source_excerpt", readUploadExcerpt(file, SOURCE_TEXT_READ_LIMIT));
             payload.put("title", blankDefault(payload.get("custom_title"), originalName));
         }
@@ -1328,7 +1409,6 @@ public class ContentGenerationService {
         WorkspaceRequestContext context = WorkspaceRequestContext.builder()
                 .workspaceId(workspace.id())
                 .operatorUserId(user.userId())
-                .memberRole(WorkspaceService.ROLE_OWNER)
                 .requestSource("articleGeneration")
                 .activePlatformAccountId(account.getId())
                 .activePlatformKey(account.getPlatformKey())
@@ -5218,7 +5298,6 @@ public class ContentGenerationService {
             WorkspaceRequestContext context = WorkspaceRequestContext.builder()
                     .workspaceId(workspace == null ? null : workspace.id())
                     .operatorUserId(user.userId())
-                    .memberRole(WorkspaceService.ROLE_OWNER)
                     .requestSource("articleGeneration")
                     .activePlatformAccountId(account == null ? null : account.getId())
                     .activePlatformKey(account == null ? null : account.getPlatformKey())
@@ -5356,7 +5435,6 @@ public class ContentGenerationService {
         WorkspaceRequestContext context = WorkspaceRequestContext.builder()
                 .workspaceId(workspaceId)
                 .operatorUserId(user.userId())
-                .memberRole(WorkspaceService.ROLE_OWNER)
                 .requestSource("articleGeneration")
                 .activePlatformAccountId(account == null ? null : account.getId())
                 .activePlatformKey(account == null ? null : account.getPlatformKey())

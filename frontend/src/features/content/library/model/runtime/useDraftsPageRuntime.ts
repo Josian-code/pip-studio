@@ -755,11 +755,22 @@ export function useDraftsPageRuntime(options: DraftsPageRuntimeOptions = {}) {
 
   function openDraft(item: DraftWorkItem) {
     const contentItemId = workContentItemId(item);
-    if (isStickerDraft(item)) {
-      router.push({ path: "/stickers/edit", query: { contentItemId: String(contentItemId || "") } });
+    if (!contentItemId) {
+      notify.error?.("这条作品缺少统一创作所需的内容 ID");
       return;
     }
-    router.push({ path: "/articles/edit", query: { contentItemId: String(contentItemId || "") } });
+    router.push({ path: "/creation", query: { itemId: String(contentItemId) } });
+  }
+
+  /** 旧作品进入明确空间的迁移审阅，不猜测文章 ID、不切换全局激活账号或发送。 */
+  function reviewLegacyWork(item: DraftWorkItem) {
+    const contentItemId = item["contentItemId"] || item.stickerDraftId;
+    const workspaceId = workspaceIdFromPayload();
+    if (!contentItemId || !workspaceId) {
+      notify.error?.("这条作品缺少明确的空间或内容资产 ID，请先在原编辑器保存");
+      return;
+    }
+    void router.push({ path: "/creation/migrate", query: { workspaceId, contentItemId: String(contentItemId) } });
   }
 
   function publishWork(item: DraftWorkItem) {
@@ -857,9 +868,7 @@ export function useDraftsPageRuntime(options: DraftsPageRuntimeOptions = {}) {
         platformKey: picker.platformKey,
         creationType: picker.creationType,
       };
-      const targetRoute = isStickerDraft(targetItem)
-        ? { path: "/stickers/edit", query: { ...query, action: "publish" } }
-        : { path: "/publish", query };
+      const targetRoute = { path: "/creation", query: { itemId: picker.contentItemId } };
       closePublishTargetPicker(true);
       await router.push(targetRoute);
     } catch (error) {
@@ -929,7 +938,7 @@ export function useDraftsPageRuntime(options: DraftsPageRuntimeOptions = {}) {
       openCreationLauncher();
       return;
     }
-    router.push({ path: "/articles/new" });
+    router.push({ path: "/creation" });
   }
 
   function folderParentId() {
@@ -1520,6 +1529,7 @@ export function useDraftsPageRuntime(options: DraftsPageRuntimeOptions = {}) {
     openDraft,
     openPublishAccountSettings,
     publishWork,
+    reviewLegacyWork,
     deleteFolder,
     renameFolder,
     toggleFolderPinned,

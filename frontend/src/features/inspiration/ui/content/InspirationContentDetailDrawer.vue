@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { Clock3, ExternalLink } from "lucide-vue-next";
+import { Clock3, ExternalLink, Sparkles } from "lucide-vue-next";
 
 import { PlatformAvatar } from "@/entities/platform";
 import { AppAlert, AppButton, AppDrawer, AppEmpty, AppSkeleton } from "@/shared/ui";
@@ -14,13 +14,16 @@ const props = withDefaults(defineProps<{
   error?: string | undefined;
   loading?: boolean | undefined;
   open: boolean;
+  creating?: boolean | undefined;
 }>(), {
   error: "",
   loading: false,
+  creating: false,
 });
 
 const emit = defineEmits<{
   "update:open": [open: boolean];
+  create: [];
 }>();
 
 const drawerOpen = computed({
@@ -74,10 +77,16 @@ function openOriginal() {
     <template v-if="detail" #footer>
       <div class="inspiration-reader-actions">
         <span>{{ detail.contentLanguage || "语言未知" }}</span>
-        <AppButton :disabled="!originalUrl" @click="openOriginal">
-          <ExternalLink aria-hidden="true" />
-          {{ detail.inspirationType === 'social' ? '查看原帖' : '查看原文' }}
-        </AppButton>
+        <div class="inspiration-reader-commands">
+          <AppButton :disabled="!originalUrl" @click="openOriginal">
+            <ExternalLink aria-hidden="true" />
+            {{ detail.inspirationType === 'social' ? '查看原帖' : '查看原文' }}
+          </AppButton>
+          <AppButton type="primary" :disabled="creating" @click="emit('create')">
+            <Sparkles aria-hidden="true" />
+            去创作
+          </AppButton>
+        </div>
       </div>
     </template>
   </AppDrawer>

@@ -66,6 +66,8 @@ export interface HotspotPagination {
 }
 
 export interface StickerImage extends StickerRecord {
+  imageCommandRequest?: StickerImageCommandRequest | undefined;
+  mediaAssetId?: string | number | null | undefined;
   contentGoal?: string | undefined;
   generating?: boolean | undefined;
   id: string;
@@ -79,6 +81,20 @@ export interface StickerImage extends StickerRecord {
   role?: string | undefined;
   title?: string | undefined;
   url?: string | undefined;
+}
+
+export interface StickerImageCommandInput {
+  contentItemId: string | number | null;
+  promptHash: string;
+  ratio: string;
+}
+
+export interface StickerImageCommandRequest {
+  idempotencyKey: string;
+  workspaceId: string;
+  accountId: string;
+  input: StickerImageCommandInput;
+  commandId?: string | number | null | undefined;
 }
 
 export interface StickerPlan extends StickerRecord {
@@ -128,6 +144,7 @@ export interface StickerDraftPayload extends StickerRecord {
 }
 
 export interface UploadedStickerImage extends StickerRecord {
+  mediaAssetId?: string | number | null | undefined;
   id: string;
   name: string;
   url: string;

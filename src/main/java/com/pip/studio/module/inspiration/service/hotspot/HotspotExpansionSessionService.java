@@ -5,10 +5,14 @@ import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.module.inspiration.service.ops.HotspotCacheService;
 import com.pip.studio.module.inspiration.service.ops.HotspotCacheTtlPolicy;
 import com.pip.studio.module.inspiration.service.ops.HotspotRedisKeyPolicy;
+import com.pip.studio.module.inspiration.model.dto.SubscriptionExpansionSessionDTO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 
@@ -40,7 +44,12 @@ public class HotspotExpansionSessionService {
         if (payload == null || payload.workspaceId() == null || payload.userId() == null || blank(payload.sessionId()).isBlank()) {
             throw new BusinessException(Code.HOTSPOT_EXPANSION_INVALID);
         }
-        cacheService.setJson(key(payload.workspaceId(), payload.userId(), payload.sessionId()), payload, ttlPolicy.expansionSessionTtl());
+        Duration remaining = remaining(payload.expiresAt());
+        String sessionKey = key(payload.workspaceId(), payload.userId(), payload.sessionId());
+        cacheService.setJson(sessionKey, payload, remaining);
+        if (!payload.equals(cacheService.getJson(sessionKey, ExpansionSessionPayload.class).orElse(null))) {
+            throw new BusinessException(Code.HOTSPOT_EXPANSION_INVALID, "临时方向会话保存失败");
+        }
     }
 
     /**
@@ -55,8 +64,61 @@ public class HotspotExpansionSessionService {
         if (workspaceId == null || userId == null || blank(sessionId).isBlank()) {
             throw new BusinessException(Code.HOTSPOT_EXPANSION_SESSION_EXPIRED);
         }
-        return cacheService.getJson(key(workspaceId, userId, sessionId), ExpansionSessionPayload.class)
+        var payload = cacheService.getJson(key(workspaceId, userId, sessionId), ExpansionSessionPayload.class)
                 .orElseThrow(() -> new BusinessException(Code.HOTSPOT_EXPANSION_SESSION_EXPIRED));
+        remaining(payload.expiresAt());
+        if (!workspaceId.equals(payload.workspaceId()) || !userId.equals(payload.userId())
+                || !sessionId.equals(payload.sessionId())) {
+            throw new BusinessException(Code.HOTSPOT_EXPANSION_SESSION_EXPIRED);
+        }
+        return payload;
+    }
+
+    /** 订阅发散复用同一空间/操作者/UUID 隔离与绝对 TTL，不将订阅 ID 冒充热点 ID。 */
+    public void saveSubscription(SubscriptionExpansionSessionDTO payload) {
+        saveManaged(payload);
+    }
+
+    /** 热点和订阅共用私有会话 TTL，但各自的来源身份必须由读取端校验。 */
+    public void saveManaged(SubscriptionExpansionSessionDTO payload) {
+        if (payload == null || payload.workspaceId() == null || payload.operatorUserId() == null
+                || blank(payload.sessionId()).isBlank() || payload.source() == null
+                || payload.source().reference() == null || payload.request() == null
+                || payload.textInput() == null) {
+            throw new BusinessException(Code.HOTSPOT_EXPANSION_INVALID);
+        }
+        String sessionKey = key(payload.workspaceId(), payload.operatorUserId(), payload.sessionId());
+        cacheService.setJson(sessionKey, payload, remaining(payload.expiresAt()));
+        if (!payload.equals(cacheService.getJson(sessionKey, SubscriptionExpansionSessionDTO.class).orElse(null))) {
+            throw new BusinessException(Code.HOTSPOT_EXPANSION_INVALID, "临时方向会话保存失败");
+        }
+    }
+
+    /** 只读订阅私有会话；类型、归属或过期不符时拒绝，不刷新截止时间。 */
+    public SubscriptionExpansionSessionDTO requireSubscription(Long workspaceId, Long operatorUserId, String sessionId) {
+        return requireManaged(workspaceId, operatorUserId, sessionId, false);
+    }
+
+    /** 按预期来源类型读取冻结输入，防止同一请求键在热点与订阅间串用。 */
+    public SubscriptionExpansionSessionDTO requireManaged(Long workspaceId, Long operatorUserId, String sessionId,
+            boolean hotspot) {
+        if (workspaceId == null || operatorUserId == null || blank(sessionId).isBlank()) {
+            throw new BusinessException(Code.HOTSPOT_EXPANSION_SESSION_EXPIRED);
+        }
+        var payload = cacheService.getJson(key(workspaceId, operatorUserId, sessionId), SubscriptionExpansionSessionDTO.class)
+                .orElseThrow(() -> new BusinessException(Code.HOTSPOT_EXPANSION_SESSION_EXPIRED));
+        remaining(payload.expiresAt());
+        if (!java.util.Objects.equals(payload.workspaceId(), workspaceId)
+                || !java.util.Objects.equals(payload.operatorUserId(), operatorUserId)
+                || !java.util.Objects.equals(payload.sessionId(), sessionId)
+                || payload.source() == null || payload.source().reference() == null
+                || payload.source().reference().channelItemId() == null
+                || (payload.source().reference().hotspotItemId() != null) != hotspot
+                || !java.util.Objects.equals(payload.request().hotspotItemId(),
+                    payload.source().reference().hotspotItemId())) {
+            throw new BusinessException(Code.HOTSPOT_EXPANSION_SESSION_EXPIRED);
+        }
+        return payload;
     }
 
     /**
@@ -77,7 +139,26 @@ public class HotspotExpansionSessionService {
      * @return ISO 时间字符串
      */
     public String defaultExpiresAt() {
-        return LocalDateTime.now().plus(ttlPolicy.expansionSessionTtl()).toString();
+        return Instant.now().plus(ttlPolicy.expansionSessionTtl()).toString();
+    }
+
+    private Duration remaining(String expiresAt) {
+        try {
+            Instant deadline;
+            try {
+                deadline = Instant.parse(expiresAt);
+            } catch (java.time.format.DateTimeParseException legacy) {
+                // 旧会话使用本机 LocalDateTime；只在其原始 Redis TTL 内保留可采用性。
+                deadline = LocalDateTime.parse(expiresAt).atZone(ZoneId.systemDefault()).toInstant();
+            }
+            Duration remaining = Duration.between(Instant.now(), deadline);
+            if (remaining.getSeconds() < 1 || remaining.compareTo(ttlPolicy.expansionSessionTtl()) > 0) {
+                throw new BusinessException(Code.HOTSPOT_EXPANSION_SESSION_EXPIRED);
+            }
+            return remaining;
+        } catch (java.time.format.DateTimeParseException | NullPointerException exception) {
+            throw new BusinessException(Code.HOTSPOT_EXPANSION_SESSION_EXPIRED);
+        }
     }
 
     private String blank(Object value) {

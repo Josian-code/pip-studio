@@ -34,7 +34,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import java.util.UUID;
 
 /**
  * 发布包接口。
@@ -139,7 +138,7 @@ public class PublishController {
      * @param session 当前 HTTP 会话
      * @return 任务提交响应
      */
-    @Operation(summary = "提交公众号文章草稿创建任务")
+    @Operation(summary = "旧公众号文章发送入口（已停用）", description = "不创建任务，返回 17017；通过统一作品及发布计划提交")
     @PostMapping(value = "/package/submitDraft", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public BaseResult<WechatPublishActionVO> submitWechatArticleDraft(
             @RequestParam("contentItemId") Long contentItemId,
@@ -165,7 +164,7 @@ public class PublishController {
      * @param session 当前 HTTP 会话
      * @return 草稿创建响应
      */
-    @Operation(summary = "提交公众号贴图草稿创建任务")
+    @Operation(summary = "旧公众号贴图发送入口（已停用）", description = "不创建任务，返回 17017；通过统一作品及发布计划提交")
     @PostMapping(value = "/package/submitDraft", consumes = MediaType.APPLICATION_JSON_VALUE)
     public BaseResult<WechatPublishActionVO> submitWechatStickerPostDraft(
             @RequestBody(required = false) @Valid WechatStickerPostDraftForm request,
@@ -176,34 +175,11 @@ public class PublishController {
     }
 
     private WorkspaceRequestContext context(Long workspaceId) {
-        WorkspaceRequestContext resolved = workspaceContextResolver.resolveCurrent("web");
-        Long operatorUserId = requireCurrentUserId();
-        return WorkspaceRequestContext.builder()
-                .workspaceId(workspaceId)
-                .operatorUserId(operatorUserId)
-                .memberRole(resolved == null ? null : resolved.getMemberRole())
-                .activePlatformAccountId(activePlatformAccountId(workspaceId, resolved))
-                .requestSource("web")
-                .traceId(UUID.randomUUID().toString())
-                .build();
+        return workspaceContextResolver.resolveCurrent(workspaceId, "web");
     }
 
     private Long resolveWorkspaceId(Long workspaceId) {
-        if (workspaceId != null) {
-            return workspaceId;
-        }
-        WorkspaceRequestContext resolved = workspaceContextResolver.resolveCurrent("web");
-        if (resolved != null && resolved.getWorkspaceId() != null) {
-            return resolved.getWorkspaceId();
-        }
-        throw new BusinessException(Code.PARAM_VERIFY_FAILED);
-    }
-
-    private Long activePlatformAccountId(Long workspaceId, WorkspaceRequestContext resolved) {
-        if (resolved == null || resolved.getWorkspaceId() == null || !resolved.getWorkspaceId().equals(workspaceId)) {
-            return null;
-        }
-        return resolved.getActivePlatformAccountId();
+        return context(workspaceId).getWorkspaceId();
     }
 
     private Long requireCurrentUserId() {

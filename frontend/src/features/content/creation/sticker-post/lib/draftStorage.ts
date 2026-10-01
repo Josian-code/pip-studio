@@ -18,9 +18,17 @@ export interface StickerDraftRecord {
   id: string;
   plan?: StickerPlan | undefined;
   payload?: StickerDraftPayload | undefined;
+  planCommandRequest?: StickerPlanCommandRequest | undefined;
   createdAt?: string | undefined;
   updatedAt?: string | undefined;
   [key: string]: unknown;
+}
+
+/** 创建规划 Command 前冻结在本地草稿中的原请求键及账号范围。 */
+export interface StickerPlanCommandRequest {
+  idempotencyKey: string;
+  workspaceId: string;
+  accountId: string;
 }
 
 function isRecord(value: unknown): value is StickerRecord {
@@ -125,7 +133,11 @@ export function toRawStickerDraftPayload(payload: StickerDraftPayload | null | u
   };
 }
 
-export function saveStickerDraft(plan: unknown, payload: unknown = {}): string {
+export function saveStickerDraft(
+  plan: unknown,
+  payload: unknown = {},
+  planCommandRequest?: StickerPlanCommandRequest
+): string {
   const id = `draft-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
   const normalizedPayload = normalizeStickerDraftPayload(payload);
   const draft = {
@@ -135,6 +147,7 @@ export function saveStickerDraft(plan: unknown, payload: unknown = {}): string {
       sourceType: normalizedPayload.sourceType,
     }),
     payload: cloneJson(normalizedPayload),
+    ...(planCommandRequest ? { planCommandRequest } : {}),
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };

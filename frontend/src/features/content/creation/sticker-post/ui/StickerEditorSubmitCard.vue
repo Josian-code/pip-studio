@@ -22,7 +22,7 @@ const emit = defineEmits<{
   <AppCard class="page-panel sticker-editor-submit-card" :bordered="false">
     <AppButton type="primary" size="large" :disabled="disabled" :loading="loading" @click="emit('submit')">
       <Send />
-      发布到公众号草稿箱
+      继续统一发布准备
     </AppButton>
   </AppCard>
 </template>

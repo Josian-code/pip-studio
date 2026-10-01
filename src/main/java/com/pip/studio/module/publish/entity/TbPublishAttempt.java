@@ -26,6 +26,10 @@ public class TbPublishAttempt extends BaseEntity {
     @TableField("f_publish_package_id")
     private Long publishPackageId;
 
+    @Schema(description = "不可变发布包版本 ID")
+    @TableField("f_package_version_id")
+    private Long packageVersionId;
+
     @Schema(description = "内容资产 ID")
     @TableField("f_content_item_id")
     private Long contentItemId;
@@ -42,13 +46,41 @@ public class TbPublishAttempt extends BaseEntity {
     @TableField("f_job_id")
     private Long jobId;
 
+    @Schema(description = "跨批次平台占用 ID")
+    @TableField("f_claim_id")
+    private Long claimId;
+
+    @Schema(description = "创建尝试时的 Claim 代次")
+    @TableField("f_claim_version")
+    private Long claimVersion;
+
     @Schema(description = "适配器标识")
     @TableField("f_adapter_key")
     private String adapterKey;
 
+    @Schema(description = "实际发布 Worker 选择的执行器协议版本；旧 Attempt 或未找到执行器时为空")
+    @TableField("f_adapter_version")
+    private Integer adapterVersion;
+
+    @Schema(description = "受限联调使用的资格 ID；普通发布与旧尝试为空")
+    @TableField("f_test_grant_id")
+    private Long testGrantId;
+
+    @Schema(description = "最近一次外部发布副作用前资格复核的 UTC 时间；普通发布与旧尝试为空")
+    @TableField("f_test_grant_effect_checked_at_utc")
+    private LocalDateTime testGrantEffectCheckedAtUtc;
+
     @Schema(description = "动作类型")
     @TableField("f_action_type")
     private String actionType;
+
+    @Schema(description = "当前协议步骤，例如 prepare/upload/submit/query")
+    @TableField("f_step")
+    private String step;
+
+    @Schema(description = "目标级外部或本地幂等键")
+    @TableField("f_idempotency_key")
+    private String idempotencyKey;
 
     @Schema(description = "尝试状态")
     @TableField("f_status")

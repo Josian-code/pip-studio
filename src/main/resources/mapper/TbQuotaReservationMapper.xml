@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.billing.mapper.TbQuotaReservationMapper">
+    <select id="lockBudget" resultType="com.pip.studio.module.billing.entity.TbQuotaReservation" flushCache="true" useCache="false">
+        SELECT f_id AS "id", f_workspace_id AS "workspaceId", f_command_id AS "commandId",
+               f_wallet_id AS "walletId", f_reservation_type AS "reservationType",
+               f_estimated_units AS "estimatedUnits", f_reserved_units AS "reservedUnits",
+               f_allocated_units AS "allocatedUnits", f_consumed_units AS "consumedUnits",
+               f_scope_hash AS "scopeHash", f_status AS "status", f_trace_id AS "traceId",
+               f_released_time AS "releasedTime", f_consumed_time AS "consumedTime",
+               f_create_user_id AS "createUserId", f_version AS "version"
+        FROM tb_quota_reservation
+        WHERE f_workspace_id = #{workspaceId} AND f_id = #{reservationId} AND f_deleted = 0
+        FOR UPDATE
+    </select>
+    <update id="updateBudget">
+        UPDATE tb_quota_reservation
+        SET f_reserved_units = #{row.reservedUnits}, f_allocated_units = #{row.allocatedUnits},
+            f_consumed_units = #{row.consumedUnits}, f_status = #{row.status},
+            f_released_time = #{row.releasedTime}, f_consumed_time = #{row.consumedTime},
+            f_update_user_id = #{row.updateUserId}, f_update_time = CURRENT_TIMESTAMP, f_version = f_version + 1
+        WHERE f_workspace_id = #{row.workspaceId} AND f_id = #{row.id}
+          AND f_version = #{expectedVersion} AND f_deleted = 0
+    </update>
+</mapper>

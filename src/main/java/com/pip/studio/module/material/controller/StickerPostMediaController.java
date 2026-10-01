@@ -8,6 +8,7 @@ import com.pip.studio.module.content.model.form.StickerPostImageGenerateForm;
 import com.pip.studio.module.content.model.form.StickerPostImageUploadForm;
 import com.pip.studio.module.content.model.vo.StickerPostImageResultVO;
 import com.pip.studio.module.content.service.ContentStickerService;
+import com.pip.studio.module.content.service.CreativeLegacyEntryGuard;
 import com.pip.studio.module.user.model.dto.CurrentUserIdentity;
 import com.pip.studio.module.user.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -33,6 +34,7 @@ public class StickerPostMediaController {
 
     private final UserService userService;
     private final ContentStickerService stickerPostService;
+    private final CreativeLegacyEntryGuard legacyEntryGuard;
 
     /**
      * 上传贴图图片。
@@ -47,6 +49,7 @@ public class StickerPostMediaController {
             @ModelAttribute @Valid StickerPostImageUploadForm form,
             HttpSession session
     ) {
+        legacyEntryGuard.rejectWrite();
         CurrentUserIdentity user = userService.currentUserIdentity(session);
         return actionResponse(stickerPostService.uploadStickerImage(user.userId(), form == null ? null : form.getImage()));
     }
@@ -64,6 +67,7 @@ public class StickerPostMediaController {
             @RequestBody(required = false) @Valid StickerPostImageGenerateForm form,
             HttpSession session
     ) {
+        legacyEntryGuard.rejectWrite();
         CurrentUserIdentity user = userService.currentUserIdentity(session);
         return actionResponse(stickerPostService.generateStickerImage(user.userId(), form));
     }

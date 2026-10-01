@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { buildStickerCreatorQuery, compactQuery } from "./creatorNavigation";
 
 describe("creatorNavigation", () => {
-  it("compacts query values while preserving the first array item", () => {
+  it("preserves array identities for the single legacy route to block", () => {
     expect(
       compactQuery({
         empty: "",
@@ -14,18 +14,19 @@ describe("creatorNavigation", () => {
         whitespace: "   ",
       })
     ).toEqual({
-      first: "a",
+      first: ["a", "b"],
       number: 0,
       text: "  value  ",
     });
   });
 
-  it("builds hotspot source query and keeps source content context", () => {
+  it("uses the old work solely as material source, not a new sticker planning request", () => {
     expect(
       buildStickerCreatorQuery(
         {
-          sourceContentItemId: "content-1",
-          taskId: "task-1",
+          sourceContentItemId: "34",
+          sourceBodyId: "56",
+          expectedSourceHash: "a".repeat(64),
         },
         {
           hotspotId: "form-hotspot",
@@ -38,10 +39,16 @@ describe("creatorNavigation", () => {
         }
       )
     ).toEqual({
-      hotspot: "热点展示标题",
-      hotspotId: "hotspot-1",
-      sourceContentItemId: "content-1",
-      sourceType: "hotspot",
+      sourceContentItemId: "34",
+      sourceBodyId: "56",
+      expectedSourceHash: "a".repeat(64),
+      sourceType: "material",
+    });
+  });
+
+  it("does not wash an array source identity into a valid first scalar", () => {
+    expect(buildStickerCreatorQuery({ sourceContentItemId: ["34", "35"] })).toMatchObject({
+      sourceContentItemId: ["34", "35"],
     });
   });
 

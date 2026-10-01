@@ -28,6 +28,7 @@ import com.pip.studio.module.operation.service.ArticleWorkspaceService;
 import com.pip.studio.module.content.service.ContentQualityService;
 import com.pip.studio.module.content.service.ArticleEditorService;
 import com.pip.studio.module.content.service.ContentService;
+import com.pip.studio.module.content.service.CreativeLegacyEntryGuard;
 import com.pip.studio.module.content.service.WorkLibraryService;
 import com.pip.studio.module.user.model.dto.CurrentUserIdentity;
 import com.pip.studio.module.user.service.UserService;
@@ -59,6 +60,7 @@ public class ContentController {
     private final ArticleWorkspaceService articleWorkspaceService;
     private final ContentQualityService contentQualityService;
     private final WorkLibraryService workLibraryService;
+    private final CreativeLegacyEntryGuard legacyEntryGuard;
 
     /**
      * 查询内容资产列表。
@@ -194,6 +196,7 @@ public class ContentController {
     @Operation(summary = "创建内容资产草稿")
     @PostMapping("/item/create")
     public BaseResult<ArticleEditorPayloadVO> createContentItem(@RequestBody(required = false) ArticleEditorSaveForm form, HttpSession session) {
+        legacyEntryGuard.rejectWrite();
         CurrentUserIdentity user = requireSessionUser(session);
         return editorResponse(articleEditorService.createBlankDraft(user.userId(), form));
     }
@@ -208,6 +211,7 @@ public class ContentController {
     @Operation(summary = "保存内容资产草稿")
     @PostMapping("/item/saveDraft")
     public BaseResult<ArticleEditorPayloadVO> saveContentItemDraft(@RequestBody(required = false) ContentItemSaveDraftForm form, HttpSession session) {
+        legacyEntryGuard.rejectWrite();
         CurrentUserIdentity user = requireSessionUser(session);
         ContentItemSaveDraftForm payload = form == null ? new ContentItemSaveDraftForm() : form;
         if (payload.getContentItemId() == null || payload.getContentItemId() <= 0) {

@@ -17,6 +17,12 @@ import com.pip.studio.module.billing.model.dto.UsageRecordRefDTO;
 import com.pip.studio.module.execution.model.dto.CommandRefDTO;
 import com.pip.studio.module.execution.service.CommandReferenceService;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
+import com.pip.studio.module.workspace.service.WorkspaceService;
+import com.pip.studio.common.enums.WorkspacePermissionEnum;
+import com.pip.studio.common.code.Code;
+import com.pip.studio.common.enums.ContentCommandTypeEnum;
+import com.pip.studio.common.enums.BudgetedGenerationTypeEnum;
+import com.pip.studio.common.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -36,12 +42,59 @@ public class BillingService {
     private static final BigDecimal DEFAULT_FREE_UNITS = units("1000000");
     private static final BigDecimal ZERO = units("0");
     private static final JsonNodeFactory JSON_NODE_FACTORY = JsonNodeFactory.instance;
+    /** 旧贴图规划在原用量表中的类型和来源标记。 */
+    private static final String STICKER_PLAN_USAGE_TYPE = "stickerPostPlanning";
+    private static final String STICKER_PLAN_USAGE_SOURCE = "sticker.plan";
+    /** 旧贴图单张生图在原用量表中的类型和来源标记。 */
+    private static final String STICKER_IMAGE_USAGE_TYPE = "stickerImageGeneration";
+    private static final String STICKER_IMAGE_USAGE_SOURCE = "sticker.image.generate";
 
     private final TbQuotaWalletMapper quotaWalletMapper;
     private final TbQuotaReservationMapper quotaReservationMapper;
     private final TbUsageRecordMapper usageRecordMapper;
     private final TbUsageLedgerMapper usageLedgerMapper;
     private final CommandReferenceService commandReferenceService;
+    private final WorkspaceService workspaceService;
+
+    /**
+     * 只读核对原操作者贴图规划用量记录，最多报告两条；零条不能推断模型未收费。
+     * @param context 当前空间及操作者
+     * @param commandId 原贴图规划命令
+     * @return 发现的用量记录数，二表示至少两条
+     */
+    public int legacyStickerPlanUsageCountAtLeast(WorkspaceRequestContext context, Long commandId) {
+        return legacyStickerUsageCountAtLeast(context, commandId, STICKER_PLAN_USAGE_TYPE, STICKER_PLAN_USAGE_SOURCE);
+    }
+
+    /**
+     * 只读核对原操作者单张贴图生图用量，最多报告两条；零条不能推断供应商未计费。
+     * @param context 当前空间及操作者
+     * @param commandId 原单张生图命令
+     * @return 发现的用量记录数，二表示至少两条
+     */
+    public int legacyStickerImageUsageCountAtLeast(WorkspaceRequestContext context, Long commandId) {
+        return legacyStickerUsageCountAtLeast(context, commandId, STICKER_IMAGE_USAGE_TYPE, STICKER_IMAGE_USAGE_SOURCE);
+    }
+
+    private int legacyStickerUsageCountAtLeast(WorkspaceRequestContext context, Long commandId,
+            String usageType, String source) {
+        if (context == null || context.getWorkspaceId() == null || context.getOperatorUserId() == null
+                || commandId == null || commandId <= 0) {
+            throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        }
+        workspaceService.requirePermission(context.getWorkspaceId(), context.getOperatorUserId(),
+                WorkspacePermissionEnum.CONTENT_READ);
+        var rows = usageRecordMapper.selectList(new LambdaQueryWrapper<TbUsageRecord>()
+                .select(TbUsageRecord::getId)
+                .eq(TbUsageRecord::getWorkspaceId, context.getWorkspaceId())
+                .eq(TbUsageRecord::getCreateUserId, context.getOperatorUserId())
+                .eq(TbUsageRecord::getCommandId, commandId)
+                .eq(TbUsageRecord::getUsageCategory, "model")
+                .eq(TbUsageRecord::getUsageType, usageType)
+                .eq(TbUsageRecord::getSource, source)
+                .last("limit 2"));
+        return rows == null ? 0 : rows.size();
+    }
 
     /**
      * 为 Command 创建 MVP 额度预占或免预占记录。
@@ -53,6 +106,9 @@ public class BillingService {
     public QuotaReservationRefDTO reserveForCommand(WorkspaceRequestContext context, CommandRefDTO command) {
         if (context == null || command == null || command.workspaceId() == null || command.commandId() == null) {
             return null;
+        }
+        if (BudgetedGenerationTypeEnum.isCommand(command.commandType())) {
+            throw new BusinessException(Code.QUOTA_POLICY_INVALID);
         }
         TbQuotaReservation existing = findReservation(command.workspaceId(), command.commandId());
         if (existing != null) {
@@ -128,6 +184,9 @@ public class BillingService {
             return null;
         }
         CommandRefDTO command = findCommand(context.getWorkspaceId(), commandId);
+        if (command != null && BudgetedGenerationTypeEnum.isCommand(command.commandType())) {
+            throw new BusinessException(Code.QUOTA_POLICY_INVALID);
+        }
         Long safeCommandId = command == null ? null : command.commandId();
         TbQuotaWallet wallet = ensureDefaultWallet(context);
         TbQuotaReservation reservation = resolveReservation(context, command);
@@ -192,6 +251,7 @@ public class BillingService {
         return quotaReservationMapper.selectOne(new LambdaQueryWrapper<TbQuotaReservation>()
                 .eq(TbQuotaReservation::getWorkspaceId, workspaceId)
                 .eq(TbQuotaReservation::getCommandId, commandId)
+                .eq(TbQuotaReservation::getReservationType, "commandEstimate")
                 .last("limit 1"));
     }
 

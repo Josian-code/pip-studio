@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.pip.studio.common.code.Code;
+import com.pip.studio.common.enums.WorkspacePermissionEnum;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.module.content.model.dto.ArticlePublishSnapshotDTO;
 import com.pip.studio.module.account.model.dto.PlatformAccountShellDTO;
@@ -33,6 +34,7 @@ import com.pip.studio.module.publish.mapper.TbPublishDraftMapper;
 import com.pip.studio.module.publish.entity.TbPublishPackage;
 import com.pip.studio.module.publish.mapper.TbPublishPackageMapper;
 import com.pip.studio.module.publish.entity.TbPublishReceipt;
+import com.pip.studio.module.publish.service.adapter.WechatDraftAdapterDefinition;
 import com.pip.studio.module.publish.mapper.TbPublishReceiptMapper;
 import com.pip.studio.module.operation.service.ReviewService;
 import com.pip.studio.module.material.service.ObjectStorageService;
@@ -45,6 +47,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -56,7 +59,8 @@ public class PublishService {
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
     public static final String PLATFORM_WECHAT_OFFICIAL_ACCOUNT = "wechat_mp";
-    public static final String ADAPTER_WECHAT_OFFICIAL_ACCOUNT = "wechat_mp_draft_adapter";
+    /** 微信草稿历史尝试与新代码注册共用同一个稳定适配器键。 */
+    public static final String ADAPTER_WECHAT_OFFICIAL_ACCOUNT = WechatDraftAdapterDefinition.ADAPTER_KEY;
     public static final String PACKAGE_TYPE_WECHAT_ARTICLE_DRAFT = "wechatArticleDraft";
     public static final String PACKAGE_TYPE_WECHAT_NEWSPIC_DRAFT = "wechatNewspicDraft";
     public static final String DRAFT_TYPE_WECHAT_ARTICLE = "wechatArticleDraft";
@@ -86,6 +90,17 @@ public class PublishService {
     private final MetricService metricApplicationService;
     private final ReviewService reviewApplicationService;
     private final ObjectStorageService objectStorageService;
+    private final LegacyPublishDistributionGuardService legacyDistributionGuard;
+
+    /**
+     * 在生成或提交发布包前复核当前操作者资格，不以历史 OWNER 快照放行。
+     *
+     * @param workspaceId 已持久化或经过解析的目标空间
+     * @param operatorUserId 真实操作者
+     */
+    public void requireSubmissionPermission(Long workspaceId, Long operatorUserId) {
+        workspaceApplicationService.requirePermission(workspaceId, operatorUserId, WorkspacePermissionEnum.PUBLISH_WRITE);
+    }
 
     /**
      * 创建发布包。存在相同幂等键时返回已有记录。
@@ -97,9 +112,15 @@ public class PublishService {
     @Transactional(rollbackFor = Exception.class)
     public TbPublishPackage createPublishPackage(WorkspaceRequestContext context, PublishPackageCreateForm request) {
         requireWorkspaceMember(context);
-        if (request.getContentItemId() != null) {
-            contentApplicationService.requireContentItemOwnedByWorkspace(context.getWorkspaceId(), request.getContentItemId());
+        requireSubmissionPermission(context.getWorkspaceId(), context.getOperatorUserId());
+        if (request == null || request.getContentItemId() == null || request.getPlatformKey() == null
+                || request.getPackageType() == null || request.getContentType() == null
+                || !Objects.equals(context.getWorkspaceId(), request.getWorkspaceId())) {
+            throw new BusinessException(Code.PUBLISH_PLAN_INVALID);
         }
+        String platformKey = request.getPlatformKey().trim();
+        Long identity = legacyDistributionGuard.lockLegacyCreation(context.getWorkspaceId(),
+                request.getContentItemId(), platformKey);
         if (request.getCommandId() != null) {
             commandApplicationService.requireCommandRef(context.getWorkspaceId(), request.getCommandId());
         }
@@ -107,10 +128,26 @@ public class PublishService {
         if (!idempotencyKey.isBlank()) {
             TbPublishPackage existing = findByIdempotencyKey(context.getWorkspaceId(), idempotencyKey);
             if (existing != null) {
+                var locked = legacyDistributionGuard.lockLegacyPackage(context.getWorkspaceId(), existing.getId());
+                Long accountId = request.getPlatformAccountId() == null
+                        ? context.getActivePlatformAccountId() : request.getPlatformAccountId();
+                if (!Objects.equals(locked.getContentItemId(), identity)
+                        || !Objects.equals(locked.getPlatformKey(), platformKey)
+                        || !Objects.equals(locked.getPlatformAccountId(), accountId)
+                        || !Objects.equals(locked.getPackageType(), request.getPackageType().trim())
+                        || !STATUS_PREPARED.equals(locked.getStatus())
+                        || locked.getJobId() != null
+                        || locked.getLegacyDispatchStartedTime() != null
+                        || locked.getCommandId() != null && !Objects.equals(locked.getCommandId(), request.getCommandId())
+                        || publishPackageMapper.hasLegacyAttempt(context.getWorkspaceId(), locked.getId())) {
+                    throw new BusinessException(Code.PUBLISH_PLAN_INVALID,
+                            "历史发布包已绑定任务、已执行或目标变化，请核对原发布记录");
+                }
                 updatePackageCommandIfMissing(context, existing, request.getCommandId());
                 return requirePublishPackage(context.getWorkspaceId(), existing.getId());
             }
         }
+        legacyDistributionGuard.requireNoLegacyHistory(context.getWorkspaceId(), identity, platformKey, null);
         TbPublishPackage publishPackage = new TbPublishPackage();
         publishPackage.setWorkspaceId(context.getWorkspaceId());
         publishPackage.setContentItemId(request.getContentItemId());
@@ -560,16 +597,20 @@ public class PublishService {
     }
 
     private void updatePackageJob(WorkspaceRequestContext context, Long publishPackageId, Long jobId, String status) {
-        if (publishPackageId == null) {
+        if (publishPackageId == null || jobId == null || !STATUS_SUBMITTED.equals(status)) {
+            throw new BusinessException(Code.PUBLISH_PLAN_INVALID);
+        }
+        var row = legacyDistributionGuard.lockLegacyPackage(context.getWorkspaceId(), publishPackageId);
+        if (STATUS_SUBMITTED.equals(row.getStatus()) && Objects.equals(row.getJobId(), jobId)
+                && row.getLegacyDispatchStartedTime() == null
+                && !publishPackageMapper.hasLegacyAttempt(context.getWorkspaceId(), publishPackageId)) {
             return;
         }
-        publishPackageMapper.update(null, new LambdaUpdateWrapper<TbPublishPackage>()
-                .eq(TbPublishPackage::getWorkspaceId, context.getWorkspaceId())
-                .eq(TbPublishPackage::getId, publishPackageId)
-                .set(TbPublishPackage::getJobId, jobId)
-                .set(TbPublishPackage::getStatus, status)
-                .set(TbPublishPackage::getUpdateUserId, context.getOperatorUserId())
-                .set(TbPublishPackage::getUpdateTime, LocalDateTime.now()));
+        if (publishPackageMapper.hasLegacyAttempt(context.getWorkspaceId(), publishPackageId)
+                || publishPackageMapper.bindLegacyJob(context.getWorkspaceId(), publishPackageId,
+                        jobId, context.getOperatorUserId()) != 1) {
+            throw new BusinessException(Code.PUBLISH_PLAN_TARGET_CHANGED, "历史发布包不能重新绑定或重复提交");
+        }
     }
 
     private void updatePackageCommandIfMissing(WorkspaceRequestContext context, TbPublishPackage publishPackage, Long commandId) {
@@ -693,7 +734,15 @@ public class PublishService {
     }
 
     private WorkspaceRequestContext contextFrom(UserRefDTO user, PlatformAccountShellDTO account, String requestSource) {
-        Long workspaceId = workspaceApplicationService.ensureDefaultWorkspaceId(user.userId(), user.name());
+        if (user == null || user.userId() == null) {
+            throw new BusinessException(Code.WORKSPACE_FORBIDDEN);
+        }
+        Long workspaceId = account == null ? null : account.getWorkspaceId();
+        if (account == null) {
+            var workspace = workspaceApplicationService.findDefaultWorkspaceShell(user.userId());
+            workspaceId = workspace == null ? null : workspace.id();
+        }
+        workspaceApplicationService.requireWorkspaceMember(workspaceId, user.userId());
         return WorkspaceRequestContext.builder()
                 .workspaceId(workspaceId)
                 .operatorUserId(user.userId())

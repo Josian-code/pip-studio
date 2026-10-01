@@ -60,6 +60,18 @@ public class TbMediaAsset extends BaseEntity {
     @TableField("f_checksum")
     private String checksum;
 
+    @Schema(description = "是否为不可变创作资产；原对象与核心元数据不得覆盖或直接删除")
+    @TableField("f_immutable")
+    private Boolean immutable;
+
+    @Schema(description = "当前空间和原操作者范围的永久图片上传请求键；旧素材为空")
+    @TableField("f_ingest_request_id")
+    private String ingestRequestId;
+
+    @Schema(description = "原图片摘要、文件名、类型、大小和首帧尺寸的上传请求 SHA-256")
+    @TableField("f_ingest_request_hash")
+    private String ingestRequestHash;
+
     @Schema(description = "宽度")
     @TableField("f_width")
     private Integer width;

@@ -135,6 +135,7 @@ export interface PlatformAccountDetailPayload extends AccountApiRecord {
 
 export interface AccountSwitchPayload extends AccountApiRecord {
   platformAccountId: AccountId;
+  workspaceId?: NullableAccountId | undefined;
 }
 
 export interface AccountSwitchResult extends AccountApiRecord {
@@ -194,6 +195,7 @@ export interface SaveIdentityPayload extends AccountApiRecord {
 
 export interface SaveAccountPayload extends SettingsAccountPayload {
   accountId?: NullableAccountId | undefined;
+  workspaceId?: NullableAccountId | undefined;
   stickerDefaultHeight?: number | string | undefined;
   stickerDefaultRatioPreset?: string | undefined;
   stickerDefaultWidth?: number | string | undefined;
@@ -201,6 +203,7 @@ export interface SaveAccountPayload extends SettingsAccountPayload {
 
 interface PlatformAccountSavePayload extends AccountApiRecord {
   accountId?: NullableAccountId | undefined;
+  workspaceId?: NullableAccountId | undefined;
   audience?: string | undefined;
   defaultTheme?: string | undefined;
   name?: string | undefined;
@@ -214,7 +217,6 @@ interface PlatformAccountSavePayload extends AccountApiRecord {
   topics?: string[] | string | undefined;
   wechatAppid?: string | undefined;
   wechatAuthor?: string | undefined;
-  wechatSecret?: string | undefined;
   writingPersona?: string | undefined;
 }
 
@@ -238,6 +240,7 @@ function withPasswordDigest<TPayload extends { password?: string | undefined }>(
 function toPlatformAccountSavePayload(payload: SaveAccountPayload): PlatformAccountSavePayload {
   return {
     accountId: payload.accountId || payload.id || null,
+    workspaceId: payload.workspaceId,
     audience: payload.audience,
     defaultTheme: payload.defaultTheme,
     name: payload.name,
@@ -251,7 +254,6 @@ function toPlatformAccountSavePayload(payload: SaveAccountPayload): PlatformAcco
     topics: payload.topics,
     wechatAppid: payload.wechatAppId,
     wechatAuthor: payload.wechatAuthor,
-    wechatSecret: payload.wechatSecret,
     writingPersona: payload.writingPersona,
   };
 }
@@ -259,10 +261,11 @@ function toPlatformAccountSavePayload(payload: SaveAccountPayload): PlatformAcco
 /**
  * 切换当前 Workspace 下的激活平台账号。
  * @param accountId 目标平台账号标识。
+ * @param workspaceId 明确的工作空间，后端重新校验成员权限。
  * @returns 切换后的激活账号信息，会更新后端账号上下文。
  */
-export function switchAccount(accountId: AccountId) {
-  return apiPostJson<AccountSwitchResult>("/account/switchActive", { platformAccountId: accountId });
+export function switchAccount(accountId: AccountId, workspaceId?: NullableAccountId) {
+  return apiPostJson<AccountSwitchResult>("/account/switchActive", { platformAccountId: accountId, workspaceId });
 }
 
 /**
@@ -291,13 +294,13 @@ export function getPlatformAccountDetail(query: SettingsQuery = {}, workspaceId?
  * @param query 账号标识和页面模式。
  * @returns 设置页用户、选项和基础账号数据，不改变后端业务状态。
  */
-export function getSettings(query: SettingsQuery = {}) {
-  return apiGet<SettingsPayload>("/settings/payload", { query });
+export function getSettings(query: SettingsQuery = {}, includeAccounts = true) {
+  return apiGet<SettingsPayload>("/settings/payload", { query: { ...query, includeAccounts } });
 }
 
 /**
  * 保存平台账号、发布计划和贴图默认配置。
- * @param payload 账号资料、公众号凭据和计划配置。
+ * @param payload 账号资料和默认配置；不会发送 Secret，凭据配置使用独立确认入口。
  * @returns 保存后的账号标识，会更新后端平台账号事实。
  */
 export async function saveAccount(payload: SaveAccountPayload) {
@@ -313,10 +316,11 @@ export async function saveAccount(payload: SaveAccountPayload) {
 /**
  * 删除当前 Workspace 下的平台账号。
  * @param accountId 平台账号标识。
+ * @param workspaceId 账号所属工作空间，不从其他空间的激活偏好推断。
  * @returns 删除结果，会触发后端账号状态变化。
  */
-export function deletePlatformAccount(accountId: AccountId) {
-  return apiPostJson<AccountDeleteResult>("/account/delete", {}, { query: { accountId } });
+export function deletePlatformAccount(accountId: AccountId, workspaceId?: NullableAccountId) {
+  return apiPostJson<AccountDeleteResult>("/account/delete", {}, { query: { accountId, workspaceId } });
 }
 
 /**

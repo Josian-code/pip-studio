@@ -34,6 +34,16 @@ function firstPresent(...values: unknown[]): unknown {
   return values.map(scalar).find((value) => value !== undefined && value !== null && String(value).trim() !== "");
 }
 
+/** 冻结旧规划的数据库 ID 不经 JS Number 降精度；不可信的旧数字必须人工核对。 */
+export function frozenStickerPlanId(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  const text = typeof value === "string" ? value
+    : typeof value === "number" && Number.isSafeInteger(value) ? String(value) : "";
+  if (!/^[1-9]\d{0,18}$/.test(text) || BigInt(text) > 9223372036854775807n)
+    throw new Error("原作品标识无法无损核对，请保留原请求并人工核对");
+  return text;
+}
+
 export function compactQuery(query: unknown = {}): StickerRecord {
   return Object.fromEntries(
     Object.entries((query || {}) as StickerRecord)

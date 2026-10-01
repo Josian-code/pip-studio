@@ -17,7 +17,7 @@ defineProps<{
 }>();
 
 const emit = defineEmits<{
-  expand: [item: InspirationSubscriptionItem];
+  create: [item: InspirationSubscriptionItem];
   open: [item: InspirationSubscriptionItem];
   original: [item: InspirationSubscriptionItem];
 }>();
@@ -124,9 +124,9 @@ function industryLabel(item: InspirationSubscriptionItem) {
           <template #icon><ExternalLink aria-hidden="true" /></template>
           查看原文
         </AppButton>
-        <AppButton type="primary" @click="emit('expand', item)">
+        <AppButton type="primary" @click="emit('create', item)">
           <template #icon><Sparkles aria-hidden="true" /></template>
-          话题拓展
+          去创作
         </AppButton>
       </div>
     </article>

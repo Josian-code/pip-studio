@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.workspace.mapper.TbWorkspaceMapper">
+    <select id="findFirstActiveForMember" resultType="com.pip.studio.module.workspace.entity.TbWorkspace">
+        SELECT w.f_id AS id, w.f_name AS name, w.f_owner_user_id AS ownerUserId,
+               w.f_default_timezone AS defaultTimezone, w.f_status AS status,
+               w.f_meta_json AS metaJson, w.f_create_user_id AS createUserId,
+               w.f_update_user_id AS updateUserId, w.f_refresh_time AS refreshTime,
+               w.f_version AS version, w.f_deleted AS deleted,
+               w.f_create_time AS createTime, w.f_update_time AS updateTime
+        FROM tb_workspace w
+        JOIN tb_workspace_member m ON m.f_workspace_id = w.f_id
+        WHERE m.f_user_id = #{userId} AND m.f_status = 'active' AND m.f_deleted = 0
+          AND w.f_status = 'active' AND w.f_deleted = 0
+        ORDER BY m.f_create_time, m.f_id
+        LIMIT 1
+    </select>
+</mapper>

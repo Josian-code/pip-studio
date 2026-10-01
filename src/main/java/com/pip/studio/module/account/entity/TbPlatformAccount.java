@@ -1,6 +1,7 @@
 package com.pip.studio.module.account.entity;
 
 import com.baomidou.mybatisplus.annotation.TableField;
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.pip.studio.common.entity.BaseEntity;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -33,8 +34,48 @@ public class TbPlatformAccount extends BaseEntity {
     private String displayName;
 
     @Schema(description = "外部平台账号 ID")
-    @TableField("f_external_account_id")
+    @TableField(value = "f_external_account_id", updateStrategy = FieldStrategy.ALWAYS)
     private String externalAccountId;
+
+    @Schema(description = "身份依据 unknown/userReported/providerVerified")
+    @TableField("f_identity_binding")
+    private String identityBinding;
+
+    @Schema(description = "身份业务版本，身份或信任依据变化时递增")
+    @TableField("f_identity_version")
+    private Integer identityVersion;
+
+    @Schema(description = "平台核实的实际账号身份，用户表单不可写入")
+    @TableField(value = "f_verified_external_identity", updateStrategy = FieldStrategy.ALWAYS)
+    private String verifiedExternalIdentity;
+
+    @Schema(description = "授权业务版本，凭据或授权事实变化时递增")
+    @TableField("f_auth_version")
+    private Integer authVersion;
+
+    @Schema(description = "已验证授权范围 JSON 数组，不从规则需要的 scope 推导")
+    @TableField("f_scopes_json")
+    private String scopesJson;
+
+    @Schema(description = "已验证授权有效期，UTC；未知时为空")
+    @TableField(value = "f_auth_expires_at", updateStrategy = FieldStrategy.ALWAYS)
+    private java.time.LocalDateTime authExpiresAt;
+
+    @Schema(description = "最近一次实际凭据验证时间，UTC，不是授权授予时间")
+    @TableField(value = "f_connection_verified_at", updateStrategy = FieldStrategy.ALWAYS)
+    private java.time.LocalDateTime connectionVerifiedAt;
+
+    @Schema(description = "本次取得的接口凭据有效截止时间，UTC，不是外部授权有效期")
+    @TableField(value = "f_connection_valid_until", updateStrategy = FieldStrategy.ALWAYS)
+    private java.time.LocalDateTime connectionValidUntil;
+
+    @Schema(description = "服务端连接策略标识，不是 URL 或秘密")
+    @TableField(value = "f_connection_strategy_key", updateStrategy = FieldStrategy.ALWAYS)
+    private String connectionStrategyKey;
+
+    @Schema(description = "服务端冻结的无秘密协议绑定，固定平台历史可空")
+    @TableField(value = "f_connection_binding_json", updateStrategy = FieldStrategy.ALWAYS)
+    private String connectionBindingJson;
 
     @Schema(description = "默认作者署名")
     @TableField("f_author_name")
@@ -45,11 +86,11 @@ public class TbPlatformAccount extends BaseEntity {
     private String authStatus;
 
     @Schema(description = "凭据引用标识")
-    @TableField("f_credential_ref")
+    @TableField(value = "f_credential_ref", updateStrategy = FieldStrategy.ALWAYS)
     private String credentialRef;
 
     @Schema(description = "最近授权时间")
-    @TableField("f_last_auth_time")
+    @TableField(value = "f_last_auth_time", updateStrategy = FieldStrategy.ALWAYS)
     private java.time.LocalDateTime lastAuthTime;
 
     @Schema(description = "是否当前激活账号")

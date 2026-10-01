@@ -1,0 +1,63 @@
+.account-connection-panel {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+  padding: 20px 0;
+  border-bottom: 1px solid var(--studio-ui-border, rgb(29 29 31 / 8%));
+  color: var(--studio-ui-text);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.account-connection-head,
+.account-connection-actions,
+.account-connection-task {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.account-connection-head {
+  justify-content: space-between;
+}
+
+.account-connection-head strong {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.account-connection-panel p,
+.account-connection-panel dl,
+.account-connection-panel dd {
+  margin: 0;
+}
+
+.account-connection-panel dl {
+  display: grid;
+  gap: 12px;
+}
+
+.account-connection-panel dl > div {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 12px;
+}
+
+.account-connection-panel dt {
+  color: var(--studio-ui-text-faint);
+}
+
+.account-connection-panel dd,
+.account-connection-confirm-target {
+  overflow-wrap: anywhere;
+}
+
+.account-connection-confirm-target {
+  margin-bottom: 20px;
+}
+
+.account-connection-task a {
+  color: var(--studio-ui-blue);
+}

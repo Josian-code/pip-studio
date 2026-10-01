@@ -33,3 +33,8 @@ export function getCommandDetail(query: CommandDetailQuery) {
 export function confirmCommand(payload: CommandConfirmRequest) {
   return apiPostJson<CommandDetailResponse>("/execution/command/confirm", payload);
 }
+
+/** 拒绝仍待确认的原命令，不撤销已经批准或执行的动作。 */
+export function cancelCommand(payload: CommandDetailQuery) {
+  return apiPostJson<CommandDetailResponse>("/execution/command/cancel", { ...payload, decision: "rejected", decisionJson: "{}" });
+}

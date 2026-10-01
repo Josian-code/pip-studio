@@ -18,7 +18,9 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.pip.studio.common.code.Code;
+import com.pip.studio.common.enums.WorkspacePermissionEnum;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.module.account.model.dto.PlatformAccountShellDTO;
 import com.pip.studio.module.content.entity.TbArticle;
@@ -120,9 +122,10 @@ public class ContentService {
      * @return 内容资产列表
      */
     public List<TbContentItem> listContentItems(ContentItemListForm query, Long operatorUserId) {
-        requireWorkspaceMember(query.getWorkspaceId(), operatorUserId);
+        requireContentRead(query.getWorkspaceId(), operatorUserId);
         LambdaQueryWrapper<TbContentItem> wrapper = new LambdaQueryWrapper<TbContentItem>()
                 .eq(TbContentItem::getWorkspaceId, query.getWorkspaceId())
+                .isNull(TbContentItem::getRevisionSchemaVersion)
                 .orderByDesc(TbContentItem::getUpdateTime)
                 .orderByDesc(TbContentItem::getId);
         if (!blank(query.getContentType()).isBlank()) {
@@ -157,8 +160,9 @@ public class ContentService {
      * @return 内容资产详情
      */
     public ContentDetail getContentItemDetail(Long workspaceId, Long contentItemId, Long operatorUserId) {
-        requireWorkspaceMember(workspaceId, operatorUserId);
+        requireContentRead(workspaceId, operatorUserId);
         TbContentItem item = requireContentItem(workspaceId, contentItemId);
+        requireLegacyItem(item);
         List<TbContentBody> bodies = contentBodyMapper.selectList(new LambdaQueryWrapper<TbContentBody>()
                 .eq(TbContentBody::getWorkspaceId, workspaceId)
                 .eq(TbContentBody::getContentItemId, contentItemId)
@@ -207,7 +211,7 @@ public class ContentService {
         if (item == null) {
             throw new BusinessException(Code.CONTENT_ITEM_NOT_FOUND);
         }
-        requireWorkspaceMember(item.getWorkspaceId(), operatorUserId);
+        requireContentRead(item.getWorkspaceId(), operatorUserId);
         return getContentItemDetail(item.getWorkspaceId(), item.getId(), operatorUserId);
     }
 
@@ -265,7 +269,8 @@ public class ContentService {
         }
         TbContentItem item = contentItemMapper.selectById(contentItemId);
         if (item != null) {
-            requireWorkspaceMember(item.getWorkspaceId(), operatorUserId);
+            requireContentRead(item.getWorkspaceId(), operatorUserId);
+            requireLegacyItem(item);
             Long articleId = articleIdOfContentItem(item);
             if (!CONTENT_TYPE_ARTICLE.equals(item.getContentType()) || articleId == null) {
                 throw new BusinessException(Code.CONTENT_ITEM_NOT_FOUND);
@@ -531,6 +536,7 @@ public class ContentService {
         }
         LambdaQueryWrapper<TbContentItem> wrapper = new LambdaQueryWrapper<TbContentItem>()
                 .eq(TbContentItem::getWorkspaceId, workspaceId)
+                .isNull(TbContentItem::getRevisionSchemaVersion)
                 .orderByDesc(TbContentItem::getUpdateTime)
                 .orderByDesc(TbContentItem::getId)
                 .last("limit " + Math.max(1, limit == null ? 5 : limit));
@@ -911,7 +917,7 @@ public class ContentService {
     }
 
     /**
-     * 将文章标记为已发布并记录外部媒体 ID。
+     * 保存旧微信草稿提交结果；published 为历史存储状态，不表示公开发布。
      *
      * @param articleId         文章 ID
      * @param publishedMediaId  外部媒体 ID
@@ -1138,7 +1144,10 @@ public class ContentService {
         if (user == null || user.userId() == null || requestPayload == null) {
             return null;
         }
-        WorkspaceRequestContext context = contextFrom(user, account, "content.sticker.publish");
+        // 远端结果属于已执行 Job 的事实回写；创作权限在远端调用前的首次保存中核对。
+        boolean beforeDispatch = isEmptyObject(publishResult);
+        WorkspaceRequestContext context = contextFrom(user, account, "content.sticker.publish",
+                beforeDispatch ? WorkspacePermissionEnum.CONTENT_WRITE : null);
         Long contentItemId = longValue(firstNotBlank(requestPayload.get("contentItemId"), requestPayload.get("content_item_id")));
         ObjectNode plan = objectValue(requestPayload.get("plan"));
         String title = blankDefault(requestPayload.get("title"), planTitle(plan));
@@ -1446,6 +1455,9 @@ public class ContentService {
 
     private TbContentItem upsertStickerItem(WorkspaceRequestContext context, Long contentItemId, String title, String summary, String status, JsonNode requestPayload, JsonNode plan) {
         TbContentItem item = contentItemId == null ? null : findContentItem(context.getWorkspaceId(), contentItemId);
+        if (item != null) {
+            requireLegacyItem(item);
+        }
         String beforeStatus = item == null ? null : item.getStatus();
         if (item == null) {
             item = new TbContentItem();
@@ -1543,7 +1555,8 @@ public class ContentService {
             TbContentItem stickerItem,
             String stage
     ) {
-        TbContentItem sourceItem = resolveStickerSourceArticleItem(context, user, account, requestPayload);
+        TbContentItem sourceItem = resolveStickerSourceArticleItem(context, user, account, requestPayload,
+                !"publish".equals(stage) || isEmptyObject(publishResult));
         TbContentRelation relation = null;
         if (sourceItem == null || stickerItem == null || stickerItem.getId() == null) {
             if (stickerItem == null || stickerItem.getId() == null) {
@@ -1597,17 +1610,15 @@ public class ContentService {
         return relation;
     }
 
-    private TbContentItem resolveStickerSourceArticleItem(WorkspaceRequestContext context, UserRefDTO user, PlatformAccountShellDTO account, JsonNode requestPayload) {
+    private TbContentItem resolveStickerSourceArticleItem(WorkspaceRequestContext context, UserRefDTO user,
+                                                          PlatformAccountShellDTO account, JsonNode requestPayload,
+                                                          boolean requireSourceRead) {
         if (requestPayload == null) {
             return null;
         }
         Long sourceContentItemId = longValue(firstNotBlank(requestPayload.get("sourceContentItemId"), requestPayload.get("source_content_item_id")));
         if (sourceContentItemId != null) {
-            TbContentItem sourceItem = requireContentItem(context.getWorkspaceId(), sourceContentItemId);
-            if (!CONTENT_TYPE_ARTICLE.equals(sourceItem.getContentType())) {
-                throw new BusinessException(Code.STICKER_PARAM_INVALID);
-            }
-            return sourceItem;
+            return requireStickerSourceArticleItem(context, sourceContentItemId, requireSourceRead);
         }
         Long articleId = longValue(firstNotBlank(
                 requestPayload.get("articleId"),
@@ -1616,11 +1627,37 @@ public class ContentService {
         if (articleId == null) {
             return null;
         }
+        if (requireSourceRead) {
+            requireContentRead(context.getWorkspaceId(), context.getOperatorUserId());
+        }
         TbArticle article = findOwnedArticle(user, account, articleId);
         if (article == null) {
             throw new BusinessException(Code.ARTICLE_NOT_FOUND);
         }
         return ensureArticleContentItem(user, account, article);
+    }
+
+    /**
+     * 在旧贴图规划调用模型前核对派生关系的原文章，最终保存时仍须再次核对。
+     * @param user 当前操作者
+     * @param account 当前贴图账号
+     * @param sourceContentItemId 原文章内容资产 ID，可空
+     */
+    public void validateStickerSourceArticle(UserRefDTO user, PlatformAccountShellDTO account, Long sourceContentItemId) {
+        if (sourceContentItemId == null) return;
+        requireStickerSourceArticleItem(contextFrom(user, account, "content.sticker.source", WorkspacePermissionEnum.CONTENT_READ), sourceContentItemId, false);
+    }
+
+    private TbContentItem requireStickerSourceArticleItem(WorkspaceRequestContext context, Long sourceContentItemId,
+                                                          boolean requireSourceRead) {
+        if (requireSourceRead) {
+            requireContentRead(context.getWorkspaceId(), context.getOperatorUserId());
+        }
+        TbContentItem sourceItem = requireContentItem(context.getWorkspaceId(), sourceContentItemId);
+        if (!CONTENT_TYPE_ARTICLE.equals(sourceItem.getContentType())) {
+            throw new BusinessException(Code.STICKER_PARAM_INVALID);
+        }
+        return sourceItem;
     }
 
     private TbArticle findOwnedArticle(UserRefDTO user, PlatformAccountShellDTO account, Long articleId) {
@@ -1695,11 +1732,27 @@ public class ContentService {
     }
 
     private WorkspaceRequestContext contextFrom(UserRefDTO user, PlatformAccountShellDTO account, String requestSource) {
-        Long workspaceId = workspaceApplicationService.ensureDefaultWorkspaceId(user.userId(), user.name());
+        return contextFrom(user, account, requestSource, WorkspacePermissionEnum.CONTENT_WRITE);
+    }
+
+    private WorkspaceRequestContext contextFrom(UserRefDTO user, PlatformAccountShellDTO account, String requestSource,
+                                                WorkspacePermissionEnum permission) {
+        if (user == null || user.userId() == null) {
+            throw new BusinessException(Code.WORKSPACE_FORBIDDEN);
+        }
+        Long workspaceId = account == null ? null : account.getWorkspaceId();
+        if (account == null) {
+            var workspace = workspaceApplicationService.findDefaultWorkspaceShell(user.userId());
+            workspaceId = workspace == null ? null : workspace.id();
+        }
+        if (permission == null) {
+            workspaceApplicationService.requireWorkspaceMember(workspaceId, user.userId());
+        } else {
+            workspaceApplicationService.requirePermission(workspaceId, user.userId(), permission);
+        }
         return WorkspaceRequestContext.builder()
                 .workspaceId(workspaceId)
                 .operatorUserId(user.userId())
-                .memberRole(null)
                 .activePlatformAccountId(account == null ? null : account.getId())
                 .requestSource(requestSource)
                 .traceId(UUID.randomUUID().toString())
@@ -1707,18 +1760,27 @@ public class ContentService {
     }
 
     private void saveItem(TbContentItem item) {
+        requireLegacyItem(item);
         if (item.getId() == null) {
             contentItemMapper.insert(item);
-        } else {
-            contentItemMapper.updateById(item);
+        } else if (contentItemMapper.update(item, Wrappers.<TbContentItem>lambdaUpdate()
+                .eq(TbContentItem::getWorkspaceId, item.getWorkspaceId()).eq(TbContentItem::getId, item.getId())
+                .isNull(TbContentItem::getRevisionSchemaVersion)) != 1) {
+            throw new BusinessException(Code.CONTENT_REVISION_CONFLICT);
         }
     }
 
     private void saveBody(TbContentBody body) {
+        requireLegacyItem(requireContentItem(body.getWorkspaceId(), body.getContentItemId()));
+        if (body.getSchemaVersion() != null) {
+            throw new BusinessException(Code.CONTENT_REVISION_IMMUTABLE);
+        }
         if (body.getId() == null) {
             contentBodyMapper.insert(body);
-        } else {
-            contentBodyMapper.updateById(body);
+        } else if (contentBodyMapper.update(body, Wrappers.<TbContentBody>lambdaUpdate()
+                .eq(TbContentBody::getWorkspaceId, body.getWorkspaceId()).eq(TbContentBody::getContentItemId, body.getContentItemId())
+                .eq(TbContentBody::getId, body.getId()).isNull(TbContentBody::getSchemaVersion)) != 1) {
+            throw new BusinessException(Code.CONTENT_REVISION_CONFLICT);
         }
     }
 
@@ -1736,6 +1798,13 @@ public class ContentService {
             throw new BusinessException(Code.CONTENT_ITEM_NOT_FOUND);
         }
         return item;
+    }
+
+    /** 旧编辑器和投影只处理历史格式；不能读作最近正文或反向写入中立版本。 */
+    private void requireLegacyItem(TbContentItem item) {
+        if (item.getRevisionSchemaVersion() != null) {
+            throw new BusinessException(Code.CONTENT_REVISION_IMMUTABLE, "请通过作品版本接口读取或编辑该作品");
+        }
     }
 
     private Long contentItemId(TbContentItem item) {
@@ -1761,6 +1830,24 @@ public class ContentService {
      */
     public void requireContentItemOwnedByWorkspace(Long workspaceId, Long contentItemId) {
         requireContentItem(workspaceId, contentItemId);
+    }
+
+    /**
+     * 解析旧发送链的分发身份；新格式作品只能走统一发布计划。
+     *
+     * @param workspaceId 内容所属空间
+     * @param contentItemId 旧内容资产 ID
+     * @return 原作品的稳定分发身份；不写入或修改作品
+     */
+    public Long requireLegacyDistributionIdentity(Long workspaceId, Long contentItemId) {
+        TbContentItem item = requireContentItem(workspaceId, contentItemId);
+        requireLegacyItem(item);
+        if (item.getDistributionIdentity() != null
+                && !Objects.equals(item.getDistributionIdentity(), item.getId())) {
+            throw new BusinessException(Code.CONTENT_REVISION_IMMUTABLE,
+                    "继承分发身份的作品请使用统一发布计划");
+        }
+        return item.getId();
     }
 
     /**
@@ -1926,7 +2013,7 @@ public class ContentService {
             case "generating" -> "生成中";
             case "ready" -> "待确认";
             case "ready_to_publish" -> "待发送到草稿箱";
-            case "published" -> "已发布";
+            case "published" -> "历史发送（待核对）";
             case "failed" -> "失败";
             case "canceled" -> "已取消";
             default -> blank(status);
@@ -1977,6 +2064,7 @@ public class ContentService {
         List<TbContentItem> items = contentItemMapper.selectList(new LambdaQueryWrapper<TbContentItem>()
                 .eq(TbContentItem::getWorkspaceId, workspaceId)
                 .eq(TbContentItem::getContentType, CONTENT_TYPE_ARTICLE)
+                .isNull(TbContentItem::getRevisionSchemaVersion)
                 .orderByDesc(TbContentItem::getUpdateTime)
                 .orderByDesc(TbContentItem::getId));
         for (TbContentItem item : items == null ? List.<TbContentItem>of() : items) {
@@ -2028,10 +2116,8 @@ public class ContentService {
         return bodies.isEmpty() ? null : bodies.get(0);
     }
 
-    private void requireWorkspaceMember(Long workspaceId, Long operatorUserId) {
-        if (!workspaceApplicationService.isActiveMember(workspaceId, operatorUserId)) {
-            throw new BusinessException(Code.ACCESS_DENIED);
-        }
+    private void requireContentRead(Long workspaceId, Long operatorUserId) {
+        workspaceApplicationService.requirePermission(workspaceId, operatorUserId, WorkspacePermissionEnum.CONTENT_READ);
     }
 
     private int limit(Integer value) {

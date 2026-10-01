@@ -35,7 +35,7 @@ const emit = defineEmits<{
         :disabled="!publishRequirements.ready"
         @click="emit('submit')"
       >
-        发送到草稿箱
+        继续统一发布准备
       </AppButton>
       <AppButton v-if="!isReadOnlyView && !publishRequirements.ready" size="large" @click="emit('open-settings')">
         去补全当前公众号

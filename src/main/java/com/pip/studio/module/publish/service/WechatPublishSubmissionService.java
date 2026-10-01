@@ -5,26 +5,22 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.pip.studio.common.code.Code;
+import com.pip.studio.common.enums.WorkspacePermissionEnum;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.module.account.model.dto.PlatformAccountPublishCredentialDTO;
+import com.pip.studio.module.external.account.model.dto.PlatformCredentialContextDTO;
+import com.pip.studio.module.account.model.dto.PlatformAccountCredentialReadinessDTO;
 import com.pip.studio.module.account.model.dto.PlatformAccountShellDTO;
 import com.pip.studio.module.account.service.PlatformAccountService;
 import com.pip.studio.module.execution.model.dto.CommandRefDTO;
 import com.pip.studio.module.execution.model.dto.JobRefDTO;
-import com.pip.studio.module.execution.model.form.CommandCreateForm;
-import com.pip.studio.module.execution.model.form.JobCreateForm;
 import com.pip.studio.module.execution.service.CommandService;
-import com.pip.studio.module.content.model.dto.ArticleMediaContextDTO;
-import com.pip.studio.module.content.model.dto.ArticlePublishSnapshotDTO;
 import com.pip.studio.module.content.model.dto.StickerPostPublishPayloadSnapshot;
 import com.pip.studio.module.content.model.dto.StickerPostPublishPayloadResult;
-import com.pip.studio.module.content.service.ArticleEditorService;
-import com.pip.studio.module.material.service.ArticleMediaService;
 import com.pip.studio.module.content.service.ContentService;
 import com.pip.studio.module.external.publish.wechat.model.dto.WechatNewspicDraftRequest;
 import com.pip.studio.module.external.publish.wechat.client.PublishClient;
 import com.pip.studio.module.external.publish.wechat.model.dto.WechatDraftCreationResult;
-import com.pip.studio.module.execution.service.JobService;
 import com.pip.studio.module.material.service.MediaReferenceService;
 import com.pip.studio.module.publish.entity.TbPublishAttempt;
 import com.pip.studio.module.publish.entity.TbPublishPackage;
@@ -41,33 +37,30 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.UUID;
 
 /**
- * 微信发布提交用例服务。
+ * 旧微信提交入口拒绝与存量贴图任务执行服务。
  */
 @Service
 @RequiredArgsConstructor
 public class WechatPublishSubmissionService {
 
-    private static final String STATUS_PUBLISHED = "published";
+    /** 旧贴图草稿的稳定微信场景身份。 */
+    private static final String NEWSPIC_SCENE_KEY = "wechat_mp.newspic.draft";
     private static final List<String> FAILED_IMAGE_STATUSES = List.of("failed", "error", "partial_failed");
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
     private final UserService userApplicationService;
     private final PlatformAccountService platformAccountService;
-    private final ArticleEditorService articleEditorService;
-    private final ArticleMediaService articleMediaService;
     private final ContentService contentApplicationService;
     private final PublishService publishApplicationService;
+    private final LegacyPublishDistributionGuardService legacyDistributionGuard;
     private final WorkspaceService workspaceApplicationService;
     private final CommandService commandApplicationService;
-    private final JobService jobApplicationService;
     private final MediaReferenceService mediaReferenceService;
     private final PublishClient publishClient;
 
@@ -84,7 +77,7 @@ public class WechatPublishSubmissionService {
      */
     @Transactional(rollbackFor = Exception.class)
     public WechatPublishResult submitArticleDraftAction(UserRefDTO user, Long articleId, String title, String summary, MultipartFile coverFile, Long commandId) {
-        return toWechatPublishResult(submitArticleDraft(user, articleId, title, summary, coverFile, commandId));
+        throw new BusinessException(Code.PUBLISH_LEGACY_ENTRY_RETIRED);
     }
 
     /**
@@ -100,70 +93,7 @@ public class WechatPublishSubmissionService {
      */
     @Transactional(rollbackFor = Exception.class)
     public WechatPublishResult submitArticleDraftAction(Long userId, Long articleId, String title, String summary, MultipartFile coverFile, Long commandId) {
-        UserRefDTO user = findUserRef(userId);
-        return user == null
-                ? toWechatPublishResult(failure(Code.USER_NOT_FOUND))
-                : submitArticleDraftAction(user, articleId, title, summary, coverFile, commandId);
-    }
-
-    private PublishResult submitArticleDraft(UserRefDTO user, Long articleId, String title, String summary, MultipartFile coverFile, Long commandId) {
-        WorkspaceArticleResult resolved = resolveWorkspaceArticle(user.userId(), articleId);
-        if (resolved.article() == null) {
-            return failure(resolved.code());
-        }
-        ArticlePublishSnapshotDTO article = resolved.article();
-        if (STATUS_PUBLISHED.equals(PublishPayloads.text(article.status()))) {
-            return failure(Code.STATUS_ERROR);
-        }
-        PlatformAccountShellDTO platformAccount = platformAccountService.activeShell(user.userId());
-        PlatformAccountPublishCredentialDTO credential = platformAccountService.wechatPublishCredential(user.userId(), platformAccount);
-        JsonNode publishRequirements = buildPublishRequirements(platformAccount, credential);
-        if (!Boolean.TRUE.equals(booleanValue(publishRequirements, "ready"))) {
-            ObjectNode payload = objectNode();
-            payload.set("publishRequirements", publishRequirements);
-            return publishResult(Code.ACCOUNT_CONFIG_INVALID, payload);
-        }
-
-        article = articleEditorService.savePublishContent(article.articleId(), title, summary);
-        String coverPath = PublishPayloads.valueOrEmpty(article.coverImagePath()).strip();
-        try {
-            ArticleMediaContextDTO articleMediaContext = contentApplicationService.requireArticleMediaContext(article.articleId());
-            String uploadedCoverPath = articleMediaService.saveCoverUpload(user, articleMediaContext, coverFile);
-            if (!uploadedCoverPath.isBlank()) {
-                coverPath = uploadedCoverPath;
-            }
-        } catch (IOException ex) {
-            return failure(Code.FILE_UPLOAD_INVALID);
-        }
-
-        ObjectNode input = objectNode();
-        input.put("article_id", articleId);
-        input.put("cover_path", coverPath);
-        putIfPresent(input, "platformAccountId", platformAccount == null ? null : platformAccount.getId());
-        CommandRefDTO publishCommand;
-        if (commandId == null) {
-            publishCommand = createArticlePublishCommand(user, platformAccount, article, title, summary, coverPath);
-            commandId = publishCommand == null ? null : publishCommand.commandId();
-        } else {
-            Long workspaceId = workspaceApplicationService.ensureDefaultWorkspaceId(user.userId(), user.name());
-            publishCommand = commandApplicationService.requireCommandRef(workspaceId, commandId);
-        }
-        PublishResult commandGate = requireApprovedPublishCommand(publishCommand);
-        if (commandGate != null) {
-            return commandGate;
-        }
-        if (commandId != null) {
-            input.put("commandId", commandId);
-        }
-        JobRefDTO task = createQueuedTask(user.userId(), article.accountId(), articleId, "article_publish", input, "正在准备发送草稿", 120, 2, commandId);
-        TbPublishPackage publishPackage = publishApplicationService.prepareArticleDraftPackage(user, platformAccount, article, task, coverPath);
-        Long publishPackageId = publishPackage == null ? null : publishPackage.getId();
-        if (publishPackageId != null) {
-            input.put("publish_package_id", publishPackageId);
-            input.put("publishPackageId", publishPackageId);
-            task = jobApplicationService.updateJobInputRef(task.workspaceId(), task.jobId(), input);
-        }
-        return taskSubmitted("发布任务已提交。", task.jobId(), publishPackageId);
+        throw new BusinessException(Code.PUBLISH_LEGACY_ENTRY_RETIRED);
     }
 
     /**
@@ -175,7 +105,7 @@ public class WechatPublishSubmissionService {
      */
     @Transactional(rollbackFor = Exception.class)
     public WechatPublishResult submitStickerPostDraftAction(UserRefDTO user, WechatStickerPostDraftForm request) {
-        return toWechatPublishResult(submitStickerPostDraft(user, request));
+        throw new BusinessException(Code.PUBLISH_LEGACY_ENTRY_RETIRED);
     }
 
     /**
@@ -187,27 +117,7 @@ public class WechatPublishSubmissionService {
      */
     @Transactional(rollbackFor = Exception.class)
     public WechatPublishResult submitStickerPostDraftAction(Long userId, WechatStickerPostDraftForm request) {
-        UserRefDTO user = findUserRef(userId);
-        return user == null
-                ? toWechatPublishResult(failure(Code.USER_NOT_FOUND))
-                : submitStickerPostDraftAction(user, request);
-    }
-
-    private PublishResult submitStickerPostDraft(UserRefDTO user, WechatStickerPostDraftForm request) {
-        PlatformAccountShellDTO platformAccount = platformAccountService.activeShell(user.userId());
-        return submitStickerPostDraftForAccount(user, platformAccount, request);
-    }
-
-    /**
-     * 按指定公众号账号提交公众号贴图草稿创建请求。
-     *
-     * @param user            当前用户引用
-     * @param platformAccount 指定平台账号快照
-     * @param request         草稿创建请求
-     * @return 提交结果
-     */
-    private PublishResult submitStickerPostDraftForAccount(UserRefDTO user, PlatformAccountShellDTO platformAccount, WechatStickerPostDraftForm request) {
-        return submitStickerPostDraftForAccountAction(user, platformAccount, stickerDraftRequest(request));
+        throw new BusinessException(Code.PUBLISH_LEGACY_ENTRY_RETIRED);
     }
 
     /**
@@ -220,71 +130,7 @@ public class WechatPublishSubmissionService {
      */
     @Transactional(rollbackFor = Exception.class)
     public WechatPublishResult submitStickerPostDraftForAccount(UserRefDTO user, PlatformAccountShellDTO platformAccount, StickerDraftRequest request) {
-        return toWechatPublishResult(submitStickerPostDraftForAccountAction(user, platformAccount, request));
-    }
-
-    private PublishResult submitStickerPostDraftForAccountAction(UserRefDTO user, PlatformAccountShellDTO platformAccount, StickerDraftRequest request) {
-        PlatformAccountPublishCredentialDTO credential = platformAccountService.wechatPublishCredential(user.userId(), platformAccount);
-        JsonNode requirements = buildPublishRequirements(platformAccount, credential);
-        if (!Boolean.TRUE.equals(booleanValue(requirements, "ready"))) {
-            return failure(Code.ACCOUNT_CONFIG_INVALID);
-        }
-        ObjectNode payload = stickerDraftPayload(request);
-        String title = firstText(payload, "title");
-        if (title.isBlank()) {
-            return failure(Code.STICKER_PARAM_INVALID);
-        }
-        if (title.length() > 32) {
-            return failure(Code.STICKER_PARAM_INVALID);
-        }
-        TbPublishPackage publishPackage = null;
-        try {
-            Long commandId = resolveOrCreateCommandId(user, platformAccount, payload, "publish.create_wechat_draft", "high", "/publish/package/submitDraft", stickerPublishCommandRequestJson(payload));
-            if (commandId != null) {
-                payload.put("commandId", commandId);
-            }
-            PublishResult commandGate = requireApprovedPublishCommand(user, commandId);
-            if (commandGate != null) {
-                return commandGate;
-            }
-            StickerPostPublishPayloadResult contentResult = contentApplicationService.saveStickerPostPublishPayload(user, platformAccount, stickerPublishSnapshot(payload, null));
-            mergeStickerPublishPayload(payload, contentResult);
-            Long contentItemId = contentResult == null ? null : contentResult.contentItemId();
-            if (contentItemId != null) {
-                payload.put("contentItemId", contentItemId);
-            }
-            publishPackage = publishApplicationService.prepareStickerDraftPackage(user, platformAccount, contentItemId, title, payload);
-            stickerImageValuesOrRaise(payload.get("images"));
-            Long publishPackageId = publishPackage == null ? null : publishPackage.getId();
-            if (publishPackage != null) {
-                payload.put("publishPackageId", publishPackageId);
-                payload.put("publish_package_id", publishPackageId);
-            }
-            JobRefDTO task = createQueuedTask(
-                    user.userId(),
-                    platformAccount == null ? null : platformAccount.getId(),
-                    null,
-                    "sticker_publish",
-                    payload,
-                    "公众号贴图发布任务已提交",
-                    120,
-                    2,
-                    commandId
-            );
-            if (publishPackageId != null) {
-                publishApplicationService.markPackageSubmitted(user, platformAccount, publishPackageId, task.jobId());
-            }
-            return stickerTaskSubmitted("公众号贴图发布任务已提交。", task.jobId(), publishPackageId, contentItemId);
-        } catch (BusinessException ex) {
-            recordStickerPublishAttempt(user, platformAccount, publishPackage, false, ex.getMessage(), stickerPublishFailurePayload(ex.getMessage()));
-            return failure(Code.getCodeByCodeInt(ex.getCodeInt()));
-        } catch (IllegalArgumentException ex) {
-            recordStickerPublishAttempt(user, platformAccount, publishPackage, false, ex.getMessage(), stickerPublishFailurePayload(ex.getMessage()));
-            return failure(Code.STICKER_PARAM_INVALID);
-        } catch (Exception ex) {
-            recordStickerPublishAttempt(user, platformAccount, publishPackage, false, "公众号贴图草稿发送失败：" + ex.getMessage(), stickerPublishFailurePayload(ex.getMessage()));
-            return failure(Code.STICKER_PUBLISH_FAILED);
-        }
+        throw new BusinessException(Code.PUBLISH_LEGACY_ENTRY_RETIRED);
     }
 
     /**
@@ -297,6 +143,10 @@ public class WechatPublishSubmissionService {
         if (task == null || task.jobId() == null) {
             return stickerPublishFailure(null, null, null, null, null, null, "公众号贴图发布任务不存在。");
         }
+        workspaceApplicationService.requirePermission(task.workspaceId(), task.userId(), WorkspacePermissionEnum.PUBLISH_WRITE);
+        if (task.accountId() == null) {
+            throw new BusinessException(Code.ACCOUNT_CONFIG_INVALID);
+        }
         UserRefDTO user = findUserRef(task.userId());
         if (user == null) {
             return stickerPublishFailure(null, null, null, task, null, null, "公众号贴图发布任务对应的用户不存在。");
@@ -305,35 +155,40 @@ public class WechatPublishSubmissionService {
         if (task.commandId() != null && firstLong(payload, "commandId", "command_id") == null) {
             payload.put("commandId", task.commandId());
         }
-        PlatformAccountShellDTO platformAccount = task.accountId() == null
-                ? platformAccountService.activeShell(user.userId())
-                : platformAccountService.shellById(user.userId(), task.accountId());
+        PlatformAccountShellDTO platformAccount = platformAccountService.shellForContext(
+                WorkspaceRequestContext.builder().workspaceId(task.workspaceId()).operatorUserId(task.userId()).build(),
+                task.accountId());
+        if (platformAccount == null) {
+            throw new BusinessException(Code.ACCOUNT_NOT_FOUND);
+        }
         return executeStickerPostDraftPayload(user, platformAccount, payload, task);
-    }
-
-    /**
-     * 在已有 Job 链路中同步执行公众号贴图草稿创建，不再额外创建子 Job。
-     *
-     * @param user            当前用户引用
-     * @param platformAccount 平台账号快照
-     * @param request         草稿创建请求
-     * @param task            当前 Job，可为空
-     * @return 发布执行结果
-     */
-    public StickerDraftPublishResult executeStickerPostDraftForAccount(UserRefDTO user, PlatformAccountShellDTO platformAccount, StickerDraftRequest request, JobRefDTO task) {
-        return executeStickerPostDraftPayload(user, platformAccount, stickerDraftPayload(request), task);
     }
 
     private StickerDraftPublishResult executeStickerPostDraftPayload(UserRefDTO user, PlatformAccountShellDTO platformAccount, ObjectNode payload, JobRefDTO task) {
         TbPublishPackage publishPackage = null;
+        boolean dispatchStarted = false;
+        WechatDraftCreationResult draft = null;
         Long commandId = firstLong(payload, "commandId", "command_id");
         if (commandId == null && task != null) {
             commandId = task.commandId();
         }
         try {
-            publishPackage = resolvePublishPackage(user, firstLong(payload, "publishPackageId", "publish_package_id"));
-            PlatformAccountPublishCredentialDTO credential = platformAccountService.wechatPublishCredential(user.userId(), platformAccount);
-            JsonNode requirements = buildPublishRequirements(platformAccount, credential);
+            if (user == null || platformAccount == null || platformAccount.getWorkspaceId() == null
+                    || (task != null && (!java.util.Objects.equals(task.workspaceId(), platformAccount.getWorkspaceId())
+                    || !java.util.Objects.equals(task.userId(), user.userId())
+                    || !java.util.Objects.equals(task.accountId(), platformAccount.getId())))) {
+                throw new BusinessException(Code.WORKSPACE_FORBIDDEN);
+            }
+            WorkspaceRequestContext context = WorkspaceRequestContext.builder()
+                    .workspaceId(platformAccount.getWorkspaceId()).operatorUserId(user.userId()).build();
+            PlatformAccountPublishCredentialDTO credential = platformAccountService
+                    .wechatPublishCredentialForContext(context, platformAccount.getId());
+            publishPackage = resolvePublishPackage(context, firstLong(payload, "publishPackageId", "publish_package_id"));
+            legacyDistributionGuard.requireLegacyExecutionAllowed(task,
+                    publishPackage == null ? null : publishPackage.getId(),
+                    PublishService.PACKAGE_TYPE_WECHAT_NEWSPIC_DRAFT);
+            JsonNode requirements = buildPublishRequirements(platformAccount,
+                    platformAccountService.wechatCredentialReadinessForContext(context, platformAccount.getId()));
             if (!Boolean.TRUE.equals(booleanValue(requirements, "ready"))) {
                 throw new BusinessException(Code.ACCOUNT_CONFIG_INVALID);
             }
@@ -358,8 +213,8 @@ public class WechatPublishSubmissionService {
             if (contentItemId != null) {
                 payload.put("contentItemId", contentItemId);
             }
-            if (publishPackage == null) {
-                publishPackage = publishApplicationService.prepareStickerDraftPackage(user, platformAccount, contentItemId, title, payload);
+            if (!java.util.Objects.equals(contentItemId, publishPackage.getContentItemId())) {
+                throw new BusinessException(Code.PUBLISH_PLAN_TARGET_CHANGED, "旧任务的内容关联已变化，请核对原发布包");
             }
             if (publishPackage != null) {
                 payload.put("publishPackageId", publishPackage.getId());
@@ -373,17 +228,25 @@ public class WechatPublishSubmissionService {
             for (String imageValue : imageValues) {
                 mediaPaths.add(mediaReferenceService.resolveMediaPath(imageValue));
             }
-            WechatDraftCreationResult draft;
             try {
+                platformAccountService.requireLegacyWechatSubmissionAllowed(NEWSPIC_SCENE_KEY);
+                legacyDistributionGuard.startLegacyDispatch(task, publishPackage.getId(),
+                        PublishService.PACKAGE_TYPE_WECHAT_NEWSPIC_DRAFT);
+                dispatchStarted = true;
                 draft = publishClient.createNewspicDraft(new WechatNewspicDraftRequest(
                         credential.getWechatAppId(),
                         credential.getWechatSecret(),
                         title,
                         mediaPaths,
-                        content
+                        content,
+                        new PlatformCredentialContextDTO(credential.getWorkspaceId(), credential.getPlatformAccountId(),
+                                credential.getIdentityVersion(), credential.getAuthVersion())
                 ));
             } finally {
                 deleteTemporaryObjectFiles(mediaPaths);
+            }
+            if (draft == null || draft.mediaId() == null || draft.mediaId().isBlank()) {
+                return stickerPublishUnknown(publishPackage, payload, task, commandId, draft);
             }
             ObjectNode response = objectNode();
             response.put("ok", true);
@@ -405,6 +268,9 @@ public class WechatPublishSubmissionService {
             Long publishedContentItemId = publishedContentResult == null ? null : publishedContentResult.contentItemId();
             response.put("contentItemId", publishedContentItemId);
             TbPublishAttempt attempt = recordStickerPublishAttempt(user, platformAccount, publishPackage, true, firstText(response, "message"), response);
+            if (attempt == null) {
+                return stickerPublishUnknown(publishPackage, payload, task, commandId, draft);
+            }
             return new StickerDraftPublishResult(true, firstText(response, "message"), new StickerDraftPublishOutput(
                     publishedContentItemId,
                     publishPackage == null ? null : publishPackage.getId(),
@@ -415,23 +281,37 @@ public class WechatPublishSubmissionService {
                     commandId
             ));
         } catch (BusinessException ex) {
+            if (dispatchStarted) {
+                return stickerPublishUnknown(publishPackage, payload, task, commandId, draft);
+            }
             return stickerPublishFailure(user, platformAccount, publishPackage, task, commandId, Code.getCodeByCodeInt(ex.getCodeInt()), ex.getMessage());
         } catch (IllegalArgumentException ex) {
+            if (dispatchStarted) {
+                return stickerPublishUnknown(publishPackage, payload, task, commandId, draft);
+            }
             return stickerPublishFailure(user, platformAccount, publishPackage, task, commandId, Code.STICKER_PARAM_INVALID, ex.getMessage());
         } catch (Exception ex) {
+            if (dispatchStarted) {
+                return stickerPublishUnknown(publishPackage, payload, task, commandId, draft);
+            }
             return stickerPublishFailure(user, platformAccount, publishPackage, task, commandId, Code.STICKER_PUBLISH_FAILED, "公众号贴图草稿发送失败：" + ex.getMessage());
         }
     }
 
-    private WechatPublishResult toWechatPublishResult(PublishResult result) {
-        WechatPublishActionVO payload = toWechatPublishActionVO(result == null ? null : result.payload());
-        Code code = result == null ? Code.PARAM_VERIFY_FAILED : result.code();
-        String message = Code.SUCCESS.equals(code) && payload != null ? text(payload.getMessage()) : code.getMessage();
-        return new WechatPublishResult(
-                payload,
-                code,
-                message
-        );
+    private StickerDraftPublishResult stickerPublishUnknown(TbPublishPackage publishPackage, ObjectNode payload,
+                                                            JobRefDTO task, Long commandId, WechatDraftCreationResult draft) {
+        String message = draft == null || draft.mediaId() == null || draft.mediaId().isBlank()
+                ? "微信草稿调用已开始，平台结果待核对；禁止自动重发。"
+                : "微信已返回草稿 ID，但本地结果未完整保存；请核对原草稿，禁止重发。";
+        return new StickerDraftPublishResult(false, true, message, new StickerDraftPublishOutput(
+                publishPackage == null ? firstLong(payload, "contentItemId", "content_item_id") : publishPackage.getContentItemId(),
+                publishPackage == null ? null : publishPackage.getId(),
+                null,
+                draft == null ? "" : draft.mediaId(),
+                draft == null ? null : draft.imageCount(),
+                message,
+                commandId == null && task != null ? task.commandId() : commandId
+        ));
     }
 
     StickerDraftRequest stickerDraftRequest(WechatStickerPostDraftForm form) {
@@ -669,89 +549,6 @@ public class WechatPublishSubmissionService {
         }
     }
 
-    private JobRefDTO createQueuedTask(Long userId, Long accountId, Long articleId, String taskType, JsonNode input, String message, int timeoutSeconds, int maxAttempts, Long commandId) {
-        Long workspaceId = workspaceApplicationService.ensureDefaultWorkspaceId(userId, "");
-        WorkspaceRequestContext context = WorkspaceRequestContext.builder()
-                .workspaceId(workspaceId)
-                .operatorUserId(userId)
-                .memberRole(WorkspaceService.ROLE_OWNER)
-                .requestSource("web")
-                .activePlatformAccountId(accountId)
-                .traceId(UUID.randomUUID().toString())
-                .build();
-        JobCreateForm request = new JobCreateForm();
-        request.setWorkspaceId(workspaceId);
-        request.setCommandId(commandId);
-        request.setAccountId(accountId);
-        request.setArticleId(articleId);
-        request.setJobType(taskType);
-        request.setInputJson(PublishPayloads.toJsonString(input));
-        request.setMessage(message);
-        request.setTimeoutSeconds(timeoutSeconds);
-        request.setMaxAttempts(maxAttempts);
-        return jobApplicationService.createJobRef(context, request);
-    }
-
-    private CommandRefDTO createArticlePublishCommand(UserRefDTO user, PlatformAccountShellDTO account, ArticlePublishSnapshotDTO article, String title, String summary, String coverPath) {
-        if (user == null || user.userId() == null || article == null || article.articleId() == null) {
-            return null;
-        }
-        Long workspaceId = workspaceApplicationService.ensureDefaultWorkspaceId(user.userId(), user.name());
-        WorkspaceRequestContext context = WorkspaceRequestContext.builder()
-                .workspaceId(workspaceId)
-                .operatorUserId(user.userId())
-                .memberRole(WorkspaceService.ROLE_OWNER)
-                .requestSource("web")
-                .activePlatformAccountId(account == null ? null : account.getId())
-                .traceId(UUID.randomUUID().toString())
-                .build();
-        CommandCreateForm request = new CommandCreateForm();
-        request.setWorkspaceId(workspaceId);
-        request.setActivePlatformAccountId(account == null ? null : account.getId());
-        request.setCommandType("publish.create_wechat_draft");
-        request.setCommandSource("web");
-        request.setIdempotencyKey("");
-        request.setRiskLevel("high");
-        request.setRequiresConfirmation(false);
-        request.setRequestJson(articlePublishCommandRequestJson(article, title, summary, coverPath));
-        request.setPolicySnapshotJson("{}");
-        request.setMetaJson(articlePublishCommandMetaJson());
-        Long commandId = commandApplicationService.createCommandId(context, request);
-        return commandId == null ? null : commandApplicationService.requireCommandRef(workspaceId, commandId);
-    }
-
-    private Long resolveOrCreateCommandId(UserRefDTO user, PlatformAccountShellDTO account, JsonNode payload, String commandType, String riskLevel, String commandEntry, String requestJson) {
-        if (user == null || user.userId() == null) {
-            return null;
-        }
-        Long workspaceId = workspaceApplicationService.ensureDefaultWorkspaceId(user.userId(), user.name());
-        Long existingCommandId = firstLong(payload, "commandId", "command_id");
-        if (existingCommandId != null) {
-            commandApplicationService.requireCommandRef(workspaceId, existingCommandId);
-            return existingCommandId;
-        }
-        WorkspaceRequestContext context = WorkspaceRequestContext.builder()
-                .workspaceId(workspaceId)
-                .operatorUserId(user.userId())
-                .memberRole(WorkspaceService.ROLE_OWNER)
-                .requestSource("web")
-                .activePlatformAccountId(account == null ? null : account.getId())
-                .traceId(UUID.randomUUID().toString())
-                .build();
-        CommandCreateForm request = new CommandCreateForm();
-        request.setWorkspaceId(workspaceId);
-        request.setActivePlatformAccountId(account == null ? null : account.getId());
-        request.setCommandType(commandType);
-        request.setCommandSource("web");
-        request.setIdempotencyKey("");
-        request.setRiskLevel(riskLevel);
-        request.setRequiresConfirmation(false);
-        request.setRequestJson(text(requestJson).isBlank() ? "{}" : requestJson);
-        request.setPolicySnapshotJson("{}");
-        request.setMetaJson(commandMetaJson(commandEntry));
-        return commandApplicationService.createCommandId(context, request);
-    }
-
     private PublishResult requireApprovedPublishCommand(CommandRefDTO command) {
         if (command == null) {
             return null;
@@ -780,16 +577,16 @@ public class WechatPublishSubmissionService {
         return requireApprovedPublishCommand(command);
     }
 
-    private ObjectNode buildPublishRequirements(PlatformAccountShellDTO account, PlatformAccountPublishCredentialDTO credential) {
+    private ObjectNode buildPublishRequirements(PlatformAccountShellDTO account, PlatformAccountCredentialReadinessDTO credential) {
         ArrayNode blockers = arrayNode();
         if (account == null) {
             blockers.add("当前 Workspace 还没有选择平台账号");
         } else {
-            if (credential == null || PublishPayloads.valueOrEmpty(credential.getWechatAppId()).isBlank()) {
+            if (credential == null || PublishPayloads.valueOrEmpty(credential.wechatAppId()).isBlank()) {
                 blockers.add("当前平台账号缺少 AppID");
             }
-            if (credential == null || PublishPayloads.valueOrEmpty(credential.getWechatSecret()).isBlank()) {
-                blockers.add("当前平台账号缺少 Secret");
+            if (credential == null || !credential.secretAvailable()) {
+                blockers.add(credential == null ? "当前平台账号缺少 Secret" : credential.secretBlocker());
             }
         }
         String accountName = account == null ? "未选择平台账号" : PublishPayloads.blankDefault(account.getName(), "未选择平台账号");
@@ -810,14 +607,6 @@ public class WechatPublishSubmissionService {
             result.put("platformKey", PublishPayloads.valueOrEmpty(account.getPlatformKey()));
         }
         return result;
-    }
-
-    private WorkspaceArticleResult resolveWorkspaceArticle(Long userId, Long articleId) {
-        ArticlePublishSnapshotDTO article = contentApplicationService.findArticlePublishSnapshot(articleId);
-        if (article == null || userId == null || !userId.equals(article.userId())) {
-            return new WorkspaceArticleResult(null, Code.ARTICLE_NOT_FOUND);
-        }
-        return new WorkspaceArticleResult(article, Code.SUCCESS);
     }
 
     private ArrayList<String> stickerImageValuesOrRaise(JsonNode images) {
@@ -869,12 +658,11 @@ public class WechatPublishSubmissionService {
         }
     }
 
-    private TbPublishPackage resolvePublishPackage(UserRefDTO user, Long publishPackageId) {
-        if (user == null || user.userId() == null || publishPackageId == null) {
+    private TbPublishPackage resolvePublishPackage(WorkspaceRequestContext context, Long publishPackageId) {
+        if (publishPackageId == null) {
             return null;
         }
-        Long workspaceId = workspaceApplicationService.ensureDefaultWorkspaceId(user.userId(), user.name());
-        return publishApplicationService.requirePublishPackage(workspaceId, publishPackageId);
+        return publishApplicationService.requirePublishPackage(context.getWorkspaceId(), publishPackageId);
     }
 
     private StickerDraftPublishResult stickerPublishFailure(
@@ -937,83 +725,6 @@ public class WechatPublishSubmissionService {
         if (result.requestPayload().isObject()) {
             payload.setAll((ObjectNode) result.requestPayload());
         }
-    }
-
-    private String articlePublishCommandRequestJson(ArticlePublishSnapshotDTO article, String title, String summary, String coverPath) {
-        ObjectNode request = objectNode();
-        request.put("articleId", article.articleId());
-        request.put("accountId", article.accountId());
-        request.put("title", PublishPayloads.valueOrEmpty(title));
-        request.put("summaryLength", PublishPayloads.valueOrEmpty(summary).length());
-        request.put("hasCover", !PublishPayloads.valueOrEmpty(coverPath).isBlank());
-        return PublishPayloads.toJsonString(request);
-    }
-
-    private String articlePublishCommandMetaJson() {
-        ObjectNode meta = objectNode();
-        meta.put("publishEntry", "/publish/package/submitDraft");
-        meta.put("jobType", "article_publish");
-        meta.put("service", "WechatPublishSubmissionService");
-        return PublishPayloads.toJsonString(meta);
-    }
-
-    private String stickerPublishCommandRequestJson(JsonNode payload) {
-        ObjectNode request = objectNode();
-        Long contentItemId = firstLong(payload, "contentItemId", "content_item_id");
-        if (contentItemId == null) {
-            request.putNull("contentItemId");
-        } else {
-            request.put("contentItemId", contentItemId);
-        }
-        request.put("contentType", ContentService.CONTENT_TYPE_STICKER_POST);
-        request.put("title", firstText(payload, "title"));
-        JsonNode images = payload == null ? null : payload.get("images");
-        request.put("imageCount", images != null && images.isArray() ? images.size() : 0);
-        return PublishPayloads.toJsonString(request);
-    }
-
-    private String commandMetaJson(String commandEntry) {
-        ObjectNode meta = objectNode();
-        meta.put("commandEntry", text(commandEntry));
-        meta.put("service", "WechatPublishSubmissionService");
-        return PublishPayloads.toJsonString(meta);
-    }
-
-    private PublishResult taskSubmitted(String message, Long taskId, Long publishPackageId) {
-        ObjectNode payload = objectNode();
-        payload.put("ok", true);
-        payload.put("message", message);
-        payload.put("task_id", taskId);
-        if (publishPackageId != null) {
-            payload.put("publishPackageId", publishPackageId);
-        }
-        return publishResult(payload);
-    }
-
-    private PublishResult stickerTaskSubmitted(String message, Long taskId, Long publishPackageId, Long contentItemId) {
-        ObjectNode payload = objectNode();
-        payload.put("ok", true);
-        payload.put("message", message);
-        payload.put("task_id", taskId);
-        payload.put("taskId", taskId);
-        if (publishPackageId != null) {
-            payload.put("publishPackageId", publishPackageId);
-            payload.put("publish_package_id", publishPackageId);
-        }
-        if (contentItemId != null) {
-            payload.put("contentItemId", contentItemId);
-            payload.put("content_item_id", contentItemId);
-        }
-        return publishResult(payload);
-    }
-
-    private PublishResult failure(Code code) {
-        Code resolved = code == null ? Code.PARAM_VERIFY_FAILED : code;
-        return publishResult(resolved, objectNode());
-    }
-
-    private PublishResult publishResult(JsonNode payload) {
-        return publishResult(Code.SUCCESS, payload);
     }
 
     private PublishResult publishResult(Code code, JsonNode payload) {
@@ -1165,7 +876,12 @@ public class WechatPublishSubmissionService {
      * @param message 结果消息
      * @param output  执行输出
      */
-    public record StickerDraftPublishResult(boolean success, String message, StickerDraftPublishOutput output) {
+    public record StickerDraftPublishResult(boolean success, boolean externalEffectUnknown, String message,
+                                            StickerDraftPublishOutput output) {
+        public StickerDraftPublishResult(boolean success, String message, StickerDraftPublishOutput output) {
+            this(success, false, message, output);
+        }
+
         public StickerDraftPublishResult {
             message = PublishPayloads.valueOrEmpty(message);
             output = output == null ? StickerDraftPublishOutput.empty() : output;
@@ -1230,6 +946,4 @@ public class WechatPublishSubmissionService {
         }
     }
 
-    private record WorkspaceArticleResult(ArticlePublishSnapshotDTO article, Code code) {
-    }
 }

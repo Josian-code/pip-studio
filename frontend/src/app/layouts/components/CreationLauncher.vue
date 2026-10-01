@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { Search, X } from "lucide-vue-next";
+import { refDebounced } from "@vueuse/core";
+import { ChevronLeft, ChevronRight, FileText, Images, Search, X } from "lucide-vue-next";
 
 import { creationMenus, defaultCreationMenu } from "@/app/config/creation-launcher";
 import type { CreationMenuKey, CreationMenuItem } from "@/app/config/creation-launcher";
-import { PlatformGrid, platformEntries } from "@/entities/platform";
-import type { PlatformEntry } from "@/entities/platform";
-import { AppButton, AppInput, AppMenu, AppMenuItem, AppModal } from "@/shared/ui";
+import type { ShellLayoutSession } from "@/app/layouts/types";
+import { useCreationLauncherRuntime } from "@/features/content/creation";
+import { AppButton, AppInput, AppMenu, AppMenuItem, AppModal, AppSelect } from "@/shared/ui";
 
 interface CreationLauncherProps {
   open?: boolean | undefined;
+  session: ShellLayoutSession;
 }
 
 const props = withDefaults(defineProps<CreationLauncherProps>(), {
@@ -23,28 +25,79 @@ const emit = defineEmits<{
 
 const activeKey = ref<CreationMenuKey>("featured");
 const searchText = ref("");
+const debouncedSearch = refDebounced(searchText, 300);
 const activeMenu = computed(() => creationMenus.find((item) => item.key === activeKey.value) || defaultCreationMenu);
 const isSocialPanel = computed(() => activeKey.value === "social");
+const isRecentPanel = computed(() => activeKey.value === "recent");
 const launcherOpen = computed({
   get: () => props.open,
   set: (value) => emit("update:open", value),
+});
+const runtime = useCreationLauncherRuntime({
+  open: computed(() => Boolean(props.open)),
+  workspaceId: computed(() => String(props.session.activeWorkspaceId ?? "")),
+  authenticated: computed(() => Boolean(props.session.authenticated)),
+});
+const filteredItems = computed(() =>
+  activeMenu.value.items.filter((item) => item.label.includes(searchText.value.trim()))
+);
+const filteredRecent = computed(() =>
+  runtime.recent.value.filter((item) => item.label.includes(searchText.value.trim()))
+);
+const platformOptions = computed(() => {
+  const current = runtime.selectedPlatform.value;
+  const page = runtime.platforms.value;
+  const records = current && !page.some((item) => item.platformKey === current.platformKey)
+    ? [current, ...page] : page;
+  return [
+    { value: "", label: "全部平台" },
+    ...records.map((item) => ({ value: item.platformKey, label: `${item.name} (${item.accountCount})` })),
+  ];
 });
 
 watch(
   () => props.open,
   (open) => {
-    if (open) activeKey.value = "featured";
+    if (open) {
+      activeKey.value = "featured";
+      searchText.value = "";
+    }
   }
 );
+watch([debouncedSearch, activeKey], ([query, key]) => {
+  if (props.open && key === "social") {
+    runtime.accountQuery.value = query.trim();
+    void runtime.loadAccounts();
+  }
+});
 
 function openCreationItem(item: CreationMenuItem) {
+  if (item.disabled || !item.preset || !props.session.activeWorkspaceId) return;
   emit("update:open", false);
-  emit("nav-click", item.path);
+  emit("nav-click", runtime.pathFor(item.preset));
 }
 
-function openPlatformItem(item: PlatformEntry) {
+function openAccount(accountId: string) {
+  if (!props.session.activeWorkspaceId) return;
   emit("update:open", false);
-  emit("nav-click", item.mvpEnabled ? "/articles/new" : "/settings?tab=accounts");
+  emit("nav-click", runtime.pathFor({ mode: "social", accountId }));
+}
+
+function openRecord(record: (typeof runtime.recent.value)[number]) {
+  emit("update:open", false);
+  emit("nav-click", runtime.pathForRecord(record));
+}
+
+function search() {
+  if (isSocialPanel.value) {
+    runtime.accountQuery.value = searchText.value.trim();
+    void runtime.loadAccounts();
+  }
+}
+
+function manageAccounts() {
+  emit("update:open", false);
+  emit("nav-click", "/settings?section=accounts");
 }
 </script>
 
@@ -91,46 +144,117 @@ function openPlatformItem(item: PlatformEntry) {
       <section class="studio-creation-launcher-stage">
         <header class="studio-creation-launcher-search">
           <Search />
-          <AppInput v-model:value="searchText" aria-label="搜索创作类型" placeholder="你想创作什么内容？" />
+          <AppInput v-model:value="searchText" aria-label="搜索创作方式或账号"
+            placeholder="搜索创作方式或账号" @keydown.enter.prevent="search" />
         </header>
 
         <section v-if="isSocialPanel" class="studio-creation-launcher-platforms" aria-label="社交媒体平台">
-          <PlatformGrid
-            class="studio-creation-launcher-platform-grid"
-            :entries="platformEntries"
-            @select="openPlatformItem"
-          />
+          <div class="studio-creation-launcher-account-list">
+            <div class="studio-creation-launcher-directory-bar">
+              <AppSelect
+                :value="runtime.platformKey.value"
+                :options="platformOptions"
+                aria-label="筛选已记录账号的平台"
+                :disabled="runtime.platformsLoading.value"
+                @change="runtime.choosePlatform"
+              />
+              <AppButton :icon="ChevronLeft" size="icon" aria-label="上一页平台"
+                :disabled="runtime.platformsLoading.value || runtime.platformPage.value <= 1"
+                @click="runtime.loadPlatforms(runtime.platformPage.value - 1)" />
+              <span>平台 {{ runtime.platformPage.value }} / {{ Math.max(1,
+                Math.ceil(runtime.platformTotal.value / runtime.pageSize)) }}</span>
+              <AppButton :icon="ChevronRight" size="icon" aria-label="下一页平台"
+                :disabled="runtime.platformsLoading.value ||
+                  runtime.platformPage.value * runtime.pageSize >= runtime.platformTotal.value"
+                @click="runtime.loadPlatforms(runtime.platformPage.value + 1)" />
+            </div>
+            <p v-if="runtime.platformsError.value" role="status">{{ runtime.platformsError.value }}</p>
+            <p v-if="runtime.accountsLoading.value" role="status">正在读取账号…</p>
+            <p v-if="runtime.accountsError.value" role="status">{{ runtime.accountsError.value }}</p>
+            <ul class="studio-creation-launcher-accounts">
+              <li v-for="account in runtime.accounts.value" :key="account.id">
+                <button type="button" :disabled="!account.active || !account.catalogAvailable"
+                  @click="openAccount(account.id)">
+                  <strong>{{ account.name || "未命名账号" }} · {{ account.platformName }}</strong>
+                  <span>{{ account.externalIdentityHint }} · {{
+                    !account.active || !account.catalogAvailable ? "当前不可用"
+                      : account.authStatus === "authorized" ? "已授权" : "发送前需核对连接"
+                  }}</span>
+                  <span>{{ account.audienceSummary || "受众未填写" }} ·
+                    {{ account.topicPreview.join("、") || "方向未填写" }}</span>
+                </button>
+              </li>
+            </ul>
+            <p v-if="!runtime.accountsLoading.value && !runtime.accountsError.value &&
+              !runtime.accounts.value.length">暂无匹配账号。可调整搜索，或先添加账号。</p>
+            <div class="studio-creation-launcher-directory-bar">
+              <AppButton :icon="ChevronLeft" size="icon" aria-label="上一页账号"
+                :disabled="runtime.accountsLoading.value || runtime.accountPage.value <= 1"
+                @click="runtime.loadAccounts(runtime.accountPage.value - 1)" />
+              <span>账号 {{ runtime.accountPage.value }} / {{ Math.max(1,
+                Math.ceil(runtime.accountTotal.value / runtime.pageSize)) }}</span>
+              <AppButton :icon="ChevronRight" size="icon" aria-label="下一页账号"
+                :disabled="runtime.accountsLoading.value ||
+                  runtime.accountPage.value * runtime.pageSize >= runtime.accountTotal.value"
+                @click="runtime.loadAccounts(runtime.accountPage.value + 1)" />
+              <AppButton type="link" @click="manageAccounts">管理账号</AppButton>
+            </div>
+          </div>
         </section>
 
+        <section v-else-if="isRecentPanel" class="studio-creation-launcher-content" aria-label="最近创作">
+          <p v-if="runtime.recentLoading.value" role="status">正在读取最近创作…</p>
+          <p v-if="runtime.recentError.value" role="status">{{ runtime.recentError.value }}</p>
+          <ul class="studio-creation-launcher-accounts">
+            <li v-for="record in filteredRecent" :key="record.recordId">
+              <button type="button" @click="openRecord(record)">
+                <strong>{{ record.label || "未命名创作" }}</strong>
+                <span>{{ record.contentType === "image" ? "图片" : "图文" }} · {{
+                  record.hasFrozenBody ? "已保存定稿" : record.hasWorkingBody ? "继续编辑" : "继续补充条件"
+                }}</span>
+              </button>
+            </li>
+          </ul>
+          <p v-if="!runtime.recentLoading.value && !runtime.recentError.value && !filteredRecent.length">
+            暂无最近保存的创作。
+          </p>
+        </section>
         <div v-else class="studio-creation-launcher-content">
-          <section class="studio-creation-launcher-quick" aria-label="快速操作">
-            <strong class="studio-creation-launcher-section-title">快速操作</strong>
+          <section
+            v-if="activeKey === 'featured' && (runtime.recentLoading.value || runtime.recentError.value || filteredRecent.length)"
+            class="studio-creation-launcher-quick"
+            aria-label="最近创作"
+          >
+            <strong class="studio-creation-launcher-section-title">最近创作</strong>
+            <p v-if="runtime.recentLoading.value" role="status">正在读取最近创作…</p>
+            <p v-if="runtime.recentError.value" role="status">{{ runtime.recentError.value }}</p>
             <div class="studio-creation-launcher-quick-list">
               <AppButton
-                v-for="item in activeMenu.items"
-                :key="`quick-${activeMenu.key}-${item.label}`"
+                v-for="record in filteredRecent.slice(0, 4)"
+                :key="`quick-${record.recordId}`"
                 type="text"
-                @click="openCreationItem(item)"
+                @click="openRecord(record)"
               >
                 <span
                   class="studio-creation-launcher-quick-icon"
                   :style="{ '--creation-icon-bg': activeMenu.iconBg, '--creation-icon-color': activeMenu.iconColor }"
                   aria-hidden="true"
                 >
-                  <component :is="activeMenu.icon" />
+                  <component :is="record.contentType === 'image' ? Images : FileText" />
                 </span>
-                <span>{{ item.label }}</span>
+                <span class="studio-creation-launcher-quick-label">{{ record.label || "未命名创作" }}</span>
               </AppButton>
             </div>
           </section>
 
-          <section class="studio-creation-launcher-choice" aria-label="常用创作方式">
-            <strong class="studio-creation-launcher-section-title">常用</strong>
+          <section class="studio-creation-launcher-choice" aria-label="创作方式">
+            <strong class="studio-creation-launcher-section-title">创作方式</strong>
             <div class="studio-creation-launcher-grid">
               <AppButton
-                v-for="item in activeMenu.items"
+                v-for="item in filteredItems"
                 :key="`${activeMenu.key}-${item.label}`"
                 type="text"
+                :disabled="item.disabled"
                 @click="openCreationItem(item)"
               >
                 <span
@@ -145,6 +269,9 @@ function openPlatformItem(item: PlatformEntry) {
               </AppButton>
             </div>
           </section>
+          <p v-if="!filteredItems.length && !(activeKey === 'featured' && filteredRecent.length)">
+            没有匹配的创作方式。
+          </p>
         </div>
       </section>
     </div>
@@ -371,6 +498,15 @@ function openPlatformItem(item: PlatformEntry) {
   line-height: 1.2;
 }
 
+.studio-creation-launcher-quick-label {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 .studio-creation-launcher-quick-icon {
   display: inline-grid;
   width: 48px;
@@ -396,7 +532,7 @@ function openPlatformItem(item: PlatformEntry) {
   display: grid;
   min-height: 0;
   align-content: start;
-  justify-items: center;
+  justify-items: stretch;
   overflow-y: auto;
   overflow-x: hidden;
   padding: 4px 8px 22px 0;
@@ -408,14 +544,68 @@ function openPlatformItem(item: PlatformEntry) {
   display: none;
 }
 
-.studio-creation-launcher-platforms :deep(.platform-grid-vue) {
-  --platform-grid-cell-size: clamp(80px, 6.2vw, 104px);
-  --platform-grid-column-gap: clamp(22px, 2.15vw, 34px);
-  --platform-grid-row-gap: clamp(22px, 2.5vh, 30px);
-  --platform-grid-logo-radius: clamp(16px, 1vw, 18px);
-  --platform-grid-logo-size: clamp(58px, 3.5vw, 68px);
+.studio-creation-launcher-account-list {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  min-width: 0;
+}
 
-  width: min(1120px, 100%);
+.studio-creation-launcher-directory-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.studio-creation-launcher-directory-bar > span {
+  font-size: 13px;
+  color: #555;
+}
+
+.studio-creation-launcher-accounts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+  align-content: start;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.studio-creation-launcher-accounts button {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  min-height: 110px;
+  align-content: start;
+  gap: 8px;
+  border: 1px solid #e0e0e4;
+  border-radius: 8px;
+  background: #fff;
+  padding: 14px;
+  color: #1d1d1f;
+  text-align: left;
+  cursor: pointer;
+}
+
+.studio-creation-launcher-accounts button:hover {
+  border-color: #777;
+}
+
+.studio-creation-launcher-accounts button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.studio-creation-launcher-accounts button > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.studio-creation-launcher-accounts button span {
+  font-size: 12px;
+  color: #555;
 }
 
 .studio-creation-launcher-grid {
@@ -481,16 +671,29 @@ function openPlatformItem(item: PlatformEntry) {
     height: min(760px, calc(100vh - 48px));
     min-height: 0;
     grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
   }
 
   .studio-creation-launcher-menu {
-    grid-auto-flow: column;
+    display: block;
     overflow-x: auto;
-    padding: 18px;
+    padding: 18px 54px 8px 18px;
+  }
+
+  .studio-creation-launcher-menu h2 {
+    margin-bottom: 8px;
+    font-size: 20px;
+    line-height: 28px;
+  }
+
+  .studio-creation-launcher-menu :deep(.app-menu) {
+    flex-direction: row;
+    gap: 4px;
   }
 
   .studio-creation-launcher-menu button {
-    min-width: 132px;
+    min-width: 112px;
+    white-space: nowrap;
   }
 
   .studio-creation-launcher-stage {

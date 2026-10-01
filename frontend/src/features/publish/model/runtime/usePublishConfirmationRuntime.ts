@@ -1,22 +1,17 @@
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, unref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { storeToRefs } from "pinia";
 import type { RouteLocationRaw } from "vue-router";
 
-import {
-  buildCommandIdempotencyKey,
-  commandJson,
-  confirmCommandForExecution,
-  createCommand,
-  resolveCommandContext,
-} from "@/features/execution/command";
+import { useLegacyArticleHandoffStore } from "@/features/content/creation";
+import type { UserSessionPayload } from "@/features/user";
+import type { Ref } from "vue";
 import {
   clearPublishCover,
   generatePublishCover,
   getPublishConfirmation,
   getPublishSuggestions,
   getTitleCandidates,
-  submitWechatArticleDraft,
 } from "../../api";
 import { getTask } from "@/features/execution/task";
 import type { RequestError } from "@/shared/api/request";
@@ -46,7 +41,7 @@ import {
   resolveCoverPreviewStateLabel,
   resolveCoverPreviewUrl,
 } from "../../lib/publishUiState";
-import { buildPublishSubmitFormData } from "../../lib/publishSubmitPayload";
+import { resolvePublishCoverFile } from "../../lib/publishSubmitPayload";
 
 const noopRefreshSession = async () => {};
 const noopNotify = {
@@ -119,6 +114,8 @@ export function usePublishConfirmationRuntime(options: RuntimeOptions = {}) {
   const refreshShellSession = options.refreshShellSession || noopRefreshSession;
   const notify = options.notify || noopNotify;
   const shellSession = options.shellSession || null;
+  const handoffs = useLegacyArticleHandoffStore();
+  const currentSession = computed(() => unref(shellSession as Ref<UserSessionPayload | null> | UserSessionPayload | null));
 
   const publishConfirmationStore = usePublishConfirmationStore();
   publishConfirmationStore.resetPublishState();
@@ -132,6 +129,14 @@ export function usePublishConfirmationRuntime(options: RuntimeOptions = {}) {
   let coverTaskDisposed = false;
   let titleCandidatesRequestSeq = 0;
   let publishSuggestionsRequestSeq = 0;
+  let loadRequestSeq = 0;
+  let loadedIdentity = "";
+  const contextIdentity = computed(() => [
+    currentSession.value?.authenticated,
+    currentSession.value?.activeWorkspaceId,
+    currentSession.value?.user?.id,
+    route.query["contentItemId"],
+  ].join(":"));
 
   const article = computed(() => state.payload?.article || null);
   const account = computed(() => state.payload?.account || null);
@@ -216,15 +221,21 @@ export function usePublishConfirmationRuntime(options: RuntimeOptions = {}) {
   }
 
   async function load(loadOptions: PublishHydrationOptions = {}) {
+    const requestSeq = ++loadRequestSeq;
+    const identity = contextIdentity.value;
+    loadedIdentity = "";
     titleCandidatesRequestSeq += 1;
     state.generatingTitles = false;
     state.loading = true;
     state.error = "";
     try {
       const data = await getPublishConfirmation(currentContentItemId());
+      if (requestSeq !== loadRequestSeq || identity !== contextIdentity.value || coverTaskDisposed) return;
       hydrate(data, loadOptions);
+      loadedIdentity = identity;
       await refreshShellSession();
     } catch (error) {
+      if (requestSeq !== loadRequestSeq || identity !== contextIdentity.value || coverTaskDisposed) return;
       const err = requestError(error);
       if (err.redirectTo) {
         replaceRoute(err.redirectTo);
@@ -232,8 +243,11 @@ export function usePublishConfirmationRuntime(options: RuntimeOptions = {}) {
       }
       state.error = errorMessage(error) || "发布页加载失败";
     } finally {
-      state.loading = false;
-      if (!state.error && state.payload && !isReadOnlyView.value) {
+      if (requestSeq === loadRequestSeq && identity === contextIdentity.value && !coverTaskDisposed) {
+        state.loading = false;
+      }
+      if (requestSeq === loadRequestSeq && loadedIdentity === contextIdentity.value
+        && !coverTaskDisposed && !state.error && state.payload && !isReadOnlyView.value) {
         void loadPublishSuggestions();
       }
     }
@@ -338,7 +352,7 @@ export function usePublishConfirmationRuntime(options: RuntimeOptions = {}) {
       router.push({ path: "/publish", query: { section: "records" } });
       return;
     }
-    router.push({ path: "/articles/edit", query: { contentItemId: String(currentContentItemId()) } });
+    router.push({ path: "/creation", query: { itemId: String(currentContentItemId()) } });
   }
 
   function beforeUploadCover(file: CoverUploadFileLike) {
@@ -388,58 +402,35 @@ export function usePublishConfirmationRuntime(options: RuntimeOptions = {}) {
   }
 
   async function submitPublish() {
+    if (state.submitting || state.loading) return;
     if (isReadOnlyView.value) {
       notify.info("发布记录只支持查看，不能在这里再次提交。");
       return;
     }
-    if (!publishRequirements.value.ready) {
-      notify.warning(publishRequirements.value.message || "请先补全当前公众号的微信配置");
-      openPublishSettings();
+    const session = currentSession.value;
+    if (!session?.authenticated || !session.activeWorkspaceId || !session.user?.id
+      || !loadedIdentity || loadedIdentity !== contextIdentity.value || !state.payload) {
+      notify.warning("请刷新当前登录和工作空间状态后重试");
       return;
     }
-    if (!coverPreviewUrl.value) {
-      notify.warning("请先生成或上传封面");
-      return;
-    }
-    const formData = buildPublishSubmitFormData(form, coverFileList.value);
     state.submitting = true;
+    let handoffId = "";
     try {
-      const commandContext = resolveCommandContext(shellSession);
-      if (commandContext) {
-        const command = await createCommand({
-          ...commandContext,
-          commandType: "publish.create_wechat_draft",
-          commandSource: "web",
-          idempotencyKey: buildCommandIdempotencyKey("article-publish"),
-          requestJson: commandJson({
-            contentItemId: currentContentItemId(),
-            hasCoverFile: Boolean(coverFileList.value.length),
-            publishPackageId: publishPackage.value?.publishPackageId || null,
-            summaryLength: form.summary.length,
-            title: form.title,
-          }),
-          riskLevel: "high",
-          requiresConfirmation: false,
-          metaJson: commandJson({
-            publishEntry: "/publish/package/submitDraft",
-          }),
-        });
-        const executableCommand = await confirmCommandForExecution(commandContext, command, {
-          confirmedBy: "publishSubmit",
-          publishEntry: "/publish/package/submitDraft",
-        });
-        formData.append("commandId", String(executableCommand.commandId));
-      }
-      const result = await submitWechatArticleDraft(currentContentItemId(), formData);
-      if (state.payload && result.publishPackageId) {
-        state.payload.publishPackage = {
-          ...(state.payload.publishPackage || {}),
-          publishPackageId: result.publishPackageId,
-          status: "submitted",
-        };
-      }
-      notify.success(result.message || "发布任务已提交");
-      await router.push({ path: "/tasks/detail", query: { jobId: String(result.taskId) } });
+      const selected = resolvePublishCoverFile(coverFileList.value);
+      const file = selected instanceof File ? selected
+        : selected instanceof Blob ? new File([selected], selected.type === "image/jpeg" ? "cover.jpg" : "cover.png",
+          { type: selected.type }) : null;
+      handoffId = handoffs.stage({
+        workspaceId: String(session.activeWorkspaceId), operatorUserId: String(session.user.id),
+        sourceContentItemId: String(currentContentItemId()), title: form.title, summary: form.summary,
+        coverCleared: coverCleared.value, coverFile: file,
+      });
+      const failure = await router.push({ path: "/creation/migrate", query: {
+        workspaceId: String(session.activeWorkspaceId), contentItemId: String(currentContentItemId()),
+        editorHandoffId: handoffId,
+      } });
+      if (failure) throw new Error("未能进入作品审阅，当前输入仍保留在原页面");
+      notify.success("已进入作品审阅");
     } catch (error) {
       const err = requestError(error);
       if (err.redirectTo) {
@@ -447,7 +438,8 @@ export function usePublishConfirmationRuntime(options: RuntimeOptions = {}) {
         router.push(err.redirectTo);
         return;
       }
-      notify.error(errorMessage(error) || "发送到草稿箱失败");
+      if (handoffId) handoffs.discard(handoffId);
+      notify.error(errorMessage(error) || "进入统一发布准备失败");
     } finally {
       state.submitting = false;
     }
@@ -513,6 +505,18 @@ export function usePublishConfirmationRuntime(options: RuntimeOptions = {}) {
       load();
     }
   );
+  watch(() => [currentSession.value?.authenticated, currentSession.value?.activeWorkspaceId, currentSession.value?.user?.id],
+    () => {
+      handoffs.discardForeign(currentSession.value?.authenticated ? String(currentSession.value.activeWorkspaceId ?? "") : "",
+        currentSession.value?.authenticated ? String(currentSession.value.user?.id ?? "") : "");
+      loadedIdentity = "";
+      ++loadRequestSeq;
+      ++titleCandidatesRequestSeq;
+      ++publishSuggestionsRequestSeq;
+      state.payload = null;
+      resetLocalCoverSelection();
+      if (currentSession.value?.authenticated) void load();
+    }, { flush: "sync" });
 
   onMounted(load);
   onBeforeUnmount(() => {

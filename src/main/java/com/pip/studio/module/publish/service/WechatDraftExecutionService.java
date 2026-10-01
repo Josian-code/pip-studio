@@ -3,7 +3,10 @@ package com.pip.studio.module.publish.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.pip.studio.common.code.Code;
+import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.module.account.model.dto.PlatformAccountPublishCredentialDTO;
+import com.pip.studio.module.external.account.model.dto.PlatformCredentialContextDTO;
 import com.pip.studio.module.account.model.dto.PlatformAccountShellDTO;
 import com.pip.studio.module.account.service.PlatformAccountService;
 import com.pip.studio.module.content.model.dto.ArticlePublishSnapshotDTO;
@@ -19,12 +22,12 @@ import com.pip.studio.module.material.service.TemplateAssetResourceService;
 import com.pip.studio.module.publish.entity.TbPublishAttempt;
 import com.pip.studio.module.user.model.dto.UserRefDTO;
 import com.pip.studio.module.user.service.UserService;
+import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
 import lombok.RequiredArgsConstructor;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.util.HtmlUtils;
 
 import java.io.IOException;
@@ -44,6 +47,8 @@ import java.util.regex.Pattern;
 @RequiredArgsConstructor
 public class WechatDraftExecutionService {
 
+    /** 旧文章草稿的稳定微信场景身份。 */
+    private static final String ARTICLE_SCENE_KEY = "wechat_mp.article.draft";
     private static final Pattern HTML_SCRIPT_STYLE_PATTERN = Pattern.compile("(?is)<(script|style)[^>]*>.*?</\\1>");
     private static final Pattern HTML_TAG_PATTERN = Pattern.compile("(?is)<[^>]+>");
     private static final Pattern BODY_PATTERN = Pattern.compile("(?is)<body[^>]*>(.*?)</body>");
@@ -59,6 +64,7 @@ public class WechatDraftExecutionService {
     private final UserService userApplicationService;
     private final PlatformAccountService platformAccountService;
     private final PublishService publishApplicationService;
+    private final LegacyPublishDistributionGuardService legacyDistributionGuard;
     private final PublishClient publishClient;
     private final MediaReferenceService mediaReferenceApplicationService;
     private final TemplateAssetResourceService templateAssetResourceService;
@@ -71,19 +77,43 @@ public class WechatDraftExecutionService {
      * @throws IOException          请求或文件读取失败时抛出
      * @throws InterruptedException 请求被中断时抛出
      */
-    @Transactional(rollbackFor = Exception.class)
     public WechatDraftPublishResult executeJobDraft(JobRefDTO task) throws IOException, InterruptedException {
+        if (task == null || task.getWorkspaceId() == null || task.getUserId() == null || task.getAccountId() == null) {
+            throw new BusinessException(Code.ARTICLE_PUBLISH_PARAM_INVALID);
+        }
+        publishApplicationService.requireSubmissionPermission(task.getWorkspaceId(), task.getUserId());
         JsonNode input = PublishPayloads.parseJsonNode(task == null ? null : task.inputJson());
         Long articleId = longValue(input.get("article_id"));
         Long platformAccountId = longValue(input.get("platformAccountId"));
+        if (platformAccountId != null && !platformAccountId.equals(task.getAccountId())) {
+            throw new BusinessException(Code.ARTICLE_PUBLISH_PARAM_INVALID);
+        }
+        platformAccountId = task.getAccountId();
+        ArticlePublishSnapshotDTO article = contentApplicationService.findArticlePublishSnapshot(articleId);
+        if (article == null || !task.getWorkspaceId().equals(article.workspaceId())) {
+            throw new BusinessException(Code.ARTICLE_NOT_FOUND);
+        }
         Long publishPackageId = longText(firstNotBlank(text(input, "publishPackageId"), text(input, "publish_package_id")));
-        WechatDraftPublishResult result = publishArticle(articleId, text(input, "cover_path"), platformAccountId);
+        legacyDistributionGuard.requireLegacyExecutionAllowed(task, publishPackageId,
+                PublishService.PACKAGE_TYPE_WECHAT_ARTICLE_DRAFT);
+        WorkspaceRequestContext context = WorkspaceRequestContext.builder()
+                .workspaceId(task.getWorkspaceId()).operatorUserId(task.getUserId()).build();
+        PlatformAccountPublishCredentialDTO credential = platformAccountService
+                .wechatPublishCredentialForContext(context, platformAccountId);
+        WechatDraftPublishResult result = publishArticleSnapshot(article, text(input, "cover_path"), credential,
+                task, publishPackageId);
         if (publishPackageId != null) {
             result = result.withPublishPackageId(publishPackageId);
+        }
+        if (result.externalEffectUnknown()) {
+            return result;
         }
         TbPublishAttempt attempt = recordPublishAttempt(task, articleId, platformAccountId, publishPackageId, result.success(), result.message(), result.output());
         if (attempt != null && attempt.getId() != null) {
             result = result.withPublishAttemptId(attempt.getId());
+        } else if (result.success()) {
+            String message = "微信已返回草稿 ID，但本地发布回执未完整保存；请核对原草稿，禁止重发。";
+            return new WechatDraftPublishResult(false, true, message, result.output().withError(message));
         }
         return result;
     }
@@ -98,7 +128,7 @@ public class WechatDraftExecutionService {
     public WechatDraftPublishResult recordJobFailure(JobRefDTO task, Exception ex) {
         JsonNode input = PublishPayloads.parseJsonNode(task == null ? null : task.inputJson());
         Long articleId = longValue(input.get("article_id"));
-        Long platformAccountId = longValue(input.get("platformAccountId"));
+        Long platformAccountId = task == null ? null : task.getAccountId();
         Long publishPackageId = longText(firstNotBlank(text(input, "publishPackageId"), text(input, "publish_package_id")));
         String message = "发布失败：" + (ex == null ? "" : ex.getMessage());
         WechatDraftPublishOutput output = WechatDraftPublishOutput.article(articleId)
@@ -111,37 +141,10 @@ public class WechatDraftExecutionService {
         return new WechatDraftPublishResult(false, message, output);
     }
 
-    /**
-     * 执行文章草稿发布业务。
-     *
-     * @param articleId 文章 ID
-     * @param coverPath 封面路径
-     * @return 发布结果
-     * @throws IOException          请求或文件读取失败时抛出
-     * @throws InterruptedException 请求被中断时抛出
-     */
-    @Transactional(rollbackFor = Exception.class)
-    public WechatDraftPublishResult publishArticle(Long articleId, String coverPath) throws IOException, InterruptedException {
-        return publishArticle(articleId, coverPath, null);
-    }
-
-    /**
-     * 执行文章草稿发布业务。
-     *
-     * @param articleId          文章 ID
-     * @param coverPath          封面路径
-     * @param platformAccountId  平台账号 ID，缺失时使用当前激活账号
-     * @return 发布结果
-     * @throws IOException          请求或文件读取失败时抛出
-     * @throws InterruptedException 请求被中断时抛出
-     */
-    @Transactional(rollbackFor = Exception.class)
-    public WechatDraftPublishResult publishArticle(Long articleId, String coverPath, Long platformAccountId) throws IOException, InterruptedException {
-        ArticlePublishSnapshotDTO article = contentApplicationService.findArticlePublishSnapshot(articleId);
-        if (article == null) {
-            return publishFailed(articleId, "文章不存在。");
-        }
-        PlatformAccountPublishCredentialDTO credential = platformAccountService.wechatPublishCredential(article.userId(), platformAccountId);
+    private WechatDraftPublishResult publishArticleSnapshot(ArticlePublishSnapshotDTO article, String coverPath,
+            PlatformAccountPublishCredentialDTO credential, JobRefDTO task, Long publishPackageId)
+            throws IOException, InterruptedException {
+        Long articleId = article.articleId();
         PublishHtml articleHtml = resolveArticlePublishHtml(article);
         String rawHtml = articleHtml.rawHtml();
         String publishHtml = articleHtml.publishHtml();
@@ -164,8 +167,13 @@ public class WechatDraftExecutionService {
         Path thumbImagePath = PublishPayloads.valueOrEmpty(coverPath).isBlank()
                 ? null
                 : mediaReferenceApplicationService.resolveMediaPath(coverPath);
-        WechatDraftCreationResult draft;
+        WechatDraftCreationResult draft = null;
+        boolean dispatchStarted = false;
         try {
+            platformAccountService.requireLegacyWechatSubmissionAllowed(ARTICLE_SCENE_KEY);
+            legacyDistributionGuard.startLegacyDispatch(task, publishPackageId,
+                    PublishService.PACKAGE_TYPE_WECHAT_ARTICLE_DRAFT);
+            dispatchStarted = true;
             draft = publishClient.createArticleDraft(new WechatArticleDraftRequest(
                     credential.getWechatAppId(),
                     credential.getWechatSecret(),
@@ -174,15 +182,35 @@ public class WechatDraftExecutionService {
                     digest,
                     thumbImagePath,
                     PublishPayloads.valueOrEmpty(credential.getWechatAuthor()),
-                    inlineImages
+                    inlineImages,
+                    new PlatformCredentialContextDTO(credential.getWorkspaceId(), credential.getPlatformAccountId(),
+                            credential.getIdentityVersion(), credential.getAuthVersion())
             ));
+            if (draft == null || PublishPayloads.valueOrEmpty(draft.mediaId()).isBlank()) {
+                return articlePublishUnknown(articleId, publishPackageId, draft);
+            }
+            contentApplicationService.markArticlePublished(article.articleId(), draft.mediaId());
+        } catch (InterruptedException ex) {
+            if (!dispatchStarted) {
+                throw ex;
+            }
+            Thread.currentThread().interrupt();
+            return articlePublishUnknown(articleId, publishPackageId, draft);
+        } catch (IOException | RuntimeException ex) {
+            if (!dispatchStarted) {
+                throw ex;
+            }
+            return articlePublishUnknown(articleId, publishPackageId, draft);
         } finally {
-            deleteTemporaryObjectFiles(inlineImages);
-            mediaReferenceApplicationService.deleteTemporaryObjectFile(thumbImagePath);
+            try {
+                deleteTemporaryObjectFiles(inlineImages);
+                mediaReferenceApplicationService.deleteTemporaryObjectFile(thumbImagePath);
+            } catch (RuntimeException ignored) {
+                // 临时文件清理不改变已发生的微信调用和原回执状态。
+            }
         }
         String mediaId = draft.mediaId();
         int inlineImageCount = draft.inlineImageCount();
-        contentApplicationService.markArticlePublished(article.articleId(), mediaId);
 
         WechatDraftPublishOutput output = WechatDraftPublishOutput.article(articleId)
                 .withMediaId(mediaId)
@@ -191,13 +219,33 @@ public class WechatDraftExecutionService {
         return new WechatDraftPublishResult(true, "已推送到微信草稿箱，media_id: " + mediaId + imageMessage, output);
     }
 
+    private WechatDraftPublishResult articlePublishUnknown(Long articleId, Long publishPackageId,
+                                                            WechatDraftCreationResult draft) {
+        String mediaId = draft == null ? "" : PublishPayloads.valueOrEmpty(draft.mediaId());
+        String message = mediaId.isBlank()
+                ? "微信草稿调用已开始，平台结果待核对；禁止自动重发。"
+                : "微信已返回草稿 ID，但本地文章结果未完整保存；请核对原草稿，禁止重发。";
+        WechatDraftPublishOutput output = WechatDraftPublishOutput.article(articleId)
+                .withPublishPackageId(publishPackageId)
+                .withMediaId(mediaId)
+                .withInlineImageCount(draft == null ? null : draft.inlineImageCount())
+                .withError(message);
+        return new WechatDraftPublishResult(false, true, message, output);
+    }
+
     private TbPublishAttempt recordPublishAttempt(JobRefDTO task, Long articleId, Long platformAccountId, Long publishPackageId, boolean success, String message, WechatDraftPublishOutput output) {
         try {
+            if (task == null || task.getWorkspaceId() == null || task.getUserId() == null || platformAccountId == null) {
+                return null;
+            }
             ArticlePublishSnapshotDTO article = contentApplicationService.findArticlePublishSnapshot(articleId);
-            UserRefDTO user = article == null || article.userId() == null ? null : userApplicationService.userRef(article.userId());
-            PlatformAccountShellDTO platformAccount = platformAccountId == null
-                    ? platformAccountService.activeShell(article == null ? null : article.userId())
-                    : platformAccountService.shellById(article == null ? null : article.userId(), platformAccountId);
+            if (article == null || !task.getWorkspaceId().equals(article.workspaceId())) {
+                return null;
+            }
+            UserRefDTO user = userApplicationService.userRef(task.getUserId());
+            PlatformAccountShellDTO platformAccount = platformAccountService.shellForContext(
+                    WorkspaceRequestContext.builder().workspaceId(task.getWorkspaceId())
+                            .operatorUserId(task.getUserId()).build(), platformAccountId);
             return publishApplicationService.recordArticleDraftAttempt(user, platformAccount, article, task, publishPackageId, success, message, wechatDraftOutputJson(output));
         } catch (Exception ignored) {
             // Publish 事实记录不能影响微信草稿 Job 的状态收敛。
@@ -758,21 +806,26 @@ public class WechatDraftExecutionService {
      * @param message 结果消息
      * @param output  输出数据
      */
-    public record WechatDraftPublishResult(boolean success, String message, WechatDraftPublishOutput output) {
+    public record WechatDraftPublishResult(boolean success, boolean externalEffectUnknown, String message,
+                                           WechatDraftPublishOutput output) {
+        public WechatDraftPublishResult(boolean success, String message, WechatDraftPublishOutput output) {
+            this(success, false, message, output);
+        }
+
         public WechatDraftPublishResult {
             output = output == null ? WechatDraftPublishOutput.empty() : output;
         }
 
         public WechatDraftPublishResult withPublishPackageId(Long publishPackageId) {
-            return new WechatDraftPublishResult(success, message, output.withPublishPackageId(publishPackageId));
+            return new WechatDraftPublishResult(success, externalEffectUnknown, message, output.withPublishPackageId(publishPackageId));
         }
 
         public WechatDraftPublishResult withPublishAttemptId(Long publishAttemptId) {
-            return new WechatDraftPublishResult(success, message, output.withPublishAttemptId(publishAttemptId));
+            return new WechatDraftPublishResult(success, externalEffectUnknown, message, output.withPublishAttemptId(publishAttemptId));
         }
 
         public WechatDraftPublishResult withCommandId(Long commandId) {
-            return new WechatDraftPublishResult(success, message, output.withCommandId(commandId));
+            return new WechatDraftPublishResult(success, externalEffectUnknown, message, output.withCommandId(commandId));
         }
     }
 

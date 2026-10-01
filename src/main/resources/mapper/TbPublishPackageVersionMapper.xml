@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.publish.mapper.TbPublishPackageVersionMapper">
+    <select id="lockLatest" resultType="com.pip.studio.module.publish.entity.TbPublishPackageVersion" useCache="false">
+        SELECT f_id AS id, f_workspace_id AS workspaceId, f_publish_package_id AS publishPackageId,
+               f_plan_target_id AS planTargetId, f_version_no AS versionNo, f_content_body_id AS contentBodyId,
+               f_platform_account_id AS platformAccountId, f_platform_key AS platformKey, f_scene_key AS sceneKey,
+               f_scene_version AS sceneVersion, f_rule_bundle_id AS ruleBundleId, f_rule_version_no AS ruleVersionNo,
+               f_rule_hash AS ruleHash, f_adapter_key AS adapterKey, f_test_grant_id AS testGrantId, f_status AS status,
+               f_payload_json AS payloadJson, f_media_manifest_json AS mediaManifestJson,
+               f_difference_json AS differenceJson, f_payload_hash AS payloadHash,
+               f_request_id AS requestId, f_request_hash AS requestHash, f_request_type AS requestType,
+               f_expected_target_version AS expectedTargetVersion,
+               f_expected_current_version_id AS expectedCurrentVersionId,
+               f_protocol_binding_snapshot_json AS protocolBindingSnapshotJson, f_execution_contract_hash AS executionContractHash,
+               f_policy_snapshot_json AS policySnapshotJson, f_meta_json AS metaJson,
+               f_create_user_id AS createUserId, f_update_user_id AS updateUserId,
+               f_version AS version, f_deleted AS deleted
+        FROM tb_publish_package_version
+        WHERE f_workspace_id = #{workspaceId} AND f_publish_package_id = #{publishPackageId}
+          AND f_deleted = 0
+        ORDER BY f_version_no DESC, f_id DESC
+        LIMIT 1
+        FOR UPDATE
+    </select>
+    <select id="findRequest" resultType="com.pip.studio.module.publish.entity.TbPublishPackageVersion" useCache="false">
+        SELECT f_id AS id, f_workspace_id AS workspaceId, f_publish_package_id AS publishPackageId,
+               f_plan_target_id AS planTargetId, f_version_no AS versionNo, f_content_body_id AS contentBodyId,
+               f_platform_account_id AS platformAccountId, f_platform_key AS platformKey, f_scene_key AS sceneKey,
+               f_scene_version AS sceneVersion, f_rule_bundle_id AS ruleBundleId, f_rule_version_no AS ruleVersionNo,
+               f_rule_hash AS ruleHash, f_adapter_key AS adapterKey, f_test_grant_id AS testGrantId, f_status AS status,
+               f_payload_json AS payloadJson, f_media_manifest_json AS mediaManifestJson,
+               f_difference_json AS differenceJson, f_payload_hash AS payloadHash,
+               f_request_id AS requestId, f_request_hash AS requestHash, f_request_type AS requestType,
+               f_expected_target_version AS expectedTargetVersion,
+               f_expected_current_version_id AS expectedCurrentVersionId,
+               f_protocol_binding_snapshot_json AS protocolBindingSnapshotJson, f_execution_contract_hash AS executionContractHash,
+               f_policy_snapshot_json AS policySnapshotJson, f_meta_json AS metaJson,
+               f_create_user_id AS createUserId, f_update_user_id AS updateUserId,
+               f_version AS version, f_deleted AS deleted
+        FROM tb_publish_package_version
+        WHERE f_workspace_id = #{workspaceId} AND f_plan_target_id = #{planTargetId}
+          AND f_request_id = #{requestId} AND f_deleted = 0
+        ORDER BY f_id ASC
+        LIMIT 1
+    </select>
+    <select id="lockByTarget" resultType="com.pip.studio.module.publish.entity.TbPublishPackageVersion" useCache="false">
+        SELECT f_id AS id, f_workspace_id AS workspaceId, f_publish_package_id AS publishPackageId,
+               f_plan_target_id AS planTargetId, f_version_no AS versionNo, f_content_body_id AS contentBodyId,
+               f_platform_account_id AS platformAccountId, f_platform_key AS platformKey, f_scene_key AS sceneKey,
+               f_scene_version AS sceneVersion, f_rule_bundle_id AS ruleBundleId, f_rule_version_no AS ruleVersionNo,
+               f_rule_hash AS ruleHash, f_adapter_key AS adapterKey, f_test_grant_id AS testGrantId, f_status AS status,
+               f_payload_json AS payloadJson, f_media_manifest_json AS mediaManifestJson,
+               f_difference_json AS differenceJson, f_payload_hash AS payloadHash,
+               f_request_id AS requestId, f_request_hash AS requestHash, f_request_type AS requestType,
+               f_expected_target_version AS expectedTargetVersion,
+               f_expected_current_version_id AS expectedCurrentVersionId,
+               f_protocol_binding_snapshot_json AS protocolBindingSnapshotJson, f_execution_contract_hash AS executionContractHash,
+               f_policy_snapshot_json AS policySnapshotJson, f_meta_json AS metaJson,
+               f_create_user_id AS createUserId, f_update_user_id AS updateUserId,
+               f_version AS version, f_deleted AS deleted
+        FROM tb_publish_package_version
+        WHERE f_workspace_id = #{workspaceId} AND f_plan_target_id = #{planTargetId}
+          AND f_id = #{packageVersionId} AND f_deleted = 0
+        FOR UPDATE
+    </select>
+</mapper>

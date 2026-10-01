@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, markRaw } from "vue";
+import { computed, markRaw, ref } from "vue";
 import type { Component } from "vue";
 import { FileText, HelpCircle, ImageIcon, Mic2, Video } from "lucide-vue-next";
 
@@ -10,7 +10,6 @@ import {
   AppFormItem,
   AppInput,
   AppInputNumber,
-  AppInputPassword,
   AppSelect,
   AppSwitch,
   AppTextarea,
@@ -34,6 +33,7 @@ import {
   DEFAULT_RISK_TEXT,
 } from "@/features/account/config";
 import type { AccountConfigTab, AccountRecord } from "../types";
+import AccountConnectionPanel from "./AccountConnectionPanel.vue";
 
 type SelectOption = {
   colors?: Record<string, string> | undefined;
@@ -45,10 +45,10 @@ type SelectOption = {
 };
 
 interface AccountForm extends AccountRecord {
+  accountId?: string | number | null | undefined;
   name?: string | undefined;
   wechatAuthor?: string | undefined;
   wechatAppId?: string | undefined;
-  wechatSecret?: string | undefined;
   writingPersona?: string | undefined;
   defaultTheme?: string | undefined;
   audience?: string | undefined;
@@ -91,24 +91,29 @@ const accountConfigTab = defineModel<AccountConfigTab>("accountConfigTab", {
 });
 
 interface AccountConfigEditorProps {
+  workspaceId?: string | number | null | undefined;
   accountForm: AccountForm;
   tailConfig: TailConfig;
   accountFormMode?: string | undefined;
   saving?: boolean | undefined;
+  loading?: boolean | undefined;
   themeOptions?: SelectOption[] | undefined;
   personaQuickOptions?: SelectOption[] | undefined;
   toneQuickOptions?: SelectOption[] | undefined;
 }
 
 const props = withDefaults(defineProps<AccountConfigEditorProps>(), {
+  workspaceId: null,
   accountFormMode: "edit",
   saving: false,
+  loading: false,
   themeOptions: () => [],
   personaQuickOptions: () => [],
   toneQuickOptions: () => [],
 });
 
 const emit = defineEmits<{
+  "connection-changed": [];
   cancel: [];
   save: [];
   "set-sticker-size-from-ratio": [value: unknown];
@@ -117,6 +122,7 @@ const emit = defineEmits<{
   "update-tail-field": [field: keyof TailConfig, value: unknown];
 }>();
 
+const connectionIdentityLocked = ref(true);
 const accountSelectPopupClass = "account-config-select-dropdown";
 const themeSelectOptions = computed(() =>
   props.themeOptions
@@ -194,11 +200,10 @@ function colorValue(colors: Record<string, string>, key: string, fallback: strin
 
     <AppForm layout="vertical" class="account-config-form">
       <div class="config-sections">
-        <div v-show="accountConfigTab === 'wechat'" class="account-config-canvas">
+        <div v-show="showAccountConfigFooter" class="account-config-canvas">
           <section class="config-row">
             <div class="config-row-head">
               <strong>基础信息</strong>
-              <span>公众号名称、作者署名和当前发布通道需要的接口凭证。</span>
             </div>
             <div class="form-grid-ant compact-form-grid">
               <AppFormItem>
@@ -228,28 +233,25 @@ function colorValue(colors: Record<string, string>, key: string, fallback: strin
                 </template>
                 <AppInput
                   :value="accountForm.wechatAppId"
+                  :disabled="loading || saving || (Boolean(accountForm.accountId) && connectionIdentityLocked)"
                   size="large"
                   @update:value="emit('update-account-field', 'wechatAppId', $event)"
-                />
-              </AppFormItem>
-              <AppFormItem class="secret-field">
-                <template #label>
-                  <span class="field-label-help">
-                    Secret
-                    <AppTooltip :title="helpText('wechatSecret')">
-                      <HelpCircle />
-                    </AppTooltip>
-                  </span>
-                </template>
-                <AppInputPassword
-                  :value="accountForm.wechatSecret"
-                  size="large"
-                  @update:value="emit('update-account-field', 'wechatSecret', $event)"
                 />
               </AppFormItem>
             </div>
           </section>
 
+          <AccountConnectionPanel
+            :workspace-id="workspaceId"
+            :account-id="accountForm.accountId ?? null"
+            :reported-identity="accountForm.wechatAppId || ''"
+            :disabled="saving || loading"
+            @identity-locked="connectionIdentityLocked = $event"
+            @changed="emit('connection-changed')"
+          />
+        </div>
+
+        <div v-show="accountConfigTab === 'wechat'" class="account-config-canvas">
           <section class="config-row">
             <div class="config-row-head">
               <strong>写作设定</strong>
@@ -502,6 +504,7 @@ function colorValue(colors: Record<string, string>, key: string, fallback: strin
           class="account-config-footer-action"
           type="primary"
           :loading="saving"
+          :disabled="loading"
           @click="emit('save')"
         >
           {{ accountFormMode === "new" ? "创建公众号" : "保存" }}

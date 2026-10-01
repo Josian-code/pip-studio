@@ -24,8 +24,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.UUID;
-
 /**
  * Job 执行底座接口。
  */
@@ -88,23 +86,7 @@ public class JobController {
     }
 
     private WorkspaceRequestContext context(Long workspaceId) {
-        WorkspaceRequestContext resolved = workspaceContextResolver.resolveCurrent("web");
-        Long operatorUserId = requireCurrentUserId();
-        return WorkspaceRequestContext.builder()
-                .workspaceId(workspaceId)
-                .operatorUserId(operatorUserId)
-                .memberRole(resolved == null ? null : resolved.getMemberRole())
-                .activePlatformAccountId(activePlatformAccountId(workspaceId, resolved))
-                .requestSource("web")
-                .traceId(UUID.randomUUID().toString())
-                .build();
-    }
-
-    private Long activePlatformAccountId(Long workspaceId, WorkspaceRequestContext resolved) {
-        if (resolved == null || resolved.getWorkspaceId() == null || !resolved.getWorkspaceId().equals(workspaceId)) {
-            return null;
-        }
-        return resolved.getActivePlatformAccountId();
+        return workspaceContextResolver.resolveCurrent(workspaceId, "web");
     }
 
     private Long requireCurrentUserId() {

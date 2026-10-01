@@ -26,7 +26,7 @@ public class CommandCreateForm {
     private String commandType;
 
     @Size(max = 64)
-    @Schema(description = "Command 来源，默认 web")
+    @Schema(description = "历史来源标注；实际执行来源以服务端入口为准，不能取得定时任务等特权")
     private String commandSource;
 
     @Size(max = 128)

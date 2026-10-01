@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.content.mapper.TbContentImageEditInputMapper">
+    <select id="schemaReady" resultType="java.lang.Boolean">
+        SELECT to_regclass('tb_content_image_edit_input') IS NOT NULL
+           AND to_regclass('tb_content_image_edit_candidate') IS NOT NULL
+           AND to_regclass('uk_tb_content_image_edit_input_request') IS NOT NULL
+           AND to_regclass('uk_tb_content_image_edit_input_command') IS NOT NULL
+           AND to_regclass('uk_tb_content_image_edit_candidate_input') IS NOT NULL
+           AND to_regclass('uk_tb_content_image_edit_candidate_job') IS NOT NULL
+           AND to_regclass('uk_tb_content_image_edit_candidate_adopted') IS NOT NULL
+    </select>
+    <select id="findRetainedRequest" resultType="com.pip.studio.module.content.entity.TbContentImageEditInput">
+        SELECT f_id AS id, f_workspace_id AS workspaceId, f_create_user_id AS createUserId,
+               f_request_id AS requestId, f_request_hash AS requestHash, f_content_item_id AS contentItemId,
+               f_base_body_id AS baseBodyId, f_base_item_version AS baseItemVersion,
+               f_base_body_version AS baseBodyVersion, f_base_body_hash AS baseBodyHash,
+               f_command_id AS commandId, f_input_hash AS inputHash, f_input_json AS inputJson,
+               f_deleted AS deleted
+        FROM tb_content_image_edit_input
+        WHERE f_workspace_id = #{workspaceId} AND f_create_user_id = #{operatorId}
+          AND f_request_id = #{requestId}
+    </select>
+    <insert id="insertIfAbsent">
+        INSERT INTO tb_content_image_edit_input (
+            f_id, f_workspace_id, f_create_user_id, f_request_id, f_request_hash,
+            f_content_item_id, f_base_body_id, f_base_item_version, f_base_body_version,
+            f_base_body_hash, f_command_id, f_input_hash, f_input_json
+        ) VALUES (
+            #{row.id}, #{row.workspaceId}, #{row.createUserId}, #{row.requestId}, #{row.requestHash},
+            #{row.contentItemId}, #{row.baseBodyId}, #{row.baseItemVersion}, #{row.baseBodyVersion},
+            #{row.baseBodyHash}, #{row.commandId}, #{row.inputHash}, #{row.inputJson}
+        )
+        ON CONFLICT (f_workspace_id, f_create_user_id, f_request_id) DO NOTHING
+    </insert>
+    <select id="findRequest" resultType="com.pip.studio.module.content.entity.TbContentImageEditInput">
+        SELECT f_id AS id, f_workspace_id AS workspaceId, f_create_user_id AS createUserId,
+               f_request_id AS requestId, f_request_hash AS requestHash, f_content_item_id AS contentItemId,
+               f_base_body_id AS baseBodyId, f_base_item_version AS baseItemVersion,
+               f_base_body_version AS baseBodyVersion, f_base_body_hash AS baseBodyHash,
+               f_command_id AS commandId, f_input_hash AS inputHash, f_input_json AS inputJson,
+               f_deleted AS deleted
+        FROM tb_content_image_edit_input
+        WHERE f_workspace_id = #{workspaceId} AND f_create_user_id = #{operatorId}
+          AND f_request_id = #{requestId} AND f_deleted = 0
+    </select>
+    <select id="find" resultType="com.pip.studio.module.content.entity.TbContentImageEditInput">
+        SELECT f_id AS id, f_workspace_id AS workspaceId, f_create_user_id AS createUserId,
+               f_request_id AS requestId, f_request_hash AS requestHash, f_content_item_id AS contentItemId,
+               f_base_body_id AS baseBodyId, f_base_item_version AS baseItemVersion,
+               f_base_body_version AS baseBodyVersion, f_base_body_hash AS baseBodyHash,
+               f_command_id AS commandId, f_input_hash AS inputHash, f_input_json AS inputJson,
+               f_deleted AS deleted
+        FROM tb_content_image_edit_input
+        WHERE f_workspace_id = #{workspaceId} AND f_id = #{inputId} AND f_deleted = 0
+    </select>
+    <update id="bindCommand">
+        UPDATE tb_content_image_edit_input
+        SET f_command_id = #{commandId}, f_version = f_version + 1, f_update_time = CURRENT_TIMESTAMP
+        WHERE f_workspace_id = #{workspaceId} AND f_id = #{inputId}
+          AND f_command_id IS NULL AND f_deleted = 0
+    </update>
+</mapper>

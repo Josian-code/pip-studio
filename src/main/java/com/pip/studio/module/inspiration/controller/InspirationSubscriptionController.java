@@ -38,6 +38,12 @@ import com.pip.studio.module.inspiration.model.vo.InspirationSourceRecognitionVO
 import com.pip.studio.module.inspiration.model.vo.InspirationSubscriptionDetailVO;
 import com.pip.studio.module.inspiration.model.vo.InspirationSubscriptionItemVO;
 import com.pip.studio.module.inspiration.model.vo.InspirationSubscriptionPageVO;
+import com.pip.studio.module.inspiration.model.vo.InspirationCreationSubscriptionPageVO;
+import com.pip.studio.module.inspiration.model.vo.CreationInspirationSuggestionVO;
+import com.pip.studio.module.inspiration.model.vo.CreationHotspotSuggestionVO;
+import com.pip.studio.module.inspiration.model.vo.CreationAccountSuggestionVO;
+import com.pip.studio.module.inspiration.service.application.CreationInspirationRecommendationService;
+import com.pip.studio.module.inspiration.service.application.CreationAccountRecommendationService;
 import com.pip.studio.module.inspiration.service.application.SubscriptionActionFacade;
 import com.pip.studio.module.inspiration.service.application.SubscriptionDiscoveryFacade;
 import com.pip.studio.module.inspiration.service.application.SubscriptionQueryFacade;
@@ -47,8 +53,11 @@ import com.pip.studio.module.workspace.service.WorkspaceContextService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpSession;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -72,6 +81,8 @@ public class InspirationSubscriptionController {
     private final UserService userService;
     private final WorkspaceContextService workspaceContextService;
     private final SubscriptionQueryFacade subscriptionQueryFacade;
+    private final CreationInspirationRecommendationService creationRecommendationService;
+    private final CreationAccountRecommendationService accountRecommendationService;
     private final SubscriptionActionFacade subscriptionActionFacade;
     private final SubscriptionDiscoveryFacade subscriptionDiscoveryFacade;
 
@@ -201,6 +212,84 @@ public class InspirationSubscriptionController {
         return BaseResultFactory.creatSuccessResult(
                 subscriptionQueryFacade.listSubscriptions(context(session, "inspiration.subscription.list"), form)
         );
+    }
+
+    /** 创作选择器显式限定空间，仅查询本人已有订阅，不采集、不发散、不生成。 */
+    @Operation(summary = "分页选择创作订阅灵感")
+    @GetMapping("/creation/subscription/page")
+    public BaseResult<InspirationCreationSubscriptionPageVO> creationSubscriptions(
+            @RequestParam("workspaceId") Long workspaceId,
+            @ModelAttribute InspirationSubscriptionListForm form,
+            HttpSession session,
+            HttpServletResponse response
+    ) {
+        response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
+        if (workspaceId == null || workspaceId <= 0) {
+            throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        }
+        userService.currentUserIdentity(session);
+        var page = subscriptionQueryFacade.listSubscriptions(
+                workspaceContextService.resolveCurrent(workspaceId, "inspiration.creation.subscription.page"), form);
+        return BaseResultFactory.creatSuccessResult(InspirationCreationSubscriptionPageVO.from(page));
+    }
+
+    /** 已选账号到本人订阅灵感的有界只读建议；结果不选择账号或保存来源。 */
+    @Operation(summary = "推荐账号方向相关的订阅灵感")
+    @GetMapping("/creation/subscription/recommendations")
+    public BaseResult<List<CreationInspirationSuggestionVO>> creationRecommendations(
+            @RequestParam("workspaceId") Long workspaceId,
+            @RequestParam("accountId") Long accountId,
+            HttpSession session,
+            HttpServletResponse response
+    ) {
+        response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
+        if (workspaceId == null || workspaceId <= 0) {
+            throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        }
+        userService.currentUserIdentity(session);
+        return BaseResultFactory.creatSuccessResult(creationRecommendationService
+                .recommend(workspaceContextService.resolveCurrent(workspaceId, "inspiration.creation.recommend"), accountId)
+                .stream().map(CreationInspirationSuggestionVO::from).toList());
+    }
+
+    /** 已选账号到公开热点的建议；不限制来源形式，也不产生收费发散任务。 */
+    @Operation(summary = "推荐账号方向相关的热点")
+    @GetMapping("/creation/hotspot/recommendations")
+    public BaseResult<List<CreationHotspotSuggestionVO>> creationHotspotRecommendations(
+            @RequestParam("workspaceId") Long workspaceId,
+            @RequestParam("accountId") Long accountId,
+            HttpSession session,
+            HttpServletResponse response
+    ) {
+        response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
+        if (workspaceId == null || workspaceId <= 0) {
+            throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        }
+        userService.currentUserIdentity(session);
+        return BaseResultFactory.creatSuccessResult(creationRecommendationService
+                .recommendHotspots(workspaceContextService.resolveCurrent(
+                        workspaceId, "inspiration.creation.hotspot.recommend"), accountId)
+                .stream().map(CreationHotspotSuggestionVO::from).toList());
+    }
+
+    /** 一个来源到真实账号的建议；可跳过、可换账号，不改变已保存的 Brief。 */
+    @Operation(summary = "推荐灵感适用账号")
+    @GetMapping("/creation/account/recommendations")
+    public BaseResult<List<CreationAccountSuggestionVO>> accountRecommendations(
+            @RequestParam("workspaceId") Long workspaceId,
+            @RequestParam(name = "channelItemId", required = false) Long channelItemId,
+            @RequestParam(name = "hotspotItemId", required = false) Long hotspotItemId,
+            HttpSession session,
+            HttpServletResponse response
+    ) {
+        response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
+        if (workspaceId == null || workspaceId <= 0) {
+            throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        }
+        userService.currentUserIdentity(session);
+        return BaseResultFactory.creatSuccessResult(accountRecommendationService.recommend(
+                workspaceContextService.resolveCurrent(workspaceId, "inspiration.creation.account.recommend"),
+                channelItemId, hotspotItemId).stream().map(CreationAccountSuggestionVO::from).toList());
     }
 
     @Operation(summary = "查询单个订阅频道时间流")

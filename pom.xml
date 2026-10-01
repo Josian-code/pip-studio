@@ -26,10 +26,13 @@
         <crawler-commons.version>1.4</crawler-commons.version>
         <guava.version>33.4.8-jre</guava.version>
         <jsoup.version>1.21.1</jsoup.version>
+        <commonmark.version>0.30.0</commonmark.version>
         <minio.version>8.6.0</minio.version>
         <commons-io.version>2.22.0</commons-io.version>
         <snappy-java.version>1.1.10.8</snappy-java.version>
         <bouncycastle.version>1.85</bouncycastle.version>
+        <pdfbox.version>2.0.30</pdfbox.version>
+        <poi.version>5.3.0</poi.version>
     </properties>
 
     <dependencyManagement>
@@ -54,6 +57,12 @@
     </dependencyManagement>
 
     <dependencies>
+        <!-- 中立生成结果只解析 Markdown AST；不复用旧微信正则转换，不在此渲染 HTML。 -->
+        <dependency>
+            <groupId>org.commonmark</groupId>
+            <artifactId>commonmark</artifactId>
+            <version>${commonmark.version}</version>
+        </dependency>
         <dependency>
             <groupId>cn.hutool</groupId>
             <artifactId>hutool-all</artifactId>
@@ -237,6 +246,18 @@
             <groupId>io.minio</groupId>
             <artifactId>minio</artifactId>
             <version>${minio.version}</version>
+        </dependency>
+        <!-- 受控 PDF 正文读取；只读取已完成 Workspace 校验的对象存储临时文件。 -->
+        <dependency>
+            <groupId>org.apache.pdfbox</groupId>
+            <artifactId>pdfbox</artifactId>
+            <version>${pdfbox.version}</version>
+        </dependency>
+        <!-- 现代 Office 文档正文读取，覆盖 DOCX、XLSX、PPTX 及宏启用变体。 -->
+        <dependency>
+            <groupId>org.apache.poi</groupId>
+            <artifactId>poi-ooxml</artifactId>
+            <version>${poi.version}</version>
         </dependency>
 
         <!--工具包-->

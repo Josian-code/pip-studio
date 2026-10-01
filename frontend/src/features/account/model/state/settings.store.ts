@@ -22,7 +22,6 @@ interface AccountForm extends AccountRecord {
   accountId: NullableAccountId;
   name: string;
   wechatAppId: string;
-  wechatSecret: string;
   wechatAuthor: string;
   topics: string;
   styleProfile: string;
@@ -70,7 +69,6 @@ function createAccountForm(): AccountForm {
     accountId: null,
     name: "",
     wechatAppId: "",
-    wechatSecret: "",
     wechatAuthor: "",
     topics: "",
     styleProfile: "",

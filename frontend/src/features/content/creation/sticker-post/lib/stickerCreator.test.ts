@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildStickerPlanPayload, buildStickerSourceReference } from "./stickerCreator";
+import { buildStickerPlanPayload, buildStickerSourceReference, frozenStickerPlanId } from "./stickerCreator";
 import type { StickerCreatorForm, StickerSizeSelection } from "../types";
 
 function form(overrides: Partial<StickerCreatorForm> = {}): StickerCreatorForm {
@@ -32,6 +32,15 @@ const size: StickerSizeSelection = {
 };
 
 describe("stickerCreator", () => {
+  it("freezes large database IDs without losing precision and refuses unsafe numbers", () => {
+    expect(frozenStickerPlanId("9007199254740993")).toBe("9007199254740993");
+    expect(frozenStickerPlanId(42)).toBe("42");
+    expect(frozenStickerPlanId(null)).toBeNull();
+    expect(() => frozenStickerPlanId(Number("9007199254740993"))).toThrow("无法无损核对");
+    expect(() => frozenStickerPlanId("9223372036854775808")).toThrow("无法无损核对");
+    expect(() => frozenStickerPlanId("042")).toThrow("无法无损核对");
+  });
+
   it("normalizes content source references to lower camel case", () => {
     expect(
       buildStickerSourceReference({

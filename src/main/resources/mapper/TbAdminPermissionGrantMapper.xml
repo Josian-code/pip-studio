@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.admin.mapper.TbAdminPermissionGrantMapper">
+    <sql id="grantColumns">
+        f_id AS id, f_subject_user_id AS subjectUserId, f_permission_key AS permissionKey,
+        f_enabled AS enabled, f_reason AS reason, f_create_user_id AS createUserId,
+        f_update_user_id AS updateUserId, f_version AS version, f_deleted AS deleted
+    </sql>
+    <select id="subjectGrants" resultType="com.pip.studio.module.admin.entity.TbAdminPermissionGrant"
+            useCache="false" flushCache="true">
+        SELECT <include refid="grantColumns"/> FROM tb_admin_permission_grant
+        WHERE f_subject_user_id = #{subjectUserId} AND f_permission_key IN
+        <foreach collection="permissionKeys" item="permissionKey" open="(" separator="," close=")">
+            #{permissionKey}
+        </foreach>
+        ORDER BY f_permission_key
+    </select>
+    <select id="lockGrant" resultType="com.pip.studio.module.admin.entity.TbAdminPermissionGrant"
+            useCache="false" flushCache="true">
+        SELECT <include refid="grantColumns"/> FROM tb_admin_permission_grant
+        WHERE f_subject_user_id = #{subjectUserId} AND f_permission_key = #{permissionKey}
+        FOR UPDATE
+    </select>
+    <insert id="insertGrant">
+        INSERT INTO tb_admin_permission_grant
+            (f_id, f_subject_user_id, f_permission_key, f_enabled, f_reason, f_create_user_id,
+             f_update_user_id, f_version, f_deleted)
+        VALUES (#{row.id}, #{row.subjectUserId}, #{row.permissionKey}, #{row.enabled}, #{row.reason},
+                #{row.createUserId}, #{row.updateUserId}, 0, 0)
+        ON CONFLICT (f_subject_user_id, f_permission_key) DO NOTHING
+    </insert>
+    <update id="changeGrant">
+        UPDATE tb_admin_permission_grant
+        SET f_enabled = #{row.enabled}, f_reason = #{row.reason}, f_update_user_id = #{row.updateUserId},
+            f_version = f_version + 1, f_update_time = CURRENT_TIMESTAMP
+        WHERE f_id = #{row.id} AND f_subject_user_id = #{row.subjectUserId}
+          AND f_permission_key = #{row.permissionKey} AND f_version = #{expectedVersion} AND f_deleted = 0
+    </update>
+    <select id="enabledGrants" resultType="com.pip.studio.module.admin.entity.TbAdminPermissionGrant"
+            useCache="false" flushCache="true">
+        SELECT f_id AS id, f_subject_user_id AS subjectUserId, f_permission_key AS permissionKey,
+               f_enabled AS enabled, f_version AS version
+        FROM tb_admin_permission_grant
+        WHERE f_subject_user_id = #{subjectUserId} AND f_enabled = true AND f_deleted = 0
+          AND f_permission_key IN
+          <foreach collection="permissionKeys" item="permissionKey" open="(" separator="," close=")">
+              #{permissionKey}
+          </foreach>
+        ORDER BY f_permission_key
+        <if test="lock">FOR SHARE</if>
+    </select>
+</mapper>

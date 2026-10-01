@@ -43,6 +43,7 @@ const {
   openDraft,
   openPublishAccountSettings,
   publishWork,
+  reviewLegacyWork,
   renameFolder,
   removeDraft,
   state,
@@ -102,6 +103,7 @@ const {
     @open-draft="openDraft"
     @open-publish-account-settings="openPublishAccountSettings"
     @publish-work="publishWork"
+    @review-legacy-work="reviewLegacyWork"
     @rename-folder="renameFolder"
     @move-work-to-folder="moveWorkToFolder"
     @remove-draft="removeDraft"

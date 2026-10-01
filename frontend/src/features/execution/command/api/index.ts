@@ -1,1 +1,1 @@
-export { confirmCommand, createCommand, getCommandDetail } from "./command.api";
+export { cancelCommand, confirmCommand, createCommand, getCommandDetail } from "./command.api";

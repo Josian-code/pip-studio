@@ -1551,6 +1551,12 @@
   gap: 8px;
 }
 
+.ideas-image-dimensions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
 .ideas-brief-field span {
   color: #1d1d1f;
   font-size: 14px;

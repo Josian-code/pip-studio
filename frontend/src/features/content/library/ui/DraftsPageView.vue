@@ -17,6 +17,7 @@ import {
   Pencil,
   Pin,
   PinOff,
+  RefreshCw,
   Search,
   Send,
   Star,
@@ -99,6 +100,7 @@ const emit = defineEmits<{
   (event: "move-work-to-folder", item: DraftWorkItem, folderId: string | null): void;
   (event: "remove-draft", item: DraftWorkItem): void;
   (event: "publish-work", item: DraftWorkItem): void;
+  (event: "review-legacy-work", item: DraftWorkItem): void;
   (event: "toggle-favorite-work", item: DraftWorkItem): void;
   (event: "toggle-folder-pinned", folder: WorksFolder): void;
   (event: "update-folder-composer-name", value: string): void;
@@ -1005,6 +1007,13 @@ onBeforeUnmount(() => {
                   @click.stop="emit('remove-draft', entry.item)"
                 >
                   <Trash2 />
+                </button>
+              </AppTooltip>
+              <AppTooltip v-if="entry.item['contentItemId'] || entry.item.stickerDraftId" title="审阅并转入统一创作" placement="top">
+                <button class="studio-action-icon studio-action-icon--neutral" type="button"
+                  :disabled="state.deletingId === entry.item.key" aria-label="审阅并转入统一创作"
+                  @click.stop="emit('review-legacy-work', entry.item)">
+                  <RefreshCw />
                 </button>
               </AppTooltip>
               <AppTooltip v-if="canPublishWork(entry.item)" :title="workPublishTooltip(entry.item)" placement="top">

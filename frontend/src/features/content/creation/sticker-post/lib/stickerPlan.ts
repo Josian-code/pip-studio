@@ -190,8 +190,13 @@ export function normalizeImage(
   topic: unknown,
   planRatio: unknown = DEFAULT_STICKER_RATIO
 ): StickerImage {
-  const ratio = normalizeStickerRatio(planRatio || fieldOf(item, "ratio") || DEFAULT_STICKER_RATIO);
-  const prompt = isChinesePrompt(fieldOf(item, "prompt"))
+  const originalRequest = fieldOf(item, "imageCommandRequest");
+  const ratio = normalizeStickerRatio(
+    (originalRequest ? fieldOf(item, "ratio") : planRatio) || fieldOf(item, "ratio") || DEFAULT_STICKER_RATIO
+  );
+  const prompt = originalRequest
+    ? String(fieldOf(item, "prompt") || "")
+    : isChinesePrompt(fieldOf(item, "prompt"))
     ? fieldOf(item, "prompt")
     : composeChinesePrompt(item, index, topic, ratio);
   return {
@@ -207,6 +212,8 @@ export function normalizeImage(
     ratio,
     url: (fieldOf(item, "url") || "") as string,
     name: (fieldOf(item, "name") || "") as string,
+    mediaAssetId: fieldOf(item, "mediaAssetId") as string | number | null | undefined,
+    imageCommandRequest: originalRequest as StickerImage["imageCommandRequest"],
   };
 }
 

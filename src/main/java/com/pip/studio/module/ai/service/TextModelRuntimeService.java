@@ -3,20 +3,31 @@ package com.pip.studio.module.ai.service;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.pip.studio.common.code.Code;
-import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
+import com.pip.studio.common.enums.WorkspacePermissionEnum;
+import com.pip.studio.common.enums.WorkspaceRoleEnum;
 import com.pip.studio.common.exception.BusinessException;
+import com.pip.studio.common.util.JsonPayloads;
 import com.pip.studio.module.ai.model.dto.ModelProfileSnapshot;
+import com.pip.studio.module.ai.model.dto.TextModelInvocationDTO;
 import com.pip.studio.module.audit.service.AuditLogService;
 import com.pip.studio.module.external.ai.model.dto.TextModelCallRequestDTO;
 import com.pip.studio.module.external.ai.model.dto.TextModelCallResultDTO;
+import com.pip.studio.module.external.ai.model.dto.TextModelCallEvidenceDTO;
 import com.pip.studio.module.external.ai.client.TextModelClient;
 import com.pip.studio.module.user.model.dto.UserRefDTO;
 import com.pip.studio.module.workspace.service.WorkspaceService;
+import com.pip.studio.module.workspace.model.dto.WorkspaceMemberRefDTO;
+import com.pip.studio.module.workspace.model.dto.WorkspaceShellDTO;
+import com.pip.studio.module.workspace.model.dto.RequestActor;
+import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 /**
@@ -24,9 +35,31 @@ import java.util.function.Consumer;
  */
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class TextModelRuntimeService {
 
+    /** 脱敏调用摘要的 JSON 节点工厂。 */
     private static final JsonNodeFactory JSON_NODE_FACTORY = JsonNodeFactory.instance;
+    /** 文本调用最小等待时间，单位秒。 */
+    private static final int MIN_TIMEOUT_SECONDS = 1;
+    /** 纳秒转毫秒的换算系数。 */
+    private static final long NANOS_PER_MILLISECOND = 1_000_000L;
+    /** 调用审计动作；不保存提示词、回复和供应商原始错误。 */
+    private static final String AUDIT_ACTION = "ai.textModel.invoke";
+    /** 模型审计资源类型；旧配置键不是数据库资源 ID。 */
+    private static final String AUDIT_RESOURCE = "modelProfile";
+    /** 无持久化配置 ID 时的审计资源占位，不能作为供应商请求证据。 */
+    private static final long UNSPECIFIED_RESOURCE_ID = 0L;
+    /** 旧用户签名调用的服务端来源。 */
+    private static final String REQUEST_SOURCE = "ai";
+    /** 本次文本调用已返回可消费正文。 */
+    private static final String STATUS_SUCCEEDED = "succeeded";
+    /** 本次文本调用失败；不能由此推断供应商未收费。 */
+    private static final String STATUS_FAILED = "failed";
+    /** 正常返回但缺少正文的本地失败原因。 */
+    private static final String FAILURE_EMPTY_REPLY = "emptyReply";
+    /** 审计失败原因字段最大字符数。 */
+    private static final int MAX_AUDIT_MESSAGE_LENGTH = 160;
 
     private final WorkspaceService workspaceService;
     private final ModelProfileService modelProfileService;
@@ -54,7 +87,18 @@ public class TextModelRuntimeService {
      * @return 配置完整时返回 true
      */
     public boolean ready(UserRefDTO user, String role) {
-        return missingRequiredFields(resolveProfilePayload(user, role)).isEmpty();
+        return ready(defaultContext(user), role);
+    }
+
+    /**
+     * 在显式空间检查现有自带文本配置；只读当前成员关系，不创建空间，不调用供应商。
+     *
+     * @param context 调用方确认的空间和操作者
+     * @param role 现有文本角色
+     * @return 必要配置完整时为 true；不代表托管能力、额度或供应商可用
+     */
+    public boolean ready(WorkspaceRequestContext context, String role) {
+        return missingRequiredFields(resolveProfilePayload(requireContext(context, false), role)).isEmpty();
     }
 
     /**
@@ -65,7 +109,18 @@ public class TextModelRuntimeService {
      * @return 文本模型配置
      */
     public ModelProfileSnapshot resolveProfile(UserRefDTO user, String role) {
-        return modelProfileSnapshot(resolveProfilePayload(user, role));
+        return resolveProfile(defaultContext(user), role);
+    }
+
+    /**
+     * 读取显式空间的现有自带文本配置，不使用用户的默认空间替代。
+     *
+     * @param context 明确空间和操作者
+     * @param role 现有文本角色
+     * @return 后端内部配置快照，含秘密，禁止直接返回浏览器或写日志
+     */
+    public ModelProfileSnapshot resolveProfile(WorkspaceRequestContext context, String role) {
+        return modelProfileSnapshot(resolveProfilePayload(requireContext(context, false), role));
     }
 
     /**
@@ -90,12 +145,12 @@ public class TextModelRuntimeService {
     /**
      * 按模型角色解析文本模型内部配置 payload。
      *
-     * @param user 当前用户
+     * @param context 已核验的空间上下文
      * @param role 模型角色
      * @return 文本模型配置 payload
      */
-    private ObjectNode resolveProfilePayload(UserRefDTO user, String role) {
-        return modelProfileService.resolveTextProfilePayload(workspaceIdForUser(user), role);
+    private ObjectNode resolveProfilePayload(WorkspaceRequestContext context, String role) {
+        return modelProfileService.resolveTextProfilePayload(context.getWorkspaceId(), role);
     }
 
     /**
@@ -111,21 +166,24 @@ public class TextModelRuntimeService {
      * @return 模型回复文本
      */
     public String invokeText(UserRefDTO user, String role, String systemPrompt, String userPrompt, double temperature, int maxTokens, int timeoutSeconds) {
-        ObjectNode profile = resolveProfilePayload(user, role);
-        List<String> missing = missingRequiredFields(profile);
-        if (!missing.isEmpty()) {
-            throw new BusinessException(Code.TEXT_MODEL_CONFIG_INVALID);
-        }
-        int safeTimeout = Math.max(timeoutSeconds, 1);
-        long startedAt = System.nanoTime();
-        TextModelCallResultDTO result = textModelClient.invokeText(textModelCallRequest(profile, systemPrompt, userPrompt, temperature, maxTokens, safeTimeout, false));
-        String reply = ModelProfilePayloads.text(result.reply()).strip();
-        if (reply.isBlank()) {
-            recordTextModelRuntimeAudit(user, role, profile, result.protocol(), false, "failed", elapsedMillis(startedAt), maxTokens, safeTimeout, "emptyReply");
-            throw new BusinessException(Code.TEXT_MODEL_NO_CONTENT);
-        }
-        recordTextModelRuntimeAudit(user, role, profile, result.protocol(), false, "succeeded", elapsedMillis(startedAt), maxTokens, safeTimeout, "");
-        return reply;
+        return invokeText(defaultContext(user), role, systemPrompt, userPrompt, temperature, maxTokens, timeoutSeconds).reply();
+    }
+
+    /**
+     * 在显式空间发起文本调用，实时校验创作权限并使用本次读取的同一配置完成请求和审计。
+     *
+     * @param context 明确空间、操作者和链路标识；不信任传入的角色
+     * @param role 现有自带文本模型角色，不启用托管默认或跨来源回退
+     * @param systemPrompt 系统提示词，不进入审计
+     * @param userPrompt 用户提示词，不进入审计
+     * @param temperature 采样温度
+     * @param maxTokens 输出 token 上限
+     * @param timeoutSeconds 调用超时秒数
+     * @return 正文及单次调用证据；模型失败仍抛业务异常，失败证据进入尽力审计
+     */
+    public TextModelInvocationDTO invokeText(WorkspaceRequestContext context, String role, String systemPrompt,
+                                              String userPrompt, double temperature, int maxTokens, int timeoutSeconds) {
+        return executeText(context, role, systemPrompt, userPrompt, temperature, maxTokens, timeoutSeconds, false, null);
     }
 
     /**
@@ -141,19 +199,67 @@ public class TextModelRuntimeService {
      * @param chunkConsumer  文本片段接收器
      */
     public void streamText(UserRefDTO user, String role, String systemPrompt, String userPrompt, double temperature, int maxTokens, int timeoutSeconds, Consumer<String> chunkConsumer) {
-        ObjectNode profile = resolveProfilePayload(user, role);
+        streamText(defaultContext(user), role, systemPrompt, userPrompt, temperature, maxTokens, timeoutSeconds, chunkConsumer);
+    }
+
+    /**
+     * 在显式空间流式调用现有自带模型，原样保留文本回调；取消和超时不丢弃已观察到的证据。
+     *
+     * @param context 明确空间、操作者和链路标识
+     * @param role 现有模型角色
+     * @param systemPrompt 系统提示词，不进入审计
+     * @param userPrompt 用户提示词，不进入审计
+     * @param temperature 采样温度
+     * @param maxTokens 输出 token 上限
+     * @param timeoutSeconds 调用超时秒数
+     * @param chunkConsumer 新增文本片段接收器，不增加前台流事件
+     * @return 累计文本及单次证据；此入口尚未接入新创作预算
+     */
+    public TextModelInvocationDTO streamText(WorkspaceRequestContext context, String role, String systemPrompt,
+                                              String userPrompt, double temperature, int maxTokens, int timeoutSeconds,
+                                              Consumer<String> chunkConsumer) {
+        return executeText(context, role, systemPrompt, userPrompt, temperature, maxTokens, timeoutSeconds, true, chunkConsumer);
+    }
+
+    private TextModelInvocationDTO executeText(WorkspaceRequestContext context, String role, String systemPrompt,
+                                               String userPrompt, double temperature, int maxTokens, int timeoutSeconds,
+                                               boolean stream, Consumer<String> chunkConsumer) {
+        WorkspaceRequestContext checked = requireContext(context, true);
+        ObjectNode profile = resolveProfilePayload(checked, role);
         List<String> missing = missingRequiredFields(profile);
         if (!missing.isEmpty()) {
             throw new BusinessException(Code.TEXT_MODEL_CONFIG_INVALID);
         }
-        int safeTimeout = Math.max(timeoutSeconds, 1);
+        int safeTimeout = Math.max(timeoutSeconds, MIN_TIMEOUT_SECONDS);
+        TextModelCallRequestDTO request = textModelCallRequest(profile, systemPrompt, userPrompt, temperature, maxTokens, safeTimeout, stream);
+        AtomicReference<TextModelCallEvidenceDTO> evidence = new AtomicReference<>();
         long startedAt = System.nanoTime();
-        TextModelCallResultDTO result = textModelClient.streamText(textModelCallRequest(profile, systemPrompt, userPrompt, temperature, maxTokens, safeTimeout, true), chunkConsumer);
-        if (ModelProfilePayloads.text(result.reply()).isBlank()) {
-            recordTextModelRuntimeAudit(user, role, profile, result.protocol(), true, "failed", elapsedMillis(startedAt), maxTokens, safeTimeout, "emptyReply");
-            throw new BusinessException(Code.TEXT_MODEL_NO_CONTENT);
+        String failureReason = "";
+        String status = STATUS_FAILED;
+        try {
+            TextModelCallResultDTO result = stream
+                    ? textModelClient.streamText(request, chunkConsumer, evidence::set)
+                    : textModelClient.invokeText(request, evidence::set);
+            evidence.set(result.evidence());
+            String reply = stream ? result.reply() : ModelProfilePayloads.text(result.reply()).strip();
+            if (reply == null || reply.isBlank()) {
+                failureReason = FAILURE_EMPTY_REPLY;
+                throw new BusinessException(Code.TEXT_MODEL_NO_CONTENT);
+            }
+            status = STATUS_SUCCEEDED;
+            return new TextModelInvocationDTO(result.protocol(), reply, result.evidence());
+        } catch (BusinessException ex) {
+            if (failureReason.isEmpty()) {
+                failureReason = String.valueOf(ex.getCodeInt());
+            }
+            throw ex;
+        } catch (RuntimeException ex) {
+            failureReason = String.valueOf(Code.TEXT_MODEL_REQUEST_FAILED.getCode());
+            throw ex;
+        } finally {
+            recordTextModelRuntimeAudit(checked, role, profile, request.protocol(), stream, status,
+                    elapsedMillis(startedAt), maxTokens, safeTimeout, failureReason, evidence.get());
         }
-        recordTextModelRuntimeAudit(user, role, profile, result.protocol(), true, "succeeded", elapsedMillis(startedAt), maxTokens, safeTimeout, "");
     }
 
     /**
@@ -219,33 +325,53 @@ public class TextModelRuntimeService {
             int timeoutSeconds,
             String failureReason
     ) {
-        if (workspaceService == null || auditLogService == null || user == null || user.userId() == null) {
+        try {
+            recordTextModelRuntimeAudit(requireContext(defaultContext(user), false), role, profile, protocol, stream,
+                    status, latencyMs, maxTokens, timeoutSeconds, failureReason, null);
+        } catch (Exception ignored) {
+            log.warn("Text model audit context unavailable");
+        }
+    }
+
+    private void recordTextModelRuntimeAudit(WorkspaceRequestContext context, String role, ObjectNode profile,
+                                              String protocol, boolean stream, String status, int latencyMs,
+                                              int maxTokens, int timeoutSeconds, String failureReason,
+                                              TextModelCallEvidenceDTO evidence) {
+        if (auditLogService == null) {
             return;
         }
         try {
-            Long workspaceId = workspaceService.ensureDefaultWorkspaceId(user.userId(), user.name());
-            if (workspaceId == null) {
-                return;
+            ObjectNode summary = textModelRuntimeAuditSummary(role, profile, protocol, stream, status,
+                    latencyMs, maxTokens, timeoutSeconds, failureReason);
+            if (evidence != null) {
+                summary.set("evidence", JsonPayloads.toJsonNode(evidence));
             }
-            WorkspaceRequestContext context = WorkspaceRequestContext.builder()
-                    .workspaceId(workspaceId)
-                    .operatorUserId(user.userId())
-                    .memberRole(WorkspaceService.ROLE_OWNER)
-                    .requestSource("ai")
-                    .traceId("")
-                    .build();
-            auditLogService.recordWorkspaceAction(
+            auditLogService.recordWorkspaceActionResult(
                     context,
-                    "modelProfile",
-                    0L,
-                    "ai.textModel.invoke",
+                    AUDIT_RESOURCE,
+                    UNSPECIFIED_RESOURCE_ID,
+                    AUDIT_ACTION,
                     stream ? "streaming" : "requesting",
-                    ModelProfilePayloads.blankDefault(status, "recorded"),
-                    textModelRuntimeAuditSummary(role, profile, protocol, stream, status, latencyMs, maxTokens, timeoutSeconds, failureReason)
+                    ModelProfilePayloads.blankDefault(status, STATUS_FAILED),
+                    ModelProfilePayloads.blankDefault(status, STATUS_FAILED),
+                    auditResultCode(status, failureReason),
+                    summary
             );
         } catch (Exception ignored) {
-            // 模型运行审计失败不能反向影响模型调用结果。
+            // 旧 Runtime 审计仍是尽力写入，不能被用作可靠账本或失败后重试模型的依据。
+            log.warn("Text model audit write failed");
         }
+    }
+
+    private String auditResultCode(String status, String failureReason) {
+        if (STATUS_SUCCEEDED.equals(status)) {
+            return String.valueOf(Code.SUCCESS.getCode());
+        }
+        if (FAILURE_EMPTY_REPLY.equals(failureReason)) {
+            return String.valueOf(Code.TEXT_MODEL_NO_CONTENT.getCode());
+        }
+        String reason = ModelProfilePayloads.text(failureReason);
+        return reason.matches("[0-9]+") ? reason : String.valueOf(Code.TEXT_MODEL_REQUEST_FAILED.getCode());
     }
 
     private ObjectNode textModelRuntimeAuditSummary(
@@ -276,7 +402,7 @@ public class TextModelRuntimeService {
     }
 
     private int elapsedMillis(long startedAt) {
-        return (int) ((System.nanoTime() - startedAt) / 1_000_000L);
+        return (int) Math.min((System.nanoTime() - startedAt) / NANOS_PER_MILLISECOND, Integer.MAX_VALUE);
     }
 
     private String safeAuditMessage(String message) {
@@ -287,23 +413,38 @@ public class TextModelRuntimeService {
         String masked = text
                 .replaceAll("sk-[A-Za-z0-9_\\-]{8,}", "sk-***")
                 .replaceAll("(?i)(api[_-]?key|authorization|token|secret)\\s*[:=]\\s*[^\\s,;]+", "$1=***");
-        return masked.length() <= 160 ? masked : masked.substring(0, 160);
+        return masked.length() <= MAX_AUDIT_MESSAGE_LENGTH ? masked : masked.substring(0, MAX_AUDIT_MESSAGE_LENGTH);
     }
 
-    private Long workspaceIdForUser(UserRefDTO user) {
+    private WorkspaceRequestContext defaultContext(UserRefDTO user) {
         if (user == null || user.userId() == null) {
-            return null;
+            throw new BusinessException(Code.USER_NOT_FOUND);
         }
-        return workspaceService.ensureDefaultWorkspaceId(user.userId(), user.name());
+        WorkspaceShellDTO workspace = workspaceService.findDefaultWorkspaceShell(user.userId());
+        if (workspace == null) {
+            throw new BusinessException(Code.WORKSPACE_FORBIDDEN);
+        }
+        return WorkspaceRequestContext.builder()
+                .workspaceId(workspace.id())
+                .operatorUserId(user.userId())
+                .requestSource(REQUEST_SOURCE)
+                .build();
     }
 
-    /**
-     * 返回模型角色展示名称。
-     *
-     * @param role 模型角色
-     * @return 角色名称
-     */
-    private String roleLabel(String role) {
-        return ROLE_STRATEGY.equals(ModelProfilePayloads.text(role).toLowerCase()) ? "策略模型" : "执笔模型";
+    // 角色和权限重新读取数据库；不将旧默认空间初始化方法作为运行时鉴权。
+    private WorkspaceRequestContext requireContext(WorkspaceRequestContext context, boolean invoking) {
+        if (context == null || context.getWorkspaceId() == null || context.getOperatorUserId() == null) {
+            throw new BusinessException(Code.WORKSPACE_FORBIDDEN);
+        }
+        WorkspaceMemberRefDTO member = invoking
+                ? workspaceService.requirePermission(context.getWorkspaceId(), context.getOperatorUserId(), WorkspacePermissionEnum.CONTENT_WRITE)
+                : workspaceService.requireWorkspaceMember(context.getWorkspaceId(), context.getOperatorUserId());
+        return context.toBuilder()
+                .actor(RequestActor.builder().userId(context.getOperatorUserId()).build())
+                .memberRole(member.role())
+                .permissions(WorkspaceRoleEnum.fromValue(member.role()).orElseThrow().getPermissions().stream()
+                        .map(WorkspacePermissionEnum::getValue).toList())
+                .traceId(context.getTraceId() == null || context.getTraceId().isBlank() ? UUID.randomUUID().toString() : context.getTraceId())
+                .build();
     }
 }

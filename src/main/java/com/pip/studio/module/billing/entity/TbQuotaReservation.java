@@ -43,6 +43,18 @@ public class TbQuotaReservation extends BaseEntity {
     @TableField("f_reserved_units")
     private BigDecimal reservedUnits;
 
+    @Schema(description = "新创作预算已分配给未结算步骤的额度；旧记录为零")
+    @TableField("f_allocated_units")
+    private BigDecimal allocatedUnits;
+
+    @Schema(description = "新创作预算累计已结算额度；旧记录为零")
+    @TableField("f_consumed_units")
+    private BigDecimal consumedUnits;
+
+    @Schema(description = "新创作预算确认的输入/模型/价格策略摘要；旧记录可空")
+    @TableField("f_scope_hash")
+    private String scopeHash;
+
     @Schema(description = "是否免预占")
     @TableField("f_exempted")
     private Boolean exempted;

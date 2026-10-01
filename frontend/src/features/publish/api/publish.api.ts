@@ -1,4 +1,4 @@
-import { apiGet, apiPostForm, apiPostJson } from "@/shared/api/request";
+import { apiGet, apiPostJson } from "@/shared/api/request";
 import type {
   ContentItemId,
   PublishDeleteCommandPayload,
@@ -12,7 +12,6 @@ import type {
   PublishPackageResponse,
   PublishRecordsPayload,
   PublishSuggestionResponse,
-  WechatPublishActionResponse,
 } from "../types";
 
 type ForceOptions = {
@@ -96,18 +95,6 @@ export function generatePublishCover(contentItemId: ContentItemId, payload: Publ
   return apiPostJson<PublishJobSubmitResponse>("/publish/package/coverGenerate", payload, {
     query: { contentItemId },
   });
-}
-
-/**
- * 提交微信公众号草稿创建任务。
- *
- * @param contentItemId 内容资产 ID。
- * @param formData 标题、摘要、封面文件和 Command 信息。
- * @returns 微信草稿任务提交结果，会触发发布 Job 和发布尝试状态变化。
- */
-export function submitWechatArticleDraft(contentItemId: ContentItemId, formData: FormData) {
-  formData.set("contentItemId", String(contentItemId));
-  return apiPostForm<WechatPublishActionResponse>("/publish/package/submitDraft", formData);
 }
 
 /**

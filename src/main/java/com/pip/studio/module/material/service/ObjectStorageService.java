@@ -29,6 +29,8 @@ import java.util.regex.Pattern;
 public class ObjectStorageService {
 
     public static final String STORAGE_KIND = "object_storage";
+    /** 不可变创作图片的专属对象场景；普通文件接口不得覆盖、删除或绕过资产读取。 */
+    public static final String IMMUTABLE_IMAGE_SCENE = "immutable-image";
 
     /**
      * 临时文件名称前缀。
@@ -125,6 +127,10 @@ public class ObjectStorageService {
             String contentType,
             byte[] bytes
     ) {
+        String scene = safeScenePath(category);
+        if (IMMUTABLE_IMAGE_SCENE.equals(scene) || scene.startsWith(IMMUTABLE_IMAGE_SCENE + "/")) {
+            throw new BusinessException(Code.MATERIAL_IMAGE_IMMUTABLE);
+        }
         if (bytes == null || bytes.length == 0) {
             return null;
         }
@@ -357,6 +363,7 @@ public class ObjectStorageService {
         if (storageKey == null || storageKey.isBlank()) {
             throw new BusinessException(Code.MEDIA_FILE_INVALID);
         }
+        requireNonImmutableImage(storageKey);
         try {
             if (!minioUtils.removeObject(storageKey)) {
                 throw new BusinessException(Code.OBJECT_STORAGE_DELETE_FAILED);
@@ -380,6 +387,44 @@ public class ObjectStorageService {
     }
 
     /**
+     * 检查引用的对象 Key 是否属于明确空间；只是 Key 归属预检，不证明资产已登记或字节未变化。
+     */
+    public boolean isWorkspaceObjectStorageReference(Long workspaceId, String value) {
+        if (workspaceId == null || workspaceId <= 0) return false;
+        String key = storageKeyFrom(value);
+        return key != null && key.startsWith(workspacePrefix(workspaceId)) && isUnambiguousKey(key);
+    }
+
+    /**
+     * 判断归一化后是否属于受保护图片目录，不做调用者权限判断。
+     *
+     * @param value 对象 URL 或 Key；已知 Bucket URL 按中间件规则解析
+     * @return 是不可变图片目录时返回 true，包含尚未登记的上传对象
+     */
+    public boolean isImmutableImageReference(String value) {
+        String key = storageKeyFrom(value);
+        if (key == null) return false;
+        String[] segments = key.split("/", 4);
+        return segments.length == 4 && IMMUTABLE_IMAGE_SCENE.equals(segments[2]);
+    }
+
+    /**
+     * 阻止通用删除、分片合并、普通资产更新与旧文件下载绕过不可变资产服务。
+     *
+     * @param value 对象 URL 或 Key，调用方仍需独立校验 Workspace
+     */
+    public void requireNonImmutableImage(String value) {
+        String key = storageKeyFrom(value);
+        // 不能让 SDK/代理把未命中受保护目录的点段或反斜线重新归一化成另一对象。
+        if (key != null && !isUnambiguousKey(key)) {
+            throw new BusinessException(Code.MEDIA_FILE_INVALID);
+        }
+        if (isImmutableImageReference(value)) {
+            throw new BusinessException(Code.MATERIAL_IMAGE_IMMUTABLE);
+        }
+    }
+
+    /**
      * 从对象存储下载为临时文件。
      *
      * @param value URL 或 Key
@@ -391,19 +436,34 @@ public class ObjectStorageService {
         if (storageKey == null || storageKey.isBlank()) {
             return null;
         }
+        Path target = null;
         try {
             String safeSuffix = blankDefault(suffix, suffixFromKey(storageKey));
             if (!safeSuffix.startsWith(".")) {
                 safeSuffix = "." + safeSuffix;
             }
-            Path target = Files.createTempFile(TEMP_FILE_PREFIX, safeSuffix);
+            target = Files.createTempFile(TEMP_FILE_PREFIX, safeSuffix);
             try (InputStream input = minioUtils.getObject(storageKey)) {
                 Files.copy(input, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
             }
             return target;
         } catch (Exception ex) {
+            if (target != null) {
+                try {
+                    Files.deleteIfExists(target);
+                } catch (java.io.IOException ignored) {
+                    // 下载失败保留原异常，清理临时文件尽力而为。
+                }
+            }
             throw new BusinessException(Code.OBJECT_STORAGE_READ_FAILED, ex);
         }
+    }
+
+    /**
+     * 按明确空间限定对象下载；发布包中的引用即使被篡改也不能跨空间读取。
+     */
+    public Path downloadWorkspaceToTempFile(Long workspaceId, String value, String suffix) {
+        return downloadToTempFile(requireWorkspaceStorageKey(workspaceId, value), suffix);
     }
 
     /**
@@ -485,7 +545,18 @@ public class ObjectStorageService {
         if (!storageKey.startsWith(workspacePrefix(workspaceId))) {
             throw new BusinessException(Code.ACCESS_DENIED);
         }
+        if (!isUnambiguousKey(storageKey)) {
+            throw new BusinessException(Code.MEDIA_FILE_INVALID);
+        }
         return storageKey;
+    }
+
+    private boolean isUnambiguousKey(String key) {
+        return !key.contains("\\") && !key.contains("%") && !key.contains("//")
+                && !key.contains("?") && !key.contains("#")
+                && key.codePoints().noneMatch(Character::isISOControl)
+                && java.util.Arrays.stream(key.split("/", -1))
+                    .noneMatch(segment -> segment.isEmpty() || ".".equals(segment) || "..".equals(segment));
     }
 
     private String workspacePrefix(Long workspaceId) {

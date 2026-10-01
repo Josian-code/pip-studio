@@ -17,6 +17,7 @@ export interface StickerPostContextPayload extends StickerPostApiRecord {
 }
 
 export interface StickerPostPlanResult extends StickerPostApiRecord {
+  commandId?: string | number | null | undefined;
   contentItemId?: string | number | null | undefined;
   ok?: boolean | undefined;
   plan?: StickerPostApiRecord | null | undefined;
@@ -194,13 +195,4 @@ export function generateStickerImage(payload: StickerImageGenerateRequest, optio
  */
 export function regenerateStickerCopy(payload: StickerCopyRegenerateRequest) {
   return apiPostJson<StickerPostCopyResult>("/content/sticker/regenerateCopy", payload);
-}
-
-/**
- * 提交贴图发布包草稿。
- * @param payload 贴图内容、图片和目标平台信息。
- * @returns 发布包提交结果，会创建或推进后端发布事实。
- */
-export function publishStickerPost(payload: StickerPostPublishRequest) {
-  return apiPostJson<StickerPostPublishResult>("/publish/package/submitDraft", payload);
 }

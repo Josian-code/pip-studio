@@ -1,3 +1,4 @@
+/** 创作模块共用的本地 ZIP 打包工具。 */
 export type ZipFileEntry = {
   path: string;
   data: Blob | ArrayBuffer | ArrayBufferView | string;

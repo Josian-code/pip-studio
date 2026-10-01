@@ -1,12 +1,17 @@
 package com.pip.studio.module.execution.service;
 
+import cn.hutool.crypto.digest.DigestUtil;
 import com.pip.studio.module.execution.model.dto.JobDetail;
 import com.pip.studio.module.execution.model.dto.JobEventSummary;
 import com.pip.studio.module.execution.model.dto.JobRefDTO;
+import com.pip.studio.module.execution.model.dto.PublishTargetJobSummaryDTO;
 import com.pip.studio.module.execution.model.dto.JobTaskRowDTO;
 import com.pip.studio.module.execution.model.dto.JobTaskRowJobDTO;
 import com.pip.studio.module.execution.model.dto.CommandRefDTO;
+import com.pip.studio.module.execution.model.dto.ConfirmedJobIntentDTO;
+import com.pip.studio.module.execution.model.dto.JobExecutionLeaseDTO;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -14,6 +19,20 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.pip.studio.common.code.Code;
 import com.pip.studio.common.enums.HotspotJobTypeEnum;
+import com.pip.studio.common.enums.AccountCommandTypeEnum;
+import com.pip.studio.common.enums.AccountJobTypeEnum;
+import com.pip.studio.common.enums.ContentJobTypeEnum;
+import com.pip.studio.common.enums.PublishCommandTypeEnum;
+import com.pip.studio.common.enums.PublishJobTypeEnum;
+import com.pip.studio.common.enums.PublishRecoveryDispositionEnum;
+import com.pip.studio.module.publish.service.PublishRecoveryService;
+import com.pip.studio.module.publish.service.PublishPlanStatusService;
+import com.pip.studio.module.execution.model.dto.SourceResolutionJobIntentDTO;
+import com.pip.studio.common.enums.ContentCommandTypeEnum;
+import com.pip.studio.common.enums.BudgetedGenerationTypeEnum;
+import com.pip.studio.common.enums.LegacyPublishJobTypeEnum;
+import com.pip.studio.common.enums.JobCompletionStatusEnum;
+import com.pip.studio.common.enums.WorkspacePermissionEnum;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.module.execution.entity.TbJob;
 import com.pip.studio.module.execution.mapper.TbJobMapper;
@@ -35,6 +54,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -52,6 +72,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -61,6 +82,42 @@ import java.util.stream.Stream;
 @Service
 @RequiredArgsConstructor
 public class JobService {
+    /** 发布结果单次只查询一个计划，计划最多 50 个目标。 */
+    private static final int MAX_PUBLISH_RESULT_JOBS = 50;
+
+    /**
+     * 按发布 Owner 传入的精确任务键批量返回任务状态，不创建或恢复任务。
+     *
+     * @param context 当前空间读取上下文，仍需发送记录、账号及任务读取权限
+     * @param jobKeys 已由发布 Owner 从目标及冻结版本构造的有限任务键
+     * @return 最小任务摘要；不存在的任务不会被猜测为失败或成功
+     */
+    @Transactional(readOnly = true)
+    public List<PublishTargetJobSummaryDTO> publishTargetResults(WorkspaceRequestContext context, List<String> jobKeys) {
+        requireWorkspaceMember(context);
+        workspaceApplicationService.requirePermission(context.getWorkspaceId(), context.getOperatorUserId(),
+                WorkspacePermissionEnum.PUBLISH_READ);
+        workspaceApplicationService.requirePermission(context.getWorkspaceId(), context.getOperatorUserId(),
+                WorkspacePermissionEnum.ACCOUNT_READ);
+        workspaceApplicationService.requirePermission(context.getWorkspaceId(), context.getOperatorUserId(),
+                WorkspacePermissionEnum.EXECUTION_READ);
+        if (jobKeys == null || jobKeys.size() > MAX_PUBLISH_RESULT_JOBS
+                || jobKeys.stream().anyMatch(key -> key == null || key.isBlank())) {
+            throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        }
+        if (jobKeys.isEmpty()) return List.of();
+        var rows = jobMapper.selectList(new LambdaQueryWrapper<TbJob>()
+                .select(TbJob::getId, TbJob::getAccountId, TbJob::getCommandId, TbJob::getJobKey, TbJob::getStatus)
+                .eq(TbJob::getWorkspaceId, context.getWorkspaceId())
+                .eq(TbJob::getType, PublishJobTypeEnum.PLAN_TARGET_DELIVER.getValue())
+                .eq(TbJob::getDeleted, 0).in(TbJob::getJobKey, jobKeys)
+                .orderByAsc(TbJob::getId).last("LIMIT " + (MAX_PUBLISH_RESULT_JOBS + 1)));
+        if (rows.size() > MAX_PUBLISH_RESULT_JOBS) {
+            throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        }
+        return rows.stream().map(row -> new PublishTargetJobSummaryDTO(row.getId(), row.getAccountId(),
+                row.getCommandId(), row.getJobKey(), row.getStatus())).toList();
+    }
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
     private static final String ADMIN_BATCH_RESULT_ITEM_ARTIFACT_TYPE = "inspiration_admin_batch_result_item";
@@ -80,11 +137,18 @@ public class JobService {
      * 文章生成 Job 类型。
      */
     private static final String TASK_TYPE_ARTICLE_GENERATE = "article_generate";
+    /** 旧图文原 Command 的稳定任务键，避免同一请求再次创建模型任务。 */
+    private static final String LEGACY_ARTICLE_JOB_KEY_PREFIX = "legacy-article-generate:";
     /**
      * 工作台可展示的 Job 类型集合。
      */
     private static final List<String> DASHBOARD_VISIBLE_TASK_TYPES = Stream.concat(
-            Stream.of(TASK_TYPE_ARTICLE_GENERATE),
+            Stream.of(TASK_TYPE_ARTICLE_GENERATE, AccountJobTypeEnum.CONNECTION.getValue(),
+                    ContentJobTypeEnum.SOURCE_RESOLVE.getValue(), ContentJobTypeEnum.ARTICLE_GENERATE.getValue(),
+                    ContentJobTypeEnum.IMAGE_GENERATE.getValue(),
+                    BudgetedGenerationTypeEnum.REPLICA_ANALYSIS.getValue(),
+                    BudgetedGenerationTypeEnum.ARTICLE_EDIT.getValue(),
+                    BudgetedGenerationTypeEnum.IMAGE_EDIT.getValue()),
             HotspotJobTypeEnum.userVisibleValues().stream()
     ).toList();
     /**
@@ -101,6 +165,22 @@ public class JobService {
      * 受控产物存储 Key 允许字符，避免写入本地路径或 URL。
      */
     private static final Pattern ARTIFACT_STORAGE_KEY_PATTERN = Pattern.compile("[A-Za-z0-9._:/@=-]{1,1024}");
+    /** 受控任务单次租约上限，单位秒。 */
+    private static final int MAX_CONFIRMED_JOB_TIMEOUT_SECONDS = 86_400;
+    /** 受控任务崩溃恢复领取次数的硬上限。 */
+    private static final int MAX_CONFIRMED_JOB_ATTEMPTS = 10;
+    /** 已确认动作与其唯一任务的稳定键前缀。 */
+    private static final String CONFIRMED_JOB_KEY_PREFIX = "confirmed:";
+    /** 通用执行事件阶段，不携带任何账号或供应商语义。 */
+    private static final String EXECUTION_STAGE = "execution";
+    /** 来源读取只使用既有后台队列，单次领取最长十五分钟。 */
+    public static final int SOURCE_JOB_TIMEOUT_SECONDS = 900;
+    /** 只读来源任务最多领取两次；失败后由用户显式重新提交。 */
+    private static final int SOURCE_JOB_MAX_ATTEMPTS = 2;
+    /** 来源任务幂等命名空间，普通 HTTP 不可伪造此命名空间。 */
+    private static final String SOURCE_JOB_KEY_PREFIX = "content-source:";
+    /** 单空间同时排队/执行的来源任务上限，避免批量链接占满共享队列。 */
+    private static final int MAX_ACTIVE_SOURCE_JOBS = 2;
 
     private final TbJobMapper jobMapper;
     private final TbJobEventMapper jobEventMapper;
@@ -108,6 +188,709 @@ public class JobService {
     private final WorkspaceService workspaceApplicationService;
     private final CommandService commandApplicationService;
     private final JobQueueDispatchService jobQueueDispatchService;
+    private final PublishRecoveryService publishRecoveryService;
+    private final PublishPlanStatusService publishPlanStatusService;
+    private final JobHandoffArtifactQueryService handoffArtifacts;
+
+    /**
+     * 旧微信 Worker 只在原认领仍有效时收敛 Job；租约恢复已标未知时仅补充晚到线索。
+     *
+     * @param claimed 原认领快照
+     * @param status 执行结果
+     * @param output 原执行回执
+     * @param message 执行消息
+     * @return 实际保存的任务；已由其他执行收敛则返回 null
+     */
+    public TbJob finishLegacyPublishJob(TbJob claimed, String status, JsonNode output, String message) {
+        if (claimed == null || claimed.getId() == null || claimed.getWorkspaceId() == null
+                || !LegacyPublishJobTypeEnum.contains(claimed.getType())
+                || status == null || !Set.of("completed", "failed", "canceled", "unknown").contains(status)) {
+            throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        }
+        TbJob current = jobMapper.selectById(claimed.getId());
+        if (current == null || !Objects.equals(current.getWorkspaceId(), claimed.getWorkspaceId())
+                || !Objects.equals(current.getType(), claimed.getType())
+                || !Objects.equals(current.getAttempts(), claimed.getAttempts())) {
+            return null;
+        }
+        boolean late = "unknown".equals(current.getStatus());
+        if (!late && !"running".equals(current.getStatus())) {
+            return null;
+        }
+        ObjectNode savedOutput = late ? JobPayloads.parseObject(current.getOutputJson()) : JobPayloads.objectNode();
+        if (output != null && output.isObject() && !late) {
+            savedOutput.setAll((ObjectNode) output);
+        } else if (output != null && output.isObject()) {
+            output.fields().forEachRemaining(field -> {
+                if (!"published".equals(field.getKey()) && !savedOutput.hasNonNull(field.getKey())) {
+                    savedOutput.set(field.getKey(), field.getValue());
+                }
+            });
+        }
+        if (late || "unknown".equals(status)) {
+            savedOutput.remove("published");
+            savedOutput.put("externalEffectUnknown", true);
+        }
+        String savedStatus = late ? "unknown" : status;
+        String savedMessage = late
+                ? "历史微信草稿任务租约过期后收到执行线索，请核对原包与远端草稿，禁止自动重试"
+                : message;
+        LambdaUpdateWrapper<TbJob> update = new LambdaUpdateWrapper<TbJob>()
+                .eq(TbJob::getId, claimed.getId())
+                .eq(TbJob::getWorkspaceId, claimed.getWorkspaceId())
+                .eq(TbJob::getType, claimed.getType())
+                .eq(TbJob::getStatus, current.getStatus())
+                .set(TbJob::getStatus, savedStatus)
+                .set(TbJob::getOutputJson, JobPayloads.toJsonString(savedOutput))
+                .set(TbJob::getMessage, savedMessage)
+                .set(TbJob::getFinishedAt, late ? current.getFinishedAt() : Instant.now().truncatedTo(ChronoUnit.SECONDS).toString())
+                .set(TbJob::getWorkerId, null)
+                .set(TbJob::getExecutionToken, null)
+                .set(TbJob::getLeaseExpiresAt, null)
+                .set(TbJob::getLeaseOwner, null)
+                .set(TbJob::getLeaseExpireTime, null)
+                .set(TbJob::getLastHeartbeatTime, null)
+                .set(TbJob::getUpdateTime, LocalDateTime.now());
+        if (claimed.getAttempts() == null) {
+            update.isNull(TbJob::getAttempts);
+        } else {
+            update.eq(TbJob::getAttempts, claimed.getAttempts());
+        }
+        if (current.getVersion() != null) {
+            update.eq(TbJob::getVersion, current.getVersion())
+                    .set(TbJob::getVersion, current.getVersion() + 1);
+        }
+        if (late) {
+            if (current.getOutputJson() == null) {
+                update.isNull(TbJob::getOutputJson);
+            } else {
+                update.eq(TbJob::getOutputJson, current.getOutputJson());
+            }
+        } else {
+            String token = JobPayloads.text(claimed.getExecutionToken());
+            if (token.isBlank()) {
+                update.isNull(TbJob::getExecutionToken);
+            } else {
+                update.eq(TbJob::getExecutionToken, token);
+            }
+        }
+        if (jobMapper.update(null, update) != 1) {
+            return null;
+        }
+        current.setStatus(savedStatus);
+        current.setOutputJson(JobPayloads.toJsonString(savedOutput));
+        current.setMessage(savedMessage);
+        if (current.getVersion() != null) {
+            current.setVersion(current.getVersion() + 1);
+        }
+        if (!late) {
+            current.setFinishedAt(Instant.now().truncatedTo(ChronoUnit.SECONDS).toString());
+        }
+        return current;
+    }
+
+    /**
+     * 创建一次只读来源解析 Job；由内容 Owner 在同一短事务内校验原 Brief。
+     *
+     * @param context 明确空间与当前操作者，不使用激活账号
+     * @param intent 仅含原草稿版本和读取语义摘要
+     * @return 原或新 Job，不创建 Command、扣费、模型或平台动作
+     */
+    @Transactional(propagation = Propagation.MANDATORY, rollbackFor = Exception.class)
+    public JobRefDTO createSourceResolutionJobRef(WorkspaceRequestContext context, SourceResolutionJobIntentDTO intent) {
+        requireWorkspaceMember(context);
+        workspaceApplicationService.requirePermission(context.getWorkspaceId(), context.getOperatorUserId(), WorkspacePermissionEnum.CONTENT_WRITE);
+        if (intent == null || intent.briefId() == null || intent.briefId() <= 0
+                || intent.briefVersion() == null || intent.briefVersion() < 0
+                || intent.sourceInputHash() == null || !intent.sourceInputHash().matches("[a-f0-9]{64}")
+                || intent.readerVersion() == null || !intent.readerVersion().matches("[a-zA-Z0-9_.-]{1,64}")) {
+            throw new BusinessException(Code.CREATIVE_SOURCE_INVALID);
+        }
+        String key = sourceJobKey(context, intent.requestId());
+        lockJobCreation("source-resolution", context.getWorkspaceId().toString());
+        String json = OBJECT_MAPPER.valueToTree(intent).toString();
+        var existing = findByJobKey(context.getWorkspaceId(), key);
+        if (existing != null) {
+            if (!Objects.equals(existing.getUserId(), context.getOperatorUserId())
+                    || !ContentJobTypeEnum.isSourceResolution(existing.getType())
+                    || !Objects.equals(JobPayloads.parseJsonNode(existing.getInputJson()), JobPayloads.parseJsonNode(json))) {
+                throw new BusinessException(Code.CREATIVE_BRIEF_REQUEST_CONFLICT);
+            }
+            return ExecutionRefs.toJobRef(existing);
+        }
+        Long activeCount = jobMapper.selectCount(new LambdaQueryWrapper<TbJob>()
+                .eq(TbJob::getWorkspaceId, context.getWorkspaceId()).eq(TbJob::getType, ContentJobTypeEnum.SOURCE_RESOLVE.getValue())
+                .in(TbJob::getStatus, STATUS_QUEUED, STATUS_RUNNING));
+        if (activeCount != null && activeCount >= MAX_ACTIVE_SOURCE_JOBS) {
+            throw new BusinessException(Code.CREATIVE_SOURCE_BUSY);
+        }
+        var form = new JobCreateForm();
+        form.setWorkspaceId(context.getWorkspaceId());
+        form.setJobType(ContentJobTypeEnum.SOURCE_RESOLVE.getValue());
+        form.setJobKey(key);
+        form.setInputJson(json);
+        form.setTimeoutSeconds(SOURCE_JOB_TIMEOUT_SECONDS);
+        form.setMaxAttempts(SOURCE_JOB_MAX_ATTEMPTS);
+        form.setMessage("等待读取创作资料");
+        return createJobRef(context, form);
+    }
+
+    /**
+     * 只读查找当前操作者的来源提交，用于幂等重放，不重新排队。
+     *
+     * @param context 当前空间与操作者，要求 content.write
+     * @param requestId 初次提交键
+     * @return 原 Job 或空
+     */
+    public JobRefDTO findSourceResolutionJobRef(WorkspaceRequestContext context, String requestId) {
+        requireWorkspaceMember(context);
+        workspaceApplicationService.requirePermission(context.getWorkspaceId(), context.getOperatorUserId(), WorkspacePermissionEnum.CONTENT_WRITE);
+        return ExecutionRefs.toJobRef(findByJobKey(context.getWorkspaceId(), sourceJobKey(context, requestId)));
+    }
+
+    /** 原操作者按永久键只读核对来源任务；不允许创建或重排任务。 */
+    public JobRefDTO findSourceResolutionJobRefForRead(WorkspaceRequestContext context, String requestId) {
+        requireWorkspaceMember(context);
+        workspaceApplicationService.requirePermission(context.getWorkspaceId(), context.getOperatorUserId(), WorkspacePermissionEnum.CONTENT_READ);
+        return ExecutionRefs.toJobRef(findByJobKey(context.getWorkspaceId(), sourceJobKey(context, requestId)));
+    }
+
+    private String sourceJobKey(WorkspaceRequestContext context, String requestId) {
+        if (requestId == null || !requestId.matches("[A-Za-z0-9][A-Za-z0-9_.:-]{7,127}")) {
+            throw new BusinessException(Code.CREATIVE_SOURCE_INVALID);
+        }
+        return SOURCE_JOB_KEY_PREFIX + context.getOperatorUserId() + ":" + requestId;
+    }
+
+    /**
+     * 取消本人来源任务；运行中仅请求取消，不能覆盖已提交快照。
+     *
+     * @param context 仍有 content.write 的原操作者
+     * @param jobId 来源任务 ID
+     * @return 当前 Job；无模型费用或平台副作用需要撤销
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public JobRefDTO cancelSourceResolutionJob(WorkspaceRequestContext context, Long jobId) {
+        requireWorkspaceMember(context);
+        workspaceApplicationService.requirePermission(context.getWorkspaceId(), context.getOperatorUserId(), WorkspacePermissionEnum.CONTENT_WRITE);
+        var job = jobMapper.lockExecutionJob(context.getWorkspaceId(), jobId);
+        if (job == null || !ContentJobTypeEnum.isSourceResolution(job.getType())
+                || !Objects.equals(job.getUserId(), context.getOperatorUserId())) {
+            throw new BusinessException(Code.TASK_NOT_FOUND);
+        }
+        if (!STATUS_QUEUED.equals(job.getStatus()) && !STATUS_RUNNING.equals(job.getStatus())) {
+            return ExecutionRefs.toJobRef(job);
+        }
+        job.setCancelRequested(true);
+        job.setCancelRequestedAt(utcNowText());
+        if (STATUS_QUEUED.equals(job.getStatus())) {
+            finishUnleasedSource(job, Code.JOB_CANCELED);
+        } else {
+            job.setMessage("已请求取消资料读取");
+            requireJobUpdate(job);
+        }
+        return ExecutionRefs.toJobRef(jobMapper.selectById(jobId));
+    }
+
+    /**
+     * 持锁回收来源任务，复用既有租约和队列，不让旧扫描覆盖新心跳。
+     *
+     * @param workspaceId 原空间
+     * @param jobId 扫描获得的任务 ID
+     * @return 发生恢复时为 true；不读取资料或写快照
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public boolean recoverSourceResolutionJob(Long workspaceId, Long jobId) {
+        var job = jobMapper.lockExecutionJob(workspaceId, jobId);
+        if (job == null || !ContentJobTypeEnum.isSourceResolution(job.getType())) {
+            return false;
+        }
+        boolean queuedCancel = STATUS_QUEUED.equals(job.getStatus()) && Boolean.TRUE.equals(job.getCancelRequested());
+        if (!queuedCancel && (!STATUS_RUNNING.equals(job.getStatus()) || leaseStillValid(job))) {
+            return false;
+        }
+        if (Boolean.TRUE.equals(job.getCancelRequested())) {
+            finishUnleasedSource(job, Code.JOB_CANCELED);
+        } else if (job.getAttempts() == null || job.getAttempts() >= SOURCE_JOB_MAX_ATTEMPTS) {
+            finishUnleasedSource(job, Code.CREATIVE_SOURCE_RESOLUTION_FAILED);
+        } else {
+            clearExecutionLease(job);
+            job.setStatus(STATUS_QUEUED);
+            job.setMessage("资料读取已恢复，等待执行");
+            requireJobUpdate(job);
+            enqueueAfterCommit(job);
+        }
+        return true;
+    }
+
+    private void finishUnleasedSource(TbJob job, Code reason) {
+        job.setStatus(reason == Code.JOB_CANCELED ? JobCompletionStatusEnum.CANCELED.getValue()
+                : JobCompletionStatusEnum.FAILED.getValue());
+        job.setMessage(reason.getMessage());
+        job.setOutputJson(failureOutput(job, reason).toString());
+        job.setFinishedAt(utcNowText());
+        clearExecutionLease(job);
+        requireJobUpdate(job);
+        appendJobEvent(job, "job." + job.getStatus(), EXECUTION_STAGE, job.getMessage(),
+                failureOutput(job, reason), "user", job.getStatus());
+    }
+
+    /**
+     * 为已确认的 Owner 意图创建唯一 Job，输入仅保存 Command 引用；不在请求线程执行协议。
+     *
+     * @param context 当前空间及原始操作者
+     * @param intent 任务类型及有界执行预算，账号从已确认 Command 取得
+     * @return 同一 Command 对应的持久化任务，重复调用不会重启终态任务
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public JobRefDTO createConfirmedJobRef(WorkspaceRequestContext context, ConfirmedJobIntentDTO intent) {
+        requireWorkspaceMember(context);
+        if (intent == null || intent.commandId() == null || intent.jobType() == null || intent.jobType().isBlank()
+                || intent.timeoutSeconds() < 1 || intent.timeoutSeconds() > MAX_CONFIRMED_JOB_TIMEOUT_SECONDS
+                || intent.maxAttempts() < 1 || intent.maxAttempts() > MAX_CONFIRMED_JOB_ATTEMPTS) {
+            throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        }
+        lockJobCreation("confirmed-command", context.getWorkspaceId() + ":" + intent.commandId());
+        var command = commandApplicationService.requireCommandRef(context.getWorkspaceId(), intent.commandId());
+        boolean generation = BudgetedGenerationTypeEnum.isJob(intent.jobType());
+        boolean accountAction = AccountJobTypeEnum.isAccountJob(intent.jobType());
+        if (!CommandService.STATUS_APPROVED.equals(command.status()) || command.confirmedTime() == null
+                || !Boolean.TRUE.equals(command.requiresConfirmation())
+                || !Objects.equals(command.operatorUserId(), context.getOperatorUserId())
+                || (!generation && !accountAction) || (accountAction && command.activePlatformAccountId() == null)) {
+            throw new BusinessException(Code.COMMAND_STATUS_INVALID);
+        }
+        if (!(generation ? BudgetedGenerationTypeEnum.commandForJob(intent.jobType())
+                : AccountJobTypeEnum.CONNECTION.getCommandType().getValue()).equals(command.commandType())
+                || (generation && (command.quotaReservationId() == null || command.quotaReservationId() <= 0))) {
+            throw new BusinessException(Code.COMMAND_STATUS_INVALID);
+        }
+        workspaceApplicationService.requirePermission(context.getWorkspaceId(), context.getOperatorUserId(),
+                generation ? WorkspacePermissionEnum.CONTENT_WRITE : WorkspacePermissionEnum.ACCOUNT_MANAGE);
+        JobCreateForm form = new JobCreateForm();
+        form.setWorkspaceId(context.getWorkspaceId());
+        form.setCommandId(command.commandId());
+        form.setAccountId(command.activePlatformAccountId());
+        form.setJobType(intent.jobType());
+        form.setJobKey(CONFIRMED_JOB_KEY_PREFIX + command.commandId());
+        form.setTimeoutSeconds(intent.timeoutSeconds());
+        form.setMaxAttempts(intent.maxAttempts());
+        form.setMessage(intent.message());
+        form.setInputJson(OBJECT_MAPPER.createObjectNode().put("commandId", command.commandId().toString()).toString());
+        var job = createJobRef(context, form);
+        if (!Objects.equals(job.commandId(), command.commandId()) || !Objects.equals(job.type(), intent.jobType())
+                || !Objects.equals(job.accountId(), command.activePlatformAccountId())
+                || !Objects.equals(job.userId(), context.getOperatorUserId())
+                || !Objects.equals(job.inputJson(), form.getInputJson())) {
+            throw new BusinessException(Code.COMMAND_STATUS_INVALID);
+        }
+        return job;
+    }
+
+    /**
+     * 在发布最终确认事务内创建单目标发布 Job；不调用平台，只写入可恢复队列。
+     *
+     * @param context 当前空间及原始操作者
+     * @param intent 已确认发布 Command、明确账号和目标级输入
+     * @return 已排队 Job；相同 jobKey 重试返回原任务
+     */
+    @Transactional(propagation = Propagation.MANDATORY, rollbackFor = Exception.class)
+    public JobRefDTO createConfirmedPublishJobRef(WorkspaceRequestContext context,
+            com.pip.studio.module.execution.model.dto.ConfirmedPublishJobIntentDTO intent) {
+        requireWorkspaceMember(context);
+        if (intent == null || intent.commandId() == null || intent.accountId() == null || intent.accountId() <= 0
+                || intent.jobKey() == null || intent.jobKey().isBlank()
+                || intent.inputJson() == null || intent.inputJson().isBlank()) {
+            throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        }
+        workspaceApplicationService.requirePermission(context.getWorkspaceId(), context.getOperatorUserId(),
+                WorkspacePermissionEnum.PUBLISH_WRITE);
+        lockJobCreation("confirmed-publish-target", context.getWorkspaceId() + ":" + intent.jobKey());
+        var command = commandApplicationService.requireCommandRef(context.getWorkspaceId(), intent.commandId());
+        if (!PublishCommandTypeEnum.isOwnerAction(command.commandType())
+                || !CommandService.STATUS_APPROVED.equals(command.status())
+                || command.confirmedTime() == null
+                || !Boolean.TRUE.equals(command.requiresConfirmation())
+                || !Objects.equals(command.operatorUserId(), context.getOperatorUserId())) {
+            throw new BusinessException(Code.COMMAND_STATUS_INVALID);
+        }
+        JobCreateForm form = new JobCreateForm();
+        form.setWorkspaceId(context.getWorkspaceId());
+        form.setCommandId(intent.commandId());
+        form.setAccountId(intent.accountId());
+        form.setJobType(PublishJobTypeEnum.PLAN_TARGET_DELIVER.getValue());
+        form.setJobKey(intent.jobKey());
+        form.setTimeoutSeconds(300);
+        form.setMaxAttempts(3);
+        form.setMessage(intent.message());
+        form.setInputJson(intent.inputJson());
+        return createJobRef(context, form);
+    }
+
+    /**
+     * 回查当前操作者的已确认动作任务，用于提交重放；不重新入队或延长确认。
+     *
+     * @param context 当前空间及原操作者
+     * @param commandId 原始 Command
+     * @return 已存在任务，无任务时为空
+     */
+    public JobRefDTO findConfirmedJobRef(WorkspaceRequestContext context, Long commandId) {
+        requireWorkspaceMember(context);
+        var job = findByJobKey(context.getWorkspaceId(), CONFIRMED_JOB_KEY_PREFIX + commandId);
+        if (job != null && (!Objects.equals(job.getCommandId(), commandId)
+                || !Objects.equals(job.getUserId(), context.getOperatorUserId()))) {
+            throw new BusinessException(Code.COMMAND_STATUS_INVALID);
+        }
+        return ExecutionRefs.toJobRef(job);
+    }
+
+    /**
+     * 只读回查原发布确认的精确目标任务，不重新入队或读取其他操作者的任务。
+     * @param context 当前有发布写权限的原空间成员
+     * @param commandId 原发布确认Command
+     * @param jobKey 原计划/目标/包版本组成的稳定任务键
+     * @return 原任务；未观察到时为空，关联冲突则拒绝
+     */
+    public JobRefDTO findConfirmedPublishJobRef(WorkspaceRequestContext context, Long commandId, String jobKey) {
+        requireWorkspaceMember(context);
+        workspaceApplicationService.requirePermission(context.getWorkspaceId(), context.getOperatorUserId(),
+                WorkspacePermissionEnum.PUBLISH_WRITE);
+        if (commandId == null || commandId <= 0 || jobKey == null || jobKey.isBlank()) {
+            throw new BusinessException(Code.COMMAND_STATUS_INVALID);
+        }
+        var job = findByJobKey(context.getWorkspaceId(), jobKey);
+        if (job != null && (!Objects.equals(job.getCommandId(), commandId)
+                || !Objects.equals(job.getUserId(), context.getOperatorUserId())
+                || !PublishJobTypeEnum.PLAN_TARGET_DELIVER.getValue().equals(job.getType()))) {
+            throw new BusinessException(Code.COMMAND_STATUS_INVALID);
+        }
+        return ExecutionRefs.toJobRef(job);
+    }
+
+    /**
+     * 锁定任务并核实当前执行令牌，供 Owner 在同一短事务内读取或提交业务事实。
+     *
+     * @param lease 真实 Worker 领取身份，不能来自用户表单
+     * @param allowCanceled 是否只用于取消/失败收尾，成功写入不得允许取消
+     * @return 当前任务引用；租约过期、被接管或对象不符则拒绝
+     */
+    @Transactional(propagation = Propagation.MANDATORY, rollbackFor = Exception.class)
+    public JobRefDTO requireExecutionLease(JobExecutionLeaseDTO lease, boolean allowCanceled) {
+        return ExecutionRefs.toJobRef(lockExecutionLease(lease, allowCanceled));
+    }
+
+    /**
+     * 将当前领取收敛到终态，与 Owner 业务事实及 Command 状态同事务提交。
+     *
+     * @param lease 当前 Worker 执行身份
+     * @param status 明确终态
+     * @param output 不含秘密的结果
+     * @param message 用户可见固定说明
+     * @return 已提交的任务引用
+     */
+    @Transactional(propagation = Propagation.MANDATORY, rollbackFor = Exception.class)
+    public JobRefDTO finishLeasedJob(JobExecutionLeaseDTO lease, JobCompletionStatusEnum status, JsonNode output, String message) {
+        if (status == null || output == null || !output.isObject()) {
+            throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        }
+        var job = lockExecutionLease(lease, status != JobCompletionStatusEnum.COMPLETED);
+        String terminal = Boolean.TRUE.equals(job.getCancelRequested()) ? JobCompletionStatusEnum.CANCELED.getValue() : status.getValue();
+        int affected = jobMapper.update(null, new LambdaUpdateWrapper<TbJob>()
+                .eq(TbJob::getWorkspaceId, lease.workspaceId()).eq(TbJob::getId, lease.jobId())
+                .eq(TbJob::getStatus, STATUS_RUNNING).eq(TbJob::getExecutionToken, lease.executionToken())
+                .set(TbJob::getStatus, terminal).set(TbJob::getOutputJson, output.toString())
+                .set(TbJob::getMessage, message).set(TbJob::getFinishedAt, utcNowText())
+                .set(TbJob::getExecutionToken, null).set(TbJob::getWorkerId, null).set(TbJob::getLeaseOwner, null)
+                .set(TbJob::getLeaseExpireTime, null).set(TbJob::getLeaseExpiresAt, null)
+                .set(TbJob::getLastHeartbeatTime, null)
+                .set(TbJob::getVersion, job.getVersion() + 1).set(TbJob::getUpdateTime, LocalDateTime.now()));
+        if (affected != 1) {
+            throw new BusinessException(Code.JOB_LEASE_LOST);
+        }
+        appendJobEvent(job, "job." + terminal, EXECUTION_STAGE, message, output, "user", terminal);
+        return ExecutionRefs.toJobRef(jobMapper.selectById(lease.jobId()));
+    }
+
+    /**
+     * 终结仍持有租约的受控任务及匹配的原始 Command，不要求已离开空间的操作者重新授权。
+     *
+     * @param lease 本次执行身份
+     * @param reason 固定错误码，禁止原始异常或供应商响应
+     */
+    @Transactional(propagation = Propagation.MANDATORY, rollbackFor = Exception.class)
+    public void failLeasedAction(JobExecutionLeaseDTO lease, Code reason) {
+        var job = lockExecutionLease(lease, true);
+        Code failure = Boolean.TRUE.equals(job.getCancelRequested()) ? Code.JOB_CANCELED : reason;
+        if (failure == null || failure == Code.SUCCESS) {
+            throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        }
+        commandApplicationService.failConfirmedJobAction(job, failure);
+        finishLeasedJob(lease, failure == Code.JOB_CANCELED ? JobCompletionStatusEnum.CANCELED
+                : JobCompletionStatusEnum.FAILED, failureOutput(job, failure), failure.getMessage());
+    }
+
+    /**
+     * 取消受控账号或生成任务；生成 Owner 必须在同事务收尾预算，运行态只标记取消。
+     *
+     * @param context 当前空间及原操作者，要求相应的账号管理或内容写入权限
+     * @param jobId 明确任务 ID
+     * @return 当前任务快照；已终结时只返回原事实
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public JobRefDTO cancelConfirmedJob(WorkspaceRequestContext context, Long jobId) {
+        requireWorkspaceMember(context);
+        var job = jobMapper.lockExecutionJob(context.getWorkspaceId(), jobId);
+        if (job == null || (!AccountJobTypeEnum.isAccountJob(job.getType()) && !BudgetedGenerationTypeEnum.isJob(job.getType()))
+                || !Objects.equals(job.getUserId(), context.getOperatorUserId())) {
+            throw new BusinessException(Code.TASK_NOT_FOUND);
+        }
+        boolean generation = BudgetedGenerationTypeEnum.isJob(job.getType());
+        workspaceApplicationService.requirePermission(context.getWorkspaceId(), context.getOperatorUserId(),
+                generation ? WorkspacePermissionEnum.CONTENT_WRITE : WorkspacePermissionEnum.ACCOUNT_MANAGE);
+        if (!STATUS_QUEUED.equals(job.getStatus()) && !STATUS_RUNNING.equals(job.getStatus())) {
+            return ExecutionRefs.toJobRef(job);
+        }
+        if (Boolean.TRUE.equals(job.getCancelRequested())) {
+            return ExecutionRefs.toJobRef(job);
+        }
+        job.setCancelRequested(true);
+        job.setCancelRequestedAt(utcNowText());
+        if (STATUS_QUEUED.equals(job.getStatus())) {
+            finishUnleasedAction(job, Code.JOB_CANCELED);
+        } else {
+            job.setMessage(generation ? "已请求取消，已开始的模型调用仍需核对用量" : "已请求取消，等待连接检查收敛");
+            requireJobUpdate(job);
+            appendJobEvent(job, "job.cancel.requested", EXECUTION_STAGE, job.getMessage(),
+                    failureOutput(job, Code.JOB_CANCELED), "user", STATUS_RUNNING);
+        }
+        return ExecutionRefs.toJobRef(jobMapper.selectById(jobId));
+    }
+
+    /**
+     * 回收过期的受控账号或生成 Job；持锁重查租约和取消，生成 Owner 负责同事务预算收尾。
+     *
+     * @param workspaceId 持久化空间
+     * @param jobId 扫描所得任务 ID
+     * @return 有恢复动作时为 true；不读取账号秘密或执行外部协议
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public boolean recoverConfirmedJob(Long workspaceId, Long jobId) {
+        var job = jobMapper.lockExecutionJob(workspaceId, jobId);
+        if (job == null || (!AccountJobTypeEnum.isAccountJob(job.getType()) && !BudgetedGenerationTypeEnum.isJob(job.getType()))) {
+            return false;
+        }
+        boolean queuedCancellation = STATUS_QUEUED.equals(job.getStatus()) && Boolean.TRUE.equals(job.getCancelRequested());
+        if (!queuedCancellation && (!STATUS_RUNNING.equals(job.getStatus()) || leaseStillValid(job))) {
+            return false;
+        }
+        int attempts = job.getAttempts() == null ? 0 : job.getAttempts();
+        int maximum = job.getMaxAttempts() == null ? 1 : job.getMaxAttempts();
+        if (Boolean.TRUE.equals(job.getCancelRequested())) {
+            finishUnleasedAction(job, Code.JOB_CANCELED);
+        } else if (attempts >= maximum) {
+            finishUnleasedAction(job, BudgetedGenerationTypeEnum.isJob(job.getType())
+                    ? Code.CREATIVE_GENERATION_INTERRUPTED : Code.ACCOUNT_CONNECTION_FAILED);
+        } else {
+            clearExecutionLease(job);
+            job.setStatus(STATUS_QUEUED);
+            job.setMessage(BudgetedGenerationTypeEnum.isJob(job.getType())
+                    ? "正在恢复生成任务，已开始的模型步骤不会重复调用" : "连接检查已恢复，等待重新执行");
+            requireJobUpdate(job);
+            appendJobEvent(job, "job.recovered", EXECUTION_STAGE, job.getMessage(),
+                    OBJECT_MAPPER.createObjectNode(), "user", STATUS_QUEUED);
+            enqueueAfterCommit(job);
+        }
+        return true;
+    }
+
+    /**
+     * 在单一短事务内恢复新发布链路的过期任务或排队取消，复用 Owner 判断及提交后队列通知。
+     *
+     * @param workspaceId 扫描得到的空间，不采用当前激活空间
+     * @param jobId 待复查任务 ID，必须重新取得 Job 行锁
+     * @return 是否处理；已续租或已终结返回 false，异常回滚而非回退到通用重试
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public boolean recoverPublishJob(Long workspaceId, Long jobId) {
+        var job = jobMapper.lockExecutionJob(workspaceId, jobId);
+        if (job == null || !PublishJobTypeEnum.isPublishJob(job.getType())) return false;
+        boolean queuedCancellation = STATUS_QUEUED.equals(job.getStatus())
+                && Boolean.TRUE.equals(job.getCancelRequested());
+        if (!queuedCancellation && (!STATUS_RUNNING.equals(job.getStatus()) || !publishLeaseExpired(job))) {
+            return false;
+        }
+        int attempts = job.getAttempts() == null ? 0 : job.getAttempts();
+        int maximum = job.getMaxAttempts() == null ? 1 : job.getMaxAttempts();
+        var command = commandApplicationService.requireCommandRef(workspaceId, job.getCommandId());
+        if (!PublishCommandTypeEnum.PLAN_EXECUTE.getValue().equals(command.commandType())
+                || !Objects.equals(command.operatorUserId(), job.getUserId()) || command.confirmedTime() == null) {
+            throw new BusinessException(Code.COMMAND_STATUS_INVALID);
+        }
+        boolean mayRequeue = !Boolean.TRUE.equals(job.getCancelRequested()) && attempts < maximum
+                && CommandService.STATUS_APPROVED.equals(command.status());
+        var decision = publishRecoveryService.recoverExpiredJob(ExecutionRefs.toJobRef(job), mayRequeue);
+        var output = OBJECT_MAPPER.createObjectNode().put("planId", decision.planId().toString())
+                .put("recoveryDisposition", decision.disposition().getValue())
+                .put("externalEffectUnknown", decision.disposition() == PublishRecoveryDispositionEnum.UNKNOWN);
+        if (decision.attemptId() != null) output.put("publishAttemptId", decision.attemptId().toString());
+        clearExecutionLease(job);
+        job.setOutputJson(output.toString());
+        if (decision.disposition() == PublishRecoveryDispositionEnum.REQUEUE_UNSTARTED) {
+            job.setStatus(STATUS_QUEUED);
+            job.setFinishedAt(null);
+            job.setMessage("任务尚未开始平台尝试，已恢复排队");
+            requireJobUpdate(job);
+            appendJobEvent(job, "job.recovered", EXECUTION_STAGE, job.getMessage(), output, "user", STATUS_QUEUED);
+            enqueueAfterCommit(job);
+            return true;
+        }
+        // 已发生的成功不会因取消请求而伪装成撤回；unknown 同样不能标为已取消外部操作。
+        var completion = decision.disposition() == PublishRecoveryDispositionEnum.SUCCEEDED
+                ? JobCompletionStatusEnum.COMPLETED
+                : decision.attemptId() == null && Boolean.TRUE.equals(job.getCancelRequested())
+                    ? JobCompletionStatusEnum.CANCELED : JobCompletionStatusEnum.FAILED;
+        job.setStatus(completion.getValue());
+        job.setFinishedAt(utcNowText());
+        job.setMessage(switch (decision.disposition()) {
+            case SUCCEEDED -> "已恢复记录的平台执行结果";
+            case UNKNOWN -> "平台结果待核实，已停止自动重试";
+            case FAILED -> decision.attemptId() == null ? "未开始的平台任务已停止" : "已恢复记录的失败结果";
+            default -> throw new BusinessException(Code.PUBLISH_PLAN_INVALID);
+        });
+        requireJobUpdate(job);
+        appendJobEvent(job, "job." + job.getStatus(), EXECUTION_STAGE, job.getMessage(), output, "user", job.getStatus());
+        var context = WorkspaceRequestContext.builder().workspaceId(workspaceId).operatorUserId(job.getUserId())
+                .requestSource("job").traceId(job.getTraceId()).build();
+        var summary = publishPlanStatusService.refresh(workspaceId, decision.planId(), job.getUserId());
+        if (summary.executionSettled()) {
+            commandApplicationService.settleConfirmedPublishPlan(context, job.getCommandId(), summary);
+        }
+        return true;
+    }
+
+    /**
+     * 已终结目标 Job 遗留的发布 Command 按原计划事实补齐聚合；不调用平台或重排目标。
+     * 扫描仅提供空间和命令定位，真实状态及原确认人从数据库重新读取。
+     *
+     * @param workspaceId 原命令空间
+     * @param commandId 原发布确认命令
+     * @return 目标事实足以收敛 Command 时返回 true；仍有未决目标返回 false
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public boolean settleOrphanedPublishCommand(Long workspaceId, Long commandId) {
+        var command = commandApplicationService.requireCommandRef(workspaceId, commandId);
+        if (!PublishCommandTypeEnum.PLAN_EXECUTE.getValue().equals(command.commandType())
+                || !CommandService.STATUS_APPROVED.equals(command.status())
+                || command.confirmedTime() == null || !Boolean.TRUE.equals(command.requiresConfirmation())
+                || command.operatorUserId() == null) {
+            return false;
+        }
+        JsonNode request = com.pip.studio.common.util.JsonPayloads.parseJson(command.requestJson());
+        String rawPlanId = request == null ? "" : request.path("planId").asText("");
+        if (!rawPlanId.matches("[1-9]\\d{0,18}")) {
+            throw new BusinessException(Code.PUBLISH_PLAN_DATA_INVALID);
+        }
+        Long planId;
+        try {
+            planId = Long.valueOf(rawPlanId);
+        } catch (NumberFormatException exception) {
+            throw new BusinessException(Code.PUBLISH_PLAN_DATA_INVALID);
+        }
+        var summary = publishPlanStatusService.refresh(workspaceId, planId, command.operatorUserId());
+        if (!summary.executionSettled()) return false;
+        var context = WorkspaceRequestContext.builder().workspaceId(workspaceId)
+                .operatorUserId(command.operatorUserId()).requestSource("job")
+                .traceId(command.traceId()).build();
+        commandApplicationService.settleConfirmedPublishPlan(context, commandId, summary);
+        return true;
+    }
+
+    /** 发布恢复不能把格式错误或缺失的租约当成过期证明，兼容字段只在主字段为空时读取。 */
+    private boolean publishLeaseExpired(TbJob job) {
+        String expiresAt = job.getLeaseExpireTime();
+        if (expiresAt == null || expiresAt.isBlank()) expiresAt = job.getLeaseExpiresAt();
+        try {
+            return !Instant.parse(expiresAt).isAfter(Instant.now());
+        } catch (java.time.format.DateTimeParseException | NullPointerException exception) {
+            return false;
+        }
+    }
+
+    // 调用方已经锁定 Job。取消和耗尽次数只终结执行事实，不改变账号授权或平台状态。
+    private void finishUnleasedAction(TbJob job, Code reason) {
+        commandApplicationService.failConfirmedJobAction(job, reason);
+        job.setStatus(reason == Code.JOB_CANCELED ? JobCompletionStatusEnum.CANCELED.getValue()
+                : JobCompletionStatusEnum.FAILED.getValue());
+        job.setMessage(reason.getMessage());
+        job.setOutputJson(failureOutput(job, reason).toString());
+        job.setFinishedAt(utcNowText());
+        clearExecutionLease(job);
+        requireJobUpdate(job);
+        appendJobEvent(job, "job." + job.getStatus(), EXECUTION_STAGE, job.getMessage(),
+                failureOutput(job, reason), "user", job.getStatus());
+    }
+
+    private ObjectNode failureOutput(TbJob job, Code reason) {
+        return OBJECT_MAPPER.createObjectNode().put("jobId", job.getId().toString())
+                .put("errorCode", reason.name()).put("errorMessage", reason.getMessage());
+    }
+
+    private void clearExecutionLease(TbJob job) {
+        job.setExecutionToken(null);
+        job.setWorkerId(null);
+        job.setLeaseOwner(null);
+        job.setLeaseExpireTime(null);
+        job.setLeaseExpiresAt(null);
+        job.setLastHeartbeatTime(null);
+    }
+
+    private void requireJobUpdate(TbJob job) {
+        // 只更新执行字段，显式写入空租约，不把加载时的输入和业务引用覆盖回数据库。
+        if (jobMapper.update(null, new LambdaUpdateWrapper<TbJob>()
+                .eq(TbJob::getWorkspaceId, job.getWorkspaceId()).eq(TbJob::getId, job.getId())
+                .eq(TbJob::getVersion, job.getVersion())
+                .set(TbJob::getStatus, job.getStatus()).set(TbJob::getOutputJson, job.getOutputJson())
+                .set(TbJob::getMessage, job.getMessage()).set(TbJob::getFinishedAt, job.getFinishedAt())
+                .set(TbJob::getCancelRequested, job.getCancelRequested()).set(TbJob::getCancelRequestedAt, job.getCancelRequestedAt())
+                .set(TbJob::getExecutionToken, job.getExecutionToken()).set(TbJob::getWorkerId, job.getWorkerId())
+                .set(TbJob::getLeaseOwner, job.getLeaseOwner()).set(TbJob::getLeaseExpireTime, job.getLeaseExpireTime())
+                .set(TbJob::getLeaseExpiresAt, job.getLeaseExpiresAt()).set(TbJob::getLastHeartbeatTime, job.getLastHeartbeatTime())
+                .set(TbJob::getVersion, job.getVersion() + 1).set(TbJob::getUpdateTime, LocalDateTime.now())) != 1) {
+            throw new BusinessException(Code.JOB_LEASE_LOST);
+        }
+    }
+
+    private boolean leaseStillValid(TbJob job) {
+        try {
+            return Instant.parse(job.getLeaseExpireTime()).isAfter(Instant.now());
+        } catch (java.time.format.DateTimeParseException | NullPointerException exception) {
+            return false;
+        }
+    }
+
+    private TbJob lockExecutionLease(JobExecutionLeaseDTO lease, boolean allowCanceled) {
+        if (lease == null || lease.jobId() == null || lease.workspaceId() == null
+                || lease.executionToken() == null || lease.executionToken().isBlank()
+                || lease.workerId() == null || lease.workerId().isBlank()) {
+            throw new BusinessException(Code.JOB_LEASE_LOST);
+        }
+        var job = jobMapper.lockExecutionJob(lease.workspaceId(), lease.jobId());
+        if (job == null || !STATUS_RUNNING.equals(job.getStatus())
+                || !Objects.equals(job.getType(), lease.jobType()) || !Objects.equals(job.getCommandId(), lease.commandId())
+                || !Objects.equals(job.getTraceId(), lease.traceId())
+                || !Objects.equals(job.getUserId(), lease.operatorUserId()) || !Objects.equals(job.getAccountId(), lease.accountId())
+                || !Objects.equals(job.getWorkerId(), lease.workerId()) || !Objects.equals(job.getLeaseOwner(), lease.workerId())
+                || !Objects.equals(job.getExecutionToken(), lease.executionToken())) {
+            throw new BusinessException(Code.JOB_LEASE_LOST);
+        }
+        if (!leaseStillValid(job)) {
+            throw new BusinessException(Code.JOB_LEASE_LOST);
+        }
+        if (!allowCanceled && Boolean.TRUE.equals(job.getCancelRequested())) {
+            throw new BusinessException(Code.JOB_CANCELED);
+        }
+        return job;
+    }
 
     /**
      * 创建 Job，并写入初始事件。
@@ -175,6 +958,24 @@ public class JobService {
      */
     @Transactional(rollbackFor = Exception.class)
     public JobVO createJobResponse(WorkspaceRequestContext context, JobCreateForm request) {
+        if (AccountJobTypeEnum.isAccountJob(blankDefault(request.getJobType(), ""))
+                || ContentJobTypeEnum.isContentJob(request.getJobType())
+                || BudgetedGenerationTypeEnum.isJob(request.getJobType())
+                || LegacyPublishJobTypeEnum.contains(request.getJobType())
+                || PublishJobTypeEnum.isPublishJob(blankDefault(request.getJobType(), "").trim())
+                || blankDefault(request.getJobKey(), "").trim().startsWith("publish-plan-target:")
+                || blankDefault(request.getJobKey(), "").startsWith(SOURCE_JOB_KEY_PREFIX)
+                || blankDefault(request.getJobKey(), "").startsWith(CONFIRMED_JOB_KEY_PREFIX)) {
+            throw new BusinessException(Code.COMMAND_STATUS_INVALID);
+        }
+        if (request.getCommandId() != null) {
+            String commandType = commandApplicationService.requireCommandRef(context.getWorkspaceId(), request.getCommandId()).commandType();
+            if (AccountCommandTypeEnum.isOwnerAction(commandType)
+                    || BudgetedGenerationTypeEnum.isCommand(commandType)
+                    || PublishCommandTypeEnum.isOwnerAction(commandType)) {
+                throw new BusinessException(Code.COMMAND_STATUS_INVALID);
+            }
+        }
         return toJobVO(createJob(context, request));
     }
 
@@ -187,6 +988,60 @@ public class JobService {
      */
     @Transactional(rollbackFor = Exception.class)
     public JobRefDTO createJobRef(WorkspaceRequestContext context, JobCreateForm request) {
+        return ExecutionRefs.toJobRef(createJob(context, request));
+    }
+
+    /**
+     * 旧图文入口以原 Command 串行化建任务；历史无键 Job 也必须先核对，禁止重入再次生成。
+     *
+     * @param context 原空间与操作者
+     * @param request 冻结的本次旧图文输入，必须含原 Command 和账号
+     * @return 原任务或首次创建的任务；历史歧义和输入变化直接拒绝
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public JobRefDTO createOrReplayLegacyArticleGenerationRef(WorkspaceRequestContext context, JobCreateForm request) {
+        requireWorkspaceMember(context);
+        workspaceApplicationService.requirePermission(context.getWorkspaceId(), context.getOperatorUserId(),
+                WorkspacePermissionEnum.CONTENT_WRITE);
+        if (request == null || request.getCommandId() == null || request.getAccountId() == null
+                || !Objects.equals(request.getWorkspaceId(), context.getWorkspaceId())
+                || !TASK_TYPE_ARTICLE_GENERATE.equals(request.getJobType())) {
+            throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        }
+        var requestedInput = com.pip.studio.common.util.JsonPayloads.parseJson(request.getInputJson());
+        if (requestedInput == null || !requestedInput.isObject()) {
+            throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        }
+        var command = commandApplicationService.requireCommandRef(context.getWorkspaceId(), request.getCommandId());
+        if (!Objects.equals(command.operatorUserId(), context.getOperatorUserId())
+                || !"content.generate_article".equals(command.commandType())
+                || command.activePlatformAccountId() != null
+                    && !Objects.equals(command.activePlatformAccountId(), request.getAccountId())) {
+            throw new BusinessException(Code.COMMAND_NOT_FOUND);
+        }
+        lockJobCreation("legacy-article-generate", context.getWorkspaceId() + ":" + request.getCommandId());
+        var existing = jobMapper.listLegacyCreationJobs(context.getWorkspaceId(),
+                context.getOperatorUserId(), request.getCommandId(), 2);
+        if (existing != null && !existing.isEmpty()) {
+            if (existing.size() != 1 || !Objects.equals(existing.getFirst().getAccountId(), request.getAccountId())
+                    || !Objects.equals(com.pip.studio.common.util.JsonPayloads.parseJson(existing.getFirst().getInputJson()),
+                        requestedInput)
+                    || !Objects.equals(existing.getFirst().getDeleted(), 0)) {
+                throw new BusinessException(Code.COMMAND_STATUS_INVALID);
+            }
+            var original = jobMapper.selectById(existing.getFirst().getId());
+            if (original == null || !Objects.equals(original.getWorkspaceId(), context.getWorkspaceId())
+                    || !Objects.equals(original.getCommandId(), request.getCommandId())
+                    || !Objects.equals(original.getUserId(), context.getOperatorUserId())
+                    || !Objects.equals(original.getAccountId(), request.getAccountId())
+                    || !TASK_TYPE_ARTICLE_GENERATE.equals(original.getType())
+                    || !Objects.equals(com.pip.studio.common.util.JsonPayloads.parseJson(original.getInputJson()),
+                        requestedInput)) {
+                throw new BusinessException(Code.COMMAND_STATUS_INVALID);
+            }
+            return ExecutionRefs.toJobRef(original);
+        }
+        request.setJobKey(LEGACY_ARTICLE_JOB_KEY_PREFIX + request.getCommandId());
         return ExecutionRefs.toJobRef(createJob(context, request));
     }
 
@@ -661,6 +1516,126 @@ public class JobService {
     }
 
     /**
+     * 单图编辑持原Job行锁登记唯一候选产物；重复本地恢复不能多写或替换产物。
+     * @param lease 原编辑租约
+     * @param candidateId 唯一内容候选ID
+     * @param assetId 原不可变生成图ID
+     * @param documentHash 完整候选文档摘要
+     */
+    @Transactional(propagation = Propagation.MANDATORY, rollbackFor = Exception.class)
+    public void storeImageEditArtifact(JobExecutionLeaseDTO lease, Long candidateId, Long assetId, String documentHash) {
+        var job = lockExecutionLease(lease, false);
+        if (!BudgetedGenerationTypeEnum.IMAGE_EDIT.getValue().equals(job.getType())
+                || candidateId == null || candidateId <= 0 || assetId == null || assetId <= 0
+                || documentHash == null || !documentHash.matches("[a-f0-9]{64}")) {
+            throw new BusinessException(Code.JOB_ARTIFACT_INVALID);
+        }
+        String type = BudgetedGenerationTypeEnum.IMAGE_EDIT.getValue();
+        var payload = OBJECT_MAPPER.createObjectNode().put("candidateId", candidateId.toString())
+                .put("assetId", assetId.toString()).put("documentHash", documentHash);
+        var existing = jobArtifactMapper.selectHandoffArtifacts(job.getWorkspaceId(), job.getId(), type);
+        if (!existing.isEmpty()) {
+            var artifact = existing.get(0);
+            if (existing.size() != 1 || !Objects.equals(artifact.getDeleted(), 0)
+                    || !Objects.equals(artifact.getCommandId(), job.getCommandId())
+                    || !Objects.equals(artifact.getPayloadJson(), payload.toString())
+                    || !"active".equals(artifact.getStatus())) throw new BusinessException(Code.JOB_ARTIFACT_INVALID);
+            return;
+        }
+        if (addJobArtifact(job, type, "单图编辑候选", payload, OBJECT_MAPPER.createObjectNode(), "active") == null) {
+            throw new BusinessException(Code.JOB_ARTIFACT_INVALID);
+        }
+    }
+
+    /**
+     * 只领取图片已归档后的本地收敛租约，不增加模型尝试次数、不再入生成队列。
+     * @param workspaceId 原任务空间
+     * @param jobId 原专用编辑任务
+     * @param commandId 内容Owner已核验的原确认定位
+     * @return 专用本地租约；仍有效、已取消或终态返回null
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public JobExecutionLeaseDTO claimImageEditLocalRecovery(Long workspaceId, Long jobId, Long commandId) {
+        var job = jobMapper.lockExecutionJob(workspaceId, jobId);
+        if (job == null || !BudgetedGenerationTypeEnum.IMAGE_EDIT.getValue().equals(job.getType())
+                || !Objects.equals(job.getCommandId(), commandId) || job.getAccountId() != null
+                || !STATUS_RUNNING.equals(job.getStatus()) || Boolean.TRUE.equals(job.getCancelRequested())
+                || leaseStillValid(job)) return null;
+        var command = commandApplicationService.requireCommandRef(workspaceId, commandId);
+        if (!BudgetedGenerationTypeEnum.IMAGE_EDIT.getCommandType().equals(command.commandType())
+                || !Objects.equals(command.operatorUserId(), job.getUserId())
+                || !CommandService.STATUS_APPROVED.equals(command.status()) || command.confirmedTime() == null
+                || command.quotaReservationId() == null) throw new BusinessException(Code.COMMAND_STATUS_INVALID);
+        String worker = "image-edit-local:" + UUID.randomUUID();
+        job.setWorkerId(worker);
+        job.setLeaseOwner(worker);
+        job.setExecutionToken(UUID.randomUUID().toString());
+        // 恢复只有本地结算和写入，沿原来源任务的稳定短租约上限。
+        String expiry = Instant.now().plusSeconds(SOURCE_JOB_TIMEOUT_SECONDS).truncatedTo(ChronoUnit.SECONDS).toString();
+        job.setLeaseExpireTime(expiry);
+        job.setLeaseExpiresAt(expiry);
+        job.setLastHeartbeatTime(utcNowText());
+        job.setMessage("原图片已归档，正在恢复编辑候选");
+        requireJobUpdate(job);
+        appendJobEvent(job, "job.recovered.local", EXECUTION_STAGE, job.getMessage(),
+                OBJECT_MAPPER.createObjectNode(), "user", STATUS_RUNNING);
+        return new JobExecutionLeaseDTO(job.getId(), job.getWorkspaceId(), job.getCommandId(), job.getUserId(),
+                job.getAccountId(), job.getType(), worker, job.getExecutionToken(), job.getTraceId());
+    }
+
+    /**
+     * 持租约在原 Job 锁事务内登记唯一交接材料，与发布 ready/Job 终态原子提交。
+     * @param lease 原投递 Worker 租约，不能由 HTTP 提供
+     * @param packageVersionId 原冻结发布包版本
+     * @param payloadJson 发布 Owner 构造的固定版本清单
+     * @return 原或新产物定位；同 Job 不同内容拒绝，不覆盖旧材料
+     */
+    @Transactional(propagation = Propagation.MANDATORY, rollbackFor = Exception.class)
+    public com.pip.studio.module.execution.model.dto.JobHandoffArtifactRefDTO storeHandoffArtifact(
+            JobExecutionLeaseDTO lease, Long packageVersionId, String payloadJson) {
+        var job = lockExecutionLease(lease, false);
+        if (!PublishJobTypeEnum.PLAN_TARGET_DELIVER.getValue().equals(job.getType())
+                || packageVersionId == null || packageVersionId <= 0 || payloadJson == null
+                || payloadJson.length() > JobHandoffArtifactQueryService.MAX_PAYLOAD_BYTES) {
+            throw new BusinessException(Code.JOB_ARTIFACT_INVALID);
+        }
+        var payload = com.pip.studio.common.util.JsonPayloads.parseJson(payloadJson);
+        if (payload == null || !payload.isObject() || !payload.path("packageVersionId").isIntegralNumber()
+                || !payload.path("packageVersionId").canConvertToLong()
+                || payload.path("packageVersionId").longValue() != packageVersionId
+                || !payload.path("jobId").isIntegralNumber() || !payload.path("jobId").canConvertToLong()
+                || payload.path("jobId").longValue() != job.getId()
+                || !payload.path("workspaceId").isIntegralNumber() || !payload.path("workspaceId").canConvertToLong()
+                || payload.path("workspaceId").longValue() != job.getWorkspaceId()) {
+            throw new BusinessException(Code.JOB_ARTIFACT_INVALID);
+        }
+        byte[] bytes = payloadJson.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length > JobHandoffArtifactQueryService.MAX_PAYLOAD_BYTES) {
+            throw new BusinessException(Code.JOB_ARTIFACT_INVALID);
+        }
+        String checksum = DigestUtil.sha256Hex(bytes);
+        var existing = handoffArtifacts.find(job.getWorkspaceId(), job.getId());
+        if (existing != null) {
+            if (!checksum.equals(existing.checksum()) || !payloadJson.equals(existing.payloadJson())
+                    || !Objects.equals(job.getCommandId(), existing.commandId())) {
+                throw new BusinessException(Code.JOB_ARTIFACT_INVALID);
+            }
+            return existing;
+        }
+        var artifact = addJobArtifact(job, JobHandoffArtifactQueryService.ARTIFACT_TYPE,
+                "客户端交接清单", payload, OBJECT_MAPPER.createObjectNode()
+                    .put("packageVersionId", packageVersionId).put("providerVerified", false), "ready");
+        if (artifact == null) throw new BusinessException(Code.JOB_ARTIFACT_INVALID);
+        artifact.setPayloadJson(payloadJson);
+        artifact.setChecksum(checksum);
+        artifact.setSizeBytes((long) bytes.length);
+        if (jobArtifactMapper.updateById(artifact) != 1) {
+            throw new BusinessException(Code.JOB_ARTIFACT_INVALID);
+        }
+        return handoffArtifacts.find(job.getWorkspaceId(), job.getId());
+    }
+
+    /**
      * 追加 Job 事件。
      *
      * @param context 工作空间上下文
@@ -703,6 +1678,7 @@ public class JobService {
      */
     @Transactional(rollbackFor = Exception.class)
     public JobEventVO appendEventResponse(WorkspaceRequestContext context, JobEventAppendForm request) {
+        rejectAccountJobHttpMutation(context, request.getJobId());
         return toJobEventVO(appendEvent(context, request));
     }
 
@@ -715,6 +1691,10 @@ public class JobService {
      */
     @Transactional(rollbackFor = Exception.class)
     public TbJobArtifact addArtifact(WorkspaceRequestContext context, JobArtifactAddForm request) {
+        if (request == null || request.getArtifactType() == null || request.getArtifactType().isBlank()
+                || JobHandoffArtifactQueryService.ARTIFACT_TYPE.equals(request.getArtifactType().trim())) {
+            throw new BusinessException(Code.JOB_ARTIFACT_INVALID);
+        }
         requireWorkspaceMember(context);
         TbJob job = requireJob(context.getWorkspaceId(), request.getJobId());
         Long commandId = commandIdFromRequestOrJob(context.getWorkspaceId(), request.getCommandId(), job);
@@ -750,6 +1730,7 @@ public class JobService {
      */
     @Transactional(rollbackFor = Exception.class)
     public JobArtifactVO addArtifactResponse(WorkspaceRequestContext context, JobArtifactAddForm request) {
+        rejectAccountJobHttpMutation(context, request.getJobId());
         return toJobArtifactVO(addArtifact(context, request));
     }
 
@@ -910,6 +1891,15 @@ public class JobService {
     public JobDetail getJobDetail(Long workspaceId, Long jobId, Long operatorUserId) {
         requireWorkspaceMember(workspaceId, operatorUserId);
         TbJob job = requireJob(workspaceId, jobId);
+        if (AccountJobTypeEnum.isAccountJob(job.getType())) {
+            workspaceApplicationService.requirePermission(workspaceId, operatorUserId, WorkspacePermissionEnum.ACCOUNT_READ);
+        }
+        if (PublishJobTypeEnum.isPublishJob(job.getType()) || LegacyPublishJobTypeEnum.contains(job.getType())) {
+            workspaceApplicationService.requirePermission(workspaceId, operatorUserId, WorkspacePermissionEnum.PUBLISH_READ);
+        }
+        if (ContentJobTypeEnum.isContentJob(job.getType()) || BudgetedGenerationTypeEnum.isJob(job.getType())) {
+            workspaceApplicationService.requirePermission(workspaceId, operatorUserId, WorkspacePermissionEnum.CONTENT_READ);
+        }
         List<TbJobEvent> events = jobEventMapper.selectList(new LambdaQueryWrapper<TbJobEvent>()
                 .eq(TbJobEvent::getWorkspaceId, workspaceId)
                 .eq(TbJobEvent::getJobId, jobId)
@@ -1108,6 +2098,16 @@ public class JobService {
     }
 
     private String localizeTaskType(String type) {
+        if (ContentJobTypeEnum.isGeneration(type)) {
+            return ContentJobTypeEnum.IMAGE_GENERATE.getValue().equals(type)
+                    ? ContentJobTypeEnum.IMAGE_GENERATE.getDesc() : ContentJobTypeEnum.ARTICLE_GENERATE.getDesc();
+        }
+        if (ContentJobTypeEnum.isSourceResolution(type)) {
+            return ContentJobTypeEnum.SOURCE_RESOLVE.getDesc();
+        }
+        if (AccountJobTypeEnum.isAccountJob(type)) {
+            return AccountJobTypeEnum.CONNECTION.getDesc();
+        }
         if (HotspotJobTypeEnum.isHotspotJobType(type)) {
             return HotspotJobTypeEnum.descOrRaw(type);
         }
@@ -1141,6 +2141,16 @@ public class JobService {
             throw new BusinessException(Code.JOB_NOT_FOUND);
         }
         return job;
+    }
+
+    private void rejectAccountJobHttpMutation(WorkspaceRequestContext context, Long jobId) {
+        requireWorkspaceMember(context);
+        String type = requireJob(context.getWorkspaceId(), jobId).getType();
+        if (AccountJobTypeEnum.isAccountJob(type) || ContentJobTypeEnum.isContentJob(type) || BudgetedGenerationTypeEnum.isJob(type)
+                || LegacyPublishJobTypeEnum.contains(type)
+                || PublishJobTypeEnum.isPublishJob(type)) {
+            throw new BusinessException(Code.COMMAND_STATUS_INVALID);
+        }
     }
 
     private JobVO toJobVO(TbJob job) {

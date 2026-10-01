@@ -50,6 +50,18 @@ public class TbPublishReceipt extends BaseEntity {
     @TableField("f_external_ref_id")
     private String externalRefId;
 
+    @Schema(description = "已验签的平台审核事件标识，仅 providerStatus 回执使用")
+    @TableField("f_provider_event_id")
+    private String providerEventId;
+
+    @Schema(description = "同一投稿的审核事件递增序号，乱序到达不改变最新结果")
+    @TableField("f_provider_sequence")
+    private Long providerSequence;
+
+    @Schema(description = "平台事件 UTC 时间，不作为结果先后顺序")
+    @TableField("f_provider_occurred_at_utc")
+    private LocalDateTime providerOccurredAtUtc;
+
     @Schema(description = "外部 URL")
     @TableField("f_external_url")
     private String externalUrl;

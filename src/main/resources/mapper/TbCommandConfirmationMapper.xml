@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.execution.mapper.TbCommandConfirmationMapper">
+    <update id="finishPermissionConfirmation">
+        UPDATE tb_command_confirmation
+        SET f_status = #{decision}, f_confirm_user_id = #{operatorId},
+            f_confirm_time = timezone('UTC', clock_timestamp()), f_decision_json = #{decisionJson},
+            f_update_user_id = #{operatorId}, f_update_time = timezone('UTC', clock_timestamp()),
+            f_version = f_version + 1
+        WHERE f_workspace_id = #{workspaceId} AND f_command_id = #{commandId}
+          AND f_confirmation_type = #{confirmationType} AND f_status = #{pendingStatus} AND f_deleted = 0
+    </update>
+</mapper>

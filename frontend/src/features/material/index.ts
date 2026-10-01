@@ -34,3 +34,21 @@ export { default as TemplateManagerRouteView } from "./ui/TemplateManagerRouteVi
 export { default as TemplateScopeSidebar } from "./ui/TemplateScopeSidebar.vue";
 export { default as TemplateStatsPanel } from "./ui/TemplateStatsPanel.vue";
 export { useTemplateManagerRuntime } from "./model/runtime/useTemplateManagerRuntime";
+export { uploadCreationFile } from "./api/creation-file.api";
+export type { CreationFile } from "./api/creation-file.api";
+export {
+  IMMUTABLE_IMAGE_MAX_BYTES,
+  uploadImmutableImage,
+  recoverImmutableImage,
+  getImmutableImage,
+  listImmutableImages,
+  readImmutableImage,
+  previewRegisteredImage,
+  archiveRegisteredImage,
+  recoverRegisteredImage,
+} from "./api/immutable-image.api";
+export type { ImmutableImage, ImmutableImagePage, ImmutableImageReference } from "./api/immutable-image.api";
+export type { RegisteredImageSnapshot, RegisteredImageArchivePayload } from "./api/immutable-image.api";
+export { useImmutableImageUrls } from "./model/useImmutableImageUrls";
+export { default as ImmutableImagePicker } from "./ui/ImmutableImagePicker.vue";
+export { default as ImmutableImagePreview } from "./ui/ImmutableImagePreview.vue";

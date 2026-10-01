@@ -1,10 +1,12 @@
 import { createApp, h, nextTick, type App } from "vue";
+import { createMemoryHistory, createRouter } from "vue-router";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { InspirationIdea } from "@/entities/inspiration";
 import type { HotspotItem } from "../api";
 import type { IdeasState } from "../model/types";
 import IdeasPageView from "./IdeasPageView.vue";
+import type { HotspotAdoptionAction } from "./IdeasPageView.vue";
 
 interface MountedView {
   app: App;
@@ -1050,7 +1052,7 @@ describe("IdeasPageView hotspot detail actions", () => {
     expect(document.body.querySelector("[aria-label='拓展热点话题']")).toBeNull();
   });
 
-  it("renders backend expansion options and emits selected expansion item", async () => {
+  it("renders a legacy expansion and adopts its selected direction", async () => {
     const selected: unknown[] = [];
     const idea: InspirationIdea = {
       id: 101,
@@ -1096,7 +1098,10 @@ describe("IdeasPageView hotspot detail actions", () => {
           },
         ],
       },
-      (payload) => selected.push(payload)
+      () => {},
+      () => {},
+      () => {},
+      { "onAdopt-hotspot": (payload: HotspotAdoptionAction) => selected.push(payload) }
     );
 
     await nextTick();
@@ -1113,12 +1118,12 @@ describe("IdeasPageView hotspot detail actions", () => {
     expect(document.body.textContent).toContain("先讲事件");
 
     const createButton = Array.from(document.body.querySelectorAll("button")).find((button) =>
-      button.textContent?.includes("保存选题")
+      button.textContent?.includes("用选中方向创作")
     );
     createButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 
     expect(createButton).toBeTruthy();
-    expect(selected[0]).toMatchObject({ sessionId: "session-001", sessionItemId: 1 });
+    expect(selected[0]).toMatchObject({ sessionId: "session-001", candidateId: "1" });
   });
 });
 
@@ -1203,13 +1208,16 @@ function mountView(
         sourceLabel: () => "Hacker News",
         state,
         platformOptions: [],
+        workspaceId: "1",
+        identity: "1:test",
+        authenticated: true,
+        writable: true,
         publishedEnd: "",
         publishedStart: "",
         onCloseHotspotDetail: () => {},
         onOpenIdea,
         onOpenHotspotDetail,
         onOpenHotspotExpansion,
-        onGenerateHotspotExpansion: () => {},
         onPreviewHotspotArticle,
         onRefreshHotspots,
         onSelectHotspotExpansionItem,
@@ -1218,6 +1226,7 @@ function mountView(
         ...propOverrides,
       }),
   });
+  app.use(createRouter({ history: createMemoryHistory(), routes: [{ path: "/", component: IdeasPageView }] }));
   document.body.appendChild(host);
   app.mount(host);
   return { app, host };

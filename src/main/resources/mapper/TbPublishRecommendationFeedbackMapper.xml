@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.publish.mapper.TbPublishRecommendationFeedbackMapper">
+    <insert id="mark">
+        INSERT INTO tb_publish_recommendation_feedback
+            (f_id, f_workspace_id, f_operator_user_id, f_content_body_id, f_platform_account_id,
+             f_reason, f_active, f_create_time, f_update_time)
+        VALUES (#{row.id}, #{row.workspaceId}, #{row.operatorUserId}, #{row.contentBodyId},
+                #{row.platformAccountId}, #{row.reason}, true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+        ON CONFLICT (f_workspace_id, f_operator_user_id, f_content_body_id, f_platform_account_id)
+        DO UPDATE SET f_reason = EXCLUDED.f_reason, f_active = true, f_update_time = CURRENT_TIMESTAMP
+        WHERE NOT tb_publish_recommendation_feedback.f_active
+           OR tb_publish_recommendation_feedback.f_reason != EXCLUDED.f_reason
+    </insert>
+
+    <update id="clear">
+        UPDATE tb_publish_recommendation_feedback
+        SET f_active = false, f_update_time = CURRENT_TIMESTAMP
+        WHERE f_workspace_id = #{workspaceId} AND f_operator_user_id = #{operatorUserId}
+          AND f_content_body_id = #{contentBodyId} AND f_active
+    </update>
+
+    <select id="countActive" resultType="int">
+        SELECT COUNT(*) FROM tb_publish_recommendation_feedback
+        WHERE f_workspace_id = #{workspaceId} AND f_operator_user_id = #{operatorUserId}
+          AND f_content_body_id = #{contentBodyId} AND f_active
+    </select>
+
+    <select id="selectActiveAccountIds" resultType="long">
+        SELECT f_platform_account_id FROM tb_publish_recommendation_feedback
+        WHERE f_workspace_id = #{workspaceId} AND f_operator_user_id = #{operatorUserId}
+          AND f_content_body_id = #{contentBodyId} AND f_active
+          AND f_platform_account_id IN
+          <foreach collection="accountIds" item="accountId" open="(" separator="," close=")">
+              #{accountId}
+          </foreach>
+    </select>
+</mapper>

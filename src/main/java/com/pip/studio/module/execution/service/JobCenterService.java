@@ -9,11 +9,22 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.pip.studio.common.code.Code;
 import com.pip.studio.common.constant.BasicConstant;
 import com.pip.studio.common.enums.HotspotJobTypeEnum;
+import com.pip.studio.common.enums.BudgetedGenerationTypeEnum;
+import com.pip.studio.common.enums.LegacyPublishJobTypeEnum;
+import com.pip.studio.module.inspiration.service.subscription.SubscriptionExpansionService;
+import com.pip.studio.common.enums.AccountJobTypeEnum;
+import com.pip.studio.common.enums.PublishJobTypeEnum;
+import com.pip.studio.common.enums.ContentJobTypeEnum;
+import com.pip.studio.common.enums.WorkspacePermissionEnum;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.module.account.model.dto.PlatformAccountShellDTO;
 import com.pip.studio.module.account.service.PlatformAccountService;
 import com.pip.studio.module.content.model.dto.JobTaskArticleSnapshotDTO;
 import com.pip.studio.module.content.service.ContentService;
+import com.pip.studio.module.content.service.CreativeGenerationService;
+import com.pip.studio.module.content.service.CreativeReplicaAnalysisService;
+import com.pip.studio.module.content.service.ContentEditService;
+import com.pip.studio.module.content.service.ContentImageEditService;
 import com.pip.studio.module.execution.entity.TbJobEvent;
 import com.pip.studio.module.execution.entity.TbJobArtifact;
 import com.pip.studio.module.execution.entity.TbJob;
@@ -47,10 +58,13 @@ import com.pip.studio.module.execution.model.vo.JobTaskVO;
 import com.pip.studio.module.execution.model.vo.JobArtifactVO;
 import com.pip.studio.module.execution.model.vo.JobEventVO;
 import com.pip.studio.module.workspace.service.WorkspaceContextService;
+import com.pip.studio.module.workspace.service.WorkspaceService;
+import com.pip.studio.module.workspace.model.dto.WorkspaceShellDTO;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
 import com.pip.studio.module.admin.service.SystemSettingService;
 import com.pip.studio.module.user.service.UserService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -75,6 +89,7 @@ import java.util.stream.Stream;
  */
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class JobCenterService {
 
     /**
@@ -106,20 +121,44 @@ public class JobCenterService {
      * 普通用户可见的任务类型集合。
      */
     private static final List<String> USER_VISIBLE_TASK_TYPES = Stream.concat(
-            Stream.of("article_generate", "sticker_publish"),
+            Stream.of("article_generate", "sticker_publish", AccountJobTypeEnum.CONNECTION.getValue(),
+                    ContentJobTypeEnum.SOURCE_RESOLVE.getValue(), ContentJobTypeEnum.ARTICLE_GENERATE.getValue(),
+                    ContentJobTypeEnum.IMAGE_GENERATE.getValue(),
+                    BudgetedGenerationTypeEnum.REPLICA_ANALYSIS.getValue(),
+                    BudgetedGenerationTypeEnum.ARTICLE_EDIT.getValue(),
+                    BudgetedGenerationTypeEnum.IMAGE_EDIT.getValue()),
             HotspotJobTypeEnum.userVisibleValues().stream()
     ).toList();
     /**
      * 队列调度可执行的任务类型集合。
      */
     private static final List<String> QUEUE_TASK_TYPES = Stream.concat(
-            Stream.of("article_generate", "article_publish", "sticker_publish", "cover_generate", "article_inline_images"),
+            Stream.of("article_generate", "article_publish", "sticker_publish", "cover_generate", "article_inline_images",
+                    AccountJobTypeEnum.CONNECTION.getValue(), ContentJobTypeEnum.SOURCE_RESOLVE.getValue(),
+                    ContentJobTypeEnum.ARTICLE_GENERATE.getValue(), ContentJobTypeEnum.IMAGE_GENERATE.getValue(),
+                    BudgetedGenerationTypeEnum.REPLICA_ANALYSIS.getValue(),
+                    BudgetedGenerationTypeEnum.ARTICLE_EDIT.getValue(),
+                    BudgetedGenerationTypeEnum.IMAGE_EDIT.getValue(),
+                    PublishJobTypeEnum.PLAN_TARGET_DELIVER.getValue()),
             HotspotJobTypeEnum.queueValues().stream()
     ).toList();
     /**
      * 允许返回给客户端的任务输出字段集合。
      */
     private static final Set<String> PUBLIC_OUTPUT_KEYS = Set.of(
+            "sourceSnapshotId",
+            "sourceSnapshotHash",
+            "briefId",
+            "briefVersion",
+            "sourceCount",
+            "readableSourceCount",
+            "accountId",
+            "jobId",
+            "operation",
+            "identityVersion",
+            "authVersion",
+            "authStatus",
+            "providerRevoked",
             "agent_runtime",
             "agent_trace",
             "article_id",
@@ -131,6 +170,9 @@ public class JobCenterService {
             "contentSource",
             "contentStatus",
             "contentItemId",
+            "candidateBodyId",
+            "bodyHash",
+            "meteringStatus",
             "cooldownCount",
             "count",
             "draft_refined",
@@ -153,6 +195,9 @@ public class JobCenterService {
             "partial_preview",
             "plannedChannelCount",
             "publishAttemptId",
+            "planId",
+            "recoveryDisposition",
+            "externalEffectUnknown",
             "publishPackageId",
             "publish_message",
             "published",
@@ -189,6 +234,12 @@ public class JobCenterService {
     private final WorkspaceContextService workspaceContextResolver;
     private final CommandService commandApplicationService;
     private final JobService jobApplicationService;
+    private final CreativeGenerationService creativeGenerationService;
+    private final CreativeReplicaAnalysisService replicaAnalysisService;
+    private final ContentEditService contentEditService;
+    private final ContentImageEditService contentImageEditService;
+    private final SubscriptionExpansionService subscriptionExpansionService;
+    private final WorkspaceService workspaceService;
 
     /**
      * 查询当前用户 typed 任务列表。
@@ -338,6 +389,10 @@ public class JobCenterService {
                     .orderByAsc(TbJob::getId)
                     .last("limit " + QUEUED_RECOVERY_BATCH_LIMIT));
             for (TbJob task : queuedTasks) {
+                if (LegacyPublishJobTypeEnum.contains(task.getType()) && legacyPublishHasExecutionEvidence(task)) {
+                    markLegacyPublishUnknown(task, "queued", utcNowText());
+                    continue;
+                }
                 jobQueueDispatchService.enqueue(task);
             }
         } finally {
@@ -421,6 +476,45 @@ public class JobCenterService {
             return failure(resolved.code());
         }
         TbJob task = resolved.task();
+        if (PublishJobTypeEnum.isPublishJob(task.getType())) {
+            return failure(Code.COMMAND_STATUS_INVALID);
+        }
+        if (LegacyPublishJobTypeEnum.contains(task.getType())) {
+            workspaceService.requirePermission(task.getWorkspaceId(), user.userId(), WorkspacePermissionEnum.PUBLISH_WRITE);
+            if (List.of("unknown", "completed", "failed", "canceled").contains(JobPayloads.text(task.getStatus()))) {
+                return failure(Code.COMMAND_STATUS_INVALID);
+            }
+            if ("queued".equals(task.getStatus()) && legacyPublishHasExecutionEvidence(task)) {
+                markLegacyPublishUnknown(task, "queued", utcNowText());
+                return failure(Code.COMMAND_STATUS_INVALID);
+            }
+        }
+        if (AccountJobTypeEnum.isAccountJob(task.getType()) || ContentJobTypeEnum.isContentJob(task.getType())
+                || BudgetedGenerationTypeEnum.isInspirationExpansionJob(task.getType())
+                || BudgetedGenerationTypeEnum.REPLICA_ANALYSIS.getValue().equals(task.getType())
+                || BudgetedGenerationTypeEnum.ARTICLE_EDIT.getValue().equals(task.getType())
+                || BudgetedGenerationTypeEnum.IMAGE_EDIT.getValue().equals(task.getType())) {
+            var context = WorkspaceRequestContext.builder().workspaceId(task.getWorkspaceId())
+                    .operatorUserId(user.userId()).requestSource("web").build();
+            if (BudgetedGenerationTypeEnum.REPLICA_ANALYSIS.getValue().equals(task.getType())) {
+                replicaAnalysisService.cancelJob(context, taskId);
+            } else if (BudgetedGenerationTypeEnum.ARTICLE_EDIT.getValue().equals(task.getType())) {
+                contentEditService.cancelJob(context, taskId);
+            } else if (BudgetedGenerationTypeEnum.IMAGE_EDIT.getValue().equals(task.getType())) {
+                contentImageEditService.cancelJob(context, taskId);
+            } else if (BudgetedGenerationTypeEnum.isInspirationExpansionJob(task.getType())) {
+                subscriptionExpansionService.cancelJob(context, taskId);
+            } else if (ContentJobTypeEnum.isSourceResolution(task.getType())) {
+                jobApplicationService.cancelSourceResolutionJob(context, taskId);
+            } else if (ContentJobTypeEnum.isGeneration(task.getType())) {
+                creativeGenerationService.cancelJob(context, taskId);
+            } else {
+                jobApplicationService.cancelConfirmedJob(context, taskId);
+            }
+            var payload = OBJECT_MAPPER.createObjectNode().put("ok", true).put("message", "已处理取消请求。");
+            payload.set("task", jobDetail(user, taskId).payload().path("task"));
+            return operationResult(Code.SUCCESS, payload);
+        }
         TbCommandRequest command = createTaskActionCommand(user, task, "task.cancel", "task.cancel:" + task.getId(), "normal", "/execution/job/cancel");
         String now = utcNowText();
         String beforeStatus = JobPayloads.valueOrEmpty(task.getStatus());
@@ -1035,9 +1129,32 @@ public class JobCenterService {
      * @return 任务实体列表
      */
     public List<TbJob> listRootJobs(Long userId, Long accountId, Integer limit) {
+        List<Long> visibleWorkspaceIds = userId == null ? List.of() : workspaceService.listActiveWorkspaceShells(userId)
+                .stream().map(WorkspaceShellDTO::id).toList();
         LambdaQueryWrapper<TbJob> query = new LambdaQueryWrapper<TbJob>()
                 .eq(userId != null, TbJob::getUserId, userId)
                 .in(TbJob::getType, USER_VISIBLE_TASK_TYPES)
+                .and(visible -> {
+                    visible.notIn(TbJob::getType, AccountJobTypeEnum.CONNECTION.getValue(),
+                            ContentJobTypeEnum.SOURCE_RESOLVE.getValue(), ContentJobTypeEnum.ARTICLE_GENERATE.getValue(),
+                            ContentJobTypeEnum.IMAGE_GENERATE.getValue(),
+                            BudgetedGenerationTypeEnum.REPLICA_ANALYSIS.getValue(),
+                            BudgetedGenerationTypeEnum.ARTICLE_EDIT.getValue(),
+                            BudgetedGenerationTypeEnum.IMAGE_EDIT.getValue(),
+                            BudgetedGenerationTypeEnum.SUBSCRIPTION_EXPANSION.getValue(),
+                            BudgetedGenerationTypeEnum.HOTSPOT_EXPANSION.getValue());
+                    if (!visibleWorkspaceIds.isEmpty()) {
+                        visible.or(accountJobs -> accountJobs.in(TbJob::getType, AccountJobTypeEnum.CONNECTION.getValue(),
+                                        ContentJobTypeEnum.SOURCE_RESOLVE.getValue(), ContentJobTypeEnum.ARTICLE_GENERATE.getValue(),
+                                        ContentJobTypeEnum.IMAGE_GENERATE.getValue(),
+                                        BudgetedGenerationTypeEnum.REPLICA_ANALYSIS.getValue(),
+                                        BudgetedGenerationTypeEnum.ARTICLE_EDIT.getValue(),
+                                        BudgetedGenerationTypeEnum.IMAGE_EDIT.getValue(),
+                                        BudgetedGenerationTypeEnum.SUBSCRIPTION_EXPANSION.getValue(),
+                                        BudgetedGenerationTypeEnum.HOTSPOT_EXPANSION.getValue())
+                                .in(TbJob::getWorkspaceId, visibleWorkspaceIds));
+                    }
+                })
                 .orderByDesc(TbJob::getCreateTime)
                 .orderByDesc(TbJob::getId);
         if (accountId != null) {
@@ -1355,6 +1472,17 @@ public class JobCenterService {
                 .eq(TbJob::getLeaseOwner, cleanWorkerId)
                 .eq(TbJob::getWorkerId, cleanWorkerId)
                 .eq(TbJob::getExecutionToken, cleanExecutionToken)
+                .and(valid -> valid.notIn(TbJob::getType, AccountJobTypeEnum.CONNECTION.getValue(),
+                                ContentJobTypeEnum.SOURCE_RESOLVE.getValue(), ContentJobTypeEnum.ARTICLE_GENERATE.getValue(),
+                                ContentJobTypeEnum.IMAGE_GENERATE.getValue(),
+                                BudgetedGenerationTypeEnum.REPLICA_ANALYSIS.getValue(),
+                                BudgetedGenerationTypeEnum.ARTICLE_EDIT.getValue(),
+                                BudgetedGenerationTypeEnum.IMAGE_EDIT.getValue(),
+                                BudgetedGenerationTypeEnum.SUBSCRIPTION_EXPANSION.getValue(),
+                                BudgetedGenerationTypeEnum.HOTSPOT_EXPANSION.getValue(),
+                                PublishJobTypeEnum.PLAN_TARGET_DELIVER.getValue())
+                        .or(accountJob -> accountJob.gt(TbJob::getLeaseExpireTime, now)
+                                .eq(TbJob::getCancelRequested, false)))
                 .set(TbJob::getLeaseExpiresAt, leaseExpireTime)
                 .set(TbJob::getLeaseExpireTime, leaseExpireTime)
                 .set(TbJob::getLastHeartbeatTime, now)
@@ -1535,6 +1663,25 @@ public class JobCenterService {
         boolean ownedByUser = task != null && user != null && Objects.equals(task.getUserId(), user.userId());
         if (task == null || (!ownedByUser && !isAdminHotspotTask(user, task))) {
             return new JobResolveResult(null, Code.TASK_NOT_FOUND);
+        }
+        if (PublishJobTypeEnum.isPublishJob(task.getType()) || LegacyPublishJobTypeEnum.contains(task.getType())) {
+            try {
+                workspaceContextResolver.resolveExecution(task.getWorkspaceId(), user.userId(), "web",
+                        task.getTraceId(), WorkspacePermissionEnum.PUBLISH_READ);
+            } catch (BusinessException exception) {
+                return new JobResolveResult(null, Code.TASK_NOT_FOUND);
+            }
+        }
+        if (AccountJobTypeEnum.isAccountJob(task.getType()) || ContentJobTypeEnum.isContentJob(task.getType())
+                || BudgetedGenerationTypeEnum.isJob(task.getType())) {
+            try {
+                workspaceContextResolver.resolveExecution(task.getWorkspaceId(), user.userId(), "web",
+                        task.getTraceId(), (ContentJobTypeEnum.isContentJob(task.getType())
+                            || BudgetedGenerationTypeEnum.isJob(task.getType()))
+                            ? WorkspacePermissionEnum.CONTENT_READ : WorkspacePermissionEnum.ACCOUNT_READ);
+            } catch (BusinessException exception) {
+                return new JobResolveResult(null, Code.TASK_NOT_FOUND);
+            }
         }
         return new JobResolveResult(task, Code.SUCCESS);
     }
@@ -2023,10 +2170,19 @@ public class JobCenterService {
      * @return 重试数据；空对象表示当前任务类型不支持重试
      */
     private ObjectNode retryJobPayload(TbJob task) {
+        if (task != null && (PublishJobTypeEnum.isPublishJob(task.getType())
+                || LegacyPublishJobTypeEnum.contains(task.getType()))) {
+            return JobPayloads.objectNode();
+        }
         ObjectNode inputPayload = JobPayloads.parseObject(task.getInputJson());
         ObjectNode outputPayload = JobPayloads.parseObject(task.getOutputJson());
         ObjectNode result = JobPayloads.objectNode();
         String type = JobPayloads.text(task.getType());
+        // 内容和账号 Owner 负责重试意图；不能复制旧 Command 或重发已开始的收费步骤。
+        if (AccountJobTypeEnum.isAccountJob(type) || ContentJobTypeEnum.isContentJob(type)
+                || BudgetedGenerationTypeEnum.isJob(type)) {
+            return result;
+        }
         if ("article_generate".equals(type)) {
             result.put("kind", "article_generate");
             putNullable(result, "user_id", task.getUserId());
@@ -2264,6 +2420,25 @@ public class JobCenterService {
      * @return 类型文案
      */
     private String localizeTaskType(String type) {
+        if (ContentJobTypeEnum.isGeneration(type)) {
+            return ContentJobTypeEnum.IMAGE_GENERATE.getValue().equals(type)
+                    ? ContentJobTypeEnum.IMAGE_GENERATE.getDesc() : ContentJobTypeEnum.ARTICLE_GENERATE.getDesc();
+        }
+        if (BudgetedGenerationTypeEnum.REPLICA_ANALYSIS.getValue().equals(type)) {
+            return BudgetedGenerationTypeEnum.REPLICA_ANALYSIS.getDesc();
+        }
+        if (BudgetedGenerationTypeEnum.ARTICLE_EDIT.getValue().equals(type)) {
+            return BudgetedGenerationTypeEnum.ARTICLE_EDIT.getDesc();
+        }
+        if (BudgetedGenerationTypeEnum.IMAGE_EDIT.getValue().equals(type)) {
+            return BudgetedGenerationTypeEnum.IMAGE_EDIT.getDesc();
+        }
+        if (ContentJobTypeEnum.isSourceResolution(type)) {
+            return ContentJobTypeEnum.SOURCE_RESOLVE.getDesc();
+        }
+        if (AccountJobTypeEnum.isAccountJob(type)) {
+            return AccountJobTypeEnum.CONNECTION.getDesc();
+        }
         if (HotspotJobTypeEnum.isHotspotJobType(type)) {
             return HotspotJobTypeEnum.queueLabelOrRaw(type);
         }
@@ -2294,6 +2469,7 @@ public class JobCenterService {
             case "running" -> "执行中";
             case "completed" -> "已完成";
             case "failed" -> "失败";
+            case "unknown" -> "结果待核对";
             case "canceled" -> "已取消";
             default -> JobPayloads.valueOrEmpty(status);
         };
@@ -2466,6 +2642,18 @@ public class JobCenterService {
         List<TbJob> tasks = jobMapper.selectList(new LambdaQueryWrapper<TbJob>()
                 .in(TbJob::getStatus, statuses)
                 .notLikeRight(TbJob::getType, "pipeline.")
+                .ne(TbJob::getType, AccountJobTypeEnum.CONNECTION.getValue())
+                .ne(TbJob::getType, ContentJobTypeEnum.SOURCE_RESOLVE.getValue())
+                .ne(TbJob::getType, ContentJobTypeEnum.ARTICLE_GENERATE.getValue())
+                .ne(TbJob::getType, ContentJobTypeEnum.IMAGE_GENERATE.getValue())
+                .ne(TbJob::getType, BudgetedGenerationTypeEnum.REPLICA_ANALYSIS.getValue())
+                .ne(TbJob::getType, BudgetedGenerationTypeEnum.ARTICLE_EDIT.getValue())
+                .ne(TbJob::getType, BudgetedGenerationTypeEnum.IMAGE_EDIT.getValue())
+                .ne(TbJob::getType, BudgetedGenerationTypeEnum.SUBSCRIPTION_EXPANSION.getValue())
+                .ne(TbJob::getType, BudgetedGenerationTypeEnum.HOTSPOT_EXPANSION.getValue())
+                .ne(TbJob::getType, LegacyPublishJobTypeEnum.ARTICLE.getValue())
+                .ne(TbJob::getType, LegacyPublishJobTypeEnum.STICKER.getValue())
+                .ne(TbJob::getType, PublishJobTypeEnum.PLAN_TARGET_DELIVER.getValue())
                 .orderByAsc(TbJob::getUpdateTime)
                 .orderByAsc(TbJob::getId)
                 .last("limit " + Math.max(1, limit)));
@@ -2492,6 +2680,42 @@ public class JobCenterService {
                 .orderByAsc(TbJob::getId)
                 .last("limit " + STALE_RECOVERY_BATCH_LIMIT));
         for (TbJob task : staleTasks) {
+            if (BudgetedGenerationTypeEnum.REPLICA_ANALYSIS.getValue().equals(task.getType())) {
+                replicaAnalysisService.recoverJob(task.getWorkspaceId(), task.getId());
+                continue;
+            }
+            if (BudgetedGenerationTypeEnum.ARTICLE_EDIT.getValue().equals(task.getType())) {
+                contentEditService.recoverJob(task.getWorkspaceId(), task.getId());
+                continue;
+            }
+            if (BudgetedGenerationTypeEnum.IMAGE_EDIT.getValue().equals(task.getType())) {
+                contentImageEditService.recoverJob(task.getWorkspaceId(), task.getId());
+                continue;
+            }
+            if (BudgetedGenerationTypeEnum.isInspirationExpansionJob(task.getType())) {
+                subscriptionExpansionService.recoverJob(task.getWorkspaceId(), task.getId());
+                continue;
+            }
+            if (PublishJobTypeEnum.isPublishJob(task.getType())) {
+                try {
+                    jobApplicationService.recoverPublishJob(task.getWorkspaceId(), task.getId());
+                } catch (Exception exception) {
+                    log.warn("发布任务恢复未提交，jobId={}，保留占用等待后续核对", task.getId());
+                }
+                continue;
+            }
+            if (ContentJobTypeEnum.isGeneration(task.getType())) {
+                creativeGenerationService.recover(task.getWorkspaceId(), task.getId());
+                continue;
+            }
+            if (ContentJobTypeEnum.isSourceResolution(task.getType())) {
+                jobApplicationService.recoverSourceResolutionJob(task.getWorkspaceId(), task.getId());
+                continue;
+            }
+            if (AccountJobTypeEnum.isAccountJob(task.getType())) {
+                jobApplicationService.recoverConfirmedJob(task.getWorkspaceId(), task.getId());
+                continue;
+            }
             TbJob recovered = recoverStaleTask(task, now);
             if (recovered != null) {
                 jobQueueDispatchService.enqueue(recovered);
@@ -2514,6 +2738,46 @@ public class JobCenterService {
                 .orderByAsc(TbJob::getId)
                 .last("limit " + CANCELED_QUEUE_BATCH_LIMIT));
         for (TbJob task : tasks) {
+            if (LegacyPublishJobTypeEnum.contains(task.getType()) && legacyPublishHasExecutionEvidence(task)) {
+                markLegacyPublishUnknown(task, "queued", now);
+                continue;
+            }
+            if (BudgetedGenerationTypeEnum.REPLICA_ANALYSIS.getValue().equals(task.getType())) {
+                replicaAnalysisService.recoverJob(task.getWorkspaceId(), task.getId());
+                continue;
+            }
+            if (BudgetedGenerationTypeEnum.ARTICLE_EDIT.getValue().equals(task.getType())) {
+                contentEditService.recoverJob(task.getWorkspaceId(), task.getId());
+                continue;
+            }
+            if (BudgetedGenerationTypeEnum.IMAGE_EDIT.getValue().equals(task.getType())) {
+                contentImageEditService.recoverJob(task.getWorkspaceId(), task.getId());
+                continue;
+            }
+            if (BudgetedGenerationTypeEnum.isInspirationExpansionJob(task.getType())) {
+                subscriptionExpansionService.recoverJob(task.getWorkspaceId(), task.getId());
+                continue;
+            }
+            if (PublishJobTypeEnum.isPublishJob(task.getType())) {
+                try {
+                    jobApplicationService.recoverPublishJob(task.getWorkspaceId(), task.getId());
+                } catch (Exception exception) {
+                    log.warn("发布任务取消收尾未提交，jobId={}，保留原事实", task.getId());
+                }
+                continue;
+            }
+            if (ContentJobTypeEnum.isSourceResolution(task.getType())) {
+                jobApplicationService.recoverSourceResolutionJob(task.getWorkspaceId(), task.getId());
+                continue;
+            }
+            if (ContentJobTypeEnum.isGeneration(task.getType())) {
+                creativeGenerationService.recover(task.getWorkspaceId(), task.getId());
+                continue;
+            }
+            if (AccountJobTypeEnum.isAccountJob(task.getType())) {
+                jobApplicationService.recoverConfirmedJob(task.getWorkspaceId(), task.getId());
+                continue;
+            }
             task.setStatus("canceled");
             task.setFinishedAt(now);
             task.setWorkerId(null);
@@ -2535,7 +2799,13 @@ public class JobCenterService {
      * @param now  当前 UTC 时间
      */
     private TbJob recoverStaleTask(TbJob task, String now) {
+        // 任何发布任务只能经发布 Owner 恢复，不能由通用重试解释外部效果。
+        if (task != null && PublishJobTypeEnum.isPublishJob(task.getType())) return null;
         if (task == null || task.getId() == null) {
+            return null;
+        }
+        if (LegacyPublishJobTypeEnum.contains(task.getType())) {
+            markLegacyPublishUnknown(task, "running", now);
             return null;
         }
         int attempts = task.getAttempts() == null ? 0 : task.getAttempts();
@@ -2577,6 +2847,61 @@ public class JobCenterService {
         return requeued && updated ? jobMapper.selectById(task.getId()) : null;
     }
 
+    private void markLegacyPublishUnknown(TbJob task, String expectedStatus, String now) {
+        LambdaUpdateWrapper<TbJob> unknown = new LambdaUpdateWrapper<TbJob>()
+                .eq(TbJob::getId, task.getId())
+                .eq(TbJob::getWorkspaceId, task.getWorkspaceId())
+                .eq(TbJob::getType, task.getType())
+                .eq(TbJob::getStatus, expectedStatus)
+                .set(TbJob::getStatus, "unknown")
+                .set(TbJob::getFinishedAt, now)
+                .set(TbJob::getMessage, "历史微信草稿任务执行状态不明，平台结果待核对，禁止自动重试")
+                .set(TbJob::getWorkerId, null)
+                .set(TbJob::getExecutionToken, null)
+                .set(TbJob::getLeaseExpiresAt, null)
+                .set(TbJob::getLeaseOwner, null)
+                .set(TbJob::getLeaseExpireTime, null)
+                .set(TbJob::getLastHeartbeatTime, null)
+                .set(TbJob::getUpdateTime, LocalDateTime.now());
+        if (task.getAttempts() == null) {
+            unknown.isNull(TbJob::getAttempts);
+        } else {
+            unknown.eq(TbJob::getAttempts, task.getAttempts());
+        }
+        if (task.getVersion() != null) {
+            unknown.eq(TbJob::getVersion, task.getVersion())
+                    .set(TbJob::getVersion, task.getVersion() + 1);
+        }
+        String token = JobPayloads.text(task.getExecutionToken());
+        if (token.isBlank()) {
+            unknown.isNull(TbJob::getExecutionToken);
+        } else {
+            unknown.eq(TbJob::getExecutionToken, token);
+        }
+        if (task.getLeaseExpireTime() == null) {
+            unknown.isNull(TbJob::getLeaseExpireTime);
+        } else {
+            unknown.eq(TbJob::getLeaseExpireTime, task.getLeaseExpireTime());
+        }
+        if (task.getLeaseExpiresAt() == null) {
+            unknown.isNull(TbJob::getLeaseExpiresAt);
+        } else {
+            unknown.eq(TbJob::getLeaseExpiresAt, task.getLeaseExpiresAt());
+        }
+        jobMapper.update(null, unknown);
+    }
+
+    private boolean legacyPublishHasExecutionEvidence(TbJob task) {
+        String output = JobPayloads.text(task.getOutputJson());
+        return (task.getAttempts() != null && task.getAttempts() > 0)
+                || !JobPayloads.text(task.getStartedAt()).isBlank()
+                || !JobPayloads.text(task.getExecutionToken()).isBlank()
+                || !JobPayloads.text(task.getWorkerId()).isBlank()
+                || !JobPayloads.text(task.getLeaseExpireTime()).isBlank()
+                || !JobPayloads.text(task.getLeaseExpiresAt()).isBlank()
+                || (!output.isBlank() && !"{}".equals(output));
+    }
+
     /**
      * 将单个任务重新入队。
      *
@@ -2586,7 +2911,12 @@ public class JobCenterService {
      */
     private boolean requeueJob(Long taskId, String message) {
         TbJob task = taskId == null ? null : jobMapper.selectById(taskId);
-        if (task == null || JobPayloads.text(task.getType()).startsWith("pipeline.")) {
+        if (task == null || JobPayloads.text(task.getType()).startsWith("pipeline.")
+                || PublishJobTypeEnum.isPublishJob(task.getType())
+                || ContentJobTypeEnum.isContentJob(task.getType())
+                || BudgetedGenerationTypeEnum.isJob(task.getType())
+                || LegacyPublishJobTypeEnum.contains(task.getType())
+                || AccountJobTypeEnum.isAccountJob(task.getType())) {
             return false;
         }
         task.setStatus("queued");

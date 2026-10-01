@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.account.mapper.TbPlatformRuleTestGrantMapper">
+    <select id="lockForEffect" resultType="java.lang.Long" useCache="false">
+        SELECT f_id FROM tb_platform_rule_test_grant
+        WHERE f_workspace_id = #{workspaceId} AND f_id = #{grantId} AND f_deleted = 0
+        FOR SHARE
+    </select>
+    <update id="revoke">
+        UPDATE tb_platform_rule_test_grant
+        SET f_status = #{revokedStatus}, f_update_user_id = #{operatorId},
+            f_version = f_version + 1, f_update_time = CURRENT_TIMESTAMP
+        WHERE f_workspace_id = #{workspaceId} AND f_id = #{grantId}
+          AND f_status = #{issuedStatus} AND f_version = #{expectedVersion} AND f_deleted = 0
+    </update>
+</mapper>

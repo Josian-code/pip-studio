@@ -6,6 +6,7 @@ import com.pip.studio.common.entity.BaseEntity;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
+import java.time.LocalDateTime;
 
 /**
  * 发布包表实体。
@@ -35,6 +36,26 @@ public class TbPublishPackage extends BaseEntity {
     @Schema(description = "Job ID")
     @TableField("f_job_id")
     private Long jobId;
+
+    @Schema(description = "旧链副作用开始时间；只写一次，不据失败/删除/超时清空")
+    @TableField("f_legacy_dispatch_started_time")
+    private LocalDateTime legacyDispatchStartedTime;
+
+    @Schema(description = "来源计划目标 ID")
+    @TableField("f_plan_target_id")
+    private Long planTargetId;
+
+    @Schema(description = "明确交付场景")
+    @TableField("f_scene_key")
+    private String sceneKey;
+
+    @Schema(description = "当前不可变包版本 ID")
+    @TableField("f_current_version_id")
+    private Long currentVersionId;
+
+    @Schema(description = "当前包业务版本号")
+    @TableField("f_package_version_no")
+    private Integer packageVersionNo;
 
     @Schema(description = "发布包类型")
     @TableField("f_package_type")

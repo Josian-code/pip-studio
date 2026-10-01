@@ -16,9 +16,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
-import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 /**
@@ -76,27 +73,33 @@ public class ArticlePublishJobService implements JobQueueTaskHandler {
         if (task == null || task.getId() == null) {
             return;
         }
+        WechatDraftPublishResult result;
         try {
-            WechatDraftPublishResult result = wechatDraftExecutionService.executeJobDraft(ExecutionRefs.toJobRef(task));
-            if (isCancelRequested(task.getId())) {
-                finishJob(task.getId(), "canceled", wechatDraftOutputJson(result.output()), "任务已取消");
-                return;
-            }
-            finishJob(task.getId(), result.success() ? "completed" : "failed", wechatDraftOutputJson(result.output()), result.message());
+            result = wechatDraftExecutionService.executeJobDraft(ExecutionRefs.toJobRef(task));
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             failClaimedTask(task, ex);
+            return;
         } catch (Exception ex) {
             failClaimedTask(task, ex);
+            return;
+        }
+        if (result.externalEffectUnknown()) {
+            finishJob(task, "unknown", wechatDraftOutputJson(result.output(), true), result.message());
+        } else if (!result.success() && isCancelRequested(task.getId())) {
+            finishJob(task, "canceled", wechatDraftOutputJson(result.output(), false), "任务已取消");
+        } else {
+            finishJob(task, result.success() ? "completed" : "failed",
+                    wechatDraftOutputJson(result.output(), false), result.message());
         }
     }
 
     private void failClaimedTask(TbJob task, Exception ex) {
         WechatDraftPublishResult result = wechatDraftExecutionService.recordJobFailure(ExecutionRefs.toJobRef(task), ex);
-        finishJob(task.getId(), "failed", wechatDraftOutputJson(result.output()), result.message());
+        finishJob(task, "failed", wechatDraftOutputJson(result.output(), false), result.message());
     }
 
-    private ObjectNode wechatDraftOutputJson(WechatDraftPublishOutput output) {
+    private ObjectNode wechatDraftOutputJson(WechatDraftPublishOutput output, boolean externalEffectUnknown) {
         WechatDraftPublishOutput source = output == null ? WechatDraftPublishOutput.empty() : output;
         ObjectNode payload = JobPayloads.objectNode();
         putIfPresent(payload, "article_id", source.articleId());
@@ -106,6 +109,9 @@ public class ArticlePublishJobService implements JobQueueTaskHandler {
         putIfPresent(payload, "inline_image_count", source.inlineImageCount());
         putIfPresent(payload, "error", source.error());
         putIfPresent(payload, "commandId", source.commandId());
+        if (externalEffectUnknown) {
+            payload.put("externalEffectUnknown", true);
+        }
         return payload;
     }
 
@@ -133,32 +139,23 @@ public class ArticlePublishJobService implements JobQueueTaskHandler {
     /**
      * 完成任务状态收敛。
      *
-     * @param taskId  任务 ID
+     * @param claimed 原认领快照
      * @param status  任务状态
      * @param output  任务输出
      * @param message 任务消息
      */
-    private void finishJob(Long taskId, String status, JsonNode output, String message) {
-        TbJob task = taskId == null ? null : jobMapper.selectById(taskId);
+    private void finishJob(TbJob claimed, String status, JsonNode output, String message) {
+        TbJob task = jobApplicationService.finishLegacyPublishJob(claimed, status, output, message);
         if (task == null) {
             return;
         }
-        JsonNode safeOutput = safeObjectNode(output);
-        task.setStatus(status);
-        task.setOutputJson(JobPayloads.toJsonString(safeOutput));
-        task.setMessage(JobPayloads.valueOrEmpty(message));
-        task.setFinishedAt(utcNowText());
-        task.setWorkerId(null);
-        task.setLeaseExpiresAt(null);
-        task.setLeaseOwner(null);
-        task.setLeaseExpireTime(null);
-        task.setLastHeartbeatTime(null);
-        task.setUpdateTime(LocalDateTime.now());
-        jobMapper.updateById(task);
-        recordPublishJobEvent(task, finalJobEventType(status), finalJobEventName("文章发布", status), message, publishEventPayload(status, safeOutput), status);
-        recordPublishJobArtifact(task, status, safeOutput, message);
-        recordPublishUsage(task, status, safeOutput);
-        recordPublishAudit(task, "running", status, safeOutput, message);
+        String savedStatus = task.getStatus();
+        JsonNode savedOutput = safeObjectNode(JobPayloads.parseJsonNode(task.getOutputJson()));
+        recordPublishJobEvent(task, finalJobEventType(savedStatus), finalJobEventName("文章发布", savedStatus),
+                task.getMessage(), publishEventPayload(savedStatus, savedOutput), savedStatus);
+        recordPublishJobArtifact(task, savedStatus, savedOutput, task.getMessage());
+        recordPublishUsage(task, savedStatus, savedOutput);
+        recordPublishAudit(task, "running", savedStatus, savedOutput, task.getMessage());
     }
 
     private void recordPublishJobEvent(TbJob task, String type, String stage, String message, JsonNode payload, String status) {
@@ -339,6 +336,7 @@ public class ArticlePublishJobService implements JobQueueTaskHandler {
         return switch (JobPayloads.valueOrEmpty(status)) {
             case "completed" -> "job.completed";
             case "failed" -> "job.failed";
+            case "unknown" -> "job.unknown";
             case "canceled" -> "job.canceled";
             default -> "job.finished";
         };
@@ -348,6 +346,7 @@ public class ArticlePublishJobService implements JobQueueTaskHandler {
         return switch (JobPayloads.valueOrEmpty(status)) {
             case "completed" -> prefix + "完成";
             case "failed" -> prefix + "失败";
+            case "unknown" -> prefix + "结果待核对";
             case "canceled" -> prefix + "取消";
             default -> prefix + "结束";
         };
@@ -372,12 +371,4 @@ public class ArticlePublishJobService implements JobQueueTaskHandler {
         return latest != null && Boolean.TRUE.equals(latest.getCancelRequested());
     }
 
-    /**
-     * 返回 UTC ISO 时间文本。
-     *
-     * @return 时间文本
-     */
-    private String utcNowText() {
-        return Instant.now().truncatedTo(ChronoUnit.SECONDS).toString();
-    }
 }

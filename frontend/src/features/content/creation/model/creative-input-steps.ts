@@ -1,0 +1,44 @@
+import type { CreativeBriefInput } from "../api/creative-brief.api";
+
+/** 新建创作的步骤只组织输入顺序；权限、资格与保存仍由服务端决定。 */
+export type CreativeInputStep = 0 | 1 | 2;
+
+/** 仅表达条件面板导航，不代表条件已保存、审阅或获得收费授权。 */
+export type CreativeInputNavigationResult =
+  | { kind: "advanced"; step: CreativeInputStep }
+  | { kind: "invalid"; step: CreativeInputStep; reason: string }
+  | { kind: "ready" }
+  | { kind: "blocked" };
+
+/** 宿主只通过这两个方法控制条件步骤，业务动作仍由原Runtime负责。 */
+export interface CreativeInputPanelNavigation {
+  advanceGuidedInput(): CreativeInputNavigationResult;
+  revealInputStep(step?: CreativeInputStep): CreativeInputNavigationResult;
+}
+
+/** 进入下一步前的最小用户输入，不能替代 Brief 校验或平台资格。 */
+export function creativeInputStepIssue(input: CreativeBriefInput, step: CreativeInputStep): string {
+  if (step === 0) {
+    if (input.creationMode === "social" && !input.accountId) return "请选择账号，或切换到通用创作";
+    if (input.contentType !== "article" && input.contentType !== "image") return "请选择当前可创作的内容形式";
+    return "";
+  }
+  if (step === 2) return "";
+  if (input.creationMode === "social" && !input.sceneKey) return "请选择账号对应的平台场景";
+  const sources = input.sources ?? [];
+  switch (input.creationMethod) {
+    case "inspiration":
+      return sources.some((source) => source.kind === "inspiration") ? "" : "请选择一条灵感";
+    case "replica":
+      return sources.some((source) => source.kind === "link") ? "" : "请添加原文链接";
+    case "material":
+      if (!sources.some((source) => source.kind === "material")) return "请上传创作资料";
+      return sources.some((source) => (source.kind === "material" || source.kind === "text") && !source.role)
+        ? "请为每份资料选择用途"
+        : "";
+    case "independent":
+      return input.intent?.trim() ? "" : "请写下想创作什么";
+    default:
+      return "请选择创作方式";
+  }
+}

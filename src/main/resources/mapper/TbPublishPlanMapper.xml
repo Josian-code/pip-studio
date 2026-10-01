@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.publish.mapper.TbPublishPlanMapper">
+    <select id="findRequest" resultType="com.pip.studio.module.publish.entity.TbPublishPlan" useCache="false">
+        SELECT f_id AS id, f_workspace_id AS workspaceId, f_request_id AS requestId,
+               f_request_hash AS requestHash, f_content_item_id AS contentItemId,
+               f_content_body_id AS contentBodyId, f_body_hash AS bodyHash,
+               f_distribution_identity AS distributionIdentity, f_target_count AS targetCount,
+               f_status AS status, f_create_user_id AS createUserId, f_update_user_id AS updateUserId,
+               f_version AS version, f_deleted AS deleted
+        FROM tb_publish_plan
+        WHERE f_workspace_id = #{workspaceId} AND f_request_id = #{requestId}
+    </select>
+    <select id="lockById" resultType="com.pip.studio.module.publish.entity.TbPublishPlan" useCache="false">
+        SELECT f_id AS id, f_workspace_id AS workspaceId, f_request_id AS requestId,
+               f_request_hash AS requestHash, f_content_item_id AS contentItemId,
+               f_content_body_id AS contentBodyId, f_body_hash AS bodyHash,
+               f_distribution_identity AS distributionIdentity, f_target_count AS targetCount,
+               f_status AS status, f_create_user_id AS createUserId, f_update_user_id AS updateUserId,
+               f_version AS version, f_deleted AS deleted
+        FROM tb_publish_plan
+        WHERE f_workspace_id = #{workspaceId} AND f_id = #{planId}
+        FOR UPDATE
+    </select>
+    <insert id="insertIfAbsent">
+        INSERT INTO tb_publish_plan (
+            f_id, f_workspace_id, f_request_id, f_request_hash, f_content_item_id,
+            f_content_body_id, f_body_hash, f_distribution_identity, f_target_count,
+            f_status, f_create_user_id, f_update_user_id
+        ) VALUES (
+            #{row.id}, #{row.workspaceId}, #{row.requestId}, #{row.requestHash}, #{row.contentItemId},
+            #{row.contentBodyId}, #{row.bodyHash}, #{row.distributionIdentity}, #{row.targetCount},
+            #{row.status}, #{row.createUserId}, #{row.updateUserId}
+        )
+        ON CONFLICT (f_workspace_id, f_request_id) DO NOTHING
+    </insert>
+    <update id="shrinkPreparing">
+        UPDATE tb_publish_plan
+        SET f_target_count = f_target_count - 1, f_version = f_version + 1,
+            f_update_user_id = #{operatorUserId}, f_update_time = CURRENT_TIMESTAMP
+        WHERE f_workspace_id = #{workspaceId} AND f_id = #{planId}
+          AND f_version = #{expectedVersion} AND f_status = 'preparing'
+          AND f_target_count &gt; 1 AND f_deleted = 0
+    </update>
+</mapper>

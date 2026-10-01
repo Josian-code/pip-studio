@@ -141,10 +141,10 @@ function chooseReplacement() {
         </AppForm>
         <div class="sticker-publish-row">
           <span v-if="!canPublish">图片全部生成或上传后才能发布。</span>
-          <span v-else>将发送到当前公众号的微信草稿箱。</span>
+          <span v-else>图片组已准备好。</span>
           <AppButton type="primary" size="large" :disabled="!canPublish" :loading="publishing" @click="emit('publish')">
             <Send />
-            发布到草稿箱
+            继续统一发布准备
           </AppButton>
         </div>
       </div>

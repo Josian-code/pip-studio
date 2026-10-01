@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.material.mapper.TbMediaAssetMapper">
+    <select id="findImageIngest" resultType="com.pip.studio.module.material.entity.TbMediaAsset">
+        SELECT f_id AS id, f_workspace_id AS workspaceId, f_asset_type AS assetType,
+               f_source_type AS sourceType, f_storage_kind AS storageKind, f_storage_key AS storageKey,
+               f_file_name AS fileName, f_content_type AS contentType, f_size_bytes AS sizeBytes,
+               f_checksum AS checksum, f_width AS width, f_height AS height, f_status AS status,
+               f_immutable AS immutable, f_ingest_request_id AS ingestRequestId,
+               f_ingest_request_hash AS ingestRequestHash, f_create_user_id AS createUserId,
+               f_version AS version, f_deleted AS deleted, f_meta_json AS metaJson
+        FROM tb_media_asset
+        WHERE f_workspace_id = #{workspaceId} AND f_create_user_id = #{operatorUserId}
+          AND f_ingest_request_id = #{requestId}
+    </select>
+    <select id="findImageIngestByRequest" resultType="com.pip.studio.module.material.entity.TbMediaAsset">
+        SELECT f_id AS id, f_workspace_id AS workspaceId, f_asset_type AS assetType,
+               f_source_type AS sourceType, f_storage_kind AS storageKind, f_storage_key AS storageKey,
+               f_file_name AS fileName, f_content_type AS contentType, f_size_bytes AS sizeBytes,
+               f_checksum AS checksum, f_width AS width, f_height AS height, f_status AS status,
+               f_immutable AS immutable, f_ingest_request_id AS ingestRequestId,
+               f_ingest_request_hash AS ingestRequestHash, f_create_user_id AS createUserId,
+               f_version AS version, f_deleted AS deleted, f_meta_json AS metaJson
+        FROM tb_media_asset
+        WHERE f_workspace_id = #{workspaceId} AND f_create_user_id = #{operatorUserId}
+          AND f_ingest_request_id = #{requestId}
+    </select>
+    <select id="lockLegacyImage" resultType="com.pip.studio.module.material.entity.TbMediaAsset">
+        SELECT f_id AS id, f_workspace_id AS workspaceId, f_content_item_id AS contentItemId,
+               f_asset_type AS assetType, f_source_type AS sourceType,
+               f_storage_kind AS storageKind, f_storage_key AS storageKey,
+               f_file_name AS fileName, f_content_type AS contentType, f_size_bytes AS sizeBytes,
+               f_checksum AS checksum, f_width AS width, f_height AS height, f_status AS status,
+               f_immutable AS immutable, f_version AS version, f_deleted AS deleted
+        FROM tb_media_asset
+        WHERE f_workspace_id = #{workspaceId} AND f_id = #{assetId}
+        FOR UPDATE
+    </select>
+    <insert id="insertImmutableImageIfAbsent">
+        INSERT INTO tb_media_asset (
+            f_id, f_workspace_id, f_asset_type, f_source_type, f_storage_kind, f_storage_key,
+            f_file_name, f_content_type, f_size_bytes, f_checksum, f_width, f_height,
+            f_immutable, f_ingest_request_id, f_ingest_request_hash, f_status,
+            f_create_user_id, f_update_user_id, f_meta_json
+        ) VALUES (
+            #{row.id}, #{row.workspaceId}, #{row.assetType}, #{row.sourceType}, #{row.storageKind}, #{row.storageKey},
+            #{row.fileName}, #{row.contentType}, #{row.sizeBytes}, #{row.checksum}, #{row.width}, #{row.height},
+            true, #{row.ingestRequestId}, #{row.ingestRequestHash}, #{row.status},
+            #{row.createUserId}, #{row.updateUserId}, COALESCE(#{row.metaJson}, '{}')
+        )
+        ON CONFLICT (f_workspace_id, f_create_user_id, f_ingest_request_id)
+            WHERE f_ingest_request_id IS NOT NULL
+        DO NOTHING
+    </insert>
+</mapper>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.account.mapper.TbPlatformIntegrationAssessmentMapper">
+    <resultMap id="OpinionCount" type="com.pip.studio.module.account.model.dto.PlatformIntegrationOpinionCountDTO">
+        <result property="scope" column="f_scope"/>
+        <result property="decision" column="f_decision"/>
+        <result property="submissionCount" column="submission_count"/>
+    </resultMap>
+    <select id="countCurrentOpinions" resultMap="OpinionCount">
+        SELECT f_scope, f_decision, COUNT(DISTINCT f_submission_id) AS submission_count
+        FROM tb_platform_integration_assessment
+        WHERE f_workspace_id = #{workspaceId}
+          AND f_scene_key = #{sceneKey}
+          AND f_rule_bundle_id = #{ruleBundleId}
+          AND f_rule_hash = #{ruleHash}
+          AND f_rule_version = #{ruleVersion}
+          AND f_scene_version = #{sceneVersion}
+          AND f_deleted = 0
+        GROUP BY f_scope, f_decision
+        ORDER BY f_scope, f_decision
+    </select>
+</mapper>

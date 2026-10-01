@@ -1,12 +1,14 @@
 import type { Component } from "vue";
 import { markRaw } from "vue";
 import { Clock3, FileText, ImageIcon, Music2, Share2, Sparkles, Video } from "lucide-vue-next";
+import type { CreationLaunchPreset } from "@/features/content/creation";
 
 export type CreationMenuKey = "featured" | "recent" | "social" | "article" | "image" | "video" | "music";
 
 export interface CreationMenuItem {
   label: string;
-  path: string;
+  preset?: CreationLaunchPreset;
+  disabled?: boolean;
 }
 
 export interface CreationMenu {
@@ -22,7 +24,6 @@ export interface CreationMenu {
 
 const rawIcon = (component: Component): Component => markRaw(component);
 
-const articlePath = "/articles/new";
 const workTypeLabels = {
   article: "图文",
   image: "生图",
@@ -32,7 +33,7 @@ const workTypeLabels = {
 } as const;
 
 /**
- * 创作启动器菜单配置。具体创作流程尚未全部接入时，入口先落到当前可用的图文创作页。
+ * 可用快捷项只给统一创作工作区预选条件；真实账号从空间目录查询。
  */
 export const creationMenus: CreationMenu[] = [
   {
@@ -42,28 +43,23 @@ export const creationMenus: CreationMenu[] = [
     iconBg: "#f1e9ff",
     iconColor: "#7b3dff",
     title: "精选推荐",
-    body: "从当前最常用的自媒体创作入口开始。",
+    body: "从图文、图片或灵感开始创作。",
     items: [
-      { label: "公众号图文", path: articlePath },
-      { label: "热点改写", path: articlePath },
-      { label: "封面配图", path: articlePath },
-      { label: "账号矩阵草稿", path: articlePath },
+      { label: "图文创作", preset: { mode: "general", contentType: "article", method: "independent" } },
+      { label: "图片创作", preset: { mode: "general", contentType: "image", method: "independent" } },
+      { label: "从灵感创作", preset: { mode: "general", contentType: "article", method: "inspiration" } },
+      { label: "为账号创作", preset: { mode: "social" } },
     ],
   },
   {
     key: "recent",
-    label: "最近使用",
+    label: "最近创作",
     icon: rawIcon(Clock3),
     iconBg: "#eaf3ff",
     iconColor: "#1f82ff",
-    title: "最近使用",
-    body: "保留最近打开过的创作方式。",
-    items: [
-      { label: "公众号图文草稿", path: articlePath },
-      { label: "贴图创作", path: "/stickers/new" },
-      { label: "标题优化", path: articlePath },
-      { label: "素材生成", path: articlePath },
-    ],
+    title: "最近创作",
+    body: "继续最近保存的作品或创作条件。",
+    items: [],
   },
   {
     key: "social",
@@ -73,12 +69,7 @@ export const creationMenus: CreationMenu[] = [
     iconColor: "#14a66f",
     title: workTypeLabels.social,
     body: "先选平台和账号，再进入对应平台封装好的创作流程。",
-    items: [
-      { label: "微信公众号", path: articlePath },
-      { label: "朋友圈", path: articlePath },
-      { label: "视频号", path: articlePath },
-      { label: "贴图号", path: "/stickers/new" },
-    ],
+    items: [],
   },
   {
     key: "article",
@@ -89,10 +80,10 @@ export const creationMenus: CreationMenu[] = [
     title: workTypeLabels.article,
     body: "适合文章、推文、长图文和内容改写。",
     items: [
-      { label: "全新创作", path: articlePath },
-      { label: "自定义标题", path: articlePath },
-      { label: "上传材料", path: articlePath },
-      { label: "链接生成", path: articlePath },
+      { label: "独立创作", preset: { mode: "general", contentType: "article", method: "independent" } },
+      { label: "灵感创作", preset: { mode: "general", contentType: "article", method: "inspiration" } },
+      { label: "内容创作", preset: { mode: "general", contentType: "article", method: "material" } },
+      { label: "爆款复刻", preset: { mode: "general", contentType: "article", method: "replica" } },
     ],
   },
   {
@@ -104,10 +95,10 @@ export const creationMenus: CreationMenu[] = [
     title: workTypeLabels.image,
     body: "生成封面、配图、贴图和视觉素材。",
     items: [
-      { label: "封面图", path: articlePath },
-      { label: "正文配图", path: articlePath },
-      { label: "贴图元素", path: "/stickers/new" },
-      { label: "风格参考", path: articlePath },
+      { label: "独立创作", preset: { mode: "general", contentType: "image", method: "independent" } },
+      { label: "灵感创作", preset: { mode: "general", contentType: "image", method: "inspiration" } },
+      { label: "内容创作", preset: { mode: "general", contentType: "image", method: "material" } },
+      { label: "爆款复刻", preset: { mode: "general", contentType: "image", method: "replica" } },
     ],
   },
   {
@@ -119,10 +110,10 @@ export const creationMenus: CreationMenu[] = [
     title: workTypeLabels.video,
     body: "先从脚本、分镜和发布文案开始。",
     items: [
-      { label: "短视频脚本", path: articlePath },
-      { label: "分镜草案", path: articlePath },
-      { label: "口播文案", path: articlePath },
-      { label: "发布标题", path: articlePath },
+      { label: "短视频脚本（待接入）", disabled: true },
+      { label: "分镜草案（待接入）", disabled: true },
+      { label: "口播文案（待接入）", disabled: true },
+      { label: "发布标题（待接入）", disabled: true },
     ],
   },
   {
@@ -134,10 +125,10 @@ export const creationMenus: CreationMenu[] = [
     title: workTypeLabels.music,
     body: "整理音频内容、歌词方向和配乐需求。",
     items: [
-      { label: "播客大纲", path: articlePath },
-      { label: "配乐想法", path: articlePath },
-      { label: "歌词草案", path: articlePath },
-      { label: "音频文案", path: articlePath },
+      { label: "播客大纲（待接入）", disabled: true },
+      { label: "配乐想法（待接入）", disabled: true },
+      { label: "歌词草案（待接入）", disabled: true },
+      { label: "音频文案（待接入）", disabled: true },
     ],
   },
 ];

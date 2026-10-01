@@ -2,12 +2,15 @@ package com.pip.studio.module.billing.entity;
 
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.pip.studio.common.entity.BaseEntity;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
+import lombok.ToString;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 
 /**
  * 用量记录表实体。
@@ -29,6 +32,40 @@ public class TbUsageRecord extends BaseEntity {
     @Schema(description = "Job ID")
     @TableField("f_job_id")
     private Long jobId;
+
+    @Schema(description = "新步骤所属预算；旧统计记录为空")
+    @TableField("f_quota_reservation_id")
+    private Long quotaReservationId;
+
+    @Schema(description = "Job 内稳定步骤键；旧记录为空")
+    @TableField("f_step_key")
+    private String stepKey;
+
+    @Schema(description = "步骤输入/模型/价格摘要；旧记录为空")
+    @TableField("f_input_hash")
+    private String inputHash;
+
+    @Schema(description = "调用前绑定的托管模型计价策略 ID；旧记录及非托管步骤为空")
+    @TableField("f_model_policy_id")
+    private Long modelPolicyId;
+
+    @Schema(description = "调用前绑定的模型及价格条件摘要；旧记录及非托管步骤为空")
+    @TableField("f_model_configuration_hash")
+    private String modelConfigurationHash;
+
+    @Schema(description = "单次调用回执令牌，禁止对外展示")
+    @JsonIgnore
+    @ToString.Exclude
+    @TableField("f_dispatch_token")
+    private String dispatchToken;
+
+    @Schema(description = "本步骤获准开始调用的时间")
+    @TableField("f_dispatched_time")
+    private LocalDateTime dispatchedTime;
+
+    @Schema(description = "本步骤结算或明确释放时间")
+    @TableField("f_resolved_time")
+    private LocalDateTime resolvedTime;
 
     @Schema(description = "用量分类")
     @TableField("f_usage_category")

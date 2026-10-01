@@ -263,13 +263,10 @@ public class HotspotController {
             @org.springframework.web.bind.annotation.RequestBody(required = false) HotspotExpansionGenerateForm form,
             HttpSession session
     ) {
-        CurrentUserIdentity user = userService.currentUserIdentity(session);
-        HotspotExpansionGenerateForm payload = form == null ? new HotspotExpansionGenerateForm() : form;
-        return BaseResultFactory.creatSuccessResult(hotspotExpansionFacade.generate(
-                workspaceContextService.resolveCurrent("web"),
-                toUserRef(user),
-                payload
-        ));
+        userService.currentUserIdentity(session);
+        throw new com.pip.studio.common.exception.BusinessException(
+                com.pip.studio.common.code.Code.HOTSPOT_EXPANSION_INVALID,
+                "旧热点发散提交已停用，请使用准备、确认和恢复入口");
     }
 
     /**

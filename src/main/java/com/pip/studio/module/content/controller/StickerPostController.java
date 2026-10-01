@@ -11,6 +11,7 @@ import com.pip.studio.module.content.model.vo.StickerPostContextVO;
 import com.pip.studio.module.content.model.vo.StickerPostCopyResultVO;
 import com.pip.studio.module.content.model.vo.StickerPostPlanResultVO;
 import com.pip.studio.module.content.service.ContentStickerService;
+import com.pip.studio.module.content.service.CreativeLegacyEntryGuard;
 import com.pip.studio.module.user.model.dto.CurrentUserIdentity;
 import com.pip.studio.module.user.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -36,6 +37,7 @@ public class StickerPostController {
 
     private final UserService userService;
     private final ContentStickerService stickerPostService;
+    private final CreativeLegacyEntryGuard legacyEntryGuard;
 
     /**
      * 查询贴图创建页上下文。
@@ -65,6 +67,7 @@ public class StickerPostController {
     @Operation(summary = "生成贴图内容规划")
     @PostMapping("/sticker/plan")
     public BaseResult<StickerPostPlanResultVO> planStickerPost(@RequestBody(required = false) @Valid StickerPostPlanForm form, HttpSession session) {
+        legacyEntryGuard.rejectWrite();
         CurrentUserIdentity user = userService.currentUserIdentity(session);
         return actionResponse(stickerPostService.planStickerPost(user.userId(), form));
     }
@@ -79,6 +82,7 @@ public class StickerPostController {
     @Operation(summary = "重新生成贴图文案")
     @PostMapping("/sticker/regenerateCopy")
     public BaseResult<StickerPostCopyResultVO> regenerateStickerCopy(@RequestBody(required = false) @Valid StickerPostCopyRegenerateForm form, HttpSession session) {
+        legacyEntryGuard.rejectWrite();
         CurrentUserIdentity user = userService.currentUserIdentity(session);
         return actionResponse(stickerPostService.regenerateStickerCopy(user.userId(), form));
     }

@@ -3,6 +3,62 @@
         PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.pip.studio.module.execution.mapper.TbJobMapper">
+    <sql id="legacyCreationRecoveryColumns">
+        f_id AS id, f_workspace_id AS workspaceId, f_command_id AS commandId,
+        f_user_id AS userId, f_account_id AS accountId, f_article_id AS articleId,
+        f_job_key AS jobKey, f_input_json AS inputJson, f_type AS type,
+        f_status AS status, f_deleted AS deleted
+    </sql>
+    <select id="findLegacyCreationJob" resultType="com.pip.studio.module.execution.entity.TbJob" useCache="false">
+        SELECT <include refid="legacyCreationRecoveryColumns"/> FROM tb_job
+        WHERE f_workspace_id = #{workspaceId} AND f_user_id = #{operatorId}
+          AND f_id = #{jobId} AND f_type = 'article_generate'
+        LIMIT 1
+    </select>
+    <select id="listLegacyCreationJobs" resultType="com.pip.studio.module.execution.entity.TbJob" useCache="false">
+        SELECT <include refid="legacyCreationRecoveryColumns"/> FROM tb_job
+        WHERE f_workspace_id = #{workspaceId} AND f_user_id = #{operatorId}
+          AND f_command_id = #{commandId} AND f_type = 'article_generate'
+        ORDER BY f_create_time DESC, f_id DESC LIMIT #{limit}
+    </select>
+    <sql id="legacyPublishColumns">
+        f_id AS id, f_workspace_id AS workspaceId, f_command_id AS commandId,
+        f_user_id AS userId, f_account_id AS accountId, f_article_id AS articleId,
+        f_type AS type, f_status AS status, f_version AS version, f_deleted AS deleted,
+        f_attempts AS attempts, f_started_at AS startedAt, f_input_json AS inputJson,
+        f_output_json AS outputJson, f_worker_id AS workerId, f_execution_token AS executionToken,
+        f_lease_owner AS leaseOwner, f_lease_expires_at AS leaseExpiresAt,
+        f_lease_expire_time AS leaseExpireTime
+    </sql>
+    <select id="listLegacyPublishJobs" resultType="com.pip.studio.module.execution.entity.TbJob" useCache="false">
+        SELECT <include refid="legacyPublishColumns"/> FROM tb_job
+        WHERE f_workspace_id = #{workspaceId} AND f_type IN ('article_publish', 'sticker_publish')
+        <if test="afterId != null">AND f_id &gt; #{afterId}</if>
+        ORDER BY f_id LIMIT #{limit}
+    </select>
+    <select id="findLegacyPublishJob" resultType="com.pip.studio.module.execution.entity.TbJob" useCache="false">
+        SELECT <include refid="legacyPublishColumns"/> FROM tb_job
+        WHERE f_workspace_id = #{workspaceId} AND f_id = #{jobId}
+          AND f_type IN ('article_publish', 'sticker_publish')
+    </select>
+    <select id="lockExecutionJob" resultType="com.pip.studio.module.execution.entity.TbJob" useCache="false" flushCache="true">
+        SELECT f_id AS id, f_workspace_id AS workspaceId, f_command_id AS commandId,
+               f_parent_job_id AS parentJobId, f_job_key AS jobKey, f_trace_id AS traceId,
+               f_user_id AS userId, f_account_id AS accountId, f_article_id AS articleId,
+               f_type AS type, f_status AS status, f_input_json AS inputJson, f_output_json AS outputJson,
+               f_message AS message, f_attempts AS attempts, f_max_attempts AS maxAttempts,
+               f_timeout_seconds AS timeoutSeconds, f_cancel_requested AS cancelRequested,
+               f_cancel_requested_at AS cancelRequestedAt, f_started_at AS startedAt, f_finished_at AS finishedAt,
+               f_worker_id AS workerId, f_execution_token AS executionToken,
+               f_lease_owner AS leaseOwner, f_lease_expires_at AS leaseExpiresAt,
+               f_lease_expire_time AS leaseExpireTime, f_last_heartbeat_time AS lastHeartbeatTime,
+               f_refresh_time AS refreshTime, f_version AS version, f_deleted AS deleted,
+               f_create_time AS createTime, f_update_time AS updateTime
+        FROM tb_job
+        WHERE f_workspace_id = #{workspaceId} AND f_id = #{jobId} AND f_deleted = 0
+        FOR UPDATE
+    </select>
+
 
     <insert id="insertBatchIgnoreDuplicate">
         INSERT INTO tb_job (
@@ -61,7 +117,7 @@
         ON CONFLICT DO NOTHING
     </insert>
 
-    <select id="lockHotspotChannelJob" resultType="java.lang.Integer">
+    <select id="lockHotspotChannelJob" resultType="java.lang.Integer" useCache="false" flushCache="true">
         SELECT 1
         FROM (SELECT pg_advisory_xact_lock(hashtext(#{lockKey}))) locked
     </select>

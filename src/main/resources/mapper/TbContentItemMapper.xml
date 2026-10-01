@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.content.mapper.TbContentItemMapper">
+    <select id="findLegacyArticleContentItemIds" resultType="java.lang.Long" useCache="false">
+        WITH legacy AS (
+            SELECT f_id,
+                   CASE WHEN f_meta_json IS JSON OBJECT THEN f_meta_json::json -&gt;&gt; 'articleId' END AS meta_article_id,
+                   CASE WHEN f_source_json IS JSON OBJECT THEN f_source_json::json -&gt;&gt; 'articleId' END AS source_article_id
+            FROM tb_content_item
+            WHERE f_workspace_id = #{workspaceId} AND f_content_type = 'article'
+              AND f_revision_schema_version IS NULL AND f_deleted = 0
+        )
+        SELECT f_id FROM legacy
+        WHERE (CASE WHEN meta_article_id ~ '^[+]?[0-9]{1,19}$' THEN meta_article_id::numeric
+                    WHEN source_article_id ~ '^[+]?[0-9]{1,19}$' THEN source_article_id::numeric
+                    ELSE NULL END) = CAST(#{articleId} AS numeric)
+        ORDER BY f_id
+        LIMIT 2
+    </select>
+    <select id="findLegacyStickerPlanContentItemIds" resultType="java.lang.Long" useCache="false">
+        WITH legacy AS (
+            SELECT f_id,
+                   CASE WHEN f_source_json IS JSON OBJECT
+                        THEN COALESCE(f_source_json::json -&gt;&gt; 'commandId',
+                                      f_source_json::json -&gt;&gt; 'command_id')
+                   END AS original_command_id
+            FROM tb_content_item
+            WHERE f_workspace_id = #{workspaceId} AND f_create_user_id = #{operatorId}
+              AND f_content_type = 'stickerPost' AND f_revision_schema_version IS NULL AND f_deleted = 0
+            <if test="accountId != null and accountId &gt; 0">
+              AND f_platform_account_id = #{accountId}
+            </if>
+        )
+        SELECT f_id FROM legacy
+        WHERE CASE WHEN original_command_id ~ '^[+]?[0-9]{1,19}$'
+                   THEN original_command_id::numeric END = CAST(#{commandId} AS numeric)
+        ORDER BY f_id LIMIT 2
+    </select>
+    <select id="listCreativeRecords" resultType="com.pip.studio.module.content.model.dto.CreativeRecordSummaryDTO" useCache="false">
+        SELECT item.f_id AS recordId, item.f_brief_id AS briefId, item.f_id AS contentItemId,
+               LEFT(COALESCE(item.f_title, ''), #{labelLimit}) AS label, item.f_content_type AS contentType,
+               NULL::text AS creationMode, NULL::text AS creationMethod, NULL::text AS briefStatus,
+               (item.f_working_body_id IS NOT NULL) AS hasWorkingBody,
+               (item.f_frozen_body_id IS NOT NULL) AS hasFrozenBody, item.f_update_time AS updatedAt
+        FROM tb_content_item item
+        INNER JOIN tb_creative_brief brief ON brief.f_id = item.f_brief_id
+            AND brief.f_workspace_id = item.f_workspace_id AND brief.f_deleted = 0 AND brief.f_schema_version = #{schemaVersion}
+        WHERE item.f_workspace_id = #{workspaceId} AND item.f_deleted = 0 AND item.f_revision_schema_version = #{schemaVersion}
+        <if test="beforeUpdatedAt != null">
+            AND (item.f_update_time, item.f_id) &lt; (#{beforeUpdatedAt}, #{beforeRecordId})
+        </if>
+        ORDER BY item.f_update_time DESC, item.f_id DESC
+        LIMIT #{limit}
+    </select>
+    <select id="lockRevisionHead" resultType="com.pip.studio.module.content.entity.TbContentItem" useCache="false" flushCache="true">
+        SELECT f_id AS id, f_workspace_id AS workspaceId, f_platform_account_id AS platformAccountId,
+               f_creation_scene_key AS creationSceneKey,
+               f_content_type AS contentType, f_title AS title, f_summary AS summary, f_status AS status,
+               f_revision_schema_version AS revisionSchemaVersion, f_brief_id AS briefId,
+               f_presentation_subtype AS presentationSubtype, f_distribution_identity AS distributionIdentity,
+               f_working_body_id AS workingBodyId, f_frozen_body_id AS frozenBodyId, f_next_version_no AS nextVersionNo,
+               f_creation_request_id AS creationRequestId, f_creation_request_hash AS creationRequestHash,
+               f_create_user_id AS createUserId, f_version AS version
+        FROM tb_content_item
+        WHERE f_workspace_id = #{workspaceId} AND f_id = #{contentItemId} AND f_deleted = 0
+        FOR UPDATE
+    </select>
+    <insert id="insertRevisionIfAbsent">
+        INSERT INTO tb_content_item (
+            f_id, f_workspace_id, f_platform_account_id, f_creation_scene_key, f_content_type, f_title, f_summary, f_status,
+            f_source_type, f_source_json, f_meta_json, f_revision_schema_version, f_brief_id,
+            f_presentation_subtype, f_distribution_identity, f_working_body_id, f_frozen_body_id, f_next_version_no,
+            f_creation_request_id, f_creation_request_hash, f_create_user_id, f_update_user_id
+        ) VALUES (
+            #{row.id}, #{row.workspaceId}, #{row.platformAccountId}, #{row.creationSceneKey},
+            #{row.contentType}, #{row.title}, #{row.summary}, #{row.status},
+            #{row.sourceType}, #{row.sourceJson}, #{row.metaJson}, #{row.revisionSchemaVersion}, #{row.briefId},
+            #{row.presentationSubtype}, #{row.distributionIdentity}, #{row.workingBodyId}, #{row.frozenBodyId}, #{row.nextVersionNo},
+            #{row.creationRequestId}, #{row.creationRequestHash}, #{row.createUserId}, #{row.updateUserId}
+        )
+        ON CONFLICT (f_workspace_id, f_create_user_id, f_creation_request_id)
+            WHERE f_creation_request_id IS NOT NULL DO NOTHING
+    </insert>
+    <update id="updateRevisionHead">
+        UPDATE tb_content_item
+        SET f_title = #{row.title}, f_summary = #{row.summary},
+            f_working_body_id = #{row.workingBodyId}, f_frozen_body_id = #{row.frozenBodyId},
+            f_next_version_no = #{row.nextVersionNo}, f_update_user_id = #{row.updateUserId},
+            f_version = f_version + 1, f_update_time = CURRENT_TIMESTAMP
+        WHERE f_workspace_id = #{row.workspaceId} AND f_id = #{row.id} AND f_deleted = 0
+          AND f_revision_schema_version = #{row.revisionSchemaVersion} AND f_version = #{expectedVersion}
+    </update>
+</mapper>

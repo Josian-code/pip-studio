@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.account.mapper.TbPlatformSceneMapper">
+    <select id="selectFilteredPage" resultType="com.pip.studio.module.account.entity.TbPlatformScene">
+        SELECT f_id AS id, f_platform_key AS platformKey, f_scene_key AS sceneKey,
+               f_name AS name, f_content_type AS contentType, f_presentation_subtype AS presentationSubtype,
+               f_delivery_mode AS deliveryMode, f_delivery_action AS deliveryAction,
+               f_current_rule_bundle_id AS currentRuleBundleId, f_canary_rule_bundle_id AS canaryRuleBundleId,
+               f_disabled AS disabled, f_emergency_disabled AS emergencyDisabled, f_version AS version
+        FROM tb_platform_scene
+        WHERE f_platform_key = #{platformKey} AND f_deleted = 0
+        <if test="contentType != null">
+            AND f_content_type = #{contentType}
+        </if>
+        ORDER BY f_scene_key, f_id
+    </select>
+    <select id="selectCreationCandidates" resultType="com.pip.studio.module.account.entity.TbPlatformScene">
+        SELECT s.f_id AS id, s.f_platform_key AS platformKey, s.f_scene_key AS sceneKey,
+               s.f_name AS name, s.f_content_type AS contentType, s.f_presentation_subtype AS presentationSubtype,
+               s.f_delivery_mode AS deliveryMode, s.f_delivery_action AS deliveryAction,
+               s.f_current_rule_bundle_id AS currentRuleBundleId, s.f_canary_rule_bundle_id AS canaryRuleBundleId,
+               s.f_disabled AS disabled, s.f_emergency_disabled AS emergencyDisabled, s.f_version AS version
+        FROM tb_platform_scene s
+        LEFT JOIN tb_platform_rule_canary c ON c.f_scene_key = s.f_scene_key
+          AND c.f_workspace_id = #{workspaceId} AND c.f_platform_account_id = #{accountId}
+          AND c.f_rule_bundle_id = s.f_canary_rule_bundle_id
+          AND c.f_status = 'active' AND c.f_deleted = 0
+        WHERE s.f_platform_key = #{platformKey} AND s.f_content_type = #{contentType}
+          AND s.f_emergency_disabled = false AND s.f_deleted = 0
+          AND ((s.f_disabled = false AND s.f_current_rule_bundle_id IS NOT NULL) OR c.f_id IS NOT NULL)
+        <if test="presentationSubtype != null">
+          AND s.f_presentation_subtype = #{presentationSubtype}
+        </if>
+        ORDER BY s.f_scene_key
+        LIMIT #{limit}
+    </select>
+    <select id="lockBySceneKey" resultType="com.pip.studio.module.account.entity.TbPlatformScene">
+        SELECT f_id AS id, f_platform_key AS platformKey, f_scene_key AS sceneKey,
+               f_name AS name, f_content_type AS contentType, f_presentation_subtype AS presentationSubtype,
+               f_delivery_mode AS deliveryMode, f_delivery_action AS deliveryAction,
+               f_current_rule_bundle_id AS currentRuleBundleId, f_canary_rule_bundle_id AS canaryRuleBundleId,
+               f_next_version_no AS nextVersionNo,
+               f_disabled AS disabled, f_emergency_disabled AS emergencyDisabled,
+               f_create_user_id AS createUserId, f_update_user_id AS updateUserId,
+               f_refresh_time AS refreshTime, f_version AS version, f_deleted AS deleted,
+               f_create_time AS createTime, f_update_time AS updateTime
+        FROM tb_platform_scene
+        WHERE f_scene_key = #{sceneKey} AND f_deleted = 0
+        FOR UPDATE
+    </select>
+    <select id="lockForEffect" resultType="java.lang.Long" useCache="false">
+        SELECT f_id FROM tb_platform_scene
+        WHERE f_scene_key = #{sceneKey} AND f_deleted = 0
+        FOR SHARE
+    </select>
+    <update id="setCanaryPointer">
+        UPDATE tb_platform_scene
+        SET f_canary_rule_bundle_id = #{ruleBundleId,jdbcType=BIGINT},
+            f_update_user_id = #{operatorId}, f_update_time = CURRENT_TIMESTAMP
+        WHERE f_scene_key = #{sceneKey} AND f_version = #{expectedVersion} AND f_deleted = 0
+        <choose>
+            <when test="expectedPointer == null">
+                AND f_canary_rule_bundle_id IS NULL
+            </when>
+            <otherwise>
+                AND f_canary_rule_bundle_id = #{expectedPointer}
+            </otherwise>
+        </choose>
+    </update>
+    <update id="switchCurrentRule">
+        UPDATE tb_platform_scene
+        SET f_current_rule_bundle_id = #{ruleBundleId},
+            f_canary_rule_bundle_id = NULL,
+            f_update_user_id = #{operatorId},
+            f_version = f_version + 1,
+            f_update_time = CURRENT_TIMESTAMP
+        WHERE f_scene_key = #{sceneKey}
+          AND f_version = #{expectedVersion}
+          AND f_deleted = 0
+        <choose>
+            <when test="expectedCurrentRuleBundleId == null">
+                AND f_current_rule_bundle_id IS NULL
+            </when>
+            <otherwise>
+                AND f_current_rule_bundle_id = #{expectedCurrentRuleBundleId}
+            </otherwise>
+        </choose>
+        <choose>
+            <when test="expectedCanaryRuleBundleId == null">
+                AND f_canary_rule_bundle_id IS NULL
+            </when>
+            <otherwise>
+                AND f_canary_rule_bundle_id = #{expectedCanaryRuleBundleId}
+            </otherwise>
+        </choose>
+    </update>
+</mapper>

@@ -464,9 +464,45 @@
 
 .settings-platform-picker {
   display: grid;
+  gap: 12px;
   max-height: min(72dvh, 720px);
   overflow: auto;
-  padding: 38px 54px 44px;
+  padding: 20px 28px 28px;
+}
+
+.platform-directory-search,
+.platform-directory-pager {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.platform-directory-search > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.platform-directory-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 54px;
+  border-bottom: 1px solid #e5e9ed;
+}
+
+.platform-directory-row span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.platform-directory-row small {
+  color: #65727e;
+}
+
+.platform-directory-pager {
+  justify-content: flex-end;
+  padding-top: 8px;
 }
 
 .settings-platform-grid-modal {
@@ -545,60 +581,6 @@
   font-size: 12px;
 }
 
-.settings-wechat-auth {
-  display: grid;
-  padding: 2px;
-}
-
-.settings-wechat-qr-panel {
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  gap: 12px;
-  min-height: 376px;
-  border: 1px solid rgb(15 23 42 / 8%);
-  border-radius: 14px;
-  background: #fff;
-  padding: 22px;
-  text-align: center;
-}
-
-.settings-wechat-qr {
-  display: grid;
-  width: 180px;
-  height: 180px;
-  place-items: center;
-  border: 1px solid rgb(15 23 42 / 10%);
-  border-radius: 18px;
-  background:
-    linear-gradient(90deg, rgb(15 23 42 / 5%) 1px, transparent 1px),
-    linear-gradient(rgb(15 23 42 / 5%) 1px, transparent 1px),
-    #fff;
-  background-size: 18px 18px;
-  color: rgb(15 23 42 / 72%);
-}
-
-.settings-wechat-qr svg {
-  width: 76px;
-  height: 76px;
-  stroke-width: 1.6;
-}
-
-.settings-wechat-qr-panel strong {
-  color: #111827;
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 26px;
-}
-
-.settings-wechat-qr-panel p {
-  max-width: 30ch;
-  margin: 0;
-  color: rgb(15 23 42 / 58%);
-  font-size: 14px;
-  line-height: 20px;
-}
-
 @media (width <= 1200px) {
   .settings-platform-grid-modal {
     --platform-grid-cell-size: clamp(80px, 8vw, 100px);
@@ -625,10 +607,6 @@
 
   .settings-account-filter-select--wide {
     width: 144px;
-  }
-
-  .settings-wechat-qr-panel {
-    min-height: 320px;
   }
 
   .settings-account-toolbar {

@@ -2,25 +2,31 @@ package com.pip.studio.module.account.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.pip.studio.common.code.Code;
 import com.pip.studio.common.exception.BusinessException;
-import com.pip.studio.common.util.SecretMaskUtils;
+import com.pip.studio.common.enums.WorkspacePermissionEnum;
+import com.pip.studio.common.enums.SocialPlatformStatusEnum;
+import com.pip.studio.common.result.PageResponseVO;
 import com.pip.studio.common.util.TextValues;
 import com.pip.studio.module.account.entity.TbAccountProfile;
 import com.pip.studio.module.account.entity.TbPlatformAccount;
 import com.pip.studio.module.account.entity.TbPublishPreference;
-import com.pip.studio.module.account.entity.TbWorkspaceCredential;
+import com.pip.studio.module.account.entity.TbSocialPlatform;
 import com.pip.studio.module.account.mapper.TbAccountProfileMapper;
 import com.pip.studio.module.account.mapper.TbPlatformAccountMapper;
 import com.pip.studio.module.account.mapper.TbPublishPreferenceMapper;
-import com.pip.studio.module.account.mapper.TbWorkspaceCredentialMapper;
+import com.pip.studio.module.account.mapper.TbSocialPlatformMapper;
 import com.pip.studio.module.account.model.dto.PlatformAccountPublishCredentialDTO;
+import com.pip.studio.module.account.model.dto.PlatformAccountCredentialReadinessDTO;
 import com.pip.studio.module.account.model.dto.PlatformAccountShellDTO;
+import com.pip.studio.module.account.model.dto.PlatformAccountSearchDTO;
+import com.pip.studio.module.account.model.dto.PlatformAccountSummaryDTO;
+import com.pip.studio.module.account.model.dto.WorkspacePlatformSummaryDTO;
 import com.pip.studio.module.account.model.form.PlatformAccountSaveForm;
 import com.pip.studio.module.account.model.form.PlatformAccountSwitchForm;
 import com.pip.studio.module.account.model.vo.PlatformAccountDetailVO;
@@ -29,6 +35,7 @@ import com.pip.studio.module.account.model.vo.PlatformAccountSaveVO;
 import com.pip.studio.module.account.model.vo.PlatformAccountSwitchVO;
 import com.pip.studio.module.account.model.vo.PlatformAccountVO;
 import com.pip.studio.module.material.service.TemplateOptionService;
+import com.pip.studio.module.material.model.dto.TemplateOptionDTO;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
 import com.pip.studio.module.workspace.service.WorkspaceContextService;
 import com.pip.studio.module.workspace.service.WorkspaceService;
@@ -39,7 +46,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * 平台账号用例服务，负责 v1.1 Workspace 内平台账号、画像和发布偏好。
@@ -65,14 +75,6 @@ public class PlatformAccountService {
      */
     private static final String AUTH_STATUS_UNCONFIGURED = "unconfigured";
     /**
-     * 平台账号已配置凭据引用状态。
-     */
-    private static final String AUTH_STATUS_CONFIGURED = "configured";
-    /**
-     * 平台账号缺少 Secret 的授权状态。
-     */
-    private static final String AUTH_STATUS_MISSING_SECRET = "missing_secret";
-    /**
      * 发布偏好默认模式：创建微信草稿。
      */
     private static final String PUBLISH_MODE_WECHAT_DRAFT = "wechat_draft";
@@ -84,20 +86,53 @@ public class PlatformAccountService {
      * 凭据已配置时返回给前端的脱敏占位。
      */
     private static final String CONFIGURED_SECRET_MASK = "***";
-    /**
-     * 微信平台账号凭据类型。
-     */
-    private static final String CREDENTIAL_TYPE_WECHAT_MP_SECRET = "wechat_mp_secret";
+    /** 当前微信连接策略的凭据用途，存储层不按平台硬编码分支。 */
+    private static final String WECHAT_SECRET_TYPE = "wechat_mp_secret";
 
+    /** 账号和平台分页默认容量，单位：条。 */
+    private static final int DEFAULT_PAGE_SIZE = 20;
+    /** 分页和配置批量读取上限，单位：账号数。 */
+    private static final int MAX_PAGE_SIZE = 100;
+    /** 名称、受众等关键字最大长度，单位：UTF-16 字符。 */
+    private static final int MAX_QUERY_LENGTH = 100;
+    /** 平台稳定键最大长度，与目录字段一致。 */
+    private static final int MAX_PLATFORM_KEY_LENGTH = 64;
+    /** 画像领域精确筛选长度，与画像字段一致。 */
+    private static final int MAX_DOMAIN_LENGTH = 128;
+    /** 已存储连接状态筛选的最大长度。 */
+    private static final int MAX_AUTH_STATUS_LENGTH = 32;
+    /** 单项画像摘要最大 Unicode 字符数，避免完整画像进入选择器。 */
+    private static final int SUMMARY_CHARACTER_LIMIT = 160;
+    /** 单账号预览最多六个主题方向。 */
+    private static final int TOPIC_PREVIEW_LIMIT = 6;
+    /** 外部身份仅展示末尾六个字符供同名账号区分。 */
+    private static final int IDENTITY_HINT_LENGTH = 6;
+    /** 画像摘要统计方向、受众、写作风格三个维度，不表示生成必填项。 */
+    private static final int PROFILE_DIMENSION_COUNT = 3;
+
+    /** 旧账号配置 JSON 序列化基线。 */
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
     private final WorkspaceService workspaceApplicationService;
     private final WorkspaceContextService workspaceContextService;
     private final TbPlatformAccountMapper platformAccountMapper;
+    private final TbSocialPlatformMapper socialPlatformMapper;
     private final TbAccountProfileMapper profileMapper;
     private final TbPublishPreferenceMapper publishPreferenceMapper;
-    private final TbWorkspaceCredentialMapper workspaceCredentialMapper;
+    private final WorkspaceCredentialService credentialService;
     private final TemplateOptionService templateOptionService;
+    private final PlatformAccountIdentityService identityService;
+    private final AccountProfileService accountProfileService;
+    private final SocialPlatformCatalogService catalogService;
+
+    /**
+     * 旧微信草稿协议在外部提交前复核场景熔断；新规则尚未激活不影响历史草稿入口。
+     *
+     * @param sceneKey 已实现的微信草稿场景键
+     */
+    public void requireLegacyWechatSubmissionAllowed(String sceneKey) {
+        catalogService.requireLegacySubmissionAllowed(sceneKey);
+    }
 
     /**
      * 查询当前 Workspace 下平台账号列表。
@@ -106,9 +141,20 @@ public class PlatformAccountService {
      * @return 平台账号列表响应
      */
     public PlatformAccountListVO listAccounts(Long userId) {
-        Long workspaceId = workspaceIdForUser(userId);
+        return listAccountsForContext(defaultContext(userId));
+    }
+
+    /**
+     * 查询显式空间内的账号列表，只读且不改变激活账号。
+     *
+     * @param context 已解析的空间与真实操作者
+     * @return 当前空间账号列表；无读取权限时拒绝
+     */
+    public PlatformAccountListVO listAccountsForContext(WorkspaceRequestContext context) {
+        requirePermission(context, WorkspacePermissionEnum.ACCOUNT_READ);
+        Long workspaceId = context.getWorkspaceId();
         List<TbPlatformAccount> rows = listPlatformAccounts(workspaceId);
-        List<PlatformAccountVO> accounts = rows.stream()
+        List<PlatformAccountVO> accounts = toShells(workspaceId, rows).stream()
                 .map(this::toPlatformAccount)
                 .toList();
         PlatformAccountVO activeAccount = accounts.stream()
@@ -120,6 +166,139 @@ public class PlatformAccountService {
                 .activeAccount(activeAccount)
                 .accounts(accounts)
                 .build();
+    }
+
+    /**
+     * 物理分页查询显式空间账号及有界画像摘要；不改变激活账号，不查询凭据。
+     *
+     * @param context 服务端解析的空间和操作者，查询前重新检查成员权限
+     * @param platformKey 可选发布平台键
+     * @param query 可选账号名、显示名或用户记录的外部身份关键字，按字面搜索
+     * @param domain 可选领域精确条件
+     * @param audience 可选受众字面关键字
+     * @param authStatus 可选已存储连接状态，不代表实时授权资格
+     * @param page 从 1 开始，省略为第一页
+     * @param size 每页 1 至 100 条，省略为 20
+     * @return 账号摘要及数据库统计总量，不返回完整画像或秘密
+     */
+    public PageResponseVO<PlatformAccountSummaryDTO> pageForContext(
+            WorkspaceRequestContext context, String platformKey, String query, String domain,
+            String audience, String authStatus, Integer page, Integer size) {
+        requirePermission(context, WorkspacePermissionEnum.ACCOUNT_READ);
+        Page<TbPlatformAccount> pagination = accountPage(page, size);
+        PlatformAccountSearchDTO filter = new PlatformAccountSearchDTO(
+                searchText(platformKey, MAX_PLATFORM_KEY_LENGTH), searchPattern(query),
+                searchText(domain, MAX_DOMAIN_LENGTH), searchPattern(audience),
+                searchText(authStatus, MAX_AUTH_STATUS_LENGTH));
+        var result = platformAccountMapper.selectAccountPage(
+                pagination, context.getWorkspaceId(), filter, STATUS_ACTIVE);
+        List<TbPlatformAccount> accounts = result.getRecords();
+        if (accounts.isEmpty()) {
+            return new PageResponseVO<>(List.of(), result.getTotal());
+        }
+        AccountConfigurationBatch configurations = loadConfigurations(context.getWorkspaceId(),
+                accounts.stream().map(TbPlatformAccount::getId).toList());
+        List<String> platformKeys = accounts.stream().map(TbPlatformAccount::getPlatformKey)
+                .filter(key -> !text(key).isEmpty()).distinct().toList();
+        Map<String, TbSocialPlatform> platforms = platformKeys.isEmpty() ? Map.of()
+                : socialPlatformMapper.selectList(new LambdaQueryWrapper<TbSocialPlatform>()
+                        .in(TbSocialPlatform::getPlatformKey, platformKeys))
+                .stream().collect(Collectors.toMap(TbSocialPlatform::getPlatformKey, Function.identity()));
+        return new PageResponseVO<>(accounts.stream()
+                .map(account -> toSummary(account, configurations.profiles().get(account.getId()),
+                        configurations.preferences().get(account.getId()), platforms.get(text(account.getPlatformKey()))))
+                .toList(), result.getTotal());
+    }
+
+    /**
+     * 按冻结成品的少量主题词和真实场景有界召回账号，批量读取画像摘要；排序不代表发布资格。
+     *
+     * @param context 明确空间和操作者
+     * @param contentType 成品形式
+     * @param terms 已归一化主题词，最多六项
+     * @return 最多一百个无凭据摘要，供发布 Owner 实时检查
+     */
+    public List<PlatformAccountSummaryDTO> recommendationCandidates(
+            WorkspaceRequestContext context, String contentType, List<String> terms) {
+        return recommendationCandidates(context, contentType, terms, List.of(), List.of());
+    }
+
+    /**
+     * 按实际主题和原冻结的受众/风格有界召回；附加条件只参与排序，不影响账号可见范围。
+     *
+     * @param context 明确空间及操作者
+     * @param contentType 成品形式
+     * @param terms 最多六项实际主题词
+     * @param audienceTerms 最多四项原目标受众词
+     * @param styleTerms 最多两项原写作风格词
+     * @return 最多一百个摘要，发布资格由 publish 复核
+     */
+    public List<PlatformAccountSummaryDTO> recommendationCandidates(
+            WorkspaceRequestContext context, String contentType, List<String> terms,
+            List<String> audienceTerms, List<String> styleTerms) {
+        return recommendationCandidateBatch(context, contentType, terms, audienceTerms, styleTerms).records();
+    }
+
+    /**
+     * 按原排序有界多读一条判定召回截断；仅前一百个账号参与画像批量读取，无写入或外部调用。
+     * 发布层须再核查实际场景，不能把召回结果当发布资格。
+     */
+    public com.pip.studio.module.account.model.dto.AccountRecommendationCandidatesDTO recommendationCandidateBatch(
+            WorkspaceRequestContext context, String contentType, List<String> terms,
+            List<String> audienceTerms, List<String> styleTerms) {
+        requirePermission(context, WorkspacePermissionEnum.ACCOUNT_READ);
+        if (contentType != null && !List.of("article", "image").contains(contentType)
+                || !validRecommendationTerms(terms, 6)
+                || !validRecommendationTerms(audienceTerms, 4)
+                || !validRecommendationTerms(styleTerms, 2)) {
+            throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        }
+        List<String> patterns = terms.stream().map(this::searchPattern).toList();
+        List<String> audiencePatterns = audienceTerms.stream().map(this::searchPattern).toList();
+        List<String> stylePatterns = styleTerms.stream().map(this::searchPattern).toList();
+        List<TbPlatformAccount> recalled = platformAccountMapper.selectRecommendationCandidates(
+                context.getWorkspaceId(), contentType, patterns, audiencePatterns, stylePatterns, MAX_PAGE_SIZE + 1);
+        boolean truncated = recalled.size() > MAX_PAGE_SIZE;
+        List<TbPlatformAccount> accounts = truncated ? recalled.subList(0, MAX_PAGE_SIZE) : recalled;
+        if (accounts.isEmpty()) {
+            return new com.pip.studio.module.account.model.dto.AccountRecommendationCandidatesDTO(List.of(), false);
+        }
+        AccountConfigurationBatch configurations = loadConfigurations(context.getWorkspaceId(),
+                accounts.stream().map(TbPlatformAccount::getId).toList());
+        List<String> keys = accounts.stream().map(TbPlatformAccount::getPlatformKey).distinct().toList();
+        Map<String, TbSocialPlatform> platforms = socialPlatformMapper.selectList(
+                new LambdaQueryWrapper<TbSocialPlatform>().in(TbSocialPlatform::getPlatformKey, keys))
+                .stream().collect(Collectors.toMap(TbSocialPlatform::getPlatformKey, Function.identity()));
+        return new com.pip.studio.module.account.model.dto.AccountRecommendationCandidatesDTO(
+                accounts.stream().map(account -> toSummary(account, configurations.profiles().get(account.getId()),
+                configurations.preferences().get(account.getId()), platforms.get(account.getPlatformKey()))).toList(), truncated);
+    }
+
+    private boolean validRecommendationTerms(List<String> terms, int maximum) {
+        return terms != null && terms.size() <= maximum && terms.stream()
+                .noneMatch(term -> term == null || term.isBlank() || term.length() > 32);
+    }
+
+    /**
+     * 从后台统一目录分页读取平台，账号数量只统计当前空间；历史目录缺失时保留查询出口。
+     *
+     * @param context 空间和操作者，每次重新校验账号读取权限
+     * @param query 平台名称或稳定键的字面关键字
+     * @param onlyMine true 只显示已记录有效账号的平台；false 同时包含无账号目录
+     * @param status 可选目录状态，省略时保留已停用和目录缺失的已有平台
+     * @param page 从 1 开始，省略为第一页
+     * @param size 每页 1 至 100 条，省略为 20
+     * @return 平台聚合分页；目录开关不替代有效能力计算
+     */
+    public PageResponseVO<WorkspacePlatformSummaryDTO> platformPageForContext(
+            WorkspaceRequestContext context, String query, boolean onlyMine, SocialPlatformStatusEnum status,
+            Integer page, Integer size) {
+        requirePermission(context, WorkspacePermissionEnum.ACCOUNT_READ);
+        Page<WorkspacePlatformSummaryDTO> pagination = accountPage(page, size);
+        var result = platformAccountMapper.selectWorkspacePlatformPage(
+                pagination, context.getWorkspaceId(), searchPattern(query), onlyMine,
+                status == null ? "" : status.getValue(), STATUS_ACTIVE);
+        return new PageResponseVO<>(result.getRecords(), result.getTotal());
     }
 
     /**
@@ -203,16 +382,18 @@ public class PlatformAccountService {
      *
      * @param context           工作空间请求上下文
      * @param platformAccountId 平台账号 ID，未传时读取上下文当前账号
-     * @return 平台账号快照；上下文缺失或账号不存在时返回 null
+     * @return 平台账号快照；没有显式账号引用时返回 null，不读取全局激活偏好
      */
     public PlatformAccountShellDTO shellForContext(WorkspaceRequestContext context, Long platformAccountId) {
         if (context == null || context.getWorkspaceId() == null) {
             return null;
         }
+        requirePermission(context, WorkspacePermissionEnum.ACCOUNT_READ);
         Long accountId = platformAccountId == null ? context.getActivePlatformAccountId() : platformAccountId;
-        TbPlatformAccount account = accountId == null
-                ? activePlatformAccount(context.getWorkspaceId())
-                : platformAccountMapper.selectOne(new LambdaQueryWrapper<TbPlatformAccount>()
+        if (accountId == null) {
+            return null;
+        }
+        TbPlatformAccount account = platformAccountMapper.selectOne(new LambdaQueryWrapper<TbPlatformAccount>()
                 .eq(TbPlatformAccount::getWorkspaceId, context.getWorkspaceId())
                 .eq(TbPlatformAccount::getId, accountId)
                 .eq(TbPlatformAccount::getStatus, STATUS_ACTIVE)
@@ -228,9 +409,7 @@ public class PlatformAccountService {
      */
     public List<PlatformAccountShellDTO> shellList(Long userId) {
         Long workspaceId = workspaceIdForUser(userId);
-        return listPlatformAccounts(workspaceId).stream()
-                .map(this::toShell)
-                .toList();
+        return toShells(workspaceId, listPlatformAccounts(workspaceId));
     }
 
     /**
@@ -241,49 +420,82 @@ public class PlatformAccountService {
      * @return 微信发布凭据；账号不存在时返回 null
      */
     public PlatformAccountPublishCredentialDTO wechatPublishCredential(Long userId, Long platformAccountId) {
-        Long workspaceId = workspaceIdForUser(userId);
+        WorkspaceRequestContext context = defaultContext(userId);
+        requirePermission(context, WorkspacePermissionEnum.PUBLISH_WRITE);
+        Long workspaceId = context.getWorkspaceId();
         TbPlatformAccount account = platformAccountId == null
                 ? activePlatformAccount(workspaceId)
                 : requirePlatformAccount(workspaceId, platformAccountId);
-        return toPublishCredential(account, "");
+        return toPublishCredential(context, account);
     }
 
     /**
-     * 基于平台账号快照查询微信草稿发布凭据。
+     * 旧微信确认页和助手读取账号凭据配置状态，不解密、不选取缺失的激活账号。
+     *
+     * @param userId 真实操作者
+     * @param account 明确账号引用，空值表示未选账号
+     * @return 不含秘密的预检查；不代表授权有效或实际可发送
+     */
+    public PlatformAccountCredentialReadinessDTO wechatCredentialReadiness(Long userId, PlatformAccountShellDTO account) {
+        if (account == null) {
+            return null;
+        }
+        WorkspaceRequestContext context = workspaceContextService.resolveExecution(
+                account.getWorkspaceId(), userId, "web", null, WorkspacePermissionEnum.ACCOUNT_READ);
+        return wechatCredentialReadinessForContext(context, account.getId());
+    }
+
+    /**
+     * 读取显式空间与账号的微信凭据元信息，不读取秘密列。
+     *
+     * @param context 空间和操作者，按当前成员关系重新校验
+     * @param accountId 明确账号 ID
+     * @return 配置与读取密钥摘要，实际调用时仍需权限复核和解密校验
+     */
+    public PlatformAccountCredentialReadinessDTO wechatCredentialReadinessForContext(
+            WorkspaceRequestContext context, Long accountId) {
+        requirePermission(context, WorkspacePermissionEnum.ACCOUNT_READ);
+        if (accountId == null) {
+            return null;
+        }
+        TbPlatformAccount account = requirePlatformAccount(context.getWorkspaceId(), accountId);
+        if (!PLATFORM_WECHAT_MP.equals(account.getPlatformKey())) {
+            throw new BusinessException(Code.ACCOUNT_CONFIG_INVALID);
+        }
+        var state = credentialService.state(account);
+        return new PlatformAccountCredentialReadinessDTO(account.getId(), text(account.getExternalAccountId()),
+                state.canReadEncrypted(), state.storageStatus());
+    }
+
+    /**
+     * 按持久化任务上下文读取微信发布凭据，重新校验发布权限和账号归属。
+     *
+     * @param context 真实工作空间和操作者，不依赖 HTTP 会话
+     * @param platformAccountId 明确目标账号，不能使用激活账号或 Shell 内联秘密兜底
+     * @return 仅供发布协议短暂使用的内部凭据，禁止返回前台或写日志
+     */
+    public PlatformAccountPublishCredentialDTO wechatPublishCredentialForContext(
+            WorkspaceRequestContext context, Long platformAccountId) {
+        requirePermission(context, WorkspacePermissionEnum.PUBLISH_WRITE);
+        if (platformAccountId == null) {
+            throw new BusinessException(Code.ACCOUNT_CONFIG_INVALID);
+        }
+        TbPlatformAccount account = requirePlatformAccount(context.getWorkspaceId(), platformAccountId);
+        if (!PLATFORM_WECHAT_MP.equals(account.getPlatformKey())) {
+            throw new BusinessException(Code.ACCOUNT_CONFIG_INVALID);
+        }
+        return toPublishCredential(context, account);
+    }
+
+    /**
+     * 基于平台账号引用查询持久化微信草稿凭据，不接受 Shell 中的内联 Secret。
      *
      * @param userId  当前操作者用户 ID
      * @param account 平台账号 Shell 快照
      * @return 微信发布凭据；账号不存在时返回 null
      */
     public PlatformAccountPublishCredentialDTO wechatPublishCredential(Long userId, PlatformAccountShellDTO account) {
-        String inlineSecret = isMaskedSecret(account == null ? null : account.getWechatSecret()) ? "" : text(account.getWechatSecret());
-        PlatformAccountPublishCredentialDTO persisted = account == null
-                ? wechatPublishCredential(userId, (Long) null)
-                : wechatPublishCredential(userId, account.getId());
-        if (persisted == null) {
-            return inlineSecret.isBlank() ? null : PlatformAccountPublishCredentialDTO.builder()
-                    .platformAccountId(account == null ? null : account.getId())
-                    .platformKey(account == null ? PLATFORM_WECHAT_MP : blankDefault(account.getPlatformKey(), PLATFORM_WECHAT_MP))
-                    .accountName(account == null ? "" : valueOrEmpty(account.getName()))
-                    .wechatAppId(account == null ? "" : valueOrEmpty(account.getWechatAppId()))
-                    .wechatSecret(inlineSecret)
-                    .wechatAuthor(account == null ? "" : valueOrEmpty(account.getWechatAuthor()))
-                    .build();
-        }
-        if (persisted.getWechatSecret() != null && !persisted.getWechatSecret().isBlank()) {
-            return persisted;
-        }
-        if (inlineSecret.isBlank()) {
-            return persisted;
-        }
-        return PlatformAccountPublishCredentialDTO.builder()
-                .platformAccountId(persisted.getPlatformAccountId())
-                .platformKey(persisted.getPlatformKey())
-                .accountName(persisted.getAccountName())
-                .wechatAppId(blankDefault(persisted.getWechatAppId(), account == null ? "" : account.getWechatAppId()))
-                .wechatSecret(inlineSecret)
-                .wechatAuthor(blankDefault(persisted.getWechatAuthor(), account == null ? "" : account.getWechatAuthor()))
-                .build();
+        return wechatPublishCredential(userId, account == null ? null : account.getId());
     }
 
     /**
@@ -294,7 +506,9 @@ public class PlatformAccountService {
      * @return 微信发布凭据；账号不存在或未配置凭据时返回 null 或空 Secret
      */
     public PlatformAccountPublishCredentialDTO wechatPublishCredentialByWechatAppId(Long userId, String wechatAppId) {
-        Long workspaceId = workspaceIdForUser(userId);
+        WorkspaceRequestContext context = defaultContext(userId);
+        requirePermission(context, WorkspacePermissionEnum.PUBLISH_WRITE);
+        Long workspaceId = context.getWorkspaceId();
         String appId = text(wechatAppId);
         if (appId.isBlank()) {
             return wechatPublishCredential(userId, (Long) null);
@@ -305,7 +519,7 @@ public class PlatformAccountService {
                 .eq(TbPlatformAccount::getExternalAccountId, appId)
                 .eq(TbPlatformAccount::getStatus, STATUS_ACTIVE)
                 .last("limit 1"));
-        return toPublishCredential(account, "");
+        return toPublishCredential(context, account);
     }
 
     /**
@@ -339,13 +553,25 @@ public class PlatformAccountService {
      * @return 平台账号详情响应
      */
     public PlatformAccountDetailVO detail(Long userId, Long accountId, String mode) {
-        Long workspaceId = workspaceIdForUser(userId);
+        return detailForContext(defaultContext(userId), accountId, mode);
+    }
+
+    /**
+     * 读取显式空间中的账号详情，不接受其他空间同 ID 的账号。
+     *
+     * @param context 空间与操作者
+     * @param accountId 账号 ID，旧入口未传时读取空间内激活账号
+     * @param mode 表单模式，new 表示新增
+     * @return 脱敏账号详情，无数据库写入
+     */
+    public PlatformAccountDetailVO detailForContext(WorkspaceRequestContext context, Long accountId, String mode) {
+        requirePermission(context, WorkspacePermissionEnum.ACCOUNT_READ);
+        Long workspaceId = context.getWorkspaceId();
         boolean createMode = "new".equalsIgnoreCase(text(mode));
         TbPlatformAccount account = null;
         if (!createMode) {
             account = accountId == null ? activePlatformAccount(workspaceId) : requirePlatformAccount(workspaceId, accountId);
         }
-        TbPublishPreference preference = account == null ? null : preferenceFor(workspaceId, account.getId());
         return PlatformAccountDetailVO.builder()
                 .ok(true)
                 .account(toPlatformAccount(account))
@@ -363,37 +589,49 @@ public class PlatformAccountService {
      */
     @Transactional(rollbackFor = Exception.class)
     public PlatformAccountSaveVO save(Long userId, PlatformAccountSaveForm form) {
-        Long workspaceId = workspaceIdForUser(userId);
+        return saveForContext(defaultContext(userId), form);
+    }
+
+    /**
+     * 在显式空间内保存账号、画像与发布偏好，写入前重新核实管理权限。
+     *
+     * @param context 空间与真实操作者，不信任其中的历史角色
+     * @param form 账号配置
+     * @return 保存后的账号引用；所有配置写入同一事务
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public PlatformAccountSaveVO saveForContext(WorkspaceRequestContext context, PlatformAccountSaveForm form) {
+        requirePermission(context, WorkspacePermissionEnum.ACCOUNT_MANAGE);
+        Long workspaceId = context.getWorkspaceId();
+        Long userId = context.getOperatorUserId();
         PlatformAccountSaveForm safeForm = form == null ? new PlatformAccountSaveForm() : form;
+        if (!text(safeForm.getWechatSecret()).isEmpty()
+                && !CONFIGURED_SECRET_MASK.equals(text(safeForm.getWechatSecret()))) {
+            throw new BusinessException(Code.ACCOUNT_CREDENTIAL_CONFIRMATION_REQUIRED);
+        }
         Long platformAccountId = normalizeId(safeForm.getAccountId());
         TbPlatformAccount account = platformAccountId == null ? new TbPlatformAccount() : requirePlatformAccount(workspaceId, platformAccountId);
         boolean creating = account.getId() == null;
+        if (creating) {
+            identityService.requireNewRecordAllowed(PLATFORM_WECHAT_MP);
+        } else if (!PLATFORM_WECHAT_MP.equals(account.getPlatformKey())) {
+            throw new BusinessException(Code.ACCOUNT_RECORD_INVALID, "微信配置入口不能修改其他平台账号");
+        }
         boolean shouldActivate = creating || Boolean.TRUE.equals(account.getActive()) || activePlatformAccount(workspaceId) == null;
         if (shouldActivate) {
             deactivateWorkspaceAccounts(workspaceId, userId);
         }
+        // 先处理旧空间激活偏好，再取单账号锁，避免持有不同账号锁后互相更新整个空间。
+        if (!creating) {
+            account = identityService.lockAccount(context, platformAccountId, WorkspacePermissionEnum.ACCOUNT_MANAGE);
+        }
 
         applyPlatformAccountFields(account, workspaceId, userId, safeForm, shouldActivate);
-        if (creating) {
-            platformAccountMapper.insert(account);
-        } else {
-            platformAccountMapper.updateById(account);
+        int affected = creating ? platformAccountMapper.insert(account) : platformAccountMapper.updateById(account);
+        if (affected != 1) {
+            throw new BusinessException(Code.ACCOUNT_VERSION_CONFLICT);
         }
-        if (hasNewSecret(safeForm.getWechatSecret())) {
-            String credentialRef = credentialRef(workspaceId, account.getId());
-            account.setCredentialRef(credentialRef);
-            account.setAuthStatus(resolveAuthStatus(account.getExternalAccountId(), account.getCredentialRef()));
-            account.setLastAuthTime(LocalDateTime.now());
-            platformAccountMapper.updateById(account);
-            upsertWorkspaceCredential(
-                    workspaceId,
-                    userId,
-                    credentialRef,
-                    blankDefault(account.getName(), "微信公众号发布凭据"),
-                    safeForm.getWechatSecret()
-            );
-        }
-        upsertProfile(workspaceId, userId, account.getId(), safeForm);
+        accountProfileService.saveSettingsProfile(context, account.getId(), safeForm);
         upsertPublishPreference(workspaceId, userId, account.getId(), safeForm);
         return PlatformAccountSaveVO.builder()
                 .ok(true)
@@ -410,10 +648,23 @@ public class PlatformAccountService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void delete(Long userId, Long accountId) {
+        deleteForContext(defaultContext(userId), accountId);
+    }
+
+    /**
+     * 软删除显式空间中的账号并维护旧激活偏好，不删除历史作品和发布事实。
+     *
+     * @param context 空间与真实操作者
+     * @param accountId 目标账号 ID
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteForContext(WorkspaceRequestContext context, Long accountId) {
+        requirePermission(context, WorkspacePermissionEnum.ACCOUNT_MANAGE);
         if (accountId == null) {
             throw new BusinessException(Code.PARAM_VERIFY_FAILED);
         }
-        Long workspaceId = workspaceIdForUser(userId);
+        Long workspaceId = context.getWorkspaceId();
+        Long userId = context.getOperatorUserId();
         TbPlatformAccount account = requirePlatformAccount(workspaceId, accountId);
         boolean deletedActiveAccount = Boolean.TRUE.equals(account.getActive());
         platformAccountMapper.update(null, new LambdaUpdateWrapper<TbPlatformAccount>()
@@ -449,10 +700,12 @@ public class PlatformAccountService {
      */
     @Transactional(rollbackFor = Exception.class)
     public PlatformAccountSwitchVO switchActive(PlatformAccountSwitchForm form) {
-        WorkspaceRequestContext context = workspaceContextService.resolveRequestContext("web");
+        WorkspaceRequestContext context = workspaceContextService.resolveCurrent(form == null ? null : form.getWorkspaceId(), "web");
         if (context == null || context.getOperatorUserId() == null || context.getWorkspaceId() == null) {
             throw new BusinessException(Code.PARAM_VERIFY_FAILED);
         }
+        // 旧激活偏好是空间级写入，不允许只读成员改变其他成员的默认目标。
+        requirePermission(context, WorkspacePermissionEnum.ACCOUNT_MANAGE);
         Long platformAccountId = form == null ? null : normalizeId(form.getPlatformAccountId());
         if (platformAccountId == null) {
             throw new BusinessException(Code.PARAM_VERIFY_FAILED);
@@ -476,7 +729,26 @@ public class PlatformAccountService {
         if (userId == null) {
             throw new BusinessException(Code.PARAM_VERIFY_FAILED);
         }
-        return workspaceApplicationService.ensureDefaultWorkspaceId(userId, null);
+        var workspace = workspaceApplicationService.findDefaultWorkspaceShell(userId);
+        if (workspace == null) {
+            throw new BusinessException(Code.WORKSPACE_FORBIDDEN);
+        }
+        workspaceApplicationService.requireWorkspaceMember(workspace.id(), userId);
+        return workspace.id();
+    }
+
+    private WorkspaceRequestContext defaultContext(Long userId) {
+        return WorkspaceRequestContext.builder()
+                .workspaceId(workspaceIdForUser(userId))
+                .operatorUserId(userId)
+                .build();
+    }
+
+    private void requirePermission(WorkspaceRequestContext context, WorkspacePermissionEnum permission) {
+        if (context == null) {
+            throw new BusinessException(Code.WORKSPACE_FORBIDDEN);
+        }
+        workspaceApplicationService.requirePermission(context.getWorkspaceId(), context.getOperatorUserId(), permission);
     }
 
     private TbPlatformAccount activePlatformAccount(Long workspaceId) {
@@ -527,45 +799,10 @@ public class PlatformAccountService {
         }
         account.setName(blankDefault(form.getName(), "未命名平台账号"));
         account.setDisplayName(blankDefault(form.getName(), "未命名平台账号"));
-        account.setExternalAccountId(blankToNull(form.getWechatAppid()));
+        identityService.applyUserReportedIdentity(account, form.getWechatAppid(), false);
         account.setAuthorName(text(form.getWechatAuthor()));
-        if (hasNewSecret(form.getWechatSecret())) {
-            account.setCredentialRef(credentialRef(workspaceId, account.getId()));
-            account.setLastAuthTime(LocalDateTime.now());
-        }
-        account.setAuthStatus(resolveAuthStatus(account.getExternalAccountId(), account.getCredentialRef()));
         account.setActive(active);
         account.setUpdateUserId(userId);
-    }
-
-    private void upsertProfile(Long workspaceId, Long userId, Long platformAccountId, PlatformAccountSaveForm form) {
-        TbAccountProfile profile = profileFor(workspaceId, platformAccountId);
-        boolean creating = profile == null;
-        if (creating) {
-            profile = new TbAccountProfile();
-            profile.setWorkspaceId(workspaceId);
-            profile.setPlatformAccountId(platformAccountId);
-            profile.setMetaJson("{}");
-            profile.setCreateUserId(userId);
-        }
-        profile.setIpPositioning(text(form.getNotes()));
-        profile.setDomain(firstTopic(form.getTopics()));
-        profile.setTopicsJson(toJsonString(splitTopics(form.getTopics())));
-        profile.setAudience(text(form.getAudience()));
-        profile.setWritingPersona(blankDefault(form.getWritingPersona(), "industry-observer"));
-        profile.setStyleProfile(text(form.getStyleProfile()));
-        profile.setVisualStyle(blankDefault(form.getDefaultTheme(), "professional-clean"));
-        ObjectNode constraint = objectNode();
-        constraint.put("tone", text(form.getTone()));
-        constraint.put("notes", text(form.getNotes()));
-        profile.setConstraintJson(toJsonString(constraint));
-        profile.setMetaJson(profileMetaJson(profile.getMetaJson(), form));
-        profile.setUpdateUserId(userId);
-        if (creating) {
-            profileMapper.insert(profile);
-        } else {
-            profileMapper.updateById(profile);
-        }
     }
 
     private void upsertPublishPreference(Long workspaceId, Long userId, Long platformAccountId, PlatformAccountSaveForm form) {
@@ -633,6 +870,70 @@ public class PlatformAccountService {
         }
         TbAccountProfile profile = profileFor(account.getWorkspaceId(), account.getId());
         TbPublishPreference preference = preferenceFor(account.getWorkspaceId(), account.getId());
+        return toShell(account, profile, preference,
+                templateOptionService::localizePersonaName, templateOptionService::localizeThemeName);
+    }
+
+    // 旧接口仍需完整列表，分批读取其配置而不截断响应；新接口传入的 rows 已由数据库分页。
+    private List<PlatformAccountShellDTO> toShells(Long workspaceId, List<TbPlatformAccount> rows) {
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+        // 人格标签也会查库，按本次读取快照一次，不能隐藏在逐账号转换里。
+        Map<String, String> personaLabels = optionLabels(templateOptionService.personaOptions());
+        Map<String, String> themeLabels = optionLabels(templateOptionService.themeOptions());
+        List<PlatformAccountShellDTO> result = new ArrayList<>(rows.size());
+        List<TbPlatformAccount> batch = new ArrayList<>(MAX_PAGE_SIZE);
+        for (TbPlatformAccount row : rows) {
+            batch.add(row);
+            if (batch.size() == MAX_PAGE_SIZE) {
+                appendShellBatch(workspaceId, batch, result, personaLabels, themeLabels);
+                batch.clear();
+            }
+        }
+        if (!batch.isEmpty()) {
+            appendShellBatch(workspaceId, batch, result, personaLabels, themeLabels);
+        }
+        return result;
+    }
+
+    private Map<String, String> optionLabels(List<TemplateOptionDTO> options) {
+        return options.stream().collect(Collectors.toMap(
+                option -> text(option.getName()), option -> valueOrEmpty(option.getLabel()), (first, next) -> first));
+    }
+
+    private void appendShellBatch(Long workspaceId, List<TbPlatformAccount> batch, List<PlatformAccountShellDTO> result,
+                                  Map<String, String> personaLabels, Map<String, String> themeLabels) {
+        List<Long> ids = batch.stream().map(TbPlatformAccount::getId).toList();
+        AccountConfigurationBatch configurations = loadConfigurations(workspaceId, ids);
+        for (TbPlatformAccount account : batch) {
+            result.add(toShell(account, configurations.profiles().get(account.getId()), configurations.preferences().get(account.getId()),
+                    name -> personaLabels.getOrDefault(text(name), text(name)),
+                    name -> themeLabels.getOrDefault(text(name), text(name))));
+        }
+    }
+
+    // 仅保存一次读取的内部实体索引，不作为跨模块 DTO 或缓存；调用者保证非空且至多一百个账号。
+    private record AccountConfigurationBatch(Map<Long, TbAccountProfile> profiles,
+                                             Map<Long, TbPublishPreference> preferences) {
+    }
+
+    private AccountConfigurationBatch loadConfigurations(Long workspaceId, List<Long> ids) {
+        Map<Long, TbAccountProfile> profiles = profileMapper.selectList(new LambdaQueryWrapper<TbAccountProfile>()
+                        .eq(TbAccountProfile::getWorkspaceId, workspaceId)
+                        .in(TbAccountProfile::getPlatformAccountId, ids)
+                        .orderByDesc(TbAccountProfile::getUpdateTime).orderByDesc(TbAccountProfile::getId))
+                .stream().collect(Collectors.toMap(TbAccountProfile::getPlatformAccountId, Function.identity(), (first, next) -> first));
+        Map<Long, TbPublishPreference> preferences = publishPreferenceMapper.selectList(new LambdaQueryWrapper<TbPublishPreference>()
+                        .eq(TbPublishPreference::getWorkspaceId, workspaceId)
+                        .in(TbPublishPreference::getPlatformAccountId, ids)
+                        .orderByDesc(TbPublishPreference::getUpdateTime).orderByDesc(TbPublishPreference::getId))
+                .stream().collect(Collectors.toMap(TbPublishPreference::getPlatformAccountId, Function.identity(), (first, next) -> first));
+        return new AccountConfigurationBatch(profiles, preferences);
+    }
+
+    private PlatformAccountShellDTO toShell(TbPlatformAccount account, TbAccountProfile profile, TbPublishPreference preference,
+                                           Function<String, String> personaLabel, Function<String, String> themeLabel) {
         JsonNode profileMeta = objectJson(profile == null ? null : profile.getMetaJson());
         JsonNode constraint = objectJson(profile == null ? null : profile.getConstraintJson());
         JsonNode preferenceMeta = objectJson(preference == null ? null : preference.getMetaJson());
@@ -648,9 +949,9 @@ public class PlatformAccountService {
                 .topics(topicList(profile == null ? null : profile.getTopicsJson()))
                 .styleProfile(profile == null ? "" : valueOrEmpty(profile.getStyleProfile()))
                 .writingPersona(profile == null ? "industry-observer" : blankDefault(profile.getWritingPersona(), "industry-observer"))
-                .writingPersonaLabel(templateOptionService.localizePersonaName(profile == null ? null : profile.getWritingPersona()))
+                .writingPersonaLabel(personaLabel.apply(profile == null ? null : profile.getWritingPersona()))
                 .defaultTheme(blankDefault(text(preferenceMeta, "defaultTheme"), "professional-clean"))
-                .defaultThemeLabel(templateOptionService.localizeThemeName(text(preferenceMeta, "defaultTheme")))
+                .defaultThemeLabel(themeLabel.apply(text(preferenceMeta, "defaultTheme")))
                 .audience(profile == null ? "" : valueOrEmpty(profile.getAudience()))
                 .tone(text(constraint, "tone"))
                 .notes(blankDefault(text(constraint, "notes"), text(profileMeta, "notes")))
@@ -664,16 +965,74 @@ public class PlatformAccountService {
                 .build();
     }
 
-    private PlatformAccountPublishCredentialDTO toPublishCredential(TbPlatformAccount account, String fallbackSecret) {
+    private PlatformAccountSummaryDTO toSummary(TbPlatformAccount account, TbAccountProfile profile,
+                                               TbPublishPreference preference, TbSocialPlatform platform) {
+        List<String> topics = topicList(profile == null ? null : profile.getTopicsJson());
+        String audience = profile == null ? "" : text(profile.getAudience());
+        String writingStyle = profile == null ? "" : text(profile.getStyleProfile());
+        String defaultTheme = text(objectJson(preference == null ? null : preference.getMetaJson()), "defaultTheme");
+        int configuredDimensions = (topics.isEmpty() ? 0 : 1)
+                + (audience.isEmpty() ? 0 : 1) + (writingStyle.isEmpty() ? 0 : 1);
+        String identity = text(account.getExternalAccountId());
+        int identityLength = identity.codePointCount(0, identity.length());
+        String identityHint = identity.isEmpty() ? "" : "***" + identity.substring(
+                identity.offsetByCodePoints(0, Math.max(0, identityLength - IDENTITY_HINT_LENGTH)));
+        return new PlatformAccountSummaryDTO(account.getId(), account.getWorkspaceId(), text(account.getPlatformKey()),
+                platform == null ? text(account.getPlatformKey()) : platform.getName(), platform != null,
+                account.getName(), identityHint, blankDefault(account.getAuthStatus(), AUTH_STATUS_UNCONFIGURED),
+                Boolean.TRUE.equals(account.getActive()),
+                topics.stream().limit(TOPIC_PREVIEW_LIMIT).map(this::summaryText).toList(), topics.size(),
+                summaryText(audience), summaryText(writingStyle), configuredDimensions, PROFILE_DIMENSION_COUNT, summaryText(defaultTheme));
+    }
+
+    private String summaryText(String value) {
+        String normalized = text(value);
+        int count = normalized.codePointCount(0, normalized.length());
+        return count <= SUMMARY_CHARACTER_LIMIT ? normalized
+                : normalized.substring(0, normalized.offsetByCodePoints(0, SUMMARY_CHARACTER_LIMIT));
+    }
+
+    private <T> Page<T> accountPage(Integer page, Integer size) {
+        int pageNumber = page == null ? 1 : page;
+        int pageSize = size == null ? DEFAULT_PAGE_SIZE : size;
+        if (pageNumber < 1 || pageSize < 1 || pageSize > MAX_PAGE_SIZE) {
+            throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        }
+        Page<T> result = new Page<>(pageNumber, pageSize);
+        // 平台 FULL JOIN 聚合和画像 EXISTS 参与数量语义，禁止插件裁剪连接造成错误总数。
+        result.setOptimizeCountSql(false);
+        return result;
+    }
+
+    private String searchText(String value, int maximumLength) {
+        String normalized = text(value);
+        if (normalized.length() > maximumLength) {
+            throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        }
+        return normalized;
+    }
+
+    private String searchPattern(String value) {
+        String normalized = searchText(value, MAX_QUERY_LENGTH);
+        return normalized.isEmpty() ? "" : "%" + normalized.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+    }
+
+    private PlatformAccountPublishCredentialDTO toPublishCredential(WorkspaceRequestContext context, TbPlatformAccount account) {
         if (account == null) {
             return null;
         }
+        if (!PLATFORM_WECHAT_MP.equals(account.getPlatformKey())) {
+            throw new BusinessException(Code.ACCOUNT_CONFIG_INVALID);
+        }
         return PlatformAccountPublishCredentialDTO.builder()
                 .platformAccountId(account.getId())
+                .workspaceId(account.getWorkspaceId())
+                .identityVersion(account.getIdentityVersion())
+                .authVersion(account.getAuthVersion())
                 .platformKey(blankDefault(account.getPlatformKey(), PLATFORM_WECHAT_MP))
                 .accountName(valueOrEmpty(account.getName()))
                 .wechatAppId(valueOrEmpty(account.getExternalAccountId()))
-                .wechatSecret(blankDefault(resolveCredentialSecret(account.getCredentialRef()), fallbackSecret))
+                .wechatSecret(credentialService.readSecret(context, account, WECHAT_SECRET_TYPE))
                 .wechatAuthor(valueOrEmpty(account.getAuthorName()))
                 .build();
     }
@@ -685,6 +1044,7 @@ public class PlatformAccountService {
         return profileMapper.selectOne(new LambdaQueryWrapper<TbAccountProfile>()
                 .eq(TbAccountProfile::getWorkspaceId, workspaceId)
                 .eq(TbAccountProfile::getPlatformAccountId, platformAccountId)
+                .orderByDesc(TbAccountProfile::getUpdateTime).orderByDesc(TbAccountProfile::getId)
                 .last("limit 1"));
     }
 
@@ -695,15 +1055,8 @@ public class PlatformAccountService {
         return publishPreferenceMapper.selectOne(new LambdaQueryWrapper<TbPublishPreference>()
                 .eq(TbPublishPreference::getWorkspaceId, workspaceId)
                 .eq(TbPublishPreference::getPlatformAccountId, platformAccountId)
+                .orderByDesc(TbPublishPreference::getUpdateTime).orderByDesc(TbPublishPreference::getId)
                 .last("limit 1"));
-    }
-
-    private String profileMetaJson(String existingJson, PlatformAccountSaveForm form) {
-        ObjectNode root = mutableObject(existingJson);
-        root.put("notes", text(form.getNotes()));
-        root.put("defaultTheme", blankDefault(form.getDefaultTheme(), "professional-clean"));
-        root.put("source", "settings");
-        return toJsonString(root);
     }
 
     private String preferenceMetaJson(String existingJson, PlatformAccountSaveForm form) {
@@ -716,74 +1069,6 @@ public class PlatformAccountService {
         return toJsonString(root);
     }
 
-    private String resolveAuthStatus(String externalAccountId, String credentialRef) {
-        if (text(externalAccountId).isBlank()) {
-            return AUTH_STATUS_UNCONFIGURED;
-        }
-        return text(credentialRef).isBlank() ? AUTH_STATUS_MISSING_SECRET : AUTH_STATUS_CONFIGURED;
-    }
-
-    private boolean hasNewSecret(String value) {
-        String text = text(value);
-        return !text.isBlank()
-                && !CONFIGURED_SECRET_MASK.equals(text)
-                && !SecretMaskUtils.matchesMaskedSecret(text, credentialRef(0L, 0L));
-    }
-
-    private boolean isMaskedSecret(String value) {
-        String text = text(value);
-        return text.isBlank()
-                || CONFIGURED_SECRET_MASK.equals(text)
-                || SecretMaskUtils.matchesMaskedSecret(text, credentialRef(0L, 0L));
-    }
-
-    private String resolveCredentialSecret(String credentialRef) {
-        String ref = text(credentialRef);
-        if (ref.startsWith("env:")) {
-            return text(System.getenv(ref.substring("env:".length())));
-        }
-        TbWorkspaceCredential credential = ref.isBlank() ? null : workspaceCredentialMapper.selectOne(new LambdaQueryWrapper<TbWorkspaceCredential>()
-                .eq(TbWorkspaceCredential::getCredentialRef, ref)
-                .eq(TbWorkspaceCredential::getStatus, STATUS_ACTIVE)
-                .last("limit 1"));
-        return credential == null ? "" : text(credential.getSecretValue());
-    }
-
-    private void upsertWorkspaceCredential(Long workspaceId, Long userId, String credentialRef, String credentialName, String secretValue) {
-        if (workspaceId == null || text(credentialRef).isBlank() || text(secretValue).isBlank()) {
-            return;
-        }
-        TbWorkspaceCredential credential = workspaceCredentialMapper.selectOne(new LambdaQueryWrapper<TbWorkspaceCredential>()
-                .eq(TbWorkspaceCredential::getWorkspaceId, workspaceId)
-                .eq(TbWorkspaceCredential::getCredentialRef, credentialRef)
-                .last("limit 1"));
-        boolean creating = credential == null;
-        if (creating) {
-            credential = new TbWorkspaceCredential();
-            credential.setWorkspaceId(workspaceId);
-            credential.setCredentialRef(credentialRef);
-            credential.setCredentialType(CREDENTIAL_TYPE_WECHAT_MP_SECRET);
-            credential.setMetaJson("{}");
-            credential.setCreateUserId(userId);
-        }
-        credential.setCredentialName(blankDefault(credentialName, "微信公众号发布凭据"));
-        credential.setSecretValue(text(secretValue));
-        credential.setStatus(STATUS_ACTIVE);
-        credential.setUpdateUserId(userId);
-        if (creating) {
-            workspaceCredentialMapper.insert(credential);
-        } else {
-            workspaceCredentialMapper.updateById(credential);
-        }
-    }
-
-    private String credentialRef(Long workspaceId, Long platformAccountId) {
-        if (workspaceId == null || platformAccountId == null) {
-            return "";
-        }
-        return "credential:workspace:" + workspaceId + ":platform-account:" + platformAccountId + ":wechat_mp";
-    }
-
     private Long normalizeId(Long value) {
         return value == null || value <= 0 ? null : value;
     }
@@ -793,22 +1078,6 @@ public class PlatformAccountService {
             return "微信公众号";
         }
         return blankDefault(platformKey, "平台账号");
-    }
-
-    private String firstTopic(String topics) {
-        ArrayNode values = splitTopics(topics);
-        return values.isEmpty() ? "" : values.get(0).asText("");
-    }
-
-    private ArrayNode splitTopics(String value) {
-        ArrayNode result = JsonNodeFactory.instance.arrayNode();
-        for (String line : text(value).split("\\R")) {
-            String text = text(line);
-            if (!text.isBlank()) {
-                result.add(text);
-            }
-        }
-        return result;
     }
 
     private List<String> topicList(String topicsJson) {
@@ -854,21 +1123,6 @@ public class PlatformAccountService {
         }
     }
 
-    private Long longValue(JsonNode root, String key) {
-        JsonNode value = root == null ? null : root.get(key);
-        if (value == null || value.isNull()) {
-            return null;
-        }
-        if (value.isNumber()) {
-            return value.longValue();
-        }
-        try {
-            return Long.parseLong(text(value.asText()));
-        } catch (Exception ignored) {
-            return null;
-        }
-    }
-
     private JsonNode arrayJson(String value) {
         try {
             JsonNode node = OBJECT_MAPPER.readTree(blankDefault(value, "[]"));
@@ -891,17 +1145,8 @@ public class PlatformAccountService {
         return (ObjectNode) objectJson(value);
     }
 
-    private ObjectNode objectNode() {
-        return JsonNodeFactory.instance.objectNode();
-    }
-
     private String toJsonString(JsonNode value) {
         return value == null ? "{}" : value.toString();
-    }
-
-    private String blankToNull(String value) {
-        String text = text(value);
-        return text.isBlank() ? null : text;
     }
 
     private String text(JsonNode root, String key) {

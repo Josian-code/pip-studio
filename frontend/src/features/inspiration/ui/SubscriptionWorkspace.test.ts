@@ -1,4 +1,4 @@
-import { createApp, h, nextTick, type App } from "vue";
+import { createApp, h, nextTick, ref, type App } from "vue";
 import { createPinia, setActivePinia } from "pinia";
 import { createMemoryHistory, createRouter, type Router } from "vue-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +9,7 @@ import {
   listInspirationSubscriptions,
   readInspirationChannel,
 } from "../api/subscription.api";
+import { recommendCreationAccounts } from "../api/creation-subscription.api";
 import SubscriptionWorkspace from "./SubscriptionWorkspace.vue";
 
 vi.mock("../api/subscription.api", async (importOriginal) => ({
@@ -18,11 +19,16 @@ vi.mock("../api/subscription.api", async (importOriginal) => ({
   listInspirationSubscriptions: vi.fn(),
   readInspirationChannel: vi.fn(),
 }));
+vi.mock("../api/creation-subscription.api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../api/creation-subscription.api")>()),
+  recommendCreationAccounts: vi.fn(),
+}));
 
 const getDetailMock = vi.mocked(getInspirationSubscriptionDetail);
 const listImageMediaMock = vi.mocked(listInspirationImageMedia);
 const listSubscriptionsMock = vi.mocked(listInspirationSubscriptions);
 const readChannelMock = vi.mocked(readInspirationChannel);
+const recommendAccountsMock = vi.mocked(recommendCreationAccounts);
 
 interface MountedWorkspace {
   app: App;
@@ -34,6 +40,7 @@ interface MountedWorkspace {
 describe("SubscriptionWorkspace detail routing", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    recommendAccountsMock.mockResolvedValue([]);
     listSubscriptionsMock.mockResolvedValue({
       hasMore: false,
       items: [
@@ -172,20 +179,16 @@ describe("SubscriptionWorkspace detail routing", () => {
       ).not.toBeNull();
       expect(mounted.host.textContent).toContain("2026");
 
-      const topicButton = mounted.host.querySelector<HTMLButtonElement>(
-        'button[aria-label="话题拓展"]'
+      const createButton = mounted.host.querySelector<HTMLButtonElement>(
+        'button[aria-label="去创作"]'
       );
-      topicButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      createButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 
       await vi.waitFor(() => {
-        expect(mounted.router.currentRoute.value.path).toBe("/articles/new");
+        expect(document.body.textContent).toContain("根据这条灵感创作");
       });
-      expect(mounted.router.currentRoute.value.query).toMatchObject({
-        sourceType: "link",
-        sourceUrl: "https://example.com/design/501",
-        summary: "产品界面与交互设计案例。",
-        title: "产品界面灵感",
-      });
+      expect(recommendAccountsMock).toHaveBeenCalledWith({ workspaceId: "1", channelItemId: "501" });
+      expect(mounted.router.currentRoute.value.path).toBe("/ideas");
     } finally {
       mounted.app.unmount();
     }
@@ -662,7 +665,6 @@ async function mountWorkspace(path: string): Promise<MountedWorkspace> {
     history: createMemoryHistory(),
     routes: [
       { path: "/ideas", component: { render: () => null } },
-      { path: "/articles/new", component: { render: () => null } },
     ],
   });
   setActivePinia(pinia);
@@ -674,6 +676,9 @@ async function mountWorkspace(path: string): Promise<MountedWorkspace> {
   });
   app.use(pinia);
   app.use(router);
+  app.provide("shellSession", ref({
+    activeWorkspaceId: "1", authenticated: true, permissions: ["content.write"],
+  }));
   scrollHost.appendChild(host);
   document.body.appendChild(scrollHost);
   app.mount(host);

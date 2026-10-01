@@ -17,6 +17,6 @@ public class StickerPostImageResultVO {
     String name;
     Long commandId;
     Long contentItemId;
-    Long mediaAssetId;
+    String mediaAssetId;
     String message;
 }

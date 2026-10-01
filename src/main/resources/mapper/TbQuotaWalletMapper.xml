@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.billing.mapper.TbQuotaWalletMapper">
+    <select id="lockWallet" resultType="com.pip.studio.module.billing.entity.TbQuotaWallet" flushCache="true" useCache="false">
+        SELECT f_id AS "id", f_workspace_id AS "workspaceId", f_wallet_type AS "walletType",
+               f_currency AS "currency", f_balance_units AS "balanceUnits", f_reserved_units AS "reservedUnits",
+               f_consumed_units AS "consumedUnits", f_status AS "status", f_version AS "version"
+        FROM tb_quota_wallet
+        WHERE f_workspace_id = #{workspaceId} AND f_id = #{walletId} AND f_deleted = 0
+        FOR UPDATE
+    </select>
+    <update id="updateAmounts">
+        UPDATE tb_quota_wallet
+        SET f_reserved_units = #{row.reservedUnits}, f_consumed_units = #{row.consumedUnits},
+            f_update_user_id = #{row.updateUserId}, f_update_time = CURRENT_TIMESTAMP, f_version = f_version + 1
+        WHERE f_workspace_id = #{row.workspaceId} AND f_id = #{row.id}
+          AND f_version = #{expectedVersion} AND f_deleted = 0
+    </update>
+</mapper>

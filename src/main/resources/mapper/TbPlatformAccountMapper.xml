@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.account.mapper.TbPlatformAccountMapper">
+    <select id="lockAccount" resultType="com.pip.studio.module.account.entity.TbPlatformAccount" useCache="false" flushCache="true">
+        SELECT f_id AS id, f_workspace_id AS workspaceId, f_platform_key AS platformKey,
+               f_account_name AS name, f_display_name AS displayName, f_external_account_id AS externalAccountId,
+               f_identity_binding AS identityBinding, f_identity_version AS identityVersion,
+               f_verified_external_identity AS verifiedExternalIdentity, f_auth_version AS authVersion,
+               f_scopes_json AS scopesJson, f_auth_expires_at AS authExpiresAt,
+               f_connection_verified_at AS connectionVerifiedAt, f_connection_valid_until AS connectionValidUntil,
+               f_connection_strategy_key AS connectionStrategyKey, f_connection_binding_json AS connectionBindingJson,
+               f_author_name AS authorName,
+               f_auth_status AS authStatus, f_credential_ref AS credentialRef, f_last_auth_time AS lastAuthTime,
+               f_active AS active, f_status AS status, f_meta_json AS metaJson,
+               f_create_user_id AS createUserId, f_update_user_id AS updateUserId,
+               f_refresh_time AS refreshTime, f_version AS version, f_deleted AS deleted,
+               f_create_time AS createTime, f_update_time AS updateTime
+        FROM tb_platform_account
+        WHERE f_workspace_id = #{workspaceId} AND f_id = #{accountId}
+          AND f_status = #{accountStatus} AND f_deleted = 0
+        FOR UPDATE
+    </select>
+
+    <select id="selectAccountPage" resultType="com.pip.studio.module.account.entity.TbPlatformAccount">
+        SELECT a.f_id AS id, a.f_workspace_id AS workspaceId, a.f_platform_key AS platformKey,
+               a.f_account_name AS name, a.f_external_account_id AS externalAccountId,
+               a.f_auth_status AS authStatus,
+               a.f_active AS active, a.f_status AS status
+        FROM tb_platform_account a
+        WHERE a.f_workspace_id = #{workspaceId} AND a.f_deleted = 0 AND a.f_status = #{accountStatus}
+        <if test="filter.platformKey != ''">
+            AND a.f_platform_key = #{filter.platformKey}
+        </if>
+        <if test="filter.queryPattern != ''">
+            AND (a.f_account_name ILIKE #{filter.queryPattern} ESCAPE '!'
+                OR a.f_display_name ILIKE #{filter.queryPattern} ESCAPE '!'
+                OR a.f_external_account_id ILIKE #{filter.queryPattern} ESCAPE '!')
+        </if>
+        <if test="filter.authStatus != ''">
+            AND a.f_auth_status = #{filter.authStatus}
+        </if>
+        <if test="filter.domain != '' or filter.audiencePattern != ''">
+            AND EXISTS (
+                SELECT 1 FROM tb_account_profile profile
+                WHERE profile.f_workspace_id = #{workspaceId}
+                  AND profile.f_platform_account_id = a.f_id AND profile.f_deleted = 0
+                <if test="filter.domain != ''">
+                    AND profile.f_domain = #{filter.domain}
+                </if>
+                <if test="filter.audiencePattern != ''">
+                    AND profile.f_target_audience ILIKE #{filter.audiencePattern} ESCAPE '!'
+                </if>
+            )
+        </if>
+        ORDER BY a.f_id DESC
+    </select>
+
+    <select id="selectRecommendationCandidates" resultType="com.pip.studio.module.account.entity.TbPlatformAccount">
+        WITH candidates AS (
+            SELECT a.f_id AS id, a.f_workspace_id AS workspaceId, a.f_platform_key AS platformKey,
+                   a.f_account_name AS name, a.f_external_account_id AS externalAccountId,
+                   a.f_auth_status AS authStatus, a.f_active AS active, a.f_status AS status,
+                   relevance.score AS matchScore
+            FROM tb_platform_account a
+            JOIN tb_social_platform platform ON platform.f_platform_key = a.f_platform_key
+                AND platform.f_deleted = 0 AND platform.f_status = 'active'
+            LEFT JOIN LATERAL (
+                SELECT p.f_domain, p.f_content_columns_json, p.f_target_audience, p.f_writing_style
+                FROM tb_account_profile p
+                WHERE p.f_workspace_id = a.f_workspace_id
+                  AND p.f_platform_account_id = a.f_id AND p.f_deleted = 0
+                ORDER BY p.f_update_time DESC, p.f_id DESC LIMIT 1
+            ) profile ON true
+            CROSS JOIN LATERAL (
+                SELECT (0
+                    <foreach collection="patterns" item="pattern">
+                        + CASE WHEN COALESCE(profile.f_domain, '') ILIKE #{pattern} ESCAPE '!' THEN 4 ELSE 0 END
+                        + CASE WHEN COALESCE(profile.f_content_columns_json, '') ILIKE #{pattern} ESCAPE '!' THEN 3 ELSE 0 END
+                        + CASE WHEN COALESCE(profile.f_target_audience, '') ILIKE #{pattern} ESCAPE '!' THEN 1 ELSE 0 END
+                    </foreach>
+                    <foreach collection="audiencePatterns" item="pattern">
+                        + CASE WHEN COALESCE(profile.f_target_audience, '') ILIKE #{pattern} ESCAPE '!' THEN 5 ELSE 0 END
+                    </foreach>
+                    <foreach collection="stylePatterns" item="pattern">
+                        + CASE WHEN COALESCE(profile.f_writing_style, '') ILIKE #{pattern} ESCAPE '!' THEN 1 ELSE 0 END
+                    </foreach>
+                ) AS score
+            ) relevance
+            WHERE a.f_workspace_id = #{workspaceId} AND a.f_deleted = 0 AND a.f_status = 'active'
+              AND EXISTS (
+                  SELECT 1 FROM tb_platform_scene scene
+                  WHERE scene.f_platform_key = a.f_platform_key
+                    <choose>
+                        <when test="contentType != null">
+                            AND scene.f_content_type = #{contentType}
+                        </when>
+                        <otherwise>
+                            AND scene.f_content_type IN ('article', 'image')
+                        </otherwise>
+                    </choose>
+                    AND scene.f_deleted = 0 AND NOT scene.f_emergency_disabled
+                    AND (NOT scene.f_disabled OR scene.f_canary_rule_bundle_id IS NOT NULL)
+              )
+        )
+        SELECT id, workspaceId, platformKey, name, externalAccountId, authStatus, active, status
+        FROM (
+            SELECT candidates.*, ROW_NUMBER() OVER (
+                PARTITION BY platformKey ORDER BY matchScore DESC, id DESC
+            ) AS platformRank
+            FROM candidates
+        ) ranked
+        WHERE platformRank &lt;= 3
+        ORDER BY matchScore DESC, id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectWorkspacePlatformPage" resultType="com.pip.studio.module.account.model.dto.WorkspacePlatformSummaryDTO">
+        SELECT COALESCE(p.f_platform_key, accounts.platformKey) AS platformKey,
+               COALESCE(p.f_name, accounts.platformKey) AS name,
+               (p.f_id IS NOT NULL) AS catalogAvailable, p.f_status AS status,
+               COALESCE(accounts.accountCount, 0) AS accountCount,
+               COALESCE(p.f_allow_add_account, false) AS allowAddAccount,
+               COALESCE(p.f_allow_prepare, false) AS allowPrepare,
+               COALESCE(p.f_allow_submit, false) AS allowSubmit
+        FROM (
+            SELECT f_id, f_platform_key, f_name, f_status,
+                   f_allow_add_account, f_allow_prepare, f_allow_submit
+            FROM tb_social_platform WHERE f_deleted = 0
+        ) p
+        FULL JOIN (
+            SELECT a.f_platform_key AS platformKey, COUNT(*) AS accountCount
+            FROM tb_platform_account a
+            WHERE a.f_workspace_id = #{workspaceId} AND a.f_deleted = 0 AND a.f_status = #{accountStatus}
+              AND a.f_platform_key IS NOT NULL
+            GROUP BY a.f_platform_key
+        ) accounts ON accounts.platformKey = p.f_platform_key
+        <where>
+            <if test="onlyMine">
+                AND COALESCE(accounts.accountCount, 0) &gt; 0
+            </if>
+            <if test="queryPattern != ''">
+                AND (COALESCE(p.f_platform_key, accounts.platformKey) ILIKE #{queryPattern} ESCAPE '!'
+                    OR p.f_name ILIKE #{queryPattern} ESCAPE '!')
+            </if>
+            <if test="platformStatus != ''">
+                AND p.f_status = #{platformStatus}
+            </if>
+        </where>
+        ORDER BY COALESCE(p.f_platform_key, accounts.platformKey)
+    </select>
+</mapper>

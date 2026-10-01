@@ -14,6 +14,22 @@ import java.util.List;
 @Mapper
 public interface TbJobMapper extends BaseMapper<TbJob> {
 
+    /** 按原操作者读取单个旧图文创作 Job 的最小状态，包括历史软删除行。 */
+    TbJob findLegacyCreationJob(@Param("workspaceId") Long workspaceId,
+            @Param("operatorId") Long operatorId, @Param("jobId") Long jobId);
+    /** 有界读取原 Command 的旧图文生成 Job，按新到旧排序。 */
+    List<TbJob> listLegacyCreationJobs(@Param("workspaceId") Long workspaceId,
+            @Param("operatorId") Long operatorId, @Param("commandId") Long commandId,
+            @Param("limit") int limit);
+
+    /** 在 Owner 短事务内锁定明确空间中的任务，随后校验本次执行令牌。 */
+    TbJob lockExecutionJob(@Param("workspaceId") Long workspaceId, @Param("jobId") Long jobId);
+    /** 明确空间内分页盘点旧发布任务，包含软删除，不能用删除抹掉已执行线索。 */
+    List<TbJob> listLegacyPublishJobs(@Param("workspaceId") Long workspaceId,
+            @Param("afterId") Long afterId, @Param("limit") int limit);
+    /** 历史原任务只读定位，包含软删除；返回值仅供 Owner 生成脱敏 DTO。 */
+    TbJob findLegacyPublishJob(@Param("workspaceId") Long workspaceId, @Param("jobId") Long jobId);
+
     /**
      * 批量插入排队 Job，幂等冲突由数据库唯一约束忽略。
      */

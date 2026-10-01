@@ -1,4 +1,4 @@
-export { confirmCommand, createCommand, getCommandDetail } from "./api";
+export { cancelCommand, confirmCommand, createCommand, getCommandDetail } from "./api";
 export { confirmCommandForExecution, isCommandAwaitingConfirmation } from "./confirmation";
 export { buildCommandIdempotencyKey, commandJson, resolveCommandContext } from "./context";
 export type {

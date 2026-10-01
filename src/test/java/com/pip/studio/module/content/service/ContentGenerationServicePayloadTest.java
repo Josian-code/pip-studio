@@ -4,17 +4,28 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.pip.studio.common.code.Code;
+import com.pip.studio.common.exception.BusinessException;
+import com.pip.studio.module.account.model.dto.PlatformAccountShellDTO;
 import com.pip.studio.module.content.model.form.ArticleGenerationForm;
 import com.pip.studio.module.content.model.vo.ArticleGenerationTaskVO;
+import com.pip.studio.module.execution.model.dto.CommandRefDTO;
+import com.pip.studio.module.execution.service.CommandService;
+import com.pip.studio.module.user.model.dto.UserRefDTO;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class ContentGenerationServicePayloadTest {
 
@@ -223,6 +234,186 @@ class ContentGenerationServicePayloadTest {
                 .contains("- https://example.com/a")
                 .contains("风险提示")
                 .contains("- 避免把产品发布写成确定性投资建议");
+    }
+
+    @Test
+    void legacyArticleCommandMustMatchOperatorTypeAndBoundAccount() {
+        for (var original : new CommandRefDTO[] {
+                oldCommand(8L, "content.generate_article", 200L),
+                oldCommand(9L, "content.generate_sticker_post", 200L),
+                oldCommand(9L, "content.generate_article", 201L)
+        }) {
+            CommandService commands = mock(CommandService.class);
+            when(commands.requireCommandRef(100L, 900L)).thenReturn(original);
+
+            assertThatThrownBy(() -> invokeOriginalArticleCommand(commands))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("codeInt").isEqualTo(Code.COMMAND_NOT_FOUND.getCode());
+            verify(commands).requireCommandRef(100L, 900L);
+        }
+    }
+
+    @Test
+    void matchingLegacyArticleCommandKeepsOriginalIdentity() throws Exception {
+        CommandService commands = mock(CommandService.class);
+        CommandRefDTO original = oldCommand(9L, "content.generate_article", 200L);
+        when(commands.requireCommandRef(100L, 900L)).thenReturn(original);
+
+        assertThat(invokeOriginalArticleCommand(commands)).isSameAs(original);
+        verify(commands).requireCommandRef(100L, 900L);
+    }
+
+    @Test
+    void webArticleCommandRejectsChangedIntentBeforeEnqueue() {
+        PayloadObject payload = new PayloadObject();
+        payload.put("custom_title", "原主题");
+        payload.put("content_format", "html");
+        var command = webCommand("""
+                {"sourceType":"title","contentFormat":"html","customTitle":"原主题","hasFile":false}
+                """);
+        verifyArticleRequest(command, "title", payload);
+
+        payload.put("custom_title", "另一个主题");
+        assertThatThrownBy(() -> verifyArticleRequest(command, "title", payload))
+                .isInstanceOf(BusinessException.class)
+                .extracting("codeInt").isEqualTo(Code.COMMAND_STATUS_INVALID.getCode());
+    }
+
+    @Test
+    void serverArticleCommandHashRejectsChangedAttachmentExcerpt() {
+        PayloadObject payload = new PayloadObject();
+        payload.put("file_name", "material.txt");
+        payload.put("source_excerpt", "原始资料");
+        payload.put("content_format", "html");
+        String requestJson = ReflectionTestUtils.invokeMethod(service(), "articleGenerationCommandRequestJson",
+                PlatformAccountShellDTO.builder().id(200L).build(), "file", payload);
+        var command = webCommand(requestJson);
+        verifyArticleRequest(command, "file", payload);
+
+        assertThatThrownBy(() -> verifyArticleRequest(command, "title", payload))
+                .isInstanceOf(BusinessException.class)
+                .extracting("codeInt").isEqualTo(Code.COMMAND_STATUS_INVALID.getCode());
+        payload.put("source_excerpt", "替换资料");
+        assertThatThrownBy(() -> verifyArticleRequest(command, "file", payload))
+                .isInstanceOf(BusinessException.class)
+                .extracting("codeInt").isEqualTo(Code.COMMAND_STATUS_INVALID.getCode());
+    }
+
+    @Test
+    void serverArticleCommandHashRejectsChangedFileBytesWithSameVisibleExcerpt() {
+        var first = (PayloadObject) ReflectionTestUtils.invokeMethod(service(), "buildGenerationPayload",
+                Map.of("content_format", "html"), new MockMultipartFile(
+                        "file", "material.pdf", "application/pdf", new byte[] {1, 2, 3}));
+        var changed = (PayloadObject) ReflectionTestUtils.invokeMethod(service(), "buildGenerationPayload",
+                Map.of("content_format", "html"), new MockMultipartFile(
+                        "file", "material.pdf", "application/pdf", new byte[] {1, 2, 4}));
+        assertThat(first.get("source_excerpt")).isEqualTo(changed.get("source_excerpt"));
+        assertThat(first.get("file_sha256")).isNotEqualTo(changed.get("file_sha256"));
+        String requestJson = ReflectionTestUtils.invokeMethod(service(), "articleGenerationCommandRequestJson",
+                PlatformAccountShellDTO.builder().id(200L).build(), "file", first);
+        verifyArticleRequest(webCommand(requestJson), "file", first);
+        assertThatThrownBy(() -> verifyArticleRequest(webCommand(requestJson), "file", changed))
+                .isInstanceOf(BusinessException.class)
+                .extracting("codeInt").isEqualTo(Code.COMMAND_STATUS_INVALID.getCode());
+    }
+
+    @Test
+    void webArticleCommandRejectsChangedReferenceAndKeywordLists() {
+        PayloadObject payload = new PayloadObject();
+        payload.put("content_format", "html");
+        payload.put("reference_links", new PayloadArray().add("https://example.com/a"));
+        payload.put("keywords", new PayloadArray().add("教育"));
+        var command = webCommand("""
+                {"sourceType":"title","contentFormat":"html",
+                 "referenceLinks":"[\\"https://example.com/a\\"]","keywords":"教育"}
+                """);
+        verifyArticleRequest(command, "title", payload);
+        payload.put("reference_links", new PayloadArray().add("https://example.com/b"));
+        assertThatThrownBy(() -> verifyArticleRequest(command, "title", payload))
+                .isInstanceOf(BusinessException.class)
+                .extracting("codeInt").isEqualTo(Code.COMMAND_STATUS_INVALID.getCode());
+        payload.put("reference_links", new PayloadArray().add("https://example.com/a"));
+        payload.put("keywords", new PayloadArray().add("金融"));
+        assertThatThrownBy(() -> verifyArticleRequest(command, "title", payload))
+                .isInstanceOf(BusinessException.class)
+                .extracting("codeInt").isEqualTo(Code.COMMAND_STATUS_INVALID.getCode());
+    }
+
+    @Test
+    void incompleteWebCommandAndChangedAttachmentPresenceFailClosed() {
+        PayloadObject payload = new PayloadObject();
+        payload.put("content_format", "html");
+        assertThatThrownBy(() -> verifyArticleRequest(webCommand("{}"), "file", payload))
+                .isInstanceOf(BusinessException.class)
+                .extracting("codeInt").isEqualTo(Code.COMMAND_STATUS_INVALID.getCode());
+        assertThatThrownBy(() -> verifyArticleRequest(webCommand("""
+                {"sourceType":"file","contentFormat":"html","hasFile":true}
+                """), "file", payload))
+                .isInstanceOf(BusinessException.class)
+                .extracting("codeInt").isEqualTo(Code.COMMAND_STATUS_INVALID.getCode());
+    }
+
+    @Test
+    void oldWebCommandCannotRestartWithUnverifiableAttachmentBytes() {
+        PayloadObject payload = new PayloadObject();
+        payload.put("file_name", "material.txt");
+        payload.put("source_excerpt", "可见摘录");
+        payload.put("content_format", "html");
+        assertThatThrownBy(() -> verifyArticleRequest(webCommand("""
+                {"sourceType":"file","contentFormat":"html","hasFile":true}
+                """), "file", payload))
+                .isInstanceOf(BusinessException.class)
+                .extracting("codeInt").isEqualTo(Code.COMMAND_STATUS_INVALID.getCode());
+        assertThatThrownBy(() -> verifyArticleRequest(webCommand("""
+                {"sourceType":"title","contentFormat":"html","hasFile":false}
+                """), "title", payload))
+                .isInstanceOf(BusinessException.class)
+                .extracting("codeInt").isEqualTo(Code.COMMAND_STATUS_INVALID.getCode());
+    }
+
+    @Test
+    void assistantCommandWithoutFrozenGenerationInputCannotEnqueue() {
+        PayloadObject payload = new PayloadObject();
+        payload.put("content_format", "html");
+        var command = new CommandRefDTO(900L, 100L, 9L, 200L, "content.generate_article", "assistant", "",
+                "approved", false, "normal", null,
+                "{\"assistantTurnId\":41,\"assistantIntent\":\"creation\",\"arguments\":{\"title\":\"原主题\"}}",
+                null, "{}", null, null, null, null, "trace", null, null, "{}");
+
+        assertThatThrownBy(() -> verifyArticleRequest(command, "title", payload))
+                .isInstanceOf(BusinessException.class)
+                .extracting("codeInt").isEqualTo(Code.COMMAND_STATUS_INVALID.getCode());
+    }
+
+    private void verifyArticleRequest(CommandRefDTO command, String sourceType, PayloadObject payload) {
+        ReflectionTestUtils.invokeMethod(service(), "requireMatchingArticleCommandRequest", command, sourceType, payload);
+    }
+
+    private CommandRefDTO webCommand(String requestJson) {
+        return new CommandRefDTO(900L, 100L, 9L, 200L, "content.generate_article", "web", "",
+                "approved", false, "normal", null, requestJson, null, "{}", null, null, null, null,
+                "trace", null, null, "{}");
+    }
+
+    private CommandRefDTO oldCommand(Long operatorId, String type, Long accountId) {
+        return new CommandRefDTO(900L, 100L, operatorId, accountId, type, "web", "",
+                "approved", false, "normal", null, "{}", null, "{}", null, null, null, null,
+                "trace", null, null, "{}");
+    }
+
+    private CommandRefDTO invokeOriginalArticleCommand(CommandService commands) throws Exception {
+        var service = service();
+        ReflectionTestUtils.setField(service, "commandApplicationService", commands);
+        Method method = ContentGenerationService.class.getDeclaredMethod("commandFromFields",
+                UserRefDTO.class, PlatformAccountShellDTO.class, Long.class, Map.class);
+        method.setAccessible(true);
+        try {
+            return (CommandRefDTO) method.invoke(service, new UserRefDTO(9L, "owner", ""),
+                    PlatformAccountShellDTO.builder().id(200L).build(), 100L, Map.of("commandId", "900"));
+        } catch (InvocationTargetException error) {
+            if (error.getCause() instanceof RuntimeException failure) throw failure;
+            throw error;
+        }
     }
 
     private ContentGenerationService service() {

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.content.mapper.TbContentSourceSnapshotMapper">
+    <insert id="insertIfAbsent">
+        INSERT INTO tb_content_source_snapshot (
+            f_id, f_workspace_id, f_brief_id, f_brief_version, f_job_id, f_source_input_hash,
+            f_snapshot_hash, f_reader_version, f_snapshot_json, f_create_user_id
+        ) VALUES (
+            #{row.id}, #{row.workspaceId}, #{row.briefId}, #{row.briefVersion}, #{row.jobId},
+            #{row.sourceInputHash}, #{row.snapshotHash}, #{row.readerVersion},
+            #{row.snapshotJson,typeHandler=com.pip.studio.config.mybatis.handler.PostgresJsonbTypeHandler},
+            #{row.createUserId}
+        )
+        ON CONFLICT (f_workspace_id, f_job_id) DO NOTHING
+    </insert>
+</mapper>

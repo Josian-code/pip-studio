@@ -49,8 +49,8 @@ export const navGroups: NavGroup[] = [
     label: "",
     items: [
       {
-        key: "/articles/new",
-        path: "/articles/new",
+        key: "/creation",
+        path: "/creation",
         label: "Ai创作",
         note: "生成",
         icon: rawIcon(PlusCircleIcon),

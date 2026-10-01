@@ -3,7 +3,6 @@ export {
   getStickerPostContext,
   normalizeStickerPostContextPayload,
   planStickerPost,
-  publishStickerPost,
   regenerateStickerCopy,
   uploadStickerImage,
 } from "./api";

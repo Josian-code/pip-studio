@@ -10,9 +10,14 @@ import com.pip.studio.module.execution.model.form.CommandCreateForm;
 import com.pip.studio.module.execution.service.CommandService;
 import com.pip.studio.module.material.service.MediaStorageService;
 import com.pip.studio.module.material.service.MediaStorageService.StoredMedia;
+import com.pip.studio.module.material.model.dto.MediaAssetRefDTO;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pip.studio.module.user.model.dto.UserRefDTO;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
 import com.pip.studio.module.workspace.service.WorkspaceService;
+import com.pip.studio.common.code.Code;
+import com.pip.studio.common.exception.BusinessException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -30,14 +35,19 @@ import java.math.BigDecimal;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class ContentStickerServiceStorageTest {
+
+    private static final long LARGE_ASSET_ID = 9_007_199_254_740_993L;
 
     static {
         System.setProperty("java.awt.headless", "true");
@@ -78,10 +88,15 @@ class ContentStickerServiceStorageTest {
                 (long) ((byte[]) invocation.getArgument(3)).length,
                 "image/png"
         ));
+        when(contentApplicationService.recordStickerImageAsset(
+                any(), any(), any(), anyString(), anyString(), anyString(), any(), anyString(),
+                anyString(), anyString(), anyString(), any(), any()))
+                .thenReturn(assetRef(LARGE_ASSET_ID));
 
         ContentStickerService.StickerPostResult<?> result = service().uploadStickerImage(user(), file);
 
         assertThat(result.success()).isTrue();
+        assertThat(result.payload()).extracting("mediaAssetId").isEqualTo(Long.toString(LARGE_ASSET_ID));
         ArgumentCaptor<String> fileNameCaptor = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<byte[]> bytesCaptor = ArgumentCaptor.forClass(byte[].class);
         verify(mediaStorageService).storeMediaBytes(
@@ -132,6 +147,10 @@ class ContentStickerServiceStorageTest {
                 (long) ((byte[]) invocation.getArgument(3)).length,
                 "image/png"
         ));
+        when(contentApplicationService.recordStickerImageAsset(
+                any(), any(), any(), anyString(), anyString(), anyString(), any(), anyString(),
+                anyString(), anyString(), anyString(), any(), any()))
+                .thenReturn(assetRef(LARGE_ASSET_ID));
 
         ContentStickerService.StickerPostResult<?> result = service().generateStickerImageForAccount(
                 user(),
@@ -140,6 +159,7 @@ class ContentStickerServiceStorageTest {
         );
 
         assertThat(result.success()).isTrue();
+        assertThat(result.payload()).extracting("mediaAssetId").isEqualTo(Long.toString(LARGE_ASSET_ID));
         ArgumentCaptor<byte[]> bytesCaptor = ArgumentCaptor.forClass(byte[].class);
         ArgumentCaptor<String> fileNameCaptor = ArgumentCaptor.forClass(String.class);
         verify(mediaStorageService).storeMediaBytes(
@@ -181,6 +201,159 @@ class ContentStickerServiceStorageTest {
                 any(),
                 eq("")
         );
+        ArgumentCaptor<CommandCreateForm> commandRequest = ArgumentCaptor.forClass(CommandCreateForm.class);
+        verify(commandApplicationService).createCommandRef(any(WorkspaceRequestContext.class), commandRequest.capture());
+        JsonNode frozen = new ObjectMapper().readTree(commandRequest.getValue().getRequestJson()).path("stickerImageInput");
+        assertThat(frozen.path("contentItemId").asLong()).isEqualTo(700L);
+        assertThat(frozen.path("ratio").asText()).isEqualTo("1280:1707");
+        assertThat(frozen.path("promptHash").asText()).hasSize(64);
+        ArgumentCaptor<JsonNode> completed = ArgumentCaptor.forClass(JsonNode.class);
+        verify(commandApplicationService).completeLegacyStickerImage(any(WorkspaceRequestContext.class),
+                eq(900L), eq(200L), completed.capture());
+        assertThat(completed.getValue().path("mediaAssetId").asText()).isEqualTo(Long.toString(LARGE_ASSET_ID));
+    }
+
+    @Test
+    void completedImageCommandReplaysWithoutAnotherModelCall() throws Exception {
+        when(imageModelRuntimeService.ready(user())).thenReturn(true);
+        when(workspaceApplicationService.ensureDefaultWorkspaceId(user().userId(), user().name())).thenReturn(100L);
+        when(commandApplicationService.requireCommandRef(100L, 900L)).thenReturn(command());
+        when(commandApplicationService.claimLegacyStickerImage(any(WorkspaceRequestContext.class),
+                eq(900L), eq(200L), any(JsonNode.class)))
+                .thenReturn(new ObjectMapper().readTree(
+                        "{\"ok\":true,\"url\":\"https://example.com/original.png\",\"name\":\"original.png\","
+                                + "\"commandId\":900,\"mediaAssetId\":\"" + LARGE_ASSET_ID + "\"}"));
+
+        var result = service().generateStickerImageForAccount(user(), account(),
+                new ContentStickerService.StickerImageRequest(900L, 700L, "生成一张增长主题贴图", "1280:1707"));
+
+        assertThat(result.success()).isTrue();
+        assertThat(result.payload().getMediaAssetId()).isEqualTo(Long.toString(LARGE_ASSET_ID));
+        verify(imageModelRuntimeService, never()).generateStickerImage(any(), anyString(), anyString());
+        verifyNoInteractions(mediaStorageService, contentApplicationService, billingApplicationService);
+        verify(commandApplicationService, never()).completeLegacyStickerImage(any(), any(), any(), any());
+    }
+
+    @Test
+    void completedImageStillReplaysWhenImageModelIsUnavailable() throws Exception {
+        when(workspaceApplicationService.ensureDefaultWorkspaceId(user().userId(), user().name())).thenReturn(100L);
+        when(commandApplicationService.replayLegacyStickerImage(any(WorkspaceRequestContext.class),
+                eq(900L), eq(200L), any(JsonNode.class)))
+                .thenReturn(new ObjectMapper().readTree(
+                        "{\"ok\":true,\"url\":\"/material/original.png\",\"mediaAssetId\":\"" + LARGE_ASSET_ID + "\"}"));
+
+        var result = service().generateStickerImageForAccount(user(), account(),
+                new ContentStickerService.StickerImageRequest(900L, 700L, "生成一张增长主题贴图", "1280:1707"));
+
+        assertThat(result.success()).isTrue();
+        assertThat(result.payload().getMediaAssetId()).isEqualTo(Long.toString(LARGE_ASSET_ID));
+        verify(commandApplicationService, never()).createCommandRef(any(), any());
+        verify(commandApplicationService, never()).claimLegacyStickerImage(any(), any(), any(), any());
+        verifyNoInteractions(mediaStorageService, contentApplicationService, billingApplicationService);
+    }
+
+    @Test
+    void unstartedImageWithUnavailableModelDoesNotClaimCommand() {
+        when(workspaceApplicationService.ensureDefaultWorkspaceId(user().userId(), user().name())).thenReturn(100L);
+
+        var result = service().generateStickerImageForAccount(user(), account(),
+                new ContentStickerService.StickerImageRequest(900L, 700L, "原生图请求", "1280:1707"));
+
+        assertThat(result.success()).isFalse();
+        verify(commandApplicationService, never()).createCommandRef(any(), any());
+        verify(commandApplicationService, never()).claimLegacyStickerImage(any(), any(), any(), any());
+        verifyNoInteractions(mediaStorageService, contentApplicationService, billingApplicationService);
+    }
+
+    @Test
+    void unavailableModelWithoutOriginalCommandDoesNotCreateOne() {
+        when(workspaceApplicationService.ensureDefaultWorkspaceId(user().userId(), user().name())).thenReturn(100L);
+        var result = service().generateStickerImageForAccount(user(), account(),
+                new ContentStickerService.StickerImageRequest(null, 700L, "原生图请求", "1280:1707"));
+
+        assertThat(result.success()).isFalse();
+        verifyNoInteractions(commandApplicationService, mediaStorageService, contentApplicationService, billingApplicationService);
+    }
+
+    @Test
+    void accountFromAnotherWorkspaceCannotGenerateImageOrReplayCommand() {
+        when(workspaceApplicationService.ensureDefaultWorkspaceId(user().userId(), user().name())).thenReturn(100L);
+        PlatformAccountShellDTO foreign = PlatformAccountShellDTO.builder().id(200L).workspaceId(999L).build();
+
+        assertThatThrownBy(() -> service().generateStickerImageForAccount(user(), foreign,
+                new ContentStickerService.StickerImageRequest(900L, 700L, "原生图请求", "1280:1707")))
+                .isInstanceOf(BusinessException.class)
+                .extracting("codeInt").isEqualTo(Code.WORKSPACE_FORBIDDEN.getCode());
+        verifyNoInteractions(imageModelRuntimeService, commandApplicationService, mediaStorageService,
+                contentApplicationService, billingApplicationService);
+    }
+
+    @Test
+    void accountFromAnotherWorkspaceCannotUploadStickerImage() {
+        when(workspaceApplicationService.ensureDefaultWorkspaceId(user().userId(), user().name())).thenReturn(100L);
+        when(platformAccountService.activeShell(user().userId())).thenReturn(
+                PlatformAccountShellDTO.builder().id(200L).workspaceId(999L).build());
+
+        assertThatThrownBy(() -> service().uploadStickerImage(user(),
+                new MockMultipartFile("image", "source.png", "image/png", new byte[] {1})))
+                .isInstanceOf(BusinessException.class)
+                .extracting("codeInt").isEqualTo(Code.WORKSPACE_FORBIDDEN.getCode());
+        verifyNoInteractions(mediaStorageService, contentApplicationService);
+    }
+
+    @Test
+    void uploadWithoutRecordedAssetDoesNotReportSuccess() throws Exception {
+        byte[] bytes = pngBytes(20, 20);
+        when(workspaceApplicationService.ensureDefaultWorkspaceId(user().userId(), user().name())).thenReturn(100L);
+        when(platformAccountService.activeShell(user().userId())).thenReturn(account());
+        when(mediaStorageService.storeMediaBytes(eq(100L), eq("stickers/uploadedStickerImage"),
+                anyString(), any(byte[].class), eq("image/png")))
+                .thenReturn(new StoredMedia("/material/failed.png", "object_storage", "pipfile/100/failed.png",
+                        "sha256-value", (long) bytes.length, "image/png"));
+
+        var result = service().uploadStickerImage(user(),
+                new MockMultipartFile("image", "failed.png", "image/png", bytes));
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.payload().getMediaAssetId()).isNull();
+    }
+
+    @Test
+    void generatedImageWithoutRecordedAssetKeepsCommandUnfinished() throws Exception {
+        byte[] bytes = pngBytes(20, 20);
+        when(imageModelRuntimeService.ready(user())).thenReturn(true);
+        when(imageModelRuntimeService.generateStickerImage(eq(user()), anyString(), eq("1280x1707"))).thenReturn(bytes);
+        when(workspaceApplicationService.ensureDefaultWorkspaceId(user().userId(), user().name())).thenReturn(100L);
+        when(commandApplicationService.createCommandRef(any(WorkspaceRequestContext.class), any(CommandCreateForm.class)))
+                .thenReturn(command());
+        when(mediaStorageService.storeMediaBytes(eq(100L), eq("stickers/generatedStickerImage"),
+                anyString(), any(byte[].class), eq("image/png")))
+                .thenReturn(new StoredMedia("/material/failed.png", "object_storage", "pipfile/100/failed.png",
+                        "sha256-value", (long) bytes.length, "image/png"));
+
+        var result = service().generateStickerImageForAccount(user(), account(),
+                new ContentStickerService.StickerImageRequest(null, 700L, "生成一张增长主题贴图", "1280:1707"));
+
+        assertThat(result.success()).isFalse();
+        verifyNoInteractions(billingApplicationService);
+        verify(commandApplicationService, never()).completeLegacyStickerImage(any(), any(), any(), any());
+    }
+
+    @Test
+    void unverifiedOldImageCommandCannotReachModel() {
+        when(imageModelRuntimeService.ready(user())).thenReturn(true);
+        when(workspaceApplicationService.ensureDefaultWorkspaceId(user().userId(), user().name())).thenReturn(100L);
+        when(commandApplicationService.requireCommandRef(100L, 900L)).thenReturn(command());
+        when(commandApplicationService.claimLegacyStickerImage(any(WorkspaceRequestContext.class),
+                eq(900L), eq(200L), any(JsonNode.class)))
+                .thenThrow(new BusinessException(Code.COMMAND_STATUS_INVALID));
+
+        assertThatThrownBy(() -> service().generateStickerImageForAccount(user(), account(),
+                new ContentStickerService.StickerImageRequest(900L, 700L, "原生图请求", "1280:1707")))
+                .isInstanceOf(BusinessException.class)
+                .extracting("codeInt").isEqualTo(Code.COMMAND_STATUS_INVALID.getCode());
+        verify(imageModelRuntimeService, never()).generateStickerImage(any(), anyString(), anyString());
+        verifyNoInteractions(mediaStorageService, contentApplicationService, billingApplicationService);
     }
 
     private ContentStickerService service() {
@@ -215,6 +388,12 @@ class ContentStickerServiceStorageTest {
                 .topics(List.of("AI", "增长"))
                 .styleProfile("清晰")
                 .build();
+    }
+
+    private MediaAssetRefDTO assetRef(Long id) {
+        return new MediaAssetRefDTO(id, null, 200L, "image", "generatedStickerImage",
+                "object_storage", "pipfile/100/sticker.png", "/material/sticker.png",
+                "sticker.png", "image/png", 100L, 1280, 1707, "active", "{}");
     }
 
     private CommandRefDTO command() {

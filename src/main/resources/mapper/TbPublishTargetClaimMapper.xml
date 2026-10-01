@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.publish.mapper.TbPublishTargetClaimMapper">
+    <select id="findById" resultType="com.pip.studio.module.publish.entity.TbPublishTargetClaim"
+            useCache="false">
+        SELECT f_id AS id, f_workspace_id AS workspaceId, f_distribution_identity AS distributionIdentity,
+               f_platform_key AS platformKey, f_platform_account_id AS platformAccountId,
+               f_identity_version AS identityVersion, f_owner_plan_target_id AS ownerPlanTargetId,
+               f_legacy_resolution_id AS legacyResolutionId,
+               f_status AS status, f_claim_version AS claimVersion, f_evidence_receipt_id AS evidenceReceiptId,
+               f_create_user_id AS createUserId, f_update_user_id AS updateUserId,
+               f_version AS version, f_deleted AS deleted
+        FROM tb_publish_target_claim
+        WHERE f_workspace_id = #{workspaceId} AND f_id = #{id} AND f_deleted = 0
+    </select>
+    <select id="lockById" resultType="com.pip.studio.module.publish.entity.TbPublishTargetClaim"
+            useCache="false" flushCache="true">
+        SELECT f_id AS id, f_workspace_id AS workspaceId, f_distribution_identity AS distributionIdentity,
+               f_platform_key AS platformKey, f_platform_account_id AS platformAccountId,
+               f_identity_version AS identityVersion, f_owner_plan_target_id AS ownerPlanTargetId,
+               f_legacy_resolution_id AS legacyResolutionId,
+               f_status AS status, f_claim_version AS claimVersion, f_evidence_receipt_id AS evidenceReceiptId,
+               f_create_user_id AS createUserId, f_update_user_id AS updateUserId,
+               f_version AS version, f_deleted AS deleted
+        FROM tb_publish_target_claim
+        WHERE f_workspace_id = #{workspaceId} AND f_id = #{id} AND f_deleted = 0
+        FOR UPDATE
+    </select>
+    <update id="markEffectRecorded">
+        UPDATE tb_publish_target_claim
+        SET f_status = 'effectRecorded', f_evidence_receipt_id = #{receiptId},
+            f_update_time = CURRENT_TIMESTAMP
+        WHERE f_workspace_id = #{workspaceId} AND f_id = #{id}
+          AND f_claim_version = #{claimVersion} AND f_status = 'reserved' AND f_deleted = 0
+          AND f_legacy_resolution_id IS NULL AND f_owner_plan_target_id IS NOT NULL
+    </update>
+    <update id="releaseClaim">
+        UPDATE tb_publish_target_claim
+        SET f_status = 'released', f_update_time = CURRENT_TIMESTAMP
+        WHERE f_workspace_id = #{workspaceId} AND f_id = #{id}
+          AND f_claim_version = #{claimVersion} AND f_status = 'reserved' AND f_deleted = 0
+          AND f_legacy_resolution_id IS NULL AND f_owner_plan_target_id IS NOT NULL
+    </update>
+    <update id="markUnknown">
+        UPDATE tb_publish_target_claim
+        SET f_status = 'unknown', f_evidence_receipt_id = #{receiptId},
+            f_update_time = CURRENT_TIMESTAMP
+        WHERE f_workspace_id = #{workspaceId} AND f_id = #{id}
+          AND f_claim_version = #{claimVersion} AND f_status = 'reserved' AND f_deleted = 0
+          AND f_legacy_resolution_id IS NULL AND f_owner_plan_target_id IS NOT NULL
+    </update>
+    <update id="reconcileUnknown">
+        UPDATE tb_publish_target_claim
+        SET f_status = #{nextStatus}, f_evidence_receipt_id = #{receiptId},
+            f_update_user_id = #{operatorUserId}, f_version = f_version + 1,
+            f_update_time = CURRENT_TIMESTAMP
+        WHERE f_workspace_id = #{workspaceId} AND f_id = #{id}
+          AND f_claim_version = #{claimVersion} AND f_status = 'unknown' AND f_deleted = 0
+          AND #{nextStatus} IN ('effectRecorded', 'released')
+          AND f_legacy_resolution_id IS NULL AND f_owner_plan_target_id IS NOT NULL
+    </update>
+    <select id="lockIdentity">
+        SELECT pg_advisory_xact_lock(
+            hashtextextended(concat(#{workspaceId}, ':', #{distributionIdentity}, ':', #{platformKey}), 0)
+        )
+    </select>
+    <select id="lockIdentityRow" resultType="com.pip.studio.module.publish.entity.TbPublishTargetClaim"
+            useCache="false" flushCache="true">
+        SELECT f_id AS id, f_workspace_id AS workspaceId, f_distribution_identity AS distributionIdentity,
+               f_platform_key AS platformKey, f_platform_account_id AS platformAccountId,
+               f_identity_version AS identityVersion, f_owner_plan_target_id AS ownerPlanTargetId,
+               f_legacy_resolution_id AS legacyResolutionId,
+               f_status AS status, f_claim_version AS claimVersion, f_evidence_receipt_id AS evidenceReceiptId,
+               f_create_user_id AS createUserId, f_update_user_id AS updateUserId,
+               f_version AS version, f_deleted AS deleted
+        FROM tb_publish_target_claim
+        WHERE f_workspace_id = #{workspaceId} AND f_distribution_identity = #{distributionIdentity}
+          AND f_platform_key = #{platformKey}
+        FOR UPDATE
+    </select>
+    <insert id="insertClaim">
+        INSERT INTO tb_publish_target_claim (
+            f_id, f_workspace_id, f_distribution_identity, f_platform_key,
+            f_platform_account_id, f_identity_version, f_owner_plan_target_id, f_legacy_resolution_id,
+            f_status, f_claim_version, f_create_user_id, f_update_user_id
+        ) VALUES (
+            #{id}, #{workspaceId}, #{distributionIdentity}, #{platformKey},
+            #{platformAccountId}, #{identityVersion}, #{ownerPlanTargetId}, #{legacyResolutionId},
+            #{status}, #{claimVersion}, #{createUserId}, #{updateUserId}
+        )
+        ON CONFLICT (f_workspace_id, f_distribution_identity, f_platform_key) DO NOTHING
+    </insert>
+    <update id="reuseClaim">
+        UPDATE tb_publish_target_claim
+        SET f_platform_account_id = #{platformAccountId},
+            f_identity_version = #{identityVersion},
+            f_owner_plan_target_id = #{ownerPlanTargetId},
+            f_status = 'reserved',
+            f_claim_version = #{claimVersion},
+            f_evidence_receipt_id = NULL,
+            f_update_user_id = #{operatorUserId},
+            f_version = f_version + 1,
+            f_update_time = CURRENT_TIMESTAMP
+        WHERE f_id = #{id} AND f_workspace_id = #{workspaceId}
+          AND f_version = #{expectedVersion} AND f_status = 'released'
+          AND f_claim_version = #{claimVersion} - 1
+          AND f_deleted = 0
+          AND f_legacy_resolution_id IS NULL
+    </update>
+    <update id="recordLegacyEffect">
+        UPDATE tb_publish_target_claim
+        SET f_platform_account_id = #{accountId}, f_identity_version = NULL,
+            f_owner_plan_target_id = NULL, f_legacy_resolution_id = #{resolutionId},
+            f_status = 'effectRecorded', f_claim_version = f_claim_version + 1,
+            f_evidence_receipt_id = NULL, f_update_user_id = #{operatorUserId},
+            f_version = f_version + 1, f_update_time = CURRENT_TIMESTAMP
+        WHERE f_workspace_id = #{workspaceId} AND f_id = #{id}
+          AND f_version = #{expectedVersion} AND f_claim_version = #{expectedClaimVersion}
+          AND f_status = 'released' AND f_legacy_resolution_id IS NULL AND f_deleted = 0
+    </update>
+    <select id="findForPlatforms" resultType="com.pip.studio.module.publish.entity.TbPublishTargetClaim" useCache="false">
+        SELECT f_id AS id, f_workspace_id AS workspaceId, f_distribution_identity AS distributionIdentity,
+               f_platform_key AS platformKey, f_platform_account_id AS platformAccountId,
+               f_identity_version AS identityVersion, f_owner_plan_target_id AS ownerPlanTargetId,
+               f_legacy_resolution_id AS legacyResolutionId,
+               f_status AS status, f_claim_version AS claimVersion, f_evidence_receipt_id AS evidenceReceiptId,
+               f_version AS version, f_deleted AS deleted
+        FROM tb_publish_target_claim
+        WHERE f_workspace_id = #{workspaceId} AND f_distribution_identity = #{distributionIdentity}
+        <choose>
+            <when test="platformKeys != null and !platformKeys.isEmpty()">
+                AND f_platform_key IN
+                <foreach collection="platformKeys" item="key" open="(" separator="," close=")">#{key}</foreach>
+            </when>
+            <otherwise>AND FALSE</otherwise>
+        </choose>
+        ORDER BY f_platform_key
+    </select>
+</mapper>

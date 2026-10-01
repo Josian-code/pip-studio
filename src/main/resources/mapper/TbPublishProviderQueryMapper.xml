@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.publish.mapper.TbPublishProviderQueryMapper">
+    <select id="accepted" resultType="com.pip.studio.module.publish.model.dto.PublishProviderQueryRequestDTO"
+            useCache="false">
+        SELECT a.f_workspace_id AS workspaceId, a.f_id AS attemptId,
+               v.f_id AS packageVersionId,
+               a.f_platform_account_id AS platformAccountId, v.f_platform_key AS platformKey,
+               a.f_adapter_key AS adapterKey, a.f_adapter_version AS adapterVersion,
+               a.f_external_ref_id AS externalRefId
+        FROM tb_publish_attempt a
+        JOIN tb_publish_package_version v ON v.f_id = a.f_package_version_id
+          AND v.f_workspace_id = a.f_workspace_id AND v.f_publish_package_id = a.f_publish_package_id
+          AND v.f_platform_account_id = a.f_platform_account_id AND v.f_adapter_key = a.f_adapter_key
+          AND v.f_deleted = 0
+        JOIN tb_publish_plan_target t ON t.f_id = v.f_plan_target_id
+          AND t.f_workspace_id = a.f_workspace_id AND t.f_publish_package_id = a.f_publish_package_id
+          AND t.f_platform_account_id = a.f_platform_account_id AND t.f_platform_key = v.f_platform_key
+          AND t.f_delivery_action = 'submit' AND t.f_deleted = 0
+        JOIN tb_publish_target_claim c ON c.f_id = a.f_claim_id
+          AND c.f_workspace_id = a.f_workspace_id AND c.f_platform_account_id = a.f_platform_account_id
+          AND c.f_platform_key = v.f_platform_key AND c.f_owner_plan_target_id = t.f_id
+          AND c.f_claim_version = a.f_claim_version AND t.f_claim_id = c.f_id
+          AND c.f_status = 'effectRecorded' AND c.f_deleted = 0
+        JOIN tb_publish_receipt r ON r.f_id = c.f_evidence_receipt_id
+          AND r.f_workspace_id = a.f_workspace_id AND r.f_publish_attempt_id = a.f_id
+          AND r.f_publish_package_id = a.f_publish_package_id
+          AND r.f_platform_account_id = a.f_platform_account_id
+          AND r.f_platform_key = v.f_platform_key AND r.f_external_ref_id = a.f_external_ref_id
+          AND r.f_receipt_type = 'accepted' AND r.f_status = 'succeeded' AND r.f_deleted = 0
+        WHERE a.f_workspace_id = #{workspaceId} AND a.f_id = #{attemptId}
+          AND a.f_action_type = 'submit' AND a.f_status = 'succeeded'
+          AND a.f_adapter_version IS NOT NULL
+          AND a.f_external_ref_id IS NOT NULL AND a.f_external_ref_id != ''
+          AND a.f_deleted = 0
+    </select>
+    <insert id="reserve">
+        INSERT INTO tb_publish_provider_query
+            (f_workspace_id, f_publish_attempt_id, f_next_query_at_utc, f_deadline_at_utc, f_query_count)
+        SELECT #{workspaceId}, #{attemptId},
+               timezone('UTC', clock_timestamp()) + interval '5 minutes',
+               timezone('UTC', clock_timestamp()) + interval '7 days', 1
+        ON CONFLICT (f_workspace_id, f_publish_attempt_id) DO UPDATE
+        SET f_next_query_at_utc = timezone('UTC', clock_timestamp()) + interval '5 minutes',
+            f_query_count = tb_publish_provider_query.f_query_count + 1
+        WHERE tb_publish_provider_query.f_next_query_at_utc &lt;= timezone('UTC', clock_timestamp())
+          AND tb_publish_provider_query.f_deadline_at_utc &gt; timezone('UTC', clock_timestamp())
+    </insert>
+</mapper>

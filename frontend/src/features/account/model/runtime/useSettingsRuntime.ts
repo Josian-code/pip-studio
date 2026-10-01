@@ -1,4 +1,4 @@
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onMounted, onScopeDispose, ref, watch } from "vue";
 import { storeToRefs } from "pinia";
 import { useRoute, useRouter } from "vue-router";
 import type { RouteLocationNormalizedLoaded } from "vue-router";
@@ -9,7 +9,6 @@ import {
   getPlatformAccountDetail,
   getSettings,
   listUserInviteRecords,
-  listPlatformAccounts,
   offlineOtherUserDevices,
   saveAccount as saveAccountApi,
   updateUserAccountProfile,
@@ -78,7 +77,6 @@ type AccountFormField =
   | "topics"
   | "wechatAppId"
   | "wechatAuthor"
-  | "wechatSecret"
   | "writingPersona";
 
 type TailConfig = {
@@ -118,6 +116,7 @@ export function settingsRouteLoadKey(route: Pick<RouteLocationNormalizedLoaded, 
     route.path,
     String(route.query["accountId"] ?? ""),
     String(route.query["mode"] ?? ""),
+    String(route.query["platformKey"] ?? ""),
   ]);
 }
 
@@ -164,19 +163,24 @@ export function useSettingsRuntime(options: SettingsRuntimeOptions = {}) {
   const accountForm = accountFormRef.value;
   const tailConfig = tailConfigRef.value;
   const deletingAccountId = ref<AccountId | null>(null);
+  const accountListRevision = ref(0);
+  let loadSequence = 0;
+  let disposed = false;
 
   const payload = computed(() => settingsPayload(state.payload));
   const workspaceId = computed(() => workspaceIdFromSettings(payload.value));
   const accountFormMode = computed(() => payload.value.accountFormMode || "edit");
-  const accountOptions = computed(() => payload.value.accounts || []);
   const accountPlatformFilter = computed(() => normalizePlatformKey(route.query["platform"], "all"));
   const accountView = computed(() => (route.query["view"] === "matrix" ? "accounts" : String(route.query["view"] || "accounts")));
   const themeOptions = computed(() => payload.value.themes || []);
   const personaOptions = computed(() => payload.value.personas || []);
-  const selectedAccount = computed(
-    () => accountOptions.value.find((item) => item.id === accountForm.accountId) || null
-  );
+  const selectedAccount = computed(() => payload.value.selectedAccount || null);
   const showAccountEditor = computed(() => route.query["mode"] === "new" || Boolean(route.query["accountId"]));
+  const editorPlatformKey = computed(() => {
+    if (route.query["mode"] === "new") return String(route.query["platformKey"] || "wechat_mp");
+    return payload.value.selectedAccount?.platformKey || "wechat_mp";
+  });
+  const editorPlatformName = computed(() => payload.value.selectedAccount?.platformLabel || editorPlatformKey.value);
   const personaQuickOptions = computed(() =>
     personaOptions.value.map((item) => ({ label: item.label, value: item.label }))
   );
@@ -274,7 +278,6 @@ export function useSettingsRuntime(options: SettingsRuntimeOptions = {}) {
       accountId: null,
       name: "",
       wechatAppId: "",
-      wechatSecret: "",
       wechatAuthor: "",
       topics: "",
       styleProfile: "",
@@ -319,7 +322,6 @@ export function useSettingsRuntime(options: SettingsRuntimeOptions = {}) {
         accountId: selected.id || null,
         name: selected.name || "",
         wechatAppId: selected.wechatAppId || "",
-        wechatSecret: selected.wechatSecret || "",
         wechatAuthor: selected.wechatAuthor || "",
         topics: Array.isArray(selected.topics) ? selected.topics.join("\n") : "",
         styleProfile: selected.styleProfile || "",
@@ -354,17 +356,12 @@ export function useSettingsRuntime(options: SettingsRuntimeOptions = {}) {
   }
 
   async function loadSettingsPayload(query: SettingsQuery = {}) {
-    const settings = await getSettings(query);
+    const settings = await getSettings(query, false);
     const workspaceId = workspaceIdFromSettings(settings);
-    const [accountList, accountDetail] = await Promise.all([
-      listPlatformAccounts(workspaceId),
-      getPlatformAccountDetail(query, workspaceId),
-    ]);
+    const accountDetail = await getPlatformAccountDetail(query, workspaceId);
 
     return {
       ...settings,
-      account: accountList.activeAccount || settings.account,
-      accounts: accountList.accounts || settings.accounts,
       selectedAccount: accountDetail.account || settings.selectedAccount,
       selectedAccountId: accountDetail.selectedAccountId || settings.selectedAccountId,
       accountFormMode: accountDetail.accountFormMode || settings.accountFormMode,
@@ -375,7 +372,10 @@ export function useSettingsRuntime(options: SettingsRuntimeOptions = {}) {
   }
 
   async function refreshSettingsPayload(query: SettingsQuery = {}) {
+    const sequence = loadSequence;
+    const routeKey = settingsRouteLoadKey(route);
     const data = await loadSettingsPayload(query);
+    if (disposed || sequence !== loadSequence || routeKey !== settingsRouteLoadKey(route)) return data;
     hydrateForms(data);
     await refreshShellSession();
     return data;
@@ -424,6 +424,9 @@ export function useSettingsRuntime(options: SettingsRuntimeOptions = {}) {
   }
 
   async function load() {
+    const sequence = ++loadSequence;
+    const routeKey = settingsRouteLoadKey(route);
+    const current = () => !disposed && sequence === loadSequence && routeKey === settingsRouteLoadKey(route);
     activeTab.value = tabFromRoute();
     state.loading = true;
     state.error = "";
@@ -435,6 +438,7 @@ export function useSettingsRuntime(options: SettingsRuntimeOptions = {}) {
       };
       await refreshSettingsPayload(query);
     } catch (error) {
+      if (!current()) return;
       const redirectTo = errorSuggestedPath(error);
       if (redirectTo) {
         router.replace(redirectTo);
@@ -442,7 +446,7 @@ export function useSettingsRuntime(options: SettingsRuntimeOptions = {}) {
       }
       state.error = errorMessage(error) || "个人中心加载失败";
     } finally {
-      state.loading = false;
+      if (current()) state.loading = false;
     }
   }
 
@@ -464,11 +468,11 @@ export function useSettingsRuntime(options: SettingsRuntimeOptions = {}) {
   }
 
   function openPlatformAccount(platformKey: string, configTab: AccountConfigTab = "wechat") {
-    if (normalizePlatformKey(platformKey) !== "wechat-official") {
-      notify.info?.("暂不支持");
+    if (normalizePlatformKey(platformKey) === "wechat-official") {
+      openNewAccount(configTab);
       return;
     }
-    openNewAccount(configTab);
+    router.replace({ path: "/settings", query: { section: "accounts", mode: "new", platformKey } });
   }
 
   function changeAccountView(view: "accounts" | "matrix") {
@@ -517,16 +521,21 @@ export function useSettingsRuntime(options: SettingsRuntimeOptions = {}) {
   }
 
   async function saveAccount() {
+    if (state.savingAccount || state.loading || disposed) return;
     if (!accountForm.name.trim()) {
       notify.warning("请先填写公众号名称");
       return;
     }
 
     state.savingAccount = true;
+    const sequence = loadSequence;
+    const routeKey = settingsRouteLoadKey(route);
+    const current = () => !disposed && sequence === loadSequence && routeKey === settingsRouteLoadKey(route);
+    const creating = !accountForm.accountId;
     try {
-      const previousConfigTab = accountConfigTab.value;
       const result = await saveAccountApi({
         ...accountForm,
+        workspaceId: workspaceId.value,
         stickerDefaultRatio: normalizeStickerRatioFromDimensions(
           accountForm.stickerDefaultWidth,
           accountForm.stickerDefaultHeight
@@ -534,20 +543,21 @@ export function useSettingsRuntime(options: SettingsRuntimeOptions = {}) {
         notes: composeNotesWithTailConfig(accountForm.notes, tailConfig as TailConfig),
         writingPersona: personaStoredValue(accountForm.writingPersona),
       });
+      if (!current()) return;
       const selectedAccountId = result.selectedAccountId || null;
-      const data = await refreshSettingsPayload(
-        selectedAccountId ? { accountId: selectedAccountId, mode: "edit" } : {}
-      );
-      accountConfigTab.value = previousConfigTab;
+      await refreshShellSession();
+      if (!current()) return;
       notify.success(result.message || "公众号配置已保存");
       await router.replace({
         path: "/settings",
-        query: { section: "accounts" },
+        query: creating && selectedAccountId
+          ? { section: "accounts", accountId: String(selectedAccountId) }
+          : { section: "accounts" },
       });
     } catch (error) {
-      notify.error(errorMessage(error) || "保存公众号失败");
+      if (current()) notify.error(errorMessage(error) || "保存公众号失败");
     } finally {
-      state.savingAccount = false;
+      if (!disposed) state.savingAccount = false;
     }
   }
 
@@ -559,8 +569,9 @@ export function useSettingsRuntime(options: SettingsRuntimeOptions = {}) {
 
     deletingAccountId.value = accountId;
     try {
-      await deletePlatformAccount(accountId);
+      await deletePlatformAccount(accountId, workspaceId.value);
       await refreshSettingsPayload();
+      accountListRevision.value += 1;
       notify.success("账号已删除");
       await router.replace({
         path: "/settings",
@@ -589,13 +600,17 @@ export function useSettingsRuntime(options: SettingsRuntimeOptions = {}) {
   );
 
   onMounted(load);
+  onScopeDispose(() => {
+    disposed = true;
+    loadSequence += 1;
+  });
 
   return {
     accountConfigTab,
     accountForm,
     accountFormMode,
     accountPlatformFilter,
-    accountOptions,
+    accountListRevision,
     accountView,
     activeTab,
     cancelNewAccount,
@@ -603,6 +618,8 @@ export function useSettingsRuntime(options: SettingsRuntimeOptions = {}) {
     deleteAccount,
     deletingAccountId,
     editAccount,
+    editorPlatformKey,
+    editorPlatformName,
     identityForm,
     deactivateAccount,
     loadInviteRecords,

@@ -2,6 +2,8 @@ package com.pip.studio.module.material.controller;
 
 import com.pip.studio.common.result.BaseResult;
 import com.pip.studio.common.result.BaseResultFactory;
+import com.pip.studio.common.code.Code;
+import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.config.minio.MinioPearVO;
 import com.pip.studio.module.material.model.vo.FileUploadVO;
 import com.pip.studio.module.material.service.FileService;
@@ -52,6 +54,26 @@ public class FileController {
             @RequestParam("businessType") String businessType
     ) {
         return BaseResultFactory.creatSuccessResult(fileService.uploadFile(context(), file, businessType));
+    }
+
+    /**
+     * 上传指定空间的创作资料，不解析文件、不生成内容。
+     *
+     * @param workspaceId 明确空间，避免多窗口会话空间变化影响对象归属
+     * @param file 用户选择的资料
+     * @return 现有文件服务的稳定对象引用，是否可作为证据由来源读取阶段核验
+     */
+    @Operation(summary = "上传创作资料")
+    @PostMapping(value = "/creationUpload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public BaseResult<FileUploadVO> uploadCreationFile(
+            @RequestParam("workspaceId") Long workspaceId,
+            @RequestParam("file") MultipartFile file
+    ) {
+        if (workspaceId == null || workspaceId <= 0) {
+            throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        }
+        return BaseResultFactory.creatSuccessResult(fileService.uploadCreationFile(
+                workspaceContextService.resolveCurrent(workspaceId, "web"), file));
     }
 
     /**

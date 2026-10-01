@@ -1,0 +1,166 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.publish.mapper.TbPublishPlanTargetMapper">
+    <select id="countRuleImpact" resultType="com.pip.studio.module.publish.model.dto.PublishRuleImpactCountsDTO"
+            useCache="false">
+        SELECT COUNT(*) AS targetCount,
+               COUNT(*) FILTER (WHERE t.f_claim_id IS NULL) AS unconfirmedTargetCount,
+               COUNT(*) FILTER (WHERE t.f_publish_package_id IS NOT NULL AND v.f_id IS NULL)
+                   AS missingCurrentPackageCount,
+               COUNT(*) FILTER (WHERE v.f_id IS NOT NULL) AS currentPackageCount,
+               COUNT(*) FILTER (WHERE v.f_id IS NOT NULL AND v.f_rule_bundle_id = #{ruleBundleId})
+                   AS selectedRulePackageCount,
+               COUNT(*) FILTER (WHERE v.f_id IS NOT NULL AND v.f_rule_bundle_id != #{ruleBundleId})
+                   AS otherRulePackageCount,
+               COUNT(*) FILTER (WHERE c.f_status = 'reserved') AS reservedClaimCount,
+               COUNT(*) FILTER (WHERE c.f_status = 'unknown') AS unknownClaimCount,
+               COUNT(*) FILTER (WHERE a.f_id IS NOT NULL) AS runningAttemptCount
+        FROM tb_publish_plan_target t
+        JOIN tb_publish_plan plan ON plan.f_id = t.f_plan_id
+            AND plan.f_workspace_id = t.f_workspace_id AND plan.f_deleted = 0
+        LEFT JOIN tb_publish_package p ON p.f_id = t.f_publish_package_id
+            AND p.f_workspace_id = t.f_workspace_id AND p.f_plan_target_id = t.f_id
+            AND p.f_platform_account_id = t.f_platform_account_id AND p.f_scene_key = t.f_scene_key
+            AND p.f_deleted = 0
+        LEFT JOIN tb_publish_package_version v ON v.f_id = p.f_current_version_id
+            AND v.f_workspace_id = t.f_workspace_id AND v.f_plan_target_id = t.f_id
+            AND v.f_publish_package_id = p.f_id AND v.f_scene_key = t.f_scene_key
+            AND v.f_platform_account_id = t.f_platform_account_id AND v.f_deleted = 0
+        LEFT JOIN tb_publish_target_claim c ON c.f_id = t.f_claim_id
+            AND c.f_workspace_id = t.f_workspace_id AND c.f_owner_plan_target_id = t.f_id
+            AND c.f_platform_key = t.f_platform_key AND c.f_platform_account_id = t.f_platform_account_id
+            AND c.f_deleted = 0
+        LEFT JOIN LATERAL (
+            SELECT attempt.f_id
+            FROM tb_publish_attempt attempt
+            WHERE attempt.f_workspace_id = t.f_workspace_id
+              AND attempt.f_claim_id = t.f_claim_id
+              AND attempt.f_package_version_id = v.f_id
+              AND attempt.f_publish_package_id = p.f_id
+              AND attempt.f_status = 'running' AND attempt.f_deleted = 0
+            LIMIT 1
+        ) a ON TRUE
+        WHERE t.f_scene_key = #{sceneKey} AND t.f_deleted = 0
+    </select>
+    <select id="selectResultRows" resultType="com.pip.studio.module.publish.model.dto.PublishTargetResultRowDTO"
+            useCache="false">
+        SELECT t.f_id AS targetId, t.f_platform_account_id AS accountId, t.f_claim_id AS claimId,
+               c.f_status AS claimStatus, c.f_claim_version AS claimVersion,
+               t.f_platform_key AS platformKey, t.f_scene_key AS sceneKey,
+               t.f_delivery_action AS deliveryAction,
+               v.f_id AS packageVersionId, v.f_status AS packageStatus,
+               a.f_id AS attemptId, a.f_job_id AS attemptJobId, a.f_command_id AS commandId,
+               a.f_status AS attemptStatus, a.f_step AS attemptStep, a.f_external_ref_id AS externalRefId,
+               a.f_started_time AS startedTime, a.f_finished_time AS finishedTime,
+               r.f_id AS receiptId, r.f_receipt_type AS receiptType, r.f_status AS receiptStatus,
+               r.f_received_time AS receivedTime,
+               sr.f_id AS providerReceiptId, sr.f_status AS providerStatus
+        FROM (
+            SELECT f_id, f_workspace_id, f_platform_account_id, f_platform_key, f_scene_key, f_identity_version,
+                   f_delivery_action, f_claim_id, f_publish_package_id
+            FROM tb_publish_plan_target
+            WHERE f_workspace_id = #{workspaceId} AND f_plan_id = #{planId} AND f_deleted = 0
+            ORDER BY f_platform_key, f_id
+            LIMIT #{limit}
+        ) t
+        LEFT JOIN tb_publish_target_claim c
+          ON c.f_workspace_id = t.f_workspace_id AND c.f_id = t.f_claim_id AND c.f_deleted = 0
+         AND c.f_owner_plan_target_id = t.f_id AND c.f_platform_account_id = t.f_platform_account_id
+         AND c.f_identity_version = t.f_identity_version AND c.f_platform_key = t.f_platform_key
+        LEFT JOIN LATERAL (
+            SELECT a.f_id, a.f_package_version_id, a.f_job_id, a.f_command_id, a.f_status, a.f_step,
+                   a.f_external_ref_id, a.f_started_time, a.f_finished_time
+            FROM tb_publish_attempt a
+            JOIN tb_publish_package_version av
+              ON av.f_workspace_id = a.f_workspace_id AND av.f_id = a.f_package_version_id
+             AND av.f_plan_target_id = t.f_id AND av.f_publish_package_id = t.f_publish_package_id
+             AND av.f_platform_account_id = t.f_platform_account_id
+             AND av.f_platform_key = t.f_platform_key AND av.f_deleted = 0
+            WHERE a.f_workspace_id = t.f_workspace_id
+              AND a.f_publish_package_id = t.f_publish_package_id
+              AND a.f_platform_account_id = t.f_platform_account_id AND a.f_claim_id = t.f_claim_id
+              AND a.f_deleted = 0
+            ORDER BY a.f_id DESC
+            LIMIT 1
+        ) a ON TRUE
+        LEFT JOIN LATERAL (
+            SELECT pv.f_id, pv.f_status
+            FROM tb_publish_package_version pv
+            WHERE pv.f_workspace_id = t.f_workspace_id AND pv.f_plan_target_id = t.f_id
+              AND pv.f_publish_package_id = t.f_publish_package_id
+              AND pv.f_platform_account_id = t.f_platform_account_id
+              AND pv.f_platform_key = t.f_platform_key AND pv.f_deleted = 0
+              AND (a.f_package_version_id IS NULL OR pv.f_id = a.f_package_version_id)
+            ORDER BY pv.f_version_no DESC, pv.f_id DESC
+            LIMIT 1
+        ) v ON TRUE
+        LEFT JOIN LATERAL (
+            SELECT pr.f_id, pr.f_receipt_type, pr.f_status, pr.f_received_time
+            FROM tb_publish_receipt pr
+            WHERE pr.f_workspace_id = t.f_workspace_id AND pr.f_publish_attempt_id = a.f_id
+              AND pr.f_publish_package_id = t.f_publish_package_id
+              AND pr.f_platform_account_id = t.f_platform_account_id
+              AND pr.f_platform_key = t.f_platform_key AND pr.f_deleted = 0
+              AND pr.f_receipt_type != 'providerStatus'
+            ORDER BY CASE WHEN pr.f_receipt_type = 'manualReconciliation' THEN 0 ELSE 1 END,
+                     pr.f_received_time DESC, pr.f_id DESC
+            LIMIT 1
+        ) r ON TRUE
+        LEFT JOIN LATERAL (
+            SELECT pr.f_id, pr.f_status
+            FROM tb_publish_receipt pr
+            WHERE pr.f_workspace_id = t.f_workspace_id AND pr.f_publish_attempt_id = a.f_id
+              AND pr.f_publish_package_id = t.f_publish_package_id
+              AND pr.f_platform_account_id = t.f_platform_account_id
+              AND pr.f_platform_key = t.f_platform_key AND pr.f_deleted = 0
+              AND pr.f_receipt_type = 'providerStatus'
+            ORDER BY pr.f_provider_sequence DESC, pr.f_id DESC
+            LIMIT 1
+        ) sr ON TRUE
+        ORDER BY t.f_platform_key, t.f_id
+    </select>
+    <select id="lockById" resultType="com.pip.studio.module.publish.entity.TbPublishPlanTarget" useCache="false">
+        SELECT f_id AS id, f_workspace_id AS workspaceId, f_plan_id AS planId,
+               f_platform_key AS platformKey, f_platform_account_id AS platformAccountId,
+               f_identity_version AS identityVersion, f_scene_key AS sceneKey,
+               f_scene_version AS sceneVersion, f_delivery_mode AS deliveryMode,
+               f_delivery_action AS deliveryAction, f_test_grant_id AS testGrantId, f_claim_id AS claimId,
+               f_publish_package_id AS publishPackageId, f_create_user_id AS createUserId,
+               f_update_user_id AS updateUserId, f_version AS version, f_deleted AS deleted
+        FROM tb_publish_plan_target
+        WHERE f_workspace_id = #{workspaceId} AND f_plan_id = #{planId} AND f_id = #{targetId}
+          AND f_deleted = 0
+        FOR UPDATE
+    </select>
+    <update id="attachPackage">
+        UPDATE tb_publish_plan_target
+        SET f_publish_package_id = #{packageId}, f_update_user_id = #{operatorUserId},
+            f_version = f_version + 1, f_update_time = CURRENT_TIMESTAMP
+        WHERE f_workspace_id = #{workspaceId} AND f_id = #{targetId}
+          AND f_version = #{expectedVersion} AND f_deleted = 0
+          AND f_publish_package_id IS NULL
+    </update>
+    <update id="attachClaim">
+        UPDATE tb_publish_plan_target
+        SET f_claim_id = #{claimId}, f_update_user_id = #{operatorUserId},
+            f_version = f_version + 1, f_update_time = CURRENT_TIMESTAMP
+        WHERE f_workspace_id = #{workspaceId} AND f_plan_id = #{planId} AND f_id = #{targetId}
+          AND f_version = #{expectedVersion} AND f_deleted = 0
+          AND f_claim_id IS NULL
+    </update>
+    <update id="excludeBeforeConfirmation">
+        UPDATE tb_publish_plan_target
+        SET f_deleted = 1, f_version = f_version + 1,
+            f_update_user_id = #{operatorUserId}, f_update_time = CURRENT_TIMESTAMP
+        WHERE f_workspace_id = #{workspaceId} AND f_plan_id = #{planId} AND f_id = #{targetId}
+          AND f_version = #{expectedVersion} AND f_deleted = 0 AND f_claim_id IS NULL
+    </update>
+    <update id="touchPreparedPackage">
+        UPDATE tb_publish_plan_target
+        SET f_version = f_version + 1, f_update_user_id = #{operatorUserId},
+            f_update_time = CURRENT_TIMESTAMP
+        WHERE f_workspace_id = #{workspaceId} AND f_plan_id = #{planId} AND f_id = #{targetId}
+          AND f_publish_package_id = #{packageId} AND f_version = #{expectedVersion}
+          AND f_deleted = 0 AND f_claim_id IS NULL
+    </update>
+</mapper>

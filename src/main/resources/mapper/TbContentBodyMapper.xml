@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.content.mapper.TbContentBodyMapper">
+    <select id="lockLegacyBody" resultType="com.pip.studio.module.content.entity.TbContentBody" useCache="false" flushCache="true">
+        SELECT f_id AS id, f_workspace_id AS workspaceId, f_content_item_id AS contentItemId,
+               f_body_type AS bodyType, f_content_format AS contentFormat, f_title AS title, f_summary AS summary,
+               f_markdown_content AS markdownContent, f_html_content AS htmlContent, f_caption AS caption,
+               f_tags_json AS tagsJson, f_plan_json AS planJson, f_payload_json AS payloadJson,
+               f_version_no AS versionNo, f_schema_version AS schemaVersion
+        FROM tb_content_body
+        WHERE f_workspace_id = #{workspaceId} AND f_content_item_id = #{contentItemId}
+          AND f_id = #{bodyId} AND f_deleted = 0 AND f_schema_version IS NULL
+        FOR UPDATE
+    </select>
+    <insert id="insertRevision">
+        INSERT INTO tb_content_body (
+            f_id, f_workspace_id, f_content_item_id, f_body_type, f_content_format,
+            f_title, f_summary, f_markdown_content, f_html_content, f_caption,
+            f_tags_json, f_plan_json, f_payload_json, f_version_no, f_status, f_meta_json,
+            f_schema_version, f_body_hash, f_media_manifest_json, f_brief_version_id, f_base_body_id,
+            f_generation_job_id, f_generation_json, f_generation_hash, f_create_user_id, f_update_user_id
+        ) VALUES (
+            #{row.id}, #{row.workspaceId}, #{row.contentItemId}, #{row.bodyType}, #{row.contentFormat},
+            #{row.title}, #{row.summary}, #{row.markdownContent}, #{row.htmlContent}, #{row.caption},
+            #{row.tagsJson}, #{row.planJson}, #{row.payloadJson}, #{row.versionNo}, #{row.status}, #{row.metaJson},
+            #{row.schemaVersion}, #{row.bodyHash}, #{row.mediaManifestJson}, #{row.briefVersionId}, #{row.baseBodyId},
+            #{row.generationJobId}, #{row.generationJson}, #{row.generationHash}, #{row.createUserId}, #{row.updateUserId}
+        )
+    </insert>
+    <update id="updateWorkingRevision">
+        UPDATE tb_content_body
+        SET f_title = #{row.title}, f_summary = #{row.summary}, f_markdown_content = #{row.markdownContent},
+            f_payload_json = #{row.payloadJson}, f_body_hash = #{row.bodyHash}, f_media_manifest_json = #{row.mediaManifestJson},
+            f_update_user_id = #{row.updateUserId}, f_version = f_version + 1, f_update_time = CURRENT_TIMESTAMP
+        WHERE f_workspace_id = #{row.workspaceId} AND f_content_item_id = #{row.contentItemId} AND f_id = #{row.id}
+          AND f_schema_version = #{row.schemaVersion} AND f_version = #{expectedVersion}
+          AND f_status = #{workingStatus} AND f_frozen_from_item_version IS NULL AND f_deleted = 0
+    </update>
+    <update id="freezeRevision">
+        UPDATE tb_content_body
+        SET f_status = #{frozenStatus}, f_frozen_from_item_version = #{itemVersion},
+            f_update_user_id = #{operatorUserId}, f_version = f_version + 1, f_update_time = CURRENT_TIMESTAMP
+        WHERE f_workspace_id = #{workspaceId} AND f_content_item_id = #{contentItemId} AND f_id = #{contentBodyId}
+          AND f_schema_version IS NOT NULL AND f_version = #{expectedVersion} AND f_body_hash = #{bodyHash}
+          AND f_status = #{workingStatus} AND f_frozen_from_item_version IS NULL AND f_deleted = 0
+    </update>
+    <update id="retireWorkingRevision">
+        UPDATE tb_content_body
+        SET f_status = #{supersededStatus}, f_version = f_version + 1,
+            f_update_user_id = #{row.updateUserId}, f_update_time = CURRENT_TIMESTAMP
+        WHERE f_workspace_id = #{row.workspaceId} AND f_content_item_id = #{row.contentItemId} AND f_id = #{row.id}
+          AND f_schema_version = #{row.schemaVersion} AND f_version = #{row.version} AND f_body_hash = #{row.bodyHash}
+          AND f_status = #{workingStatus} AND f_frozen_from_item_version IS NULL AND f_deleted = 0
+    </update>
+</mapper>

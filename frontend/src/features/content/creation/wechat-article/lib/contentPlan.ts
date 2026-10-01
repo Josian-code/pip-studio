@@ -425,6 +425,6 @@ export function streamStatusLabel(status: unknown): string {
   if (status === "generating") return "生成中";
   if (status === "ready") return "待确认";
   if (status === "ready_to_publish") return "待发送到草稿箱";
-  if (status === "published") return "已发布";
+  if (status === "published") return "历史发送（待核对）";
   return (status || "准备中") as string;
 }

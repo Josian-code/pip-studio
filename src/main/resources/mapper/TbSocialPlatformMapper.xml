@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.account.mapper.TbSocialPlatformMapper">
+    <select id="lockByPlatformKey" resultType="com.pip.studio.module.account.entity.TbSocialPlatform">
+        SELECT f_id AS id, f_platform_key AS platformKey, f_name AS name, f_status AS status,
+               f_allow_add_account AS allowAddAccount, f_allow_prepare AS allowPrepare,
+               f_allow_submit AS allowSubmit, f_version AS version
+        FROM tb_social_platform
+        WHERE f_platform_key = #{platformKey} AND f_deleted = 0
+        FOR UPDATE
+    </select>
+</mapper>

@@ -15,6 +15,8 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -43,6 +45,33 @@ public class FileService {
      * 接口允许的最大 MinIO uploadId 长度。
      */
     private static final int MAX_UPLOAD_ID_LENGTH = 512;
+    /** 本版创作文字资料上传上限，单位字节，与来源读取阶段一致。 */
+    private static final long MAX_CREATION_TEXT_BYTES = 1_000_000;
+    /** PDF 和现代 Office 资料上传上限，单位字节。 */
+    private static final long MAX_CREATION_DOCUMENT_BYTES = 50L * 1024 * 1024;
+    /** 音视频资料上传上限，单位字节；元数据读取不会执行媒体。 */
+    private static final long MAX_CREATION_MEDIA_BYTES = 500L * 1024 * 1024;
+    /** 创作入口已具备读取能力的文字扩展名。 */
+    private static final Set<String> CREATION_TEXT_SUFFIXES = Set.of("txt", "md", "markdown", "csv");
+    /** 允许的上传声明类型；UTF-8 字节和实际可读范围仍由来源读取阶段复查。 */
+    private static final Set<String> CREATION_TEXT_MIMES = Set.of(
+            "text/plain", "text/markdown", "text/csv", "application/octet-stream");
+    /** 参考图只接入当前托管图片编辑协议能接收的静态格式。 */
+    private static final Set<String> CREATION_IMAGE_SUFFIXES = Set.of("png", "jpg", "jpeg");
+    /** 受控文档格式；实际格式仍由资料读取阶段按字节确认。 */
+    private static final Set<String> CREATION_DOCUMENT_SUFFIXES = Set.of(
+            "pdf", "docx", "docm", "xlsx", "xlsm", "pptx", "pptm");
+    /** 受控音视频格式；默认只读取元数据，转写是独立可选能力。 */
+    private static final Set<String> CREATION_MEDIA_SUFFIXES = Set.of(
+            "mp3", "wav", "ogg", "oga", "aac", "m4a", "mp4", "mov", "webm", "avi", "mkv");
+    private static final Set<String> CREATION_DOCUMENT_MIMES = Set.of(
+            "application/pdf",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/vnd.ms-word.document.macroenabled.12",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "application/vnd.ms-excel.sheet.macroenabled.12",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            "application/vnd.ms-powerpoint.presentation.macroenabled.12");
     /**
      * 对象 Key 中系统生成的 UUID 文件名前缀。
      */
@@ -53,6 +82,70 @@ public class FileService {
 
     private final ObjectStorageService objectStorageService;
     private final MinioUtils minioUtils;
+    private final MaterialImageInspectionService imageInspectionService;
+
+    /**
+     * 上传创作来源资料，沿用现有对象 Key 与权限链路。
+     *
+     * @param context 明确工作空间及当前操作者，要求 material.write
+     * @param file 用户选择的文字、PDF/Office、PNG/JPEG、音频或视频资料，按类型核验上限
+     * @return 稳定上传引用；不建立 Brief、不读取正文、不生成内容
+     */
+    public FileUploadVO uploadCreationFile(WorkspaceRequestContext context, MultipartFile file) {
+        requireWritePermission(context);
+        if (file == null || file.isEmpty()) {
+            throw new BusinessException(Code.FILE_UPLOAD_INVALID);
+        }
+        String name = TextValues.trimToEmpty(file.getOriginalFilename());
+        String suffix = name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
+        boolean image = CREATION_IMAGE_SUFFIXES.contains(suffix);
+        boolean document = CREATION_DOCUMENT_SUFFIXES.contains(suffix);
+        boolean media = CREATION_MEDIA_SUFFIXES.contains(suffix);
+        boolean text = CREATION_TEXT_SUFFIXES.contains(suffix);
+        long limit = image ? MaterialImageInspectionService.MAX_IMAGE_BYTES
+                : document ? MAX_CREATION_DOCUMENT_BYTES
+                : media ? MAX_CREATION_MEDIA_BYTES
+                : MAX_CREATION_TEXT_BYTES;
+        if (file.getSize() > limit) {
+            throw new BusinessException(Code.FILE_UPLOAD_INVALID);
+        }
+        if (name.isBlank() || name.length() > MAX_FILE_NAME_LENGTH
+                || name.contains("/") || name.contains("\\") || name.codePoints().anyMatch(Character::isISOControl)
+                || !(image || text || document || media)) {
+            throw new BusinessException(Code.FILE_UPLOAD_INVALID);
+        }
+        String declaration = TextValues.blankDefault(file.getContentType(), MediaType.APPLICATION_OCTET_STREAM_VALUE);
+        if (declaration.length() > MAX_CONTENT_TYPE_LENGTH) {
+            throw new BusinessException(Code.FILE_UPLOAD_INVALID);
+        }
+        try {
+            var mime = MediaType.parseMediaType(declaration);
+            String type = mime.getType().toLowerCase(Locale.ROOT) + "/" + mime.getSubtype().toLowerCase(Locale.ROOT);
+            if (image) {
+                if (!Set.of("image/png", "image/jpeg").contains(type)) {
+                    throw new BusinessException(Code.MATERIAL_SOURCE_UNSUPPORTED);
+                }
+                var inspected = imageInspectionService.inspect(file.getBytes());
+                if (!type.equals(inspected.contentType()) || !suffix.equals(inspected.suffix())
+                        && !("jpeg".equals(suffix) && "jpg".equals(inspected.suffix()))) {
+                    throw new BusinessException(Code.MATERIAL_SOURCE_UNSUPPORTED);
+                }
+            } else if ("application/octet-stream".equals(type)) {
+                // 允许对象存储或浏览器不提供 MIME；解析阶段必须重新按字节识别。
+            } else if (text && !CREATION_TEXT_MIMES.contains(type)) {
+                throw new BusinessException(Code.MATERIAL_SOURCE_UNSUPPORTED);
+            } else if (document && !CREATION_DOCUMENT_MIMES.contains(type)) {
+                throw new BusinessException(Code.MATERIAL_SOURCE_UNSUPPORTED);
+            } else if (media && !type.startsWith("audio/") && !type.startsWith("video/")) {
+                throw new BusinessException(Code.MATERIAL_SOURCE_UNSUPPORTED);
+            }
+        } catch (IOException exception) {
+            throw new BusinessException(Code.FILE_UPLOAD_INVALID);
+        } catch (IllegalArgumentException exception) {
+            throw new BusinessException(Code.FILE_UPLOAD_INVALID);
+        }
+        return uploadFile(context, file, FileBusinessTypeEnum.CONTENT.getValue());
+    }
 
     /**
      * 将文件流式上传到当前工作空间的对象存储目录。
@@ -115,6 +208,7 @@ public class FileService {
     public FileDownload openDownload(WorkspaceRequestContext context, String storageKey) {
         requireReadPermission(context);
         String normalizedStorageKey = objectStorageService.storageKey(context.getWorkspaceId(), storageKey);
+        objectStorageService.requireNonImmutableImage(normalizedStorageKey);
         try {
             MinioUtils.ObjectMetadata metadata = minioUtils.statObject(normalizedStorageKey);
             return new FileDownload(
@@ -137,6 +231,7 @@ public class FileService {
     public void deleteFile(WorkspaceRequestContext context, String fileUrl) {
         requireWritePermission(context);
         String storageKey = objectStorageService.storageKey(context.getWorkspaceId(), fileUrl);
+        objectStorageService.requireNonImmutableImage(storageKey);
         if (!minioUtils.removeObject(storageKey)) {
             throw new BusinessException(Code.OBJECT_STORAGE_DELETE_FAILED);
         }
@@ -209,6 +304,7 @@ public class FileService {
             throw new BusinessException(Code.FILE_MULTIPART_INVALID);
         }
         String storageKey = objectStorageService.storageKey(context.getWorkspaceId(), fileMinioUrl);
+        objectStorageService.requireNonImmutableImage(storageKey);
         try {
             String completedFileUrl = minioUtils.completeMultipart(
                     safeChunkNum,

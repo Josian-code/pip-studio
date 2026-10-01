@@ -236,7 +236,7 @@ export function useNewArticlePageRuntimeCommands(options: RuntimeCommandOptions)
       return;
     }
     options.setSkipNextRouteLoad(true);
-    await callCommand(router.replace, { path: "/articles/edit", query: { contentItemId: String(nextArticleId) } });
+    await callCommand(router.replace, { path: "/creation", query: { itemId: String(nextArticleId) } });
   }
 
   function resetStream() {

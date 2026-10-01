@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.account.mapper.TbPlatformRuleBundleMapper">
+    <select id="lockEvidenceRule" resultType="com.pip.studio.module.account.entity.TbPlatformRuleBundle"
+            useCache="false" flushCache="true">
+        SELECT f_id AS id, f_scene_key AS sceneKey, f_version_no AS versionNo,
+               f_schema_version AS schemaVersion, f_adapter_key AS adapterKey, f_status AS status,
+               f_rule_json::text AS ruleJson, f_rule_hash AS ruleHash, f_version AS version
+        FROM tb_platform_rule_bundle
+        WHERE f_id = #{ruleBundleId} AND f_deleted = 0
+        FOR SHARE
+    </select>
+    <select id="lockForGovernance" resultType="com.pip.studio.module.account.entity.TbPlatformRuleBundle"
+            useCache="false" flushCache="true">
+        SELECT f_id AS id, f_scene_key AS sceneKey, f_version_no AS versionNo,
+               f_schema_version AS schemaVersion, f_adapter_key AS adapterKey, f_status AS status,
+               f_rule_json::text AS ruleJson, f_rule_hash AS ruleHash, f_version AS version,
+               f_create_user_id AS createUserId, f_update_user_id AS updateUserId
+        FROM tb_platform_rule_bundle
+        WHERE f_id = #{ruleBundleId} AND f_deleted = 0
+        FOR UPDATE
+    </select>
+    <update id="submitForReview">
+        UPDATE tb_platform_rule_bundle
+        SET f_status = #{reviewStatus},
+            f_update_user_id = #{operatorId},
+            f_version = f_version + 1,
+            f_update_time = CURRENT_TIMESTAMP
+        WHERE f_id = #{ruleBundleId}
+          AND f_scene_key = #{sceneKey}
+          AND f_rule_hash = #{ruleHash}
+          AND f_status = #{draftStatus}
+          AND f_version = #{expectedVersion}
+          AND f_deleted = 0
+    </update>
+    <update id="advanceGovernance">
+        UPDATE tb_platform_rule_bundle
+        SET f_status = #{afterStatus},
+            f_update_user_id = #{operatorId},
+            f_version = f_version + 1,
+            f_update_time = CURRENT_TIMESTAMP
+        WHERE f_id = #{ruleBundleId}
+          AND f_scene_key = #{sceneKey}
+          AND f_rule_hash = #{ruleHash}
+          AND f_status = #{beforeStatus}
+          AND f_version = #{expectedVersion}
+          AND f_deleted = 0
+    </update>
+    <update id="updateDraft">
+        UPDATE tb_platform_rule_bundle
+        SET f_schema_version = #{row.schemaVersion},
+            f_adapter_key = #{row.adapterKey},
+            f_rule_json = #{row.ruleJson,typeHandler=com.pip.studio.config.mybatis.handler.PostgresJsonbTypeHandler},
+            f_rule_hash = #{row.ruleHash},
+            f_update_user_id = #{row.updateUserId},
+            f_version = f_version + 1,
+            f_update_time = CURRENT_TIMESTAMP
+        WHERE f_id = #{row.id}
+          AND f_scene_key = #{row.sceneKey}
+          AND f_status = #{draftStatus}
+          AND f_version = #{expectedVersion}
+          AND f_deleted = 0
+    </update>
+</mapper>

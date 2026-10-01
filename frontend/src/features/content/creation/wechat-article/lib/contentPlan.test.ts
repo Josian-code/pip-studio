@@ -213,7 +213,7 @@ describe("contentPlan", () => {
     expect(streamStatusLabel("generating")).toBe("生成中");
     expect(streamStatusLabel("ready")).toBe("待确认");
     expect(streamStatusLabel("ready_to_publish")).toBe("待发送到草稿箱");
-    expect(streamStatusLabel("published")).toBe("已发布");
+    expect(streamStatusLabel("published")).toBe("历史发送（待核对）");
     expect(streamStatusLabel("custom")).toBe("custom");
     expect(streamStatusLabel("")).toBe("准备中");
   });

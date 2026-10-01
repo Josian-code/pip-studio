@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.publish.mapper.TbPublishPackageMapper">
+    <select id="listLegacyRecords" resultType="com.pip.studio.module.publish.model.dto.LegacyPublishRecordRowDTO"
+            useCache="false">
+        <choose>
+            <when test="recordKind == 'package'">
+                SELECT p.f_id AS id, p.f_id AS packageId, p.f_content_item_id AS contentItemId,
+                       p.f_platform_account_id AS accountId, p.f_command_id AS commandId, p.f_job_id AS jobId,
+                       p.f_platform_key AS platformKey, LEFT(p.f_title, 256) AS title,
+                       p.f_status AS status, p.f_deleted AS deleted, p.f_update_time AS updatedAt,
+                       p.f_legacy_dispatch_started_time AS dispatchStartedAt,
+                       EXISTS (SELECT 1 FROM tb_publish_attempt a
+                               WHERE a.f_workspace_id = p.f_workspace_id AND a.f_publish_package_id = p.f_id) AS attemptPresent,
+                       EXISTS (SELECT 1 FROM tb_publish_draft d
+                               WHERE d.f_workspace_id = p.f_workspace_id AND d.f_publish_package_id = p.f_id) AS draftPresent,
+                       EXISTS (SELECT 1 FROM tb_publish_receipt r
+                               WHERE r.f_workspace_id = p.f_workspace_id AND r.f_publish_package_id = p.f_id) AS receiptPresent
+                FROM tb_publish_package p
+                WHERE p.f_workspace_id = #{workspaceId} AND p.f_plan_target_id IS NULL
+                  AND p.f_current_version_id IS NULL AND p.f_package_type IS DISTINCT FROM 'versioned'
+                <if test="afterId != null">AND p.f_id &gt; #{afterId}</if>
+                ORDER BY p.f_id LIMIT #{limit}
+            </when>
+            <when test="recordKind == 'draft'">
+                SELECT d.f_id AS id, d.f_publish_package_id AS packageId, d.f_content_item_id AS contentItemId,
+                       d.f_platform_account_id AS accountId, d.f_platform_key AS platformKey,
+                       LEFT(d.f_title, 256) AS title, d.f_status AS status,
+                       d.f_deleted AS deleted, d.f_update_time AS updatedAt,
+                       COALESCE(NULLIF(d.f_external_draft_id, ''), d.f_external_media_id) AS externalRefId,
+                       TRUE AS draftPresent
+                FROM tb_publish_draft d
+                WHERE d.f_workspace_id = #{workspaceId}
+                  AND NOT EXISTS (SELECT 1 FROM tb_publish_package p WHERE p.f_workspace_id = d.f_workspace_id
+                      AND p.f_id = d.f_publish_package_id AND (p.f_current_version_id IS NOT NULL
+                          OR p.f_plan_target_id IS NOT NULL OR p.f_package_type = 'versioned'))
+                  AND NOT EXISTS (SELECT 1 FROM tb_publish_attempt a WHERE a.f_workspace_id = d.f_workspace_id
+                      AND a.f_id = d.f_publish_attempt_id AND (a.f_package_version_id IS NOT NULL OR a.f_claim_id IS NOT NULL))
+                <if test="afterId != null">AND d.f_id &gt; #{afterId}</if>
+                ORDER BY d.f_id LIMIT #{limit}
+            </when>
+            <otherwise>
+                SELECT r.f_id AS id, r.f_publish_package_id AS packageId, r.f_content_item_id AS contentItemId,
+                       r.f_platform_account_id AS accountId, r.f_platform_key AS platformKey,
+                       r.f_status AS status, r.f_deleted AS deleted, r.f_update_time AS updatedAt,
+                       r.f_external_ref_id AS externalRefId, TRUE AS receiptPresent
+                FROM tb_publish_receipt r
+                WHERE r.f_workspace_id = #{workspaceId}
+                  AND NOT EXISTS (SELECT 1 FROM tb_publish_package p WHERE p.f_workspace_id = r.f_workspace_id
+                      AND p.f_id = r.f_publish_package_id AND (p.f_current_version_id IS NOT NULL
+                          OR p.f_plan_target_id IS NOT NULL OR p.f_package_type = 'versioned'))
+                  AND NOT EXISTS (SELECT 1 FROM tb_publish_attempt a WHERE a.f_workspace_id = r.f_workspace_id
+                      AND a.f_id = r.f_publish_attempt_id AND (a.f_package_version_id IS NOT NULL OR a.f_claim_id IS NOT NULL))
+                <if test="afterId != null">AND r.f_id &gt; #{afterId}</if>
+                ORDER BY r.f_id LIMIT #{limit}
+            </otherwise>
+        </choose>
+    </select>
+    <select id="findLegacyByJobIds" resultType="com.pip.studio.module.publish.model.dto.LegacyPublishJobBindingDTO" useCache="false">
+        SELECT f_job_id AS jobId, COUNT(*) AS bindingCount, MIN(f_id) AS packageId,
+               MIN(f_content_item_id) AS contentItemId, MIN(f_platform_account_id) AS accountId,
+               MIN(f_command_id) AS commandId, MIN(f_deleted) AS deleted
+        FROM tb_publish_package
+        WHERE f_workspace_id = #{workspaceId} AND f_plan_target_id IS NULL
+          AND f_current_version_id IS NULL AND f_package_type IS DISTINCT FROM 'versioned'
+          AND f_job_id IN
+          <foreach collection="jobIds" item="jobId" open="(" separator="," close=")">#{jobId}</foreach>
+        GROUP BY f_job_id
+    </select>
+    <sql id="legacyHeader">
+        SELECT f_id AS id, f_workspace_id AS workspaceId, f_content_item_id AS contentItemId,
+               f_platform_account_id AS platformAccountId, f_command_id AS commandId, f_job_id AS jobId,
+               f_legacy_dispatch_started_time AS legacyDispatchStartedTime,
+               f_plan_target_id AS planTargetId, f_current_version_id AS currentVersionId,
+               f_package_type AS packageType, f_platform_key AS platformKey, f_status AS status,
+               f_idempotency_key AS idempotencyKey, f_create_user_id AS createUserId,
+               f_version AS version, f_deleted AS deleted
+        FROM tb_publish_package
+        WHERE f_workspace_id = #{workspaceId} AND f_id = #{packageId}
+          AND f_plan_target_id IS NULL AND f_current_version_id IS NULL
+          AND f_package_type IS DISTINCT FROM 'versioned'
+    </sql>
+    <select id="findLegacyById" resultType="com.pip.studio.module.publish.entity.TbPublishPackage" useCache="false">
+        <include refid="legacyHeader"/>
+    </select>
+    <select id="lockLegacyById" resultType="com.pip.studio.module.publish.entity.TbPublishPackage"
+            useCache="false" flushCache="true">
+        <include refid="legacyHeader"/>
+        FOR UPDATE
+    </select>
+    <select id="hasLegacyDistributionHistory" resultType="boolean" useCache="false" flushCache="true">
+        SELECT EXISTS (
+            SELECT 1 FROM tb_publish_package p
+            WHERE p.f_workspace_id = #{workspaceId} AND p.f_content_item_id = #{contentItemId}
+              AND p.f_platform_key = #{platformKey} AND p.f_plan_target_id IS NULL
+              AND p.f_current_version_id IS NULL AND p.f_package_type IS DISTINCT FROM 'versioned'
+            <if test="excludedPackageId != null">AND p.f_id != #{excludedPackageId}</if>
+              AND NOT EXISTS (
+                  SELECT 1 FROM tb_legacy_publish_resolution q
+                  WHERE q.f_workspace_id = p.f_workspace_id AND q.f_record_kind = 'package' AND q.f_record_id = p.f_id
+                    AND q.f_content_item_id = p.f_content_item_id AND q.f_platform_key = p.f_platform_key
+                    AND q.f_platform_account_id = p.f_platform_account_id
+                    AND q.f_deleted = 0 AND q.f_outcome = 'noEffectConfirmed'
+                    AND q.f_source_hash = encode(sha256(convert_to(to_jsonb(p)::text, 'UTF8')), 'hex')
+                    AND p.f_legacy_dispatch_started_time IS NULL
+                    AND NOT EXISTS (SELECT 1 FROM tb_legacy_publish_resolution newer
+                        WHERE newer.f_workspace_id = q.f_workspace_id AND newer.f_record_kind = q.f_record_kind
+                          AND newer.f_record_id = q.f_record_id AND newer.f_revision_no &gt; q.f_revision_no)
+                    AND NOT EXISTS (SELECT 1 FROM tb_publish_attempt a
+                        WHERE a.f_workspace_id = p.f_workspace_id AND a.f_publish_package_id = p.f_id)
+                    AND NOT EXISTS (SELECT 1 FROM tb_publish_draft d
+                        WHERE d.f_workspace_id = p.f_workspace_id AND d.f_publish_package_id = p.f_id)
+                    AND NOT EXISTS (SELECT 1 FROM tb_publish_receipt r
+                        WHERE r.f_workspace_id = p.f_workspace_id AND r.f_publish_package_id = p.f_id)
+              )
+        ) OR EXISTS (
+            SELECT 1 FROM tb_publish_draft d
+            WHERE d.f_workspace_id = #{workspaceId} AND d.f_content_item_id = #{contentItemId}
+              AND d.f_platform_key = #{platformKey}
+              AND NOT EXISTS (SELECT 1 FROM tb_publish_package p WHERE p.f_workspace_id = d.f_workspace_id
+                  AND p.f_id = d.f_publish_package_id AND (p.f_current_version_id IS NOT NULL
+                      OR p.f_plan_target_id IS NOT NULL OR p.f_package_type = 'versioned'))
+              AND NOT EXISTS (SELECT 1 FROM tb_publish_attempt a WHERE a.f_workspace_id = d.f_workspace_id
+                  AND a.f_id = d.f_publish_attempt_id AND (a.f_package_version_id IS NOT NULL OR a.f_claim_id IS NOT NULL))
+        ) OR EXISTS (
+            SELECT 1 FROM tb_publish_receipt r
+            WHERE r.f_workspace_id = #{workspaceId} AND r.f_content_item_id = #{contentItemId}
+              AND r.f_platform_key = #{platformKey}
+              AND NOT EXISTS (SELECT 1 FROM tb_publish_package p WHERE p.f_workspace_id = r.f_workspace_id
+                  AND p.f_id = r.f_publish_package_id AND (p.f_current_version_id IS NOT NULL
+                      OR p.f_plan_target_id IS NOT NULL OR p.f_package_type = 'versioned'))
+              AND NOT EXISTS (SELECT 1 FROM tb_publish_attempt a WHERE a.f_workspace_id = r.f_workspace_id
+                  AND a.f_id = r.f_publish_attempt_id AND (a.f_package_version_id IS NOT NULL OR a.f_claim_id IS NOT NULL))
+        ) OR EXISTS (
+            SELECT 1 FROM tb_legacy_publish_resolution
+            WHERE f_workspace_id = #{workspaceId} AND f_content_item_id = #{contentItemId}
+              AND f_platform_key = #{platformKey} AND f_outcome IN ('draftSaved', 'publicationReported')
+        )
+    </select>
+    <select id="hasLegacyAttempt" resultType="boolean" useCache="false" flushCache="true">
+        SELECT EXISTS (
+            SELECT 1 FROM tb_publish_attempt
+            WHERE f_workspace_id = #{workspaceId} AND f_publish_package_id = #{packageId}
+        )
+    </select>
+    <update id="bindLegacyJob">
+        UPDATE tb_publish_package
+        SET f_job_id = #{jobId}, f_status = 'submitted', f_update_user_id = #{operatorUserId},
+            f_version = f_version + 1, f_update_time = CURRENT_TIMESTAMP
+        WHERE f_workspace_id = #{workspaceId} AND f_id = #{packageId} AND f_deleted = 0
+          AND f_plan_target_id IS NULL AND f_current_version_id IS NULL
+          AND f_package_type IS DISTINCT FROM 'versioned'
+          AND f_legacy_dispatch_started_time IS NULL
+          AND f_status = 'prepared' AND (f_job_id IS NULL OR f_job_id = #{jobId})
+    </update>
+    <update id="startLegacyDispatch">
+        UPDATE tb_publish_package
+        SET f_legacy_dispatch_started_time = CURRENT_TIMESTAMP,
+            f_update_user_id = #{operatorUserId}, f_version = f_version + 1,
+            f_update_time = CURRENT_TIMESTAMP
+        WHERE f_workspace_id = #{workspaceId} AND f_id = #{packageId} AND f_deleted = 0
+          AND f_job_id = #{jobId} AND f_status = 'submitted'
+          AND f_plan_target_id IS NULL AND f_current_version_id IS NULL
+          AND f_package_type IS DISTINCT FROM 'versioned'
+          AND f_legacy_dispatch_started_time IS NULL
+    </update>
+    <update id="advanceCurrentVersion">
+        UPDATE tb_publish_package
+        SET f_current_version_id = #{nextVersionId}, f_package_version_no = #{expectedVersionNo} + 1,
+            f_package_json = #{nextPayloadJson},
+            f_update_user_id = #{operatorUserId}, f_version = f_version + 1,
+            f_update_time = CURRENT_TIMESTAMP
+        WHERE f_workspace_id = #{workspaceId} AND f_id = #{packageId}
+          AND f_plan_target_id = #{targetId} AND f_deleted = 0
+          AND f_package_type = 'versioned' AND f_status = 'prepared'
+          AND f_current_version_id = #{expectedCurrentVersionId}
+          AND f_package_version_no = #{expectedVersionNo}
+    </update>
+</mapper>

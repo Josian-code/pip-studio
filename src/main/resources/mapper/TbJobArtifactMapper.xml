@@ -4,6 +4,19 @@
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.pip.studio.module.execution.mapper.TbJobArtifactMapper">
 
+    <select id="selectHandoffArtifacts" resultType="com.pip.studio.module.execution.entity.TbJobArtifact">
+        SELECT f_id AS id, f_workspace_id AS workspaceId, f_command_id AS commandId,
+               f_job_id AS jobId, f_artifact_type AS artifactType, f_storage_kind AS storageKind,
+               f_storage_key AS storageKey, f_content_type AS contentType, f_checksum AS checksum,
+               f_size_bytes AS sizeBytes, f_payload_json AS payloadJson, f_status AS status,
+               f_deleted AS deleted
+        FROM tb_job_artifact
+        WHERE f_workspace_id = #{workspaceId} AND f_job_id = #{jobId}
+          AND f_artifact_type = #{artifactType}
+        ORDER BY f_id
+        LIMIT 2
+    </select>
+
     <insert id="insertBatch">
         INSERT INTO tb_job_artifact (
             f_id,

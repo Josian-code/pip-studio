@@ -6,7 +6,6 @@ import com.pip.studio.common.enums.HotspotJobTypeEnum;
 import com.pip.studio.module.billing.service.BillingService;
 import com.pip.studio.module.execution.entity.TbJob;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
-import com.pip.studio.module.workspace.service.WorkspaceService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -70,7 +69,6 @@ public class JobPlatformFactService {
         WorkspaceRequestContext context = WorkspaceRequestContext.builder()
                 .workspaceId(task.getWorkspaceId())
                 .operatorUserId(task.getUserId())
-                .memberRole(WorkspaceService.ROLE_OWNER)
                 .requestSource("execution")
                 .traceId(JobPayloads.valueOrEmpty(task.getTraceId()))
                 .build();

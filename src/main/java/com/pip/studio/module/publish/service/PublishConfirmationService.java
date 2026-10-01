@@ -14,7 +14,7 @@ import com.pip.studio.module.publish.model.vo.PublishCoverClearVO;
 import com.pip.studio.module.publish.model.vo.PublishConfirmationVO;
 import com.pip.studio.module.publish.model.vo.PublishSuggestionVO;
 import com.pip.studio.module.publish.model.vo.PublishJobSubmitVO;
-import com.pip.studio.module.account.model.dto.PlatformAccountPublishCredentialDTO;
+import com.pip.studio.module.account.model.dto.PlatformAccountCredentialReadinessDTO;
 import com.pip.studio.module.account.model.dto.PlatformAccountShellDTO;
 import com.pip.studio.module.execution.model.dto.JobRefDTO;
 import com.pip.studio.module.execution.model.form.JobCreateForm;
@@ -273,7 +273,7 @@ public class PublishConfirmationService {
         }
         ArticlePublishConfirmationSnapshotDTO article = resolved.article();
         PlatformAccountShellDTO account = activePlatformAccount(user);
-        PlatformAccountPublishCredentialDTO credential = platformAccountService.wechatPublishCredential(user.userId(), account);
+        PlatformAccountCredentialReadinessDTO credential = platformAccountService.wechatCredentialReadiness(user.userId(), account);
         ObjectNode sourcePayload = parseSourcePayload(article.sourcePayloadJson());
         ObjectNode articlePayload = publishArticlePayload(article, sourcePayload);
 
@@ -1608,7 +1608,7 @@ public class PublishConfirmationService {
             case "generating" -> "生成中";
             case "ready" -> "待确认";
             case "ready_to_publish" -> "待发送到草稿箱";
-            case "published" -> "已发布";
+            case "published" -> "历史发送（待核对）";
             case "failed" -> "失败";
             case "canceled" -> "已取消";
             default -> PublishPayloads.valueOrEmpty(status);
@@ -1638,19 +1638,19 @@ public class PublishConfirmationService {
      * 构造微信发布条件。
      *
      * @param account    平台账号快照
-     * @param credential 微信发布凭据
+     * @param credential 无秘密的微信凭据配置状态
      * @return 发布条件对象
      */
-    private ObjectNode buildPublishRequirements(PlatformAccountShellDTO account, PlatformAccountPublishCredentialDTO credential) {
+    private ObjectNode buildPublishRequirements(PlatformAccountShellDTO account, PlatformAccountCredentialReadinessDTO credential) {
         ArrayNode blockers = arrayNode();
         if (account == null) {
             blockers.add("当前 Workspace 还没有选择平台账号");
         } else {
-            if (credential == null || PublishPayloads.valueOrEmpty(credential.getWechatAppId()).isBlank()) {
+            if (credential == null || PublishPayloads.valueOrEmpty(credential.wechatAppId()).isBlank()) {
                 blockers.add("当前平台账号缺少 AppID");
             }
-            if (credential == null || PublishPayloads.valueOrEmpty(credential.getWechatSecret()).isBlank()) {
-                blockers.add("当前平台账号缺少 Secret");
+            if (credential == null || !credential.secretAvailable()) {
+                blockers.add(credential == null ? "当前平台账号缺少 Secret" : credential.secretBlocker());
             }
         }
 
@@ -1717,7 +1717,6 @@ public class PublishConfirmationService {
         WorkspaceRequestContext context = WorkspaceRequestContext.builder()
                 .workspaceId(workspaceId)
                 .operatorUserId(userId)
-                .memberRole(WorkspaceService.ROLE_OWNER)
                 .requestSource("web")
                 .activePlatformAccountId(accountId)
                 .traceId(UUID.randomUUID().toString())
@@ -1752,7 +1751,6 @@ public class PublishConfirmationService {
         WorkspaceRequestContext context = WorkspaceRequestContext.builder()
                 .workspaceId(workspaceId)
                 .operatorUserId(user.userId())
-                .memberRole(WorkspaceService.ROLE_OWNER)
                 .requestSource("web")
                 .activePlatformAccountId(account == null ? null : account.getId())
                 .traceId(UUID.randomUUID().toString())

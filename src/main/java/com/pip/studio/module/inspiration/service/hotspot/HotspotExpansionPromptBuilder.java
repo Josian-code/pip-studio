@@ -2,7 +2,6 @@ package com.pip.studio.module.inspiration.service.hotspot;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.pip.studio.common.util.JsonPayloads;
-import com.pip.studio.module.account.model.dto.PlatformAccountShellDTO;
 import com.pip.studio.module.inspiration.entity.TbHotspotItem;
 import com.pip.studio.module.inspiration.model.dto.EvidenceContext;
 import com.pip.studio.module.inspiration.model.dto.HotspotSourceContext;
@@ -58,7 +57,7 @@ public class HotspotExpansionPromptBuilder {
      * @param targetPlatformKey      目标平台稳定键
      * @param contentForm            目标内容形式
      * @param angleCount             生成选题数量
-     * @param account                目标账号，可为空
+     * @param personaSnapshotJson    提交时冻结的目标账号画像，可为空
      * @param preferenceSnapshotJson 历史偏好快照 JSON
      * @param evidence               正文证据，可为空
      * @return 模型用户提示词
@@ -69,13 +68,14 @@ public class HotspotExpansionPromptBuilder {
             String targetPlatformKey,
             String contentForm,
             int angleCount,
-            PlatformAccountShellDTO account,
+            String personaSnapshotJson,
             String preferenceSnapshotJson,
             EvidenceContext evidence
     ) {
         HotspotSourceContext safeSourceContext = sourceContext == null
                 ? HotspotSourceContext.empty()
                 : sourceContext;
+        JsonNode persona = JsonPayloads.parseJson(personaSnapshotJson);
         return """
                 请生成热点个性化拓展选题包。
 
@@ -124,13 +124,13 @@ public class HotspotExpansionPromptBuilder {
                 JsonPayloads.valueOrEmpty(targetPlatformKey),
                 JsonPayloads.valueOrEmpty(contentForm),
                 angleCount,
-                account == null ? "" : JsonPayloads.valueOrEmpty(account.getName()),
-                account == null ? "" : String.join("、", safeList(account.getTopics())),
-                account == null ? "" : JsonPayloads.valueOrEmpty(account.getAudience()),
-                account == null ? "" : JsonPayloads.valueOrEmpty(account.getWritingPersonaLabel()),
-                account == null ? "" : JsonPayloads.valueOrEmpty(account.getStyleProfile()),
-                account == null ? "" : JsonPayloads.valueOrEmpty(account.getTone()),
-                account == null ? "" : JsonPayloads.valueOrEmpty(account.getNotes()),
+                JsonPayloads.textField(persona, "accountName"),
+                personaTopics(persona),
+                JsonPayloads.textField(persona, "audience"),
+                JsonPayloads.textField(persona, "writingPersonaLabel"),
+                JsonPayloads.textField(persona, "styleProfile"),
+                JsonPayloads.textField(persona, "tone"),
+                JsonPayloads.textField(persona, "notes"),
                 preferenceText(preferenceSnapshotJson),
                 evidence == null ? "partial" : JsonPayloads.valueOrEmpty(evidence.contentStatus()),
                 evidence == null ? "title-summary" : JsonPayloads.valueOrEmpty(evidence.contentSource()),
@@ -143,6 +143,21 @@ public class HotspotExpansionPromptBuilder {
 
     private String primaryUrl(HotspotSourceContext sourceContext) {
         return firstNotBlank(sourceContext.canonicalUrl(), sourceContext.sourceUrl());
+    }
+
+    private String personaTopics(JsonNode persona) {
+        JsonNode values = persona == null ? null : persona.get("topics");
+        if (values == null || !values.isArray()) {
+            return "";
+        }
+        List<String> topics = new ArrayList<>();
+        for (JsonNode value : values) {
+            String topic = value == null ? "" : value.asText("").trim();
+            if (!topic.isBlank()) {
+                topics.add(topic);
+            }
+        }
+        return String.join("、", topics);
     }
 
     private String evidenceText(EvidenceContext evidence) {

@@ -24,6 +24,22 @@ public class TbAccountProfile extends BaseEntity {
     @TableField("f_platform_account_id")
     private Long platformAccountId;
 
+    @Schema(description = "画像业务版本，实际画像内容或确认来源变化时递增")
+    @TableField("f_profile_version")
+    private Integer profileVersion;
+
+    @Schema(description = "画像格式版本，独立于数据库 CAS 版本")
+    @TableField("f_profile_schema_version")
+    private Integer profileSchemaVersion;
+
+    @Schema(description = "画像来源 legacy/userConfirmed")
+    @TableField("f_profile_source")
+    private String profileSource;
+
+    @Schema(description = "语言标签，可空，不从平台推断受众语言")
+    @TableField("f_language_tag")
+    private String languageTag;
+
     @Schema(description = "IP 定位")
     @TableField("f_ip_positioning")
     private String ipPositioning;

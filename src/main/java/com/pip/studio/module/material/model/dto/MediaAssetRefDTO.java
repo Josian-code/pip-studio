@@ -34,6 +34,13 @@ public record MediaAssetRefDTO(
         Integer width,
         Integer height,
         String status,
-        String metaJson
+        String metaJson,
+        String checksum
 ) {
+    public MediaAssetRefDTO(Long mediaAssetId, Long contentItemId, Long platformAccountId, String assetType,
+            String sourceType, String storageKind, String storageKey, String publicUrl, String fileName,
+            String contentType, Long sizeBytes, Integer width, Integer height, String status, String metaJson) {
+        this(mediaAssetId, contentItemId, platformAccountId, assetType, sourceType, storageKind, storageKey,
+                publicUrl, fileName, contentType, sizeBytes, width, height, status, metaJson, "");
+    }
 }

@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.publish.mapper.TbLegacyPublishResolutionMapper">
+    <select id="source" resultType="com.pip.studio.module.publish.model.dto.LegacyPublishSourceDTO"
+            useCache="false" flushCache="true">
+        <choose>
+            <when test="recordKind == 'package'">
+                SELECT p.f_id AS recordId, p.f_workspace_id AS workspaceId,
+                       p.f_content_item_id AS contentItemId, p.f_platform_account_id AS accountId,
+                       p.f_id AS packageId, p.f_job_id AS jobId, p.f_platform_key AS platformKey,
+                       p.f_status AS originalStatus, p.f_deleted AS deleted,
+                       p.f_legacy_dispatch_started_time AS dispatchStartedAt,
+                       encode(sha256(convert_to(to_jsonb(p)::text, 'UTF8')), 'hex') AS sourceHash,
+                       EXISTS (SELECT 1 FROM tb_publish_attempt a
+                               WHERE a.f_workspace_id = p.f_workspace_id AND a.f_publish_package_id = p.f_id) AS attemptPresent,
+                       EXISTS (SELECT 1 FROM tb_publish_draft d
+                               WHERE d.f_workspace_id = p.f_workspace_id AND d.f_publish_package_id = p.f_id) AS draftPresent,
+                       EXISTS (SELECT 1 FROM tb_publish_receipt r
+                               WHERE r.f_workspace_id = p.f_workspace_id AND r.f_publish_package_id = p.f_id) AS receiptPresent
+                FROM tb_publish_package p
+                WHERE p.f_workspace_id = #{workspaceId} AND p.f_id = #{recordId}
+                  AND p.f_plan_target_id IS NULL AND p.f_current_version_id IS NULL
+                  AND p.f_package_type IS DISTINCT FROM 'versioned'
+                <if test="lock">FOR UPDATE OF p</if>
+            </when>
+            <when test="recordKind == 'draft'">
+                SELECT d.f_id AS recordId, d.f_workspace_id AS workspaceId,
+                       d.f_content_item_id AS contentItemId, d.f_platform_account_id AS accountId,
+                       d.f_publish_package_id AS packageId, d.f_platform_key AS platformKey,
+                       d.f_status AS originalStatus, d.f_deleted AS deleted,
+                       encode(sha256(convert_to(to_jsonb(d)::text, 'UTF8')), 'hex') AS sourceHash
+                FROM tb_publish_draft d
+                WHERE d.f_workspace_id = #{workspaceId} AND d.f_id = #{recordId}
+                  AND NOT EXISTS (SELECT 1 FROM tb_publish_package p WHERE p.f_workspace_id = d.f_workspace_id
+                      AND p.f_id = d.f_publish_package_id AND (p.f_current_version_id IS NOT NULL
+                          OR p.f_plan_target_id IS NOT NULL OR p.f_package_type = 'versioned'))
+                  AND NOT EXISTS (SELECT 1 FROM tb_publish_attempt a WHERE a.f_workspace_id = d.f_workspace_id
+                      AND a.f_id = d.f_publish_attempt_id AND (a.f_package_version_id IS NOT NULL OR a.f_claim_id IS NOT NULL))
+                <if test="lock">FOR UPDATE OF d</if>
+            </when>
+            <otherwise>
+                SELECT r.f_id AS recordId, r.f_workspace_id AS workspaceId,
+                       r.f_content_item_id AS contentItemId, r.f_platform_account_id AS accountId,
+                       r.f_publish_package_id AS packageId, r.f_platform_key AS platformKey,
+                       r.f_status AS originalStatus, r.f_deleted AS deleted,
+                       encode(sha256(convert_to(to_jsonb(r)::text, 'UTF8')), 'hex') AS sourceHash
+                FROM tb_publish_receipt r
+                WHERE r.f_workspace_id = #{workspaceId} AND r.f_id = #{recordId}
+                  AND NOT EXISTS (SELECT 1 FROM tb_publish_package p WHERE p.f_workspace_id = r.f_workspace_id
+                      AND p.f_id = r.f_publish_package_id AND (p.f_current_version_id IS NOT NULL
+                          OR p.f_plan_target_id IS NOT NULL OR p.f_package_type = 'versioned'))
+                  AND NOT EXISTS (SELECT 1 FROM tb_publish_attempt a WHERE a.f_workspace_id = r.f_workspace_id
+                      AND a.f_id = r.f_publish_attempt_id AND (a.f_package_version_id IS NOT NULL OR a.f_claim_id IS NOT NULL))
+                <if test="lock">FOR UPDATE OF r</if>
+            </otherwise>
+        </choose>
+    </select>
+    <sql id="columns">
+        f_id AS id, f_workspace_id AS workspaceId, f_record_kind AS recordKind, f_record_id AS recordId,
+        f_source_hash AS sourceHash, f_content_item_id AS contentItemId, f_platform_account_id AS platformAccountId,
+        f_platform_key AS platformKey, f_revision_no AS revisionNo, f_previous_resolution_id AS previousResolutionId,
+        f_command_id AS commandId, f_outcome AS outcome, f_evidence_source AS evidenceSource,
+        f_evidence_reference AS evidenceReference, f_note AS note, f_source_snapshot_json AS sourceSnapshotJson,
+        f_create_user_id AS createUserId, f_update_user_id AS updateUserId,
+        f_version AS version, f_deleted AS deleted, f_create_time AS createTime, f_update_time AS updateTime
+    </sql>
+    <select id="latest" resultType="com.pip.studio.module.publish.entity.TbLegacyPublishResolution" useCache="false">
+        SELECT <include refid="columns"/> FROM tb_legacy_publish_resolution
+        WHERE f_workspace_id = #{workspaceId} AND f_record_kind = #{recordKind} AND f_record_id = #{recordId}
+        ORDER BY f_revision_no DESC LIMIT 1
+    </select>
+    <select id="byCommand" resultType="com.pip.studio.module.publish.entity.TbLegacyPublishResolution" useCache="false">
+        SELECT <include refid="columns"/> FROM tb_legacy_publish_resolution
+        WHERE f_workspace_id = #{workspaceId} AND f_command_id = #{commandId}
+    </select>
+    <select id="hasResolution" resultType="boolean" useCache="false" flushCache="true">
+        SELECT EXISTS (SELECT 1 FROM tb_legacy_publish_resolution WHERE f_workspace_id = #{workspaceId}
+            AND f_record_kind = #{recordKind} AND f_record_id = #{recordId})
+    </select>
+    <select id="hasReportedEffect" resultType="boolean" useCache="false">
+        SELECT EXISTS (SELECT 1 FROM tb_legacy_publish_resolution WHERE f_workspace_id = #{workspaceId}
+            AND f_content_item_id = #{contentItemId} AND f_platform_key = #{platformKey}
+            AND f_outcome IN ('draftSaved', 'publicationReported'))
+    </select>
+</mapper>

@@ -7,8 +7,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.pip.studio.common.code.Code;
+import com.pip.studio.common.enums.WorkspacePermissionEnum;
 import com.pip.studio.common.exception.BusinessException;
-import com.pip.studio.common.entity.BaseEntity;
 import com.pip.studio.module.account.model.dto.PlatformAccountShellDTO;
 import com.pip.studio.module.content.entity.TbArticle;
 import com.pip.studio.module.user.entity.TbUser;
@@ -45,12 +45,15 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -100,6 +103,43 @@ class ContentApplicationServiceTest {
     private AuditLogService auditLogApplicationService;
 
     @Test
+    void stickerSourcePreflightRequiresArticleInTargetAccountWorkspace() {
+        TbContentItem article = contentItem(501L, ContentService.CONTENT_TYPE_ARTICLE);
+        when(contentItemMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(article);
+
+        service().validateStickerSourceArticle(new UserRefDTO(9L, "owner", ""), platformAccount(), article.getId());
+
+        ArgumentCaptor<LambdaQueryWrapper> query = ArgumentCaptor.forClass(LambdaQueryWrapper.class);
+        verify(contentItemMapper).selectOne(query.capture());
+        assertThat(query.getValue().getCustomSqlSegment()).contains("f_workspace_id", "f_id");
+        assertThat(query.getValue().getParamNameValuePairs().values()).contains(100L, article.getId());
+        verify(workspaceApplicationService).requirePermission(100L, 9L, WorkspacePermissionEnum.CONTENT_READ);
+    }
+
+    @Test
+    void stickerSourcePreflightRejectsMissingContentReadBeforeFetchingArticle() {
+        doThrow(new BusinessException(Code.WORKSPACE_FORBIDDEN)).when(workspaceApplicationService)
+                .requirePermission(100L, 9L, WorkspacePermissionEnum.CONTENT_READ);
+
+        assertThatThrownBy(() -> service().validateStickerSourceArticle(
+                new UserRefDTO(9L, "owner", ""), platformAccount(), 501L))
+                .isInstanceOf(BusinessException.class)
+                .extracting("codeInt").isEqualTo(Code.WORKSPACE_FORBIDDEN.getCode());
+        verify(contentItemMapper, never()).selectOne(any());
+    }
+
+    @Test
+    void stickerSourcePreflightRejectsNonArticle() {
+        TbContentItem sticker = contentItem(501L, ContentService.CONTENT_TYPE_STICKER_POST);
+        when(contentItemMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(sticker);
+
+        assertThatThrownBy(() -> service().validateStickerSourceArticle(
+                new UserRefDTO(9L, "owner", ""), platformAccount(), sticker.getId()))
+                .isInstanceOf(BusinessException.class)
+                .extracting("codeInt").isEqualTo(Code.STICKER_PARAM_INVALID.getCode());
+    }
+
+    @Test
     @SuppressWarnings({"unchecked", "rawtypes"})
     void getContentItemDetailReturnsBodyVariantsMediaAndRelations() {
         TbContentItem item = contentItem(1000L, ContentService.CONTENT_TYPE_STICKER_POST);
@@ -110,7 +150,6 @@ class ContentApplicationServiceTest {
         TbContentRelation outgoing = relation(4000L, item.getId(), 1002L);
         TbContentRelation incoming = relation(4001L, 1001L, item.getId());
 
-        when(workspaceApplicationService.isActiveMember(100L, 9L)).thenReturn(true);
         when(contentItemMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(item);
         when(contentBodyMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(olderBody, primaryBody));
         when(platformContentVariantMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(variant));
@@ -143,11 +182,12 @@ class ContentApplicationServiceTest {
 
     @Test
     void getContentItemDetailRejectsNonWorkspaceMemberBeforeReadingContentFacts() {
-        when(workspaceApplicationService.isActiveMember(100L, 88L)).thenReturn(false);
+        doThrow(new BusinessException(Code.WORKSPACE_FORBIDDEN)).when(workspaceApplicationService)
+                .requirePermission(100L, 88L, WorkspacePermissionEnum.CONTENT_READ);
 
         assertThatThrownBy(() -> service().getContentItemDetail(100L, 1000L, 88L))
                 .isInstanceOf(BusinessException.class)
-                .extracting("codeInt").isEqualTo(Code.ACCESS_DENIED.getCode());
+                .extracting("codeInt").isEqualTo(Code.WORKSPACE_FORBIDDEN.getCode());
 
         verify(contentItemMapper, never()).selectOne(any());
         verify(contentBodyMapper, never()).selectList(any());
@@ -210,11 +250,11 @@ class ContentApplicationServiceTest {
         TbContentBody latestBody = body(2000L, ContentService.BODY_TYPE_PRIMARY, 2);
         TbPlatformContentVariant existingVariant = variant(3000L);
 
-        when(workspaceApplicationService.ensureDefaultWorkspaceId(user.getId(), user.getName())).thenReturn(workspace.getId());
         when(contentItemMapper.selectList(any())).thenReturn(List.of(existingItem));
+        when(contentItemMapper.selectOne(any())).thenReturn(existingItem);
         when(contentBodyMapper.selectOne(any())).thenReturn(latestBody);
         when(platformContentVariantMapper.selectOne(any())).thenReturn(existingVariant);
-        when(contentItemMapper.updateById(any(TbContentItem.class))).thenReturn(1);
+        when(contentItemMapper.update(any(TbContentItem.class), any())).thenReturn(1);
         when(contentBodyMapper.insert(any(TbContentBody.class))).thenReturn(1);
         when(platformContentVariantMapper.updateById(any(TbPlatformContentVariant.class))).thenReturn(1);
 
@@ -254,12 +294,19 @@ class ContentApplicationServiceTest {
         article.setStatus("draft");
 
         AtomicLong contentIds = new AtomicLong(1000L);
-        when(workspaceApplicationService.ensureDefaultWorkspaceId(user.getId(), user.getName())).thenReturn(workspace.getId());
+        Map<Long, TbContentItem> inserted = new HashMap<>();
         when(articleMapper.selectOne(any())).thenReturn(article);
         when(contentItemMapper.insert(any(TbContentItem.class))).thenAnswer(invocation -> {
-            BaseEntity entity = invocation.getArgument(0);
+            TbContentItem entity = invocation.getArgument(0);
             entity.setId(contentIds.getAndIncrement());
+            inserted.put(entity.getId(), entity);
             return 1;
+        });
+        when(contentItemMapper.selectOne(any())).thenAnswer(invocation -> {
+            LambdaQueryWrapper<TbContentItem> query = invocation.getArgument(0);
+            query.getSqlSegment();
+            return inserted.values().stream().filter(item ->
+                    query.getParamNameValuePairs().containsValue(item.getId())).findFirst().orElse(null);
         });
         when(contentBodyMapper.selectOne(any())).thenReturn(null);
         when(contentBodyMapper.insert(any(TbContentBody.class))).thenReturn(1);
@@ -320,9 +367,12 @@ class ContentApplicationServiceTest {
         existingRelation.setRelationType(ContentService.RELATION_ARTICLE_STICKER_COMPANION);
         existingRelation.setRelationJson("{}");
 
-        when(workspaceApplicationService.ensureDefaultWorkspaceId(user.getId(), user.getName())).thenReturn(workspace.getId());
-        when(contentItemMapper.selectOne(any())).thenReturn(stickerItem, articleItem);
-        when(contentItemMapper.updateById(any(TbContentItem.class))).thenReturn(1);
+        when(contentItemMapper.selectOne(any())).thenAnswer(invocation -> {
+            LambdaQueryWrapper<TbContentItem> query = invocation.getArgument(0);
+            query.getSqlSegment();
+            return query.getParamNameValuePairs().containsValue(articleItem.getId()) ? articleItem : stickerItem;
+        });
+        when(contentItemMapper.update(any(TbContentItem.class), any())).thenReturn(1);
         when(contentBodyMapper.selectOne(any())).thenReturn(null);
         when(contentBodyMapper.insert(any(TbContentBody.class))).thenReturn(1);
         when(platformContentVariantMapper.selectOne(any())).thenReturn(null);
@@ -336,7 +386,9 @@ class ContentApplicationServiceTest {
         payload.put("content", "贴图文案");
         payload.set("images", arrayNode());
 
-        StickerPostPublishPayloadResult result = service().saveStickerPostPublishPayload(userRef(user), account, stickerPublishSnapshot(payload, null));
+        ObjectNode publishResult = objectNode();
+        publishResult.put("media_id", "remote-draft-1");
+        StickerPostPublishPayloadResult result = service().saveStickerPostPublishPayload(userRef(user), account, stickerPublishSnapshot(payload, publishResult));
         JsonNode enrichedPayload = result.requestPayload();
 
         ArgumentCaptor<TbContentRelation> relationCaptor = ArgumentCaptor.forClass(TbContentRelation.class);
@@ -348,6 +400,8 @@ class ContentApplicationServiceTest {
         assertThat(enrichedPayload.path("sourceContentItemId").asLong()).isEqualTo(articleItem.getId());
         assertThat(enrichedPayload.path("contentRelationId").asLong()).isEqualTo(existingRelation.getId());
         assertThat(enrichedPayload.path("articleId").asLong()).isEqualTo(300L);
+        verify(workspaceApplicationService).requireWorkspaceMember(100L, 9L);
+        verify(workspaceApplicationService, never()).requirePermission(100L, 9L, WorkspacePermissionEnum.CONTENT_WRITE);
     }
 
     @Test
@@ -360,7 +414,6 @@ class ContentApplicationServiceTest {
         workspace.setId(100L);
         TbContentItem stickerItem = contentItem(1000L, ContentService.CONTENT_TYPE_STICKER_POST);
 
-        when(workspaceApplicationService.ensureDefaultWorkspaceId(user.getId(), user.getName())).thenReturn(workspace.getId());
         when(contentItemMapper.selectOne(any())).thenReturn(stickerItem);
         TbMediaAsset mediaAsset = mediaAsset(5000L);
         when(mediaAssetService.upsertMediaAssetRef(
@@ -462,6 +515,7 @@ class ContentApplicationServiceTest {
     private PlatformAccountShellDTO platformAccount() {
         return PlatformAccountShellDTO.builder()
                 .id(200L)
+                .workspaceId(100L)
                 .platformKey("wechat_mp")
                 .platformLabel("微信公众号")
                 .name("增长研究所")

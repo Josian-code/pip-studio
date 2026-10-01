@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.publish.mapper.TbPublishAttemptMapper">
+    <select id="lockById" resultType="com.pip.studio.module.publish.entity.TbPublishAttempt"
+            useCache="false" flushCache="true">
+        SELECT f_id AS id, f_workspace_id AS workspaceId, f_publish_package_id AS publishPackageId,
+               f_package_version_id AS packageVersionId, f_platform_account_id AS platformAccountId,
+               f_command_id AS commandId, f_job_id AS jobId, f_claim_id AS claimId,
+               f_claim_version AS claimVersion, f_adapter_key AS adapterKey,
+               f_adapter_version AS adapterVersion, f_test_grant_id AS testGrantId,
+               f_test_grant_effect_checked_at_utc AS testGrantEffectCheckedAtUtc,
+               f_action_type AS actionType,
+               f_step AS step, f_idempotency_key AS idempotencyKey, f_status AS status,
+               f_response_json AS responseJson, f_external_ref_id AS externalRefId,
+               f_started_time AS startedTime, f_finished_time AS finishedTime,
+               f_create_user_id AS createUserId, f_update_user_id AS updateUserId,
+               f_version AS version, f_deleted AS deleted
+        FROM tb_publish_attempt
+        WHERE f_workspace_id = #{workspaceId} AND f_id = #{attemptId} AND f_deleted = 0
+        FOR UPDATE
+    </select>
+    <select id="listUnknown" resultType="com.pip.studio.module.publish.entity.TbPublishAttempt" useCache="false">
+        SELECT a.f_id AS id, a.f_workspace_id AS workspaceId, a.f_publish_package_id AS publishPackageId,
+               a.f_package_version_id AS packageVersionId, a.f_platform_account_id AS platformAccountId,
+               a.f_command_id AS commandId, a.f_job_id AS jobId, a.f_claim_id AS claimId,
+               a.f_claim_version AS claimVersion, a.f_adapter_key AS adapterKey,
+               a.f_adapter_version AS adapterVersion, a.f_test_grant_id AS testGrantId,
+               a.f_test_grant_effect_checked_at_utc AS testGrantEffectCheckedAtUtc,
+               a.f_action_type AS actionType,
+               a.f_step AS step, a.f_idempotency_key AS idempotencyKey, a.f_status AS status,
+               a.f_external_ref_id AS externalRefId, a.f_started_time AS startedTime,
+               a.f_finished_time AS finishedTime
+        FROM tb_publish_attempt a
+        JOIN tb_publish_target_claim c
+          ON c.f_workspace_id = a.f_workspace_id AND c.f_id = a.f_claim_id
+         AND c.f_claim_version = a.f_claim_version AND c.f_status = 'unknown' AND c.f_deleted = 0
+        WHERE a.f_workspace_id = #{workspaceId} AND a.f_status = 'unknown' AND a.f_deleted = 0
+          AND (#{afterId} IS NULL OR a.f_id &gt; #{afterId})
+        ORDER BY a.f_id
+        LIMIT #{limit}
+    </select>
+    <select id="existsForClaim" resultType="boolean" useCache="false" flushCache="true">
+        SELECT EXISTS (
+            SELECT 1 FROM tb_publish_attempt
+            WHERE f_workspace_id = #{workspaceId} AND f_claim_id = #{claimId}
+              AND f_claim_version = #{claimVersion}
+        )
+    </select>
+    <select id="lockByJob" resultType="com.pip.studio.module.publish.entity.TbPublishAttempt"
+            useCache="false" flushCache="true">
+        SELECT f_id AS id, f_workspace_id AS workspaceId, f_publish_package_id AS publishPackageId,
+               f_package_version_id AS packageVersionId, f_platform_account_id AS platformAccountId,
+               f_command_id AS commandId, f_job_id AS jobId, f_claim_id AS claimId,
+               f_claim_version AS claimVersion, f_adapter_key AS adapterKey,
+               f_adapter_version AS adapterVersion, f_test_grant_id AS testGrantId,
+               f_test_grant_effect_checked_at_utc AS testGrantEffectCheckedAtUtc,
+               f_action_type AS actionType,
+               f_step AS step, f_idempotency_key AS idempotencyKey, f_status AS status,
+               f_response_json AS responseJson, f_external_ref_id AS externalRefId,
+               f_started_time AS startedTime, f_finished_time AS finishedTime,
+               f_create_user_id AS createUserId, f_update_user_id AS updateUserId,
+               f_version AS version, f_deleted AS deleted
+        FROM tb_publish_attempt
+        WHERE f_workspace_id = #{workspaceId} AND f_job_id = #{jobId}
+        ORDER BY f_id DESC
+        LIMIT 2
+        FOR UPDATE
+    </select>
+    <update id="markTestGrantEffectChecked">
+        UPDATE tb_publish_attempt
+        SET f_test_grant_effect_checked_at_utc = timezone('UTC', clock_timestamp())
+        WHERE f_workspace_id = #{workspaceId} AND f_id = #{attemptId} AND f_job_id = #{jobId}
+          AND f_test_grant_id = #{grantId} AND f_status = 'running'
+          AND f_adapter_version IS NOT NULL AND f_deleted = 0
+    </update>
+</mapper>

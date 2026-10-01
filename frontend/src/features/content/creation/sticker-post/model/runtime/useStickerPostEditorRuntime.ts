@@ -19,13 +19,16 @@ import {
   generateStickerImage,
   getStickerPostContext,
   planStickerPost,
-  publishStickerPost as publishStickerPostApi,
   regenerateStickerCopy,
   uploadStickerImage,
 } from "../../api";
 import { useStickerPostStore } from "../state";
+import { useStickerGalleryHandoff } from "./useStickerGalleryHandoff";
 import { loadStickerDraft, updateStickerDraft } from "../../lib/draftStorage";
-import { buildStickerSourceReference } from "../../lib/stickerCreator";
+import { imageCommandInput } from "../../lib/imageCommandInput";
+import { sameStickerImageGenerationScope, type StickerImageGenerationScope } from "../../lib/imageGenerationScope";
+import { createImageReplacementTracker } from "../../lib/imageReplacement";
+import { buildStickerSourceReference, frozenStickerPlanId } from "../../lib/stickerCreator";
 import {
   extractTagsFromText,
   mergeTags,
@@ -92,14 +95,6 @@ function redirectTo(error: unknown): string {
   return String(value || "");
 }
 
-function stickerSourceReference(...sources: unknown[]): StickerRecord {
-  const result: StickerRecord = {};
-  for (const source of sources) {
-    Object.assign(result, buildStickerSourceReference(source));
-  }
-  return result;
-}
-
 function normalizePlanRecord(rawPlan: unknown, context: unknown): StickerPlan {
   const normalized = normalizePlan(rawPlan, context);
   const planRecord = asStickerPlan(normalized);
@@ -149,6 +144,7 @@ export function useStickerPostEditorRuntime(options: StickerEditorRuntimeOptions
   const refreshShellSession = options.refreshShellSession || noopRefreshSession;
   const shellSession = options.shellSession || null;
   const notify = options.notify || noopNotify;
+  const galleryHandoff = useStickerGalleryHandoff(shellSession);
 
   const stickerPostStore = useStickerPostStore();
   stickerPostStore.resetEditorState();
@@ -175,6 +171,7 @@ export function useStickerPostEditorRuntime(options: StickerEditorRuntimeOptions
   const imagePreviewTarget = ref<StickerImage | null>(null);
   const activeImageControllers = new Map<string, AbortController>();
   const activeImageTokens = new WeakMap<StickerImage, object>();
+  const imageReplacements = createImageReplacementTracker();
   let activePlanController: AbortController | null = null;
   let captionStreamTimer: number | null = null;
   let captionStreamSeq = 0;
@@ -214,7 +211,8 @@ export function useStickerPostEditorRuntime(options: StickerEditorRuntimeOptions
 
   const canPublish = computed(() => {
     const images = plan.value?.images || [];
-    return Boolean(plan.value?.title && images.length && images.every((item) => item.url));
+    return Boolean(plan.value?.title && !planning.value && !copyRegenerating.value && !captionStreaming.value
+      && images.length && images.every((item) => item.url && !item.generating));
   });
 
   const sourceTypeLabel = computed(
@@ -329,10 +327,12 @@ export function useStickerPostEditorRuntime(options: StickerEditorRuntimeOptions
   }
 
   async function loadContext() {
+    const identity = galleryHandoff.identity.value;
     const data = await getStickerPostContext();
     context.value = { account: data.account || null };
     selectedAccountId.value = data.account?.id ? (data.account.id as string | number) : null;
     await refreshShellSession();
+    galleryHandoff.capture(identity);
   }
 
   function loadDraft() {
@@ -452,6 +452,12 @@ export function useStickerPostEditorRuntime(options: StickerEditorRuntimeOptions
     planning.value = true;
     try {
       const commandId = await createStickerPlanCommand(draftPayload.value);
+      if (commandId) {
+        draftPayload.value = { ...draftPayload.value, commandId };
+        if (!updateStickerDraft(draftId.value, { payload: draftPayload.value })) {
+          throw new Error("无法保存规划请求标识，请刷新后核对草稿");
+        }
+      }
       const planPayload = {
         ...draftPayload.value,
         commandId,
@@ -476,6 +482,7 @@ export function useStickerPostEditorRuntime(options: StickerEditorRuntimeOptions
         ...draftPayload.value,
         pendingPlan: false,
         autoGenerateImages: true,
+        commandId: result.commandId || commandId || draftPayload.value.commandId || null,
         contentItemId: result.contentItemId || draftPayload.value.contentItemId || null,
       };
       persistDraft();
@@ -501,14 +508,18 @@ export function useStickerPostEditorRuntime(options: StickerEditorRuntimeOptions
     return "待生成";
   }
 
-  async function uploadOneImage(file: File): Promise<{ name?: string; url?: string }> {
+  async function uploadOneImage(
+    file: File,
+    ratio: string
+  ): Promise<{ name?: string; url?: string; mediaAssetId?: string | number | null | undefined }> {
     const formData = new FormData();
     formData.append("image", file);
-    formData.append("ratio", selectedImage.value?.ratio || draftPayload.value?.ratio || DEFAULT_STICKER_RATIO);
+    formData.append("ratio", ratio);
     const result = await uploadStickerImage(formData);
     return {
       url: result.url || "",
       name: result.name || file.name,
+      mediaAssetId: result.mediaAssetId,
     };
   }
 
@@ -525,13 +536,36 @@ export function useStickerPostEditorRuntime(options: StickerEditorRuntimeOptions
   async function handleReplacement(event: Event) {
     const input = event.target instanceof HTMLInputElement ? event.target : null;
     const file = input?.files?.[0];
-    if (!file || !selectedImage.value) return;
+    const currentPlan = plan.value;
+    const target = selectedImage.value;
+    if (!file || !currentPlan || !target) return;
+    const isLatestReplacement = imageReplacements.begin(target);
+    const ratio = target.ratio || draftPayload.value?.ratio || DEFAULT_STICKER_RATIO;
+    const routeKey = route.fullPath;
+    const identity = galleryHandoff.identity.value;
+    const accountId = String(context.value.account?.id ?? "");
+    const activeAccountId = String(resolveCommandContext(shellSession)?.activePlatformAccountId ?? "");
+    const originalUrl = target.url;
+    const originalAssetId = target.mediaAssetId;
+    const originalCommand = target.imageCommandRequest;
+    const originalCommandId = originalCommand?.commandId;
     try {
-      const uploaded = await uploadOneImage(file);
-      selectedImage.value.url = uploaded.url;
-      selectedImage.value.name = uploaded.name;
-      notify.success("图片已替换");
+      const uploaded = await uploadOneImage(file, ratio);
+      if (!isLatestReplacement() || route.fullPath !== routeKey || galleryHandoff.identity.value !== identity
+          || String(context.value.account?.id ?? "") !== accountId
+          || String(resolveCommandContext(shellSession)?.activePlatformAccountId ?? "") !== activeAccountId
+          || plan.value !== currentPlan || !currentPlan.images.includes(target)
+          || (target.ratio || draftPayload.value?.ratio || DEFAULT_STICKER_RATIO) !== ratio
+          || target.url !== originalUrl || target.mediaAssetId !== originalAssetId
+          || target.imageCommandRequest !== originalCommand
+          || target.imageCommandRequest?.commandId !== originalCommandId || target.generating) {
+        throw new Error("图片组或账号已变化，请重新选择图片后上传");
+      }
+      target.url = uploaded.url;
+      target.name = uploaded.name;
+      target.mediaAssetId = uploaded.mediaAssetId;
       persistDraft();
+      notify.success("图片已替换");
     } catch (error) {
       notify.error(errorMessage(error, "替换失败"));
     } finally {
@@ -561,20 +595,28 @@ export function useStickerPostEditorRuntime(options: StickerEditorRuntimeOptions
     imageGenerationStopped.value = false;
     item.generating = true;
     try {
-      const commandId = await createStickerImageCommand(item);
+      const frozen = generationScope(item);
+      const commandId = await createStickerImageCommand(item, frozen);
+      requireGenerationScope(frozen);
       const result = await generateStickerImage(
         {
           commandId,
-          contentItemId: draftPayload.value?.contentItemId || null,
-          prompt: item.prompt,
-          ratio: item.ratio || draftPayload.value?.ratio || DEFAULT_STICKER_RATIO,
+          contentItemId: frozen.contentItemId,
+          prompt: frozen.prompt,
+          ratio: frozen.ratio,
         },
         {
           signal: controller.signal,
         }
       );
+      requireGenerationScope(frozen);
+      if (String(item.imageCommandRequest?.commandId ?? "") !== String(commandId)) {
+        throw new Error("原生图请求已变化，请核对原任务，勿自动重试");
+      }
       item.url = result.url;
       item.name = result.name;
+      item.mediaAssetId = result.mediaAssetId;
+      item.imageCommandRequest = undefined;
       selectedImageId.value = item.id;
       if (!generateOptions.silent) {
         notify.success("图片已生成");
@@ -599,34 +641,92 @@ export function useStickerPostEditorRuntime(options: StickerEditorRuntimeOptions
     }
   }
 
-  async function createStickerImageCommand(item: StickerImage) {
+  function generationScope(item: StickerImage): StickerImageGenerationScope {
+    const commandContext = resolveCommandContext(shellSession);
+    return {
+      plan: asStickerPlan(plan.value),
+      image: item,
+      routeKey: route.fullPath,
+      identity: galleryHandoff.identity.value,
+      workspaceId: String(commandContext?.workspaceId ?? ""),
+      accountId: String(context.value.account?.id ?? ""),
+      activeAccountId: String(commandContext?.activePlatformAccountId ?? ""),
+      prompt: String(item.prompt || ""),
+      ratio: normalizeStickerRatio(item.ratio || draftPayload.value?.ratio || DEFAULT_STICKER_RATIO),
+      contentItemId: frozenStickerPlanId(draftPayload.value?.contentItemId),
+      url: String(item.url || ""),
+      mediaAssetId: item.mediaAssetId,
+      draftId: draftId.value,
+    };
+  }
+
+  function requireGenerationScope(frozen: StickerImageGenerationScope) {
+    if (!sameStickerImageGenerationScope(frozen, generationScope(frozen.image))) {
+      throw new Error("图片、提示词或账号已变化，请核对原生图请求，勿自动重试");
+    }
+  }
+
+  async function createStickerImageCommand(item: StickerImage, frozen: StickerImageGenerationScope) {
     const commandContext = resolveCommandContext(shellSession);
     if (!commandContext) {
-      return draftPayload.value?.commandId || null;
+      throw new Error("无法确认当前账号，请刷新后核对原生图请求");
     }
-    try {
-      const command = await createCommand({
+    const sessionAccountId = String(commandContext.activePlatformAccountId ?? "");
+    const currentAccountId = String(context.value.account?.id ?? "");
+    if (sessionAccountId && currentAccountId && sessionAccountId !== currentAccountId) {
+      throw new Error("账号正在切换，请刷新后核对原生图请求");
+    }
+    requireGenerationScope(frozen);
+    const input = await imageCommandInput(frozen.prompt, frozen.ratio, frozen.contentItemId);
+    requireGenerationScope(frozen);
+    let original = item.imageCommandRequest;
+    if (original) {
+      if (original.workspaceId !== String(commandContext.workspaceId)
+          || original.accountId !== (sessionAccountId || currentAccountId)
+          || JSON.stringify(original.input) !== JSON.stringify(input)) {
+        throw new Error("原生图请求的账号或输入已变化，请核对原任务，勿自动重试");
+      }
+    } else {
+      original = {
+        idempotencyKey: buildCommandIdempotencyKey("sticker-image"),
+        workspaceId: String(commandContext.workspaceId),
+        accountId: sessionAccountId || currentAccountId,
+        input,
+      };
+      item.imageCommandRequest = original;
+      if (!updateStickerDraft(draftId.value, { plan: plan.value, payload: draftPayload.value })) {
+        throw new Error("无法保存生图请求键，请刷新后核对草稿");
+      }
+    }
+    if (original.commandId) return original.commandId;
+    const command = await createCommand({
         ...commandContext,
         commandType: "content.generate_media",
         commandSource: "web",
-        idempotencyKey: buildCommandIdempotencyKey("sticker-image"),
+        idempotencyKey: original.idempotencyKey,
         requestJson: commandJson({
-          contentItemId: draftPayload.value?.contentItemId || null,
+          contentItemId: frozen.contentItemId,
           contentType: "stickerPost",
           imageId: item.id,
-          promptLength: item.prompt?.length || 0,
-          ratio: item.ratio || draftPayload.value?.ratio || DEFAULT_STICKER_RATIO,
+          promptLength: frozen.prompt.length,
+          ratio: frozen.ratio,
+          stickerImageInput: input,
         }),
         riskLevel: "normal",
         requiresConfirmation: false,
         metaJson: commandJson({
           commandEntry: "stickerPost.editor.generateImage",
         }),
-      });
-      return command.commandId;
-    } catch {
-      return draftPayload.value?.commandId || null;
+    });
+    if (!command.commandId) {
+      throw new Error("未取得原生图请求标识，请刷新后核对状态");
     }
+    original.commandId = command.commandId;
+    requireGenerationScope(frozen);
+    if (!updateStickerDraft(draftId.value, { plan: plan.value, payload: draftPayload.value })) {
+      throw new Error("无法保存生图请求标识，请刷新后核对草稿");
+    }
+    return command.commandId;
   }
 
   async function generateAllImages() {
@@ -765,6 +865,7 @@ export function useStickerPostEditorRuntime(options: StickerEditorRuntimeOptions
   }
 
   async function publishStickerPost() {
+    if (publishing.value) return;
     if (!canPublish.value) {
       notify.warning("发布前需要先生成或上传所有图片");
       return;
@@ -776,67 +877,17 @@ export function useStickerPostEditorRuntime(options: StickerEditorRuntimeOptions
       normalizeCaptionAndTags();
       normalizeEditableTags();
       const content = [stripCaptionTags(currentPlan.caption), tagText.value].filter(Boolean).join("\n\n");
-      const sourceReference = stickerSourceReference(draftPayload.value);
-      const commandId = await createStickerPublishCommand(currentPlan, content);
-      const result = await publishStickerPostApi({
-        commandId,
+      await galleryHandoff.handoff({
         contentItemId: draftPayload.value?.contentItemId || null,
-        ...sourceReference,
-        title: currentPlan.title,
-        content,
-        images: currentPlan.images.map((item) => ({ url: item.url, name: item.name })),
+        title: currentPlan.title || "",
+        caption: content,
+        images: currentPlan.images,
       });
-      draftPayload.value = {
-        ...(draftPayload.value || {}),
-        contentItemId: result.contentItemId || draftPayload.value?.contentItemId || null,
-        publishPackageId: result.publishPackageId || draftPayload.value?.publishPackageId || null,
-      };
-      persistDraft();
-      notify.success(String(result.message || "公众号贴图发布任务已提交"));
-      if (result.taskId) {
-        await router.push({ path: "/tasks/detail", query: { jobId: String(result.taskId) } });
-      } else {
-        await router.push({ path: "/stickers/new", query: { sourceType: "hotspot" } });
-      }
+      notify.success("已进入图片组审阅");
     } catch (error) {
-      notify.error(errorMessage(error, "公众号贴图发布失败"));
+      notify.error(errorMessage(error, "进入统一发布准备失败"));
     } finally {
       publishing.value = false;
-    }
-  }
-
-  async function createStickerPublishCommand(currentPlan: StickerPlan, content: string) {
-    const commandContext = resolveCommandContext(shellSession);
-    if (!commandContext) {
-      return null;
-    }
-    try {
-      const command = await createCommand({
-        ...commandContext,
-        commandType: "publish.create_wechat_draft",
-        commandSource: "web",
-        idempotencyKey: buildCommandIdempotencyKey("sticker-publish"),
-        requestJson: commandJson({
-          contentItemId: draftPayload.value?.contentItemId || null,
-          contentType: "stickerPost",
-          imageCount: currentPlan.images.length,
-          ...stickerSourceReference(draftPayload.value),
-          title: currentPlan.title,
-          contentLength: content.length,
-        }),
-        riskLevel: "high",
-        requiresConfirmation: false,
-        metaJson: commandJson({
-          publishEntry: "/publish/package/submitDraft",
-        }),
-      });
-      const executableCommand = await confirmCommandForExecution(commandContext, command, {
-        confirmedBy: "stickerPublishSubmit",
-        publishEntry: "/publish/package/submitDraft",
-      });
-      return executableCommand.commandId;
-    } catch {
-      return null;
     }
   }
 
@@ -846,14 +897,28 @@ export function useStickerPostEditorRuntime(options: StickerEditorRuntimeOptions
     }
     const commandContext = resolveCommandContext(shellSession);
     if (!commandContext) {
-      return null;
+      throw new Error("无法确认当前账号，请刷新后再生成规划");
     }
-    try {
-      const command = await createCommand({
+    const sessionAccountId = String(commandContext.activePlatformAccountId ?? "");
+    const currentAccountId = String(context.value.account?.id ?? "");
+    if (sessionAccountId && currentAccountId && sessionAccountId !== currentAccountId) {
+      throw new Error("账号正在切换，请刷新后再核对规划");
+    }
+    const original = loadStickerDraft(draftId.value)?.planCommandRequest;
+    if (!original || typeof original.idempotencyKey !== "string"
+        || !original.idempotencyKey.startsWith("sticker-plan:")
+        || original.idempotencyKey.length > 128) {
+      throw new Error("旧草稿缺少可恢复的规划请求键，请先核对原任务，勿重复生成");
+    }
+    if (original.workspaceId !== String(commandContext.workspaceId)
+        || original.accountId !== (sessionAccountId || currentAccountId)) {
+      throw new Error("当前工作空间或账号已变化，请切回原账号核对规划");
+    }
+    const command = await createCommand({
         ...commandContext,
         commandType: "content.generate_sticker_post",
         commandSource: "web",
-        idempotencyKey: buildCommandIdempotencyKey("sticker-plan"),
+        idempotencyKey: original.idempotencyKey,
         requestJson: commandJson({
           captionWords: payload?.captionWords || null,
           hotspotId: payload?.hotspotId || null,
@@ -861,17 +926,44 @@ export function useStickerPostEditorRuntime(options: StickerEditorRuntimeOptions
           ratio: payload?.ratio || null,
           ...buildStickerSourceReference(payload),
           sourceType: payload?.sourceType || null,
+          stickerPlanInput: {
+            sourceType: payload?.sourceType ?? null,
+            hotspotId: payload?.hotspotId == null ? null : String(payload.hotspotId),
+            hotspotTitle: payload?.hotspotTitle ?? null,
+            hotspotSummary: payload?.hotspotSummary ?? null,
+            tags: payload?.tags ?? null,
+            sourceUrl: payload?.sourceUrl ?? null,
+            linkTitle: payload?.linkTitle ?? null,
+            linkSummary: payload?.linkSummary ?? null,
+            imageTitle: payload?.imageTitle ?? null,
+            imagePoints: payload?.imagePoints ?? null,
+            uploadTitle: payload?.uploadTitle ?? null,
+            uploadText: payload?.uploadText ?? null,
+            keyPoints: payload?.keyPoints ?? null,
+            ratio: payload?.ratio ?? null,
+            sizeLabel: payload?.sizeLabel ?? null,
+            captionWords: payload?.captionWords == null ? null : Number(payload.captionWords),
+            imageCount: payload?.imageCount == null ? null : Number(payload.imageCount),
+            imageWidth: payload?.imageWidth ?? null,
+            imageHeight: payload?.imageHeight ?? null,
+            autoGenerateImages: payload?.autoGenerateImages ?? null,
+            pendingPlan: payload?.pendingPlan ?? null,
+            contentItemId: frozenStickerPlanId(payload?.contentItemId),
+            publishPackageId: frozenStickerPlanId(payload?.publishPackageId),
+            sourceContentItemId: frozenStickerPlanId(payload?.sourceContentItemId),
+            uploadedImages: payload?.uploadedImages ?? null,
+          },
         }),
         riskLevel: "normal",
         requiresConfirmation: false,
         metaJson: commandJson({
           commandEntry: "stickerPost.editor.generatePlan",
         }),
-      });
-      return command.commandId;
-    } catch {
-      return null;
+    });
+    if (!command.commandId) {
+      throw new Error("未取得规划请求标识，请刷新后核对状态");
     }
+    return command.commandId;
   }
 
   function goToStickerCreator() {

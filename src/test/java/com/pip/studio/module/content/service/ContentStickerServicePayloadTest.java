@@ -131,6 +131,30 @@ class ContentStickerServicePayloadTest {
     }
 
     @Test
+    void imageInputUsesExactStringAboveBrowserSafeIntegerAndKeepsOlderNumbers() {
+        ContentStickerService service = service();
+
+        assertThat(service.frozenStickerImageInput(700L, "prompt", "1280:1707")
+                .path("contentItemId").isIntegralNumber()).isTrue();
+        assertThat(service.frozenStickerImageInput(9_007_199_254_740_991L, "prompt", "1280:1707")
+                .path("contentItemId").isIntegralNumber()).isTrue();
+        assertThat(service.frozenStickerImageInput(9_007_199_254_740_993L, "prompt", "1280:1707")
+                .path("contentItemId").textValue()).isEqualTo("9007199254740993");
+    }
+
+    @Test
+    void imageFormAcceptsHighContentIdAsDecimalString() throws Exception {
+        StickerPostImageGenerateForm form = OBJECT_MAPPER.readValue(
+                "{\"contentItemId\":\"9007199254740993\",\"prompt\":\"prompt\",\"ratio\":\"1280:1707\"}",
+                StickerPostImageGenerateForm.class);
+
+        ContentStickerService.StickerImageRequest request = service().imageRequest(form);
+        assertThat(request.contentItemId()).isEqualTo(9_007_199_254_740_993L);
+        assertThat(service().imagePayload(request).longValue("contentItemId"))
+                .isEqualTo(9_007_199_254_740_993L);
+    }
+
+    @Test
     void toPlanResultConvertsInternalPayloadToLowerCamelVo() {
         PayloadObject payload = new PayloadObject();
         PayloadObject plan = new PayloadObject();
@@ -170,7 +194,7 @@ class ContentStickerServicePayloadTest {
         assertThat(result.payload().getName()).isEqualTo("a.png");
         assertThat(result.payload().getCommandId()).isEqualTo(9001L);
         assertThat(result.payload().getContentItemId()).isEqualTo(7001L);
-        assertThat(result.payload().getMediaAssetId()).isEqualTo(3001L);
+        assertThat(result.payload().getMediaAssetId()).isEqualTo("3001");
     }
 
     @Test

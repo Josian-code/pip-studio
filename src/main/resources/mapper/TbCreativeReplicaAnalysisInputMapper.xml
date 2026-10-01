@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.content.mapper.TbCreativeReplicaAnalysisInputMapper">
+    <insert id="insertIfAbsent">
+        INSERT INTO tb_creative_replica_analysis_input (
+            f_id, f_workspace_id, f_create_user_id, f_request_id, f_request_hash, f_brief_id,
+            f_brief_head_version, f_source_snapshot_id, f_source_snapshot_hash, f_context_hash,
+            f_text_input_hash, f_input_hash, f_input_json
+        ) VALUES (
+            #{row.id}, #{row.workspaceId}, #{row.createUserId}, #{row.requestId}, #{row.requestHash}, #{row.briefId},
+            #{row.briefHeadVersion}, #{row.sourceSnapshotId}, #{row.sourceSnapshotHash}, #{row.contextHash},
+            #{row.textInputHash}, #{row.inputHash}, #{row.inputJson}
+        )
+        ON CONFLICT (f_workspace_id, f_create_user_id, f_request_id) DO NOTHING
+    </insert>
+</mapper>

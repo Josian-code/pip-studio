@@ -16,9 +16,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
-import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 /**
@@ -76,20 +73,25 @@ public class StickerPublishJobService implements JobQueueTaskHandler {
         if (task == null || task.getId() == null) {
             return;
         }
+        StickerDraftPublishResult result;
         try {
-            StickerDraftPublishResult result = wechatPublishSubmissionService.executeStickerPostDraftJob(ExecutionRefs.toJobRef(task));
-            if (isCancelRequested(task.getId())) {
-                finishJob(task.getId(), "canceled", stickerDraftOutputJson(result.output()), "任务已取消");
-                return;
-            }
-            finishJob(task.getId(), result.success() ? "completed" : "failed", stickerDraftOutputJson(result.output()), result.message());
+            result = wechatPublishSubmissionService.executeStickerPostDraftJob(ExecutionRefs.toJobRef(task));
         } catch (Exception ex) {
             StickerDraftPublishOutput output = new StickerDraftPublishOutput(null, null, null, "", null, JobPayloads.valueOrEmpty(ex.getMessage()), task.getCommandId());
-            finishJob(task.getId(), "failed", stickerDraftOutputJson(output), "公众号贴图发布失败：" + JobPayloads.valueOrEmpty(ex.getMessage()));
+            finishJob(task, "failed", stickerDraftOutputJson(output, false), "公众号贴图发布失败：" + JobPayloads.valueOrEmpty(ex.getMessage()));
+            return;
+        }
+        if (result.externalEffectUnknown()) {
+            finishJob(task, "unknown", stickerDraftOutputJson(result.output(), true), result.message());
+        } else if (!result.success() && isCancelRequested(task.getId())) {
+            finishJob(task, "canceled", stickerDraftOutputJson(result.output(), false), "任务已取消");
+        } else {
+            finishJob(task, result.success() ? "completed" : "failed",
+                    stickerDraftOutputJson(result.output(), false), result.message());
         }
     }
 
-    private ObjectNode stickerDraftOutputJson(StickerDraftPublishOutput output) {
+    private ObjectNode stickerDraftOutputJson(StickerDraftPublishOutput output, boolean externalEffectUnknown) {
         StickerDraftPublishOutput source = output == null ? StickerDraftPublishOutput.empty() : output;
         ObjectNode payload = JobPayloads.objectNode();
         putIfPresent(payload, "contentItemId", source.contentItemId());
@@ -99,7 +101,10 @@ public class StickerPublishJobService implements JobQueueTaskHandler {
         putIfPresent(payload, "image_count", source.imageCount());
         putIfPresent(payload, "error", source.error());
         putIfPresent(payload, "commandId", source.commandId());
-        putIfPresent(payload, "published", source.mediaId() == null || source.mediaId().isBlank() ? null : Boolean.TRUE);
+        putIfPresent(payload, "published", !externalEffectUnknown && !source.mediaId().isBlank() ? Boolean.TRUE : null);
+        if (externalEffectUnknown) {
+            payload.put("externalEffectUnknown", true);
+        }
         return payload;
     }
 
@@ -127,27 +132,18 @@ public class StickerPublishJobService implements JobQueueTaskHandler {
         }
     }
 
-    private void finishJob(Long taskId, String status, JsonNode output, String message) {
-        TbJob task = taskId == null ? null : jobMapper.selectById(taskId);
+    private void finishJob(TbJob claimed, String status, JsonNode output, String message) {
+        TbJob task = jobApplicationService.finishLegacyPublishJob(claimed, status, output, message);
         if (task == null) {
             return;
         }
-        JsonNode safeOutput = safeObjectNode(output);
-        task.setStatus(status);
-        task.setOutputJson(JobPayloads.toJsonString(safeOutput));
-        task.setMessage(JobPayloads.valueOrEmpty(message));
-        task.setFinishedAt(utcNowText());
-        task.setWorkerId(null);
-        task.setLeaseExpiresAt(null);
-        task.setLeaseOwner(null);
-        task.setLeaseExpireTime(null);
-        task.setLastHeartbeatTime(null);
-        task.setUpdateTime(LocalDateTime.now());
-        jobMapper.updateById(task);
-        recordPublishJobEvent(task, finalJobEventType(status), finalJobEventName(status), message, publishEventPayload(status, safeOutput), status);
-        recordPublishJobArtifact(task, status, safeOutput, message);
-        recordPublishUsage(task, status, safeOutput);
-        recordPublishAudit(task, "running", status, safeOutput, message);
+        String savedStatus = task.getStatus();
+        JsonNode savedOutput = safeObjectNode(JobPayloads.parseJsonNode(task.getOutputJson()));
+        recordPublishJobEvent(task, finalJobEventType(savedStatus), finalJobEventName(savedStatus),
+                task.getMessage(), publishEventPayload(savedStatus, savedOutput), savedStatus);
+        recordPublishJobArtifact(task, savedStatus, savedOutput, task.getMessage());
+        recordPublishUsage(task, savedStatus, savedOutput);
+        recordPublishAudit(task, "running", savedStatus, savedOutput, task.getMessage());
     }
 
     private void recordPublishJobEvent(TbJob task, String type, String stage, String message, JsonNode payload, String status) {
@@ -330,6 +326,7 @@ public class StickerPublishJobService implements JobQueueTaskHandler {
         return switch (JobPayloads.valueOrEmpty(status)) {
             case "completed" -> "job.completed";
             case "failed" -> "job.failed";
+            case "unknown" -> "job.unknown";
             case "canceled" -> "job.canceled";
             default -> "job.finished";
         };
@@ -339,6 +336,7 @@ public class StickerPublishJobService implements JobQueueTaskHandler {
         return switch (JobPayloads.valueOrEmpty(status)) {
             case "completed" -> "公众号贴图发布完成";
             case "failed" -> "公众号贴图发布失败";
+            case "unknown" -> "公众号贴图平台结果待核对";
             case "canceled" -> "公众号贴图发布取消";
             default -> "公众号贴图发布结束";
         };
@@ -357,7 +355,4 @@ public class StickerPublishJobService implements JobQueueTaskHandler {
         return latest != null && Boolean.TRUE.equals(latest.getCancelRequested());
     }
 
-    private String utcNowText() {
-        return Instant.now().truncatedTo(ChronoUnit.SECONDS).toString();
-    }
 }

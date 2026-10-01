@@ -7,6 +7,7 @@ import com.pip.studio.common.result.BaseResultFactory;
 import com.pip.studio.module.content.model.form.ArticleGenerationForm;
 import com.pip.studio.module.content.model.vo.ArticleGenerationTaskVO;
 import com.pip.studio.module.content.service.ContentGenerationService;
+import com.pip.studio.module.content.service.CreativeLegacyEntryGuard;
 import com.pip.studio.module.user.model.dto.CurrentUserIdentity;
 import com.pip.studio.module.user.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -32,6 +33,7 @@ public class ContentGenerationController {
 
     private final UserService userService;
     private final ContentGenerationService contentGenerationService;
+    private final CreativeLegacyEntryGuard legacyEntryGuard;
 
     /**
      * 提交文章生成任务并输出任务事件流。
@@ -46,6 +48,7 @@ public class ContentGenerationController {
             @ModelAttribute @Valid ArticleGenerationForm form,
             HttpSession session
     ) {
+        legacyEntryGuard.rejectWrite();
         CurrentUserIdentity user = userService.currentUserIdentity(session);
         ContentGenerationService.ArticleGenerationResult result = contentGenerationService.submitGenerationTask(user.userId(), form);
         assertSuccess(result);
@@ -67,6 +70,7 @@ public class ContentGenerationController {
             @ModelAttribute @Valid ArticleGenerationForm form,
             HttpSession session
     ) {
+        legacyEntryGuard.rejectWrite();
         CurrentUserIdentity user = userService.currentUserIdentity(session);
         ContentGenerationService.ArticleGenerationResult result = contentGenerationService.submitGenerationTask(user.userId(), form);
         assertSuccess(result);

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.content.mapper.TbContentImageEditCandidateMapper">
+    <insert id="insertIfAbsent">
+        INSERT INTO tb_content_image_edit_candidate (
+            f_id, f_workspace_id, f_edit_input_id, f_job_id, f_generated_asset_id, f_document_hash, f_document_json, f_create_user_id
+        ) VALUES (
+            #{row.id}, #{row.workspaceId}, #{row.editInputId}, #{row.jobId}, #{row.generatedAssetId},
+            #{row.documentHash}, #{row.documentJson}, #{row.createUserId}
+        )
+        ON CONFLICT (f_workspace_id, f_edit_input_id) DO NOTHING
+    </insert>
+    <select id="findInput" resultType="com.pip.studio.module.content.entity.TbContentImageEditCandidate">
+        SELECT f_id AS id, f_workspace_id AS workspaceId, f_edit_input_id AS editInputId,
+               f_job_id AS jobId, f_generated_asset_id AS generatedAssetId, f_document_hash AS documentHash, f_document_json AS documentJson,
+               f_adopted_body_id AS adoptedBodyId, f_create_user_id AS createUserId
+        FROM tb_content_image_edit_candidate
+        WHERE f_workspace_id = #{workspaceId} AND f_edit_input_id = #{inputId} AND f_deleted = 0
+    </select>
+    <select id="find" resultType="com.pip.studio.module.content.entity.TbContentImageEditCandidate">
+        SELECT f_id AS id, f_workspace_id AS workspaceId, f_edit_input_id AS editInputId,
+               f_job_id AS jobId, f_generated_asset_id AS generatedAssetId, f_document_hash AS documentHash, f_document_json AS documentJson,
+               f_adopted_body_id AS adoptedBodyId, f_create_user_id AS createUserId
+        FROM tb_content_image_edit_candidate
+        WHERE f_workspace_id = #{workspaceId} AND f_id = #{candidateId} AND f_deleted = 0
+        <if test="lock">FOR UPDATE</if>
+    </select>
+    <update id="markAdopted">
+        UPDATE tb_content_image_edit_candidate
+        SET f_adopted_body_id = #{bodyId}, f_version = f_version + 1,
+            f_update_time = CURRENT_TIMESTAMP
+        WHERE f_workspace_id = #{workspaceId} AND f_id = #{candidateId}
+          AND f_adopted_body_id IS NULL AND f_deleted = 0
+    </update>
+</mapper>

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.account.mapper.TbPlatformConfigImportMapper">
+    <insert id="reserve">
+        INSERT INTO tb_platform_config_import
+            (f_id, f_create_user_id, f_request_id, f_request_hash, f_package_hash,
+             f_platform_key, f_reason, f_package_json)
+        VALUES (#{row.id}, #{row.createUserId}, #{row.requestId}, #{row.requestHash}, #{row.packageHash},
+                #{row.platformKey}, #{row.reason}, CAST(#{row.packageJson} AS jsonb))
+        ON CONFLICT (f_create_user_id, f_request_id) DO NOTHING
+    </insert>
+    <update id="complete">
+        UPDATE tb_platform_config_import
+        SET f_result_json = CAST(#{resultJson} AS jsonb), f_version = f_version + 1,
+            f_update_time = CURRENT_TIMESTAMP
+        WHERE f_id = #{id} AND f_create_user_id = #{actorId}
+          AND f_request_hash = #{requestHash} AND f_result_json IS NULL AND f_deleted = 0
+    </update>
+    <select id="findRequest" resultType="com.pip.studio.module.account.entity.TbPlatformConfigImport">
+        SELECT f_id AS id, f_create_user_id AS createUserId, f_request_id AS requestId,
+               f_request_hash AS requestHash, f_package_hash AS packageHash, f_platform_key AS platformKey,
+               f_result_json::text AS resultJson, f_deleted AS deleted
+        FROM tb_platform_config_import
+        WHERE f_create_user_id = #{actorId} AND f_request_id = #{requestId}
+    </select>
+</mapper>

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.account.mapper.TbPlatformRuleCanaryMapper">
+    <select id="activeForScene" resultType="com.pip.studio.module.account.entity.TbPlatformRuleCanary"
+            useCache="false">
+        SELECT f_id AS id, f_scene_key AS sceneKey, f_workspace_id AS workspaceId,
+               f_platform_account_id AS platformAccountId, f_rule_bundle_id AS ruleBundleId,
+               f_rule_hash AS ruleHash, f_verification_id AS verificationId,
+               f_test_grant_id AS testGrantId,
+               f_application_hash AS applicationHash, f_identity_version AS identityVersion,
+               f_auth_version AS authVersion, f_credential_version AS credentialVersion,
+               f_adapter_version AS adapterVersion,
+               f_valid_until_utc AS validUntilUtc, f_scene_version AS sceneVersion,
+               f_status AS status, f_request_id AS requestId, f_input_hash AS inputHash,
+               f_reason AS reason, f_create_user_id AS createUserId, f_update_user_id AS updateUserId,
+               f_version AS version, f_create_time AS createTime, f_update_time AS updateTime
+        FROM tb_platform_rule_canary
+        WHERE f_scene_key = #{sceneKey} AND f_status = 'active' AND f_deleted = 0
+    </select>
+    <select id="lockForEffect" resultType="java.lang.Long" useCache="false">
+        SELECT f_id FROM tb_platform_rule_canary
+        WHERE f_scene_key = #{sceneKey} AND f_workspace_id = #{workspaceId}
+          AND f_platform_account_id = #{accountId}
+          AND f_status = 'active' AND f_deleted = 0
+        FOR SHARE
+    </select>
+    <update id="markPromoted">
+        UPDATE tb_platform_rule_canary
+        SET f_status = 'revoked',
+            f_update_user_id = #{operatorId},
+            f_version = f_version + 1,
+            f_update_time = CURRENT_TIMESTAMP
+        WHERE f_id = #{id}
+          AND f_scene_key = #{sceneKey}
+          AND f_rule_bundle_id = #{ruleBundleId}
+          AND f_status = 'active'
+          AND f_version = #{expectedVersion}
+          AND f_deleted = 0
+    </update>
+</mapper>

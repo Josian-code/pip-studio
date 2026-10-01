@@ -1,3 +1,5 @@
+import type { LocationQueryRaw } from "vue-router";
+
 interface QueryRecord {
   [key: string]: unknown;
 }
@@ -21,20 +23,27 @@ interface HotspotLike {
   [key: string]: unknown;
 }
 
-function queryScalar(value: unknown): unknown {
-  return Array.isArray(value) ? value[0] : value;
-}
-
 function firstQueryValue(...values: unknown[]): unknown {
-  return values.map(queryScalar).find((value) => value !== undefined && value !== null && String(value).trim() !== "");
+  return values.find((value) => value !== undefined && value !== null && String(value).trim() !== "");
 }
 
-export function compactQuery(query: QueryRecord = {}) {
-  return Object.fromEntries(
-    Object.entries(query)
-      .map(([key, value]) => [key, Array.isArray(value) ? value[0] : value])
-      .filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== "")
-  );
+type RouterQueryValue = LocationQueryRaw[string];
+
+function isRouterQueryValue(value: unknown): value is RouterQueryValue {
+  if (Array.isArray(value)) {
+    return value.every((item) => item === undefined || item === null
+      || typeof item === "string" || typeof item === "number");
+  }
+  return value === undefined || value === null || typeof value === "string" || typeof value === "number";
+}
+
+export function compactQuery(query: QueryRecord = {}): LocationQueryRaw {
+  const result: LocationQueryRaw = {};
+  for (const [key, value] of Object.entries(query)) {
+    if (!isRouterQueryValue(value) || value === undefined || value === null || String(value).trim() === "") continue;
+    result[key] = value;
+  }
+  return result;
 }
 
 export function buildStickerCreatorQuery(
@@ -45,7 +54,9 @@ export function buildStickerCreatorQuery(
   const query: QueryRecord = {};
   const sourceContentItemId = firstQueryValue(routeQuery["sourceContentItemId"]);
   if (sourceContentItemId) {
-    query["sourceContentItemId"] = sourceContentItemId;
+    return compactQuery({ workspaceId: routeQuery["workspaceId"], sourceContentItemId,
+      sourceBodyId: routeQuery["sourceBodyId"], expectedSourceHash: routeQuery["expectedSourceHash"],
+      sourceType: "material" });
   }
   const sourceType = String(form["sourceType"] || routeQuery["sourceType"] || "hotspot");
   query["sourceType"] = sourceType;

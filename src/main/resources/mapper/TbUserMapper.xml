@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.user.mapper.TbUserMapper">
+    <select id="selectPermissionSubject" resultType="com.pip.studio.module.user.entity.TbUser"
+            useCache="false" flushCache="true">
+        SELECT f_id AS id, f_name AS name, f_status AS status, f_deleted AS deleted
+        FROM tb_user
+        WHERE f_id = #{userId}
+        <if test="lock">FOR SHARE</if>
+    </select>
+    <select id="selectActiveAccessIdentity" resultType="com.pip.studio.module.user.entity.TbUser"
+            useCache="false" flushCache="true">
+        SELECT f_id AS id, f_name AS name, f_role AS role, f_status AS status
+        FROM tb_user
+        WHERE f_id = #{userId} AND f_status = 'active' AND f_deleted = 0
+        <if test="lock">FOR SHARE</if>
+    </select>
+</mapper>
