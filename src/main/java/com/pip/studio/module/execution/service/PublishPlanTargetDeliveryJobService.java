@@ -131,16 +131,16 @@ public class PublishPlanTargetDeliveryJobService implements JobQueueTaskHandler 
     private void execute(TbJob task, JobExecutionLeaseDTO lease) {
         PublishAttemptOwnerService.AttemptContext attempt = null;
         AtomicBoolean externalCallStarted = new AtomicBoolean(false);
-        PublishDeliveryResultDTO result;
+        PublishDeliveryResultDTO result = null;
         try {
             JsonNode input = objectMapper.readTree(task.getInputJson());
-            attempt = new TransactionTemplate(transactionManager).execute(status ->
-                    attemptOwnerService.begin(jobService.requireExecutionLease(lease, false), input));
-            PublishDeliveryExecutor executor = executorRegistry.find(
-                    attempt.request().adapterKey(), attempt.request());
+            var prepared = new TransactionTemplate(transactionManager).execute(status ->
+                    attemptOwnerService.preflight(jobService.requireExecutionLease(lease, false), input));
+            PublishDeliveryExecutor executor = executorRegistry.find(prepared.adapterKey(), prepared);
             if (executor == null) {
                 result = new PublishDeliveryResultDTO(false, false, "submit",
-                        "当前适配器尚未接入冻结发布包执行能力", null, "{}");
+                        "当前平台执行能力不可用，尚未创建外部投递 Attempt", null,
+                        "{\"unavailable\":true,\"preflight\":true}");
             } else {
                 var descriptor = adapterRegistry.descriptor(executor.adapterKey());
                 if (descriptor == null || executor.adapterVersion() <= 0
@@ -148,6 +148,9 @@ public class PublishPlanTargetDeliveryJobService implements JobQueueTaskHandler 
                     throw new BusinessException(Code.PUBLISH_PLAN_INVALID,
                             "发布 Worker 的执行器版本与已注册适配器声明不一致");
                 }
+                // 只有执行器、适配器版本和冻结协议均通过无副作用预检后才创建正式 Attempt。
+                attempt = new TransactionTemplate(transactionManager).execute(status ->
+                        attemptOwnerService.begin(jobService.requireExecutionLease(lease, false), input));
                 PublishAttemptOwnerService.AttemptContext currentAttempt = attempt;
                 int adapterVersion = executor.adapterVersion();
                 new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
@@ -175,6 +178,10 @@ public class PublishPlanTargetDeliveryJobService implements JobQueueTaskHandler 
             result = observation(externalCallStarted.get());
         }
 
+        if (attempt == null) {
+            finishJob(lease, result, false);
+            return;
+        }
         if (result.success() && PlatformDeliveryActionEnum.HANDOFF.getValue().equals(attempt.request().actionType())) {
             completeHandoff(lease, attempt, result);
             settlePlan(task, attempt.request().planId());

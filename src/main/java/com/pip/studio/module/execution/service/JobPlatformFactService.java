@@ -122,7 +122,9 @@ public class JobPlatformFactService {
         copyIfPresent(safeOutput, summary, "image_count");
         copyIfPresent(safeOutput, summary, "cover_path");
         copyIfPresent(safeOutput, summary, "picked_hotspot_title");
-        copyIfPresent(safeOutput, summary, "published");
+        copyIfPresent(safeOutput, summary, "draftSaved");
+        copyIfPresent(safeOutput, summary, "successMeaning");
+        copyIfPresent(safeOutput, summary, "externalEffectUnknown");
         copyIfPresent(safeOutput, summary, "error");
         return summary;
     }

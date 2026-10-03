@@ -14,5 +14,16 @@ public record PlatformProtocolBindingSnapshotDTO(
         @Schema(description = "原端点身份摘要，端点停用不改变它") String endpointProfileHash,
         @Schema(description = "来源场景键，作为配置证据") String sourceSceneKey,
         @Schema(description = "来源规则版本 ID") Long sourceRuleBundleId,
-        @Schema(description = "来源规则摘要，普通字段变更不等于连接目标变化") String sourceRuleHash
-) {}
+        @Schema(description = "来源规则摘要，普通字段变更不等于连接目标变化") String sourceRuleHash,
+        @Schema(description = "原平台接入应用稳定键，可空") String applicationKey,
+        @Schema(description = "原平台接入应用脱敏配置摘要，可空") String applicationHash
+) {
+    /** 兼容历史快照；旧固定/协议目标没有应用配置摘要。 */
+    public PlatformProtocolBindingSnapshotDTO(int schemaVersion, String platformKey, String connectionStrategyKey,
+            String protocolKey, int protocolContractVersion, String endpointProfileKey, String bindingHash,
+            String endpointProfileHash, String sourceSceneKey, Long sourceRuleBundleId, String sourceRuleHash) {
+        this(schemaVersion, platformKey, connectionStrategyKey, protocolKey, protocolContractVersion,
+                endpointProfileKey, bindingHash, endpointProfileHash, sourceSceneKey, sourceRuleBundleId,
+                sourceRuleHash, null, null);
+    }
+}

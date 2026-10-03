@@ -9,6 +9,14 @@ CREATE TABLE IF NOT EXISTS tb_social_platform (
     f_id bigint PRIMARY KEY,
     f_platform_key varchar(64) NOT NULL,
     f_name varchar(128) NOT NULL,
+    f_official_site varchar(2048),
+    f_documentation_url varchar(2048),
+    f_service_region varchar(128),
+    f_description varchar(2000),
+    f_logo_url varchar(2048),
+    f_disabled_reason varchar(500),
+    f_disabled_impact_json text,
+    f_catalog_stage varchar(32) NOT NULL DEFAULT 'preparing',
     f_status varchar(32) NOT NULL DEFAULT 'active',
     f_allow_add_account boolean NOT NULL DEFAULT false,
     f_allow_prepare boolean NOT NULL DEFAULT false,
@@ -21,10 +29,27 @@ CREATE TABLE IF NOT EXISTS tb_social_platform (
     f_create_time timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
     f_update_time timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+ALTER TABLE tb_social_platform
+    ADD COLUMN IF NOT EXISTS f_official_site varchar(2048),
+    ADD COLUMN IF NOT EXISTS f_documentation_url varchar(2048),
+    ADD COLUMN IF NOT EXISTS f_service_region varchar(128),
+    ADD COLUMN IF NOT EXISTS f_description varchar(2000),
+    ADD COLUMN IF NOT EXISTS f_logo_url varchar(2048),
+    ADD COLUMN IF NOT EXISTS f_disabled_reason varchar(500),
+    ADD COLUMN IF NOT EXISTS f_disabled_impact_json text,
+    ADD COLUMN IF NOT EXISTS f_catalog_stage varchar(32) NOT NULL DEFAULT 'preparing';
 COMMENT ON TABLE tb_social_platform IS '全局发布平台目录，不等同灵感来源平台或已接通能力';
 COMMENT ON COLUMN tb_social_platform.f_id IS '目录主键 ID';
 COMMENT ON COLUMN tb_social_platform.f_platform_key IS '真实平台稳定唯一标识，停用和逻辑删除后不复用';
 COMMENT ON COLUMN tb_social_platform.f_name IS '平台显示名称';
+COMMENT ON COLUMN tb_social_platform.f_official_site IS '平台官网，后台资料引用';
+COMMENT ON COLUMN tb_social_platform.f_documentation_url IS '官方开发文档地址，后台资料引用';
+COMMENT ON COLUMN tb_social_platform.f_service_region IS '平台服务区域';
+COMMENT ON COLUMN tb_social_platform.f_description IS '平台说明';
+COMMENT ON COLUMN tb_social_platform.f_logo_url IS '平台 Logo 地址或受控对象存储引用';
+COMMENT ON COLUMN tb_social_platform.f_disabled_reason IS '平台停用或暂停原因';
+COMMENT ON COLUMN tb_social_platform.f_disabled_impact_json IS '平台停用影响摘要，不保存租户正文';
+COMMENT ON COLUMN tb_social_platform.f_catalog_stage IS '筹备/可记录/可连接/可交付，独立于目录开关';
 COMMENT ON COLUMN tb_social_platform.f_status IS '目录状态 active/disabled';
 COMMENT ON COLUMN tb_social_platform.f_allow_add_account IS '是否允许新增账号记录';
 COMMENT ON COLUMN tb_social_platform.f_allow_prepare IS '是否允许准备，仍需规则和适配器校验';
@@ -36,6 +61,177 @@ COMMENT ON COLUMN tb_social_platform.f_version IS '并发控制版本，不是�
 COMMENT ON COLUMN tb_social_platform.f_deleted IS '逻辑删除标记';
 COMMENT ON COLUMN tb_social_platform.f_create_time IS '创建时间';
 COMMENT ON COLUMN tb_social_platform.f_update_time IS '更新时间';
+
+CREATE TABLE IF NOT EXISTS tb_platform_application (
+    f_id bigint PRIMARY KEY,
+    f_platform_key varchar(64) NOT NULL,
+    f_application_key varchar(128) NOT NULL,
+    f_application_name varchar(128) NOT NULL,
+    f_credential_ref varchar(255),
+    f_auth_type varchar(64) NOT NULL,
+    f_scopes_json text NOT NULL DEFAULT '[]',
+    f_callback_policy varchar(1000),
+    f_token_refresh_policy varchar(1000),
+    f_revoke_policy varchar(1000),
+    f_external_identity_mapping_json text,
+    f_app_version varchar(128),
+    f_status varchar(32) NOT NULL DEFAULT 'disabled',
+    f_disabled_reason varchar(500),
+    f_create_user_id bigint NOT NULL DEFAULT 0,
+    f_update_user_id bigint NOT NULL DEFAULT 0,
+    f_refresh_time bigint NOT NULL DEFAULT 0,
+    f_version bigint NOT NULL DEFAULT 0,
+    f_deleted smallint NOT NULL DEFAULT 0,
+    f_create_time timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    f_update_time timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+COMMENT ON TABLE tb_platform_application IS '全局平台接入应用；只保存受控凭据引用和协议策略，不保存 Secret/Token';
+COMMENT ON COLUMN tb_platform_application.f_platform_key IS '真实发布平台稳定标识';
+COMMENT ON COLUMN tb_platform_application.f_application_key IS '平台应用稳定标识';
+COMMENT ON COLUMN tb_platform_application.f_application_name IS '平台应用名称';
+COMMENT ON COLUMN tb_platform_application.f_credential_ref IS '受控凭据引用，不是明文密钥';
+COMMENT ON COLUMN tb_platform_application.f_auth_type IS '授权方式，如 oauth2、appCredential、clientHandoff';
+COMMENT ON COLUMN tb_platform_application.f_scopes_json IS '服务端申请/核实的 scope 声明 JSON';
+COMMENT ON COLUMN tb_platform_application.f_callback_policy IS '回调策略引用，不保存回调密钥';
+COMMENT ON COLUMN tb_platform_application.f_token_refresh_policy IS 'Token 续期策略引用';
+COMMENT ON COLUMN tb_platform_application.f_revoke_policy IS '撤销检测策略引用';
+COMMENT ON COLUMN tb_platform_application.f_external_identity_mapping_json IS '外部身份到内部账号的受控字段映射';
+COMMENT ON COLUMN tb_platform_application.f_app_version IS '第三方应用或客户端最低兼容版本说明';
+COMMENT ON COLUMN tb_platform_application.f_status IS 'active/disabled';
+COMMENT ON COLUMN tb_platform_application.f_disabled_reason IS '停用原因';
+
+CREATE TABLE IF NOT EXISTS tb_platform_dictionary_snapshot (
+    f_id bigint PRIMARY KEY,
+    f_platform_key varchar(64) NOT NULL,
+    f_scene_key varchar(128),
+    f_dictionary_key varchar(128) NOT NULL,
+    f_external_version varchar(128) NOT NULL,
+    f_source varchar(64) NOT NULL,
+    f_values_json jsonb NOT NULL,
+    f_status varchar(32) NOT NULL DEFAULT 'active',
+    f_fetched_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    f_expires_at timestamp,
+    f_create_user_id bigint NOT NULL DEFAULT 0,
+    f_update_user_id bigint NOT NULL DEFAULT 0,
+    f_refresh_time bigint NOT NULL DEFAULT 0,
+    f_version bigint NOT NULL DEFAULT 0,
+    f_deleted smallint NOT NULL DEFAULT 0,
+    f_create_time timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    f_update_time timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+COMMENT ON TABLE tb_platform_dictionary_snapshot IS '平台动态字典不可变快照；失效值不得静默映射';
+COMMENT ON COLUMN tb_platform_dictionary_snapshot.f_platform_key IS '真实发布平台标识';
+COMMENT ON COLUMN tb_platform_dictionary_snapshot.f_scene_key IS '可选场景范围';
+COMMENT ON COLUMN tb_platform_dictionary_snapshot.f_dictionary_key IS '字典稳定标识';
+COMMENT ON COLUMN tb_platform_dictionary_snapshot.f_external_version IS '平台外部字典版本';
+COMMENT ON COLUMN tb_platform_dictionary_snapshot.f_source IS '受控刷新策略标识';
+COMMENT ON COLUMN tb_platform_dictionary_snapshot.f_values_json IS '规范化字典值 JSON';
+COMMENT ON COLUMN tb_platform_dictionary_snapshot.f_status IS 'active/retired';
+COMMENT ON COLUMN tb_platform_dictionary_snapshot.f_fetched_at IS '快照读取时间 UTC';
+COMMENT ON COLUMN tb_platform_dictionary_snapshot.f_expires_at IS '快照失效时间 UTC';
+
+CREATE TABLE IF NOT EXISTS tb_platform_dictionary_refresh_run (
+    f_id bigint PRIMARY KEY,
+    f_request_id varchar(128) NOT NULL,
+    f_request_hash varchar(64) NOT NULL,
+    f_platform_key varchar(64) NOT NULL,
+    f_scene_key varchar(128),
+    f_dictionary_key varchar(128) NOT NULL,
+    f_source varchar(64) NOT NULL,
+    f_previous_snapshot_id bigint,
+    f_new_snapshot_id bigint,
+    f_status varchar(32) NOT NULL,
+    f_error_code varchar(64),
+    f_error_message varchar(500),
+    f_started_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    f_finished_at timestamp,
+    f_create_user_id bigint NOT NULL DEFAULT 0,
+    f_update_user_id bigint NOT NULL DEFAULT 0,
+    f_refresh_time bigint NOT NULL DEFAULT 0,
+    f_version bigint NOT NULL DEFAULT 0,
+    f_deleted smallint NOT NULL DEFAULT 0,
+    f_create_time timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    f_update_time timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+COMMENT ON TABLE tb_platform_dictionary_refresh_run IS '平台动态字典刷新尝试；不保存第三方原始响应';
+COMMENT ON COLUMN tb_platform_dictionary_refresh_run.f_request_id IS '手工或调度刷新请求键，支持原请求恢复';
+COMMENT ON COLUMN tb_platform_dictionary_refresh_run.f_request_hash IS '刷新目标摘要，防止同请求键复用到其他目标';
+COMMENT ON COLUMN tb_platform_dictionary_refresh_run.f_platform_key IS '真实发布平台标识';
+COMMENT ON COLUMN tb_platform_dictionary_refresh_run.f_scene_key IS '可选发布场景';
+COMMENT ON COLUMN tb_platform_dictionary_refresh_run.f_dictionary_key IS '字典稳定标识';
+COMMENT ON COLUMN tb_platform_dictionary_refresh_run.f_source IS '受控 Provider source 标识';
+COMMENT ON COLUMN tb_platform_dictionary_refresh_run.f_previous_snapshot_id IS '刷新开始时的旧快照';
+COMMENT ON COLUMN tb_platform_dictionary_refresh_run.f_new_snapshot_id IS '成功追加的新快照';
+COMMENT ON COLUMN tb_platform_dictionary_refresh_run.f_status IS 'running/succeeded/failed/unavailable';
+COMMENT ON COLUMN tb_platform_dictionary_refresh_run.f_error_code IS '受控错误分类，不保存第三方原文';
+COMMENT ON COLUMN tb_platform_dictionary_refresh_run.f_error_message IS '脱敏错误摘要';
+COMMENT ON COLUMN tb_platform_dictionary_refresh_run.f_started_at IS '刷新开始时间 UTC';
+COMMENT ON COLUMN tb_platform_dictionary_refresh_run.f_finished_at IS '刷新结束时间 UTC';
+
+CREATE TABLE IF NOT EXISTS tb_platform_media_policy (
+    f_id bigint PRIMARY KEY,
+    f_scene_key varchar(128) NOT NULL,
+    f_rule_bundle_id bigint,
+    f_role varchar(64) NOT NULL,
+    f_mime_types_json jsonb NOT NULL,
+    f_container_types_json jsonb NOT NULL DEFAULT '[]',
+    f_codecs_json jsonb NOT NULL DEFAULT '[]',
+    f_min_count integer NOT NULL DEFAULT 0,
+    f_max_count integer NOT NULL DEFAULT 1,
+    f_max_bytes bigint,
+    f_min_width_px integer,
+    f_max_width_px integer,
+    f_min_height_px integer,
+    f_max_height_px integer,
+    f_min_duration_ms bigint,
+    f_max_duration_ms bigint,
+    f_min_bitrate_kbps integer,
+    f_max_bitrate_kbps integer,
+    f_acquisition_mode varchar(64) NOT NULL,
+    f_processing_policy_json jsonb NOT NULL DEFAULT '{}',
+    f_rights_policy_json jsonb NOT NULL DEFAULT '{}',
+    f_status varchar(32) NOT NULL DEFAULT 'active',
+    f_create_user_id bigint NOT NULL DEFAULT 0,
+    f_update_user_id bigint NOT NULL DEFAULT 0,
+    f_refresh_time bigint NOT NULL DEFAULT 0,
+    f_version bigint NOT NULL DEFAULT 0,
+    f_deleted smallint NOT NULL DEFAULT 0,
+    f_create_time timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    f_update_time timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+COMMENT ON TABLE tb_platform_media_policy IS '平台场景媒体角色、规格、获取、处理和权利策略';
+COMMENT ON COLUMN tb_platform_media_policy.f_rule_bundle_id IS '可选规则版本引用；不改写已确认发布包';
+COMMENT ON COLUMN tb_platform_media_policy.f_max_bytes IS '单文件最大字节数';
+COMMENT ON COLUMN tb_platform_media_policy.f_min_duration_ms IS '最小时长毫秒';
+COMMENT ON COLUMN tb_platform_media_policy.f_max_duration_ms IS '最大时长毫秒';
+COMMENT ON COLUMN tb_platform_media_policy.f_acquisition_mode IS '平台上传、临时上传、永久素材、平台拉取或客户端获取';
+
+CREATE TABLE IF NOT EXISTS tb_platform_style_template (
+    f_id bigint PRIMARY KEY,
+    f_platform_key varchar(64) NOT NULL,
+    f_scene_key varchar(128) NOT NULL,
+    f_content_type varchar(32) NOT NULL,
+    f_template_key varchar(128) NOT NULL,
+    f_template_version integer NOT NULL,
+    f_schema_json jsonb NOT NULL,
+    f_preview_json jsonb NOT NULL DEFAULT '{}',
+    f_adapter_key varchar(128) NOT NULL,
+    f_min_adapter_version integer NOT NULL,
+    f_max_adapter_version integer NOT NULL,
+    f_status varchar(32) NOT NULL DEFAULT 'draft',
+    f_create_user_id bigint NOT NULL DEFAULT 0,
+    f_update_user_id bigint NOT NULL DEFAULT 0,
+    f_refresh_time bigint NOT NULL DEFAULT 0,
+    f_version bigint NOT NULL DEFAULT 0,
+    f_deleted smallint NOT NULL DEFAULT 0,
+    f_create_time timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    f_update_time timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+COMMENT ON TABLE tb_platform_style_template IS '平台场景内容样式模板版本；不允许任意脚本';
+COMMENT ON COLUMN tb_platform_style_template.f_schema_json IS '受限模板 Schema，不包含可执行脚本';
+COMMENT ON COLUMN tb_platform_style_template.f_preview_json IS '预览差异和样例元数据';
+COMMENT ON COLUMN tb_platform_style_template.f_adapter_key IS '兼容的已部署适配器';
+COMMENT ON COLUMN tb_platform_style_template.f_status IS 'draft/active/retired';
 
 CREATE TABLE IF NOT EXISTS tb_platform_scene (
     f_id bigint PRIMARY KEY,
@@ -123,6 +319,7 @@ CREATE TABLE IF NOT EXISTS tb_platform_evidence (
     f_source_type varchar(32) NOT NULL,
     f_source_reference varchar(2048) NOT NULL,
     f_observed_at timestamp NOT NULL,
+    f_review_due_at timestamp,
     f_summary text NOT NULL,
     f_conflicts text NOT NULL DEFAULT '',
     f_create_user_id bigint NOT NULL DEFAULT 0,
@@ -132,6 +329,8 @@ CREATE TABLE IF NOT EXISTS tb_platform_evidence (
     f_create_time timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
     f_update_time timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+ALTER TABLE tb_platform_evidence
+    ADD COLUMN IF NOT EXISTS f_review_due_at timestamp;
 COMMENT ON TABLE tb_platform_evidence IS '只追加的平台资料证据，不代表真实联调成功或规则可上线';
 COMMENT ON COLUMN tb_platform_evidence.f_id IS '证据主键 ID';
 COMMENT ON COLUMN tb_platform_evidence.f_scene_key IS '对应稳定场景键';
@@ -140,6 +339,7 @@ COMMENT ON COLUMN tb_platform_evidence.f_rule_hash IS '登记时规则摘要，�
 COMMENT ON COLUMN tb_platform_evidence.f_source_type IS '人工来源 officialDocument/sourceCode，不能手填真实联调成功';
 COMMENT ON COLUMN tb_platform_evidence.f_source_reference IS '官方资料地址或仓库相对源码路径，无秘密且不自动抓取';
 COMMENT ON COLUMN tb_platform_evidence.f_observed_at IS '实际查阅时间，UTC';
+COMMENT ON COLUMN tb_platform_evidence.f_review_due_at IS '建议复查时间，UTC；为空表示没有设置期限';
 COMMENT ON COLUMN tb_platform_evidence.f_summary IS '查阅范围与结论，不保存租户原文或凭据';
 COMMENT ON COLUMN tb_platform_evidence.f_conflicts IS '未解决冲突和待验证问题';
 COMMENT ON COLUMN tb_platform_evidence.f_create_user_id IS '登记管理员 ID';
@@ -557,6 +757,37 @@ COMMENT ON COLUMN tb_platform_rule_canary.f_update_time IS '更新时间';
 
 CREATE UNIQUE INDEX IF NOT EXISTS ux_tb_social_platform_key ON tb_social_platform (f_platform_key);
 CREATE INDEX IF NOT EXISTS idx_tb_social_platform_status ON tb_social_platform (f_status, f_platform_key) WHERE f_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_tb_social_platform_stage ON tb_social_platform (f_catalog_stage, f_platform_key) WHERE f_deleted = 0;
+CREATE UNIQUE INDEX IF NOT EXISTS ux_tb_platform_application_key
+    ON tb_platform_application (f_platform_key, f_application_key) WHERE f_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_tb_platform_application_platform
+    ON tb_platform_application (f_platform_key, f_status, f_application_key) WHERE f_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_tb_platform_dictionary_platform_scene_key
+    ON tb_platform_dictionary_snapshot (f_platform_key, f_scene_key, f_dictionary_key, f_id DESC)
+    WHERE f_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_tb_platform_dictionary_status_expiry
+    ON tb_platform_dictionary_snapshot (f_platform_key, f_dictionary_key, f_status, f_expires_at DESC)
+    WHERE f_deleted = 0;
+CREATE UNIQUE INDEX IF NOT EXISTS ux_tb_platform_dictionary_refresh_request
+    ON tb_platform_dictionary_refresh_run (f_request_id) WHERE f_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_tb_platform_dictionary_refresh_target
+    ON tb_platform_dictionary_refresh_run (f_platform_key, f_scene_key, f_dictionary_key, f_started_at DESC)
+    WHERE f_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_tb_platform_media_policy_scene_rule
+    ON tb_platform_media_policy (f_scene_key, f_rule_bundle_id, f_role, f_id DESC)
+    WHERE f_deleted = 0;
+CREATE UNIQUE INDEX IF NOT EXISTS ux_tb_platform_media_policy_scene_rule_role
+    ON tb_platform_media_policy (f_scene_key, f_rule_bundle_id, f_role)
+    WHERE f_deleted = 0 AND f_rule_bundle_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS ux_tb_platform_media_policy_scene_default_role
+    ON tb_platform_media_policy (f_scene_key, f_role)
+    WHERE f_deleted = 0 AND f_rule_bundle_id IS NULL;
+CREATE INDEX IF NOT EXISTS idx_tb_platform_style_template_scene_key_version
+    ON tb_platform_style_template (f_scene_key, f_template_key, f_template_version DESC)
+    WHERE f_deleted = 0;
+CREATE UNIQUE INDEX IF NOT EXISTS ux_tb_platform_style_template_scene_key_version
+    ON tb_platform_style_template (f_scene_key, f_template_key, f_template_version)
+    WHERE f_deleted = 0;
 CREATE UNIQUE INDEX IF NOT EXISTS ux_tb_platform_scene_key ON tb_platform_scene (f_scene_key);
 CREATE INDEX IF NOT EXISTS idx_tb_platform_scene_platform ON tb_platform_scene (f_platform_key, f_scene_key) WHERE f_deleted = 0;
 CREATE UNIQUE INDEX IF NOT EXISTS ux_tb_platform_rule_scene_version ON tb_platform_rule_bundle (f_scene_key, f_version_no);

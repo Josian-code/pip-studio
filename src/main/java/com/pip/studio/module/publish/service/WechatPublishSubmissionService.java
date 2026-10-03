@@ -253,7 +253,8 @@ public class WechatPublishSubmissionService {
             response.put("message", "公众号贴图草稿已发送到微信草稿箱。");
             response.put("media_id", draft.mediaId());
             response.put("image_count", draft.imageCount());
-            response.put("published", true);
+            response.put("draftSaved", true);
+            response.put("successMeaning", "draftSaved");
             if (publishPackage != null) {
                 response.put("publishPackageId", publishPackage.getId());
             }

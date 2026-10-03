@@ -32,9 +32,18 @@ function frozenArticleDocument(title: string, contentHtml: string,
     image.setAttribute("src", url);
   });
   const content = DOMPurify.sanitize(parsed.body.innerHTML, {
-    ALLOWED_TAGS: ["p", "br", "strong", "em", "b", "i", "u", "s", "h1", "h2", "h3", "h4", "ul", "ol", "li", "blockquote", "a", "img"],
-    ALLOWED_ATTR: ["href", "src", "alt", "title"],
+    ALLOWED_TAGS: ["p", "br", "strong", "em", "b", "i", "u", "s", "h1", "h2", "h3", "h4",
+      "h5", "h6", "ul", "ol", "li", "blockquote", "a", "img", "pre", "code", "table",
+      "thead", "tbody", "tfoot", "tr", "th", "td", "hr"],
+    ALLOWED_ATTR: ["href", "src", "alt", "title", "style", "colspan", "rowspan"],
     ALLOWED_URI_REGEXP: /^(?:(?:https?:|blob:))/i,
+  });
+  const safeContent = document.createElement("div");
+  safeContent.innerHTML = content;
+  safeContent.querySelectorAll<HTMLElement>("[style]").forEach((element) => {
+    const style = safeInlineStyle(element.getAttribute("style") ?? "");
+    if (style) element.setAttribute("style", style);
+    else element.removeAttribute("style");
   });
   const doc = document.implementation.createHTMLDocument("");
   doc.title = title;
@@ -45,6 +54,30 @@ function frozenArticleDocument(title: string, contentHtml: string,
   const style = doc.createElement("style");
   style.textContent = "body{font:16px/1.7 system-ui,sans-serif;margin:24px;color:#262626;overflow-wrap:anywhere}img{max-width:100%;height:auto}a{color:#196998}";
   doc.head.append(style);
-  doc.body.innerHTML = content;
+  doc.body.innerHTML = safeContent.innerHTML;
   return `<!doctype html>${doc.documentElement.outerHTML}`;
+}
+
+/** 只保留服务端样式模板可能产生的受控声明，避免预览成为任意 CSS 注入口。 */
+function safeInlineStyle(value: string) {
+  const allowed = new Set([
+    "text-align", "color", "font-weight", "font-size", "line-height",
+    "margin-top", "margin-bottom",
+  ]);
+  const declarations = value.split(";").flatMap((item) => {
+    const separator = item.indexOf(":");
+    if (separator < 1) return [];
+    const property = item.slice(0, separator).trim().toLowerCase();
+    const raw = item.slice(separator + 1).trim();
+    if (!allowed.has(property) || !raw || /[<>"'{};]/.test(raw)) return [];
+    if (property === "text-align" && !/^(left|center|right|justify)$/.test(raw)) return [];
+    if (property === "color" && !/^#[0-9a-f]{6}$/i.test(raw)) return [];
+    if (property === "font-weight" && !/^(normal|bold|600|700)$/.test(raw)) return [];
+    if (property === "font-size" && !/^(1[0-9]|[2-4][0-9])px$/.test(raw)) return [];
+    if (property === "line-height" && !/^(1|1\.[0-9]|2\.[0-5])$/.test(raw)) return [];
+    if ((property === "margin-top" || property === "margin-bottom")
+      && !/^(0|[1-5]?[0-9]|6[0-4])px$/.test(raw)) return [];
+    return [`${property}:${raw}`];
+  });
+  return declarations.join(";");
 }

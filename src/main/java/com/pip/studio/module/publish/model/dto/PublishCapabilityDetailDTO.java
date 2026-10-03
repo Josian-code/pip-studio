@@ -3,6 +3,7 @@ package com.pip.studio.module.publish.model.dto;
 import com.pip.studio.common.enums.PublishCapabilityReasonEnum;
 import com.pip.studio.common.enums.PublishCapabilityStatusEnum;
 import com.pip.studio.module.account.model.dto.PlatformSceneRefDTO;
+import com.pip.studio.module.account.model.dto.PlatformMediaPolicyDTO;
 import com.pip.studio.module.content.model.dto.ContentBodyCapabilityRefDTO;
 import com.pip.studio.module.content.model.dto.ContentCreationCapabilityDTO;
 
@@ -45,7 +46,12 @@ public record PublishCapabilityDetailDTO(Long workspaceId, Long accountId, Strin
      * @param submit 外部投递条件，不以创作权限代替发布权限
      */
     public record SceneDTO(PlatformSceneRefDTO scene, Integer ruleVersionNo, String ruleHash, String ruleAdapterKey,
-            AdapterDTO adapter, CheckDTO create, CheckDTO prepare, CheckDTO submit) {
+            AdapterDTO adapter, List<PlatformMediaPolicyDTO> mediaPolicies,
+            CheckDTO create, CheckDTO prepare, CheckDTO submit) {
+        public SceneDTO(PlatformSceneRefDTO scene, Integer ruleVersionNo, String ruleHash, String ruleAdapterKey,
+                AdapterDTO adapter, CheckDTO create, CheckDTO prepare, CheckDTO submit) {
+            this(scene, ruleVersionNo, ruleHash, ruleAdapterKey, adapter, List.of(), create, prepare, submit);
+        }
     }
 
     /**

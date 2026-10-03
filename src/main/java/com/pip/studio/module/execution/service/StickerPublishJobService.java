@@ -101,7 +101,9 @@ public class StickerPublishJobService implements JobQueueTaskHandler {
         putIfPresent(payload, "image_count", source.imageCount());
         putIfPresent(payload, "error", source.error());
         putIfPresent(payload, "commandId", source.commandId());
-        putIfPresent(payload, "published", !externalEffectUnknown && !source.mediaId().isBlank() ? Boolean.TRUE : null);
+        putIfPresent(payload, "draftSaved", !externalEffectUnknown && !source.mediaId().isBlank() ? Boolean.TRUE : null);
+        putIfPresent(payload, "successMeaning",
+                externalEffectUnknown ? "unknown" : !source.mediaId().isBlank() ? "draftSaved" : null);
         if (externalEffectUnknown) {
             payload.put("externalEffectUnknown", true);
         }
@@ -228,6 +230,8 @@ public class StickerPublishJobService implements JobQueueTaskHandler {
         payload.put("jobType", TASK_TYPE);
         payload.put("taskStatus", JobPayloads.valueOrEmpty(status));
         payload.put("success", "completed".equals(JobPayloads.valueOrEmpty(status)));
+        payload.put("successMeaning", "completed".equals(JobPayloads.valueOrEmpty(status))
+                ? "draftSaved" : "unknown");
         putIfPresent(payload, "jobId", task.getId());
         putIfPresent(payload, "commandId", commandId(task, output));
         putIfPresent(payload, "contentItemId", longValue(output, "contentItemId", "content_item_id"));
@@ -237,6 +241,9 @@ public class StickerPublishJobService implements JobQueueTaskHandler {
         String mediaId = textValue(output, "media_id", "mediaId");
         if (!mediaId.isBlank()) {
             payload.put("mediaId", mediaId);
+        }
+        if ("completed".equals(JobPayloads.valueOrEmpty(status)) && !mediaId.isBlank()) {
+            payload.put("draftSaved", true);
         }
         return payload;
     }
@@ -272,7 +279,8 @@ public class StickerPublishJobService implements JobQueueTaskHandler {
         copyJsonValue(output, payload, "mediaId", "mediaId");
         copyJsonValue(output, payload, "image_count", "imageCount");
         copyJsonValue(output, payload, "imageCount", "imageCount");
-        copyJsonValue(output, payload, "published", "published");
+        copyJsonValue(output, payload, "draftSaved", "draftSaved");
+        copyJsonValue(output, payload, "successMeaning", "successMeaning");
         copyJsonValue(output, payload, "error", "error");
         return payload;
     }

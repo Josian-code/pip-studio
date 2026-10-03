@@ -8,6 +8,7 @@ import com.pip.studio.common.enums.CreationContentTypeEnum;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.module.account.model.dto.PlatformRuleSpecDTO;
 import com.pip.studio.module.account.model.dto.PlatformSceneRefDTO;
+import com.pip.studio.module.account.service.PlatformSceneResourceQueryService;
 import com.pip.studio.module.account.service.PlatformRuleValidationService;
 import com.pip.studio.module.content.model.dto.ContentDocumentDTO;
 import com.pip.studio.module.content.service.ContentDocumentService;
@@ -46,6 +47,7 @@ public class SyntheticPublishProjectionService {
     private final PlatformRuleValidationService ruleValidationService;
     private final PublishMediaManifestValidationService mediaValidationService;
     private final PublishPackageProjectorRegistry projectorRegistry;
+    private final PlatformSceneResourceQueryService sceneResources;
 
     /**
      * 用当前已部署投影器、字段规则和媒体规则检查最小合成作品。
@@ -62,7 +64,8 @@ public class SyntheticPublishProjectionService {
             contentDocumentService.validate(document, true);
             Map<Long, ImmutableImageRefDTO> verified = verifiedImages(document);
             ObjectNode requestedFields = requestedFields(scene, rule);
-            var projection = projector.project(document, requestedFields, verified);
+            var styleTemplate = sceneResources.activeStyleTemplate(scene, rule);
+            var projection = projector.project(document, requestedFields, verified, styleTemplate);
             if (projection == null || projection.fields() == null || projection.mediaManifest() == null
                     || !ruleValidationService.acceptsFields(rule, projection.fields())) {
                 return false;

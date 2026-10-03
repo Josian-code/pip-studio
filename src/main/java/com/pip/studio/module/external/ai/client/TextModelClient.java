@@ -1,9 +1,11 @@
 package com.pip.studio.module.external.ai.client;
 
 import com.pip.studio.common.code.Code;
+import com.pip.studio.common.enums.ModelCallObservationStatusEnum;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.util.JsonPayloads;
 import com.pip.studio.module.external.ai.model.dto.TextModelCallRequestDTO;
+import com.pip.studio.module.external.ai.model.dto.TextModelCallEvidenceDTO;
 import com.pip.studio.module.external.ai.model.dto.TextModelCallResultDTO;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.SystemMessage;
@@ -15,6 +17,8 @@ import io.agentscope.core.model.ChatResponse;
 import io.agentscope.core.model.ExecutionConfig;
 import io.agentscope.core.model.GenerateOptions;
 import io.agentscope.core.model.OpenAIChatModel;
+import io.agentscope.core.model.transport.HttpTransportFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
@@ -27,6 +31,7 @@ import java.util.function.Consumer;
  * 文本模型 AgentScope 外部客户端，负责 SDK 调用、协议兼容和异常转换。
  */
 @Component
+@Slf4j
 public class TextModelClient {
 
     /**
@@ -61,7 +66,18 @@ public class TextModelClient {
      * @return 调用结果
      */
     public TextModelCallResultDTO invokeText(TextModelCallRequestDTO request) {
-        return callModel(request == null ? emptyRequest(false) : request.withStream(false), null);
+        return invokeText(request, null);
+    }
+
+    /**
+     * 发起非流式调用，结束时向仅用于观测的接收器交付一次证据，失败也会交付。
+     *
+     * @param request 调用请求
+     * @param evidenceObserver 无秘密证据接收器；不能用作预算提交或可靠账本，接收失败不重试模型
+     * @return 文本及证据；模型异常仍按既有业务错误抛出
+     */
+    public TextModelCallResultDTO invokeText(TextModelCallRequestDTO request, Consumer<TextModelCallEvidenceDTO> evidenceObserver) {
+        return callModel(request == null ? emptyRequest(false) : request.withStream(false), null, evidenceObserver);
     }
 
     /**
@@ -72,34 +88,62 @@ public class TextModelClient {
      * @return 调用结果
      */
     public TextModelCallResultDTO streamText(TextModelCallRequestDTO request, Consumer<String> chunkConsumer) {
-        return callModel(request == null ? emptyRequest(true) : request.withStream(true), chunkConsumer);
+        return streamText(request, chunkConsumer, null);
     }
 
-    private TextModelCallResultDTO callModel(TextModelCallRequestDTO request, Consumer<String> chunkConsumer) {
+    /**
+     * 发起流式调用，保留原有文本回调；正常返回、超时及消费中断均交付一次终态观测。
+     *
+     * @param request 调用请求
+     * @param chunkConsumer 文本接收器
+     * @param evidenceObserver 仅用于观测的无秘密证据接收器，不承担可靠结算
+     * @return 累计文本及证据；不向前台流协议增加事件
+     */
+    public TextModelCallResultDTO streamText(TextModelCallRequestDTO request, Consumer<String> chunkConsumer,
+                                              Consumer<TextModelCallEvidenceDTO> evidenceObserver) {
+        return callModel(request == null ? emptyRequest(true) : request.withStream(true), chunkConsumer, evidenceObserver);
+    }
+
+    private TextModelCallResultDTO callModel(TextModelCallRequestDTO request, Consumer<String> chunkConsumer,
+                                             Consumer<TextModelCallEvidenceDTO> evidenceObserver) {
         String protocol = "anthropic".equals(request.protocol()) ? "anthropic" : "openai";
         int timeoutSeconds = safeTimeoutSeconds(request.timeoutSeconds());
+        TextModelEvidenceCollector collector = new TextModelEvidenceCollector(protocol, request.apiKey());
+        ModelCallObservationStatusEnum callStatus = ModelCallObservationStatusEnum.NOT_STARTED;
         try {
             GenerateOptions options = buildGenerateOptions(request, protocol, timeoutSeconds);
-            ChatModelBase model = createChatModel(request, protocol, options);
+            ChatModelBase model = createChatModel(request, protocol, options, collector);
             List<Msg> messages = List.of(
                     new SystemMessage(JsonPayloads.valueOrEmpty(request.systemPrompt())),
                     new UserMessage(JsonPayloads.valueOrEmpty(request.userPrompt()))
             );
+            callStatus = ModelCallObservationStatusEnum.INTERRUPTED;
             if (request.stream()) {
                 StringBuilder reply = new StringBuilder();
                 model.stream(messages, List.of(), options)
                         .doOnNext(response -> appendStreamResponse(reply, response, chunkConsumer))
                         .blockLast(Duration.ofSeconds(timeoutSeconds + BLOCK_TIMEOUT_GRACE_SECONDS));
-                return new TextModelCallResultDTO(protocol, reply.toString());
+                callStatus = ModelCallObservationStatusEnum.RETURNED;
+                return new TextModelCallResultDTO(protocol, reply.toString(), collector.finish(callStatus));
             }
             List<ChatResponse> responses = model.stream(messages, List.of(), options)
                     .collectList()
                     .block(Duration.ofSeconds(timeoutSeconds + BLOCK_TIMEOUT_GRACE_SECONDS));
-            return new TextModelCallResultDTO(protocol, extractReply(responses));
+            callStatus = ModelCallObservationStatusEnum.RETURNED;
+            return new TextModelCallResultDTO(protocol, extractReply(responses), collector.finish(callStatus));
         } catch (BusinessException ex) {
             throw ex;
         } catch (Exception ex) {
             throw new BusinessException(Code.TEXT_MODEL_REQUEST_FAILED, modelRequestFailedMessage(ex), ex);
+        } finally {
+            TextModelCallEvidenceDTO evidence = collector.finish(callStatus);
+            if (evidenceObserver != null) {
+                try {
+                    evidenceObserver.accept(evidence);
+                } catch (RuntimeException ignored) {
+                    log.warn("Text model evidence observer failed; model request will not be retried");
+                }
+            }
         }
     }
 
@@ -146,7 +190,8 @@ public class TextModelClient {
         return builder.build();
     }
 
-    private ChatModelBase createChatModel(TextModelCallRequestDTO request, String protocol, GenerateOptions options) {
+    private ChatModelBase createChatModel(TextModelCallRequestDTO request, String protocol, GenerateOptions options,
+                                          TextModelEvidenceCollector collector) {
         String apiKey = JsonPayloads.text(request.apiKey());
         String baseUrl = trimTrailingSlash(request.baseUrl());
         String modelName = JsonPayloads.text(request.model());
@@ -165,6 +210,7 @@ public class TextModelClient {
                 .modelName(modelName)
                 .stream(request.stream())
                 .generateOptions(options)
+                .httpTransport(new TextModelEvidenceTransport(HttpTransportFactory.getDefault(), collector))
                 .build();
     }
 

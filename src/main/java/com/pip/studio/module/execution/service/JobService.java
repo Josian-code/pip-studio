@@ -902,6 +902,12 @@ public class JobService {
     @Transactional(rollbackFor = Exception.class)
     public TbJob createJob(WorkspaceRequestContext context, JobCreateForm request) {
         requireWorkspaceMember(context);
+        String requestedType = request == null ? "" : blankDefault(request.getJobType(), "").trim();
+        // 旧微信投递任务只允许作为历史数据被回收、核对或由旧 Worker 收尾，
+        // 新入口不得再写入同名任务，否则会重新打开第二套发布状态机。
+        if (LegacyPublishJobTypeEnum.contains(requestedType)) {
+            throw new BusinessException(Code.PUBLISH_LEGACY_ENTRY_RETIRED);
+        }
         if (request.getCommandId() != null) {
             commandApplicationService.requireCommandRef(context.getWorkspaceId(), request.getCommandId());
         }
@@ -923,7 +929,7 @@ public class JobService {
         job.setUserId(context.getOperatorUserId());
         job.setAccountId(request.getAccountId());
         job.setArticleId(request.getArticleId());
-        job.setType(request.getJobType().trim());
+        job.setType(requestedType);
         job.setStatus("queued");
         job.setInputJson(normalizeJson(request.getInputJson(), "inputJson"));
         job.setOutputJson("{}");
@@ -1062,12 +1068,15 @@ public class JobService {
         }
         LinkedHashMap<String, JobCreateForm> formsByKey = new LinkedHashMap<>();
         for (JobCreateForm request : requests) {
+            String requestedType = request == null ? "" : blankDefault(request.getJobType(), "").trim();
             if (request == null
-                    || request.getJobType() == null
-                    || request.getJobType().isBlank()
+                    || requestedType.isBlank()
                     || request.getJobKey() == null
                     || request.getJobKey().isBlank()) {
                 throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+            }
+            if (LegacyPublishJobTypeEnum.contains(requestedType)) {
+                throw new BusinessException(Code.PUBLISH_LEGACY_ENTRY_RETIRED);
             }
             if (request.getWorkspaceId() != null
                     && !context.getWorkspaceId().equals(request.getWorkspaceId())) {
@@ -1089,6 +1098,7 @@ public class JobService {
                 continue;
             }
             JobCreateForm request = entry.getValue();
+            String requestedType = blankDefault(request.getJobType(), "").trim();
             TbJob job = new TbJob();
             job.setId(IdWorker.getId());
             job.setWorkspaceId(context.getWorkspaceId());
@@ -1099,7 +1109,7 @@ public class JobService {
             job.setUserId(context.getOperatorUserId());
             job.setAccountId(request.getAccountId());
             job.setArticleId(request.getArticleId());
-            job.setType(request.getJobType().trim());
+            job.setType(requestedType);
             job.setStatus(STATUS_QUEUED);
             job.setInputJson(normalizeJson(request.getInputJson(), "inputJson"));
             job.setOutputJson("{}");

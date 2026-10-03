@@ -2,8 +2,11 @@ package com.pip.studio.module.publish.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.pip.studio.common.code.Code;
+import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.module.audit.service.AuditLogService;
 import com.pip.studio.module.account.model.dto.PlatformAccountPublishCredentialDTO;
+import com.pip.studio.module.account.model.dto.PlatformAccountCredentialReadinessDTO;
 import com.pip.studio.module.account.model.dto.PlatformAccountShellDTO;
 import com.pip.studio.module.content.entity.TbArticle;
 import com.pip.studio.module.content.model.dto.ArticlePublishSnapshotDTO;
@@ -49,8 +52,11 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.nio.file.Path;
+import java.io.IOException;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
@@ -77,6 +83,9 @@ class PublishAdapterRoutingTest {
 
     @Mock
     private PublishClient publishClient;
+
+    @Mock
+    private LegacyPublishDistributionGuardService legacyDistributionGuard;
 
     @Mock
     private MediaReferenceService mediaReferenceApplicationService;
@@ -112,32 +121,36 @@ class PublishAdapterRoutingTest {
     private AuditLogService auditLogService;
 
     @Test
-    void wechatDraftExecutionDelegatesArticleDraftCreationToAdapter() throws Exception {
-        TbArticle article = article();
-        ArticlePublishSnapshotDTO articleSnapshot = articleSnapshot(article);
-        PlatformAccountShellDTO platformAccount = platformAccount();
-        PlatformAccountPublishCredentialDTO credential = publishCredential(platformAccount);
-        WechatDraftCreationResult draft = new WechatDraftCreationResult("wechat-media-1", 0, 0);
+    void retiredArticleSubmissionCannotInvokeAdapterOrCreateLegacyFacts() {
+        assertThatThrownBy(() -> wechatPublishSubmissionService().submitArticleDraftAction(
+                new UserRefDTO(9L, "owner", "user"), 101L, "标题", "摘要", null, null))
+                .isInstanceOf(BusinessException.class).extracting("codeInt")
+                .isEqualTo(Code.PUBLISH_LEGACY_ENTRY_RETIRED.getCode());
+        org.mockito.Mockito.verifyNoInteractions(contentApplicationService, publishApplicationService,
+                platformAccountService, commandApplicationService, jobApplicationService, publishClient);
+    }
 
-        when(contentApplicationService.findArticlePublishSnapshot(article.getId())).thenReturn(articleSnapshot);
-        when(contentApplicationService.markArticleReadyToPublish(eq(article.getId()), any(String.class), any(String.class), eq("")))
-                .thenReturn(articleSnapshot);
-        when(platformAccountService.wechatPublishCredential(article.getUserId(), (Long) null)).thenReturn(credential);
-        when(publishClient.createArticleDraft(any(WechatArticleDraftRequest.class))).thenReturn(draft);
+    @Test
+    void wechatDraftExecutionRejectsPayloadAccountDifferentFromPersistedJob() {
+        TbJob task = wechatDraftJob();
+        task.setAccountId(20L);
 
-        WechatDraftPublishResult result = wechatDraftExecutionService().publishArticle(article.getId(), "");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> wechatDraftExecutionService().executeJobDraft(jobRef(task)))
+                .isInstanceOf(com.pip.studio.common.exception.BusinessException.class)
+                .extracting("codeInt").isEqualTo(Code.ARTICLE_PUBLISH_PARAM_INVALID.getCode());
+        org.mockito.Mockito.verifyNoInteractions(publishClient);
+    }
 
-        ArgumentCaptor<WechatArticleDraftRequest> requestCaptor = ArgumentCaptor.forClass(WechatArticleDraftRequest.class);
-        verify(publishClient).createArticleDraft(requestCaptor.capture());
-        WechatArticleDraftRequest request = requestCaptor.getValue();
-        assertThat(result.success()).isTrue();
-        assertThat(result.output().mediaId()).isEqualTo("wechat-media-1");
-        assertThat(request.appid()).isEqualTo(credential.getWechatAppId());
-        assertThat(request.secret()).isEqualTo(credential.getWechatSecret());
-        assertThat(request.title()).isEqualTo(article.getTitle());
-        assertThat(request.html()).contains("正文");
-        assertThat(request.inlineImages()).isEmpty();
-        verify(contentApplicationService).markArticlePublished(article.getId(), "wechat-media-1");
+    @Test
+    void revokedPublishPermissionStopsJobBeforePlatformCall() {
+        TbJob task = wechatDraftJob();
+        org.mockito.Mockito.doThrow(new com.pip.studio.common.exception.BusinessException(Code.WORKSPACE_FORBIDDEN))
+                .when(publishApplicationService).requireSubmissionPermission(task.getWorkspaceId(), task.getUserId());
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> wechatDraftExecutionService().executeJobDraft(jobRef(task)))
+                .isInstanceOf(com.pip.studio.common.exception.BusinessException.class)
+                .extracting("codeInt").isEqualTo(Code.WORKSPACE_FORBIDDEN.getCode());
+        org.mockito.Mockito.verifyNoInteractions(publishClient, platformAccountService, contentApplicationService);
     }
 
     @Test
@@ -156,13 +169,22 @@ class PublishAdapterRoutingTest {
                 .thenReturn(articleSnapshot);
         when(contentApplicationService.markArticlePublished(article.getId(), "wechat-media-1")).thenReturn(articleSnapshot);
         when(userApplicationService.userRef(article.getUserId())).thenReturn(userRef);
-        when(platformAccountService.wechatPublishCredential(article.getUserId(), platformAccount.getId())).thenReturn(credential);
-        when(platformAccountService.shellById(article.getUserId(), platformAccount.getId())).thenReturn(platformAccount);
+        when(platformAccountService.wechatPublishCredentialForContext(any(WorkspaceRequestContext.class),
+                eq(platformAccount.getId()))).thenReturn(credential);
+        when(platformAccountService.shellForContext(any(WorkspaceRequestContext.class),
+                eq(platformAccount.getId()))).thenReturn(platformAccount);
         when(publishClient.createArticleDraft(any(WechatArticleDraftRequest.class))).thenReturn(draft);
+        when(publishApplicationService.recordArticleDraftAttempt(eq(userRef), eq(platformAccount),
+                eq(articleSnapshot), eq(jobRef(task)), eq(8001L), eq(true), any(), any()))
+                .thenReturn(publishAttempt());
 
         WechatDraftPublishResult result = wechatDraftExecutionService().executeJobDraft(jobRef(task));
 
         assertThat(result.success()).isTrue();
+        verify(legacyDistributionGuard).requireLegacyExecutionAllowed(eq(jobRef(task)), eq(8001L),
+                eq(PublishService.PACKAGE_TYPE_WECHAT_ARTICLE_DRAFT));
+        verify(legacyDistributionGuard).startLegacyDispatch(eq(jobRef(task)), eq(8001L),
+                eq(PublishService.PACKAGE_TYPE_WECHAT_ARTICLE_DRAFT));
         verify(publishApplicationService).recordArticleDraftAttempt(
                 eq(userRef),
                 eq(platformAccount),
@@ -176,24 +198,114 @@ class PublishAdapterRoutingTest {
     }
 
     @Test
-    void stickerPublishSubmitCreatesQueuedJobWithoutCallingAdapter() throws Exception {
+    void articleProviderFailureAfterDispatchRemainsUnknownWithoutFailedAttempt() throws Exception {
+        TbJob task = prepareLegacyArticleDispatch();
+        when(publishClient.createArticleDraft(any(WechatArticleDraftRequest.class)))
+                .thenThrow(new IOException("provider response lost"));
+
+        WechatDraftPublishResult result = wechatDraftExecutionService().executeJobDraft(jobRef(task));
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.externalEffectUnknown()).isTrue();
+        assertThat(result.output().publishPackageId()).isEqualTo(8001L);
+        assertThat(result.output().mediaId()).isBlank();
+        assertThat(result.message()).contains("禁止自动重发");
+        verify(legacyDistributionGuard).startLegacyDispatch(eq(jobRef(task)), eq(8001L),
+                eq(PublishService.PACKAGE_TYPE_WECHAT_ARTICLE_DRAFT));
+        verify(publishApplicationService, never()).recordArticleDraftAttempt(any(), any(), any(),
+                any(), any(), eq(false), any(), any());
+    }
+
+    @Test
+    void articleLocalWriteFailureAfterRemoteSuccessPreservesMediaId() throws Exception {
+        TbJob task = prepareLegacyArticleDispatch();
+        when(publishClient.createArticleDraft(any(WechatArticleDraftRequest.class)))
+                .thenReturn(new WechatDraftCreationResult("remote-article-1", 0, 0));
+        org.mockito.Mockito.doThrow(new IllegalStateException("local write failed"))
+                .when(contentApplicationService).markArticlePublished(401L, "remote-article-1");
+
+        WechatDraftPublishResult result = wechatDraftExecutionService().executeJobDraft(jobRef(task));
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.externalEffectUnknown()).isTrue();
+        assertThat(result.output().mediaId()).isEqualTo("remote-article-1");
+        assertThat(result.output().articleId()).isEqualTo(401L);
+        verify(publishApplicationService, never()).recordArticleDraftAttempt(any(), any(), any(),
+                any(), any(), eq(false), any(), any());
+    }
+
+    @Test
+    void articleMissingAttemptAfterRemoteSuccessIsUnknown() throws Exception {
+        TbJob task = prepareLegacyArticleDispatch();
+        when(publishClient.createArticleDraft(any(WechatArticleDraftRequest.class)))
+                .thenReturn(new WechatDraftCreationResult("remote-article-2", 0, 0));
+        when(contentApplicationService.markArticlePublished(401L, "remote-article-2"))
+                .thenReturn(articleSnapshot(article()));
+
+        WechatDraftPublishResult result = wechatDraftExecutionService().executeJobDraft(jobRef(task));
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.externalEffectUnknown()).isTrue();
+        assertThat(result.output().mediaId()).isEqualTo("remote-article-2");
+        verify(publishApplicationService).recordArticleDraftAttempt(any(), any(), any(),
+                any(), eq(8001L), eq(true), any(), any());
+    }
+
+    @Test
+    void articleUnknownJobIgnoresLateCancellation() throws Exception {
+        TbJob task = wechatDraftJob();
+        task.setCancelRequested(true);
+        stubLegacyJobFinish(task);
+        when(wechatDraftExecutionApplicationService.executeJobDraft(jobRef(task)))
+                .thenReturn(new WechatDraftPublishResult(false, true, "平台结果待核对",
+                        WechatDraftPublishOutput.article(401L).withPublishPackageId(8001L)
+                                .withMediaId("remote-article-3")));
+
+        wechatDraftJobService().executeClaimedJob(task);
+
+        assertThat(task.getStatus()).isEqualTo("unknown");
+        JsonNode output = parseJson(task.getOutputJson());
+        assertThat(output.path("externalEffectUnknown").asBoolean()).isTrue();
+        assertThat(output.path("media_id").asText()).isEqualTo("remote-article-3");
+        org.mockito.Mockito.verifyNoInteractions(billingService);
+    }
+
+    @Test
+    void articleSuccessfulRemoteResultIgnoresLateCancellation() throws Exception {
+        TbJob task = wechatDraftJob();
+        task.setCancelRequested(true);
+        stubLegacyJobFinish(task);
+        when(wechatDraftExecutionApplicationService.executeJobDraft(jobRef(task)))
+                .thenReturn(new WechatDraftPublishResult(true, "微信草稿已创建",
+                        WechatDraftPublishOutput.article(401L).withPublishPackageId(8001L)
+                                .withPublishAttemptId(8801L).withMediaId("remote-article-4")));
+
+        wechatDraftJobService().executeClaimedJob(task);
+
+        assertThat(task.getStatus()).isEqualTo("completed");
+        assertThat(parseJson(task.getOutputJson()).path("media_id").asText())
+                .isEqualTo("remote-article-4");
+    }
+
+    private TbJob prepareLegacyArticleDispatch() {
+        TbJob task = wechatDraftJob();
+        TbArticle article = article();
+        ArticlePublishSnapshotDTO snapshot = articleSnapshot(article);
+        PlatformAccountShellDTO account = platformAccount();
+        when(contentApplicationService.findArticlePublishSnapshot(401L)).thenReturn(snapshot);
+        when(contentApplicationService.markArticleReadyToPublish(eq(401L), any(), any(), any()))
+                .thenReturn(snapshot);
+        when(platformAccountService.wechatPublishCredentialForContext(
+                any(WorkspaceRequestContext.class), eq(200L))).thenReturn(publishCredential(account));
+        return task;
+    }
+
+    @Test
+    void legacyStickerSubmissionRejectsWithoutCreatingJobOrCallingAdapter() throws Exception {
         TbUser user = user();
         UserRefDTO userRef = userRef(user);
         PlatformAccountShellDTO platformAccount = platformAccount();
-        TbWorkspace workspace = workspace();
-        TbContentItem contentItem = stickerContentItem();
-        TbPublishPackage publishPackage = stickerPublishPackage();
-        PlatformAccountPublishCredentialDTO credential = publishCredential(platformAccount);
-
-        when(workspaceApplicationService.ensureDefaultWorkspaceId(userRef.userId(), userRef.name())).thenReturn(workspace.getId());
-        when(workspaceApplicationService.ensureDefaultWorkspaceId(user.getId(), "")).thenReturn(workspace.getId());
-        when(commandApplicationService.requireCommandRef(workspace.getId(), 701L)).thenReturn(commandRef(command(701L, CommandService.STATUS_APPROVED)));
-        when(platformAccountService.wechatPublishCredential(userRef.userId(), platformAccount)).thenReturn(credential);
-        when(contentApplicationService.saveStickerPostPublishPayload(any(UserRefDTO.class), any(), any())).thenReturn(new StickerPostPublishPayloadResult(contentItem.getId(), null));
-        when(publishApplicationService.prepareStickerDraftPackage(any(), any(), eq(contentItem.getId()), any(), any())).thenReturn(publishPackage);
-        when(jobApplicationService.createJobRef(any(), any())).thenReturn(jobRef(stickerPublishJob()));
-
-        WechatPublishSubmissionService.WechatPublishResult result = wechatPublishSubmissionService().submitStickerPostDraftForAccount(
+        assertThatThrownBy(() -> wechatPublishSubmissionService().submitStickerPostDraftForAccount(
                 userRef,
                 platformAccount,
                 WechatPublishSubmissionService.StickerDraftRequest.scheduled(
@@ -203,32 +315,18 @@ class PublishAdapterRoutingTest {
                         "一张图讲清楚增长飞轮",
                         List.of(WechatPublishSubmissionService.StickerDraftImageRequest.ready("/material/stickers/test.png", "test.png"))
                 )
-        );
-
-        assertThat(result.success()).isTrue();
-        assertThat(result.payload().getTaskId()).isEqualTo(9002L);
-        assertThat(result.payload().getPublishPackageId()).isEqualTo(publishPackage.getId());
-        assertThat(result.payload().getContentItemId()).isEqualTo(contentItem.getId());
-        ArgumentCaptor<JobCreateForm> taskCaptor = ArgumentCaptor.forClass(JobCreateForm.class);
-        verify(jobApplicationService).createJobRef(any(), taskCaptor.capture());
-        JobCreateForm queued = taskCaptor.getValue();
-        assertThat(queued.getJobType()).isEqualTo("sticker_publish");
-        assertThat(parseJson(queued.getInputJson()).path("publishPackageId").asLong()).isEqualTo(publishPackage.getId());
-        verify(publishApplicationService).markPackageSubmitted(eq(userRef), eq(platformAccount), eq(publishPackage.getId()), eq(9002L));
+        )).isInstanceOf(BusinessException.class)
+                .extracting("codeInt").isEqualTo(Code.PUBLISH_LEGACY_ENTRY_RETIRED.getCode());
+        verify(jobApplicationService, never()).createJobRef(any(), any());
+        verify(contentApplicationService, never()).saveStickerPostPublishPayload(any(UserRefDTO.class), any(), any());
+        verify(publishApplicationService, never()).prepareStickerDraftPackage(any(), any(), any(), any(), any());
         verify(publishClient, never()).createNewspicDraft(any(WechatNewspicDraftRequest.class));
-        verify(publishApplicationService, never()).recordStickerDraftAttempt(
-                eq(userRef),
-                eq(platformAccount),
-                eq(publishPackage),
-                anyBoolean(),
-                any(String.class),
-                any(JsonNode.class)
-        );
     }
 
     @Test
     void stickerPublishJobLinksJobArtifactToPublishAttempt() throws Exception {
         TbJob task = stickerPublishJob();
+        stubLegacyJobFinish(task);
         TbPublishAttempt attempt = publishAttempt();
         StickerDraftPublishOutput output = new StickerDraftPublishOutput(
                 300L,
@@ -240,15 +338,12 @@ class PublishAdapterRoutingTest {
                 701L
         );
 
-        when(jobMapper.selectById(task.getId())).thenReturn(task);
         when(wechatPublishSubmissionApplicationService.executeStickerPostDraftJob(jobRef(task)))
                 .thenReturn(new StickerDraftPublishResult(true, "公众号贴图草稿已发送到微信草稿箱。", output));
 
         stickerPublishJobService().executeClaimedJob(task);
 
-        ArgumentCaptor<TbJob> taskCaptor = ArgumentCaptor.forClass(TbJob.class);
-        verify(jobMapper).updateById(taskCaptor.capture());
-        JsonNode outputJson = parseJson(taskCaptor.getValue().getOutputJson());
+        JsonNode outputJson = parseJson(task.getOutputJson());
         assertThat(outputJson.path("publishAttemptId").asLong()).isEqualTo(attempt.getId());
         assertThat(outputJson.path("publishPackageId").asLong()).isEqualTo(8001L);
         assertThat(outputJson.path("media_id").asText()).isEqualTo("wechat-newspic-1");
@@ -298,18 +393,160 @@ class PublishAdapterRoutingTest {
     }
 
     @Test
-    void stickerPublishStopsBeforeAdapterWhenCommandStillAwaitsConfirmation() throws Exception {
+    void stickerProviderFailureAfterDispatchRemainsUnknownWithoutFailedAttempt() throws Exception {
+        TbJob task = prepareLegacyStickerDispatch();
+        when(publishClient.createNewspicDraft(any(WechatNewspicDraftRequest.class)))
+                .thenThrow(new IllegalStateException("provider response lost"));
+
+        StickerDraftPublishResult result = wechatPublishSubmissionService().executeStickerPostDraftJob(jobRef(task));
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.externalEffectUnknown()).isTrue();
+        assertThat(result.output().mediaId()).isBlank();
+        assertThat(result.output().publishPackageId()).isEqualTo(8001L);
+        assertThat(result.message()).contains("禁止自动重发");
+        verify(legacyDistributionGuard).startLegacyDispatch(eq(jobRef(task)), eq(8001L),
+                eq(PublishService.PACKAGE_TYPE_WECHAT_NEWSPIC_DRAFT));
+        verify(publishApplicationService, never()).recordStickerDraftAttempt(any(), any(), any(),
+                eq(false), any(), any());
+    }
+
+    @Test
+    void stickerLocalWriteFailureAfterRemoteSuccessKeepsMediaIdForReconciliation() throws Exception {
+        TbJob task = prepareLegacyStickerDispatch();
+        when(publishClient.createNewspicDraft(any(WechatNewspicDraftRequest.class)))
+                .thenReturn(new WechatDraftCreationResult("remote-media-1", 1, 0));
+        when(contentApplicationService.saveStickerPostPublishPayload(any(), any(), any()))
+                .thenReturn(new StickerPostPublishPayloadResult(300L, OBJECT_MAPPER.createObjectNode()))
+                .thenThrow(new IllegalStateException("local write failed"));
+
+        StickerDraftPublishResult result = wechatPublishSubmissionService().executeStickerPostDraftJob(jobRef(task));
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.externalEffectUnknown()).isTrue();
+        assertThat(result.output().mediaId()).isEqualTo("remote-media-1");
+        assertThat(result.output().contentItemId()).isEqualTo(300L);
+        assertThat(result.message()).contains("本地结果未完整保存");
+        verify(publishApplicationService, never()).recordStickerDraftAttempt(any(), any(), any(),
+                eq(false), any(), any());
+    }
+
+    @Test
+    void stickerMissingAttemptAfterRemoteSuccessIsUnknown() throws Exception {
+        TbJob task = prepareLegacyStickerDispatch();
+        when(publishClient.createNewspicDraft(any(WechatNewspicDraftRequest.class)))
+                .thenReturn(new WechatDraftCreationResult("remote-media-2", 1, 0));
+
+        StickerDraftPublishResult result = wechatPublishSubmissionService().executeStickerPostDraftJob(jobRef(task));
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.externalEffectUnknown()).isTrue();
+        assertThat(result.output().mediaId()).isEqualTo("remote-media-2");
+        verify(publishApplicationService).recordStickerDraftAttempt(any(), any(), any(),
+                eq(true), any(), any());
+    }
+
+    @Test
+    void stickerBlankMediaIdAfterDispatchIsUnknownWithoutSuccessAttempt() throws Exception {
+        TbJob task = prepareLegacyStickerDispatch();
+        when(publishClient.createNewspicDraft(any(WechatNewspicDraftRequest.class)))
+                .thenReturn(new WechatDraftCreationResult("", 1, 0));
+
+        StickerDraftPublishResult result = wechatPublishSubmissionService().executeStickerPostDraftJob(jobRef(task));
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.externalEffectUnknown()).isTrue();
+        assertThat(result.output().mediaId()).isBlank();
+        verify(publishApplicationService, never()).recordStickerDraftAttempt(any(), any(), any(),
+                eq(true), any(), any());
+    }
+
+    @Test
+    void stickerUnknownJobCannotBeCanceledOrMarkedAsCompleted() {
+        TbJob task = stickerPublishJob();
+        task.setCancelRequested(true);
+        stubLegacyJobFinish(task);
+        when(wechatPublishSubmissionApplicationService.executeStickerPostDraftJob(jobRef(task)))
+                .thenReturn(new StickerDraftPublishResult(false, true, "平台结果待核对",
+                        new StickerDraftPublishOutput(300L, 8001L, null, "remote-media-1", 1,
+                                "平台结果待核对", 701L)));
+
+        stickerPublishJobService().executeClaimedJob(task);
+
+        assertThat(task.getStatus()).isEqualTo("unknown");
+        JsonNode output = parseJson(task.getOutputJson());
+        assertThat(output.path("externalEffectUnknown").asBoolean()).isTrue();
+        assertThat(output.path("media_id").asText()).isEqualTo("remote-media-1");
+        assertThat(output.has("published")).isFalse();
+        org.mockito.Mockito.verifyNoInteractions(billingService);
+    }
+
+    @Test
+    void stickerSuccessfulRemoteResultIsNotOverwrittenByLateCancellation() {
+        TbJob task = stickerPublishJob();
+        task.setCancelRequested(true);
+        stubLegacyJobFinish(task);
+        when(wechatPublishSubmissionApplicationService.executeStickerPostDraftJob(jobRef(task)))
+                .thenReturn(new StickerDraftPublishResult(true, "微信草稿已创建",
+                        new StickerDraftPublishOutput(300L, 8001L, 8801L, "remote-media-1", 1, "", 701L)));
+
+        stickerPublishJobService().executeClaimedJob(task);
+
+        assertThat(task.getStatus()).isEqualTo("completed");
+        assertThat(parseJson(task.getOutputJson()).path("media_id").asText()).isEqualTo("remote-media-1");
+    }
+
+    @Test
+    void stickerJobWriteFailureAfterRemoteSuccessDoesNotRetryAsFailed() {
+        TbJob task = stickerPublishJob();
+        when(jobApplicationService.finishLegacyPublishJob(eq(task), eq("completed"), any(), any()))
+                .thenThrow(new IllegalStateException("database unavailable"));
+        when(wechatPublishSubmissionApplicationService.executeStickerPostDraftJob(jobRef(task)))
+                .thenReturn(new StickerDraftPublishResult(true, "微信草稿已创建",
+                        new StickerDraftPublishOutput(300L, 8001L, 8801L, "remote-media-1", 1, "", 701L)));
+
+        assertThatThrownBy(() -> stickerPublishJobService().executeClaimedJob(task))
+                .isInstanceOf(IllegalStateException.class);
+        verify(jobApplicationService, org.mockito.Mockito.times(1))
+                .finishLegacyPublishJob(eq(task), eq("completed"), any(), any());
+    }
+
+    private TbJob prepareLegacyStickerDispatch() throws Exception {
+        TbJob task = stickerPublishJob();
+        task.setInputJson("""
+                {"contentItemId":300,"publishPackageId":8001,"title":"贴图标题",
+                 "images":[{"url":"/material/stickers/ready.png","status":"ready"}]}
+                """);
+        PlatformAccountShellDTO account = PlatformAccountShellDTO.builder()
+                .id(200L).workspaceId(100L).platformKey("wechat_mp").name("公众号")
+                .wechatAppId("appid").wechatSecret("secret").build();
+        TbPublishPackage publishPackage = new TbPublishPackage();
+        publishPackage.setId(8001L);
+        publishPackage.setContentItemId(300L);
+        when(userApplicationService.userRef(9L)).thenReturn(new UserRefDTO(9L, "owner", "user"));
+        when(platformAccountService.shellForContext(any(WorkspaceRequestContext.class), eq(200L)))
+                .thenReturn(account);
+        when(platformAccountService.wechatPublishCredentialForContext(any(WorkspaceRequestContext.class), eq(200L)))
+                .thenReturn(publishCredential(account));
+        when(platformAccountService.wechatCredentialReadinessForContext(any(WorkspaceRequestContext.class), eq(200L)))
+                .thenReturn(new PlatformAccountCredentialReadinessDTO(200L, "appid", true, "active"));
+        when(publishApplicationService.requirePublishPackage(100L, 8001L)).thenReturn(publishPackage);
+        when(workspaceApplicationService.ensureDefaultWorkspaceId(9L, "owner")).thenReturn(100L);
+        CommandRefDTO approved = commandRef(command(701L, CommandService.STATUS_APPROVED));
+        when(commandApplicationService.requireCommandRef(100L, 701L)).thenReturn(approved);
+        when(contentApplicationService.saveStickerPostPublishPayload(any(), any(), any()))
+                .thenReturn(new StickerPostPublishPayloadResult(300L, OBJECT_MAPPER.createObjectNode()));
+        when(mediaReferenceApplicationService.resolveMediaPath("/material/stickers/ready.png"))
+                .thenReturn(Path.of("/tmp/sticker-ready.png"));
+        return task;
+    }
+
+    @Test
+    void retiredStickerSubmissionDoesNotConfirmOldCommand() throws Exception {
         TbUser user = user();
         UserRefDTO userRef = userRef(user);
         PlatformAccountShellDTO platformAccount = platformAccount();
-        TbWorkspace workspace = workspace();
-        when(workspaceApplicationService.ensureDefaultWorkspaceId(userRef.userId(), userRef.name())).thenReturn(workspace.getId());
-        when(commandApplicationService.requireCommandRef(workspace.getId(), 701L))
-                .thenReturn(commandRef(command(701L, CommandService.STATUS_AWAITING_CONFIRMATION)));
-        when(platformAccountService.wechatPublishCredential(userRef.userId(), platformAccount)).thenReturn(publishCredential(platformAccount));
-        when(commandApplicationService.isAwaitingConfirmation(any(CommandRefDTO.class))).thenCallRealMethod();
-
-        WechatPublishSubmissionService.WechatPublishResult result = wechatPublishSubmissionService().submitStickerPostDraftForAccount(
+        assertThatThrownBy(() -> wechatPublishSubmissionService().submitStickerPostDraftForAccount(
                 userRef,
                 platformAccount,
                 WechatPublishSubmissionService.StickerDraftRequest.scheduled(
@@ -319,13 +556,9 @@ class PublishAdapterRoutingTest {
                         "一张图讲清楚增长飞轮",
                         List.of(WechatPublishSubmissionService.StickerDraftImageRequest.ready("/material/stickers/test.png", "test.png"))
                 )
-        );
-
-        assertThat(result.success()).isFalse();
-        assertThat(result.code()).isEqualTo(com.pip.studio.common.code.Code.COMMAND_STATUS_INVALID);
-        assertThat(result.payload().getCommandId()).isEqualTo(701L);
-        assertThat(result.payload().getCommandStatus()).isEqualTo(CommandService.STATUS_AWAITING_CONFIRMATION);
-        assertThat(result.payload().getNextAction()).isEqualTo("confirmCommand");
+        )).isInstanceOf(BusinessException.class)
+                .extracting("codeInt").isEqualTo(Code.PUBLISH_LEGACY_ENTRY_RETIRED.getCode());
+        verify(commandApplicationService, never()).requireCommandRef(any(), any());
         verify(contentApplicationService, never()).saveStickerPostPublishPayload(any(UserRefDTO.class), any(), any());
         verify(publishApplicationService, never()).prepareStickerDraftPackage(any(), any(), any(), any(), any());
         verify(publishClient, never()).createNewspicDraft(any(WechatNewspicDraftRequest.class));
@@ -335,6 +568,7 @@ class PublishAdapterRoutingTest {
     void wechatDraftJobLinksJobArtifactToPublishAttempt() throws Exception {
         TbArticle article = article();
         TbJob task = wechatDraftJob();
+        stubLegacyJobFinish(task);
         TbPublishAttempt attempt = publishAttempt();
         WechatDraftPublishOutput publishOutput = WechatDraftPublishOutput.article(article.getId())
                 .withPublishPackageId(8001L)
@@ -342,15 +576,12 @@ class PublishAdapterRoutingTest {
                 .withMediaId("wechat-media-1")
                 .withInlineImageCount(0);
 
-        when(jobMapper.selectById(task.getId())).thenReturn(task);
         when(wechatDraftExecutionApplicationService.executeJobDraft(jobRef(task)))
                 .thenReturn(new WechatDraftPublishResult(true, "已推送到微信草稿箱，media_id: wechat-media-1", publishOutput));
 
         wechatDraftJobService().executeClaimedJob(task);
 
-        ArgumentCaptor<TbJob> taskCaptor = ArgumentCaptor.forClass(TbJob.class);
-        verify(jobMapper).updateById(taskCaptor.capture());
-        JsonNode output = parseJson(taskCaptor.getValue().getOutputJson());
+        JsonNode output = parseJson(task.getOutputJson());
         assertThat(output.path("publishAttemptId").asLong()).isEqualTo(attempt.getId());
 
         ArgumentCaptor<JsonNode> artifactPayloadCaptor = ArgumentCaptor.forClass(JsonNode.class);
@@ -387,6 +618,16 @@ class PublishAdapterRoutingTest {
         );
     }
 
+    private void stubLegacyJobFinish(TbJob task) {
+        when(jobApplicationService.finishLegacyPublishJob(eq(task), any(), any(), any()))
+                .thenAnswer(invocation -> {
+                    task.setStatus(invocation.getArgument(1));
+                    task.setOutputJson(invocation.<JsonNode>getArgument(2).toString());
+                    task.setMessage(invocation.getArgument(3));
+                    return task;
+                });
+    }
+
     private JsonNode parseJson(String value) {
         try {
             return OBJECT_MAPPER.readTree(value);
@@ -401,6 +642,7 @@ class PublishAdapterRoutingTest {
                 userApplicationService,
                 platformAccountService,
                 publishApplicationService,
+                legacyDistributionGuard,
                 publishClient,
                 mediaReferenceApplicationService,
                 new TemplateAssetResourceService()
@@ -411,13 +653,11 @@ class PublishAdapterRoutingTest {
         return new WechatPublishSubmissionService(
                 userApplicationService,
                 platformAccountService,
-                null,
-                null,
                 contentApplicationService,
                 publishApplicationService,
+                legacyDistributionGuard,
                 workspaceApplicationService,
                 commandApplicationService,
-                jobApplicationService,
                 mediaReferenceApplicationService,
                 publishClient
         );
@@ -460,6 +700,7 @@ class PublishAdapterRoutingTest {
 
     private TbArticle article() {
         TbArticle article = new TbArticle();
+        article.setWorkspaceId(100L);
         article.setId(401L);
         article.setUserId(9L);
         article.setAccountId(20L);
@@ -494,7 +735,7 @@ class PublishAdapterRoutingTest {
         task.setWorkspaceId(100L);
         task.setCommandId(701L);
         task.setUserId(9L);
-        task.setAccountId(20L);
+        task.setAccountId(200L);
         task.setArticleId(401L);
         task.setType("article_publish");
         task.setStatus("running");

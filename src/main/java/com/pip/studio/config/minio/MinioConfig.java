@@ -41,6 +41,11 @@ public class MinioConfig {
     private String bucket = "pip-studio";
 
     /**
+     * 平台联调原件的独立私有 Bucket；部署时必须核实无匿名读取权限。
+     */
+    private String evidenceBucket = "pip-studio-evidence";
+
+    /**
      * 创建支持普通对象和分片上传的 MinIO 客户端。
      *
      * @return MinIO 客户端

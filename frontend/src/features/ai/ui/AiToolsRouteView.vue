@@ -160,7 +160,7 @@ function internalToolPath(tool: AiToolItem) {
   if (tool.category === "media") return "/materials";
   if (tool.id === "hotspot-radar") return "/ideas";
   if (tool.category === "publish") return "/drafts";
-  return "/articles/new";
+  return "/creation";
 }
 
 function searchTools() {

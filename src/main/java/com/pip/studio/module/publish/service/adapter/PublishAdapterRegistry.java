@@ -171,9 +171,9 @@ public class PublishAdapterRegistry {
 
     /** 规则只能收窄已声明字段、媒体和样式范围；未知字段即使没有 type 也不能放行。 */
     private boolean supportsRule(PublishAdapterDescriptorDTO.CombinationDTO value, PlatformRuleSpecDTO rule) {
-        if (!value.connectionStrategyKeys().contains(rule.connectionStrategyKey())
-                || !value.stylePolicies().getOrDefault(rule.stylePolicyKey(), java.util.Set.of())
-                .contains(rule.stylePolicyVersion())) {
+        var styleVersions = value.stylePolicies().getOrDefault(rule.stylePolicyKey(), java.util.Set.of());
+        boolean styleSupported = styleVersions.contains(rule.stylePolicyVersion());
+        if (!value.connectionStrategyKeys().contains(rule.connectionStrategyKey()) || !styleSupported) {
             return false;
         }
         var properties = rule.fieldsSchema().path(SCHEMA_PROPERTIES);

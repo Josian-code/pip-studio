@@ -84,13 +84,6 @@ class ArticlePublishJobServiceTest {
         task.setUserId(9L);
         task.setAccountId(200L);
         task.setType("article_publish");
-        TbJob latest = new TbJob();
-        latest.setId(task.getId());
-        latest.setWorkspaceId(task.getWorkspaceId());
-        latest.setCommandId(task.getCommandId());
-        latest.setUserId(task.getUserId());
-        latest.setAccountId(task.getAccountId());
-        latest.setCancelRequested(false);
         TbJob persisted = new TbJob();
         persisted.setId(task.getId());
         persisted.setWorkspaceId(task.getWorkspaceId());
@@ -106,13 +99,17 @@ class ArticlePublishJobServiceTest {
                 .withCommandId(701L);
         when(wechatDraftExecutionService.executeJobDraft(jobRef(task)))
                 .thenReturn(new WechatDraftPublishResult(true, "已推送到微信草稿箱", output));
-        when(jobMapper.selectById(task.getId())).thenReturn(latest, persisted);
+        when(jobApplicationService.finishLegacyPublishJob(eq(task), eq("completed"), any(), any()))
+                .thenAnswer(invocation -> {
+                    persisted.setStatus(invocation.getArgument(1));
+                    persisted.setOutputJson(invocation.<JsonNode>getArgument(2).toString());
+                    persisted.setMessage(invocation.getArgument(3));
+                    return persisted;
+                });
 
         service().executeClaimedJob(task);
 
-        ArgumentCaptor<TbJob> taskCaptor = ArgumentCaptor.forClass(TbJob.class);
-        verify(jobMapper).updateById(taskCaptor.capture());
-        TbJob updated = taskCaptor.getValue();
+        TbJob updated = persisted;
         assertThat(updated.getStatus()).isEqualTo("completed");
         JsonNode outputJson = OBJECT_MAPPER.readTree(updated.getOutputJson());
         assertThat(outputJson.path("article_id").asLong()).isEqualTo(801L);

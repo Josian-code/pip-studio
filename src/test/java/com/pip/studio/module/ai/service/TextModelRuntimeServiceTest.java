@@ -5,7 +5,9 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.pip.studio.module.audit.service.AuditLogService;
 import com.pip.studio.module.external.ai.client.TextModelClient;
 import com.pip.studio.module.user.model.dto.UserRefDTO;
+import com.pip.studio.module.workspace.model.dto.WorkspaceMemberRefDTO;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
+import com.pip.studio.module.workspace.model.dto.WorkspaceShellDTO;
 import com.pip.studio.module.workspace.service.WorkspaceService;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -23,7 +25,10 @@ class TextModelRuntimeServiceTest {
         WorkspaceService workspaceService = mock(WorkspaceService.class);
         AuditLogService auditLogService = mock(AuditLogService.class);
         UserRefDTO user = user();
-        when(workspaceService.ensureDefaultWorkspaceId(user.userId(), user.name())).thenReturn(100L);
+        when(workspaceService.findDefaultWorkspaceShell(user.userId()))
+                .thenReturn(new WorkspaceShellDTO(100L, "test", "active", "Asia/Shanghai"));
+        when(workspaceService.requireWorkspaceMember(100L, user.userId()))
+                .thenReturn(new WorkspaceMemberRefDTO(1L, 100L, user.userId(), "owner", "active", null));
         ModelProfileService modelProfileService = mock(ModelProfileService.class);
 
         ObjectNode profile = ModelProfilePayloads.objectNode();
@@ -49,13 +54,15 @@ class TextModelRuntimeServiceTest {
 
         ArgumentCaptor<WorkspaceRequestContext> contextCaptor = ArgumentCaptor.forClass(WorkspaceRequestContext.class);
         ArgumentCaptor<JsonNode> summaryCaptor = ArgumentCaptor.forClass(JsonNode.class);
-        verify(auditLogService).recordWorkspaceAction(
+        verify(auditLogService).recordWorkspaceActionResult(
                 contextCaptor.capture(),
                 eq("modelProfile"),
                 eq(0L),
                 eq("ai.textModel.invoke"),
                 eq("requesting"),
                 eq("succeeded"),
+                eq("succeeded"),
+                eq("200"),
                 summaryCaptor.capture()
         );
         assertThat(contextCaptor.getValue().getWorkspaceId()).isEqualTo(100L);

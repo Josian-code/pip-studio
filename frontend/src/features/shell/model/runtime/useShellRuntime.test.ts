@@ -72,7 +72,7 @@ describe("useShellRuntime", () => {
       router,
     });
 
-    runtime.handleNavClick("/articles/new");
+    runtime.handleNavClick("/creation");
 
     expect(runtime.creationLauncherOpen.value).toBe(true);
     expect(router.push).not.toHaveBeenCalled();
@@ -303,7 +303,7 @@ describe("useShellRuntime", () => {
     });
 
     runtime.toggleMenuPanel();
-    runtime.handleNavClick("/articles/new");
+    runtime.handleNavClick("/creation");
     expect(runtime.menuPanelOpen.value).toBe(false);
     expect(runtime.creationLauncherOpen.value).toBe(true);
 

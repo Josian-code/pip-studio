@@ -189,7 +189,7 @@ public class WechatDraftExecutionService {
             if (draft == null || PublishPayloads.valueOrEmpty(draft.mediaId()).isBlank()) {
                 return articlePublishUnknown(articleId, publishPackageId, draft);
             }
-            contentApplicationService.markArticlePublished(article.articleId(), draft.mediaId());
+            // 这里仅保存微信公众号草稿；公开状态必须由独立的平台证据确认。
         } catch (InterruptedException ex) {
             if (!dispatchStarted) {
                 throw ex;

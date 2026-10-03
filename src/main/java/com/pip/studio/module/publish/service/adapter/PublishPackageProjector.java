@@ -3,6 +3,7 @@ package com.pip.studio.module.publish.service.adapter;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.pip.studio.module.account.model.dto.PlatformSceneRefDTO;
+import com.pip.studio.module.account.model.dto.PlatformStyleTemplateDTO;
 import com.pip.studio.module.content.model.dto.ContentDocumentDTO;
 import com.pip.studio.module.material.model.dto.ImmutableImageRefDTO;
 
@@ -40,6 +41,20 @@ public interface PublishPackageProjector {
      */
     Projection project(ContentDocumentDTO document, JsonNode requestedFields,
             Map<Long, ImmutableImageRefDTO> verified);
+
+    /**
+     * 使用规则绑定的生效样式模板投影；历史投影器未声明模板时沿用原始安全投影。
+     *
+     * @param document 已冻结的中立作品
+     * @param requestedFields 用户补充字段
+     * @param verified 服务端核验的媒体证据
+     * @param styleTemplate 当前规则绑定的生效模板，可为空
+     * @return 平台字段和媒体清单
+     */
+    default Projection project(ContentDocumentDTO document, JsonNode requestedFields,
+            Map<Long, ImmutableImageRefDTO> verified, PlatformStyleTemplateDTO styleTemplate) {
+        return project(document, requestedFields, verified);
+    }
 
     /** 字段与媒体清单分别进入规则校验和不可变载荷摘要。 */
     record Projection(ObjectNode fields, ObjectNode mediaManifest) { }

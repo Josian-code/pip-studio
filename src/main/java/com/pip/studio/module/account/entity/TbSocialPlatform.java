@@ -16,6 +16,22 @@ public class TbSocialPlatform extends BaseEntity {
     private String platformKey;
     @TableField("f_name") @Schema(description = "平台显示名称")
     private String name;
+    @TableField("f_official_site") @Schema(description = "平台官网")
+    private String officialSite;
+    @TableField("f_documentation_url") @Schema(description = "官方开发文档地址")
+    private String documentationUrl;
+    @TableField("f_service_region") @Schema(description = "服务区域")
+    private String serviceRegion;
+    @TableField("f_description") @Schema(description = "平台说明")
+    private String description;
+    @TableField("f_logo_url") @Schema(description = "平台 Logo 地址或对象存储引用")
+    private String logoUrl;
+    @TableField("f_disabled_reason") @Schema(description = "停用原因")
+    private String disabledReason;
+    @TableField("f_disabled_impact_json") @Schema(description = "停用影响摘要 JSON")
+    private String disabledImpactJson;
+    @TableField("f_catalog_stage") @Schema(description = "筹备/可记录/可连接/可交付")
+    private String catalogStage;
     @TableField("f_status") @Schema(description = "目录状态 active/disabled")
     private String status;
     @TableField("f_allow_add_account") @Schema(description = "是否允许新增账号记录")

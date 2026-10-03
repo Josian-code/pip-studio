@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.publish.mapper.TbPublishAdapterRuntimeStatusMapper">
+    <insert id="upsertHeartbeat">
+        INSERT INTO tb_publish_adapter_runtime_status (
+            f_id, f_instance_id, f_adapter_key, f_deploy_version, f_ready,
+            f_health_status, f_circuit_state, f_heartbeat_time, f_failure_rate,
+            f_average_latency_ms, f_capabilities_json, f_version, f_deleted,
+            f_create_time, f_update_time
+        ) VALUES (
+            #{row.id}, #{row.instanceId}, #{row.adapterKey}, #{row.deployVersion}, #{row.ready},
+            #{row.healthStatus}, #{row.circuitState}, #{row.heartbeatTime}, #{row.failureRate},
+            #{row.averageLatencyMs}, #{row.capabilitiesJson}, 0, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+        )
+        ON CONFLICT (f_instance_id, f_adapter_key) WHERE f_deleted = 0
+        DO UPDATE SET
+            f_deploy_version = EXCLUDED.f_deploy_version,
+            f_ready = EXCLUDED.f_ready,
+            f_health_status = EXCLUDED.f_health_status,
+            f_circuit_state = EXCLUDED.f_circuit_state,
+            f_heartbeat_time = EXCLUDED.f_heartbeat_time,
+            f_failure_rate = EXCLUDED.f_failure_rate,
+            f_average_latency_ms = EXCLUDED.f_average_latency_ms,
+            f_capabilities_json = EXCLUDED.f_capabilities_json,
+            f_update_time = CURRENT_TIMESTAMP,
+            f_version = tb_publish_adapter_runtime_status.f_version + 1
+    </insert>
+</mapper>

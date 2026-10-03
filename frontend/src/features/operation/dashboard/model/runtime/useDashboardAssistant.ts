@@ -64,10 +64,9 @@ function isAbortError(error: unknown) {
   return isRecord(error) && error["name"] === "AbortError";
 }
 
-function actionPath(action: DashboardAssistantRecord) {
+export function actionPath(action: DashboardAssistantRecord) {
   const key = String(action["actionKey"] || "");
   const title = String(action["title"] || "");
-  const commandId = action["commandId"] ? String(action["commandId"]) : "";
 
   const withQuery = (path: string, values: Record<string, string>) => appendQuery(path, values);
 
@@ -85,13 +84,15 @@ function actionPath(action: DashboardAssistantRecord) {
     case "openTasks":
       return "/tasks";
     case "createArticle":
-      return "/articles/new";
+      return withQuery("/creation", { launchMode: "general", launchMethod: "independent", launchContentType: "article" });
     case "createArticleFromHotspot":
-      return withQuery("/articles/new", { sourceType: "hotspot", commandId });
+      return withQuery("/creation", { launchMode: "general", launchMethod: "inspiration", launchContentType: "article" });
     case "createArticleFromTitle":
-      return withQuery("/articles/new", { sourceType: "title", title, commandId });
+      return withQuery("/creation", { launchMode: "general", launchMethod: "independent", launchContentType: "article",
+        ...(title.trim().length <= 8000 && title.trim() ? { launchIntent: title.trim() } : {}) });
     case "createStickerFromTitle":
-      return withQuery("/stickers/new", { sourceType: "title", title, commandId });
+      return withQuery("/creation", { launchMode: "general", launchMethod: "independent", launchContentType: "image",
+        ...(title.trim().length <= 8000 && title.trim() ? { launchIntent: title.trim() } : {}) });
     case "editArticle":
       return action["articleId"] ? withQuery("/articles/edit", { contentItemId: String(action["articleId"]) }) : "";
     case "viewArticlePublish":

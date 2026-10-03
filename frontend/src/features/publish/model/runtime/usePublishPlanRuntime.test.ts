@@ -47,14 +47,16 @@ const originalPlan: PublishPlan = {
   planId: "101", workspaceId: "11", requestId: "original-request", version: "1", contentItemId: "21",
   contentBodyId: "22", bodyHash: "b".repeat(64), distributionIdentity: "original", status: "running",
   targets: ["31", "32"].map((id) => ({ targetId: id, version: "1", platformKey: `platform_${id}`,
-    accountId: `4${id}`, identityVersion: 1, sceneKey: `platform_${id}.image`, sceneVersion: "1",
+    platformName: `Platform ${id}`, accountId: `4${id}`, accountName: `Account ${id}`, identityVersion: 1,
+    sceneKey: `platform_${id}.image`, sceneVersion: "1",
     deliveryMode: "clientHandoff", deliveryAction: "handoff", publishPackageId: "51", observedClaim: null })),
 };
 
 function outcome(status = "handoffReady"): PublishPlanResult {
   return { planId: originalPlan.planId, planStatus: "running", targetCount: 2,
     targets: originalPlan.targets.map((target) => ({ targetId: target.targetId, platformKey: target.platformKey,
-      accountId: target.accountId, sceneKey: target.sceneKey, deliveryAction: "handoff", resultStatus: status,
+      platformName: `Platform ${target.targetId}`, accountId: target.accountId, accountName: `Account ${target.targetId}`,
+      sceneKey: target.sceneKey, deliveryAction: "handoff", successMeaning: "handedOff", resultStatus: status,
       claimVersion: "1", jobId: `6${target.targetId}`, jobStatus: "completed", attemptId: `7${target.targetId}`,
       attemptStep: "handoffReady", receiptId: "81", receiptType: "handoffReady", providerReceiptId: null,
       externalRefId: null, startedTime: null, finishedTime: null })) };

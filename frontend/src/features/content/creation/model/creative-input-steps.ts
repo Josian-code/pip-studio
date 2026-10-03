@@ -20,10 +20,16 @@ export interface CreativeInputPanelNavigation {
 export function creativeInputStepIssue(input: CreativeBriefInput, step: CreativeInputStep): string {
   if (step === 0) {
     if (input.creationMode === "social" && !input.accountId) return "请选择账号，或切换到通用创作";
-    if (input.contentType !== "article" && input.contentType !== "image") return "请选择当前可创作的内容形式";
+    // 社交模式的内容形式位于第二步，首步只负责确定账号；
+    // 通用模式则在首步同时确定目标内容形式。
+    if (input.creationMode === "general"
+      && input.contentType !== "article" && input.contentType !== "image") {
+      return "请选择当前可创作的内容形式";
+    }
     return "";
   }
   if (step === 2) return "";
+  if (input.contentType !== "article" && input.contentType !== "image") return "请选择当前可创作的内容形式";
   if (input.creationMode === "social" && !input.sceneKey) return "请选择账号对应的平台场景";
   const sources = input.sources ?? [];
   switch (input.creationMethod) {

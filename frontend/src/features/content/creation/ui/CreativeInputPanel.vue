@@ -15,6 +15,7 @@ import {
   CREATIVE_CONTENT_OPTIONS,
   CREATIVE_METHOD_OPTIONS,
   CREATIVE_PAGE_SIZE,
+  creativeContentTypes,
   creativeSceneSelectable,
   useCreativeWorkspaceStore,
 } from "../model/creative-workspace.store";
@@ -165,6 +166,62 @@ const sceneOptions = computed(
       disabled: !creativeSceneSelectable(scene, capability.value),
     })) ?? []
 );
+const selectedCapabilityScene = computed(() =>
+  capability.value?.records.find((scene) => scene.sceneKey === store.input.sceneKey) ?? null);
+function jsonValues(value: string | null | undefined): string[] {
+  if (!value) return [];
+  try {
+    const parsed = JSON.parse(value);
+    if (Array.isArray(parsed)) {
+      return parsed.filter((item): item is string => typeof item === "string");
+    }
+    if (parsed && typeof parsed === "object") {
+      const values = parsed.allowedOperations;
+      return Array.isArray(values)
+        ? values.filter((item): item is string => typeof item === "string")
+        : [];
+    }
+    return [];
+  } catch {
+    return [];
+  }
+}
+function formatBytes(value: number | null | undefined) {
+  if (!value || value <= 0) return "";
+  if (value >= 1024 * 1024) return `${Math.round(value / 1024 / 1024)} MB`;
+  return `${Math.round(value / 1024)} KB`;
+}
+const selectedMediaPolicyText = computed(() => (selectedCapabilityScene.value?.mediaPolicies ?? []).map((policy) => {
+  const mime = jsonValues(policy.mimeTypesJson).join("、");
+  const count = policy.minCount === policy.maxCount
+    ? `${policy.minCount ?? 0} 个`
+    : `${policy.minCount ?? 0}-${policy.maxCount ?? "不限"} 个`;
+  const size = policy.maxBytes ? `，单个不超过 ${formatBytes(policy.maxBytes)}` : "";
+  const dimension = policy.minWidthPx || policy.maxWidthPx || policy.minHeightPx || policy.maxHeightPx
+    ? `，尺寸 ${policy.minWidthPx ?? 0}-${policy.maxWidthPx ?? "不限"} × ${policy.minHeightPx ?? 0}-${policy.maxHeightPx ?? "不限"} px`
+    : "";
+  const operations = jsonValues(policy.processingPolicyJson).join("、");
+  return `${policy.role}：${count}${mime ? `，格式 ${mime}` : ""}${size}${dimension}`
+    + (operations ? `；允许处理：${operations}` : "；不提供自动变换");
+}));
+const contentOptions = computed(() => {
+  if (store.input.creationMode !== "social") return CREATIVE_CONTENT_OPTIONS;
+  const available = creativeContentTypes(capability.value);
+  return CREATIVE_CONTENT_OPTIONS.map((option) => ({
+    ...option,
+    disabled: option.disabled || !available.includes(option.value as "article" | "image"),
+  }));
+});
+const requirementsSummary = computed(() => {
+  const source = store.input.creationMethod === "independent" ? "你的创作意图"
+    : store.input.creationMethod === "inspiration" ? "已选灵感"
+      : store.input.creationMethod === "replica" ? "原文链接" : "已上传资料";
+  const profile = store.input.creationMode === "social"
+    ? `${selectedName.value || "当前账号"}的长期画像`
+    : "系统通用默认画像";
+  const notes = store.input.requirements?.notes?.trim();
+  return `${profile} + ${source} -> ${store.input.contentType === "image" ? "图片" : "图文"}${notes ? `；本次要求：${notes}` : ""}`;
+});
 const requirementFields = [
   { key: "positioning", label: "表达定位", max: 4000 },
   { key: "audience", label: "给谁看", max: 4000 },
@@ -424,7 +481,7 @@ function addLink() {
 
     <label v-if="store.input.creationMode === 'general'" v-show="!guided || step === 0" class="creative-field">
       <span>内容形式</span>
-      <AppSelect :options="CREATIVE_CONTENT_OPTIONS" :value="store.input.contentType"
+        <AppSelect :options="CREATIVE_CONTENT_OPTIONS" :value="store.input.contentType"
         :disabled="disabled || Boolean(store.head)" aria-label="内容形式" @change="runtime.changeContentType" />
     </label>
     <label v-show="!guided || step === 1" class="creative-field">
@@ -524,7 +581,7 @@ function addLink() {
       <label class="creative-field">
         <span>内容形式</span>
         <AppSelect
-          :options="CREATIVE_CONTENT_OPTIONS"
+          :options="contentOptions"
           :value="store.input.contentType"
           :disabled="disabled || Boolean(store.head)"
           aria-label="内容形式"
@@ -545,6 +602,13 @@ function addLink() {
         :placeholder="store.input.sceneKey || '选择平台场景'"
         @change="runtime.chooseScene"
       />
+      <div v-if="selectedMediaPolicyText.length" class="creative-capability-hint">
+        <strong>生成前的平台限制</strong>
+        <p>这些是当前场景的创作提示；最终发送仍会按冻结发布包再次校验。</p>
+        <ul>
+          <li v-for="item in selectedMediaPolicyText" :key="item">{{ item }}</li>
+        </ul>
+      </div>
       <div v-if="capability" class="creative-row creative-pagination">
         <AppButton
           :icon="ChevronLeft"
@@ -614,7 +678,9 @@ function addLink() {
         <span>请求音视频转写</span>
         <small>开启后会尝试提取音视频中的文字，可能产生额外费用；关闭时只读取媒体元数据。</small>
       </label>
-      <label v-for="field in requirementFields" :key="field.key" class="creative-field">
+      <details class="creative-advanced-requirements">
+        <summary>更多要求</summary>
+        <label v-for="field in requirementFields" :key="field.key" class="creative-field">
         <span>{{ field.label }}</span>
         <AppTextarea
           v-if="['positioning', 'audience', 'writingStyle', 'visualStyle', 'notes',
@@ -624,7 +690,9 @@ function addLink() {
           :rows="2"
           :maxlength="field.max"
           :aria-label="field.label"
-          :placeholder="store.input.requirements?.[field.key] == null ? '沿用账号偏好或系统默认' : ''"
+          :placeholder="store.input.creationMode === 'social'
+            ? (store.input.requirements?.[field.key] == null ? '未填写时继承当前账号长期画像' : '')
+            : (store.input.requirements?.[field.key] == null ? '填写本次受众/风格；未填写时使用系统通用默认' : '')"
           @update:value="requirementListFields.has(field.key)
             ? runtime.changeRequirementList(field.key as 'topics' | 'avoidTerms' | 'mustPreserve', $event)
             : runtime.changeRequirement(field.key, $event)"
@@ -635,7 +703,9 @@ function addLink() {
           :disabled="disabled"
           :maxlength="field.max"
           :aria-label="field.label"
-          :placeholder="store.input.requirements?.[field.key] == null ? '沿用账号偏好或系统默认' : ''"
+          :placeholder="store.input.creationMode === 'social'
+            ? (store.input.requirements?.[field.key] == null ? '未填写时继承当前账号长期画像' : '')
+            : (store.input.requirements?.[field.key] == null ? '填写本次受众/风格；未填写时使用系统通用默认' : '')"
           @update:value="runtime.changeRequirement(field.key, $event)"
         />
         <AppButton
@@ -645,7 +715,9 @@ function addLink() {
           @click="runtime.changeRequirement(field.key, null)"
           >恢复默认</AppButton
         >
-      </label>
+        </label>
+      </details>
+      <p class="creative-input-summary" role="status">生成摘要：{{ requirementsSummary }}</p>
       <details v-if="savedProfile">
         <summary>已保存的有效条件</summary>
         <p>受众：{{ savedProfile.audience || "未指定" }}</p>

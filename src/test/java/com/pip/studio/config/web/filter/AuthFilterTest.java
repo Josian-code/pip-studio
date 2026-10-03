@@ -10,6 +10,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.env.MockEnvironment;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -27,7 +28,7 @@ class AuthFilterTest {
 
     @BeforeEach
     void setUp() {
-        authFilter = new AuthFilter(userMapper, authSessionService, new ObjectMapper());
+        authFilter = new AuthFilter(userMapper, authSessionService, new ObjectMapper(), new MockEnvironment());
     }
 
     @Test

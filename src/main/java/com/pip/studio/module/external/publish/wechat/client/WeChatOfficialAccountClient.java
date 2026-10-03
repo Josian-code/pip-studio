@@ -6,15 +6,12 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.pip.studio.common.code.Code;
 import com.pip.studio.common.exception.BusinessException;
-import com.pip.studio.config.redis.RedisConstant;
+import com.pip.studio.module.external.account.client.WechatAccessTokenClient;
 import com.pip.studio.module.external.publish.wechat.model.dto.WechatArticleDraftRequest;
 import com.pip.studio.module.external.publish.wechat.model.dto.WechatDraftCreationResult;
 import com.pip.studio.module.external.publish.wechat.model.dto.WechatInlineImage;
 import com.pip.studio.module.external.publish.wechat.model.dto.WechatNewspicDraftRequest;
 import lombok.RequiredArgsConstructor;
-import org.redisson.api.RBucket;
-import org.redisson.api.RedissonClient;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.MediaType;
 import org.springframework.http.MediaTypeFactory;
 import org.springframework.stereotype.Component;
@@ -31,8 +28,6 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -44,104 +39,13 @@ import java.util.regex.Pattern;
 public class WeChatOfficialAccountClient implements PublishClient {
 
     private static final Pattern IMAGE_TAG_PATTERN = Pattern.compile("(?is)<img\\b[^>]*\\bsrc\\s*=\\s*([\"'])(.*?)\\1[^>]*>");
-    private static final long TOKEN_REFRESH_SKEW_MILLIS = 300_000L;
-    private static final int DEFAULT_TOKEN_EXPIRES_SECONDS = 7200;
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
-    private final ObjectProvider<RedissonClient> redissonClientProvider;
-    private final ConcurrentHashMap<String, WechatToken> localTokenCache = new ConcurrentHashMap<>();
+    private final WechatAccessTokenClient accessTokenClient;
 
-    private String accessToken(String appid, String secret, boolean forceRefresh) throws IOException, InterruptedException {
-        long now = System.currentTimeMillis();
-        String normalizedAppid = valueOrEmpty(appid);
-        WechatToken cached = cachedToken(normalizedAppid);
-        if (!forceRefresh && cached != null && now < cached.expiresAtMillis()) {
-            return cached.accessToken();
-        }
-        URI uri = URI.create("https://api.weixin.qq.com/cgi-bin/token?grant_type=client_credential"
-                + "&appid=" + encodeQuery(appid)
-                + "&secret=" + encodeQuery(secret));
-        HttpRequest request = HttpRequest.newBuilder(uri)
-                .timeout(Duration.ofSeconds(60))
-                .GET()
-                .build();
-        HttpResponse<String> response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
-        JsonNode data = parseJsonObject(response.body());
-        if (data == null || textField(data, "access_token").isBlank()) {
-            throw new BusinessException(Code.WECHAT_API_FAILED);
-        }
-        String token = textField(data, "access_token");
-        int expiresIn = intField(data, "expires_in");
-        cacheToken(normalizedAppid, token, expiresIn, now);
-        return token;
-    }
-
-    private WechatToken cachedToken(String appid) {
-        WechatToken redisToken = redisToken(appid);
-        if (redisToken != null) {
-            return redisToken;
-        }
-        return localTokenCache.get(valueOrEmpty(appid));
-    }
-
-    private WechatToken redisToken(String appid) {
-        RedissonClient redissonClient = redissonClient();
-        if (redissonClient == null) {
-            return null;
-        }
-        try {
-            RBucket<String> bucket = redissonClient.getBucket(tokenCacheKey(appid));
-            String value = bucket.get();
-            if (valueOrEmpty(value).isBlank()) {
-                return null;
-            }
-            JsonNode tokenJson = parseJsonObject(value);
-            String accessToken = textField(tokenJson, "accessToken");
-            long expiresAtMillis = longField(tokenJson, "expiresAtMillis");
-            if (accessToken.isBlank() || System.currentTimeMillis() >= expiresAtMillis) {
-                return null;
-            }
-            return new WechatToken(accessToken, expiresAtMillis);
-        } catch (Exception ignored) {
-            return null;
-        }
-    }
-
-    private void cacheToken(String appid, String accessToken, int expiresInSeconds, long nowMillis) {
-        int safeExpiresInSeconds = expiresInSeconds <= 0 ? DEFAULT_TOKEN_EXPIRES_SECONDS : expiresInSeconds;
-        long ttlMillis = Math.max(1_000L, safeExpiresInSeconds * 1000L - TOKEN_REFRESH_SKEW_MILLIS);
-        long expiresAtMillis = nowMillis + ttlMillis;
-        WechatToken token = new WechatToken(accessToken, expiresAtMillis);
-        localTokenCache.put(valueOrEmpty(appid), token);
-
-        RedissonClient redissonClient = redissonClient();
-        if (redissonClient == null) {
-            return;
-        }
-        try {
-            ObjectNode tokenJson = objectNode();
-            tokenJson.put("accessToken", accessToken);
-            tokenJson.put("expiresAtMillis", expiresAtMillis);
-            RBucket<String> bucket = redissonClient.getBucket(tokenCacheKey(appid));
-            bucket.set(toJsonString(tokenJson), Math.max(1L, ttlMillis / 1000L), TimeUnit.SECONDS);
-        } catch (Exception ignored) {
-            // Redis 是多实例共享缓存；写入失败时保留本地进程兜底，不影响当前发布动作。
-        }
-    }
-
-    private RedissonClient redissonClient() {
-        try {
-            return redissonClientProvider.getIfAvailable();
-        } catch (Exception ignored) {
-            return null;
-        }
-    }
-
-    private String tokenCacheKey(String appid) {
-        return RedisConstant.WECHAT_ACCESS_TOKEN + valueOrEmpty(appid);
-    }
-
-    private String uploadInlineImage(String accessToken, Path imagePath) throws IOException, InterruptedException {
+    private String uploadInlineImage(String accessToken, Path imagePath, Runnable guard)
+            throws IOException, InterruptedException {
+        guard.run();
         JsonNode data = postMultipart(
                 "https://api.weixin.qq.com/cgi-bin/material/uploadimg?access_token=" + encodeQuery(accessToken),
                 imagePath
@@ -152,7 +56,9 @@ public class WeChatOfficialAccountClient implements PublishClient {
         return textField(data, "url");
     }
 
-    private String uploadImageMaterial(String accessToken, Path imagePath) throws IOException, InterruptedException {
+    private String uploadImageMaterial(String accessToken, Path imagePath, Runnable guard)
+            throws IOException, InterruptedException {
+        guard.run();
         JsonNode data = postMultipart(
                 "https://api.weixin.qq.com/cgi-bin/material/add_material?access_token=" + encodeQuery(accessToken) + "&type=image",
                 imagePath
@@ -163,12 +69,13 @@ public class WeChatOfficialAccountClient implements PublishClient {
         return textField(data, "media_id");
     }
 
-    private String createArticleDraft(String accessToken, String title, String html, String digest, String thumbMediaId, String author)
+    private String createArticleDraft(String accessToken, String title, String html, String digest, String thumbMediaId,
+            String author, Runnable guard)
             throws IOException, InterruptedException {
+        guard.run();
         JsonNode data = postJson(
                 "https://api.weixin.qq.com/cgi-bin/draft/add?access_token=" + encodeQuery(accessToken),
-                articleDraftBody(title, html, digest, thumbMediaId, author),
-                "WeChat create_draft error"
+                articleDraftBody(title, html, digest, thumbMediaId, author)
         );
         if (data == null || textField(data, "media_id").isBlank()) {
             throw new BusinessException(Code.WECHAT_DRAFT_CREATE_FAILED);
@@ -176,13 +83,14 @@ public class WeChatOfficialAccountClient implements PublishClient {
         return textField(data, "media_id");
     }
 
-    private WechatDraftCreationResult createImageDraft(String accessToken, String title, List<String> imageMediaIds, String content)
+    private WechatDraftCreationResult createImageDraft(String accessToken, String title, List<String> imageMediaIds,
+            String content, Runnable guard)
             throws IOException, InterruptedException {
+        guard.run();
         List<String> safeImageMediaIds = imageMediaIds == null ? List.of() : imageMediaIds;
         JsonNode data = postJson(
                 "https://api.weixin.qq.com/cgi-bin/draft/add?access_token=" + encodeQuery(accessToken),
-                imageDraftBody(title, safeImageMediaIds, content),
-                "WeChat create_image_post error"
+                imageDraftBody(title, safeImageMediaIds, content)
         );
         if (data == null || textField(data, "media_id").isBlank()) {
             throw new BusinessException(Code.WECHAT_DRAFT_CREATE_FAILED);
@@ -200,19 +108,39 @@ public class WeChatOfficialAccountClient implements PublishClient {
      */
     @Override
     public WechatDraftCreationResult createArticleDraft(WechatArticleDraftRequest draftRequest) throws IOException, InterruptedException {
+        return createArticleDraft(draftRequest, () -> {
+        });
+    }
+
+    @Override
+    public WechatDraftCreationResult createArticleDraft(WechatArticleDraftRequest draftRequest,
+            Runnable beforeExternalCall) throws IOException, InterruptedException {
+        return createArticleDraft(draftRequest, beforeExternalCall, beforeExternalCall);
+    }
+
+    @Override
+    public WechatDraftCreationResult createArticleDraft(WechatArticleDraftRequest draftRequest,
+            Runnable beforeExternalCall, Runnable beforeExternalEffect) throws IOException, InterruptedException {
         if (draftRequest == null) {
             throw new BusinessException(Code.WECHAT_DRAFT_CREATE_FAILED);
         }
-        String accessToken = accessToken(draftRequest.appid(), draftRequest.secret(), false);
-        InlineUploadResult inlineUpload = uploadAndRewriteInlineImages(accessToken, draftRequest.html(), draftRequest.inlineImages());
-        String thumbMediaId = draftRequest.thumbImagePath() == null ? "" : uploadImageMaterial(accessToken, draftRequest.thumbImagePath());
+        Runnable callGuard = beforeExternalCall == null ? () -> {
+        } : beforeExternalCall;
+        Runnable effectGuard = beforeExternalEffect == null ? callGuard : beforeExternalEffect;
+        callGuard.run();
+        String accessToken = accessTokenClient.accessToken(draftRequest.credentialContext(),
+                draftRequest.appid(), draftRequest.secret(), false).getToken();
+        InlineUploadResult inlineUpload = uploadAndRewriteInlineImages(accessToken, draftRequest.html(),
+                draftRequest.inlineImages(), effectGuard);
+        String thumbMediaId = draftRequest.thumbImagePath() == null ? ""
+                : uploadImageMaterial(accessToken, draftRequest.thumbImagePath(), effectGuard);
         String mediaId = createArticleDraft(
                 accessToken,
                 valueOrEmpty(draftRequest.title()),
                 inlineUpload.html(),
                 valueOrEmpty(draftRequest.digest()),
                 thumbMediaId,
-                valueOrEmpty(draftRequest.author())
+                valueOrEmpty(draftRequest.author()), effectGuard
         );
         return new WechatDraftCreationResult(mediaId, 0, inlineUpload.imageCount());
     }
@@ -227,22 +155,42 @@ public class WeChatOfficialAccountClient implements PublishClient {
      */
     @Override
     public WechatDraftCreationResult createNewspicDraft(WechatNewspicDraftRequest draftRequest) throws IOException, InterruptedException {
+        return createNewspicDraft(draftRequest, () -> {
+        });
+    }
+
+    @Override
+    public WechatDraftCreationResult createNewspicDraft(WechatNewspicDraftRequest draftRequest,
+            Runnable beforeExternalCall) throws IOException, InterruptedException {
+        return createNewspicDraft(draftRequest, beforeExternalCall, beforeExternalCall);
+    }
+
+    @Override
+    public WechatDraftCreationResult createNewspicDraft(WechatNewspicDraftRequest draftRequest,
+            Runnable beforeExternalCall, Runnable beforeExternalEffect) throws IOException, InterruptedException {
         if (draftRequest == null) {
             throw new BusinessException(Code.WECHAT_DRAFT_CREATE_FAILED);
         }
-        String accessToken = accessToken(draftRequest.appid(), draftRequest.secret(), false);
+        Runnable callGuard = beforeExternalCall == null ? () -> {
+        } : beforeExternalCall;
+        Runnable effectGuard = beforeExternalEffect == null ? callGuard : beforeExternalEffect;
+        callGuard.run();
+        String accessToken = accessTokenClient.accessToken(draftRequest.credentialContext(),
+                draftRequest.appid(), draftRequest.secret(), false).getToken();
         List<String> mediaIds = draftRequest.imagePaths() == null
                 ? List.of()
-                : draftRequest.imagePaths().stream().map(path -> uploadImageMaterialUnchecked(accessToken, path)).toList();
+                : draftRequest.imagePaths().stream()
+                .map(path -> uploadImageMaterialUnchecked(accessToken, path, effectGuard)).toList();
         return createImageDraft(
                 accessToken,
                 valueOrEmpty(draftRequest.title()),
                 mediaIds,
-                valueOrEmpty(draftRequest.content())
+                valueOrEmpty(draftRequest.content()), effectGuard
         );
     }
 
-    private InlineUploadResult uploadAndRewriteInlineImages(String accessToken, String html, List<WechatInlineImage> inlineImages) throws IOException, InterruptedException {
+    private InlineUploadResult uploadAndRewriteInlineImages(String accessToken, String html,
+            List<WechatInlineImage> inlineImages, Runnable guard) throws IOException, InterruptedException {
         String value = valueOrEmpty(html);
         if (inlineImages == null || inlineImages.isEmpty() || value.isBlank()) {
             return new InlineUploadResult(value, 0);
@@ -257,7 +205,7 @@ public class WeChatOfficialAccountClient implements PublishClient {
             if (inlineImage == null) {
                 continue;
             }
-            String uploadedUrl = uploadInlineImage(accessToken, inlineImage.imagePath());
+            String uploadedUrl = uploadInlineImage(accessToken, inlineImage.imagePath(), guard);
             String updatedTag = matcher.group(0).replace(src, uploadedUrl);
             matcher.appendReplacement(rewritten, Matcher.quoteReplacement(updatedTag));
             count++;
@@ -278,9 +226,9 @@ public class WeChatOfficialAccountClient implements PublishClient {
         return valueOrEmpty(inlineImage.sourceUrl()).equals(sourceUrl) ? inlineImage : null;
     }
 
-    private String uploadImageMaterialUnchecked(String accessToken, Path imagePath) {
+    private String uploadImageMaterialUnchecked(String accessToken, Path imagePath, Runnable guard) {
         try {
-            return uploadImageMaterial(accessToken, imagePath);
+            return uploadImageMaterial(accessToken, imagePath, guard);
         } catch (IOException ex) {
             throw new BusinessException(Code.WECHAT_THUMB_UPLOAD_FAILED);
         } catch (InterruptedException ex) {
@@ -327,17 +275,22 @@ public class WeChatOfficialAccountClient implements PublishClient {
         return body;
     }
 
-    private JsonNode postJson(String url, JsonNode body, String errorPrefix) throws IOException, InterruptedException {
+    private JsonNode postJson(String url, JsonNode body) throws InterruptedException {
         HttpRequest request = HttpRequest.newBuilder(URI.create(url))
                 .timeout(Duration.ofSeconds(120))
                 .header("Content-Type", "application/json; charset=utf-8")
                 .POST(HttpRequest.BodyPublishers.ofString(toJsonString(body), StandardCharsets.UTF_8))
                 .build();
-        HttpResponse<String> response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        HttpResponse<String> response;
+        try {
+            response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        } catch (IOException exception) {
+            // 请求地址包含 Token，底层网络异常不得进入发布尝试或 Job 的错误详情。
+            throw new BusinessException(Code.WECHAT_DRAFT_CREATE_FAILED);
+        }
         JsonNode data = parseJsonObject(response.body());
         int errcode = intField(data, "errcode");
         if (errcode != 0) {
-            String errmsg = blankDefault(textField(data, "errmsg"), "unknown error");
             throw new BusinessException(Code.WECHAT_DRAFT_CREATE_FAILED);
         }
         return data;
@@ -350,7 +303,12 @@ public class WeChatOfficialAccountClient implements PublishClient {
                 .header("Content-Type", "multipart/form-data; boundary=" + boundary)
                 .POST(multipartFileBody(imagePath, boundary))
                 .build();
-        HttpResponse<String> response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> response;
+        try {
+            response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+        } catch (IOException exception) {
+            throw new BusinessException(Code.WECHAT_IMAGE_UPLOAD_FAILED);
+        }
         return parseJsonObject(response.body());
     }
 
@@ -416,21 +374,6 @@ public class WeChatOfficialAccountClient implements PublishClient {
         }
     }
 
-    static long longField(JsonNode node, String field) {
-        JsonNode value = node == null ? null : node.get(field);
-        if (value == null || value.isNull() || value.isMissingNode()) {
-            return 0L;
-        }
-        if (value.isNumber()) {
-            return value.asLong();
-        }
-        try {
-            return Long.parseLong(textField(node, field));
-        } catch (NumberFormatException ignored) {
-            return 0L;
-        }
-    }
-
     private static String text(Object value) {
         return value == null ? "" : String.valueOf(value).trim();
     }
@@ -447,6 +390,4 @@ public class WeChatOfficialAccountClient implements PublishClient {
     private record InlineUploadResult(String html, int imageCount) {
     }
 
-    private record WechatToken(String accessToken, long expiresAtMillis) {
-    }
 }

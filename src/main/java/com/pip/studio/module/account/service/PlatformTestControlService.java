@@ -117,7 +117,7 @@ public class PlatformTestControlService {
                 || !PlatformRuleStatusEnum.ACTIVE.getValue().equals(rule.status())) {
             throw new BusinessException(Code.PLATFORM_VERSION_CONFLICT);
         }
-        var dependency = dependencies.inspect(catalog.scene(row.getSceneKey()), rule.spec());
+        var dependency = dependencies.inspect(catalog.scene(row.getSceneKey()), rule.ruleBundleId(), rule.spec());
         if (!dependency.platformIdentitySupported() || !dependency.missingCapabilities().isEmpty()) {
             throw new BusinessException(Code.PLATFORM_RULE_INVALID, "当前实例不具备该测试场景的完整依赖");
         }

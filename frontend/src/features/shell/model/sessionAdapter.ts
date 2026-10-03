@@ -28,6 +28,6 @@ export function dismissShellDashboardAlert(alertId: PlatformAccountId) {
 /**
  * 切换壳层当前平台账号。账号上下文归 account，shell 只触发公开动作。
  */
-export function switchShellActiveAccount(accountId: PlatformAccountId) {
-  return switchActivePlatformAccount({ platformAccountId: accountId });
+export function switchShellActiveAccount(accountId: PlatformAccountId, workspaceId: PlatformAccountId | null) {
+  return switchActivePlatformAccount({ platformAccountId: accountId, workspaceId });
 }

@@ -147,6 +147,18 @@ function normalizeAlertsPayload(data: unknown) {
   return { items, count };
 }
 
+/** 身份、空间、账号或权限改变时，旧上下文的请求结果必须失效。 */
+function sessionContextKey(session: ShellSession): string {
+  return JSON.stringify([
+    session.authenticated,
+    String(session.user?.["id"] ?? ""),
+    String(session.activeWorkspaceId ?? ""),
+    String(session.activePlatformAccount?.id ?? ""),
+    session.memberRole,
+    [...session.permissions].sort(),
+  ]);
+}
+
 export const useShellStore = defineStore("shell", () => {
   const session = ref<ShellSession>(createEmptySession());
   const sessionReady = ref(false);
@@ -154,6 +166,8 @@ export const useShellStore = defineStore("shell", () => {
   const alertCount = ref(0);
   const headerAccountSwitching = ref(false);
   let sessionRefreshSeq = 0;
+  let alertsRefreshSeq = 0;
+  const contextRevision = ref(0);
 
   const headerAccountOptions = computed<HeaderAccountOption[]>(() => {
     const rows = Array.isArray(session.value.platformAccounts) ? session.value.platformAccounts : [];
@@ -182,11 +196,12 @@ export const useShellStore = defineStore("shell", () => {
 
   const headerActiveAccountLabel = computed(() => {
     const activeId = headerActiveAccountId.value;
-    const matched = headerAccountOptions.value.find((item) => Number(item.value) === Number(activeId));
+    const matched = headerAccountOptions.value.find((item) => String(item.value) === String(activeId));
     return matched?.label || session.value.activePlatformAccount?.name || "未选择平台账号";
   });
 
   function clearAlerts() {
+    alertsRefreshSeq += 1;
     alerts.value = [];
     alertCount.value = 0;
   }
@@ -197,6 +212,7 @@ export const useShellStore = defineStore("shell", () => {
 
   function resetSession() {
     sessionRefreshSeq += 1;
+    contextRevision.value += 1;
     session.value = createEmptySession();
     sessionReady.value = true;
     clearAlerts();
@@ -213,7 +229,12 @@ export const useShellStore = defineStore("shell", () => {
     if (refreshSeq !== sessionRefreshSeq) {
       return null;
     }
-    session.value = normalizeSession(data);
+    const nextSession = normalizeSession(data);
+    if (sessionContextKey(nextSession) !== sessionContextKey(session.value)) {
+      contextRevision.value += 1;
+      clearAlerts();
+    }
+    session.value = nextSession;
     sessionReady.value = true;
     return session.value;
   }
@@ -223,32 +244,39 @@ export const useShellStore = defineStore("shell", () => {
       clearAlerts();
       return;
     }
+    const refreshSeq = ++alertsRefreshSeq;
+    const revision = contextRevision.value;
     try {
       const data = await fetchShellDashboardAlerts();
+      if (refreshSeq !== alertsRefreshSeq || revision !== contextRevision.value) return;
       const normalized = normalizeAlertsPayload(data);
       alerts.value = normalized.items;
       alertCount.value = normalized.count;
     } catch {
-      clearAlerts();
+      if (refreshSeq === alertsRefreshSeq && revision === contextRevision.value) clearAlerts();
     }
   }
 
   async function dismissAlert(item: ShellAlert) {
     if (!item?.id) return;
+    const refreshSeq = ++alertsRefreshSeq;
+    const revision = contextRevision.value;
     const data = await dismissShellDashboardAlert(item.id);
+    if (refreshSeq !== alertsRefreshSeq || revision !== contextRevision.value) return;
     const normalized = normalizeAlertsPayload(data);
     alerts.value = normalized.items;
     alertCount.value = normalized.count;
   }
 
   function switchActiveAccount(accountId: PlatformAccountId) {
-    return switchShellActiveAccount(accountId);
+    return switchShellActiveAccount(accountId, session.value.activeWorkspaceId);
   }
 
   return {
     alertCount,
     alerts,
     clearAlerts,
+    contextRevision,
     dismissAlert,
     headerAccountOptions,
     headerAccountSwitching,

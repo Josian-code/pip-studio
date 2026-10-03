@@ -270,7 +270,7 @@ public class PlatformRuleReviewService {
         if (!Objects.equals(rule.sceneKey(), scene.sceneKey())) {
             throw new BusinessException(Code.PLATFORM_RULE_NOT_FOUND);
         }
-        var local = dependencies.inspect(scene, rule.spec());
+        var local = dependencies.inspect(scene, rule.ruleBundleId(), rule.spec());
         boolean declared = local.platformIdentitySupported()
                 && local.adapterVersion() != null
                 && local.adapterVersion() >= rule.spec().minAdapterVersion()

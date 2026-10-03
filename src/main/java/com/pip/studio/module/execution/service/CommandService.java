@@ -484,8 +484,10 @@ public class CommandService {
     @Transactional(rollbackFor = Exception.class)
     public CommandRefDTO createConfirmedActionRef(WorkspaceRequestContext context, ConfirmedActionIntentDTO intent) {
         requireWorkspaceMember(context);
+        boolean planExecution = intent != null
+                && PublishCommandTypeEnum.PLAN_EXECUTE.getValue().equals(intent.commandType());
         if (intent == null || intent.commandType() == null || intent.commandType().isBlank()
-                || intent.accountId() == null || intent.accountId() <= 0
+                || (!planExecution && (intent.accountId() == null || intent.accountId() <= 0))
                 || intent.idempotencyKey() == null || intent.idempotencyKey().isBlank()
                 || JsonPayloads.parseJson(intent.requestJson()) == null) {
             throw new BusinessException(Code.PARAM_VERIFY_FAILED);
@@ -494,17 +496,21 @@ public class CommandService {
         CommandCreateForm form = new CommandCreateForm();
         form.setWorkspaceId(context.getWorkspaceId());
         form.setCommandType(intent.commandType());
-        form.setActivePlatformAccountId(intent.accountId());
+        form.setActivePlatformAccountId(planExecution ? null : intent.accountId());
         form.setIdempotencyKey(intent.idempotencyKey());
         form.setRequiresConfirmation(true);
         form.setRiskLevel("high");
         form.setRequestJson(intent.requestJson());
-        CommandRefDTO created = createCommandRef(context, form);
+        // 计划级确认不能继承请求上下文中可能存在的激活账号。
+        CommandRefDTO created = createCommandRef(context.toBuilder()
+                .activePlatformAccountId(null)
+                .activePlatformKey("")
+                .build(), form);
         // 创建时间由数据库默认值生成，insert 后的 Entity 不会自动回填，确认有效期必须读持久化事实。
         CommandRefDTO result = requireCommandRef(context.getWorkspaceId(), created.commandId());
         if (!Objects.equals(result.commandType(), intent.commandType())
                 || !Objects.equals(result.operatorUserId(), context.getOperatorUserId())
-                || !Objects.equals(result.activePlatformAccountId(), intent.accountId())
+                || !Objects.equals(result.activePlatformAccountId(), planExecution ? null : intent.accountId())
                 || !Boolean.TRUE.equals(result.requiresConfirmation())
                 || !Objects.equals(JsonPayloads.parseJson(result.requestJson()), JsonPayloads.parseJson(intent.requestJson()))) {
             throw new BusinessException(Code.COMMAND_STATUS_INVALID);

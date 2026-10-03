@@ -1,4 +1,4 @@
-import { rm } from "node:fs/promises";
+import { readdir, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
@@ -36,4 +36,22 @@ await Promise.all(
       })
     )
   )
+);
+
+// 保留旧 hash 资源供已打开页面加载，但不把 Finder 元数据带入发布产物。
+await Promise.all(
+  backendStaticDirs.map(async (dir) => {
+    let entries;
+    try {
+      entries = await readdir(dir, { recursive: true });
+    } catch (error) {
+      if (error?.code === "ENOENT") return;
+      throw error;
+    }
+    await Promise.all(
+      entries
+        .filter((entry) => path.basename(entry) === ".DS_Store")
+        .map((entry) => rm(path.join(dir, entry), { force: true })),
+    );
+  }),
 );

@@ -91,7 +91,7 @@ public class PlatformRuleOfflineCheckService {
         if (mediaChecked && (!positiveMedia || !negativeMedia)) {
             throw new BusinessException(Code.PARAM_VERIFY_FAILED, "媒体样例需分别包含预期接受与预期拒绝");
         }
-        var dependency = dependencies.inspect(scene, rule.spec());
+        var dependency = dependencies.inspect(scene, rule.ruleBundleId(), rule.spec());
         boolean projectionChecked = true;
         boolean projectionSupported = dependencies.supportsSyntheticProjection(scene, rule.spec());
         var missingCapabilities = new java.util.ArrayList<>(

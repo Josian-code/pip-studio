@@ -1,0 +1,4 @@
+{"type":"accepted","task_id":701,"status":"queued","stage":"queued","message":"正在准备写作素材。"}
+{"type":"delta","task_id":701,"delta":"hello","content":"hello","content_format":"markdown","stage":"save_draft","char_count":5}
+{"type":"status","task_id":701,"status":"completed","stage":"save_draft","message":"done","contentItemId":501}
+{"type":"complete","task_id":701,"status":"completed","message":"done","contentItemId":501,"title":"","content_format":"markdown","content":"hello","char_count":5,"quality_label":"","composite_score":null,"quality_sections":[],"quality_paragraphs":[],"quality_distribution":{},"quality_humanizer":{},"content_plan":{},"inline_images":{}}

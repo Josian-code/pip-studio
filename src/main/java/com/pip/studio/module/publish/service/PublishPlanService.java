@@ -322,10 +322,24 @@ public class PublishPlanService {
                 .orElseThrow(() -> new BusinessException(Code.PUBLISH_PLAN_DATA_INVALID));
         return new PublishPlanDTO(plan.getId(), plan.getWorkspaceId(), plan.getRequestId(), plan.getVersion(),
                 plan.getContentItemId(), plan.getContentBodyId(), plan.getBodyHash(), plan.getDistributionIdentity(), status,
-                rows.stream().map(row -> new PublishPlanDTO.Target(row.getId(), row.getVersion(), row.getPlatformKey(),
-                        row.getPlatformAccountId(), row.getIdentityVersion(), row.getSceneKey(), row.getSceneVersion(),
-                        row.getDeliveryMode(), row.getDeliveryAction(), row.getTestGrantId(), row.getPublishPackageId(),
-                        claims.get(row.getPlatformKey()))).toList());
+                rows.stream().map(row -> {
+                    var identity = identityService.snapshot(context, row.getPlatformAccountId());
+                    String platformName = row.getPlatformKey();
+                    try {
+                        var platform = catalogService.platform(row.getPlatformKey());
+                        if (platform.name() != null && !platform.name().isBlank()) {
+                            platformName = platform.name();
+                        }
+                    } catch (BusinessException ignored) {
+                        // 历史平台目录可能已移除；保留稳定键作为最后的展示兜底，不阻断历史计划读取。
+                    }
+                    String accountName = identity.name() == null || identity.name().isBlank()
+                            ? "未命名账号" : identity.name();
+                    return new PublishPlanDTO.Target(row.getId(), row.getVersion(), row.getPlatformKey(),
+                            platformName, row.getPlatformAccountId(), accountName, row.getIdentityVersion(),
+                            row.getSceneKey(), row.getSceneVersion(), row.getDeliveryMode(), row.getDeliveryAction(),
+                            row.getTestGrantId(), row.getPublishPackageId(), claims.get(row.getPlatformKey()));
+                }).toList());
     }
 
     private String requestHash(Long actor, PublishPlanPrepareForm form, List<PublishPlanPrepareForm.Target> targets) {

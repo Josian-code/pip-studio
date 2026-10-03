@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.pip.studio.common.code.Code;
 import com.pip.studio.common.exception.BusinessException;
+import com.pip.studio.common.enums.WorkspacePermissionEnum;
 import com.pip.studio.module.user.model.dto.UserRefDTO;
 import com.pip.studio.module.user.service.UserReferenceService;
 import com.pip.studio.module.audit.service.AuditLogService;
@@ -78,6 +79,56 @@ class WorkspaceApplicationServiceTest {
         assertThat(insertedMember.getRole()).isEqualTo(WorkspaceService.ROLE_OWNER);
         assertThat(insertedMember.getStatus()).isEqualTo(WorkspaceService.STATUS_ACTIVE);
         assertThat(insertedMember.getCreateUserId()).isEqualTo(9L);
+    }
+
+    @Test
+    void existingMembershipIsNotPromotedOrReactivatedDuringInitialization() {
+        TbWorkspace workspace = activeWorkspace(100L);
+        when(workspaceMapper.findFirstActiveForMember(9L)).thenReturn(workspace);
+
+        assertThat(service().ensureDefaultWorkspaceId(9L, "editor")).isEqualTo(100L);
+
+        verify(memberMapper, never()).update(any(), any());
+        verify(memberMapper, never()).insert(any(TbWorkspaceMember.class));
+        verify(workspaceMapper, never()).insert(any(TbWorkspace.class));
+    }
+
+    @Test
+    void contextRejectsOwnerMetadataWithoutActualMembership() {
+        TbWorkspace workspace = activeWorkspace(100L);
+        workspace.setOwnerUserId(9L);
+        when(workspaceMapper.selectById(100L)).thenReturn(workspace);
+
+        assertThatThrownBy(() -> service().requireWorkspaceMember(100L, 9L))
+                .isInstanceOf(BusinessException.class)
+                .extracting("codeInt").isEqualTo(Code.WORKSPACE_FORBIDDEN.getCode());
+
+        verify(memberMapper, never()).insert(any(TbWorkspaceMember.class));
+    }
+
+    @Test
+    void inactiveWorkspaceRejectsEvenAnOwnerMember() {
+        TbWorkspace workspace = activeWorkspace(100L);
+        workspace.setStatus("disabled");
+        when(workspaceMapper.selectById(100L)).thenReturn(workspace);
+        when(memberMapper.selectOne(any())).thenReturn(member(1L, 100L, 9L, "owner"));
+
+        assertThatThrownBy(() -> service().requireWorkspaceMember(100L, 9L))
+                .isInstanceOf(BusinessException.class)
+                .extracting("codeInt").isEqualTo(Code.WORKSPACE_FORBIDDEN.getCode());
+    }
+
+    @Test
+    void currentViewerRoleCannotPublishAndGlobalAdminDoesNotBypassMembership() {
+        when(workspaceMapper.selectById(100L)).thenReturn(activeWorkspace(100L));
+        when(memberMapper.selectOne(any())).thenReturn(member(1L, 100L, 9L, "viewer"));
+
+        assertThatThrownBy(() -> service().requirePermission(100L, 9L, WorkspacePermissionEnum.PUBLISH_WRITE))
+                .isInstanceOf(BusinessException.class)
+                .extracting("codeInt").isEqualTo(Code.WORKSPACE_FORBIDDEN.getCode());
+        assertThat(service().requirePermission(100L, 9L, WorkspacePermissionEnum.CONTENT_READ).role())
+                .isEqualTo("viewer");
+        verify(userReferenceService, never()).userRef(any());
     }
 
     @Test
@@ -212,5 +263,12 @@ class WorkspaceApplicationServiceTest {
 
     private UserRefDTO user(Long userId, String name) {
         return new UserRefDTO(userId, name, "", true);
+    }
+
+    private TbWorkspace activeWorkspace(Long id) {
+        TbWorkspace workspace = new TbWorkspace();
+        workspace.setId(id);
+        workspace.setStatus(WorkspaceService.STATUS_ACTIVE);
+        return workspace;
     }
 }

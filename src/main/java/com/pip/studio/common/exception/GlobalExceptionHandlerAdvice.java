@@ -12,6 +12,7 @@ import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -81,6 +82,17 @@ public class GlobalExceptionHandlerAdvice {
      */
     @ExceptionHandler(MissingServletRequestParameterException.class)
     public BaseResult<JsonNode> handleMissingParams(MissingServletRequestParameterException ex) {
+        return BaseResultFactory.produceEmptyResult(Code.PARAM_VERIFY_FAILED);
+    }
+
+    /**
+     * 处理标量查询参数的枚举或数值转换失败，不回显用户提交的原值。
+     *
+     * @param ex Spring MVC 包装的参数类型转换异常
+     * @return 统一参数错误响应，不归类为系统内部错误
+     */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public BaseResult<JsonNode> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
         return BaseResultFactory.produceEmptyResult(Code.PARAM_VERIFY_FAILED);
     }
 

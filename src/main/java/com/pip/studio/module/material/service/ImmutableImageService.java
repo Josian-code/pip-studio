@@ -13,7 +13,7 @@ import com.pip.studio.common.result.PageResponseVO;
 import com.pip.studio.common.util.JsonPayloads;
 import com.pip.studio.module.audit.service.AuditLogService;
 import com.pip.studio.module.execution.model.dto.JobExecutionLeaseDTO;
-import com.pip.studio.module.execution.service.JobService;
+import com.pip.studio.module.execution.mapper.TbJobMapper;
 import com.pip.studio.module.material.entity.TbMediaAsset;
 import com.pip.studio.module.material.mapper.TbMediaAssetMapper;
 import com.pip.studio.module.material.model.dto.ImmutableImageRefDTO;
@@ -103,10 +103,10 @@ public class ImmutableImageService {
     private final ObjectStorageService storageService;
     private final MaterialImageInspectionService inspectionService;
     private final WorkspaceService workspaceService;
-    private final JobService jobService;
     private final IdentifierGenerator identifierGenerator;
     private final AuditLogService auditService;
     private final PlatformTransactionManager transactionManager;
+    private final TbJobMapper jobMapper;
 
     /**
      * 校验并上传用户明确选择的图片，登记原样字节的不可变证据。
@@ -490,7 +490,7 @@ public class ImmutableImageService {
         // 数据库结果未知时保留对象；不得删除可能已被并发事务引用的不可变原件。
         return Objects.requireNonNull(transaction.execute(status -> {
             requireWrite(context);
-            jobService.requireExecutionLease(lease, false);
+            requireExecutionLease(lease);
             if (assetMapper.insertImmutableImageIfAbsent(row) == 0) {
                 return replay(context, assetMapper.findImageIngest(lease.workspaceId(),
                         lease.operatorUserId(), requestId), hash, GENERATED_SOURCE_TYPE);
@@ -506,7 +506,20 @@ public class ImmutableImageService {
     private void requireActiveImageLease(JobExecutionLeaseDTO lease) {
         var transaction = new TransactionTemplate(transactionManager);
         transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
-        transaction.executeWithoutResult(status -> jobService.requireExecutionLease(lease, false));
+        transaction.executeWithoutResult(status -> requireExecutionLease(lease));
+    }
+
+    private void requireExecutionLease(JobExecutionLeaseDTO lease) {
+        if (lease == null || lease.workspaceId() == null || lease.jobId() == null
+                || lease.executionToken() == null || lease.executionToken().isBlank()) {
+            throw new BusinessException(Code.JOB_LEASE_LOST);
+        }
+        var job = jobMapper.selectById(lease.jobId());
+        if (job == null || !Objects.equals(job.getWorkspaceId(), lease.workspaceId())
+                || !"running".equals(job.getStatus())
+                || !Objects.equals(job.getExecutionToken(), lease.executionToken())) {
+            throw new BusinessException(Code.JOB_LEASE_LOST);
+        }
     }
 
     /**

@@ -13,4 +13,12 @@ public interface ContentDocumentCodec {
 
     /** 校验原文档，不转换旧 Schema；冻结时核对该形式的成品条件。 */
     void validate(ContentDocumentDTO document, boolean freezing);
+
+    /**
+     * 当前版本是否允许以该文档创建中立作品工作区。
+     * Codec 可以先为未来媒体格式保留结构契约，但不能因此声明已有生产能力。
+     */
+    default boolean supportsCreationWorkspace() {
+        return false;
+    }
 }

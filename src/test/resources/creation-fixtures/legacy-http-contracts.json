@@ -1,0 +1,27 @@
+{
+  "evidenceType": "source-derived-offline-fixture",
+  "baselineCommit": "4aa488c0636823db0a2c62a937803f9392a26b3c",
+  "contracts": [
+    {"controller":"content.controller.ContentGenerationController","method":"streamContentGeneration","path":"/content/item/generateStream","verb":"POST","consumes":"multipart/form-data","produces":"application/x-ndjson"},
+    {"controller":"content.controller.ContentGenerationController","method":"createContentGeneration","path":"/content/item/generationJob","verb":"POST","consumes":"multipart/form-data"},
+    {"controller":"publish.controller.PublishController","method":"preparePublishPackage","path":"/publish/package/prepare","verb":"POST"},
+    {"controller":"publish.controller.PublishController","method":"getPublishPackageDetail","path":"/publish/package/detail","verb":"GET"},
+    {"controller":"publish.controller.PublishController","method":"submitWechatArticleDraft","path":"/publish/package/submitDraft","verb":"POST","consumes":"multipart/form-data"},
+    {"controller":"publish.controller.PublishController","method":"submitWechatStickerPostDraft","path":"/publish/package/submitDraft","verb":"POST","consumes":"application/json"},
+    {"controller":"material.controller.StickerPostMediaController","method":"uploadStickerImage","path":"/material/asset/stickerUpload","verb":"POST","consumes":"multipart/form-data"},
+    {"controller":"material.controller.StickerPostMediaController","method":"generateStickerImage","path":"/material/asset/stickerGenerate","verb":"POST"},
+    {"controller":"material.controller.ArticleMediaController","method":"uploadArticleImage","path":"/material/articleImage/upload","verb":"POST"},
+    {"controller":"material.controller.ArticleMediaController","method":"uploadAndInsertArticleImage","path":"/material/articleImage/insert","verb":"POST","consumes":"multipart/form-data"},
+    {"controller":"material.controller.FileController","method":"downloadFile","path":"/file/downloadFile","verb":"GET"},
+    {"controller":"execution.controller.CommandController","method":"createCommand","path":"/execution/command/create","verb":"POST"},
+    {"controller":"execution.controller.CommandController","method":"confirmCommand","path":"/execution/command/confirm","verb":"POST"},
+    {"controller":"execution.controller.CommandController","method":"cancelCommand","path":"/execution/command/cancel","verb":"POST"},
+    {"controller":"execution.controller.JobTaskController","method":"cancelJobTask","path":"/execution/job/cancel","verb":"POST"},
+    {"controller":"execution.controller.JobTaskController","method":"retryJobTask","path":"/execution/job/retry","verb":"POST"}
+  ],
+  "articleDraft": {"title":"Fixture article","summary":"Fixture summary","commandId":701,"coverFilePart":"coverFile","contentItemIdQuery":501},
+  "stickerDraft": {"title":"Fixture images","content":"Fixture caption","commandId":702,"contentItemId":502,"images":[{"name":"one.png","url":"/pip-studio/pipfile/100/material/one.png","status":"ready"}]},
+  "generationTask": {"ok":true,"taskId":701,"commandId":701},
+  "sourceTypes": ["hotspot","hotspot_expansion","link","file","title","manual"],
+  "streamTypes": ["accepted","delta","replace","status","complete","error"]
+}

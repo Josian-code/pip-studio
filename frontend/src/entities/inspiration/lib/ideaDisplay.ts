@@ -100,10 +100,15 @@ export function ideaTime(item: DisplayRecord | null | undefined): string {
 }
 
 export function ideaCreatePath(item: DisplayRecord | null | undefined): string {
-  return appendQuery("/articles/new", {
-    sourceType: "hotspot",
-    hotspotId: String(item?.["id"] || ""),
-    hotspot: String(ideaTitle(item)),
+  const id = item?.["id"];
+  const textId = typeof id === "number" && Number.isSafeInteger(id) ? String(id) : id;
+  const hotspotId = typeof textId === "string" && /^[1-9]\d{0,18}$/.test(textId)
+    && BigInt(textId) <= 9223372036854775807n ? textId : null;
+  return appendQuery("/creation", {
+    launchMode: "general",
+    launchMethod: "inspiration",
+    launchContentType: "article",
+    ...(hotspotId ? { launchHotspotItemId: hotspotId } : {}),
   });
 }
 

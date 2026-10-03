@@ -82,6 +82,9 @@ class PublishApplicationServiceTest {
     @Mock
     private ObjectStorageService objectStorageService;
 
+    @Mock
+    private LegacyPublishDistributionGuardService legacyDistributionGuard;
+
     @BeforeAll
     static void initMybatisPlusTableInfo() {
         initTableInfo(TbPublishPackage.class);
@@ -99,8 +102,9 @@ class PublishApplicationServiceTest {
         payload.put("title", "转发贴图");
         payload.put("commandId", command.getId());
 
-        when(workspaceApplicationService.ensureDefaultWorkspaceId(user.userId(), user.name())).thenReturn(workspace.getId());
         when(workspaceApplicationService.isActiveMember(workspace.getId(), user.userId())).thenReturn(true);
+        when(legacyDistributionGuard.lockLegacyCreation(workspace.getId(), contentItemId,
+                PublishService.PLATFORM_WECHAT_OFFICIAL_ACCOUNT)).thenReturn(contentItemId);
         when(commandApplicationService.requireCommandRef(workspace.getId(), command.getId())).thenReturn(commandRef(command));
         when(publishPackageMapper.selectOne(any())).thenReturn(null);
         when(publishPackageMapper.insert(any(TbPublishPackage.class))).thenAnswer(invocation -> {
@@ -134,8 +138,9 @@ class PublishApplicationServiceTest {
         Long contentItemId = 301L;
         TbCommandRequest command = command(task.commandId());
 
-        when(workspaceApplicationService.ensureDefaultWorkspaceId(user.userId(), user.name())).thenReturn(workspace.getId());
         when(workspaceApplicationService.isActiveMember(workspace.getId(), user.userId())).thenReturn(true);
+        when(legacyDistributionGuard.lockLegacyCreation(workspace.getId(), contentItemId,
+                PublishService.PLATFORM_WECHAT_OFFICIAL_ACCOUNT)).thenReturn(contentItemId);
         when(commandApplicationService.requireCommandRef(workspace.getId(), command.getId())).thenReturn(commandRef(command));
         when(contentApplicationService.ensureArticleContentItemId(user, account, article)).thenReturn(contentItemId);
         AtomicReference<TbPublishPackage> insertedPackage = new AtomicReference<>();
@@ -146,6 +151,10 @@ class PublishApplicationServiceTest {
             insertedPackage.set(publishPackage);
             return 1;
         });
+        when(legacyDistributionGuard.lockLegacyPackage(workspace.getId(), 9002L))
+                .thenAnswer(invocation -> insertedPackage.get());
+        when(publishPackageMapper.bindLegacyJob(workspace.getId(), 9002L, task.jobId(), user.userId()))
+                .thenReturn(1);
 
         String coverKey = "pipfile/100/publish/covers/2026/07/10/a.png";
         TbPublishPackage created = service().prepareArticleDraftPackage(user, account, article, task, coverKey);
@@ -172,7 +181,6 @@ class PublishApplicationServiceTest {
         responseJson.put("media_id", "wechat-media-1");
         responseJson.put("image_count", 2);
 
-        when(workspaceApplicationService.ensureDefaultWorkspaceId(user.userId(), user.name())).thenReturn(workspace.getId());
         when(publishAttemptMapper.insert(any(TbPublishAttempt.class))).thenAnswer(invocation -> {
             TbPublishAttempt attempt = invocation.getArgument(0);
             attempt.setId(9101L);
@@ -236,7 +244,6 @@ class PublishApplicationServiceTest {
         responseJson.put("ok", false);
         responseJson.put("message", "access token 已过期");
 
-        when(workspaceApplicationService.ensureDefaultWorkspaceId(user.userId(), user.name())).thenReturn(workspace.getId());
         when(publishPackageMapper.selectOne(any())).thenReturn(publishPackage);
         when(publishAttemptMapper.insert(any(TbPublishAttempt.class))).thenAnswer(invocation -> {
             TbPublishAttempt attempt = invocation.getArgument(0);
@@ -278,7 +285,6 @@ class PublishApplicationServiceTest {
         responseJson.put("media_id", "wechat-article-media-1");
         responseJson.put("title", "文章");
 
-        when(workspaceApplicationService.ensureDefaultWorkspaceId(user.userId(), user.name())).thenReturn(workspace.getId());
         when(publishPackageMapper.selectOne(any())).thenReturn(publishPackage);
         when(publishAttemptMapper.insert(any(TbPublishAttempt.class))).thenAnswer(invocation -> {
             TbPublishAttempt attempt = invocation.getArgument(0);
@@ -339,7 +345,6 @@ class PublishApplicationServiceTest {
         ObjectNode responseJson = JsonNodeFactory.instance.objectNode();
         responseJson.put("ok", false);
 
-        when(workspaceApplicationService.ensureDefaultWorkspaceId(user.userId(), user.name())).thenReturn(workspace.getId());
         when(publishPackageMapper.selectOne(any())).thenReturn(publishPackage);
         when(publishAttemptMapper.insert(any(TbPublishAttempt.class))).thenAnswer(invocation -> {
             TbPublishAttempt attempt = invocation.getArgument(0);
@@ -383,7 +388,6 @@ class PublishApplicationServiceTest {
         responseJson.put("errcode", 429);
         responseJson.put("errmsg", "too many requests");
 
-        when(workspaceApplicationService.ensureDefaultWorkspaceId(user.userId(), user.name())).thenReturn(workspace.getId());
         when(publishPackageMapper.selectOne(any())).thenReturn(publishPackage);
         when(publishAttemptMapper.insert(any(TbPublishAttempt.class))).thenAnswer(invocation -> {
             TbPublishAttempt attempt = invocation.getArgument(0);
@@ -422,7 +426,8 @@ class PublishApplicationServiceTest {
                 auditLogApplicationService,
                 metricApplicationService,
                 reviewApplicationService,
-                objectStorageService
+                objectStorageService,
+                legacyDistributionGuard
         );
     }
 
@@ -447,6 +452,7 @@ class PublishApplicationServiceTest {
     private PlatformAccountShellDTO platformAccount() {
         return PlatformAccountShellDTO.builder()
                 .id(200L)
+                .workspaceId(100L)
                 .platformKey("wechat_mp")
                 .platformLabel("微信公众号")
                 .name("公众号")

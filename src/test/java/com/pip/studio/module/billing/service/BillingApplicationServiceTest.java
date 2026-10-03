@@ -16,6 +16,10 @@ import com.pip.studio.module.billing.model.dto.UsageRecordRefDTO;
 import com.pip.studio.module.execution.model.dto.CommandRefDTO;
 import com.pip.studio.module.execution.service.CommandReferenceService;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
+import com.pip.studio.module.workspace.service.WorkspaceService;
+import com.pip.studio.common.code.Code;
+import com.pip.studio.common.enums.WorkspacePermissionEnum;
+import com.pip.studio.common.exception.BusinessException;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.apache.ibatis.session.Configuration;
 import org.junit.jupiter.api.BeforeAll;
@@ -26,10 +30,13 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -52,10 +59,59 @@ class BillingApplicationServiceTest {
     @Mock
     private CommandReferenceService commandReferenceService;
 
+    @Mock
+    private WorkspaceService workspaceService;
+
     @BeforeAll
     static void initMybatisPlusTableInfo() {
         initTableInfo(TbQuotaWallet.class);
         initTableInfo(TbQuotaReservation.class);
+        initTableInfo(TbUsageRecord.class);
+    }
+
+    @Test
+    void legacyStickerPlanUsageCountsOnlyBoundedRows() {
+        var context = context();
+        when(usageRecordMapper.selectList(any())).thenReturn(List.of(), List.of(new TbUsageRecord()),
+                List.of(new TbUsageRecord(), new TbUsageRecord()));
+
+        assertThat(service().legacyStickerPlanUsageCountAtLeast(context, 900L)).isZero();
+        assertThat(service().legacyStickerPlanUsageCountAtLeast(context, 900L)).isEqualTo(1);
+        assertThat(service().legacyStickerPlanUsageCountAtLeast(context, 900L)).isEqualTo(2);
+        verify(workspaceService, org.mockito.Mockito.times(3))
+                .requirePermission(100L, 9L, WorkspacePermissionEnum.CONTENT_READ);
+    }
+
+    @Test
+    void legacyStickerImageUsageIsBoundedAndRequiresContentRead() {
+        var context = context();
+        when(usageRecordMapper.selectList(any())).thenReturn(
+                List.of(new TbUsageRecord(), new TbUsageRecord()));
+
+        assertThat(service().legacyStickerImageUsageCountAtLeast(context, 901L)).isEqualTo(2);
+        verify(workspaceService).requirePermission(100L, 9L, WorkspacePermissionEnum.CONTENT_READ);
+    }
+
+    @Test
+    void legacyStickerImageUsageIsNotQueriedAfterRevocation() {
+        when(workspaceService.requirePermission(100L, 9L, WorkspacePermissionEnum.CONTENT_READ))
+                .thenThrow(new BusinessException(Code.WORKSPACE_FORBIDDEN));
+
+        assertThatThrownBy(() -> service().legacyStickerImageUsageCountAtLeast(context(), 901L))
+                .isInstanceOf(BusinessException.class)
+                .extracting("codeInt").isEqualTo(Code.WORKSPACE_FORBIDDEN.getCode());
+        verify(usageRecordMapper, never()).selectList(any());
+    }
+
+    @Test
+    void legacyStickerPlanUsageIsNotQueriedAfterRevocation() {
+        when(workspaceService.requirePermission(100L, 9L, WorkspacePermissionEnum.CONTENT_READ))
+                .thenThrow(new BusinessException(Code.WORKSPACE_FORBIDDEN));
+
+        assertThatThrownBy(() -> service().legacyStickerPlanUsageCountAtLeast(context(), 900L))
+                .isInstanceOf(BusinessException.class)
+                .extracting("codeInt").isEqualTo(Code.WORKSPACE_FORBIDDEN.getCode());
+        verify(usageRecordMapper, never()).selectList(any());
     }
 
     @Test
@@ -284,7 +340,8 @@ class BillingApplicationServiceTest {
                 quotaReservationMapper,
                 usageRecordMapper,
                 usageLedgerMapper,
-                commandReferenceService
+                commandReferenceService,
+                workspaceService
         );
     }
 

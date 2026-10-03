@@ -48,6 +48,15 @@ public final class JsonPayloads {
         return OBJECT_MAPPER.createObjectNode();
     }
 
+    /**
+     * 创建 JSON 数组节点。
+     *
+     * @return 空数组节点
+     */
+    public static ArrayNode arrayNode() {
+        return OBJECT_MAPPER.createArrayNode();
+    }
+
     public static String toJsonString(JsonNode value) {
         return value == null ? "{}" : value.toString();
     }

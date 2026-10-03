@@ -22,6 +22,45 @@ public class UserReferenceService {
     private final TbUserMapper userMapper;
 
     /**
+     * 查询管理授权对象的最小身份，保留停用/删除对象以便撤销残留权限。
+     *
+     * @param userId 明确目标用户 ID
+     * @param lock 是否加入调用方写事务共享锁定身份状态
+     * @return 最小身份；不存在为空，不授予任何职责
+     */
+    public com.pip.studio.module.user.model.dto.UserPermissionSubjectDTO permissionSubject(Long userId, boolean lock) {
+        if (userId == null || userId <= 0) {
+            return null;
+        }
+        if (lock && (!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()
+                || org.springframework.transaction.support.TransactionSynchronizationManager.isCurrentTransactionReadOnly())) {
+            throw new IllegalStateException("授权对象身份锁必须处于调用方写事务内");
+        }
+        var row = userMapper.selectPermissionSubject(userId, lock);
+        return row == null ? null : new com.pip.studio.module.user.model.dto.UserPermissionSubjectDTO(row.getId(),
+                Integer.valueOf(0).equals(row.getDeleted()) ? text(row.getName()) : "",
+                Integer.valueOf(0).equals(row.getDeleted()) && "active".equals(row.getStatus()));
+    }
+
+    /**
+     * 重新读取有效用户身份，供显式管理授权使用；不信任旧会话中的角色/状态。
+     *
+     * @param userId 已认证操作者 ID
+     * @param lock 是否随当前写事务共享锁定用户状态，不能在无事务或只读事务中要求锁
+     * @return 最小有效身份，停用/删除/不存在为空；不读取密码或联系方式
+     */
+    public UserRefDTO activeAccessIdentity(Long userId, boolean lock) {
+        if (userId == null || userId <= 0) {
+            return null;
+        }
+        if (lock && (!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()
+                || org.springframework.transaction.support.TransactionSynchronizationManager.isCurrentTransactionReadOnly())) {
+            throw new IllegalStateException("身份锁必须处于调用方写事务内");
+        }
+        return toUserRef(userMapper.selectActiveAccessIdentity(userId, lock));
+    }
+
+    /**
      * 查询用户引用快照。
      *
      * @param userId 用户 ID

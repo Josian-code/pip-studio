@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.publish.mapper.PlatformDisableImpactMapper">
+    <select id="selectImpact"
+            resultType="com.pip.studio.module.publish.model.dto.PlatformDisableImpactRowDTO"
+            useCache="false">
+        SELECT
+            (SELECT COUNT(*)
+               FROM tb_platform_account a
+              WHERE a.f_platform_key = #{platformKey}
+                AND a.f_deleted = 0
+                AND a.f_status = 'active') AS recordedAccountCount,
+            (SELECT COUNT(*)
+               FROM tb_platform_account a
+              WHERE a.f_platform_key = #{platformKey}
+                AND a.f_deleted = 0
+                AND a.f_status = 'active'
+                AND a.f_auth_status IN ('authorized', 'credential_verified')) AS activeConnectionCount,
+            (SELECT COUNT(*)
+               FROM tb_publish_package p
+              WHERE p.f_platform_key = #{platformKey}
+                AND p.f_deleted = 0
+                AND p.f_status IN ('prepared', 'awaitingConfirmation', 'confirmed')) AS pendingPackageCount,
+            (SELECT COUNT(*)
+               FROM tb_publish_attempt at
+               JOIN tb_publish_package p ON p.f_id = at.f_publish_package_id
+                AND p.f_workspace_id = at.f_workspace_id
+                AND p.f_deleted = 0
+              WHERE p.f_platform_key = #{platformKey}
+                AND at.f_deleted = 0
+                AND at.f_status IN ('pending', 'queued')) AS pendingExecutionCount,
+            (SELECT COUNT(*)
+               FROM tb_publish_attempt at
+               JOIN tb_publish_package p ON p.f_id = at.f_publish_package_id
+                AND p.f_workspace_id = at.f_workspace_id
+                AND p.f_deleted = 0
+              WHERE p.f_platform_key = #{platformKey}
+                AND at.f_deleted = 0
+                AND at.f_status = 'running') AS runningAttemptCount,
+            (SELECT COUNT(*)
+               FROM tb_publish_attempt at
+               JOIN tb_publish_package p ON p.f_id = at.f_publish_package_id
+                AND p.f_workspace_id = at.f_workspace_id
+                AND p.f_deleted = 0
+              WHERE p.f_platform_key = #{platformKey}
+                AND at.f_deleted = 0
+                AND at.f_status = 'unknown') AS unknownAttemptCount
+    </select>
+</mapper>

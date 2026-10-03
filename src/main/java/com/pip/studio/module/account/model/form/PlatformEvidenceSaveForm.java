@@ -21,8 +21,18 @@ public record PlatformEvidenceSaveForm(
         @NotNull @PastOrPresent @Schema(description = "查阅时间，带时区的 ISO-8601") Instant observedAt,
         @NotBlank @Size(max = 2000) @Schema(description = "查阅范围与结论摘要，不存账号秘密或私有内容") String summary,
         @Size(max = 2000) @Schema(description = "尚未解决的冲突，可为空") String conflicts,
+        @Schema(description = "建议复查时间，带时区的 ISO-8601；为空表示不设期限") Instant reviewDueAt,
         @NotNull @PositiveOrZero @Schema(description = "已查看场景 CAS") Long expectedSceneVersion,
         @PositiveOrZero @Schema(description = "绑定规则时必填已查看规则 CAS；无规则时为空") Long expectedRuleVersion,
         @Pattern(regexp = "[a-f0-9]{64}") @Schema(description = "绑定规则时必填原规则摘要；无规则时为空") String expectedRuleHash,
         @NotBlank @Size(max = 500) @Schema(description = "登记原因，不含秘密或私人内容") String reason
-) {}
+) {
+    /** 保持旧调用方的构造契约；未指定期限时由服务端视为无期限证据。 */
+    public PlatformEvidenceSaveForm(
+            String sceneKey, Long ruleBundleId, PlatformEvidenceTypeEnum sourceType, String sourceReference,
+            Instant observedAt, String summary, String conflicts, Long expectedSceneVersion,
+            Long expectedRuleVersion, String expectedRuleHash, String reason) {
+        this(sceneKey, ruleBundleId, sourceType, sourceReference, observedAt, summary, conflicts, null,
+                expectedSceneVersion, expectedRuleVersion, expectedRuleHash, reason);
+    }
+}

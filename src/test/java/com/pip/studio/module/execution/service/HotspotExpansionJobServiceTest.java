@@ -1,12 +1,14 @@
 package com.pip.studio.module.execution.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.pip.studio.common.code.Code;
 import com.pip.studio.module.execution.entity.TbJob;
 import com.pip.studio.module.inspiration.model.vo.HotspotExpansionItemVO;
 import com.pip.studio.module.inspiration.model.vo.HotspotExpansionVO;
 import com.pip.studio.module.inspiration.service.hotspot.HotspotExpansionService;
 import com.pip.studio.module.user.model.dto.UserRefDTO;
 import com.pip.studio.module.user.service.UserService;
+import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -17,8 +19,9 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -52,8 +55,8 @@ class HotspotExpansionJobServiceTest {
                 eq(300),
                 eq(true)
         )).thenReturn(task);
-        when(userService.userRef(77L)).thenReturn(user);
-        when(hotspotExpansionService.executeGeneration(user, 100L, "session-001")).thenReturn(HotspotExpansionVO.builder()
+        when(userService.requireUserRef(77L)).thenReturn(user);
+        when(hotspotExpansionService.executeGeneration(any(WorkspaceRequestContext.class), eq(801L), eq("session-001"))).thenReturn(HotspotExpansionVO.builder()
                 .sessionId("session-001")
                 .generationStatus("completed")
                 .items(List.of(HotspotExpansionItemVO.builder()
@@ -65,7 +68,11 @@ class HotspotExpansionJobServiceTest {
         boolean handled = service().handleQueuedJob(801L);
 
         assertThat(handled).isTrue();
-        verify(hotspotExpansionService).executeGeneration(user, 100L, "session-001");
+        ArgumentCaptor<WorkspaceRequestContext> contextCaptor = ArgumentCaptor.forClass(WorkspaceRequestContext.class);
+        verify(hotspotExpansionService).executeGeneration(contextCaptor.capture(), eq(801L), eq("session-001"));
+        assertThat(contextCaptor.getValue().getWorkspaceId()).isEqualTo(100L);
+        assertThat(contextCaptor.getValue().getOperatorUserId()).isEqualTo(77L);
+        assertThat(contextCaptor.getValue().getRequestSource()).isEqualTo("job");
         ArgumentCaptor<JsonNode> outputCaptor = ArgumentCaptor.forClass(JsonNode.class);
         verify(jobService).finishJobRef(eq(801L), eq("completed"), outputCaptor.capture(), eq("热点拓展选题生成完成"));
         assertThat(outputCaptor.getValue().path("sessionId").asText()).isEqualTo("session-001");
@@ -76,23 +83,23 @@ class HotspotExpansionJobServiceTest {
     }
 
     @Test
-    void executeClaimedJobStillFinishesFailedWhenSessionFailureMarkingFails() {
+    void executeClaimedJobUsesSafeFailureWithoutOverwritingSession() {
         TbJob task = task();
         UserRefDTO user = new UserRefDTO(77L, "creator", "user");
-        when(userService.userRef(77L)).thenReturn(user);
-        when(hotspotExpansionService.executeGeneration(user, 100L, "session-001"))
+        when(userService.requireUserRef(77L)).thenReturn(user);
+        when(hotspotExpansionService.executeGeneration(any(WorkspaceRequestContext.class), eq(801L), eq("session-001")))
                 .thenThrow(new IllegalStateException("model unavailable"));
-        doThrow(new IllegalStateException("session expired")).when(hotspotExpansionService)
-                .markGenerationFailed(100L, 77L, "session-001", "20002", "model unavailable");
 
         service().executeClaimedJob(task);
 
         ArgumentCaptor<JsonNode> outputCaptor = ArgumentCaptor.forClass(JsonNode.class);
         verify(jobService).finishJobRef(eq(801L), eq("failed"), outputCaptor.capture(), contains("热点拓展选题生成失败"));
         assertThat(outputCaptor.getValue().path("sessionId").asText()).isEqualTo("session-001");
-        assertThat(outputCaptor.getValue().path("error").asText()).isEqualTo("model unavailable");
+        assertThat(outputCaptor.getValue().path("error").asText()).isEqualTo(Code.TEXT_MODEL_NO_CONTENT.getMessage());
+        assertThat(outputCaptor.getValue().path("errorCode").asText()).isEqualTo(Code.TEXT_MODEL_NO_CONTENT.name());
         assertThat(outputCaptor.getValue().path("stage").asText()).isEqualTo("failed");
         verify(hotspotExpansionService).releaseGenerationSlot(100L);
+        verify(hotspotExpansionService, never()).markGenerationFailed(any(), any(), any(), any(), any());
     }
 
     private HotspotExpansionJobService service() {

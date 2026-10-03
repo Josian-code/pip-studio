@@ -43,9 +43,10 @@ public class WorkspaceSettingsService {
      * @param userId    当前用户 ID
      * @param accountId 请求选中的账号 ID
      * @param mode      表单模式
+     * @param includeAccounts 旧调用方是否需要全量账号；新版设置页从账号分页接口读取
      * @return 设置页响应数据
      */
-    public SettingsPayloadVO settingsPayload(Long userId, Long accountId, String mode) {
+    public SettingsPayloadVO settingsPayload(Long userId, Long accountId, String mode, boolean includeAccounts) {
         if (userId == null) {
             throw new BusinessException(Code.USER_NOT_FOUND);
         }
@@ -64,7 +65,7 @@ public class WorkspaceSettingsService {
                 .selectedAccount(toAccount(selectedAccount))
                 .selectedAccountId(selectedAccountId)
                 .accountFormMode(accountFormMode)
-                .accounts(toAccounts(platformAccountService.shellList(userId)))
+                .accounts(includeAccounts ? toAccounts(platformAccountService.shellList(userId)) : List.of())
                 .themes(toOptions(templateOptionService.themeOptions()))
                 .personas(toPersonas(templateOptionService.personaOptions()))
                 .styles(toStyles(styleLibraryService.listStyles(activeAccount == null ? null : activeAccount.getWorkspaceId(), activeAccountId)))

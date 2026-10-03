@@ -15,9 +15,12 @@ public record PublishPlanResultVO(
     public record TargetResultVO(
             @Schema(description = "目标 ID") String targetId,
             @Schema(description = "平台键") String platformKey,
+            @Schema(description = "平台展示名称") String platformName,
             @Schema(description = "账号 ID") String accountId,
+            @Schema(description = "账号展示名称") String accountName,
             @Schema(description = "场景键") String sceneKey,
             @Schema(description = "交付动作") String deliveryAction,
+            @Schema(description = "该动作成功能证明的真实事实") String successMeaning,
             @Schema(description = "目标结果 pending/handoffReady/draftSaved/accepted/underReview/public/rejected/withdrawn/handedOff/exported/effectConfirmed/failed/unknown/needsAttention") String resultStatus,
             @Schema(description = "结果未知时用于人工核对的当前占用代次") String claimVersion,
             @Schema(description = "Job ID") String jobId,

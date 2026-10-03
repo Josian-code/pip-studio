@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.account.mapper.TbPlatformDictionaryRefreshRunMapper">
+    <select id="findByRequestId"
+            resultType="com.pip.studio.module.account.entity.TbPlatformDictionaryRefreshRun">
+        SELECT f_id AS id,
+               f_request_id AS requestId,
+               f_request_hash AS requestHash,
+               f_platform_key AS platformKey,
+               f_scene_key AS sceneKey,
+               f_dictionary_key AS dictionaryKey,
+               f_source AS source,
+               f_previous_snapshot_id AS previousSnapshotId,
+               f_new_snapshot_id AS newSnapshotId,
+               f_status AS status,
+               f_error_code AS errorCode,
+               f_error_message AS errorMessage,
+               f_started_at AS startedAt,
+               f_finished_at AS finishedAt,
+               f_create_user_id AS createUserId,
+               f_update_user_id AS updateUserId,
+               f_refresh_time AS refreshTime,
+               f_version AS version,
+               f_deleted AS deleted,
+               f_create_time AS createTime,
+               f_update_time AS updateTime
+        FROM tb_platform_dictionary_refresh_run
+        WHERE f_request_id = #{requestId}
+          AND f_deleted = 0
+    </select>
+</mapper>

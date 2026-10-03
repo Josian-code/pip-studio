@@ -23,9 +23,26 @@ public class RedisConstant {
     public static final String TASK_QUEUE_GROUP_CONCURRENCY = "pip-studio:task:queue:group-concurrency:";
 
     /**
-     * 微信公众号 access token 缓存键前缀。短期 token 状态优先进入 Redis，凭据事实仍以数据库为准。
+     * 平台 Token 密文缓存。后缀包含策略/空间/账号/身份与授权版本，TTL 不超过平台 Token 有效期。
      */
-    public static final String WECHAT_ACCESS_TOKEN = "pip-studio:wechat:access-token:";
+    public static final String PLATFORM_ACCESS_TOKEN = "pip-studio:platform:access-token:v1:";
+
+    /**
+     * 平台 Token 刷新锁。后缀与缓存一致，有限租约；只协调刷新，不作为授权或发布幂等事实。
+     */
+    public static final String PLATFORM_ACCESS_TOKEN_LOCK = "pip-studio:platform:access-token-lock:v1:";
+
+    /**
+     * 平台动态字典刷新锁。后缀为 platformKey:sceneKey:dictionaryKey，
+     * 只防止同一目标在多实例下重复刷新，不承载字典事实。
+     */
+    public static final String PLATFORM_DICTIONARY_REFRESH_LOCK =
+            "pip-studio:platform:dictionary-refresh-lock:v1:";
+
+    /**
+     * 旧贴图完成稿短期交接键前缀。后缀为 workspaceId:operatorUserId:randomId，仅作刷新/多实例恢复，不代替作品事实。
+     */
+    public static final String CONTENT_LEGACY_GALLERY_HANDOFF = "pip-studio:content:legacy-gallery-handoff:v1:";
 
     /**
      * 全球热点渠道级采集锁前缀。锁只防止多实例重复抓同一渠道，热点事实仍以 PostgreSQL 为准。

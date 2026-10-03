@@ -48,6 +48,19 @@ const resultNextStep = (status: string) => ({
   unknown: "先按尝试编号及平台引用核对平台结果；未证明无效果前不要重新发送。",
   needsAttention: "请联系管理员核对平台回执与执行记录；不要重新发送。",
 })[status] ?? "请重新读取该目标的最新结果。";
+const confirmActionLabel = (targets: Array<{ deliveryAction: string }>) => {
+  const actions = [...new Set(targets.map((target) => target.deliveryAction))];
+  if (actions.length === 1) {
+    const action = actions[0];
+    return ({
+      saveDraft: "确认保存草稿",
+      submit: "确认提交平台",
+      handoff: "确认生成交接材料",
+      export: "确认导出发布包",
+    } as Record<string, string>)[action ?? ""] ?? "确认执行";
+  }
+  return "确认执行发布计划";
+};
 </script>
 
 <template>
@@ -72,7 +85,11 @@ const resultNextStep = (status: string) => ({
         <h2>定稿内容</h2>
         <strong>{{ revision.document.title }}</strong>
         <p>{{ revision.document.summary }}</p>
-        <p>{{ revision.document.contentType === "image" ? "图片" : "图文" }}定稿 · {{ revision.contentBodyId }}</p>
+        <p>{{ revision.document.contentType === "image" ? "图片" : "图文" }}定稿</p>
+        <details>
+          <summary>技术详情</summary>
+          <span>正文编号：{{ revision.contentBodyId }}</span>
+        </details>
       </section>
       <section class="publish-plan-section">
         <h2>选择账号</h2>
@@ -166,15 +183,27 @@ const resultNextStep = (status: string) => ({
     <template v-else-if="plan">
       <section class="publish-plan-section">
         <h2>发布目标</h2>
-        <p>计划 {{ plan.planId }} · {{ plan.status }}</p>
+        <p>本次计划状态：{{ plan.status }}</p>
+        <details>
+          <summary>技术详情</summary>
+          <span>计划编号：{{ plan.planId }}</span>
+          <span>正文编号：{{ plan.contentBodyId }}</span>
+        </details>
         <div class="publish-plan-accounts" role="group" aria-label="发布计划目标">
-          <button v-for="target in plan.targets" :key="target.targetId" type="button"
-            :aria-pressed="activeTarget?.targetId === target.targetId" :disabled="busy || loading"
-            @click="runtime.selectPlanTarget(target.targetId)">
-            <strong>{{ target.platformKey }} · 账号 {{ target.accountId }}</strong>
-            <span>{{ actionLabel(target.deliveryAction) }} ·
-              {{ reviewed[target.targetId] ? "已审阅" : target.publishPackageId ? "待审阅" : "待准备" }}</span>
-          </button>
+          <div v-for="target in plan.targets" :key="target.targetId" class="publish-plan-target-option">
+            <button type="button"
+              :aria-pressed="activeTarget?.targetId === target.targetId" :disabled="busy || loading"
+              @click="runtime.selectPlanTarget(target.targetId)">
+              <strong>{{ target.platformName }} · {{ target.accountName }}</strong>
+              <span>{{ actionLabel(target.deliveryAction) }} ·
+                {{ reviewed[target.targetId] ? "已审阅" : target.publishPackageId ? "待审阅" : "待准备" }}</span>
+            </button>
+            <details>
+              <summary>技术详情</summary>
+              <span>目标编号：{{ target.targetId }} · 场景：{{ target.sceneKey }}</span>
+              <span>平台键：{{ target.platformKey }} · 账号编号：{{ target.accountId }}</span>
+            </details>
+          </div>
         </div>
         <AppButton v-if="plan.status === 'preparing' && plan.targets.length > 1" :icon="X"
           :disabled="!canExcludeCurrent" @click="excludeOpen = true">
@@ -182,7 +211,7 @@ const resultNextStep = (status: string) => ({
         </AppButton>
       </section>
       <section v-if="plan.status === 'preparing' && activeTarget && !activeTarget.publishPackageId" class="publish-plan-section">
-        <h2>准备 {{ activeTarget.platformKey }} 发布包</h2>
+        <h2>准备 {{ activeTarget.platformName }} · {{ activeTarget.accountName }} 的发布包</h2>
         <AppButton type="primary" :disabled="busy || Boolean(uncertain) || !canWrite" @click="runtime.preparePackage()">
           准备此目标的冻结发布包
         </AppButton>
@@ -268,15 +297,20 @@ const resultNextStep = (status: string) => ({
         <h2>任务结果</h2>
         <p>计划状态：{{ result.planStatus }}</p>
         <div v-for="target in result.targets" :key="target.targetId" class="publish-plan-result">
-          <strong>{{ target.platformKey }} · 账号 {{ target.accountId }} · {{ actionLabel(target.deliveryAction) }}</strong>
+          <strong>{{ target.platformName }} · {{ target.accountName }} · {{ actionLabel(target.deliveryAction) }}</strong>
+          <span>本次动作：{{ actionLabel(target.deliveryAction) }}；完成含义：{{ resultLabel(target.successMeaning) }}</span>
           <span>{{ resultLabel(target.resultStatus) }} · {{ target.jobStatus || "任务待处理" }}</span>
-          <span v-if="target.jobId">任务编号：{{ target.jobId }}</span>
-          <span v-if="target.attemptId">尝试编号：{{ target.attemptId }}<template v-if="target.attemptStep"> · 阶段：{{ target.attemptStep }}</template></span>
-          <span v-if="target.receiptId">回执编号：{{ target.receiptId }}<template v-if="target.receiptType"> · {{ target.receiptType }}</template></span>
-          <span v-if="target.providerReceiptId">平台审核回执：{{ target.providerReceiptId }}</span>
-          <span v-if="target.externalRefId">平台引用：{{ target.externalRefId }}</span>
           <span v-if="target.startedTime">开始：{{ target.startedTime }}<template v-if="target.finishedTime"> · 结束：{{ target.finishedTime }}</template></span>
           <span>{{ resultNextStep(target.resultStatus) }}</span>
+          <details v-if="target.jobId || target.attemptId || target.receiptId || target.providerReceiptId || target.externalRefId">
+            <summary>技术详情</summary>
+            <span v-if="target.jobId">任务编号：{{ target.jobId }}</span>
+            <span v-if="target.attemptId">尝试编号：{{ target.attemptId }}<template v-if="target.attemptStep"> · 阶段：{{ target.attemptStep }}</template></span>
+            <span v-if="target.receiptId">回执编号：{{ target.receiptId }}<template v-if="target.receiptType"> · {{ target.receiptType }}</template></span>
+            <span v-if="target.providerReceiptId">平台审核回执：{{ target.providerReceiptId }}</span>
+            <span v-if="target.externalRefId">平台引用：{{ target.externalRefId }}</span>
+            <span>场景：{{ target.sceneKey }}</span>
+          </details>
           <AppButton v-if="['handoffReady', 'handedOff'].includes(target.resultStatus)" :icon="Download"
             :disabled="busy || loading || handoffLoading" @click="runtime.loadHandoff(target.targetId)">
             查看交接材料
@@ -298,14 +332,14 @@ const resultNextStep = (status: string) => ({
     <AppConfirmModal
       v-model:open="confirmOpen" title="确认提交发布计划"
       :target="plan ? plan.targets.map((target) =>
-        `${reviewed[target.targetId]?.accountName || target.accountId} · ${actionLabel(target.deliveryAction)}`).join('；') : ''"
+        `${target.platformName} · ${target.accountName} · ${actionLabel(target.deliveryAction)}`).join('；') : ''"
       description="将按各目标实际动作执行；保存草稿、提交平台和公开发布不是同一个结果。请核对每个账号的最终内容。"
-      ok-text="确认提交" tone="info" :confirm-loading="busy"
+      :ok-text="confirmActionLabel(plan?.targets ?? [])" tone="info" :confirm-loading="busy"
       @confirm="runtime.confirm()"
     />
     <AppConfirmModal
       v-model:open="excludeOpen" title="移出本次发布目标"
-      :target="activeTarget ? `${activeTarget.platformKey} · 账号 ${activeTarget.accountId}` : ''"
+      :target="activeTarget ? `${activeTarget.platformName} · ${activeTarget.accountName}` : ''"
       description="该目标不会进入本次发送；已准备的发布包保留历史。剩余目标需要重新核对后才能提交。"
       ok-text="确认移出" tone="warning" :confirm-loading="busy"
       @confirm="runtime.excludeTarget()"
@@ -313,7 +347,11 @@ const resultNextStep = (status: string) => ({
     <AppModal v-model:open="reconciliationOpen" title="记录平台核对结果" size="md" :footer="null">
       <div class="publish-plan-reconciliation">
         <p>仅在已核实该账号的平台结果后填写。人工记录不等于平台回调，也不会重新发送内容。</p>
-        <p v-if="reconciliationTarget">账号 {{ reconciliationTarget.accountId }} · 尝试 {{ reconciliationTarget.attemptId }}</p>
+        <p v-if="reconciliationTarget">{{ reconciliationTarget.platformName }} · {{ reconciliationTarget.accountName }}</p>
+        <details v-if="reconciliationTarget?.attemptId">
+          <summary>技术详情</summary>
+          <span>尝试编号：{{ reconciliationTarget.attemptId }}</span>
+        </details>
         <label class="publish-plan-field">
           <span>核对结论</span>
           <AppSelect v-model:value="reconciliationOutcome" :options="[
@@ -350,7 +388,13 @@ const resultNextStep = (status: string) => ({
         <p v-if="handoffLoading" role="status">正在读取原材料…</p>
         <AppAlert v-if="handoffError" type="warning" :message="handoffError" />
         <template v-if="handoffArtifact">
-          <p>{{ handoffArtifact.platformKey }} · 账号 {{ handoffArtifact.accountId }} · 尝试 {{ handoffArtifact.attemptId }}</p>
+          <p>{{ handoffTarget?.platformName || "平台" }} ·
+            {{ handoffTarget?.accountName || "目标账号" }}</p>
+          <details>
+            <summary>技术详情</summary>
+            <span>平台键：{{ handoffArtifact.platformKey }} · 账号编号：{{ handoffArtifact.accountId }}</span>
+            <span>尝试编号：{{ handoffArtifact.attemptId }} · 任务编号：{{ handoffArtifact.jobId }}</span>
+          </details>
           <dl class="publish-plan-fields">
             <template v-for="field in handoffArtifact.fields" :key="field.key">
               <dt>{{ field.key }}</dt><dd class="publish-plan-field-value">{{ field.value }}</dd>
@@ -381,7 +425,7 @@ const resultNextStep = (status: string) => ({
     </AppModal>
     <AppConfirmModal
       v-model:open="handoffOpen" title="确认客户端交接报告"
-      :target="handoffTarget ? `${handoffTarget.platformKey} · 账号 ${handoffTarget.accountId}` : ''"
+      :target="handoffTarget ? `${handoffTarget.platformName} · ${handoffTarget.accountName}` : ''"
       description="请先在平台客户端核对实际账号并完成操作。本次只记录你的交接报告，无法证明内容已发布或公开。"
       ok-text="确认报告" tone="warning" :confirm-loading="busy"
       @confirm="runtime.acknowledgeHandoff()"
@@ -389,7 +433,7 @@ const resultNextStep = (status: string) => ({
     <AppConfirmModal
       v-model:open="reconciliationConfirmOpen" title="确认人工核对结论"
       :target="reconciliationPending
-        ? `尝试 ${reconciliationPending.publishAttemptId} · ${reconciliationPending.outcome === 'effectConfirmed' ? '存在效果' : '无效果'}
+        ? `人工核对 · ${reconciliationPending.outcome === 'effectConfirmed' ? '存在效果' : '无效果'}
           · ${reconciliationPending.evidenceReference || reconciliationPending.note}` : ''"
       description="将把这份人工核对依据写入审计和回执，改变目标占用状态。不能用它冒充平台验证或公开发布。"
       ok-text="确认记录" tone="warning" :confirm-loading="busy"

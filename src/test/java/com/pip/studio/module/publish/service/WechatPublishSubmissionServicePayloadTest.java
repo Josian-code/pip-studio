@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.pip.studio.common.code.Code;
+import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.module.publish.model.form.WechatStickerPostDraftForm;
 import com.pip.studio.module.publish.model.form.WechatStickerPostDraftImageForm;
 import com.pip.studio.module.publish.model.vo.WechatPublishActionVO;
@@ -12,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class WechatPublishSubmissionServicePayloadTest {
 
@@ -89,20 +91,14 @@ class WechatPublishSubmissionServicePayloadTest {
     }
 
     @Test
-    void failureTypedResultUsesCodeAndMessageNotFailurePayload() {
-        WechatPublishSubmissionService.WechatPublishResult result = service()
-                .submitArticleDraftAction((Long) null, 1L, "标题", "摘要", null, null);
-
-        assertThat(result.code()).isEqualTo(Code.USER_NOT_FOUND);
-        assertThat(result.message()).isEqualTo(Code.USER_NOT_FOUND.getMessage());
-        assertThat(result.payload().getOk()).isNull();
-        assertThat(result.payload().getMessage()).isBlank();
+    void legacyArticleSubmissionRejectsBeforeReadingOrWriting() {
+        assertThatThrownBy(() -> service().submitArticleDraftAction((Long) null, 1L, "标题", "摘要", null, null))
+                .isInstanceOf(BusinessException.class)
+                .extracting("codeInt").isEqualTo(Code.PUBLISH_LEGACY_ENTRY_RETIRED.getCode());
     }
 
     private WechatPublishSubmissionService service() {
         return new WechatPublishSubmissionService(
-                null,
-                null,
                 null,
                 null,
                 null,

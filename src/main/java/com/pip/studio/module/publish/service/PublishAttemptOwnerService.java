@@ -56,10 +56,55 @@ public class PublishAttemptOwnerService {
     private final PublishProtocolExecutionService protocolExecution;
 
     /**
-     * 锁定发布事实并先写入 running Attempt，之后才允许调用外部适配器。
+     * 无副作用核对 Job 输入、冻结包、Claim 和执行协议，供 Worker 在创建 Attempt 前确认能力。
+     *
+     * @param job 已领取的发布 Job
+     * @param input Job 冻结输入
+     * @return 供执行器匹配的不可变投递请求
+     */
+    @Transactional(readOnly = true)
+    public PublishDeliveryRequestDTO preflight(JobRefDTO job, JsonNode input) {
+        return prepare(job, input).request();
+    }
+
+    /**
+     * 锁定发布事实并写入 running Attempt；调用方必须先完成执行器无副作用预检。
      */
     @Transactional(rollbackFor = Exception.class)
     public AttemptContext begin(JobRefDTO job, JsonNode input) {
+        PreparedAttempt prepared = prepare(job, input);
+        if (attemptMapper.existsForClaim(job.workspaceId(), prepared.claimId(), prepared.claimVersion())) {
+            throw new BusinessException(com.pip.studio.common.code.Code.PUBLISH_PLAN_TARGET_CHANGED);
+        }
+        TbPublishAttempt attempt = new TbPublishAttempt();
+        attempt.setId(IdWorker.getId());
+        attempt.setWorkspaceId(job.workspaceId());
+        attempt.setPublishPackageId(prepared.version().getPublishPackageId());
+        attempt.setPackageVersionId(prepared.version().getId());
+        attempt.setPlatformAccountId(prepared.target().getPlatformAccountId());
+        attempt.setCommandId(job.commandId());
+        attempt.setJobId(job.jobId());
+        attempt.setClaimId(prepared.claimId());
+        attempt.setClaimVersion(prepared.claimVersion());
+        attempt.setAdapterKey(prepared.version().getAdapterKey());
+        attempt.setTestGrantId(prepared.version().getTestGrantId());
+        attempt.setActionType(prepared.request().actionType());
+        attempt.setStep(STEP_SUBMIT);
+        attempt.setIdempotencyKey(prepared.request().idempotencyKey());
+        attempt.setStatus(RUNNING);
+        attempt.setRequestJson("{}");
+        attempt.setResponseJson("{}");
+        attempt.setMetaJson("{}");
+        attempt.setStartedTime(LocalDateTime.now());
+        attempt.setCreateUserId(job.userId());
+        attempt.setUpdateUserId(job.userId());
+        if (attemptMapper.insert(attempt) != 1) {
+            throw new BusinessException(com.pip.studio.common.code.Code.PUBLISH_PLAN_DATA_INVALID);
+        }
+        return new AttemptContext(attempt, prepared.request());
+    }
+
+    private PreparedAttempt prepare(JobRefDTO job, JsonNode input) {
         if (job == null || input == null || !input.isObject()) {
             throw new BusinessException(com.pip.studio.common.code.Code.PUBLISH_PLAN_DATA_INVALID);
         }
@@ -103,45 +148,18 @@ public class PublishAttemptOwnerService {
                 input.hasNonNull("executionContractHash") ? input.path("executionContractHash").asText() : null)) {
             throw new BusinessException(com.pip.studio.common.code.Code.PUBLISH_EXECUTION_CONTRACT_CHANGED);
         }
-        // Claim 行锁串行化同一代次的领取；已有 Attempt 时只能核对，不能再次调用平台。
-        if (attemptMapper.existsForClaim(job.workspaceId(), claimId, claimVersion)) {
-            throw new BusinessException(com.pip.studio.common.code.Code.PUBLISH_PLAN_TARGET_CHANGED);
-        }
-        TbPublishAttempt attempt = new TbPublishAttempt();
-        attempt.setId(IdWorker.getId());
-        attempt.setWorkspaceId(job.workspaceId());
-        attempt.setPublishPackageId(version.getPublishPackageId());
-        attempt.setPackageVersionId(version.getId());
-        attempt.setPlatformAccountId(target.getPlatformAccountId());
-        attempt.setCommandId(job.commandId());
-        attempt.setJobId(job.jobId());
-        attempt.setClaimId(claimId);
-        attempt.setClaimVersion(claimVersion);
-        attempt.setAdapterKey(version.getAdapterKey());
-        attempt.setTestGrantId(version.getTestGrantId());
-        attempt.setActionType(input.path("actionType").asText(""));
-        attempt.setStep(STEP_SUBMIT);
-        attempt.setIdempotencyKey("publish:" + job.workspaceId() + ":" + targetId + ":" + versionId);
-        attempt.setStatus(RUNNING);
-        attempt.setRequestJson("{}");
-        attempt.setResponseJson("{}");
-        attempt.setMetaJson("{}");
-        attempt.setStartedTime(LocalDateTime.now());
-        attempt.setCreateUserId(job.userId());
-        attempt.setUpdateUserId(job.userId());
-        if (attemptMapper.insert(attempt) != 1) {
-            throw new BusinessException(com.pip.studio.common.code.Code.PUBLISH_PLAN_DATA_INVALID);
-        }
-        return new AttemptContext(attempt, new PublishDeliveryRequestDTO(
+        String idempotencyKey = "publish:" + job.workspaceId() + ":" + targetId + ":" + versionId;
+        PublishDeliveryRequestDTO request = new PublishDeliveryRequestDTO(
                 job.workspaceId(), job.userId(), planId, targetId, versionId, target.getPlatformAccountId(),
                 target.getIdentityVersion(),
                 version.getPlatformKey(), version.getSceneKey(), version.getSceneVersion(),
                 version.getRuleBundleId(), version.getRuleHash(),
                 payloadText(version.getPayloadJson(), "contentType"),
                 payloadText(version.getPayloadJson(), "presentationSubtype"),
-                version.getAdapterKey(),
-                attempt.getActionType(), version.getTestGrantId(), version.getPayloadJson(), version.getMediaManifestJson(),
-                attempt.getIdempotencyKey(), executionSnapshot, version.getExecutionContractHash()));
+                version.getAdapterKey(), input.path("actionType").asText(""), version.getTestGrantId(),
+                version.getPayloadJson(), version.getMediaManifestJson(), idempotencyKey,
+                executionSnapshot, version.getExecutionContractHash());
+        return new PreparedAttempt(plan, target, version, claim, claimId, claimVersion, request);
     }
 
     /**
@@ -359,6 +377,16 @@ public class PublishAttemptOwnerService {
             return "";
         }
     }
+
+    private record PreparedAttempt(
+            TbPublishPlan plan,
+            TbPublishPlanTarget target,
+            TbPublishPackageVersion version,
+            TbPublishTargetClaim claim,
+            Long claimId,
+            long claimVersion,
+            PublishDeliveryRequestDTO request
+    ) {}
 
     public record AttemptContext(TbPublishAttempt attempt, PublishDeliveryRequestDTO request) {}
 }

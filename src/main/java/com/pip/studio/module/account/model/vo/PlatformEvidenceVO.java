@@ -15,12 +15,14 @@ public record PlatformEvidenceVO(
         @Schema(description = "资料来源地址或代码路径") String sourceReference,
         @Schema(description = "查阅时间，ISO-8601") Instant observedAt,
         @Schema(description = "实际查阅范围与结论") String summary,
-        @Schema(description = "未解决冲突") String conflicts
+        @Schema(description = "未解决冲突") String conflicts,
+        @Schema(description = "建议复查时间，可为空") Instant reviewDueAt
 ) {
     /** 转换资料证据，时间保持有时区语义。 */
     public static PlatformEvidenceVO from(PlatformEvidenceRefDTO ref) {
         return new PlatformEvidenceVO(String.valueOf(ref.id()), ref.sceneKey(),
                 ref.ruleBundleId() == null ? null : ref.ruleBundleId().toString(), ref.ruleHash(),
-                ref.sourceType(), ref.sourceReference(), ref.observedAt(), ref.summary(), ref.conflicts());
+                ref.sourceType(), ref.sourceReference(), ref.observedAt(), ref.summary(), ref.conflicts(),
+                ref.reviewDueAt());
     }
 }

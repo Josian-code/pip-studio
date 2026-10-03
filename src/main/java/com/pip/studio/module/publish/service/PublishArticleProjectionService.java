@@ -7,6 +7,10 @@ import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.module.content.model.dto.ContentDocumentDTO;
 import com.pip.studio.module.content.service.ContentDocumentService;
 import com.pip.studio.module.content.service.ContentRichTextService;
+import com.pip.studio.module.account.model.dto.PlatformStyleTemplateDTO;
+import com.pip.studio.module.account.service.PlatformStyleTemplateSchemaService;
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Element;
 import org.commonmark.node.AbstractVisitor;
 import org.commonmark.node.HtmlBlock;
 import org.commonmark.node.HtmlInline;
@@ -19,6 +23,7 @@ import org.springframework.stereotype.Service;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /** 从冻结的中立图文生成微信公众号文章字段；不读取客户端提供的正文或媒体 URL。 */
@@ -31,9 +36,12 @@ public class PublishArticleProjectionService {
     private final Parser parser = Parser.builder().build();
     private final HtmlRenderer renderer = HtmlRenderer.builder().escapeHtml(true).build();
     private final ContentRichTextService richTextService;
+    private final PlatformStyleTemplateSchemaService styleTemplateSchemas;
 
-    public PublishArticleProjectionService(ContentRichTextService richTextService) {
+    public PublishArticleProjectionService(ContentRichTextService richTextService,
+            PlatformStyleTemplateSchemaService styleTemplateSchemas) {
         this.richTextService = richTextService;
+        this.styleTemplateSchemas = styleTemplateSchemas;
     }
 
     /**
@@ -44,6 +52,20 @@ public class PublishArticleProjectionService {
      * @return 由冻结版本派生的微信公众号文章字段
      */
     public Projection project(ContentDocumentDTO document, JsonNode requestedFields) {
+        return project(document, requestedFields, null);
+    }
+
+    /**
+     * 按生效样式模板检查服务端生成的 HTML 结构；模板只允许有限内容块，
+     * 不会执行模板中的 HTML、CSS 或 JavaScript。
+     *
+     * @param document 已冻结的中立图文文档
+     * @param requestedFields 用户补充的平台字段
+     * @param styleTemplate 当前规则绑定的生效模板
+     * @return 经平台样式结构校验的文章字段
+     */
+    public Projection project(ContentDocumentDTO document, JsonNode requestedFields,
+            PlatformStyleTemplateDTO styleTemplate) {
         if (document == null || !Set.of(ContentDocumentService.SCHEMA_VERSION,
                     ContentDocumentService.RICH_SCHEMA_VERSION, ContentDocumentService.MEDIA_SCHEMA_VERSION)
                     .contains(document.schemaVersion())
@@ -79,7 +101,79 @@ public class PublishArticleProjectionService {
             if (!author.isTextual()) throw new BusinessException(Code.PUBLISH_PLAN_INVALID, "作者必须是文本");
             fields.put("author", author.textValue());
         }
+        if (styleTemplate != null) {
+            fields.put("content", applyStyleTemplate(html, styleTemplate));
+        }
         return new Projection(fields, List.copyOf(occurrences));
+    }
+
+    private String applyStyleTemplate(String html, PlatformStyleTemplateDTO styleTemplate) {
+        Set<String> allowed = styleTemplateSchemas.allowedBlocks(styleTemplate.schemaJson(), "article");
+        Map<String, JsonNode> styles = styleTemplateSchemas.blockStyles(styleTemplate.schemaJson(), "article");
+        var body = Jsoup.parseBodyFragment(html).body();
+        for (Element element : body.getAllElements()) {
+            String tag = element.tagName();
+            if ("body".equals(tag)) continue;
+            if ("script".equals(tag) || "style".equals(tag) || "iframe".equals(tag)) {
+                throw new BusinessException(Code.PUBLISH_PLAN_INVALID, "样式模板或正文包含禁止元素");
+            }
+            String block = block(tag);
+            if (block != null && !allowed.contains(block)) {
+                throw new BusinessException(Code.PUBLISH_PLAN_INVALID,
+                        "正文包含样式模板未允许的内容块：" + block);
+            }
+            if (block != null) {
+                String inlineStyle = controlledStyle(styles.get(block));
+                if (!inlineStyle.isBlank()) element.attr("style", inlineStyle);
+            }
+        }
+        return body.html();
+    }
+
+    private String controlledStyle(JsonNode style) {
+        if (style == null || !style.isObject()) return "";
+        List<String> declarations = new ArrayList<>();
+        appendTextDeclaration(style, declarations, "align", "text-align");
+        appendTextDeclaration(style, declarations, "color", "color");
+        appendTextDeclaration(style, declarations, "fontWeight", "font-weight");
+        if (style.path("fontSizePx").isIntegralNumber()) {
+            declarations.add("font-size:" + style.path("fontSizePx").asInt() + "px");
+        }
+        if (style.path("lineHeight").isNumber()) {
+            declarations.add("line-height:" + style.path("lineHeight").asText());
+        }
+        if (style.path("marginTopPx").isIntegralNumber()) {
+            declarations.add("margin-top:" + style.path("marginTopPx").asInt() + "px");
+        }
+        if (style.path("marginBottomPx").isIntegralNumber()) {
+            declarations.add("margin-bottom:" + style.path("marginBottomPx").asInt() + "px");
+        }
+        return String.join(";", declarations);
+    }
+
+    private void appendTextDeclaration(JsonNode style, List<String> declarations,
+            String token, String property) {
+        JsonNode value = style.get(token);
+        if (value != null && value.isTextual() && !value.asText().isBlank()) {
+            declarations.add(property + ":" + value.asText());
+        }
+    }
+
+    private String block(String tag) {
+        if (tag.matches("h[1-6]")) return "heading";
+        return switch (tag) {
+            case "p" -> "paragraph";
+            case "blockquote" -> "quote";
+            case "ul", "ol", "li" -> "list";
+            case "img" -> "image";
+            case "a" -> "link";
+            case "pre", "code" -> "code";
+            case "table", "thead", "tbody", "tfoot", "tr", "td", "th" -> "table";
+            case "hr" -> "divider";
+            case "html", "head", "meta", "span", "strong", "em", "u", "s", "br" -> null;
+            default -> throw new BusinessException(Code.PUBLISH_PLAN_INVALID,
+                    "正文包含未支持的 HTML 元素：" + tag);
+        };
     }
 
     private String renderMarkdown(String source) {

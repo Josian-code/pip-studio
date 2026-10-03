@@ -79,6 +79,24 @@ public class ContentDocumentService {
         return document;
     }
 
+    /**
+     * 校验是否可以进入当前版本的中立作品工作区。
+     * 视频/音频 Codec 仅保留未来文档契约；没有真实生产策略时不得创建空工作区。
+     */
+    public ContentDocumentDTO validateCreationTarget(ContentDocumentDTO document, boolean freezing) {
+        var value = validate(document, freezing);
+        var codec = codecRegistry.resolve(value);
+        if (!codec.supportsCreationWorkspace()) {
+            throw new BusinessException(Code.CONTENT_TYPE_UNAVAILABLE);
+        }
+        return value;
+    }
+
+    /** 工作稿入口的非冻结校验。 */
+    public ContentDocumentDTO validateCreationTarget(ContentDocumentDTO document) {
+        return validateCreationTarget(document, false);
+    }
+
     /** 内容存储格式由已注册的精确文档组合决定，未知类型明确拒绝。 */
     public String contentFormat(ContentDocumentDTO document) {
         return codecRegistry.resolve(document).contentFormat();

@@ -179,7 +179,8 @@ class HotspotBatchMapperPostgresIT {
                 assertThat(records.updateById(run)).isEqualTo(1);
                 var workspace = org.mockito.Mockito.mock(com.pip.studio.module.workspace.service.WorkspaceService.class);
                 org.mockito.Mockito.when(workspace.isSystemWorkspaceOperator(job.getWorkspaceId(), 9L)).thenReturn(true);
-                var jobService = new com.pip.studio.module.execution.service.JobService(jobs, null, null, workspace, null, null);
+                var jobService = new com.pip.studio.module.execution.service.JobService(jobs, null, null, workspace,
+                        null, null, null, null, null);
                 var audit = org.mockito.Mockito.mock(com.pip.studio.module.audit.service.AuditLogService.class);
                 var cache = org.mockito.Mockito.mock(com.pip.studio.module.inspiration.service.ops.HotspotCacheService.class);
                 var service = new com.pip.studio.module.inspiration.service.admin.InspirationAdminChannelManagementService(

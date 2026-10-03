@@ -352,7 +352,10 @@ class JobApplicationServiceTest {
                 jobArtifactMapper,
                 workspaceApplicationService,
                 commandApplicationService,
-                jobQueueDispatchService
+                jobQueueDispatchService,
+                org.mockito.Mockito.mock(com.pip.studio.module.publish.service.PublishRecoveryService.class),
+                org.mockito.Mockito.mock(com.pip.studio.module.publish.service.PublishPlanStatusService.class),
+                org.mockito.Mockito.mock(JobHandoffArtifactQueryService.class)
         );
     }
 

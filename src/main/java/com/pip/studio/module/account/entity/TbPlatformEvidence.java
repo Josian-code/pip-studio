@@ -26,6 +26,8 @@ public class TbPlatformEvidence extends BaseEntity {
     private String sourceReference;
     @TableField("f_observed_at") @Schema(description = "实际查阅时间，UTC")
     private LocalDateTime observedAt;
+    @TableField("f_review_due_at") @Schema(description = "建议复查时间，UTC；为空表示没有设置期限")
+    private LocalDateTime reviewDueAt;
     @TableField("f_summary") @Schema(description = "查阅范围和结论，不含凭据、账号或用户原文")
     private String summary;
     @TableField("f_conflicts") @Schema(description = "未解决冲突，不得将未知值当作生产约束")

@@ -36,7 +36,8 @@ public record PublishAdapterDescriptorDTO(String adapterKey, int version, List<C
      * @param connectionStrategyKeys 已实现的连接策略集合
      * @param fields 内部字段到 JSON 类型的只读描述，不代表字段绑定器已经接入
      * @param mediaRoles 内部媒体角色到允许 MIME 的只读描述
-     * @param stylePolicies 已注册样式策略及其支持版本；空集合不表示任意样式可用
+     * @param stylePolicies 已注册样式策略及其支持版本；版本必须由已部署代码明确声明，
+     *                      空集合不表示任意样式可用
      * @param versionedPreparationSupported 是否已连接版本化准备服务
      * @param frozenSubmissionSupported 是否已连接冻结包的受控执行服务
      */

@@ -5,6 +5,7 @@ import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.result.BaseResult;
 import com.pip.studio.common.result.BaseResultFactory;
 import com.pip.studio.module.publish.model.vo.PublishCapabilityDetailVO;
+import com.pip.studio.module.publish.model.vo.PublishSceneDependencyVO;
 import com.pip.studio.module.publish.model.vo.PublishAccountRecommendationResultVO;
 import com.pip.studio.module.publish.model.form.PublishRecommendationFeedbackForm;
 import com.pip.studio.module.publish.model.form.PublishRecommendationFeedbackClearForm;
@@ -109,5 +110,16 @@ public class PublishCapabilityController {
         var context = workspaceContextService.resolveCurrent(workspaceId, "web");
         return BaseResultFactory.creatSuccessResult(PublishCapabilityDetailVO.from(
                 capabilityService.detail(context, accountId, sceneKey, contentBodyId, testGrantId, contentType, page, size)));
+    }
+
+    /** 查询后台场景的适配器、流水线、应用和资源依赖，不执行外部动作。 */
+    @Operation(summary = "查询平台场景接入依赖")
+    @GetMapping("/capability/scene-dependency")
+    public BaseResult<PublishSceneDependencyVO> sceneDependency(
+            @RequestParam("sceneKey") String sceneKey,
+            HttpServletResponse response) {
+        response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
+        return BaseResultFactory.creatSuccessResult(
+                PublishSceneDependencyVO.from(capabilityService.sceneDependency(sceneKey)));
     }
 }

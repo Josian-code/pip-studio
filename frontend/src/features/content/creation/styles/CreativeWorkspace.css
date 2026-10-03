@@ -65,6 +65,31 @@
   border-bottom: 1px solid var(--studio-ui-border, #e8e8ea);
 }
 
+.creative-capability-hint {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border-left: 3px solid var(--studio-ui-accent, #4f46e5);
+  background: var(--studio-ui-bg-muted, #f5f5f7);
+  color: var(--studio-ui-text-secondary, #626269);
+}
+
+.creative-capability-hint strong {
+  color: var(--studio-ui-text);
+  font-weight: 600;
+}
+
+.creative-capability-hint p,
+.creative-capability-hint ul {
+  margin: 0;
+}
+
+.creative-capability-hint ul {
+  display: grid;
+  gap: 4px;
+  padding-left: 18px;
+}
+
 .creative-conditions fieldset {
   display: grid;
   gap: 12px;

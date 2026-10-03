@@ -1,6 +1,7 @@
 import { computed, ref } from "vue";
 import { defineStore } from "pinia";
 import type { AccountProfileSnapshot } from "@/features/account";
+import type { CreationContentType } from "@/entities/content";
 import type { PublishCapabilityDetail, PublishSceneCapability } from "@/features/publish";
 import type { CreativeBriefInput, CreativeBriefSnapshot, CreationMethod } from "../api/creative-brief.api";
 import type { CreativeBriefPreparation, CreativeBriefVersion } from "../api/creative-brief-version.api";
@@ -75,7 +76,7 @@ export const CREATIVE_SCOPE_LABELS = {
   unavailable: "无法读取",
 };
 
-/** 选择目录场景不授予生成许可；旧 canCreate 使用自带模型检查，不能拦截新托管链路。 */
+/** 只有当前目录明确允许创作且本地存在对应工作区时，场景才可作为创作目标。 */
 export function creativeSceneSelectable(
   scene: PublishSceneCapability,
   directory: PublishCapabilityDetail | null
@@ -84,8 +85,20 @@ export function creativeSceneSelectable(
     directory &&
     !directory.directoryBlockers.length &&
     !scene.disabled &&
+    scene.canCreate &&
     contentWorkspaceRegistry.supports(scene.contentType, scene.presentationSubtype)
   );
+}
+
+/** 从当前账号真实创作能力中汇总目标形式；来源类型不参与过滤。 */
+export function creativeContentTypes(directory: PublishCapabilityDetail | null): CreationContentType[] {
+  if (!directory || directory.directoryBlockers.length) return [];
+  return [...new Set(
+    directory.records
+      .filter((scene) => creativeSceneSelectable(scene, directory))
+      .map((scene) => scene.contentType)
+      .filter((value): value is CreationContentType => value === "article" || value === "image"),
+  )];
 }
 
 /** 克隆仅 JSON 业务值，避免直接修改后端快照或 Vue Proxy。 */

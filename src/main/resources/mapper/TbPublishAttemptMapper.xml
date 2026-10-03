@@ -1,6 +1,128 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.pip.studio.module.publish.mapper.TbPublishAttemptMapper">
+    <select id="selectMonitorPage"
+            resultType="com.pip.studio.module.publish.model.dto.PublishAttemptMonitorRowDTO"
+            useCache="false">
+        SELECT a.f_workspace_id AS workspaceId,
+               a.f_id AS attemptId,
+               a.f_publish_package_id AS publishPackageId,
+               a.f_package_version_id AS packageVersionId,
+               a.f_platform_account_id AS platformAccountId,
+               COALESCE(v.f_platform_key, p.f_platform_key) AS platformKey,
+               COALESCE(v.f_scene_key, p.f_scene_key) AS sceneKey,
+               v.f_rule_bundle_id AS ruleBundleId,
+               v.f_rule_version_no AS ruleVersionNo,
+               v.f_rule_hash AS ruleHash,
+               a.f_adapter_key AS adapterKey,
+               a.f_adapter_version AS adapterVersion,
+               a.f_action_type AS actionType,
+               a.f_step AS step,
+               a.f_status AS status,
+               a.f_failure_category AS failureCategory,
+               a.f_error_code AS errorCode,
+               LEFT(COALESCE(a.f_error_message, ''), 512) AS errorMessage,
+               a.f_external_ref_id AS externalRefId,
+               CASE WHEN a.f_external_ref_id IS NOT NULL AND a.f_external_ref_id &lt;&gt; ''
+                    THEN TRUE ELSE FALSE END AS externalRefPresent,
+               t.f_plan_id AS planId,
+               t.f_id AS planTargetId,
+               a.f_claim_version AS claimVersion,
+               a.f_started_time AS startedTime,
+               a.f_finished_time AS finishedTime
+        FROM tb_publish_attempt a
+        LEFT JOIN tb_publish_package_version v
+          ON v.f_workspace_id = a.f_workspace_id
+         AND v.f_id = a.f_package_version_id
+        LEFT JOIN tb_publish_package p
+          ON p.f_workspace_id = a.f_workspace_id
+         AND p.f_id = a.f_publish_package_id
+        LEFT JOIN tb_publish_plan_target t
+          ON t.f_workspace_id = a.f_workspace_id
+         AND t.f_id = p.f_plan_target_id
+        WHERE a.f_workspace_id = #{workspaceId}
+          AND a.f_deleted = 0
+        <if test="platformKey != null and platformKey != ''">
+            AND COALESCE(v.f_platform_key, p.f_platform_key) = #{platformKey}
+        </if>
+        <if test="sceneKey != null and sceneKey != ''">
+            AND COALESCE(v.f_scene_key, p.f_scene_key) = #{sceneKey}
+        </if>
+        <if test="adapterKey != null and adapterKey != ''">
+            AND a.f_adapter_key = #{adapterKey}
+        </if>
+        <if test="status != null and status != ''">
+            AND a.f_status = #{status}
+        </if>
+        <if test="failureCategory != null and failureCategory != ''">
+            AND a.f_failure_category = #{failureCategory}
+        </if>
+        <if test="fromTime != null">
+            AND a.f_started_time &gt;= #{fromTime}
+        </if>
+        <if test="toTime != null">
+            AND a.f_started_time &lt;= #{toTime}
+        </if>
+        ORDER BY a.f_started_time DESC NULLS LAST, a.f_id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countMonitor" resultType="long" useCache="false">
+        SELECT COUNT(*)
+        FROM tb_publish_attempt a
+        LEFT JOIN tb_publish_package_version v
+          ON v.f_workspace_id = a.f_workspace_id
+         AND v.f_id = a.f_package_version_id
+        LEFT JOIN tb_publish_package p
+          ON p.f_workspace_id = a.f_workspace_id
+         AND p.f_id = a.f_publish_package_id
+        WHERE a.f_workspace_id = #{workspaceId}
+          AND a.f_deleted = 0
+        <if test="platformKey != null and platformKey != ''">
+            AND COALESCE(v.f_platform_key, p.f_platform_key) = #{platformKey}
+        </if>
+        <if test="sceneKey != null and sceneKey != ''">
+            AND COALESCE(v.f_scene_key, p.f_scene_key) = #{sceneKey}
+        </if>
+        <if test="adapterKey != null and adapterKey != ''">
+            AND a.f_adapter_key = #{adapterKey}
+        </if>
+        <if test="status != null and status != ''">
+            AND a.f_status = #{status}
+        </if>
+        <if test="failureCategory != null and failureCategory != ''">
+            AND a.f_failure_category = #{failureCategory}
+        </if>
+        <if test="fromTime != null">
+            AND a.f_started_time &gt;= #{fromTime}
+        </if>
+        <if test="toTime != null">
+            AND a.f_started_time &lt;= #{toTime}
+        </if>
+    </select>
+
+    <select id="recentAdapterMetrics"
+            resultType="com.pip.studio.module.publish.model.dto.PublishAdapterAttemptMetricsDTO"
+            useCache="false">
+        SELECT COUNT(*) AS totalAttempts,
+               COALESCE(SUM(CASE WHEN a.f_status IN ('failed', 'unknown') THEN 1 ELSE 0 END), 0)
+                   AS failedAttempts,
+               CASE WHEN COUNT(*) = 0 THEN 0
+                    ELSE ROUND(
+                        SUM(CASE WHEN a.f_status IN ('failed', 'unknown') THEN 1 ELSE 0 END)::numeric
+                        / COUNT(*), 4)
+               END AS failureRate,
+               COALESCE(ROUND(AVG(EXTRACT(EPOCH FROM (a.f_finished_time - a.f_started_time)) * 1000)), 0)::bigint
+                   AS averageLatencyMs
+        FROM tb_publish_attempt a
+        WHERE a.f_adapter_key = #{adapterKey}
+          AND a.f_deleted = 0
+          AND a.f_status IN ('succeeded', 'failed', 'unknown')
+          AND a.f_started_time IS NOT NULL
+          AND a.f_finished_time IS NOT NULL
+          AND a.f_started_time &gt;= #{since}
+    </select>
+
     <select id="lockById" resultType="com.pip.studio.module.publish.entity.TbPublishAttempt"
             useCache="false" flushCache="true">
         SELECT f_id AS id, f_workspace_id AS workspaceId, f_publish_package_id AS publishPackageId,

@@ -16,11 +16,14 @@ describe("guided creative input", () => {
 
   it("keeps unsupported output formats unavailable", () => {
     expect(creativeInputStepIssue({ ...base, contentType: "video" }, 0)).not.toBe("");
+    expect(creativeInputStepIssue({ ...base, creationMode: "social", accountId: "12", contentType: "video" }, 0)).toBe("");
+    expect(creativeInputStepIssue({ ...base, creationMode: "social", accountId: "12", contentType: "video" }, 1))
+      .toContain("内容形式");
   });
 
   it("requires a real scene for social source progression", () => {
     expect(creativeInputStepIssue({ ...base, creationMode: "social", accountId: "12",
-      intent: "想法" }, 1)).toContain("场景");
+      contentType: "article", intent: "想法" }, 1)).toContain("场景");
   });
 
   it("follows the four distinct source methods without restricting inspiration media", () => {

@@ -32,6 +32,7 @@ public class WorkspaceSettingsController {
      *
      * @param accountId 选中的公众号账号 ID
      * @param mode      设置页模式
+     * @param includeAccounts 旧设置页是否需要全量账号，新页面使用独立分页接口
      * @param session   当前 HTTP 会话
      * @return 设置页响应
      */
@@ -40,10 +41,11 @@ public class WorkspaceSettingsController {
     public BaseResult<SettingsPayloadVO> settings(
             @RequestParam(name = "accountId", required = false) Long accountId,
             @RequestParam(name = "mode", required = false, defaultValue = "") String mode,
+            @RequestParam(name = "includeAccounts", defaultValue = "true") boolean includeAccounts,
             HttpSession session
     ) {
         CurrentUserIdentity user = userService.currentUserIdentity(session);
-        SettingsPayloadVO result = workspaceSettingsService.settingsPayload(user.userId(), accountId, mode);
+        SettingsPayloadVO result = workspaceSettingsService.settingsPayload(user.userId(), accountId, mode, includeAccounts);
         return BaseResultFactory.creatSuccessResult(result);
     }
 

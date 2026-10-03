@@ -548,7 +548,7 @@ class HotspotSchemaScriptTest {
 
     @Test
     void systemSchemaCheckUsesTheFinalTenTableContract() throws Exception {
-        String systemCheckSql = Files.readString(Path.of("sql/system/99_schema_checks.sql"));
+        String systemCheckSql = Files.readString(Path.of("sql/system/01_schema.sql"));
         String codeTables = valuesClause(systemCheckSql, "code_tables");
         String tenantTables = valuesClause(systemCheckSql, "required_tenant_tables");
 

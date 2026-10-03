@@ -174,7 +174,7 @@ public class ReviewService {
         evidence.put("publishPackageId", publishPackage.publishPackageId());
         putNullableLong(evidence, "metricSourceId", metricSource == null ? null : metricSource.metricSourceId());
         evidence.put("confidenceLevel", "manual");
-        evidence.put("note", "当前仅有发布成功事实，缺少阅读、分享、留言、扫码、入群等复盘指标。");
+        evidence.put("note", "当前仅有发送尝试记录，不证明内容已公开；需先核对平台结果，再补充阅读、分享、留言、扫码、入群等复盘指标。");
         Long topicIdeaId = metricSource == null ? null : metricSource.topicIdeaId();
         if (topicIdeaId == null) {
             topicIdeaId = operationPlanningApplicationService.resolveTopicIdeaId(publishAttempt.workspaceId(), null, publishPackage.contentItemId());
@@ -193,7 +193,7 @@ public class ReviewService {
         insight.setAttributionLinkId(null);
         insight.setReviewType("publishReviewTodo");
         insight.setConfidenceLevel("manual");
-        insight.setInsightText("发布已完成，等待人工录入或截图识别阅读、分享、留言、扫码、入群等指标后再生成复盘结论。");
+        insight.setInsightText("请先核对平台发送结果；内容公开后，录入或截图识别阅读、分享、留言、扫码、入群等指标，再生成复盘结论。");
         insight.setNextActionJson(nextAction.toString());
         insight.setEvidenceJson(evidence.toString());
         insight.setStatus("pendingMetrics");

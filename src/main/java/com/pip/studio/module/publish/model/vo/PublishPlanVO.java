@@ -28,7 +28,9 @@ public record PublishPlanVO(
             @Schema(description = "目标 ID") String targetId,
             @Schema(description = "当前目标 CAS") String version,
             @Schema(description = "真实平台键") String platformKey,
+            @Schema(description = "平台展示名称") String platformName,
             @Schema(description = "明确账号 ID") String accountId,
+            @Schema(description = "账号展示名称") String accountName,
             @Schema(description = "准备时身份版本") Integer identityVersion,
             @Schema(description = "场景键") String sceneKey,
             @Schema(description = "准备时场景 CAS") String sceneVersion,
@@ -38,8 +40,9 @@ public record PublishPlanVO(
             @Schema(description = "后续发布包 ID；未准备为空") String publishPackageId,
             @Schema(description = "当前占用观测，可空；不代表本目标已取得占用") ClaimVO observedClaim) {
         static TargetVO from(PublishPlanDTO.Target value) {
-            return new TargetVO(id(value.targetId()), id(value.version()), value.platformKey(), id(value.accountId()), value.identityVersion(),
-                    value.sceneKey(), id(value.sceneVersion()), value.deliveryMode(), value.deliveryAction(),
+            return new TargetVO(id(value.targetId()), id(value.version()), value.platformKey(), value.platformName(),
+                    id(value.accountId()), value.accountName(), value.identityVersion(), value.sceneKey(),
+                    id(value.sceneVersion()), value.deliveryMode(), value.deliveryAction(),
                     id(value.testGrantId()), id(value.publishPackageId()),
                     value.observedClaim() == null ? null : ClaimVO.from(value.observedClaim()));
         }

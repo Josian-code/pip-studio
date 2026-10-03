@@ -80,9 +80,15 @@ public class PublishPlanResultService {
             }
         };
         var job = jobKey == null ? null : jobs.get(jobKey);
+        String successMeaning = java.util.Arrays.stream(PlatformDeliveryActionEnum.values())
+                .filter(action -> action.getValue().equals(row.getDeliveryAction()))
+                .map(PlatformDeliveryActionEnum::getSuccessMeaning)
+                .findFirst().orElse("unknown");
         return new PublishPlanResultVO.TargetResultVO(
-                id(row.getTargetId()), row.getPlatformKey(), id(row.getAccountId()), row.getSceneKey(),
-                row.getDeliveryAction(), status,
+                id(row.getTargetId()), row.getPlatformKey(),
+                blankDefault(row.getPlatformName(), row.getPlatformKey()),
+                id(row.getAccountId()), blankDefault(row.getAccountName(), "未命名账号"), row.getSceneKey(),
+                row.getDeliveryAction(), successMeaning, status,
                 "unknown".equals(status) ? id(row.getClaimVersion()) : null,
                 id(job == null ? null : job.jobId()),
                 job == null ? null : job.status(), id(row.getAttemptId()), row.getAttemptStep(),
@@ -123,4 +129,8 @@ public class PublishPlanResultService {
     }
 
     private String id(Long value) { return value == null ? null : value.toString(); }
+
+    private String blankDefault(String value, String fallback) {
+        return value == null || value.isBlank() ? fallback : value;
+    }
 }

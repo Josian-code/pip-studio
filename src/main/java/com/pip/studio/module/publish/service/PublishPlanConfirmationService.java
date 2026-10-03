@@ -20,6 +20,7 @@ import com.pip.studio.module.account.service.PlatformAccountIdentityService;
 import com.pip.studio.module.account.service.PlatformRuleService;
 import com.pip.studio.module.account.service.PlatformRuleSelectionService;
 import com.pip.studio.module.account.service.PlatformRuleTestGrantService;
+import com.pip.studio.module.account.service.PlatformSceneResourceQueryService;
 import com.pip.studio.module.account.service.SocialPlatformCatalogService;
 import com.pip.studio.module.audit.service.AuditLogService;
 import com.pip.studio.module.execution.model.dto.CommandRefDTO;
@@ -86,6 +87,10 @@ public class PublishPlanConfirmationService {
     private final PlatformRuleTestGrantService testGrants;
     private final PublishAdapterRegistry adapterRegistry;
     private final PublishDeliveryExecutorRegistry executorRegistry;
+    /** 发布确认必须依赖运行时健康检查；缺失时由 Spring 启动失败而不是放行。 */
+    private final PublishAdapterRuntimeStatusService adapterRuntimeStatus;
+    /** 发布确认必须依赖平台字段、媒体和样式资源快照检查。 */
+    private final PlatformSceneResourceQueryService sceneResources;
     private final AuditLogService auditService;
     private final IdentifierGenerator identifierGenerator;
     private final Validator validator;
@@ -199,11 +204,27 @@ public class PublishPlanConfirmationService {
                     || !Objects.equals(rule.spec().adapterKey(), packageVersion.getAdapterKey())) {
                 throw new BusinessException(Code.PUBLISH_PLAN_TARGET_CHANGED);
             }
+            if (!sceneResourceBlockers(scene, rule).isEmpty()) {
+                throw new BusinessException(Code.PUBLISH_PLAN_INVALID,
+                        "当前场景的平台字段、媒体或样式资源不可用");
+            }
+            if (!sceneResourceFieldBlockers(scene, rule, packageVersion.getPayloadJson()).isEmpty()) {
+                throw new BusinessException(Code.PUBLISH_PLAN_INVALID,
+                        "平台发布包包含已失效或不在当前字典中的值");
+            }
+            if (!sceneResourceMediaBlockers(scene, rule, packageVersion.getMediaManifestJson()).isEmpty()) {
+                throw new BusinessException(Code.PUBLISH_PLAN_INVALID,
+                        "平台发布包媒体不符合当前媒体策略");
+            }
             var compatibility = adapterRegistry.compatibility(scene, rule.spec());
             if (!compatibility.blockedReasons().isEmpty() || compatibility.combination() == null
                     || !compatibility.combination().frozenSubmissionSupported()
                     || !executorRegistry.available(rule.spec().adapterKey(), scene)) {
                 throw new BusinessException(Code.PUBLISH_PLAN_INVALID, "当前平台尚未具备冻结发布包投递能力");
+            }
+            if (!adapterRuntimeStatus.isReady(rule.spec().adapterKey(), compatibility.descriptor().version())) {
+                throw new BusinessException(Code.PUBLISH_PLAN_INVALID,
+                        "当前发布适配器没有近期可用实例，暂不能确认发布包");
             }
             var identity = identityService.snapshot(context, target.getPlatformAccountId());
             var executionSnapshot = protocolExecution.read(packageVersion);
@@ -219,8 +240,9 @@ public class PublishPlanConfirmationService {
             facts.add(new TargetFact(target, packageVersion, selected));
         }
         facts.sort(Comparator.comparing(value -> value.target().getPlatformKey()));
+        // 计划级 Command 不绑定第一个账号；账号归属只存在于目标、Claim、Job 和 Attempt。
         CommandRefDTO command = commandService.createConfirmedPublishCommandRef(context,
-                new ConfirmedActionIntentDTO(PublishCommandTypeEnum.PLAN_EXECUTE.getValue(), facts.getFirst().target().getPlatformAccountId(),
+                new ConfirmedActionIntentDTO(PublishCommandTypeEnum.PLAN_EXECUTE.getValue(), null,
                         form.confirmationId(), commandJson(plan, facts, form)));
         List<PublishPlanConfirmationVO.TargetJobVO> jobs = new ArrayList<>();
         for (var fact : facts) {
@@ -250,6 +272,41 @@ public class PublishPlanConfirmationService {
                         .put("commandId", command.commandId()).put("targetCount", jobs.size()));
         return new PublishPlanConfirmationVO(String.valueOf(plan.getId()), plan.getStatus(),
                 String.valueOf(command.commandId()), command.status(), jobs);
+    }
+
+    private List<com.pip.studio.common.enums.PublishCapabilityReasonEnum> sceneResourceBlockers(
+            com.pip.studio.module.account.model.dto.PlatformSceneRefDTO scene,
+            com.pip.studio.module.account.model.dto.PlatformSceneRuleRefDTO rule) {
+        if (rule == null) return List.of(
+                com.pip.studio.common.enums.PublishCapabilityReasonEnum.PLATFORM_RESOURCE_UNAVAILABLE);
+        return sceneResources.inspect(scene, rule.ruleBundleId(), rule.spec()).blockers();
+    }
+
+    private List<com.pip.studio.common.enums.PublishCapabilityReasonEnum> sceneResourceFieldBlockers(
+            com.pip.studio.module.account.model.dto.PlatformSceneRefDTO scene,
+            com.pip.studio.module.account.model.dto.PlatformSceneRuleRefDTO rule, String payloadJson) {
+        if (rule == null || payloadJson == null) return List.of(
+                com.pip.studio.common.enums.PublishCapabilityReasonEnum.PLATFORM_RESOURCE_UNAVAILABLE);
+        try {
+            JsonNode payload = objectMapper.readTree(payloadJson);
+            return sceneResources.inspectFields(scene, rule.ruleBundleId(), rule.spec(),
+                    payload == null ? null : payload.path("fields")).blockers();
+        } catch (JsonProcessingException exception) {
+            throw new BusinessException(Code.PUBLISH_PLAN_DATA_INVALID);
+        }
+    }
+
+    private List<com.pip.studio.common.enums.PublishCapabilityReasonEnum> sceneResourceMediaBlockers(
+            com.pip.studio.module.account.model.dto.PlatformSceneRefDTO scene,
+            com.pip.studio.module.account.model.dto.PlatformSceneRuleRefDTO rule, String manifestJson) {
+        if (rule == null || manifestJson == null) return List.of(
+                com.pip.studio.common.enums.PublishCapabilityReasonEnum.PLATFORM_RESOURCE_UNAVAILABLE);
+        try {
+            JsonNode manifest = objectMapper.readTree(manifestJson);
+            return sceneResources.inspectMediaManifest(scene, rule.ruleBundleId(), rule.spec(), manifest).blockers();
+        } catch (JsonProcessingException exception) {
+            throw new BusinessException(Code.PUBLISH_PLAN_DATA_INVALID);
+        }
     }
 
     private TbPublishTargetClaim reserveClaim(WorkspaceRequestContext context, TbPublishPlan plan,

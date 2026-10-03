@@ -18,7 +18,7 @@ import com.pip.studio.module.agent.model.vo.AssistantItemVO;
 import com.pip.studio.module.agent.model.vo.AssistantRowVO;
 import com.pip.studio.common.code.Code;
 import com.pip.studio.common.exception.BusinessException;
-import com.pip.studio.module.account.model.dto.PlatformAccountPublishCredentialDTO;
+import com.pip.studio.module.account.model.dto.PlatformAccountCredentialReadinessDTO;
 import com.pip.studio.module.account.model.dto.PlatformAccountShellDTO;
 import com.pip.studio.module.account.service.PlatformAccountService;
 import com.pip.studio.module.ai.service.TextModelRuntimeService;
@@ -1410,14 +1410,13 @@ public class AssistantService {
      * @return 就绪状态
      */
     private ObjectNode accountReadiness(PlatformAccountShellDTO account, UserRefDTO user) {
-        PlatformAccountPublishCredentialDTO credential = account == null
-                ? platformAccountService.wechatPublishCredential(user.userId(), (Long) null)
-                : platformAccountService.wechatPublishCredential(user.userId(), account);
+        PlatformAccountCredentialReadinessDTO credential = platformAccountService
+                .wechatCredentialReadiness(user.userId(), account);
         ObjectNode missing = objectNode();
         missing.put("llm", !textModelRuntimeService.ready(user, TextModelRuntimeService.ROLE_EXECUTOR));
         missing.put("wechat", credential == null
-                || AgentPayloads.text(credential.getWechatAppId()).isBlank()
-                || AgentPayloads.text(credential.getWechatSecret()).isBlank());
+                || AgentPayloads.text(credential.wechatAppId()).isBlank()
+                || !credential.secretAvailable());
         ObjectNode result = objectNode();
         result.set("missing", missing);
         result.put("ready", !nodeBoolean(missing.get("llm")) && !nodeBoolean(missing.get("wechat")));

@@ -22,6 +22,7 @@ import com.pip.studio.module.execution.model.vo.JobEventVO;
 import com.pip.studio.module.execution.model.vo.JobVO;
 import com.pip.studio.module.execution.service.JobService;
 import com.pip.studio.module.workspace.service.WorkspaceContextService;
+import com.pip.studio.module.workspace.service.WorkspaceService;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
 import com.pip.studio.module.account.service.PlatformAccountService;
 import com.pip.studio.module.admin.service.SystemSettingService;
@@ -86,6 +87,9 @@ class JobCenterServiceTest {
 
     @Mock
     private JobService jobApplicationService;
+
+    @Mock
+    private WorkspaceService workspaceService;
 
     @Test
     void cancelTaskCreatesCommandAndRecordsJobEvent() {
@@ -580,6 +584,101 @@ class JobCenterServiceTest {
         verify(jobQueueDispatchService, never()).isQueueEmpty(anyString());
     }
 
+    @Test
+    void recoveredLegacyPublishWithPreviousAttemptIsUnknownNotQueuedAgain() {
+        TbJob queued = queuedTask(601L);
+        queued.setWorkspaceId(100L);
+        queued.setType("sticker_publish");
+        queued.setAttempts(1);
+        when(jobMapper.selectList(any())).thenReturn(List.of(queued));
+
+        service().recoverQueuedTasksLostFromRedis();
+
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        ArgumentCaptor<LambdaUpdateWrapper<TbJob>> update = ArgumentCaptor.forClass((Class) LambdaUpdateWrapper.class);
+        verify(jobMapper).update(isNull(), update.capture());
+        assertThat(update.getValue().getSqlSegment()).contains("f_status", "f_attempts");
+        assertThat(update.getValue().getParamNameValuePairs().values()).contains("unknown", "queued", 1);
+        verify(jobQueueDispatchService, never()).enqueue(any(TbJob.class));
+    }
+
+    @Test
+    void canceledQueuedLegacyPublishWithRemoteClueStaysUnknown() {
+        TbJob queued = queuedTask(601L);
+        queued.setWorkspaceId(100L);
+        queued.setType("article_publish");
+        queued.setCancelRequested(true);
+        queued.setOutputJson("{\"media_id\":\"remote-1\"}");
+        when(jobMapper.selectList(any())).thenReturn(List.of(), List.of(queued));
+
+        service().recoverStaleRunningTasks();
+
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        ArgumentCaptor<LambdaUpdateWrapper<TbJob>> update = ArgumentCaptor.forClass((Class) LambdaUpdateWrapper.class);
+        verify(jobMapper).update(isNull(), update.capture());
+        assertThat(update.getValue().getSqlSegment()).contains("f_status");
+        assertThat(update.getValue().getParamNameValuePairs().values()).contains("unknown", "queued");
+        verify(jobMapper, never()).updateById(any(TbJob.class));
+    }
+
+    @Test
+    void unknownLegacyPublishCannotBeCanceledAfterExternalEffectMayHaveOccurred() {
+        TbJob task = queuedTask(501L);
+        task.setWorkspaceId(100L);
+        task.setUserId(77L);
+        task.setType("article_publish");
+        task.setStatus("unknown");
+        when(jobMapper.selectById(501L)).thenReturn(task);
+
+        assertThat(service().cancelJob(user(77L), 501L).code()).isEqualTo(Code.COMMAND_STATUS_INVALID);
+        verify(jobMapper, never()).updateById(any(TbJob.class));
+        verify(commandApplicationService, never()).createCommand(any(), any());
+    }
+
+    @Test
+    void queuedLegacyPublishWithPreviousAttemptCannotBeCanceledAsIfNeverStarted() {
+        TbJob task = queuedTask(501L);
+        task.setWorkspaceId(100L);
+        task.setUserId(77L);
+        task.setType("sticker_publish");
+        task.setAttempts(1);
+        when(jobMapper.selectById(501L)).thenReturn(task);
+
+        assertThat(service().cancelJob(user(77L), 501L).code()).isEqualTo(Code.COMMAND_STATUS_INVALID);
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        ArgumentCaptor<LambdaUpdateWrapper<TbJob>> update = ArgumentCaptor.forClass((Class) LambdaUpdateWrapper.class);
+        verify(jobMapper).update(isNull(), update.capture());
+        assertThat(update.getValue().getSqlSegment()).contains("f_status", "f_attempts");
+        assertThat(update.getValue().getParamNameValuePairs().values()).contains("unknown", "queued", 1);
+        verify(commandApplicationService, never()).createCommand(any(), any());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"article_publish", "sticker_publish"})
+    void staleLegacyPublishBecomesUnknownWithoutQueueingAnotherAttempt(String type) {
+        TbJob stale = queuedTask(701L);
+        stale.setType(type);
+        stale.setWorkspaceId(100L);
+        stale.setStatus("running");
+        stale.setAttempts(1);
+        stale.setVersion(4L);
+        stale.setExecutionToken("worker-token");
+        stale.setLeaseExpireTime("2026-09-01T00:00:00Z");
+        stale.setLeaseExpiresAt("2026-09-01T00:00:00Z");
+        when(jobMapper.selectList(any())).thenReturn(List.of(stale), List.of());
+
+        service().recoverStaleRunningTasks();
+
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        ArgumentCaptor<LambdaUpdateWrapper<TbJob>> update = ArgumentCaptor.forClass((Class) LambdaUpdateWrapper.class);
+        verify(jobMapper).update(isNull(), update.capture());
+        assertThat(update.getValue().getSqlSegment()).contains("f_status", "f_execution_token", "f_lease_expire_time");
+        assertThat(update.getValue().getParamNameValuePairs().values())
+                .contains("unknown", "running", "worker-token", "2026-09-01T00:00:00Z", 4L, 5L);
+        verify(jobQueueDispatchService, never()).enqueue(any(TbJob.class));
+        assertThat(stale.getStatus()).isEqualTo("running");
+    }
+
     private JobCenterService service() {
         return new JobCenterService(
                 jobMapper,
@@ -590,7 +689,13 @@ class JobCenterServiceTest {
                 jobQueueDispatchService,
                 workspaceContextResolver,
                 commandApplicationService,
-                jobApplicationService
+                jobApplicationService,
+                org.mockito.Mockito.mock(com.pip.studio.module.content.service.CreativeGenerationService.class),
+                org.mockito.Mockito.mock(com.pip.studio.module.content.service.CreativeReplicaAnalysisService.class),
+                org.mockito.Mockito.mock(com.pip.studio.module.content.service.ContentEditService.class),
+                org.mockito.Mockito.mock(com.pip.studio.module.content.service.ContentImageEditService.class),
+                org.mockito.Mockito.mock(com.pip.studio.module.inspiration.service.subscription.SubscriptionExpansionService.class),
+                workspaceService
         );
     }
 

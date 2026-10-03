@@ -40,6 +40,7 @@ import {
   CREATIVE_MEDIA_FILE_BYTES,
   CREATIVE_SOURCE_LIMIT,
   CREATIVE_TEXT_FILE_BYTES,
+  creativeContentTypes,
   creativeSceneSelectable,
   useCreativeWorkspaceStore,
 } from "./creative-workspace.store";
@@ -346,6 +347,7 @@ export function useCreativeInputRuntime(options: {
       store.changeInput({ accountId: value.id, sceneKey: null, presentationSubtype: null });
       selectedName.value = `${identity.name} · ${identity.platformKey} · ${identity.externalAccountId}`;
       capability.value = current;
+      normalizeSocialCapability(current);
       scenePage.value = 1;
       if (inspirationOpen.value) {
         void loadRecommendations();
@@ -378,9 +380,29 @@ export function useCreativeInputRuntime(options: {
       );
       apply(() => {
         capability.value = current;
+        normalizeSocialCapability(current);
         scenePage.value = page;
       });
     });
+  }
+
+  /** 能力目录更新后清理已经失效的目标，避免把旧场景带入 Brief。 */
+  function normalizeSocialCapability(directory: PublishCapabilityDetail) {
+    if (store.input.creationMode !== "social") return;
+    const availableTypes = creativeContentTypes(directory);
+    const currentType = store.input.contentType;
+    const currentScene = directory.records.find((scene) => scene.sceneKey === store.input.sceneKey);
+    const validType = currentType && availableTypes.includes(currentType) ? currentType : availableTypes[0] ?? null;
+    const validScene = currentScene && validType === currentScene.contentType
+      && creativeSceneSelectable(currentScene, directory) ? currentScene : null;
+    if (validType !== currentType || (validScene?.sceneKey ?? null) !== (store.input.sceneKey ?? null)) {
+      store.changeInput({
+        contentType: validType,
+        sceneKey: validScene?.sceneKey ?? null,
+        presentationSubtype: validScene?.presentationSubtype
+          ?? (validType === "image" ? "imageGallery" : null),
+      });
+    }
   }
   function chooseScene(value: unknown) {
     if (options.locked() || inputBusy.value || store.head) return;
@@ -400,6 +422,8 @@ export function useCreativeInputRuntime(options: {
   }
   function changeContentType(value: unknown) {
     if (options.locked() || inputBusy.value || store.head || (value !== "article" && value !== "image")) return;
+    if (store.input.creationMode === "social"
+      && !creativeContentTypes(capability.value).includes(value as CreationContentType)) return;
     store.changeInput({
       contentType: value as CreationContentType,
       sceneKey: null,

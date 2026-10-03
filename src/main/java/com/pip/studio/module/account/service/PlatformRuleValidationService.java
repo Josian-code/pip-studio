@@ -5,6 +5,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.networknt.schema.JsonSchema;
 import com.networknt.schema.JsonSchemaFactory;
 import com.networknt.schema.SchemaLocation;
@@ -54,7 +56,8 @@ public class PlatformRuleValidationService {
             "items", "enum", "const", "minLength", "maxLength", "minItems", "maxItems",
             "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum",
             "minProperties", "maxProperties", "allOf", "anyOf", "oneOf", "not",
-            "if", "then", "else", "dependentRequired", "title", "description");
+            "if", "then", "else", "dependentRequired", "title", "description",
+            "dictionaryKey", "x-dictionaryKey");
     /** 单 Schema 子节点关键字。 */
     private static final Set<String> CHILD_SCHEMAS = Set.of("items", "not", "if", "then", "else");
     /** 数组 Schema 子节点关键字。 */
@@ -86,6 +89,7 @@ public class PlatformRuleValidationService {
                     && binding.protocolContractVersion() > 0, "协议绑定缺失或版本无效");
             requireKey(binding.protocolKey());
             requireKey(binding.endpointProfileKey());
+            if (binding.applicationKey() != null) requireKey(binding.applicationKey());
         }
         requireKey(spec.adapterKey());
         requireKey(spec.connectionStrategyKey());
@@ -104,7 +108,9 @@ public class PlatformRuleValidationService {
                 && !schema.path("additionalProperties").booleanValue(), "字段根结构必须是禁止额外字段的对象");
         boundedTree(schema, 0, new int[]{0});
         checkSchemaLanguage(schema);
-        require(META_SCHEMA.validate(schema).isEmpty(), "字段 Schema 关键字或值无效");
+        // 字典标识是本产品受控 annotation，不参与 JSON Schema 元语言校验。
+        require(META_SCHEMA.validate(stripProductAnnotations(schema)).isEmpty(),
+                "字段 Schema 关键字或值无效");
         checkFieldReferences(schema, Set.of());
         requireList(spec.fields());
         Set<String> fields = new HashSet<>();
@@ -135,7 +141,7 @@ public class PlatformRuleValidationService {
             requireDimension(media.minHeightPx(), media.maxHeightPx());
         }
         try {
-            FACTORY.getSchema(schema).initializeValidators();
+            FACTORY.getSchema(stripProductAnnotations(schema)).initializeValidators();
             Map<?, ?> normalized = MAPPER.convertValue(spec, Map.class);
             String json = MAPPER.writeValueAsString(normalized);
             require(json.getBytes(StandardCharsets.UTF_8).length <= MAX_RULE_BYTES, "规则体量超出限制");
@@ -174,7 +180,8 @@ public class PlatformRuleValidationService {
     public boolean acceptsFields(PlatformRuleSpecDTO spec, JsonNode fields) {
         PlatformRuleCompilationDTO compiled = compile(spec);
         return fields != null && fields.isObject()
-                && FACTORY.getSchema(compiled.spec().fieldsSchema()).validate(fields).isEmpty();
+                && FACTORY.getSchema(stripProductAnnotations(compiled.spec().fieldsSchema()))
+                .validate(fields).isEmpty();
     }
 
     private void checkSchemaLanguage(JsonNode schema) {
@@ -188,6 +195,9 @@ public class PlatformRuleValidationService {
             require(KEYWORDS.contains(key), "字段 Schema 包含不支持的关键字");
             if ("$schema".equals(key)) {
                 require(value.isTextual() && DIALECT.equals(value.textValue()), "只允许本地支持的 Schema 方言");
+            } else if ("dictionaryKey".equals(key) || "x-dictionaryKey".equals(key)) {
+                require(value.isTextual() && KEY.matcher(value.textValue()).matches(),
+                        "动态字典标识无效");
             } else if ("properties".equals(key)) {
                 require(value.isObject() && value.size() <= MAX_ENTRIES, "properties 必须为有限字段对象");
                 value.fields().forEachRemaining(property -> {
@@ -209,6 +219,36 @@ public class PlatformRuleValidationService {
         require(depth <= MAX_DEPTH && ++count[0] <= MAX_NODES, "字段 Schema 超出深度或节点预算");
         require(!node.isTextual() || node.textValue().length() <= MAX_RULE_BYTES, "字段 Schema 文本过长");
         node.forEach(child -> boundedTree(child, depth + 1, count));
+    }
+
+    /**
+     * Removes product annotations only from schema positions. A property named
+     * "dictionaryKey" is valid user data and must not be removed from enum or
+     * constant payloads.
+     */
+    private JsonNode stripProductAnnotations(JsonNode node) {
+        JsonNode copy = node.deepCopy();
+        stripSchemaAnnotations(copy);
+        return copy;
+    }
+
+    private void stripSchemaAnnotations(JsonNode node) {
+        if (node == null || !node.isObject()) return;
+        ObjectNode object = (ObjectNode) node;
+        object.remove(List.of("dictionaryKey", "x-dictionaryKey"));
+        JsonNode properties = object.get("properties");
+        if (properties != null && properties.isObject()) {
+            properties.fields().forEachRemaining(entry -> stripSchemaAnnotations(entry.getValue()));
+        }
+        for (String key : CHILD_SCHEMAS) {
+            stripSchemaAnnotations(object.get(key));
+        }
+        for (String key : SCHEMA_ARRAYS) {
+            JsonNode branches = object.get(key);
+            if (branches != null && branches.isArray()) {
+                branches.forEach(this::stripSchemaAnnotations);
+            }
+        }
     }
 
     /** 条件分支沿用所在对象的字段集合，嵌套字段/数组项进入新的对象作用域。 */

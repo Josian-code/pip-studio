@@ -3,16 +3,20 @@ import { describe, expect, it } from "vitest";
 import { ideaCreatePath } from "./dashboardDisplay";
 
 describe("dashboardDisplay", () => {
-  it("builds creator route query with lower camel case fields", () => {
+  it("opens a reviewed hotspot in the unified creation flow", () => {
     const path = ideaCreatePath({
       displayTitle: "热点标题",
-      id: "hotspot-1",
+      id: "73",
     });
 
     expect(path).toBe(
-      "/articles/new?sourceType=hotspot&hotspotId=hotspot-1&hotspot=%E7%83%AD%E7%82%B9%E6%A0%87%E9%A2%98"
+      "/creation?launchMode=general&launchMethod=inspiration&launchContentType=article&launchHotspotItemId=73"
     );
-    expect(path).not.toContain("source_type");
-    expect(path).not.toContain("hotspot_id");
+    expect(path).not.toContain("/articles/new");
+  });
+
+  it("does not claim an invalid hotspot identity is selected", () => {
+    expect(ideaCreatePath({ id: "hotspot-1" }))
+      .toBe("/creation?launchMode=general&launchMethod=inspiration&launchContentType=article");
   });
 });

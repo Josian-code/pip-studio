@@ -14,6 +14,8 @@ import com.pip.studio.module.account.model.form.PlatformProductionSceneOpenForm;
 import com.pip.studio.module.admin.service.AdminPermissionService;
 import com.pip.studio.module.audit.service.AuditLogService;
 import com.pip.studio.module.user.model.dto.CurrentUserIdentity;
+import com.pip.studio.module.publish.model.dto.PlatformDisableImpactDTO;
+import com.pip.studio.module.publish.service.PlatformDisableImpactQueryService;
 import jakarta.validation.Validator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -35,9 +37,12 @@ public class PlatformProductionControlService {
     private final TbPlatformSceneMapper scenes;
     private final TbPlatformRuleBundleMapper rules;
     private final PlatformProductionApprovalService approvals;
+    private final PlatformConfigDependencyQueryService dependencies;
+    private final PlatformRuleService ruleService;
     private final SocialPlatformCatalogService catalog;
     private final AuditLogService audit;
     private final Validator validator;
+    private final PlatformDisableImpactQueryService disableImpactQuery;
 
     /** 按原平台 CAS 开关正式目录；开放要求同平台至少一个已批准的当前规则，场景仍各自关闭。 */
     @Transactional(rollbackFor = Exception.class, timeout = TRANSACTION_TIMEOUT_SECONDS)
@@ -57,14 +62,29 @@ public class PlatformProductionControlService {
                 throw new BusinessException(Code.PLATFORM_REVIEW_INVALID);
             }
             var rule = rules.lockForGovernance(scene.getCurrentRuleBundleId());
+            if (rule == null || !Objects.equals(rule.getSceneKey(), scene.getSceneKey())) {
+                throw new BusinessException(Code.PLATFORM_REVIEW_INVALID, "当前规则与平台场景不一致");
+            }
+            var dependency = dependencies.inspect(catalog.scene(scene.getSceneKey()), rule.getId(),
+                    ruleService.rule(rule.getId()).spec());
+            if (!dependency.platformIdentitySupported() || !dependency.missingCapabilities().isEmpty()) {
+                throw new BusinessException(Code.PLATFORM_REVIEW_INVALID,
+                        "当前平台场景仍有未实现或未就绪的适配依赖");
+            }
             approvals.requireOpening(actor, form.productionApprovalId(), scene, rule);
         }
         String before = platform.getStatus();
+        PlatformDisableImpactDTO impact = form.enabled() ? null : disableImpactQuery.query(form.platformKey());
         platform.setStatus(form.enabled() ? SocialPlatformStatusEnum.ACTIVE.getValue()
                 : SocialPlatformStatusEnum.DISABLED.getValue());
         platform.setAllowAddAccount(form.enabled());
         platform.setAllowPrepare(form.enabled());
         platform.setAllowSubmit(form.enabled());
+        if (impact != null) {
+            platform.setDisabledImpactJson(disableImpactJson(impact));
+        } else if (form.enabled()) {
+            platform.setDisabledImpactJson(null);
+        }
         platform.setUpdateUserId(actor.userId());
         if (platforms.updateById(platform) != 1) throw new BusinessException(Code.PLATFORM_VERSION_CONFLICT);
         audit.recordSystemAction(actor.userId(), "social_platform", platform.getId(),
@@ -74,6 +94,18 @@ public class PlatformProductionControlService {
                         .put("sceneKey", form.sceneKey()).put("productionApprovalId", form.productionApprovalId())
                         .put("enabled", form.enabled()).put("reason", form.reason().strip()));
         return catalog.platform(form.platformKey());
+    }
+
+    private String disableImpactJson(PlatformDisableImpactDTO impact) {
+        return JsonPayloads.objectNode()
+                .put("recordedAccountCount", impact.recordedAccountCount())
+                .put("activeConnectionCount", impact.activeConnectionCount())
+                .put("pendingPackageCount", impact.pendingPackageCount())
+                .put("pendingExecutionCount", impact.pendingExecutionCount())
+                .put("runningAttemptCount", impact.runningAttemptCount())
+                .put("unknownAttemptCount", impact.unknownAttemptCount())
+                .put("capturedAt", java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC).toString())
+                .toString();
     }
 
     /** 按场景/规则 CAS 开放已正式激活且依赖兼容的场景；紧急停用仍走原专用动作。 */
@@ -98,6 +130,12 @@ public class PlatformProductionControlService {
         var rule = rules.lockForGovernance(form.expectedRuleBundleId());
         if (rule == null || !Objects.equals(rule.getRuleHash(), form.expectedRuleHash())) {
             throw new BusinessException(Code.PLATFORM_VERSION_CONFLICT);
+        }
+        var dependency = dependencies.inspect(catalog.scene(scene.getSceneKey()), rule.getId(),
+                ruleService.rule(rule.getId()).spec());
+        if (!dependency.platformIdentitySupported() || !dependency.missingCapabilities().isEmpty()) {
+            throw new BusinessException(Code.PLATFORM_REVIEW_INVALID,
+                    "当前场景仍有未实现或未就绪的适配依赖");
         }
         approvals.requireOpening(actor, form.productionApprovalId(), scene, rule);
         scene.setDisabled(false);

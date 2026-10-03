@@ -1,14 +1,49 @@
 package com.pip.studio.module.publish.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.pip.studio.module.publish.model.dto.PublishAttemptMonitorRowDTO;
+import com.pip.studio.module.publish.model.dto.PublishAdapterAttemptMetricsDTO;
 import com.pip.studio.module.publish.entity.TbPublishAttempt;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+
+import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * 发布尝试表 Mapper。
  */
 @Mapper
 public interface TbPublishAttemptMapper extends BaseMapper<TbPublishAttempt> {
+    /** 按空间和筛选条件读取后台脱敏监控行；SQL 在数据库内完成分页。 */
+    List<PublishAttemptMonitorRowDTO> selectMonitorPage(
+            @Param("workspaceId") Long workspaceId,
+            @Param("platformKey") String platformKey,
+            @Param("sceneKey") String sceneKey,
+            @Param("adapterKey") String adapterKey,
+            @Param("status") String status,
+            @Param("failureCategory") String failureCategory,
+            @Param("fromTime") LocalDateTime fromTime,
+            @Param("toTime") LocalDateTime toTime,
+            @Param("offset") int offset,
+            @Param("limit") int limit);
+
+    /** 统计后台脱敏监控行总数；不读取载荷正文。 */
+    long countMonitor(
+            @Param("workspaceId") Long workspaceId,
+            @Param("platformKey") String platformKey,
+            @Param("sceneKey") String sceneKey,
+            @Param("adapterKey") String adapterKey,
+            @Param("status") String status,
+            @Param("failureCategory") String failureCategory,
+            @Param("fromTime") LocalDateTime fromTime,
+            @Param("toTime") LocalDateTime toTime);
+
+    /** 读取适配器最近窗口的脱敏指标；只统计已结束的 succeeded/failed/unknown Attempt。 */
+    PublishAdapterAttemptMetricsDTO recentAdapterMetrics(
+            @Param("adapterKey") String adapterKey,
+            @Param("since") LocalDateTime since);
+
     /** 锁定明确 Attempt，人工核对不能操作其他空间或软删除历史。 */
     TbPublishAttempt lockById(@org.apache.ibatis.annotations.Param("workspaceId") Long workspaceId,
             @org.apache.ibatis.annotations.Param("attemptId") Long attemptId);

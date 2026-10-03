@@ -12,12 +12,14 @@ class HotspotJobTypeEnumTest {
                 .containsExactly(
                         "hotspot_global_refresh",
                         "hotspot_expansion_generate",
+                        "inspiration.subscription.expansion",
                         "inspiration_opml_import"
                 );
         assertThat(HotspotJobTypeEnum.queueValues())
                 .containsExactly(
                         "hotspot_global_refresh",
                         "hotspot_expansion_generate",
+                        "inspiration.subscription.expansion",
                         "inspiration_admin_batch_governance",
                         "inspiration_original_content_fetch",
                         "inspiration_admin_opml_import",

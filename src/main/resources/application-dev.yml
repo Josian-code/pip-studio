@@ -224,6 +224,18 @@ hotspot:
 
 # Pip Studio 自有运行参数。
 pip-studio:
+  publish:
+    # 发布适配器实例身份；多实例部署时每个实例必须显式配置不同值。
+    instance-id: ${PIP_STUDIO_PUBLISH_INSTANCE_ID:${HOSTNAME:publish-worker-local}}
+    # 发布适配器部署版本；用于识别灰度、混合版本和回滚残留。
+    adapter-deploy-version: ${PIP_STUDIO_PUBLISH_ADAPTER_DEPLOY_VERSION:local}
+  credential-encryption:
+    # 留空时禁止新增秘密/迁移；不得填入固定默认密钥。
+    active-key-id: ${ACCOUNT_CREDENTIAL_ACTIVE_KEY_ID:}
+    keys:
+      # Base64 编码的 32 字节随机密钥；旧密钥在存量轮换结束前保留读取。
+      v1: ${ACCOUNT_CREDENTIAL_KEY_V1:}
+      v2: ${ACCOUNT_CREDENTIAL_KEY_V2:}
   id:
     # 雪花ID Worker编号；同一部署集群内每个实例必须唯一，避免生成重复ID。
     worker-id: ${PIP_STUDIO_ID_WORKER_ID:1}

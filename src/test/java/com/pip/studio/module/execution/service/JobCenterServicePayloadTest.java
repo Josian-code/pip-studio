@@ -297,6 +297,12 @@ class JobCenterServicePayloadTest {
                 null,
                 null,
                 null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
                 null
         );
     }

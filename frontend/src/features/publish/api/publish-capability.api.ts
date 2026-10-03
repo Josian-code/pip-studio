@@ -65,6 +65,7 @@ export interface PublishSceneCapability {
   ruleHash: string | null;
   ruleAdapterKey: string | null;
   adapter: PublishAdapterCapability | null;
+  mediaPolicies?: PlatformMediaPolicy[];
   canCreate: boolean;
   /** conditional 不是检查通过，此时为 false。 */
   canPrepare: boolean;
@@ -73,6 +74,28 @@ export interface PublishSceneCapability {
   create: PublishCapabilityCheck;
   prepare: PublishCapabilityCheck;
   submit: PublishCapabilityCheck;
+}
+
+/** 当前场景生效的无秘密媒体规则摘要；发布包准备仍是权威硬校验。 */
+export interface PlatformMediaPolicy {
+  role: string;
+  mimeTypesJson: string | null;
+  containerTypesJson: string | null;
+  codecsJson: string | null;
+  minCount: number | null;
+  maxCount: number | null;
+  maxBytes: number | null;
+  minWidthPx: number | null;
+  maxWidthPx: number | null;
+  minHeightPx: number | null;
+  maxHeightPx: number | null;
+  minDurationMs: number | null;
+  maxDurationMs: number | null;
+  minBitrateKbps: number | null;
+  maxBitrateKbps: number | null;
+  acquisitionMode: string | null;
+  processingPolicyJson: string | null;
+  rightsPolicyJson: string | null;
 }
 
 /** 无缓存的账号能力分页；每次实际写动作仍由服务端重新校验。 */

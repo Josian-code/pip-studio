@@ -24,6 +24,12 @@ public class PublishDeliveryExecutorRegistry {
                 && executor.supportsScene(scene)).limit(2).count() == 1;
     }
 
+    /** 当前执行实例是否加载了指定适配器的至少一个执行器。 */
+    public boolean hasAdapter(String adapterKey) {
+        return adapterKey != null
+                && executors.stream().anyMatch(executor -> Objects.equals(executor.adapterKey(), adapterKey));
+    }
+
     /** 按冻结包适配器键和动作查找唯一执行器。 */
     public PublishDeliveryExecutor find(String adapterKey, com.pip.studio.module.publish.model.dto.PublishDeliveryRequestDTO request) {
         if (adapterKey == null || request == null) return null;

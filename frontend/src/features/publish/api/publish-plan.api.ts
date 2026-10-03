@@ -18,7 +18,9 @@ export interface PublishPlanTarget {
   targetId: string;
   version: string;
   platformKey: string;
+  platformName: string;
   accountId: string;
+  accountName: string;
   identityVersion: number;
   sceneKey: string;
   sceneVersion: string;
@@ -163,9 +165,12 @@ export interface PublishPlanResult {
   targets: Array<{
     targetId: string;
     platformKey: string;
+    platformName: string;
     accountId: string;
+    accountName: string;
     sceneKey: string;
     deliveryAction: string;
+    successMeaning: string;
     resultStatus: string;
     claimVersion: string | null;
     jobId: string | null;
@@ -291,6 +296,8 @@ export function preparePublishPlan(payload: {
     expectedIdentityVersion: number;
     sceneKey: string;
     expectedSceneVersion: string;
+    /** 仅后台签发的短期受控联调资格；不代表生产授权。 */
+    testGrantId?: string;
   }>;
 }) {
   return apiPostJson<PublishPlan>("/publish/plan/prepare", payload);

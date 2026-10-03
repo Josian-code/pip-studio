@@ -341,7 +341,7 @@ public class ContentRevisionService {
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public ContentRevisionWorkspaceDTO adoptLegacy(WorkspaceRequestContext context, LegacyContentAdoptForm form) {
         requireForm(context, form, form == null ? null : form.workspaceId());
-        var document = documentService.validate(form.document(), false);
+        var document = documentService.validateCreationTarget(form.document());
         String requestHash = documentService.hash(documentService.encode(new LegacyIdentity(LEGACY_ADOPT_ACTION, form)));
         var previous = findRequest(context, form.requestId());
         if (previous != null) return replay(context, previous, requestHash);
@@ -393,7 +393,7 @@ public class ContentRevisionService {
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public ContentRevisionWorkspaceDTO create(WorkspaceRequestContext context, ContentRevisionCreateForm form) {
         requireForm(context, form, form == null ? null : form.workspaceId());
-        var document = documentService.validate(form.document(), false);
+        var document = documentService.validateCreationTarget(form.document());
         String requestHash = documentService.hash(documentService.encode(new CreateIdentity(CREATE_ACTION, form)));
         var previous = findRequest(context, form.requestId());
         if (previous != null) {
@@ -855,7 +855,7 @@ public class ContentRevisionService {
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public ContentRevisionWorkspaceDTO save(WorkspaceRequestContext context, ContentRevisionSaveForm form) {
         requireForm(context, form, form == null ? null : form.workspaceId());
-        var document = documentService.validate(form.document(), false);
+        var document = documentService.validateCreationTarget(form.document());
         var item = requireItem(context, form.contentItemId(), true);
         var body = requireBody(context, item, form.contentBodyId());
         requireWorking(item, body);
@@ -897,7 +897,7 @@ public class ContentRevisionService {
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public ContentRevisionWorkspaceDTO convert(WorkspaceRequestContext context, ContentRevisionConvertForm form) {
         requireForm(context, form, form == null ? null : form.workspaceId());
-        var document = documentService.validate(form.document(), false);
+        var document = documentService.validateCreationTarget(form.document());
         if (!List.of(ContentDocumentService.RICH_SCHEMA_VERSION, ContentDocumentService.MEDIA_SCHEMA_VERSION)
                 .contains(document.schemaVersion()) || !document.media().isEmpty()) {
             throw new BusinessException(Code.CONTENT_REVISION_INVALID);
@@ -965,7 +965,7 @@ public class ContentRevisionService {
         requireWorking(item, body);
         requireVersion(item.getVersion(), form.expectedVersion());
         requireVersion(body.getVersion(), form.expectedBodyVersion());
-        var document = documentService.validate(snapshot(item, body).document(), true);
+        var document = documentService.validateCreationTarget(snapshot(item, body).document(), true);
         mediaService.validate(context, document);
         if (bodyMapper.freezeRevision(context.getWorkspaceId(), item.getId(), body.getId(), form.expectedBodyVersion(),
                 form.expectedVersion(), form.expectedBodyHash(), context.getOperatorUserId(),
@@ -1056,7 +1056,7 @@ public class ContentRevisionService {
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public ContentRevisionWorkspaceDTO copyDraft(WorkspaceRequestContext context, ContentRevisionCopyDraftForm form) {
         requireForm(context, form, form == null ? null : form.workspaceId());
-        var document = documentService.validate(form.document(), false);
+        var document = documentService.validateCreationTarget(form.document());
         String requestHash = documentService.hash(documentService.encode(new CopyDraftIdentity(COPY_DRAFT_ACTION, form)));
         var previous = findRequest(context, form.requestId());
         if (previous != null) {

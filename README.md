@@ -223,7 +223,6 @@ Pip Studio database initialization completed.
 各业务模块 01_schema.sql
   -> inspiration/01_schema.sql
   -> 各业务模块 02_init_data.sql
-  -> system/03_incremental.sql
   -> inspiration/02_platform.sql
   -> inspiration/03_platform_logo.sql
   -> inspiration/04_channel_hotlist.sql

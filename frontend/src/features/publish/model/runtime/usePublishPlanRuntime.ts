@@ -8,7 +8,7 @@ import type { ContentRevision } from "@/features/content/creation";
 import { readImmutableImage } from "@/features/material";
 import { confirmCommand, getCommandDetail } from "@/features/execution/command";
 import { appMessage } from "@/shared/lib/notification";
-import { articlePackageDocument, reviewedArticleDocument } from "../../lib/articlePackagePreview";
+import { reviewedArticleDocument } from "../../lib/articlePackagePreview";
 import { recommendationNotice as scanNotice } from "../../lib/recommendationNotice";
 import { requireHandoffArtifactBytes } from "../../lib/handoffArtifact";
 import {
@@ -26,8 +26,6 @@ import {
   preparePublishPlan,
   repreparePublishPackage,
   recoverPublishPackage,
-  previewArticlePackage,
-  previewGalleryPackage,
   reviewPublishPackage,
   recoverPublishPlan,
   preparePublishReconciliation,
@@ -60,14 +58,8 @@ type ReviewedTarget = { planId: string; planVersion: string; targetId: string; t
 const MAX_PLAN_TARGETS = 50;
 /** 单页场景数；候选仅由当前账号有效能力提供。 */
 const SCENE_PAGE_SIZE = 50;
-/** 微信原有专用预览与已接入的中立冻结包审阅共用最终确认门禁。 */
-const ARTICLE_PREVIEW_SCENE = "wechat_mp.article.draft";
-const GALLERY_PREVIEW_SCENE = "wechat_mp.newspic.draft";
-
 function reviewableScene(scene: PublishSceneCapability) {
-  return scene.sceneKey === ARTICLE_PREVIEW_SCENE
-    || scene.sceneKey === GALLERY_PREVIEW_SCENE
-    || (scene.contentType === "article" && scene.deliveryMode === "serverApi"
+  return (scene.contentType === "article" && scene.deliveryMode === "serverApi"
       && scene.adapter?.articleHtmlPreviewSupported === true)
     || (scene.contentType === "image" && scene.presentationSubtype === "imageGallery"
       && (scene.deliveryMode === "serverApi" || scene.deliveryMode === "clientHandoff"));
@@ -104,6 +96,7 @@ export function usePublishPlanRuntime() {
   const targetId = computed(() => typeof route.query["targetId"] === "string" ? route.query["targetId"] : "");
   const retryPlanId = computed(() => typeof route.query["retryPlanId"] === "string" ? route.query["retryPlanId"] : "");
   const retryTargetId = computed(() => typeof route.query["retryTargetId"] === "string" ? route.query["retryTargetId"] : "");
+  const testGrantId = computed(() => typeof route.query["testGrantId"] === "string" ? route.query["testGrantId"] : "");
   const reconciliationRequestId = computed(() =>
     typeof route.query["reconciliationRequestId"] === "string" ? route.query["reconciliationRequestId"] : "");
   const reconciliationRouteTargetId = computed(() =>
@@ -212,22 +205,15 @@ export function usePublishPlanRuntime() {
         || value.deliveryAction !== target.deliveryAction || value.status !== "ready"
         || !value.fieldsAccepted || value.missingRequiredFields.length
         || mediaUrls.value.length !== value.images.length || mediaUrls.value.some((url) => !url)) return false;
-    if (target.sceneKey === ARTICLE_PREVIEW_SCENE) {
-      return Boolean(shown && shown.packageVersionId === value.packageVersionId
-        && shown.payloadHash === value.payloadHash && (shown.executionContractHash ?? null) === (value.executionContractHash ?? null) && previewDoc.value);
+    if (revision.value?.document.contentType === "article" && value.articleHtmlPreview) {
+      return Boolean(value.articleHtmlPreview && previewDoc.value);
     }
-    if (target.sceneKey === GALLERY_PREVIEW_SCENE)
-      return Boolean(shown && shown.packageVersionId === value.packageVersionId
-        && shown.payloadHash === value.payloadHash
-        && (shown.executionContractHash ?? null) === (value.executionContractHash ?? null)
-        && galleryUrls.value.length === value.images.length && galleryUrls.value.length > 0
-        && galleryUrls.value.every(Boolean));
     if (revision.value?.document.contentType === "image"
         && revision.value.document.presentationSubtype === "imageGallery"
-        && (value.deliveryMode === "serverApi" || value.deliveryMode === "clientHandoff"))
-      return completeGalleryReview(value, revision.value);
-    if (revision.value?.document.contentType === "article" && value.deliveryMode === "serverApi")
-      return Boolean(previewDoc.value && value.articleHtmlPreview);
+        && (value.deliveryMode === "serverApi" || value.deliveryMode === "clientHandoff")) {
+      return galleryUrls.value.length === value.images.length && galleryUrls.value.length > 0
+        && galleryUrls.value.every(Boolean) && completeGalleryReview(value, revision.value);
+    }
     return false;
   });
   const canExcludeCurrent = computed(() => Boolean(canWrite.value && !busy.value && !loading.value
@@ -476,6 +462,7 @@ export function usePublishPlanRuntime() {
       sceneTotal.value = data.totalCount;
       scenes.value = data.records.filter((item) => reviewableScene(item)
         && item.contentType === revision.value?.document.contentType
+        && item.canCreate && item.canPrepare
         && item.prepare.status !== "blocked" && item.submit.status !== "blocked");
       selectedScene.value = scenes.value[0] ?? null;
       if (!selectedScene.value) error.value = data.records.flatMap((item) => item.prepare.blockedReasons)
@@ -503,6 +490,7 @@ export function usePublishPlanRuntime() {
       if (request !== sceneRequest || selectedAccount.value?.id !== account.id) return false;
       const scene = data.records.find((item) => item.sceneKey === sceneKey
         && reviewableScene(item) && item.contentType === revision.value?.document.contentType
+        && item.canCreate && item.canPrepare
         && item.prepare.status !== "blocked" && item.submit.status !== "blocked");
       if (!scene) {
         error.value = data.records.flatMap((item) => [...item.prepare.blockedReasons, ...item.submit.blockedReasons])
@@ -775,26 +763,8 @@ export function usePublishPlanRuntime() {
         || summary.platformKey !== target.platformKey || summary.sceneKey !== target.sceneKey
         || summary.deliveryAction !== target.deliveryAction || summary.packageVersionId !== versionId)
       throw new Error("包与当前目标或账号不一致。");
-    const wechatArticle = target.sceneKey === ARTICLE_PREVIEW_SCENE;
-    const wechatGallery = target.sceneKey === GALLERY_PREVIEW_SCENE;
-    const value = wechatGallery ? await previewGalleryPackage(query)
-      : wechatArticle ? await previewArticlePackage(query) : null;
     check(context, workspace);
     if (request !== previewRequest) return;
-    if (value && (value.packageVersionId !== versionId || value.payloadHash !== summary.payloadHash
-        || (value.executionContractHash ?? null) !== (summary.executionContractHash ?? null)
-        || value.accountId !== summary.accountId || value.planTargetId !== target.targetId
-        || value.platformKey !== summary.platformKey || value.sceneKey !== summary.sceneKey
-        || value.deliveryAction !== summary.deliveryAction || value.identityBinding !== summary.identityBinding
-        || value.status !== summary.status || value.fieldsAccepted !== summary.fieldsAccepted
-        || value.ruleBundleId !== summary.ruleBundleId || value.images.length !== summary.images.length
-        || value.images.some((image, index) => {
-          const expected = summary.images[index];
-          return !expected || expected.role !== (wechatGallery ? "images" : (image as PublishArticlePreview["images"][number]).role)
-            || expected.position !== image.position || expected.assetId !== image.assetId
-            || expected.checksum !== image.checksum || expected.contentType !== image.contentType
-            || expected.sizeBytes !== image.sizeBytes || expected.width !== image.width || expected.height !== image.height;
-        }))) throw new Error("平台专用预览与冻结包不一致。");
     const urls = new Map<string, string>();
     const controller = imageController;
     for (const image of summary.images) {
@@ -820,23 +790,20 @@ export function usePublishPlanRuntime() {
     }
     mediaUrls.value = summary.images.map((image) => urls.get(image.assetId) ?? "");
     if (mediaUrls.value.some((url) => !url)) throw new Error("平台图片读取不完整。");
-    if (wechatGallery && value) {
-      if (!value.images.length || value.images.some((image, index) => image.position !== index))
+    if (revision.value?.document.contentType === "image"
+        && revision.value.document.presentationSubtype === "imageGallery") {
+      const ordered = [...summary.images].sort((left, right) => left.position - right.position);
+      if (!ordered.length || ordered.some((image, index) => image.position !== index)) {
         throw new Error("图集图片顺序与冻结包不一致，请重新读取。");
-      galleryUrls.value = value.images.map((image) => urls.get(image.assetId) ?? "");
+      }
+      galleryUrls.value = ordered.map((image) => urls.get(image.assetId) ?? "");
       if (galleryUrls.value.some((url) => !url)) throw new Error("图集原图读取不完整。");
-    } else if (wechatArticle && value) {
-      const article = value as PublishArticlePreview;
-      const cover = article.images.find((image) => image.role === "cover");
-      previewDoc.value = articlePackageDocument(article, urls);
-      coverUrl.value = cover ? urls.get(cover.assetId) ?? "" : "";
-    } else if (revision.value?.document.contentType === "article"
-        && summary.deliveryMode === "serverApi" && summary.articleHtmlPreview) {
+    } else if (revision.value?.document.contentType === "article" && summary.articleHtmlPreview) {
       previewDoc.value = reviewedArticleDocument(summary, urls);
       const cover = summary.images.find((image) => image.role === "cover");
       coverUrl.value = cover ? urls.get(cover.assetId) ?? "" : "";
     }
-    preview.value = value;
+    preview.value = null;
     review.value = summary;
     editableValues.value = Object.fromEntries(summary.editableFields.map((field) =>
       [field.key, summary.fields.find((item) => item.key === field.key)?.value ?? ""]));
@@ -895,6 +862,10 @@ export function usePublishPlanRuntime() {
   }
   async function preparePlan() {
     if (busy.value || !canWrite.value || !revision.value || !selectedTargets.value.length || requestId.value) return;
+    if (testGrantId.value && selectedTargets.value.length !== 1) {
+      fail(new Error("受控联调资格只允许绑定一个指定账号目标。"));
+      return;
+    }
     const context = epoch;
     const workspace = workspaceId.value;
     busy.value = true;
@@ -907,8 +878,13 @@ export function usePublishPlanRuntime() {
         if (!selection.scene.sceneVersion || identity.id !== selection.account.id
             || identity.platformKey !== selection.account.platformKey)
           throw new Error("账号或场景已经变化，请重新选择。");
-        targets.push({ accountId: identity.id, expectedIdentityVersion: identity.identityVersion,
-          sceneKey: selection.scene.sceneKey, expectedSceneVersion: selection.scene.sceneVersion });
+        targets.push({
+          accountId: identity.id,
+          expectedIdentityVersion: identity.identityVersion,
+          sceneKey: selection.scene.sceneKey,
+          expectedSceneVersion: selection.scene.sceneVersion,
+          ...(testGrantId.value ? { testGrantId: testGrantId.value } : {}),
+        });
       }
       const id = crypto.randomUUID();
       await replaceQuery({ requestId: id });
@@ -1362,7 +1338,7 @@ export function usePublishPlanRuntime() {
     }
   }
   watch([workspaceId, bodyId, planId, requestId, packageRequestId, packageVersionId, targetId, confirmationId,
-    retryPlanId, retryTargetId,
+    retryPlanId, retryTargetId, testGrantId,
     reconciliationRequestId, reconciliationRouteTargetId], () => {
     if (route.fullPath !== internalLocation) void load();
   }, { immediate: true });

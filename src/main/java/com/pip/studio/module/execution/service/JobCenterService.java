@@ -578,6 +578,10 @@ public class JobCenterService {
             return failure(resolved.code());
         }
         TbJob source = resolved.task();
+        // 旧微信投递只支持历史核对和受控停用，不能通过通用“重试任务”重新进入旧 Worker。
+        if (LegacyPublishJobTypeEnum.contains(source.getType())) {
+            return failure(Code.PUBLISH_LEGACY_ENTRY_RETIRED);
+        }
         ObjectNode retryPayload = retryJobPayload(source);
         if (retryPayload.isEmpty()) {
             return failure(Code.TASK_RETRY_FAILED);

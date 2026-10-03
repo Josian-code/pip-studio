@@ -134,7 +134,7 @@ public class PlatformRuleTestGrantService {
                 || Objects.equals(author.getUpdateUserId(), actor.userId())) {
             throw new BusinessException(Code.PLATFORM_TEST_GRANT_INVALID, "场景、草稿规则或独立评审身份不符合条件");
         }
-        var dependency = dependencies.inspect(catalog.scene(form.sceneKey()), rule.spec());
+        var dependency = dependencies.inspect(catalog.scene(form.sceneKey()), rule.ruleBundleId(), rule.spec());
         if (!dependency.platformIdentitySupported() || dependency.adapterVersion() == null
                 || !dependency.missingCapabilities().isEmpty()) {
             throw new BusinessException(Code.PLATFORM_TEST_GRANT_INVALID, "本实例缺少该场景的准备或冻结投递代码能力");
@@ -441,7 +441,7 @@ public class PlatformRuleTestGrantService {
                 || !account.scopes().containsAll(rule.spec().requiredScopes())) {
             throw new BusinessException(Code.PLATFORM_TEST_GRANT_INVALID);
         }
-        var dependency = dependencies.inspect(scene, rule.spec());
+        var dependency = dependencies.inspect(scene, rule.ruleBundleId(), rule.spec());
         if (!dependency.platformIdentitySupported() || dependency.adapterVersion() == null
                 || !dependency.missingCapabilities().isEmpty()) {
             throw new BusinessException(Code.PLATFORM_TEST_GRANT_INVALID);
@@ -475,7 +475,7 @@ public class PlatformRuleTestGrantService {
 
     private void requireDependencies(com.pip.studio.module.account.model.dto.PlatformSceneRefDTO scene,
             com.pip.studio.module.account.model.dto.PlatformRuleSpecDTO rule) {
-        var dependency = dependencies.inspect(scene, rule);
+        var dependency = dependencies.inspect(scene, null, rule);
         if (!dependency.platformIdentitySupported() || dependency.adapterVersion() == null
                 || !dependency.missingCapabilities().isEmpty()) {
             throw new BusinessException(Code.PLATFORM_TEST_GRANT_INVALID);

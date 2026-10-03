@@ -164,6 +164,47 @@ public class MinioUtils {
     }
 
     /**
+     * 将受控证据原件写入独立私有 Bucket，不返回公开 URL 或预签名地址。
+     *
+     * @param objectName 服务端生成的对象 Key
+     * @param contentType 已校验的媒体类型
+     * @param stream 有界输入流
+     * @param sizeBytes 实际字节大小
+     */
+    public void putEvidenceObject(String objectName, String contentType, InputStream stream, long sizeBytes) {
+        String bucketName = evidenceBucket();
+        createBucket(bucketName);
+        try {
+            minioClient.putObject(PutObjectArgs.builder()
+                    .bucket(bucketName)
+                    .object(objectName)
+                    .contentType(contentType)
+                    .stream(stream, sizeBytes, -1)
+                    .build());
+        } catch (Exception ex) {
+            throw new RuntimeException("证据原件上传失败", ex);
+        }
+    }
+
+    /**
+     * 从证据私有 Bucket 读取原件，不生成公共地址。
+     *
+     * @param objectName 服务端持久化的对象 Key
+     * @return 需由调用方关闭的输入流
+     */
+    public InputStream getEvidenceObject(String objectName) {
+        return getObject(evidenceBucket(), objectName);
+    }
+
+    private String evidenceBucket() {
+        String name = minioConfig.getEvidenceBucket();
+        if (name == null || name.isBlank() || name.equals(bucket())) {
+            throw new IllegalStateException("联调证据 Bucket 必须独立于普通素材 Bucket");
+        }
+        return name;
+    }
+
+    /**
      * 获取默认 Bucket 中的文件流。
      *
      * @param objectName 对象 Key
@@ -457,16 +498,18 @@ public class MinioUtils {
         try {
             URI uri = URI.create(value);
             String scheme = text(uri.getScheme()).toLowerCase(Locale.ROOT);
-            if (!"http".equals(scheme) && !"https".equals(scheme)) {
+            boolean relativePath = scheme.isBlank() && uri.getRawAuthority() == null && value.startsWith("/");
+            if (!relativePath && !"http".equals(scheme) && !"https".equals(scheme)) {
                 return null;
             }
             String rawPath = text(uri.getRawPath());
             String marker = "/" + encodePath(bucket()) + "/";
-            int markerIndex = rawPath.indexOf(marker);
+            int markerIndex = relativePath ? (rawPath.startsWith(marker) ? 0 : -1) : rawPath.indexOf(marker);
             if (markerIndex < 0) {
                 return null;
             }
-            return java.net.URLDecoder.decode(
+            // URI 路径只解码百分号，不能按表单规则把文件名中的加号改为空格。
+            return org.springframework.web.util.UriUtils.decode(
                     rawPath.substring(markerIndex + marker.length()),
                     StandardCharsets.UTF_8
             );

@@ -84,6 +84,12 @@ public class PlatformEvidenceService {
         row.setSourceType(form.sourceType().getValue());
         row.setSourceReference(form.sourceReference());
         row.setObservedAt(LocalDateTime.ofInstant(form.observedAt(), ZoneOffset.UTC));
+        if (form.reviewDueAt() != null) {
+            if (form.reviewDueAt().isBefore(form.observedAt())) {
+                throw new BusinessException(Code.PARAM_VERIFY_FAILED, "复查时间不能早于查阅时间");
+            }
+            row.setReviewDueAt(LocalDateTime.ofInstant(form.reviewDueAt(), ZoneOffset.UTC));
+        }
         row.setSummary(form.summary().strip());
         row.setConflicts(form.conflicts() == null ? "" : form.conflicts().strip());
         row.setCreateUserId(actor.userId());
@@ -149,6 +155,7 @@ public class PlatformEvidenceService {
     private PlatformEvidenceRefDTO ref(TbPlatformEvidence row) {
         return new PlatformEvidenceRefDTO(row.getId(), row.getSceneKey(), row.getRuleBundleId(), row.getRuleHash(),
                 row.getSourceType(), row.getSourceReference(), row.getObservedAt().toInstant(ZoneOffset.UTC),
-                row.getSummary(), row.getConflicts());
+                row.getSummary(), row.getConflicts(),
+                row.getReviewDueAt() == null ? null : row.getReviewDueAt().toInstant(ZoneOffset.UTC));
     }
 }

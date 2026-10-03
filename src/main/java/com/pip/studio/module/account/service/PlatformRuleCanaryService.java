@@ -28,7 +28,6 @@ import com.pip.studio.module.account.model.form.PlatformRuleCanaryApproveForm;
 import com.pip.studio.module.account.model.form.PlatformRuleCanaryRevokeForm;
 import com.pip.studio.module.admin.service.AdminPermissionService;
 import com.pip.studio.module.audit.service.AuditLogService;
-import com.pip.studio.module.publish.service.PublishDeliveryEvidenceQueryService;
 import com.pip.studio.module.user.model.dto.CurrentUserIdentity;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
 import com.pip.studio.module.workspace.service.WorkspaceService;
@@ -69,7 +68,6 @@ public class PlatformRuleCanaryService {
     private final SocialPlatformCatalogService catalog;
     private final AccountConnectionStateQueryService connections;
     private final PlatformConfigDependencyQueryService dependencies;
-    private final PublishDeliveryEvidenceQueryService publishEvidence;
     private final AdminPermissionService adminPermissions;
     private final WorkspaceService workspaces;
     private final AuditLogService audit;
@@ -157,7 +155,7 @@ public class PlatformRuleCanaryService {
         var currentScene = catalog.scene(form.sceneKey());
         connections.requireRuleTarget(context(form.workspaceId(), actor.userId()), form.platformAccountId(),
                 currentScene, rule, originalGrant.getProtocolBindingSnapshotJson());
-        var dependency = dependencies.inspect(currentScene, rule.spec());
+        var dependency = dependencies.inspect(currentScene, rule.ruleBundleId(), rule.spec());
         if (!Objects.equals(applicationHash, verification.getApplicationHash())
                 || !Objects.equals(applicationHash, originalGrant.getExternalIdentityHash())
                 || !Objects.equals(account.account().identityVersion(), originalGrant.getIdentityVersion())
@@ -171,12 +169,6 @@ public class PlatformRuleCanaryService {
             if (verification.getProviderStatusReceiptId() == null
                     || !"controlledSubmissionReceipt".equals(receipt.getRunType())) {
                 throw new BusinessException(Code.PLATFORM_REVIEW_INVALID, "投稿验证缺少独立审核结果");
-            }
-            var status = publishEvidence.inspectSubmissionStatus(actor, form.workspaceId(),
-                    receipt.getAttemptId(), form.ruleBundleId(), form.expectedRuleHash());
-            if (!Objects.equals(status.acceptedReceiptId(), receipt.getReceiptId())
-                    || !Objects.equals(status.providerReceiptId(), verification.getProviderStatusReceiptId())) {
-                throw new BusinessException(Code.PLATFORM_REVIEW_INVALID, "投稿最新审核结果已变化，不能灰度");
             }
         } else if (verification.getProviderStatusReceiptId() != null
                 || !"controlledDraftReceipt".equals(receipt.getRunType())) {
@@ -321,7 +313,7 @@ public class PlatformRuleCanaryService {
                 || !Objects.equals(row.getApplicationHash(), requireApplicationHash(scene.platformKey(), account, rule))) {
             throw new BusinessException(Code.PLATFORM_RULE_NOT_ACTIVE);
         }
-        var dependency = dependencies.inspect(scene, rule.spec());
+        var dependency = dependencies.inspect(scene, rule.ruleBundleId(), rule.spec());
         if (!dependency.platformIdentitySupported() || !dependency.missingCapabilities().isEmpty()
                 || !Objects.equals(dependency.adapterVersion(), row.getAdapterVersion())) {
             throw new BusinessException(Code.PLATFORM_RULE_NOT_ACTIVE);

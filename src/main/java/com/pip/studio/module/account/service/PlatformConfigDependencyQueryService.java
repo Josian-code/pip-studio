@@ -2,11 +2,19 @@ package com.pip.studio.module.account.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.pip.studio.module.account.model.dto.PlatformConfigDependencyDTO;
+import com.pip.studio.module.account.model.dto.PlatformConfigManifestDTO;
 import com.pip.studio.module.account.model.dto.PlatformRuleSpecDTO;
 import com.pip.studio.module.account.model.dto.PlatformSceneRefDTO;
 
 /** account 定义依赖查询端口；实现只读代码注册表，不反向调用目录或规则服务。 */
 public interface PlatformConfigDependencyQueryService {
+    /**
+     * 兼容旧的无规则版本查询调用；没有明确规则版本时按默认资源依赖检查。
+     */
+    default PlatformConfigDependencyDTO inspect(PlatformSceneRefDTO scene, PlatformRuleSpecDTO rule) {
+        return inspect(scene, null, rule);
+    }
+
     /**
      * 检查真实平台身份及场景规则的静态依赖，不查租户秘密，不产生远程副作用。
      *
@@ -14,7 +22,17 @@ public interface PlatformConfigDependencyQueryService {
      * @param rule 已编译的受限规则
      * @return 身份认可与能力缺口；不是生产可发送结论
      */
-    PlatformConfigDependencyDTO inspect(PlatformSceneRefDTO scene, PlatformRuleSpecDTO rule);
+    PlatformConfigDependencyDTO inspect(PlatformSceneRefDTO scene, Long ruleBundleId,
+            PlatformRuleSpecDTO rule);
+
+    /**
+     * 检查配置包携带的资源快照。资源存在时必须以包内快照为准，不能误用目标库旧资源；
+     * 未携带对应资源时保留旧包的目标库兼容行为。
+     */
+    default PlatformConfigDependencyDTO inspect(PlatformSceneRefDTO scene, Long ruleBundleId,
+            PlatformRuleSpecDTO rule, PlatformConfigManifestDTO.ResourcesDTO resources) {
+        return inspect(scene, ruleBundleId, rule);
+    }
 
     /**
      * 对合成媒体元数据复用发布规则门禁；不验证真实对象、上传媒体或读取租户凭据。

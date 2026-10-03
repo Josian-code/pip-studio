@@ -19,6 +19,8 @@ import com.pip.studio.module.account.service.AccountConnectionService;
 import com.pip.studio.module.account.service.PlatformRuleService;
 import com.pip.studio.module.account.service.PlatformRuleSelectionService;
 import com.pip.studio.module.account.service.PlatformRuleTestGrantService;
+import com.pip.studio.module.account.service.PlatformSceneResourceQueryService;
+import com.pip.studio.module.publish.service.PlatformApplicationOperationalService;
 import com.pip.studio.module.account.service.SocialPlatformCatalogService;
 import com.pip.studio.module.content.model.dto.ContentBodyCapabilityRefDTO;
 import com.pip.studio.module.content.model.dto.ContentCreationCapabilityDTO;
@@ -28,6 +30,7 @@ import com.pip.studio.module.publish.model.dto.PublishCapabilityDetailDTO;
 import com.pip.studio.module.publish.model.dto.PublishCapabilityDetailDTO.AdapterDTO;
 import com.pip.studio.module.publish.model.dto.PublishCapabilityDetailDTO.CheckDTO;
 import com.pip.studio.module.publish.model.dto.PublishCapabilityDetailDTO.SceneDTO;
+import com.pip.studio.module.publish.model.dto.PublishSceneDependencyDTO;
 import com.pip.studio.module.publish.service.adapter.PublishAdapterRegistry;
 import com.pip.studio.module.publish.service.adapter.PublishDeliveryExecutorRegistry;
 import com.pip.studio.module.publish.service.adapter.PublishPackageProjectorRegistry;
@@ -62,6 +65,62 @@ public class PlatformCapabilityQueryService {
     private final PublishAdapterRegistry adapterRegistry;
     private final PublishPackageProjectorRegistry projectorRegistry;
     private final PublishDeliveryExecutorRegistry executorRegistry;
+    private final PublishAdapterRuntimeStatusService runtimeStatus;
+    private final PlatformSceneResourceQueryService sceneResources;
+    private final PlatformApplicationOperationalService applications;
+
+    /**
+     * 查询后台场景当前规则与代码依赖，不需要账号、正文或外部平台调用。
+     *
+     * @param sceneKey 场景稳定键
+     * @return 当前规则、适配器、资源和应用依赖摘要
+     */
+    public PublishSceneDependencyDTO sceneDependency(String sceneKey) {
+        var scene = catalogService.scene(sceneKey);
+        var selected = scene.currentRuleBundleId() == null
+                ? null
+                : ruleService.rule(scene.currentRuleBundleId());
+        if (selected == null) {
+            return new PublishSceneDependencyDTO(scene.sceneKey(), scene.platformKey(), null, null, null,
+                    null, null, false, false, false, false, false, false, false,
+                    List.of(PublishCapabilityReasonEnum.RULE_MISSING));
+        }
+        var rule = selected.spec();
+        var compatibility = adapterRegistry.compatibility(scene, rule);
+        var dependency = new ArrayList<>(compatibility.blockedReasons());
+        var descriptor = compatibility.descriptor();
+        boolean workerReady = descriptor != null && runtimeStatus.isReady(rule.adapterKey(), descriptor.version());
+        if (!workerReady) dependency.add(PublishCapabilityReasonEnum.WORKER_READINESS_UNVERIFIED);
+        boolean preparation = compatibility.combination() != null
+                && compatibility.combination().versionedPreparationSupported()
+                && projectorRegistry.available(rule.adapterKey(), scene);
+        boolean submission = compatibility.combination() != null
+                && compatibility.combination().frozenSubmissionSupported()
+                && executorRegistry.available(rule.adapterKey(), scene);
+        if (!preparation) dependency.add(PublishCapabilityReasonEnum.PREPARATION_PIPELINE_UNIMPLEMENTED);
+        if (!submission) dependency.add(PublishCapabilityReasonEnum.SUBMISSION_PIPELINE_UNIMPLEMENTED);
+        var resourcesResult = sceneResources.inspect(scene, selected.ruleBundleId(), rule);
+        dependency.addAll(resourcesResult.blockers());
+        boolean resourcesAvailable = resourcesResult.blockers().isEmpty();
+        boolean applicationRequired = rule.protocolBinding() != null
+                && rule.protocolBinding().applicationKey() != null
+                && !rule.protocolBinding().applicationKey().isBlank();
+        boolean applicationAvailable = !applicationRequired;
+        if (applicationRequired) {
+            try {
+                applications.requireOperational(scene.platformKey(), rule.protocolBinding().applicationKey(),
+                        scene.deliveryMode());
+                applicationAvailable = true;
+            } catch (BusinessException unavailable) {
+                dependency.add(PublishCapabilityReasonEnum.PROTOCOL_APPLICATION_UNAVAILABLE);
+            }
+        }
+        return new PublishSceneDependencyDTO(scene.sceneKey(), scene.platformKey(), selected.ruleBundleId(),
+                selected.versionNo(), selected.ruleHash(), rule.adapterKey(),
+                descriptor == null ? null : descriptor.version(),
+                compatibility.descriptor() != null, workerReady, preparation, submission, applicationRequired,
+                applicationAvailable, resourcesAvailable, dependency);
+    }
 
     /**
      * 查询明确账号及可选作品的真实能力；结果仅供引导，不能传入执行接口作为授权依据。
@@ -177,9 +236,33 @@ public class PlatformCapabilityQueryService {
         var rule = grant == null ? selected == null ? null : selected.rule() : ruleService.rule(grant.ruleBundleId());
         PublishAdapterCompatibilityDTO compatibility = null;
         if (rule != null) {
+            prepare.addAll(sceneResources.inspect(scene, rule.ruleBundleId(), rule.spec()).blockers());
             compatibility = adapterRegistry.compatibility(scene, rule.spec());
             prepare.addAll(compatibility.blockedReasons());
             if (compatibility.combination() != null) {
+                if (compatibility.combination().identityMode() == com.pip.studio.common.enums.PlatformProtocolIdentityModeEnum.CONFIGURED
+                        && (rule.spec().protocolBinding() == null
+                        || rule.spec().protocolBinding().applicationKey() == null
+                        || rule.spec().protocolBinding().applicationKey().isBlank())) {
+                    prepare.add(PublishCapabilityReasonEnum.PROTOCOL_BINDING_INVALID);
+                }
+                if (rule.spec().protocolBinding() != null
+                        && rule.spec().protocolBinding().applicationKey() != null
+                        && !rule.spec().protocolBinding().applicationKey().isBlank()) {
+                    try {
+                        applications.requireOperational(connection.account().platformKey(),
+                                rule.spec().protocolBinding().applicationKey(), scene.deliveryMode());
+                    } catch (BusinessException unavailable) {
+                        if (unavailable.getCodeInt() == Code.PLATFORM_APPLICATION_UNAVAILABLE.getCode()) {
+                            prepare.add(PublishCapabilityReasonEnum.PROTOCOL_APPLICATION_UNAVAILABLE);
+                        } else {
+                            prepare.add(PublishCapabilityReasonEnum.PROTOCOL_BINDING_INVALID);
+                        }
+                    }
+                }
+                if (!runtimeStatus.isReady(rule.spec().adapterKey(), compatibility.descriptor().version())) {
+                    prepare.add(PublishCapabilityReasonEnum.WORKER_READINESS_UNVERIFIED);
+                }
                 if (!compatibility.combination().versionedPreparationSupported()) {
                     prepare.add(PublishCapabilityReasonEnum.PREPARATION_PIPELINE_UNIMPLEMENTED);
                 } else if (!projectorRegistry.available(rule.spec().adapterKey(), scene)) {
@@ -202,10 +285,9 @@ public class PlatformCapabilityQueryService {
                 ? PublishCapabilityReasonEnum.CONTENT_REQUIRED : PublishCapabilityReasonEnum.CONTENT_VALIDATION_PENDING);
         List<PublishCapabilityReasonEnum> submitConditions = new ArrayList<>(prepareConditions);
         submitConditions.add(PublishCapabilityReasonEnum.PACKAGE_CONFIRMATION_REQUIRED);
-        // API 的本地注册表不能替代工作实例的兼容租约与容量证据；由执行链路接入后再收敛。
-        submitConditions.add(PublishCapabilityReasonEnum.WORKER_READINESS_UNVERIFIED);
         return new SceneDTO(scene, rule == null ? null : rule.versionNo(), rule == null ? null : rule.ruleHash(),
                 rule == null ? null : rule.spec().adapterKey(), adapterRef(compatibility, scene),
+                rule == null ? List.of() : sceneResources.mediaPolicies(scene, rule.ruleBundleId()),
                 createCheck, CheckDTO.of(prepare, prepareConditions), CheckDTO.of(submit, submitConditions));
     }
 

@@ -76,10 +76,6 @@ services:
             -f "/opt/pip-studio/sql/$${module}/02_init_data.sql"
         done
 
-        echo "Applying system compatibility data"
-        psql -v ON_ERROR_STOP=1 -h postgres -U pip_studio -d pip_studio \
-          -f /opt/pip-studio/sql/system/03_incremental.sql
-
         inspiration_files="02_platform.sql 03_platform_logo.sql 04_channel_hotlist.sql 05_channel_subscription.sql 06_channel_template.sql 07_init_data.sql"
         for file in $${inspiration_files}; do
           echo "Applying inspiration data: $${file}"

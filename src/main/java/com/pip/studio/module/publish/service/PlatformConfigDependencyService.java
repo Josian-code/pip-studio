@@ -1,15 +1,18 @@
 package com.pip.studio.module.publish.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.pip.studio.common.code.Code;
 import com.pip.studio.common.enums.PublishCapabilityReasonEnum;
 import com.pip.studio.common.enums.PlatformDeliveryActionEnum;
 import com.pip.studio.common.enums.PlatformDeliveryModeEnum;
 import com.pip.studio.common.enums.PlatformProtocolIdentityModeEnum;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.module.account.model.dto.PlatformConfigDependencyDTO;
+import com.pip.studio.module.account.model.dto.PlatformConfigManifestDTO;
 import com.pip.studio.module.account.model.dto.PlatformRuleSpecDTO;
 import com.pip.studio.module.account.model.dto.PlatformSceneRefDTO;
 import com.pip.studio.module.account.service.PlatformConfigDependencyQueryService;
+import com.pip.studio.module.account.service.PlatformSceneResourceQueryService;
 import com.pip.studio.module.external.account.client.AccountConnectionClient;
 import com.pip.studio.module.external.publish.config.PlatformProtocolEndpointRegistry;
 import com.pip.studio.module.publish.service.adapter.PublishAdapterRegistry;
@@ -31,10 +34,19 @@ public class PlatformConfigDependencyService implements PlatformConfigDependency
     private final SyntheticPublishProjectionService syntheticProjection;
     private final java.util.List<AccountConnectionClient> connectionClients;
     private final PlatformProtocolEndpointRegistry endpoints;
+    private final PlatformSceneResourceQueryService resources;
+    private final PlatformApplicationOperationalService applications;
 
     /** 按明确组合检查代码能力；未知或错绑平台不可因更换显示名称而被认可。 */
     @Override
-    public PlatformConfigDependencyDTO inspect(PlatformSceneRefDTO scene, PlatformRuleSpecDTO rule) {
+    public PlatformConfigDependencyDTO inspect(PlatformSceneRefDTO scene, Long ruleBundleId,
+            PlatformRuleSpecDTO rule) {
+        return inspect(scene, ruleBundleId, rule, null);
+    }
+
+    @Override
+    public PlatformConfigDependencyDTO inspect(PlatformSceneRefDTO scene, Long ruleBundleId,
+            PlatformRuleSpecDTO rule, PlatformConfigManifestDTO.ResourcesDTO incomingResources) {
         var compatibility = registry.compatibility(scene, rule);
         var descriptor = compatibility.descriptor();
         boolean identity = registry.supportsIdentity(scene, rule);
@@ -46,6 +58,7 @@ public class PlatformConfigDependencyService implements PlatformConfigDependency
                 .filter(client -> connectionMatches(client, scene, rule)).limit(2).count() != 1) {
             reasons.add(PublishCapabilityReasonEnum.CONNECTION_UNSUPPORTED);
         }
+        var combination = compatibility.combination();
         var binding = rule.protocolBinding();
         if (binding != null) {
             try {
@@ -57,8 +70,20 @@ public class PlatformConfigDependencyService implements PlatformConfigDependency
             } catch (BusinessException unavailable) {
                 reasons.add(PublishCapabilityReasonEnum.PROTOCOL_ENDPOINT_UNAVAILABLE);
             }
+            if (combination != null
+                    && combination.identityMode() == PlatformProtocolIdentityModeEnum.CONFIGURED
+                    && (binding.applicationKey() == null || binding.applicationKey().isBlank())) {
+                reasons.add(PublishCapabilityReasonEnum.PROTOCOL_BINDING_INVALID);
+            } else if (binding.applicationKey() != null) {
+                try {
+                    applications.requireOperational(scene.platformKey(), binding.applicationKey(), scene.deliveryMode());
+                } catch (BusinessException unavailable) {
+                    reasons.add(unavailable.getCodeInt() == Code.PLATFORM_APPLICATION_UNAVAILABLE.getCode()
+                            ? PublishCapabilityReasonEnum.PROTOCOL_APPLICATION_UNAVAILABLE
+                            : PublishCapabilityReasonEnum.PROTOCOL_BINDING_INVALID);
+                }
+            }
         }
-        var combination = compatibility.combination();
         if (combination != null) {
             if (!combination.versionedPreparationSupported()
                     || !projectorRegistry.available(rule.adapterKey(), scene)) {
@@ -69,6 +94,8 @@ public class PlatformConfigDependencyService implements PlatformConfigDependency
                 reasons.add(PublishCapabilityReasonEnum.SUBMISSION_PIPELINE_UNIMPLEMENTED);
             }
         }
+        // 新配置包尚未落库时使用场景默认资源；已落库规则使用版本级资源。
+        reasons.addAll(resources.inspect(scene, ruleBundleId, rule, incomingResources).blockers());
         return new PlatformConfigDependencyDTO(identity, descriptor == null ? null : descriptor.version(),
                 java.util.List.copyOf(reasons));
     }

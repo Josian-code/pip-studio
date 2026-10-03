@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.pip.studio.common.code.Code;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.enums.CreationContentTypeEnum;
+import com.pip.studio.common.enums.SocialPlatformCatalogStageEnum;
 import com.pip.studio.common.result.PageResponseVO;
 import com.pip.studio.common.util.JsonPayloads;
 import com.pip.studio.module.account.entity.TbPlatformScene;
@@ -12,15 +13,18 @@ import com.pip.studio.module.account.entity.TbSocialPlatform;
 import com.pip.studio.module.account.mapper.TbPlatformSceneMapper;
 import com.pip.studio.module.account.mapper.TbSocialPlatformMapper;
 import com.pip.studio.module.account.model.dto.PlatformSceneRefDTO;
+import com.pip.studio.module.account.model.dto.SocialPlatformCatalogRowDTO;
 import com.pip.studio.module.account.model.dto.SocialPlatformRefDTO;
 import com.pip.studio.module.account.model.form.PlatformSceneSaveForm;
 import com.pip.studio.module.account.model.form.PlatformSceneEmergencyDisableForm;
 import com.pip.studio.module.account.model.form.SocialPlatformSaveForm;
+import com.pip.studio.module.account.model.form.PlatformCapabilityControlForm;
 import com.pip.studio.module.admin.service.AdminPermissionService;
 import com.pip.studio.module.audit.service.AuditLogService;
+import com.pip.studio.module.publish.service.PlatformDisableImpactQueryService;
 import com.pip.studio.module.user.model.dto.CurrentUserIdentity;
 import jakarta.validation.Validator;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Arrays;
 import java.util.Objects;
 import java.util.List;
+import java.util.Locale;
 
 import static com.pip.studio.common.enums.PlatformDeliveryActionEnum.*;
 import static com.pip.studio.common.enums.AdminPermissionEnum.SOCIAL_PLATFORM_CONFIG_EDIT;
@@ -40,7 +45,6 @@ import static com.pip.studio.common.enums.SocialPlatformStatusEnum.DISABLED;
  * 不从灵感来源目录推断发布平台，也不根据名字生成能力。
  */
 @Service
-@RequiredArgsConstructor
 public class SocialPlatformCatalogService {
     /** 同步配置事务最多等待 30 秒，包含身份/授权与目录行锁等待。 */
     private static final int TRANSACTION_TIMEOUT_SECONDS = 30;
@@ -55,6 +59,29 @@ public class SocialPlatformCatalogService {
     private final AdminPermissionService adminPermissions;
     private final AuditLogService auditLogService;
     private final Validator validator;
+    private final PlatformDisableImpactQueryService disableImpactQuery;
+
+    @Autowired
+    public SocialPlatformCatalogService(TbSocialPlatformMapper platformMapper,
+            TbPlatformSceneMapper sceneMapper, AdminPermissionService adminPermissions,
+            AuditLogService auditLogService, Validator validator,
+            PlatformDisableImpactQueryService disableImpactQuery) {
+        this.platformMapper = platformMapper;
+        this.sceneMapper = sceneMapper;
+        this.adminPermissions = adminPermissions;
+        this.auditLogService = auditLogService;
+        this.validator = validator;
+        this.disableImpactQuery = disableImpactQuery;
+    }
+
+    /**
+     * 兼容既有单元测试和仅验证目录规则的调用方；没有发布模块时不写停用影响摘要。
+     */
+    public SocialPlatformCatalogService(TbSocialPlatformMapper platformMapper,
+            TbPlatformSceneMapper sceneMapper, AdminPermissionService adminPermissions,
+            AuditLogService auditLogService, Validator validator) {
+        this(platformMapper, sceneMapper, adminPermissions, auditLogService, validator, null);
+    }
 
     /**
      * 分页读取全局发布目录；没有完整规则或凭据，不产生初始化副作用。
@@ -76,6 +103,46 @@ public class SocialPlatformCatalogService {
                 .orderByAsc(TbSocialPlatform::getPlatformKey);
         var result = platformMapper.selectPage(new Page<>(page, size), wrapper);
         return new PageResponseVO<>(result.getRecords().stream().map(this::platformRef).toList(), result.getTotal());
+    }
+
+    /**
+     * 分页读取后台平台目录及数据库聚合统计；筛选条件在数据库执行。
+     *
+     * @param query 平台名称或标识关键字
+     * @param status 目录状态，可为空
+     * @param catalogStage 后台目录阶段，可为空
+     * @param contentType 场景内容形式，可为空
+     * @param deliveryMode 实际交付通道，可为空
+     * @param verificationStatus 验证状态，可为空
+     * @param page 从 1 开始的页码
+     * @param size 每页 1 至 100 条
+     * @return 平台聚合分页
+     */
+    public PageResponseVO<SocialPlatformCatalogRowDTO> catalogPage(String query, String status,
+            String catalogStage, String contentType, String deliveryMode, String verificationStatus, int page, int size) {
+        requirePage(page, size);
+        String keyword = query == null ? "" : query.strip();
+        if (keyword.length() > MAX_PAGE_SIZE || status != null && status.length() > 32
+                || catalogStage != null && catalogStage.length() > 32
+                || contentType != null && contentType.length() > 32
+                || deliveryMode != null && deliveryMode.length() > 32
+                || verificationStatus != null && verificationStatus.length() > 32) {
+            throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        }
+        if (contentType != null && !contentType.isBlank()
+                && Arrays.stream(CreationContentTypeEnum.values())
+                .noneMatch(value -> value.getValue().equals(contentType))) {
+            throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        }
+        if (catalogStage != null && !catalogStage.isBlank()
+                && Arrays.stream(SocialPlatformCatalogStageEnum.values())
+                .noneMatch(value -> value.getValue().equals(catalogStage))) {
+            throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        }
+        var result = platformMapper.selectCatalogPage(new Page<>(page, size), keyword,
+                trimToNull(status), trimToNull(catalogStage), trimToNull(contentType), trimToNull(deliveryMode),
+                trimToNull(verificationStatus));
+        return new PageResponseVO<>(result.getRecords(), result.getTotal());
     }
 
     /**
@@ -166,6 +233,11 @@ public class SocialPlatformCatalogService {
                 .eq(TbSocialPlatform::getPlatformKey, form.platformKey()));
         boolean creating = row == null;
         requireVersion(creating ? null : row.getVersion(), form.expectedVersion());
+        String integrationStrategy = form.integrationStrategy() == null || form.integrationStrategy().isBlank()
+                ? "newChannel" : form.integrationStrategy();
+        if (!creating && form.integrationStrategy() != null && !form.integrationStrategy().isBlank()) {
+            throw new BusinessException(Code.PARAM_VERIFY_FAILED, "已有平台不能重新选择新增接入策略");
+        }
         if (creating ? form.status() != DISABLED || form.allowAddAccount() || form.allowPrepare() || form.allowSubmit()
                 : !Objects.equals(row.getStatus(), form.status().getValue())
                     || !Objects.equals(row.getAllowAddAccount(), form.allowAddAccount())
@@ -181,10 +253,21 @@ public class SocialPlatformCatalogService {
             row.setVersion(0L);
         }
         row.setName(form.name().strip());
-        row.setStatus(form.status().getValue());
-        row.setAllowAddAccount(form.allowAddAccount());
-        row.setAllowPrepare(form.allowPrepare());
-        row.setAllowSubmit(form.allowSubmit());
+        if (creating) {
+            row.setStatus(DISABLED.getValue());
+            row.setAllowAddAccount(false);
+            row.setAllowPrepare(false);
+            row.setAllowSubmit(false);
+            row.setCatalogStage("recordOnly".equals(integrationStrategy)
+                    ? SocialPlatformCatalogStageEnum.RECORDABLE.getValue()
+                    : SocialPlatformCatalogStageEnum.PREPARING.getValue());
+        }
+        row.setOfficialSite(normalizeReference(form.officialSite(), "平台官网"));
+        row.setDocumentationUrl(normalizeReference(form.documentationUrl(), "官方文档"));
+        row.setServiceRegion(trimToNull(form.serviceRegion()));
+        row.setDescription(trimToNull(form.description()));
+        row.setLogoUrl(normalizeReference(form.logoUrl(), "Logo"));
+        row.setDisabledReason(trimToNull(form.disabledReason()));
         row.setUpdateUserId(actor.userId());
         try {
             int affected = creating ? platformMapper.insert(row) : platformMapper.updateById(row);
@@ -196,8 +279,66 @@ public class SocialPlatformCatalogService {
                 "socialPlatform.save", creating ? "missing" : "existing", row.getStatus(), "succeeded",
                 String.valueOf(Code.SUCCESS.getCode()), JsonPayloads.objectNode().put("platformKey", row.getPlatformKey())
                         .put("beforeName", beforeName).put("afterName", row.getName())
+                        .put("integrationStrategy", integrationStrategy)
                         .put("expectedVersion", form.expectedVersion()).put("version", row.getVersion())
                         .put("reason", form.reason()));
+        return platformRef(row);
+    }
+
+    /**
+     * 独立更新平台目录阶段和账号/准备/提交开关；不改变规则指针和历史发布事实。
+     *
+     * @param actor 当前认证的全局管理员
+     * @param form 已读取的平台 CAS、阶段、开关和原因
+     * @return 更新后的平台目录快照
+     */
+    @Transactional(rollbackFor = Exception.class, timeout = TRANSACTION_TIMEOUT_SECONDS)
+    public SocialPlatformRefDTO controlCapabilities(CurrentUserIdentity actor, PlatformCapabilityControlForm form) {
+        adminPermissions.require(actor, SOCIAL_PLATFORM_READ, SOCIAL_PLATFORM_CONFIG_EDIT);
+        requireForm(form);
+        TbSocialPlatform row = platformMapper.lockByPlatformKey(form.platformKey());
+        if (row == null || !Objects.equals(row.getVersion(), form.expectedVersion())) {
+            throw new BusinessException(Code.PLATFORM_VERSION_CONFLICT);
+        }
+        String stage = form.catalogStage().getValue();
+        if (form.allowPrepare() && !com.pip.studio.common.enums.SocialPlatformStatusEnum.ACTIVE.getValue()
+                .equals(row.getStatus())) {
+            throw new BusinessException(Code.PLATFORM_CONTROL_ACTION_REQUIRED, "平台未开放，不能允许准备发布包");
+        }
+        if (form.allowSubmit() && (!form.allowPrepare()
+                || !com.pip.studio.common.enums.SocialPlatformStatusEnum.ACTIVE.getValue().equals(row.getStatus()))) {
+            throw new BusinessException(Code.PLATFORM_CONTROL_ACTION_REQUIRED, "提交能力必须依赖已开放的准备能力");
+        }
+        if (SocialPlatformCatalogStageEnum.DELIVERABLE.getValue().equals(stage)
+                && (!form.allowPrepare() || !form.allowSubmit())) {
+            throw new BusinessException(Code.PLATFORM_CONTROL_ACTION_REQUIRED, "可交付阶段必须同时允许准备和提交");
+        }
+        if (SocialPlatformCatalogStageEnum.CONNECTABLE.getValue().equals(stage)
+                && !form.allowAddAccount()) {
+            throw new BusinessException(Code.PLATFORM_CONTROL_ACTION_REQUIRED, "可连接阶段必须允许记录账号");
+        }
+        if (!com.pip.studio.common.enums.SocialPlatformStatusEnum.ACTIVE.getValue().equals(row.getStatus())
+                && (form.allowAddAccount() || form.allowPrepare() || form.allowSubmit())) {
+            throw new BusinessException(Code.PLATFORM_CONTROL_ACTION_REQUIRED, "停用平台不能开放运行能力");
+        }
+        String before = row.getCatalogStage() == null ? SocialPlatformCatalogStageEnum.PREPARING.getValue()
+                : row.getCatalogStage();
+        row.setCatalogStage(stage);
+        row.setAllowAddAccount(form.allowAddAccount());
+        row.setAllowPrepare(form.allowPrepare());
+        row.setAllowSubmit(form.allowSubmit());
+        row.setDisabledReason(trimToNull(form.disabledReason()));
+        row.setUpdateUserId(actor.userId());
+        if (platformMapper.updateById(row) != 1) {
+            throw new BusinessException(Code.PLATFORM_VERSION_CONFLICT);
+        }
+        auditLogService.recordSystemAction(actor.userId(), "social_platform", row.getId(),
+                "socialPlatform.capabilities.control", before, stage, "succeeded",
+                String.valueOf(Code.SUCCESS.getCode()), JsonPayloads.objectNode()
+                        .put("platformKey", row.getPlatformKey()).put("expectedVersion", form.expectedVersion())
+                        .put("catalogStage", stage).put("allowAddAccount", form.allowAddAccount())
+                        .put("allowPrepare", form.allowPrepare()).put("allowSubmit", form.allowSubmit())
+                        .put("reason", form.reason().strip()));
         return platformRef(row);
     }
 
@@ -299,15 +440,43 @@ public class SocialPlatformCatalogService {
      * @param sceneKey 固定平台场景键，不从租户输入推断
      */
     public void requireLegacySubmissionAllowed(String sceneKey) {
-        if (scene(sceneKey).emergencyDisabled()) {
+        PlatformSceneRefDTO target = scene(sceneKey);
+        SocialPlatformRefDTO platform = platform(target.platformKey());
+        if (target.emergencyDisabled()) {
             throw new BusinessException(Code.PLATFORM_SCENE_EMERGENCY_DISABLED);
+        }
+        if (!com.pip.studio.common.enums.SocialPlatformStatusEnum.ACTIVE.getValue().equals(platform.status())
+                || !platform.allowSubmit()) {
+            throw new BusinessException(Code.PLATFORM_CONTROL_ACTION_REQUIRED, "当前平台已暂停提交");
         }
     }
 
     private SocialPlatformRefDTO platformRef(TbSocialPlatform row) {
         return new SocialPlatformRefDTO(row.getId(), row.getPlatformKey(), row.getName(), row.getStatus(),
                 Boolean.TRUE.equals(row.getAllowAddAccount()), Boolean.TRUE.equals(row.getAllowPrepare()),
-                Boolean.TRUE.equals(row.getAllowSubmit()), row.getVersion());
+                Boolean.TRUE.equals(row.getAllowSubmit()), row.getVersion(), row.getOfficialSite(),
+                row.getDocumentationUrl(), row.getServiceRegion(), row.getDescription(), row.getLogoUrl(),
+                row.getDisabledReason(), row.getDisabledImpactJson(),
+                row.getCatalogStage() == null ? SocialPlatformCatalogStageEnum.PREPARING.getValue()
+                        : row.getCatalogStage());
+    }
+
+    /** 规范化后台登记的公开资料引用，禁止把任意脚本或请求模板写入平台目录。 */
+    private String normalizeReference(String value, String label) {
+        String normalized = trimToNull(value);
+        if (normalized == null) return null;
+        String lower = normalized.toLowerCase(Locale.ROOT);
+        if (!lower.startsWith("https://") && !lower.startsWith("minio://")) {
+            throw new BusinessException(Code.PARAM_VERIFY_FAILED, label + "必须使用 HTTPS 或受控对象存储引用");
+        }
+        return normalized;
+    }
+
+    /** 空白文本统一为 null，避免平台资料出现不可搜索的空格值。 */
+    private String trimToNull(String value) {
+        if (value == null) return null;
+        String normalized = value.strip();
+        return normalized.isEmpty() ? null : normalized;
     }
 
     private PlatformSceneRefDTO sceneRef(TbPlatformScene row) {

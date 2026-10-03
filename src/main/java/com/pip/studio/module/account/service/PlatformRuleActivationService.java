@@ -310,7 +310,7 @@ public class PlatformRuleActivationService {
             throw new BusinessException(Code.PLATFORM_REVIEW_INVALID, "原验证、审核转移或评审身份不匹配");
         }
         var checked = ruleService.rule(ruleBundleId);
-        var dependency = dependencies.inspect(catalog.scene(sceneKey), checked.spec());
+        var dependency = dependencies.inspect(catalog.scene(sceneKey), checked.ruleBundleId(), checked.spec());
         if (!dependency.platformIdentitySupported() || !dependency.missingCapabilities().isEmpty()
                 || !Objects.equals(dependency.adapterVersion(), row.getAdapterVersion())) {
             throw new BusinessException(Code.PLATFORM_REVIEW_INVALID, "规则适配器与原验证版本不兼容");

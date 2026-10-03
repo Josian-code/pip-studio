@@ -24,11 +24,12 @@ export default defineConfig(async ({ command, mode }) => {
     vite: {
       server: {
         proxy: {
-          '^/pip/(?:user|admin/inspiration|execution|material)(?:/|$)': {
-            changeOrigin: true,
-            target: backendTarget,
-            ws: true,
-          },
+          '^/pip/(?:user|admin/inspiration|account|publish|execution|material)(?:/|$)':
+            {
+              changeOrigin: true,
+              target: backendTarget,
+              ws: true,
+            },
           '^/pip/assets/images(?:/|$)': {
             changeOrigin: true,
             target: frontendTarget,

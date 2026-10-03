@@ -218,7 +218,9 @@ public class AccountConnectionBindingService {
     /** 比较两个无秘密连接目标摘要；无授权判断、规则选择、持久化或外部调用副作用。 */
     public static boolean sameTarget(PlatformProtocolBindingSnapshotDTO left, PlatformProtocolBindingSnapshotDTO right) {
         return left == null ? right == null : right != null && Objects.equals(left.bindingHash(), right.bindingHash())
-                && Objects.equals(left.endpointProfileHash(), right.endpointProfileHash());
+                && Objects.equals(left.endpointProfileHash(), right.endpointProfileHash())
+                && Objects.equals(left.applicationKey(), right.applicationKey())
+                && Objects.equals(left.applicationHash(), right.applicationHash());
     }
 
     private BusinessException invalid() { return new BusinessException(Code.PLATFORM_PROTOCOL_BINDING_INVALID); }

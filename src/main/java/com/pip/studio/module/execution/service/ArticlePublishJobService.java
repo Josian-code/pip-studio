@@ -109,8 +109,13 @@ public class ArticlePublishJobService implements JobQueueTaskHandler {
         putIfPresent(payload, "inline_image_count", source.inlineImageCount());
         putIfPresent(payload, "error", source.error());
         putIfPresent(payload, "commandId", source.commandId());
+        if (!externalEffectUnknown && source.mediaId() != null && !source.mediaId().isBlank()) {
+            payload.put("draftSaved", true);
+            payload.put("successMeaning", "draftSaved");
+        }
         if (externalEffectUnknown) {
             payload.put("externalEffectUnknown", true);
+            payload.put("successMeaning", "unknown");
         }
         return payload;
     }
@@ -240,6 +245,8 @@ public class ArticlePublishJobService implements JobQueueTaskHandler {
         payload.put("jobType", "article_publish");
         payload.put("taskStatus", JobPayloads.valueOrEmpty(status));
         payload.put("success", "completed".equals(JobPayloads.valueOrEmpty(status)));
+        payload.put("successMeaning", "completed".equals(JobPayloads.valueOrEmpty(status))
+                ? "draftSaved" : "unknown");
         putIfPresent(payload, "jobId", task.getId());
         putIfPresent(payload, "commandId", commandId(task, output));
         putIfPresent(payload, "articleId", longValue(output, "article_id", "articleId"));
@@ -249,6 +256,9 @@ public class ArticlePublishJobService implements JobQueueTaskHandler {
         String mediaId = textValue(output, "media_id", "mediaId");
         if (!mediaId.isBlank()) {
             payload.put("mediaId", mediaId);
+        }
+        if ("completed".equals(JobPayloads.valueOrEmpty(status)) && !mediaId.isBlank()) {
+            payload.put("draftSaved", true);
         }
         return payload;
     }
@@ -284,6 +294,9 @@ public class ArticlePublishJobService implements JobQueueTaskHandler {
         copyJsonValue(output, payload, "mediaId", "mediaId");
         copyJsonValue(output, payload, "inline_image_count", "inlineImageCount");
         copyJsonValue(output, payload, "inlineImageCount", "inlineImageCount");
+        copyJsonValue(output, payload, "draftSaved", "draftSaved");
+        copyJsonValue(output, payload, "successMeaning", "successMeaning");
+        copyJsonValue(output, payload, "externalEffectUnknown", "externalEffectUnknown");
         return payload;
     }
 

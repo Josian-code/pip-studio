@@ -9,6 +9,8 @@ import com.pip.studio.module.user.service.CurrentUserContext;
 import com.pip.studio.module.user.entity.TbUser;
 import com.pip.studio.module.user.mapper.TbUserMapper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Component;
 
 import jakarta.servlet.*;
@@ -30,6 +32,7 @@ public class AuthFilter implements Filter {
     private final TbUserMapper userMapper;
     private final AuthSessionService authSessionService;
     private final ObjectMapper objectMapper;
+    private final Environment environment;
 
     /**
      * 初始化认证过滤器。
@@ -64,7 +67,9 @@ public class AuthFilter implements Filter {
                 requestURI.startsWith("/webjars") ||
                 requestURI.startsWith("/fix/") ||
                 isStaticResource(requestURI) ||
-                isAnonymousUserApi(requestURI)) {
+                isAnonymousUserApi(requestURI) ||
+                ("/publish/testReview/callback".equals(requestURI)
+                        && environment.acceptsProfiles(Profiles.of("test & !prod")))) {
             filterChain.doFilter(request, response);
             return;
         }

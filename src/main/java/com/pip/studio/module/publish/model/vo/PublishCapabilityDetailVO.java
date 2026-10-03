@@ -5,6 +5,7 @@ import com.pip.studio.common.enums.PublishCapabilityReasonEnum;
 import com.pip.studio.common.enums.PublishCapabilityStatusEnum;
 import com.pip.studio.module.content.model.dto.ContentBodyCapabilityRefDTO;
 import com.pip.studio.module.content.model.dto.ContentCreationCapabilityDTO;
+import com.pip.studio.module.account.model.dto.PlatformMediaPolicyDTO;
 import com.pip.studio.module.publish.model.dto.PublishCapabilityDetailDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -113,6 +114,7 @@ public record PublishCapabilityDetailVO(
             @Schema(description = "规范化规则摘要，可空") String ruleHash,
             @Schema(description = "规则要求的适配器键，不代表已部署") String ruleAdapterKey,
             @Schema(description = "当前实例匹配的代码能力，可空") AdapterVO adapter,
+            @Schema(description = "当前规则生效的媒体策略摘要") List<MediaPolicyVO> mediaPolicies,
             @Schema(description = "当前成员及本地生成配置允许创作，不要求账号已授权") boolean canCreate,
             @Schema(description = "全部本地准备检查通过；conditional 时为 false") boolean canPrepare,
             @Schema(description = "全部提交条件通过；未冻结确认包时为 false，不是发送授权") boolean canSubmit,
@@ -125,10 +127,28 @@ public record PublishCapabilityDetailVO(
                     scene.deliveryMode(), scene.deliveryAction(), scene.successMeaning(), scene.disabled(),
                     id(scene.version()), id(scene.currentRuleBundleId()), value.ruleVersionNo(), value.ruleHash(),
                     value.ruleAdapterKey(), AdapterVO.from(value.adapter()),
+                    value.mediaPolicies().stream().map(MediaPolicyVO::from).toList(),
                     value.create().status() == PublishCapabilityStatusEnum.READY,
                     value.prepare().status() == PublishCapabilityStatusEnum.READY,
                     value.submit().status() == PublishCapabilityStatusEnum.READY,
                     CheckVO.from(value.create()), CheckVO.from(value.prepare()), CheckVO.from(value.submit()));
+        }
+    }
+
+    /** 平台媒体限制的无秘密结构化摘要；硬校验仍在发布包准备阶段执行。 */
+    public record MediaPolicyVO(
+            String role, String mimeTypesJson, String containerTypesJson, String codecsJson,
+            Integer minCount, Integer maxCount, Long maxBytes,
+            Integer minWidthPx, Integer maxWidthPx, Integer minHeightPx, Integer maxHeightPx,
+            Long minDurationMs, Long maxDurationMs, Integer minBitrateKbps, Integer maxBitrateKbps,
+            String acquisitionMode, String processingPolicyJson, String rightsPolicyJson) {
+        private static MediaPolicyVO from(PlatformMediaPolicyDTO value) {
+            return new MediaPolicyVO(value.role(), value.mimeTypesJson(), value.containerTypesJson(),
+                    value.codecsJson(), value.minCount(), value.maxCount(), value.maxBytes(),
+                    value.minWidthPx(), value.maxWidthPx(), value.minHeightPx(), value.maxHeightPx(),
+                    value.minDurationMs(), value.maxDurationMs(), value.minBitrateKbps(),
+                    value.maxBitrateKbps(), value.acquisitionMode(), value.processingPolicyJson(),
+                    value.rightsPolicyJson());
         }
     }
 

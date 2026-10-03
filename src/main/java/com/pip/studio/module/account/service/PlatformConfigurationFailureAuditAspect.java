@@ -4,6 +4,13 @@ import com.pip.studio.common.enums.PlatformAdminActionEnum;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.util.JsonPayloads;
 import com.pip.studio.module.account.model.form.PlatformConfigImportForm;
+import com.pip.studio.module.account.model.form.PlatformCapabilityControlForm;
+import com.pip.studio.module.account.model.form.PlatformApplicationSaveForm;
+import com.pip.studio.module.account.model.form.PlatformDictionaryRefreshForm;
+import com.pip.studio.module.account.model.form.PlatformDictionarySaveForm;
+import com.pip.studio.module.account.model.form.PlatformMediaPolicySaveForm;
+import com.pip.studio.module.account.model.form.PlatformStyleTemplateSaveForm;
+import com.pip.studio.module.account.model.form.PlatformProductionControlForm;
 import com.pip.studio.module.account.model.form.PlatformDeliveryObservationForm;
 import com.pip.studio.module.account.model.form.PlatformEvidenceSaveForm;
 import com.pip.studio.module.account.model.form.PlatformRuleSaveForm;
@@ -42,6 +49,7 @@ public class PlatformConfigurationFailureAuditAspect {
      * @throws Throwable 原始业务/基础设施异常；审计故障不得覆盖原错误
      */
     @Around("execution(public * com.pip.studio.module.account.service.SocialPlatformCatalogService.savePlatform(..))"
+            + " || execution(public * com.pip.studio.module.account.service.SocialPlatformCatalogService.controlCapabilities(..))"
             + " || execution(public * com.pip.studio.module.account.service.SocialPlatformCatalogService.saveScene(..))"
             + " || execution(public * com.pip.studio.module.account.service.SocialPlatformCatalogService.emergencyDisable(..))"
             + " || execution(public * com.pip.studio.module.account.service.PlatformRuleService.saveDraft(..))"
@@ -49,7 +57,18 @@ public class PlatformConfigurationFailureAuditAspect {
             + " || execution(public * com.pip.studio.module.account.service.PlatformDeliveryObservationService.recordObservation(..))"
             + " || execution(public * com.pip.studio.module.account.service.PlatformEvidenceService.append(..))"
             + " || execution(public * com.pip.studio.module.account.service.PlatformConfigPackageService.importDrafts(..))"
-            + " || execution(public * com.pip.studio.module.account.service.PlatformConfigPackageService.exportPackage(..))")
+            + " || execution(public * com.pip.studio.module.account.service.PlatformConfigPackageService.exportPackage(..))"
+            + " || execution(public * com.pip.studio.module.account.service.PlatformProductionControlService.controlPlatform(..))"
+            + " || execution(public * com.pip.studio.module.account.service.PlatformProductionControlService.openScene(..))"
+            + " || execution(public * com.pip.studio.module.account.service.PlatformRuleActivationService.activate(..))"
+            + " || execution(public * com.pip.studio.module.account.service.PlatformRuleActivationService.rollback(..))"
+            + " || execution(public * com.pip.studio.module.account.service.PlatformTestControlService.controlPlatform(..))"
+            + " || execution(public * com.pip.studio.module.account.service.PlatformTestControlService.openScene(..))"
+            + " || execution(public * com.pip.studio.module.account.service.PlatformApplicationService.save(..))"
+            + " || execution(public * com.pip.studio.module.account.service.PlatformDictionaryAdminService.save(..))"
+            + " || execution(public * com.pip.studio.module.account.service.PlatformDictionaryRefreshService.refresh(..))"
+            + " || execution(public * com.pip.studio.module.account.service.PlatformMediaPolicyAdminService.save(..))"
+            + " || execution(public * com.pip.studio.module.account.service.PlatformStyleTemplateAdminService.save(..))")
     public Object recordRejectedAction(ProceedingJoinPoint call) throws Throwable {
         try {
             return call.proceed();
@@ -98,6 +117,42 @@ public class PlatformConfigurationFailureAuditAspect {
                     .put("expectedRuleVersion", input.expectedRuleVersion());
         } else if (form instanceof SocialPlatformSaveForm input) {
             summary.put("expectedVersion", input.expectedVersion());
+        } else if (form instanceof PlatformCapabilityControlForm input) {
+            summary.put("platformKey", input.platformKey())
+                    .put("expectedVersion", input.expectedVersion())
+                    .put("catalogStage", input.catalogStage().getValue());
+        } else if (form instanceof PlatformProductionControlForm input) {
+            summary.put("platformKey", input.platformKey())
+                    .put("expectedVersion", input.expectedVersion())
+                    .put("enabled", input.enabled())
+                    .put("sceneKey", input.sceneKey());
+        } else if (form instanceof PlatformApplicationSaveForm input) {
+            resourceId = input.applicationId() == null || input.applicationId() <= 0 ? 0L : input.applicationId();
+            summary.put("platformKey", input.platformKey())
+                    .put("applicationKey", input.applicationKey())
+                    .put("expectedVersion", input.expectedVersion());
+        } else if (form instanceof PlatformDictionarySaveForm input) {
+            summary.put("platformKey", input.platformKey())
+                    .put("sceneKey", input.sceneKey())
+                    .put("dictionaryKey", input.dictionaryKey());
+        } else if (form instanceof PlatformDictionaryRefreshForm input) {
+            summary.put("platformKey", input.platformKey())
+                    .put("sceneKey", input.sceneKey())
+                    .put("dictionaryKey", input.dictionaryKey())
+                    .put("requestId", input.requestId());
+        } else if (form instanceof PlatformMediaPolicySaveForm input) {
+            resourceId = input.policyId() == null || input.policyId() <= 0 ? 0L : input.policyId();
+            summary.put("sceneKey", input.sceneKey())
+                    .put("ruleBundleId", input.ruleBundleId())
+                    .put("role", input.role())
+                    .put("expectedVersion", input.expectedVersion());
+        } else if (form instanceof PlatformStyleTemplateSaveForm input) {
+            resourceId = input.templateId() == null || input.templateId() <= 0 ? 0L : input.templateId();
+            summary.put("platformKey", input.platformKey())
+                    .put("sceneKey", input.sceneKey())
+                    .put("templateKey", input.templateKey())
+                    .put("templateVersion", input.templateVersion())
+                    .put("expectedVersion", input.expectedVersion());
         } else if (form instanceof PlatformSceneSaveForm input) {
             summary.put("expectedVersion", input.expectedVersion());
         } else if (form instanceof PlatformSceneEmergencyDisableForm input) {

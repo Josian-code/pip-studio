@@ -25,6 +25,7 @@ public class ArticleDocumentCodec implements ContentDocumentCodec {
     @Override public Set<Integer> schemaVersions() { return Set.of(1, 2, 3); }
     @Override public String presentationSubtype() { return "richArticle"; }
     @Override public String contentFormat() { return "neutralArticleJson"; }
+    @Override public boolean supportsCreationWorkspace() { return true; }
 
     @Override
     public void validate(ContentDocumentDTO document, boolean freezing) {

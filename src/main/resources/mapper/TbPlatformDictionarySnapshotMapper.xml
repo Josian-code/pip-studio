@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.account.mapper.TbPlatformDictionarySnapshotMapper">
+    <select id="selectRefreshCandidates"
+            resultType="com.pip.studio.module.account.entity.TbPlatformDictionarySnapshot">
+        SELECT d.f_id AS id,
+               d.f_platform_key AS platformKey,
+               d.f_scene_key AS sceneKey,
+               d.f_dictionary_key AS dictionaryKey,
+               d.f_external_version AS externalVersion,
+               d.f_source AS source,
+               d.f_values_json AS valuesJson,
+               d.f_status AS status,
+               d.f_fetched_at AS fetchedAt,
+               d.f_expires_at AS expiresAt,
+               d.f_create_user_id AS createUserId,
+               d.f_update_user_id AS updateUserId,
+               d.f_refresh_time AS refreshTime,
+               d.f_version AS version,
+               d.f_deleted AS deleted,
+               d.f_create_time AS createTime,
+               d.f_update_time AS updateTime
+        FROM tb_platform_dictionary_snapshot d
+        WHERE d.f_deleted = 0
+          AND d.f_status = 'active'
+          AND d.f_expires_at IS NOT NULL
+          AND d.f_expires_at &lt;= #{before}
+          AND NOT EXISTS (
+              SELECT 1
+              FROM tb_platform_dictionary_snapshot newer
+              WHERE newer.f_deleted = 0
+                AND newer.f_platform_key = d.f_platform_key
+                AND COALESCE(newer.f_scene_key, '') = COALESCE(d.f_scene_key, '')
+                AND newer.f_dictionary_key = d.f_dictionary_key
+                AND newer.f_id &gt; d.f_id
+          )
+          AND NOT EXISTS (
+              SELECT 1
+              FROM tb_platform_dictionary_refresh_run r
+              WHERE r.f_deleted = 0
+                AND r.f_platform_key = d.f_platform_key
+                AND COALESCE(r.f_scene_key, '') = COALESCE(d.f_scene_key, '')
+                AND r.f_dictionary_key = d.f_dictionary_key
+                AND r.f_started_at &gt; #{retryAfter}
+          )
+        ORDER BY d.f_expires_at ASC, d.f_id ASC
+        LIMIT #{limit}
+    </select>
+</mapper>

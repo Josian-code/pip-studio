@@ -38,6 +38,12 @@ public enum HotspotJobTypeEnum {
             true,
             false
     ),
+    /** 订阅材料的临时方向生成，执行与额度归原确认任务。 */
+    SUBSCRIPTION_EXPANSION(
+            BudgetedGenerationTypeEnum.SUBSCRIPTION_EXPANSION.getValue(),
+            "订阅灵感发散", "生成订阅灵感方向", "inspiration.subscriptionExpansion",
+            "临时方向生成摘要", true, true, false
+    ),
     /**
      * 灵感资讯后台批量治理。
      */

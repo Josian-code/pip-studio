@@ -14,5 +14,6 @@ public record PlatformEvidenceRefDTO(
         @Schema(description = "资料引用，不自动抓取") String sourceReference,
         @Schema(description = "查阅时间") Instant observedAt,
         @Schema(description = "资料范围与结论") String summary,
-        @Schema(description = "未解决冲突") String conflicts
+        @Schema(description = "未解决冲突") String conflicts,
+        @Schema(description = "建议复查时间，可为空") Instant reviewDueAt
 ) {}

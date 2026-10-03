@@ -124,8 +124,18 @@ public class PlatformConfigPackageCodec {
                     scene.presentationSubtype(), scene.deliveryMode(), scene.deliveryAction(), spec,
                     java.util.List.copyOf(scene.references()));
         }).toList();
+        var selectedKeys = sceneKeys;
+        manifest.resources().dictionaries().forEach(resource -> require(
+                resource.sceneKey() == null || selectedKeys.contains(resource.sceneKey()),
+                "字典资源必须属于配置包中的场景或平台全局范围"));
+        manifest.resources().mediaPolicies().forEach(resource -> require(
+                selectedKeys.contains(resource.sceneKey()), "媒体资源必须属于配置包中的场景"));
+        manifest.resources().styleTemplates().forEach(resource -> require(
+                selectedKeys.contains(resource.sceneKey())
+                        && resource.platformKey().equals(manifest.platformKey()),
+                "样式资源必须属于目标平台的配置场景"));
         var normalized = new PlatformConfigManifestDTO(manifest.formatVersion(), manifest.platformKey(),
-                manifest.name().strip(), scenes);
+                manifest.name().strip(), scenes, manifest.resources());
         var result = new PlatformConfigPackageDTO(normalized, hash(normalized));
         requireSize(encode(result));
         return result;

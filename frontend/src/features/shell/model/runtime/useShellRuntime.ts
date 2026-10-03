@@ -132,10 +132,10 @@ export function useShellRuntime({
       return "/admin";
     }
     if (route.path.startsWith("/articles/")) {
-      return "/articles/new";
+      return "/creation";
     }
     if (route.path.startsWith("/stickers/")) {
-      return "/articles/new";
+      return "/creation";
     }
     if (route.path.startsWith("/settings")) {
       return settingsNavKey.value;
@@ -232,7 +232,7 @@ export function useShellRuntime({
       return;
     }
     mobileNavOpen.value = false;
-    if (path === "/articles/new") {
+    if (path === "/creation") {
       menuPanelOpen.value = false;
       creationLauncherOpen.value = true;
       return;

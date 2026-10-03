@@ -4,7 +4,6 @@ import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.pip.studio.module.account.model.dto.PlatformAccountPublishCredentialDTO;
 import com.pip.studio.module.account.model.dto.PlatformAccountShellDTO;
 import com.pip.studio.module.account.service.PlatformAccountService;
 import com.pip.studio.module.agent.entity.TbAssistantTurn;
@@ -309,7 +308,6 @@ class AssistantServiceTest {
         when(workspaceApplicationService.ensureDefaultWorkspaceShell(user.userId(), user.name())).thenReturn(workspace);
         when(platformAccountService.activeShell(user.userId())).thenReturn(account);
         when(platformAccountService.shellList(user.userId())).thenReturn(List.of(account));
-        when(platformAccountService.wechatPublishCredential(user.userId(), account)).thenReturn(publishCredential(account));
         when(contentApplicationService.listWorkspaceResultRows(workspace.id(), null, 8, 0)).thenReturn(List.of());
         when(articleWorkspaceService.listDrafts(user.userId(), null, 6)).thenReturn(List.of());
         when(articleWorkspaceService.draftQuotaStatus(user.userId())).thenReturn(draftQuota());
@@ -390,17 +388,6 @@ class AssistantServiceTest {
                 .topics(List.of("增长"))
                 .wechatAppId("wx-demo")
                 .wechatSecret("***")
-                .build();
-    }
-
-    private PlatformAccountPublishCredentialDTO publishCredential(PlatformAccountShellDTO account) {
-        return PlatformAccountPublishCredentialDTO.builder()
-                .platformAccountId(account.getId())
-                .platformKey(account.getPlatformKey())
-                .accountName(account.getName())
-                .wechatAppId("wx-demo")
-                .wechatSecret("secret-demo")
-                .wechatAuthor("作者")
                 .build();
     }
 

@@ -66,7 +66,10 @@ class SystemWorkspaceExecutionAuthorizationTest {
         var commandService = new CommandService(commands, mock(TbCommandConfirmationMapper.class), jobs,
                 workspace, audit, mock(OperatingBriefService.class), mock(BillingService.class));
         var jobService = new JobService(jobs, mock(TbJobEventMapper.class), mock(TbJobArtifactMapper.class),
-                workspace, commandService, mock(JobQueueDispatchService.class));
+                workspace, commandService, mock(JobQueueDispatchService.class),
+                mock(com.pip.studio.module.publish.service.PublishRecoveryService.class),
+                mock(com.pip.studio.module.publish.service.PublishPlanStatusService.class),
+                mock(JobHandoffArtifactQueryService.class));
         if (systemWorkspace && "admin".equals(role)) {
             jobService.requireSystemTaskOperator(workspaceId, operatorId);
         } else {
@@ -77,6 +80,7 @@ class SystemWorkspaceExecutionAuthorizationTest {
         var context = WorkspaceRequestContext.builder().workspaceId(workspaceId).operatorUserId(operatorId)
                 .memberRole("owner").requestSource("admin.inspiration.news.channel.collect").build();
         var commandForm = new CommandCreateForm();
+        commandForm.setWorkspaceId(workspaceId);
         commandForm.setCommandType("inspiration.refresh");
         commandForm.setRequestJson("{}");
         var jobForm = new JobCreateForm();
@@ -121,7 +125,10 @@ class SystemWorkspaceExecutionAuthorizationTest {
         when(workspace.isSystemWorkspaceOperator(BasicConstant.SYSTEM_WORKSPACE_ID, 9L)).thenReturn(true);
         var jobs = mock(TbJobMapper.class);
         var service = new JobService(jobs, mock(TbJobEventMapper.class), mock(TbJobArtifactMapper.class),
-                workspace, mock(CommandService.class), mock(JobQueueDispatchService.class));
+                workspace, mock(CommandService.class), mock(JobQueueDispatchService.class),
+                mock(com.pip.studio.module.publish.service.PublishRecoveryService.class),
+                mock(com.pip.studio.module.publish.service.PublishPlanStatusService.class),
+                mock(JobHandoffArtifactQueryService.class));
         assertThatThrownBy(() -> service.lockRunningAdminJob(801L, "lease-token",
                 BasicConstant.SYSTEM_WORKSPACE_ID, 9L)).hasMessageContaining("已取消或租约失效");
         var query = org.mockito.ArgumentCaptor.forClass(com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper.class);

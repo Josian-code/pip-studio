@@ -53,6 +53,21 @@ class MinioUtilsTest {
     }
 
     @Test
+    void objectKeyDecodesUriPathsExactlyOnceAndPreservesPlusSigns() {
+        MinioUtils utils = minioUtils(mock(PearMinioClient.class));
+        String key = "pipfile/100/material/a+b %20 中文.png";
+
+        assertThat(utils.objectKey(utils.publicUrl(key))).isEqualTo(key);
+        assertThat(utils.objectKey("/pip-studio/pipfile/100/a+b.png?download=1"))
+                .isEqualTo("pipfile/100/a+b.png");
+        assertThat(utils.objectKey("https://old-files.example.com/pip-studio/pipfile/100/a+b.png"))
+                .isEqualTo("pipfile/100/a+b.png");
+        assertThat(utils.objectKey("/unrelated/pip-studio/file.png")).isEqualTo("/unrelated/pip-studio/file.png");
+        assertThat(utils.objectKey("//example.com/pip-studio/file.png")).isEqualTo("//example.com/pip-studio/file.png");
+        assertThat(utils.objectKey("/pip-studio/%broken")).isEqualTo("/pip-studio/%broken");
+    }
+
+    @Test
     void putObjectStoresOriginalFileNameAsUtf8Metadata() throws Exception {
         PearMinioClient client = mock(PearMinioClient.class);
         when(client.bucketExists(any())).thenReturn(true);

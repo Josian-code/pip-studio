@@ -30,6 +30,8 @@ class FileServiceTest {
     private ObjectStorageService objectStorageService;
     @Mock
     private MinioUtils minioUtils;
+    @Mock
+    private MaterialImageInspectionService imageInspectionService;
 
     @Test
     void uploadFileStreamsToWorkspaceBusinessDirectoryAndReturnsCompleteUrl() {
@@ -220,7 +222,7 @@ class FileServiceTest {
     }
 
     private FileService service() {
-        return new FileService(objectStorageService, minioUtils);
+        return new FileService(objectStorageService, minioUtils, imageInspectionService);
     }
 
     private WorkspaceRequestContext writeContext() {

@@ -7,6 +7,8 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.pip.studio.common.code.Code;
 import com.pip.studio.common.constant.BasicConstant;
+import com.pip.studio.common.enums.WorkspacePermissionEnum;
+import com.pip.studio.common.enums.WorkspaceRoleEnum;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.module.user.model.dto.UserRefDTO;
 import com.pip.studio.module.user.service.UserReferenceService;
@@ -35,10 +37,14 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class WorkspaceService {
 
+    /** 可用空间及成员状态。 */
     public static final String STATUS_ACTIVE = "active";
+    /** 已移除成员状态。 */
     public static final String STATUS_REMOVED = "removed";
-    public static final String ROLE_OWNER = "owner";
-    public static final String ROLE_ADMIN = "admin";
+    /** 空间所有者角色码。 */
+    public static final String ROLE_OWNER = WorkspaceRoleEnum.OWNER.getValue();
+    /** 空间管理员角色码，不代表系统管理员。 */
+    public static final String ROLE_ADMIN = WorkspaceRoleEnum.ADMIN.getValue();
 
     private final TbWorkspaceMapper workspaceMapper;
     private final TbWorkspaceMemberMapper memberMapper;
@@ -59,7 +65,6 @@ public class WorkspaceService {
         }
         TbWorkspace existing = findFirstActiveWorkspace(userId);
         if (existing != null) {
-            ensureOwnerMember(existing.getId(), userId, userId);
             return existing;
         }
 
@@ -83,6 +88,7 @@ public class WorkspaceService {
      * @param userName 用户名，可为空
      * @return 默认工作空间 ID
      */
+    @Transactional(rollbackFor = Exception.class)
     public Long ensureDefaultWorkspaceId(Long userId, String userName) {
         TbWorkspace workspace = ensureDefaultWorkspace(userId, userName);
         return workspace == null ? null : workspace.getId();
@@ -95,8 +101,57 @@ public class WorkspaceService {
      * @param userName 用户名，可为空
      * @return 工作空间 Shell 快照
      */
+    @Transactional(rollbackFor = Exception.class)
     public WorkspaceShellDTO ensureDefaultWorkspaceShell(Long userId, String userName) {
         return toShell(ensureDefaultWorkspace(userId, userName));
+    }
+
+    /**
+     * 只读查询用户最早加入且仍可用的空间，不创建空间或修复成员关系。
+     *
+     * @param userId 真实操作者 ID
+     * @return 已有空间；不存在时返回 null
+     */
+    public WorkspaceShellDTO findDefaultWorkspaceShell(Long userId) {
+        return userId == null ? null : toShell(findFirstActiveWorkspace(userId));
+    }
+
+    /**
+     * 只读解析指定空间及其有效成员，无成员或停用空间统一拒绝。
+     *
+     * @param workspaceId 目标空间 ID，不能从其他空间继承角色
+     * @param operatorUserId 真实操作者 ID
+     * @return 数据库中的当前有效成员，不产生任何写入
+     */
+    public WorkspaceMemberRefDTO requireWorkspaceMember(Long workspaceId, Long operatorUserId) {
+        if (workspaceId == null || operatorUserId == null) {
+            throw new BusinessException(Code.WORKSPACE_FORBIDDEN);
+        }
+        TbWorkspace workspace = workspaceMapper.selectById(workspaceId);
+        WorkspaceMemberRefDTO member = activeMemberRef(workspaceId, operatorUserId);
+        if (workspace == null || !STATUS_ACTIVE.equals(workspace.getStatus()) || member == null
+                || WorkspaceRoleEnum.fromValue(member.role()).isEmpty()) {
+            throw new BusinessException(Code.WORKSPACE_FORBIDDEN);
+        }
+        return member;
+    }
+
+    /**
+     * 按当前数据库成员关系复核业务权限，不信任请求或历史任务中的角色快照。
+     *
+     * @param workspaceId 目标空间 ID
+     * @param operatorUserId 真实操作者 ID
+     * @param permission 所需业务权限
+     * @return 当前成员引用，供审计与上下文使用；无权限时抛出业务异常
+     */
+    public WorkspaceMemberRefDTO requirePermission(Long workspaceId, Long operatorUserId,
+                                                    WorkspacePermissionEnum permission) {
+        WorkspaceMemberRefDTO member = requireWorkspaceMember(workspaceId, operatorUserId);
+        WorkspaceRoleEnum role = WorkspaceRoleEnum.fromValue(member.role()).orElseThrow();
+        if (permission == null || !role.getPermissions().contains(permission)) {
+            throw new BusinessException(Code.WORKSPACE_FORBIDDEN);
+        }
+        return member;
     }
 
     /**
@@ -395,17 +450,7 @@ public class WorkspaceService {
     }
 
     private TbWorkspace findFirstActiveWorkspace(Long userId) {
-        TbWorkspaceMember membership = memberMapper.selectOne(new LambdaQueryWrapper<TbWorkspaceMember>()
-                .eq(TbWorkspaceMember::getUserId, userId)
-                .eq(TbWorkspaceMember::getStatus, STATUS_ACTIVE)
-                .orderByAsc(TbWorkspaceMember::getCreateTime)
-                .orderByAsc(TbWorkspaceMember::getId)
-                .last("limit 1"));
-        if (membership == null) {
-            return null;
-        }
-        TbWorkspace workspace = workspaceMapper.selectById(membership.getWorkspaceId());
-        return workspace == null || !STATUS_ACTIVE.equals(workspace.getStatus()) ? null : workspace;
+        return workspaceMapper.findFirstActiveForMember(userId);
     }
 
     private void ensureOwnerMember(Long workspaceId, Long userId, Long operatorUserId) {

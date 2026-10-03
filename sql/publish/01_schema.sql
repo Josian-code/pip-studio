@@ -5,6 +5,42 @@
 
 BEGIN;
 
+CREATE TABLE IF NOT EXISTS tb_publish_adapter_runtime_status (
+    f_id bigint PRIMARY KEY,
+    f_instance_id varchar(128) NOT NULL,
+    f_adapter_key varchar(128) NOT NULL,
+    f_deploy_version varchar(128) NOT NULL,
+    f_ready boolean NOT NULL DEFAULT false,
+    f_health_status varchar(32) NOT NULL DEFAULT 'unknown',
+    f_circuit_state varchar(32) NOT NULL DEFAULT 'closed',
+    f_heartbeat_time timestamp,
+    f_failure_rate numeric(8,6) NOT NULL DEFAULT 0,
+    f_average_latency_ms bigint NOT NULL DEFAULT 0,
+    f_capabilities_json text NOT NULL DEFAULT '{}',
+    f_refresh_time bigint NOT NULL DEFAULT 0,
+    f_version bigint NOT NULL DEFAULT 0,
+    f_deleted smallint NOT NULL DEFAULT 0,
+    f_create_time timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    f_update_time timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+ALTER TABLE tb_publish_adapter_runtime_status
+    ADD COLUMN IF NOT EXISTS f_refresh_time bigint NOT NULL DEFAULT 0;
+COMMENT ON TABLE tb_publish_adapter_runtime_status IS '已部署发布适配器实例心跳和运行状态；无近期心跳由查询层解释为 unknown';
+COMMENT ON COLUMN tb_publish_adapter_runtime_status.f_instance_id IS 'Worker/实例稳定标识';
+COMMENT ON COLUMN tb_publish_adapter_runtime_status.f_adapter_key IS '代码注册表适配器稳定键';
+COMMENT ON COLUMN tb_publish_adapter_runtime_status.f_deploy_version IS '实例部署版本';
+COMMENT ON COLUMN tb_publish_adapter_runtime_status.f_ready IS '实例是否就绪';
+COMMENT ON COLUMN tb_publish_adapter_runtime_status.f_health_status IS '适配器自身健康状态';
+COMMENT ON COLUMN tb_publish_adapter_runtime_status.f_circuit_state IS '熔断状态 closed/open/halfOpen';
+COMMENT ON COLUMN tb_publish_adapter_runtime_status.f_heartbeat_time IS '最近心跳时间，UTC';
+COMMENT ON COLUMN tb_publish_adapter_runtime_status.f_failure_rate IS '最近窗口失败率，0 至 1';
+COMMENT ON COLUMN tb_publish_adapter_runtime_status.f_average_latency_ms IS '最近窗口平均延迟毫秒';
+COMMENT ON COLUMN tb_publish_adapter_runtime_status.f_capabilities_json IS '运行时能力摘要，不保存凭据和租户正文';
+CREATE UNIQUE INDEX IF NOT EXISTS ux_tb_publish_adapter_runtime_instance
+    ON tb_publish_adapter_runtime_status (f_instance_id, f_adapter_key) WHERE f_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_tb_publish_adapter_runtime_adapter
+    ON tb_publish_adapter_runtime_status (f_adapter_key, f_heartbeat_time DESC) WHERE f_deleted = 0;
+
 CREATE TABLE IF NOT EXISTS tb_publish_package (
     f_id bigint NOT NULL, -- 主键 ID
     f_workspace_id bigint NOT NULL, -- 工作空间 ID

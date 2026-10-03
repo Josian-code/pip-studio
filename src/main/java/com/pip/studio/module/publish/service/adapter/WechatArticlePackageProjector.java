@@ -10,6 +10,7 @@ import com.pip.studio.common.enums.PlatformDeliveryActionEnum;
 import com.pip.studio.common.enums.PlatformDeliveryModeEnum;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.module.account.model.dto.PlatformSceneRefDTO;
+import com.pip.studio.module.account.model.dto.PlatformStyleTemplateDTO;
 import com.pip.studio.module.content.model.dto.ContentDocumentDTO;
 import com.pip.studio.module.content.service.ContentDocumentService;
 import com.pip.studio.module.material.model.dto.ImmutableImageRefDTO;
@@ -58,7 +59,13 @@ public final class WechatArticlePackageProjector implements PublishPackageProjec
     @Override
     public Projection project(ContentDocumentDTO document, JsonNode requestedFields,
             Map<Long, ImmutableImageRefDTO> verified) {
-        var article = articleProjectionService.project(document, requestedFields);
+        return project(document, requestedFields, verified, null);
+    }
+
+    @Override
+    public Projection project(ContentDocumentDTO document, JsonNode requestedFields,
+            Map<Long, ImmutableImageRefDTO> verified, PlatformStyleTemplateDTO styleTemplate) {
+        var article = articleProjectionService.project(document, requestedFields, styleTemplate);
         ObjectNode manifest = objectMapper.createObjectNode();
         if (document.schemaVersion() == ContentDocumentService.MEDIA_SCHEMA_VERSION) {
             manifest.put("schemaVersion", PublishMediaManifestValidationService.ASSET_MANIFEST_VERSION);

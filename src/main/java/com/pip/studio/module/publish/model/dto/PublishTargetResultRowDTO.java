@@ -12,6 +12,8 @@ public class PublishTargetResultRowDTO {
     private String claimStatus;
     private Long claimVersion;
     private String platformKey;
+    private String platformName;
+    private String accountName;
     private String sceneKey;
     private String deliveryAction;
     private Long packageVersionId;

@@ -49,7 +49,7 @@ public class ContentProductionRegistry {
     /** 用于新输入选择，只将空子型解释为该类型声明的默认值。 */
     public ContentProductionStrategy prepareFor(CreationContentTypeEnum type, String subtype) {
         var strategy = preparation.get(new Key(type, subtype == null ? defaults.get(type) : subtype));
-        if (strategy == null) throw new BusinessException(Code.CREATIVE_GENERATION_UNSUPPORTED);
+        if (strategy == null) throw unavailable(type);
         return strategy;
     }
 
@@ -58,12 +58,16 @@ public class ContentProductionRegistry {
         if (input == null || input.input() == null || input.input().contentType() == null) {
             throw new BusinessException(Code.CREATIVE_BRIEF_VERSION_INVALID);
         }
+        if (input.input().contentType() == CreationContentTypeEnum.VIDEO
+                || input.input().contentType() == CreationContentTypeEnum.AUDIO) {
+            throw new BusinessException(Code.CONTENT_TYPE_UNAVAILABLE);
+        }
         ContentProductionRefDTO ref;
         if (input.schemaVersion() == 1 && input.productionRef() == null) {
             ref = switch (input.input().contentType()) {
                 case ARTICLE -> new ContentProductionRefDTO("neutral_article", 1);
                 case IMAGE -> new ContentProductionRefDTO("neutral_image", 1);
-                default -> throw new BusinessException(Code.CREATIVE_BRIEF_VERSION_INVALID);
+                default -> throw new BusinessException(Code.CONTENT_TYPE_UNAVAILABLE);
             };
         } else if (input.schemaVersion() == 2 && input.productionRef() != null) {
             ref = input.productionRef();
@@ -90,6 +94,13 @@ public class ContentProductionRegistry {
     /** Worker 领取范围只来自已注册实现，不注册未实现的视频音频。 */
     public List<String> jobTypes() {
         return versions.values().stream().flatMap(strategy -> strategy.supportedJobTypes().stream()).distinct().sorted().toList();
+    }
+
+    private BusinessException unavailable(CreationContentTypeEnum type) {
+        if (type == CreationContentTypeEnum.VIDEO || type == CreationContentTypeEnum.AUDIO) {
+            return new BusinessException(Code.CONTENT_TYPE_UNAVAILABLE);
+        }
+        return new BusinessException(Code.CREATIVE_GENERATION_UNSUPPORTED);
     }
 
     private record Key(CreationContentTypeEnum type, String subtype) { }

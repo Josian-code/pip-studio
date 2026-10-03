@@ -2,6 +2,7 @@ package com.pip.studio.module.execution.service;
 
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.pip.studio.common.code.Code;
+import com.pip.studio.common.enums.WorkspacePermissionEnum;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.module.execution.entity.TbJob;
 import com.pip.studio.module.execution.mapper.TbJobMapper;
@@ -64,6 +65,24 @@ class CommandApplicationServiceTest {
     static void initMybatisPlusTableInfo() {
         initTableInfo(TbCommandRequest.class);
         initTableInfo(TbJob.class);
+    }
+
+    @Test
+    void revokedPermissionCannotReuseAnExistingCommandOrCreateAnotherOne() {
+        WorkspaceRequestContext context = context();
+        CommandCreateForm request = new CommandCreateForm();
+        request.setWorkspaceId(context.getWorkspaceId());
+        request.setCommandType("publish.create_draft");
+        request.setIdempotencyKey("same-request");
+        when(workspaceApplicationService.isActiveMember(context.getWorkspaceId(), context.getOperatorUserId())).thenReturn(true);
+        when(workspaceApplicationService.requirePermission(context.getWorkspaceId(), context.getOperatorUserId(), WorkspacePermissionEnum.PUBLISH_WRITE))
+                .thenThrow(new BusinessException(Code.WORKSPACE_FORBIDDEN));
+
+        assertThatThrownBy(() -> service().createCommand(context, request))
+                .isInstanceOf(BusinessException.class)
+                .extracting("codeInt").isEqualTo(Code.WORKSPACE_FORBIDDEN.getCode());
+        verify(commandRequestMapper, never()).selectOne(any());
+        verify(commandRequestMapper, never()).insert(any(TbCommandRequest.class));
     }
 
     @Test
@@ -204,9 +223,13 @@ class CommandApplicationServiceTest {
         assertThat(confirmationCaptor.getValue().getStatus()).isEqualTo(CommandService.CONFIRMATION_PENDING);
     }
 
-    @Test
-    void scheduledAutoPublishCommandUsesPreAuthorizedSchedulePolicy() {
-        WorkspaceRequestContext context = context();
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "schedule,approved,false",
+            "web,awaitingConfirmation,true"
+    })
+    void scheduledPolicyUsesTrustedContextRatherThanRequestBody(String trustedSource, String expectedStatus, boolean confirmation) {
+        WorkspaceRequestContext context = context().toBuilder().requestSource(trustedSource).build();
         OperatingBriefSnapshotRefDTO snapshot = snapshot(context);
         QuotaReservationRefDTO quotaReservation = quotaReservation(context);
         CommandCreateForm request = new CommandCreateForm();
@@ -236,11 +259,12 @@ class CommandApplicationServiceTest {
         verify(commandRequestMapper).insert(commandCaptor.capture());
         TbCommandRequest inserted = commandCaptor.getValue();
         assertThat(command).isSameAs(inserted);
-        assertThat(inserted.getCommandSource()).isEqualTo("schedule");
-        assertThat(inserted.getStatus()).isEqualTo(CommandService.STATUS_APPROVED);
+        assertThat(inserted.getCommandSource()).isEqualTo(trustedSource);
+        assertThat(inserted.getStatus()).isEqualTo(expectedStatus);
         assertThat(inserted.getRiskLevel()).isEqualTo("high");
-        assertThat(inserted.getRequiresConfirmation()).isFalse();
-        verify(commandConfirmationMapper, never()).insert(any(TbCommandConfirmation.class));
+        assertThat(inserted.getRequiresConfirmation()).isEqualTo(confirmation);
+        verify(commandConfirmationMapper, org.mockito.Mockito.times(confirmation ? 1 : 0))
+                .insert(any(TbCommandConfirmation.class));
     }
 
     @Test

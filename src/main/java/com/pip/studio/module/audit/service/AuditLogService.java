@@ -103,6 +103,54 @@ public class AuditLogService {
     }
 
     /**
+     * 记录明确执行结果的空间动作，避免把外部调用失败仅写入摘要却将审计结果标为成功。
+     *
+     * @param context 已核验的真实空间和操作者上下文
+     * @param resourceType 资源类型
+     * @param resourceId 资源 ID
+     * @param action 审计动作
+     * @param beforeStatus 执行前状态
+     * @param afterStatus 执行后状态
+     * @param result 实际执行结果
+     * @param code 稳定结果码，不包含第三方原始错误
+     * @param summary 白名单摘要，仍会执行凭据脱敏
+     */
+    public void recordWorkspaceActionResult(WorkspaceRequestContext context, String resourceType, Long resourceId,
+                                           String action, String beforeStatus, String afterStatus,
+                                           String result, String code, JsonNode summary) {
+        recordWorkspaceExecutionResult(context, resourceType, resourceId, action, beforeStatus, afterStatus,
+                result, code, summary, 0L, 0L);
+    }
+
+    /**
+     * 记录带原 Command/Job 关联的明确空间执行结果，不把模型失败写成审计成功。
+     *
+     * @param context 实际空间和操作者
+     * @param resourceType 业务资源类型
+     * @param resourceId 业务资源 ID
+     * @param action 固定审计动作
+     * @param beforeStatus 原状态
+     * @param afterStatus 新状态
+     * @param result 真实执行结果
+     * @param code 固定系统结果码
+     * @param summary 无正文、无秘密的白名单摘要
+     * @param commandId 原受控意图 ID
+     * @param jobId 原执行任务 ID
+     */
+    public void recordWorkspaceExecutionResult(WorkspaceRequestContext context, String resourceType, Long resourceId,
+            String action, String beforeStatus, String afterStatus, String result, String code, JsonNode summary,
+            Long commandId, Long jobId) {
+        if (context == null || context.getWorkspaceId() == null || context.getOperatorUserId() == null
+                || action == null || action.isBlank()) {
+            throw new IllegalArgumentException("空间结果审计必须有明确身份和动作");
+        }
+        record(context.getWorkspaceId(), context.getOperatorUserId(),
+                blankDefault(context.getRequestSource(), "web"), resourceType, resourceId, action,
+                beforeStatus, afterStatus, blankDefault(result, "failed"), blankDefault(code, "unknown"),
+                blankDefault(context.getTraceId(), ""), summary, commandId, jobId, "{}");
+    }
+
+    /**
      * 记录系统后台管理动作，支持成功和失败结果。
      *
      * @param operatorUserId 管理员用户 ID

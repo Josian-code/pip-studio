@@ -21,6 +21,7 @@ import com.pip.studio.module.account.service.PlatformRuleValidationService;
 import com.pip.studio.module.account.service.PlatformRuleService;
 import com.pip.studio.module.account.service.PlatformRuleSelectionService;
 import com.pip.studio.module.account.service.PlatformRuleTestGrantService;
+import com.pip.studio.module.account.service.PlatformSceneResourceQueryService;
 import com.pip.studio.module.account.service.SocialPlatformCatalogService;
 import com.pip.studio.module.audit.service.AuditLogService;
 import com.pip.studio.module.content.service.ContentRevisionService;
@@ -110,9 +111,11 @@ public class PublishPackagePreparationService {
     private final ContentRevisionService contentRevisionService;
     private final PublishPackageProjectorRegistry projectorRegistry;
     private final PlatformAccountIdentityService identityService;
+    private final PlatformSceneResourceQueryService sceneResources;
     private final ImmutableImageService immutableImageService;
     private final PlatformTransactionManager transactionManager;
     private final PublishProtocolExecutionService protocolExecution;
+    private final PublishAdapterRuntimeStatusService adapterRuntimeStatus;
 
     /**
      * 为计划目标追加一个不可变平台包版本，并以目标 CAS 绑定包头。
@@ -346,6 +349,14 @@ public class PublishPackagePreparationService {
             throw new BusinessException(Code.PUBLISH_PLAN_INVALID,
                     "当前场景的发布适配器尚未接入版本化准备能力");
         }
+        if (!adapterRuntimeStatus.isReady(rule.spec().adapterKey(), compatibility.descriptor().version())) {
+            throw new BusinessException(Code.PUBLISH_PLAN_INVALID,
+                    "当前发布适配器没有近期可用实例，暂不能准备发布包");
+        }
+        if (!sceneResources.inspect(scene, rule.ruleBundleId(), rule.spec()).blockers().isEmpty()) {
+            throw new BusinessException(Code.PUBLISH_PLAN_INVALID,
+                    "当前场景的平台字段、媒体或样式资源不可用");
+        }
         if (!Objects.equals(frozen.contentType().getValue(), scene.contentType())
                 || !Objects.equals(frozen.presentationSubtype(), scene.presentationSubtype())) {
             throw new BusinessException(Code.PUBLISH_PLAN_INVALID, "冻结作品形式与目标场景不一致");
@@ -369,7 +380,8 @@ public class PublishPackagePreparationService {
                 throw new BusinessException(Code.PUBLISH_PLAN_INVALID, "当前规则不允许补充该平台字段");
             }
         });
-        var projection = projector.project(document, fields, verified);
+        var styleTemplate = sceneResources.activeStyleTemplate(scene, rule.spec());
+        var projection = projector.project(document, fields, verified, styleTemplate);
         if (projection == null || projection.fields() == null || projection.mediaManifest() == null) {
             throw new BusinessException(Code.PUBLISH_PLAN_INVALID, "平台投影未提供完整的冻结载荷");
         }
@@ -377,6 +389,10 @@ public class PublishPackagePreparationService {
         frozenPayload.set("fields", projectedFields);
         payload = frozenPayload;
         fields = projectedFields;
+        if (!sceneResources.inspectFields(scene, rule.ruleBundleId(), rule.spec(), fields).blockers().isEmpty()) {
+            throw new BusinessException(Code.PUBLISH_PLAN_INVALID,
+                    "平台字段包含已失效或不在当前字典中的值");
+        }
         JsonNode mediaManifest = projection.mediaManifest();
         if (!document.media().isEmpty() && !mediaManifest.has("schemaVersion")) {
             throw new BusinessException(Code.PUBLISH_PLAN_INVALID, "冻结作品媒体必须生成资产证据清单");
@@ -387,6 +403,11 @@ public class PublishPackagePreparationService {
             mediaManifestValidationService.validateFrozenImages(mediaManifest, rule.spec(), verified);
         } else {
             mediaManifestValidationService.validate(context.getWorkspaceId(), mediaManifest, rule.spec());
+        }
+        if (!sceneResources.inspectMediaManifest(scene, rule.ruleBundleId(), rule.spec(), mediaManifest)
+                .blockers().isEmpty()) {
+            throw new BusinessException(Code.PUBLISH_PLAN_INVALID,
+                    "冻结媒体不符合当前平台媒体策略");
         }
         String differenceJson = serverDifference(rule.spec(), fields, fieldsAccepted, document, mediaManifest);
         TbPublishPackage header;
@@ -709,8 +730,7 @@ public class PublishPackagePreparationService {
         var target = targetMapper.selectOne(Wrappers.<TbPublishPlanTarget>lambdaQuery()
                 .eq(TbPublishPlanTarget::getWorkspaceId, context.getWorkspaceId())
                 .eq(TbPublishPlanTarget::getId, planTargetId).eq(TbPublishPlanTarget::getDeleted, 0));
-        if (target == null || target.getPublishPackageId() == null
-                || !"wechat_mp.article.draft".equals(target.getSceneKey())) {
+        if (target == null || target.getPublishPackageId() == null) {
             throw new BusinessException(Code.PUBLISH_PLAN_NOT_FOUND);
         }
         var plan = planMapper.selectOne(Wrappers.<TbPublishPlan>lambdaQuery()
@@ -728,6 +748,16 @@ public class PublishPackagePreparationService {
                 || !Objects.equals(version.getPlatformKey(), target.getPlatformKey())
                 || !Objects.equals(version.getContentBodyId(), plan.getContentBodyId())) {
             throw new BusinessException(Code.PUBLISH_PLAN_NOT_FOUND);
+        }
+        var scene = catalogService.scene(target.getSceneKey());
+        var rule = ruleService.rule(version.getRuleBundleId());
+        if (rule == null || !Objects.equals(rule.ruleHash(), version.getRuleHash())
+                || !Objects.equals(scene.platformKey(), target.getPlatformKey())) {
+            throw new BusinessException(Code.PUBLISH_PLAN_DATA_INVALID);
+        }
+        var projector = projectorRegistry.require(rule.spec().adapterKey(), scene);
+        if (!projector.supportsArticleHtmlPreview()) {
+            throw new BusinessException(Code.PUBLISH_PLAN_INVALID, "当前场景没有可用的图文 HTML 预览");
         }
         JsonNode manifest = requireObject(version.getMediaManifestJson(), "媒体清单");
         JsonNode payload = requireObject(version.getPayloadJson(), "平台载荷");
@@ -779,8 +809,7 @@ public class PublishPackagePreparationService {
         var target = targetMapper.selectOne(Wrappers.<TbPublishPlanTarget>lambdaQuery()
                 .eq(TbPublishPlanTarget::getWorkspaceId, context.getWorkspaceId())
                 .eq(TbPublishPlanTarget::getId, planTargetId).eq(TbPublishPlanTarget::getDeleted, 0));
-        if (target == null || target.getPublishPackageId() == null
-                || !"wechat_mp.newspic.draft".equals(target.getSceneKey())) {
+        if (target == null || target.getPublishPackageId() == null) {
             throw new BusinessException(Code.PUBLISH_PLAN_NOT_FOUND);
         }
         var plan = planMapper.selectOne(Wrappers.<TbPublishPlan>lambdaQuery()
@@ -801,6 +830,13 @@ public class PublishPackagePreparationService {
                         version.getPayloadJson() + "\n" + version.getMediaManifestJson()))) {
             throw new BusinessException(Code.PUBLISH_PLAN_NOT_FOUND);
         }
+        var scene = catalogService.scene(target.getSceneKey());
+        var rule = ruleService.rule(version.getRuleBundleId());
+        if (rule == null || !Objects.equals(rule.ruleHash(), version.getRuleHash())
+                || !Objects.equals(scene.platformKey(), target.getPlatformKey())) {
+            throw new BusinessException(Code.PUBLISH_PLAN_DATA_INVALID);
+        }
+        projectorRegistry.require(rule.spec().adapterKey(), scene);
         JsonNode payload = requireObject(version.getPayloadJson(), "平台载荷");
         JsonNode fields = payload.path("fields");
         JsonNode manifest = requireObject(version.getMediaManifestJson(), "媒体清单");

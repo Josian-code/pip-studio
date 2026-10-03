@@ -31,7 +31,14 @@ import com.pip.studio.module.account.model.form.PlatformRuleStructureForm;
 import com.pip.studio.module.account.model.form.PlatformSceneSaveForm;
 import com.pip.studio.module.account.model.form.PlatformSceneEmergencyDisableForm;
 import com.pip.studio.module.account.model.form.SocialPlatformSaveForm;
+import com.pip.studio.module.account.model.form.PlatformCapabilityControlForm;
+import com.pip.studio.module.account.model.form.PlatformApplicationSaveForm;
+import com.pip.studio.module.account.model.form.PlatformDictionarySaveForm;
+import com.pip.studio.module.account.model.form.PlatformMediaPolicySaveForm;
+import com.pip.studio.module.account.model.form.PlatformStyleTemplateSaveForm;
+import com.pip.studio.module.account.model.form.PlatformDictionaryRefreshForm;
 import com.pip.studio.module.account.model.vo.PlatformEvidenceVO;
+import com.pip.studio.module.account.model.vo.SocialPlatformAlertVO;
 import com.pip.studio.module.account.model.vo.PlatformRuleStructureVO;
 import com.pip.studio.module.account.model.vo.PlatformRuleVO;
 import com.pip.studio.module.account.model.vo.PlatformRuleOfflineCheckVO;
@@ -53,7 +60,14 @@ import com.pip.studio.module.account.model.vo.PlatformIntegrationSubmissionVO;
 import com.pip.studio.module.account.model.vo.PlatformIntegrationAssessmentVO;
 import com.pip.studio.module.account.model.vo.PlatformEvidenceArtifactVO;
 import com.pip.studio.module.account.model.vo.PlatformSceneVO;
+import com.pip.studio.module.account.model.vo.PlatformApplicationVO;
+import com.pip.studio.module.account.model.vo.PlatformDictionarySnapshotVO;
+import com.pip.studio.module.account.model.vo.PlatformMediaPolicyVO;
+import com.pip.studio.module.account.model.vo.PlatformStyleTemplateVO;
+import com.pip.studio.module.account.model.vo.PlatformDictionaryRefreshRunVO;
+import com.pip.studio.module.account.model.vo.PlatformChangeLogVO;
 import com.pip.studio.module.account.model.vo.SocialPlatformVO;
+import com.pip.studio.module.account.model.dto.SocialPlatformCatalogRowDTO;
 import com.pip.studio.module.account.service.PlatformEvidenceService;
 import com.pip.studio.module.account.service.PlatformRuleService;
 import com.pip.studio.module.account.service.PlatformRuleValidationService;
@@ -75,6 +89,13 @@ import com.pip.studio.module.account.service.PlatformIntegrationSubmissionServic
 import com.pip.studio.module.account.service.PlatformIntegrationAssessmentService;
 import com.pip.studio.module.account.service.PlatformEvidenceArtifactService;
 import com.pip.studio.module.account.service.SocialPlatformCatalogService;
+import com.pip.studio.module.account.service.PlatformApplicationService;
+import com.pip.studio.module.account.service.PlatformDictionaryAdminService;
+import com.pip.studio.module.account.service.PlatformMediaPolicyAdminService;
+import com.pip.studio.module.account.service.PlatformStyleTemplateAdminService;
+import com.pip.studio.module.account.service.PlatformDictionaryRefreshService;
+import com.pip.studio.module.account.service.PlatformChangeLogQueryService;
+import com.pip.studio.module.account.service.SocialPlatformAlertQueryService;
 import com.pip.studio.module.admin.service.AdminPermissionService;
 import com.pip.studio.module.user.model.dto.CurrentUserIdentity;
 import com.pip.studio.module.user.service.UserService;
@@ -126,18 +147,145 @@ public class SocialPlatformAdminController {
     private final PlatformIntegrationAssessmentService integrationAssessments;
     private final PlatformEvidenceArtifactService evidenceArtifacts;
     private final PlatformEvidenceService evidenceService;
+    private final PlatformApplicationService applications;
+    private final PlatformDictionaryAdminService dictionaries;
+    private final PlatformMediaPolicyAdminService mediaPolicies;
+    private final PlatformStyleTemplateAdminService styleTemplates;
+    private final PlatformDictionaryRefreshService dictionaryRefreshes;
+    private final PlatformChangeLogQueryService changeLogs;
+    private final SocialPlatformAlertQueryService alertQueries;
 
     @Operation(summary = "分页查询发布平台目录，不返回可执行能力结论")
     @GetMapping("/page")
     public BaseResult<PageResponseVO<SocialPlatformVO>> page(
             HttpSession session,
             @RequestParam(required = false) String query,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String catalogStage,
+            @RequestParam(required = false) String contentType,
+            @RequestParam(required = false) String deliveryMode,
+            @RequestParam(required = false) String verificationStatus,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize) {
         admin(session);
-        var result = catalogService.page(query, page, pageSize);
+        var result = catalogService.catalogPage(query, status, catalogStage, contentType, deliveryMode,
+                verificationStatus, page, pageSize);
         return BaseResultFactory.creatSuccessResult(new PageResponseVO<>(
                 result.getRecords().stream().map(SocialPlatformVO::from).toList(), result.getTotalCount()));
+    }
+
+    @Operation(summary = "分页查询平台接入应用，不返回密钥正文")
+    @GetMapping("/applicationPage")
+    public BaseResult<PageResponseVO<PlatformApplicationVO>> applicationPage(
+            HttpSession session, @RequestParam(required = false) String platformKey,
+            @RequestParam(required = false) String query,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int pageSize) {
+        var result = applications.page(userService.currentUserIdentity(session), platformKey, query, page, pageSize);
+        return BaseResultFactory.creatSuccessResult(new PageResponseVO<>(
+                result.getRecords().stream().map(PlatformApplicationVO::from).toList(), result.getTotalCount()));
+    }
+
+    @Operation(summary = "保存平台接入应用，只保存受控凭据引用和协议策略")
+    @PostMapping("/saveApplication")
+    public BaseResult<PlatformApplicationVO> saveApplication(
+            HttpSession session, @RequestBody @Valid PlatformApplicationSaveForm form) {
+        return BaseResultFactory.creatSuccessResult(PlatformApplicationVO.from(
+                applications.save(userService.currentUserIdentity(session), form)));
+    }
+
+    @Operation(summary = "分页查询平台动态字典快照")
+    @GetMapping("/dictionaryPage")
+    public BaseResult<PageResponseVO<PlatformDictionarySnapshotVO>> dictionaryPage(
+            HttpSession session, @RequestParam String platformKey,
+            @RequestParam(required = false) String sceneKey,
+            @RequestParam(required = false) String dictionaryKey,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int pageSize) {
+        var result = dictionaries.page(userService.currentUserIdentity(session), platformKey, sceneKey,
+                dictionaryKey, page, pageSize);
+        return BaseResultFactory.creatSuccessResult(new PageResponseVO<>(
+                result.getRecords().stream().map(PlatformDictionarySnapshotVO::from).toList(),
+                result.getTotalCount()));
+    }
+
+    @Operation(summary = "追加平台动态字典快照")
+    @PostMapping("/saveDictionary")
+    public BaseResult<PlatformDictionarySnapshotVO> saveDictionary(
+            HttpSession session, @RequestBody @Valid PlatformDictionarySaveForm form) {
+        return BaseResultFactory.creatSuccessResult(PlatformDictionarySnapshotVO.from(
+                dictionaries.save(userService.currentUserIdentity(session), form)));
+    }
+
+    @Operation(summary = "通过已部署的平台字典刷新器追加动态字典快照")
+    @PostMapping("/refreshDictionary")
+    public BaseResult<PlatformDictionaryRefreshRunVO> refreshDictionary(
+            HttpSession session, @RequestBody @Valid PlatformDictionaryRefreshForm form) {
+        return BaseResultFactory.creatSuccessResult(PlatformDictionaryRefreshRunVO.from(
+                dictionaryRefreshes.refresh(userService.currentUserIdentity(session), form)));
+    }
+
+    @Operation(summary = "按原请求键恢复动态字典刷新结果，不重复调用平台")
+    @GetMapping("/dictionaryRefreshRunByRequest")
+    public BaseResult<PlatformDictionaryRefreshRunVO> dictionaryRefreshRunByRequest(
+            HttpSession session, @RequestParam String requestId) {
+        return BaseResultFactory.creatSuccessResult(PlatformDictionaryRefreshRunVO.from(
+                dictionaryRefreshes.byRequest(userService.currentUserIdentity(session), requestId)));
+    }
+
+    @Operation(summary = "分页查看动态字典刷新记录")
+    @GetMapping("/dictionaryRefreshRunPage")
+    public BaseResult<PageResponseVO<PlatformDictionaryRefreshRunVO>> dictionaryRefreshRunPage(
+            HttpSession session, @RequestParam String platformKey,
+            @RequestParam(required = false) String sceneKey,
+            @RequestParam(required = false) String dictionaryKey,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int pageSize) {
+        var result = dictionaryRefreshes.page(userService.currentUserIdentity(session), platformKey, sceneKey,
+                dictionaryKey, page, pageSize);
+        return BaseResultFactory.creatSuccessResult(new PageResponseVO<>(
+                result.getRecords().stream().map(PlatformDictionaryRefreshRunVO::from).toList(),
+                result.getTotalCount()));
+    }
+
+    @Operation(summary = "分页查询场景媒体策略")
+    @GetMapping("/mediaPolicyPage")
+    public BaseResult<PageResponseVO<PlatformMediaPolicyVO>> mediaPolicyPage(
+            HttpSession session, @RequestParam String sceneKey,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int pageSize) {
+        var result = mediaPolicies.page(userService.currentUserIdentity(session), sceneKey, page, pageSize);
+        return BaseResultFactory.creatSuccessResult(new PageResponseVO<>(
+                result.getRecords().stream().map(PlatformMediaPolicyVO::from).toList(),
+                result.getTotalCount()));
+    }
+
+    @Operation(summary = "保存场景媒体策略")
+    @PostMapping("/saveMediaPolicy")
+    public BaseResult<PlatformMediaPolicyVO> saveMediaPolicy(
+            HttpSession session, @RequestBody @Valid PlatformMediaPolicySaveForm form) {
+        return BaseResultFactory.creatSuccessResult(PlatformMediaPolicyVO.from(
+                mediaPolicies.save(userService.currentUserIdentity(session), form)));
+    }
+
+    @Operation(summary = "分页查询场景样式模板")
+    @GetMapping("/styleTemplatePage")
+    public BaseResult<PageResponseVO<PlatformStyleTemplateVO>> styleTemplatePage(
+            HttpSession session, @RequestParam String sceneKey,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int pageSize) {
+        var result = styleTemplates.page(userService.currentUserIdentity(session), sceneKey, page, pageSize);
+        return BaseResultFactory.creatSuccessResult(new PageResponseVO<>(
+                result.getRecords().stream().map(PlatformStyleTemplateVO::from).toList(),
+                result.getTotalCount()));
+    }
+
+    @Operation(summary = "保存场景样式模板版本")
+    @PostMapping("/saveStyleTemplate")
+    public BaseResult<PlatformStyleTemplateVO> saveStyleTemplate(
+            HttpSession session, @RequestBody @Valid PlatformStyleTemplateSaveForm form) {
+        return BaseResultFactory.creatSuccessResult(PlatformStyleTemplateVO.from(
+                styleTemplates.save(userService.currentUserIdentity(session), form)));
     }
 
     @Operation(summary = "读取发布平台元数据与独立开关")
@@ -145,6 +293,15 @@ public class SocialPlatformAdminController {
     public BaseResult<SocialPlatformVO> detail(HttpSession session, @RequestParam String platformKey) {
         admin(session);
         return BaseResultFactory.creatSuccessResult(SocialPlatformVO.from(catalogService.platform(platformKey)));
+    }
+
+    @Operation(summary = "读取平台脱敏告警明细，不返回租户账号或正文")
+    @GetMapping("/alertSummary")
+    public BaseResult<java.util.List<SocialPlatformAlertVO>> alertSummary(
+            HttpSession session, @RequestParam String platformKey) {
+        return BaseResultFactory.creatSuccessResult(alertQueries.query(
+                userService.currentUserIdentity(session), platformKey).stream()
+                .map(SocialPlatformAlertVO::from).toList());
     }
 
     @Operation(summary = "分页查询某平台已登记场景")
@@ -177,11 +334,31 @@ public class SocialPlatformAdminController {
                 result.getRecords().stream().map(PlatformRuleVO::from).toList(), result.getTotalCount()));
     }
 
+    @Operation(summary = "分页查询平台版本与治理变更摘要")
+    @GetMapping("/changeLogPage")
+    public BaseResult<PageResponseVO<PlatformChangeLogVO>> changeLogPage(
+            HttpSession session, @RequestParam String platformKey,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int pageSize) {
+        var result = changeLogs.page(userService.currentUserIdentity(session), platformKey, page, pageSize);
+        return BaseResultFactory.creatSuccessResult(new PageResponseVO<>(
+                result.getRecords().stream().map(PlatformChangeLogVO::from).toList(),
+                result.getTotalCount()));
+    }
+
     @Operation(summary = "保存平台名称，新建默认停用；不能改变既有开关")
     @PostMapping("/savePlatform")
     public BaseResult<SocialPlatformVO> savePlatform(HttpSession session, @RequestBody @Valid SocialPlatformSaveForm form) {
         return BaseResultFactory.creatSuccessResult(SocialPlatformVO.from(
                 catalogService.savePlatform(userService.currentUserIdentity(session), form)));
+    }
+
+    @Operation(summary = "独立控制平台目录阶段及记录账号、准备、提交开关")
+    @PostMapping("/controlCapabilities")
+    public BaseResult<SocialPlatformVO> controlCapabilities(
+            HttpSession session, @RequestBody @Valid PlatformCapabilityControlForm form) {
+        return BaseResultFactory.creatSuccessResult(SocialPlatformVO.from(
+                catalogService.controlCapabilities(userService.currentUserIdentity(session), form)));
     }
 
     @Operation(summary = "保存场景身份，新建场景默认停用")

@@ -18,6 +18,7 @@ public class ImageDocumentCodec implements ContentDocumentCodec {
     @Override public Set<Integer> schemaVersions() { return Set.of(4); }
     @Override public String presentationSubtype() { return "imageGallery"; }
     @Override public String contentFormat() { return "neutralImageJson"; }
+    @Override public boolean supportsCreationWorkspace() { return true; }
 
     @Override
     public void validate(ContentDocumentDTO document, boolean freezing) {

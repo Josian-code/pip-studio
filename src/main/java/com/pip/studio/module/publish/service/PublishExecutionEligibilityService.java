@@ -33,6 +33,7 @@ public class PublishExecutionEligibilityService {
     private final PlatformRuleCanaryService canaries;
     private final PlatformRuleTestGrantService testGrants;
     private final PublishAdapterRegistry adapterRegistry;
+    private final PublishAdapterRuntimeStatusService adapterRuntimeStatus;
     private final PublishProtocolExecutionService protocolExecution;
     private final TbPublishPackageVersionMapper packageVersions;
 
@@ -95,6 +96,10 @@ public class PublishExecutionEligibilityService {
                 || !compatibility.combination().frozenSubmissionSupported()
                 || !Objects.equals(rule.spec().adapterKey(), request.adapterKey())) {
             throw new BusinessException(Code.PUBLISH_PLAN_TARGET_CHANGED);
+        }
+        if (!adapterRuntimeStatus.isReady(rule.spec().adapterKey(), compatibility.descriptor().version())) {
+            throw new BusinessException(Code.PUBLISH_PLAN_INVALID,
+                    "当前发布适配器没有近期可用实例，暂不能执行投递");
         }
         if ((request.executionSnapshot() == null) != (request.executionContractHash() == null)) {
             throw new BusinessException(Code.PUBLISH_EXECUTION_CONTRACT_CHANGED);

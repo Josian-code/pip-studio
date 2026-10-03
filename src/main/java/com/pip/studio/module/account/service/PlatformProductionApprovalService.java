@@ -232,7 +232,8 @@ public class PlatformProductionApprovalService {
     }
 
     private void checkDependency(TbPlatformScene scene, TbPlatformRuleBundle rule, Integer adapterVersion) {
-        var dependency = dependencies.inspect(catalog.scene(scene.getSceneKey()), ruleService.rule(rule.getId()).spec());
+        var dependency = dependencies.inspect(catalog.scene(scene.getSceneKey()), rule.getId(),
+                ruleService.rule(rule.getId()).spec());
         if (!dependency.platformIdentitySupported() || !dependency.missingCapabilities().isEmpty()
                 || !Objects.equals(dependency.adapterVersion(), adapterVersion)) {
             throw new BusinessException(Code.PLATFORM_REVIEW_INVALID, "当前实例依赖与上线批准不兼容");

@@ -17,7 +17,7 @@ class AccountScheduleBoundaryTest {
     void accountModuleDoesNotKeepLegacyHotspotDraftScheduleArtifacts() throws Exception {
         List<Path> files = List.of(
                 Path.of("sql/account/01_schema.sql"),
-                Path.of("sql/system/99_schema_checks.sql"),
+                Path.of("sql/system/01_schema.sql"),
                 Path.of("src/main/java/com/pip/studio/module/account/service/PlatformAccountService.java"),
                 Path.of("src/main/java/com/pip/studio/module/workspace/service/WorkspaceSettingsService.java"),
                 Path.of("src/main/java/com/pip/studio/module/workspace/model/vo/SettingsPayloadVO.java")
