@@ -13,6 +13,7 @@ const props = defineProps<{
   workspaceId: string | number | null;
   accountId: string | number | null;
   reportedIdentity: string;
+  secretDraft?: string;
   disabled?: boolean;
 }>();
 const emit = defineEmits<{ changed: []; "identity-locked": [value: boolean] }>();
@@ -56,6 +57,15 @@ const jobLabel = computed(() => {
   }
 });
 watch(identityLocked, (value) => emit("identity-locked", value), { immediate: true });
+watch(
+  [() => props.secretDraft, () => confirmationOpen.value],
+  ([draft, open]) => {
+    const value = String(draft || "").trim();
+    if (open && value && value !== "***" && !secret.value) {
+      secret.value = value;
+    }
+  }
+);
 </script>
 
 <template>

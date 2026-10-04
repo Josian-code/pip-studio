@@ -247,6 +247,16 @@ export function useCreativeWorkspaceRuntime() {
   const locked = computed(
     () => operationLocked.value || !store.workspaceSupported || documentPersistence.busy.value || documentPersistence.pending.value
   );
+  /**
+   * 条件面板使用的输入锁。面板自己的读取/选择 busy 由面板内部管理，不能再次
+   * 通过宿主的 busy-change 回传后把同一个请求判定为过期；宿主写动作仍使用 locked。
+   */
+  const inputLocked = computed(
+    () => Boolean(
+      busy.value || loading.value || pendingLabel.value || recoveryPending.value || !canWrite.value
+        || !store.workspaceSupported || documentPersistence.busy.value || documentPersistence.pending.value
+    )
+  );
   // 在途保存、待核对和冲突均不阻止继续编辑本地稿；有副作用的其他动作仍串行执行。
   const documentReadOnly = computed(
     () =>
@@ -392,7 +402,7 @@ export function useCreativeWorkspaceRuntime() {
     if (!launch) return;
     store.changeInput({
       creationMode: launch.mode,
-      creationMethod: launch.method ?? "independent",
+      creationMethod: launch.method ?? (launch.mode === "social" ? null : "independent"),
       contentType: launch.contentType ?? (launch.mode === "social" ? null : "article"),
       presentationSubtype: launch.contentType === "image" ? "imageGallery" : null,
       accountId: null,
@@ -2135,7 +2145,10 @@ export function useCreativeWorkspaceRuntime() {
     await router.push(target);
   }
 
-  const inputIssue = computed(() => creativeInputStepIssue(store.input, 0) || creativeInputStepIssue(store.input, 1));
+  const inputIssue = computed(() => creativeInputStepIssue(store.input, 0)
+    || creativeInputStepIssue(store.input, 1)
+    || creativeInputStepIssue(store.input, 2)
+    || creativeInputStepIssue(store.input, 3));
   const generationBelongsHere = computed(() => {
     const value = store.generation;
     return Boolean(value && store.brief && store.head
@@ -2401,6 +2414,7 @@ export function useCreativeWorkspaceRuntime() {
     available,
     canWrite,
     locked,
+    inputLocked,
     operationLocked,
     navigationBusy,
     documentReadOnly,

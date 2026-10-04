@@ -4,10 +4,12 @@ import { refDebounced } from "@vueuse/core";
 import { ChevronLeft, ChevronRight, FileText, Images, Search, X } from "lucide-vue-next";
 
 import { creationMenus, defaultCreationMenu } from "@/app/config/creation-launcher";
-import type { CreationMenuKey, CreationMenuItem } from "@/app/config/creation-launcher";
+import type { CreationMenu, CreationMenuKey, CreationMenuItem } from "@/app/config/creation-launcher";
 import type { ShellLayoutSession } from "@/app/layouts/types";
+import { findPlatformEntry, normalizePlatformKey, PlatformGrid, PlatformLogo } from "@/entities/platform";
+import { AccountSummaryCard } from "@/features/account";
 import { useCreationLauncherRuntime } from "@/features/content/creation";
-import { AppButton, AppInput, AppMenu, AppMenuItem, AppModal, AppSelect } from "@/shared/ui";
+import { AppButton, AppInput, AppMenu, AppMenuItem, AppModal } from "@/shared/ui";
 
 interface CreationLauncherProps {
   open?: boolean | undefined;
@@ -44,16 +46,21 @@ const filteredItems = computed(() =>
 const filteredRecent = computed(() =>
   runtime.recent.value.filter((item) => item.label.includes(searchText.value.trim()))
 );
-const platformOptions = computed(() => {
-  const current = runtime.selectedPlatform.value;
-  const page = runtime.platforms.value;
-  const records = current && !page.some((item) => item.platformKey === current.platformKey)
-    ? [current, ...page] : page;
-  return [
-    { value: "", label: "全部平台" },
-    ...records.map((item) => ({ value: item.platformKey, label: `${item.name} (${item.accountCount})` })),
-  ];
+const platformLogoEntries = computed(() => {
+  const seen = new Set<string>();
+  return runtime.platforms.value
+    .filter((item) => item.accountCount > 0)
+    .map((item) => findPlatformEntry(item.platformKey))
+    .filter((item): item is NonNullable<typeof item> => {
+      if (!item || seen.has(item.key)) return false;
+      seen.add(item.key);
+      return true;
+    });
 });
+const hasAnyAccounts = computed(() => runtime.platforms.value.some((item) => item.accountCount > 0));
+const selectedPlatformEntry = computed(() => findPlatformEntry(runtime.platformKey.value));
+const showSocialSearch = computed(() => isSocialPanel.value && hasAnyAccounts.value && Boolean(runtime.platformKey.value));
+const showLauncherSearch = computed(() => !isSocialPanel.value || showSocialSearch.value);
 
 watch(
   () => props.open,
@@ -64,6 +71,9 @@ watch(
     }
   }
 );
+watch(activeKey, (key) => {
+  if (key === "social") searchText.value = "";
+});
 watch([debouncedSearch, activeKey], ([query, key]) => {
   if (props.open && key === "social") {
     runtime.accountQuery.value = query.trim();
@@ -77,10 +87,30 @@ function openCreationItem(item: CreationMenuItem) {
   emit("nav-click", runtime.pathFor(item.preset));
 }
 
+function selectMenu(item: CreationMenu) {
+  if (item.key === "social") {
+    emit("update:open", false);
+    emit("nav-click", runtime.pathFor({ mode: "social" }));
+    return;
+  }
+  activeKey.value = item.key;
+}
+
 function openAccount(accountId: string) {
   if (!props.session.activeWorkspaceId) return;
   emit("update:open", false);
   emit("nav-click", runtime.pathFor({ mode: "social", accountId }));
+}
+
+function choosePlatformLogo(entry: { key: string }) {
+  const platform = runtime.platforms.value.find(
+    (item) => normalizePlatformKey(item.platformKey) === normalizePlatformKey(entry.key),
+  );
+  if (platform) void runtime.choosePlatform(platform.platformKey);
+}
+
+function backToPlatforms() {
+  runtime.choosePlatform("");
 }
 
 function openRecord(record: (typeof runtime.recent.value)[number]) {
@@ -127,7 +157,7 @@ function manageAccounts() {
             v-for="item in creationMenus"
             :key="item.key"
             :class="{ active: activeKey === item.key }"
-            @click="activeKey = item.key"
+            @click="selectMenu(item)"
           >
             <span
               class="studio-creation-launcher-menu-icon"
@@ -141,64 +171,96 @@ function manageAccounts() {
         </AppMenu>
       </aside>
 
-      <section class="studio-creation-launcher-stage">
-        <header class="studio-creation-launcher-search">
+      <section class="studio-creation-launcher-stage"
+        :class="{ 'studio-creation-launcher-stage--with-search': showLauncherSearch }">
+        <header v-if="showLauncherSearch" class="studio-creation-launcher-search">
           <Search />
           <AppInput v-model:value="searchText" aria-label="搜索创作方式或账号"
-            placeholder="搜索创作方式或账号" @keydown.enter.prevent="search" />
+            :placeholder="showSocialSearch ? '搜索当前平台账号' : '搜索创作方式或账号'"
+            @keydown.enter.prevent="search" />
         </header>
 
         <section v-if="isSocialPanel" class="studio-creation-launcher-platforms" aria-label="社交媒体平台">
           <div class="studio-creation-launcher-account-list">
-            <div class="studio-creation-launcher-directory-bar">
-              <AppSelect
-                :value="runtime.platformKey.value"
-                :options="platformOptions"
-                aria-label="筛选已记录账号的平台"
-                :disabled="runtime.platformsLoading.value"
-                @change="runtime.choosePlatform"
-              />
-              <AppButton :icon="ChevronLeft" size="icon" aria-label="上一页平台"
-                :disabled="runtime.platformsLoading.value || runtime.platformPage.value <= 1"
-                @click="runtime.loadPlatforms(runtime.platformPage.value - 1)" />
-              <span>平台 {{ runtime.platformPage.value }} / {{ Math.max(1,
-                Math.ceil(runtime.platformTotal.value / runtime.pageSize)) }}</span>
-              <AppButton :icon="ChevronRight" size="icon" aria-label="下一页平台"
-                :disabled="runtime.platformsLoading.value ||
-                  runtime.platformPage.value * runtime.pageSize >= runtime.platformTotal.value"
-                @click="runtime.loadPlatforms(runtime.platformPage.value + 1)" />
+            <div v-if="runtime.platformsLoading.value" class="studio-creation-launcher-platform-empty">
+              正在读取可用平台…
             </div>
-            <p v-if="runtime.platformsError.value" role="status">{{ runtime.platformsError.value }}</p>
-            <p v-if="runtime.accountsLoading.value" role="status">正在读取账号…</p>
-            <p v-if="runtime.accountsError.value" role="status">{{ runtime.accountsError.value }}</p>
-            <ul class="studio-creation-launcher-accounts">
-              <li v-for="account in runtime.accounts.value" :key="account.id">
-                <button type="button" :disabled="!account.active || !account.catalogAvailable"
-                  @click="openAccount(account.id)">
-                  <strong>{{ account.name || "未命名账号" }} · {{ account.platformName }}</strong>
-                  <span>{{ account.externalIdentityHint }} · {{
-                    !account.active || !account.catalogAvailable ? "当前不可用"
-                      : account.authStatus === "authorized" ? "已授权" : "发送前需核对连接"
-                  }}</span>
-                  <span>{{ account.audienceSummary || "受众未填写" }} ·
-                    {{ account.topicPreview.join("、") || "方向未填写" }}</span>
-                </button>
-              </li>
-            </ul>
-            <p v-if="!runtime.accountsLoading.value && !runtime.accountsError.value &&
-              !runtime.accounts.value.length">暂无匹配账号。可调整搜索，或先添加账号。</p>
-            <div class="studio-creation-launcher-directory-bar">
-              <AppButton :icon="ChevronLeft" size="icon" aria-label="上一页账号"
-                :disabled="runtime.accountsLoading.value || runtime.accountPage.value <= 1"
-                @click="runtime.loadAccounts(runtime.accountPage.value - 1)" />
-              <span>账号 {{ runtime.accountPage.value }} / {{ Math.max(1,
-                Math.ceil(runtime.accountTotal.value / runtime.pageSize)) }}</span>
-              <AppButton :icon="ChevronRight" size="icon" aria-label="下一页账号"
-                :disabled="runtime.accountsLoading.value ||
-                  runtime.accountPage.value * runtime.pageSize >= runtime.accountTotal.value"
-                @click="runtime.loadAccounts(runtime.accountPage.value + 1)" />
-              <AppButton type="link" @click="manageAccounts">管理账号</AppButton>
+            <div v-else-if="runtime.platformsError.value" class="studio-creation-launcher-platform-empty">
+              <strong>平台目录暂时不可用</strong>
+              <span>{{ runtime.platformsError.value }}</span>
+              <AppButton @click="runtime.loadPlatforms()">重新读取</AppButton>
             </div>
+            <div v-else-if="!hasAnyAccounts" class="studio-creation-launcher-platform-empty">
+              <strong>还没有社交媒体账号</strong>
+              <span>先去社交媒体管理里添加一个账号，回来就可以开始定向创作。</span>
+              <AppButton type="primary" @click="manageAccounts">去新增账号</AppButton>
+            </div>
+            <template v-else-if="!runtime.platformKey.value">
+              <div class="studio-creation-launcher-platform-heading">
+                <strong>选择平台</strong>
+                <span>先选择平台，再选择这个平台里的账号开始创作。</span>
+              </div>
+              <PlatformGrid :entries="platformLogoEntries" @select="choosePlatformLogo" />
+              <div class="studio-creation-launcher-directory-bar">
+                <AppButton :icon="ChevronLeft" size="icon" aria-label="上一页平台"
+                  :disabled="runtime.platformsLoading.value || runtime.platformPage.value <= 1"
+                  @click="runtime.loadPlatforms(runtime.platformPage.value - 1)" />
+                <span>平台 {{ runtime.platformPage.value }} / {{ Math.max(1,
+                  Math.ceil(runtime.platformTotal.value / runtime.pageSize)) }}</span>
+                <AppButton :icon="ChevronRight" size="icon" aria-label="下一页平台"
+                  :disabled="runtime.platformsLoading.value ||
+                    runtime.platformPage.value * runtime.pageSize >= runtime.platformTotal.value"
+                  @click="runtime.loadPlatforms(runtime.platformPage.value + 1)" />
+              </div>
+            </template>
+            <template v-else>
+              <div class="studio-creation-launcher-selected-platform">
+                <AppButton type="link" :icon="ChevronLeft"
+                  :disabled="runtime.accountsLoading.value" @click="backToPlatforms">返回平台</AppButton>
+                <PlatformLogo v-if="selectedPlatformEntry" :entry="selectedPlatformEntry" size="small" />
+                <div>
+                  <strong>{{ runtime.selectedPlatform.value?.name || runtime.platformKey.value }}</strong>
+                  <span>选择这个平台下承载本次内容的账号。</span>
+                </div>
+              </div>
+              <p v-if="runtime.accountsLoading.value" role="status">正在读取账号…</p>
+              <p v-if="runtime.accountsError.value" role="status">{{ runtime.accountsError.value }}</p>
+              <div class="studio-creation-launcher-accounts studio-creation-launcher-account-cards">
+                <AccountSummaryCard
+                  v-for="account in runtime.accounts.value"
+                  :key="account.id"
+                  :account="account"
+                  :platform-entry="selectedPlatformEntry"
+                  :disabled="!account.active || !account.catalogAvailable"
+                  status-title="连接"
+                  :status-label="!account.active || !account.catalogAvailable
+                    ? '当前不可用'
+                    : account.authStatus === 'authorized' ? '已授权' : '发送前需核对连接'"
+                  @activate="openAccount(account.id)"
+                />
+              </div>
+              <div
+                v-if="!runtime.accountsLoading.value && !runtime.accountsError.value &&
+                  !runtime.accounts.value.length"
+                class="studio-creation-launcher-platform-empty studio-creation-launcher-platform-empty--compact"
+              >
+                <strong>这个平台还没有账号</strong>
+                <span>先去社交媒体管理里新增账号，回来后就能继续定向创作。</span>
+                <AppButton type="primary" @click="manageAccounts">去新增账号</AppButton>
+              </div>
+              <div v-if="runtime.accounts.value.length || runtime.accountTotal.value"
+                class="studio-creation-launcher-directory-bar">
+                <AppButton :icon="ChevronLeft" size="icon" aria-label="上一页账号"
+                  :disabled="runtime.accountsLoading.value || runtime.accountPage.value <= 1"
+                  @click="runtime.loadAccounts(runtime.accountPage.value - 1)" />
+                <span>账号 {{ runtime.accountPage.value }} / {{ Math.max(1,
+                  Math.ceil(runtime.accountTotal.value / runtime.pageSize)) }}</span>
+                <AppButton :icon="ChevronRight" size="icon" aria-label="下一页账号"
+                  :disabled="runtime.accountsLoading.value ||
+                    runtime.accountPage.value * runtime.pageSize >= runtime.accountTotal.value"
+                  @click="runtime.loadAccounts(runtime.accountPage.value + 1)" />
+              </div>
+            </template>
           </div>
         </section>
 
@@ -388,10 +450,14 @@ function manageAccounts() {
 .studio-creation-launcher-stage {
   display: grid;
   min-height: 0;
-  grid-template-rows: 42px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   gap: 26px;
   overflow: hidden;
   padding: 30px 88px 32px 18px;
+}
+
+.studio-creation-launcher-stage--with-search {
+  grid-template-rows: 42px minmax(0, 1fr);
 }
 
 .studio-creation-launcher-search {
@@ -551,6 +617,66 @@ function manageAccounts() {
   min-width: 0;
 }
 
+.studio-creation-launcher-platform-heading {
+  display: grid;
+  gap: 4px;
+}
+
+.studio-creation-launcher-platform-heading strong {
+  color: #1d1d1f;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.studio-creation-launcher-platform-heading span,
+.studio-creation-launcher-platform-empty span,
+.studio-creation-launcher-selected-platform span {
+  color: #6e6e73;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.studio-creation-launcher-selected-platform {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+
+.studio-creation-launcher-selected-platform > div {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.studio-creation-launcher-selected-platform strong {
+  color: #1d1d1f;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.studio-creation-launcher-platform-empty {
+  display: grid;
+  min-height: 240px;
+  align-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding: 32px 20px;
+  color: #6e6e73;
+  text-align: center;
+}
+
+.studio-creation-launcher-platform-empty--compact {
+  min-height: 180px;
+  padding-block: 24px;
+}
+
+.studio-creation-launcher-platform-empty strong {
+  color: #1d1d1f;
+  font-size: 18px;
+  line-height: 26px;
+}
+
 .studio-creation-launcher-directory-bar {
   display: flex;
   align-items: center;
@@ -606,6 +732,32 @@ function manageAccounts() {
 .studio-creation-launcher-accounts button span {
   font-size: 12px;
   color: #555;
+}
+
+.studio-creation-launcher-account-cards {
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+}
+
+.studio-creation-launcher-account-cards button {
+  min-height: 126px;
+}
+
+.studio-creation-launcher-account-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.studio-creation-launcher-account-card-head > span {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.studio-creation-launcher-account-card-head small {
+  color: #6e6e73;
+  font-size: 12px;
+  line-height: 16px;
 }
 
 .studio-creation-launcher-grid {

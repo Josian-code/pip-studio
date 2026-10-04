@@ -31,8 +31,11 @@ import { appMessage } from "@/shared/lib/notification";
 import { getCreativeImageCanvases } from "../api/creative-brief.api";
 import type { CreativeImageCanvas, CreativeRequirements, CreativeSourceInput, CreationMethod } from "../api/creative-brief.api";
 import type { CreationContentType } from "@/entities/content";
+import { normalizePlatformKey } from "@/entities/platform";
 import {
   CREATIVE_PAGE_SIZE,
+  CREATIVE_PLATFORM_PAGE_SIZE,
+  CREATIVE_CAPABILITY_PAGE_SIZE,
   CREATIVE_IMAGE_REFERENCE_BYTES,
   CREATIVE_DOCUMENT_EXTENSIONS,
   CREATIVE_DOCUMENT_FILE_BYTES,
@@ -64,10 +67,14 @@ export function useCreativeInputRuntime(options: {
   const platformTotal = ref(0);
   const platformQuery = ref("");
   const platformKey = ref("");
+  const platformError = ref("");
   const accounts = ref<PlatformAccountSummary[]>([]);
   const accountPage = ref(1);
   const accountTotal = ref(0);
   const accountQuery = ref("");
+  const accountError = ref("");
+  const platformLoading = ref(false);
+  const accountLoading = ref(false);
   const selectedName = ref("");
   const legacyDirectionSource = computed(() => store.brief?.preview.input.sources?.find((source) =>
     source.kind === "inspiration" && Boolean(source.direction?.trim()) && !source.adoptionRequestId
@@ -211,6 +218,8 @@ export function useCreativeInputRuntime(options: {
   let accountSuggestionSequence = 0;
   let accountSelection = 0;
   let accountController = new AbortController();
+  let platformLoadSequence = 0;
+  let accountLoadSequence = 0;
   let expansionPollAttempts = 0;
   let controller = new AbortController();
   function cancelAccountSelection() {
@@ -254,7 +263,10 @@ export function useCreativeInputRuntime(options: {
       !["completed", "failed", "canceled", "cancelled", "error", "rate_limited"].includes(expansion.value.generationStatus ?? ""))
       expansionPoll.resume();
   });
-  async function query(action: (signal: AbortSignal, apply: (fn: () => void) => void) => Promise<void>) {
+  async function query(
+    action: (signal: AbortSignal, apply: (fn: () => void) => void) => Promise<void>,
+    onError?: (message: string) => void,
+  ) {
     const original = epoch;
     const seq = ++sequence;
     controller.abort();
@@ -266,17 +278,23 @@ export function useCreativeInputRuntime(options: {
         if (current()) fn();
       });
     } catch (error) {
-      if (current() && !controller.signal.aborted)
-        appMessage.error(error instanceof Error ? error.message : "目录读取失败");
+      if (current() && !controller.signal.aborted) {
+        const message = error instanceof Error ? error.message : "目录读取失败";
+        onError?.(message);
+        appMessage.error(message);
+      }
     } finally {
       if (current()) querying.value = false;
     }
   }
   function loadPlatforms(page = 1) {
     const workspaceId = options.workspaceId();
+    const request = ++platformLoadSequence;
+    platformLoading.value = true;
+    platformError.value = "";
     return query(async (signal, apply) => {
       const value = await pageWorkspacePlatforms(
-        { workspaceId, page, size: CREATIVE_PAGE_SIZE, onlyMine: true, query: platformQuery.value },
+        { workspaceId, page, size: CREATIVE_PLATFORM_PAGE_SIZE, onlyMine: false, query: platformQuery.value },
         signal
       );
       apply(() => {
@@ -284,10 +302,24 @@ export function useCreativeInputRuntime(options: {
         platformTotal.value = value.totalCount;
         platformPage.value = page;
       });
+    }, (message) => { platformError.value = message; }).finally(() => {
+      if (request === platformLoadSequence) platformLoading.value = false;
     });
   }
   function loadAccounts(page = 1, platform = platformKey.value) {
     const workspaceId = options.workspaceId();
+    if (!platform) {
+      accountLoadSequence++;
+      accountLoading.value = false;
+      accounts.value = [];
+      accountPage.value = 1;
+      accountTotal.value = 0;
+      accountError.value = "";
+      return;
+    }
+    const request = ++accountLoadSequence;
+    accountLoading.value = true;
+    accountError.value = "";
     return query(async (signal, apply) => {
       const value = await pagePlatformAccounts(
         { workspaceId, ...(platform ? { platformKey: platform } : {}),
@@ -300,22 +332,81 @@ export function useCreativeInputRuntime(options: {
         accountPage.value = page;
         platformKey.value = platform;
       });
+    }, (message) => { accountError.value = message; }).finally(() => {
+      if (request === accountLoadSequence) accountLoading.value = false;
     });
+  }
+  function platformKeyFrom(value: unknown): string {
+    if (typeof value === "string") return value.trim();
+    if (!value || typeof value !== "object") return "";
+    const record = value as { platformKey?: unknown; key?: unknown };
+    return String(record.platformKey ?? record.key ?? "").trim();
+  }
+  function resolvePlatformKey(value: unknown): string {
+    const requested = platformKeyFrom(value);
+    if (!requested) return "";
+    const match = platforms.value.find((item) =>
+      normalizePlatformKey(item.platformKey) === normalizePlatformKey(requested));
+    return match?.platformKey?.trim() || requested;
+  }
+  function clearSelectedAccount() {
+    cancelAccountSelection();
+    const hadSelection = Boolean(store.input.accountId || store.input.sceneKey || store.input.contentType
+      || store.input.presentationSubtype || store.profile || capability.value);
+    if (hadSelection) {
+      store.changeInput({ accountId: null, contentType: null, sceneKey: null, presentationSubtype: null });
+    }
+    store.profile = null;
+    capability.value = null;
+    selectedName.value = "";
+    scenePage.value = 1;
   }
   function choosePlatform(value: unknown) {
     if (options.locked() || store.head) return;
+    sequence++;
+    controller.abort();
+    querying.value = false;
+    platformLoadSequence++;
+    platformLoading.value = false;
+    accountLoadSequence++;
+    accountLoading.value = false;
     accountQuery.value = "";
-    return loadAccounts(1, String(value ?? ""));
+    const selected = resolvePlatformKey(value);
+    clearSelectedAccount();
+    if (!selected) {
+      platformKey.value = "";
+      accounts.value = [];
+      accountPage.value = 1;
+      accountTotal.value = 0;
+      return;
+    }
+    platformKey.value = selected;
+    accounts.value = [];
+    accountPage.value = 1;
+    accountTotal.value = 0;
+    return loadAccounts(1, selected);
   }
   async function chooseAccount(
-    value: Pick<PlatformAccountSummary, "id" | "platformName" | "externalIdentityHint">,
+    value: Pick<PlatformAccountSummary, "id" | "platformName" | "externalIdentityHint">
+      & Partial<Pick<PlatformAccountSummary, "platformKey">>,
     launchAccountId?: string
-  ) {
-    if (options.locked() || inputBusy.value || (querying.value && !launchAccountId) || store.head) return;
+  ): Promise<boolean> {
+    // 账号卡片已经来自当前平台目录；选择它不应被平台目录的其他查询状态拦截。
+    if (options.locked() || inputBusy.value || store.head) return false;
     const original = epoch;
     const workspaceId = options.workspaceId();
     const identityKey = options.identity();
     const resetVersion = store.resetVersion;
+    const currentPlatform = platformKey.value;
+    const requestedPlatform = resolvePlatformKey(value.platformKey || currentPlatform);
+    if (requestedPlatform) {
+      platformKey.value = requestedPlatform;
+      if (normalizePlatformKey(currentPlatform) !== normalizePlatformKey(requestedPlatform)) {
+        accounts.value = [];
+        accountPage.value = 1;
+        accountTotal.value = 0;
+      }
+    }
     accountController.abort();
     accountController = new AbortController();
     const signal = accountController.signal;
@@ -328,9 +419,9 @@ export function useCreativeInputRuntime(options: {
     inputBusy.value = "读取账号";
     try {
       const identity = await getPlatformAccountIdentity({ workspaceId, accountId: value.id }, signal);
-      if (!isCurrent()) return;
+      if (!isCurrent()) return false;
       const profile = await getAccountProfileSnapshot({ workspaceId, accountId: value.id }, signal);
-      if (!isCurrent()) return;
+      if (!isCurrent()) return false;
       if (identity.id !== value.id || identity.workspaceId !== workspaceId
           || profile.accountId !== value.id || profile.workspaceId !== workspaceId
           || identity.identityVersion !== profile.identityVersion) {
@@ -340,9 +431,11 @@ export function useCreativeInputRuntime(options: {
         workspaceId,
         accountId: value.id,
         page: 1,
-        size: CREATIVE_PAGE_SIZE,
+        size: CREATIVE_CAPABILITY_PAGE_SIZE,
       }, signal);
-      if (!isCurrent()) return;
+      if (!isCurrent()) return false;
+      const identityPlatform = resolvePlatformKey(identity.platformKey);
+      if (identityPlatform) platformKey.value = identityPlatform;
       store.profile = profile;
       store.changeInput({ accountId: value.id, sceneKey: null, presentationSubtype: null });
       selectedName.value = `${identity.name} · ${identity.platformKey} · ${identity.externalAccountId}`;
@@ -353,29 +446,32 @@ export function useCreativeInputRuntime(options: {
         void loadRecommendations();
         void loadHotspotRecommendations();
       }
+      return true;
     } catch (error) {
       if (isCurrent()) appMessage.error(error instanceof Error ? error.message : "账号读取失败");
+      return false;
     } finally {
       if (request === accountSelection) inputBusy.value = "";
     }
   }
   async function chooseRecommendedAccount(value: CreationAccountSuggestion) {
-    if (options.locked() || inputBusy.value || querying.value || store.head) return;
-    await chooseAccount({ id: value.accountId, platformName: value.platformName, externalIdentityHint: "" });
+    if (options.locked() || inputBusy.value || store.head) return false;
+    return chooseAccount({ id: value.accountId, platformKey: value.platformKey,
+      platformName: value.platformName, externalIdentityHint: "" });
   }
   /** 启动器账号 ID 仅为待核验预选；沿用手动选择的身份、画像与场景读取。 */
   async function prefillLaunchAccount(accountId: string) {
     if (options.locked() || inputBusy.value || store.head || store.brief
         || store.input.creationMode !== "social" || store.input.accountId
-        || route.query["launchAccountId"] !== accountId) return;
-    await chooseAccount({ id: accountId, platformName: "", externalIdentityHint: "" }, accountId);
+        || route.query["launchAccountId"] !== accountId) return false;
+    return chooseAccount({ id: accountId, platformName: "", externalIdentityHint: "" }, accountId);
   }
   function loadScenes(page = 1) {
     const accountId = store.input.accountId;
     if (!accountId) return;
     return query(async (signal, apply) => {
       const current = await getPublishCapability(
-        { workspaceId: options.workspaceId(), accountId, page, size: CREATIVE_PAGE_SIZE },
+        { workspaceId: options.workspaceId(), accountId, page, size: CREATIVE_CAPABILITY_PAGE_SIZE },
         signal
       );
       apply(() => {
@@ -390,11 +486,16 @@ export function useCreativeInputRuntime(options: {
   function normalizeSocialCapability(directory: PublishCapabilityDetail) {
     if (store.input.creationMode !== "social") return;
     const availableTypes = creativeContentTypes(directory);
-    const currentType = store.input.contentType;
+    const currentType = store.input.contentType ?? null;
+    const validType = currentType && availableTypes.includes(currentType) ? currentType : null;
     const currentScene = directory.records.find((scene) => scene.sceneKey === store.input.sceneKey);
-    const validType = currentType && availableTypes.includes(currentType) ? currentType : availableTypes[0] ?? null;
-    const validScene = currentScene && validType === currentScene.contentType
-      && creativeSceneSelectable(currentScene, directory) ? currentScene : null;
+    const validScene = validType
+      ? currentScene && validType === currentScene.contentType
+        && creativeSceneSelectable(currentScene, directory)
+        ? currentScene
+        : directory.records.find((scene) => scene.contentType === validType
+          && creativeSceneSelectable(scene, directory)) ?? null
+      : null;
     if (validType !== currentType || (validScene?.sceneKey ?? null) !== (store.input.sceneKey ?? null)) {
       store.changeInput({
         contentType: validType,
@@ -407,10 +508,10 @@ export function useCreativeInputRuntime(options: {
   function chooseScene(value: unknown) {
     if (options.locked() || inputBusy.value || store.head) return;
     const scene = capability.value?.records.find((item) => item.sceneKey === value);
-    if (!scene || !creativeSceneSelectable(scene, capability.value)) return;
+    if (!scene || scene.contentType !== store.input.contentType
+        || !creativeSceneSelectable(scene, capability.value)) return;
     store.changeInput({
       sceneKey: scene.sceneKey,
-      contentType: scene.contentType as CreationContentType,
       presentationSubtype: scene.presentationSubtype,
       ...(scene.contentType === "article" ? { requirements: withoutImageRequirements() } : {}),
     });
@@ -424,20 +525,30 @@ export function useCreativeInputRuntime(options: {
     if (options.locked() || inputBusy.value || store.head || (value !== "article" && value !== "image")) return;
     if (store.input.creationMode === "social"
       && !creativeContentTypes(capability.value).includes(value as CreationContentType)) return;
+    const selectedScene = store.input.creationMode === "social"
+      ? capability.value?.records.find((scene) => scene.contentType === value
+        && creativeSceneSelectable(scene, capability.value))
+      : null;
     store.changeInput({
       contentType: value as CreationContentType,
-      sceneKey: null,
-      presentationSubtype: value === "image" ? "imageGallery" : null,
+      sceneKey: selectedScene?.sceneKey ?? null,
+      presentationSubtype: selectedScene?.presentationSubtype
+        ?? (value === "image" ? "imageGallery" : null),
       ...(value === "article" ? { requirements: withoutImageRequirements() } : {}),
     });
   }
   function changeMode(value: unknown) {
     if (options.locked() || inputBusy.value || store.head || (value !== "general" && value !== "social")) return;
+    const creationMode = value as "general" | "social";
     store.changeInput({
-      creationMode: value,
+      creationMode,
       accountId: null,
       sceneKey: null,
-      presentationSubtype: store.input.contentType === "image" ? "imageGallery" : null,
+      creationMethod: creationMode === "social" ? null : store.input.creationMethod ?? "independent",
+      contentType: creationMode === "social" ? null : store.input.contentType ?? "article",
+      presentationSubtype: creationMode === "social"
+        ? null
+        : (store.input.contentType ?? "article") === "image" ? "imageGallery" : null,
     });
     store.profile = null;
     capability.value = null;
@@ -448,7 +559,7 @@ export function useCreativeInputRuntime(options: {
       store.input.creationMode, options.locked(), store.head?.contentItemId] as const,
     ([identityKey, workspaceId, , mode, locked, itemId]) => {
       if (identityKey && workspaceId && mode === "social" && !locked && !itemId)
-        void loadAccounts(1, "");
+        void loadPlatforms(1);
     },
     { immediate: true, flush: "post" }
   );
@@ -853,7 +964,9 @@ export function useCreativeInputRuntime(options: {
       sequence++;
       controller.abort();
       platforms.value = [];
+      platformError.value = "";
       accounts.value = [];
+      accountError.value = "";
       capability.value = null;
       imageCanvases.value = [];
       imageCanvasError.value = "";
@@ -904,10 +1017,14 @@ export function useCreativeInputRuntime(options: {
       inputBusy.value = "";
       querying.value = false;
       platformKey.value = "";
+      platformLoadSequence++;
+      platformLoading.value = false;
       platformPage.value = 1;
       platformTotal.value = 0;
       accountPage.value = 1;
       accountTotal.value = 0;
+      accountLoadSequence++;
+      accountLoading.value = false;
       scenePage.value = 1;
       platformQuery.value = "";
       accountQuery.value = "";
@@ -980,6 +1097,10 @@ export function useCreativeInputRuntime(options: {
     hotspotSuggestionSequence++;
     accountSuggestionSequence++;
     controller.abort();
+    platformLoadSequence++;
+    accountLoadSequence++;
+    platformLoading.value = false;
+    accountLoading.value = false;
   });
   return {
     hasMediaSource,
@@ -990,10 +1111,12 @@ export function useCreativeInputRuntime(options: {
     platformTotal,
     platformQuery,
     platformKey,
+    platformError,
     accounts,
     accountPage,
     accountTotal,
     accountQuery,
+    accountError,
     selectedName,
     capability,
     scenePage,
@@ -1028,6 +1151,8 @@ export function useCreativeInputRuntime(options: {
     userAngle,
     inputBusy,
     querying,
+    platformLoading,
+    accountLoading,
     loadPlatforms,
     loadAccounts,
     choosePlatform,

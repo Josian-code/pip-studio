@@ -1,4 +1,5 @@
 import { onBeforeUnmount, ref, watch, type Ref } from "vue";
+import { normalizePlatformKey } from "@/entities/platform";
 import { pagePlatformAccounts, pageWorkspacePlatforms } from "@/features/account";
 import type { PlatformAccountSummary, WorkspacePlatformSummary } from "@/features/account";
 import { listCreativeRecords } from "../api/creative-record.api";
@@ -72,6 +73,13 @@ export function useCreationLauncherRuntime(options: {
 
   async function loadAccounts(page = 1) {
     if (!active()) return;
+    if (!platformKey.value) {
+      accounts.value = [];
+      accountPage.value = 1;
+      accountTotal.value = 0;
+      accountsError.value = "";
+      return;
+    }
     accountController.abort();
     accountController = new AbortController();
     const signal = accountController.signal;
@@ -101,8 +109,16 @@ export function useCreationLauncherRuntime(options: {
 
   function choosePlatform(value: unknown) {
     platformKey.value = typeof value === "string" ? value : "";
-    selectedPlatform.value = platforms.value.find((item) => item.platformKey === platformKey.value) ?? null;
-    void loadAccounts();
+    selectedPlatform.value = platforms.value.find(
+      (item) => item.platformKey === platformKey.value
+        || normalizePlatformKey(item.platformKey) === normalizePlatformKey(platformKey.value),
+    ) ?? null;
+    accountPage.value = 1;
+    accountTotal.value = 0;
+    accounts.value = [];
+    accountQuery.value = "";
+    accountsError.value = "";
+    if (platformKey.value) void loadAccounts();
   }
 
   async function loadRecent() {
@@ -157,7 +173,6 @@ export function useCreationLauncherRuntime(options: {
       recentLoading.value = false;
       if (active()) {
         void loadPlatforms();
-        void loadAccounts();
         void loadRecent();
       }
     },

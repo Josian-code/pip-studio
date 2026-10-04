@@ -77,6 +77,7 @@ type AccountFormField =
   | "topics"
   | "wechatAppId"
   | "wechatAuthor"
+  | "wechatSecret"
   | "writingPersona";
 
 type TailConfig = {
@@ -278,6 +279,7 @@ export function useSettingsRuntime(options: SettingsRuntimeOptions = {}) {
       accountId: null,
       name: "",
       wechatAppId: "",
+      wechatSecret: "",
       wechatAuthor: "",
       topics: "",
       styleProfile: "",
@@ -322,6 +324,7 @@ export function useSettingsRuntime(options: SettingsRuntimeOptions = {}) {
         accountId: selected.id || null,
         name: selected.name || "",
         wechatAppId: selected.wechatAppId || "",
+        wechatSecret: selected.wechatSecret || "",
         wechatAuthor: selected.wechatAuthor || "",
         topics: Array.isArray(selected.topics) ? selected.topics.join("\n") : "",
         styleProfile: selected.styleProfile || "",

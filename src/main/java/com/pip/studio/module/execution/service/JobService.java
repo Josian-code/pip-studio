@@ -222,13 +222,15 @@ public class JobService {
             savedOutput.setAll((ObjectNode) output);
         } else if (output != null && output.isObject()) {
             output.fields().forEachRemaining(field -> {
-                if (!"published".equals(field.getKey()) && !savedOutput.hasNonNull(field.getKey())) {
+                if (!savedOutput.hasNonNull(field.getKey())) {
                     savedOutput.set(field.getKey(), field.getValue());
                 }
             });
         }
+        // 旧任务的 published 字段是历史实现遗留值，不能继续暴露为公开发布事实。
+        // 对晚到回执和正常收尾都统一移除；历史任务仍可通过 legacy reconciliation 读取原始线索。
+        savedOutput.remove("published");
         if (late || "unknown".equals(status)) {
-            savedOutput.remove("published");
             savedOutput.put("externalEffectUnknown", true);
         }
         String savedStatus = late ? "unknown" : status;

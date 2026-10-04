@@ -9,6 +9,7 @@ import type { AccountProfileSnapshot } from "@/features/account";
 const mocks = vi.hoisted(() => ({
   route: { query: { launchAccountId: "12" } as Record<string, string> },
   pageAccounts: vi.fn(),
+  pagePlatforms: vi.fn(),
   identity: vi.fn(),
   profile: vi.fn(),
   capability: vi.fn(),
@@ -21,7 +22,7 @@ vi.mock("@vueuse/core", () => ({
 }));
 vi.mock("@/features/account", () => ({
   pagePlatformAccounts: mocks.pageAccounts,
-  pageWorkspacePlatforms: vi.fn(),
+  pageWorkspacePlatforms: mocks.pagePlatforms,
   getPlatformAccountIdentity: mocks.identity,
   getAccountProfileSnapshot: mocks.profile,
   saveAccountProfile: mocks.saveProfile,
@@ -62,6 +63,7 @@ describe("creation launch account preselection", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.route.query = reactive({ launchAccountId: "12" });
+    mocks.pagePlatforms.mockResolvedValue({ records: [], totalCount: 0 });
     pinia = createPinia();
     setActivePinia(pinia);
     store = useCreativeWorkspaceStore();
@@ -121,6 +123,60 @@ describe("creation launch account preselection", () => {
 
     directory.resolve({ records: [], totalCount: 0 });
     await nextTick();
+  });
+
+  it("switches platform immediately and clears the previous account context", async () => {
+    mocks.pageAccounts.mockResolvedValue({ records: [], totalCount: 0 });
+    mocks.pagePlatforms.mockResolvedValue({ records: [{
+      platformKey: "wechat_mp", name: "微信公众号", catalogAvailable: true, status: "active",
+      accountCount: 1, allowAddAccount: true, allowPrepare: true, allowSubmit: true,
+    }], totalCount: 1 });
+    const previousProfile = accountProfile();
+    store.changeInput({ creationMode: "social", accountId: "12", sceneKey: "wechat_mp.article",
+      presentationSubtype: "article" });
+    store.profile = previousProfile;
+    mount();
+    await runtime.loadPlatforms();
+
+    await runtime.choosePlatform({ key: "wechat-official" });
+    expect(runtime.platformKey.value).toBe("wechat_mp");
+    expect(runtime.accountLoading.value).toBe(false);
+    expect(store.input.accountId).toBeNull();
+    expect(store.input.sceneKey).toBeNull();
+    expect(store.profile).toBeNull();
+    expect(mocks.pageAccounts).toHaveBeenLastCalledWith({
+      workspaceId: "1", platformKey: "wechat_mp", page: 1, size: 20, query: "",
+    }, expect.any(AbortSignal));
+  });
+
+  it("loads the complete platform catalog for the creation picker", async () => {
+    mocks.pagePlatforms.mockResolvedValue({
+      records: [{
+        platformKey: "wechat_mp", name: "微信公众号", catalogAvailable: true, status: "active",
+        accountCount: 1, allowAddAccount: true, allowPrepare: true, allowSubmit: true,
+      }],
+      totalCount: 1,
+    });
+    mount();
+    await runtime.loadPlatforms();
+    expect(mocks.pagePlatforms).toHaveBeenLastCalledWith({
+      workspaceId: "1", page: 1, size: 100, onlyMine: false, query: "",
+    }, expect.any(AbortSignal));
+  });
+
+  it("uses the account platform key when selecting an account outside the platform list", async () => {
+    mocks.identity.mockResolvedValue({
+      id: "12", workspaceId: "1", identityVersion: 3, name: "账号", platformKey: "wechat_mp",
+      externalAccountId: "public-1",
+    });
+    mocks.profile.mockResolvedValue(accountProfile());
+    mocks.capability.mockResolvedValue({ records: [], directoryBlockers: [] });
+    mount();
+    await runtime.loadPlatforms();
+    await runtime.chooseAccount({ id: "12", platformKey: "wechat_mp", platformName: "微信公众号",
+      externalIdentityHint: "***-1" });
+    expect(runtime.platformKey.value).toBe("wechat_mp");
+    expect(store.input.accountId).toBe("12");
   });
 
   it("discards a preselection whose route id changed before identity verification", async () => {

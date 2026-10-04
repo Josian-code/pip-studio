@@ -1,7 +1,7 @@
 import type { CreativeBriefInput } from "../api/creative-brief.api";
 
 /** 新建创作的步骤只组织输入顺序；权限、资格与保存仍由服务端决定。 */
-export type CreativeInputStep = 0 | 1 | 2;
+export type CreativeInputStep = 0 | 1 | 2 | 3 | 4;
 
 /** 仅表达条件面板导航，不代表条件已保存、审阅或获得收费授权。 */
 export type CreativeInputNavigationResult =
@@ -16,21 +16,7 @@ export interface CreativeInputPanelNavigation {
   revealInputStep(step?: CreativeInputStep): CreativeInputNavigationResult;
 }
 
-/** 进入下一步前的最小用户输入，不能替代 Brief 校验或平台资格。 */
-export function creativeInputStepIssue(input: CreativeBriefInput, step: CreativeInputStep): string {
-  if (step === 0) {
-    if (input.creationMode === "social" && !input.accountId) return "请选择账号，或切换到通用创作";
-    // 社交模式的内容形式位于第二步，首步只负责确定账号；
-    // 通用模式则在首步同时确定目标内容形式。
-    if (input.creationMode === "general"
-      && input.contentType !== "article" && input.contentType !== "image") {
-      return "请选择当前可创作的内容形式";
-    }
-    return "";
-  }
-  if (step === 2) return "";
-  if (input.contentType !== "article" && input.contentType !== "image") return "请选择当前可创作的内容形式";
-  if (input.creationMode === "social" && !input.sceneKey) return "请选择账号对应的平台场景";
+function sourceIssue(input: CreativeBriefInput): string {
   const sources = input.sources ?? [];
   switch (input.creationMethod) {
     case "inspiration":
@@ -47,4 +33,28 @@ export function creativeInputStepIssue(input: CreativeBriefInput, step: Creative
     default:
       return "请选择创作方式";
   }
+}
+
+/** 进入下一步前的最小用户输入，不能替代 Brief 校验或平台资格。 */
+export function creativeInputStepIssue(input: CreativeBriefInput, step: CreativeInputStep): string {
+  if (step === 0) {
+    if (input.creationMode === "social" && !input.accountId) return "请选择账号，或切换到通用创作";
+    if (input.creationMode === "general"
+      && input.contentType !== "article" && input.contentType !== "image") {
+      return "请选择当前可创作的内容形式";
+    }
+    return "";
+  }
+  if (step === 1) {
+    if (!input.creationMethod) return "请选择创作方式";
+    return input.creationMode === "social" ? sourceIssue(input) : "";
+  }
+  if (step === 2) return sourceIssue(input);
+  if (step === 3) {
+    if (input.contentType !== "article" && input.contentType !== "image") return "请选择当前可创作的内容形式";
+    if (input.creationMode === "social" && !input.sceneKey) return "请选择账号对应的平台场景";
+    return "";
+  }
+  if (step === 4) return "";
+  return "";
 }

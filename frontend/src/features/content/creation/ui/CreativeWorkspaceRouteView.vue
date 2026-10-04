@@ -46,6 +46,7 @@ const {
   loading,
   available,
   locked,
+  inputLocked,
   pendingLabel,
   pendingReadOnly,
   recoveryPending,
@@ -84,8 +85,9 @@ const {
   factConflicts,
   unresolvedFactConflicts,
 } = runtime;
-const { status: documentSaveStatus, error: documentSaveError, pending: documentSavePending } = documentPersistence;
+const { error: documentSaveError, pending: documentSavePending } = documentPersistence;
 const controlsLocked = computed(() => locked.value || inputBusy.value);
+const inputFinalStep = computed<0 | 3 | 4>(() => store.input.creationMode === "social" ? 4 : 3);
 const mainActionDisabled = computed(() => navigationBusy.value || inputBusy.value || documentInteracting.value
   || Boolean(flow.value.disabledReason && flow.value.mainAction !== "repair"));
 const mainActionIcon = computed(() => guidedMainAction.value ? ChevronRight : ({
@@ -94,23 +96,43 @@ const mainActionIcon = computed(() => guidedMainAction.value ? ChevronRight : ({
   reviewMethod: Sparkles, prepareGeneration: Sparkles, startGeneration: Sparkles,
   freezeWork: Save, enterDelivery: Check,
 })[flow.value.mainAction]);
-const conditionStep = ref<0 | 1 | 2>(0);
+const conditionStep = ref<0 | 1 | 2 | 3 | 4>(0);
 const inputPanel = ref<CreativeInputPanelNavigation | null>(null);
-const guidedMainAction = computed(() => !store.head && conditionStep.value < 2
+const guidedMainAction = computed(() => store.input.creationMode !== "social" && !store.head
+  && conditionStep.value < inputFinalStep.value
   && (flow.value.mainAction === "nextInput" || flow.value.mainAction === "prepareGeneration"));
-const mainActionLabel = computed(() => guidedMainAction.value ? "下一步" : flow.value.label);
+const mainActionLabel = computed(() => {
+  if (store.input.creationMode === "social" && !store.head) return "进入编辑器";
+  if (!guidedMainAction.value) return flow.value.label;
+  return "下一步";
+});
 async function handleMainAction() {
   if (mainActionDisabled.value) return;
   const action = flow.value.mainAction;
+  if (!store.head && store.input.creationMode === "social") {
+    await enterEditor();
+    return;
+  }
   if (!store.head && (action === "nextInput" || action === "prepareGeneration")) {
     store.panel = "conditions";
     if (inputPanel.value?.advanceGuidedInput().kind !== "ready") return;
   } else if (action === "repair" || action === "readSources" || action === "adoptSources"
       || action === "reviewMethod") {
     store.panel = "conditions";
-    inputPanel.value?.revealInputStep(action === "repair" ? undefined : 1);
+    const targetStep = action === "repair"
+      ? undefined
+      : action === "readSources" || action === "adoptSources" || action === "reviewMethod"
+        ? store.input.creationMode === "social" ? 1 : 2
+        : 1;
+    inputPanel.value?.revealInputStep(targetStep);
   }
   await runtime.executeMainAction();
+}
+async function enterEditor() {
+  if (mainActionDisabled.value || store.head) return;
+  const saved = await runtime.saveConditions();
+  if (saved?.kind === "blocked" || !store.brief || store.inputDirty) return;
+  await runtime.createWork();
 }
 const selected = computed(() => store.selectedRevision);
 const sourceNeeded = computed(() => Boolean(store.input.sources?.length && !store.brief?.sourceSnapshotId));
@@ -290,8 +312,10 @@ function applyFactNote(conflictKey: string, value: string | null) {
 <template>
   <main class="creative-workspace">
     <header class="creative-row creative-header">
-      <h1><component :is="store.input.contentType === 'image' ? Images : FileText" class="size-5"
-        aria-hidden="true" />{{ store.input.contentType === "image" ? "图片创作" : "图文创作" }}</h1>
+      <h1><component :is="store.input.creationMode === 'social' || store.input.contentType !== 'image' ? FileText : Images"
+        class="size-5" aria-hidden="true" />{{ store.input.creationMode === "social"
+          ? "社交媒体创作"
+          : store.input.contentType === "image" ? "图片创作" : "图文创作" }}</h1>
       <div class="creative-row">
         <AppButton :icon="RefreshCw" :disabled="navigationBusy || !available" @click="runtime.refresh"
           >刷新状态</AppButton
@@ -309,7 +333,7 @@ function applyFactNote(conflictKey: string, value: string | null) {
     </section>
     <template v-else>
       <p v-if="inspirationReturn"><RouterLink :to="inspirationReturn">返回所选热点</RouterLink></p>
-      <div class="studio-workspace-tabbar">
+      <div class="studio-workspace-tabbar" :class="{ 'is-hidden': store.panel === 'conditions' }">
         <div class="studio-workspace-tabs" role="group" aria-label="创作工作区">
           <button
             type="button"
@@ -333,20 +357,14 @@ function applyFactNote(conflictKey: string, value: string | null) {
             <span class="studio-workspace-tab-label">平台准备</span>
           </button>
         </div>
-        <span role="status" aria-live="polite">{{
-          busy ||
-          (store.panel === "document"
-            ? documentSaveStatus
-            : store.inputDirty
-              ? "有未保存条件"
-              : store.brief
-                ? "条件已保存"
-                : "条件尚未保存")
-        }}</span>
       </div>
-      <div class="creative-row creative-header">
+      <div v-if="store.head || store.panel !== 'conditions'" class="creative-row creative-header">
         <div class="creative-row">
-          <AppButton type="primary" :icon="mainActionIcon" :disabled="mainActionDisabled"
+          <AppButton
+            v-if="store.head || store.panel !== 'conditions'"
+            type="primary"
+            :icon="mainActionIcon"
+            :disabled="mainActionDisabled"
             @click="handleMainAction">{{ mainActionLabel }}</AppButton>
           <AppButton v-if="store.head && !store.generationIntent" :icon="Sparkles"
             :disabled="controlsLocked || generationUnresolved || analysisUnresolved || editUnresolved"
@@ -384,46 +402,12 @@ function applyFactNote(conflictKey: string, value: string | null) {
           ref="inputPanel"
           :workspace-id="workspaceId"
           :identity="identity"
-          :locked="locked"
+          :locked="inputLocked"
           @busy-change="inputBusy = $event"
           @step-change="conditionStep = $event"
+          @finish="enterEditor"
           @adopt-hotspot="runtime.adoptHotspot"
         />
-        <section class="creative-input-section">
-          <div class="creative-row">
-            <AppButton :icon="Save" :disabled="controlsLocked || !store.head && conditionStep !== 2"
-              @click="runtime.saveConditions">保存条件</AppButton>
-            <AppButton
-              v-if="!store.head"
-              :icon="FileText"
-              :disabled="
-                controlsLocked ||
-                conditionStep !== 2 ||
-                !store.brief ||
-                store.inputDirty ||
-                (store.input.creationMode === 'social' && !store.input.sceneKey)
-              "
-              @click="runtime.createWork"
-              >进入工作区</AppButton
-            >
-          </div>
-          <ul v-if="store.brief && !store.inputDirty" class="creative-issues">
-            <li
-              v-for="issue in store.brief.preview.issues.filter(
-                (item) =>
-                  ![
-                    'inputFreezePending',
-                    'generationPolicyPending',
-                    'platformConstraintsPending',
-                    'sourceRevalidationPending',
-                  ].includes(item.code)
-              )"
-              :key="issue.code"
-            >
-              {{ issue.message }}
-            </li>
-          </ul>
-        </section>
         <section v-if="store.input.sources?.length" class="creative-input-section">
           <div class="creative-row">
             <h2>来源证据</h2>
@@ -727,7 +711,6 @@ function applyFactNote(conflictKey: string, value: string | null) {
           <section class="creative-input-section">
             <h2>{{ store.head.contentType === "image" ? "图片创作" : "AI 创作" }}</h2>
             <p v-if="sourceNeeded">尚未采用来源证据。</p>
-            <p v-if="store.inputDirty">创作条件尚未保存。</p>
             <div class="creative-actions">
               <AppButton
                 v-if="!store.inputVersion && store.generationIntent"

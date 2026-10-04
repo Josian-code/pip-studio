@@ -106,6 +106,7 @@ export {
 export type { AccountRecord } from "./types";
 export { useSettingsStore } from "./model/state";
 export { default as AccountConfigEditor } from "./ui/AccountConfigEditor.vue";
+export { default as AccountSummaryCard } from "./ui/AccountSummaryCard.vue";
 export { default as AccountSelectorPanel } from "./ui/AccountSelectorPanel.vue";
 export { default as IdentitySettingsPanel } from "./ui/IdentitySettingsPanel.vue";
 export { default as SettingsPageView } from "./ui/SettingsPageView.vue";

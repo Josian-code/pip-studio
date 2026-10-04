@@ -141,33 +141,4 @@ SELECT
 WHERE NOT EXISTS (SELECT 1 FROM tb_style_library WHERE f_id = 1101000000005101);
 
 
-INSERT INTO tb_media_asset (
-    f_id, f_workspace_id, f_content_item_id, f_platform_account_id, f_asset_type,
-    f_source_type, f_storage_kind, f_storage_key, f_file_name,
-    f_content_type, f_size_bytes, f_checksum, f_width, f_height, f_prompt,
-    f_status, f_meta_json, f_create_user_id, f_update_user_id
-)
-SELECT
-    1101000000005201,
-    1101000000000101,
-    1101000000004001,
-    1101000000002101,
-    'cover',
-    'system_seed',
-    'static',
-    'template_assets/design_asset_registry/assets.json',
-    'demo-cover-placeholder.json',
-    'application/json',
-    0,
-    '',
-    900,
-    383,
-    '中性工作台风格的公众号封面占位',
-    'active',
-    '{"seed":"module-baseline"}',
-    1101000000000001,
-    1101000000000001
-WHERE NOT EXISTS (SELECT 1 FROM tb_media_asset WHERE f_id = 1101000000005201);
-
-
 COMMIT;

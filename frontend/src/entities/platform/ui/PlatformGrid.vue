@@ -8,9 +8,11 @@ defineOptions({ name: "PlatformGrid" });
 const props = withDefaults(
   defineProps<{
     entries?: PlatformEntry[] | undefined;
+    disabled?: boolean;
   }>(),
   {
     entries: () => platformEntries,
+    disabled: false,
   }
 );
 
@@ -27,6 +29,7 @@ const emit = defineEmits<{
       type="button"
       class="platform-grid-vue-item"
       :class="{ enabled: item.mvpEnabled }"
+      :disabled="props.disabled"
       @click="emit('select', item)"
     >
       <PlatformLogo :entry="item" />
@@ -107,6 +110,16 @@ const emit = defineEmits<{
   filter:
     drop-shadow(0 0 0.5px rgb(29 29 31 / 28%))
     drop-shadow(0 1px 2px rgb(29 29 31 / 10%));
+}
+
+.platform-grid-vue-item:disabled {
+  cursor: progress;
+  opacity: 0.62;
+}
+
+.platform-grid-vue-item:disabled:hover :deep(.platform-logo-vue) {
+  transform: none;
+  box-shadow: none;
 }
 
 .platform-grid-vue-item strong {

@@ -217,6 +217,8 @@ interface PlatformAccountSavePayload extends AccountApiRecord {
   topics?: string[] | string | undefined;
   wechatAppid?: string | undefined;
   wechatAuthor?: string | undefined;
+  /** 仅允许把服务端脱敏占位符回传；真实 Secret 走独立确认接口。 */
+  wechatSecret?: string | undefined;
   writingPersona?: string | undefined;
 }
 
@@ -254,6 +256,7 @@ function toPlatformAccountSavePayload(payload: SaveAccountPayload): PlatformAcco
     topics: payload.topics,
     wechatAppid: payload.wechatAppId,
     wechatAuthor: payload.wechatAuthor,
+    wechatSecret: payload.wechatSecret === "***" ? payload.wechatSecret : undefined,
     writingPersona: payload.writingPersona,
   };
 }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { CalendarClock, CircleUserRound, Pencil, Search, Target, Trash2 } from "lucide-vue-next";
-import { PlatformGrid, PlatformLogo, normalizePlatformKey, platformEntries } from "@/entities/platform";
+import { Pencil, Search, Trash2 } from "lucide-vue-next";
+import { PlatformGrid, normalizePlatformKey, platformEntries } from "@/entities/platform";
 import type { PlatformEntry } from "@/entities/platform";
 import {
   AppAlert,
@@ -15,9 +15,9 @@ import {
 import type { PlatformAccountSummary, SettingsOption, SettingsPayload } from "../api";
 import type { AccountConfigTab, AccountRecord } from "../types";
 import AccountConfigEditor from "./AccountConfigEditor.vue";
+import AccountSummaryCard from "./AccountSummaryCard.vue";
 import GeneralAccountEditor from "./GeneralAccountEditor.vue";
 import AccountProfileSettingsPanel from "./AccountProfileSettingsPanel.vue";
-import { useAccountPlatformPicker } from "../model/runtime/useAccountPlatformPicker";
 import { useSettingsAccountDirectory } from "../model/runtime/useSettingsAccountDirectory";
 
 type AccountForm = AccountRecord & {
@@ -36,6 +36,7 @@ type AccountForm = AccountRecord & {
   tone?: string | undefined;
   topics?: string | undefined;
   wechatAppId?: string | undefined;
+  wechatSecret?: string | undefined;
   wechatAuthor?: string | undefined;
   writingPersona?: string | undefined;
 };
@@ -70,7 +71,6 @@ const dragOverAccountKey = ref("");
 const lastAccountDragAt = ref(0);
 const pendingAccountDelete = ref<PlatformAccountSummary | null>(null);
 const matrixManagementEnabled: boolean = false;
-const defaultPlatformEntry = platformEntries.find((entry) => entry.key === "wechat-official") as PlatformEntry;
 
 const props = defineProps<{
   workspaceId?: string | number | null | undefined;
@@ -127,12 +127,6 @@ const {
   goTo: goToAccountPage,
 } = accountDirectory;
 const generalEditor = computed(() => normalizePlatformKey(props.editorPlatformKey) !== "wechat-official");
-const platformPicker = useAccountPlatformPicker(() => props.workspaceId);
-const {
-  records: directoryRecords, query: directoryQuery, page: directoryPage,
-  totalCount: directoryTotal, loading: directoryLoading, error: directoryError,
-  load: loadDirectory, search: searchDirectory, goTo: goToDirectoryPage,
-} = platformPicker;
 const activePlatform = computed(() => platformEntries.find((item) => item.key === selectedPlatformKey.value) || null);
 const accountPlatformEntries = computed(() => platformEntries.filter((item) => item.key !== "other"));
 const showMatrixView = computed(() => matrixManagementEnabled && props.accountView === "matrix");
@@ -149,14 +143,6 @@ const pendingAccountDeleteOpen = computed({
   set: (open) => {
     if (!open) pendingAccountDelete.value = null;
   },
-});
-const filteredPlatformEntries = computed(() => {
-  const keyword = accountSearchText.value.trim().toLowerCase();
-  if (!keyword) return accountPlatformEntries.value;
-  return accountPlatformEntries.value.filter((item) => {
-    const text = `${item.label} ${item.description || ""}`.toLowerCase();
-    return text.includes(keyword);
-  });
 });
 const orderedFilteredAccounts = computed(() => {
   const visibleAccounts = accountOptions.value;
@@ -193,20 +179,6 @@ function accountPlatformKey(item: PlatformAccountSummary) {
 
 function accountPlatformEntry(item: PlatformAccountSummary) {
   return platformEntries.find((entry) => entry.key === accountPlatformKey(item)) || null;
-}
-
-function accountInitial(item: PlatformAccountSummary) {
-  return String(item.name || item.platformName || "账")
-    .trim()
-    .slice(0, 1);
-}
-
-function accountTopicLabel(item: PlatformAccountSummary) {
-  return item.topicPreview.length ? item.topicPreview.slice(0, 2).join(" / ") : item.audienceSummary || "未设置定位";
-}
-
-function accountPlanLabel(item: PlatformAccountSummary) {
-  return item.active ? "当前使用" : "可切换账号";
 }
 
 function reorderAccountCards(sourceKey: string, targetKey: string) {
@@ -292,24 +264,7 @@ function confirmAccountDelete() {
 }
 
 function openAccountPicker() {
-  if (isPlatformFiltered.value && activePlatform.value?.key === "wechat-official") {
-    openSelectedPlatformAccount();
-    return;
-  }
   accountPickerOpen.value = true;
-  void loadDirectory();
-}
-
-function openSelectedPlatformAccount() {
-  if (!activePlatform.value) {
-    accountPickerOpen.value = true;
-    return;
-  }
-  if (activePlatform.value.key === "wechat-official") {
-    openWechatConfig();
-    return;
-  }
-  openAccountPicker();
 }
 
 function selectPlatformAccount(platform: PlatformEntry | string) {
@@ -319,15 +274,8 @@ function selectPlatformAccount(platform: PlatformEntry | string) {
     openWechatConfig();
     return;
   }
-  directoryQuery.value = typeof platform === "string" ? platformKey : platform.label;
-  accountPickerOpen.value = true;
-  searchDirectory();
-}
-
-function selectDirectoryPlatform(platform: { platformKey: string; allowAddAccount: boolean; catalogAvailable: boolean }) {
-  if (!platform.allowAddAccount || !platform.catalogAvailable) return;
   accountPickerOpen.value = false;
-  emit("open-platform-account", platform.platformKey);
+  emit("open-platform-account", platformKey);
 }
 
 function openWechatConfig() {
@@ -430,108 +378,45 @@ watch(
         </template>
 
         <template v-else>
-          <div class="settings-account-toolbar">
-            <div class="settings-account-toolbar-title">
-              <strong>{{ activePlatformLabel }}</strong>
-              <span>{{ accountCountLabel }}</span>
-            </div>
-            <div class="settings-account-tools">
-              <label class="settings-account-search studio-workspace-search" aria-label="搜索平台或账号名称">
-                <Search aria-hidden="true" />
-                <AppInput
-                  v-model:value="accountSearchText"
-                  type="search"
-                  :placeholder="accountSearchPlaceholder"
-                  aria-label="搜索平台或账号名称"
-                />
-              </label>
-              <AppButton type="primary" class="settings-account-add-button" @click="openAccountPicker">
-                {{ addAccountLabel }}
-              </AppButton>
-            </div>
-          </div>
-
           <AppAlert v-if="accountDirectoryError" type="warning" show-icon :message="accountDirectoryError" />
-          <div v-if="!accountDirectoryLoading && !accountTotalCount && !accountDirectoryError" class="settings-account-hub" aria-label="添加账号">
-            <div v-if="isPlatformFiltered" class="settings-account-platform-empty">
-              <strong>{{ activePlatformLabel }}</strong>
-              <p>还没有配置{{ activePlatformLabel }}账号，先完成授权和账号基础配置。</p>
-              <AppButton type="primary" @click="openAccountPicker">{{ addAccountLabel }}</AppButton>
+          <div v-if="accountDirectoryLoading" class="settings-account-platform-empty compact">正在读取账号</div>
+          <template v-else-if="accountTotalCount">
+            <div class="settings-account-toolbar">
+              <div class="settings-account-toolbar-title">
+                <strong>{{ activePlatformLabel }}</strong>
+                <span>{{ accountCountLabel }}</span>
+              </div>
+              <div class="settings-account-tools">
+                <label class="settings-account-search studio-workspace-search" aria-label="搜索平台或账号名称">
+                  <Search aria-hidden="true" />
+                  <AppInput
+                    v-model:value="accountSearchText"
+                    type="search"
+                    :placeholder="accountSearchPlaceholder"
+                    aria-label="搜索平台或账号名称"
+                  />
+                </label>
+                <AppButton type="primary" class="settings-account-add-button" @click="openAccountPicker">
+                  {{ addAccountLabel }}
+                </AppButton>
+              </div>
             </div>
-            <div v-else class="settings-platform-center">
-              <PlatformGrid :entries="filteredPlatformEntries" @select="selectPlatformAccount" />
-            </div>
-          </div>
-
-          <div v-else-if="!accountDirectoryLoading" class="settings-account-card-grid">
-            <template v-if="orderedFilteredAccounts.length">
-              <article
+            <div class="settings-account-card-grid">
+              <AccountSummaryCard
                 v-for="item in orderedFilteredAccounts"
                 :key="accountItemKey(item)"
-                class="settings-account-card"
-                :class="{
-                  'is-dragging': draggedAccountKey === accountItemKey(item),
-                  'is-drop-target': dragOverAccountKey === accountItemKey(item),
-                }"
-                draggable="true"
-                role="button"
-                tabindex="0"
-                :aria-label="`编辑${item.name || '未命名'}账号，拖动可排序`"
-                @click="openAccountEditor(item)"
-                @keydown.enter.prevent="openAccountEditor(item)"
-                @keydown.space.prevent="openAccountEditor(item)"
-                @dragstart="handleAccountDragStart($event, item)"
-                @dragover="handleAccountDragOver($event, item)"
+                :account="item"
+                :platform-entry="accountPlatformEntry(item)"
+                :dragging="draggedAccountKey === accountItemKey(item)"
+                :drop-target="dragOverAccountKey === accountItemKey(item)"
+                :draggable="true"
+                @activate="openAccountEditor(item)"
+                @drag-start="handleAccountDragStart($event, item)"
+                @drag-over="handleAccountDragOver($event, item)"
                 @drop="handleAccountDrop($event, item)"
-                @dragend="handleAccountDragEnd"
+                @drag-end="handleAccountDragEnd"
               >
-                <PlatformLogo
-                  v-if="accountPlatformEntry(item)"
-                  class="settings-account-platform-watermark"
-                  :entry="accountPlatformEntry(item) || defaultPlatformEntry"
-                  aria-hidden="true"
-                />
-                <div class="settings-account-card-top">
-                  <span class="settings-account-avatar" aria-hidden="true">
-                    <span>{{ accountInitial(item) }}</span>
-                  </span>
-                  <div class="settings-account-title">
-                    <strong>{{ item.name || "未命名账号" }}</strong>
-                    <span>{{ item.active ? "当前账号" : item.platformName }}</span>
-                  </div>
-                </div>
-
-                <dl class="settings-account-meta">
-                  <div>
-                    <dt>
-                      <CircleUserRound />
-                      <span>账号标识</span>
-                    </dt>
-                    <dd>{{ item.externalIdentityHint || "未设置" }}</dd>
-                  </div>
-                  <div>
-                    <dt>
-                      <Target />
-                      <span>定位</span>
-                    </dt>
-                    <dd>{{ accountTopicLabel(item) }}</dd>
-                  </div>
-                  <div>
-                    <dt>
-                      <CalendarClock />
-                      <span>计划</span>
-                    </dt>
-                    <dd>{{ accountPlanLabel(item) }}</dd>
-                  </div>
-                </dl>
-
-                <div
-                  class="settings-account-card-foot"
-                  data-account-card-action
-                  @click.stop
-                  @dragstart.stop
-                  @mousedown.stop
-                >
+                <template #actions>
                   <AppTooltip title="编辑账号" placement="top">
                     <AppButton
                       type="link"
@@ -564,44 +449,29 @@ watch(
                       </template>
                     </AppButton>
                   </AppTooltip>
-                </div>
-              </article>
-            </template>
-            <div v-else class="settings-account-platform-empty compact">
-              <strong>暂无{{ activePlatformLabel }}账号</strong>
-              <p>当前筛选下没有账号，新增后会显示在这里。</p>
-              <AppButton type="primary" @click="openAccountPicker">{{ addAccountLabel }}</AppButton>
+                </template>
+              </AccountSummaryCard>
             </div>
-          </div>
-          <div v-if="accountDirectoryLoading" class="settings-account-platform-empty compact">正在读取账号</div>
-          <div v-if="accountTotalCount > 20" class="platform-directory-pager">
-            <AppButton :disabled="accountDirectoryLoading || accountPage <= 1" @click="goToAccountPage(accountPage - 1)">上一页</AppButton>
-            <span>{{ accountPage }} / {{ Math.ceil(accountTotalCount / 20) }}</span>
-            <AppButton :disabled="accountDirectoryLoading || accountPage * 20 >= accountTotalCount" @click="goToAccountPage(accountPage + 1)">下一页</AppButton>
+            <div v-if="accountTotalCount > 20" class="platform-directory-pager">
+              <AppButton :disabled="accountDirectoryLoading || accountPage <= 1" @click="goToAccountPage(accountPage - 1)">上一页</AppButton>
+              <span>{{ accountPage }} / {{ Math.ceil(accountTotalCount / 20) }}</span>
+              <AppButton :disabled="accountDirectoryLoading || accountPage * 20 >= accountTotalCount" @click="goToAccountPage(accountPage + 1)">下一页</AppButton>
+            </div>
+          </template>
+          <div v-else class="settings-account-hub" aria-label="添加账号">
+            <div class="settings-platform-center">
+              <strong>选择平台，添加你的社交媒体账号</strong>
+              <p>先选择平台，再填写账号信息和授权配置。</p>
+              <PlatformGrid :entries="accountPlatformEntries" @select="selectPlatformAccount" />
+            </div>
           </div>
         </template>
       </section>
 
-      <AppModal v-model:open="accountPickerOpen" title="选择平台" :width="760" centered :footer="null">
+      <AppModal v-model:open="accountPickerOpen" title="添加账号" :width="1120" centered :footer="null">
         <div class="settings-platform-picker">
-          <div class="platform-directory-search">
-            <AppInput v-model:value="directoryQuery" placeholder="搜索平台名称" @keydown.enter="searchDirectory" />
-            <AppButton :disabled="directoryLoading" @click="searchDirectory">搜索</AppButton>
-          </div>
-          <AppAlert v-if="directoryError" type="warning" show-icon :message="directoryError" />
-          <div v-for="item in directoryRecords" :key="item.platformKey" class="platform-directory-row">
-            <span>{{ item.name }} <small>{{ item.accountCount }} 个账号</small></span>
-            <AppButton
-              :disabled="!item.catalogAvailable || !item.allowAddAccount"
-              @click="selectDirectoryPlatform(item)"
-            >{{ item.catalogAvailable && item.allowAddAccount ? "选择" : "不可新增" }}</AppButton>
-          </div>
-          <p v-if="!directoryLoading && !directoryRecords.length && !directoryError">暂无可显示的平台</p>
-          <div class="platform-directory-pager">
-            <AppButton :disabled="directoryLoading || directoryPage <= 1" @click="goToDirectoryPage(directoryPage - 1)">上一页</AppButton>
-            <span>{{ directoryPage }} / {{ Math.max(1, Math.ceil(directoryTotal / 20)) }}</span>
-            <AppButton :disabled="directoryLoading || directoryPage * 20 >= directoryTotal" @click="goToDirectoryPage(directoryPage + 1)">下一页</AppButton>
-          </div>
+          <PlatformGrid class="settings-platform-grid-modal"
+            :entries="accountPlatformEntries" @select="selectPlatformAccount" />
         </div>
       </AppModal>
 

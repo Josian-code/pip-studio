@@ -37,6 +37,10 @@ export const CREATIVE_METHOD_OPTIONS: { label: string; value: CreationMethod }[]
 export const CREATIVE_REFRESH_MS = 4000;
 /** 目录数据库分页的单页上限。 */
 export const CREATIVE_PAGE_SIZE = 20;
+/** 创作入口一次铺开平台目录；平台数量远小于账号数量，不需要分页干扰选择。 */
+export const CREATIVE_PLATFORM_PAGE_SIZE = 100;
+/** 平台场景能力接口允许的最大页大小，避免首屏形式汇总漏掉后续场景。 */
+export const CREATIVE_CAPABILITY_PAGE_SIZE = 50;
 /** 创作入口文字资料上传上限，字节数；服务端仍会按真实字节和解析器复查。 */
 export const CREATIVE_TEXT_FILE_BYTES = 1_000_000;
 /** 单张参考图的上传上限，与服务端图片读取一致。 */

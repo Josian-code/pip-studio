@@ -177,6 +177,7 @@ function confirmOpenScene() {
           @click="confirmSwitch"
         >
           {{ state.action.value === 'rollback' ? '回滚至此版本' : '激活此版本' }}
+        </Button>
       </template>
     </template>
     <div v-if="state.requestId.value" class="flex flex-wrap items-center gap-2 border-t border-border pt-4">

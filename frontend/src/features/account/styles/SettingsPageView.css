@@ -158,7 +158,7 @@
 
 .settings-account-tools {
   display: grid;
-  grid-template-columns: minmax(220px, 288px) 132px 132px 144px max-content;
+  grid-template-columns: minmax(220px, 288px) max-content;
   min-width: 0;
   align-items: flex-start;
   justify-content: flex-end;
@@ -464,10 +464,9 @@
 
 .settings-platform-picker {
   display: grid;
-  gap: 12px;
   max-height: min(72dvh, 720px);
   overflow: auto;
-  padding: 20px 28px 28px;
+  padding: 38px 54px 44px;
 }
 
 .platform-directory-search,

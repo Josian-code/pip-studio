@@ -340,6 +340,8 @@ export function normalizePlatformKey(value: unknown, fallback = "wechat-official
  * @returns 匹配的平台入口，不存在时返回 null。
  */
 export function findPlatformEntry(value: unknown) {
-  const key = normalizePlatformKey(value);
+  const raw = String(value ?? "").trim();
+  if (!raw) return null;
+  const key = normalizePlatformKey(raw);
   return platformEntries.find((entry) => entry.key === key) || null;
 }

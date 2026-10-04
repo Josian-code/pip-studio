@@ -200,7 +200,6 @@ public class JobCenterService {
             "externalEffectUnknown",
             "publishPackageId",
             "publish_message",
-            "published",
             "quality_distribution",
             "quality_humanizer",
             "quality_label",

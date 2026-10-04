@@ -10,6 +10,7 @@ import {
   AppFormItem,
   AppInput,
   AppInputNumber,
+  AppInputPassword,
   AppSelect,
   AppSwitch,
   AppTextarea,
@@ -49,6 +50,7 @@ interface AccountForm extends AccountRecord {
   name?: string | undefined;
   wechatAuthor?: string | undefined;
   wechatAppId?: string | undefined;
+  wechatSecret?: string | undefined;
   writingPersona?: string | undefined;
   defaultTheme?: string | undefined;
   audience?: string | undefined;
@@ -170,6 +172,12 @@ function colorValue(colors: Record<string, string>, key: string, fallback: strin
   return typeof value === "string" && value.trim() ? value.trim() : fallback;
 }
 
+function handleConnectionChanged() {
+  // 连接确认成功后只保留服务端脱敏占位符，绝不把 Secret 留在普通表单状态里。
+  emit("update-account-field", "wechatSecret", "***");
+  emit("connection-changed");
+}
+
 </script>
 
 <template>
@@ -238,6 +246,23 @@ function colorValue(colors: Record<string, string>, key: string, fallback: strin
                   @update:value="emit('update-account-field', 'wechatAppId', $event)"
                 />
               </AppFormItem>
+              <AppFormItem class="secret-field">
+                <template #label>
+                  <span class="field-label-help">
+                    Secret
+                    <AppTooltip :title="helpText('wechatSecret')">
+                      <HelpCircle />
+                    </AppTooltip>
+                  </span>
+                </template>
+                <AppInputPassword
+                  :value="accountForm.wechatSecret"
+                  size="large"
+                  autocomplete="new-password"
+                  placeholder="保存后在账号连接中确认配置"
+                  @update:value="emit('update-account-field', 'wechatSecret', $event)"
+                />
+              </AppFormItem>
             </div>
           </section>
 
@@ -245,9 +270,10 @@ function colorValue(colors: Record<string, string>, key: string, fallback: strin
             :workspace-id="workspaceId"
             :account-id="accountForm.accountId ?? null"
             :reported-identity="accountForm.wechatAppId || ''"
+            :secret-draft="accountForm.wechatSecret || ''"
             :disabled="saving || loading"
             @identity-locked="connectionIdentityLocked = $event"
-            @changed="emit('connection-changed')"
+            @changed="handleConnectionChanged"
           />
         </div>
 
