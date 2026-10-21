@@ -67,6 +67,10 @@
                     OR CAST(p.f_alias_json AS text) ILIKE CONCAT('%', #{keyword}, '%')
                 )
             </if>
+            <if test="pagePlatforms and (healthStatus == null or healthStatus == '')">
+                ORDER BY p.f_sort_weight ASC, p.f_platform_name ASC, p.f_platform_key ASC
+                LIMIT #{limit} OFFSET #{offset}
+            </if>
         ),
         filtered_channels AS (
             SELECT
@@ -269,6 +273,44 @@
             FROM filtered_channels
             GROUP BY platform_id
         ),
+        selected_platforms AS MATERIALIZED (
+            SELECT * FROM (
+                SELECT channel_summary.*,
+                       CASE health_rank
+                           WHEN 5 THEN 'blocked' WHEN 4 THEN 'risk' WHEN 3 THEN 'warning'
+                           WHEN 2 THEN 'unknown' ELSE 'healthy' END AS health_status
+                FROM channel_summary
+            ) summary
+            <if test="healthStatus != null and healthStatus != ''">
+                WHERE health_status = #{healthStatus}
+                <if test="pagePlatforms">
+                    ORDER BY platform_sort_weight ASC, platform_name ASC, platform_key ASC
+                    LIMIT #{limit} OFFSET #{offset}
+                </if>
+            </if>
+        ),
+        selected_channels AS MATERIALIZED (
+            SELECT fc.platform_id, fc.channel_id, fc.hotlist_enabled, fc.last_trigger_type,
+                   fc.last_status, fc.last_started_time, fc.last_finished_time,
+                   fc.last_error_code, fc.last_error_message
+            FROM filtered_channels fc
+            JOIN selected_platforms p ON p.platform_id = fc.platform_id
+        ),
+        selected_hotlist_items AS MATERIALIZED (
+            SELECT fc.platform_id, i.f_id,
+                   NULLIF(COALESCE(i.f_cover_source_url, i.f_cover_storage_key, ''), '') IS NOT NULL AS has_cover,
+                   i.f_published_time IS NOT NULL AS has_published_time,
+                   (i.f_current_rank_no &gt; 0 OR i.f_heat_available = true
+                    OR i.f_current_raw_heat_text NOT IN ('', 'unavailable')
+                    OR i.f_metric_json != '{}'::jsonb) AS has_heat_evidence,
+                   i.f_current_rank_no &gt; 0 AS has_rank_evidence,
+                   (i.f_heat_available = true OR i.f_current_raw_heat_text NOT IN ('', 'unavailable')
+                    OR i.f_metric_json != '{}'::jsonb) AS has_metric_evidence
+            FROM selected_channels fc
+            JOIN tb_inspiration_channel_item i ON i.f_channel_id = fc.channel_id
+            WHERE fc.hotlist_enabled = true AND i.f_deleted = 0
+              AND i.f_last_seen_time &gt;= #{itemSince}
+        ),
         latest_run AS (
             SELECT DISTINCT ON (platform_id)
                 platform_id,
@@ -278,7 +320,7 @@
                 last_finished_time,
                 last_error_code,
                 last_error_message
-            FROM filtered_channels
+            FROM selected_channels
             WHERE last_started_time IS NOT NULL OR last_finished_time IS NOT NULL
             ORDER BY
                 platform_id,
@@ -293,7 +335,7 @@
                 COALESCE(SUM(r.f_inserted_count), 0)::integer AS inserted_count_24h,
                 COALESCE(SUM(r.f_updated_count), 0)::integer AS updated_count_24h,
                 COALESCE(SUM(r.f_failed_count), 0)::integer AS failed_count_24h
-            FROM filtered_channels fc
+            FROM selected_channels fc
             JOIN tb_inspiration_collect_record r
               ON r.f_channel_id = fc.channel_id
              AND r.f_started_time &gt;= #{runSince}
@@ -302,24 +344,13 @@
         ),
         hotspot_source_stats AS (
             SELECT
-                fc.platform_id,
+                i.platform_id,
                 h.f_id AS hotspot_id,
-                BOOL_OR(
-                    NULLIF(COALESCE(i.f_cover_source_url, i.f_cover_storage_key, ''), '') IS NOT NULL
-                ) AS has_cover,
-                BOOL_OR(i.f_published_time IS NOT NULL) AS has_published_time,
-                BOOL_OR(
-                    i.f_current_rank_no &gt; 0
-                    OR i.f_heat_available = true
-                    OR i.f_current_raw_heat_text NOT IN ('', 'unavailable')
-                    OR i.f_metric_json != '{}'::jsonb
-                ) AS has_heat_evidence,
-                BOOL_OR(i.f_current_rank_no &gt; 0) AS has_rank_evidence,
-                BOOL_OR(
-                    i.f_heat_available = true
-                    OR i.f_current_raw_heat_text NOT IN ('', 'unavailable')
-                    OR i.f_metric_json != '{}'::jsonb
-                ) AS has_metric_evidence
+                BOOL_OR(i.has_cover) AS has_cover,
+                BOOL_OR(i.has_published_time) AS has_published_time,
+                BOOL_OR(i.has_heat_evidence) AS has_heat_evidence,
+                BOOL_OR(i.has_rank_evidence) AS has_rank_evidence,
+                BOOL_OR(i.has_metric_evidence) AS has_metric_evidence
             FROM tb_hotspot_item h
             CROSS JOIN LATERAL (
                 SELECT source_id::bigint AS channel_item_id
@@ -332,17 +363,11 @@
                 ) source(source_id)
                 WHERE source_id ~ '^[0-9]+$'
             ) source
-            JOIN tb_inspiration_channel_item i
-              ON i.f_id = source.channel_item_id
-             AND i.f_last_seen_time &gt;= #{itemSince}
-             AND i.f_deleted = 0
-            JOIN filtered_channels fc
-              ON fc.channel_id = i.f_channel_id
-             AND fc.hotlist_enabled = true
+            JOIN selected_hotlist_items i ON i.f_id = source.channel_item_id
             WHERE h.f_last_seen_time &gt;= #{itemSince}
               AND h.f_display_status = 'active'
               AND h.f_deleted = 0
-            GROUP BY fc.platform_id, h.f_id
+            GROUP BY i.platform_id, h.f_id
         ),
         item_stats AS (
             SELECT
@@ -371,7 +396,7 @@
                         ELSE 0
                     END
                 ) AS highest_risk_rank
-            FROM filtered_channels fc
+            FROM selected_channels fc
             JOIN tb_inspiration_collect_record r
               ON r.f_channel_id = fc.channel_id
              AND r.f_risk_level != 'normal'
@@ -382,7 +407,7 @@
             SELECT
                 fc.platform_id,
                 MAX(r.f_finished_time) AS last_success_time
-            FROM filtered_channels fc
+            FROM selected_channels fc
             JOIN tb_inspiration_collect_record r
               ON r.f_channel_id = fc.channel_id
              AND r.f_status IN ('succeeded', 'partial_failed')
@@ -398,6 +423,7 @@
                 ) AS favorite_user_increment,
                 COUNT(DISTINCT follow.f_workspace_id) AS favorite_workspace_count
             FROM tb_inspiration_user_follow follow
+            JOIN selected_platforms p ON p.platform_id = follow.f_target_id
             WHERE follow.f_follow_scene = 'hotlist'
               AND follow.f_target_type = 'platform'
               AND follow.f_follow_status = 'active'
@@ -406,7 +432,7 @@
         ),
         channel_follow_stats AS (
             SELECT
-                channel.f_platform_id AS platform_id,
+                channel.platform_id AS platform_id,
                 COUNT(DISTINCT follow.f_id) AS subscription_count,
                 COUNT(DISTINCT follow.f_user_id) AS subscription_user_count,
                 COUNT(DISTINCT follow.f_user_id) FILTER (
@@ -414,14 +440,12 @@
                 ) AS subscription_user_increment,
                 COUNT(DISTINCT follow.f_workspace_id) AS subscription_workspace_count
             FROM tb_inspiration_user_follow follow
-            JOIN tb_inspiration_channel channel
-              ON channel.f_id = follow.f_target_id
-             AND channel.f_deleted = 0
+            JOIN selected_channels channel ON channel.channel_id = follow.f_target_id
             WHERE follow.f_follow_scene = 'subscription'
               AND follow.f_target_type = 'channel'
               AND follow.f_follow_status = 'active'
               AND follow.f_deleted = 0
-            GROUP BY channel.f_platform_id
+            GROUP BY channel.platform_id
         ),
         platform_summary AS (
             SELECT
@@ -465,13 +489,7 @@
                 cs.auth_required_channel_count,
                 cs.disabled_channel_count,
                 cs.collectable_channel_count,
-                CASE cs.health_rank
-                    WHEN 5 THEN 'blocked'
-                    WHEN 4 THEN 'risk'
-                    WHEN 3 THEN 'warning'
-                    WHEN 2 THEN 'unknown'
-                    ELSE 'healthy'
-                END AS health_status,
+                cs.health_status,
                 cs.quality_score,
                 CASE cs.quality_rank
                     WHEN 7 THEN 'disabled'
@@ -535,7 +553,7 @@
                 COALESCE(channel_follow.subscription_user_count, 0) AS subscription_user_count,
                 COALESCE(channel_follow.subscription_user_increment, 0) AS subscription_user_increment,
                 COALESCE(channel_follow.subscription_workspace_count, 0) AS subscription_workspace_count
-            FROM channel_summary cs
+            FROM selected_platforms cs
             LEFT JOIN latest_run latest ON latest.platform_id = cs.platform_id
             LEFT JOIN recent_stats recent ON recent.platform_id = cs.platform_id
             LEFT JOIN item_stats items ON items.platform_id = cs.platform_id
@@ -548,6 +566,7 @@
 
     <select id="listAdminPlatformSummaries"
             resultType="com.pip.studio.module.inspiration.model.dto.InspirationNewsPlatformSummaryRow">
+        <bind name="pagePlatforms" value="true"/>
         <include refid="adminPlatformSummaryCtes"/>
         SELECT
             platform_id,
@@ -623,19 +642,16 @@
             subscription_user_increment,
             subscription_workspace_count
         FROM platform_summary
-        <if test="healthStatus != null and healthStatus != ''">
-            WHERE health_status = #{healthStatus}
-        </if>
         ORDER BY platform_sort_weight ASC, platform_name ASC, platform_key ASC
-        LIMIT #{limit} OFFSET #{offset}
     </select>
 
     <select id="countAdminPlatformSummaries" resultType="java.lang.Long">
+        <bind name="pagePlatforms" value="false"/>
         <include refid="adminPlatformSummaryCtes"/>
-        SELECT COUNT(*)
-        FROM platform_summary
-        <if test="healthStatus != null and healthStatus != ''">
-            WHERE health_status = #{healthStatus}
-        </if>
+        SELECT COUNT(*) FROM
+        <choose>
+            <when test="healthStatus != null and healthStatus != ''">selected_platforms</when>
+            <otherwise>platform_base</otherwise>
+        </choose>
     </select>
 </mapper>

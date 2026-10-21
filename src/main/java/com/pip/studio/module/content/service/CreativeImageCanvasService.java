@@ -34,11 +34,11 @@ public class CreativeImageCanvasService {
      *
      * @param context 明确空间和操作者
      * @param accountId 社交创作的真实账号；通用创作为空
-     * @param sceneKey 社交创作的具体场景；通用创作为空
+     * @param sceneKey 可选发布场景；仅使用账号画像创作时为空
      * @return 可报价画布，实际生成与投递仍分别复核
      */
     public List<CreativeImageCanvasDTO> options(WorkspaceRequestContext context, Long accountId, String sceneKey) {
-        if ((accountId == null) != (sceneKey == null) || accountId != null && accountId <= 0
+        if (sceneKey != null && accountId == null || accountId != null && accountId <= 0
                 || sceneKey != null && (sceneKey.isBlank() || sceneKey.length() > MAX_SCENE_KEY_LENGTH)) {
             throw new BusinessException(Code.PARAM_VERIFY_FAILED);
         }
@@ -46,6 +46,7 @@ public class CreativeImageCanvasService {
             return modelSizes(context);
         }
         var identity = identities.snapshot(context, accountId);
+        if (sceneKey == null) return modelSizes(context);
         var platform = catalog.platform(identity.platformKey());
         var scene = catalog.scene(sceneKey);
         if (!SocialPlatformStatusEnum.ACTIVE.getValue().equals(platform.status())

@@ -2,6 +2,9 @@ package com.pip.studio.config.redis;
 
 public class RedisConstant {
 
+    /** 灵感单媒体播放凭证；后缀为随机 UUID，TTL 30 分钟，只保存授权定位信息，不存媒体字节。 */
+    public static final String INSPIRATION_MEDIA_TICKET = "pip-studio:inspiration:media-ticket:v1:";
+
     /**
      * 三方应用 token 缓存键前缀。
      */
@@ -79,6 +82,9 @@ public class RedisConstant {
      */
     public static final String HOTSPOT_ITEM_CACHE = "pip-studio:hotspot:item:";
 
+    /** 包含时间范围、排名范围和渠道维度的趋势查询短缓存。 */
+    public static final String HOTSPOT_TREND_VIEW_CACHE = "pip-studio:hotspot:trend-view:";
+
     /**
      * 全球热点 6 小时趋势缓存键前缀。结构：trend:6h:{hotspotKey}，TTL 6 到 12 小时，只保存短窗口折线点。
      */
@@ -123,6 +129,16 @@ public class RedisConstant {
      * 资讯选题后台高风险变更影响预览。结构：admin-change-preview:{token}，默认保存 10 分钟，只保存脱敏差异、影响摘要和对象版本。
      */
     public static final String INSPIRATION_ADMIN_CHANGE_PREVIEW = "pip-studio:inspiration:admin-change-preview:";
+
+    /**
+     * 灵感后台总览聚合快照。结构：admin-overview:v1:{range}:{scope}，TTL 15 秒，不保存管理员权限状态。
+     */
+    public static final String INSPIRATION_ADMIN_OVERVIEW = "pip-studio:inspiration:admin-overview:v1:";
+
+    /**
+     * 灵感后台总览快照构建锁。结构：admin-overview-lock:v1:{range}:{scope}，租约 30 秒，协调多实例回源。
+     */
+    public static final String INSPIRATION_ADMIN_OVERVIEW_LOCK = "pip-studio:inspiration:admin-overview-lock:v1:";
 
     /**
      * 已清理订阅条目的短期过期标记。结构：expired-item:{itemId}，仅用于把已知过期深链映射为明确用户状态。

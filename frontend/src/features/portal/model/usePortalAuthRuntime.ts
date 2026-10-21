@@ -39,7 +39,7 @@ type RuntimeError = {
   message?: string | undefined;
 };
 
-const ACCOUNT_NAME_PATTERN = /^\S{3,64}$/;
+const REGISTER_ACCOUNT_NAME_PATTERN = /^\S{3,64}$/;
 const PASSWORD_SPECIAL_PATTERN = /[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]/;
 
 function errorMessage(error: unknown, fallback: string): string {
@@ -146,7 +146,9 @@ export function usePortalAuthRuntime(options: RuntimeOptions = {}) {
     clearErrors();
     const name = form.name.trim();
 
-    if (!ACCOUNT_NAME_PATTERN.test(name)) {
+    if (!name) {
+      errors.name = "请输入账号。";
+    } else if (mode.value === "register" && !REGISTER_ACCOUNT_NAME_PATTERN.test(name)) {
       errors.name = "账号需 3-64 位，可使用邮箱、字母、数字、下划线和常用符号，不要包含空格。";
     }
 

@@ -10,7 +10,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts \
     && npm cache clean --force
 
-COPY server.mjs security.mjs media-policy.mjs page-policy.mjs ./
+COPY server.mjs security.mjs media-policy.mjs page-policy.mjs egress-proxy.mjs browser-runtime.mjs ./
 
 RUN useradd --create-home --uid 10001 pipworker \
     && chown -R pipworker:pipworker /opt/pip-browser

@@ -2,6 +2,7 @@ package com.pip.studio.module.account.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.pip.studio.module.account.entity.TbPlatformScene;
+import com.pip.studio.module.account.model.dto.PlatformContentTypeDTO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import java.util.List;
@@ -9,6 +10,9 @@ import java.util.List;
 /** 平台场景持久化入口。 */
 @Mapper
 public interface TbPlatformSceneMapper extends BaseMapper<TbPlatformScene> {
+    /** 对当前有界平台页去重查询实际场景声明的形式，包括停用场景，不推导有效发送能力。 */
+    List<PlatformContentTypeDTO> selectRegisteredContentTypes(@Param("platformKeys") List<String> platformKeys);
+
     /** 数据库分页前按可选形式过滤，自动 count 与记录共用条件及稳定场景键排序。 */
     com.baomidou.mybatisplus.core.metadata.IPage<TbPlatformScene> selectFilteredPage(
             com.baomidou.mybatisplus.extension.plugins.pagination.Page<TbPlatformScene> page,

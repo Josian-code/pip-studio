@@ -12,6 +12,7 @@ import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.enums.WorkspacePermissionEnum;
 import com.pip.studio.common.enums.SocialPlatformStatusEnum;
 import com.pip.studio.common.result.PageResponseVO;
+import com.pip.studio.common.util.JsonPayloads;
 import com.pip.studio.common.util.TextValues;
 import com.pip.studio.module.account.entity.TbAccountProfile;
 import com.pip.studio.module.account.entity.TbPlatformAccount;
@@ -46,6 +47,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.regex.Pattern;
@@ -246,18 +248,26 @@ public class PlatformAccountService {
     public com.pip.studio.module.account.model.dto.AccountRecommendationCandidatesDTO recommendationCandidateBatch(
             WorkspaceRequestContext context, String contentType, List<String> terms,
             List<String> audienceTerms, List<String> styleTerms) {
+        return recommendationCandidateBatch(context, contentType, terms, audienceTerms, styleTerms, "");
+    }
+
+    /** 成品推荐额外用有界正文匹配完整主题；只影响相关性排序，不改变空间或发布资格。 */
+    public com.pip.studio.module.account.model.dto.AccountRecommendationCandidatesDTO recommendationCandidateBatch(
+            WorkspaceRequestContext context, String contentType, List<String> terms,
+            List<String> audienceTerms, List<String> styleTerms, String contentText) {
         requirePermission(context, WorkspacePermissionEnum.ACCOUNT_READ);
         if (contentType != null && !List.of("article", "image").contains(contentType)
                 || !validRecommendationTerms(terms, 6)
                 || !validRecommendationTerms(audienceTerms, 4)
-                || !validRecommendationTerms(styleTerms, 2)) {
+                || !validRecommendationTerms(styleTerms, 2)
+                || contentText == null || contentText.length() > 6000) {
             throw new BusinessException(Code.PARAM_VERIFY_FAILED);
         }
         List<String> patterns = terms.stream().map(this::searchPattern).toList();
         List<String> audiencePatterns = audienceTerms.stream().map(this::searchPattern).toList();
         List<String> stylePatterns = styleTerms.stream().map(this::searchPattern).toList();
         List<TbPlatformAccount> recalled = platformAccountMapper.selectRecommendationCandidates(
-                context.getWorkspaceId(), contentType, patterns, audiencePatterns, stylePatterns, MAX_PAGE_SIZE + 1);
+                context.getWorkspaceId(), contentType, patterns, audiencePatterns, stylePatterns, contentText, MAX_PAGE_SIZE + 1);
         boolean truncated = recalled.size() > MAX_PAGE_SIZE;
         List<TbPlatformAccount> accounts = truncated ? recalled.subList(0, MAX_PAGE_SIZE) : recalled;
         if (accounts.isEmpty()) {
@@ -283,6 +293,7 @@ public class PlatformAccountService {
      * 从后台统一目录分页读取平台，账号数量只统计当前空间；历史目录缺失时保留查询出口。
      *
      * @param context 空间和操作者，每次重新校验账号读取权限
+     * @param platformKey 可选精确平台键，不从模糊搜索首条推断身份
      * @param query 平台名称或稳定键的字面关键字
      * @param onlyMine true 只显示已记录有效账号的平台；false 同时包含无账号目录
      * @param status 可选目录状态，省略时保留已停用和目录缺失的已有平台
@@ -291,12 +302,12 @@ public class PlatformAccountService {
      * @return 平台聚合分页；目录开关不替代有效能力计算
      */
     public PageResponseVO<WorkspacePlatformSummaryDTO> platformPageForContext(
-            WorkspaceRequestContext context, String query, boolean onlyMine, SocialPlatformStatusEnum status,
+            WorkspaceRequestContext context, String platformKey, String query, boolean onlyMine, SocialPlatformStatusEnum status,
             Integer page, Integer size) {
         requirePermission(context, WorkspacePermissionEnum.ACCOUNT_READ);
         Page<WorkspacePlatformSummaryDTO> pagination = accountPage(page, size);
         var result = platformAccountMapper.selectWorkspacePlatformPage(
-                pagination, context.getWorkspaceId(), searchPattern(query), onlyMine,
+                pagination, context.getWorkspaceId(), searchText(platformKey, MAX_PLATFORM_KEY_LENGTH), searchPattern(query), onlyMine,
                 status == null ? "" : status.getValue(), STATUS_ACTIVE);
         return new PageResponseVO<>(result.getRecords(), result.getTotal());
     }
@@ -631,8 +642,9 @@ public class PlatformAccountService {
         if (affected != 1) {
             throw new BusinessException(Code.ACCOUNT_VERSION_CONFLICT);
         }
-        accountProfileService.saveSettingsProfile(context, account.getId(), safeForm);
-        upsertPublishPreference(workspaceId, userId, account.getId(), safeForm);
+        var profile = accountProfileService.saveSettingsProfile(context, account.getId(), safeForm);
+        upsertPublishPreference(workspaceId, userId, account.getId(), safeForm,
+                profile.schemaVersion() == com.pip.studio.module.account.model.dto.AccountProfileSpecDTO.SCHEMA_VERSION);
         return PlatformAccountSaveVO.builder()
                 .ok(true)
                 .accountId(account.getId())
@@ -665,31 +677,61 @@ public class PlatformAccountService {
         }
         Long workspaceId = context.getWorkspaceId();
         Long userId = context.getOperatorUserId();
-        TbPlatformAccount account = requirePlatformAccount(workspaceId, accountId);
-        boolean deletedActiveAccount = Boolean.TRUE.equals(account.getActive());
-        platformAccountMapper.update(null, new LambdaUpdateWrapper<TbPlatformAccount>()
-                .eq(TbPlatformAccount::getWorkspaceId, workspaceId)
-                .eq(TbPlatformAccount::getId, account.getId())
-                .eq(TbPlatformAccount::getStatus, STATUS_ACTIVE)
-                .set(TbPlatformAccount::getStatus, STATUS_DELETED)
-                .set(TbPlatformAccount::getActive, false)
-                .set(TbPlatformAccount::getUpdateUserId, userId)
-                .set(TbPlatformAccount::getUpdateTime, LocalDateTime.now()));
+        platformAccountMapper.lockWorkspaceAccountIds(workspaceId);
+        requirePlatformAccount(workspaceId, accountId);
+        if (platformAccountMapper.retireAccount(workspaceId, accountId, userId) != 1)
+            throw new BusinessException(Code.ACCOUNT_VERSION_CONFLICT);
+    }
 
-        if (!deletedActiveAccount) {
-            return;
-        }
-        TbPlatformAccount nextAccount = activePlatformAccount(workspaceId);
-        if (nextAccount == null) {
-            return;
-        }
-        platformAccountMapper.update(null, new LambdaUpdateWrapper<TbPlatformAccount>()
-                .eq(TbPlatformAccount::getWorkspaceId, workspaceId)
-                .eq(TbPlatformAccount::getId, nextAccount.getId())
-                .eq(TbPlatformAccount::getStatus, STATUS_ACTIVE)
-                .set(TbPlatformAccount::getActive, true)
-                .set(TbPlatformAccount::getUpdateUserId, userId)
-                .set(TbPlatformAccount::getUpdateTime, LocalDateTime.now()));
+    /** 只修改共享默认位；删除默认明确清除，旧查询入口仍可按既有回退读取账号。 */
+    @Transactional(rollbackFor = Exception.class)
+    public com.pip.studio.module.account.model.vo.WorkspaceDefaultAccountVO saveWorkspaceDefault(
+            WorkspaceRequestContext context, com.pip.studio.module.account.model.form.WorkspaceDefaultAccountSaveForm form) {
+        return saveWorkspaceDefault(context, form, true);
+    }
+
+    private com.pip.studio.module.account.model.vo.WorkspaceDefaultAccountVO saveWorkspaceDefault(
+            WorkspaceRequestContext context, com.pip.studio.module.account.model.form.WorkspaceDefaultAccountSaveForm form,
+            boolean checkExpected) {
+        requirePermission(context, WorkspacePermissionEnum.ACCOUNT_MANAGE);
+        if (form == null || !Objects.equals(context.getWorkspaceId(), form.workspaceId())
+                || form.accountId() != null && form.accountId() <= 0) throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        platformAccountMapper.lockWorkspaceAccountIds(context.getWorkspaceId());
+        Long previous = platformAccountMapper.findWorkspaceDefault(context.getWorkspaceId());
+        if (checkExpected && !Objects.equals(previous, form.expectedDefaultAccountId()))
+            throw new BusinessException(Code.ACCOUNT_VERSION_CONFLICT, "空间默认账号已变化，请重新查看");
+        var target = form.accountId() == null ? null : requirePlatformAccount(context.getWorkspaceId(), form.accountId());
+        // 先清旧默认，再设置所选账号，以适配数据库的单默认唯一索引。
+        platformAccountMapper.saveWorkspaceDefault(context.getWorkspaceId(), null, context.getOperatorUserId());
+        if (target != null && platformAccountMapper.saveWorkspaceDefault(context.getWorkspaceId(), target.getId(),
+                context.getOperatorUserId()) != 1) throw new BusinessException(Code.ACCOUNT_VERSION_CONFLICT);
+        identityService.auditDefault(context, previous, target == null ? null : target.getId(), "account.default.save");
+        return new com.pip.studio.module.account.model.vo.WorkspaceDefaultAccountVO(
+                String.valueOf(context.getWorkspaceId()), target == null ? null : String.valueOf(target.getId()),
+                target == null ? null : target.getPlatformKey());
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteRecord(WorkspaceRequestContext context,
+            com.pip.studio.module.account.model.form.PlatformAccountRecordDeleteForm form) {
+        requirePermission(context, WorkspacePermissionEnum.ACCOUNT_MANAGE);
+        if (form == null || !Objects.equals(context.getWorkspaceId(), form.workspaceId()))
+            throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        platformAccountMapper.lockWorkspaceAccountIds(context.getWorkspaceId());
+        var account = identityService.lockAccount(context, form.accountId(), WorkspacePermissionEnum.ACCOUNT_MANAGE);
+        if (!Objects.equals(account.getVersion(), form.expectedVersion())) throw new BusinessException(Code.ACCOUNT_VERSION_CONFLICT);
+        var defaultId = platformAccountMapper.findWorkspaceDefault(context.getWorkspaceId());
+        boolean wasDefault = Objects.equals(defaultId, account.getId());
+        if (!wasDefault && form.replacementDefaultAccountId() != null
+                || Objects.equals(form.accountId(), form.replacementDefaultAccountId())) throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        var replacement = form.replacementDefaultAccountId() == null ? null
+                : requirePlatformAccount(context.getWorkspaceId(), form.replacementDefaultAccountId());
+        if (platformAccountMapper.retireAccount(context.getWorkspaceId(), account.getId(), context.getOperatorUserId()) != 1)
+            throw new BusinessException(Code.ACCOUNT_VERSION_CONFLICT);
+        if (replacement != null && platformAccountMapper.saveWorkspaceDefault(context.getWorkspaceId(),
+                replacement.getId(), context.getOperatorUserId()) != 1) throw new BusinessException(Code.ACCOUNT_VERSION_CONFLICT);
+        identityService.auditDefault(context, defaultId, wasDefault && replacement == null ? null
+                : replacement == null ? defaultId : replacement.getId(), "account.record.delete");
     }
 
     /**
@@ -710,18 +752,12 @@ public class PlatformAccountService {
         if (platformAccountId == null) {
             throw new BusinessException(Code.PARAM_VERIFY_FAILED);
         }
-        TbPlatformAccount platformAccount = requirePlatformAccount(context.getWorkspaceId(), platformAccountId);
-        deactivateWorkspaceAccounts(context.getWorkspaceId(), context.getOperatorUserId());
-        platformAccountMapper.update(null, new LambdaUpdateWrapper<TbPlatformAccount>()
-                .eq(TbPlatformAccount::getWorkspaceId, context.getWorkspaceId())
-                .eq(TbPlatformAccount::getId, platformAccount.getId())
-                .set(TbPlatformAccount::getActive, true)
-                .set(TbPlatformAccount::getUpdateUserId, context.getOperatorUserId())
-                .set(TbPlatformAccount::getUpdateTime, LocalDateTime.now()));
+        var defaultAccount = saveWorkspaceDefault(context,
+                new com.pip.studio.module.account.model.form.WorkspaceDefaultAccountSaveForm(context.getWorkspaceId(), platformAccountId, null), false);
         return PlatformAccountSwitchVO.builder()
                 .ok(true)
-                .activePlatformAccountId(platformAccount.getId())
-                .activePlatformKey(platformAccount.getPlatformKey())
+                .activePlatformAccountId(platformAccountId)
+                .activePlatformKey(defaultAccount.platformKey())
                 .build();
     }
 
@@ -805,7 +841,8 @@ public class PlatformAccountService {
         account.setUpdateUserId(userId);
     }
 
-    private void upsertPublishPreference(Long workspaceId, Long userId, Long platformAccountId, PlatformAccountSaveForm form) {
+    private void upsertPublishPreference(Long workspaceId, Long userId, Long platformAccountId, PlatformAccountSaveForm form,
+                                        boolean unifiedDefaults) {
         TbPublishPreference preference = preferenceFor(workspaceId, platformAccountId);
         boolean creating = preference == null;
         if (creating) {
@@ -822,7 +859,21 @@ public class PlatformAccountService {
         preference.setRequireConfirmation(true);
         preference.setRiskRuleJson("{\"draftSubmitRequiresJob\":true,\"highCostRequiresCommand\":true}");
         preference.setTimeWindowJson(blankDefault(preference.getTimeWindowJson(), "{}"));
-        preference.setMetaJson(preferenceMetaJson(preference.getMetaJson(), form));
+        String oldMetaJson = preference.getMetaJson();
+        String nextMetaJson = preferenceMetaJson(oldMetaJson, form);
+        if (unifiedDefaults) {
+            // 旧微信全量表单不能恢复为尺寸/数量的第二个写入口；历史显示值原样保留。
+            JsonNode previousNode = JsonPayloads.parseJson(blankDefault(oldMetaJson, "{}"));
+            if (!(previousNode instanceof ObjectNode previous)) {
+                throw new BusinessException(Code.ACCOUNT_DATA_CONFLICT);
+            }
+            ObjectNode next = (ObjectNode) JsonPayloads.parseJson(nextMetaJson);
+            for (String key : List.of("stickerDefaultImageCount", "stickerDefaultRatio")) {
+                if (previous.has(key)) next.set(key, previous.get(key)); else next.remove(key);
+            }
+            nextMetaJson = next.toString();
+        }
+        preference.setMetaJson(nextMetaJson);
         preference.setUpdateUserId(userId);
         if (creating) {
             publishPreferenceMapper.insert(preference);
@@ -870,7 +921,7 @@ public class PlatformAccountService {
         }
         TbAccountProfile profile = profileFor(account.getWorkspaceId(), account.getId());
         TbPublishPreference preference = preferenceFor(account.getWorkspaceId(), account.getId());
-        return toShell(account, profile, preference,
+        return toShell(account, profile, preference, platformNames(List.of(account)).get(account.getPlatformKey()),
                 templateOptionService::localizePersonaName, templateOptionService::localizeThemeName);
     }
 
@@ -906,8 +957,10 @@ public class PlatformAccountService {
                                   Map<String, String> personaLabels, Map<String, String> themeLabels) {
         List<Long> ids = batch.stream().map(TbPlatformAccount::getId).toList();
         AccountConfigurationBatch configurations = loadConfigurations(workspaceId, ids);
+        Map<String, String> platformNames = platformNames(batch);
         for (TbPlatformAccount account : batch) {
             result.add(toShell(account, configurations.profiles().get(account.getId()), configurations.preferences().get(account.getId()),
+                    platformNames.get(account.getPlatformKey()),
                     name -> personaLabels.getOrDefault(text(name), text(name)),
                     name -> themeLabels.getOrDefault(text(name), text(name))));
         }
@@ -932,7 +985,7 @@ public class PlatformAccountService {
         return new AccountConfigurationBatch(profiles, preferences);
     }
 
-    private PlatformAccountShellDTO toShell(TbPlatformAccount account, TbAccountProfile profile, TbPublishPreference preference,
+    private PlatformAccountShellDTO toShell(TbPlatformAccount account, TbAccountProfile profile, TbPublishPreference preference, String platformName,
                                            Function<String, String> personaLabel, Function<String, String> themeLabel) {
         JsonNode profileMeta = objectJson(profile == null ? null : profile.getMetaJson());
         JsonNode constraint = objectJson(profile == null ? null : profile.getConstraintJson());
@@ -941,7 +994,7 @@ public class PlatformAccountService {
                 .id(account.getId())
                 .workspaceId(account.getWorkspaceId())
                 .platformKey(blankDefault(account.getPlatformKey(), PLATFORM_WECHAT_MP))
-                .platformLabel(platformLabel(account.getPlatformKey()))
+                .platformLabel(blankDefault(platformName, blankDefault(account.getPlatformKey(), "平台账号")))
                 .name(account.getName())
                 .externalAccountId(valueOrEmpty(account.getExternalAccountId()))
                 .authStatus(blankDefault(account.getAuthStatus(), AUTH_STATUS_UNCONFIGURED))
@@ -971,7 +1024,8 @@ public class PlatformAccountService {
         String audience = profile == null ? "" : text(profile.getAudience());
         String writingStyle = profile == null ? "" : text(profile.getStyleProfile());
         String defaultTheme = text(objectJson(preference == null ? null : preference.getMetaJson()), "defaultTheme");
-        int configuredDimensions = (topics.isEmpty() ? 0 : 1)
+        int configuredDimensions = (topics.isEmpty() && (profile == null
+                || text(profile.getDomain()).isEmpty() && text(profile.getIpPositioning()).isEmpty()) ? 0 : 1)
                 + (audience.isEmpty() ? 0 : 1) + (writingStyle.isEmpty() ? 0 : 1);
         String identity = text(account.getExternalAccountId());
         int identityLength = identity.codePointCount(0, identity.length());
@@ -982,7 +1036,15 @@ public class PlatformAccountService {
                 account.getName(), identityHint, blankDefault(account.getAuthStatus(), AUTH_STATUS_UNCONFIGURED),
                 Boolean.TRUE.equals(account.getActive()),
                 topics.stream().limit(TOPIC_PREVIEW_LIMIT).map(this::summaryText).toList(), topics.size(),
-                summaryText(audience), summaryText(writingStyle), configuredDimensions, PROFILE_DIMENSION_COUNT, summaryText(defaultTheme));
+                summaryText(audience), summaryText(writingStyle), configuredDimensions, PROFILE_DIMENSION_COUNT, summaryText(defaultTheme),
+                profile == null || profile.getProfileVersion() == null ? 0 : profile.getProfileVersion(),
+                profile == null ? null : profile.getProfileSource(), summaryText(profile == null ? "" : profile.getIpPositioning()),
+                identityService.avatarUrl(account), account.getDisplayName(), account.getAccountUrl(), account.getAccountType(),
+                com.pip.studio.module.account.model.dto.AccountContentPolicy.types(account.getContentTypesJson(), true),
+                platform == null ? List.of() : com.pip.studio.module.account.model.dto.AccountContentPolicy.types(platform.getContentTypesJson(), false),
+                platform == null ? List.of() : com.pip.studio.module.account.model.dto.AccountContentPolicy.types(platform.getContentTypesJson(), false),
+                Boolean.TRUE.equals(account.getActive()), account.getStatus(), account.getConnectionVerifiedAt(),
+                summaryText(profile == null ? "" : profile.getDomain()));
     }
 
     private String summaryText(String value) {
@@ -1073,11 +1135,16 @@ public class PlatformAccountService {
         return value == null || value <= 0 ? null : value;
     }
 
-    private String platformLabel(String platformKey) {
-        if (PLATFORM_WECHAT_MP.equals(platformKey)) {
-            return "微信公众号";
-        }
-        return blankDefault(platformKey, "平台账号");
+    /** 单次或有界批次读取真实目录名称，停用不隐藏已有账号，目录缺失保留稳定键。 */
+    private Map<String, String> platformNames(List<TbPlatformAccount> accounts) {
+        List<String> keys = accounts.stream().map(TbPlatformAccount::getPlatformKey)
+                .filter(key -> key != null && !key.isBlank()).distinct().toList();
+        if (keys.isEmpty()) return Map.of();
+        return socialPlatformMapper.selectList(new LambdaQueryWrapper<TbSocialPlatform>()
+                        .select(TbSocialPlatform::getPlatformKey, TbSocialPlatform::getName)
+                        .in(TbSocialPlatform::getPlatformKey, keys))
+                .stream().collect(Collectors.toMap(TbSocialPlatform::getPlatformKey,
+                        platform -> blankDefault(platform.getName(), platform.getPlatformKey())));
     }
 
     private List<String> topicList(String topicsJson) {

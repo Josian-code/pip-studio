@@ -60,6 +60,30 @@ class OriginalContentExtractorTest {
     }
 
     @Test
+    void completeShortArticleDoesNotEscalateToOtherWorkers() {
+        String url = "https://news.example.com/short";
+        String body = "<p>" + "这是一篇简短但完整的新闻，包含时间、地点和事实。".repeat(20) + "</p>";
+        when(webArticleClient.fetch(url)).thenReturn(new WebArticleClient.ArticleResponse(url, url, body));
+        when(readabilityWorkerClient.extract(url, body)).thenReturn(Optional.of(
+                new HotspotReadabilityWorkerClient.ReadabilityResult("短讯", "作者", "摘要", body,
+                        org.jsoup.Jsoup.parse(body).text(), "示例", "zh-CN", 500, "0.6.0")));
+        assertThat(service().extract(url).extractor()).isEqualTo("mozilla-readability");
+        org.mockito.Mockito.verifyNoInteractions(fallbackWorkerClient);
+    }
+
+    @Test
+    void securityRejectionNeverEscalatesToBrowser() {
+        for (var code : List.of(com.pip.studio.common.code.Code.HOTSPOT_URL_BLOCKED,
+                com.pip.studio.common.code.Code.HOTSPOT_URL_REDIRECT_BLOCKED)) {
+            String url = "https://news.example.com/blocked-" + code;
+            when(webArticleClient.fetch(url)).thenThrow(new com.pip.studio.common.exception.BusinessException(code));
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> service().extract(url))
+                    .isInstanceOf(com.pip.studio.common.exception.BusinessException.class);
+        }
+        org.mockito.Mockito.verifyNoInteractions(fallbackWorkerClient, readabilityWorkerClient);
+    }
+
+    @Test
     void lowQualityReadabilityUsesTrafilaturaWithoutStartingBrowserWhenQualityRecovers() {
         String url = "https://news.example.com/posts/quality";
         String html = "<html><head><title>原始标题</title></head><body><article><p>短正文</p></article></body></html>";

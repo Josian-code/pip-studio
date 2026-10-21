@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { CalendarClock, CircleUserRound, Target } from "lucide-vue-next";
-import { findPlatformEntry, PlatformLogo } from "@/entities/platform";
+import { AppTag } from "@/shared/ui";
+import { findPlatformEntry, PlatformLogo, resolvePlatformLogoUrl } from "@/entities/platform";
 import type { PlatformEntry } from "@/entities/platform";
 import type { PlatformAccountSummary } from "../api";
+import { ACCOUNT_CONTENT_TYPE_LABELS } from "../config/account-profile.constant";
 
 const props = withDefaults(defineProps<{
   account: PlatformAccountSummary;
@@ -16,6 +17,7 @@ const props = withDefaults(defineProps<{
   statusLabel?: string;
   statusTitle?: string;
   interactive?: boolean;
+  activationLabel?: string;
 }>(), {
   platformEntry: null,
   disabled: false,
@@ -24,8 +26,9 @@ const props = withDefaults(defineProps<{
   dragging: false,
   dropTarget: false,
   statusLabel: "",
-  statusTitle: "计划",
+  statusTitle: "连接",
   interactive: true,
+  activationLabel: "",
 });
 
 const emit = defineEmits<{
@@ -40,10 +43,14 @@ const resolvedPlatformEntry = computed(() =>
   props.platformEntry ?? findPlatformEntry(props.account.platformKey));
 const initial = computed(() => String(props.account.name || props.account.platformName || "账").trim().slice(0, 1));
 const topicLabel = computed(() =>
-  props.account.topicPreview.length
+  props.account.positioningSummary || (props.account.topicPreview.length
     ? props.account.topicPreview.slice(0, 2).join(" / ")
-    : props.account.audienceSummary || "未设置定位");
-const statusText = computed(() => props.statusLabel || (props.account.active ? "当前使用" : "可切换账号"));
+    : props.account.audienceSummary || ""));
+const contentColors: Record<string, string> = { article: "blue", image: "purple", video: "orange", audio: "green" };
+const contentTypes = computed(() => (props.account.platformDeclaredContentTypes ?? [])
+  .map((type) => ({ key: type, label: props.account.platformKey === "wechat_mp" && type === "article" ? "公众号文章"
+    : props.account.platformKey === "wechat_mp" && type === "image" ? "公众号贴图" : ACCOUNT_CONTENT_TYPE_LABELS[type] || type,
+    color: contentColors[type] })));
 
 function activate() {
   if (props.disabled || !props.interactive) return;
@@ -53,69 +60,52 @@ function activate() {
 
 <template>
   <article
-    class="settings-account-card account-summary-card"
+    class="settings-account-card account-summary-card studio-card-base"
     :class="{
-      'is-selected': selected,
+      'studio-card-base--interactive': interactive && !disabled,
+      'studio-card-base--active': selected,
       'is-disabled': disabled,
-      'is-dragging': dragging,
-      'is-drop-target': dropTarget,
+      'studio-card-base--dragging': dragging,
+      'studio-card-base--drop-target': dropTarget,
     }"
     :aria-disabled="disabled || undefined"
-    :aria-label="interactive ? `选择${account.name || '未命名'}账号` : undefined"
+    :data-interactive="interactive && !disabled"
     :draggable="draggable"
-    :role="interactive ? 'button' : undefined"
-    :tabindex="interactive && !disabled ? 0 : undefined"
     @click="activate"
-    @keydown.enter.prevent="activate"
-    @keydown.space.prevent="activate"
     @dragstart="emit('drag-start', $event)"
     @dragover="emit('drag-over', $event)"
     @drop="emit('drop', $event)"
     @dragend="emit('drag-end')"
   >
-    <PlatformLogo
-      v-if="resolvedPlatformEntry"
-      class="settings-account-platform-watermark"
-      :entry="resolvedPlatformEntry"
-      aria-hidden="true"
-    />
+    <PlatformLogo v-if="resolvedPlatformEntry" :entry="resolvedPlatformEntry" class="settings-account-watermark" aria-hidden="true" />
+    <button v-if="interactive" type="button" class="settings-account-card-open" :disabled="disabled"
+      :aria-label="activationLabel || `选择${account.name || '未命名'}账号`"
+      :aria-pressed="activationLabel ? undefined : selected"
+      @click.stop="activate" />
     <div class="settings-account-card-top">
       <span class="settings-account-avatar" aria-hidden="true">
-        <span>{{ initial }}</span>
+        <img v-if="account.avatarUrl" :src="resolvePlatformLogoUrl(account.avatarUrl)" alt="" referrerpolicy="no-referrer" loading="lazy" class="h-full w-full rounded-full object-cover" />
+        <span v-else>{{ initial }}</span>
       </span>
       <div class="settings-account-title">
-        <strong>{{ account.name || "未命名账号" }}</strong>
-        <span>{{ account.active ? "当前账号" : account.platformName }}</span>
+        <strong :title="account.name || '未命名账号'">{{ account.name || "未命名账号" }}</strong>
+        <span class="settings-account-platform">
+          <span>{{ account.platformName }}</span>
+        </span>
+      </div>
+      <div v-if="$slots['top-actions']" class="settings-account-card-top-actions" data-account-card-action @click.stop @keydown.stop>
+        <slot name="top-actions" />
       </div>
     </div>
 
-    <dl class="settings-account-meta">
-      <div>
-        <dt>
-          <CircleUserRound />
-          <span>账号标识</span>
-        </dt>
-        <dd>{{ account.externalIdentityHint || "未设置" }}</dd>
+    <p v-if="topicLabel" class="settings-account-direction" :title="topicLabel">{{ topicLabel }}</p>
+    <div class="settings-account-overview">
+      <div class="settings-account-content-types" aria-label="支持的内容形式">
+        <AppTag v-for="type in contentTypes" :key="type.key" :color="type.color">{{ type.label }}</AppTag>
       </div>
-      <div>
-        <dt>
-          <Target />
-          <span>定位</span>
-        </dt>
-        <dd>{{ topicLabel }}</dd>
-      </div>
-      <div>
-        <dt>
-          <CalendarClock />
-          <span>{{ statusTitle }}</span>
-        </dt>
-        <dd>{{ statusText }}</dd>
-      </div>
-    </dl>
-
-    <div v-if="$slots['actions']" class="settings-account-card-foot" data-account-card-action @click.stop>
-      <slot name="actions" />
+      <span v-if="statusLabel" class="settings-account-status" :aria-label="`${statusTitle}：${statusLabel}`">{{ statusLabel }}</span>
     </div>
+
   </article>
 </template>
 

@@ -7,10 +7,13 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
-/** 平台场景稳定身份，规则更新不改变平台、内容形式或交付动作。 */
+/**
+ * 平台 publishConfig.scenes 的持久化投影；规则仍引用原场景 ID/键及独立配置版本。
+ * 复用 MyBatis-Plus ID/CAS 基础字段，实际读取和集合写入由 Mapper XML 明确实现。
+ */
 @Data
 @EqualsAndHashCode(callSuper = true)
-@TableName("tb_platform_scene")
+@TableName("tb_social_platform")
 public class TbPlatformScene extends BaseEntity {
     @TableField("f_platform_key") @Schema(description = "真实平台标识")
     private String platformKey;

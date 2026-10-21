@@ -90,4 +90,14 @@
         WHERE f_workspace_id = #{row.workspaceId} AND f_id = #{row.id} AND f_deleted = 0
           AND f_revision_schema_version = #{row.revisionSchemaVersion} AND f_version = #{expectedVersion}
     </update>
+    <select id="selectCreationOrigins" resultType="com.pip.studio.module.content.model.dto.ContentCreationOriginDTO" useCache="false">
+        SELECT body.f_id AS contentBodyId, body.f_content_item_id AS contentItemId,
+               CASE WHEN version.f_input_json IS JSON OBJECT THEN version.f_input_json::json #&gt;&gt; '{input,creationMode}' END AS creationMode,
+               CASE WHEN version.f_input_json IS JSON OBJECT THEN version.f_input_json::json #&gt;&gt; '{input,creationMethod}' END AS creationMethod
+        FROM tb_content_body body
+        JOIN tb_creative_brief_version version ON version.f_id = body.f_brief_version_id
+          AND version.f_workspace_id = body.f_workspace_id AND version.f_deleted = 0
+        WHERE body.f_workspace_id = #{workspaceId} AND body.f_deleted = 0 AND body.f_id IN
+        <foreach collection="bodyIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </select>
 </mapper>

@@ -17,7 +17,7 @@ import java.util.List;
 
 /** 内容 Owner 的完整冻结输入；恢复时读原记录，不重选默认、重合并画像或重建 Prompt。 */
 public record CreativeFrozenInputDTO(
-        @Schema(description = "冻结输入 Schema 版本：历史为 1，带精确生产引用为 2") int schemaVersion,
+        @Schema(description = "冻结输入版本：历史 1/2；3 允许无发布场景的账号画像创作") int schemaVersion,
         @Schema(description = "所属空间") Long workspaceId,
         @Schema(description = "原草稿") Long briefId,
         @Schema(description = "冻结前的头 CAS，不是不可变业务版本号") Long briefHeadVersion,
@@ -25,7 +25,7 @@ public record CreativeFrozenInputDTO(
         @Schema(description = "草稿已明确采用的画像，不自动用最新画像替换") AccountProfileSnapshotDTO accountProfile,
         @Schema(description = "冻结的有效要求、字段来源与保护属性") CreativeRequirementMergeDTO requirements,
         @Schema(description = "原来源证据及其限制，零来源时为空") SourceRef source,
-        @Schema(description = "显式社交场景规则快照，通用模式为空") PlatformSnapshot platform,
+        @Schema(description = "显式社交场景规则快照；通用或仅采用账号画像创作为空") PlatformSnapshot platform,
         @Schema(description = "可追溯的文本步骤输入；其他媒体实现需独立扩展契约") List<TextStep> textSteps,
         @JsonInclude(JsonInclude.Include.NON_EMPTY)
         @Schema(description = "图片每张独立步骤；图文旧版本省略此字段，不改变原 JSON 摘要") List<ImageStep> imageSteps,

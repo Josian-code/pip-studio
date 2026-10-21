@@ -23,6 +23,47 @@ vi.mock('../../api', () => api);
 afterEach(() => vi.clearAllMocks());
 
 describe('channel detail summary', () => {
+  it('does not overlap slow task polls and ignores completion after unmount', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    api.getAdminChannel.mockResolvedValue({ channelId: 10 });
+    api.getAdminSubscriptionSummary.mockResolvedValue({});
+    api.listAdminChannelItems.mockResolvedValue({ records: [], totalCount: 0 });
+    api.getAdminChannelConfigSchema.mockResolvedValue({ fields: [] });
+    let finish!: (value: object) => void;
+    api.getAdminExecutionTask.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    let runtime!: ReturnType<typeof useAdminChannelDetailRuntime>;
+    const app = createApp({
+      setup() {
+        runtime = useAdminChannelDetailRuntime();
+        return () => null;
+      },
+    });
+    app.mount(document.createElement('div'));
+    try {
+      runtime.taskJobId.value = 42;
+      runtime.taskDetail.value = { jobId: 42, status: 'running' };
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(api.getAdminExecutionTask).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(api.getAdminExecutionTask).toHaveBeenCalledTimes(1);
+      app.unmount();
+      finish({ task: { jobId: 42, status: 'completed' } });
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(api.getAdminExecutionTask).toHaveBeenCalledTimes(1);
+      expect(runtime.taskDetail.value?.status).toBe('running');
+    } finally {
+      app.unmount();
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  });
+
   it('shows ready metrics while configuration is still loading', async () => {
     let resolveConfig!: (value: { fields: never[] }) => void;
     api.getAdminChannel.mockResolvedValue({

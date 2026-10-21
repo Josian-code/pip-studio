@@ -2,6 +2,7 @@ package com.pip.studio.module.inspiration.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.pip.studio.module.inspiration.entity.TbInspirationChannelItem;
+import com.pip.studio.module.inspiration.model.dto.HotspotHeatChannelCapacityRow;
 import com.pip.studio.module.inspiration.model.dto.HotspotSourceContext;
 import com.pip.studio.module.inspiration.model.dto.InspirationLatestCursorRow;
 import com.pip.studio.module.inspiration.model.dto.InspirationSubscriptionDetailRow;
@@ -19,6 +20,9 @@ import java.util.List;
 @Mapper
 public interface TbInspirationChannelItemMapper extends BaseMapper<TbInspirationChannelItem> {
 
+    /** 批量刷新内容未变条目的运行字段，返回成功更新的主键与版本。 */
+    List<TbInspirationChannelItem> updateRuntimeBatch(@Param("items") Collection<TbInspirationChannelItem> items);
+
     /**
      * 批量写入渠道内容事实；同一渠道稳定条目已存在时更新当前事实并返回实际数据库主键。
      *
@@ -30,9 +34,21 @@ public interface TbInspirationChannelItemMapper extends BaseMapper<TbInspiration
     );
 
     /**
-     * 查询热度重算所需的渠道事实轻量字段，避免读取正文、媒体和大 JSON。
+     * 查询同渠道在榜上下文及候选引用的掉榜来源，避免加载无关历史条目。
+     *
+     * @param candidateItemIds 本批候选实际引用的来源条目 ID
      */
     List<TbInspirationChannelItem> listHeatRecalculationItems(
+            @Param("channelIds") Collection<Long> channelIds,
+            @Param("candidateItemIds") Collection<Long> candidateItemIds,
+            @Param("cutoffTime") LocalDateTime cutoffTime,
+            @Param("calculatedAt") LocalDateTime calculatedAt
+    );
+
+    /**
+     * 聚合原有效来源范围内每渠道的榜单容量标量，保留历史掉榜来源对 sourceTopN 的影响。
+     */
+    List<HotspotHeatChannelCapacityRow> listHeatRecalculationCapacities(
             @Param("channelIds") Collection<Long> channelIds,
             @Param("cutoffTime") LocalDateTime cutoffTime,
             @Param("calculatedAt") LocalDateTime calculatedAt
@@ -122,5 +138,23 @@ public interface TbInspirationChannelItemMapper extends BaseMapper<TbInspiration
             @Param("workspaceId") Long workspaceId,
             @Param("userId") Long userId,
             @Param("channelId") Long channelId
+    );
+    /** 锁定一批已过期事实；保留人工分类及已隐藏的大正文补偿凭据。 */
+    List<TbInspirationChannelItem> listExpiredRetentionCandidates(
+            @Param("now") LocalDateTime now,
+            @Param("afterId") Long afterId,
+            @Param("limit") int limit
+    );
+
+    /** 只隐藏仍已到期的选中事实，返回实际从可见状态转为过期的 ID。 */
+    List<Long> markExpiredRetentionCandidates(
+            @Param("itemIds") Collection<Long> itemIds,
+            @Param("now") LocalDateTime now
+    );
+
+    /** 物理回收已隐藏、无正文对象且未被人工分类保护的过期事实。 */
+    List<Long> physicalDeleteExpiredRetentionItems(
+            @Param("itemIds") Collection<Long> itemIds,
+            @Param("now") LocalDateTime now
     );
 }

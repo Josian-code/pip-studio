@@ -117,7 +117,7 @@ public class HotspotChannelCollectionExecutor {
             run = stageExecutor.executePersistence(() -> persistenceService.startRun(channel, context));
             if (cancellationChecker.getAsBoolean()) {
                 TbInspirationCollectRecord canceledRun = run;
-                stageExecutor.executePersistence(() -> persistenceService.markRunCanceled(
+                HotspotPersistenceService.PersistResult committed = stageExecutor.executePersistence(() -> persistenceService.markRunCanceled(
                         canceledRun,
                         HotspotPersistenceService.PersistResult.empty(),
                         null,
@@ -126,7 +126,7 @@ public class HotspotChannelCollectionExecutor {
                 return resultAssembler.canceled(
                         channel,
                         context,
-                        HotspotPersistenceService.PersistResult.empty()
+                        committed
                 );
             }
             try {
@@ -137,7 +137,7 @@ public class HotspotChannelCollectionExecutor {
                 synchronizeWebSubDiscovery(channel, fetchResult);
                 if (cancellationChecker.getAsBoolean()) {
                     TbInspirationCollectRecord canceledRun = run;
-                    stageExecutor.executePersistence(() -> persistenceService.markRunCanceled(
+                    HotspotPersistenceService.PersistResult committed = stageExecutor.executePersistence(() -> persistenceService.markRunCanceled(
                             canceledRun,
                             HotspotPersistenceService.PersistResult.empty(),
                             fetchResult,
@@ -146,7 +146,7 @@ public class HotspotChannelCollectionExecutor {
                     return resultAssembler.canceled(
                             channel,
                             context,
-                            HotspotPersistenceService.PersistResult.empty()
+                            committed
                     );
                 }
                 if (fetchResult.notModified()) {
@@ -187,13 +187,13 @@ public class HotspotChannelCollectionExecutor {
                 recordObservations(channel, context, result);
                 if (cancellationChecker.getAsBoolean()) {
                     TbInspirationCollectRecord canceledRun = run;
-                    stageExecutor.executePersistence(() -> persistenceService.markRunCanceled(
+                    HotspotPersistenceService.PersistResult committed = stageExecutor.executePersistence(() -> persistenceService.markRunCanceled(
                             canceledRun,
                             result,
                             fetchResult,
                             "任务在持久化完成后被取消"
                     ));
-                    return resultAssembler.canceled(channel, context, result);
+                    return resultAssembler.canceled(channel, context, committed);
                 }
                 if (fetchResult.partial() && rows.isEmpty()) {
                     String errorCode = firstNotBlank(
@@ -216,7 +216,7 @@ public class HotspotChannelCollectionExecutor {
                             fetchResult.failureEvidenceCandidate().payloadBytes(),
                             fetchResult.failureEvidenceCandidate().contentType()
                     );
-                    stageExecutor.executePersistence(() -> persistenceService.markRunFailed(
+                    HotspotPersistenceService.PersistResult committed = stageExecutor.executePersistence(() -> persistenceService.markRunFailed(
                             failedRun,
                             errorCode,
                             errorMessage,
@@ -226,7 +226,7 @@ public class HotspotChannelCollectionExecutor {
                     return resultAssembler.completed(
                             channel,
                             context,
-                            result,
+                            committed,
                             1,
                             0,
                             0,
@@ -298,7 +298,7 @@ public class HotspotChannelCollectionExecutor {
             } catch (HotspotFetchEvidenceException ex) {
                 if (cancellationChecker.getAsBoolean()) {
                     TbInspirationCollectRecord canceledRun = run;
-                    stageExecutor.executePersistence(() -> persistenceService.markRunCanceled(
+                    HotspotPersistenceService.PersistResult committed = stageExecutor.executePersistence(() -> persistenceService.markRunCanceled(
                             canceledRun,
                             HotspotPersistenceService.PersistResult.empty(),
                             null,
@@ -307,7 +307,7 @@ public class HotspotChannelCollectionExecutor {
                     return resultAssembler.canceled(
                             channel,
                             context,
-                            HotspotPersistenceService.PersistResult.empty()
+                            committed
                     );
                 }
                 String errorCode = String.valueOf(ex.codeInt());
@@ -318,7 +318,7 @@ public class HotspotChannelCollectionExecutor {
                         ex.evidencePayload().contentType()
                 );
                 TbInspirationCollectRecord failedRun = run;
-                stageExecutor.executePersistence(() -> persistenceService.markRunFailed(
+                HotspotPersistenceService.PersistResult committed = stageExecutor.executePersistence(() -> persistenceService.markRunFailed(
                         failedRun,
                         errorCode,
                         ex.getMessage(),
@@ -328,7 +328,7 @@ public class HotspotChannelCollectionExecutor {
                 return resultAssembler.completed(
                         channel,
                         context,
-                        HotspotPersistenceService.PersistResult.empty(),
+                        committed,
                         1,
                         0,
                         0,
@@ -339,7 +339,7 @@ public class HotspotChannelCollectionExecutor {
             } catch (HotspotUpstreamRateLimitException ex) {
                 if (cancellationChecker.getAsBoolean()) {
                     TbInspirationCollectRecord canceledRun = run;
-                    stageExecutor.executePersistence(() -> persistenceService.markRunCanceled(
+                    HotspotPersistenceService.PersistResult committed = stageExecutor.executePersistence(() -> persistenceService.markRunCanceled(
                             canceledRun,
                             HotspotPersistenceService.PersistResult.empty(),
                             null,
@@ -348,13 +348,13 @@ public class HotspotChannelCollectionExecutor {
                     return resultAssembler.canceled(
                             channel,
                             context,
-                            HotspotPersistenceService.PersistResult.empty()
+                            committed
                     );
                 }
                 String errorCode = String.valueOf(Code.HOTSPOT_RATE_LIMITED.getCode());
                 failedChannels.add(realtimeCacheWriter.channelRefreshIssue(channel, errorCode, ex.getMessage()));
                 TbInspirationCollectRecord failedRun = run;
-                stageExecutor.executePersistence(() -> persistenceService.markRunFailed(
+                HotspotPersistenceService.PersistResult committed = stageExecutor.executePersistence(() -> persistenceService.markRunFailed(
                         failedRun,
                         errorCode,
                         ex.getMessage(),
@@ -363,7 +363,7 @@ public class HotspotChannelCollectionExecutor {
                 return resultAssembler.completed(
                         channel,
                         context,
-                        HotspotPersistenceService.PersistResult.empty(),
+                        committed,
                         1,
                         0,
                         0,
@@ -374,7 +374,7 @@ public class HotspotChannelCollectionExecutor {
             } catch (BusinessException ex) {
                 if (cancellationChecker.getAsBoolean()) {
                     TbInspirationCollectRecord canceledRun = run;
-                    stageExecutor.executePersistence(() -> persistenceService.markRunCanceled(
+                    HotspotPersistenceService.PersistResult committed = stageExecutor.executePersistence(() -> persistenceService.markRunCanceled(
                             canceledRun,
                             HotspotPersistenceService.PersistResult.empty(),
                             null,
@@ -383,7 +383,7 @@ public class HotspotChannelCollectionExecutor {
                     return resultAssembler.canceled(
                             channel,
                             context,
-                            HotspotPersistenceService.PersistResult.empty()
+                            committed
                     );
                 }
                 failedChannels.add(realtimeCacheWriter.channelRefreshIssue(
@@ -392,7 +392,7 @@ public class HotspotChannelCollectionExecutor {
                         ex.getMessage()
                 ));
                 TbInspirationCollectRecord failedRun = run;
-                stageExecutor.executePersistence(() -> persistenceService.markRunFailed(
+                HotspotPersistenceService.PersistResult committed = stageExecutor.executePersistence(() -> persistenceService.markRunFailed(
                         failedRun,
                         String.valueOf(ex.getCodeInt()),
                         ex.getMessage()
@@ -400,7 +400,7 @@ public class HotspotChannelCollectionExecutor {
                 return resultAssembler.completed(
                         channel,
                         context,
-                        HotspotPersistenceService.PersistResult.empty(),
+                        committed,
                         1,
                         0,
                         0,
@@ -411,7 +411,7 @@ public class HotspotChannelCollectionExecutor {
             } catch (Exception ex) {
                 if (cancellationChecker.getAsBoolean()) {
                     TbInspirationCollectRecord canceledRun = run;
-                    stageExecutor.executePersistence(() -> persistenceService.markRunCanceled(
+                    HotspotPersistenceService.PersistResult committed = stageExecutor.executePersistence(() -> persistenceService.markRunCanceled(
                             canceledRun,
                             HotspotPersistenceService.PersistResult.empty(),
                             null,
@@ -420,7 +420,7 @@ public class HotspotChannelCollectionExecutor {
                     return resultAssembler.canceled(
                             channel,
                             context,
-                            HotspotPersistenceService.PersistResult.empty()
+                            committed
                     );
                 }
                 failedChannels.add(realtimeCacheWriter.channelRefreshIssue(
@@ -429,7 +429,7 @@ public class HotspotChannelCollectionExecutor {
                         ex.getMessage()
                 ));
                 TbInspirationCollectRecord failedRun = run;
-                stageExecutor.executePersistence(() -> persistenceService.markRunFailed(
+                HotspotPersistenceService.PersistResult committed = stageExecutor.executePersistence(() -> persistenceService.markRunFailed(
                         failedRun,
                         String.valueOf(Code.HOTSPOT_REFRESH_FAILED.getCode()),
                         ex.getMessage()
@@ -437,7 +437,7 @@ public class HotspotChannelCollectionExecutor {
                 return resultAssembler.completed(
                         channel,
                         context,
-                        HotspotPersistenceService.PersistResult.empty(),
+                        committed,
                         1,
                         0,
                         0,

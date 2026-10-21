@@ -96,10 +96,15 @@ public class HotspotSourceFetchService {
         }
         com.pip.studio.module.external.hotspot.HotspotFetchResult fetched =
                 handler.fetch(externalRequest, limit);
-        HotspotFailureEvidencePayload evidencePayload = hotspotFetchClient.takeFailureEvidencePayload();
+        HotspotFailureEvidencePayload evidencePayload = null;
+        if (fetched != null && fetched.partial()) {
+            evidencePayload = hotspotFetchClient.takeFailureEvidencePayload();
+        } else {
+            hotspotFetchClient.clearResponseEvidence();
+        }
         HotspotFailureEvidenceCandidateDTO evidenceCandidate = fetched != null
                 && fetched.partial()
-                && evidencePayload.available()
+                && evidencePayload != null && evidencePayload.available()
                 ? new HotspotFailureEvidenceCandidateDTO(
                 evidencePayload.payloadBytes(),
                 evidencePayload.contentType()

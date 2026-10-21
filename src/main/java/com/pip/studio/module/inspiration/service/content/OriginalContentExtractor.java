@@ -33,7 +33,6 @@ import java.util.regex.Pattern;
 public class OriginalContentExtractor {
 
     private static final int MAX_CONTENT_BYTES = 512 * 1024;
-    private static final BigDecimal FALLBACK_QUALITY_THRESHOLD = new BigDecimal("0.5800");
     private static final Pattern SCRIPT_TEXT_BODY_ASSIGNMENT = Pattern.compile(
             "(?i)(?:var\\s+|let\\s+|const\\s+)?(?:window\\.)?[a-z_$]*?(?:article|post|body|content|text)[\\w$]*\\s*=\\s*(\"(?:\\\\.|[^\"\\\\])*\")\\s*;?",
             Pattern.DOTALL
@@ -91,6 +90,11 @@ public class OriginalContentExtractor {
         try {
             response = webArticleClient.fetch(sourceUrl);
         } catch (RuntimeException fetchFailure) {
+            if (fetchFailure instanceof com.pip.studio.common.exception.BusinessException business
+                    && (business.getCodeInt() == com.pip.studio.common.code.Code.HOTSPOT_URL_BLOCKED.getCode()
+                    || business.getCodeInt() == com.pip.studio.common.code.Code.HOTSPOT_URL_REDIRECT_BLOCKED.getCode())) {
+                throw fetchFailure;
+            }
             return extractWithBrowserOrThrow(sourceUrl, fetchFailure);
         }
         Document document = Jsoup.parse(clean(response.html()), clean(response.finalUrl()));
@@ -233,8 +237,8 @@ public class OriginalContentExtractor {
         if (hasReadableMediaCandidate(candidate) && !isReadableCandidate(candidate)) {
             return false;
         }
-        return !isReadableCandidate(candidate)
-                || candidate.quality().compareTo(FALLBACK_QUALITY_THRESHOLD) < 0;
+        // 长度评分用于候选排序；完整短讯不能仅因字数少而触发动态渲染。
+        return !isReadableCandidate(candidate) || candidate.plainText().length() < 20;
     }
 
     private ExtractionResult extractionResult(

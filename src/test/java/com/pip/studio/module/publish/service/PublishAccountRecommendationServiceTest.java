@@ -60,6 +60,8 @@ class PublishAccountRecommendationServiceTest {
         assertThat(result.scan().checkedAccounts()).isEqualTo(2);
         assertThat(result.scan().checkedScenes()).isEqualTo(51);
         assertThat(result.scan().sceneTruncated()).isFalse();
+        verify(accounts).recommendationCandidateBatch(eq(context), eq("image"), anyList(), anyList(), anyList(),
+                eq("ai guide steps"));
     }
 
     @Test
@@ -128,13 +130,13 @@ class PublishAccountRecommendationServiceTest {
     }
 
     private void candidates(List<PlatformAccountSummaryDTO> values, boolean truncated) {
-        when(accounts.recommendationCandidateBatch(eq(context), eq("image"), anyList(), anyList(), anyList()))
+        when(accounts.recommendationCandidateBatch(eq(context), eq("image"), anyList(), anyList(), anyList(), anyString()))
                 .thenReturn(new AccountRecommendationCandidatesDTO(values, truncated));
     }
 
     private PlatformAccountSummaryDTO account(long id, String platform) {
         return new PlatformAccountSummaryDTO(id, 1L, platform, platform, true, "Account", "identity", "authorized",
-                false, List.of("AI"), 1, "Readers", "Clear", 3, 3, null);
+                false, List.of("AI"), 1, "Readers", "Clear", 3, 3, null, 1, "userConfirmed", "");
     }
 
     private PublishCapabilityDetailDTO page(long account, String platform, long total, Long accountVersion,

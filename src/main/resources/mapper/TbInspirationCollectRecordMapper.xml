@@ -31,17 +31,28 @@
     </select>
 
     <delete id="physicalDeleteExpired">
+        WITH candidates AS (
+            SELECT record.f_id
+            FROM tb_inspiration_collect_record record
+            WHERE COALESCE(record.f_finished_time, record.f_started_time, record.f_create_time) &lt; #{cutoff}
+              AND record.f_status &lt;&gt; 'running'
+              AND COALESCE(record.f_diagnostic_json #&gt;&gt; '{failureEvidence,storageKey}', '') = ''
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM tb_inspiration_channel channel
+                  WHERE channel.f_deleted = 0
+                    AND (
+                        channel.f_last_collect_record_id = record.f_id
+                        OR channel.f_last_snapshot_collect_record_id = record.f_id
+                    )
+              )
+            ORDER BY record.f_id
+            LIMIT #{limit}
+            FOR UPDATE OF record SKIP LOCKED
+        )
         DELETE FROM tb_inspiration_collect_record record
-        WHERE COALESCE(record.f_finished_time, record.f_started_time, record.f_create_time) &lt; #{cutoff}
-          AND NOT EXISTS (
-              SELECT 1
-              FROM tb_inspiration_channel channel
-              WHERE channel.f_deleted = 0
-                AND (
-                    channel.f_last_collect_record_id = record.f_id
-                    OR channel.f_last_snapshot_collect_record_id = record.f_id
-                )
-          )
+        USING candidates
+        WHERE record.f_id = candidates.f_id
     </delete>
 
     <select id="selectExpiredFailureEvidenceStorageKeys" resultType="java.lang.String">

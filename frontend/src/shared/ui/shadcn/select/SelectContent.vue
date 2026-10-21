@@ -38,8 +38,8 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
       <SelectViewport
         :class="
           cn(
-            'p-1',
-            position === 'popper' && 'h-[--reka-select-trigger-height] w-full min-w-[--reka-select-trigger-width]'
+            'h-auto min-h-10 max-h-72 overflow-y-auto p-1',
+            position === 'popper' && 'w-full min-w-[--reka-select-trigger-width]'
           )
         "
       >

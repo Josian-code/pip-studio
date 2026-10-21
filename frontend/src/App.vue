@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { computed, provide, watch } from "vue";
+import { computed, defineAsyncComponent, provide, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
-import AppShell from "@/app/layouts/DefaultLayout.vue";
 import { getSettingsNavKey, getShellHeader } from "@/app/config/header";
 import { navGroups, resolveShellNavGroups } from "@/app/config/navigation";
 import { PortalAuthModal, usePortalAuthRuntime } from "@/features/portal";
@@ -11,6 +10,7 @@ import { appMessage } from "@/shared/lib/notification";
 import { getStudioSessionStorageItem, setStudioSessionStorageItem } from "@/shared/lib/storage";
 import { MotionProvider } from "@/shared/ui";
 
+const AppShell = defineAsyncComponent(() => import("@/app/layouts/DefaultLayout.vue"));
 const ADMIN_OVERVIEW_PATH = "/admin/inspiration/news/overview";
 const FRONTEND_FALLBACK_PATH = "/ideas";
 const ADMIN_RETURN_PATH_KEY = "pip-studio:admin:return-path";

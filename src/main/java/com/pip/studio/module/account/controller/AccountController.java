@@ -38,14 +38,18 @@ import com.pip.studio.module.account.model.vo.CredentialMaintenanceConfirmationV
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 /**
  * 平台账号接口。
@@ -60,11 +64,86 @@ public class AccountController {
     private final PlatformAccountService platformAccountService;
     private final PlatformAccountIdentityService identityService;
     private final AccountProfileService profileService;
+    private final com.pip.studio.module.account.service.AccountContentDefaultsService contentDefaultsService;
+    private final com.pip.studio.module.account.service.AccountScenePreferenceService scenePreferenceService;
     private final WorkspaceCredentialService credentialService;
     private final AccountCredentialMaintenanceService credentialMaintenanceService;
     private final AccountConnectionService connectionService;
     private final AccountCredentialService accountCredentialService;
     private final com.pip.studio.module.account.service.AccountConnectionBindingService connectionBindings;
+    private final com.pip.studio.module.account.service.AccountConnectionParametersService connectionParameters;
+    private final com.pip.studio.module.account.service.PlatformAccountAvatarService avatarService;
+
+    /** 新增表单先读平台定义，不为预览表单创建空账号。 */
+    @GetMapping("/platform/setup")
+    @Operation(summary = "读取新增账号所需的平台参数和创作默认")
+    public BaseResult<com.pip.studio.module.account.model.vo.PlatformAccountSetupVO> accountSetup(
+            @RequestParam Long workspaceId, @RequestParam String platformKey, HttpServletResponse response) {
+        response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
+        return BaseResultFactory.creatSuccessResult(com.pip.studio.module.account.model.vo.PlatformAccountSetupVO.from(
+                connectionParameters.setup(workspaceContextService.resolveCurrent(workspaceId, "web"), platformKey)));
+    }
+
+    /** 只读返回有类型参数与存储标志，不解密或调用平台。 */
+    @GetMapping("/connection/parameters")
+    @Operation(summary = "读取账号对接参数定义和无秘密配置")
+    public BaseResult<com.pip.studio.module.account.model.vo.AccountConnectionParametersVO> connectionParameters(
+            @RequestParam Long workspaceId, @RequestParam Long accountId, HttpServletResponse response) {
+        response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
+        return BaseResultFactory.creatSuccessResult(com.pip.studio.module.account.model.vo.AccountConnectionParametersVO.from(
+                connectionParameters.detail(workspaceContextService.resolveCurrent(workspaceId, "web"), accountId)));
+    }
+
+    /** 创建无秘密的参数保存确认；实际值在执行阶段进入加密 Owner。 */
+    @PostMapping("/connection/parameters/prepare")
+    @Operation(summary = "准备账号参数保存确认，不包含秘密")
+    public BaseResult<com.pip.studio.module.account.model.vo.AccountParametersConfirmationVO> prepareParameters(
+            @Valid @RequestBody com.pip.studio.module.account.model.form.AccountParametersPrepareForm form,
+            HttpServletResponse response) {
+        response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
+        return BaseResultFactory.creatSuccessResult(com.pip.studio.module.account.model.vo.AccountParametersConfirmationVO.from(
+                connectionParameters.prepare(workspaceContextService.resolveCurrent(form.workspaceId(), "web"), form)));
+    }
+
+    /** 执行已确认的参数保存；不执行授权、扫码、连接检测或发送。 */
+    @PostMapping("/connection/parameters/execute")
+    @Operation(summary = "确认后加密保存账号对接参数")
+    public BaseResult<com.pip.studio.module.account.model.vo.AccountConnectionParametersVO> executeParameters(
+            @Valid @RequestBody com.pip.studio.module.account.model.form.AccountParametersExecuteForm form,
+            HttpServletResponse response) {
+        response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
+        return BaseResultFactory.creatSuccessResult(com.pip.studio.module.account.model.vo.AccountConnectionParametersVO.from(
+                connectionParameters.execute(workspaceContextService.resolveCurrent(form.workspaceId(), "web"), form)));
+    }
+
+    /** 只读恢复原意图；未观察到不证明原请求未执行。 */
+    @GetMapping("/connection/parameters/recovery")
+    @Operation(summary = "恢复本人原参数配置确认")
+    public BaseResult<com.pip.studio.module.account.model.vo.AccountParametersRecoveryVO> parametersRecovery(
+            @RequestParam Long workspaceId, @RequestParam String idempotencyKey, HttpServletResponse response) {
+        response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
+        var original = connectionParameters.recover(workspaceContextService.resolveCurrent(workspaceId, "web"), idempotencyKey);
+        return BaseResultFactory.creatSuccessResult(new com.pip.studio.module.account.model.vo.AccountParametersRecoveryVO(
+                original != null, original == null ? null : com.pip.studio.module.account.model.vo.AccountParametersConfirmationVO.from(original)));
+    }
+
+    /** 独立读取当前已实现消费者的场景默认值，不读取秘密或触发外部检查。 */
+    @Operation(summary = "读取账号场景默认值")
+    @GetMapping("/scenePreference/detail")
+    public BaseResult<com.pip.studio.module.account.model.vo.AccountScenePreferenceVO> scenePreference(
+            @RequestParam("workspaceId") Long workspaceId, @RequestParam("accountId") Long accountId) {
+        return BaseResultFactory.creatSuccessResult(scenePreferenceService.snapshot(
+                workspaceContextService.resolveCurrent(workspaceId, "web"), accountId));
+    }
+
+    /** 普通偏好独立保存，不修改画像、连接或历史已确认包。 */
+    @Operation(summary = "保存账号场景默认值")
+    @PostMapping("/scenePreference/save")
+    public BaseResult<com.pip.studio.module.account.model.vo.AccountScenePreferenceVO> saveScenePreference(
+            @Valid @RequestBody com.pip.studio.module.account.model.form.AccountScenePreferenceSaveForm form) {
+        return BaseResultFactory.creatSuccessResult(scenePreferenceService.save(
+                workspaceContextService.resolveCurrent(form.workspaceId(), "web"), form));
+    }
 
     /** 分页查询有权账号的生效连接证据，不调用供应商或读取秘密。 */
     @Operation(summary = "查询账号连接方案")
@@ -189,6 +268,16 @@ public class AccountController {
                 workspaceContextService.resolveCurrent(form.workspaceId(), "web"), form)));
     }
 
+    /** 上传账号头像草稿，返回地址；普通资料保存时才把地址写入账号元数据。 */
+    @Operation(summary = "上传通用平台账号头像")
+    @PostMapping(value = "/record/avatar/upload", consumes = "multipart/form-data")
+    public BaseResult<String> uploadAvatar(@RequestParam Long workspaceId, @RequestParam Long accountId,
+            @RequestParam MultipartFile file, HttpServletResponse response) {
+        response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
+        return BaseResultFactory.creatSuccessResult(avatarService.upload(
+                workspaceContextService.resolveCurrent(workspaceId, "web"), accountId, file));
+    }
+
     /** 读取完整长期画像和当前身份版本；没有画像不会自动新增。 */
     @Operation(summary = "查询账号画像快照")
     @GetMapping("/profile/detail")
@@ -204,6 +293,15 @@ public class AccountController {
     @PostMapping("/profile/save")
     public BaseResult<AccountProfileSnapshotVO> saveProfile(@Valid @RequestBody AccountProfileSaveForm form) {
         return BaseResultFactory.creatSuccessResult(AccountProfileSnapshotVO.from(profileService.save(
+                workspaceContextService.resolveCurrent(form.workspaceId(), "web"), form)));
+    }
+
+    /** 局部保存各形式创作默认，保留账号画像与连接配置。 */
+    @Operation(summary = "按版本保存账号创作默认")
+    @PostMapping("/profile/defaults/save")
+    public BaseResult<AccountProfileSnapshotVO> saveContentDefaults(
+            @Valid @RequestBody com.pip.studio.module.account.model.form.AccountContentDefaultsSaveForm form) {
+        return BaseResultFactory.creatSuccessResult(AccountProfileSnapshotVO.from(contentDefaultsService.save(
                 workspaceContextService.resolveCurrent(form.workspaceId(), "web"), form)));
     }
 
@@ -244,6 +342,7 @@ public class AccountController {
     @GetMapping("/platform/page")
     public BaseResult<PageResponseVO<WorkspacePlatformSummaryVO>> platformPage(
             @Parameter(description = "工作空间 ID，必须显式选择") @RequestParam("workspaceId") Long workspaceId,
+            @Parameter(description = "可选精确平台键，最多 64 字符") @RequestParam(name = "platformKey", required = false) String platformKey,
             @Parameter(description = "名称或平台键关键字，最多 100 字符") @RequestParam(name = "query", required = false) String query,
             @Parameter(description = "是否仅查询本空间已有账号的平台，默认 true") @RequestParam(name = "onlyMine", defaultValue = "true") boolean onlyMine,
             @Parameter(description = "可选平台目录状态 active/disabled") @RequestParam(name = "status", required = false) SocialPlatformStatusEnum status,
@@ -251,7 +350,7 @@ public class AccountController {
             @Parameter(description = "每页 1 至 100，默认 20") @RequestParam(name = "size", required = false) Integer size
     ) {
         var result = platformAccountService.platformPageForContext(
-                workspaceContextService.resolveCurrent(workspaceId, "web"), query, onlyMine, status, page, size);
+                workspaceContextService.resolveCurrent(workspaceId, "web"), platformKey, query, onlyMine, status, page, size);
         return BaseResultFactory.creatSuccessResult(new PageResponseVO<>(
                 result.getRecords().stream().map(WorkspacePlatformSummaryVO::from).toList(), result.getTotalCount()));
     }
@@ -313,5 +412,18 @@ public class AccountController {
     @PostMapping("/switchActive")
     public BaseResult<PlatformAccountSwitchVO> switchActive(@RequestBody(required = false) PlatformAccountSwitchForm form) {
         return BaseResultFactory.creatSuccessResult(platformAccountService.switchActive(form));
+    }
+
+    @PostMapping("/default/save")
+    public BaseResult<com.pip.studio.module.account.model.vo.WorkspaceDefaultAccountVO> saveWorkspaceDefault(
+            @RequestBody @Valid com.pip.studio.module.account.model.form.WorkspaceDefaultAccountSaveForm form) {
+        return BaseResultFactory.creatSuccessResult(platformAccountService.saveWorkspaceDefault(
+                workspaceContextService.resolveCurrent(form.workspaceId(), "web"), form));
+    }
+
+    @PostMapping("/record/delete")
+    public BaseResult<?> deleteRecord(@RequestBody @Valid com.pip.studio.module.account.model.form.PlatformAccountRecordDeleteForm form) {
+        platformAccountService.deleteRecord(workspaceContextService.resolveCurrent(form.workspaceId(), "web"), form);
+        return BaseResultFactory.creatEmptySuccessResult();
     }
 }

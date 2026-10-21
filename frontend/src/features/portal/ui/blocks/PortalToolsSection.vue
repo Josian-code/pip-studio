@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, ref } from "vue";
 import type { StyleValue } from "vue";
 
 import { portalToolGroups } from "../../config/portal-content";
+import { usePortalDeferredAssets } from "../../model/usePortalDeferredAssets";
 
 import "../styles/portal-tools.css";
 
@@ -16,6 +17,7 @@ const TOOL_WHEEL_REARM_GROWTH = 1.8;
 const TOOL_WHEEL_REARM_EXTRA_DELTA = 5;
 
 const activeToolPage = ref(0);
+const { assetTarget, assetsReady } = usePortalDeferredAssets();
 
 let toolWheelDeltaX = 0;
 let toolWheelDeltaY = 0;
@@ -106,7 +108,7 @@ function handleToolWheel(event: WheelEvent): void {
 }
 
 function toolCardStyle(asset: string | undefined): StyleValue {
-  return asset ? { "--tool-image": `url('${asset}')` } : {};
+  return { "--tool-image": assetsReady.value && asset ? `url('${asset}')` : "none" };
 }
 
 onBeforeUnmount(() => {
@@ -121,7 +123,7 @@ onBeforeUnmount(() => {
         <h2>工具成阵，创作有序</h2>
         <p>写作、图片、视频、音频、音乐和发布工具，按类型快速进入。</p>
       </header>
-      <div class="tools-panel reveal" @wheel="handleToolWheel">
+      <div ref="assetTarget" class="tools-panel reveal" @wheel="handleToolWheel">
         <div class="tool-cats" id="toolCats">
           <button
             v-for="(group, index) in portalToolGroups"

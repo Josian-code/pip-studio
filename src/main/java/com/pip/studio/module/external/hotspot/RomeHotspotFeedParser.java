@@ -97,6 +97,18 @@ final class RomeHotspotFeedParser {
             String endpointUrl,
             int limit
     ) {
+        return parsePrimaryDetails(payloadBytes, contentType, source, referer, endpointUrl, limit).items();
+    }
+
+    /** ROME 主协议加一次兼容 DOM；元数据、扩展字段和删除信号共享该 DOM。 */
+    static ParsedFeed parsePrimaryDetails(
+            byte[] payloadBytes,
+            String contentType,
+            String source,
+            String referer,
+            String endpointUrl,
+            int limit
+    ) {
         byte[] payload = payloadBytes == null ? new byte[0] : payloadBytes;
         if (payload.length == 0) {
             throw new BusinessException(Code.HOTSPOT_SOURCE_PARSE_FAILED);
@@ -107,8 +119,15 @@ final class RomeHotspotFeedParser {
                 HotspotRomeModuleSanitizer.sanitize(normalized);
         String parseSource = sanitizedMedia.xml();
         rejectHtmlOrDoctype(parseSource);
-        List<HotspotFetchedItem> legacyItems =
-                legacyItems(parseSource, source, referer, endpointUrl, limit);
+        org.w3c.dom.Document supplementalDocument = null;
+        List<HotspotFetchedItem> legacyItems = List.of();
+        try {
+            supplementalDocument = HotspotFeedParser.parseXml(parseSource);
+            legacyItems = HotspotFeedParser.parseLegacy(supplementalDocument, source, referer, endpointUrl, limit);
+        } catch (Exception ignored) {
+            // 保留 ROME 可解析但旧 DOM 不接受的 Feed 兼容路径。
+        }
+        ObjectNode metadata = supplementalDocument == null ? null : HotspotFeedParser.feedMetadata(supplementalDocument, endpointUrl);
         try {
             boolean transcoded = !parseSource.equals(decoded);
             byte[] parsePayload = transcoded
@@ -119,21 +138,31 @@ final class RomeHotspotFeedParser {
                     : contentType;
             SyndFeed feed = readFeed(parsePayload, parseContentType);
             List<HotspotFetchedItem> romeItems = mapFeed(feed, source, referer, endpointUrl, limit);
-            if (romeItems.isEmpty() && !legacyItems.isEmpty()) {
-                return mergeTombstones(
-                        atomTombstones(parseSource, source, referer, endpointUrl),
-                        legacyItems,
-                        limit
-                );
-            }
-            return mergeTombstones(
-                    atomTombstones(parseSource, source, referer, endpointUrl),
-                    enrichWithLegacy(romeItems, legacyItems),
-                    limit
-            );
+            List<HotspotFetchedItem> tombstones = supplementalDocument == null
+                    ? atomTombstones(parseSource, source, referer, endpointUrl)
+                    : atomTombstones(supplementalDocument, source, referer, endpointUrl);
+            List<HotspotFetchedItem> items = romeItems.isEmpty() && !legacyItems.isEmpty()
+                    ? legacyItems : enrichWithLegacy(romeItems, legacyItems);
+            return new ParsedFeed(mergeTombstones(tombstones, items, limit), metadata);
         } catch (Exception ex) {
             throw new BusinessException(Code.HOTSPOT_SOURCE_PARSE_FAILED, ex);
         }
+    }
+
+    record ParsedFeed(List<HotspotFetchedItem> items, ObjectNode metadata) { }
+
+    private static List<HotspotFetchedItem> atomTombstones(
+            org.w3c.dom.Document document, String source, String referer, String endpointUrl) {
+        List<HotspotFetchedItem> result = new ArrayList<>();
+        org.w3c.dom.NodeList nodes = document.getElementsByTagName("*");
+        for (int i = 0; i < nodes.getLength(); i++) {
+            org.w3c.dom.Element element = (org.w3c.dom.Element) nodes.item(i);
+            String name = element.getTagName().toLowerCase(Locale.ROOT);
+            if ("deleted-entry".equals(name) || name.endsWith(":deleted-entry")) {
+                appendTombstone(result, element.getAttribute("ref"), element.getAttribute("when"), source, referer, endpointUrl);
+            }
+        }
+        return result;
     }
 
     private static List<HotspotFetchedItem> atomTombstones(
@@ -149,38 +178,43 @@ final class RomeHotspotFeedParser {
             if (!"deleted-entry".equals(tagName) && !tagName.endsWith(":deleted-entry")) {
                 continue;
             }
-            String reference = JsonPayloads.valueOrEmpty(element.attr("ref")).strip();
-            if (reference.isBlank()) {
-                continue;
-            }
-            String deletedAt = JsonPayloads.valueOrEmpty(element.attr("when")).strip();
-            String url = reference.startsWith("http://") || reference.startsWith("https://")
-                    ? HotspotUrlNormalizer.normalize(reference, referer, endpointUrl)
-                    : "";
-            ObjectNode metric = JsonPayloads.objectNode();
-            metric.put("sourceLifecycle", HotspotFetchedItem.SOURCE_LIFECYCLE_DELETED);
-            metric.put("deletionSignal", "atom_tombstone");
-            metric.put("deletedAt", deletedAt);
-            result.add(HotspotFetchedItem.sourceItem(
-                            "",
-                            source,
-                            url,
-                            "",
-                            0D,
-                            "",
-                            "",
-                            reference,
-                            0,
-                            "",
-                            JsonPayloads.toJsonString(metric),
-                            "",
-                            "",
-                            HotspotPayloadDigest.shortSha256(reference + "\n" + deletedAt)
-                    )
-                    .withContent(HotspotFetchedItem.CONTENT_FORMAT_NONE, "", deletedAt)
-                    .withSourceLifecycle(HotspotFetchedItem.SOURCE_LIFECYCLE_DELETED));
+            appendTombstone(result, element.attr("ref"), element.attr("when"), source, referer, endpointUrl);
         }
         return result;
+    }
+
+    private static void appendTombstone(List<HotspotFetchedItem> result, String referenceValue, String deletedAtValue,
+                                        String source, String referer, String endpointUrl) {
+        String reference = JsonPayloads.valueOrEmpty(referenceValue).strip();
+        if (reference.isBlank()) {
+            return;
+        }
+        String deletedAt = JsonPayloads.valueOrEmpty(deletedAtValue).strip();
+        String url = reference.startsWith("http://") || reference.startsWith("https://")
+                ? HotspotUrlNormalizer.normalize(reference, referer, endpointUrl)
+                : "";
+        ObjectNode metric = JsonPayloads.objectNode();
+        metric.put("sourceLifecycle", HotspotFetchedItem.SOURCE_LIFECYCLE_DELETED);
+        metric.put("deletionSignal", "atom_tombstone");
+        metric.put("deletedAt", deletedAt);
+        result.add(HotspotFetchedItem.sourceItem(
+                        "",
+                        source,
+                        url,
+                        "",
+                        0D,
+                        "",
+                        "",
+                        reference,
+                        0,
+                        "",
+                        JsonPayloads.toJsonString(metric),
+                        "",
+                        "",
+                        HotspotPayloadDigest.shortSha256(reference + "\n" + deletedAt)
+                )
+                .withContent(HotspotFetchedItem.CONTENT_FORMAT_NONE, "", deletedAt)
+                .withSourceLifecycle(HotspotFetchedItem.SOURCE_LIFECYCLE_DELETED));
     }
 
     private static List<HotspotFetchedItem> mergeTombstones(

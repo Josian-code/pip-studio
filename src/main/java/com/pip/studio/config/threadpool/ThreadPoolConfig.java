@@ -68,6 +68,11 @@ public class ThreadPoolConfig {
      */
     private static final int HOTSPOT_HTTP_TIMEOUT_POOL_SIZE = 2;
 
+    /** 普通业务定时入口线程数；耗时维护使用独立调度器。 */
+    private static final int BUSINESS_SCHEDULER_POOL_SIZE = 2;
+    /** 数据库维护保持串行，避免清理、重算与物化同时放大数据库负载。 */
+    private static final int INSPIRATION_MAINTENANCE_POOL_SIZE = 1;
+
     @Autowired
     private ExecutorProperties executorProperties;
 
@@ -139,6 +144,28 @@ public class ThreadPoolConfig {
                 MAX_HOTSPOT_PERSISTENCE_WORKERS,
                 "hotspot-persist-"
         );
+    }
+
+    /** 显式默认业务调度器，避免多个专用调度器存在时退回单线程。 */
+    @Bean
+    public ThreadPoolTaskScheduler taskScheduler() {
+        return businessScheduler(BUSINESS_SCHEDULER_POOL_SIZE, "business-scheduler-");
+    }
+
+    /** 灵感清理、重算和排名维护专用调度器，与采集入口和租约心跳隔离。 */
+    @Bean
+    public ThreadPoolTaskScheduler inspirationMaintenanceScheduler() {
+        return businessScheduler(INSPIRATION_MAINTENANCE_POOL_SIZE, "inspiration-maintenance-");
+    }
+
+    private ThreadPoolTaskScheduler businessScheduler(int size, String prefix) {
+        ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
+        scheduler.setPoolSize(size);
+        scheduler.setThreadNamePrefix(prefix);
+        scheduler.setRemoveOnCancelPolicy(true);
+        scheduler.setWaitForTasksToCompleteOnShutdown(false);
+        scheduler.initialize();
+        return scheduler;
     }
 
     /**

@@ -1,17 +1,17 @@
 import { resolveLegacyCreationRoute } from "@/features/content/creation/model/legacy-creation-route";
 
-import ArticleEditorPage from "@/pages/articles/edit/index.vue";
-import NewArticlePage from "@/pages/articles/new/index.vue";
-import PublishPage from "@/pages/publish/index.vue";
-import StickerPostEditorPage from "@/pages/stickers/edit/index.vue";
-import StickerPostPage from "@/pages/stickers/new/index.vue";
-import LegacyCreationRecoveryPage from "@/pages/creation/legacy-recovery.vue";
-import LegacySourceAdoptionPage from "@/pages/creation/legacy-source.vue";
-import LegacyCreationBlockedPage from "@/pages/creation/legacy-blocked.vue";
-import LegacyGalleryImportPage from "@/pages/creation/gallery-import.vue";
-import LegacyContentMigrationPage from "@/pages/creation/migrate.vue";
-import CreativeWorkspacePage from "@/pages/creation/index.vue";
-import PublishPlanPage from "@/pages/publish/plan.vue";
+const ArticleEditorPage = () => import("@/pages/articles/edit/index.vue");
+const NewArticlePage = () => import("@/pages/articles/new/index.vue");
+const PublishPage = () => import("@/pages/publish/index.vue");
+const StickerPostEditorPage = () => import("@/pages/stickers/edit/index.vue");
+const StickerPostPage = () => import("@/pages/stickers/new/index.vue");
+const LegacyCreationRecoveryPage = () => import("@/pages/creation/legacy-recovery.vue");
+const LegacySourceAdoptionPage = () => import("@/pages/creation/legacy-source.vue");
+const LegacyCreationBlockedPage = () => import("@/pages/creation/legacy-blocked.vue");
+const LegacyGalleryImportPage = () => import("@/pages/creation/gallery-import.vue");
+const LegacyContentMigrationPage = () => import("@/pages/creation/migrate.vue");
+const CreativeWorkspacePage = () => import("@/pages/creation/index.vue");
+const PublishPlanPage = () => import("@/pages/publish/plan.vue");
 
 /** 两条历史新建路径共用唯一裁决；坏输入绝不掉回旧收费页。 */
 function legacyRedirect(query: Record<string, unknown>, contentType: "article" | "image") {

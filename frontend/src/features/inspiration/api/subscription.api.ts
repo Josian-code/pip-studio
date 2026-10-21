@@ -1,4 +1,5 @@
 import { apiGet, apiPostForm, apiPostJson } from "@/shared/api/request";
+import { buildApiUrl } from "@/shared/api/url";
 import { normalizeInspirationContentStatus } from "./types";
 import type {
   InspirationContentFetchResult,
@@ -173,8 +174,23 @@ export function getInspirationSubscriptionContentStatus(itemId: InspirationTarge
 /**
  * 解析媒体当前播放能力。
  */
-export function getInspirationMediaPlayback(itemId: InspirationTargetId, mediaKey: string) {
+export function getInspirationMediaPlayback(itemId: InspirationTargetId, mediaKey: string, signal?: AbortSignal) {
   return apiGet<InspirationMedia>("/inspiration/subscription/item/media/playback", {
     query: { itemId, mediaKey },
-  });
+    signal,
+  }).then((media) => ({
+    ...media,
+    playbackUrl: media.playbackUrl?.startsWith("/inspiration/") ? buildApiUrl(media.playbackUrl) : media.playbackUrl,
+  }));
+}
+
+/** X 直链通过受控中转播放；这里只选择请求路径，授权与地址白名单仍由后端检查。 */
+export function requiresInspirationMediaStream(media: InspirationMedia): boolean {
+  if (media.type !== "video" || media.playbackMode !== "direct") return false;
+  try {
+    const url = new URL(media.sourceUrl || "");
+    return url.protocol === "https:" && url.hostname === "video.twimg.com" && url.pathname.toLowerCase().endsWith(".mp4");
+  } catch {
+    return false;
+  }
 }

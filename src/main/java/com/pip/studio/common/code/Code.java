@@ -82,7 +82,7 @@ public enum Code implements BaseCode {
      */
     ACCOUNT_NOT_BOUND(13001, "请先绑定公众号"),
     ACCOUNT_NOT_FOUND(13002, "公众号不存在"),
-    ACCOUNT_CONFIG_INVALID(13003, "公众号配置不完整"),
+    ACCOUNT_CONFIG_INVALID(13003, "账号配置不完整"),
     SOCIAL_PLATFORM_NOT_FOUND(13004, "发布平台或场景不存在"),
     SOCIAL_PLATFORM_DUPLICATE(13005, "发布平台或场景标识已存在"),
     PLATFORM_RULE_INVALID(13006, "平台规则不符合当前支持的配置规范"),

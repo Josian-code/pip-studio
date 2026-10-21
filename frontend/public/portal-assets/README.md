@@ -2,8 +2,16 @@
 
 This directory stores generated image assets for the public Pip Studio portal.
 
-Images are referenced by stable filenames from `src/features/portal/config/portal-content.ts`.
+PNG files are the design sources. The public home page references same-size WebP copies from `src/features/portal/config/portal-content.ts`.
 Do not put API keys or prompt text in frontend runtime code.
+
+After replacing a source PNG, regenerate the referenced home-page images with the installed `cwebp` encoder:
+
+```bash
+node scripts/optimize-portal-assets.mjs
+```
+
+The script keeps the PNGs, uses quality 88 with sharp YUV conversion, and checks every output's dimensions before replacing it.
 
 The current Vue portal keeps stable filenames, but stores PNG assets by section:
 

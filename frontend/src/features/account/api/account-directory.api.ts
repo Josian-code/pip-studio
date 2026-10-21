@@ -15,6 +15,8 @@ export interface PlatformAccountSummary {
   platformName: string;
   catalogAvailable: boolean;
   name: string | null;
+  /** 运营账号头像，与平台目录的 Logo 独立。 */
+  avatarUrl?: string | null | undefined;
   externalIdentityHint: string;
   /** configured 仅代表已填凭据，不是授权验证通过。 */
   authStatus: string;
@@ -26,12 +28,24 @@ export interface PlatformAccountSummary {
   configuredProfileDimensions: number;
   profileDimensionCount: number;
   defaultTheme: string;
+  profileVersion?: number;
+  profileSource?: string | null;
+  positioningSummary?: string;
+  displayName?: string | null | undefined;
+  accountStatus?: string | undefined;
+  workspaceDefault?: boolean | undefined;
+  preferredContentTypes?: string[] | null | undefined;
+  platformDeclaredContentTypes?: string[] | undefined;
+  effectiveContentTypes?: string[] | undefined;
+  lastCheckedAt?: string | null | undefined;
 }
 
 /** 与后台同源的平台目录，以及当前空间的有效账号数。 */
 export interface WorkspacePlatformSummary {
   platformKey: string;
   name: string;
+  /** 目录品牌图片；缺失时仅使用本地品牌资产或默认图标。 */
+  logoUrl?: string | null;
   catalogAvailable: boolean;
   status: "active" | "disabled" | null;
   accountCount: number;
@@ -58,6 +72,8 @@ export interface PlatformAccountPageQuery extends AccountDirectoryPageQuery {
 }
 
 export interface WorkspacePlatformPageQuery extends AccountDirectoryPageQuery {
+  /** 精确平台键，详情上下文不使用模糊搜索结果代替。 */
+  platformKey?: string;
   onlyMine?: boolean;
   status?: "active" | "disabled";
 }

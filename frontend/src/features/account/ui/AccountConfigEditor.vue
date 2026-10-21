@@ -1,37 +1,22 @@
 <script setup lang="ts">
-import { computed, markRaw, ref } from "vue";
-import type { Component } from "vue";
-import { FileText, HelpCircle, ImageIcon, Mic2, Video } from "lucide-vue-next";
+import { computed } from "vue";
+import { HelpCircle } from "lucide-vue-next";
 
 import {
-  AppAutoComplete,
   AppButton,
   AppForm,
   AppFormItem,
   AppInput,
-  AppInputNumber,
-  AppInputPassword,
   AppSelect,
-  AppSwitch,
   AppTextarea,
   AppTooltip,
 } from "@/shared/ui";
 import {
   ACCOUNT_AUDIENCE_OPTIONS as audienceOptions,
   ACCOUNT_AUDIENCE_PLACEHOLDER as audiencePlaceholder,
-  ACCOUNT_CUSTOM_STICKER_RATIO as customStickerRatio,
-  ACCOUNT_FIELD_HELP as accountFieldHelp,
-  ACCOUNT_MAX_STICKER_IMAGE_SIZE as maxStickerImageSize,
-  ACCOUNT_MIN_STICKER_IMAGE_SIZE as minStickerImageSize,
   ACCOUNT_NOTES_PLACEHOLDER as notesPlaceholder,
-  ACCOUNT_STICKER_CAPTION_WORD_OPTIONS as stickerCaptionWordOptions,
-  ACCOUNT_STICKER_COUNT_OPTIONS as stickerImageCountOptions,
-  ACCOUNT_STICKER_SIZE_PRESET_OPTIONS as stickerSizePresetOptions,
   ACCOUNT_STYLE_PROFILE_PLACEHOLDER as styleProfilePlaceholder,
-  ACCOUNT_TAIL_RISK_MODE_OPTIONS as tailRiskModeOptions,
   ACCOUNT_TOPICS_PLACEHOLDER as topicsPlaceholder,
-  DEFAULT_FOLLOW_TEXT,
-  DEFAULT_RISK_TEXT,
 } from "@/features/account/config";
 import type { AccountConfigTab, AccountRecord } from "../types";
 import AccountConnectionPanel from "./AccountConnectionPanel.vue";
@@ -48,6 +33,13 @@ type SelectOption = {
 interface AccountForm extends AccountRecord {
   accountId?: string | number | null | undefined;
   name?: string | undefined;
+  positioning?: string | undefined;
+  domain?: string | undefined;
+  languageTag?: string | undefined;
+  visualStyle?: string | undefined;
+  avoidTerms?: string | undefined;
+  mustPreserve?: string | undefined;
+  profileNotes?: string | undefined;
   wechatAuthor?: string | undefined;
   wechatAppId?: string | undefined;
   wechatSecret?: string | undefined;
@@ -57,7 +49,6 @@ interface AccountForm extends AccountRecord {
   tone?: string | undefined;
   topics?: string | undefined;
   styleProfile?: string | undefined;
-  notes?: string | undefined;
   stickerDefaultImageCount?: number | undefined;
   stickerDefaultRatioPreset?: string | undefined;
   stickerDefaultWidth?: number | undefined;
@@ -66,36 +57,22 @@ interface AccountForm extends AccountRecord {
   stickerNotes?: string | undefined;
 }
 
-type TailConfig = {
-  followEnabled?: boolean | undefined;
-  followText?: string | undefined;
-  riskMode?: string | undefined;
-  riskText?: string | undefined;
-};
+const domainOptions = ["科技", "教育", "职场", "商业", "生活方式", "美食", "旅行", "母婴", "健康"].map((value) => ({ label: value, value }));
+const languageOptions = ["zh-CN", "zh-TW", "en-US", "ja-JP", "ko-KR"].map((value) => ({ label: value, value }));
+const styleOptions = ["清晰专业", "轻松自然", "温暖陪伴", "理性克制", "故事化", "观点鲜明"].map((value) => ({ label: value, value }));
+const visualOptions = ["明亮生活化", "简洁留白", "专业稳重", "温暖柔和", "高对比", "品牌统一"].map((value) => ({ label: value, value }));
+const boundaryOptions = ["不涉及医疗、投资和法律确定性承诺", "不使用夸张、绝对化和贬损表达", "涉及事实时标明来源", "保留品牌名称和关键步骤"].map((value) => ({ label: value, value }));
+const factOptions = ["默认核验关键事实", "引用外部资料时保留来源", "不需要额外核验", "按本次创作要求决定"].map((value) => ({ label: value, value }));
+const fallbackPersonaOptions = ["行业观察者", "知识讲解者", "经验分享者", "品牌主理人", "生活记录者"].map((value) => ({ label: value, value }));
+const fallbackToneOptions = ["清晰专业", "轻松自然", "温暖陪伴", "理性克制", "观点鲜明"].map((value) => ({ label: value, value }));
 
-type WechatSceneOption = {
-  accent: string;
-  icon: Component;
-  label: string;
-  value: AccountConfigTab;
-};
-
-const wechatSceneOptions: WechatSceneOption[] = [
-  { value: "wechat", label: "文章", icon: markRaw(FileText), accent: "#2bbf76" },
-  { value: "sticker", label: "贴图", icon: markRaw(ImageIcon), accent: "#2f8cff" },
-  { value: "video", label: "视频", icon: markRaw(Video), accent: "#f59f3a" },
-  { value: "podcast", label: "播客", icon: markRaw(Mic2), accent: "#3f9fd8" },
-];
-const defaultWechatScene = wechatSceneOptions[0] as WechatSceneOption;
-
-const accountConfigTab = defineModel<AccountConfigTab>("accountConfigTab", {
-  default: "wechat",
-});
+const accountConfigTab = defineModel<AccountConfigTab>("accountConfigTab", { default: "wechat" });
 
 interface AccountConfigEditorProps {
   workspaceId?: string | number | null | undefined;
+  platformName?: string | undefined;
+  platformKey?: string | undefined;
   accountForm: AccountForm;
-  tailConfig: TailConfig;
   accountFormMode?: string | undefined;
   saving?: boolean | undefined;
   loading?: boolean | undefined;
@@ -106,6 +83,8 @@ interface AccountConfigEditorProps {
 
 const props = withDefaults(defineProps<AccountConfigEditorProps>(), {
   workspaceId: null,
+  platformName: "平台账号",
+  platformKey: "",
   accountFormMode: "edit",
   saving: false,
   loading: false,
@@ -121,421 +100,205 @@ const emit = defineEmits<{
   "set-sticker-size-from-ratio": [value: unknown];
   "sync-sticker-custom-size": [];
   "update-account-field": [field: keyof AccountForm, value: unknown];
-  "update-tail-field": [field: keyof TailConfig, value: unknown];
 }>();
 
-const connectionIdentityLocked = ref(true);
 const accountSelectPopupClass = "account-config-select-dropdown";
-const themeSelectOptions = computed(() =>
-  props.themeOptions
-    .map((item) => {
-      const value = String(item.name || item.value || item.label || "");
-      return {
-        colors: item.colors || {},
-        description: item.description || "",
-        label: item.label || item.name || value,
-        name: item.name,
-        summary: item.summary || "",
-        value,
-      };
-    })
-    .filter((item) => item.value !== "")
-);
-const activeScene = computed<WechatSceneOption>(
-  () => wechatSceneOptions.find((item) => item.value === accountConfigTab.value) || defaultWechatScene
-);
-const showAccountConfigFooter = computed(() => accountConfigTab.value === "wechat" || accountConfigTab.value === "sticker");
-
-function themeOptionPreviewStyle(option: SelectOption): Record<string, string> {
-  const colors = option.colors || {};
-  return {
-    "--theme-preview-bg": colorValue(colors, "background", "#ffffff"),
-    "--theme-preview-primary": colorValue(colors, "primary", "#2563eb"),
-    "--theme-preview-secondary": colorValue(colors, "secondary", "#3b82f6"),
-    "--theme-preview-text": colorValue(colors, "text", "#111827"),
-    "--theme-preview-text-light": colorValue(colors, "textLight", "#6b7280"),
-    "--theme-preview-quote": colorValue(colors, "quoteBg", "#f5f7fb"),
-    "--theme-preview-quote-border": colorValue(colors, "quoteBorder", "#d8dee9"),
-  };
+const accountIdentityLabel = computed(() => props.platformKey === "wechat_mp" || props.platformKey === "wechat-official"
+  ? "AppID" : "平台账号标识");
+const profileCompletion = computed(() => {
+  const fields = [
+    props.accountForm.positioning,
+    props.accountForm.domain,
+    props.accountForm.topics,
+    props.accountForm.audience,
+    props.accountForm.writingPersona,
+    props.accountForm.tone,
+    props.accountForm.styleProfile,
+    props.accountForm.visualStyle,
+    props.accountForm.profileNotes,
+  ];
+  const completed = fields.filter((value) => String(value || "").trim()).length;
+  return { completed, total: fields.length, percent: Math.round((completed / fields.length) * 100) };
+});
+function withCurrentOption(options: Array<{ label: string; value: string }>, value: unknown) {
+  const current = String(value || "").trim();
+  if (!current || options.some((option) => option.value === current)) return options;
+  return [{ label: current, value: current }, ...options];
 }
-
-function selectScene(value: AccountConfigTab) {
-  accountConfigTab.value = value;
-}
-
-function helpText(key: string) {
-  return accountFieldHelp[key as keyof typeof accountFieldHelp] || "";
-}
-
-function colorValue(colors: Record<string, string>, key: string, fallback: string) {
-  const value = colors[key];
-  return typeof value === "string" && value.trim() ? value.trim() : fallback;
-}
+const domainSelectOptions = computed(() => withCurrentOption(domainOptions, props.accountForm.domain));
+const audienceSelectOptions = computed(() => withCurrentOption(audienceOptions, props.accountForm.audience));
+const languageSelectOptions = computed(() => withCurrentOption(languageOptions, props.accountForm.languageTag));
+const personaSelectOptions = computed(() => props.personaQuickOptions.map((item) => ({
+  label: String(item.label || item.name || item.value || ""),
+  value: String(item.value || item.label || item.name || ""),
+})).filter((item) => item.value).length ? props.personaQuickOptions.map((item) => ({
+  label: String(item.label || item.name || item.value || ""),
+  value: String(item.value || item.label || item.name || ""),
+})).filter((item) => item.value) : fallbackPersonaOptions);
+const toneSelectOptions = computed(() => props.toneQuickOptions.map((item) => ({
+  label: String(item.label || item.value || ""),
+  value: String(item.value || item.label || ""),
+})).filter((item) => item.value).length ? props.toneQuickOptions.map((item) => ({
+  label: String(item.label || item.value || ""),
+  value: String(item.value || item.label || ""),
+})).filter((item) => item.value) : fallbackToneOptions);
 
 function handleConnectionChanged() {
-  // 连接确认成功后只保留服务端脱敏占位符，绝不把 Secret 留在普通表单状态里。
-  emit("update-account-field", "wechatSecret", "***");
   emit("connection-changed");
 }
-
 </script>
 
 <template>
   <div class="account-config-editor-panel">
-    <div class="account-config-editor-head">
+    <header class="account-config-editor-head">
       <div>
-        <span>微信公众号</span>
-        <strong>{{ activeScene.label }}配置</strong>
+        <span>{{ platformName }}</span>
+        <strong>通用账号画像</strong>
+        <span class="account-profile-purpose">这套画像适用于当前账号在图文、图片、视频和音频创作中的匹配与默认生成。</span>
       </div>
-    </div>
-
-    <div class="wechat-scene-nav" role="tablist" aria-label="微信公众号场景类型">
-      <button
-        v-for="item in wechatSceneOptions"
-        :key="item.value"
-        type="button"
-        class="wechat-scene-button"
-        :class="{ active: accountConfigTab === item.value }"
-        :style="{ '--scene-accent': item.accent }"
-        role="tab"
-        :aria-selected="accountConfigTab === item.value"
-        @click="selectScene(item.value)"
-      >
-        <component :is="item.icon" />
-        <span>{{ item.label }}</span>
-      </button>
-    </div>
+      <div class="account-profile-completion" aria-label="画像完整度">
+        <span>画像完整度</span>
+        <strong>{{ profileCompletion.percent }}%</strong>
+        <small>{{ profileCompletion.completed }}/{{ profileCompletion.total }} 项</small>
+      </div>
+    </header>
 
     <AppForm layout="vertical" class="account-config-form">
-      <div class="config-sections">
-        <div v-show="showAccountConfigFooter" class="account-config-canvas">
-          <section class="config-row">
-            <div class="config-row-head">
-              <strong>基础信息</strong>
-            </div>
-            <div class="form-grid-ant compact-form-grid">
-              <AppFormItem>
-                <template #label>公众号名称</template>
-                <AppInput
-                  :value="accountForm.name"
-                  size="large"
-                  @update:value="emit('update-account-field', 'name', $event)"
-                />
-              </AppFormItem>
-              <AppFormItem>
-                <template #label>作者</template>
-                <AppInput
-                  :value="accountForm.wechatAuthor"
-                  size="large"
-                  @update:value="emit('update-account-field', 'wechatAuthor', $event)"
-                />
-              </AppFormItem>
-              <AppFormItem class="appid-field">
-                <template #label>
-                  <span class="field-label-help">
-                    AppID
-                    <AppTooltip :title="helpText('wechatAppId')">
-                      <HelpCircle />
-                    </AppTooltip>
-                  </span>
-                </template>
-                <AppInput
-                  :value="accountForm.wechatAppId"
-                  :disabled="loading || saving || (Boolean(accountForm.accountId) && connectionIdentityLocked)"
-                  size="large"
-                  @update:value="emit('update-account-field', 'wechatAppId', $event)"
-                />
-              </AppFormItem>
-              <AppFormItem class="secret-field">
-                <template #label>
-                  <span class="field-label-help">
-                    Secret
-                    <AppTooltip :title="helpText('wechatSecret')">
-                      <HelpCircle />
-                    </AppTooltip>
-                  </span>
-                </template>
-                <AppInputPassword
-                  :value="accountForm.wechatSecret"
-                  size="large"
-                  autocomplete="new-password"
-                  placeholder="保存后在账号连接中确认配置"
-                  @update:value="emit('update-account-field', 'wechatSecret', $event)"
-                />
-              </AppFormItem>
-            </div>
-          </section>
-
-          <AccountConnectionPanel
-            :workspace-id="workspaceId"
-            :account-id="accountForm.accountId ?? null"
-            :reported-identity="accountForm.wechatAppId || ''"
-            :secret-draft="accountForm.wechatSecret || ''"
-            :disabled="saving || loading"
-            @identity-locked="connectionIdentityLocked = $event"
-            @changed="handleConnectionChanged"
-          />
+      <section class="config-row account-config-identity-row">
+        <div class="config-row-head">
+          <strong>账号信息</strong>
+          <AppTooltip title="这里维护账号名称和默认署名；连接凭据单独配置，不属于账号画像。">
+            <HelpCircle class="section-help-icon" />
+          </AppTooltip>
         </div>
-
-        <div v-show="accountConfigTab === 'wechat'" class="account-config-canvas">
-          <section class="config-row">
-            <div class="config-row-head">
-              <strong>写作设定</strong>
-              <span>定义由谁来写、以什么口气写，以及默认排版和读者对象。</span>
-            </div>
-            <div class="form-grid-ant compact-form-grid">
-              <AppFormItem class="span-2">
-                <template #label>写作人格（谁在写）</template>
-                <AppAutoComplete
-                  class="account-config-select-trigger"
-                  :value="accountForm.writingPersona"
-                  size="large"
-                  :options="personaQuickOptions"
-                  placeholder="比如：行业观察者 / 实战操盘手 / 老师型讲解员"
-                  :popup-class-name="accountSelectPopupClass"
-                  @update:value="emit('update-account-field', 'writingPersona', $event)"
-                />
-              </AppFormItem>
-              <AppFormItem class="span-2">
-                <template #label>默认模板</template>
-                <AppSelect
-                  class="account-config-select-trigger"
-                  :value="accountForm.defaultTheme"
-                  size="large"
-                  :options="themeSelectOptions"
-                  :popup-class-name="accountSelectPopupClass"
-                  @update:value="emit('update-account-field', 'defaultTheme', $event)"
-                >
-                  <template #option="{ option, label }">
-                    <span class="account-template-option" :style="themeOptionPreviewStyle(option)">
-                      <span class="account-template-option-label">{{ label }}</span>
-                      <small class="account-template-hover-preview">
-                        <span class="account-template-hover-sheet" aria-hidden="true">
-                          <i></i>
-                          <strong></strong>
-                          <span></span>
-                          <span></span>
-                          <em></em>
-                        </span>
-                        <span class="account-template-hover-copy">
-                          <strong>{{ label }}</strong>
-                          <span>{{ option.description || option.summary || "适合公众号图文排版的默认模板。" }}</span>
-                        </span>
-                      </small>
-                    </span>
-                  </template>
-                </AppSelect>
-              </AppFormItem>
-              <AppFormItem class="span-2">
-                <template #label>目标读者</template>
-                <AppAutoComplete
-                  class="account-config-select-trigger"
-                  :value="accountForm.audience"
-                  size="large"
-                  :options="audienceOptions"
-                  :placeholder="audiencePlaceholder"
-                  :popup-class-name="accountSelectPopupClass"
-                  @update:value="emit('update-account-field', 'audience', $event)"
-                />
-              </AppFormItem>
-              <AppFormItem class="span-2">
-                <template #label>写作语气</template>
-                <AppAutoComplete
-                  class="account-config-select-trigger"
-                  :value="accountForm.tone"
-                  size="large"
-                  :options="toneQuickOptions"
-                  placeholder="比如：客观理性 / 克制冷静 / 像懂行朋友聊天"
-                  :popup-class-name="accountSelectPopupClass"
-                  @update:value="emit('update-account-field', 'tone', $event)"
-                />
-              </AppFormItem>
-            </div>
-          </section>
-
-          <section class="config-row">
-            <div class="config-row-head">
-              <strong>内容设定</strong>
-              <span>告诉系统这个号主要写什么、偏什么文风，以及长期遵守的约束。</span>
-            </div>
-            <div class="form-grid-ant stacked-form-grid">
-              <AppFormItem class="span-2">
-                <template #label>主题方向（你主要写什么）</template>
-                <AppTextarea
-                  class="account-content-textarea"
-                  :value="accountForm.topics"
-                  :rows="5"
-                  :placeholder="topicsPlaceholder"
-                  @update:value="emit('update-account-field', 'topics', $event)"
-                />
-              </AppFormItem>
-              <AppFormItem class="span-2">
-                <template #label>风格说明（你希望它怎么写）</template>
-                <AppTextarea
-                  class="account-content-textarea"
-                  :value="accountForm.styleProfile"
-                  :rows="5"
-                  :placeholder="styleProfilePlaceholder"
-                  @update:value="emit('update-account-field', 'styleProfile', $event)"
-                />
-              </AppFormItem>
-              <AppFormItem class="span-2">
-                <template #label>额外约束（补充要求）</template>
-                <AppTextarea
-                  class="account-content-textarea"
-                  :value="accountForm.notes"
-                  :rows="5"
-                  :placeholder="notesPlaceholder"
-                  @update:value="emit('update-account-field', 'notes', $event)"
-                />
-              </AppFormItem>
-              <AppFormItem class="span-2">
-                <template #label>关注提示</template>
-                <AppSwitch
-                  :checked="tailConfig.followEnabled"
-                  checked-children="开启"
-                  un-checked-children="关闭"
-                  @update:checked="emit('update-tail-field', 'followEnabled', $event)"
-                />
-              </AppFormItem>
-              <AppFormItem class="span-2">
-                <template #label>关注提示文案</template>
-                <AppTextarea
-                  :value="tailConfig.followText"
-                  :rows="2"
-                  :placeholder="DEFAULT_FOLLOW_TEXT"
-                  @update:value="emit('update-tail-field', 'followText', $event)"
-                />
-              </AppFormItem>
-              <AppFormItem class="span-2">
-                <template #label>风险提示</template>
-                <AppSelect
-                  class="account-config-select-trigger"
-                  :value="tailConfig.riskMode"
-                  size="large"
-                  :options="tailRiskModeOptions"
-                  :popup-class-name="accountSelectPopupClass"
-                  @update:value="emit('update-tail-field', 'riskMode', $event)"
-                />
-              </AppFormItem>
-              <AppFormItem class="span-2">
-                <template #label>风险提示文案</template>
-                <AppTextarea
-                  :value="tailConfig.riskText"
-                  :rows="3"
-                  :placeholder="DEFAULT_RISK_TEXT"
-                  @update:value="emit('update-tail-field', 'riskText', $event)"
-                />
-              </AppFormItem>
-            </div>
-          </section>
-
+        <div class="form-grid-ant compact-form-grid">
+          <AppFormItem>
+            <template #label>账号名称</template>
+            <AppInput :value="accountForm.name" size="large" @update:value="emit('update-account-field', 'name', $event)" />
+          </AppFormItem>
+          <AppFormItem>
+            <template #label>{{ accountIdentityLabel }}</template>
+            <AppInput
+              :value="accountForm.wechatAppId"
+              size="large"
+              :disabled="loading || saving || Boolean(accountForm.accountId)"
+              placeholder="填写平台账号标识"
+              @update:value="emit('update-account-field', 'wechatAppId', $event)"
+            />
+          </AppFormItem>
+          <AppFormItem>
+            <template #label>默认署名</template>
+            <AppInput :value="accountForm.wechatAuthor" size="large" @update:value="emit('update-account-field', 'wechatAuthor', $event)" />
+          </AppFormItem>
         </div>
+      </section>
 
-        <div v-show="accountConfigTab === 'sticker'" class="account-config-canvas">
-          <section class="config-row">
-            <div class="config-row-head">
-              <strong>贴图默认值</strong>
-              <span>控制贴图创作页默认采用的图片张数、图片尺寸、配文长度和创作注意点。</span>
-            </div>
-            <div class="form-grid-ant compact-form-grid sticker-default-grid">
-              <AppFormItem label="默认图片张数">
-                <AppSelect
-                  class="account-config-select-trigger"
-                  :value="accountForm.stickerDefaultImageCount"
-                  size="large"
-                  :options="stickerImageCountOptions"
-                  :popup-class-name="accountSelectPopupClass"
-                  @update:value="emit('update-account-field', 'stickerDefaultImageCount', $event)"
-                />
-              </AppFormItem>
-              <AppFormItem label="默认图片尺寸">
-                <AppSelect
-                  class="account-config-select-trigger"
-                  :value="accountForm.stickerDefaultRatioPreset"
-                  size="large"
-                  :options="stickerSizePresetOptions"
-                  :popup-class-name="accountSelectPopupClass"
-                  @update:value="emit('update-account-field', 'stickerDefaultRatioPreset', $event)"
-                  @change="emit('set-sticker-size-from-ratio', $event)"
-                />
-              </AppFormItem>
-              <div
-                v-if="accountForm.stickerDefaultRatioPreset === customStickerRatio"
-                class="settings-custom-size-row span-2"
-              >
-                <AppFormItem label="默认宽度 px">
-                  <AppInputNumber
-                    :value="accountForm.stickerDefaultWidth"
-                    size="large"
-                    :min="minStickerImageSize"
-                    :max="maxStickerImageSize"
-                    :precision="0"
-                    @update:value="emit('update-account-field', 'stickerDefaultWidth', $event)"
-                    @blur="emit('sync-sticker-custom-size')"
-                  />
-                </AppFormItem>
-                <AppFormItem label="默认高度 px">
-                  <AppInputNumber
-                    :value="accountForm.stickerDefaultHeight"
-                    size="large"
-                    :min="minStickerImageSize"
-                    :max="maxStickerImageSize"
-                    :precision="0"
-                    @update:value="emit('update-account-field', 'stickerDefaultHeight', $event)"
-                    @blur="emit('sync-sticker-custom-size')"
-                  />
-                </AppFormItem>
-              </div>
-              <AppFormItem label="默认配文字数">
-                <AppSelect
-                  class="account-config-select-trigger"
-                  :value="accountForm.stickerDefaultCaptionWords"
-                  size="large"
-                  :options="stickerCaptionWordOptions"
-                  :popup-class-name="accountSelectPopupClass"
-                  @update:value="emit('update-account-field', 'stickerDefaultCaptionWords', $event)"
-                />
-              </AppFormItem>
-              <AppFormItem label="创作注意点" class="span-2">
-                <AppTextarea
-                  :value="accountForm.stickerNotes"
-                  :rows="4"
-                  placeholder="比如：图片要更生活化，不要像海报；配文少说教，多给可执行建议。"
-                  @update:value="emit('update-account-field', 'stickerNotes', $event)"
-                />
-              </AppFormItem>
-            </div>
-          </section>
-
+      <section class="config-row">
+        <div class="config-row-head">
+          <strong>定位与受众</strong>
+          <span class="config-purpose-badge">用于匹配</span>
+          <AppTooltip title="用于账号匹配、热点推荐和确定内容的解释深度。">
+            <HelpCircle class="section-help-icon" />
+          </AppTooltip>
         </div>
-
-        <div
-          v-show="accountConfigTab === 'video' || accountConfigTab === 'podcast'"
-          class="account-config-canvas"
-          :style="{ '--scene-accent': activeScene.accent }"
-        >
-          <section class="config-coming-soon">
-            <component :is="activeScene.icon" />
-            <strong>{{ activeScene.label }}配置待接入</strong>
-            <p>当前先保留微信公众号的场景入口，后续接入对应的素材、发布和任务配置后再开放。</p>
-          </section>
+        <div class="form-grid-ant compact-form-grid">
+          <AppFormItem>
+            <template #label>账号定位</template>
+            <AppInput :value="accountForm.positioning" size="large" placeholder="比如：帮助普通人看懂 AI 工具" @update:value="emit('update-account-field', 'positioning', $event)" />
+          </AppFormItem>
+          <AppFormItem>
+            <template #label>主要领域</template>
+            <AppSelect class="account-config-select-trigger" :value="accountForm.domain" size="large" :options="domainSelectOptions" placeholder="选择主要领域" :popup-class-name="accountSelectPopupClass" @update:value="emit('update-account-field', 'domain', $event)" />
+          </AppFormItem>
+          <AppFormItem class="span-2">
+            <template #label>内容方向</template>
+            <AppTextarea class="account-content-textarea" :value="accountForm.topics" :rows="3" :placeholder="topicsPlaceholder" @update:value="emit('update-account-field', 'topics', $event)" />
+          </AppFormItem>
+          <AppFormItem>
+            <template #label>目标受众</template>
+            <AppSelect class="account-config-select-trigger" :value="accountForm.audience" size="large" :options="audienceSelectOptions" :placeholder="audiencePlaceholder" :popup-class-name="accountSelectPopupClass" @update:value="emit('update-account-field', 'audience', $event)" />
+          </AppFormItem>
+          <AppFormItem>
+            <template #label>主要语言</template>
+            <AppSelect class="account-config-select-trigger" :value="accountForm.languageTag" size="large" :options="languageSelectOptions" placeholder="选择主要语言" :popup-class-name="accountSelectPopupClass" @update:value="emit('update-account-field', 'languageTag', $event)" />
+          </AppFormItem>
         </div>
-      </div>
-      <div v-if="showAccountConfigFooter" class="account-config-footer">
-        <AppButton class="account-config-footer-action" @click="emit('cancel')">
-          返回
-        </AppButton>
-        <AppButton
-          class="account-config-footer-action"
-          type="primary"
-          :loading="saving"
-          :disabled="loading"
-          @click="emit('save')"
-        >
-          {{ accountFormMode === "new" ? "创建公众号" : "保存" }}
-        </AppButton>
-      </div>
+      </section>
+
+      <section class="config-row">
+        <div class="config-row-head">
+          <strong>表达与视觉</strong>
+          <span class="config-purpose-badge config-purpose-badge--generate">用于生成</span>
+          <AppTooltip title="按目标内容形式选择性使用：文字使用写作偏好，视频使用口播和视觉偏好，图片使用视觉偏好。">
+            <HelpCircle class="section-help-icon" />
+          </AppTooltip>
+        </div>
+        <div class="form-grid-ant compact-form-grid">
+          <AppFormItem>
+            <template #label>写作人格</template>
+            <AppSelect class="account-config-select-trigger" :value="accountForm.writingPersona" size="large" :options="personaSelectOptions" placeholder="选择写作人格" :popup-class-name="accountSelectPopupClass" @update:value="emit('update-account-field', 'writingPersona', $event)" />
+          </AppFormItem>
+          <AppFormItem>
+            <template #label>默认语气</template>
+            <AppSelect class="account-config-select-trigger" :value="accountForm.tone" size="large" :options="toneSelectOptions" placeholder="选择默认语气" :popup-class-name="accountSelectPopupClass" @update:value="emit('update-account-field', 'tone', $event)" />
+          </AppFormItem>
+          <AppFormItem>
+            <template #label>写作风格</template>
+            <AppSelect class="account-config-select-trigger" :value="accountForm.styleProfile" size="large" :options="styleOptions" :placeholder="styleProfilePlaceholder" :popup-class-name="accountSelectPopupClass" @update:value="emit('update-account-field', 'styleProfile', $event)" />
+          </AppFormItem>
+          <AppFormItem>
+            <template #label>视觉风格</template>
+            <AppSelect class="account-config-select-trigger" :value="accountForm.visualStyle" size="large" :options="visualOptions" placeholder="选择视觉风格" :popup-class-name="accountSelectPopupClass" @update:value="emit('update-account-field', 'visualStyle', $event)" />
+          </AppFormItem>
+        </div>
+      </section>
+
+      <section class="config-row config-row--boundary">
+        <div class="config-row-head">
+          <strong>编辑规则</strong>
+          <span class="config-purpose-badge config-purpose-badge--constraint">用于约束</span>
+          <AppTooltip title="这是跨平台、跨内容形式都适用的默认编辑规则；本次创作的要求可以覆盖它。">
+            <HelpCircle class="section-help-icon" />
+          </AppTooltip>
+        </div>
+        <div class="form-grid-ant compact-form-grid">
+          <AppFormItem>
+            <template #label>禁止内容预设</template>
+            <AppSelect class="account-config-select-trigger" :value="accountForm.avoidTerms" :options="boundaryOptions" placeholder="选择默认禁止项" :popup-class-name="accountSelectPopupClass" @update:value="emit('update-account-field', 'avoidTerms', $event)" />
+          </AppFormItem>
+          <AppFormItem>
+            <template #label>事实与引用要求</template>
+            <AppSelect class="account-config-select-trigger" :value="accountForm.mustPreserve" :options="factOptions" placeholder="选择默认核验方式" :popup-class-name="accountSelectPopupClass" @update:value="emit('update-account-field', 'mustPreserve', $event)" />
+          </AppFormItem>
+          <AppFormItem class="span-2">
+            <template #label>补充规则</template>
+            <AppTextarea class="account-content-textarea" :value="accountForm.profileNotes" :rows="3" :placeholder="notesPlaceholder" @update:value="emit('update-account-field', 'profileNotes', $event)" />
+          </AppFormItem>
+        </div>
+      </section>
+
+      <section class="config-row account-connection-drawer">
+        <div class="config-row-head">
+          <strong>平台连接</strong>
+          <span class="config-purpose-badge config-purpose-badge--platform">独立于画像</span>
+          <AppTooltip title="连接方式由平台能力决定，支持授权、Secret、Token 或客户端接力；这里只显示当前平台已部署的连接方案。">
+            <HelpCircle class="section-help-icon" />
+          </AppTooltip>
+        </div>
+        <AccountConnectionPanel
+          :workspace-id="workspaceId"
+          :account-id="accountForm.accountId ?? null"
+          :reported-identity="accountForm.wechatAppId || ''"
+          :secret-draft="accountForm.wechatSecret || ''"
+          :disabled="saving || loading"
+          @changed="handleConnectionChanged"
+        />
+      </section>
+
+      <footer class="account-config-footer">
+        <AppButton class="account-config-footer-action" @click="emit('cancel')">返回</AppButton>
+        <AppButton class="account-config-footer-action" type="primary" :loading="saving" :disabled="loading" @click="emit('save')">{{ accountFormMode === "new" ? `创建${platformName}` : "保存" }}</AppButton>
+      </footer>
     </AppForm>
   </div>
 </template>

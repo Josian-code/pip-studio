@@ -10,6 +10,10 @@ import org.apache.ibatis.annotations.Param;
  */
 @Mapper
 public interface TbCommandRequestMapper extends BaseMapper<TbCommandRequest> {
+    /** 参数 Owner 失败收尾锁；只读取原空间中明确的 account.parameters.save 命令。 */
+    TbCommandRequest lockAccountParametersCommand(@Param("workspaceId") Long workspaceId,
+            @Param("commandId") Long commandId);
+
     /** 锁定指定贴图同步命令，限制命令类型后再核对操作者、账号和冻结输入。 */
     TbCommandRequest lockLegacyStickerCommand(@Param("workspaceId") Long workspaceId,
             @Param("commandId") Long commandId, @Param("commandType") String commandType);

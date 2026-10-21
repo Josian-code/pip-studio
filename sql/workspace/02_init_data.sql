@@ -11,7 +11,7 @@ INSERT INTO tb_workspace (
 )
 SELECT
     1101000000000101,
-    'Pip Studio Demo Workspace',
+    'admin-workspace',
     1101000000000001,
     'Asia/Shanghai',
     'active',

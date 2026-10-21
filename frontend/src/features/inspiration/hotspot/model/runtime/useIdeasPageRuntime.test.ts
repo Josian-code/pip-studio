@@ -214,6 +214,50 @@ describe("useIdeasPageRuntime hotspot query contract", () => {
     }
   });
 
+  it("bounds long browsing and restores an evicted page only while scrolling back", async () => {
+    apiMocks.getHotspots.mockImplementation(async ({ offset = 0 }) => ({
+      items: Array.from({ length: 30 }, (_, index) => ({ id: offset + index + 1, title: `热点 ${offset + index + 1}` })),
+      pagination: { offset, limit: 30, nextOffset: offset + 30, hasMore: true, total: 1000 },
+    }));
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      queueMicrotask(() => callback(0));
+      return 1;
+    });
+    const { app, runtime } = mountRuntime();
+    let loaderTop = 100;
+    try {
+      await flushRuntimePromises();
+      const loader = document.createElement("div");
+      vi.spyOn(loader, "getBoundingClientRect").mockImplementation(() => ({
+        top: loaderTop, bottom: loaderTop + 20, height: 20, width: 100, left: 0, right: 100,
+        x: 0, y: loaderTop, toJSON: () => ({}),
+      }));
+      runtime.loaderRef.value = loader;
+      for (let page = 0; page < 10; page++) {
+        window.dispatchEvent(new WheelEvent("wheel"));
+        await flushRuntimePromises();
+      }
+      expect(runtime.state.items).toHaveLength(300);
+      expect(runtime.state.items[0]?.id).toBe(31);
+      const requests = apiMocks.getHotspots.mock.calls.length;
+      await runtime.onHotspotWindowChange([31, 32]);
+      expect(apiMocks.getHotspots).toHaveBeenCalledTimes(requests);
+      loaderTop = 10000;
+      document.documentElement.scrollTop = 4000;
+      document.documentElement.dispatchEvent(new Event("scroll"));
+      document.documentElement.scrollTop = 3000;
+      document.documentElement.dispatchEvent(new Event("scroll"));
+      await runtime.onHotspotWindowChange([31, 32]);
+      expect(apiMocks.getHotspots).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 0 }));
+      expect(runtime.state.items).toHaveLength(300);
+      expect(runtime.state.items[0]?.id).toBe(1);
+      expect(runtime.state.pagination.nextOffset).toBe(300);
+    } finally {
+      app.unmount();
+      document.documentElement.scrollTop = 0;
+    }
+  });
+
   it("uses a followed platform as an independent hotspot filter", async () => {
     const { app, runtime } = mountRuntime({ initialPlatformKey: "weibo" });
 

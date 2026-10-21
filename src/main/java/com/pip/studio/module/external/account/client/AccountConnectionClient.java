@@ -1,6 +1,7 @@
 package com.pip.studio.module.external.account.client;
 
 import com.pip.studio.common.enums.PlatformProtocolIdentityModeEnum;
+import com.pip.studio.module.external.account.model.dto.AccountConnectionProductDescriptionDTO;
 import com.pip.studio.module.external.account.model.dto.AccountConnectionVerificationDTO;
 import com.pip.studio.module.external.account.model.dto.ConnectionCredentialRequest;
 
@@ -28,6 +29,11 @@ public interface AccountConnectionClient {
 
     /** 返回该协议需要的服务端凭据用途。 */
     String credentialType();
+
+    /** 已部署方式的无秘密产品描述；字段与操作由协议代码声明，前台不解析策略键猜测。 */
+    default AccountConnectionProductDescriptionDTO productDescription() {
+        return AccountConnectionProductDescriptionDTO.generic();
+    }
 
     /** 仅支持用户手动输入 Secret 的协议显式开放现有受控凭据配置链。 */
     default boolean supportsManualSecret() {

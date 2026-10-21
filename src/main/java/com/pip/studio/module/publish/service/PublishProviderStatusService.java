@@ -22,6 +22,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
@@ -48,6 +49,8 @@ public class PublishProviderStatusService {
     private final TbPublishTargetClaimMapper claims;
     private final TbPublishReceiptMapper receipts;
     private final AuditLogService audit;
+    /** 复用系统时钟的 Instant；测试 Clock 的 Zone 不改变回执 UTC 存储口径。 */
+    private final Clock clock;
 
     /**
      * 仅接收协议客户端已验签或已查询核实的事件；按原成功投稿与 Claim 核对后追加。
@@ -146,7 +149,7 @@ public class PublishProviderStatusService {
         row.setProviderOccurredAtUtc(event.occurredAtUtc().truncatedTo(ChronoUnit.MICROS));
         row.setStatus(event.status().getValue());
         row.setReceiptJson("{}");
-        row.setReceivedTime(LocalDateTime.now(ZoneOffset.UTC));
+        row.setReceivedTime(LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
         row.setMetaJson(JsonPayloads.objectNode().put("source", event.source()).toString());
         row.setCreateUserId(0L);
         row.setUpdateUserId(0L);

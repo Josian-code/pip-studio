@@ -1,6 +1,8 @@
 package com.pip.studio.module.inspiration.service.hotspot;
 
 import cn.hutool.crypto.digest.DigestUtil;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import cn.hutool.dfa.WordTree;
 import com.pip.studio.common.util.JsonPayloads;
 import com.pip.studio.module.inspiration.entity.TbInspirationIndustry;
@@ -23,7 +25,12 @@ public class HotspotTextClassifier {
     /** 标题/摘要安全读取长度，防止超长采集正文占用分类资源。 */
     private static final int MAX_TEXT_LENGTH = 20_000;
 
-    /** 每批读取一次当前行业事实并编译，批次内复用；不使用跨实例本地配置缓存。 */
+    /** 最多复用两套按实际词库内容寻址的纯计算结果，不缓存数据库配置事实。 */
+    private final Cache<List<Rule>, CompiledRules> compiledCache = Caffeine.newBuilder().maximumSize(2).build();
+    /** 单套词库的文本计算缓存预算，约四 MiB，包含输入和匹配输出的保守估算。 */
+    private static final long CLASSIFICATION_CACHE_BYTES = 4L * 1024 * 1024;
+
+    /** 每批仍读取当前词库；内容相同复用编译结果，任一规则变化立即产生新版本。 */
     public CompiledRules compile(Collection<TbInspirationIndustry> industries) {
         List<Rule> rules = industries.stream()
                 .filter(row -> "content".equals(row.getClassificationScope()) && "active".equals(row.getLifecycleStatus()))
@@ -33,6 +40,10 @@ public class HotspotTextClassifier {
                         words(row.getKeywordJson()), words(row.getNegativeKeywordJson()),
                         words(row.getAmbiguousTermsJson())))
                 .toList();
+        return compiledCache.get(rules, this::compileRules);
+    }
+
+    private CompiledRules compileRules(List<Rule> rules) {
         WordTree tree = new WordTree().setCharFilter(character -> true);
         rules.forEach(rule -> {
             tree.addWords(rule.keywords());
@@ -54,6 +65,12 @@ public class HotspotTextClassifier {
         private final List<Rule> rules;
         private final WordTree tree;
         private final String version;
+        private final Cache<TextInput, List<IndustryMatch>> matchesCache = Caffeine.newBuilder()
+                .maximumWeight(CLASSIFICATION_CACHE_BYTES)
+                .weigher((TextInput input, List<IndustryMatch> matches) ->
+                        256 + 2 * (input.title().length() + input.summary().length() + input.defaultKey().length())
+                                + matches.size() * 256)
+                .build();
 
         private CompiledRules(List<Rule> rules, WordTree tree, String version) {
             this.rules = rules;
@@ -70,6 +87,11 @@ public class HotspotTextClassifier {
 
         /** 按规则分、同分优先级、稳定标识排序；排除词优先，歧义词不能独立触发分类。 */
         public List<IndustryMatch> classify(String title, String summary, String defaultIndustryKey) {
+            TextInput input = new TextInput(boundedText(title), boundedText(summary), normalizeIndustryKey(defaultIndustryKey));
+            return matchesCache.get(input, value -> classifyUncached(value.title(), value.summary(), value.defaultKey()));
+        }
+
+        private List<IndustryMatch> classifyUncached(String title, String summary, String defaultIndustryKey) {
             Set<String> titleWords = matches(title);
             Set<String> summaryWords = matches(summary);
             List<IndustryMatch> result = new ArrayList<>();
@@ -116,6 +138,13 @@ public class HotspotTextClassifier {
             return result;
         }
     }
+
+    private static String boundedText(String value) {
+        String text = JsonPayloads.valueOrEmpty(value);
+        return text.substring(0, Math.min(text.length(), MAX_TEXT_LENGTH));
+    }
+
+    private record TextInput(String title, String summary, String defaultKey) { }
 
     private static boolean asciiLetterOrDigit(String value, int index) {
         if (index < 0 || index >= value.length()) return false;

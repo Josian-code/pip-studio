@@ -53,7 +53,8 @@ public class AccountConnectionStateQueryService {
                 && account.getConnectionValidUntil().isAfter(LocalDateTime.now(ZoneOffset.UTC));
         return new AccountConnectionStateDTO(identities.snapshot(account), credential, account.getConnectionVerifiedAt(),
                 account.getConnectionValidUntil(), client != null, client != null && client.supportsManualSecret(), valid, false,
-                client == null);
+                client == null || client.identityMode() == PlatformProtocolIdentityModeEnum.CONFIGURED,
+                client == null ? null : client.productDescription());
     }
 
     /**

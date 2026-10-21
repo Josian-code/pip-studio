@@ -1,17 +1,140 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.pip.studio.module.account.mapper.TbPlatformSceneMapper">
+    <!-- 有界 SQL 投影，配置只存在平台行内；不是数据库视图或新的配置表。 -->
+    <sql id="storedRows">
+        SELECT directory.f_platform_key AS f_platform_key,
+               CAST(member -&gt;&gt; 'sceneKey' AS text) AS f_scene_key,
+               CAST(member -&gt;&gt; 'name' AS text) AS f_name,
+               CAST(member -&gt;&gt; 'contentType' AS text) AS f_content_type,
+               CAST(member -&gt;&gt; 'presentationSubtype' AS text) AS f_presentation_subtype,
+               CAST(member -&gt;&gt; 'deliveryMode' AS text) AS f_delivery_mode,
+               CAST(member -&gt;&gt; 'deliveryAction' AS text) AS f_delivery_action,
+               CAST(member -&gt;&gt; 'currentRuleBundleId' AS bigint) AS f_current_rule_bundle_id,
+               CAST(member -&gt;&gt; 'canaryRuleBundleId' AS bigint) AS f_canary_rule_bundle_id,
+               CAST(member -&gt;&gt; 'nextVersionNo' AS integer) AS f_next_version_no,
+               CAST(member -&gt;&gt; 'disabled' AS boolean) AS f_disabled,
+               CAST(member -&gt;&gt; 'emergencyDisabled' AS boolean) AS f_emergency_disabled,
+               CAST(member -&gt;&gt; 'createUserId' AS bigint) AS f_create_user_id,
+               CAST(member -&gt;&gt; 'updateUserId' AS bigint) AS f_update_user_id,
+               CAST(member -&gt;&gt; 'id' AS bigint) AS f_id,
+               CAST(member -&gt;&gt; 'refreshTime' AS bigint) AS f_refresh_time,
+               CAST(member -&gt;&gt; 'version' AS bigint) AS f_version,
+               CAST(member -&gt;&gt; 'deleted' AS integer) AS f_deleted,
+               CAST(member -&gt;&gt; 'createTime' AS timestamp) AS f_create_time,
+               CAST(member -&gt;&gt; 'updateTime' AS timestamp) AS f_update_time
+        FROM tb_social_platform directory
+        CROSS JOIN LATERAL jsonb_array_elements(COALESCE(directory.f_publish_config_json::jsonb -&gt; 'scenes', '[]'::jsonb)) AS entries(member)
+        WHERE directory.f_deleted = 0 AND COALESCE(CAST(member -&gt;&gt; 'deleted' AS integer), 0) = 0
+    </sql>
+    <sql id="resultColumns">f_platform_key AS platformKey,
+               f_scene_key AS sceneKey,
+               f_name AS name,
+               f_content_type AS contentType,
+               f_presentation_subtype AS presentationSubtype,
+               f_delivery_mode AS deliveryMode,
+               f_delivery_action AS deliveryAction,
+               f_current_rule_bundle_id AS currentRuleBundleId,
+               f_canary_rule_bundle_id AS canaryRuleBundleId,
+               f_next_version_no AS nextVersionNo,
+               f_disabled AS disabled,
+               f_emergency_disabled AS emergencyDisabled,
+               f_create_user_id AS createUserId,
+               f_update_user_id AS updateUserId,
+               f_id AS id,
+               f_refresh_time AS refreshTime,
+               f_version AS version,
+               f_deleted AS deleted,
+               f_create_time AS createTime,
+               f_update_time AS updateTime</sql>
+    <select id="selectList" resultType="com.pip.studio.module.account.entity.TbPlatformScene">
+        SELECT <include refid="resultColumns"/>
+        FROM (<include refid="storedRows"/>) config
+        <if test="ew != null">${ew.customSqlSegment}</if>
+    </select>
+    <select id="selectById" resultType="com.pip.studio.module.account.entity.TbPlatformScene">
+        SELECT <include refid="resultColumns"/>
+        FROM (<include refid="storedRows"/>) config WHERE f_id = #{id}
+    </select>
+    <select id="selectCount" resultType="java.lang.Long">
+        SELECT COUNT(*) FROM (<include refid="storedRows"/>) config
+        <if test="ew != null">${ew.customSqlSegment}</if>
+    </select>
+    <!-- INSERT 命令仍复用项目 ASSIGN_ID；实际向所属平台集合追加一个成员。 -->
+    <insert id="insert">
+        UPDATE tb_social_platform directory
+        SET f_publish_config_json = jsonb_set(COALESCE(directory.f_publish_config_json::jsonb, '{}'::jsonb),
+                '{scenes}', COALESCE(directory.f_publish_config_json::jsonb -&gt; 'scenes', '[]'::jsonb) || jsonb_build_object(
+                    'platformKey', CAST(#{platformKey} AS text),
+                    'sceneKey', CAST(#{sceneKey} AS text),
+                    'name', CAST(#{name} AS text),
+                    'contentType', CAST(#{contentType} AS text),
+                    'presentationSubtype', CAST(#{presentationSubtype} AS text),
+                    'deliveryMode', CAST(#{deliveryMode} AS text),
+                    'deliveryAction', CAST(#{deliveryAction} AS text),
+                    'currentRuleBundleId', CAST(#{currentRuleBundleId} AS bigint),
+                    'canaryRuleBundleId', CAST(#{canaryRuleBundleId} AS bigint),
+                    'nextVersionNo', COALESCE(CAST(#{nextVersionNo} AS integer), 1),
+                    'disabled', COALESCE(CAST(#{disabled} AS boolean), true),
+                    'emergencyDisabled', COALESCE(CAST(#{emergencyDisabled} AS boolean), false),
+                    'createUserId', CAST(#{createUserId} AS bigint),
+                    'updateUserId', CAST(#{updateUserId} AS bigint),
+                    'id', CAST(#{id} AS bigint),
+                    'refreshTime', COALESCE(CAST(#{refreshTime} AS bigint), 0),
+                    'version', COALESCE(CAST(#{version} AS bigint), 0),
+                    'deleted', COALESCE(CAST(#{deleted} AS integer), 0),
+                    'createTime', COALESCE(CAST(#{createTime} AS timestamp), CURRENT_TIMESTAMP::timestamp),
+                    'updateTime', CURRENT_TIMESTAMP::timestamp))::text,
+            f_update_time = CURRENT_TIMESTAMP
+        WHERE directory.f_platform_key = #{platformKey} AND directory.f_deleted = 0
+          AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(directory.f_publish_config_json::jsonb -&gt; 'scenes', '[]'::jsonb)) AS entries(member)
+                WHERE member -&gt;&gt; 'sceneKey' = #{sceneKey})
+    </insert>
+    <!-- 项目乐观锁插件写入 et.version 新值和原版本；只替换目标成员，保留其余成员及平台 CAS。 -->
+    <update id="updateById">
+        UPDATE tb_social_platform directory
+        SET f_publish_config_json = jsonb_set(directory.f_publish_config_json::jsonb, '{scenes}',
+                (SELECT jsonb_agg(CASE WHEN CAST(member -&gt;&gt; 'id' AS bigint) = #{et.id}
+                    THEN member || jsonb_build_object(
+                    'platformKey', CAST(#{et.platformKey} AS text),
+                    'sceneKey', CAST(#{et.sceneKey} AS text),
+                    'name', CAST(#{et.name} AS text),
+                    'contentType', CAST(#{et.contentType} AS text),
+                    'presentationSubtype', CAST(#{et.presentationSubtype} AS text),
+                    'deliveryMode', CAST(#{et.deliveryMode} AS text),
+                    'deliveryAction', CAST(#{et.deliveryAction} AS text),
+                    'currentRuleBundleId', CAST(#{et.currentRuleBundleId} AS bigint),
+                    'canaryRuleBundleId', CAST(#{et.canaryRuleBundleId} AS bigint),
+                    'nextVersionNo', COALESCE(CAST(#{et.nextVersionNo} AS integer), 1),
+                    'disabled', COALESCE(CAST(#{et.disabled} AS boolean), true),
+                    'emergencyDisabled', COALESCE(CAST(#{et.emergencyDisabled} AS boolean), false),
+                    'createUserId', CAST(#{et.createUserId} AS bigint),
+                    'updateUserId', CAST(#{et.updateUserId} AS bigint),
+                    'id', CAST(#{et.id} AS bigint),
+                    'refreshTime', COALESCE(CAST(#{et.refreshTime} AS bigint), 0),
+                    'version', CAST(#{et.version} AS bigint),
+                    'deleted', COALESCE(CAST(#{et.deleted} AS integer), 0),
+                    'createTime', COALESCE(CAST(#{et.createTime} AS timestamp), CURRENT_TIMESTAMP::timestamp),
+                    'updateTime', CURRENT_TIMESTAMP::timestamp) ELSE member END ORDER BY ordinal)
+                 FROM jsonb_array_elements(COALESCE(directory.f_publish_config_json::jsonb -&gt; 'scenes', '[]'::jsonb)) WITH ORDINALITY AS entries(member, ordinal)))::text,
+            f_update_time = CURRENT_TIMESTAMP
+        WHERE directory.f_platform_key = #{et.platformKey} AND directory.f_deleted = 0
+          AND EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(directory.f_publish_config_json::jsonb -&gt; 'scenes', '[]'::jsonb)) AS entries(member)
+                WHERE CAST(member -&gt;&gt; 'id' AS bigint) = #{et.id}
+                  AND CAST(member -&gt;&gt; 'version' AS bigint) = #{MP_OPTLOCK_VERSION_ORIGINAL}
+                  AND COALESCE(CAST(member -&gt;&gt; 'deleted' AS integer), 0) = 0)
+    </update>
+    <select id="selectRegisteredContentTypes" resultType="com.pip.studio.module.account.model.dto.PlatformContentTypeDTO">
+        SELECT DISTINCT f_platform_key AS platformKey, f_content_type AS contentType
+        FROM (<include refid="storedRows"/>) config
+        WHERE f_content_type IS NOT NULL AND f_platform_key IN
+        <foreach collection="platformKeys" item="platformKey" open="(" separator="," close=")">#{platformKey}</foreach>
+        ORDER BY platformKey, contentType
+    </select>
     <select id="selectFilteredPage" resultType="com.pip.studio.module.account.entity.TbPlatformScene">
-        SELECT f_id AS id, f_platform_key AS platformKey, f_scene_key AS sceneKey,
-               f_name AS name, f_content_type AS contentType, f_presentation_subtype AS presentationSubtype,
-               f_delivery_mode AS deliveryMode, f_delivery_action AS deliveryAction,
-               f_current_rule_bundle_id AS currentRuleBundleId, f_canary_rule_bundle_id AS canaryRuleBundleId,
-               f_disabled AS disabled, f_emergency_disabled AS emergencyDisabled, f_version AS version
-        FROM tb_platform_scene
-        WHERE f_platform_key = #{platformKey} AND f_deleted = 0
-        <if test="contentType != null">
-            AND f_content_type = #{contentType}
-        </if>
+        SELECT <include refid="resultColumns"/> FROM (<include refid="storedRows"/>) config
+        WHERE f_platform_key = #{platformKey}
+        <if test="contentType != null">AND f_content_type = #{contentType}</if>
         ORDER BY f_scene_key, f_id
     </select>
     <select id="selectCreationCandidates" resultType="com.pip.studio.module.account.entity.TbPlatformScene">
@@ -20,78 +143,84 @@
                s.f_delivery_mode AS deliveryMode, s.f_delivery_action AS deliveryAction,
                s.f_current_rule_bundle_id AS currentRuleBundleId, s.f_canary_rule_bundle_id AS canaryRuleBundleId,
                s.f_disabled AS disabled, s.f_emergency_disabled AS emergencyDisabled, s.f_version AS version
-        FROM tb_platform_scene s
+        FROM (<include refid="storedRows"/>) s
         LEFT JOIN tb_platform_rule_canary c ON c.f_scene_key = s.f_scene_key
           AND c.f_workspace_id = #{workspaceId} AND c.f_platform_account_id = #{accountId}
-          AND c.f_rule_bundle_id = s.f_canary_rule_bundle_id
-          AND c.f_status = 'active' AND c.f_deleted = 0
+          AND c.f_rule_bundle_id = s.f_canary_rule_bundle_id AND c.f_status = 'active' AND c.f_deleted = 0
         WHERE s.f_platform_key = #{platformKey} AND s.f_content_type = #{contentType}
-          AND s.f_emergency_disabled = false AND s.f_deleted = 0
+          AND s.f_emergency_disabled = false
           AND ((s.f_disabled = false AND s.f_current_rule_bundle_id IS NOT NULL) OR c.f_id IS NOT NULL)
-        <if test="presentationSubtype != null">
-          AND s.f_presentation_subtype = #{presentationSubtype}
-        </if>
-        ORDER BY s.f_scene_key
-        LIMIT #{limit}
+        <if test="presentationSubtype != null">AND s.f_presentation_subtype = #{presentationSubtype}</if>
+        ORDER BY s.f_scene_key LIMIT #{limit}
     </select>
-    <select id="lockBySceneKey" resultType="com.pip.studio.module.account.entity.TbPlatformScene">
-        SELECT f_id AS id, f_platform_key AS platformKey, f_scene_key AS sceneKey,
-               f_name AS name, f_content_type AS contentType, f_presentation_subtype AS presentationSubtype,
-               f_delivery_mode AS deliveryMode, f_delivery_action AS deliveryAction,
-               f_current_rule_bundle_id AS currentRuleBundleId, f_canary_rule_bundle_id AS canaryRuleBundleId,
-               f_next_version_no AS nextVersionNo,
-               f_disabled AS disabled, f_emergency_disabled AS emergencyDisabled,
-               f_create_user_id AS createUserId, f_update_user_id AS updateUserId,
-               f_refresh_time AS refreshTime, f_version AS version, f_deleted AS deleted,
-               f_create_time AS createTime, f_update_time AS updateTime
-        FROM tb_platform_scene
-        WHERE f_scene_key = #{sceneKey} AND f_deleted = 0
-        FOR UPDATE
+    <!-- 锁平台 Owner 行，保留场景独立版本；外部效果检查共享同一 Owner 锁。 -->
+    <select id="lockBySceneKey" resultType="com.pip.studio.module.account.entity.TbPlatformScene" useCache="false">
+        SELECT directory.f_platform_key AS platformKey,
+               CAST(member -&gt;&gt; 'sceneKey' AS text) AS sceneKey,
+               CAST(member -&gt;&gt; 'name' AS text) AS name,
+               CAST(member -&gt;&gt; 'contentType' AS text) AS contentType,
+               CAST(member -&gt;&gt; 'presentationSubtype' AS text) AS presentationSubtype,
+               CAST(member -&gt;&gt; 'deliveryMode' AS text) AS deliveryMode,
+               CAST(member -&gt;&gt; 'deliveryAction' AS text) AS deliveryAction,
+               CAST(member -&gt;&gt; 'currentRuleBundleId' AS bigint) AS currentRuleBundleId,
+               CAST(member -&gt;&gt; 'canaryRuleBundleId' AS bigint) AS canaryRuleBundleId,
+               CAST(member -&gt;&gt; 'nextVersionNo' AS integer) AS nextVersionNo,
+               CAST(member -&gt;&gt; 'disabled' AS boolean) AS disabled,
+               CAST(member -&gt;&gt; 'emergencyDisabled' AS boolean) AS emergencyDisabled,
+               CAST(member -&gt;&gt; 'createUserId' AS bigint) AS createUserId,
+               CAST(member -&gt;&gt; 'updateUserId' AS bigint) AS updateUserId,
+               CAST(member -&gt;&gt; 'id' AS bigint) AS id,
+               CAST(member -&gt;&gt; 'refreshTime' AS bigint) AS refreshTime,
+               CAST(member -&gt;&gt; 'version' AS bigint) AS version,
+               CAST(member -&gt;&gt; 'deleted' AS integer) AS deleted,
+               CAST(member -&gt;&gt; 'createTime' AS timestamp) AS createTime,
+               CAST(member -&gt;&gt; 'updateTime' AS timestamp) AS updateTime
+        FROM tb_social_platform directory
+        CROSS JOIN LATERAL jsonb_array_elements(COALESCE(directory.f_publish_config_json::jsonb -&gt; 'scenes', '[]'::jsonb)) AS entries(member)
+        WHERE directory.f_deleted = 0 AND member -&gt;&gt; 'sceneKey' = #{sceneKey}
+          AND COALESCE(CAST(member -&gt;&gt; 'deleted' AS integer), 0) = 0
+        FOR UPDATE OF directory
     </select>
     <select id="lockForEffect" resultType="java.lang.Long" useCache="false">
-        SELECT f_id FROM tb_platform_scene
-        WHERE f_scene_key = #{sceneKey} AND f_deleted = 0
-        FOR SHARE
+        SELECT CAST(member -&gt;&gt; 'id' AS bigint)
+        FROM tb_social_platform directory
+        CROSS JOIN LATERAL jsonb_array_elements(COALESCE(directory.f_publish_config_json::jsonb -&gt; 'scenes', '[]'::jsonb)) AS entries(member)
+        WHERE directory.f_deleted = 0 AND member -&gt;&gt; 'sceneKey' = #{sceneKey}
+          AND COALESCE(CAST(member -&gt;&gt; 'deleted' AS integer), 0) = 0
+        FOR SHARE OF directory
     </select>
     <update id="setCanaryPointer">
-        UPDATE tb_platform_scene
-        SET f_canary_rule_bundle_id = #{ruleBundleId,jdbcType=BIGINT},
-            f_update_user_id = #{operatorId}, f_update_time = CURRENT_TIMESTAMP
-        WHERE f_scene_key = #{sceneKey} AND f_version = #{expectedVersion} AND f_deleted = 0
-        <choose>
-            <when test="expectedPointer == null">
-                AND f_canary_rule_bundle_id IS NULL
-            </when>
-            <otherwise>
-                AND f_canary_rule_bundle_id = #{expectedPointer}
-            </otherwise>
-        </choose>
+        UPDATE tb_social_platform directory
+        SET f_publish_config_json = jsonb_set(directory.f_publish_config_json::jsonb, '{scenes}',
+                (SELECT jsonb_agg(CASE WHEN member -&gt;&gt; 'sceneKey' = #{sceneKey} THEN member || jsonb_build_object(
+                        'canaryRuleBundleId', CAST(#{ruleBundleId} AS bigint), 'updateUserId', CAST(#{operatorId} AS bigint),
+                        'updateTime', CURRENT_TIMESTAMP::timestamp) ELSE member END ORDER BY ordinal)
+                 FROM jsonb_array_elements(COALESCE(directory.f_publish_config_json::jsonb -&gt; 'scenes', '[]'::jsonb)) WITH ORDINALITY AS entries(member, ordinal)))::text,
+            f_update_time = CURRENT_TIMESTAMP
+        WHERE directory.f_deleted = 0
+          AND EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(directory.f_publish_config_json::jsonb -&gt; 'scenes', '[]'::jsonb)) AS entries(member)
+                WHERE member -&gt;&gt; 'sceneKey' = #{sceneKey}
+                  AND CAST(member -&gt;&gt; 'version' AS bigint) = #{expectedVersion}
+                  AND COALESCE(CAST(member -&gt;&gt; 'deleted' AS integer), 0) = 0
+                  AND CAST(member -&gt;&gt; 'canaryRuleBundleId' AS bigint) IS NOT DISTINCT FROM CAST(#{expectedPointer} AS bigint)
+          )
     </update>
     <update id="switchCurrentRule">
-        UPDATE tb_platform_scene
-        SET f_current_rule_bundle_id = #{ruleBundleId},
-            f_canary_rule_bundle_id = NULL,
-            f_update_user_id = #{operatorId},
-            f_version = f_version + 1,
+        UPDATE tb_social_platform directory
+        SET f_publish_config_json = jsonb_set(directory.f_publish_config_json::jsonb, '{scenes}',
+                (SELECT jsonb_agg(CASE WHEN member -&gt;&gt; 'sceneKey' = #{sceneKey} THEN member || jsonb_build_object(
+                        'currentRuleBundleId', CAST(#{ruleBundleId} AS bigint), 'canaryRuleBundleId', NULL,
+                        'version', CAST(member -&gt;&gt; 'version' AS bigint) + 1, 'updateUserId', CAST(#{operatorId} AS bigint),
+                        'updateTime', CURRENT_TIMESTAMP::timestamp) ELSE member END ORDER BY ordinal)
+                 FROM jsonb_array_elements(COALESCE(directory.f_publish_config_json::jsonb -&gt; 'scenes', '[]'::jsonb)) WITH ORDINALITY AS entries(member, ordinal)))::text,
             f_update_time = CURRENT_TIMESTAMP
-        WHERE f_scene_key = #{sceneKey}
-          AND f_version = #{expectedVersion}
-          AND f_deleted = 0
-        <choose>
-            <when test="expectedCurrentRuleBundleId == null">
-                AND f_current_rule_bundle_id IS NULL
-            </when>
-            <otherwise>
-                AND f_current_rule_bundle_id = #{expectedCurrentRuleBundleId}
-            </otherwise>
-        </choose>
-        <choose>
-            <when test="expectedCanaryRuleBundleId == null">
-                AND f_canary_rule_bundle_id IS NULL
-            </when>
-            <otherwise>
-                AND f_canary_rule_bundle_id = #{expectedCanaryRuleBundleId}
-            </otherwise>
-        </choose>
+        WHERE directory.f_deleted = 0
+          AND EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(directory.f_publish_config_json::jsonb -&gt; 'scenes', '[]'::jsonb)) AS entries(member)
+                WHERE member -&gt;&gt; 'sceneKey' = #{sceneKey}
+                  AND CAST(member -&gt;&gt; 'version' AS bigint) = #{expectedVersion}
+                  AND COALESCE(CAST(member -&gt;&gt; 'deleted' AS integer), 0) = 0
+                  AND CAST(member -&gt;&gt; 'currentRuleBundleId' AS bigint) IS NOT DISTINCT FROM CAST(#{expectedCurrentRuleBundleId} AS bigint)
+                  AND CAST(member -&gt;&gt; 'canaryRuleBundleId' AS bigint) IS NOT DISTINCT FROM CAST(#{expectedCanaryRuleBundleId} AS bigint)
+          )
     </update>
 </mapper>

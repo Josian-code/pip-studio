@@ -12,7 +12,7 @@ import lombok.EqualsAndHashCode;
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
-@TableName("tb_publish_preference")
+@TableName("tb_platform_account")
 @Schema(name = "TbPublishPreference", description = "平台账号发布偏好表")
 public class TbPublishPreference extends BaseEntity {
 

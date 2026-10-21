@@ -13,12 +13,18 @@ import com.pip.studio.module.inspiration.entity.TbHotspotItem;
 import com.pip.studio.module.inspiration.entity.TbInspirationChannel;
 import com.pip.studio.module.inspiration.entity.TbInspirationChannelItem;
 import com.pip.studio.module.inspiration.entity.TbInspirationCollectRecord;
+import com.pip.studio.module.inspiration.entity.TbInspirationConfigProfile;
+import com.pip.studio.module.inspiration.entity.TbInspirationIndustry;
+import com.pip.studio.module.inspiration.entity.TbInspirationIndustryRelation;
 import com.pip.studio.module.inspiration.entity.TbInspirationItemObservation;
 import com.pip.studio.module.inspiration.entity.TbInspirationPlatform;
 import com.pip.studio.module.inspiration.mapper.TbHotspotItemMapper;
 import com.pip.studio.module.inspiration.mapper.TbInspirationChannelItemMapper;
 import com.pip.studio.module.inspiration.mapper.TbInspirationChannelMapper;
 import com.pip.studio.module.inspiration.mapper.TbInspirationCollectRecordMapper;
+import com.pip.studio.module.inspiration.mapper.TbInspirationConfigProfileMapper;
+import com.pip.studio.module.inspiration.mapper.TbInspirationIndustryMapper;
+import com.pip.studio.module.inspiration.mapper.TbInspirationIndustryRelationMapper;
 import com.pip.studio.module.inspiration.mapper.TbInspirationItemObservationMapper;
 import com.pip.studio.module.inspiration.mapper.TbInspirationPlatformMapper;
 import com.pip.studio.module.inspiration.model.dto.HotspotCollectExecutionContext;
@@ -26,6 +32,7 @@ import com.pip.studio.module.inspiration.model.dto.HotspotDiscoveredDTO;
 import com.pip.studio.module.inspiration.service.hotspot.HotspotAdaptiveRefreshPolicy;
 import com.pip.studio.module.inspiration.service.hotspot.HotspotDiscoveryEventPublisher;
 import com.pip.studio.module.inspiration.service.hotspot.HotspotPersistenceService;
+import com.pip.studio.module.inspiration.service.hotspot.HotspotTextClassifier;
 import com.pip.studio.module.inspiration.service.hotspot.PersistenceExecutionSnapshotFactory;
 import com.pip.studio.module.inspiration.service.content.InspirationMediaCodec;
 import com.pip.studio.module.inspiration.service.hotspot.HotspotIdentityService;
@@ -89,6 +96,10 @@ class HotspotPersistenceServiceTest {
 
     @BeforeEach
     void initMyBatisMetadata() {
+        lenient().when(channelItemMapper.updateRuntimeBatch(any())).thenAnswer(invocation ->
+                new ArrayList<>((Collection<TbInspirationChannelItem>) invocation.getArgument(0)));
+        lenient().when(hotspotItemMapper.updateRuntimeBatch(any())).thenAnswer(invocation ->
+                new ArrayList<>((Collection<TbHotspotItem>) invocation.getArgument(0)));
         initTableInfo(TbHotspotItem.class);
         initTableInfo(TbInspirationChannel.class);
         initTableInfo(TbInspirationChannelItem.class);
@@ -244,6 +255,107 @@ class HotspotPersistenceServiceTest {
         org.mockito.Mockito.verifyNoInteractions(profiles);
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            "unchanged,false", "confidence_scale,false", "evidence_format,false",
+            "dictionary,true", "profile,true", "fingerprint,true", "confidence,true",
+            "evidence,true", "not_primary,true", "multiple_primary,true"
+    })
+    void repeatedCollectionOnlyRewritesChangedAutomaticClassification(String change, boolean rewrites) {
+        var capturedItem = captureChannelItemBatch();
+        when(channelItemMapper.selectList(any())).thenAnswer(invocation ->
+                capturedItem.get() == null ? List.of() : List.of(capturedItem.get()));
+        var industryMapper = org.mockito.Mockito.mock(TbInspirationIndustryMapper.class);
+        var relationMapper = org.mockito.Mockito.mock(TbInspirationIndustryRelationMapper.class);
+        var profiles = org.mockito.Mockito.mock(TbInspirationConfigProfileMapper.class);
+        var classifier = org.mockito.Mockito.spy(new HotspotTextClassifier());
+        var service = service();
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "industryMapper", industryMapper);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "itemIndustryMapper", relationMapper);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "configProfileMapper", profiles);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "textClassifier", classifier);
+        initTableInfo(TbInspirationIndustry.class);
+        initTableInfo(TbInspirationIndustryRelation.class);
+
+        var profile = new TbInspirationConfigProfile();
+        profile.setId(77L);
+        when(profiles.selectById(77L)).thenReturn(profile);
+        var record = runningRecord(8101L, 71L);
+        record.setExecutionSnapshotJson("""
+                {"profiles":{"industry":{"id":77,"config":{
+                  "autoClassificationEnabled":true,"minimumAutoConfidencePercent":80}}}}
+                """);
+        when(collectRecordMapper.selectById(8101L)).thenReturn(record);
+        var industry = new TbInspirationIndustry();
+        industry.setId(1L);
+        industry.setIndustryKey("tech");
+        industry.setIndustryName("科技");
+        industry.setClassificationScope("content");
+        industry.setLifecycleStatus("active");
+        industry.setKeywordJson("[\"openai\"]");
+        when(industryMapper.selectList(any())).thenReturn(List.of(industry));
+        List<TbInspirationIndustryRelation> savedRelations = new ArrayList<>();
+        when(relationMapper.selectList(any())).thenAnswer(invocation -> new ArrayList<>(savedRelations));
+        when(relationMapper.clearAutomaticPrimaryIndustries(eq("channel_item"), any())).thenAnswer(invocation -> {
+            savedRelations.forEach(relation -> relation.setPrimary(false));
+            return savedRelations.size();
+        });
+        when(relationMapper.upsertBatch(any())).thenAnswer(invocation -> {
+            Collection<TbInspirationIndustryRelation> written = invocation.getArgument(0);
+            for (var relation : written) {
+                savedRelations.removeIf(existing -> existing.getIndustryId().equals(relation.getIndustryId()));
+                savedRelations.add(relation);
+            }
+            return written.size();
+        });
+
+        service.persistFetchedItems(subscriptionChannel(), 8101L, List.of(fetchedItem()));
+        assertThat(savedRelations).hasSize(1);
+        var existing = savedRelations.getFirst();
+        String previousClassifierVersion = existing.getClassifierVersion();
+        String expectedFingerprint = existing.getTargetFingerprint();
+        String expectedEvidence = existing.getEvidenceJson();
+        switch (change) {
+            case "confidence_scale" -> existing.setConfidence(existing.getConfidence().setScale(8));
+            case "evidence_format" -> existing.setEvidenceJson("""
+                    { "matchedKeywords": ["openai"], "evidence": "keyword:tech" }
+                    """);
+            case "dictionary" -> industry.setKeywordJson("[\"openai\",\"unused-keyword\"]");
+            case "profile" -> existing.setIndustryProfileId(76L);
+            case "fingerprint" -> existing.setTargetFingerprint("previous-content");
+            case "confidence" -> existing.setConfidence(new BigDecimal("0.81"));
+            case "evidence" -> existing.setEvidenceJson("{\"evidence\":\"old\"}");
+            case "not_primary" -> existing.setPrimary(false);
+            case "multiple_primary" -> {
+                var other = new TbInspirationIndustryRelation();
+                other.setId(999L);
+                other.setTargetType(existing.getTargetType());
+                other.setTargetId(existing.getTargetId());
+                other.setIndustryId(2L);
+                other.setPrimary(true);
+                other.setMatchType("keyword");
+                savedRelations.add(other);
+            }
+            default -> { }
+        }
+
+        service.persistFetchedItems(subscriptionChannel(), 8101L, List.of(fetchedItem()));
+
+        verify(classifier, times(2)).compile(any());
+        verify(relationMapper, times(rewrites ? 2 : 1)).clearAutomaticPrimaryIndustries(eq("channel_item"), any());
+        verify(relationMapper, times(rewrites ? 2 : 1)).upsertBatch(any());
+        assertThat(existing.getPrimary()).isTrue();
+        assertThat(existing.getConfidence()).isEqualByComparingTo("0.82");
+        assertThat(existing.getIndustryProfileId()).isEqualTo(77L);
+        assertThat(existing.getTargetFingerprint()).isEqualTo(expectedFingerprint);
+        assertThat(JsonPayloads.parseJson(existing.getEvidenceJson())).isEqualTo(JsonPayloads.parseJson(expectedEvidence));
+        if ("dictionary".equals(change)) {
+            assertThat(existing.getClassifierVersion()).isNotEqualTo(previousClassifierVersion);
+        }
+        assertThat(savedRelations.stream().filter(relation -> Boolean.TRUE.equals(relation.getPrimary())))
+                .containsExactly(existing);
+    }
+
     @Test
     void subscriptionPersistsOneChannelFactAndObservationWithoutNormalizedHotspot() {
         AtomicReference<TbInspirationChannelItem> insertedItem = captureChannelItemBatch();
@@ -295,6 +407,28 @@ class HotspotPersistenceServiceTest {
         ArgumentCaptor<Collection<TbInspirationChannelItem>> itemCaptor = collectionCaptor();
         verify(channelItemMapper).upsertBatch(itemCaptor.capture());
         assertThat(itemCaptor.getValue()).hasSize(105);
+    }
+
+    @Test
+    void largeFeedUsesBoundedSqlBatchesWithoutDroppingItemsOrObservations() {
+        captureChannelItemBatch();
+        var rows = java.util.stream.IntStream.rangeClosed(1, 1500).mapToObj(this::fetchedItem).toList();
+
+        var result = service().persistFetchedItems(subscriptionChannel(), 8102L, rows);
+
+        assertThat(result.fetchedCount()).isEqualTo(1500);
+        assertThat(result.validCount()).isEqualTo(1500);
+        assertThat(result.insertedCount()).isEqualTo(1500);
+        assertThat(result.observationCount()).isEqualTo(1500);
+        ArgumentCaptor<Collection<TbInspirationChannelItem>> items = collectionCaptor();
+        verify(channelItemMapper, times(8)).upsertBatch(items.capture());
+        assertThat(items.getAllValues()).allSatisfy(batch -> assertThat(batch.size()).isBetween(1, 200));
+        assertThat(items.getAllValues().stream().flatMap(Collection::stream)
+                .map(TbInspirationChannelItem::getChannelItemKey).distinct().count()).isEqualTo(1500);
+        ArgumentCaptor<Collection<TbInspirationItemObservation>> observations = collectionCaptor();
+        verify(observationMapper, times(8)).upsertBatch(observations.capture());
+        assertThat(observations.getAllValues()).allSatisfy(batch -> assertThat(batch.size()).isBetween(1, 200));
+        assertThat(observations.getAllValues().stream().mapToInt(Collection::size).sum()).isEqualTo(1500);
     }
 
     @Test
@@ -440,7 +574,8 @@ class HotspotPersistenceServiceTest {
 
         assertThat(result.normalizedCount()).isEqualTo(1);
         ArgumentCaptor<Collection<TbHotspotItem>> hotspotCaptor = collectionCaptor();
-        verify(hotspotItemMapper, times(2)).upsertBatch(hotspotCaptor.capture());
+        verify(hotspotItemMapper).upsertBatch(hotspotCaptor.capture());
+        verify(hotspotItemMapper).updateRuntimeBatch(hotspotCaptor.capture());
         List<TbHotspotItem> persistedHotspots = hotspotCaptor.getAllValues().stream()
                 .flatMap(Collection::stream)
                 .toList();
@@ -625,6 +760,8 @@ class HotspotPersistenceServiceTest {
         TbInspirationItemObservation observation = inserted.getValue().iterator().next();
         assertThat(first.observationCount()).isEqualTo(1);
         assertThat(replay.observationCount()).isZero();
+        verify(channelItemMapper, times(1)).upsertBatch(any());
+        verify(channelItemMapper, times(1)).updateRuntimeBatch(any());
         assertThat(observation.getCapturedTime()).isEqualTo(startedTime);
         assertThat(observation.getObservationDate()).isEqualTo(startedTime.toLocalDate());
 
@@ -839,6 +976,9 @@ class HotspotPersistenceServiceTest {
         );
         assertThat(persisted.getContentSizeBytes()).isGreaterThan(64L * 1024L);
         assertThat(result.payloadBytes()).isGreaterThanOrEqualTo(persisted.getContentSizeBytes());
+        var order = org.mockito.Mockito.inOrder(objectStorageService, hotspotItemMapper);
+        order.verify(objectStorageService).uploadBytes(any(), any(), any(), any(), any());
+        order.verify(hotspotItemMapper).lockChannelItemKeys(any());
         verify(objectStorageService).uploadBytes(
                 org.mockito.ArgumentMatchers.eq(BasicConstant.SYSTEM_WORKSPACE_ID),
                 org.mockito.ArgumentMatchers.eq("inspiration/subscription-content"),
@@ -846,6 +986,84 @@ class HotspotPersistenceServiceTest {
                 org.mockito.ArgumentMatchers.eq("text/html; charset=utf-8"),
                 any()
         );
+    }
+
+    @Test
+    void largeSubscriptionFeedUsesBoundedTransactionsWithoutDroppingItems() {
+        when(channelItemMapper.upsertBatch(any())).thenAnswer(invocation ->
+                new ArrayList<>((Collection<TbInspirationChannelItem>) invocation.getArgument(0)));
+        List<HotspotFetchedItem> rows = java.util.stream.IntStream.range(0, 450).mapToObj(index ->
+                HotspotTestFixtures.sourceItem("文章" + index, "订阅", "https://example.com/" + index,
+                        "", 0D, "摘要", "2026-07-11T12:00:00Z", false, "item-" + index,
+                        index + 1, "", "{}", "作者", "", "digest-" + index)).toList();
+        HotspotPersistenceService service = service();
+        var manager = org.mockito.Mockito.mock(org.springframework.transaction.PlatformTransactionManager.class);
+        when(manager.getTransaction(any())).thenAnswer(invocation -> new org.springframework.transaction.support.SimpleTransactionStatus());
+        service.setPersistenceTransactionManager(manager);
+        var result = service.persistFetchedItems(subscriptionChannel(), 8110L, rows);
+        assertThat(result.fetchedCount()).isEqualTo(450);
+        assertThat(result.insertedCount()).isEqualTo(450);
+        verify(manager, times(3)).commit(any());
+        var batches = org.mockito.ArgumentCaptor.forClass(Collection.class);
+        verify(channelItemMapper, times(3)).upsertBatch(batches.capture());
+        assertThat(batches.getAllValues().stream().map(Collection::size).toList()).containsExactly(200, 200, 50);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,partial_failed", "true,canceled"})
+    void secondBatchFailurePreservesCommittedProgressInTheTerminalResult(boolean canceled, String expectedStatus) {
+        TbInspirationChannel channel = subscriptionChannel();
+        channel.setFetchCheckpointJson("{\"etag\":\"old\"}");
+        when(channelMapper.selectById(channel.getId())).thenReturn(channel);
+        HotspotPersistenceService service = service();
+        var run = service.startRun(channel, new HotspotCollectExecutionContext(9001L, 11L, 100L, "schedule"));
+        when(collectRecordMapper.selectById(run.getId())).thenReturn(run);
+        var manager = org.mockito.Mockito.mock(org.springframework.transaction.PlatformTransactionManager.class);
+        when(manager.getTransaction(any())).thenAnswer(invocation -> new org.springframework.transaction.support.SimpleTransactionStatus());
+        service.setPersistenceTransactionManager(manager);
+        var writes = new java.util.concurrent.atomic.AtomicInteger();
+        when(channelItemMapper.upsertBatch(any())).thenAnswer(invocation -> {
+            if (writes.incrementAndGet() == 2) throw new IllegalStateException("second batch failed");
+            return new ArrayList<>((Collection<TbInspirationChannelItem>) invocation.getArgument(0));
+        });
+        org.mockito.Mockito.doAnswer(invocation -> {
+            // 首批提交前，采集记录已在同一个事务中更新。
+            assertThat(run.getFetchedCount()).isEqualTo(200);
+            assertThat(run.getInsertedCount()).isEqualTo(200);
+            verify(collectRecordMapper).updateById(run);
+            return null;
+        }).when(manager).commit(any());
+        List<HotspotFetchedItem> rows = java.util.stream.IntStream.range(0, 450).mapToObj(index ->
+                HotspotTestFixtures.sourceItem("文章" + index, "订阅", "https://example.com/" + index,
+                        "", 0D, "摘要", "2026-07-11T12:00:00Z", false, "item-" + index,
+                        index + 1, "", "{}", "作者", "", "digest-" + index)).toList();
+
+        assertThatThrownBy(() -> service.persistFetchedItems(channel, run, rows, false))
+                .isInstanceOf(IllegalStateException.class).hasMessage("second batch failed");
+        var result = canceled
+                ? service.markRunCanceled(run, HotspotPersistenceService.PersistResult.empty(), null, "取消")
+                : service.markRunFailed(run, "fixture_failure", "second batch failed");
+
+        verify(manager).commit(any());
+        verify(manager).rollback(any());
+        assertThat(result.fetchedCount()).isEqualTo(200);
+        assertThat(result.insertedCount()).isEqualTo(200);
+        assertThat(run.getStatus()).isEqualTo(expectedStatus);
+        assertThat(run.getFetchedCount()).isEqualTo(200);
+        assertThat(run.getInsertedCount()).isEqualTo(200);
+        assertThat(channel.getFetchCheckpointJson()).isEqualTo("{\"etag\":\"old\"}");
+    }
+
+    @Test
+    void stagedLargeBodyIsDeletedIfDatabaseLockFails() {
+        when(objectStorageService.uploadBytes(any(), any(), any(), any(), any())).thenReturn(
+                new ObjectStorageService.StoredObject("object_storage", "staged/body.html", "", "body.html",
+                        "text/html", 70000L, "digest"));
+        org.mockito.Mockito.doThrow(new IllegalStateException("lock failed")).when(hotspotItemMapper).lockChannelItemKeys(any());
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service().persistFetchedItems(subscriptionChannel(),
+                8111L, List.of(withContent(fetchedItem(), "html", "正文".repeat(40000), ""))))
+                .isInstanceOf(IllegalStateException.class);
+        verify(objectStorageService).deleteTrustedObject("staged/body.html");
     }
 
     @Test
@@ -1044,8 +1262,6 @@ class HotspotPersistenceServiceTest {
         when(channelItemMapper.upsertBatch(any())).thenAnswer(invocation ->
                 new ArrayList<>((Collection<TbInspirationChannelItem>) invocation.getArgument(0)));
         when(hotspotItemMapper.selectBySourceChannelItemIds(any())).thenReturn(List.of(hotspot));
-        when(hotspotItemMapper.upsertBatch(any())).thenAnswer(invocation ->
-                new ArrayList<>((Collection<TbHotspotItem>) invocation.getArgument(0)));
 
         HotspotPersistenceService.PersistResult result = service().persistFetchedItems(
                 hotlistChannel(),
@@ -1061,6 +1277,7 @@ class HotspotPersistenceServiceTest {
         assertThat(existing.getCurrentRankNo()).isZero();
         assertThat(existing.getHeatScore()).isZero();
         assertThat(existing.getMetaJson()).contains("\"status\":\"deleted\"");
+        verify(hotspotItemMapper).updateRuntimeBatch(any());
         assertThat(hotspot.getDisplayStatus()).isEqualTo("deleted");
         assertThat(hotspot.getHeatScore()).isZero();
 

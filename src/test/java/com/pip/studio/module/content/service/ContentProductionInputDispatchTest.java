@@ -56,7 +56,7 @@ class ContentProductionInputDispatchTest {
             var brief = new CreativeBriefSnapshotDTO(42L, 11L, 3L, 1, CreativeBriefStatusEnum.INCOMPLETE, null,
                     new CreativeBriefPreviewDTO(old.input(), null, old.requirements(), List.of(), true, false));
             var prepared = owner.prepare(context, brief, null, new CreativeBriefPrepareForm(11L, 42L, 3L, null, null));
-            assertThat(prepared.schemaVersion()).isEqualTo(2);
+            assertThat(prepared.schemaVersion()).isEqualTo(3);
             assertThat(prepared.productionRef()).isEqualTo(registry.prepareFor(old.input().contentType(), null).descriptor().ref());
             assertThat(prepared.input().presentationSubtype()).isNull();
             assertThat(prepared.textSteps()).isEqualTo(old.textSteps());

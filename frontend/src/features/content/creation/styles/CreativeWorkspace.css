@@ -83,9 +83,26 @@
 }
 
 .creative-section-kicker {
+  display: none;
+}
+
+.creative-title-with-help {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Section headings keep the help affordance on the same baseline as the title. */
+.creative-section-heading > .creative-title-with-help {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.creative-title-with-help svg {
+  width: 15px;
+  height: 15px;
   color: var(--studio-ui-text-secondary, #626269);
-  font-size: 12px;
-  line-height: 16px;
 }
 
 .creative-section-heading h2 {
@@ -99,6 +116,34 @@
   color: var(--studio-ui-text-secondary, #626269);
 }
 
+.creative-input-error {
+  margin: 0 auto 0 0;
+  color: var(--studio-ui-danger, #b42318);
+  font-size: 13px;
+}
+
+.creative-form-selection-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 10px 14px;
+  border: 1px solid var(--studio-ui-border, #e8e8ea);
+  border-radius: 8px;
+  background: var(--studio-ui-bg-muted, #f8f8fa);
+}
+
+.creative-form-selection-summary > svg {
+  width: 22px;
+  height: 22px;
+  color: var(--studio-ui-accent, #4f46e5);
+}
+
+.creative-form-selection-summary strong {
+  margin-right: auto;
+  font-size: 15px;
+}
+
 .creative-target-empty p {
   margin: 0;
 }
@@ -106,6 +151,13 @@
 .creative-account-picker {
   display: grid;
   gap: 28px;
+}
+
+.creative-account-picker-modal-body,
+.creative-inspiration-modal-body {
+  max-height: min(72dvh, 720px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .creative-account-picker-platforms {
@@ -116,8 +168,6 @@
 .creative-account-picker-accounts {
   display: grid;
   gap: 16px;
-  padding-top: 24px;
-  border-top: 1px solid var(--studio-ui-border, #e8e8ea);
 }
 
 .creative-account-picker-hint {
@@ -147,8 +197,138 @@
   text-underline-offset: 3px;
 }
 
+.creative-account-select-error {
+  margin: 0;
+  color: var(--studio-ui-danger, #b42318);
+}
+
+.creative-account-profile {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--studio-ui-border, #e8e8ea);
+  border-radius: 8px;
+  background: var(--studio-ui-bg-muted, #f8f8fa);
+}
+
+.creative-account-profile-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.creative-account-profile-heading h3 {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.creative-account-profile-heading a {
+  color: var(--studio-ui-text-secondary, #626269);
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.creative-account-profile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 16px;
+}
+
+.creative-account-profile-grid > div {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.creative-account-profile-grid > div.is-wide {
+  grid-column: 1 / -1;
+}
+
+.creative-account-profile-grid span,
+.creative-selected-inspiration span,
+.creative-selected-inspiration small {
+  color: var(--studio-ui-text-secondary, #626269);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.creative-account-profile-grid strong {
+  overflow-wrap: anywhere;
+  color: var(--studio-ui-text, #1d1d1f);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.creative-account-profile-empty {
+  margin: 0;
+  color: var(--studio-ui-text-secondary, #626269);
+  font-size: 13px;
+}
+
+.creative-selected-inspiration {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--studio-ui-border, #e8e8ea);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.creative-selected-inspiration > div {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.creative-selected-inspiration strong {
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.creative-structured-requirements {
+  display: grid;
+  gap: 14px;
+}
+
+.creative-structured-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 16px;
+}
+
 .creative-content-type-section {
   gap: 18px;
+}
+
+.creative-step-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 0 0 4px;
+}
+
+.creative-step-heading span {
+  color: var(--studio-ui-text-secondary, #626269);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.creative-step-heading strong {
+  color: var(--studio-ui-text, #1d1d1f);
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+}
+
+.creative-scene-field {
+  max-width: 420px;
 }
 
 .creative-content-type-grid {
@@ -598,6 +778,11 @@
   color: var(--studio-ui-text-secondary, #626269);
 }
 
+.creative-step-error {
+  margin-right: auto !important;
+  color: var(--studio-ui-danger, #b42318) !important;
+}
+
 .creative-selection-progress {
   margin: 0;
   color: var(--studio-ui-text-secondary, #626269);
@@ -637,8 +822,18 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: 16px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   padding: 8px 0 4px;
+}
+
+.creative-account-toolbar > .inline-flex {
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
+}
+
+.creative-account-toolbar > .app-button {
+  flex: 0 0 auto;
 }
 
 .creative-account-toolbar > div:first-child {
@@ -703,6 +898,10 @@
 }
 
 .creative-selected-account-summary > div {
+  cursor: pointer;
+}
+
+.creative-selected-account-summary > div {
   display: grid;
   min-width: 0;
   gap: 2px;
@@ -721,6 +920,12 @@
   line-height: 20px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.creative-selected-account-summary small {
+  color: var(--studio-ui-text-secondary, #626269);
+  font-size: 12px;
+  line-height: 16px;
 }
 
 .creative-choice-list,
@@ -756,7 +961,7 @@
 
 .creative-account-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
   gap: 12px;
 }
 
@@ -1121,8 +1326,25 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .creative-account-profile-grid,
+  .creative-structured-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .creative-account-profile-grid > div.is-wide {
+    grid-column: auto;
+  }
+
   .creative-section-heading {
     align-items: stretch;
+  }
+
+  .creative-account-toolbar {
+    flex-wrap: wrap;
+  }
+
+  .creative-account-toolbar > .inline-flex {
+    flex-basis: 100%;
   }
 
   .social-flow-stage-heading small {

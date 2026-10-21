@@ -62,6 +62,24 @@ class HotspotSourceFetchServiceTest {
     }
 
     @Test
+    void partialSuccessStillPreservesResponseEvidence() {
+        HotspotFetchClient client = mock(HotspotFetchClient.class);
+        var request = channel("json", "{\"apiUrl\":\"https://example.com/api/hot\"}");
+        when(client.fetchJsonApi(any(), eq(12))).thenReturn(
+                com.pip.studio.module.external.hotspot.HotspotFetchResult.success(
+                        externalRequest(request), List.of(externalItem()), "parse", true));
+        byte[] bytes = "partial response".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        when(client.takeFailureEvidencePayload()).thenReturn(
+                new com.pip.studio.module.external.hotspot.HotspotFailureEvidencePayload(bytes, "application/json"));
+
+        var result = new HotspotSourceFetchService(client).fetchResult(request, 12);
+
+        assertThat(result.failureEvidenceCandidate().payloadBytes()).isEqualTo(bytes);
+        verify(client).takeFailureEvidencePayload();
+        verify(client, never()).clearResponseEvidence();
+    }
+
+    @Test
     void routesJsonAndAttachesBusinessContextOutsideExternal() {
         HotspotFetchClient client = mock(HotspotFetchClient.class);
         HotspotSourceFetchService service = new HotspotSourceFetchService(client);
@@ -95,6 +113,8 @@ class HotspotSourceFetchServiceTest {
 
         HotspotFetchResult result = service.fetchResult(channel, 12);
 
+        verify(client).clearResponseEvidence();
+        verify(client, never()).takeFailureEvidencePayload();
         assertThat(result.channelId()).isEqualTo(901L);
         assertThat(result.sourceKind()).isEqualTo("json");
         assertThat(result.hotlistEnabled()).isFalse();

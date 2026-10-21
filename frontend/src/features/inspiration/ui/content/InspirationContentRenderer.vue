@@ -2,6 +2,7 @@
 import { computed, onMounted } from "vue";
 
 import type { InspirationSubscriptionDetail } from "../../api";
+import { requiresInspirationMediaStream } from "../../api/subscription.api";
 import { subscriptionContentMediaUrls } from "../../lib/subscription-content-sanitizer";
 import { useActiveMediaController } from "../../model/useActiveMediaController";
 import ArticleContentDetail from "./ArticleContentDetail.vue";
@@ -35,10 +36,14 @@ const detailComponent = computed(() => ({
 const bodyOnlyUsesTypedMediaDetail = computed(() =>
   props.bodyOnly && (props.detail.inspirationType === "audio" || props.detail.inspirationType === "video")
 );
+const streamedMediaUrls = computed(() => props.detail.media
+  .filter((media) => media.playbackAvailable && requiresInspirationMediaStream(media))
+  .flatMap((media) => [media.sourceUrl || "", media.playbackUrl || ""]).filter(Boolean));
 const bodyMediaExclusions = computed(() => {
   const urls = new Set(subscriptionContentMediaUrls(props.detail.contentBody, props.detail.contentFormat));
   const coverUrl = String(props.detail.coverSourceUrl || "").trim();
   if (coverUrl) urls.add(coverUrl);
+  streamedMediaUrls.value.forEach((url) => urls.delete(url));
   return [...urls];
 });
 </script>
@@ -54,8 +59,10 @@ const bodyMediaExclusions = computed(() => {
     <SubscriptionContentBody
       :content="detail.contentBody"
       :format="detail.contentFormat"
+      :hide-inline-video-urls="streamedMediaUrls"
     />
     <SocialMediaGallery
+      :item-id="detail.itemId"
       :excluded-urls="bodyMediaExclusions"
       :limit="0"
       :media="detail.media"

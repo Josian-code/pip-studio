@@ -36,7 +36,8 @@ final class ChannelItemContentStorage {
             TbInspirationChannelItem item,
             TbInspirationChannel channel,
             HotspotFetchedItem row,
-            boolean changed
+            boolean changed,
+            StagedContent staged
     ) {
         String existingStorageKey = clean(item.getContentStorageKey());
         String contentBody = clean(row == null ? null : row.contentBody());
@@ -72,26 +73,55 @@ final class ChannelItemContentStorage {
             deleteAfterCommit(existingStorageKey);
             return;
         }
-        if (objectStorageService == null) {
-            throw new IllegalStateException("大正文持久化必须配置对象存储服务");
-        }
-        ObjectStorageService.StoredObject storedObject = objectStorageService.uploadBytes(
-                contentWorkspaceId(channel),
-                CONTENT_STORAGE_SCENE,
-                contentFileName(item, contentFormat),
-                contentType(contentFormat),
-                bytes
-        );
-        if (storedObject == null || clean(storedObject.storageKey()).isBlank()) {
-            throw new IllegalStateException("大正文对象存储写入失败");
-        }
+        if (staged == null) throw new StaleContentStageException();
         item.setContentBody("");
-        item.setContentStorageKey(storedObject.storageKey());
-        deleteAfterRollback(storedObject.storageKey());
-        if (!existingStorageKey.equals(storedObject.storageKey())) {
+        item.setContentStorageKey(staged.storageKey);
+        staged.adopted = true;
+        staged.managed = TransactionSynchronizationManager.isSynchronizationActive();
+        deleteAfterRollback(staged.storageKey);
+        if (!existingStorageKey.equals(staged.storageKey)) {
             deleteAfterCommit(existingStorageKey);
         }
     }
+
+    boolean isLargeBody(HotspotFetchedItem row) {
+        String body = clean(row.contentBody());
+        return body.length() > INLINE_CONTENT_MAX_BYTES / 3
+                && body.getBytes(StandardCharsets.UTF_8).length > INLINE_CONTENT_MAX_BYTES;
+    }
+
+    boolean requiresUpload(HotspotFetchedItem row, TbInspirationChannelItem existing, boolean changed) {
+        String body = clean(row.contentBody());
+        return !body.isBlank() && (changed || clean(existing.getContentStorageKey()).isBlank())
+                && body.getBytes(StandardCharsets.UTF_8).length > INLINE_CONTENT_MAX_BYTES;
+    }
+
+    StagedContent stage(TbInspirationChannel channel, HotspotFetchedItem row, String itemKey) {
+        if (objectStorageService == null) throw new IllegalStateException("大正文持久化必须配置对象存储服务");
+        String format = normalizedContentFormat(row.contentFormat());
+        TbInspirationChannelItem item = new TbInspirationChannelItem();
+        item.setChannelItemKey(itemKey);
+        ObjectStorageService.StoredObject object = objectStorageService.uploadBytes(
+                contentWorkspaceId(channel), CONTENT_STORAGE_SCENE, contentFileName(item, format),
+                contentType(format), clean(row.contentBody()).getBytes(StandardCharsets.UTF_8));
+        if (object == null || clean(object.storageKey()).isBlank()) {
+            throw new IllegalStateException("大正文对象存储写入失败");
+        }
+        return new StagedContent(object.storageKey());
+    }
+
+    final class StagedContent implements AutoCloseable {
+        private final String storageKey;
+        private boolean adopted;
+        private boolean managed;
+        private boolean completed;
+        private StagedContent(String storageKey) { this.storageKey = storageKey; }
+        void complete() { completed = true; }
+        @Override
+        public void close() { if (!adopted || (!managed && !completed)) deleteObject(storageKey); }
+    }
+
+    static final class StaleContentStageException extends RuntimeException { }
 
     private void deleteAfterCommit(String storageKey) {
         scheduleDelete(storageKey, true);

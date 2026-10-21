@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   profile: vi.fn(),
   capability: vi.fn(),
   saveProfile: vi.fn(),
+  canvases: vi.fn(),
 }));
 
 vi.mock("vue-router", () => ({ useRoute: () => mocks.route }));
@@ -29,6 +30,7 @@ vi.mock("@/features/account", () => ({
 }));
 vi.mock("@/features/publish", () => ({ getPublishCapability: mocks.capability }));
 vi.mock("@/features/material", () => ({ uploadCreationFile: vi.fn() }));
+vi.mock("../api/creative-brief.api", () => ({ getCreativeImageCanvases: mocks.canvases }));
 vi.mock("@/features/inspiration", async () => {
   const { ref: makeRef } = await import("vue");
   return {
@@ -64,6 +66,8 @@ describe("creation launch account preselection", () => {
     vi.clearAllMocks();
     mocks.route.query = reactive({ launchAccountId: "12" });
     mocks.pagePlatforms.mockResolvedValue({ records: [], totalCount: 0 });
+    mocks.pageAccounts.mockResolvedValue({ records: [], totalCount: 0 });
+    mocks.canvases.mockResolvedValue({ options: [{ widthPx: 1024, heightPx: 1024 }] });
     pinia = createPinia();
     setActivePinia(pinia);
     store = useCreativeWorkspaceStore();
@@ -110,7 +114,7 @@ describe("creation launch account preselection", () => {
       externalAccountId: "public-1",
     });
     mocks.profile.mockResolvedValue({ accountId: "12", workspaceId: "1", identityVersion: 3, profileVersion: 2 });
-    mocks.capability.mockResolvedValue({ records: [], directoryBlockers: [] });
+    mocks.capability.mockResolvedValue({ records: [], directoryBlockers: [], creationForms: [] });
     mount();
     await nextTick();
     expect(runtime.querying.value).toBe(true);
@@ -170,13 +174,72 @@ describe("creation launch account preselection", () => {
       externalAccountId: "public-1",
     });
     mocks.profile.mockResolvedValue(accountProfile());
-    mocks.capability.mockResolvedValue({ records: [], directoryBlockers: [] });
+    mocks.capability.mockResolvedValue({ records: [], directoryBlockers: [], creationForms: [] });
     mount();
     await runtime.loadPlatforms();
     await runtime.chooseAccount({ id: "12", platformKey: "wechat_mp", platformName: "微信公众号",
       externalIdentityHint: "***-1" });
     expect(runtime.platformKey.value).toBe("wechat_mp");
     expect(store.input.accountId).toBe("12");
+  });
+  it("uses an unconnected account profile and actual producer forms without a publishing scene", async () => {
+    mocks.identity.mockResolvedValue({ id: "12", workspaceId: "1", identityVersion: 3, name: "仅建档的账号",
+      platformKey: "douyin", externalAccountId: "", authStatus: "unconfigured", credentialConfigured: false });
+    mocks.profile.mockResolvedValue(accountProfile());
+    mocks.capability.mockResolvedValue({
+      records: [], directoryBlockers: [{ code: "platformNotIntegrated", message: "发送待接入" }],
+      creationForms: [
+        { contentType: "article", productionImplemented: true, canCreate: true, blockedReasons: [] },
+        { contentType: "image", productionImplemented: true, canCreate: true, blockedReasons: [] },
+        { contentType: "video", productionImplemented: false, canCreate: false, blockedReasons: [] },
+      ],
+    });
+    store.changeInput({ creationMode: "social", contentType: "image" });
+    mount();
+    expect(await runtime.chooseAccount({ id: "12", platformKey: "douyin", platformName: "抖音", externalIdentityHint: "" })).toBe(true);
+    expect(store.input.accountId).toBe("12");
+    expect(store.input.contentType).toBe("image");
+    expect(store.input.sceneKey).toBeNull();
+    expect(store.profile).toEqual(accountProfile());
+    await vi.waitFor(() => expect(mocks.canvases).toHaveBeenCalledWith({ workspaceId: "1", accountId: "12" }, expect.any(AbortSignal)));
+    runtime.changeContentType("article");
+    expect(store.input.contentType).toBe("article");
+    expect(store.input.sceneKey).toBeNull();
+    runtime.changeContentType("video");
+    expect(store.input.contentType).toBe("article");
+  });
+  it("贴图号入口读取公众号账号，并在选账号后选择贴图形式与场景", async () => {
+    mocks.route.query = reactive({});
+    const scene = { sceneKey: "wechat_mp.newspic", contentType: "image", presentationSubtype: "imageGallery", disabled: false, canCreate: true };
+    mocks.capability.mockResolvedValue({ records: [scene], directoryBlockers: [],
+      creationForms: [{ contentType: "image", productionImplemented: true, canCreate: true, blockedReasons: [] }] });
+    mocks.identity.mockResolvedValue({ id: "12", workspaceId: "1", identityVersion: 3, name: "账号", platformKey: "wechat_mp", externalAccountId: "public-1" });
+    mocks.profile.mockResolvedValue(accountProfile());
+    mount();
+    await nextTick();
+    runtime.choosePlatform("wechat-sticker");
+    await vi.waitFor(() => expect(mocks.pageAccounts).toHaveBeenCalledWith(expect.objectContaining({ platformKey: "wechat_mp" }), expect.any(AbortSignal)));
+    expect(await runtime.chooseAccount({ id: "12", platformKey: "wechat_mp", platformName: "微信", externalIdentityHint: "" })).toBe(true);
+    expect(store.input.contentType).toBe("image");
+    expect(store.input.sceneKey).toBe("wechat_mp.newspic");
+  });
+
+  it("keeps a scene optional and never auto-picks the only matching publishing scene", async () => {
+    const scene = { sceneKey: "wechat_mp.article", contentType: "article", presentationSubtype: "richArticle", disabled: false, canCreate: true };
+    mocks.capability.mockResolvedValue({ records: [scene], directoryBlockers: [],
+      creationForms: [{ contentType: "article", productionImplemented: true, canCreate: true, blockedReasons: [] }] });
+    mocks.identity.mockResolvedValue({ id: "12", workspaceId: "1", identityVersion: 3, name: "账号", platformKey: "wechat_mp", externalAccountId: "public-1" });
+    mocks.profile.mockResolvedValue(accountProfile());
+    mount();
+    await runtime.chooseAccount({ id: "12", platformKey: "wechat_mp", platformName: "微信", externalIdentityHint: "" });
+    runtime.changeContentType("article");
+    expect(store.input.sceneKey).toBeNull();
+    runtime.chooseScene("wechat_mp.article");
+    expect(store.input.sceneKey).toBe("wechat_mp.article");
+    runtime.chooseScene("");
+    expect(store.input.sceneKey).toBeNull();
+    await runtime.loadScenes();
+    expect(store.input.sceneKey).toBeNull();
   });
 
   it("discards a preselection whose route id changed before identity verification", async () => {

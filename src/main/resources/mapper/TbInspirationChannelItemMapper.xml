@@ -109,6 +109,57 @@
         )
     </sql>
 
+    <!-- 只刷新已存在且非运行字段未变的条目；乐观版本冲突交由采集事务回滚重试。 -->
+    <select id="updateRuntimeBatch" resultType="com.pip.studio.module.inspiration.entity.TbInspirationChannelItem"
+            affectData="true" flushCache="true">
+        UPDATE tb_inspiration_channel_item target
+        SET f_current_rank_no = v.f_current_rank_no,
+            f_heat_available = v.f_heat_available,
+            f_current_raw_heat_text = v.f_current_raw_heat_text,
+            f_current_raw_heat_value = v.f_current_raw_heat_value,
+            f_heat_score = v.f_heat_score,
+            f_metric_json = v.f_metric_json,
+            f_last_seen_time = v.f_last_seen_time,
+            f_presence_status = v.f_presence_status,
+            f_expire_time = v.f_expire_time,
+            f_meta_json = v.f_meta_json,
+            f_version = target.f_version + 1,
+            f_update_time = CURRENT_TIMESTAMP
+        FROM (VALUES
+            <foreach collection="items" item="item" separator=",">
+                (
+                    #{item.id}::bigint,
+                    #{item.version}::bigint,
+                    #{item.currentRankNo}::integer,
+                    #{item.heatAvailable}::boolean,
+                    #{item.currentRawHeatText}::text,
+                    #{item.currentRawHeatValue}::numeric,
+                    #{item.heatScore}::numeric,
+                    #{item.metricJson}::jsonb,
+                    #{item.lastSeenTime}::timestamp,
+                    #{item.presenceStatus}::text,
+                    #{item.expireTime}::timestamp,
+                    #{item.metaJson}::jsonb
+                )
+            </foreach>
+        ) v(
+            f_id,
+            f_version,
+            f_current_rank_no,
+            f_heat_available,
+            f_current_raw_heat_text,
+            f_current_raw_heat_value,
+            f_heat_score,
+            f_metric_json,
+            f_last_seen_time,
+            f_presence_status,
+            f_expire_time,
+            f_meta_json
+        )
+        WHERE target.f_id = v.f_id AND target.f_version = v.f_version AND target.f_deleted = 0
+        RETURNING target.f_id AS "id", target.f_channel_item_key AS "channelItemKey", target.f_version AS "version"
+    </select>
+
     <select id="upsertBatch"
             resultType="com.pip.studio.module.inspiration.entity.TbInspirationChannelItem"
             affectData="true"
@@ -292,19 +343,7 @@
           )
     </select>
 
-    <select id="listHeatRecalculationItems"
-            resultType="com.pip.studio.module.inspiration.entity.TbInspirationChannelItem">
-        SELECT
-            i.f_id AS "id",
-            i.f_channel_id AS "channelId",
-            i.f_current_rank_no AS "currentRankNo",
-            i.f_heat_available AS "heatAvailable",
-            i.f_current_raw_heat_value AS "currentRawHeatValue",
-            i.f_heat_score AS "heatScore",
-            CAST(i.f_meta_json AS text) AS "metaJson",
-            i.f_last_seen_time AS "lastSeenTime",
-            i.f_presence_status AS "presenceStatus"
-        FROM tb_inspiration_channel_item i
+    <sql id="heatRecalculationEligibleItems">
         WHERE i.f_channel_id IN
         <foreach collection="channelIds" item="channelId"
                  open="(" separator="," close=")">
@@ -320,6 +359,42 @@
                   AND i.f_heat_score &gt; 0
               )
           )
+    </sql>
+
+    <select id="listHeatRecalculationItems"
+            resultType="com.pip.studio.module.inspiration.entity.TbInspirationChannelItem">
+        SELECT
+            i.f_id AS "id",
+            i.f_channel_id AS "channelId",
+            i.f_current_rank_no AS "currentRankNo",
+            i.f_heat_available AS "heatAvailable",
+            i.f_current_raw_heat_value AS "currentRawHeatValue",
+            i.f_heat_score AS "heatScore",
+            CAST(i.f_meta_json AS text) AS "metaJson",
+            i.f_last_seen_time AS "lastSeenTime",
+            i.f_presence_status AS "presenceStatus"
+        FROM tb_inspiration_channel_item i
+        <include refid="heatRecalculationEligibleItems"/>
+          AND (
+              i.f_presence_status = 'active'
+              <if test="candidateItemIds != null and !candidateItemIds.isEmpty()">
+                  OR i.f_id IN
+                  <foreach collection="candidateItemIds" item="candidateItemId"
+                           open="(" separator="," close=")">
+                      #{candidateItemId}
+                  </foreach>
+              </if>
+          )
+    </select>
+
+    <select id="listHeatRecalculationCapacities"
+            resultType="com.pip.studio.module.inspiration.model.dto.HotspotHeatChannelCapacityRow">
+        SELECT i.f_channel_id AS "channelId",
+               CAST(jsonb_agg(DISTINCT i.f_meta_json::jsonb -> 'heatEvidence' -> 'sourceTopN') AS text)
+                   AS "sourceTopNsJson"
+        FROM tb_inspiration_channel_item i
+        <include refid="heatRecalculationEligibleItems"/>
+        GROUP BY i.f_channel_id
     </select>
 
     <select id="selectHotspotSourceContext"
@@ -701,5 +776,58 @@
               AND f.f_hide_from_timeline = false
           </if>
         ORDER BY f.f_target_id, i.f_feed_time DESC, i.f_id DESC
+    </select>
+    <sql id="retentionWithoutManualClassification">
+        AND NOT EXISTS (
+            SELECT 1 FROM tb_inspiration_industry_relation relation
+            WHERE relation.f_target_type = 'channel_item'
+              AND relation.f_target_id = i.f_id
+              AND relation.f_match_type = 'manual'
+        )
+    </sql>
+
+    <select id="listExpiredRetentionCandidates"
+            resultType="com.pip.studio.module.inspiration.entity.TbInspirationChannelItem">
+        SELECT i.f_id AS "id", i.f_content_storage_key AS "contentStorageKey"
+        FROM tb_inspiration_channel_item i
+        WHERE i.f_expire_time &lt; #{now}
+          AND (i.f_deleted = 0 OR (i.f_deleted = 1 AND COALESCE(BTRIM(i.f_content_storage_key), '') = ''))
+          <if test="afterId != null">AND i.f_id &gt; #{afterId}</if>
+          <include refid="retentionWithoutManualClassification"/>
+        ORDER BY i.f_id
+        LIMIT #{limit}
+        FOR UPDATE OF i SKIP LOCKED
+    </select>
+
+    <select id="markExpiredRetentionCandidates" resultType="java.lang.Long"
+            affectData="true" flushCache="true">
+        UPDATE tb_inspiration_channel_item i
+        SET f_deleted = 1,
+            f_presence_status = 'expired',
+            f_refresh_time = 0,
+            f_version = i.f_version + 1,
+            f_update_time = #{now}
+        WHERE i.f_id IN
+        <foreach collection="itemIds" item="itemId" open="(" separator="," close=")">
+            #{itemId}
+        </foreach>
+          AND i.f_deleted = 0
+          AND i.f_expire_time &lt; #{now}
+          <include refid="retentionWithoutManualClassification"/>
+        RETURNING i.f_id
+    </select>
+
+    <select id="physicalDeleteExpiredRetentionItems" resultType="java.lang.Long"
+            affectData="true" flushCache="true">
+        DELETE FROM tb_inspiration_channel_item i
+        WHERE i.f_id IN
+        <foreach collection="itemIds" item="itemId" open="(" separator="," close=")">
+            #{itemId}
+        </foreach>
+          AND i.f_deleted = 1
+          AND i.f_expire_time &lt; #{now}
+          AND COALESCE(BTRIM(i.f_content_storage_key), '') = ''
+          <include refid="retentionWithoutManualClassification"/>
+        RETURNING i.f_id
     </select>
 </mapper>

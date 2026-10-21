@@ -176,7 +176,9 @@ class AccountProtocolCredentialServiceTest {
                 null, secret.bindingHash(), secret.endpointProfileHash(), 0L, secret);
         var mapper = new ObjectMapper();
         assertThat(mapper.writeValueAsString(secret)).doesNotContain("must-not-leak", "secret");
-        assertThat(mapper.writeValueAsString(query)).doesNotContain("must-not-leak", "credential");
+        assertThat(mapper.writeValueAsString(query)).doesNotContain("must-not-leak");
+        assertThat(mapper.valueToTree(query).has("credential")).isFalse();
+        assertThat(mapper.valueToTree(query).path("credentialVersion").asLong()).isZero();
         assertThat(secret.toString() + query).doesNotContain("must-not-leak");
         for (String method : java.util.List.of("readForDelivery", "readForQuery")) {
             assertThat(AccountProtocolCredentialService.class.getMethod(method,

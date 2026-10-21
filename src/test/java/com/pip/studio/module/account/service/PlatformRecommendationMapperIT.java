@@ -97,7 +97,7 @@ class PlatformRecommendationMapperIT {
         }
         var expected = original.stream().map(TbPlatformAccount::getId).sorted(Comparator.reverseOrder()).toList();
         var raw = accountRows.selectRecommendationCandidates(context.getWorkspaceId(), "image",
-                List.of(), List.of(), List.of(), 101);
+                List.of(), List.of(), List.of(), "", 101);
         assertThat(raw).hasSize(101);
         assertThat(raw).extracting(TbPlatformAccount::getId).containsExactlyElementsOf(expected.subList(0, 101));
         assertThat(raw).allMatch(row -> row.getWorkspaceId().equals(context.getWorkspaceId()));
@@ -107,8 +107,9 @@ class PlatformRecommendationMapperIT {
         assertThat(truncated.truncated()).isTrue();
         assertThat(truncated.records()).hasSize(100);
         assertThat(truncated.records()).extracting(value -> value.id()).containsExactlyElementsOf(expected.subList(0, 100));
+        // 画像匹配不依赖当前发布场景；仅有图片投放场景也可按账号画像创作文章。
         assertThat(accounts.recommendationCandidateBatch(context, "article", List.of(), List.of(), List.of()).records())
-                .isEmpty();
+                .extracting(value -> value.id()).containsExactlyElementsOf(expected.subList(0, 100));
         // 只改变读取谓词；不构造任何授权/投递事实。
         assertThat(accountRows.update(null, Wrappers.<TbPlatformAccount>lambdaUpdate()
                 .eq(TbPlatformAccount::getWorkspaceId, context.getWorkspaceId())

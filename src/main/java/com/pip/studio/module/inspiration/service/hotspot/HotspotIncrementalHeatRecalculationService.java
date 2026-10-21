@@ -61,6 +61,11 @@ public class HotspotIncrementalHeatRecalculationService {
 
     private static final long ACTIVE_WINDOW_DAYS = 7L;
     private static final int BATCH_SIZE = 500;
+    // 每次调度最多六批，达到时间预算后不再启动新批次；不扩大采集或重算并发。
+    private static final int SCHEDULED_MAX_BATCHES = 6;
+    private static final long SCHEDULED_BUDGET_NANOS = java.time.Duration.ofSeconds(20).toNanos();
+    // 仅为公平扫描提示，候选仍以数据库脏标记为准；重启或其他实例接管不会丢任务。
+    private Long scheduledAfterId;
     private static final int DEFAULT_TOP_N = 30;
     private static final int MAX_RANK = 100;
     private static final int OBSERVATION_BATCH_SIZE = 500;
@@ -150,36 +155,68 @@ public class HotspotIncrementalHeatRecalculationService {
                 result = "blocked";
                 return RecalculationResult.skipped(calculationTime, "lock_busy");
             }
-            long readStartedNanos = System.nanoTime();
-            CandidateBatch candidateBatch = inTransaction(
-                    () -> loadCandidates(calculationTime, cutoffTime, markDecay)
-            );
-            readDurationNanos += System.nanoTime() - readStartedNanos;
-            List<TbHotspotItem> candidates = candidateBatch.candidates();
-            candidateCount = candidates.size();
-            oldestDirtyAgeSeconds = ageSeconds(candidateBatch.oldestDirtyTime(), calculationTime);
-            if (candidates.isEmpty()) {
+            int limit = batchSize();
+            Long cursor = scheduledAfterId;
+            for (int batch = 0; batch < SCHEDULED_MAX_BATCHES; batch++) {
+                if (batch > 0 && System.nanoTime() - startedNanos >= SCHEDULED_BUDGET_NANOS) {
+                    break;
+                }
+                long readStartedNanos = System.nanoTime();
+                Long afterId = cursor;
+                boolean decay = markDecay && batch == 0;
+                boolean readOldest = batch == 0;
+                CandidateBatch candidateBatch = inTransaction(
+                        () -> loadCandidates(calculationTime, cutoffTime, decay, afterId, limit, readOldest)
+                );
+                // 上一轮已经到尾部时从头开始一次；同轮不回绕，避免冲突候选被反复处理。
+                if (candidateBatch.candidates().isEmpty() && batch == 0 && cursor != null) {
+                    cursor = null;
+                    candidateBatch = inTransaction(
+                            () -> loadCandidates(calculationTime, cutoffTime, false, null, limit, true)
+                    );
+                }
+                readDurationNanos += System.nanoTime() - readStartedNanos;
+                List<TbHotspotItem> candidates = candidateBatch.candidates();
+                if (batch == 0) {
+                    oldestDirtyAgeSeconds = ageSeconds(candidateBatch.oldestDirtyTime(), calculationTime);
+                }
+                if (candidates.isEmpty()) {
+                    scheduledAfterId = null;
+                    break;
+                }
+                candidateCount += candidates.size();
+                BatchCalculation calculation = calculateBatch(candidates, calculationTime, cutoffTime);
+                readDurationNanos += calculation.readDurationNanos();
+                calculationDurationNanos += calculation.calculationDurationNanos();
+                calculatedCount += candidates.size();
+                long writeStartedNanos = System.nanoTime();
+                BatchPersistResult persisted = inTransaction(
+                        () -> persistBatch(calculation, calculationTime, true, false)
+                );
+                writeDurationNanos += System.nanoTime() - writeStartedNanos;
+                updatedCount += persisted.updatedCount();
+                conflictCount += persisted.conflictCount();
+                cursor = candidates.getLast().getId();
+                scheduledAfterId = cursor;
+                if (candidates.size() < limit) {
+                    scheduledAfterId = null;
+                    break;
+                }
+            }
+            coordinatorLock.commit();
+            if (candidateCount == 0) {
                 result = "skipped";
                 return RecalculationResult.skipped(calculationTime, "no_candidates");
             }
-            BatchCalculation calculation = calculateBatch(candidates, calculationTime, cutoffTime);
-            readDurationNanos += calculation.readDurationNanos();
-            calculationDurationNanos += calculation.calculationDurationNanos();
-            calculatedCount = candidates.size();
-            long writeStartedNanos = System.nanoTime();
-            BatchPersistResult persisted = inTransaction(
-                    () -> persistBatch(calculation, calculationTime, true)
-            );
-            writeDurationNanos += System.nanoTime() - writeStartedNanos;
-            updatedCount = persisted.updatedCount();
-            conflictCount = persisted.conflictCount();
-            coordinatorLock.commit();
-            return RecalculationResult.completed(calculationTime, candidates.size(), updatedCount);
+            return RecalculationResult.completed(calculationTime, candidateCount, updatedCount);
         } catch (RuntimeException | Error ex) {
             result = "failure";
             failureCount = 1;
             throw ex;
         } finally {
+            if (updatedCount > 0) {
+                invalidateAfterCommit();
+            }
             recordHeatTask(
                     task,
                     result,
@@ -287,14 +324,19 @@ public class HotspotIncrementalHeatRecalculationService {
     private CandidateBatch loadCandidates(
             LocalDateTime calculatedAt,
             LocalDateTime cutoffTime,
-            boolean markDecay
+            boolean markDecay,
+            Long afterId,
+            int limit,
+            boolean readOldest
     ) {
         if (markDecay) {
             hotspotItemMapper.markDecayHotspotsDirty(calculatedAt, cutoffTime);
         }
         return new CandidateBatch(
-                safe(hotspotItemMapper.listHeatRecalculationCandidates(cutoffTime, batchSize())),
-                hotspotItemMapper.findOldestHeatRecalculationDirtyTime(cutoffTime)
+                safe(afterId == null
+                        ? hotspotItemMapper.listHeatRecalculationCandidates(cutoffTime, limit)
+                        : hotspotItemMapper.listHeatRecalculationCandidatesAfter(cutoffTime, limit, afterId)),
+                readOldest ? hotspotItemMapper.findOldestHeatRecalculationDirtyTime(cutoffTime) : null
         );
     }
 
@@ -315,8 +357,13 @@ public class HotspotIncrementalHeatRecalculationService {
                 .map(HotspotHeatSourceLinkRow::getChannelId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
+        Set<Long> candidateItemIds = candidateLinks.stream()
+                .map(HotspotHeatSourceLinkRow::getChannelItemId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
         List<HotspotHeatSourceLinkRow> contextLinks = candidateLinks;
-        Map<Long, TbInspirationChannelItem> items = loadItems(contextLinks, cutoffTime, calculatedAt);
+        Map<Long, TbInspirationChannelItem> items = loadItems(channelIds, candidateItemIds, cutoffTime, calculatedAt);
+        Map<Long, Integer> channelCapacities = loadChannelCapacities(channelIds, cutoffTime, calculatedAt);
         Map<Long, TbInspirationChannel> channels = loadChannels(channelIds);
         Map<Long, TbInspirationPlatform> platforms = loadPlatforms(channels.values());
         Map<Long, List<TbInspirationItemObservation>> observations = loadObservations(
@@ -334,7 +381,9 @@ public class HotspotIncrementalHeatRecalculationService {
                         Collectors.toList()
                 ));
 
-        Map<Long, SourceSignal> signalsByItem = buildSignals(items, channels, platforms, observations).values().stream()
+        Map<Long, SourceSignal> signalsByItem = buildSignals(
+                items, channels, platforms, observations, channelCapacities, candidateItemIds
+        ).values().stream()
                 .flatMap(Collection::stream)
                 .collect(Collectors.toMap(signal -> signal.item().getId(), signal -> signal, (left, right) -> left));
         List<TbHotspotItem> changed = new ArrayList<>();
@@ -422,6 +471,11 @@ public class HotspotIncrementalHeatRecalculationService {
             LocalDateTime calculatedAt,
             boolean requireDirty
     ) {
+        return persistBatch(calculation, calculatedAt, requireDirty, true);
+    }
+
+    private BatchPersistResult persistBatch(BatchCalculation calculation, LocalDateTime calculatedAt,
+                                           boolean requireDirty, boolean invalidate) {
         int updated = 0;
         if (calculation.changed().isEmpty() && calculation.unchanged().isEmpty()) {
             return new BatchPersistResult(0, 0);
@@ -441,7 +495,7 @@ public class HotspotIncrementalHeatRecalculationService {
                 : hotspotItemMapper.clearHeatRecalculationDirty(dirtyUnchanged);
         int conflicts = Math.max(0, calculation.changed().size() - updated)
                 + Math.max(0, dirtyUnchanged.size() - cleared);
-        if (updated > 0) {
+        if (updated > 0 && invalidate) {
             invalidateAfterCommit();
         }
         return new BatchPersistResult(updated, conflicts);
@@ -586,20 +640,43 @@ public class HotspotIncrementalHeatRecalculationService {
     }
 
     private Map<Long, TbInspirationChannelItem> loadItems(
-            List<HotspotHeatSourceLinkRow> links,
+            Set<Long> channelIds,
+            Set<Long> candidateItemIds,
             LocalDateTime cutoffTime,
             LocalDateTime calculatedAt
     ) {
-        Set<Long> channelIds = links.stream()
-                .map(HotspotHeatSourceLinkRow::getChannelId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toCollection(LinkedHashSet::new));
         if (channelIds.isEmpty()) {
             return Map.of();
         }
-        return safe(channelItemMapper.listHeatRecalculationItems(channelIds, cutoffTime, calculatedAt)).stream()
+        return safe(channelItemMapper.listHeatRecalculationItems(
+                channelIds, candidateItemIds, cutoffTime, calculatedAt
+        )).stream()
                 .filter(item -> item.getId() != null)
                 .collect(Collectors.toMap(TbInspirationChannelItem::getId, item -> item, (left, right) -> left));
+    }
+
+    /** 历史非在榜条目只提供容量标量；仍用 Jackson asInt 保持原有转换和默认值语义。 */
+    private Map<Long, Integer> loadChannelCapacities(
+            Set<Long> channelIds,
+            LocalDateTime cutoffTime,
+            LocalDateTime calculatedAt
+    ) {
+        if (channelIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, Integer> result = new HashMap<>();
+        for (var row : safe(channelItemMapper.listHeatRecalculationCapacities(channelIds, cutoffTime, calculatedAt))) {
+            if (row.getChannelId() == null) {
+                continue;
+            }
+            int maximum = 0;
+            for (JsonNode value : JsonPayloads.parseJson(row.getSourceTopNsJson())) {
+                int configured = value.asInt(0);
+                maximum = Math.max(maximum, configured > 0 ? Math.min(MAX_RANK, configured) : DEFAULT_TOP_N);
+            }
+            result.put(row.getChannelId(), maximum > 0 ? maximum : DEFAULT_TOP_N);
+        }
+        return result;
     }
 
     private Map<Long, TbInspirationChannel> loadChannels(Set<Long> channelIds) {
@@ -655,7 +732,9 @@ public class HotspotIncrementalHeatRecalculationService {
             Map<Long, TbInspirationChannelItem> items,
             Map<Long, TbInspirationChannel> channels,
             Map<Long, TbInspirationPlatform> platforms,
-            Map<Long, List<TbInspirationItemObservation>> observations
+            Map<Long, List<TbInspirationItemObservation>> observations,
+            Map<Long, Integer> channelCapacities,
+            Set<Long> candidateItemIds
     ) {
         Map<Long, List<SourceSignal>> result = new LinkedHashMap<>();
         Map<Long, List<TbInspirationChannelItem>> byChannel = items.values().stream()
@@ -682,12 +761,17 @@ public class HotspotIncrementalHeatRecalculationService {
                     .mapToInt(item -> evidenceInt(item.item(), "sourceTopN", DEFAULT_TOP_N))
                     .max()
                     .orElse(DEFAULT_TOP_N);
+            maxConfiguredTopN = Math.max(maxConfiguredTopN,
+                    channelCapacities.getOrDefault(entry.getKey(), maxConfiguredTopN));
             int sourceTopN = Math.min(MAX_RANK, Math.max(maxConfiguredTopN, activeCount));
             boolean recoverRank = requiresRankRecovery(ranked);
             Map<Long, BigDecimal> percentiles = metricPercentiles(ranked);
             List<SourceSignal> signals = new ArrayList<>();
             for (RankedItem rankedItem : ranked) {
                 TbInspirationChannelItem item = rankedItem.item();
+                if (!candidateItemIds.contains(item.getId())) {
+                    continue;
+                }
                 int effectiveRank = rankedItem.declaredRank();
                 if ("active".equals(item.getPresenceStatus()) && recoverRank) {
                     effectiveRank = rankedItem.returnedPosition();

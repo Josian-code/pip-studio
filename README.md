@@ -231,6 +231,8 @@ Pip Studio database initialization completed.
   -> inspiration/07_init_data.sql
 ```
 
+灵感模块保持原有的平台、Logo、热榜渠道、固定订阅渠道、渠道模板和核心初始化文件拆分；其他模块只维护 Schema 和初始化数据两份 SQL。
+
 `pip-studio-database-init-state` Volume 保存完成标记，后续执行 `docker compose up -d` 不会再次重建热点表。
 
 ### 6. 检查服务状态
@@ -270,6 +272,8 @@ IDEA 运行 Spring Boot 时只启动依赖服务，不启动 `pip-studio` 容器
 | 本地开发 | `docker compose -f docker/docker-compose.yml up -d` | `dev` |
 
 本地开发配置统一启用 Feedparser、Readability、Trafilatura 和 Browser；ROME、Jsoup 仍作为应用内置降级链使用。
+
+账号连接密钥需要额外的存储加密密钥。`dev` 从项目工作目录读取 `.local/credential-encryption.properties`（已加入 Git 忽略），配置 `pip-studio.credential-encryption.active-key-id` 和对应的 `pip-studio.credential-encryption.keys.<id>`；值为 Base64 编码的 32 字节随机密钥。也可通过 `ACCOUNT_CREDENTIAL_ACTIVE_KEY_ID` 与 `ACCOUNT_CREDENTIAL_KEY_V1/V2` 注入。配置后重新运行 IDEA 的 `PipStudioApplication`；文件权限应为 `600`，随本地数据库安全备份，已有密钥不可删除或重新生成，否则旧凭据无法解密。该文件只用于本地开发，生产环境仍使用外置密钥配置。
 
 已有开发环境若是通过 `docker/*/docker-compose.yml` 分别启动的，不要用统一 Compose 替换正在使用的 PostgreSQL、Redis 或 MinIO 容器；只通过对应 Worker 的独立 Compose 增减服务。
 
@@ -386,7 +390,7 @@ docker build --check -f docker/app/Dockerfile .
 - [后端开发规范](./docs/product-planning/05-后端开发规范.md)
 - [前端开发规范](./docs/product-planning/06-前端开发规范.md)
 - [前端 UI 规范](./docs/product-planning/07-前端UI规范.md)
-- [热点模块详细设计与实现](./docs/product-planning/08-热点模块详细设计与实现文档.md)
+- [热点管理模块功能设计方案](./docs/product-planning/热点管理模块功能设计方案.md)
 
 根目录 README 面向项目使用者，负责产品介绍和完整部署；[`docs/README.md`](./docs/README.md) 是产品设计、系统架构和研发规范的内部文档入口。
 

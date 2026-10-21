@@ -35,6 +35,19 @@ function sourceIssue(input: CreativeBriefInput): string {
   }
 }
 
+/** 数字控件保留用户输入，错误直接阻止继续，避免画面与实际要求不一致。 */
+export function creativeSpecificationIssue(input: CreativeBriefInput): string {
+  const fields = input.contentType === "image"
+    ? [{ value: input.requirements?.imageCount, max: 20, label: "图片数量" }]
+    : input.contentType === "article" ? [
+      { value: input.requirements?.targetWords, max: 100000, label: "目标字数" },
+      { value: input.requirements?.paragraphCount, max: 500, label: "段落数量" },
+    ] : [];
+  const invalid = fields.find((field) => field.value != null
+    && (!Number.isInteger(field.value) || field.value < 1 || field.value > field.max));
+  return invalid ? `${invalid.label}需填写 1 至 ${invalid.max} 的整数，或清空以继承默认值。` : "";
+}
+
 /** 进入下一步前的最小用户输入，不能替代 Brief 校验或平台资格。 */
 export function creativeInputStepIssue(input: CreativeBriefInput, step: CreativeInputStep): string {
   if (step === 0) {
@@ -52,8 +65,7 @@ export function creativeInputStepIssue(input: CreativeBriefInput, step: Creative
   if (step === 2) return sourceIssue(input);
   if (step === 3) {
     if (input.contentType !== "article" && input.contentType !== "image") return "请选择当前可创作的内容形式";
-    if (input.creationMode === "social" && !input.sceneKey) return "请选择账号对应的平台场景";
-    return "";
+    return creativeSpecificationIssue(input);
   }
   if (step === 4) return "";
   return "";

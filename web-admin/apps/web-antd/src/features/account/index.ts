@@ -54,3 +54,8 @@ export type {
   SocialPlatformScene,
   SocialPlatformSceneSavePayload,
 } from './api/social-platform.api';
+export { default as SocialPlatformManagementView } from './ui/SocialPlatformManagementView.vue';
+export { default as PlatformAccountManagementView } from './ui/PlatformAccountManagementView.vue';
+export { default as PlatformAccountDetailView } from './ui/PlatformAccountDetailView.vue';
+
+export { default as SocialPlatformDetailView } from './ui/SocialPlatformDetailView.vue';

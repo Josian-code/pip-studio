@@ -10,7 +10,7 @@ import java.time.LocalDateTime;
  * 灵感媒体 API 契约，包含稳定来源事实和运行时播放能力。
  */
 @Value
-@Builder
+@Builder(toBuilder = true)
 @Schema(name = "InspirationMediaVO", description = "灵感媒体及运行时播放能力")
 public class InspirationMediaVO {
 

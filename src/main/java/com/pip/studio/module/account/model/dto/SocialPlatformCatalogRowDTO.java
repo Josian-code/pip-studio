@@ -34,14 +34,44 @@ public record SocialPlatformCatalogRowDTO(
         @Schema(description = "最近联调材料核对时间，UTC") LocalDateTime lastIntegrationVerificationTime,
         @Schema(description = "当前适配器运行状态 healthy/degraded/fault/unknown") String runtimeStatus,
         @Schema(description = "当前有效能力 deliverable/preparable/blocked/unknown") String effectiveCapabilityStatus,
-        @Schema(description = "当前有效能力原因摘要") String effectiveCapabilityReason
+        @Schema(description = "当前有效能力原因摘要") String effectiveCapabilityReason,
+        @Schema(description = "持久化的无秘密账号参数定义，仅在 VO 转换后输出") String connectionConfigJson,
+        String contentTypesJson, String contentDefaultsJson, Integer sortOrder, Long connectionConfigVersion
 ) {
+    public SocialPlatformCatalogRowDTO(Long id, String platformKey, String name, String status,
+            boolean allowAddAccount, boolean allowPrepare, boolean allowSubmit, Long version, String officialSite,
+            String documentationUrl, String serviceRegion, String description, String logoUrl, String disabledReason,
+            String disabledImpactJson, String catalogStage, Long openSceneCount, Long deliveryModeCount,
+            Long affectedAccountCount, Integer activeRuleVersion, LocalDateTime lastVerificationTime, Long alertCount,
+            String verificationStatus, LocalDateTime lastOfficialEvidenceTime, LocalDateTime lastIntegrationVerificationTime,
+            String runtimeStatus, String effectiveCapabilityStatus, String effectiveCapabilityReason, String connectionConfigJson) {
+        this(id, platformKey, name, status, allowAddAccount, allowPrepare, allowSubmit, version, officialSite,
+                documentationUrl, serviceRegion, description, logoUrl, disabledReason, disabledImpactJson, catalogStage,
+                openSceneCount, deliveryModeCount, affectedAccountCount, activeRuleVersion, lastVerificationTime, alertCount,
+                verificationStatus, lastOfficialEvidenceTime, lastIntegrationVerificationTime, runtimeStatus,
+                effectiveCapabilityStatus, effectiveCapabilityReason, connectionConfigJson, "[]", "{}", 0, 1L);
+    }
+    /** Owner 在当前分页内解析历史默认；保留数据库聚合统计和物理分页。 */
+    public SocialPlatformCatalogRowDTO withConnectionConfig(PlatformConnectionConfigSpecDTO config) {
+        return new SocialPlatformCatalogRowDTO(id, platformKey, name, status, allowAddAccount, allowPrepare, allowSubmit,
+                version, officialSite, documentationUrl, serviceRegion, description, logoUrl, disabledReason,
+                disabledImpactJson, catalogStage, openSceneCount, deliveryModeCount, affectedAccountCount,
+                activeRuleVersion, lastVerificationTime, alertCount, verificationStatus, lastOfficialEvidenceTime,
+                lastIntegrationVerificationTime, runtimeStatus, effectiveCapabilityStatus, effectiveCapabilityReason,
+                com.pip.studio.common.util.JsonPayloads.toJsonString(config), contentTypesJson, contentDefaultsJson,
+                sortOrder, connectionConfigVersion);
+    }
+
     /** 从基础目录快照构造无统计的兼容行。 */
     public static SocialPlatformCatalogRowDTO from(SocialPlatformRefDTO ref) {
         return new SocialPlatformCatalogRowDTO(ref.id(), ref.platformKey(), ref.name(), ref.status(),
                 ref.allowAddAccount(), ref.allowPrepare(), ref.allowSubmit(), ref.version(),
                 ref.officialSite(), ref.documentationUrl(), ref.serviceRegion(), ref.description(),
                 ref.logoUrl(), ref.disabledReason(), ref.disabledImpactJson(), ref.catalogStage(),
-                0L, 0L, 0L, null, null, 0L, "unverified", null, null, "unknown", "unknown", "未读取当前运行状态");
+                0L, 0L, 0L, null, null, 0L, "unverified", null, null, "unknown", "unknown", "未读取当前运行状态",
+                com.pip.studio.common.util.JsonPayloads.toJsonString(ref.connectionConfig()),
+                com.pip.studio.common.util.JsonPayloads.toJsonString(ref.declaredContentTypes()),
+                ref.contentDefaults() == null ? "{}" : com.pip.studio.common.util.JsonPayloads.toJsonString(ref.contentDefaults()),
+                ref.sortOrder(), ref.connectionConfigVersion());
     }
 }

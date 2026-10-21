@@ -13,6 +13,7 @@ const HERO_FINAL_FRAME_LOCK_PROGRESS = 0.992;
 // The card reaches max size when the background slogan reaches the target position, then the next section takes over.
 const HERO_EXPANSION_COMPLETE_PROGRESS = 1;
 const HERO_CARD_NAVIGATION_PROGRESS_LIMIT = 0.5;
+const HERO_DRAG_INTENT_THRESHOLD_PX = 6;
 const HERO_ACTIVE_SCALE_START = 0;
 const HERO_ACTIVE_SCALE_DURATION = 1;
 const HERO_DETAIL_MEDIA_START = 0.68;
@@ -21,8 +22,6 @@ const HERO_DETAIL_CONTENT_START = 0.8;
 const HERO_DETAIL_CONTENT_DURATION = 0.19;
 const HERO_SHELL_REVEAL_START = 0.58;
 const HERO_SHELL_REVEAL_DURATION = 0.22;
-const HERO_DETAIL_LAYOUT_MORPH_START = HERO_SHELL_REVEAL_START;
-const HERO_DETAIL_LAYOUT_MORPH_DURATION = 0.14;
 const HERO_FINAL_HOLD_VIEWPORT_RATIO = 0;
 const HERO_INITIAL_COPY_TOP_RATIO = 0.142;
 const HERO_INITIAL_SLOGAN_TOP_RATIO = 0.84;
@@ -33,7 +32,7 @@ const HERO_CANVAS_SLOGAN_DETAIL_GAP_PX = 18;
 const HERO_DETAIL_ASPECT_RATIO = 1.6;
 const HERO_STICKY_MIN_HEIGHT_DESKTOP = 760;
 const HERO_STICKY_MIN_HEIGHT_MOBILE = 700;
-const HERO_ENTRANCE_DURATION_MS = 1380;
+const HERO_ENTRANCE_DURATION = 1.38;
 const HERO_ENTRANCE_CENTER_DURATION = 0.36;
 const HERO_ENTRANCE_SIDE_STEP = 0.15;
 const HERO_ENTRANCE_SIDE_WINDOW = 0.58;
@@ -97,9 +96,10 @@ export function mountPortalHeroRuntime(
   const heroStickyEl = heroStageEl.closest<HTMLElement>(".hero-sticky");
   let activeIndex = Math.min(HERO_INITIAL_INDEX, cards.length - 1);
   let dragStartX = 0;
+  let dragStartY = 0;
+  let heroPointerId: number | null = null;
   let dragDelta = 0;
   let dragging = false;
-  let didDragHero = false;
   let ticking = false;
   let animationFrame = 0;
   let scrubTimer = 0;
@@ -114,8 +114,8 @@ export function mountPortalHeroRuntime(
   let pressedHeroNavKey: string | null = null;
   let lastKeyNavAt = 0;
   let keyNavUnlockTimer = 0;
-  let heroEntranceStartedAt = 0;
-  let heroEntranceProgress = reduceMotionQuery.matches || window.scrollY > 8 ? 1 : 0;
+  const heroEntranceState = { progress: reduceMotionQuery.matches || window.scrollY > 8 ? 1 : 0 };
+  let heroEntranceTween: gsap.core.Tween | null = null;
   let heroTop = heroEl.offsetTop;
   let cachedStickyHeight = window.innerHeight;
   let cachedStageHalfW = 50;
@@ -303,6 +303,19 @@ export function mountPortalHeroRuntime(
     heroProgressRange = scrollGeometry.progressRange;
     heroScrollRange = scrollGeometry.scrollRange;
     heroEl.style.height = `${scrollGeometry.totalHeight}px`;
+
+    const metrics = readHeroLayoutMetrics();
+    const centerPose = getHeroPose(0, metrics);
+    const frame = expandedHeroFrame(metrics);
+    // 两层画布只在测量时定尺寸，滚动时仅改变 transform。
+    cards.forEach((card) => {
+      card.style.setProperty("--card-w", `${centerPose.width}vw`);
+      card.style.setProperty("--card-h", `${centerPose.height}svh`);
+      card.style.setProperty("--detail-w", `${(frame.width * metrics.vw) / 100}px`);
+      card.style.setProperty("--detail-h", `${(frame.height * metrics.vh) / 100}px`);
+      card.style.setProperty("--detail-layout-scale-x", String(centerPose.width / frame.width));
+      card.style.setProperty("--detail-layout-scale-y", String(centerPose.height / frame.height));
+    });
   }
 
   function refreshHeroMetrics(): void {
@@ -457,7 +470,10 @@ export function mountPortalHeroRuntime(
     const abs = Math.abs(relative);
     const cardAspectRatio = 1.5;
     const centerW = 44;
-    const centerH = heroCardHeightForWidth(centerW, cardAspectRatio, 45, 54, metrics);
+    const centerH = Math.max(
+      heroCardHeightForWidth(centerW, cardAspectRatio, 45, 54, metrics),
+      vw <= 720 ? (390 / metrics.vh) * 100 : 0
+    );
     const sideScaleStart = 0.75;
     const sideScaleStep = 0.15;
     const sideScale1 = sideScaleStart;
@@ -490,7 +506,7 @@ export function mountPortalHeroRuntime(
       hidden: { x: vw * 0.5 * sign, y: 0, rotate: 0, opacity: 0, z: 4, width: 23, height: 28 },
     } satisfies Record<string, Pose>;
     const mobile: Pose[] = [
-      { x: 0, y: 0, rotate: 0, opacity: 1, z: 90, width: 88, height: 52 },
+      { x: 0, y: 0, rotate: 0, opacity: 1, z: 90, width: 88, height: Math.max(52, (390 / metrics.vh) * 100) },
       { x: vw * 0.54, y: 28, rotate: 0, opacity: 0.82, z: 58, width: 54, height: 42 },
       { x: vw * 0.82, y: 42, rotate: 0, opacity: 0.48, z: 34, width: 42, height: 34 },
       { x: vw * 1.08, y: 56, rotate: 0, opacity: 0, z: 12, width: 34, height: 28 },
@@ -539,7 +555,7 @@ export function mountPortalHeroRuntime(
   function expandedHeroFrame(metrics: HeroLayoutMetrics): HeroExpandedFrame {
     const width = expandedHeroWidthVw(metrics.vw);
     const stageCenterY = metrics.stickyHeight / 2 + metrics.stageOffsetY;
-    const height = expandedHeroHeightSvh(metrics);
+    const height = Math.max(expandedHeroHeightSvh(metrics), metrics.vw <= 720 ? (390 / metrics.vh) * 100 : 0);
     const finalY = cachedHeroFinalCardCenterY - stageCenterY;
     return {
       x: 0,
@@ -558,28 +574,8 @@ export function mountPortalHeroRuntime(
   }
 
   function finishHeroEntrance(): void {
-    heroEntranceProgress = 1;
-    heroEntranceStartedAt = 0;
-  }
-
-  function updateHeroEntranceProgress(): boolean {
-    if (heroEntranceProgress >= 1) return false;
-    if (reduceMotionQuery.matches || window.scrollY > 8 || dragging) {
-      finishHeroEntrance();
-      return false;
-    }
-
-    const now = window.performance.now();
-    if (heroEntranceStartedAt === 0) heroEntranceStartedAt = now;
-    const rawProgress = clamp((now - heroEntranceStartedAt) / HERO_ENTRANCE_DURATION_MS, 0, 1);
-    heroEntranceProgress = smooth(rawProgress);
-
-    if (rawProgress >= 1) {
-      finishHeroEntrance();
-      return false;
-    }
-
-    return true;
+    heroEntranceTween?.kill();
+    heroEntranceState.progress = 1;
   }
 
   function layoutCards(progress = renderedHeroProgress, options: { realtime?: boolean } = {}): void {
@@ -654,39 +650,21 @@ export function mountPortalHeroRuntime(
           : committedActive
             ? lerp(centerPose.height, activeFrame.height, activeScaleScrub)
             : centerPose.height;
-      const detailLayoutProgress =
-        committedActive && isFinalFrame
-          ? 1
-          : committedActive && !dragging
-            ? smooth(clamp((expand - HERO_DETAIL_LAYOUT_MORPH_START) / HERO_DETAIL_LAYOUT_MORPH_DURATION, 0, 1))
-            : 0;
-      const baseWidth =
-        committedActive && isFinalFrame
-          ? activeFrame.width
-          : committedActive && !dragging
-            ? lerp(visualWidth, activeFrame.width, detailLayoutProgress)
-            : centerPose.width;
-      const baseHeight =
-        committedActive && isFinalFrame
-          ? activeFrame.height
-          : committedActive && !dragging
-            ? lerp(visualHeight, activeFrame.height, detailLayoutProgress)
-            : centerPose.height;
       const minCardScale = isMobile ? 0.48 : 0.38;
       const sideScaleSource = isMobile
         ? interactivePose.width / centerPose.width
         : interactivePose.height / centerPose.height;
       const sideScale = clamp(sideScaleSource, minCardScale, 1.08);
-      const activeScaleX = visualWidth / baseWidth;
-      const activeScaleY = visualHeight / baseHeight;
+      const activeScaleX = visualWidth / centerPose.width;
+      const activeScaleY = visualHeight / centerPose.height;
       const scaleX = committedActive && !dragging ? activeScaleX : sideScale;
       const scaleY = committedActive && !dragging ? activeScaleY : sideScale;
-      const canPlayEntrance = !dragging && progress < 0.035 && heroEntranceProgress < 1;
+      const canPlayEntrance = !dragging && heroEntranceState.progress < 1;
       const entranceDistance = Math.min(Math.abs(baseOffset), 3);
       const entranceStart = committedActive ? 0 : 0.1 + Math.max(0, entranceDistance - 1) * HERO_ENTRANCE_SIDE_STEP;
       const entranceWindow = committedActive ? HERO_ENTRANCE_CENTER_DURATION : HERO_ENTRANCE_SIDE_WINDOW;
       const entranceReveal = canPlayEntrance
-        ? smooth(clamp((heroEntranceProgress - entranceStart) / entranceWindow, 0, 1))
+        ? smooth(clamp((heroEntranceState.progress - entranceStart) / entranceWindow, 0, 1))
         : 1;
       const entranceX = canPlayEntrance ? lerp(0, x, entranceReveal) : x;
       const entranceY = canPlayEntrance ? lerp(0, y, entranceReveal) : y;
@@ -698,7 +676,6 @@ export function mountPortalHeroRuntime(
         : scaleY;
       const entranceOpacity = canPlayEntrance ? opacity * entranceReveal : opacity;
       card.classList.toggle("is-active-card", committedActive);
-      card.classList.toggle("is-detail-expanded", committedActive && !dragging && detailMediaProgress > 0.02);
       const visualDepthOffset = dragging ? baseOffset : rawOffset;
       card.dataset["depth"] = String(Math.min(3, Math.round(Math.abs(visualDepthOffset))));
       card.style.setProperty("--detail-opacity", String(detailOpacity));
@@ -712,10 +689,13 @@ export function mountPortalHeroRuntime(
       card.style.setProperty("--detail-board-scale", String(lerp(0.985, 1, detailContentProgress)));
       card.style.setProperty("--detail-content-scale", String(activeContentScale));
       card.style.setProperty("--shell-opacity", String(shellOpacity));
-      const cardWidth = baseWidth + "vw";
-      const cardHeight = baseHeight + "svh";
-      if (card.style.getPropertyValue("--card-w") !== cardWidth) card.style.setProperty("--card-w", cardWidth);
-      if (card.style.getPropertyValue("--card-h") !== cardHeight) card.style.setProperty("--card-h", cardHeight);
+      const shellScaleX = committedActive && !dragging ? activeScaleX : 1;
+      const shellScaleY = committedActive && !dragging ? activeScaleY : 1;
+      const sceneScale = Math.max(shellScaleX, shellScaleY);
+      card.style.setProperty("--shell-inverse-scale-x", String(1 / shellScaleX));
+      card.style.setProperty("--shell-inverse-scale-y", String(1 / shellScaleY));
+      card.style.setProperty("--scene-scale-x", String(sceneScale / shellScaleX));
+      card.style.setProperty("--scene-scale-y", String(sceneScale / shellScaleY));
       card.style.zIndex = String(Math.round(interactivePose.z + (!dragging && committedActive ? 24 : 0)));
       card.style.opacity = String(entranceOpacity);
       card.style.pointerEvents =
@@ -745,11 +725,10 @@ export function mountPortalHeroRuntime(
     const shouldScrubUpdate = nextUpdateShouldScrub;
     nextUpdateShouldScrub = true;
     const inHeroRange = shouldLayoutHero();
-    const isHeroEntranceAnimating = updateHeroEntranceProgress();
-    if (inHeroRange || isHeroEntranceAnimating) {
+    if (inHeroRange) {
       lastHeroFinal = false;
-      layoutCards(renderedHeroProgress, { realtime: shouldScrubUpdate || isHeroEntranceAnimating });
-      if (shouldScrubUpdate || isHeroEntranceAnimating) {
+      layoutCards(renderedHeroProgress, { realtime: shouldScrubUpdate });
+      if (shouldScrubUpdate) {
         keepHeroScrubbing();
       } else {
         heroEl.classList.remove("is-scrubbing");
@@ -767,11 +746,6 @@ export function mountPortalHeroRuntime(
       inHeroRange,
       skipSectionRead: inHeroRange,
     });
-    if (isHeroEntranceAnimating) {
-      animationFrame = window.requestAnimationFrame(updateAll);
-      ticking = true;
-      return;
-    }
     ticking = false;
     animationFrame = 0;
   }
@@ -793,6 +767,10 @@ export function mountPortalHeroRuntime(
   }
 
   function renderHeroScrollProgress(): void {
+    const inHeroRange = shouldLayoutHero();
+    if ((reduceMotionQuery.matches || heroLocalScroll() > heroScrollRange) && heroEntranceState.progress < 1) {
+      finishHeroEntrance();
+    }
     targetHeroProgress = clamp(heroScrollState.progress / HERO_EXPANSION_COMPLETE_PROGRESS, 0, 1);
     renderedHeroProgress = targetHeroProgress;
     lastHeroFinal = false;
@@ -800,8 +778,8 @@ export function mountPortalHeroRuntime(
     keepHeroScrubbing();
     options.onNavUpdate?.({
       progress: targetHeroProgress,
-      inHeroRange: shouldLayoutHero(),
-      skipSectionRead: true,
+      inHeroRange,
+      skipSectionRead: inHeroRange,
     });
   }
 
@@ -820,84 +798,84 @@ export function mountPortalHeroRuntime(
           end: () => `+=${Math.max(1, heroProgressRange * HERO_EXPANSION_COMPLETE_PROGRESS)}`,
           scrub: reduceMotionQuery.matches ? true : HERO_SCROLL_SCRUB_SMOOTHING,
           invalidateOnRefresh: true,
-          onLeave: () => {
-            heroScrollState.progress = 1;
-            renderHeroScrollProgress();
-          },
-          onLeaveBack: () => {
-            heroScrollState.progress = 0;
-            renderHeroScrollProgress();
-          },
         },
       }
     );
   }
 
   const handleHeroPointerDown = (event: PointerEvent) => {
+    if (heroPointerId !== null || event.isPrimary === false) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
     if (event.target instanceof Element && event.target.closest("a, button")) return;
     if (!canNavigateHeroCards()) return;
-    finishHeroEntrance();
-    dragging = true;
-    didDragHero = false;
+    heroPointerId = event.pointerId;
     dragStartX = event.clientX;
+    dragStartY = event.clientY;
     dragDelta = 0;
-    heroCardsEl.classList.add("is-dragging");
-    rootEl.classList.add("is-dragging");
-    heroCardsEl.setPointerCapture(event.pointerId);
   };
 
   const handleHeroPointerMove = (event: PointerEvent) => {
-    if (!dragging) return;
-    const vw = window.innerWidth;
-    const isMobile = vw < 720;
-    const layout = getHeroDragLayout(vw, isMobile);
-    const delta = event.clientX - dragStartX;
-    dragDelta = delta;
-    if (Math.abs(dragDelta) > 4) didDragHero = true;
-    if (didDragHero) event.preventDefault();
+    if (event.pointerId !== heroPointerId) return;
+    const deltaX = event.clientX - dragStartX;
+    const deltaY = event.clientY - dragStartY;
+    if (!dragging) {
+      if (Math.max(Math.abs(deltaX), Math.abs(deltaY)) < HERO_DRAG_INTENT_THRESHOLD_PX) return;
+      if (Math.abs(deltaX) <= Math.abs(deltaY) || !canNavigateHeroCards()) {
+        heroPointerId = null;
+        return;
+      }
+      finishHeroEntrance();
+      dragging = true;
+      heroCardsEl.classList.add("is-dragging");
+      rootEl.classList.add("is-dragging");
+      heroCardsEl.setPointerCapture(event.pointerId);
+    }
+    dragDelta = deltaX;
+    event.preventDefault();
     requestUpdate();
   };
 
-  const finishDrag = (event: PointerEvent) => {
-    if (!dragging) return;
-    const vw = window.innerWidth;
-    const isMobile = vw < 720;
-    const layout = getHeroDragLayout(vw, isMobile);
-    if (typeof event.clientX === "number") {
-      dragDelta = event.clientX - dragStartX;
-    }
-    const dragSlides = -dragDelta / layout.dragStep;
-    let targetShift = 0;
-    if (Math.abs(dragDelta) > layout.releaseThreshold) {
-      targetShift = Math.sign(dragSlides) * Math.max(1, Math.round(Math.abs(dragSlides)));
-    }
-    setActiveHeroIndex(activeIndex + targetShift + cards.length * 12);
+  const resetHeroPointer = () => {
+    const pointerId = heroPointerId;
+    heroPointerId = null;
     dragging = false;
     dragDelta = 0;
     heroCardsEl.classList.remove("is-dragging");
     rootEl.classList.remove("is-dragging");
-    if (heroCardsEl.hasPointerCapture(event.pointerId)) {
-      heroCardsEl.releasePointerCapture(event.pointerId);
+    if (pointerId !== null && heroCardsEl.hasPointerCapture(pointerId)) {
+      heroCardsEl.releasePointerCapture(pointerId);
     }
-    requestUpdate({ scrub: false });
-    window.setTimeout(() => {
-      didDragHero = false;
-    }, 80);
+  };
+
+  const finishDrag = (event: PointerEvent) => {
+    if (event.pointerId !== heroPointerId) return;
+    const wasDragging = dragging;
+    if (dragging && event.type === "pointerup") {
+      const layout = getHeroDragLayout(window.innerWidth, window.innerWidth < 720);
+      const deltaX = event.clientX - dragStartX;
+      if (Math.abs(deltaX) > layout.releaseThreshold) {
+        const dragSlides = -deltaX / layout.dragStep;
+        const targetShift = Math.sign(dragSlides) * Math.max(1, Math.round(Math.abs(dragSlides)));
+        setActiveHeroIndex(activeIndex + targetShift);
+      }
+    }
+    resetHeroPointer();
+    if (wasDragging) requestUpdate({ scrub: false });
   };
 
   createHeroWheelGestureHandler();
   heroCardsEl.addEventListener("pointerdown", handleHeroPointerDown);
   heroCardsEl.addEventListener("pointermove", handleHeroPointerMove);
-  heroCardsEl.addEventListener("pointerup", finishDrag);
-  heroCardsEl.addEventListener("pointercancel", finishDrag);
+  window.addEventListener("pointerup", finishDrag);
+  window.addEventListener("pointercancel", finishDrag);
   heroCardsEl.addEventListener("lostpointercapture", finishDrag);
   cleanupCallbacks.push(() => {
     heroCardsEl.removeEventListener("pointerdown", handleHeroPointerDown);
     heroCardsEl.removeEventListener("pointermove", handleHeroPointerMove);
-    heroCardsEl.removeEventListener("pointerup", finishDrag);
-    heroCardsEl.removeEventListener("pointercancel", finishDrag);
+    window.removeEventListener("pointerup", finishDrag);
+    window.removeEventListener("pointercancel", finishDrag);
     heroCardsEl.removeEventListener("lostpointercapture", finishDrag);
+    resetHeroPointer();
   });
 
   const isEditableKeyboardTarget = (target: EventTarget | null): boolean =>
@@ -946,6 +924,7 @@ export function mountPortalHeroRuntime(
     window.removeEventListener("keyup", handleKeyup);
     window.removeEventListener("resize", handleResize);
     heroScrollTween?.kill();
+    heroEntranceTween?.kill();
     if (animationFrame) window.cancelAnimationFrame(animationFrame);
     window.clearTimeout(scrubTimer);
     window.clearTimeout(keyNavUnlockTimer);
@@ -957,6 +936,14 @@ export function mountPortalHeroRuntime(
   renderedHeroProgress = targetHeroProgress;
   heroScrollState.progress = renderedHeroProgress;
   updateAll();
+  if (heroEntranceState.progress < 1) {
+    heroEntranceTween = gsap.to(heroEntranceState, {
+      progress: 1,
+      duration: HERO_ENTRANCE_DURATION,
+      ease: "power1.inOut",
+      onUpdate: renderHeroScrollProgress,
+    });
+  }
 
   return () => {
     cleanupCallbacks.splice(0).forEach((cleanup) => cleanup());

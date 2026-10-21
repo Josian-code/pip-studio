@@ -15,6 +15,7 @@ const props = withDefaults(
     fallback?: string | undefined;
     format?: InspirationSubscriptionDetail["contentFormat"] | undefined;
     hideInlineVideo?: boolean | undefined;
+    hideInlineVideoUrls?: string[] | undefined;
     showEmpty?: boolean | undefined;
   }>(),
   {
@@ -23,6 +24,7 @@ const props = withDefaults(
     fallback: "",
     format: "text",
     hideInlineVideo: false,
+    hideInlineVideoUrls: () => [],
     showEmpty: false,
   }
 );
@@ -36,9 +38,14 @@ const previewOpen = computed({
 });
 const richHtml = computed(() => {
   const html = renderSubscriptionContentHtml(props.content, props.format);
-  if (!html || !props.hideInlineVideo) return html;
+  if (!html || !props.hideInlineVideo && !props.hideInlineVideoUrls.length) return html;
   const parsed = new DOMParser().parseFromString(html, "text/html");
-  parsed.body.querySelectorAll("video").forEach((video) => video.remove());
+  parsed.body.querySelectorAll("video").forEach((video) => {
+    const sources = [video, ...video.querySelectorAll("source")];
+    if (props.hideInlineVideo || sources.some((source) => props.hideInlineVideoUrls.includes(source.getAttribute("src") || ""))) {
+      video.remove();
+    }
+  });
   return parsed.body.innerHTML;
 });
 const resolvedFormat = computed(() => resolveSubscriptionContentFormat(props.content, props.format));

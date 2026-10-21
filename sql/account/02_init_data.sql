@@ -5,38 +5,280 @@
 
 BEGIN;
 
--- 新目录仅登记真实平台身份和待验证场景，不激活新发布链路，不覆盖已有配置。
-INSERT INTO tb_social_platform (
-    f_id, f_platform_key, f_name, f_catalog_stage, f_status, f_allow_add_account, f_allow_prepare, f_allow_submit
-) VALUES (
-    1101000000002001, 'wechat_mp', '微信公众号', 'recordable', 'active', true, false, false
-) ON CONFLICT (f_platform_key) DO NOTHING;
-
-INSERT INTO tb_platform_scene (
-    f_id, f_platform_key, f_scene_key, f_name, f_content_type, f_presentation_subtype,
-    f_delivery_mode, f_delivery_action, f_current_rule_bundle_id, f_next_version_no, f_disabled
-) VALUES
-    (1101000000002011, 'wechat_mp', 'wechat_mp.article.draft', '公众号文章草稿',
-     'article', 'richArticle', 'serverApi', 'saveDraft', NULL, 1, true),
-    (1101000000002012, 'wechat_mp', 'wechat_mp.newspic.draft', '公众号贴图草稿',
-     'image', 'imageGallery', 'serverApi', 'saveDraft', NULL, 1, true)
-ON CONFLICT (f_scene_key) DO NOTHING;
-
--- 平台应用只登记受控引用，默认保持停用；真实应用凭据和授权由受控维护链路完成。
-INSERT INTO tb_platform_application (
-    f_id, f_platform_key, f_application_key, f_application_name, f_credential_ref,
-    f_auth_type, f_scopes_json, f_callback_policy, f_token_refresh_policy,
-    f_revoke_policy, f_external_identity_mapping_json, f_app_version, f_status,
-    f_disabled_reason, f_create_user_id, f_update_user_id
+-- 14 平台账号目录：只登记平台和无秘密表单定义，不创建场景、应用或未部署协议。
+-- 已有目录保留自定义名称、开关和参数定义；只修正明确匹配的旧种子。
+-- 内置品牌资源复用 frontend/public/platform-logos；自定义 Logo 不被初始化覆盖。
+WITH definitions AS (
+    SELECT jsonb_build_object(
+        'key', 'oauth', 'type', 'oauth', 'displayName', '前往平台授权',
+        'description', '登录平台并确认授权后，自动读取账号信息。',
+        'guide', jsonb_build_object('steps', jsonb_build_array(
+            '接入完成后，前往平台登录并确认授权。',
+            '返回后自动读取账号信息，无需手动复制 Token。')),
+        'fields', '[]'::jsonb
+    ) AS oauth_method,
+    jsonb_build_object(
+        'key', 'qrcode', 'type', 'qrcode', 'displayName', '扫码登录',
+        'description', '使用平台 App 扫码并确认登录。',
+        'guide', jsonb_build_object('steps', jsonb_build_array(
+            '接入完成后，使用平台 App 扫码并确认登录。',
+            '登录成功后自动读取账号信息。')),
+        'fields', '[]'::jsonb
+    ) AS qrcode_method,
+    jsonb_build_object(
+        'key', 'localSession', 'type', 'localSession', 'displayName', '浏览器登录',
+        'description', '在平台登录窗口中登录自己的账号。',
+        'guide', jsonb_build_object('steps', jsonb_build_array(
+            '接入完成后，在打开的平台登录窗口中登录自己的账号。',
+            '登录状态由连接程序保存，无需手动复制 Cookie。')),
+        'fields', '[]'::jsonb
+    ) AS local_method
+), directory(id, platform_key, name, official_site, documentation_url, service_region, method_kind) AS (
+    VALUES
+        (1101000000002001::bigint, 'wechat_mp', '微信公众号', 'https://mp.weixin.qq.com/',
+            'https://developers.weixin.qq.com/doc/offiaccount/Getting_Started/Overview.html', '中国大陆', 'wechat'),
+        (1101000000002501::bigint, 'douyin', '抖音', 'https://www.douyin.com/',
+            'https://developer.open-douyin.com/', '中国大陆', 'douyin'),
+        (1101000000002502::bigint, 'xiaohongshu', '小红书', 'https://www.xiaohongshu.com/',
+            NULL, '中国大陆', 'local'),
+        (1101000000002503::bigint, 'kuaishou', '快手', 'https://www.kuaishou.com/',
+            'https://open.kuaishou.com/', '中国大陆', 'oauth'),
+        (1101000000002504::bigint, 'bilibili', '哔哩哔哩', 'https://www.bilibili.com/',
+            'https://openhome.bilibili.com/', '中国大陆', 'oauth'),
+        (1101000000002505::bigint, 'wechat_channels', '微信视频号', 'https://channels.weixin.qq.com/',
+            NULL, '中国大陆', 'local'),
+        (1101000000002506::bigint, 'tiktok', 'TikTok', 'https://www.tiktok.com/',
+            'https://developers.tiktok.com/', '国际', 'oauth'),
+        (1101000000002507::bigint, 'youtube', 'YouTube', 'https://www.youtube.com/',
+            'https://developers.google.com/youtube/v3', '国际', 'oauth'),
+        (1101000000002508::bigint, 'facebook', 'Facebook', 'https://www.facebook.com/',
+            'https://developers.facebook.com/docs/', '国际', 'oauth'),
+        (1101000000002509::bigint, 'instagram', 'Instagram', 'https://www.instagram.com/',
+            'https://developers.facebook.com/docs/instagram-platform/', '国际', 'oauth'),
+        (1101000000002510::bigint, 'threads', 'Threads', 'https://www.threads.com/',
+            'https://developers.facebook.com/docs/threads/', '国际', 'oauth'),
+        (1101000000002511::bigint, 'x', 'X', 'https://x.com/',
+            'https://docs.x.com/', '国际', 'oauth'),
+        (1101000000002512::bigint, 'pinterest', 'Pinterest', 'https://www.pinterest.com/',
+            'https://developers.pinterest.com/', '国际', 'oauth'),
+        (1101000000002513::bigint, 'linkedin', 'LinkedIn', 'https://www.linkedin.com/',
+            'https://learn.microsoft.com/en-us/linkedin/', '国际', 'oauth')
 )
-SELECT
-    1101000000002051, 'wechat_mp', 'wechat_mp_default', '微信公众号默认接入应用',
-    'env:WECHAT_MP_DEMO_CREDENTIAL', 'appCredential', '[]', NULL, NULL, NULL,
-    '{"externalAccountId":"externalAccountId"}', NULL, 'disabled',
-    '示例应用仅用于结构验证，未完成真实平台应用审核与授权', 1101000000000001, 1101000000000001
-WHERE NOT EXISTS (
-    SELECT 1 FROM tb_platform_application
-    WHERE f_platform_key = 'wechat_mp' AND f_application_key = 'wechat_mp_default'
+INSERT INTO tb_social_platform (
+    f_id, f_platform_key, f_name, f_official_site, f_documentation_url, f_service_region,
+    f_description, f_catalog_stage, f_status, f_allow_add_account, f_allow_prepare, f_allow_submit,
+    f_connection_config_json, f_content_types_json, f_logo_url
+)
+SELECT directory.id, directory.platform_key, directory.name, directory.official_site,
+       directory.documentation_url, directory.service_region,
+       CASE directory.platform_key
+           WHEN 'wechat_mp' THEN '微信公众号面向订阅用户发布图文和图片。账号管理员从开发者控制台获取 AppID、AppSecret，填写后检查连接。'
+           WHEN 'douyin' THEN '抖音以短视频和图集内容为主。目录提供平台授权和扫码两种连接定义，用户选择方式并按指引登录。'
+           WHEN 'xiaohongshu' THEN '小红书以图文笔记和视频内容为主。目录采用浏览器登录方式，用户登录自己的创作者账号并按指引完成连接。'
+           WHEN 'kuaishou' THEN '快手以短视频内容为主。目录采用平台授权方式，由用户登录并确认授权。'
+           WHEN 'bilibili' THEN '哔哩哔哩以视频创作和投稿为主。目录采用开放平台授权方式，用户登录并确认授权；应用凭据由后台维护。'
+           WHEN 'wechat_channels' THEN '微信视频号面向微信用户发布视频内容。目录采用浏览器登录方式，用户登录自己的视频号并按指引完成连接。'
+           WHEN 'tiktok' THEN 'TikTok 以短视频和图片内容为主。目录采用平台授权方式，用户登录并确认授权。'
+           WHEN 'youtube' THEN 'YouTube 用于发布和管理视频。目录采用平台授权方式，用户登录 Google 账号并选择对应频道。'
+           WHEN 'facebook' THEN 'Facebook 用于发布社交内容。目录采用平台授权方式，用户登录后选择自己有权管理的 Facebook 公共主页（Page）。'
+           WHEN 'instagram' THEN 'Instagram 以图片和视频内容为主。目录采用平台授权方式，用户按指引连接符合接口要求的账号。'
+           WHEN 'threads' THEN 'Threads 以文字交流、图片和视频内容为主。目录采用平台授权方式，用户登录并确认授权。'
+           WHEN 'x' THEN 'X 用于发布文字、图片和视频动态。目录采用平台授权方式，用户登录并确认授权。'
+           WHEN 'pinterest' THEN 'Pinterest 以图片和视频 Pin 为主。目录采用平台授权方式，用户连接账号后选择用于发布的画板。'
+           WHEN 'linkedin' THEN 'LinkedIn 面向职业与行业交流。目录采用平台授权方式，用户登录并确认授权，参考接入实现面向个人账号发布。'
+       END,
+       'recordable', 'active', true, false, false,
+       jsonb_build_object('schemaVersion', 1, 'methods',
+           CASE directory.method_kind
+               WHEN 'wechat' THEN '[]'::jsonb
+               WHEN 'douyin' THEN jsonb_build_array(definitions.oauth_method, definitions.qrcode_method)
+               WHEN 'local' THEN jsonb_build_array(definitions.local_method)
+               ELSE jsonb_build_array(definitions.oauth_method)
+           END)::text,
+       CASE directory.platform_key
+           WHEN 'wechat_mp' THEN '["article","image"]'
+           WHEN 'douyin' THEN '["image","video"]'
+           WHEN 'xiaohongshu' THEN '["image","video"]'
+           WHEN 'kuaishou' THEN '["video"]'
+           WHEN 'bilibili' THEN '["video"]'
+           WHEN 'wechat_channels' THEN '["video"]'
+           WHEN 'tiktok' THEN '["image","video"]'
+           WHEN 'youtube' THEN '["video"]'
+           WHEN 'facebook' THEN '["article","image","video"]'
+           WHEN 'instagram' THEN '["image","video"]'
+           WHEN 'threads' THEN '["article","image","video"]'
+           WHEN 'x' THEN '["article","image","video"]'
+           WHEN 'pinterest' THEN '["image","video"]'
+           WHEN 'linkedin' THEN '["article","image","video"]'
+           ELSE '[]'
+       END,
+       CASE directory.platform_key
+           WHEN 'wechat_mp' THEN 'assets/images/platform-logos/微信公众号.png'
+           WHEN 'douyin' THEN 'assets/images/platform-logos/抖音.png'
+           WHEN 'xiaohongshu' THEN 'assets/images/platform-logos/小红书.png'
+           WHEN 'kuaishou' THEN 'assets/images/platform-logos/快手.png'
+           WHEN 'bilibili' THEN 'assets/images/platform-logos/哔哩哔哩.png'
+           WHEN 'wechat_channels' THEN 'assets/images/platform-logos/视频号.png'
+           WHEN 'tiktok' THEN 'assets/images/platform-logos/TikTok.png'
+           WHEN 'youtube' THEN 'assets/images/platform-logos/YouTube.png'
+           WHEN 'facebook' THEN 'assets/images/platform-logos/Facebook.png'
+           WHEN 'instagram' THEN 'assets/images/platform-logos/Instagram.png'
+           WHEN 'threads' THEN 'assets/images/platform-logos/catalog/threads.net-b21d0b295038.ico'
+           WHEN 'x' THEN 'assets/images/platform-logos/catalog/x.com-7f7ed12dfe7a.png'
+           WHEN 'pinterest' THEN 'assets/images/platform-logos/catalog/pinterest.com-ff5effacb4d4.png'
+           WHEN 'linkedin' THEN 'assets/images/platform-logos/catalog/linkedin.com-68c1e55b7e75.png'
+       END
+FROM directory CROSS JOIN definitions
+ON CONFLICT (f_platform_key) DO UPDATE
+SET f_description = EXCLUDED.f_description,
+    f_version = tb_social_platform.f_version + 1,
+    f_update_time = CURRENT_TIMESTAMP
+WHERE tb_social_platform.f_deleted = 0
+  AND (NULLIF(BTRIM(tb_social_platform.f_description), '') IS NULL
+    OR tb_social_platform.f_description IN (
+      '微信公众号内容发布平台。',
+      '沿用既有公众号 AppID/AppSecret 连接；真实草稿能力由场景规则与适配器判断。',
+      '待接入平台；账号记录与参数保存不代表授权、连接检测或投递可用。',
+      'Facebook 用于发布社交内容。目录采用平台授权方式，用户登录后选择自己有权管理的发布目标。',
+      'LinkedIn 面向职业与行业交流。目录采用平台授权方式，用户登录后选择有权发布的个人或组织目标。'));
+
+-- 兼容早期公众号目录：只补齐空的展示资料，不覆盖管理员维护值或对接配置。
+UPDATE tb_social_platform
+SET f_official_site = COALESCE(NULLIF(BTRIM(f_official_site), ''), 'https://mp.weixin.qq.com/'),
+    f_documentation_url = COALESCE(NULLIF(BTRIM(f_documentation_url), ''), 'https://developers.weixin.qq.com/doc/offiaccount/Getting_Started/Overview.html'),
+    f_service_region = COALESCE(NULLIF(BTRIM(f_service_region), ''), '中国大陆'),
+    f_description = COALESCE(NULLIF(BTRIM(f_description), ''), '微信公众号面向订阅用户发布图文和图片。账号管理员从开发者控制台获取 AppID、AppSecret，填写后检查连接。'),
+    f_version = f_version + 1,
+    f_update_time = CURRENT_TIMESTAMP
+WHERE f_platform_key = 'wechat_mp' AND f_deleted = 0
+  AND (NULLIF(BTRIM(f_official_site), '') IS NULL
+    OR NULLIF(BTRIM(f_documentation_url), '') IS NULL
+    OR NULLIF(BTRIM(f_service_region), '') IS NULL
+    OR NULLIF(BTRIM(f_description), '') IS NULL);
+
+
+-- 创作初始值：只补已声明形式的空字段，已有自定义值优先，画布整组保留。
+WITH initial_defaults AS (
+    SELECT $content_defaults${
+      "article": {"targetWords": 800, "paragraphCount": 6, "imageCount": 3},
+      "image": {"canvas": {"mode": "ratio", "ratioWidth": 16, "ratioHeight": 9}, "imageCount": 3},
+      "video": {"canvas": {"mode": "ratio", "ratioWidth": 16, "ratioHeight": 9}, "durationSeconds": 60, "resolution": "1080p", "frameRate": 30, "subtitles": true},
+      "audio": {"durationSeconds": 60, "language": "zh-CN", "voice": "自然清晰", "pace": 1}
+    }$content_defaults$::jsonb AS value
+), filled AS (
+    SELECT p.f_id, p.f_content_defaults_json::jsonb || jsonb_object_agg(d.key,
+        d.value || jsonb_strip_nulls(COALESCE(NULLIF(p.f_content_defaults_json::jsonb -> d.key, 'null'::jsonb), '{}'::jsonb))) AS value
+    FROM tb_social_platform p CROSS JOIN initial_defaults i
+    CROSS JOIN LATERAL jsonb_each(i.value) d
+    WHERE p.f_deleted = 0 AND p.f_content_types_json::jsonb ? d.key
+    GROUP BY p.f_id, p.f_content_defaults_json
+)
+UPDATE tb_social_platform p
+SET f_content_defaults_json = filled.value::text,
+    f_version = p.f_version + 1, f_update_time = CURRENT_TIMESTAMP
+FROM filled WHERE p.f_id = filled.f_id AND p.f_content_defaults_json::jsonb IS DISTINCT FROM filled.value;
+
+-- 只更新旧种子的展示名称/说明，保留参数、绑定、协议及账号采用的技术版本。
+WITH method_labels(old_name, name, description) AS (
+    VALUES
+      ('OAuth 对接参数（待接入）', '前往平台授权', '登录平台并确认授权，由连接器获取账号信息。'),
+      ('扫码连接（待接入）', '扫码登录', '使用平台 App 扫码，并在手机上确认登录。'),
+      ('本地登录连接（待接入）', '浏览器登录', '在平台登录窗口中登录自己的账号。')
+), updated AS (
+    SELECT p.f_id, jsonb_set(p.f_connection_config_json::jsonb, '{methods}',
+      jsonb_agg(CASE WHEN l.old_name IS NULL THEN m.value ELSE
+        m.value || jsonb_build_object('displayName', l.name,
+          'description', CASE WHEN m.value->>'description' IN (
+            '仅保存已有账号标识和已获令牌；尚未接入授权跳转、续期或连接检测，保存不等于完成授权。',
+            '仅记录已有平台账号标识；尚未提供二维码签发、扫码授权或账号核实，不会生成二维码。',
+            '仅记录已有平台账号标识；创作者会话由未来受控本地执行器管理，当前不读取 Cookie、不登录或投稿。'
+          ) THEN l.description ELSE m.value->>'description' END)
+        END ORDER BY m.ordinality)) AS value
+    FROM tb_social_platform p
+    CROSS JOIN LATERAL jsonb_array_elements(p.f_connection_config_json::jsonb->'methods') WITH ORDINALITY m
+    LEFT JOIN method_labels l ON m.value->>'displayName' = l.old_name
+    WHERE p.f_deleted = 0
+    GROUP BY p.f_id, p.f_connection_config_json
+    HAVING bool_or(l.old_name IS NOT NULL)
+)
+UPDATE tb_social_platform p SET f_connection_config_json = updated.value::text,
+    f_version = p.f_version + 1, f_update_time = CURRENT_TIMESTAMP
+FROM updated WHERE p.f_id = updated.f_id;
+
+-- 旧账号参数种子校正：授权或登录自动取得身份/令牌，不让普通用户手填。
+-- 只匹配原始字段完整结构和无技术绑定的内置方法；自定义字段/协议/绑定、账号快照与密文不变。
+WITH legacy_fields AS (
+    SELECT '[{"key":"externalAccountId","label":"已有平台账号 ID","inputType":"text","required":false,"secret":false,"maxLength":255,"options":[]}]'::jsonb AS identity_fields,
+           '[{"key":"accessToken","label":"已有 Access Token","inputType":"password","required":false,"secret":true,"maxLength":4096,"options":[]},
+             {"key":"refreshToken","label":"已有 Refresh Token（可选）","inputType":"password","required":false,"secret":true,"maxLength":4096,"options":[]}]'::jsonb AS token_fields
+), legacy_methods AS (
+    SELECT jsonb_build_object('key', 'oauth', 'type', 'oauth', 'fields', identity_fields || token_fields) AS value FROM legacy_fields
+    UNION ALL
+    SELECT jsonb_build_object('key', 'qrcode', 'type', 'qrcode', 'fields', identity_fields) FROM legacy_fields
+    UNION ALL
+    SELECT jsonb_build_object('key', 'localSession', 'type', 'localSession', 'fields', identity_fields) FROM legacy_fields
+), updated AS (
+    SELECT p.f_id, jsonb_set(p.f_connection_config_json::jsonb, '{methods}',
+        jsonb_agg(CASE WHEN l.value IS NOT NULL THEN jsonb_set(m.value, '{fields}', '[]'::jsonb)
+            ELSE m.value END ORDER BY m.ordinality)) AS value
+    FROM tb_social_platform p
+    CROSS JOIN LATERAL jsonb_array_elements(p.f_connection_config_json::jsonb->'methods') WITH ORDINALITY m
+    LEFT JOIN legacy_methods l ON m.value - ARRAY['displayName', 'description', 'guide'] = l.value
+    WHERE p.f_deleted = 0 AND p.f_connection_config_json::jsonb->>'schemaVersion' = '1'
+      AND p.f_platform_key IN ('douyin', 'xiaohongshu', 'kuaishou', 'bilibili', 'wechat_channels',
+        'tiktok', 'youtube', 'facebook', 'instagram', 'threads', 'x', 'pinterest', 'linkedin')
+    GROUP BY p.f_id, p.f_connection_config_json
+    HAVING bool_or(l.value IS NOT NULL)
+)
+UPDATE tb_social_platform p
+SET f_connection_config_json = updated.value::text,
+    f_connection_config_version = p.f_connection_config_version + 1,
+    f_version = p.f_version + 1, f_update_time = CURRENT_TIMESTAMP
+FROM updated WHERE p.f_id = updated.f_id;
+
+-- 场景及应用配置原位放入平台行；重复种子只追加缺失成员，不替换已有治理配置。
+WITH scene_seed(member) AS (
+    VALUES
+        (jsonb_build_object('id', 1101000000002011::bigint, 'platformKey', 'wechat_mp',
+            'sceneKey', 'wechat_mp.article.draft', 'name', '公众号文章草稿', 'contentType', 'article',
+            'presentationSubtype', 'richArticle', 'deliveryMode', 'serverApi', 'deliveryAction', 'saveDraft',
+            'currentRuleBundleId', NULL, 'canaryRuleBundleId', NULL, 'nextVersionNo', 1,
+            'disabled', true, 'emergencyDisabled', false, 'version', 0, 'deleted', 0,
+            'refreshTime', 0, 'createUserId', 0, 'updateUserId', 0,
+            'createTime', CURRENT_TIMESTAMP::timestamp, 'updateTime', CURRENT_TIMESTAMP::timestamp)),
+        (jsonb_build_object('id', 1101000000002012::bigint, 'platformKey', 'wechat_mp',
+            'sceneKey', 'wechat_mp.newspic.draft', 'name', '公众号贴图草稿', 'contentType', 'image',
+            'presentationSubtype', 'imageGallery', 'deliveryMode', 'serverApi', 'deliveryAction', 'saveDraft',
+            'currentRuleBundleId', NULL, 'canaryRuleBundleId', NULL, 'nextVersionNo', 1,
+            'disabled', true, 'emergencyDisabled', false, 'version', 0, 'deleted', 0,
+            'refreshTime', 0, 'createUserId', 0, 'updateUserId', 0,
+            'createTime', CURRENT_TIMESTAMP::timestamp, 'updateTime', CURRENT_TIMESTAMP::timestamp))
+)
+UPDATE tb_social_platform p
+SET f_publish_config_json = jsonb_set(p.f_publish_config_json::jsonb, '{scenes}',
+    COALESCE(p.f_publish_config_json::jsonb -> 'scenes', '[]'::jsonb) || COALESCE((
+        SELECT jsonb_agg(seed.member ORDER BY seed.member ->> 'sceneKey') FROM scene_seed seed
+        WHERE NOT EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(p.f_publish_config_json::jsonb -> 'scenes', '[]'::jsonb)) existing
+            WHERE existing ->> 'sceneKey' = seed.member ->> 'sceneKey')
+    ), '[]'::jsonb))::text
+WHERE p.f_platform_key = 'wechat_mp';
+
+-- 示例应用仅含受控引用，保持停用；不因此取得平台授权。
+UPDATE tb_social_platform p
+SET f_publish_config_json = jsonb_set(p.f_publish_config_json::jsonb, '{applications}',
+    COALESCE(p.f_publish_config_json::jsonb -> 'applications', '[]'::jsonb) || jsonb_build_object(
+        'id', 1101000000002051::bigint, 'platformKey', 'wechat_mp', 'applicationKey', 'wechat_mp_default',
+        'applicationName', '微信公众号默认接入应用', 'credentialRef', 'env:WECHAT_MP_DEMO_CREDENTIAL',
+        'authType', 'appCredential', 'scopesJson', '[]', 'callbackPolicy', NULL, 'tokenRefreshPolicy', NULL,
+        'revokePolicy', NULL, 'externalIdentityMappingJson', '{"externalAccountId":"externalAccountId"}',
+        'appVersion', NULL, 'status', 'disabled',
+        'disabledReason', '示例应用仅用于结构验证，未完成真实平台应用审核与授权',
+        'createUserId', 1101000000000001::bigint, 'updateUserId', 1101000000000001::bigint,
+        'refreshTime', 0, 'version', 0, 'deleted', 0,
+        'createTime', CURRENT_TIMESTAMP::timestamp, 'updateTime', CURRENT_TIMESTAMP::timestamp))::text
+WHERE p.f_platform_key = 'wechat_mp' AND NOT EXISTS (
+    SELECT 1 FROM jsonb_array_elements(COALESCE(p.f_publish_config_json::jsonb -> 'applications', '[]'::jsonb)) member
+    WHERE member ->> 'applicationKey' = 'wechat_mp_default'
 );
 
 -- 默认资源只描述两个已存在微信场景的交付边界，不激活场景规则。
@@ -113,66 +355,39 @@ SELECT
 WHERE NOT EXISTS (SELECT 1 FROM tb_platform_account WHERE f_id = 1101000000002101);
 
 
-INSERT INTO tb_workspace_credential (
-    f_id, f_workspace_id, f_credential_ref, f_credential_type, f_credential_name,
-    f_secret_value, f_status, f_meta_json, f_create_user_id, f_update_user_id
-)
-SELECT
-    1101000000002151,
-    1101000000000101,
-    'env:WECHAT_MP_DEMO_CREDENTIAL',
-    'wechat_mp_secret',
-    '演示公众号凭据引用',
-    'placeholder_ref_only',
-    'inactive',
-    '{"seed":"module-baseline","secret":"placeholder_ref_only"}',
-    1101000000000001,
-    1101000000000001
-WHERE NOT EXISTS (SELECT 1 FROM tb_workspace_credential WHERE f_id = 1101000000002151);
+-- 演示逻辑凭据保留原ID及不可用占位，不保存或生成真实Token。
+UPDATE tb_platform_account SET f_credential_cipher_json = jsonb_build_object('schemaVersion',1,'slots',
+    jsonb_build_object('env:WECHAT_MP_DEMO_CREDENTIAL',jsonb_build_object(
+        'id',1101000000002151,'workspaceId',1101000000000101,'platformAccountId',NULL,
+        'credentialRef','env:WECHAT_MP_DEMO_CREDENTIAL','credentialType','wechat_mp_secret',
+        'credentialName','演示公众号凭据引用','secretValue','placeholder_ref_only',
+        'cipherFormat','legacy_plaintext','keyId',NULL,'lastMaintenanceCommandId',NULL,
+        'status','inactive','metaJson','{"seed":"module-baseline","secret":"placeholder_ref_only"}',
+        'version',0,'deleted',0,'refreshTime',0,'createUserId',1101000000000001,
+        'updateUserId',1101000000000001,'createTime',CURRENT_TIMESTAMP,'updateTime',CURRENT_TIMESTAMP)))::text
+WHERE f_id=1101000000002101 AND f_workspace_id=1101000000000101 AND f_credential_cipher_json IS NULL;
 
+UPDATE tb_platform_account SET
+    f_profile_id=1101000000002201, f_profile_storage_version=0, f_profile_version=1,
+    f_profile_schema_version=1, f_profile_source='legacy',
+    f_ip_positioning='把复杂 AI 工具拆成普通人可执行的效率方法', f_domain='AI 工具与个人效率',
+    f_content_columns_json='["AI 工具测评","Agent 工作流","自媒体效率","个人知识管理"]',
+    f_target_audience='想用 AI 提升表达、工作流和内容产出的普通用户', f_persona='industry-observer',
+    f_writing_style='克制、结构化、少夸张，多给操作步骤', f_visual_style='苹果级中性工作台、黑白灰、少量系统蓝',
+    f_constraint_json='{"avoid":["过度营销","空泛口号","未经验证的收益承诺"]}',
+    f_profile_meta_json='{"tone":"clear and pragmatic","defaultTheme":"professional-clean"}',
+    f_profile_create_user_id=1101000000000001, f_profile_update_user_id=1101000000000001,
+    f_profile_create_time=CURRENT_TIMESTAMP, f_profile_update_time=CURRENT_TIMESTAMP, f_profile_refresh_time=0
+WHERE f_id=1101000000002101 AND f_workspace_id=1101000000000101 AND f_profile_id IS NULL;
 
-INSERT INTO tb_account_profile (
-    f_id, f_workspace_id, f_platform_account_id, f_ip_positioning, f_domain,
-    f_content_columns_json, f_target_audience, f_persona, f_writing_style,
-    f_visual_style, f_constraint_json, f_meta_json, f_create_user_id, f_update_user_id
-)
-SELECT
-    1101000000002201,
-    1101000000000101,
-    1101000000002101,
-    '把复杂 AI 工具拆成普通人可执行的效率方法',
-    'AI 工具与个人效率',
-    '["AI 工具测评","Agent 工作流","自媒体效率","个人知识管理"]',
-    '想用 AI 提升表达、工作流和内容产出的普通用户',
-    'industry-observer',
-    '克制、结构化、少夸张，多给操作步骤',
-    '苹果级中性工作台、黑白灰、少量系统蓝',
-    '{"avoid":["过度营销","空泛口号","未经验证的收益承诺"]}',
-    '{"tone":"clear and pragmatic","defaultTheme":"professional-clean"}',
-    1101000000000001,
-    1101000000000001
-WHERE NOT EXISTS (SELECT 1 FROM tb_account_profile WHERE f_id = 1101000000002201);
-
-
-INSERT INTO tb_publish_preference (
-    f_id, f_workspace_id, f_platform_account_id, f_publish_mode, f_frequency_rule,
-    f_auto_publish_enabled, f_require_confirmation, f_risk_rule_json, f_time_window_json,
-    f_meta_json, f_create_user_id, f_update_user_id
-)
-SELECT
-    1101000000002401,
-    1101000000000101,
-    1101000000002101,
-    'wechat_draft',
-    'weekly:3',
-    false,
-    true,
-    '{"highCostRequiresCommand":true,"draftSubmitRequiresJob":true}',
-    '{"preferred":["09:00-11:00","20:00-22:00"]}',
-    '{}',
-    1101000000000001,
-    1101000000000001
-WHERE NOT EXISTS (SELECT 1 FROM tb_publish_preference WHERE f_id = 1101000000002401);
+UPDATE tb_platform_account SET f_publish_preference_version=0, f_publish_preference_json=jsonb_build_object(
+    'id',1101000000002401,'workspaceId',1101000000000101,'platformAccountId',1101000000002101,
+    'publishMode','wechat_draft','frequencyRule','weekly:3','autoPublishEnabled',false,'requireConfirmation',true,
+    'riskRuleJson','{"highCostRequiresCommand":true,"draftSubmitRequiresJob":true}',
+    'timeWindowJson','{"preferred":["09:00-11:00","20:00-22:00"]}','metaJson','{}',
+    'version',0,'deleted',0,'refreshTime',0,'createUserId',1101000000000001,'updateUserId',1101000000000001,
+    'createTime',CURRENT_TIMESTAMP,'updateTime',CURRENT_TIMESTAMP)::text
+WHERE f_id=1101000000002101 AND f_workspace_id=1101000000000101 AND f_publish_preference_version IS NULL;
 
 
 COMMIT;

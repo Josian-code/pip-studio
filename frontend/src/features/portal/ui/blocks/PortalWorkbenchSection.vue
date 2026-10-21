@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, ref } from "vue";
 import type { StyleValue } from "vue";
 
 import { portalWorkbenchTabs } from "../../config/portal-content";
+import { usePortalDeferredAssets } from "../../model/usePortalDeferredAssets";
 
 import "../styles/portal-workbench.css";
 
@@ -17,6 +18,7 @@ const WORKBENCH_WHEEL_REARM_EXTRA_DELTA = 5;
 
 const initialWorkbench = portalWorkbenchTabs[0];
 const activeWorkbenchIndex = ref(0);
+const { assetTarget, assetsReady } = usePortalDeferredAssets();
 const activeWorkbench = computed(() => portalWorkbenchTabs[activeWorkbenchIndex.value] ?? initialWorkbench);
 const activeWorkbenchTitle = computed(() => activeWorkbench.value?.title ?? "");
 const activeWorkbenchText = computed(() => activeWorkbench.value?.text ?? "");
@@ -30,7 +32,7 @@ let workbenchLastWheelAbsX = 0;
 let workbenchWheelNavigatedAt = 0;
 
 function workbenchStyle(asset: string | undefined): StyleValue {
-  return asset ? { "--workbench-image": `url('${asset}')` } : {};
+  return { "--workbench-image": assetsReady.value && asset ? `url('${asset}')` : "none" };
 }
 
 function activateWorkbench(index: number): void {
@@ -75,10 +77,11 @@ function handleWorkbenchWheel(event: WheelEvent): void {
     const canRearmByForce =
       now - workbenchWheelNavigatedAt > WORKBENCH_WHEEL_REARM_AFTER_MS &&
       absX >= WORKBENCH_WHEEL_REARM_MIN_DELTA &&
-      absX >= Math.max(
-        workbenchLastWheelAbsX * WORKBENCH_WHEEL_REARM_GROWTH,
-        workbenchLastWheelAbsX + WORKBENCH_WHEEL_REARM_EXTRA_DELTA
-      );
+      absX >=
+        Math.max(
+          workbenchLastWheelAbsX * WORKBENCH_WHEEL_REARM_GROWTH,
+          workbenchLastWheelAbsX + WORKBENCH_WHEEL_REARM_EXTRA_DELTA
+        );
     if (canRearmByForce) {
       workbenchWheelDeltaX = 0;
       workbenchWheelDeltaY = 0;
@@ -134,7 +137,12 @@ onBeforeUnmount(() => {
           {{ tab.label }}
         </button>
       </div>
-      <div class="workbench-shell reveal" :style="workbenchStyle(activeWorkbench?.asset)" @wheel="handleWorkbenchWheel">
+      <div
+        ref="assetTarget"
+        class="workbench-shell reveal"
+        :style="workbenchStyle(activeWorkbench?.asset)"
+        @wheel="handleWorkbenchWheel"
+      >
         <div class="workbench-stage">
           <div class="workbench-copy">
             <span class="workbench-role" id="workbenchRole">{{ activeWorkbenchRole }}</span>

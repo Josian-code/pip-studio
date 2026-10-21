@@ -10,6 +10,8 @@ public class WorkspacePlatformSummaryDTO {
     private String platformKey;
     @Schema(description = "目录名称，目录缺失时显示已有平台键")
     private String name;
+    @Schema(description = "目录平台 Logo，缺失时由前台品牌资产兜底")
+    private String logoUrl;
     @Schema(description = "是否存在未删除的平台目录记录")
     private boolean catalogAvailable;
     @Schema(description = "目录状态 active/disabled；历史目录缺失时为空")

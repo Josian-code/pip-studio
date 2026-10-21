@@ -7,11 +7,8 @@ import {
   CirclePlus,
   CircleUserRound,
   FileText,
-  Folder,
   Image,
-  Layers3,
   RefreshCw,
-  Search,
   Settings2,
   X,
 } from "lucide-vue-next";
@@ -19,8 +16,7 @@ import {
 import type { NavGroup } from "@/app/config/navigation";
 import { StudioNavFallbackIcon } from "@/app/config/icons";
 import type { ShellLayoutSession } from "../types";
-import { PlatformLogo, normalizePlatformKey, platformEntries } from "@/entities/platform";
-import type { PlatformEntry } from "@/entities/platform";
+import { AccountPlatformMenuPanel } from "@/features/account";
 import {
   buildAiToolSubmitDialogPath,
   normalizeAiToolRoute,
@@ -34,7 +30,7 @@ import type { DraftWorkItem } from "@/features/operation/dashboard";
 import {
   InspirationMenuPanel,
 } from "@/features/inspiration";
-import { AppButton, AppInput, AppMenu, AppMenuItem } from "@/shared/ui";
+import { AppButton, AppMenu, AppMenuItem } from "@/shared/ui";
 import { appendQuery } from "@/shared/lib/query";
 
 interface AppMenuPanelProps {
@@ -66,12 +62,9 @@ const isDashboardMenu = computed(() => props.activeNavKey === "/dashboard");
 const isWorksMenu = computed(() => props.activeNavKey === "/drafts");
 const isAiToolsMenu = computed(() => props.activeNavKey === "/ai-tools");
 const isIdeasMenu = computed(() => props.activeNavKey === "/ideas");
-const activePlatformKey = computed(() => normalizePlatformKey(props.routeQuery["platform"], "all"));
-const activeSocialView = computed(() => String(props.routeQuery["view"] || "accounts"));
 const activeAiToolRoute = computed(() => normalizeAiToolRoute(props.routeQuery));
 const aiToolsSubmitPath = computed(() => buildAiToolSubmitDialogPath(activeAiToolRoute.value));
 const aiToolMenuSections = computed(() => aiToolsCatalogStore.menuSections);
-const socialSearchText = ref("");
 const recentWorks = ref<DraftWorkItem[]>([]);
 const recentWorksLoading = ref(false);
 const recentWorksError = ref("");
@@ -97,34 +90,6 @@ const settingsMenuItems = [
     path: modelSettingsPath("llm"),
   },
 ];
-
-const platformSummaries = computed(() => {
-  const platformCounts = new Map<string, number>();
-  const accounts = Array.isArray(props.session?.platformAccounts) ? props.session.platformAccounts : [];
-
-  accounts.forEach((account) => {
-    const key = normalizePlatformKey(account.platformKey);
-    platformCounts.set(key, (platformCounts.get(key) || 0) + 1);
-  });
-
-  const keyword = socialSearchText.value.trim().toLowerCase();
-  return platformEntries
-    .filter((entry) => {
-      if (!platformCounts.get(entry.key)) return false;
-      if (!keyword) return true;
-      return `${entry.label} ${entry.description || ""}`.toLowerCase().includes(keyword);
-    })
-    .map((entry) => ({
-      count: platformCounts.get(entry.key) || 0,
-      entry,
-      key: entry.key,
-      label: entry.label,
-    }));
-});
-
-function socialPath(query: Record<string, string>) {
-  return appendQuery("/settings", { section: "accounts", ...query });
-}
 
 function modelSettingsPath(modelType: string) {
   return appendQuery("/settings", { section: "models", modelType: normalizeModelSettingType(modelType) });
@@ -367,63 +332,8 @@ watch(
         查看全部作品
       </AppButton>
     </div>
-    <div v-else-if="isSocialMediaMenu" class="studio-social-menu-panel">
-      <label class="studio-social-menu-search">
-        <Search aria-hidden="true" />
-        <AppInput
-          v-model:value="socialSearchText"
-          type="search"
-          class="studio-social-menu-search-input"
-          placeholder="搜索已配置平台或矩阵"
-          aria-label="搜索已配置平台或矩阵"
-        />
-      </label>
-
-      <section class="studio-social-menu-section" aria-label="已配置平台">
-        <strong>已配置平台</strong>
-        <AppMenuItem
-          class="studio-social-menu-item"
-          :class="{ active: activeSocialView !== 'matrix' && activePlatformKey === 'all' }"
-          @click="emit('nav-click', socialPath({ platform: 'all', view: 'accounts' }))"
-        >
-          <span class="studio-social-menu-icon all" aria-hidden="true">
-            <Layers3 />
-          </span>
-          <span>全部平台</span>
-          <small>{{ session?.platformAccounts?.length || 0 }}</small>
-        </AppMenuItem>
-        <AppMenuItem
-          v-for="item in platformSummaries"
-          :key="item.key"
-          class="studio-social-menu-item"
-          :class="{ active: activeSocialView !== 'matrix' && activePlatformKey === item.key }"
-          @click="emit('nav-click', socialPath({ platform: item.key, view: 'accounts' }))"
-        >
-          <PlatformLogo :entry="item.entry" size="small" :show-badge="false" />
-          <span>{{ item.label }}</span>
-          <small>{{ item.count }}</small>
-        </AppMenuItem>
-        <p v-if="!platformSummaries.length" class="studio-social-menu-empty">
-          {{ session?.platformAccounts?.length ? "没有匹配的平台" : "暂无已配置平台" }}
-        </p>
-      </section>
-
-      <section class="studio-social-menu-section studio-social-menu-groups" aria-label="矩阵">
-        <strong>矩阵</strong>
-        <AppMenuItem
-          class="studio-social-menu-item is-disabled"
-          disabled
-          title="暂未开放"
-        >
-          <span class="studio-social-menu-icon folder" aria-hidden="true">
-            <Folder />
-          </span>
-          <span>全部矩阵</span>
-          <small>0</small>
-        </AppMenuItem>
-        <p class="studio-social-menu-empty">暂无矩阵</p>
-      </section>
-    </div>
+    <AccountPlatformMenuPanel v-else-if="isSocialMediaMenu"
+      :workspace-id="session.activeWorkspaceId" :route-query="routeQuery" @nav-click="emit('nav-click', $event)" />
     <div v-else-if="isAiToolsMenu" class="studio-ai-tools-menu-panel" aria-label="AI 工具菜单">
       <AppButton class="studio-ai-tools-submit" type="primary" @click="emit('nav-click', aiToolsSubmitPath)">
         <CirclePlus aria-hidden="true" />

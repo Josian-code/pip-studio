@@ -11,6 +11,7 @@ import java.util.Arrays;
 public enum AccountCommandTypeEnum {
     CONNECTION("account.connection", "账号连接检查或本地断开"),
     CREDENTIAL_REPLACE("account.credential.replace", "配置或更换账号秘密"),
+    PARAMETERS_SAVE("account.parameters.save", "保存账号对接参数与受控秘密"),
     CREDENTIAL_MAINTENANCE("account.credential.maintain", "凭据存储维护");
 
     /** 持久化动作标识。 */

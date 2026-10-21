@@ -122,9 +122,6 @@ public class HotspotObservationRankMaterializationService {
                 }
                 processedWindows++;
                 updatedCount += updated;
-                if (updated > 0) {
-                    hotspotCacheService.invalidateHotspotViewCaches();
-                }
             }
             return MaterializationResult.completed(calculatedAt, processedWindows, updatedCount);
         } catch (RuntimeException | Error ex) {
@@ -132,6 +129,9 @@ public class HotspotObservationRankMaterializationService {
             failureCount = 1;
             throw ex;
         } finally {
+            if (updatedCount > 0) {
+                hotspotCacheService.invalidateTrendViewCaches();
+            }
             recordHeatTask(
                     telemetryResult,
                     System.nanoTime() - startedNanos,

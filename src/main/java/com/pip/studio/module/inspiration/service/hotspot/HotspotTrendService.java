@@ -19,6 +19,9 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
+import java.util.Map;
+import com.pip.studio.config.redis.RedisConstant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -50,6 +53,8 @@ public class HotspotTrendService {
     private static final String RANK_SCOPE_GLOBAL = "global";
     // 具体平台热榜趋势使用当前渠道范围内的统一热度排名。
     private static final String RANK_SCOPE_CHANNEL = "channel";
+
+    private static final Duration TREND_VIEW_TTL = Duration.ofSeconds(15);
 
     private final HotspotCacheService cacheService;
     private final HotspotItemIdentityService itemIdentityService;
@@ -123,20 +128,7 @@ public class HotspotTrendService {
         String hotspotKey = firstNotBlank(safeForm.getHotspotKey(), item.getHotspotKey(), item.getItemFingerprint());
         String rankScope = normalizeRankScope(safeForm.getRankScope(), safeForm.getChannelKey());
         String rankChannelKey = RANK_SCOPE_CHANNEL.equals(rankScope) ? clean(safeForm.getChannelKey()) : "";
-        HotspotTrendVO dbTrend = trendFromObservation(
-                item,
-                hotspotKey,
-                safeForm.getTimeRange(),
-                rankScope,
-                rankChannelKey
-        );
-        if (Boolean.FALSE.equals(dbTrend.getEmpty())) {
-            return dbTrend;
-        }
-        if (RANK_SCOPE_CHANNEL.equals(rankScope)) {
-            return emptyTrend(hotspotKey, safeForm.getTimeRange(), rankScope);
-        }
-        return trendFromCache(hotspotKey, safeForm.getTimeRange());
+        return cachedTrend(item, hotspotKey, safeForm.getTimeRange(), rankScope, rankChannelKey);
     }
 
     /**
@@ -153,17 +145,35 @@ public class HotspotTrendService {
             return emptyTrend(safeHotspotKey, safeRange);
         }
         TbHotspotItem item = itemIdentityService.resolveOptional(null, safeHotspotKey, null, null).orElse(null);
-        HotspotTrendVO dbTrend = trendFromObservation(
-                item,
-                safeHotspotKey,
-                safeRange,
-                RANK_SCOPE_GLOBAL,
-                ""
-        );
+        return cachedTrend(item, safeHotspotKey, safeRange, RANK_SCOPE_GLOBAL, "");
+    }
+
+    private HotspotTrendVO cachedTrend(TbHotspotItem item, String hotspotKey, String range,
+                                      String rankScope, String channelKey) {
+        String safeRange = HotspotTimeRangeEnum.normalizeTrendValue(range);
+        if (item == null || item.getId() == null) {
+            return RANK_SCOPE_CHANNEL.equals(rankScope) ? emptyTrend(hotspotKey, safeRange, rankScope)
+                    : trendFromCache(hotspotKey, safeRange);
+        }
+        String hash = cacheService.queryHash(Map.of("itemId", item.getId(), "hotspotKey", hotspotKey,
+                "range", safeRange, "scope", rankScope, "channel", channelKey));
+        // hash 失败不共享不完整的 key。
+        if (isBlank(hash)) {
+            return buildTrend(item, hotspotKey, safeRange, rankScope, channelKey);
+        }
+        return cacheService.getOrBuild(RedisConstant.HOTSPOT_TREND_VIEW_CACHE + hash,
+                HotspotRedisKeyPolicy.cacheBuildLockKey("trend:" + hash), HotspotTrendVO.class, TREND_VIEW_TTL,
+                () -> buildTrend(item, hotspotKey, safeRange, rankScope, channelKey));
+    }
+
+    private HotspotTrendVO buildTrend(TbHotspotItem item, String hotspotKey, String range,
+                                     String rankScope, String channelKey) {
+        HotspotTrendVO dbTrend = trendFromObservation(item, hotspotKey, range, rankScope, channelKey);
         if (Boolean.FALSE.equals(dbTrend.getEmpty())) {
             return dbTrend;
         }
-        return trendFromCache(safeHotspotKey, safeRange);
+        return RANK_SCOPE_CHANNEL.equals(rankScope)
+                ? emptyTrend(hotspotKey, range, rankScope) : trendFromCache(hotspotKey, range);
     }
 
     private HotspotTrendVO trendFromCache(String hotspotKey, String timeRange) {

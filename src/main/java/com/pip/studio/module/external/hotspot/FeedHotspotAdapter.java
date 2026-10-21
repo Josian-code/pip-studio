@@ -242,7 +242,7 @@ class FeedHotspotAdapter {
         );
         ObjectNode diagnostic = (ObjectNode) JsonPayloads.parseJson(diagnosticJson);
         diagnostic.set("feedCandidates", JsonPayloads.toJsonNode(feedCandidates));
-        diagnostic.set("feedMetadata", feedMetadata(preparedPayload, jsonFeed,
+        diagnostic.set("feedMetadata", parsed.metadata() != null ? parsed.metadata() : feedMetadata(preparedPayload, jsonFeed,
                 effectiveEndpointUrl(config, response, discoveredFeedUrl)));
         diagnostic.put("feedParsed", true);
         diagnosticJson = diagnostic.toString();

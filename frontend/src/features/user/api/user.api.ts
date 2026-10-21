@@ -1,5 +1,5 @@
 import { apiGet, apiPostJson } from "@/shared/api/request";
-import { clearAuthToken, saveAuthToken } from "@/shared/api/auth-token";
+import { clearAuthToken, readAuthToken, saveAuthToken } from "@/shared/api/auth-token";
 import { md5 } from "@/shared/lib/crypto/md5";
 
 type UserId = string | number;
@@ -115,8 +115,14 @@ function withPasswordDigest<TPayload extends { password?: string | undefined }>(
  * @returns 后端返回的会话上下文，不改变后端业务状态。
  */
 export function getSession() {
+  const requestToken = readAuthToken();
   return apiGet<UserSessionPayload>("/user/session").then((result) => {
-    if (!result.authenticated) {
+    const currentToken = readAuthToken();
+    if (
+      !result.authenticated &&
+      currentToken?.tokenName === requestToken?.tokenName &&
+      currentToken?.tokenValue === requestToken?.tokenValue
+    ) {
       clearAuthToken();
     }
     return result;

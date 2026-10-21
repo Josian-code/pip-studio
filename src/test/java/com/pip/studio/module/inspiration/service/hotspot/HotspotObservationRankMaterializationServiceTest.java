@@ -33,7 +33,7 @@ class HotspotObservationRankMaterializationServiceTest {
     private HotspotCacheService hotspotCacheService;
 
     @Test
-    void materializesOnlyClosedWindowsAndInvalidatesViewCaches() {
+    void materializesOnlyClosedWindowsAndInvalidatesOnlyTrendCaches() {
         when(observationMapper.listPendingHeatRankWindows(
                 CUTOFF_TIME,
                 WINDOW_START,
@@ -52,7 +52,8 @@ class HotspotObservationRankMaterializationServiceTest {
         assertThat(result.skipped()).isFalse();
         assertThat(result.processedWindows()).isEqualTo(1);
         assertThat(result.updatedCount()).isEqualTo(3);
-        verify(hotspotCacheService).invalidateHotspotViewCaches();
+        verify(hotspotCacheService).invalidateTrendViewCaches();
+        verify(hotspotCacheService, never()).invalidateHotspotViewCaches();
     }
 
     @Test
@@ -71,7 +72,7 @@ class HotspotObservationRankMaterializationServiceTest {
         assertThat(result.skipped()).isTrue();
         assertThat(result.skipReason()).isEqualTo("lock_busy");
         verify(observationMapper, never()).materializeHeatRanks(eq(WINDOW_START), eq(WINDOW_START.plusMinutes(5)));
-        verify(hotspotCacheService, never()).invalidateHotspotViewCaches();
+        verify(hotspotCacheService, never()).invalidateTrendViewCaches();
     }
 
     private HotspotObservationRankMaterializationService service() {

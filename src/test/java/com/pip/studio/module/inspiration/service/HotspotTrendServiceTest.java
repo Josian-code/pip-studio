@@ -61,6 +61,36 @@ class HotspotTrendServiceTest {
     }
 
     @Test
+    void finalTrendCacheSeparatesRangeAndChannelWhileRecheckingIdentity() {
+        TbHotspotItem item = new TbHotspotItem();
+        item.setId(101L); item.setHotspotKey("cached");
+        when(itemIdentityService.resolveRequired(eq(101L), any(), any(), any())).thenReturn(item);
+        when(observationMapper.listTrendObservations(eq(101L), any(), any(), any()))
+                .thenReturn(List.of(observation(1L, "2026-07-06T12:00", new BigDecimal("75"))));
+        var values = new java.util.HashMap<String, HotspotTrendVO>();
+        when(cacheService.queryHash(any())).thenAnswer(call -> call.getArgument(0).toString());
+        when(cacheService.getJson(org.mockito.ArgumentMatchers.anyString(), eq(HotspotTrendVO.class)))
+                .thenAnswer(call -> Optional.ofNullable(values.get(call.getArgument(0))));
+        org.mockito.Mockito.doAnswer(call -> {
+            values.put(call.getArgument(0), call.getArgument(1)); return null;
+        }).when(cacheService).setJson(org.mockito.ArgumentMatchers.anyString(), any(HotspotTrendVO.class), eq(Duration.ofSeconds(15)));
+        org.mockito.Mockito.doCallRealMethod().when(cacheService).getOrBuild(
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(),
+                eq(HotspotTrendVO.class), any(), any());
+        var service = serviceWithObservation();
+        var form = new HotspotTrendForm();
+        form.setItemId(101L); form.setTimeRange("24h");
+        HotspotTrendVO first = service.trend(form);
+        assertThat(service.trend(form)).isSameAs(first);
+        form.setTimeRange("6h"); service.trend(form);
+        form.setRankScope("channel"); form.setChannelKey("a"); service.trend(form);
+        form.setChannelKey("b"); service.trend(form);
+        assertThat(values).hasSize(4);
+        verify(observationMapper, org.mockito.Mockito.times(4)).listTrendObservations(eq(101L), any(), any(), any());
+        verify(itemIdentityService, org.mockito.Mockito.times(5)).resolveRequired(eq(101L), any(), any(), any());
+    }
+
+    @Test
     void appendPointTrimsSixHourWindowToSeventyTwoPointsAndUsesTtl() {
         List<HotspotTrendService.TrendCachePoint> existing = new ArrayList<>();
         for (int i = 0; i < 72; i++) {

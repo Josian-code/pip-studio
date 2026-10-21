@@ -14,6 +14,7 @@ import BoundedVirtualFeed from "./BoundedVirtualFeed.vue";
 
 defineProps<{ items: InspirationSubscriptionItem[] }>();
 const emit = defineEmits<{
+  windowChange: [keys: Array<string | number>];
   create: [item: InspirationSubscriptionItem];
   open: [item: InspirationSubscriptionItem];
   original: [item: InspirationSubscriptionItem];
@@ -61,6 +62,8 @@ onBeforeUnmount(() => {
 
 <template>
   <BoundedVirtualFeed
+    preserve-anchor
+    @window-change="emit('windowChange', $event)"
     :items="items"
     class-name="inspiration-audio-list"
     :estimate-size="104"

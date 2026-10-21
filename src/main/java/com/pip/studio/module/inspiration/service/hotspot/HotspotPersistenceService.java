@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.google.common.collect.Lists;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -41,6 +42,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import java.util.IdentityHashMap;
+import java.util.function.Supplier;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -69,6 +74,8 @@ public class HotspotPersistenceService {
 
     // 单次掉榜补点允许继续跟踪的最大条目数。
     private static final int MAX_OFF_BOARD_TRACKING_ITEMS = 100;
+    /** 每条最多约五十个绑定参数，每批二百条控制 SQL/驱动临时对象且远低于协议上限。 */
+    private static final int SQL_WRITE_BATCH_SIZE = 200;
     // 渠道未配置采集间隔时使用的默认秒数。
     private static final int DEFAULT_REFRESH_INTERVAL_SECONDS = 1800;
     // 渠道内容和采集历史的滚动保留天数。
@@ -448,14 +455,15 @@ public class HotspotPersistenceService {
      * @param run          采集记录
      * @param errorCode    错误码
      * @param errorMessage 脱敏错误摘要
+     * @return 本次运行已经提交的持久化统计
      */
     @Transactional(rollbackFor = Exception.class)
-    public void markRunFailed(
+    public PersistResult markRunFailed(
             TbInspirationCollectRecord run,
             String errorCode,
             String errorMessage
     ) {
-        markRunFailed(run, errorCode, errorMessage, 0);
+        return markRunFailed(run, errorCode, errorMessage, 0);
     }
 
     /**
@@ -465,15 +473,16 @@ public class HotspotPersistenceService {
      * @param errorCode         错误码
      * @param errorMessage      脱敏错误摘要
      * @param retryAfterSeconds 上游要求的退避秒数，0 表示未提供
+     * @return 本次运行已经提交的持久化统计
      */
     @Transactional(rollbackFor = Exception.class)
-    public void markRunFailed(
+    public PersistResult markRunFailed(
             TbInspirationCollectRecord run,
             String errorCode,
             String errorMessage,
             int retryAfterSeconds
     ) {
-        markRunFailed(run, errorCode, errorMessage, retryAfterSeconds, "{}");
+        return markRunFailed(run, errorCode, errorMessage, retryAfterSeconds, "{}");
     }
 
     /**
@@ -484,9 +493,10 @@ public class HotspotPersistenceService {
      * @param errorMessage           脱敏错误摘要
      * @param retryAfterSeconds      上游要求的退避秒数，0 表示未提供
      * @param failureEvidenceJson    失败证据最小元数据 JSON
+     * @return 本次运行已经提交的持久化统计
      */
     @Transactional(rollbackFor = Exception.class)
-    public void markRunFailed(
+    public PersistResult markRunFailed(
             TbInspirationCollectRecord run,
             String errorCode,
             String errorMessage,
@@ -494,19 +504,19 @@ public class HotspotPersistenceService {
             String failureEvidenceJson
     ) {
         if (run == null || run.getId() == null) {
-            return;
+            return PersistResult.empty();
         }
         requireCollectExecution(run);
         TbInspirationCollectRecord record = currentRecord(run);
+        PersistResult committed = PersistResult.fromRecord(record);
         LocalDateTime finishedTime = utcNow();
         String safeCode = bounded(defaultText(errorCode, "fetch_failed"), 128);
         String safeMessage = bounded(clean(errorMessage), 1024);
         record.setStage(STAGE_COMPLETED);
-        record.setStatus(STATUS_FAILED);
+        record.setStatus(committed.fetchedCount() > 0 ? STATUS_PARTIAL_FAILED : STATUS_FAILED);
         record.setStatusReason(statusReason(safeCode, "fetch_failed"));
         record.setSnapshotAuthoritative(false);
         record.setFinishedTime(finishedTime);
-        record.setSkippedCount(0);
         record.setQualityScore(BigDecimal.ZERO);
         record.setQualityLevel("risk");
         record.setQualityReason(bounded(defaultText(safeMessage, "collect_failed"), 512));
@@ -527,6 +537,7 @@ public class HotspotPersistenceService {
             collectRecordMapper.updateById(record);
         }
         updateChannelAfterFailure(record, finishedTime, safeMessage, retryAfterSeconds);
+        return committed;
     }
 
     /**
@@ -578,20 +589,23 @@ public class HotspotPersistenceService {
      * @param result      取消前已经完成的持久化统计
      * @param fetchResult 取消前已经取得的抓取结果
      * @param reason      取消原因
+     * @return 保留已提交批次后的持久化统计
      */
     @Transactional(rollbackFor = Exception.class)
-    public void markRunCanceled(
+    public PersistResult markRunCanceled(
             TbInspirationCollectRecord run,
             PersistResult result,
             HotspotFetchResult fetchResult,
             String reason
     ) {
         if (run == null || run.getId() == null) {
-            return;
+            return PersistResult.empty();
         }
         requireCollectExecution(run);
-        PersistResult safeResult = result == null ? PersistResult.empty() : result;
         TbInspirationCollectRecord record = currentRecord(run);
+        PersistResult committed = PersistResult.fromRecord(record);
+        PersistResult safeResult = result == null || committed.fetchedCount() >= result.fetchedCount()
+                ? committed : result;
         LocalDateTime finishedTime = utcNow();
         String safeReason = bounded(defaultText(reason, "job_cancel_requested"), 512);
         record.setStage(STAGE_COMPLETED);
@@ -616,6 +630,7 @@ public class HotspotPersistenceService {
             collectRecordMapper.updateById(record);
         }
         updateChannelAfterSkipped(record, finishedTime);
+        return safeResult;
     }
 
     /**
@@ -626,7 +641,6 @@ public class HotspotPersistenceService {
      * @param rows    标准采集条目
      * @return 持久化统计
      */
-    @Transactional(rollbackFor = Exception.class)
     public PersistResult persistFetchedItems(
             TbInspirationChannel channel,
             Long runId,
@@ -638,7 +652,6 @@ public class HotspotPersistenceService {
     /**
      * 仅允许当前执行令牌持有者写入渠道事实和 observation。
      */
-    @Transactional(rollbackFor = Exception.class)
     public PersistResult persistFetchedItems(
             TbInspirationChannel channel,
             TbInspirationCollectRecord run,
@@ -648,8 +661,7 @@ public class HotspotPersistenceService {
         if (run == null || run.getId() == null) {
             return PersistResult.empty();
         }
-        requireCollectExecution(run);
-        return persistFetchedItems(channel, run.getId(), rows, authoritativeSnapshotCandidate);
+        return persistWithStagedContent(channel, run.getId(), rows, authoritativeSnapshotCandidate, run);
     }
 
     /**
@@ -661,16 +673,69 @@ public class HotspotPersistenceService {
      * @param authoritativeSnapshotCandidate 本次抓取是否具备形成完整热榜快照的前提
      * @return 持久化统计
      */
-    @Transactional(rollbackFor = Exception.class)
     public PersistResult persistFetchedItems(
             TbInspirationChannel channel,
             Long runId,
             List<HotspotFetchedItem> rows,
             boolean authoritativeSnapshotCandidate
     ) {
-        if (channel == null || channel.getId() == null || runId == null) {
-            return PersistResult.empty();
+        return persistWithStagedContent(channel, runId, rows, authoritativeSnapshotCandidate, null);
+    }
+
+    private TransactionTemplate persistenceTransaction;
+
+    @Autowired
+    public void setPersistenceTransactionManager(PlatformTransactionManager manager) {
+        persistenceTransaction = new TransactionTemplate(manager);
+        persistenceTransaction.setTimeout(150);
+    }
+
+    /** 对象上传先完成，再开启数据库事务和身份锁；并发内容变化时重新预备一次。 */
+    private PersistResult persistWithStagedContent(TbInspirationChannel channel, Long runId,
+            List<HotspotFetchedItem> rows, boolean authoritative, TbInspirationCollectRecord run) {
+        if (channel == null || channel.getId() == null || runId == null) return PersistResult.empty();
+        // RSS/Atom 是增量事实，不形成全榜掉榜快照。逐批提交限制对象、事件与锁的生命周期；
+        // 热榜仍整榜原子提交。每批重新检查 fencing token，失败后的重试按稳定身份幂等写入。
+        if (!isHotlist(channel) && rows != null && rows.size() > 200) {
+            PersistResult total = PersistResult.empty();
+            for (int offset = 0; offset < rows.size(); offset += 200) {
+                total = total.plus(persistWithStagedContent(channel, runId,
+                        rows.subList(offset, Math.min(rows.size(), offset + 200)), false, run));
+            }
+            return total;
         }
+        for (int attempt = 0; ; attempt++) {
+            Map<HotspotFetchedItem, ChannelItemContentStorage.StagedContent> staged = new IdentityHashMap<>();
+            try {
+                List<PreparedFetchedItem> candidates = prepareFetchedItems(channel, safeRows(rows).stream()
+                        .filter(row -> row != null && !row.sourceRemoval() && contentStorage.isLargeBody(row)).toList(), utcNow());
+                // 无锁快照只用于避免重复上传；事务内仍会重新读取并校验内容指纹。
+                for (PreparedFetchedItem candidate : resolvePreparedChannelItems(channel, candidates, utcNow())) {
+                    boolean changed = candidate.inserted() || !Objects.equals(
+                            candidate.channelItem().getContentFingerprint(), candidate.contentFingerprint());
+                    if (contentStorage.requiresUpload(candidate.row(), candidate.channelItem(), changed)) {
+                        staged.put(candidate.row(), contentStorage.stage(channel, candidate.row(), candidate.channelItemKey()));
+                    }
+                }
+                Supplier<PersistResult> write = () -> {
+                    if (run != null) requireCollectExecution(run);
+                    if (Thread.currentThread().isInterrupted()) throw new IllegalStateException("采集持久化已取消");
+                    return persistPreparedItems(channel, runId, rows, authoritative, staged);
+                };
+                PersistResult result = persistenceTransaction == null ? write.get() : persistenceTransaction.execute(status -> write.get());
+                staged.values().forEach(ChannelItemContentStorage.StagedContent::complete);
+                return result;
+            } catch (ChannelItemContentStorage.StaleContentStageException ex) {
+                if (attempt >= 1) throw ex;
+            } finally {
+                staged.values().forEach(ChannelItemContentStorage.StagedContent::close);
+            }
+        }
+    }
+
+    private PersistResult persistPreparedItems(TbInspirationChannel channel, Long runId,
+            List<HotspotFetchedItem> rows, boolean authoritativeSnapshotCandidate,
+            Map<HotspotFetchedItem, ChannelItemContentStorage.StagedContent> staged) {
         TbInspirationCollectRecord collectRecord = findCollectRecord(runId);
         JsonNode executionProfiles = JsonPayloads.parseJson(collectRecord == null ? "{}" : collectRecord.getExecutionSnapshotJson())
                 .path("profiles");
@@ -732,7 +797,8 @@ public class HotspotPersistenceService {
                     channelResults.size() + 1,
                     capturedTime,
                     authoritativeCurrentState,
-                    retentionDays
+                    retentionDays,
+                    staged.get(prepared.row())
             ));
         }
         upsertChannelItems(channelResults);
@@ -880,7 +946,7 @@ public class HotspotPersistenceService {
         if (discoveryEventPublisher != null && !discoveryEvents.isEmpty()) {
             discoveryEventPublisher.publishAfterCommit(discoveryEvents);
         }
-        return new PersistResult(
+        PersistResult result = new PersistResult(
                 fetched,
                 valid,
                 invalid,
@@ -893,6 +959,12 @@ public class HotspotPersistenceService {
                 observations,
                 payloadBytes
         );
+        if (collectRecord != null) {
+            // 进度与本批事实同事务提交，后续批失败、超时或进程退出也不会漏记。
+            applyCounts(collectRecord, PersistResult.fromRecord(collectRecord).plus(result));
+            collectRecordMapper.updateById(collectRecord);
+        }
+        return result;
     }
 
     private void markAffectedHotspotsDirty(TbInspirationChannel channel, boolean heatChanged) {
@@ -1258,11 +1330,13 @@ public class HotspotPersistenceService {
             int fallbackRank,
             LocalDateTime capturedTime,
             boolean authoritativeCurrentState,
-            int retentionDays
+            int retentionDays,
+            ChannelItemContentStorage.StagedContent staged
     ) {
         HotspotFetchedItem row = prepared.row();
         TbInspirationChannelItem channelItem = prepared.channelItem();
         boolean inserted = prepared.inserted();
+        List<Object> previousContent = channelItemContentState(channelItem);
         ChannelHeatInput previousHeatInput = channelHeatInput(channelItem);
         boolean changed = inserted || !Objects.equals(
                 channelItem.getContentFingerprint(),
@@ -1283,12 +1357,14 @@ public class HotspotPersistenceService {
                 changed,
                 inserted,
                 authoritativeCurrentState,
-                retentionDays
+                retentionDays,
+                staged
         );
         ChangeType changeType = inserted ? ChangeType.INSERTED : changed ? ChangeType.UPDATED : ChangeType.UNCHANGED;
         boolean heatInputChanged = inserted || authoritativeCurrentState
                 && !Objects.equals(previousHeatInput, channelHeatInput(channelItem));
-        return new PreparedChannelResult(prepared, changeType, fallbackRank, heatInputChanged);
+        return new PreparedChannelResult(prepared, changeType, fallbackRank, heatInputChanged,
+                !inserted && previousContent.equals(channelItemContentState(channelItem)));
     }
 
     private ChannelHeatInput channelHeatInput(TbInspirationChannelItem item) {
@@ -1356,6 +1432,55 @@ public class HotspotPersistenceService {
                 : value.stripTrailingZeros();
     }
 
+    /** 非运行字段逐项相等才走窄更新；不能仅依赖内容指纹，避免漏掉权限、URL、媒体等变化。 */
+    private List<Object> channelItemContentState(TbInspirationChannelItem item) {
+        return java.util.Arrays.asList(
+                item.getWorkspaceId(),
+                item.getExternalId(),
+                item.getTitleFingerprint(),
+                item.getContentFingerprint(),
+                item.getTitle(),
+                item.getSummary(),
+                item.getContentFormat(),
+                item.getContentBody(),
+                item.getContentStorageKey(),
+                item.getContentSizeBytes(),
+                item.getAuthor(),
+                item.getContentLanguage(),
+                item.getSourceUrl(),
+                item.getCanonicalUrl(),
+                item.getCanonicalUrlHash(),
+                item.getCoverSourceUrl(),
+                item.getCoverStorageKey(),
+                item.getMediaSchemaVersion(),
+                item.getMediaJson(),
+                item.getPrimaryMediaHash(),
+                item.getPublishedTime(),
+                item.getSourceUpdatedTime(),
+                item.getPublishedTimeReliable(),
+                item.getComplianceStatus(),
+                item.getComplianceReason(),
+                item.getRightsStatus(),
+                item.getLicenseCode(),
+                item.getAttributionText(),
+                item.getFirstSeenTime(),
+                item.getContentChangedTime());
+    }
+
+    /** 非运行字段逐项相等才走窄更新；不能仅依赖内容指纹，避免漏掉权限、URL、媒体等变化。 */
+    private List<Object> hotspotContentState(TbHotspotItem item) {
+        return java.util.Arrays.asList(
+                item.getItemFingerprint(),
+                item.getTitleFingerprint(),
+                item.getTitle(),
+                item.getSummary(),
+                item.getPrimaryChannelItemId(),
+                item.getSourceChannelItemIdsJson(),
+                item.getChannelCoverageCount(),
+                item.getPlatformCoverageCount(),
+                item.getFirstSeenTime());
+    }
+
     private void upsertChannelItems(List<PreparedChannelResult> results) {
         if (channelItemMapper == null || results == null || results.isEmpty()) {
             return;
@@ -1369,7 +1494,24 @@ public class HotspotPersistenceService {
                 uniqueItems.put(result.prepared().channelItemKey(), result.prepared().channelItem());
             }
         }
-        List<TbInspirationChannelItem> persisted = safeList(channelItemMapper.upsertBatch(uniqueItems.values()));
+        Set<String> fullWriteKeys = results.stream()
+                .filter(result -> result != null && result.prepared() != null && !result.runtimeOnly())
+                .map(result -> result.prepared().channelItemKey()).collect(java.util.stream.Collectors.toSet());
+        List<TbInspirationChannelItem> full = uniqueItems.entrySet().stream()
+                .filter(entry -> fullWriteKeys.contains(entry.getKey())).map(Map.Entry::getValue).toList();
+        List<TbInspirationChannelItem> runtime = uniqueItems.entrySet().stream()
+                .filter(entry -> !fullWriteKeys.contains(entry.getKey())).map(Map.Entry::getValue).toList();
+        List<TbInspirationChannelItem> persisted = new ArrayList<>();
+        if (!full.isEmpty()) {
+            persisted.addAll(writeBatches(full, channelItemMapper::upsertBatch));
+        }
+        if (!runtime.isEmpty()) {
+            List<TbInspirationChannelItem> updated = writeBatches(runtime, channelItemMapper::updateRuntimeBatch);
+            if (updated.size() != runtime.size()) {
+                throw new IllegalStateException("渠道条目版本已变化，采集事务需重试");
+            }
+            persisted.addAll(updated);
+        }
         Map<String, Long> persistedIds = persisted.stream()
                 .filter(item -> item != null
                         && item.getId() != null
@@ -1428,7 +1570,8 @@ public class HotspotPersistenceService {
             boolean changed,
             boolean inserted,
             boolean authoritativeCurrentState,
-            int retentionDays
+            int retentionDays,
+            ChannelItemContentStorage.StagedContent staged
     ) {
         boolean hotlist = isHotlist(channel);
         HotspotTrendSnapshotCalculator.HeatScoreCalculation heatCalculation = hotlist
@@ -1447,7 +1590,7 @@ public class HotspotPersistenceService {
         item.setContentFingerprint(contentFingerprint);
         item.setTitle(bounded(row.title(), 512));
         item.setSummary(clean(row.description()));
-        contentStorage.persist(item, channel, row, changed);
+        contentStorage.persist(item, channel, row, changed, staged);
         item.setAuthor(defaultText(
                 bounded(row.author(), 255),
                 row.authors().stream()
@@ -1964,13 +2107,21 @@ public class HotspotPersistenceService {
         batchContext.markHotspotDirty(hotspotItem);
     }
 
+    private <T> List<T> writeBatches(List<T> items, java.util.function.Function<List<T>, List<T>> writer) {
+        List<T> persisted = new ArrayList<>(items.size());
+        for (List<T> batch : Lists.partition(items, SQL_WRITE_BATCH_SIZE)) {
+            persisted.addAll(safeList(writer.apply(batch)));
+        }
+        return persisted;
+    }
+
     private void flushDirtyChannelItems(PersistenceBatchContext batchContext) {
         if (channelItemMapper == null || batchContext == null) {
             return;
         }
         List<TbInspirationChannelItem> dirty = batchContext.drainDirtyChannelItems();
         if (!dirty.isEmpty()) {
-            channelItemMapper.upsertBatch(dirty);
+            writeBatches(dirty, channelItemMapper::upsertBatch);
         }
     }
 
@@ -1995,7 +2146,23 @@ public class HotspotPersistenceService {
         if (uniqueByHotspotKey.isEmpty()) {
             return;
         }
-        List<TbHotspotItem> persisted = safeList(hotspotItemMapper.upsertBatch(uniqueByHotspotKey.values()));
+        List<TbHotspotItem> full = new ArrayList<>();
+        List<TbHotspotItem> runtime = new ArrayList<>();
+        for (TbHotspotItem item : uniqueByHotspotKey.values()) {
+            (hotspotContentState(item).equals(batchContext.hotspotContentSnapshots.get(item.getId()))
+                    ? runtime : full).add(item);
+        }
+        List<TbHotspotItem> persisted = new ArrayList<>();
+        if (!full.isEmpty()) {
+            persisted.addAll(writeBatches(full, hotspotItemMapper::upsertBatch));
+        }
+        if (!runtime.isEmpty()) {
+            List<TbHotspotItem> updated = writeBatches(runtime, hotspotItemMapper::updateRuntimeBatch);
+            if (updated.size() != runtime.size()) {
+                throw new IllegalStateException("热点版本已变化，采集事务需重试");
+            }
+            persisted.addAll(updated);
+        }
         Map<String, TbHotspotItem> persistedByFingerprint = persisted.stream()
                 .filter(item -> item != null
                         && item.getId() != null
@@ -2011,6 +2178,7 @@ public class HotspotPersistenceService {
             if (persistedItem != null) {
                 batchContext.rekeyHotspot(item, persistedItem.getId());
                 item.setVersion(persistedItem.getVersion());
+                batchContext.hotspotContentSnapshots.put(item.getId(), hotspotContentState(item));
             }
         }
     }
@@ -2097,7 +2265,9 @@ public class HotspotPersistenceService {
             return;
         }
         ensureObservationPartition(batchContext, capturedTime);
-        observationMapper.upsertBatch(dirty);
+        for (var batch : Lists.partition(dirty, SQL_WRITE_BATCH_SIZE)) {
+            observationMapper.upsertBatch(batch);
+        }
     }
 
     private void ensureObservationPartition(
@@ -2185,6 +2355,11 @@ public class HotspotPersistenceService {
         List<PendingIndustryRelation> pending = new ArrayList<>();
         for (Map.Entry<IndustryTargetRef, ClassificationTarget> entry : uniqueTargets.entrySet()) {
             ClassificationTarget target = entry.getValue();
+            List<TbInspirationIndustryRelation> existingRelations = relationsByTarget.getOrDefault(
+                    entry.getKey(), List.of());
+            if (existingRelations.stream().anyMatch(relation -> "manual".equals(clean(relation.getMatchType())))) {
+                continue;
+            }
             List<HotspotTextClassifier.IndustryMatch> matches = classificationRules.classify(
                     target.title(),
                     target.summary(),
@@ -2201,15 +2376,6 @@ public class HotspotPersistenceService {
             if (industry == null) {
                 continue;
             }
-            List<TbInspirationIndustryRelation> existingRelations = relationsByTarget.getOrDefault(
-                    entry.getKey(),
-                    List.of()
-            );
-            boolean hasManualPrimary = existingRelations.stream().anyMatch(relation ->
-                    "manual".equals(clean(relation.getMatchType())));
-            if (hasManualPrimary) {
-                continue;
-            }
             TbInspirationIndustryRelation relation = existingRelations.stream()
                     .filter(candidate -> Objects.equals(candidate.getIndustryId(), industry.getId()))
                     .findFirst()
@@ -2218,6 +2384,13 @@ public class HotspotPersistenceService {
                         created.setId(IdWorker.getId());
                         return created;
                     });
+            boolean hasOtherAutomaticPrimary = existingRelations.stream().anyMatch(candidate ->
+                    Boolean.TRUE.equals(candidate.getPrimary())
+                            && !Objects.equals(candidate.getIndustryId(), industry.getId()));
+            if (!hasOtherAutomaticPrimary
+                    && matchesAutomaticClassification(relation, target, match, industryProfile)) {
+                continue;
+            }
             pending.add(new PendingIndustryRelation(
                     target,
                     match,
@@ -2261,8 +2434,36 @@ public class HotspotPersistenceService {
             relationsToWrite.add(relation);
         }
         if (!relationsToWrite.isEmpty()) {
-            itemIndustryMapper.upsertBatch(relationsToWrite);
+            for (var batch : Lists.partition(relationsToWrite, SQL_WRITE_BATCH_SIZE)) {
+                itemIndustryMapper.upsertBatch(batch);
+            }
         }
+    }
+
+    /**
+     * 分类计算仍使用本批词库和配置；仅在完整结果未变时避免清除、重写同一主分类。
+     * 热点身份指纹不代表标题和摘要未变，因此不能用它跳过上面的实际分类。
+     */
+    private boolean matchesAutomaticClassification(
+            TbInspirationIndustryRelation relation,
+            ClassificationTarget target,
+            HotspotTextClassifier.IndustryMatch match,
+            TbInspirationConfigProfile industryProfile
+    ) {
+        return Boolean.TRUE.equals(relation.getPrimary())
+                && Objects.equals(relation.getWorkspaceId(), target.workspaceId())
+                && Objects.equals(relation.getTargetFingerprint(), target.targetFingerprint())
+                && Objects.equals(relation.getMatchType(),
+                        match.evidence().startsWith("source_default") ? "default" : "keyword")
+                && relation.getConfidence() != null
+                && relation.getConfidence().compareTo(clampConfidence(match.confidence())) == 0
+                && JsonPayloads.parseJson(relation.getEvidenceJson())
+                        .equals(JsonPayloads.parseJson(industryEvidenceJson(match)))
+                && Objects.equals(relation.getClassifierVersion(), defaultText(match.classifierVersion(), "unknown"))
+                && Objects.equals(relation.getIndustryProfileId(), industryProfile == null ? null : industryProfile.getId())
+                && relation.getOperatorUserId() == null
+                && relation.getCorrectedTime() == null
+                && Objects.equals(relation.getCorrectionReason(), REASON_NONE);
     }
 
     private void updateChannelAfterSuccess(
@@ -3541,6 +3742,7 @@ public class HotspotPersistenceService {
 
         private final Map<Long, TbInspirationChannelItem> channelItemsById = new LinkedHashMap<>();
         private final Map<Long, TbInspirationChannel> channelsById = new LinkedHashMap<>();
+        private final Map<Long, List<Object>> hotspotContentSnapshots = new LinkedHashMap<>();
         private final Map<Long, TbHotspotItem> hotspotsById = new LinkedHashMap<>();
         private final Map<Long, TbHotspotItem> hotspotsByChannelItemId = new LinkedHashMap<>();
         private final Map<String, TbHotspotItem> hotspotsByFingerprint = new LinkedHashMap<>();
@@ -3630,7 +3832,12 @@ public class HotspotPersistenceService {
 
         private void putHotspots(Collection<TbHotspotItem> items) {
             if (items != null) {
-                items.forEach(this::putHotspot);
+                items.forEach(item -> {
+                    if (item != null && item.getId() != null) {
+                        hotspotContentSnapshots.putIfAbsent(item.getId(), hotspotContentState(item));
+                    }
+                    putHotspot(item);
+                });
             }
         }
 
@@ -3884,6 +4091,30 @@ public class HotspotPersistenceService {
             return new PersistResult(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0L);
         }
 
+        private static PersistResult fromRecord(TbInspirationCollectRecord record) {
+            return new PersistResult(
+                    Objects.requireNonNullElse(record.getFetchedCount(), 0),
+                    Objects.requireNonNullElse(record.getValidCount(), 0),
+                    Objects.requireNonNullElse(record.getInvalidCount(), 0),
+                    Objects.requireNonNullElse(record.getInsertedCount(), 0),
+                    Objects.requireNonNullElse(record.getUpdatedCount(), 0),
+                    Objects.requireNonNullElse(record.getUnchangedCount(), 0),
+                    Objects.requireNonNullElse(record.getNormalizedCount(), 0),
+                    Objects.requireNonNullElse(record.getFailedCount(), 0),
+                    Objects.requireNonNullElse(record.getSkippedCount(), 0),
+                    Objects.requireNonNullElse(record.getObservationCount(), 0),
+                    Objects.requireNonNullElse(record.getPayloadBytes(), 0L));
+        }
+
+        private PersistResult plus(PersistResult other) {
+            return new PersistResult(fetchedCount + other.fetchedCount, validCount + other.validCount,
+                    invalidCount + other.invalidCount, insertedCount + other.insertedCount,
+                    updatedCount + other.updatedCount, unchangedCount + other.unchangedCount,
+                    normalizedCount + other.normalizedCount, failedCount + other.failedCount,
+                    skippedCount + other.skippedCount, observationCount + other.observationCount,
+                    payloadBytes + other.payloadBytes);
+        }
+
         public int trendPointCount() {
             return observationCount;
         }
@@ -3900,7 +4131,8 @@ public class HotspotPersistenceService {
             PreparedFetchedItem prepared,
             ChangeType changeType,
             int fallbackRank,
-            boolean heatInputChanged
+            boolean heatInputChanged,
+            boolean runtimeOnly
     ) {
     }
 

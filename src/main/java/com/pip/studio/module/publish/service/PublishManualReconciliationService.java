@@ -38,7 +38,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Isolation;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.Objects;
 
 /** 人工核对 unknown 发布结果的 Owner；不调用平台、不重发、不冒充供应商验证。 */
@@ -61,6 +63,8 @@ public class PublishManualReconciliationService {
     private final PublishPlanStatusService planStatusService;
     private final AuditLogService auditService;
     private final ObjectMapper objectMapper;
+    /** 人工回执与正式审核回执使用相同 UTC 时间口径，不受实例时区影响。 */
+    private final Clock clock;
 
     /**
      * 冻结当前 unknown Attempt、Claim 代次及人工证据摘要，创建待确认 Command。
@@ -297,7 +301,7 @@ public class PublishManualReconciliationService {
         row.setReceiptJson(JsonPayloads.objectNode().put("evidenceSource", snapshot.evidenceSource().getValue())
                 .put("evidenceReference", snapshot.evidenceReference()).put("note", snapshot.note())
                 .put("providerVerified", false).toString());
-        row.setReceivedTime(LocalDateTime.now());
+        row.setReceivedTime(LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
         row.setMetaJson(JsonPayloads.objectNode().put("manualCommandId", commandId.toString()).toString());
         row.setCreateUserId(operatorUserId);
         row.setUpdateUserId(operatorUserId);

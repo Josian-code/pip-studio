@@ -19,6 +19,7 @@ export {
   prepareAccountConnection,
   saveAccount,
   saveAccountProfile,
+  saveAccountContentDefaults,
   savePlatformAccountRecord,
   switchAccount,
   switchActivePlatformAccount,
@@ -41,6 +42,10 @@ export type {
   CredentialStorageStatus,
   PlatformAccountCredentialState,
   AccountAuthorizationStatus,
+  AccountCanvas,
+  AccountContentDefaults,
+  AccountContentDefaultsSavePayload,
+  AccountMediaPreferences,
   AccountIdentityBinding,
   AccountProfile,
   AccountProfileSavePayload,
@@ -104,10 +109,12 @@ export {
   DEFAULT_RISK_TEXT,
 } from "./config";
 export type { AccountRecord } from "./types";
+export { accountContentDefaults, effectiveContentDefaults, contentDefaultSource } from "./lib/contentDefaults";
 export { useSettingsStore } from "./model/state";
 export { default as AccountConfigEditor } from "./ui/AccountConfigEditor.vue";
 export { default as AccountSummaryCard } from "./ui/AccountSummaryCard.vue";
 export { default as AccountSelectorPanel } from "./ui/AccountSelectorPanel.vue";
+export { default as AccountPlatformMenuPanel } from "./ui/AccountPlatformMenuPanel.vue";
 export { default as IdentitySettingsPanel } from "./ui/IdentitySettingsPanel.vue";
 export { default as SettingsPageView } from "./ui/SettingsPageView.vue";
 export { default as SettingsRouteView } from "./ui/SettingsRouteView.vue";

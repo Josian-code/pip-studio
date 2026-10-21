@@ -1,10 +1,8 @@
 import { md5 } from 'js-md5';
 
 import { requestClient } from '#/api/request';
-import {
-  clearPipAuthToken,
-  savePipAuthToken,
-} from '#/lib/pip-auth-token';
+import { getCurrentAdminPermissions } from '#/features/admin';
+import { clearPipAuthToken, savePipAuthToken } from '#/lib/pip-auth-token';
 
 export namespace AuthApi {
   /** 登录接口参数 */
@@ -85,8 +83,10 @@ export async function logoutApi() {
 }
 
 /**
- * 获取用户权限码
+ * 读取当前有效管理职责，供 Vben 菜单和按钮判断；不从 admin 角色推断授权。
+ * @returns 服务端当次返回的显式职责标识，不改变后端授权状态。
  */
 export async function getAccessCodesApi() {
-  return ['admin'];
+  const snapshot = await getCurrentAdminPermissions();
+  return snapshot.permissions.map((permission) => permission.key);
 }

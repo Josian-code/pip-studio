@@ -2,6 +2,7 @@ package com.pip.studio.module.content.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.pip.studio.module.content.entity.TbContentItem;
+import com.pip.studio.module.content.model.dto.ContentCreationOriginDTO;
 import com.pip.studio.module.content.model.dto.CreativeRecordSummaryDTO;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -13,6 +14,10 @@ import org.apache.ibatis.annotations.Param;
  */
 @Mapper
 public interface TbContentItemMapper extends BaseMapper<TbContentItem> {
+    /** 从明确正文关联的不可变输入读取创作分类，不读可变 Brief 头。 */
+    List<ContentCreationOriginDTO> selectCreationOrigins(
+            @Param("workspaceId") Long workspaceId, @Param("bodyIds") List<Long> bodyIds);
+
     /** 按旧文章关联查询至多两条历史作品，保留重复关联的歧义证据。 */
     List<Long> findLegacyArticleContentItemIds(@Param("workspaceId") Long workspaceId,
             @Param("articleId") String articleId);

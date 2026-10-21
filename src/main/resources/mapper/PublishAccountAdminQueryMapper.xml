@@ -1,0 +1,283 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.publish.mapper.PublishAccountAdminQueryMapper">
+    <!-- 统计只扫描本页定位的 publish 事实；账号对不能拆成 workspace/account 两个独立 IN。 -->
+    <sql id="packageSource">
+        SELECT p.f_id, p.f_workspace_id, p.f_platform_account_id, p.f_platform_key,
+               p.f_content_item_id, p.f_plan_target_id, p.f_current_version_id,
+               p.f_scene_key, p.f_content_type, p.f_title, p.f_status, p.f_create_time
+        FROM tb_publish_package p
+        WHERE p.f_deleted = 0
+        <choose>
+            <when test="_parameter.containsKey('platformKeys')">
+                AND p.f_platform_key IN
+                <foreach collection="platformKeys" item="key" open="(" separator="," close=")">#{key}</foreach>
+            </when>
+            <when test="_parameter.containsKey('accounts')">
+                AND
+                <foreach collection="accounts" item="account" open="(" separator=" OR " close=")">
+                    (p.f_workspace_id = #{account.workspaceId} AND p.f_platform_account_id = #{account.accountId})
+                </foreach>
+            </when>
+            <otherwise>
+                AND p.f_workspace_id = #{workspaceId} AND p.f_platform_account_id = #{accountId}
+            </otherwise>
+        </choose>
+    </sql>
+
+    <sql id="attemptColumns">
+        a.f_id, a.f_workspace_id, a.f_publish_package_id, a.f_package_version_id,
+        a.f_platform_account_id, a.f_action_type, a.f_status, a.f_failure_category,
+        a.f_error_code, a.f_external_ref_id, a.f_started_time, a.f_finished_time, a.f_create_time
+    </sql>
+    <sql id="packageAttempts">
+        package_attempts AS (
+            SELECT <include refid="attemptColumns"/>
+            FROM tb_publish_attempt a
+            JOIN selected_packages p
+              ON p.f_workspace_id = a.f_workspace_id AND p.f_id = a.f_publish_package_id
+             AND p.f_platform_account_id = a.f_platform_account_id
+            WHERE a.f_deleted = 0
+        ),
+        selected_attempts AS (
+            SELECT DISTINCT ON (a.f_workspace_id, a.f_publish_package_id) <include refid="attemptColumns"/>
+            FROM package_attempts a
+            ORDER BY a.f_workspace_id, a.f_publish_package_id, a.f_create_time DESC, a.f_id DESC
+        )
+    </sql>
+    <!-- 正式交付与人工核对分别保留；迟到响应/执行观察不得取代正式回执。 -->
+    <sql id="receiptCtes">
+        effect_receipts AS (
+            SELECT DISTINCT ON (r.f_workspace_id, r.f_publish_attempt_id)
+                   r.f_id, r.f_workspace_id, r.f_publish_attempt_id, r.f_receipt_type,
+                   r.f_status, r.f_external_ref_id, r.f_received_time
+            FROM tb_publish_receipt r
+            JOIN selected_attempts a
+              ON a.f_workspace_id = r.f_workspace_id AND a.f_id = r.f_publish_attempt_id
+             AND a.f_publish_package_id = r.f_publish_package_id
+             AND a.f_platform_account_id = r.f_platform_account_id
+            JOIN selected_packages p
+              ON p.f_workspace_id = r.f_workspace_id AND p.f_id = r.f_publish_package_id
+             AND p.f_platform_account_id = r.f_platform_account_id AND p.f_platform_key = r.f_platform_key
+            WHERE r.f_deleted = 0
+              AND r.f_receipt_type IN ('draftSaved', 'wechatDraft', 'wechatNewspicDraft', 'accepted', 'handoffReady',
+                                      'handedOff', 'exported', 'manualReconciliation')
+            ORDER BY r.f_workspace_id, r.f_publish_attempt_id,
+                     r.f_received_time DESC NULLS LAST, r.f_id DESC
+        ),
+        accepted_receipts AS (
+            SELECT DISTINCT ON (r.f_workspace_id, r.f_publish_attempt_id)
+                   r.f_id, r.f_workspace_id, r.f_publish_attempt_id, r.f_received_time
+            FROM tb_publish_receipt r
+            JOIN selected_attempts a
+              ON a.f_workspace_id = r.f_workspace_id AND a.f_id = r.f_publish_attempt_id
+             AND a.f_publish_package_id = r.f_publish_package_id
+             AND a.f_platform_account_id = r.f_platform_account_id
+             AND a.f_action_type = 'submit' AND a.f_status = 'succeeded'
+             AND a.f_external_ref_id = r.f_external_ref_id
+            JOIN selected_packages p
+             ON p.f_workspace_id = r.f_workspace_id AND p.f_id = r.f_publish_package_id
+             AND p.f_platform_account_id = r.f_platform_account_id AND p.f_platform_key = r.f_platform_key
+            WHERE r.f_deleted = 0 AND r.f_receipt_type = 'accepted' AND r.f_status = 'succeeded'
+              AND r.f_received_time IS NOT NULL
+              AND NULLIF(BTRIM(r.f_external_ref_id), '') IS NOT NULL
+            ORDER BY r.f_workspace_id, r.f_publish_attempt_id, r.f_received_time DESC, r.f_id DESC
+        ),
+        provider_receipt_candidates AS (
+            SELECT DISTINCT ON (r.f_workspace_id, r.f_publish_attempt_id)
+                   r.f_id, r.f_workspace_id, r.f_publish_attempt_id, r.f_status, r.f_received_time,
+                   r.f_external_ref_id, r.f_provider_sequence, r.f_provider_event_id,
+                   r.f_provider_occurred_at_utc, r.f_meta_json
+            FROM tb_publish_receipt r
+            JOIN selected_attempts a
+              ON a.f_workspace_id = r.f_workspace_id AND a.f_id = r.f_publish_attempt_id
+             AND a.f_publish_package_id = r.f_publish_package_id
+             AND a.f_platform_account_id = r.f_platform_account_id
+            JOIN selected_packages p
+              ON p.f_workspace_id = r.f_workspace_id AND p.f_id = r.f_publish_package_id
+             AND p.f_platform_account_id = r.f_platform_account_id AND p.f_platform_key = r.f_platform_key
+            WHERE r.f_deleted = 0 AND r.f_receipt_type = 'providerStatus'
+            ORDER BY r.f_workspace_id, r.f_publish_attempt_id, r.f_provider_sequence DESC, r.f_id DESC
+        ),
+        provider_receipts AS (
+            SELECT r.f_id, r.f_workspace_id, r.f_publish_attempt_id, r.f_status, r.f_received_time
+            FROM provider_receipt_candidates r
+            JOIN selected_attempts a
+              ON a.f_workspace_id = r.f_workspace_id AND a.f_id = r.f_publish_attempt_id
+             AND a.f_action_type = 'submit' AND a.f_status = 'succeeded'
+             AND a.f_external_ref_id = r.f_external_ref_id
+            JOIN accepted_receipts ar
+              ON ar.f_workspace_id = r.f_workspace_id AND ar.f_publish_attempt_id = r.f_publish_attempt_id
+            WHERE r.f_provider_sequence &gt; 0 AND NULLIF(BTRIM(r.f_provider_event_id), '') IS NOT NULL
+              AND r.f_provider_occurred_at_utc IS NOT NULL AND r.f_received_time &gt;= ar.f_received_time
+              AND NULLIF(BTRIM(r.f_external_ref_id), '') IS NOT NULL
+              AND CASE WHEN r.f_meta_json IS JSON OBJECT THEN r.f_meta_json::json -&gt;&gt; 'source' END
+                  IN ('callback', 'query')
+        )
+    </sql>
+
+    <!-- 人工观察与正式平台审核各自保留；较新的正式审核不能被旧人工核对遮蔽。 -->
+    <sql id="usesProviderReceipt">
+        sr.f_id IS NOT NULL
+        AND (r.f_receipt_type IS DISTINCT FROM 'manualReconciliation' OR r.f_received_time IS NULL
+             OR sr.f_received_time &gt; r.f_received_time
+             OR (sr.f_received_time = r.f_received_time AND sr.f_id &gt; r.f_id))
+    </sql>
+    <!-- 公开结果只来自 submit 的 accepted 回执及独立 providerStatus；草稿/接力/导出/人工确认不计入。 -->
+    <sql id="deliveryStatus">
+        CASE
+            WHEN <include refid="usesProviderReceipt"/> THEN
+                CASE WHEN sr.f_status IN ('underReview', 'public', 'rejected', 'withdrawn') THEN sr.f_status
+                     ELSE 'needsAttention' END
+            WHEN r.f_receipt_type = 'manualReconciliation' AND r.f_status = 'effectConfirmed' THEN 'effectConfirmed'
+            WHEN r.f_receipt_type = 'manualReconciliation' AND r.f_status = 'noEffectConfirmed' THEN 'noEffectConfirmed'
+            WHEN a.f_id IS NULL THEN
+                CASE WHEN p.f_status = 'failed' THEN 'failed'
+                     WHEN p.f_status = 'unknown' THEN 'unknown'
+                     WHEN p.f_status = 'submitted' THEN 'pending'
+                     WHEN p.f_status IN ('prepared', 'preparing', 'awaitingConfirmation') THEN 'prepared'
+                     ELSE 'needsAttention' END
+            WHEN a.f_status IN ('pending', 'preparing', 'awaitingConfirmation') THEN 'pending'
+            WHEN a.f_status = 'running' THEN 'running'
+            WHEN a.f_status = 'failed' THEN 'failed'
+            WHEN a.f_status = 'unknown' THEN 'unknown'
+            WHEN a.f_status = 'canceled' THEN 'canceled'
+            WHEN a.f_status = 'succeeded' AND r.f_status = 'succeeded' THEN
+                CASE
+                    WHEN a.f_action_type IN ('saveDraft', 'createDraft')
+                         AND r.f_receipt_type IN ('draftSaved', 'wechatDraft', 'wechatNewspicDraft')
+                         AND a.f_external_ref_id = r.f_external_ref_id
+                         AND NULLIF(BTRIM(r.f_external_ref_id), '') IS NOT NULL THEN 'draftSaved'
+                    WHEN a.f_action_type = 'submit' AND r.f_receipt_type = 'accepted'
+                         AND a.f_external_ref_id = r.f_external_ref_id
+                         AND NULLIF(BTRIM(r.f_external_ref_id), '') IS NOT NULL THEN
+                        CASE WHEN sr.f_id IS NULL THEN 'accepted'
+                             WHEN sr.f_status IN ('underReview', 'public', 'rejected', 'withdrawn') THEN sr.f_status
+                             ELSE 'needsAttention' END
+                    WHEN a.f_action_type = 'handoff' AND r.f_receipt_type = 'handedOff' THEN 'handedOff'
+                    WHEN a.f_action_type = 'handoff' AND r.f_receipt_type = 'handoffReady' THEN 'handoffReady'
+                    WHEN a.f_action_type = 'export' AND r.f_receipt_type = 'exported' THEN 'exported'
+                    ELSE 'needsAttention'
+                END
+            ELSE 'needsAttention'
+        END
+    </sql>
+    <!-- createdTimeColumn 仅使用下面 include 中的静态 SQL 列，不接受请求参数。 -->
+    <sql id="recordProjection">
+        SELECT p.f_workspace_id AS workspaceId, p.f_platform_account_id AS accountId,
+               p.f_id AS publishPackageId, COALESCE(a.f_package_version_id, p.f_current_version_id) AS packageVersionId,
+               COALESCE(p.f_content_item_id, plan.f_content_item_id) AS contentItemId,
+               plan.f_id AS planId, t.f_id AS planTargetId, a.f_id AS attemptId,
+               CASE WHEN <include refid="usesProviderReceipt"/> THEN ar.f_id ELSE r.f_id END AS receiptId,
+               sr.f_id AS providerReceiptId, p.f_platform_key AS platformKey,
+               COALESCE(v.f_scene_key, p.f_scene_key) AS sceneKey, p.f_content_type AS contentType,
+               p.f_title AS title, p.f_status AS packageStatus, a.f_status AS attemptStatus,
+               COALESCE(a.f_action_type, t.f_delivery_action) AS actionType,
+               <include refid="deliveryStatus"/> AS deliveryStatus,
+               CASE WHEN <include refid="usesProviderReceipt"/> THEN 'accepted' ELSE r.f_receipt_type END AS receiptType,
+               CASE WHEN <include refid="usesProviderReceipt"/> THEN 'succeeded' ELSE r.f_status END AS receiptStatus,
+               sr.f_status AS providerStatus,
+               a.f_failure_category AS failureCategory, a.f_error_code AS errorCode,
+               NULLIF(BTRIM(a.f_external_ref_id), '') IS NOT NULL AS externalRefPresent,
+               ${createdTimeColumn} AS createdTime, a.f_started_time AS startedTime,
+               a.f_finished_time AS finishedTime,
+               CASE WHEN <include refid="usesProviderReceipt"/> THEN sr.f_received_time ELSE r.f_received_time END AS receivedTime,
+               COALESCE(v.f_content_body_id, plan.f_content_body_id) AS contentBodyId,
+               NULL::text AS creationMode, NULL::text AS creationMethod
+        FROM selected_packages p
+        LEFT JOIN selected_attempts a
+          ON a.f_workspace_id = p.f_workspace_id AND a.f_publish_package_id = p.f_id
+         AND a.f_platform_account_id = p.f_platform_account_id
+        LEFT JOIN tb_publish_package_version v
+          ON v.f_workspace_id = p.f_workspace_id AND v.f_id = COALESCE(a.f_package_version_id, p.f_current_version_id)
+         AND v.f_publish_package_id = p.f_id AND v.f_platform_account_id = p.f_platform_account_id
+         AND v.f_platform_key = p.f_platform_key AND v.f_deleted = 0
+        LEFT JOIN tb_publish_plan_target t
+          ON t.f_workspace_id = p.f_workspace_id AND t.f_id = p.f_plan_target_id
+         AND t.f_publish_package_id = p.f_id AND t.f_platform_account_id = p.f_platform_account_id
+         AND t.f_platform_key = p.f_platform_key AND t.f_deleted = 0
+        LEFT JOIN tb_publish_plan plan
+          ON plan.f_workspace_id = p.f_workspace_id AND plan.f_id = t.f_plan_id AND plan.f_deleted = 0
+        LEFT JOIN effect_receipts r ON r.f_workspace_id = a.f_workspace_id AND r.f_publish_attempt_id = a.f_id
+        LEFT JOIN accepted_receipts ar ON ar.f_workspace_id = a.f_workspace_id AND ar.f_publish_attempt_id = a.f_id
+        LEFT JOIN provider_receipts sr ON sr.f_workspace_id = a.f_workspace_id AND sr.f_publish_attempt_id = a.f_id
+    </sql>
+    <sql id="statisticsCtes">
+        <include refid="packageAttempts"/>,
+        <include refid="receiptCtes"/>,
+        attempt_counts AS (
+            SELECT a.f_workspace_id, a.f_publish_package_id, COUNT(*) AS attemptCount,
+                   MAX(a.f_started_time) AS lastAttemptTime
+            FROM package_attempts a GROUP BY a.f_workspace_id, a.f_publish_package_id
+        ),
+        record_projection AS (
+            <include refid="recordProjection"><property name="createdTimeColumn" value="p.f_create_time"/></include>
+        )
+    </sql>
+    <sql id="statisticCounts">
+        COUNT(*) AS packageCount, COALESCE(SUM(ac.attemptCount), 0)::bigint AS attemptCount,
+        COUNT(*) FILTER (WHERE rp.deliveryStatus = 'draftSaved') AS draftSavedCount,
+        COUNT(*) FILTER (WHERE rp.deliveryStatus = 'accepted') AS acceptedCount,
+        COUNT(*) FILTER (WHERE rp.deliveryStatus = 'underReview') AS underReviewCount,
+        COUNT(*) FILTER (WHERE rp.deliveryStatus = 'public') AS publicCount,
+        COUNT(*) FILTER (WHERE rp.deliveryStatus = 'failed') AS failedCount,
+        COUNT(*) FILTER (WHERE rp.deliveryStatus = 'unknown') AS unknownCount,
+        MAX(ac.lastAttemptTime) AS lastAttemptTime
+    </sql>
+
+    <select id="selectPlatformStatistics" resultType="com.pip.studio.module.publish.model.dto.PublishManagementStatisticsRowDTO" useCache="false">
+        WITH selected_packages AS (<include refid="packageSource"/>),
+        <include refid="statisticsCtes"/>
+        SELECT rp.platformKey AS platformKey, <include refid="statisticCounts"/>
+        FROM record_projection rp
+        LEFT JOIN attempt_counts ac
+          ON ac.f_workspace_id = rp.workspaceId AND ac.f_publish_package_id = rp.publishPackageId
+        GROUP BY rp.platformKey
+    </select>
+    <select id="selectAccountStatistics" resultType="com.pip.studio.module.publish.model.dto.PublishManagementStatisticsRowDTO" useCache="false">
+        WITH selected_packages AS (<include refid="packageSource"/>),
+        <include refid="statisticsCtes"/>
+        SELECT rp.workspaceId AS workspaceId, rp.accountId AS accountId, <include refid="statisticCounts"/>
+        FROM record_projection rp
+        LEFT JOIN attempt_counts ac
+          ON ac.f_workspace_id = rp.workspaceId AND ac.f_publish_package_id = rp.publishPackageId
+        GROUP BY rp.workspaceId, rp.accountId
+    </select>
+    <select id="countAccountPackages" resultType="long" useCache="false">
+        SELECT COUNT(*) FROM tb_publish_package p
+        WHERE p.f_workspace_id = #{workspaceId} AND p.f_platform_account_id = #{accountId} AND p.f_deleted = 0
+    </select>
+    <select id="selectAccountPackagePage" resultType="com.pip.studio.module.publish.model.dto.PublishAccountRecordDTO" useCache="false">
+        WITH selected_packages AS (
+            <include refid="packageSource"/>
+            ORDER BY p.f_create_time DESC, p.f_id DESC LIMIT #{limit} OFFSET #{offset}
+        ),
+        <include refid="packageAttempts"/>,
+        <include refid="receiptCtes"/>
+        <include refid="recordProjection"><property name="createdTimeColumn" value="p.f_create_time"/></include>
+        ORDER BY p.f_create_time DESC, p.f_id DESC
+    </select>
+    <select id="countAccountAttempts" resultType="long" useCache="false">
+        SELECT COUNT(*) FROM tb_publish_attempt a
+        JOIN tb_publish_package p
+          ON p.f_workspace_id = a.f_workspace_id AND p.f_id = a.f_publish_package_id
+         AND p.f_platform_account_id = a.f_platform_account_id AND p.f_deleted = 0
+        WHERE a.f_workspace_id = #{workspaceId} AND a.f_platform_account_id = #{accountId} AND a.f_deleted = 0
+    </select>
+    <select id="selectAccountAttemptPage" resultType="com.pip.studio.module.publish.model.dto.PublishAccountRecordDTO" useCache="false">
+        WITH selected_packages AS (<include refid="packageSource"/>),
+        selected_attempts AS (
+            SELECT <include refid="attemptColumns"/>
+            FROM tb_publish_attempt a
+            JOIN selected_packages p
+              ON p.f_workspace_id = a.f_workspace_id AND p.f_id = a.f_publish_package_id
+             AND p.f_platform_account_id = a.f_platform_account_id
+            WHERE a.f_workspace_id = #{workspaceId} AND a.f_platform_account_id = #{accountId} AND a.f_deleted = 0
+            ORDER BY a.f_create_time DESC, a.f_id DESC LIMIT #{limit} OFFSET #{offset}
+        ),
+        <include refid="receiptCtes"/>
+        <include refid="recordProjection"><property name="createdTimeColumn" value="a.f_create_time"/></include>
+        WHERE a.f_id IS NOT NULL
+        ORDER BY a.f_create_time DESC, a.f_id DESC
+    </select>
+</mapper>

@@ -68,6 +68,9 @@ public class AuthFilter implements Filter {
                 requestURI.startsWith("/fix/") ||
                 isStaticResource(requestURI) ||
                 isAnonymousUserApi(requestURI) ||
+                // 原生 video 不能携带登录请求头；仅此资源接口由 Service 校验单媒体短期凭证。
+                ("/inspiration/subscription/item/media/stream".equals(requestURI)
+                        && ("GET".equals(req.getMethod()) || "HEAD".equals(req.getMethod()))) ||
                 ("/publish/testReview/callback".equals(requestURI)
                         && environment.acceptsProfiles(Profiles.of("test & !prod")))) {
             filterChain.doFilter(request, response);

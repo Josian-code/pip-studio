@@ -13,6 +13,12 @@ import java.util.Collection;
 @Mapper
 public interface TbInspirationIndustryRelationMapper extends BaseMapper<TbInspirationIndustryRelation> {
 
+    /** 仅回收已物理删除来源的自动关系，人工分类及其历史记录不在清理范围。 */
+    int physicalDeleteAutomaticForTargets(
+            @Param("targetType") String targetType,
+            @Param("targetIds") Collection<Long> targetIds
+    );
+
     /**
      * 批量写入自动或人工行业关系；相同目标和行业已存在时更新分类证据。
      *

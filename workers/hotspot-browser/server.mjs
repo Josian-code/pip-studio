@@ -10,7 +10,9 @@ import {
   settleRenderedPage,
   withNavigationRetry,
 } from "./page-policy.mjs";
-import { assertPublicHttpUrl } from "./security.mjs";
+import { safeHttpUrl } from "./security.mjs";
+import { createEgressProxy } from "./egress-proxy.mjs";
+import { closeContext, createBrowserRuntime } from "./browser-runtime.mjs";
 
 const require = createRequire(import.meta.url);
 const readabilityScript = require.resolve("@mozilla/readability/Readability.js");
@@ -24,17 +26,16 @@ const maxSubrequests = positiveInt(process.env.PIP_BROWSER_MAX_SUBREQUESTS, 180)
 const minimumSettleMillis = positiveInt(process.env.PIP_BROWSER_MINIMUM_SETTLE_MILLIS, 1400);
 const maximumSettleMillis = positiveInt(process.env.PIP_BROWSER_MAXIMUM_SETTLE_MILLIS, 3500);
 const proxyServer = String(process.env.PIP_BROWSER_PROXY_SERVER || "").trim();
-const allowFakeIpNetwork = proxyServer.length > 0
-  && String(process.env.PIP_BROWSER_ALLOW_FAKE_IP_NETWORK || "").trim().toLowerCase() === "true";
+const allowFakeIpNetwork = String(process.env.PIP_BROWSER_ALLOW_FAKE_IP_NETWORK || "").toLowerCase() === "true";
 const dnsCache = new Map();
 let activeRequests = 0;
-let browserPromise;
+const browserRuntime = createBrowserRuntime(chromium);
 
 const server = http.createServer(async (request, response) => {
   response.setHeader("Content-Type", "application/json; charset=utf-8");
   response.setHeader("Cache-Control", "no-store");
   if (request.method === "GET" && request.url === "/health") {
-    return send(response, 200, { ok: true, activeRequests, maxConcurrency });
+    return send(response, browserRuntime.healthy ? 200 : 503, { ok: browserRuntime.healthy, activeRequests, maxConcurrency });
   }
   if (request.method !== "POST" || request.url !== "/extract") {
     return send(response, 404, { ok: false, error: "not_found" });
@@ -47,16 +48,24 @@ const server = http.createServer(async (request, response) => {
     return send(response, 429, { ok: false, error: "busy" });
   }
   activeRequests += 1;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(new RequestError(504, "extract_timeout")), requestTimeoutMillis);
+  const disconnected = () => { if (!response.writableEnded) controller.abort(new RequestError(499, "client_disconnected")); };
+  response.once("close", disconnected);
   try {
     const payload = await readJson(request, maxRequestBytes, requestTimeoutMillis);
-    const url = await assertPublicHttpUrl(payload?.url, dnsCache, { allowFakeIpNetwork });
-    const result = await extractRendered(url.toString());
+    controller.signal.throwIfAborted();
+    const url = safeHttpUrl(payload?.url);
+    if (!url) throw new RequestError(403, "blocked_url");
+    const result = await extractRendered(url.toString(), controller.signal);
     return send(response, 200, { ok: true, ...result });
   } catch (error) {
     const code = error instanceof RequestError ? error.code : String(error?.message || "extract_failed");
     const status = error instanceof RequestError ? error.status : code.startsWith("blocked_") ? 403 : 422;
     return send(response, status, { ok: false, error: code });
   } finally {
+    clearTimeout(timeout);
+    response.removeListener("close", disconnected);
     activeRequests -= 1;
   }
 });
@@ -65,22 +74,35 @@ server.requestTimeout = requestTimeoutMillis + 2_000;
 server.headersTimeout = requestTimeoutMillis + 3_000;
 server.listen(port, "0.0.0.0");
 
-async function extractRendered(url) {
-  const browser = await browserInstance();
-  const context = await browser.newContext({
+async function extractRendered(url, signal) {
+  const proxy = await createEgressProxy({ upstream: proxyServer, cache: dnsCache, signal, allowFakeIpNetwork, maxRequests: maxSubrequests });
+  let context;
+  let aborted;
+  const abortPromise = new Promise((_, reject) => {
+    aborted = () => reject(signal.reason);
+    signal.addEventListener("abort", aborted, { once: true });
+    if (signal.aborted) aborted();
+  });
+  const work = async () => {
+  await proxy.validate(url);
+  const browser = await browserRuntime.get();
+  signal.throwIfAborted();
+  context = await browser.newContext({
+    proxy: { server: proxy.url, bypass: "<-loopback>" },
     bypassCSP: true,
     serviceWorkers: "block",
     userAgent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/124 Safari/537.36",
   });
+  if (signal.aborted) { await closeContext(context, browserRuntime); signal.throwIfAborted(); }
   let subrequests = 0;
   try {
+    await context.routeWebSocket("**/*", (socket) => socket.close());
     await context.route("**/*", async (route) => {
       try {
         subrequests += 1;
         if (subrequests > maxSubrequests) return route.abort("blockedbyclient");
         const resourceType = route.request().resourceType();
         if (["image", "media", "font"].includes(resourceType)) return route.abort("blockedbyclient");
-        await assertPublicHttpUrl(route.request().url(), dnsCache, { allowFakeIpNetwork });
         return route.continue();
       } catch {
         return route.abort("blockedbyclient");
@@ -95,8 +117,8 @@ async function extractRendered(url) {
           minimumWaitMillis: minimumSettleMillis,
           maximumWaitMillis: maximumSettleMillis,
         });
-        const rendered = await page.content();
-        if (Buffer.byteLength(rendered, "utf8") > maxRenderedBytes) {
+        const renderedBytes = Buffer.byteLength(await page.content(), "utf8");
+        if (renderedBytes > maxRenderedBytes) {
           throw new RequestError(413, "rendered_dom_too_large");
         }
         await page.addScriptTag({ path: readabilityScript });
@@ -240,17 +262,16 @@ async function extractRendered(url) {
       version: "playwright-1.61.1+mozilla-readability-0.6.0+settle-v1",
     };
   } finally {
-    await context.close();
+    await closeContext(context, browserRuntime);
   }
-}
-
-function browserInstance() {
-  browserPromise ??= chromium.launch({
-    headless: true,
-    args: ["--disable-dev-shm-usage", "--no-sandbox"],
-    ...(proxyServer ? { proxy: { server: proxyServer } } : {}),
-  });
-  return browserPromise;
+  };
+  try {
+    return await Promise.race([work(), abortPromise]);
+  } finally {
+    signal.removeEventListener("abort", aborted);
+    proxy.close();
+    if (context) await closeContext(context, browserRuntime);
+  }
 }
 
 function readJson(request, byteLimit, timeoutMillis) {
@@ -311,8 +332,7 @@ class RequestError extends Error {
 }
 
 async function shutdown() {
-  const browser = await browserPromise;
-  if (browser) await browser.close();
+  browserRuntime.kill();
   server.close(() => process.exit(0));
 }
 

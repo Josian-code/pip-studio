@@ -17,6 +17,7 @@ export { usePublishRecordsRuntime } from "./model/runtime/usePublishRecordsRunti
 export { default as PublishConfirmationRouteView } from "./ui/PublishConfirmationRouteView.vue";
 export { default as PublishRecordsRouteView } from "./ui/PublishRecordsRouteView.vue";
 export { default as PublishPlanRouteView } from "./ui/PublishPlanRouteView.vue";
+export { default as AccountSceneCapabilitiesPanel } from "./ui/AccountSceneCapabilitiesPanel.vue";
 export type {
   ContentItemId,
   PublishDeleteCommandPayload,

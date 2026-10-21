@@ -143,7 +143,17 @@
 
     <select id="listLatestHeatObservations"
             resultType="com.pip.studio.module.inspiration.entity.TbInspirationItemObservation">
-        WITH ranked AS (
+        WITH requested_items AS (
+            SELECT DISTINCT requested.channel_item_id
+            FROM (VALUES
+                <foreach collection="channelItemIds" item="channelItemId" separator=",">
+                    (CAST(#{channelItemId} AS bigint))
+                </foreach>
+            ) AS requested(channel_item_id)
+        )
+        SELECT latest.*
+        FROM requested_items requested
+        CROSS JOIN LATERAL (
             SELECT
                 observation.f_observation_date AS "observationDate",
                 observation.f_id AS "id",
@@ -153,38 +163,20 @@
                 observation.f_rank_no AS "rankNo",
                 observation.f_raw_heat_value AS "rawHeatValue",
                 observation.f_heat_score AS "heatScore",
-                observation.f_observation_status AS "observationStatus",
-                ROW_NUMBER() OVER (
-                    PARTITION BY observation.f_channel_item_id
-                    ORDER BY observation.f_captured_time DESC, observation.f_id DESC
-                ) AS row_no
+                observation.f_observation_status AS "observationStatus"
             FROM tb_inspiration_item_observation observation
-            WHERE observation.f_channel_item_id IN
-            <foreach collection="channelItemIds" item="channelItemId"
-                     open="(" separator="," close=")">
-                #{channelItemId}
-            </foreach>
+            WHERE observation.f_channel_item_id = requested.channel_item_id
               AND observation.f_observation_date &gt;= #{cutoffDate}
               AND observation.f_observation_date &lt; (CAST(#{capturedBefore} AS date) + 1)
               AND observation.f_captured_time &lt; #{capturedBefore}
               AND observation.f_hit_in_record = true
               AND observation.f_observation_status = 'observed'
-        )
-        SELECT
-            ranked."observationDate",
-            ranked."id",
-            ranked."collectRecordId",
-            ranked."channelItemId",
-            ranked."capturedTime",
-            ranked."rankNo",
-            ranked."rawHeatValue",
-            ranked."heatScore",
-            ranked."observationStatus"
-        FROM ranked
-        WHERE ranked.row_no &lt;= 2
-        ORDER BY ranked."channelItemId",
-                 ranked."capturedTime" DESC,
-                 ranked."id" DESC
+            ORDER BY observation.f_captured_time DESC, observation.f_id DESC
+            LIMIT 2
+        ) latest
+        ORDER BY latest."channelItemId",
+                 latest."capturedTime" DESC,
+                 latest."id" DESC
     </select>
 
     <select id="listPendingHeatRankWindows"
@@ -336,7 +328,10 @@
             <when test="channelKey != null and channelKey != ''">
                 WITH ranked_observation AS (
                     SELECT
-                        observation.*,
+                        observation.f_observation_date,
+                        observation.f_id,
+                        observation.f_hotspot_item_id,
+                        observation.f_captured_time,
                         CAST(ROW_NUMBER() OVER (
                             PARTITION BY observation.f_collect_record_id
                             ORDER BY
@@ -353,12 +348,14 @@
                      AND channel.f_channel_key = #{channelKey}
                      AND channel.f_deleted = 0
                     WHERE observation.f_captured_time &gt;= #{sinceTime}
+                      AND observation.f_observation_date &gt;= CAST(#{sinceTime} AS date)
                 ),
                 target_observation AS (
                     SELECT DISTINCT ON (f_captured_time) *
                     FROM ranked_observation
                     WHERE f_hotspot_item_id = #{hotspotItemId}
                     ORDER BY f_captured_time DESC, f_id DESC
+                    LIMIT #{limit}
                 )
                 SELECT
                     observation.f_observation_date AS "observationDate",
@@ -370,7 +367,7 @@
                     observation.f_captured_time AS "capturedTime",
                     observation.f_hit_in_record AS "hitInRecord",
                     observation.f_rank_no AS "rankNo",
-                    observation.scope_heat_rank_no AS "heatRankNo",
+                    target.scope_heat_rank_no AS "heatRankNo",
                     observation.f_heat_source AS "heatSource",
                     observation.f_raw_heat_text AS "rawHeatText",
                     observation.f_raw_heat_value AS "rawHeatValue",
@@ -387,7 +384,10 @@
                     observation.f_tracking_tier AS "trackingTier",
                     observation.f_tracking_until AS "trackingUntil",
                     observation.f_create_time AS "createTime"
-                FROM target_observation observation
+                FROM target_observation target
+                JOIN tb_inspiration_item_observation observation
+                  ON observation.f_observation_date = target.f_observation_date
+                 AND observation.f_id = target.f_id
                 ORDER BY observation.f_captured_time DESC, observation.f_id DESC
                 LIMIT #{limit}
             </when>
@@ -424,6 +424,7 @@
             FROM tb_inspiration_item_observation
             WHERE f_hotspot_item_id = #{hotspotItemId}
               AND f_captured_time &gt;= #{sinceTime}
+              AND f_observation_date &gt;= CAST(#{sinceTime} AS date)
             ORDER BY f_captured_time DESC, f_id DESC
         ) observation
         ORDER BY observation.f_captured_time DESC, observation.f_id DESC

@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.account.mapper.TbPlatformApplicationMapper">
+    <!-- 有界 SQL 投影，配置只存在平台行内；不是数据库视图或新的配置表。 -->
+    <sql id="storedRows">
+        SELECT directory.f_platform_key AS f_platform_key,
+               CAST(member -&gt;&gt; 'applicationKey' AS text) AS f_application_key,
+               CAST(member -&gt;&gt; 'applicationName' AS text) AS f_application_name,
+               CAST(member -&gt;&gt; 'credentialRef' AS text) AS f_credential_ref,
+               CAST(member -&gt;&gt; 'authType' AS text) AS f_auth_type,
+               CAST(member -&gt;&gt; 'scopesJson' AS text) AS f_scopes_json,
+               CAST(member -&gt;&gt; 'callbackPolicy' AS text) AS f_callback_policy,
+               CAST(member -&gt;&gt; 'tokenRefreshPolicy' AS text) AS f_token_refresh_policy,
+               CAST(member -&gt;&gt; 'revokePolicy' AS text) AS f_revoke_policy,
+               CAST(member -&gt;&gt; 'externalIdentityMappingJson' AS text) AS f_external_identity_mapping_json,
+               CAST(member -&gt;&gt; 'appVersion' AS text) AS f_app_version,
+               CAST(member -&gt;&gt; 'status' AS text) AS f_status,
+               CAST(member -&gt;&gt; 'disabledReason' AS text) AS f_disabled_reason,
+               CAST(member -&gt;&gt; 'createUserId' AS bigint) AS f_create_user_id,
+               CAST(member -&gt;&gt; 'updateUserId' AS bigint) AS f_update_user_id,
+               CAST(member -&gt;&gt; 'id' AS bigint) AS f_id,
+               CAST(member -&gt;&gt; 'refreshTime' AS bigint) AS f_refresh_time,
+               CAST(member -&gt;&gt; 'version' AS bigint) AS f_version,
+               CAST(member -&gt;&gt; 'deleted' AS integer) AS f_deleted,
+               CAST(member -&gt;&gt; 'createTime' AS timestamp) AS f_create_time,
+               CAST(member -&gt;&gt; 'updateTime' AS timestamp) AS f_update_time
+        FROM tb_social_platform directory
+        CROSS JOIN LATERAL jsonb_array_elements(COALESCE(directory.f_publish_config_json::jsonb -&gt; 'applications', '[]'::jsonb)) AS entries(member)
+        WHERE directory.f_deleted = 0 AND COALESCE(CAST(member -&gt;&gt; 'deleted' AS integer), 0) = 0
+    </sql>
+    <sql id="resultColumns">f_platform_key AS platformKey,
+               f_application_key AS applicationKey,
+               f_application_name AS applicationName,
+               f_credential_ref AS credentialRef,
+               f_auth_type AS authType,
+               f_scopes_json AS scopesJson,
+               f_callback_policy AS callbackPolicy,
+               f_token_refresh_policy AS tokenRefreshPolicy,
+               f_revoke_policy AS revokePolicy,
+               f_external_identity_mapping_json AS externalIdentityMappingJson,
+               f_app_version AS appVersion,
+               f_status AS status,
+               f_disabled_reason AS disabledReason,
+               f_create_user_id AS createUserId,
+               f_update_user_id AS updateUserId,
+               f_id AS id,
+               f_refresh_time AS refreshTime,
+               f_version AS version,
+               f_deleted AS deleted,
+               f_create_time AS createTime,
+               f_update_time AS updateTime</sql>
+    <select id="selectList" resultType="com.pip.studio.module.account.entity.TbPlatformApplication">
+        SELECT <include refid="resultColumns"/>
+        FROM (<include refid="storedRows"/>) config
+        <if test="ew != null">${ew.customSqlSegment}</if>
+    </select>
+    <select id="selectById" resultType="com.pip.studio.module.account.entity.TbPlatformApplication">
+        SELECT <include refid="resultColumns"/>
+        FROM (<include refid="storedRows"/>) config WHERE f_id = #{id}
+    </select>
+    <select id="selectCount" resultType="java.lang.Long">
+        SELECT COUNT(*) FROM (<include refid="storedRows"/>) config
+        <if test="ew != null">${ew.customSqlSegment}</if>
+    </select>
+    <!-- INSERT 命令仍复用项目 ASSIGN_ID；实际向所属平台集合追加一个成员。 -->
+    <insert id="insert">
+        UPDATE tb_social_platform directory
+        SET f_publish_config_json = jsonb_set(COALESCE(directory.f_publish_config_json::jsonb, '{}'::jsonb),
+                '{applications}', COALESCE(directory.f_publish_config_json::jsonb -&gt; 'applications', '[]'::jsonb) || jsonb_build_object(
+                    'platformKey', CAST(#{platformKey} AS text),
+                    'applicationKey', CAST(#{applicationKey} AS text),
+                    'applicationName', CAST(#{applicationName} AS text),
+                    'credentialRef', CAST(#{credentialRef} AS text),
+                    'authType', CAST(#{authType} AS text),
+                    'scopesJson', CAST(#{scopesJson} AS text),
+                    'callbackPolicy', CAST(#{callbackPolicy} AS text),
+                    'tokenRefreshPolicy', CAST(#{tokenRefreshPolicy} AS text),
+                    'revokePolicy', CAST(#{revokePolicy} AS text),
+                    'externalIdentityMappingJson', CAST(#{externalIdentityMappingJson} AS text),
+                    'appVersion', CAST(#{appVersion} AS text),
+                    'status', CAST(#{status} AS text),
+                    'disabledReason', CAST(#{disabledReason} AS text),
+                    'createUserId', CAST(#{createUserId} AS bigint),
+                    'updateUserId', CAST(#{updateUserId} AS bigint),
+                    'id', CAST(#{id} AS bigint),
+                    'refreshTime', COALESCE(CAST(#{refreshTime} AS bigint), 0),
+                    'version', COALESCE(CAST(#{version} AS bigint), 0),
+                    'deleted', COALESCE(CAST(#{deleted} AS integer), 0),
+                    'createTime', COALESCE(CAST(#{createTime} AS timestamp), CURRENT_TIMESTAMP::timestamp),
+                    'updateTime', CURRENT_TIMESTAMP::timestamp))::text,
+            f_update_time = CURRENT_TIMESTAMP
+        WHERE directory.f_platform_key = #{platformKey} AND directory.f_deleted = 0
+          AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(directory.f_publish_config_json::jsonb -&gt; 'applications', '[]'::jsonb)) AS entries(member)
+                WHERE member -&gt;&gt; 'applicationKey' = #{applicationKey})
+    </insert>
+    <!-- 项目乐观锁插件写入 et.version 新值和原版本；只替换目标成员，保留其余成员及平台 CAS。 -->
+    <update id="updateById">
+        UPDATE tb_social_platform directory
+        SET f_publish_config_json = jsonb_set(directory.f_publish_config_json::jsonb, '{applications}',
+                (SELECT jsonb_agg(CASE WHEN CAST(member -&gt;&gt; 'id' AS bigint) = #{et.id}
+                    THEN member || jsonb_build_object(
+                    'platformKey', CAST(#{et.platformKey} AS text),
+                    'applicationKey', CAST(#{et.applicationKey} AS text),
+                    'applicationName', CAST(#{et.applicationName} AS text),
+                    'credentialRef', CAST(#{et.credentialRef} AS text),
+                    'authType', CAST(#{et.authType} AS text),
+                    'scopesJson', CAST(#{et.scopesJson} AS text),
+                    'callbackPolicy', CAST(#{et.callbackPolicy} AS text),
+                    'tokenRefreshPolicy', CAST(#{et.tokenRefreshPolicy} AS text),
+                    'revokePolicy', CAST(#{et.revokePolicy} AS text),
+                    'externalIdentityMappingJson', CAST(#{et.externalIdentityMappingJson} AS text),
+                    'appVersion', CAST(#{et.appVersion} AS text),
+                    'status', CAST(#{et.status} AS text),
+                    'disabledReason', CAST(#{et.disabledReason} AS text),
+                    'createUserId', CAST(#{et.createUserId} AS bigint),
+                    'updateUserId', CAST(#{et.updateUserId} AS bigint),
+                    'id', CAST(#{et.id} AS bigint),
+                    'refreshTime', COALESCE(CAST(#{et.refreshTime} AS bigint), 0),
+                    'version', CAST(#{et.version} AS bigint),
+                    'deleted', COALESCE(CAST(#{et.deleted} AS integer), 0),
+                    'createTime', COALESCE(CAST(#{et.createTime} AS timestamp), CURRENT_TIMESTAMP::timestamp),
+                    'updateTime', CURRENT_TIMESTAMP::timestamp) ELSE member END ORDER BY ordinal)
+                 FROM jsonb_array_elements(COALESCE(directory.f_publish_config_json::jsonb -&gt; 'applications', '[]'::jsonb)) WITH ORDINALITY AS entries(member, ordinal)))::text,
+            f_update_time = CURRENT_TIMESTAMP
+        WHERE directory.f_platform_key = #{et.platformKey} AND directory.f_deleted = 0
+          AND EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(directory.f_publish_config_json::jsonb -&gt; 'applications', '[]'::jsonb)) AS entries(member)
+                WHERE CAST(member -&gt;&gt; 'id' AS bigint) = #{et.id}
+                  AND CAST(member -&gt;&gt; 'version' AS bigint) = #{MP_OPTLOCK_VERSION_ORIGINAL}
+                  AND COALESCE(CAST(member -&gt;&gt; 'deleted' AS integer), 0) = 0)
+    </update>
+</mapper>

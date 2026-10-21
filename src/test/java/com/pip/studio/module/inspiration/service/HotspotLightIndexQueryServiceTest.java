@@ -390,6 +390,7 @@ class HotspotLightIndexQueryServiceTest {
         when(industryMapper.selectList(any())).thenReturn(List.of(industry("ai", "AI"), industry("tech", "科技")));
 
         HotspotDetailVO result = service().detailFromPostgres(101L);
+        verify(itemMapper, never()).listGlobalHeatRanks(any(), any());
 
         assertThat(result.getItem().getId()).isEqualTo(101L);
         assertThat(result.getItem().getDisplayTitle()).isEqualTo("AI 模型发布新版本");

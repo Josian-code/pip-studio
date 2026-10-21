@@ -345,7 +345,7 @@ class CreativeReplicaAnalysisServiceTest {
                 CreationMethodEnum.REPLICA, CreationContentTypeEnum.ARTICLE, null, 77L, null,
                 "原创意图", CreativeRequirementsDTO.empty(), List.of(), null);
         var preview = new CreativeBriefPreviewDTO(input, null,
-                new CreativeRequirementMergeDTO(CreativeRequirementsDTO.empty(), List.of(), List.of()),
+                new CreativeRequirementMergeDTO(CreativeRequirementsDTO.empty(), List.of(), List.of(), null),
                 List.of(), true, false);
         return new CreativeBriefSnapshotDTO(42L, 11L, 3L, 1,
                 CreativeBriefStatusEnum.INCOMPLETE, 91L, preview);

@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.account.mapper.TbAccountProfileMapper">
+    <!-- 保留逻辑画像 DTO/ID/CAS；当前画像只存在账号行。 -->
+    <sql id="storedRows">
+        SELECT f_workspace_id AS f_workspace_id,
+               f_id AS f_platform_account_id,
+               f_profile_version AS f_profile_version,
+               f_profile_schema_version AS f_profile_schema_version,
+               f_profile_source AS f_profile_source,
+               f_language_tag AS f_language_tag,
+               f_ip_positioning AS f_ip_positioning,
+               f_domain AS f_domain,
+               f_content_columns_json AS f_content_columns_json,
+               f_target_audience AS f_target_audience,
+               f_persona AS f_persona,
+               f_writing_style AS f_writing_style,
+               f_visual_style AS f_visual_style,
+               (COALESCE(f_constraint_json::jsonb, '{}'::jsonb) || CASE WHEN COALESCE(f_content_defaults_json, '{}') NOT IN ('{}', 'null') THEN jsonb_build_object('contentDefaults', f_content_defaults_json::jsonb) ELSE '{}'::jsonb END)::text AS f_constraint_json,
+               f_profile_meta_json AS f_meta_json,
+               f_content_types_json AS f_content_types_json,
+               f_profile_create_user_id AS f_create_user_id,
+               f_profile_update_user_id AS f_update_user_id,
+               f_profile_id AS f_id,
+               f_profile_refresh_time AS f_refresh_time,
+               f_profile_storage_version AS f_version,
+               0 AS f_deleted,
+               f_profile_create_time AS f_create_time,
+               f_profile_update_time AS f_update_time
+        FROM tb_platform_account WHERE f_profile_id IS NOT NULL AND f_deleted = 0
+    </sql>
+    <sql id="resultColumns">f_workspace_id AS workspaceId,
+               f_platform_account_id AS platformAccountId,
+               f_profile_version AS profileVersion,
+               f_profile_schema_version AS profileSchemaVersion,
+               f_profile_source AS profileSource,
+               f_language_tag AS languageTag,
+               f_ip_positioning AS ipPositioning,
+               f_domain AS domain,
+               f_content_columns_json AS topicsJson,
+               f_target_audience AS audience,
+               f_persona AS writingPersona,
+               f_writing_style AS styleProfile,
+               f_visual_style AS visualStyle,
+               f_constraint_json AS constraintJson,
+               f_meta_json AS metaJson,
+               f_content_types_json AS contentTypesJson,
+               f_create_user_id AS createUserId,
+               f_update_user_id AS updateUserId,
+               f_id AS id,
+               f_refresh_time AS refreshTime,
+               f_version AS version,
+               f_deleted AS deleted,
+               f_create_time AS createTime,
+               f_update_time AS updateTime</sql>
+    <select id="selectList" resultType="com.pip.studio.module.account.entity.TbAccountProfile">
+        SELECT <include refid="resultColumns"/> FROM (<include refid="storedRows"/>) profile
+        <if test="ew != null">${ew.customSqlSegment}</if>
+    </select>
+    <select id="selectById" resultType="com.pip.studio.module.account.entity.TbAccountProfile">
+        SELECT <include refid="resultColumns"/> FROM (<include refid="storedRows"/>) profile WHERE f_id = #{id}
+    </select>
+    <select id="selectCount" resultType="java.lang.Long">
+        SELECT COUNT(*) FROM (<include refid="storedRows"/>) profile <if test="ew != null">${ew.customSqlSegment}</if>
+    </select>
+    <insert id="insert">
+        UPDATE tb_platform_account
+        SET f_profile_version = CAST(#{profileVersion} AS integer),
+            f_profile_schema_version = CAST(#{profileSchemaVersion} AS integer),
+            f_profile_source = CAST(#{profileSource} AS text),
+            f_language_tag = CAST(#{languageTag} AS text),
+            f_ip_positioning = CAST(#{ipPositioning} AS text),
+            f_domain = CAST(#{domain} AS text),
+            f_content_columns_json = CAST(#{topicsJson} AS text),
+            f_target_audience = CAST(#{audience} AS text),
+            f_persona = CAST(#{writingPersona} AS text),
+            f_writing_style = CAST(#{styleProfile} AS text),
+            f_visual_style = CAST(#{visualStyle} AS text),
+            f_constraint_json = (CAST(#{constraintJson} AS jsonb) - 'contentDefaults')::text,
+            f_profile_meta_json = CAST(#{metaJson} AS text),
+            f_content_types_json = CAST(#{contentTypesJson} AS text),
+            f_profile_create_user_id = CAST(#{createUserId} AS bigint),
+            f_profile_update_user_id = CAST(#{updateUserId} AS bigint),
+            f_profile_id = CAST(#{id} AS bigint),
+            f_profile_refresh_time = COALESCE(CAST(#{refreshTime} AS bigint), 0),
+            f_profile_storage_version = COALESCE(CAST(#{version} AS bigint), 0),
+            f_profile_create_time = COALESCE(CAST(#{createTime} AS timestamp), CURRENT_TIMESTAMP::timestamp),
+            f_content_defaults_json = COALESCE(CAST(#{constraintJson} AS jsonb) -&gt; 'contentDefaults', '{}'::jsonb)::text,
+            f_profile_update_time = CURRENT_TIMESTAMP,
+            f_version = f_version + 1,
+            f_update_time = CURRENT_TIMESTAMP
+        WHERE f_workspace_id = #{workspaceId} AND f_id = #{platformAccountId} AND f_deleted = 0 AND f_profile_id IS NULL
+    </insert>
+    <update id="updateById">
+        UPDATE tb_platform_account
+        SET f_profile_version = CAST(#{et.profileVersion} AS integer),
+            f_profile_schema_version = CAST(#{et.profileSchemaVersion} AS integer),
+            f_profile_source = CAST(#{et.profileSource} AS text),
+            f_language_tag = CAST(#{et.languageTag} AS text),
+            f_ip_positioning = CAST(#{et.ipPositioning} AS text),
+            f_domain = CAST(#{et.domain} AS text),
+            f_content_columns_json = CAST(#{et.topicsJson} AS text),
+            f_target_audience = CAST(#{et.audience} AS text),
+            f_persona = CAST(#{et.writingPersona} AS text),
+            f_writing_style = CAST(#{et.styleProfile} AS text),
+            f_visual_style = CAST(#{et.visualStyle} AS text),
+            f_constraint_json = (CAST(#{et.constraintJson} AS jsonb) - 'contentDefaults')::text,
+            f_profile_meta_json = CAST(#{et.metaJson} AS text),
+            f_content_types_json = CAST(#{et.contentTypesJson} AS text),
+            f_profile_create_user_id = CAST(#{et.createUserId} AS bigint),
+            f_profile_update_user_id = CAST(#{et.updateUserId} AS bigint),
+            f_profile_id = CAST(#{et.id} AS bigint),
+            f_profile_refresh_time = COALESCE(CAST(#{et.refreshTime} AS bigint), 0),
+            f_profile_storage_version = COALESCE(CAST(#{et.version} AS bigint), 0),
+            f_profile_create_time = COALESCE(CAST(#{et.createTime} AS timestamp), CURRENT_TIMESTAMP::timestamp),
+            f_content_defaults_json = COALESCE(CAST(#{et.constraintJson} AS jsonb) -&gt; 'contentDefaults', '{}'::jsonb)::text,
+            f_profile_update_time = CURRENT_TIMESTAMP,
+            f_version = f_version + 1,
+            f_update_time = CURRENT_TIMESTAMP
+        WHERE f_workspace_id = #{et.workspaceId} AND f_id = #{et.platformAccountId} AND f_deleted = 0 AND f_profile_id = #{et.id} AND f_profile_storage_version = #{MP_OPTLOCK_VERSION_ORIGINAL}
+    </update>
+</mapper>

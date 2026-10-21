@@ -8,6 +8,10 @@ import com.pip.studio.common.enums.CreativeSourceScopeEnum;
 import com.pip.studio.common.enums.CreativeSourceRoleEnum;
 import com.pip.studio.common.enums.ModelSelectionReasonEnum;
 import com.pip.studio.common.enums.SocialPlatformStatusEnum;
+import com.pip.studio.common.enums.CreationContentTypeEnum;
+import com.pip.studio.common.enums.AccountCanvasModeEnum;
+import com.pip.studio.common.enums.CreativeRequirementFieldEnum;
+import com.pip.studio.common.enums.CreativeRequirementOriginEnum;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.module.account.model.dto.PlatformRuleSpecDTO;
 import com.pip.studio.module.account.service.PlatformAccountIdentityService;
@@ -21,6 +25,10 @@ import com.pip.studio.module.content.model.dto.CreativeFrozenInputDTO;
 import com.pip.studio.module.content.model.dto.CreativeFrozenInputDTO.PlatformSnapshot;
 import com.pip.studio.module.content.model.dto.CreativeSourceEvidenceDTO;
 import com.pip.studio.module.content.model.dto.CreativeSourceSnapshotDTO;
+import com.pip.studio.module.content.model.dto.CreativeBriefPreviewDTO;
+import com.pip.studio.module.content.model.dto.CreativeRequirementMergeDTO;
+import com.pip.studio.module.content.model.dto.CreativeRequirementsDTO;
+import com.pip.studio.module.content.model.dto.CreativeImageCanvasDTO;
 import com.pip.studio.module.content.model.form.CreativeBriefPrepareForm;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
 import com.pip.studio.module.content.service.production.ContentProductionRegistry;
@@ -30,6 +38,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.Comparator;
 
 /**
  * 平台中立输入编译，只复用公开画像/规则/来源/AI 报价服务，不调用 publish 或模型。
@@ -38,8 +47,8 @@ import java.util.Objects;
 @Service
 @RequiredArgsConstructor
 public class CreativeGenerationInputService {
-    /** 带精确生产契约引用的完整冻结输入版本，历史 v1 只读。 */
-    public static final int SCHEMA_VERSION = 2;
+    /** v3 允许仅采用账号画像创作；v1/v2 的原场景冻结语义仍保留。 */
+    public static final int SCHEMA_VERSION = 3;
 
     private final SocialPlatformCatalogService catalogService;
     private final PlatformRuleSelectionService ruleSelection;
@@ -64,7 +73,11 @@ public class CreativeGenerationInputService {
         }
         var input = brief.preview().input();
         var strategy = productionRegistry.prepareFor(input.contentType(), input.presentationSubtype());
-        strategy.validateInput(input, brief.preview().requirements().effective());
+        var imageDefaults = brief.preview().requirements().contentDefaults();
+        var defaultCanvas = imageDefaults == null || imageDefaults.image() == null ? null : imageDefaults.image().canvas();
+        if (defaultCanvas == null || defaultCanvas.mode() != AccountCanvasModeEnum.RATIO) {
+            strategy.validateInput(input, brief.preview().requirements().effective());
+        }
         requireReadableSources(input, source);
         var platform = platform(context, brief);
         if (platform != null) {
@@ -98,10 +111,51 @@ public class CreativeGenerationInputService {
                 || !Objects.equals(policy.configurationHash(), selection.configurationHash())) {
             throw new BusinessException(Code.MODEL_POLICY_CONFLICT);
         }
+        brief = resolveImageCanvas(brief, platform, policy.spec().imageSizes());
+        strategy.validateInput(input, brief.preview().requirements().effective());
         var steps = strategy.prepareSteps(new ContentProductionInputContextDTO(context, brief, source, platform, policy));
         return new CreativeFrozenInputDTO(SCHEMA_VERSION, context.getWorkspaceId(), brief.briefId(), brief.version(),
                 input, brief.preview().accountProfile(), brief.preview().requirements(), sourceRef(source), platform,
                 steps.textSteps(), steps.imageSteps(), steps.maximumQuotaUnits(), strategy.descriptor().ref());
+    }
+
+    /** 默认比例只在真实报价之前解析，历史已冻结输入不经过本方法。 */
+    private CreativeBriefSnapshotDTO resolveImageCanvas(CreativeBriefSnapshotDTO brief, PlatformSnapshot platform, List<String> modelSizes) {
+        var preview = brief.preview();
+        var merge = preview.requirements();
+        var effective = merge.effective();
+        var defaults = merge.contentDefaults();
+        var canvas = defaults == null || defaults.image() == null ? null : defaults.image().canvas();
+        if (preview.input().contentType() != CreationContentTypeEnum.IMAGE || effective.widthPx() != null
+                || effective.heightPx() != null || canvas == null || canvas.mode() != AccountCanvasModeEnum.RATIO) return brief;
+        var rule = platform == null ? null : platform.spec().mediaRules().stream()
+                .filter(item -> "images".equals(item.role())).findFirst().orElse(null);
+        var selected = modelSizes == null ? null : modelSizes.stream()
+                .map(size -> size.split("x"))
+                .map(parts -> new CreativeImageCanvasDTO(
+                        Integer.parseInt(parts[0]), Integer.parseInt(parts[1])))
+                .filter(size -> (long) size.widthPx() * canvas.ratioHeight() == (long) size.heightPx() * canvas.ratioWidth())
+                .filter(size -> platform == null || rule != null && rule.mimeTypes().contains("image/png")
+                        && (rule.minWidthPx() == null || size.widthPx() >= rule.minWidthPx())
+                        && (rule.maxWidthPx() == null || size.widthPx() <= rule.maxWidthPx())
+                        && (rule.minHeightPx() == null || size.heightPx() >= rule.minHeightPx())
+                        && (rule.maxHeightPx() == null || size.heightPx() <= rule.maxHeightPx()))
+                .sorted(Comparator.comparingLong((CreativeImageCanvasDTO size) ->
+                        (long) size.widthPx() * size.heightPx()).thenComparingInt(size -> size.widthPx()).thenComparingInt(size -> size.heightPx()))
+                .findFirst().orElse(null);
+        if (selected == null) {
+            throw new BusinessException(Code.CREATIVE_GENERATION_UNSUPPORTED, "当前模型与平台场景不支持继承的 "
+                    + canvas.ratioWidth() + ":" + canvas.ratioHeight() + " 比例，请选择可用图片尺寸");
+        }
+        var resolved = new CreativeRequirementsDTO(effective.positioning(), effective.audience(), effective.domain(),
+                effective.languageTag(), effective.writingPersona(), effective.writingStyle(), effective.visualStyle(),
+                effective.tone(), effective.notes(), effective.topics(), effective.avoidTerms(), effective.mustPreserve(),
+                selected.widthPx(), selected.heightPx(), effective.imageCount(), effective.requestTranscript(),
+                effective.targetWords(), effective.paragraphCount());
+        var resolvedMerge = new CreativeRequirementMergeDTO(resolved, merge.origins(), merge.issues(), merge.mediaPreferences(), defaults);
+        return new CreativeBriefSnapshotDTO(brief.briefId(), brief.workspaceId(), brief.version(), brief.schemaVersion(),
+                brief.status(), brief.sourceSnapshotId(), new CreativeBriefPreviewDTO(preview.input(), preview.accountProfile(),
+                        resolvedMerge, preview.issues(), preview.inputComplete(), preview.generationReady()));
     }
 
     /**
@@ -113,6 +167,12 @@ public class CreativeGenerationInputService {
     public void verifyFrozenControls(WorkspaceRequestContext context, CreativeFrozenInputDTO input) {
         var strategy = productionRegistry.resolveFrozen(input);
         strategy.validateInput(input.input(), input.requirements().effective());
+        if (input.input().creationMode() == CreationModeEnum.SOCIAL && input.platform() == null) {
+            var identity = identityService.snapshot(context, input.input().accountId());
+            if (input.accountProfile() == null || identity.identityVersion() != input.accountProfile().identityVersion()) {
+                throw new BusinessException(Code.ACCOUNT_VERSION_CONFLICT);
+            }
+        }
         if (input.platform() != null) {
             var original = input.platform();
             var identity = identityService.snapshot(context, input.input().accountId());
@@ -197,19 +257,12 @@ public class CreativeGenerationInputService {
         if (profile == null || identity.identityVersion() != profile.identityVersion()) {
             throw new BusinessException(Code.ACCOUNT_VERSION_CONFLICT);
         }
+        if (input.sceneKey() == null) return null;
         var platform = catalogService.platform(identity.platformKey());
         if (!SocialPlatformStatusEnum.ACTIVE.getValue().equals(platform.status())) {
             throw new BusinessException(Code.CREATIVE_SCENE_REQUIRED);
         }
-        var scene = input.sceneKey() == null ? null : catalogService.scene(input.sceneKey());
-        if (scene == null) {
-            var candidates = catalogService.creationCandidates(context.getWorkspaceId(), input.accountId(),
-                    platform.platformKey(), input.contentType(), input.presentationSubtype());
-            if (candidates.size() != 1) {
-                throw new BusinessException(Code.CREATIVE_SCENE_REQUIRED);
-            }
-            scene = candidates.getFirst();
-        }
+        var scene = catalogService.scene(input.sceneKey());
         var selected = ruleSelection.forTarget(scene, context, input.accountId());
         if (scene.disabled() && !selected.canary() || scene.emergencyDisabled()
                 || !scene.platformKey().equals(identity.platformKey())

@@ -1,5 +1,6 @@
 package com.pip.studio.module.account.model.dto;
 
+import com.pip.studio.module.external.account.model.dto.AccountConnectionProductDescriptionDTO;
 import java.time.LocalDateTime;
 
 /**
@@ -13,14 +14,15 @@ import java.time.LocalDateTime;
  * @param manualSecretSupported 是否能使用受控手动 Secret 配置，未绑定策略时要求唯一
  * @param credentialCurrentlyValid 本地记录的凭据证据是否仍在期限内，不主动请求平台
  * @param providerRevocationSupported 是否已实现平台侧撤权；当前 AppID/Secret 协议为 false
+ * @param productDescription 已部署当前方式的产品描述；未接入或绑定待核实为空
  */
 public record AccountConnectionStateDTO(PlatformAccountIdentityDTO account, PlatformAccountCredentialStateDTO credential,
         LocalDateTime verifiedAt, LocalDateTime credentialValidUntil, boolean connectionSupported,
         boolean manualSecretSupported, boolean credentialCurrentlyValid, boolean providerRevocationSupported,
-        boolean bindingSelectionRequired) {
+        boolean bindingSelectionRequired, AccountConnectionProductDescriptionDTO productDescription) {
     public AccountConnectionStateDTO(PlatformAccountIdentityDTO account, PlatformAccountCredentialStateDTO credential,
             LocalDateTime verifiedAt, LocalDateTime validUntil, boolean supported, boolean manualSecret,
             boolean valid, boolean providerRevocation) {
-        this(account, credential, verifiedAt, validUntil, supported, manualSecret, valid, providerRevocation, false);
+        this(account, credential, verifiedAt, validUntil, supported, manualSecret, valid, providerRevocation, false, null);
     }
 }

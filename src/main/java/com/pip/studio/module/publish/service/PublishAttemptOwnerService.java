@@ -30,7 +30,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
 import com.pip.studio.module.publish.model.dto.PublishDeliveryResultDTO;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 
 /**
  * 发布 Attempt Owner。它负责把 Job 输入重新绑定到不可变包和当前 Claim 代次。
@@ -54,6 +56,8 @@ public class PublishAttemptOwnerService {
     private final TbPublishReceiptMapper receiptMapper;
     private final ObjectMapper objectMapper;
     private final PublishProtocolExecutionService protocolExecution;
+    /** 回执时间统一记录 UTC Instant，不能依赖 Worker 默认时区。 */
+    private final Clock clock;
 
     /**
      * 无副作用核对 Job 输入、冻结包、Claim 和执行协议，供 Worker 在创建 Attempt 前确认能力。
@@ -286,7 +290,7 @@ public class PublishAttemptOwnerService {
         receipt.setExternalRefId(result.externalRefId());
         receipt.setStatus(result.success() ? "succeeded" : status);
         receipt.setReceiptJson(result.responseJson());
-        receipt.setReceivedTime(LocalDateTime.now());
+        receipt.setReceivedTime(LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
         receipt.setMetaJson("{}");
         receipt.setCreateUserId(row.getCreateUserId());
         receipt.setUpdateUserId(row.getUpdateUserId());
@@ -346,7 +350,7 @@ public class PublishAttemptOwnerService {
         receipt.setStatus(result.success() ? "succeeded" : result.externalEffectUnknown() ? "unknown" : "failed");
         receipt.setExternalRefId(result.externalRefId());
         receipt.setReceiptJson(result.responseJson());
-        receipt.setReceivedTime(LocalDateTime.now());
+        receipt.setReceivedTime(LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
         receipt.setMetaJson(objectMapper.createObjectNode().put("claimApplied", false).toString());
         receipt.setCreateUserId(current.getCreateUserId());
         receipt.setUpdateUserId(current.getUpdateUserId());

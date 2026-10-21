@@ -1,5 +1,5 @@
-import { switchActivePlatformAccount } from "@/features/account";
-import { dismissDashboardAlert, getDashboardAlerts } from "@/features/operation";
+import { switchActivePlatformAccount } from "@/features/account/api";
+import { dismissDashboardAlert, getDashboardAlerts } from "@/features/operation/dashboard/api";
 import { getSession } from "@/features/user";
 
 type PlatformAccountId = number | string;

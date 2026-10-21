@@ -32,6 +32,7 @@ public class InspirationRetentionSchedulerService {
      * 每小时执行一次保留维护。多实例互斥由 PostgreSQL 事务级 advisory lock 保证。
      */
     @Scheduled(
+            scheduler = "inspirationMaintenanceScheduler",
             fixedDelay = CLEANUP_INTERVAL_MILLIS,
             initialDelay = CLEANUP_INITIAL_DELAY_MILLIS
     )

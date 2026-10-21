@@ -7,6 +7,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 public record WorkspacePlatformSummaryVO(
         @Schema(description = "发布平台稳定键") String platformKey,
         @Schema(description = "平台目录名称或历史平台键") String name,
+        @Schema(description = "目录平台 Logo；缺失时为空，不影响已有账号") String logoUrl,
         @Schema(description = "是否存在平台目录") boolean catalogAvailable,
         @Schema(description = "目录状态 active/disabled；目录缺失时为空") String status,
         @Schema(description = "当前空间有效账号数量，不表示已授权数量") long accountCount,
@@ -16,7 +17,7 @@ public record WorkspacePlatformSummaryVO(
 ) {
     /** 转换聚合结果，不读取租户凭据或规则正文。 */
     public static WorkspacePlatformSummaryVO from(WorkspacePlatformSummaryDTO ref) {
-        return new WorkspacePlatformSummaryVO(ref.getPlatformKey(), ref.getName(), ref.isCatalogAvailable(),
+        return new WorkspacePlatformSummaryVO(ref.getPlatformKey(), ref.getName(), ref.getLogoUrl(), ref.isCatalogAvailable(),
                 ref.getStatus(), ref.getAccountCount(), ref.isAllowAddAccount(), ref.isAllowPrepare(),
                 ref.isAllowSubmit());
     }

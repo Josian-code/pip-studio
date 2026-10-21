@@ -119,6 +119,7 @@ public class WorkspaceCredentialService {
         encryptInto(row, TextValues.trimToEmpty(secret), cipher.activeKeyId());
         row.setUpdateUserId(context.getOperatorUserId());
         requireUpdated(creating ? credentialMapper.insert(row) : credentialMapper.updateById(row));
+        advanceOwnerVersion(account);
         auditLogService.recordWorkspaceExecutionAction(context, AUDIT_RESOURCE, row.getId(), SAVE_ACTION,
                 beforeFormat, row.getCipherFormat(), JsonPayloads.objectNode()
                         .put("accountId", account.getId()).put("keyId", row.getKeyId()), commandId, 0L);
@@ -190,6 +191,13 @@ public class WorkspaceCredentialService {
         return secret;
     }
 
+    // 参数 Owner 已锁账号并冻结用途；仅为保留同方式的未改秘密解密，GET 不调用此方法。
+    @Transactional(propagation = Propagation.MANDATORY, rollbackFor = Exception.class)
+    String readParameterSecret(WorkspaceRequestContext context, TbPlatformAccount account,
+            String expectedType, Long expectedVersion) {
+        return readConnectionSecret(context, account, expectedType, expectedVersion);
+    }
+
     // 协议凭据 Owner 已在同一事务锁账号；固定用途权限不能由 HTTP 提供，不重开事务锁账号。
     @Transactional(propagation = Propagation.MANDATORY, rollbackFor = Exception.class)
     String readProtocolSecret(WorkspaceRequestContext context, TbPlatformAccount account,
@@ -243,6 +251,7 @@ public class WorkspaceCredentialService {
         row.setStatus(AccountAuthorizationStatusEnum.REVOKED.getValue());
         row.setUpdateUserId(context.getOperatorUserId());
         requireUpdated(credentialMapper.updateById(row));
+        advanceOwnerVersion(account);
     }
 
     // 维护命令执行阶段使用；调用方先锁账号并复核身份/授权版本。
@@ -274,6 +283,7 @@ public class WorkspaceCredentialService {
         row.setLastMaintenanceCommandId(commandId);
         row.setUpdateUserId(context.getOperatorUserId());
         requireUpdated(credentialMapper.updateById(row));
+        advanceOwnerVersion(account);
         auditLogService.recordWorkspaceExecutionAction(context, AUDIT_RESOURCE, row.getId(),
                 migrateLegacy ? MIGRATE_ACTION : ROTATE_ACTION,
                 beforeFormat, row.getCipherFormat(), JsonPayloads.objectNode()
@@ -363,6 +373,13 @@ public class WorkspaceCredentialService {
         if (count != 1) {
             throw new BusinessException(Code.ACCOUNT_CREDENTIAL_VERSION_CONFLICT);
         }
+    }
+
+    /** 同账号行中的凭据区域写入后同步锁内对象CAS，后续身份保存不能使用旧版本。 */
+    private void advanceOwnerVersion(TbPlatformAccount account) {
+        if (account.getVersion() == null || account.getVersion() == Long.MAX_VALUE)
+            throw new BusinessException(Code.ACCOUNT_VERSION_CONFLICT);
+        account.setVersion(account.getVersion() + 1);
     }
 
     private static String text(String value) {

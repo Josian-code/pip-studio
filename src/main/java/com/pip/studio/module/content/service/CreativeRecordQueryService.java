@@ -1,18 +1,24 @@
 package com.pip.studio.module.content.service;
 
 import com.pip.studio.common.code.Code;
+import com.pip.studio.common.enums.AdminPermissionEnum;
 import com.pip.studio.common.enums.CreativeRecordKindEnum;
 import com.pip.studio.common.enums.WorkspacePermissionEnum;
 import com.pip.studio.common.exception.BusinessException;
+import com.pip.studio.module.admin.service.AdminPermissionService;
 import com.pip.studio.module.content.mapper.TbContentItemMapper;
 import com.pip.studio.module.content.mapper.TbCreativeBriefMapper;
 import com.pip.studio.module.content.model.dto.CreativeRecordPageDTO;
+import com.pip.studio.module.content.model.dto.ContentCreationOriginDTO;
+import com.pip.studio.module.user.model.dto.CurrentUserIdentity;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
 import com.pip.studio.module.workspace.service.WorkspaceService;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +43,22 @@ public class CreativeRecordQueryService {
     private final TbCreativeBriefMapper briefMapper;
     private final TbContentItemMapper itemMapper;
     private final WorkspaceService workspaceService;
+    private final AdminPermissionService adminPermissions;
+
+    /** 供账号发布页有界读取原冻结分类，独立核验跨空间账号读取职责。 */
+    public Map<Long, ContentCreationOriginDTO> adminCreationOrigins(
+            CurrentUserIdentity actor, Long workspaceId, List<Long> bodyIds) {
+        adminPermissions.require(actor, AdminPermissionEnum.SOCIAL_PLATFORM_ACCOUNT_READ);
+        if (workspaceId == null || workspaceId <= 0 || bodyIds == null || bodyIds.size() > 100
+                || bodyIds.stream().anyMatch(id -> id == null || id <= 0)) throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        if (bodyIds.isEmpty()) return Map.of();
+        var result = new HashMap<Long, ContentCreationOriginDTO>();
+        for (var row : itemMapper.selectCreationOrigins(workspaceId, bodyIds)) {
+            if (!bodyIds.contains(row.contentBodyId())) throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+            result.put(row.contentBodyId(), row);
+        }
+        return result;
+    }
 
     /**
      * 查询当前空间已保存条件或中立作品，不按创建人伪造租户边界，不输出完整输入。

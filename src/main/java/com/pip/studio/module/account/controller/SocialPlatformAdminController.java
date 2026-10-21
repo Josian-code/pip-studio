@@ -127,6 +127,7 @@ public class SocialPlatformAdminController {
     private final UserService userService;
     private final AdminPermissionService adminPermissions;
     private final SocialPlatformCatalogService catalogService;
+    private final com.pip.studio.module.account.service.AccountConnectionStrategyQueryService connectionStrategies;
     private final PlatformRuleService ruleService;
     private final PlatformRuleValidationService validationService;
     private final PlatformRuleOfflineCheckService offlineCheckService;
@@ -167,8 +168,8 @@ public class SocialPlatformAdminController {
             @RequestParam(required = false) String verificationStatus,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize) {
-        admin(session);
-        var result = catalogService.catalogPage(query, status, catalogStage, contentType, deliveryMode,
+        var actor = admin(session);
+        var result = catalogService.catalogPage(actor, query, status, catalogStage, contentType, deliveryMode,
                 verificationStatus, page, pageSize);
         return BaseResultFactory.creatSuccessResult(new PageResponseVO<>(
                 result.getRecords().stream().map(SocialPlatformVO::from).toList(), result.getTotalCount()));
@@ -346,11 +347,36 @@ public class SocialPlatformAdminController {
                 result.getTotalCount()));
     }
 
+    @Operation(summary = "启停平台目录；启用不会打开发布权限")
+    @PostMapping("/setEnabled")
+    public BaseResult<SocialPlatformVO> setEnabled(HttpSession session,
+            @RequestBody @Valid com.pip.studio.module.account.model.form.SocialPlatformEnabledForm form) {
+        return BaseResultFactory.creatSuccessResult(SocialPlatformVO.from(
+            catalogService.setEnabled(userService.currentUserIdentity(session), form)));
+    }
+
     @Operation(summary = "保存平台名称，新建默认停用；不能改变既有开关")
     @PostMapping("/savePlatform")
     public BaseResult<SocialPlatformVO> savePlatform(HttpSession session, @RequestBody @Valid SocialPlatformSaveForm form) {
         return BaseResultFactory.creatSuccessResult(SocialPlatformVO.from(
                 catalogService.savePlatform(userService.currentUserIdentity(session), form)));
+    }
+
+    @GetMapping("/connectionStrategies")
+    public BaseResult<java.util.List<com.pip.studio.module.account.model.vo.AccountConnectionStrategyVO>> connectionStrategies(HttpSession session) {
+        return BaseResultFactory.creatSuccessResult(connectionStrategies.list(userService.currentUserIdentity(session)));
+    }
+
+    @PostMapping("/saveContent")
+    public BaseResult<SocialPlatformVO> saveContent(HttpSession session,
+            @RequestBody @Valid com.pip.studio.module.account.model.form.SocialPlatformContentSaveForm form) {
+        return BaseResultFactory.creatSuccessResult(SocialPlatformVO.from(catalogService.saveContent(userService.currentUserIdentity(session), form)));
+    }
+
+    @PostMapping("/saveConnectionConfig")
+    public BaseResult<SocialPlatformVO> saveConnectionConfig(HttpSession session,
+            @RequestBody @Valid com.pip.studio.module.account.model.form.SocialPlatformConnectionConfigSaveForm form) {
+        return BaseResultFactory.creatSuccessResult(SocialPlatformVO.from(catalogService.saveConnectionConfig(userService.currentUserIdentity(session), form)));
     }
 
     @Operation(summary = "独立控制平台目录阶段及记录账号、准备、提交开关")

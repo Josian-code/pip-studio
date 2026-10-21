@@ -36,7 +36,9 @@ export type {
   SettingsStyleOption,
   SettingsUserPayload,
 } from "./account.api";
-export { switchActivePlatformAccount } from "./platform-account.api";
+export { switchActivePlatformAccount, saveWorkspaceDefaultAccount, deletePlatformAccountRecord } from "./platform-account.api";
+export { getAccountScenePreference, saveAccountScenePreference } from "./account-scene-preference.api";
+export type { AccountScenePreference, AccountScenePreferenceSavePayload } from "./account-scene-preference.api";
 export type { PlatformAccountSwitchPayload, PlatformAccountSwitchResult } from "./platform-account.api";
 export { pagePlatformAccounts, pageWorkspacePlatforms } from "./account-directory.api";
 export type {
@@ -48,10 +50,13 @@ export type {
   WorkspacePlatformSummary,
 } from "./account-directory.api";
 export {
+  getAccountContentDomains,
   getAccountProfileSnapshot,
   getPlatformAccountIdentity,
   saveAccountProfile,
+  saveAccountContentDefaults,
   savePlatformAccountRecord,
+  uploadPlatformAccountAvatar,
 } from "./account-profile.api";
 export {
   executeAccountCredential,
@@ -75,7 +80,11 @@ export type {
 } from "./account-credential.api";
 export type {
   AccountAuthorizationStatus,
+  AccountCanvas,
+  AccountContentDefaults,
+  AccountContentDefaultsSavePayload,
   AccountIdentityBinding,
+  AccountMediaPreferences,
   AccountProfile,
   AccountProfileSavePayload,
   AccountProfileSnapshot,
@@ -88,7 +97,23 @@ export type {
   AccountConnectionAction,
   AccountConnectionExecutePayload,
   AccountConnectionOperation,
+  AccountConnectionProductDescription,
   AccountConnectionPreparePayload,
   AccountConnectionState,
   AccountConnectionOption,
 } from "./account-connection.api";
+export {
+  getPlatformAccountSetup,
+  getAccountConnectionParameters,
+  prepareAccountConnectionParameters,
+  executeAccountConnectionParameters,
+  recoverAccountConnectionParameters,
+} from "./account-connection-parameters.api";
+export type {
+  PlatformAccountSetup,
+  AccountConnectionParameterField,
+  AccountConnectionMethod,
+  AccountConnectionParameters,
+  AccountConnectionParametersPreparePayload,
+  AccountConnectionParametersConfirmation,
+} from "./account-connection-parameters.api";

@@ -1,7 +1,14 @@
 // @vitest-environment jsdom
-import { effectScope } from "vue";
+import { effectScope, ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAccountConnectionRuntime } from "./useAccountConnectionRuntime";
+import type { AccountConnectionProductDescription } from "../../api";
+
+const productDescription: AccountConnectionProductDescription = {
+  displayName: "实际部署的账号凭据", description: "检查此账号的凭据。",
+  identityLabel: "账号身份", secretLabel: "访问凭据", supportedOperations: ["verify", "refresh", "disconnect"],
+  verificationMeaning: "凭据检查通过不表示已经取得投稿权限。", disconnectMeaning: "仅在本系统断开连接。",
+};
 
 const mocks = vi.hoisted(() => ({
   state: vi.fn(), options: vi.fn(), prepare: vi.fn(), execute: vi.fn(), recover: vi.fn(),
@@ -37,17 +44,20 @@ vi.mock("../../api", () => ({
 describe("original account connection intent", () => {
   let scope: ReturnType<typeof effectScope>;
   let runtime: ReturnType<typeof useAccountConnectionRuntime>;
+  const parametersManaged = ref(false);
   const query = { workspaceId: "1", accountId: "2" };
   const action = { commandId: "3", accountId: "2", operation: "verify", status: "awaitingConfirmation", jobId: null, target: null };
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    parametersManaged.value = false;
     mocks.storage.clear();
     mocks.state.mockResolvedValue({
       account: { id: "2", workspaceId: "1", platformKey: "wechat_mp", externalAccountId: "fixture",
         identityVersion: 1, authVersion: 1, credentialConfigured: true, authStatus: "configured" },
       credential: { credentialVersion: "1", canReadEncrypted: true },
       connectionSupported: true, manualSecretSupported: true, bindingSelectionRequired: false,
+      productDescription,
     });
     mocks.options.mockResolvedValue({ records: [], totalCount: 0 });
     mocks.prepare.mockResolvedValue(action);
@@ -56,10 +66,84 @@ describe("original account connection intent", () => {
     mocks.cancel.mockResolvedValue({ command: { commandId: "3", status: "canceled" } });
     scope = effectScope();
     runtime = scope.run(() => useAccountConnectionRuntime({ target: () => query, disabled: () => false,
-      reportedIdentity: () => "fixture" }))!;
+      reportedIdentity: () => "fixture", parametersManaged: () => parametersManaged.value }))!;
     await runtime.reload();
   });
   afterEach(() => scope.stop());
+
+  it("uses deployed product metadata even when the strategy key contains misleading words", async () => {
+    mocks.options.mockResolvedValue({ records: [{ sceneKey: "fixture.article", sceneName: "技术文章草稿", ruleBundleId: "7", ruleHash: "hash",
+      connectionStrategyKey: "oauth_client_token", protocolKey: "fixture", bindingHash: "binding",
+      manualSecretSupported: true, available: true, blockers: [], productDescription }], totalCount: 1 });
+    await runtime.loadOptions(true);
+    expect(runtime.optionGroups.value).toEqual([{ value: "fixture.article", label: `${productDescription.displayName} · 技术文章草稿` }]);
+    runtime.selectedSceneKey.value = "fixture.article";
+    expect(runtime.productDescription.value?.identityLabel).toBe("账号身份");
+    expect(runtime.productDescription.value?.secretLabel).toBe("访问凭据");
+    expect(runtime.canProbe.value).toBe(true);
+  });
+
+  it("does not infer authorization actions for a platform without a deployed strategy", async () => {
+    mocks.state.mockResolvedValue({ account: { platformKey: "fixture", externalAccountId: "fixture", authStatus: "unconfigured",
+      credentialConfigured: false }, credential: { canReadEncrypted: false }, connectionSupported: false,
+      manualSecretSupported: false, bindingSelectionRequired: true, productDescription: null });
+    await runtime.reload();
+    expect(runtime.connectionAvailable.value).toBe(false);
+    expect(runtime.selectionNeeded.value).toBe(false);
+    expect(runtime.canReplace.value).toBe(false);
+    expect(runtime.canProbe.value).toBe(false);
+    await runtime.begin("verify");
+    expect(mocks.prepare).not.toHaveBeenCalled();
+  });
+
+  it("refuses an undeclared operation while keeping the actual verify action available", async () => {
+    mocks.state.mockResolvedValue({ account: { externalAccountId: "fixture", authStatus: "configured", credentialConfigured: true },
+      credential: { canReadEncrypted: true }, connectionSupported: true, manualSecretSupported: true,
+      bindingSelectionRequired: false, verifiedAt: "2026-10-08T01:00:00Z",
+      productDescription: { ...productDescription, supportedOperations: ["verify"] } });
+    await runtime.reload();
+    expect(runtime.probeOperation.value).toBe("verify");
+    await runtime.begin("refresh");
+    expect(mocks.prepare).not.toHaveBeenCalled();
+  });
+
+  it("does not show an empty selection or fall back around an unavailable configured binding", async () => {
+    mocks.options.mockResolvedValue({ records: [{ sceneKey: "fixture.article", sceneName: "技术文章草稿", protocolKey: "fixture",
+      available: false, productDescription: null, blockers: ["protocol_binding_invalid"] }], totalCount: 1 });
+    await runtime.loadOptions(true);
+    expect(runtime.selectionNeeded.value).toBe(true);
+    expect(runtime.showSelection.value).toBe(false);
+    expect(runtime.canProbe.value).toBe(false);
+    expect(runtime.canReplace.value).toBe(false);
+  });
+  it("checks the saved method without asking an ordinary user to choose a scene again", async () => {
+    parametersManaged.value = true;
+    mocks.options.mockResolvedValue({ records: [
+      { sceneKey: "fixture.article", sceneName: "技术文章", ruleBundleId: "7", ruleHash: "hash-a",
+        protocolKey: "fixture", bindingHash: "a", available: true, productDescription },
+      { sceneKey: "fixture.image", sceneName: "图片", ruleBundleId: "8", ruleHash: "hash-b",
+        protocolKey: "fixture", bindingHash: "b", available: true, productDescription },
+    ], totalCount: 2 });
+    await runtime.reload();
+    expect(runtime.selectionNeeded.value).toBe(false);
+    expect(runtime.showSelection.value).toBe(false);
+    expect(runtime.canProbe.value).toBe(true);
+    await runtime.begin("verify");
+    expect(mocks.prepare.mock.calls[0]?.[0]).toMatchObject({ workspaceId: "1", accountId: "2", operation: "verify" });
+    expect(mocks.prepare.mock.calls[0]?.[0]).not.toHaveProperty("sceneKey");
+    expect(mocks.prepare.mock.calls[0]?.[0]).not.toHaveProperty("ruleBundleId");
+  });
+  it("does not substitute another available scene for an unsupported saved method", async () => {
+    parametersManaged.value = true;
+    mocks.state.mockResolvedValue({ account: { externalAccountId: "fixture", authStatus: "configured", credentialConfigured: true },
+      credential: { canReadEncrypted: true }, connectionSupported: false, bindingSelectionRequired: true, productDescription: null });
+    mocks.options.mockResolvedValue({ records: [{ sceneKey: "another.article", available: true, productDescription, bindingHash: "other" }], totalCount: 1 });
+    await runtime.reload();
+    expect(runtime.connectionAvailable.value).toBe(false);
+    expect(runtime.canProbe.value).toBe(false);
+    await runtime.begin("verify");
+    expect(mocks.prepare).not.toHaveBeenCalled();
+  });
 
   it("closing confirmation retains the original key and reopens without preparing another command", async () => {
     await runtime.begin("verify");

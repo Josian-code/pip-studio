@@ -40,7 +40,7 @@ class PlatformProtocolBindingServiceTest {
             properties.setEndpoints(Map.of("fixture_endpoint", endpoint));
             var endpoints = new PlatformProtocolEndpointRegistry(properties, new MockEnvironment(), List.of());
             var dependencies = mock(PlatformConfigDependencyQueryService.class);
-            when(dependencies.inspect(any(), any())).thenReturn(new PlatformConfigDependencyDTO(true, 1, List.of()));
+            when(dependencies.inspect(any(), any(), any())).thenReturn(new PlatformConfigDependencyDTO(true, 1, List.of()));
             var service = new PlatformProtocolBindingService(rules, dependencies, codec, endpoints);
             var scene = new PlatformSceneRefDTO(1L, "fixture_platform", "fixture_platform.article", "Fixture",
                     "article", "richArticle", "serverApi", "saveDraft", "draftSaved", null, null, false, false, 1L);

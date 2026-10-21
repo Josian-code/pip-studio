@@ -19,8 +19,8 @@ class PlatformRuleTestGrantVOContractTest {
                 "wechat_secret", null, LocalDateTime.of(2026, 9, 29, 10, 0),
                 "issued", "request-1", 8L, 0L, LocalDateTime.of(2026, 9, 29, 9, 0));
 
-        var payload = new ObjectMapper().readTree(
-                new ObjectMapper().writeValueAsString(PlatformRuleTestGrantVO.from(dto)));
+        var mapper = new ObjectMapper().findAndRegisterModules();
+        var payload = mapper.readTree(mapper.writeValueAsString(PlatformRuleTestGrantVO.from(dto)));
 
         assertThat(payload.path("credentialVersion").isNull()).isTrue();
         assertThat(payload.path("credentialVersion").isTextual()).isFalse();

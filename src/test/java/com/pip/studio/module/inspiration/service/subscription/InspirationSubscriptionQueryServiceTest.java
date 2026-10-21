@@ -634,6 +634,24 @@ class InspirationSubscriptionQueryServiceTest {
         assertThat(batch).hasValue(12);
     }
 
+    @Test
+    void playbackReadsQuotedMediaAndRejectsUnknownKeysOrRevokedMembership() {
+        var row = detailRow();
+        row.setInspirationType("social");
+        row.setMetaJson("""
+                {"socialContext":{"quotedPost":{"media":[{"type":"video",
+                "sourceUrl":"https://video.twimg.com/quote.mp4"}]}}}
+                """);
+        when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
+        when(channelItemMapper.selectReadableSubscriptionDetail(10L, 20L, 9003L)).thenReturn(row);
+        String key = new InspirationMediaCodec().decode(
+                "[{\"type\":\"video\",\"sourceUrl\":\"https://video.twimg.com/quote.mp4\"}]", "", "").getFirst().mediaKey();
+        assertThat(service().playback(context(), 9003L, key).getSourceUrl()).isEqualTo("https://video.twimg.com/quote.mp4");
+        assertThatThrownBy(() -> service().playback(context(), 9003L, "wrong-key")).isInstanceOf(BusinessException.class);
+        when(workspaceService.isActiveMember(10L, 20L)).thenReturn(false);
+        assertThatThrownBy(() -> service().playback(context(), 9003L, key)).isInstanceOf(BusinessException.class);
+    }
+
     private InspirationSubscriptionQueryService service() {
         InspirationMediaCodec mediaCodec = new InspirationMediaCodec();
         MediaPlaybackResolver playbackResolver = new MediaPlaybackResolver();

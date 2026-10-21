@@ -87,36 +87,27 @@ const {
 } = runtime;
 const { error: documentSaveError, pending: documentSavePending } = documentPersistence;
 const controlsLocked = computed(() => locked.value || inputBusy.value);
-const inputFinalStep = computed<0 | 3 | 4>(() => store.input.creationMode === "social" ? 4 : 3);
 const mainActionDisabled = computed(() => navigationBusy.value || inputBusy.value || documentInteracting.value
   || Boolean(flow.value.disabledReason && flow.value.mainAction !== "repair"));
-const mainActionIcon = computed(() => guidedMainAction.value ? ChevronRight : ({
+const mainActionIcon = computed(() => ({
   repair: RefreshCw, recover: RefreshCw, observe: History, compare: Copy, reviewDelivery: Check,
   adoptCandidate: Check, nextInput: ChevronRight, readSources: FileText, adoptSources: Check,
   reviewMethod: Sparkles, prepareGeneration: Sparkles, startGeneration: Sparkles,
   freezeWork: Save, enterDelivery: Check,
 })[flow.value.mainAction]);
-const conditionStep = ref<0 | 1 | 2 | 3 | 4>(0);
 const inputPanel = ref<CreativeInputPanelNavigation | null>(null);
-const guidedMainAction = computed(() => store.input.creationMode !== "social" && !store.head
-  && conditionStep.value < inputFinalStep.value
-  && (flow.value.mainAction === "nextInput" || flow.value.mainAction === "prepareGeneration"));
 const mainActionLabel = computed(() => {
-  if (store.input.creationMode === "social" && !store.head) return "进入编辑器";
-  if (!guidedMainAction.value) return flow.value.label;
-  return "下一步";
+  if (!store.head) return "进入编辑器";
+  return flow.value.label;
 });
 async function handleMainAction() {
   if (mainActionDisabled.value) return;
   const action = flow.value.mainAction;
-  if (!store.head && store.input.creationMode === "social") {
+  if (!store.head) {
     await enterEditor();
     return;
   }
-  if (!store.head && (action === "nextInput" || action === "prepareGeneration")) {
-    store.panel = "conditions";
-    if (inputPanel.value?.advanceGuidedInput().kind !== "ready") return;
-  } else if (action === "repair" || action === "readSources" || action === "adoptSources"
+  if (action === "repair" || action === "readSources" || action === "adoptSources"
       || action === "reviewMethod") {
     store.panel = "conditions";
     const targetStep = action === "repair"
@@ -404,7 +395,6 @@ function applyFactNote(conflictKey: string, value: string | null) {
           :identity="identity"
           :locked="inputLocked"
           @busy-change="inputBusy = $event"
-          @step-change="conditionStep = $event"
           @finish="enterEditor"
           @adopt-hotspot="runtime.adoptHotspot"
         />

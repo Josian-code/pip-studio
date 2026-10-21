@@ -126,6 +126,10 @@ public class CreativeGenerationOutputService {
                                 input.textSteps().getFirst().promptVersion())
                             || ArticleProductionStrategy.LOCATED_ARTICLE_PROMPT_VERSION.equals(
                                 input.textSteps().getFirst().promptVersion())
+                            || ArticleProductionStrategy.MEDIA_ARTICLE_PROMPT_VERSION.equals(
+                                input.textSteps().getFirst().promptVersion())
+                            || ArticleProductionStrategy.DEFAULTS_ARTICLE_PROMPT_VERSION.equals(
+                                input.textSteps().getFirst().promptVersion())
                             || ArticleProductionStrategy.FACT_ARTICLE_PROMPT_VERSION.equals(
                                 input.textSteps().getFirst().promptVersion()));
                 if (confirmedMethod ? !ordinals.isEmpty()

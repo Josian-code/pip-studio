@@ -22,6 +22,31 @@ public record PlatformAccountIdentityDTO(
         @Schema(description = "服务端已记录的 scope，不是平台规则期望值") List<String> scopes,
         @Schema(description = "已验证授权有效期，UTC；未知时为空") LocalDateTime authExpiresAt,
         @Schema(description = "服务端记录的连接策略，可空") String connectionStrategyKey,
-        @Schema(description = "是否有凭据引用；不表示能解密或当前有效") boolean credentialConfigured
+        @Schema(description = "是否有凭据引用；不表示能解密或当前有效") boolean credentialConfigured,
+        @Schema(description = "用户维护的账号头像地址，可空；不替代平台目录 Logo") String avatarUrl,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String displayName,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String accountUrl,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String accountType,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) List<String> preferredContentTypes,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) Boolean workspaceDefault,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String accountStatus,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) LocalDateTime lastCheckedAt
 ) {
+    public PlatformAccountIdentityDTO(Long id, Long workspaceId, Long version, String platformKey, String name,
+            String externalAccountId, String authorName, String identityBinding, int identityVersion,
+            String verifiedExternalIdentity, String authStatus, int authVersion, List<String> scopes,
+            LocalDateTime authExpiresAt, String connectionStrategyKey, boolean credentialConfigured, String avatarUrl) {
+        this(id, workspaceId, version, platformKey, name, externalAccountId, authorName, identityBinding,
+                identityVersion, verifiedExternalIdentity, authStatus, authVersion, scopes, authExpiresAt,
+                connectionStrategyKey, credentialConfigured, avatarUrl, null, null, null, null, null, null, null);
+    }
+    /** 既有身份快照调用未提供账号头像时为空。 */
+    public PlatformAccountIdentityDTO(Long id, Long workspaceId, Long version, String platformKey, String name,
+            String externalAccountId, String authorName, String identityBinding, int identityVersion,
+            String verifiedExternalIdentity, String authStatus, int authVersion, List<String> scopes,
+            LocalDateTime authExpiresAt, String connectionStrategyKey, boolean credentialConfigured) {
+        this(id, workspaceId, version, platformKey, name, externalAccountId, authorName, identityBinding,
+                identityVersion, verifiedExternalIdentity, authStatus, authVersion, scopes, authExpiresAt,
+                connectionStrategyKey, credentialConfigured, null);
+    }
 }

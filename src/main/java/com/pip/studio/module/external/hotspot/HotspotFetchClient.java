@@ -436,11 +436,12 @@ public class HotspotFetchClient {
         ));
     }
 
-    /**
-     * 取出当前抓取线程最近一次响应的失败证据候选。调用后立即清理线程变量。
-     *
-     * @return 原始响应候选；没有响应体时返回空候选
-     */
+    /** 完整成功时只释放当前线程的响应引用，不复制失败证据。 */
+    public void clearResponseEvidence() {
+        lastResponse.remove();
+    }
+
+    /** 仅在部分成功或失败时复制原始响应，保留证据的防御性复制边界。 */
     public HotspotFailureEvidencePayload takeFailureEvidencePayload() {
         HotspotConfiguredRequest.Response response = lastResponse.get();
         lastResponse.remove();

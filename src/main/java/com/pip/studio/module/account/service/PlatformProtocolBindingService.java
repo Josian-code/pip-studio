@@ -19,7 +19,7 @@ public class PlatformProtocolBindingService {
     /** 沿规则标识语法验证快照，拒绝地址/表达式伪装成内部稳定键。 */
     private static final String KEY_PATTERN = "[a-zA-Z][a-zA-Z0-9_.-]{0,127}";
     /** 原真实平台身份和 SHA-256 的固定格式。 */
-    private static final String PLATFORM_PATTERN = "[a-z][a-z0-9_]{1,63}";
+    private static final String PLATFORM_PATTERN = "[a-z][a-z0-9_]{0,63}";
     private static final String HASH_PATTERN = "[a-f0-9]{64}";
     private final PlatformRuleValidationService validation;
     private final PlatformConfigDependencyQueryService dependencies;
@@ -58,6 +58,7 @@ public class PlatformProtocolBindingService {
         if (!compiled.ruleHash().equals(expectedRuleHash)) throw new BusinessException(Code.PLATFORM_PROTOCOL_BINDING_CHANGED);
         if (compiled.spec().protocolBinding() == null) return null;
         var dependency = dependencies.inspect(scene, ruleBundleId, compiled.spec());
+        if (dependency == null) throw invalid();
         if (!dependency.platformIdentitySupported() || !dependency.missingCapabilities().isEmpty()) {
             if (dependency.missingCapabilities().contains(PublishCapabilityReasonEnum.PROTOCOL_APPLICATION_UNAVAILABLE)) {
                 throw new BusinessException(Code.PROTOCOL_APPLICATION_UNAVAILABLE);

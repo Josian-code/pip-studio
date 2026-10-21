@@ -1,224 +1,145 @@
 .account-summary-card {
-  --settings-account-accent-ink: #4f5f86;
-  --settings-account-accent-ink-hover: #42547c;
-  --settings-account-accent-surface:
-    linear-gradient(135deg, rgb(251 248 255 / 94%) 0%, rgb(242 248 255 / 94%) 100%);
-  --settings-account-accent-surface-hover:
-    linear-gradient(135deg, rgb(247 242 255 / 98%) 0%, rgb(234 244 255 / 98%) 100%);
-  --settings-account-card-shadow: var(--studio-card-shadow);
-  --settings-account-card-shadow-hover: var(--studio-card-shadow-hover);
-  --settings-account-card-shadow-drop: var(--studio-card-shadow-drop);
-
   position: relative;
-  display: grid;
-  width: 100%;
+  display: flex;
   min-width: 0;
-  min-height: 0;
-  align-self: start;
-  aspect-ratio: 1;
-  grid-template-rows: auto 1fr auto;
-  overflow: hidden;
-  border: 0;
-  border-radius: var(--studio-card-radius);
-  background: var(--studio-card-surface);
-  background-clip: padding-box;
-  box-shadow: var(--settings-account-card-shadow);
-  color: #111827;
+  min-height: 152px;
+  flex-direction: column;
+  gap: 20px;
+  padding: 20px;
   isolation: isolate;
-  padding: 18px 20px 16px;
-  transition:
-    transform var(--studio-card-hover-transition),
-    box-shadow var(--studio-card-hover-transition),
-    opacity var(--studio-card-hover-transition);
+  color: var(--studio-ui-text);
 }
 
-.account-summary-card[role="button"] {
-  cursor: pointer;
-}
-
-.account-summary-card[role="button"]:hover {
-  box-shadow: var(--settings-account-card-shadow-hover);
-  transform: var(--studio-card-hover-transform);
-}
-
-.account-summary-card[role="button"]:focus-visible {
-  outline: none;
-  box-shadow: var(--studio-focus), var(--settings-account-card-shadow-hover);
-}
-
-.account-summary-card.is-selected {
-  box-shadow: var(--studio-focus), var(--settings-account-card-shadow-hover);
+.account-summary-card:has(.settings-account-card-open:focus-visible) {
+  box-shadow: var(--studio-focus), var(--studio-card-shadow-hover);
 }
 
 .account-summary-card.is-disabled {
-  cursor: not-allowed;
   opacity: 0.56;
 }
 
-.account-summary-card.is-dragging {
-  opacity: 0.48;
-  transform: scale(0.985);
-}
-
-.account-summary-card.is-drop-target {
-  box-shadow: var(--settings-account-card-shadow-drop);
-}
-
-.account-summary-card .settings-account-platform-watermark {
+.settings-account-watermark.platform-logo-vue {
   position: absolute;
-  top: 52%;
+  z-index: -1;
+  top: 50%;
   right: 20px;
-  z-index: 0;
-  display: grid;
   width: 88px;
   height: 88px;
-  place-items: center;
-  overflow: hidden;
+  border-radius: 0;
   box-shadow: none;
-  opacity: 0.22;
+  opacity: 0.09;
   pointer-events: none;
   transform: translateY(-50%);
-  transition:
-    opacity 160ms cubic-bezier(0.2, 0, 0, 1),
-    transform 160ms cubic-bezier(0.2, 0, 0, 1);
-  user-select: none;
 }
 
-.account-summary-card[role="button"]:hover .settings-account-platform-watermark {
-  opacity: 0.28;
-  transform: translateY(-50%) scale(1.02);
+.settings-account-card-open {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border-radius: inherit;
+  cursor: pointer;
+  pointer-events: none;
 }
 
-.account-summary-card .settings-account-card-top {
-  position: relative;
-  z-index: 2;
+.settings-account-card-open:focus-visible {
+  outline: none;
+}
+
+.settings-account-card-open:disabled {
+  cursor: not-allowed;
+}
+
+.settings-account-card-top {
   display: flex;
-  min-height: 60px;
   min-width: 0;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
 }
 
-.account-summary-card .settings-account-avatar {
-  position: relative;
+.settings-account-avatar {
   display: grid;
-  width: 56px;
-  height: 56px;
-  aspect-ratio: 1;
+  width: 48px;
+  height: 48px;
   flex: 0 0 auto;
+  place-items: center;
   overflow: hidden;
-  place-items: center;
-  border: 0;
   border-radius: 50%;
-  background:
-    radial-gradient(circle at 28% 18%, rgb(255 255 255 / 94%), transparent 46%),
-    linear-gradient(145deg, rgb(255 255 255 / 100%) 0%, rgb(249 250 253 / 94%) 100%),
-    var(--settings-account-accent-surface);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 96%),
-    0 10px 20px -16px rgb(29 29 31 / 24%),
-    0 2px 6px rgb(29 29 31 / 5%);
-  color: #111827;
-  font-size: 22px;
+  background: var(--studio-ui-surface-muted);
+  font-size: 20px;
   font-weight: 600;
-  line-height: 30px;
+  line-height: 28px;
 }
 
-.account-summary-card .settings-account-avatar > span {
-  display: grid;
-  width: 100%;
-  height: 100%;
-  place-items: center;
-}
-
-.account-summary-card .settings-account-title {
+.settings-account-title {
   display: grid;
   min-width: 0;
   flex: 1;
-  gap: 3px;
+  gap: 4px;
 }
 
-.account-summary-card .settings-account-title strong {
+.settings-account-title strong {
   overflow: hidden;
-  color: #111827;
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 600;
-  line-height: 26px;
+  line-height: 24px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.account-summary-card .settings-account-title span {
-  overflow: hidden;
-  color: rgb(15 23 42 / 58%);
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 20px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.account-summary-card .settings-account-meta {
-  position: relative;
-  z-index: 2;
-  display: grid;
-  min-width: 0;
-  gap: 9px;
-  align-self: center;
-  margin: 18px 0 17px;
-  padding: 0;
-}
-
-.account-summary-card .settings-account-meta div {
+.settings-account-platform {
   display: flex;
   min-width: 0;
-  align-items: center;
-  gap: 10px;
-}
-
-.account-summary-card .settings-account-meta dt {
-  display: inline-flex;
-  min-width: 68px;
-  flex: 0 0 68px;
   align-items: center;
   gap: 6px;
-  color: rgb(15 23 42 / 50%);
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 20px;
+  color: var(--studio-ui-text-secondary);
+  font-size: 12px;
+  line-height: 16px;
 }
 
-.account-summary-card .settings-account-meta dt svg {
-  width: 16px;
-  height: 16px;
-  flex: 0 0 auto;
-  color: rgb(15 23 42 / 38%);
-  stroke-width: 2;
-}
-
-.account-summary-card .settings-account-meta dd {
-  min-width: 0;
-  margin: 0;
+.settings-account-platform > span {
   overflow: hidden;
-  color: rgb(15 23 42 / 78%);
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 20px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.account-summary-card .settings-account-card-foot {
+.settings-account-card-top-actions {
   position: relative;
-  z-index: 3;
+  z-index: 2;
+  align-self: flex-start;
+  flex-shrink: 0;
+  margin: -8px -8px 0 0;
+}
+
+.settings-account-direction {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--studio-ui-text-secondary);
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  padding-right: 76px;
+}
+
+.settings-account-overview {
   display: flex;
-  justify-content: flex-end;
-  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   margin-top: auto;
 }
 
-@media (width <= 960px) {
-  .account-summary-card {
-    aspect-ratio: 1;
-  }
+.settings-account-content-types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.settings-account-status {
+  color: var(--studio-ui-text-secondary);
+  font-size: 12px;
+  line-height: 16px;
 }

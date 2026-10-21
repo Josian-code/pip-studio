@@ -6,6 +6,11 @@
   gap: 0;
 }
 
+.settings-page-account-editor {
+  height: auto;
+  min-height: 100%;
+}
+
 .settings-section {
   display: flex;
   flex-direction: column;
@@ -17,26 +22,22 @@
 }
 
 .settings-account-hub {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   min-height: 0;
-  flex: 1 1 0;
-  place-items: center;
+  flex: 1;
+  gap: 16px;
   background: transparent;
-  overflow: hidden;
-  padding: clamp(24px, 3.2vh, 36px) clamp(32px, 5vw, 72px);
+  overflow: visible;
+  padding: 0 0 24px;
 }
 
-.settings-platform-center {
-  --platform-grid-cell-size: clamp(84px, 5.8vw, 112px);
-  --platform-grid-column-gap: clamp(20px, 2.4vw, 38px);
-  --platform-grid-row-gap: clamp(24px, 3vh, 36px);
-  --platform-grid-logo-radius: clamp(16px, 1.1vw, 20px);
-  --platform-grid-logo-size: clamp(60px, 3.8vw, 72px);
-
-  display: grid;
-  width: min(1560px, 100%);
-  justify-items: center;
-  gap: clamp(22px, 3vh, 34px);
+.settings-account-hub > h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 26px;
+  white-space: nowrap;
 }
 
 .settings-account-platform-empty {
@@ -128,10 +129,10 @@
 
 .settings-account-toolbar {
   display: grid;
-  grid-template-columns: minmax(84px, max-content) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto;
   min-height: var(--settings-account-toolbar-height);
-  align-items: flex-start;
-  column-gap: 24px;
+  align-items: center;
+  gap: 16px 24px;
   border-bottom: 0;
   background: transparent;
   padding: 0 0 12px;
@@ -150,31 +151,35 @@
   line-height: 24px;
 }
 
-.settings-account-toolbar-title span {
-  color: rgb(15 23 42 / 44%);
-  font-size: 12px;
-  line-height: 1.2;
-}
-
 .settings-account-tools {
-  display: grid;
-  grid-template-columns: minmax(220px, 288px) max-content;
+  display: flex;
+  flex-wrap: wrap;
   min-width: 0;
-  align-items: flex-start;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: flex-start;
   gap: 10px;
 }
 
 .settings-account-search {
-  width: 100%;
+  width: 288px;
+  max-width: 100%;
 }
 
-.settings-account-filter-select {
-  width: 132px;
+.settings-account-search-group {
+  --studio-workspace-search-input-width: 288px;
 }
 
-.settings-account-filter-select--wide {
-  width: 144px;
+.settings-account-search-button {
+  height: 42px;
+  border-radius: var(--studio-ui-radius-pill);
+}
+
+.settings-account-tools :deep(.settings-account-filter-select) {
+  width: 152px;
+}
+
+.settings-account-search-area {
+  margin-bottom: 20px;
 }
 
 .settings-account-add-button.app-button {
@@ -206,7 +211,7 @@
 
 .settings-account-card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(248px, 288px));
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: 16px;
   place-content: start;
   padding: 4px 0 18px;
@@ -240,233 +245,11 @@
   line-height: 20px;
 }
 
-.settings-account-card {
-  --settings-account-accent-ink: #4f5f86;
-  --settings-account-accent-ink-hover: #42547c;
-  --settings-account-accent-surface:
-    linear-gradient(135deg, rgb(251 248 255 / 94%) 0%, rgb(242 248 255 / 94%) 100%);
-  --settings-account-accent-surface-hover:
-    linear-gradient(135deg, rgb(247 242 255 / 98%) 0%, rgb(234 244 255 / 98%) 100%);
-  --settings-account-card-shadow: var(--studio-card-shadow);
-  --settings-account-card-shadow-hover: var(--studio-card-shadow-hover);
-  --settings-account-card-shadow-drop: var(--studio-card-shadow-drop);
-
-  position: relative;
-  display: grid;
-  width: 100%;
-  min-width: 0;
-  min-height: 0;
-  align-self: start;
-  aspect-ratio: 1;
-  grid-template-rows: auto 1fr auto;
-  overflow: hidden;
-  border: 0;
-  border-radius: var(--studio-card-radius);
-  background: var(--studio-card-surface);
-  background-clip: padding-box;
-  box-shadow: var(--settings-account-card-shadow);
-  color: #111827;
-  cursor: pointer;
-  isolation: isolate;
-  padding: 18px 20px 16px;
-  transition:
-    transform var(--studio-card-hover-transition),
-    box-shadow var(--studio-card-hover-transition),
-    opacity var(--studio-card-hover-transition);
-}
-
-.settings-account-card:hover {
-  box-shadow: var(--settings-account-card-shadow-hover);
-  transform: var(--studio-card-hover-transform);
-}
-
-.settings-account-card:focus-visible {
-  outline: none;
-  box-shadow:
-    var(--studio-focus),
-    var(--settings-account-card-shadow-hover);
-}
-
-.settings-account-card:active {
-  cursor: grabbing;
-  transform: translateY(0);
-}
-
-.settings-account-card.is-dragging {
-  opacity: 0.48;
-  transform: scale(0.985);
-}
-
-.settings-account-card.is-drop-target {
-  box-shadow: var(--settings-account-card-shadow-drop);
-}
-
-.settings-account-card .settings-account-platform-watermark {
-  position: absolute;
-  top: 52%;
-  right: 20px;
-  z-index: 0;
-  display: grid;
-  width: 88px;
-  height: 88px;
-  place-items: center;
-  overflow: hidden;
-  box-shadow: none;
-  opacity: 0.22;
-  pointer-events: none;
-  transform: translateY(-50%);
-  transition:
-    opacity 160ms cubic-bezier(0.2, 0, 0, 1),
-    transform 160ms cubic-bezier(0.2, 0, 0, 1);
-  user-select: none;
-}
-
-.settings-account-card:hover .settings-account-platform-watermark {
-  opacity: 0.28;
-  transform: translateY(-50%) scale(1.02);
-}
-
-.settings-account-card-top {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  min-height: 60px;
-  min-width: 0;
-  align-items: center;
-  gap: 14px;
-}
-
-.settings-account-avatar {
-  position: relative;
-  display: grid;
-  width: 56px;
-  height: 56px;
-  aspect-ratio: 1;
-  flex: 0 0 auto;
-  overflow: hidden;
-  place-items: center;
-  border: 0;
-  border-radius: 50%;
-  background:
-    radial-gradient(circle at 28% 18%, rgb(255 255 255 / 94%), transparent 46%),
-    linear-gradient(145deg, rgb(255 255 255 / 100%) 0%, rgb(249 250 253 / 94%) 100%),
-    var(--settings-account-accent-surface);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 96%),
-    0 10px 20px -16px rgb(29 29 31 / 24%),
-    0 2px 6px rgb(29 29 31 / 5%);
-  color: #111827;
-  font-size: 22px;
-  font-weight: 600;
-  line-height: 30px;
-}
-
-.settings-account-avatar img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-  object-fit: cover;
-}
-
-.settings-account-avatar > span {
-  display: grid;
-  width: 100%;
-  height: 100%;
-  place-items: center;
-}
-
-.settings-account-title {
-  display: grid;
-  min-width: 0;
-  flex: 1;
-  gap: 3px;
-}
-
-.settings-account-title strong {
-  overflow: hidden;
-  color: #111827;
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 26px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.settings-account-title span {
-  overflow: hidden;
-  color: rgb(15 23 42 / 58%);
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 20px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.settings-account-meta {
-  position: relative;
-  z-index: 2;
-  display: grid;
-  min-width: 0;
-  gap: 9px;
-  align-self: center;
-  margin: 18px 0 17px;
-  padding: 0;
-}
-
-.settings-account-meta div {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 10px;
-}
-
-.settings-account-meta dt {
-  display: inline-flex;
-  min-width: 68px;
-  flex: 0 0 68px;
-  align-items: center;
-  gap: 6px;
-  color: rgb(15 23 42 / 50%);
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 20px;
-}
-
-.settings-account-meta dt svg {
-  width: 16px;
-  height: 16px;
-  flex: 0 0 auto;
-  color: rgb(15 23 42 / 38%);
-  stroke-width: 2;
-}
-
-.settings-account-meta dd {
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  color: rgb(15 23 42 / 78%);
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 20px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.settings-account-card-foot {
-  position: relative;
-  z-index: 3;
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  margin-top: auto;
-}
-
 .settings-platform-picker {
   display: grid;
   max-height: min(72dvh, 720px);
   overflow: auto;
-  padding: 38px 54px 44px;
+  padding: 0 12px 24px;
 }
 
 .platform-directory-search,
@@ -518,7 +301,7 @@
   min-height: 0;
   margin: 0;
   overflow: visible;
-  padding: 0 0 110px;
+  padding: 0;
 }
 
 .settings-section-heading {
@@ -587,8 +370,6 @@
   }
 
   .settings-account-tools {
-    grid-template-columns: minmax(220px, 288px) 132px 132px 144px max-content;
-    min-width: 0;
     justify-content: flex-start;
   }
 
@@ -596,61 +377,22 @@
     gap: 10px;
   }
 
-  .settings-account-search {
-    width: 100%;
-  }
-
-  .settings-account-filter-select {
-    width: 132px;
-  }
-
-  .settings-account-filter-select--wide {
-    width: 144px;
-  }
-
-  .settings-account-toolbar {
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: 12px;
-  }
 }
 
 @media (width <= 960px) {
   .settings-account-card-grid {
-    grid-template-columns: repeat(auto-fill, minmax(224px, 1fr));
-  }
-}
-
-@media (height <= 820px) and (width > 1200px) {
-  .settings-account-hub {
-    padding-block: 16px;
-  }
-
-  .settings-platform-center {
-    --platform-grid-logo-size: clamp(56px, 3.2vw, 66px);
-    --platform-grid-row-gap: 20px;
-
-    gap: 20px;
+    grid-template-columns: repeat(auto-fill, minmax(248px, 1fr));
   }
 }
 
 @media (width <= 768px) {
   .settings-account-hub {
     min-height: auto;
-    padding: 28px 0;
-  }
-
-  .settings-platform-center {
-    --platform-grid-cell-size: clamp(72px, 20vw, 88px);
-    --platform-grid-column-gap: 18px;
-    --platform-grid-row-gap: 28px;
-    --platform-grid-logo-size: 56px;
-
-    gap: 28px;
   }
 
   .settings-account-tools {
     align-items: stretch;
-    grid-template-columns: minmax(0, 1fr);
+    flex-direction: column;
   }
 
   .settings-account-toolbar {
@@ -659,8 +401,7 @@
   }
 
   .settings-account-search,
-  .settings-account-filter-select,
-  .settings-account-filter-select--wide {
+  .settings-account-tools :deep(.settings-account-filter-select) {
     width: 100%;
   }
 
@@ -670,10 +411,6 @@
     margin-left: 0;
   }
 
-  .settings-section-account-editor {
-    padding: 0 0 96px;
-  }
-
   .settings-account-toolbar {
     padding: 0 0 12px;
   }
@@ -681,10 +418,6 @@
   .settings-account-card-grid {
     grid-template-columns: minmax(0, 1fr);
     padding: 4px 0 18px;
-  }
-
-  .settings-account-card {
-    aspect-ratio: 1;
   }
 
   .settings-workspace-grid {

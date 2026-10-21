@@ -3,6 +3,8 @@ import { requestClient } from '#/api/request';
 /** 显式全局管理权限，与历史 admin 角色和 Workspace 权限分开。 */
 export type AdminPermissionKey =
   | 'admin.permission.manage'
+  | 'socialPlatform.account.read'
+  | 'socialPlatform.account.edit'
   | 'socialPlatform.config.edit'
   | 'socialPlatform.integration.edit'
   | 'socialPlatform.resource.edit'
@@ -12,7 +14,7 @@ export type AdminPermissionKey =
   | 'socialPlatform.rule.activate'
   | 'socialPlatform.rule.review';
 
-/** 线上委派只覆盖六项平台职责，不允许传播授权管理自身。 */
+/** 平台职责可单独委派，不允许传播授权管理自身。 */
 export type SocialPlatformPermissionKey = Exclude<
   AdminPermissionKey,
   'admin.permission.manage'

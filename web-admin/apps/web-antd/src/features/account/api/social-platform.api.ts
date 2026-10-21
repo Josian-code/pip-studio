@@ -1,3 +1,5 @@
+import type { AccountContentDefaults } from './account-content-defaults.types';
+
 import { requestClient } from '#/api/request';
 export type PublishCapabilityStatus = 'blocked' | 'conditional' | 'ready';
 export interface PublishCapabilityReason {
@@ -71,6 +73,7 @@ export interface PublishSceneCapability {
 import type {
   PublishControlledAttemptOutcome,
   PublishDeliveryEvidence,
+  PublishStatistics,
 } from '#/features/publish';
 
 /** 内容形式枚举不表示已接入生产链路，来源类型与之独立。 */
@@ -92,12 +95,51 @@ export type PlatformConfigJsonValue =
   | PlatformConfigJsonValue[]
   | { [key: string]: PlatformConfigJsonValue };
 
+/** 平台连接所需参数的描述；不存储用户凭据值或默认秘密。 */
+export interface PlatformConnectionField {
+  placeholder?: string | null;
+  helpText?: string | null;
+  key: string;
+  label: string;
+  inputType: 'password' | 'select' | 'text';
+  required: boolean;
+  secret: boolean;
+  maxLength: number;
+  options?: { value: string; label: string }[];
+  valueOwner?: 'account' | 'systemApplication' | null;
+}
+
+/** 配置声明不代表连接器已部署；真实动作由代码能力另行判定。 */
+export interface PlatformConnectionMethod {
+  guide?: { steps: string[]; helpUrl?: string | null } | null;
+  key: string;
+  type: 'appCredentials' | 'localSession' | 'none' | 'oauth' | 'qrcode' | 'token';
+  displayName: string;
+  description?: null | string;
+  strategyKey?: null | string;
+  fields: PlatformConnectionField[];
+  authProtocol?: 'apiKey' | 'appCredentials' | 'browserSession' | 'none' | 'oauth1' | 'oauth2' | null;
+  interaction?: 'form' | 'interactiveLogin' | 'none' | 'qrcode' | 'redirect' | null;
+  executionModes?: ('appHandoff' | 'localWorker' | 'relay' | 'serverApi')[] | null;
+}
+
+/** 系统管理员维护的有类型连接方式元数据。 */
+export interface PlatformConnectionConfig {
+  schemaVersion: 1 | 2;
+  methods: PlatformConnectionMethod[];
+}
+
 /** 全局发布目录，不是当前租户可发送平台列表。 */
 export interface SocialPlatform {
   id: string;
   platformKey: string;
   name: string;
   status: 'active' | 'disabled';
+  sortOrder?: number;
+  /** 平台独立登记范围，与场景聚合和当前发送能力分别表达。 */
+  declaredContentTypes?: CreationContentType[];
+  contentDefaults?: AccountContentDefaults | null;
+  connectionConfigVersion?: string;
   allowAddAccount: boolean;
   allowPrepare: boolean;
   allowSubmit: boolean;
@@ -106,6 +148,7 @@ export interface SocialPlatform {
   serviceRegion: null | string;
   description: null | string;
   logoUrl: null | string;
+  connectionConfig: null | PlatformConnectionConfig;
   disabledReason: null | string;
   disabledImpactJson: null | string;
   catalogStage: 'connectable' | 'deliverable' | 'preparing' | 'recordable';
@@ -114,6 +157,10 @@ export interface SocialPlatform {
   openSceneCount: number;
   deliveryModeCount: number;
   affectedAccountCount: number;
+  /** 真实已登记场景的形式，不表示已启用或可以发送。 */
+  supportedContentTypes: string[];
+  /** 当前页批量汇总的真实发布事实；单个平台查询可未加载。 */
+  publishStatistics: PublishStatistics | null;
   activeRuleVersion: null | number;
   lastVerificationTime: null | string;
   alertCount: number;
@@ -1094,8 +1141,10 @@ export interface SocialPlatformSavePayload {
   allowPrepare: boolean;
   allowSubmit: boolean;
   expectedVersion: null | string;
-  /** 必填，最多 500 字符，不得填写秘密。 */
-  reason: string;
+  /** 可省略；服务端记录资料维护操作。 */
+  reason?: string;
+  /** 省略或 null 保留已有排序。 */
+  sortOrder?: null | number;
   officialSite?: null | string;
   documentationUrl?: null | string;
   serviceRegion?: null | string;
@@ -1104,6 +1153,25 @@ export interface SocialPlatformSavePayload {
   disabledReason?: null | string;
   /** 新增平台接入策略；编辑平台时不发送。 */
   integrationStrategy?: 'newChannel' | 'recordOnly' | 'reuseAdapter';
+  /** 需要接入维护权限；不传表示保留已有连接定义。 */
+  connectionConfig?: PlatformConnectionConfig;
+}
+
+/** 内容配置独立保存，不携带名称、Logo、连接定义或运行开关。 */
+export interface SocialPlatformContentSavePayload {
+  platformKey: string;
+  expectedVersion: string;
+  reason?: string;
+  declaredContentTypes: CreationContentType[];
+  contentDefaults: AccountContentDefaults;
+}
+
+/** 连接定义独立保存，普通资料编辑不提交这个区域。 */
+export interface SocialPlatformConnectionSavePayload {
+  platformKey: string;
+  expectedVersion: string;
+  reason?: string;
+  connectionConfig: PlatformConnectionConfig;
 }
 
 /** 独立更新平台目录阶段和三个运行开关。 */
@@ -1450,6 +1518,42 @@ export function saveSocialPlatform(payload: SocialPlatformSavePayload) {
   return requestClient.post<SocialPlatform>(
     '/account/admin/socialPlatform/savePlatform',
     payload,
+  );
+}
+
+/** 保存平台登记类型和创作软建议；不会激活场景或提高投递权限。 */
+export function saveSocialPlatformContent(payload: SocialPlatformContentSavePayload) {
+  return requestClient.post<SocialPlatform>(
+    '/account/admin/socialPlatform/saveContent',
+    payload,
+  );
+}
+
+/** 保存连接方法定义，不保存用户凭据或修改运行开关。 */
+export function saveSocialPlatformConnectionConfig(payload: SocialPlatformConnectionSavePayload) {
+  return requestClient.post<SocialPlatform>(
+    '/account/admin/socialPlatform/saveConnectionConfig',
+    payload,
+  );
+}
+
+/** 真实已注册账号连接器；与发布适配器目录分别读取，不调用第三方。 */
+export interface AccountConnectionStrategy {
+  key: string;
+  displayName: string;
+  platformKeys: string[];
+  identityMode: string;
+  protocolKey: string;
+  minProtocolContractVersion: number;
+  maxProtocolContractVersion: number;
+  supportsManualSecret: boolean;
+  supportedOperations: string[];
+}
+
+export function listAccountConnectionStrategies(signal?: AbortSignal) {
+  return requestClient.get<AccountConnectionStrategy[]>(
+    '/account/admin/socialPlatform/connectionStrategies',
+    { signal },
   );
 }
 
@@ -2120,4 +2224,26 @@ export function revokePlatformRuleTestGrant(
     '/account/admin/socialPlatform/revokeTestGrant',
     payload,
   );
+}
+
+/** 平台级无凭据网络检测，结果不代表用户授权或发布成功。 */
+export interface PlatformConnectivityResult {
+  platformKey: string;
+  status: 'reachable' | 'limited' | 'failed' | 'unsupported';
+  endpoint: string | null;
+  httpStatus: number | null;
+  elapsedMs: number;
+  checkedAt: string;
+  message: string;
+}
+/** 发起一次官方 API 入口检测，不读取用户账号凭据。 */
+export function probePlatformConnectivity(platformKey: string, signal?: AbortSignal) {
+  return requestClient.post<PlatformConnectivityResult>(
+    '/account/admin/socialPlatform/probeConnectivity', undefined, { params: { platformKey }, signal },
+  );
+}
+
+/** 启停平台目录，沿用平台版本检查，不授予发布能力。 */
+export function setSocialPlatformEnabled(platformKey: string, expectedVersion: string, enabled: boolean) {
+  return requestClient.post<SocialPlatform>('/account/admin/socialPlatform/setEnabled', { platformKey, expectedVersion, enabled });
 }

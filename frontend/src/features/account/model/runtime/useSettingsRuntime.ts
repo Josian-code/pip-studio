@@ -6,8 +6,10 @@ import type { RouteLocationNormalizedLoaded } from "vue-router";
 import {
   deactivateUserAccount,
   deletePlatformAccount,
+  getAccountProfileSnapshot,
   getPlatformAccountDetail,
   getSettings,
+  saveAccountProfile,
   listUserInviteRecords,
   offlineOtherUserDevices,
   saveAccount as saveAccountApi,
@@ -23,6 +25,10 @@ import type {
   UserInviteRecordsResult,
 } from "../../api";
 import { normalizePlatformKey } from "@/entities/platform";
+import { accountPlatformKey, platformAccountAddBlocker } from "../../lib/platformDirectory";
+import { useWorkspacePlatformContext } from "./useWorkspacePlatformContext";
+import { useAccountDirectoryStore } from "../state/account-directory.store";
+import { ACCOUNT_PROFILE_SCHEMA_VERSION } from "../../config/account-profile.constant";
 import { updateProfile } from "@/features/user";
 import { useSettingsStore } from "../state";
 import {
@@ -36,7 +42,7 @@ import {
   ACCOUNT_STICKER_SIZE_PRESET_VALUES as stickerSizePresetValues,
   BASE_TONE_OPTIONS as baseToneOptions,
 } from "../../config";
-import { composeNotesWithTailConfig, defaultTailConfig, parseTailConfigFromNotes } from "../../lib/accountTail";
+import { parseTailConfigFromNotes } from "../../lib/accountTail";
 import type { AccountConfigTab, AccountRecord } from "../../types";
 
 const noopRefreshSession = async () => {};
@@ -63,9 +69,18 @@ type SettingsRuntimeOptions = {
 type AccountFormField =
   | "accountId"
   | "audience"
+  | "avoidTerms"
   | "defaultTheme"
+  | "domain"
+  | "languageTag"
+  | "mustPreserve"
   | "name"
   | "notes"
+  | "positioning"
+  | "profileNotes"
+  | "profileVersion"
+  | "profileIdentityVersion"
+  | "profileSchemaVersion"
   | "stickerDefaultCaptionWords"
   | "stickerDefaultHeight"
   | "stickerDefaultImageCount"
@@ -75,17 +90,11 @@ type AccountFormField =
   | "styleProfile"
   | "tone"
   | "topics"
+  | "visualStyle"
   | "wechatAppId"
   | "wechatAuthor"
   | "wechatSecret"
   | "writingPersona";
-
-type TailConfig = {
-  followEnabled: boolean;
-  riskMode: "auto" | "on" | "off";
-  followText: string;
-  riskText: string;
-};
 
 type RedirectError = Error & {
   redirectTo?: string | undefined;
@@ -154,7 +163,6 @@ export function useSettingsRuntime(options: SettingsRuntimeOptions = {}) {
     identityForm: identityFormRef,
     personaDetailExpanded: personaDetailExpandedRef,
     state: stateRef,
-    tailConfig: tailConfigRef,
   } = storeToRefs(settingsStore);
   const activeTab = activeTabRef;
   const accountConfigTab = accountConfigTabRef;
@@ -162,9 +170,9 @@ export function useSettingsRuntime(options: SettingsRuntimeOptions = {}) {
   const state = stateRef.value;
   const identityForm = identityFormRef.value;
   const accountForm = accountFormRef.value;
-  const tailConfig = tailConfigRef.value;
   const deletingAccountId = ref<AccountId | null>(null);
-  const accountListRevision = ref(0);
+  const accountDirectory = useAccountDirectoryStore();
+  const { revision: accountListRevision } = storeToRefs(accountDirectory);
   let loadSequence = 0;
   let disposed = false;
 
@@ -178,10 +186,20 @@ export function useSettingsRuntime(options: SettingsRuntimeOptions = {}) {
   const selectedAccount = computed(() => payload.value.selectedAccount || null);
   const showAccountEditor = computed(() => route.query["mode"] === "new" || Boolean(route.query["accountId"]));
   const editorPlatformKey = computed(() => {
-    if (route.query["mode"] === "new") return String(route.query["platformKey"] || "wechat_mp");
-    return payload.value.selectedAccount?.platformKey || "wechat_mp";
+    if (route.query["mode"] === "new") return accountPlatformKey(route.query["platformKey"] || "wechat_mp");
+    const account = payload.value.selectedAccount;
+    return String(account?.id || "") === String(route.query["accountId"] || "")
+      ? accountPlatformKey(account?.platformKey) : "";
   });
-  const editorPlatformName = computed(() => payload.value.selectedAccount?.platformLabel || editorPlatformKey.value);
+  const editorPlatformContext = useWorkspacePlatformContext(() => ({
+    workspaceId: workspaceId.value, platformKey: editorPlatformKey.value,
+    visible: showAccountEditor.value && !state.loading,
+  }));
+  const editorPlatformName = computed(() => editorPlatformContext.platform.value?.name
+    || editorPlatformKey.value || "平台账号");
+  const editorPlatformLoading = editorPlatformContext.loading;
+  const editorPlatformError = editorPlatformContext.error;
+  const editorPlatformBlocker = computed(() => platformAccountAddBlocker(editorPlatformContext.platform.value));
   const personaQuickOptions = computed(() =>
     personaOptions.value.map((item) => ({ label: item.label, value: item.label }))
   );
@@ -244,10 +262,6 @@ export function useSettingsRuntime(options: SettingsRuntimeOptions = {}) {
     (accountForm as Record<AccountFormField, unknown>)[field] = value;
   }
 
-  function updateTailConfigField(field: keyof TailConfig, value: unknown) {
-    (tailConfig as Record<keyof TailConfig, unknown>)[field] = value;
-  }
-
   function personaDisplayValue(value: unknown) {
     const text = String(value || "").trim();
     if (!text) return "";
@@ -270,14 +284,20 @@ export function useSettingsRuntime(options: SettingsRuntimeOptions = {}) {
     return matched?.name || matched?.value || fallback;
   }
 
-  function applyTailConfig(nextValue: Partial<TailConfig> = {}) {
-    Object.assign(tailConfig, defaultTailConfig(), nextValue || {});
-  }
-
   function emptyAccountForm() {
     return {
       accountId: null,
       name: "",
+      positioning: "",
+      domain: "",
+      languageTag: "",
+      visualStyle: "",
+      avoidTerms: "",
+      mustPreserve: "",
+      profileNotes: "",
+      profileVersion: 0,
+      profileIdentityVersion: 0,
+      profileSchemaVersion: 1,
       wechatAppId: "",
       wechatSecret: "",
       wechatAuthor: "",
@@ -313,7 +333,6 @@ export function useSettingsRuntime(options: SettingsRuntimeOptions = {}) {
     if (route.query["mode"] === "new") {
       Object.assign(accountForm, emptyAccountForm());
       accountConfigTab.value = accountConfigTabFromQuery();
-      applyTailConfig();
       return;
     }
     if (route.query["accountId"]) {
@@ -323,6 +342,16 @@ export function useSettingsRuntime(options: SettingsRuntimeOptions = {}) {
       Object.assign(accountForm, {
         accountId: selected.id || null,
         name: selected.name || "",
+        positioning: selected.positioning || "",
+        domain: selected.domain || "",
+        languageTag: selected.languageTag || "",
+        visualStyle: selected.visualStyle || "",
+        avoidTerms: Array.isArray(selected.avoidTerms) ? selected.avoidTerms.join("\n") : "",
+        mustPreserve: Array.isArray(selected.mustPreserve) ? selected.mustPreserve.join("\n") : "",
+        profileNotes: selected.profileNotes || "",
+        profileVersion: Number(selected.profileVersion || 0),
+        profileIdentityVersion: Number(selected.profileIdentityVersion || 0),
+        profileSchemaVersion: Number(selected.profileSchemaVersion || 1),
         wechatAppId: selected.wechatAppId || "",
         wechatSecret: selected.wechatSecret || "",
         wechatAuthor: selected.wechatAuthor || "",
@@ -346,12 +375,10 @@ export function useSettingsRuntime(options: SettingsRuntimeOptions = {}) {
         stickerNotes: selected.stickerNotes || "",
       });
       accountConfigTab.value = "wechat";
-      applyTailConfig(parsedNotes.config);
       return;
     }
     Object.assign(accountForm, emptyAccountForm());
     accountConfigTab.value = "wechat";
-    applyTailConfig();
   }
 
   function parseStickerRatio(value: unknown) {
@@ -362,10 +389,39 @@ export function useSettingsRuntime(options: SettingsRuntimeOptions = {}) {
     const settings = await getSettings(query, false);
     const workspaceId = workspaceIdFromSettings(settings);
     const accountDetail = await getPlatformAccountDetail(query, workspaceId);
+    const selectedAccount = accountDetail.account || settings.selectedAccount;
+    let profileFields: Record<string, unknown> = {};
+    if (workspaceId != null && selectedAccount?.id != null) {
+      try {
+        const profile = await getAccountProfileSnapshot({
+          workspaceId: String(workspaceId),
+          accountId: String(selectedAccount.id),
+        });
+        profileFields = {
+          positioning: profile.profile.positioning,
+          domain: profile.profile.domain,
+          topics: profile.profile.topics,
+          audience: profile.profile.audience,
+          languageTag: profile.profile.languageTag,
+          writingPersona: profile.profile.writingPersona,
+          styleProfile: profile.profile.writingStyle,
+          visualStyle: profile.profile.visualStyle,
+          tone: profile.profile.constraints.tone,
+          avoidTerms: profile.profile.constraints.avoidTerms,
+          mustPreserve: profile.profile.constraints.mustPreserve,
+          profileNotes: profile.profile.constraints.notes,
+          profileVersion: profile.profileVersion,
+          profileIdentityVersion: profile.identityVersion,
+          profileSchemaVersion: profile.schemaVersion,
+        };
+      } catch {
+        // 旧账号可能尚未有可读画像，仍允许进入设置页并使用旧资料。
+      }
+    }
 
     return {
       ...settings,
-      selectedAccount: accountDetail.account || settings.selectedAccount,
+      selectedAccount: selectedAccount ? { ...selectedAccount, ...profileFields } : selectedAccount,
       selectedAccountId: accountDetail.selectedAccountId || settings.selectedAccountId,
       accountFormMode: accountDetail.accountFormMode || settings.accountFormMode,
       user: {
@@ -463,7 +519,7 @@ export function useSettingsRuntime(options: SettingsRuntimeOptions = {}) {
 
   function openNewAccount(configTab: AccountConfigTab = "wechat") {
     activeTab.value = "accounts";
-    const nextQuery: Record<string, string> = { section: "accounts", mode: "new" };
+    const nextQuery: Record<string, string> = { section: "accounts", mode: "new", platformKey: "wechat_mp" };
     if (configTab !== "wechat") {
       nextQuery["configTab"] = configTab;
     }
@@ -471,11 +527,12 @@ export function useSettingsRuntime(options: SettingsRuntimeOptions = {}) {
   }
 
   function openPlatformAccount(platformKey: string, configTab: AccountConfigTab = "wechat") {
-    if (normalizePlatformKey(platformKey) === "wechat-official") {
-      openNewAccount(configTab);
-      return;
-    }
-    router.replace({ path: "/settings", query: { section: "accounts", mode: "new", platformKey } });
+    const key = accountPlatformKey(platformKey);
+    if (!key) return;
+    activeTab.value = "accounts";
+    router.replace({ path: "/settings", query: { section: "accounts", mode: "new", platformKey: key,
+      ...(configTab !== "wechat" ? { configTab } : {}),
+    } });
   }
 
   function changeAccountView(view: "accounts" | "matrix") {
@@ -526,7 +583,7 @@ export function useSettingsRuntime(options: SettingsRuntimeOptions = {}) {
   async function saveAccount() {
     if (state.savingAccount || state.loading || disposed) return;
     if (!accountForm.name.trim()) {
-      notify.warning("请先填写公众号名称");
+      notify.warning("请先填写账号名称");
       return;
     }
 
@@ -536,21 +593,56 @@ export function useSettingsRuntime(options: SettingsRuntimeOptions = {}) {
     const current = () => !disposed && sequence === loadSequence && routeKey === settingsRouteLoadKey(route);
     const creating = !accountForm.accountId;
     try {
+      const {
+        positioning, domain, languageTag, visualStyle, avoidTerms, mustPreserve, profileNotes,
+        profileVersion, profileIdentityVersion, profileSchemaVersion,
+        ...legacyAccountForm
+      } = accountForm;
       const result = await saveAccountApi({
-        ...accountForm,
+        ...legacyAccountForm,
         workspaceId: workspaceId.value,
         stickerDefaultRatio: normalizeStickerRatioFromDimensions(
           accountForm.stickerDefaultWidth,
           accountForm.stickerDefaultHeight
         ),
-        notes: composeNotesWithTailConfig(accountForm.notes, tailConfig as TailConfig),
+        notes: String(accountForm.notes || "").trim(),
         writingPersona: personaStoredValue(accountForm.writingPersona),
       });
       if (!current()) return;
       const selectedAccountId = result.selectedAccountId || null;
+      if (selectedAccountId != null && workspaceId.value != null) {
+        const profileSnapshot = await getAccountProfileSnapshot({
+          workspaceId: String(workspaceId.value),
+          accountId: String(selectedAccountId),
+        });
+        await saveAccountProfile({
+          workspaceId: String(workspaceId.value),
+          accountId: String(selectedAccountId),
+          expectedIdentityVersion: profileSnapshot.identityVersion,
+          expectedProfileVersion: profileSnapshot.profileVersion,
+          schemaVersion: ACCOUNT_PROFILE_SCHEMA_VERSION,
+          profile: {
+            positioning: String(accountForm.positioning || "").trim(),
+            domain: String(accountForm.domain || "").trim(),
+            topics: String(accountForm.topics || "").split(/\r?\n|[,，]/).map((item) => item.trim()).filter(Boolean),
+            audience: String(accountForm.audience || "").trim(),
+            languageTag: String(accountForm.languageTag || "").trim(),
+            writingPersona: personaStoredValue(accountForm.writingPersona),
+            writingStyle: String(accountForm.styleProfile || "").trim(),
+            visualStyle: String(accountForm.visualStyle || "").trim(),
+            mediaPreferences: profileSnapshot.profile.mediaPreferences ?? null,
+            constraints: {
+              tone: String(accountForm.tone || "").trim(),
+              notes: String(accountForm.profileNotes || "").trim(),
+              avoidTerms: String(accountForm.avoidTerms || "").split(/\r?\n|[,，]/).map((item) => item.trim()).filter(Boolean),
+              mustPreserve: String(accountForm.mustPreserve || "").split(/\r?\n|[,，]/).map((item) => item.trim()).filter(Boolean),
+            },
+          },
+        });
+      }
       await refreshShellSession();
       if (!current()) return;
-      notify.success(result.message || "公众号配置已保存");
+      notify.success(result.message || "账号配置已保存");
       await router.replace({
         path: "/settings",
         query: creating && selectedAccountId
@@ -565,23 +657,33 @@ export function useSettingsRuntime(options: SettingsRuntimeOptions = {}) {
   }
 
   async function deleteAccount(accountId: NullableAccountId) {
+    if (disposed || deletingAccountId.value != null) return;
     if (accountId == null) {
       notify.warning("缺少账号 ID");
       return;
     }
 
+    const deleteWorkspaceId = workspaceId.value;
+    const sequence = loadSequence;
+    const routePath = route.fullPath;
+    const current = () => !disposed && sequence === loadSequence && routePath === route.fullPath
+      && String(workspaceId.value ?? "") === String(deleteWorkspaceId ?? "");
     deletingAccountId.value = accountId;
     try {
-      await deletePlatformAccount(accountId, workspaceId.value);
-      await refreshSettingsPayload();
-      accountListRevision.value += 1;
+      await deletePlatformAccount(accountId, deleteWorkspaceId);
+      accountDirectory.refresh();
+      await refreshShellSession();
+      if (!current()) return;
+      const data = await loadSettingsPayload();
+      if (!current()) return;
+      hydrateForms(data);
       notify.success("账号已删除");
       await router.replace({
         path: "/settings",
         query: { section: "accounts" },
       });
     } catch (error) {
-      notify.error(errorMessage(error) || "删除账号失败");
+      if (current()) notify.error(errorMessage(error) || "删除账号失败");
     } finally {
       deletingAccountId.value = null;
     }
@@ -623,6 +725,10 @@ export function useSettingsRuntime(options: SettingsRuntimeOptions = {}) {
     editAccount,
     editorPlatformKey,
     editorPlatformName,
+    editorPlatformLoading,
+    editorPlatformError,
+    editorPlatformBlocker,
+    reloadEditorPlatform: editorPlatformContext.load,
     identityForm,
     deactivateAccount,
     loadInviteRecords,
@@ -640,13 +746,11 @@ export function useSettingsRuntime(options: SettingsRuntimeOptions = {}) {
     showAccountEditor,
     state,
     syncAccountStickerCustomSize,
-    tailConfig,
     themeOptions,
     toneQuickOptions,
     toggleSocialBinding,
     updateAccountProfile,
     updateAccountFormField,
-    updateTailConfigField,
     workspaceId,
   };
 }

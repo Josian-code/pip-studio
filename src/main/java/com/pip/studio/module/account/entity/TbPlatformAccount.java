@@ -32,6 +32,20 @@ public class TbPlatformAccount extends BaseEntity {
     @Schema(description = "展示名称")
     @TableField("f_display_name")
     private String displayName;
+    @TableField(value = "f_account_url", updateStrategy = FieldStrategy.ALWAYS)
+    private String accountUrl;
+    @TableField(value = "f_account_type", updateStrategy = FieldStrategy.ALWAYS)
+    private String accountType;
+    @TableField(value = "f_content_types_json", updateStrategy = FieldStrategy.NEVER)
+    private String contentTypesJson;
+    @TableField("f_connection_parameters_json")
+    private String connectionParametersJson;
+    /** 凭据仅由专用 Mapper 投影，普通账号读写不能选取或覆盖整个加密封套。 */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @lombok.ToString.Exclude
+    @TableField(value = "f_credential_cipher_json", select = false,
+            insertStrategy = FieldStrategy.NEVER, updateStrategy = FieldStrategy.NEVER)
+    private String credentialCipherJson;
 
     @Schema(description = "外部平台账号 ID")
     @TableField(value = "f_external_account_id", updateStrategy = FieldStrategy.ALWAYS)

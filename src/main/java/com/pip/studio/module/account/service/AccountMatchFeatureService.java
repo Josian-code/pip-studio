@@ -59,6 +59,21 @@ public class AccountMatchFeatureService {
         return result.stream().limit(TERM_LIMIT).toList();
     }
 
+    /** 用定稿的有界文字反查完整领域/主题，避免中文分词漏掉用户配置的关键词。 */
+    public String contentText(AccountMatchSignalsDTO signals) {
+        return (bounded(signals.title(), 512) + " " + bounded(signals.summary(), 1000)
+                + " " + bounded(signals.bodyExcerpt(), 4000)).toLowerCase(Locale.ROOT);
+    }
+
+    private String bounded(String value, int limit) {
+        return value == null ? "" : value.substring(0, Math.min(value.length(), limit));
+    }
+
+    private boolean containsTopic(String content, String topic) {
+        return topic != null && topic.strip().length() >= 2
+                && content.contains(topic.strip().toLowerCase(Locale.ROOT));
+    }
+
     /**
      * 原冻结受众或风格的有限字面词，用于数据库候选排序而非权限过滤。
      *
@@ -82,10 +97,15 @@ public class AccountMatchFeatureService {
     public List<String> contentReasons(PlatformAccountSummaryDTO account,
                                        AccountMatchSignalsDTO signals, List<String> contentTerms) {
         List<String> reasons = new ArrayList<>();
-        String directions = String.join(" ", account.topicPreview()).toLowerCase(Locale.ROOT);
+        String directions = (String.join(" ", account.topicPreview()) + " "
+                + bounded(account.domainSummary(), 128) + " " + bounded(account.positioningSummary(), 160))
+                .toLowerCase(Locale.ROOT);
+        String content = contentText(signals);
         String audience = account.audienceSummary().toLowerCase(Locale.ROOT);
         String style = account.writingStyleSummary().toLowerCase(Locale.ROOT);
-        if (contentTerms.stream().anyMatch(directions::contains)) {
+        if (containsTopic(content, account.domainSummary())
+                || account.topicPreview().stream().anyMatch(topic -> containsTopic(content, topic))
+                || contentTerms.stream().anyMatch(directions::contains)) {
             reasons.add("成品主题与账号方向有字面关联");
         }
         var audienceTerms = preferenceTerms(signals.audience(), 4);
@@ -96,10 +116,11 @@ public class AccountMatchFeatureService {
         }
         var styleTerms = preferenceTerms(signals.writingStyle(), 2);
         if (!styleTerms.isEmpty() && styleTerms.stream().anyMatch(style::contains)) {
-            reasons.add("本次写作风格与账号画像有字面关联");
+            reasons.add("本次表达手法与账号画像有字面关联");
         }
         String target = String.join(" ", signals.targetTopics()).toLowerCase(Locale.ROOT);
         if (!target.isBlank() && !signals.bodyExcerpt().isBlank()
+                && signals.targetTopics().stream().noneMatch(topic -> containsTopic(content, topic))
                 && terms(target, "").stream().noneMatch(contentTerms::contains)) {
             reasons.add("定稿与原目标方向未见字面重合，请人工核对");
         }

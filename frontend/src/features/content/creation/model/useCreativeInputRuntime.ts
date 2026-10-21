@@ -31,7 +31,7 @@ import { appMessage } from "@/shared/lib/notification";
 import { getCreativeImageCanvases } from "../api/creative-brief.api";
 import type { CreativeImageCanvas, CreativeRequirements, CreativeSourceInput, CreationMethod } from "../api/creative-brief.api";
 import type { CreationContentType } from "@/entities/content";
-import { normalizePlatformKey } from "@/entities/platform";
+import { findPlatformEntry, normalizePlatformKey } from "@/entities/platform";
 import {
   CREATIVE_PAGE_SIZE,
   CREATIVE_PLATFORM_PAGE_SIZE,
@@ -342,8 +342,10 @@ export function useCreativeInputRuntime(options: {
     const record = value as { platformKey?: unknown; key?: unknown };
     return String(record.platformKey ?? record.key ?? "").trim();
   }
+  const selectedPlatformEntry = ref<ReturnType<typeof findPlatformEntry>>(null);
   function resolvePlatformKey(value: unknown): string {
-    const requested = platformKeyFrom(value);
+    const key = platformKeyFrom(value);
+    const requested = findPlatformEntry(key)?.platformKey ?? key;
     if (!requested) return "";
     const match = platforms.value.find((item) =>
       normalizePlatformKey(item.platformKey) === normalizePlatformKey(requested));
@@ -372,6 +374,7 @@ export function useCreativeInputRuntime(options: {
     accountLoading.value = false;
     accountQuery.value = "";
     const selected = resolvePlatformKey(value);
+    selectedPlatformEntry.value = findPlatformEntry(platformKeyFrom(value));
     clearSelectedAccount();
     if (!selected) {
       platformKey.value = "";
@@ -441,6 +444,12 @@ export function useCreativeInputRuntime(options: {
       selectedName.value = `${identity.name} · ${identity.platformKey} · ${identity.externalAccountId}`;
       capability.value = current;
       normalizeSocialCapability(current);
+      inputBusy.value = "";
+      const entry = selectedPlatformEntry.value;
+      if (entry?.contentType && resolvePlatformKey(entry.key) === identityPlatform) {
+        changeContentType(entry.contentType);
+        if (entry.sceneKey) chooseScene(entry.sceneKey);
+      }
       scenePage.value = 1;
       if (inspirationOpen.value) {
         void loadRecommendations();
@@ -482,20 +491,16 @@ export function useCreativeInputRuntime(options: {
     });
   }
 
-  /** 能力目录更新后清理已经失效的目标，避免把旧场景带入 Brief。 */
+  /** 生产形式与发送场景分开；只清理失效的显式场景，不替用户选择发送目标。 */
   function normalizeSocialCapability(directory: PublishCapabilityDetail) {
     if (store.input.creationMode !== "social") return;
     const availableTypes = creativeContentTypes(directory);
     const currentType = store.input.contentType ?? null;
     const validType = currentType && availableTypes.includes(currentType) ? currentType : null;
     const currentScene = directory.records.find((scene) => scene.sceneKey === store.input.sceneKey);
-    const validScene = validType
-      ? currentScene && validType === currentScene.contentType
+    const validScene = validType && currentScene && validType === currentScene.contentType
         && creativeSceneSelectable(currentScene, directory)
-        ? currentScene
-        : directory.records.find((scene) => scene.contentType === validType
-          && creativeSceneSelectable(scene, directory)) ?? null
-      : null;
+      ? currentScene : null;
     if (validType !== currentType || (validScene?.sceneKey ?? null) !== (store.input.sceneKey ?? null)) {
       store.changeInput({
         contentType: validType,
@@ -507,6 +512,10 @@ export function useCreativeInputRuntime(options: {
   }
   function chooseScene(value: unknown) {
     if (options.locked() || inputBusy.value || store.head) return;
+    if (value == null || value === "") {
+      store.changeInput({ sceneKey: null, presentationSubtype: store.input.contentType === "image" ? "imageGallery" : null });
+      return;
+    }
     const scene = capability.value?.records.find((item) => item.sceneKey === value);
     if (!scene || scene.contentType !== store.input.contentType
         || !creativeSceneSelectable(scene, capability.value)) return;
@@ -525,15 +534,10 @@ export function useCreativeInputRuntime(options: {
     if (options.locked() || inputBusy.value || store.head || (value !== "article" && value !== "image")) return;
     if (store.input.creationMode === "social"
       && !creativeContentTypes(capability.value).includes(value as CreationContentType)) return;
-    const selectedScene = store.input.creationMode === "social"
-      ? capability.value?.records.find((scene) => scene.contentType === value
-        && creativeSceneSelectable(scene, capability.value))
-      : null;
     store.changeInput({
       contentType: value as CreationContentType,
-      sceneKey: selectedScene?.sceneKey ?? null,
-      presentationSubtype: selectedScene?.presentationSubtype
-        ?? (value === "image" ? "imageGallery" : null),
+      sceneKey: null,
+      presentationSubtype: value === "image" ? "imageGallery" : null,
       ...(value === "article" ? { requirements: withoutImageRequirements() } : {}),
     });
   }
@@ -672,6 +676,10 @@ export function useCreativeInputRuntime(options: {
     () => { accountPreferencePreview.value = null; }, { flush: "sync" });
   function chooseImageCanvas(value: unknown) {
     if (options.locked() || inputBusy.value || store.input.contentType !== "image") return;
+    if (value === "") {
+      store.changeInput({ requirements: { ...store.input.requirements, widthPx: null, heightPx: null } });
+      return;
+    }
     const selected = imageCanvases.value.find((canvas) => `${canvas.widthPx}x${canvas.heightPx}` === value);
     if (!selected) return;
     store.changeInput({ requirements: {
@@ -687,30 +695,20 @@ export function useCreativeInputRuntime(options: {
       imageCanvasError.value = "";
       imageCanvasLoading.value = false;
       if (locked || !workspaceId || !identityKey || contentType !== "image"
-          || mode === "social" && (!accountId || !sceneKey)) return;
+          || mode === "social" && !accountId) return;
       const request = new AbortController();
       onCleanup(() => request.abort());
       imageCanvasLoading.value = true;
       try {
         const result = await getCreativeImageCanvases({
           workspaceId,
-          ...(mode === "social" ? { accountId: accountId!, sceneKey: sceneKey! } : {}),
+          ...(mode === "social" ? { accountId: accountId!, ...(sceneKey ? { sceneKey } : {}) } : {}),
         }, request.signal);
         if (request.signal.aborted || options.identity() !== identityKey
             || options.workspaceId() !== workspaceId) return;
         imageCanvases.value = result.options;
         if (!result.options.length) imageCanvasError.value =
-          mode === "social" ? "当前模型与账号场景没有可直接匹配的生图规格" : "当前没有可用的托管生图规格";
-        const requirements = store.input.requirements;
-        const isNewOrRestored = Boolean(store.brief)
-          || !route.query["briefId"] && !route.query["itemId"] && !route.query["inputVersionId"];
-        if (result.options.length && isNewOrRestored && !options.locked()
-            && requirements?.widthPx == null && requirements?.heightPx == null) {
-          const fallback = result.options[0]!;
-          store.changeInput({ requirements: {
-            ...requirements, widthPx: fallback.widthPx, heightPx: fallback.heightPx,
-          } });
-        }
+          mode === "social" && sceneKey ? "当前模型与账号场景没有可直接匹配的生图规格" : "当前没有可用的托管生图规格";
       } catch (error) {
         if (!request.signal.aborted) imageCanvasError.value =
           error instanceof Error ? error.message : "生图规格读取失败，请稍后重试";
@@ -839,6 +837,7 @@ export function useCreativeInputRuntime(options: {
       selectedSubscription.value = { itemId: legacy.channelItemId, title: legacy.label || "原订阅灵感" };
     }
     if (legacy) inspirationTab.value = legacy.channelItemId ? "subscription" : "hotspot";
+    else inspirationTab.value = store.input.creationMode === "social" && store.input.accountId ? "hotspot" : "subscription";
     inspirationOpen.value = true;
     if (!legacy) {
       void searchInspiration();
@@ -1017,6 +1016,7 @@ export function useCreativeInputRuntime(options: {
       inputBusy.value = "";
       querying.value = false;
       platformKey.value = "";
+      selectedPlatformEntry.value = null;
       platformLoadSequence++;
       platformLoading.value = false;
       platformPage.value = 1;

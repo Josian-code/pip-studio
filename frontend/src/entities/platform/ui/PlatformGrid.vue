@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { platformEntries } from "../config/platforms";
+import { platformPickerEntries } from "../config/platforms";
 import type { PlatformEntry } from "../model/platform.types";
 import PlatformLogo from "./PlatformLogo.vue";
 
@@ -11,7 +11,7 @@ const props = withDefaults(
     disabled?: boolean;
   }>(),
   {
-    entries: () => platformEntries,
+    entries: () => platformPickerEntries,
     disabled: false,
   }
 );

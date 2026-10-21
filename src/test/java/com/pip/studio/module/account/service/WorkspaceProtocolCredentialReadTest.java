@@ -38,6 +38,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 /** 实际存储读取与真实认证加密的定向资产；事务和数据库全链由隔离资产另行证明。 */
@@ -112,7 +113,14 @@ class WorkspaceProtocolCredentialReadTest {
 
         assertThatThrownBy(() -> read()).isInstanceOf(BusinessException.class);
         verify(cipher, never()).decrypt(anyString(), anyString(), any());
-        verifyNoInteractions(accounts, identities, audit);
+        // 历史存储会先核对是否存在共享引用，但仍不得解密或写入身份。
+        if (invalid == InvalidRecord.LEGACY) {
+            verify(accounts).selectCount(any());
+            verifyNoMoreInteractions(accounts);
+        } else {
+            verifyNoInteractions(accounts);
+        }
+        verifyNoInteractions(identities, audit);
     }
 
     @Test

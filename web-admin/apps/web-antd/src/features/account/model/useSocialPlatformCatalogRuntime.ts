@@ -24,6 +24,7 @@ import {
 } from '../api/platform-config-package.api';
 import {
   controlSocialPlatformCapabilities,
+  getSocialPlatform,
   listSocialPlatforms,
   listSocialPlatformScenes,
   saveSocialPlatform,
@@ -35,7 +36,7 @@ const MAX_PACKAGE_BYTES = 1024 * 1024;
 /** 后台目录物理分页大小。 */
 const PAGE_SIZE = 20;
 
-function emptyPlatformForm(): SocialPlatformSavePayload {
+function emptyPlatformForm(): SocialPlatformSavePayload & { reason: string } {
   return {
     platformKey: '',
     name: '',
@@ -51,7 +52,9 @@ function emptyPlatformForm(): SocialPlatformSavePayload {
     description: null,
     logoUrl: null,
     disabledReason: null,
-    integrationStrategy: 'newChannel',
+    integrationStrategy: 'recordOnly',
+    connectionConfig: undefined,
+    sortOrder: 0,
   };
 }
 
@@ -74,7 +77,7 @@ function reasonText(error: unknown) {
 }
 
 /** 发布平台目录与配置草稿导入；不处理规则生效、租户账号或平台投递。 */
-export function useSocialPlatformCatalogRuntime() {
+export function useSocialPlatformCatalogRuntime(options: { detailOnly?: boolean } = {}) {
   const route = useRoute();
   const router = useRouter();
   const permissions = ref<string[]>([]);
@@ -92,6 +95,9 @@ export function useSocialPlatformCatalogRuntime() {
       canRead.value &&
       permissions.value.includes('socialPlatform.integration.edit'),
   );
+  const canAccountRead = computed(() =>
+    permissions.value.includes('socialPlatform.account.read'),
+  );
   const activeTab = ref('catalog');
   const searchText = ref('');
   const statusFilter = ref('');
@@ -102,6 +108,7 @@ export function useSocialPlatformCatalogRuntime() {
   const deliveryModeFilter = ref<'' | PlatformDeliveryMode>('');
   const verificationStatusFilter = ref<'' | 'unverified' | 'verified'>('');
   const page = ref(1);
+  const pageSize = ref(PAGE_SIZE);
   const total = ref(0);
   const records = ref<SocialPlatform[]>([]);
   const selectedPlatform = ref<SocialPlatform | null>(null);
@@ -128,7 +135,12 @@ export function useSocialPlatformCatalogRuntime() {
   const platformEditorMode = ref<'create' | 'edit'>('create');
   const platformEditorError = ref('');
   const platformEditorLoading = ref(false);
-  const platformForm = reactive<SocialPlatformSavePayload>(emptyPlatformForm());
+  const platformForm = reactive<SocialPlatformSavePayload & { reason: string }>(emptyPlatformForm());
+  const platformFormBaseline = ref('');
+  const platformFormDirty = computed(() =>
+    platformEditorOpen.value && JSON.stringify(platformForm) !== platformFormBaseline.value);
+  const platformEditorLatest = ref<SocialPlatform | null>(null);
+  const platformEditorReviewRequired = ref(false);
   const capabilityEditorOpen = ref(false);
   const capabilityEditorError = ref('');
   const capabilityEditorLoading = ref(false);
@@ -152,6 +164,13 @@ export function useSocialPlatformCatalogRuntime() {
       ? route.query.configImportRequestId
       : '',
   );
+  const routePlatformKey = computed(() =>
+    typeof route.query.platformKey === 'string'
+      ? route.query.platformKey.trim()
+      : '',
+  );
+  const accountPlatformKey = computed(() =>
+    selectedPlatform.value?.platformKey || routePlatformKey.value);
   const lockedRequestId = ref(routeRequestId.value);
   const requestId = computed(
     () => lockedRequestId.value || routeRequestId.value,
@@ -183,14 +202,21 @@ export function useSocialPlatformCatalogRuntime() {
     const current = ++epoch;
     permissionError.value = '';
     permissionReady.value = false;
+    permissions.value = [];
+    records.value = [];
+    total.value = 0;
+    selectedPlatform.value = null;
+    scenes.value = [];
+    sceneTotal.value = 0;
+    sceneLoading.value = false;
+    catalogLoading.value = false;
     try {
       const snapshot = await getCurrentAdminPermissions();
       if (current !== epoch) return;
       permissions.value = snapshot.permissions.map((item) => item.key);
-      permissionReady.value = true;
+      permissionReady.value = !options.detailOnly;
       if (canRead.value) {
-        void loadCatalog(1);
-        const requestedTab = route.query.tab;
+        const requestedTab = route.query.tab === 'governance' ? 'catalog' : route.query.tab;
         const supportedTabs = new Set([
           'accounts',
           'adapters',
@@ -200,16 +226,22 @@ export function useSocialPlatformCatalogRuntime() {
           'governance',
           'import',
           'monitor',
+          'user-accounts',
         ]);
-        if (typeof requestedTab === 'string' && supportedTabs.has(requestedTab)) {
+        if (typeof requestedTab === 'string' && supportedTabs.has(requestedTab) &&
+            (requestedTab !== 'user-accounts' || canAccountRead.value)) {
           activeTab.value = requestedTab;
         }
-        const requestedPlatformKey =
-          typeof route.query.platformKey === 'string'
-            ? route.query.platformKey.trim()
-            : '';
+        const requestedPlatformKey = routePlatformKey.value;
         if (requestedPlatformKey) {
           searchText.value = requestedPlatformKey;
+        }
+        if (options.detailOnly) {
+          const target = String(route.params?.platformKey || '');
+          const detail = await getSocialPlatform(target);
+          if (current === epoch) selectedPlatform.value = detail;
+        } else {
+          void loadCatalog(1);
         }
         if (requestId.value) {
           activeTab.value = 'import';
@@ -224,7 +256,8 @@ export function useSocialPlatformCatalogRuntime() {
   }
 
   /** 仅请求当前页；查询变化从第一页重新开始。 */
-  async function loadCatalog(nextPage = page.value) {
+  async function loadCatalog(nextPage = page.value, nextPageSize = pageSize.value) {
+    if (options.detailOnly) return;
     if (!canRead.value) return;
     const current = ++catalogRequest;
     const workspace = epoch;
@@ -233,7 +266,7 @@ export function useSocialPlatformCatalogRuntime() {
     try {
       const data = await listSocialPlatforms({
         page: nextPage,
-        pageSize: PAGE_SIZE,
+        pageSize: nextPageSize,
         query: searchText.value.trim(),
         status: statusFilter.value || undefined,
         catalogStage: catalogStageFilter.value || undefined,
@@ -245,26 +278,16 @@ export function useSocialPlatformCatalogRuntime() {
       records.value = data.records;
       total.value = data.totalCount;
       page.value = nextPage;
+      pageSize.value = nextPageSize;
       if (selectedPlatform.value) {
         const selected = data.records.find(
           (item) => item.platformKey === selectedPlatform.value?.platformKey,
         );
         if (selected) {
           selectedPlatform.value = selected;
-        } else {
-          sceneRequest++;
-          selectedPlatform.value = null;
-          scenes.value = [];
-          scenePage.value = 1;
-          sceneTotal.value = 0;
-          sceneError.value = '';
-          sceneLoading.value = false;
         }
       }
-      const requestedPlatformKey =
-        typeof route.query.platformKey === 'string'
-          ? route.query.platformKey.trim()
-          : '';
+      const requestedPlatformKey = routePlatformKey.value;
       if (requestedPlatformKey && !selectedPlatform.value && nextPage === 1) {
         const requested = data.records.find(
           (item) => item.platformKey === requestedPlatformKey,
@@ -278,6 +301,17 @@ export function useSocialPlatformCatalogRuntime() {
       if (current === catalogRequest && workspace === epoch)
         catalogLoading.value = false;
     }
+  }
+
+  /** 平台目标切换后立即清理旧场景，避免模糊搜索命中旧平台时沿用原选择。 */
+  function clearSelectedPlatform() {
+    sceneRequest++;
+    selectedPlatform.value = null;
+    scenes.value = [];
+    scenePage.value = 1;
+    sceneTotal.value = 0;
+    sceneError.value = '';
+    sceneLoading.value = false;
   }
 
   /** 仅展开当前平台的实际场景，不把目录开关展开成虚构能力。 */
@@ -325,6 +359,7 @@ export function useSocialPlatformCatalogRuntime() {
 
   /** 打开平台资料维护表单；开关必须通过独立能力控制接口修改。 */
   function openPlatformEditor(platform?: SocialPlatform) {
+    if (platformEditorLoading.value) return;
     Object.assign(platformForm, emptyPlatformForm());
     platformEditorMode.value = platform ? 'edit' : 'create';
     if (platform) {
@@ -344,8 +379,12 @@ export function useSocialPlatformCatalogRuntime() {
         disabledReason: platform.disabledReason,
         reason: '',
         integrationStrategy: undefined,
+        sortOrder: platform.sortOrder ?? 0,
       });
     }
+    platformFormBaseline.value = JSON.stringify(platformForm);
+    platformEditorLatest.value = null;
+    platformEditorReviewRequired.value = false;
     platformEditorError.value = '';
     platformEditorOpen.value = true;
   }
@@ -353,23 +392,39 @@ export function useSocialPlatformCatalogRuntime() {
   /** 保存平台资料；不通过资料接口改变平台运行开关。 */
   async function submitPlatformEditor() {
     if (!canEdit.value || platformEditorLoading.value) return;
-    if (!platformForm.platformKey.trim() || !platformForm.name.trim() || !platformForm.reason.trim()) {
-      platformEditorError.value = '平台标识、名称和变更原因不能为空。';
+    if (platformEditorReviewRequired.value) {
+      platformEditorError.value = '请核对最新资料与本次修改后，明确采用当前版本。';
+      return;
+    }
+    if (!platformForm.platformKey.trim() || !platformForm.name.trim() ) {
+      platformEditorError.value = '平台标识和名称不能为空。';
+      return;
+    }
+    if (!/^[a-z][a-z0-9_]{0,63}$/.test(platformForm.platformKey.trim())) {
+      platformEditorError.value = '平台标识需为 1–64 位小写字母、数字或下划线，且以字母开头。';
+      return;
+    }
+    if (!Number.isInteger(platformForm.sortOrder) || (platformForm.sortOrder ?? 0) < 0 ||
+        (platformForm.sortOrder ?? 0) > 1000000) {
+      platformEditorError.value = '排序需为 0–1000000 的整数。';
       return;
     }
     platformEditorLoading.value = true;
     platformEditorError.value = '';
     try {
+      const metadata = { ...platformForm };
+      delete metadata.connectionConfig;
+      delete metadata.disabledReason;
       const value = await saveSocialPlatform({
-        ...platformForm,
+        ...metadata,
         platformKey: platformForm.platformKey.trim(),
         name: platformForm.name.trim(),
-        reason: platformForm.reason.trim(),
+        reason: platformForm.reason.trim() || undefined,
       });
       platformEditorOpen.value = false;
       await loadCatalog(page.value);
-      const current = records.value.find((item) => item.platformKey === value.platformKey);
-      if (current) await selectPlatform(current, 1);
+      applySavedPlatform(value);
+      if (!options.detailOnly) await selectPlatform(value, 1);
     } catch (error) {
       platformEditorError.value = reasonText(error);
     } finally {
@@ -377,12 +432,52 @@ export function useSocialPlatformCatalogRuntime() {
     }
   }
 
+  /** CAS 失败后仅读取最新资料，保留表单，采用新版本须再次确认。 */
+  async function reloadPlatformEditor() {
+    if (!canRead.value || platformEditorLoading.value || platformEditorMode.value !== 'edit') return;
+    const platformKey = platformForm.platformKey;
+    platformEditorLoading.value = true;
+    platformEditorError.value = '';
+    try {
+      const value = await getSocialPlatform(platformKey);
+      if (value.platformKey !== platformKey || platformForm.platformKey !== platformKey)
+        throw new Error('读取回执与平台资料目标不一致。');
+      platformEditorLatest.value = value;
+      platformEditorReviewRequired.value = true;
+    } catch (error) {
+      platformEditorError.value = reasonText(error);
+    } finally {
+      platformEditorLoading.value = false;
+    }
+  }
+
+  function confirmPlatformEditorLatest() {
+    const latest = platformEditorLatest.value;
+    if (!latest || platformEditorLoading.value || latest.platformKey !== platformForm.platformKey) return;
+    // 此接口要求携带原开关；只更新控制投影与 CAS，保留本区普通资料草稿。
+    platformForm.expectedVersion = latest.version;
+    platformForm.status = latest.status;
+    platformForm.allowAddAccount = latest.allowAddAccount;
+    platformForm.allowPrepare = latest.allowPrepare;
+    platformForm.allowSubmit = latest.allowSubmit;
+    platformEditorReviewRequired.value = false;
+  }
+
+  /** 只更新明确平台的本地投影，不把保存返回的未知统计转为零值。 */
+  function applySavedPlatform(value: SocialPlatform) {
+    const index = records.value.findIndex((item) => item.platformKey === value.platformKey);
+    if (index >= 0) records.value[index] = value;
+    selectedPlatform.value = value;
+  }
+
   /** 打开平台三个能力开关和目录阶段的独立维护表单。 */
   function openCapabilityEditor(platform: SocialPlatform) {
+    const canOpenAccountRecords = platform.status === 'disabled'
+      && !platform.allowPrepare && !platform.allowSubmit;
     Object.assign(capabilityForm, {
       platformKey: platform.platformKey,
       expectedVersion: platform.version,
-      catalogStage: platform.catalogStage,
+      catalogStage: canOpenAccountRecords ? 'recordable' : platform.catalogStage,
       allowAddAccount: platform.allowAddAccount,
       allowPrepare: platform.allowPrepare,
       allowSubmit: platform.allowSubmit,
@@ -659,6 +754,19 @@ export function useSocialPlatformCatalogRuntime() {
       void recoverImport();
     }
   });
+  watch(routePlatformKey, (value) => {
+    if (!permissionReady.value || !canRead.value) return;
+    clearSelectedPlatform();
+    searchText.value = value;
+    void loadCatalog(1);
+  });
+  watch(() => route.query.tab, (value) => {
+    if (!permissionReady.value || !canRead.value || typeof value !== 'string') return;
+    const tab = value === 'governance' ? 'catalog' : value;
+    if (['catalog', 'adapters', 'applications', 'accounts', 'capability', 'monitor', 'import'].includes(tab) ||
+        (tab === 'user-accounts' && canAccountRead.value))
+      activeTab.value = tab;
+  });
   onMounted(() => {
     void initialize();
   });
@@ -672,9 +780,11 @@ export function useSocialPlatformCatalogRuntime() {
   });
 
   return {
+    accountPlatformKey,
     activeTab,
     canEdit,
     canIntegrationEdit,
+    canAccountRead,
     canRead,
     canSubmit,
     permissionReady,
@@ -686,6 +796,7 @@ export function useSocialPlatformCatalogRuntime() {
     deliveryModeFilter,
     verificationStatusFilter,
     page,
+    pageSize,
     total,
     records,
     selectedPlatform,
@@ -717,6 +828,13 @@ export function useSocialPlatformCatalogRuntime() {
     platformEditorError,
     platformEditorLoading,
     platformForm,
+    platformFormDirty,
+    platformEditorLatest,
+    platformEditorReviewRequired,
+    reloadPlatformEditor,
+    confirmPlatformEditorLatest,
+    applySavedPlatform,
+    clearSelectedPlatform,
     capabilityEditorOpen,
     capabilityEditorError,
     capabilityEditorLoading,
@@ -738,5 +856,6 @@ export function useSocialPlatformCatalogRuntime() {
     submitImport,
     recoverImport,
     startAnotherImport,
+    initialize,
   };
 }

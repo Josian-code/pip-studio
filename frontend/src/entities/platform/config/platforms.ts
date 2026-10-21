@@ -9,6 +9,7 @@ const platformKeyAliases: Record<string, string> = {
   "wechat-mp": "wechat-official",
   wechat_official: "wechat-official",
   "wechat-official-account": "wechat-official",
+  wechat_channels: "shipinhao",
 };
 
 /**
@@ -17,11 +18,26 @@ const platformKeyAliases: Record<string, string> = {
 export const platformEntries: PlatformEntry[] = [
   {
     key: "wechat-official",
-    label: "微信公众号",
+    label: "公众号",
+    platformKey: "wechat_mp",
+    contentType: "article",
+    sceneKey: "wechat_mp.article",
     mark: "微",
     tone: "wechat",
     description: "MVP 可配置，可用于文章和贴图发布包",
     logoSrc: "微信公众号.png",
+    mvpEnabled: true,
+  },
+  {
+    key: "wechat-sticker",
+    platformKey: "wechat_mp",
+    label: "贴图号",
+    mark: "贴",
+    tone: "wechat",
+    description: "公众号贴图创作与配置入口",
+    logoSrc: "微信公众号.png",
+    contentType: "image",
+    sceneKey: "wechat_mp.newspic",
     mvpEnabled: true,
   },
   {
@@ -50,7 +66,8 @@ export const platformEntries: PlatformEntry[] = [
   },
   {
     key: "shipinhao",
-    label: "视频号",
+    platformKey: "wechat_channels",
+    label: "微信视频号",
     mark: "视",
     tone: "shipinhao",
     description: "微信视频号，待接入",
@@ -313,6 +330,38 @@ export const platformEntries: PlatformEntry[] = [
     logoSrc: "Instagram.png",
   },
   {
+    key: "threads",
+    label: "Threads",
+    mark: "@",
+    tone: "other",
+    description: "社交媒体账号",
+    logoSrc: "catalog/threads.net-b21d0b295038.ico",
+  },
+  {
+    key: "x",
+    label: "X",
+    mark: "X",
+    tone: "other",
+    description: "社交媒体账号",
+    logoSrc: "catalog/x.com-7f7ed12dfe7a.png",
+  },
+  {
+    key: "pinterest",
+    label: "Pinterest",
+    mark: "P",
+    tone: "other",
+    description: "图片社交账号",
+    logoSrc: "catalog/pinterest.com-ff5effacb4d4.png",
+  },
+  {
+    key: "linkedin",
+    label: "LinkedIn",
+    mark: "in",
+    tone: "other",
+    description: "职业社交账号",
+    logoSrc: "catalog/linkedin.com-68c1e55b7e75.png",
+  },
+  {
     key: "other",
     label: "其他账号",
     mark: "⌘",
@@ -321,6 +370,10 @@ export const platformEntries: PlatformEntry[] = [
     logoSrc: "其他账号.png",
   },
 ];
+
+export const platformPickerEntries = platformEntries.filter((entry) =>
+  !["wechat-sticker", "shipinhao"].includes(entry.key)
+);
 
 /**
  * 归一化平台 key，避免后端存储标识和前端展示标识不一致导致筛选/聚合失败。

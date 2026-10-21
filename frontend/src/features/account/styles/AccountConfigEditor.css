@@ -12,15 +12,52 @@
   min-height: 0;
   align-items: flex-start;
   justify-content: flex-start;
-  gap: 16px;
+  gap: 20px;
   border-bottom: 1px solid rgb(15 23 42 / 7%);
-  padding: 0 0 16px;
+  padding: 0 0 18px;
+}
+
+.account-config-editor-head > .account-profile-completion {
+  display: flex;
+  min-width: 150px;
+  align-items: flex-end;
+  flex-direction: column;
+  gap: 1px;
+  margin-left: auto;
+  padding-top: 1px;
+}
+
+.account-profile-purpose {
+  display: none;
+}
+
+.account-profile-completion span,
+.account-profile-completion small {
+  color: rgb(15 23 42 / 52%);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.account-profile-completion strong {
+  color: #1463c3;
+  font-size: 20px;
+  line-height: 24px;
 }
 
 .account-config-editor-head > div {
   display: grid;
   min-width: 0;
   gap: 2px;
+}
+
+.account-config-editor-head > .account-profile-completion {
+  display: flex;
+  min-width: 150px;
+  align-items: flex-end;
+  flex-direction: column;
+  gap: 1px;
+  margin-left: auto;
+  padding-top: 1px;
 }
 
 .account-config-editor-head span {
@@ -126,12 +163,11 @@
 }
 
 .config-row {
-  display: grid;
+  display: block;
   min-width: 0;
-  grid-template-columns: minmax(164px, 220px) minmax(0, 1fr);
-  gap: clamp(22px, 3vw, 44px);
+  width: 100%;
   border-top: 1px solid rgb(15 23 42 / 7%);
-  padding: 26px 0;
+  padding: 24px 0 26px;
 }
 
 .account-config-canvas .config-row:first-child {
@@ -139,11 +175,45 @@
 }
 
 .config-row-head {
-  display: grid;
+  display: flex;
   min-width: 0;
-  align-content: start;
+  align-items: center;
+  justify-content: flex-start;
   gap: 6px;
-  padding-top: 2px;
+  margin-bottom: 16px;
+  padding-top: 0;
+}
+
+.config-purpose-badge {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid rgb(20 99 195 / 16%);
+  border-radius: 999px;
+  background: rgb(20 99 195 / 7%);
+  color: #1463c3 !important;
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  line-height: 18px !important;
+  padding: 0 7px;
+  white-space: nowrap;
+}
+
+.config-purpose-badge--generate {
+  border-color: rgb(30 125 88 / 16%);
+  background: rgb(30 125 88 / 7%);
+  color: #1e7d58 !important;
+}
+
+.config-purpose-badge--constraint {
+  border-color: rgb(179 91 24 / 16%);
+  background: rgb(179 91 24 / 7%);
+  color: #a44e15 !important;
+}
+
+.config-purpose-badge--platform {
+  border-color: rgb(111 78 168 / 16%);
+  background: rgb(111 78 168 / 7%);
+  color: #6f4ea8 !important;
 }
 
 .config-row-head strong {
@@ -160,6 +230,31 @@
   line-height: 20px;
 }
 
+.config-row-head :deep(.app-tooltip) {
+  display: inline-grid;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid rgb(15 23 42 / 10%);
+  border-radius: 999px;
+  background: rgb(15 23 42 / 3%);
+  color: rgb(15 23 42 / 48%);
+  cursor: help;
+}
+
+.config-row-head :deep(.app-tooltip:hover) {
+  border-color: rgb(15 23 42 / 16%);
+  background: rgb(15 23 42 / 6%);
+  color: rgb(15 23 42 / 68%);
+}
+
+.config-row-head :deep(.section-help-icon) {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.2;
+}
+
 .compact-form-grid,
 .stacked-form-grid {
   display: grid;
@@ -167,6 +262,12 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-content: start;
   gap: 18px;
+}
+
+.compact-form-grid,
+.stacked-form-grid,
+.preference-panel {
+  width: 100%;
 }
 
 .compact-form-grid .span-2,
@@ -443,10 +544,14 @@
 .account-config-footer {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
   gap: 10px;
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
   border-top: 1px solid rgb(15 23 42 / 7%);
-  padding: 24px 0 0;
+  background: rgb(255 255 255 / 96%);
+  padding: 16px 0 8px;
 }
 
 .account-config-footer-action {
@@ -464,13 +569,19 @@
     line-height: 24px;
   }
 
-  .config-row {
-    grid-template-columns: minmax(150px, 192px) minmax(0, 1fr);
-    gap: 24px;
-  }
 }
 
 @media (width <= 860px) {
+  .account-config-editor-head > .account-profile-completion {
+    min-width: 0;
+    margin-left: 0;
+    padding-top: 0;
+  }
+
+  .account-config-editor-head {
+    flex-wrap: wrap;
+  }
+
   .account-config-editor-head {
     flex-direction: column;
     padding: 0 0 14px;
@@ -498,11 +609,7 @@
     line-height: 24px;
   }
 
-  .config-row {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 16px;
-    padding: 24px 0;
-  }
+  .config-row { padding: 22px 0 24px; }
 
   .config-row-head span {
     max-width: none;
@@ -539,5 +646,204 @@
 
   .account-config-footer-action {
     width: 100%;
+  }
+}
+
+/* 通用账号画像编辑器：首屏只放长期画像，平台连接和发布设置按需展开。 */
+.account-config-identity-row {
+  border-top: 0;
+}
+
+.account-connection-summary {
+  display: flex;
+  min-height: 54px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border: 1px solid rgb(15 23 42 / 9%);
+  border-radius: 12px;
+  background: #fbfcfd;
+  padding: 10px 14px;
+}
+
+.account-connection-summary > div {
+  display: grid;
+  gap: 2px;
+}
+
+.account-connection-summary strong {
+  color: #111827;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.account-connection-summary span {
+  color: rgb(15 23 42 / 55%);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.account-connection-summary :deep(.app-button) {
+  flex: 0 0 auto;
+}
+
+.config-row--preference,
+.config-row--secondary,
+.config-row--boundary {
+  display: block;
+}
+
+.config-disclosure {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border: 0;
+  background: transparent;
+  color: #111827;
+  cursor: pointer;
+  padding: 0;
+  text-align: left;
+}
+
+.config-row--boundary > .config-disclosure {
+  margin-bottom: 0;
+}
+
+.config-disclosure > span {
+  display: grid;
+  gap: 3px;
+}
+
+.config-disclosure strong {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.config-disclosure small {
+  color: rgb(15 23 42 / 55%);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.config-disclosure svg {
+  color: rgb(15 23 42 / 50%);
+  transition: transform 160ms ease;
+}
+
+.config-disclosure svg.rotated {
+  transform: rotate(180deg);
+}
+
+.content-preference-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.content-preference-tab {
+  display: inline-flex;
+  min-height: 52px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid rgb(15 23 42 / 9%);
+  border-radius: 12px;
+  background: #fff;
+  color: rgb(15 23 42 / 68%);
+  cursor: pointer;
+  font-size: 14px;
+  transition: border-color 160ms ease, background 160ms ease, color 160ms ease;
+}
+
+.content-preference-tab svg {
+  color: var(--preference-accent);
+}
+
+.content-preference-tab.active {
+  border-color: color-mix(in srgb, var(--preference-accent) 42%, transparent);
+  background: color-mix(in srgb, var(--preference-accent) 8%, #fff);
+  color: #111827;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--preference-accent) 12%, transparent);
+}
+
+.preference-panel {
+  display: grid;
+  gap: 16px;
+  margin-top: 16px;
+  border-top: 1px solid rgb(15 23 42 / 7%);
+  padding-top: 18px;
+}
+
+.preference-panel-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.preference-panel-heading strong {
+  color: #111827;
+  font-size: 14px;
+}
+
+.preference-panel-heading span {
+  color: rgb(15 23 42 / 52%);
+  font-size: 12px;
+}
+
+.preference-panel--empty {
+  display: flex;
+  min-height: 70px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: rgb(15 23 42 / 52%);
+  font-size: 13px;
+}
+
+.account-connection-drawer {
+  border-top: 1px solid rgb(15 23 42 / 7%);
+  padding: 22px 0 0;
+}
+
+.connection-fields {
+  display: grid;
+  gap: 16px;
+}
+
+.connection-fields > .config-row-head {
+  padding-top: 0;
+}
+
+.profile-inline-disclosure {
+  border-top: 1px solid rgb(15 23 42 / 7%);
+  padding-top: 14px;
+}
+
+.profile-inline-fields {
+  margin-top: 14px;
+}
+
+@media (width <= 640px) {
+  .content-preference-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .account-connection-summary {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .account-connection-summary :deep(.app-button) {
+    align-self: flex-start;
+  }
+
+  .preference-panel-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 2px;
   }
 }

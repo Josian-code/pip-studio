@@ -130,6 +130,7 @@ export { default as LegacySourceAdoptionRouteView } from "./ui/LegacySourceAdopt
 export { default as LegacyCreationBlockedRouteView } from "./ui/LegacyCreationBlockedRouteView.vue";
 export { useCreationLauncherRuntime } from "./model/useCreationLauncherRuntime";
 export type { CreationLaunchPreset } from "./model/creation-launch";
+export { creationLaunchPath } from "./model/creation-launch";
 export {
   legacyContentMigrationRoute,
   legacyExpandedHotspotCreationRoute,

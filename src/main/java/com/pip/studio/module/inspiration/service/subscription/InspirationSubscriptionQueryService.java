@@ -544,11 +544,14 @@ public class InspirationSubscriptionQueryService {
         }
         String pageUrl = firstNotBlank(row.getCanonicalUrl(), row.getSourceUrl());
         String coverUrl = mediaUrl(safeContext, row);
-        return playbackResolver.resolveAll(enrichMedia(mediaCodec.withEntryPlaybackCandidate(mediaCodec.decode(
+        List<InspirationMediaVO> candidates = new ArrayList<>(playbackResolver.resolveAll(enrichMedia(mediaCodec.withEntryPlaybackCandidate(mediaCodec.decode(
                         row.getMediaJson(),
                         pageUrl,
                         coverUrl
-                ), row.getInspirationType(), pageUrl, coverUrl))).stream()
+                ), row.getInspirationType(), pageUrl, coverUrl))));
+        InspirationSocialContextVO social = socialContext(row, List.of());
+        if (social != null && social.getQuotedPost() != null) candidates.addAll(social.getQuotedPost().getMedia());
+        return candidates.stream()
                 .filter(media -> clean(mediaKey).equals(media.getMediaKey()))
                 .findFirst()
                 .orElseThrow(() -> new BusinessException(Code.RESOURCE_NOT_FOUND));

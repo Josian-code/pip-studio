@@ -41,6 +41,7 @@ const {
   loaderRef,
   loadTimeline,
   refreshTimeline,
+  onFeedWindowChange,
   openFeedItem,
   openOriginal,
 } = useSubscriptionWorkspaceRuntime();
@@ -395,6 +396,7 @@ async function adoptSubscription() {
         v-if="imageWorkspace && subscriptionStore.imageTimeline.length"
         :items="subscriptionStore.imageTimeline"
         @create="openCreation"
+        @window-change="onFeedWindowChange"
         @open="openFeedItem"
         @original="openOriginal"
       />
@@ -404,6 +406,7 @@ async function adoptSubscription() {
         v-else-if="!imageWorkspace && subscriptionStore.timeline.length"
         :items="subscriptionStore.timeline"
         @create="openCreation"
+        @window-change="onFeedWindowChange"
         @open="openFeedItem"
         @original="openOriginal"
       />

@@ -40,6 +40,23 @@ class HotspotIndustryDictionaryTest {
         assertThat(classifier.compile(List.of(content, other)).classify("专属词", "", "").getFirst().industryKey()).isEqualTo("other");
     }
 
+    @Test
+    void reusesIdenticalDictionariesAndInputsButInvalidatesOnActualRuleChanges() {
+        var ai = industry("ai", "人工智能", "[\"openai\"]", 100);
+        var other = industry("other", "其他", "[]", 0);
+        var rules = classifier.compile(List.of(ai, other));
+        assertThat(classifier.compile(List.of(other, ai))).isSameAs(rules);
+        var result = rules.classify("OpenAI", "", "");
+        assertThat(rules.classify("OpenAI", "", "")).isSameAs(result);
+        assertThat(rules.classify("unrelated", "", "").getFirst().industryKey()).isEqualTo("other");
+        assertThat(rules.classify("unrelated", "OpenAI", "").getFirst().industryKey()).isEqualTo("ai");
+        ai.setNegativeKeywordJson("[\"openai\"]");
+        var updated = classifier.compile(List.of(ai, other));
+        assertThat(updated).isNotSameAs(rules);
+        assertThat(updated.classify("OpenAI", "", "").getFirst().industryKey()).isEqualTo("other");
+        assertThat(rules.classify("OpenAI", "", "")).isSameAs(result);
+    }
+
     private TbInspirationIndustry industry(String key, String name, String words, int priority) {
         var row = new TbInspirationIndustry();
         row.setIndustryKey(key);

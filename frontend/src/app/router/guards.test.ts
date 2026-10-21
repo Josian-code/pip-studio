@@ -6,15 +6,13 @@ import { AUTH_EXPIRED_EVENT } from "@/shared/config";
 import { cleanupRouterGuards, setupRouterGuards } from "./guards";
 
 const shellStoreRef = vi.hoisted(() => ({
-  current: null as
-    | {
-        markSessionReady: ReturnType<typeof vi.fn>;
-        refreshSession: ReturnType<typeof vi.fn>;
-        resetSession: ReturnType<typeof vi.fn>;
-        session: { authenticated: boolean; permissions: string[]; user?: Record<string, unknown> | null };
-        sessionReady: boolean;
-      }
-    | null,
+  current: null as {
+    markSessionReady: ReturnType<typeof vi.fn>;
+    refreshSession: ReturnType<typeof vi.fn>;
+    resetSession: ReturnType<typeof vi.fn>;
+    session: { authenticated: boolean; permissions: string[]; user?: Record<string, unknown> | null };
+    sessionReady: boolean;
+  } | null,
 }));
 
 vi.mock("@/features/shell", () => ({
@@ -95,6 +93,80 @@ describe("router guards", () => {
     expect(result).toBe(true);
     expect(shellStoreRef.current?.refreshSession).toHaveBeenCalledTimes(1);
     expect(shellStoreRef.current?.session.authenticated).toBe(true);
+  });
+
+  it.each([true, false])(
+    "shows the portal before a slow session resolves and gates protected routes (authenticated=%s)",
+    async (authenticated) => {
+      const store = shellStoreRef.current!;
+      let finishSession!: () => void;
+      store.refreshSession.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishSession = () => {
+              store.session = { authenticated, permissions: [], user: authenticated ? { name: "creator" } : null };
+              store.sessionReady = true;
+              resolve(store.session);
+            };
+          })
+      );
+      const { router, guard } = createRouterStub();
+      setupRouterGuards(router);
+      const runGuard = (path: string, meta: Record<string, unknown>) =>
+        guard().call(
+          undefined,
+          { fullPath: path, meta, path } as Parameters<BeforeEachGuard>[0],
+          {} as Parameters<BeforeEachGuard>[1],
+          vi.fn() as Parameters<BeforeEachGuard>[2]
+        );
+
+      expect(await runGuard("/", { allowAuthenticated: true, public: true })).toBe(true);
+      expect(store.sessionReady).toBe(false);
+      let protectedNavigationResolved = false;
+      const protectedNavigation = Promise.resolve(runGuard("/tasks?view=mine", {})).then((result) => {
+        protectedNavigationResolved = true;
+        return result;
+      });
+      await Promise.resolve();
+      expect(protectedNavigationResolved).toBe(false);
+      expect(store.refreshSession).toHaveBeenCalledTimes(1);
+
+      finishSession();
+      expect(await protectedNavigation).toEqual(
+        authenticated ? true : { path: "/", query: { redirect: "/tasks?view=mine" } }
+      );
+      expect(store.refreshSession).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it("retries failed background hydration before allowing a protected route", async () => {
+    const store = shellStoreRef.current!;
+    let failSession!: (error: Error) => void;
+    store.refreshSession
+      .mockImplementationOnce(
+        () =>
+          new Promise((_resolve, reject) => {
+            failSession = reject;
+          })
+      )
+      .mockRejectedValueOnce(new Error("offline"));
+    const { router, guard } = createRouterStub();
+    setupRouterGuards(router);
+    const runGuard = (path: string, meta: Record<string, unknown>) =>
+      guard().call(
+        undefined,
+        { fullPath: path, meta, path } as Parameters<BeforeEachGuard>[0],
+        {} as Parameters<BeforeEachGuard>[1],
+        vi.fn() as Parameters<BeforeEachGuard>[2]
+      );
+
+    expect(await runGuard("/", { allowAuthenticated: true, public: true })).toBe(true);
+    const protectedNavigation = runGuard("/tasks", {});
+    failSession(new Error("offline"));
+
+    expect(await protectedNavigation).toEqual({ path: "/", query: { redirect: "/tasks" } });
+    expect(store.refreshSession).toHaveBeenCalledTimes(2);
+    expect(store.markSessionReady).toHaveBeenCalledTimes(1);
   });
 
   it("redirects regular users away from admin routes", async () => {

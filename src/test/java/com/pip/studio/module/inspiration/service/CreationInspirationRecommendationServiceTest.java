@@ -215,7 +215,7 @@ class CreationInspirationRecommendationServiceTest {
     private void profile() {
         when(profiles.snapshot(CONTEXT, ACCOUNT_ID)).thenReturn(new AccountProfileSnapshotDTO(
                 11L, ACCOUNT_ID, 1, 1, 1, "userConfirmed",
-                new AccountProfileSpecDTO(null, "教育", List.of(), null, null, null, null, null, null)));
+                new AccountProfileSpecDTO(null, "教育", List.of(), null, null, null, null, null, null, null)));
     }
 
     private PublishCapabilityDetailDTO page(long total, List<PublishCapabilityDetailDTO.SceneDTO> records) {

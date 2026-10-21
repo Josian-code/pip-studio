@@ -86,6 +86,9 @@ public class PlatformConfigPackageCodec {
                     require(rule.path("schemaVersion").asInt() != PlatformRuleValidationService.SCHEMA_VERSION
                             || !rule.has("protocolBinding"), "规则 v1 必须省略协议绑定字段");
                     if (!rule.has("protocolBinding")) rule.putNull("protocolBinding");
+                    if (rule.path("protocolBinding") instanceof ObjectNode binding && !binding.has("applicationKey")) {
+                        binding.putNull("applicationKey");
+                    }
                 }
             }
             var value = mapper.treeToValue(tree, PlatformConfigPackageDTO.class);

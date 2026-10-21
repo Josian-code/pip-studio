@@ -18,7 +18,7 @@ import {
   prepareAccountCredential,
   prepareCredentialMaintenance,
 } from "../../api";
-import type { AccountConnectionState, AccountConnectionOption, AccountConnectionConfirmationTarget, AccountSnapshotQuery } from "../../api";
+import type { AccountConnectionState, AccountConnectionOption, AccountConnectionProductDescription, AccountConnectionConfirmationTarget, AccountSnapshotQuery } from "../../api";
 
 /** 只记录本页已提交任务，查询间隔与最长自动跟踪期限，单位：毫秒。 */
 const JOB_POLL_INTERVAL_MS = 2500;
@@ -34,7 +34,7 @@ export type ConnectionAction = "replace" | "verify" | "refresh" | "disconnect" |
 
 /** 动作影响在明确确认前呈现，不用笼统的“保存”代替授权。 */
 export const CONNECTION_ACTIONS = {
-  replace: { title: "配置 Secret", description: "为下方平台账号标识保存本次 Secret，旧连接验证将失效。不会修改平台端 Secret，也不会自动发送内容。", confirm: "确认保存" },
+  replace: { title: "配置连接凭据", description: "为下方账号标识保存本次凭据，旧连接验证将失效。不会修改平台端凭据，也不会自动发送内容。", confirm: "确认保存" },
   verify: { title: "检查连接", description: "使用已保存的凭据向对应平台核实连接。成功只表示凭据检查有效，不代表已获得发布权限。", confirm: "确认检查" },
   refresh: { title: "重新检查连接", description: "重新向对应平台核实当前凭据，不承诺刷新平台 Token，也不会发送内容。", confirm: "确认检查" },
   disconnect: { title: "断开连接", description: "仅在 Pip Studio 停用本账号连接，不撤销平台端授权，也不能撤回已经发出的请求。", confirm: "确认断开" },
@@ -48,6 +48,8 @@ interface PendingAction {
   commandId: string;
   externalIdentity: string;
   target: AccountConnectionConfirmationTarget | null;
+  productDescription: AccountConnectionProductDescription | null;
+  sceneName: string | null;
 }
 
 interface ConnectionRuntimeOptions {
@@ -55,6 +57,7 @@ interface ConnectionRuntimeOptions {
   disabled: () => boolean;
   reportedIdentity: () => string;
   onChanged?: (() => void) | undefined;
+  parametersManaged?: (() => boolean) | undefined;
 }
 
 interface RecoveryLocation {
@@ -96,6 +99,8 @@ export function useAccountConnectionRuntime(options: ConnectionRuntimeOptions) {
   let generation = 0;
   let readRequest = 0;
   let readController: AbortController | null = null;
+  let optionsRequest = 0;
+  let optionsController: AbortController | null = null;
   let pollStartedAt = 0;
   let disposed = false;
 
@@ -112,44 +117,80 @@ export function useAccountConnectionRuntime(options: ConnectionRuntimeOptions) {
   const actionsDisabled = computed(() => inputDisabled.value || busy.value || loading.value);
   const identityLocked = computed(() => !state.value || state.value.account.credentialConfigured);
   const selectedOption = computed(() => connectionOptions.value.find((value) => value.sceneKey === selectedSceneKey.value));
-  const selectionNeeded = computed(() => Boolean(state.value?.bindingSelectionRequired
+  const selectionNeeded = computed(() => !options.parametersManaged?.() && connectionAvailable.value && Boolean(state.value?.bindingSelectionRequired
     || connectionOptions.value.some((value) => value.protocolKey)));
+  const showSelection = computed(() => selectionNeeded.value && optionGroups.value.length > 1);
   const usableSelection = computed(() => Boolean(selectedOption.value?.available && selectedOption.value.ruleBundleId && selectedOption.value.ruleHash));
-  const canProbe = computed(() => Boolean((selectionNeeded.value ? usableSelection.value : state.value?.connectionSupported) && state.value?.credential.canReadEncrypted
+  const productDescription = computed(() => options.parametersManaged?.() ? state.value?.productDescription || null : selectedOption.value?.available
+    ? selectedOption.value.productDescription : state.value?.productDescription || null);
+  const connectionAvailable = computed(() => options.parametersManaged?.() ? Boolean(state.value?.connectionSupported)
+    : Boolean(state.value?.connectionSupported || optionGroups.value.length));
+  const probeOperation = computed(() => {
+    const supported = productDescription.value?.supportedOperations || [];
+    if (state.value?.verifiedAt && supported.includes("refresh")) return "refresh" as const;
+    return supported.includes("verify") ? "verify" as const : null;
+  });
+  const canProbe = computed(() => Boolean(probeOperation.value && (selectionNeeded.value ? usableSelection.value : state.value?.connectionSupported) && state.value?.credential.canReadEncrypted
     && state.value.account.authStatus !== "revoked" && !jobRunning.value));
-  const canReplace = computed(() => Boolean((selectionNeeded.value ? usableSelection.value && selectedOption.value?.manualSecretSupported
+  const canReplace = computed(() => Boolean(productDescription.value && (selectionNeeded.value ? usableSelection.value && selectedOption.value?.manualSecretSupported
     : state.value?.manualSecretSupported) && state.value?.account.externalAccountId));
   const canDisconnect = computed(() => Boolean(state.value?.account.credentialConfigured && state.value.account.authStatus !== "revoked"));
   const hasMoreOptions = computed(() => optionPage.value * CONNECTION_OPTION_PAGE_SIZE < optionCount.value);
   const optionGroups = computed(() => {
     const groups = new Map<string, { value: string; label: string }>();
     for (const item of connectionOptions.value) {
-      if (!item.available) continue;
+      if (!item.available || !item.productDescription) continue;
       const key = item.bindingHash || `fixed:${item.connectionStrategyKey}`;
       if (!groups.has(key)) groups.set(key, { value: item.sceneKey,
-        label: `${item.connectionStrategyKey} · ${item.endpointProfileKey || item.sceneKey}` });
+        label: item.sceneName ? `${item.productDescription.displayName} · ${item.sceneName}` : item.productDescription.displayName });
     }
     return [...groups.values()];
   });
 
+  function matchesConfirmationTarget(left: AccountConnectionConfirmationTarget | AccountConnectionOption | null,
+    right: AccountConnectionConfirmationTarget | null) {
+    return !left || !right ? left === right : left.sceneKey === right.sceneKey
+      && left.ruleBundleId === right.ruleBundleId && left.ruleHash === right.ruleHash
+      && left.connectionStrategyKey === right.connectionStrategyKey && left.protocolKey === right.protocolKey
+      && left.protocolContractVersion === right.protocolContractVersion && left.endpointProfileKey === right.endpointProfileKey;
+  }
+
+  function metadataForTarget(target: AccountConnectionConfirmationTarget | null) {
+    const original = connectionOptions.value.find((value) => value.available && matchesConfirmationTarget(value, target));
+    return { productDescription: original?.productDescription || null, sceneName: original?.sceneName || null };
+  }
+
+  function requireOriginalCommand(detail: Awaited<ReturnType<typeof getCommandDetail>>, query: AccountSnapshotQuery, commandId: string) {
+    const command = detail.command;
+    if (!command || String(command.commandId) !== commandId
+      || command.workspaceId != null && String(command.workspaceId) !== query.workspaceId
+      || command.activePlatformAccountId != null && String(command.activePlatformAccountId) !== query.accountId) {
+      throw new Error("原操作目标不匹配");
+    }
+  }
+
   async function loadOptions(reset = false) {
     const query = options.target();
-    if (!query || disposed || optionsLoading.value) return;
+    if (!query || disposed || optionsLoading.value && !reset) return;
     const currentGeneration = generation;
+    const request = ++optionsRequest;
+    optionsController?.abort();
+    optionsController = new AbortController();
     const page = reset ? 1 : optionPage.value + 1;
+    if (reset) selectedSceneKey.value = undefined;
     optionsLoading.value = true;
     optionsError.value = "";
     try {
-      const result = await getAccountConnectionOptions({ ...query, page, size: CONNECTION_OPTION_PAGE_SIZE });
-      if (!sameTarget(query, currentGeneration)) return;
+      const result = await getAccountConnectionOptions({ ...query, page, size: CONNECTION_OPTION_PAGE_SIZE }, optionsController.signal);
+      if (!sameTarget(query, currentGeneration) || request !== optionsRequest) return;
       connectionOptions.value = reset ? result.records : [...connectionOptions.value, ...result.records];
       optionCount.value = result.totalCount;
       optionPage.value = page;
-      if (reset) selectedSceneKey.value = undefined;
+      if (!selectedSceneKey.value && optionGroups.value.length === 1) selectedSceneKey.value = optionGroups.value[0]!.value;
     } catch {
-      if (sameTarget(query, currentGeneration)) optionsError.value = "连接方案暂时无法读取，请重试。";
+      if (sameTarget(query, currentGeneration) && request === optionsRequest) optionsError.value = "连接方案暂时无法读取，请重试。";
     } finally {
-      if (sameTarget(query, currentGeneration)) optionsLoading.value = false;
+      if (sameTarget(query, currentGeneration) && request === optionsRequest) optionsLoading.value = false;
     }
   }
 
@@ -255,8 +296,17 @@ export function useAccountConnectionRuntime(options: ConnectionRuntimeOptions) {
       await recoverOperation();
       return;
     }
-    const selection = selectedOption.value;
+    if ((kind === "replace" && !canReplace.value)
+      || ((kind === "verify" || kind === "refresh")
+        && (!canProbe.value || !productDescription.value?.supportedOperations.includes(kind)))
+      || (kind === "disconnect" && !canDisconnect.value)) {
+      error.value = "当前连接方式尚不满足此操作条件，请先检查连接方案和凭据状态。";
+      return;
+    }
+    const selection = options.parametersManaged?.() ? undefined : selectedOption.value;
     const selectsBinding = kind === "replace" || kind === "verify" || kind === "refresh";
+    const actionDescription = selectsBinding ? productDescription.value : snapshot.productDescription;
+    const actionSceneName = selectsBinding ? selection?.sceneName || null : null;
     if (selectsBinding && selectionNeeded.value && !usableSelection.value) {
       error.value = "请先选择本次连接方案。";
       return;
@@ -302,7 +352,8 @@ export function useAccountConnectionRuntime(options: ConnectionRuntimeOptions) {
       }
       if (sameTarget(query, currentGeneration)) {
         rememberCommand(commandId);
-        pending.value = { kind, query, commandId, externalIdentity, target: confirmationTarget };
+        pending.value = { kind, query, commandId, externalIdentity, target: confirmationTarget,
+          productDescription: actionDescription, sceneName: actionSceneName };
         commandStatus.value = "awaitingConfirmation";
         confirmationOpen.value = true;
       }
@@ -334,6 +385,7 @@ export function useAccountConnectionRuntime(options: ConnectionRuntimeOptions) {
     const location = recovery.value;
     if (!location || busy.value || !sameTarget(location.query)) return;
     const currentGeneration = generation;
+    const originalPending = pending.value;
     busy.value = true;
     error.value = "";
     try {
@@ -345,11 +397,19 @@ export function useAccountConnectionRuntime(options: ConnectionRuntimeOptions) {
       const result = location.kind === "replace" ? (await recoverAccountCredential(query)).credential
         : (await recoverAccountConnection(query)).connection;
       if (!sameTarget(location.query, currentGeneration)) return;
-      if (!result || result.accountId !== location.query.accountId) {
+      if (result && (result.accountId !== location.query.accountId
+        || location.commandId && result.commandId !== location.commandId
+        || "operation" in result && result.operation !== location.kind)) {
+        error.value = "原操作目标不一致，请继续核对；不会执行其他操作。";
+        return;
+      }
+      if (!result) {
         if (location.commandId) {
           const detail = await getCommandDetail({ workspaceId: location.query.workspaceId, commandId: location.commandId });
           if (!sameTarget(location.query, currentGeneration)) return;
+          requireOriginalCommand(detail, location.query, location.commandId);
           const originalJob = detail.jobs?.find((value) => String(value.accountId) === location.query.accountId
+            && String(value.workspaceId) === location.query.workspaceId
             && String(value.commandId) === location.commandId);
           if (originalJob) {
             trackJob(location.query, location.commandId, String(originalJob.jobId), originalJob.status);
@@ -362,8 +422,10 @@ export function useAccountConnectionRuntime(options: ConnectionRuntimeOptions) {
       remember({ ...location, commandId: result.commandId });
       const detail = await getCommandDetail({ workspaceId: location.query.workspaceId, commandId: result.commandId });
       if (!sameTarget(location.query, currentGeneration)) return;
+      requireOriginalCommand(detail, location.query, result.commandId);
       commandStatus.value = detail.command?.status || "";
       const originalJob = detail.jobs?.find((value) => String(value.accountId) === location.query.accountId
+        && String(value.workspaceId) === location.query.workspaceId
         && String(value.commandId) === result.commandId);
       const originalJobId = "jobId" in result ? result.jobId : null;
       if (originalJob || originalJobId) {
@@ -377,9 +439,13 @@ export function useAccountConnectionRuntime(options: ConnectionRuntimeOptions) {
         await reload();
         return;
       }
+      const originalMetadata = originalPending?.commandId === result.commandId
+        && matchesConfirmationTarget(originalPending.target, result.target || null)
+        ? { productDescription: originalPending.productDescription, sceneName: originalPending.sceneName }
+        : metadataForTarget(result.target || null);
       pending.value = { kind: location.kind, query: location.query, commandId: result.commandId,
         externalIdentity: "externalIdentity" in result ? result.externalIdentity : state.value?.account.externalAccountId || "",
-        target: result.target || null };
+        target: result.target || null, ...originalMetadata };
       resultUnknown.value = true;
       confirmationOpen.value = true;
     } catch {
@@ -399,10 +465,12 @@ export function useAccountConnectionRuntime(options: ConnectionRuntimeOptions) {
       const query = { workspaceId: action.query.workspaceId, commandId: action.commandId };
       const detail = await getCommandDetail(query);
       if (!sameTarget(action.query, currentGeneration)) return;
+      requireOriginalCommand(detail, action.query, action.commandId);
       commandStatus.value = detail.command?.status || "";
       if (canReject.value) {
         const canceled = await cancelCommand(query);
         if (!sameTarget(action.query, currentGeneration)) return;
+        requireOriginalCommand(canceled, action.query, action.commandId);
         commandStatus.value = canceled.command?.status || "";
       }
       if (commandStatus.value !== "canceled") {
@@ -435,9 +503,11 @@ export function useAccountConnectionRuntime(options: ConnectionRuntimeOptions) {
       const query = { workspaceId: action.query.workspaceId, commandId: action.commandId };
       const detail = await getCommandDetail(query);
       if (!current() || inputDisabled.value) return;
+      requireOriginalCommand(detail, action.query, action.commandId);
       const status = detail.command?.status;
       commandStatus.value = status || "";
       const originalJob = detail.jobs?.find((value) => String(value.accountId) === action.query.accountId
+        && String(value.workspaceId) === action.query.workspaceId
         && String(value.commandId) === action.commandId);
       if (originalJob) {
         trackJob(action.query, action.commandId, String(originalJob.jobId), originalJob.status);
@@ -507,6 +577,8 @@ export function useAccountConnectionRuntime(options: ConnectionRuntimeOptions) {
     generation += 1;
     readRequest += 1;
     readController?.abort();
+    optionsRequest += 1;
+    optionsController?.abort();
     pause();
     state.value = null;
     pending.value = null;
@@ -543,6 +615,7 @@ export function useAccountConnectionRuntime(options: ConnectionRuntimeOptions) {
     disposed = true;
     generation += 1;
     readController?.abort();
+    optionsController?.abort();
     pause();
     pending.value = null;
     secret.value = "";
@@ -551,8 +624,9 @@ export function useAccountConnectionRuntime(options: ConnectionRuntimeOptions) {
   return {
     state, pending, loading, busy, error, actionError, secret, job, trackingPaused,
     actionsDisabled, inputDisabled, identityChanged, identityLocked, canProbe, canReplace, canDisconnect,
+    productDescription, connectionAvailable, probeOperation,
     begin, close, reject, submit, reload, resumeTracking, confirmationOpen, canReject,
-    selectedSceneKey, optionGroups, selectionNeeded, optionsLoading, optionsError, hasMoreOptions, loadOptions,
+    selectedSceneKey, optionGroups, selectionNeeded, showSelection, optionsLoading, optionsError, hasMoreOptions, loadOptions,
     recovery, recoverOperation,
   };
 }

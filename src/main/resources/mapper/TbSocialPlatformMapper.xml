@@ -3,6 +3,8 @@
 <mapper namespace="com.pip.studio.module.account.mapper.TbSocialPlatformMapper">
     <select id="selectCatalogPage"
             resultType="com.pip.studio.module.account.model.dto.SocialPlatformCatalogRowDTO">
+        WITH platform_scenes AS (<include refid="com.pip.studio.module.account.mapper.TbPlatformSceneMapper.storedRows"/>),
+             platform_applications AS (<include refid="com.pip.studio.module.account.mapper.TbPlatformApplicationMapper.storedRows"/>)
         SELECT p.f_id AS id,
                p.f_platform_key AS platformKey,
                p.f_name AS name,
@@ -24,8 +26,6 @@
                COALESCE(a.affected_account_count, 0) AS affectedAccountCount,
                s.active_rule_version AS activeRuleVersion,
                v.last_verification_time AS lastVerificationTime,
-               e.last_official_evidence_time AS lastOfficialEvidenceTime,
-               ia.last_integration_verification_time AS lastIntegrationVerificationTime,
                COALESCE(s.alert_count, 0)
                  + COALESCE(v.failed_validation_count, 0)
                  + COALESCE(e.expired_evidence_count, 0)
@@ -33,6 +33,8 @@
                  + COALESCE(e.conflict_evidence_count, 0) AS alertCount,
                CASE WHEN COALESCE(v.passed_validation_count, 0) &gt; 0 THEN 'verified'
                     ELSE 'unverified' END AS verificationStatus,
+               e.last_official_evidence_time AS lastOfficialEvidenceTime,
+               ia.last_integration_verification_time AS lastIntegrationVerificationTime,
                COALESCE(rt.runtime_status, 'unknown') AS runtimeStatus,
                CASE
                    WHEN p.f_status &lt;&gt; 'active' THEN 'blocked'
@@ -54,7 +56,10 @@
                    WHEN p.f_allow_submit = false THEN '目录已关闭提交'
                    WHEN p.f_allow_prepare = false THEN '目录已关闭准备'
                    ELSE '当前目录和适配器条件满足'
-               END AS effectiveCapabilityReason
+               END AS effectiveCapabilityReason,
+               p.f_connection_config_json AS connectionConfigJson,
+               p.f_content_types_json AS contentTypesJson, p.f_content_defaults_json AS contentDefaultsJson,
+               p.f_sort_order AS sortOrder, p.f_connection_config_version AS connectionConfigVersion
         FROM tb_social_platform p
         LEFT JOIN (
             SELECT s.f_platform_key,
@@ -75,7 +80,7 @@
                          AND r.f_status = 'active'
                    ) AS active_rule_count,
                    COUNT(*) FILTER (WHERE s.f_disabled = true OR s.f_emergency_disabled = true) AS alert_count
-            FROM tb_platform_scene s
+            FROM platform_scenes s
             LEFT JOIN tb_platform_rule_bundle r
               ON r.f_id = s.f_current_rule_bundle_id AND r.f_deleted = 0
             WHERE s.f_deleted = 0
@@ -119,7 +124,7 @@
                                   OR LOWER(ar.f_health_status) IN ('down', 'unhealthy')
                                   OR LOWER(ar.f_circuit_state) = 'open')
                        ) AS is_fault
-                FROM tb_platform_scene s
+                FROM platform_scenes s
                 JOIN tb_platform_rule_bundle r
                   ON r.f_id = s.f_current_rule_bundle_id
                  AND r.f_deleted = 0
@@ -142,7 +147,7 @@
                    COUNT(*) FILTER (WHERE v.f_passed = true) AS passed_validation_count,
                    COUNT(*) FILTER (WHERE v.f_passed = false) AS failed_validation_count
             FROM tb_platform_validation_run v
-            JOIN tb_platform_scene s ON s.f_scene_key = v.f_scene_key AND s.f_deleted = 0
+            JOIN platform_scenes s ON s.f_scene_key = v.f_scene_key AND s.f_deleted = 0
             WHERE v.f_deleted = 0
             GROUP BY s.f_platform_key
         ) v ON v.f_platform_key = p.f_platform_key
@@ -164,7 +169,7 @@
                        WHERE BTRIM(COALESCE(e.f_conflicts, '')) &lt;&gt; ''
                    ) AS conflict_evidence_count
             FROM tb_platform_evidence e
-            JOIN tb_platform_scene s
+            JOIN platform_scenes s
               ON s.f_scene_key = e.f_scene_key
              AND s.f_deleted = 0
             WHERE e.f_deleted = 0
@@ -177,7 +182,7 @@
             JOIN tb_platform_integration_submission i
               ON i.f_id = a.f_submission_id
              AND i.f_deleted = 0
-            JOIN tb_platform_scene s
+            JOIN platform_scenes s
               ON s.f_scene_key = i.f_scene_key
              AND s.f_deleted = 0
             WHERE a.f_deleted = 0
@@ -196,7 +201,7 @@
         </if>
         <if test="contentType != null and contentType != ''">
             AND EXISTS (
-                SELECT 1 FROM tb_platform_scene fs
+                SELECT 1 FROM platform_scenes fs
                 WHERE fs.f_platform_key = p.f_platform_key
                   AND fs.f_content_type = #{contentType}
                   AND fs.f_deleted = 0
@@ -204,7 +209,7 @@
         </if>
         <if test="deliveryMode != null and deliveryMode != ''">
             AND EXISTS (
-                SELECT 1 FROM tb_platform_scene fm
+                SELECT 1 FROM platform_scenes fm
                 WHERE fm.f_platform_key = p.f_platform_key
                   AND fm.f_delivery_mode = #{deliveryMode}
                   AND fm.f_deleted = 0
@@ -216,7 +221,7 @@
         <if test="verificationStatus == 'unverified'">
             AND COALESCE(v.passed_validation_count, 0) = 0
         </if>
-        ORDER BY p.f_platform_key
+        ORDER BY p.f_sort_order, p.f_platform_key
     </select>
 
     <select id="lockByPlatformKey" resultType="com.pip.studio.module.account.entity.TbSocialPlatform">
@@ -227,7 +232,10 @@
                f_disabled_impact_json AS disabledImpactJson, f_catalog_stage AS catalogStage,
                f_status AS status,
                f_allow_add_account AS allowAddAccount, f_allow_prepare AS allowPrepare,
-               f_allow_submit AS allowSubmit, f_version AS version
+               f_allow_submit AS allowSubmit, f_version AS version,
+               f_connection_config_json AS connectionConfigJson,
+               f_content_types_json AS contentTypesJson, f_content_defaults_json AS contentDefaultsJson,
+               f_sort_order AS sortOrder, f_connection_config_version AS connectionConfigVersion
         FROM tb_social_platform
         WHERE f_platform_key = #{platformKey} AND f_deleted = 0
         FOR UPDATE
@@ -235,6 +243,8 @@
 
     <select id="selectAlertSummary"
             resultType="com.pip.studio.module.account.model.dto.SocialPlatformAlertDTO">
+        WITH platform_scenes AS (<include refid="com.pip.studio.module.account.mapper.TbPlatformSceneMapper.storedRows"/>),
+             platform_applications AS (<include refid="com.pip.studio.module.account.mapper.TbPlatformApplicationMapper.storedRows"/>)
         SELECT alert_type AS type,
                alert_level AS level,
                alert_count AS count,
@@ -245,7 +255,7 @@
                    COUNT(*) FILTER (WHERE s.f_disabled = true OR s.f_emergency_disabled = true) AS alert_count,
                    MAX(s.f_update_time) FILTER (WHERE s.f_disabled = true OR s.f_emergency_disabled = true) AS latest_at,
                    '检查场景开关和紧急停用状态，必要时恢复已验证规则。' AS action
-            FROM tb_platform_scene s
+            FROM platform_scenes s
             WHERE s.f_platform_key = #{platformKey} AND s.f_deleted = 0
             UNION ALL
             SELECT 'validationFailed', 'error',
@@ -253,7 +263,7 @@
                    MAX(v.f_create_time) FILTER (WHERE v.f_passed = false),
                    '检查对应规则版本的离线校验和独立验证记录。'
             FROM tb_platform_validation_run v
-            JOIN tb_platform_scene s ON s.f_scene_key = v.f_scene_key AND s.f_deleted = 0
+            JOIN platform_scenes s ON s.f_scene_key = v.f_scene_key AND s.f_deleted = 0
             WHERE s.f_platform_key = #{platformKey} AND v.f_deleted = 0
             UNION ALL
             SELECT 'evidenceExpired', 'warning',
@@ -261,7 +271,7 @@
                    MAX(e.f_review_due_at) FILTER (WHERE e.f_review_due_at IS NOT NULL AND e.f_review_due_at &lt;= CURRENT_TIMESTAMP),
                    '重新查阅官方资料并追加新的证据记录。'
             FROM tb_platform_evidence e
-            JOIN tb_platform_scene s ON s.f_scene_key = e.f_scene_key AND s.f_deleted = 0
+            JOIN platform_scenes s ON s.f_scene_key = e.f_scene_key AND s.f_deleted = 0
             WHERE s.f_platform_key = #{platformKey} AND e.f_deleted = 0
             UNION ALL
             SELECT 'evidenceDueSoon', 'info',
@@ -269,7 +279,7 @@
                    MIN(e.f_review_due_at) FILTER (WHERE e.f_review_due_at &gt; CURRENT_TIMESTAMP AND e.f_review_due_at &lt;= CURRENT_TIMESTAMP + INTERVAL '14 days'),
                    '近期复查平台资料，避免证据过期后继续使用。'
             FROM tb_platform_evidence e
-            JOIN tb_platform_scene s ON s.f_scene_key = e.f_scene_key AND s.f_deleted = 0
+            JOIN platform_scenes s ON s.f_scene_key = e.f_scene_key AND s.f_deleted = 0
             WHERE s.f_platform_key = #{platformKey} AND e.f_deleted = 0
             UNION ALL
             SELECT 'evidenceConflict', 'error',
@@ -277,7 +287,7 @@
                    MAX(e.f_observed_at) FILTER (WHERE BTRIM(COALESCE(e.f_conflicts, '')) &lt;&gt; ''),
                    '查看场景证据中的待核冲突，完成独立核对后再推进规则治理。'
             FROM tb_platform_evidence e
-            JOIN tb_platform_scene s ON s.f_scene_key = e.f_scene_key AND s.f_deleted = 0
+            JOIN platform_scenes s ON s.f_scene_key = e.f_scene_key AND s.f_deleted = 0
             WHERE s.f_platform_key = #{platformKey} AND e.f_deleted = 0
             UNION ALL
             SELECT 'adapterRuntimeFault', 'error',
@@ -296,7 +306,7 @@
               AND (r.f_adapter_key IN (
                     SELECT DISTINCT rb.f_adapter_key
                     FROM tb_platform_rule_bundle rb
-                    JOIN tb_platform_scene s ON s.f_scene_key = rb.f_scene_key AND s.f_deleted = 0
+                    JOIN platform_scenes s ON s.f_scene_key = rb.f_scene_key AND s.f_deleted = 0
                     WHERE s.f_platform_key = #{platformKey} AND rb.f_deleted = 0
                   ))
             UNION ALL
@@ -304,7 +314,7 @@
                    COUNT(*),
                    MAX(COALESCE(a.f_update_time, a.f_create_time)),
                    '检查接入应用凭据引用、授权策略和适配器依赖，阻断原因消除前不要提交。'
-            FROM tb_platform_application a
+            FROM platform_applications a
             WHERE a.f_platform_key = #{platformKey}
               AND a.f_deleted = 0
               AND a.f_status = 'active'
@@ -317,12 +327,12 @@
             FROM tb_publish_attempt a
             JOIN tb_publish_package_version pv ON pv.f_id = a.f_package_version_id
             JOIN tb_publish_package p ON p.f_id = pv.f_publish_package_id
-            JOIN tb_platform_scene s ON s.f_scene_key = p.f_scene_key AND s.f_deleted = 0
+            JOIN platform_scenes s ON s.f_scene_key = p.f_scene_key AND s.f_deleted = 0
             WHERE s.f_platform_key = #{platformKey}
               AND a.f_deleted = 0
               AND a.f_status = 'unknown'
         ) summary
         WHERE alert_count &gt; 0
-        ORDER BY CASE level WHEN 'error' THEN 1 WHEN 'warning' THEN 2 ELSE 3 END, alert_type
+        ORDER BY CASE alert_level WHEN 'error' THEN 1 WHEN 'warning' THEN 2 ELSE 3 END, alert_type
     </select>
 </mapper>

@@ -12,7 +12,7 @@ import java.util.List;
 
 /** 只导出明确选中的有限版本；CAS/hash 防止检查后草稿已变却静默导出。 */
 public record PlatformConfigExportForm(
-        @NotBlank @Pattern(regexp = "[a-z][a-z0-9_]{1,63}")
+        @NotBlank @Pattern(regexp = "[a-z][a-z0-9_]{0,63}")
         @Schema(description = "一个真实发布平台") String platformKey,
         @NotNull @PositiveOrZero @Schema(description = "平台 CAS") Long expectedPlatformVersion,
         @NotNull @Size(min = 1, max = 16) @Valid

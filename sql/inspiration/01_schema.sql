@@ -1004,6 +1004,10 @@ CREATE INDEX idx_tb_inspiration_industry_relation_workspace_target
     ON tb_inspiration_industry_relation (f_workspace_id, f_target_type, f_target_id)
     WHERE f_workspace_id IS NOT NULL AND f_deleted = 0;
 
+CREATE INDEX idx_tb_inspiration_industry_relation_retention
+    ON tb_inspiration_industry_relation (f_target_type, f_target_id, f_match_type);
+COMMENT ON INDEX idx_tb_inspiration_industry_relation_retention IS '保留清理按目标检查人工分类及删除自动关系，覆盖已逻辑删除记录';
+
 DROP TABLE IF EXISTS tb_inspiration_config_profile;
 CREATE TABLE tb_inspiration_config_profile (
     f_id bigint PRIMARY KEY,

@@ -1,3 +1,4 @@
+import { useTimeoutPoll } from '@vueuse/core';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { channelCapabilityLabel } from '../channel-presentation';
@@ -53,7 +54,8 @@ export function useAdminChannelDetailRuntime() {
   const taskNotice = ref('');
   const taskJobId = ref<number | null>(null);
   const taskDetail = ref<AdminExecutionTask | null>(null);
-  let taskPollTimer: number | undefined;
+  let taskRequestsInFlight = 0;
+  let taskPollFailures = 0;
   let taskRequestId = 0;
   let lastRecoveryPoll = 0;
   const activeItemTotal = ref<number | null>(null);
@@ -284,6 +286,7 @@ export function useAdminChannelDetailRuntime() {
   async function loadTask() {
     if (!taskJobId.value) return;
     const currentRequest = ++taskRequestId;
+    taskRequestsInFlight++;
     try {
       const result = await getAdminExecutionTask(taskJobId.value);
       if (currentRequest !== taskRequestId) return;
@@ -309,23 +312,27 @@ export function useAdminChannelDetailRuntime() {
         taskResultAction.value = actualAction as TaskAction;
       taskNotice.value = taskDetail.value?.message || taskNotice.value;
       taskResultError.value = '';
+      taskPollFailures = 0;
       if (wasActive && !taskActive.value && !editorOpen.value) {
         repairRevision.value++;
         await load();
       }
     } catch (reason) {
       if (currentRequest === taskRequestId) {
+        taskPollFailures = Math.min(taskPollFailures + 1, 4);
         taskResultError.value =
           reason instanceof Error ? reason.message : '处理进度加载失败';
       }
+    } finally {
+      taskRequestsInFlight--;
     }
   }
 
-  function startTaskPolling() {
-    if (taskPollTimer) window.clearInterval(taskPollTimer);
-    taskPollTimer = window.setInterval(() => {
-      if (document.visibilityState !== 'visible') return;
-      if (taskActive.value) void loadTask();
+  const taskPolling = useTimeoutPoll(
+    async () => {
+      if (document.visibilityState !== 'visible' || taskRequestsInFlight > 0)
+        return;
+      if (taskActive.value) await loadTask();
       else if (
         !loading.value &&
         !editorOpen.value &&
@@ -337,9 +344,15 @@ export function useAdminChannelDetailRuntime() {
         Date.now() - lastRecoveryPoll >= 15000
       ) {
         lastRecoveryPoll = Date.now();
-        void load();
+        await load();
       }
-    }, 3000);
+    },
+    () => Math.min(30_000, 3000 * 2 ** taskPollFailures),
+    { immediate: false },
+  );
+
+  function startTaskPolling() {
+    taskPolling.resume();
   }
 
   function newIdempotencyKey() {
@@ -468,7 +481,7 @@ export function useAdminChannelDetailRuntime() {
     contextId++;
     taskRequestId++;
     loadRequestId++;
-    if (taskPollTimer) window.clearInterval(taskPollTimer);
+    taskPolling.pause();
   });
   return {
     route,

@@ -12,12 +12,14 @@ import {
 import { useActiveMediaController } from "../../model/useActiveMediaController";
 import HotspotCover from "../../hotspot/ui/HotspotCover.vue";
 import BoundedVirtualFeed from "./BoundedVirtualFeed.vue";
+import SubscriptionVideo from "../content/SubscriptionVideo.vue";
 
 /** 桌面端悬浮预览延迟，避免鼠标掠过卡片时创建第三方播放器。 */
 const VIDEO_PREVIEW_DELAY_MS = 180;
 
 defineProps<{ items: InspirationSubscriptionItem[] }>();
 const emit = defineEmits<{
+  windowChange: [keys: Array<string | number>];
   create: [item: InspirationSubscriptionItem];
   open: [item: InspirationSubscriptionItem];
   original: [item: InspirationSubscriptionItem];
@@ -79,6 +81,7 @@ onBeforeUnmount(() => {
 
 <template>
   <BoundedVirtualFeed
+    preserve-anchor
     :items="items"
     class-name="inspiration-video-grid"
     :estimate-size="210"
@@ -87,7 +90,7 @@ onBeforeUnmount(() => {
     :max-lanes="4"
     :media-aspect-ratio="16 / 9"
     :overscan="8"
-    @window-change="onWindowChange"
+    @window-change="(keys) => { onWindowChange(keys); emit('windowChange', keys); }"
   >
     <template #default="{ item }">
     <article
@@ -100,16 +103,17 @@ onBeforeUnmount(() => {
       @keydown.enter.prevent="emit('open', item)"
     >
       <div class="inspiration-video-poster">
-        <video
+        <SubscriptionVideo
           v-if="activeVideoKey === String(item.itemId) && videoMedia(item)?.playbackMode === 'direct'"
-          :src="videoMedia(item)?.playbackUrl || videoMedia(item)?.sourceUrl"
+          :item-id="item.itemId"
+          :media="videoMedia(item)!"
           :poster="contentPosterUrl(item)"
           autoplay
           muted
           loop
           playsinline
           preload="none"
-        ></video>
+        />
         <iframe
           v-else-if="activeVideoKey === String(item.itemId) && videoMedia(item)?.playbackMode === 'embed'"
           :src="videoMedia(item)?.playbackUrl"

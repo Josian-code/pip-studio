@@ -17,6 +17,7 @@ defineProps<{
 }>();
 
 const emit = defineEmits<{
+  windowChange: [keys: Array<string | number>];
   create: [item: InspirationSubscriptionItem];
   open: [item: InspirationSubscriptionItem];
   original: [item: InspirationSubscriptionItem];
@@ -41,6 +42,8 @@ function industryLabel(item: InspirationSubscriptionItem) {
 
 <template>
   <BoundedVirtualFeed
+    preserve-anchor
+    @window-change="emit('windowChange', $event)"
     :items="items"
     class-name="inspiration-news-list"
     :estimate-size="162"

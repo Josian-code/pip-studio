@@ -7,6 +7,9 @@ server:
     context-path: ${SERVER_SERVLET_CONTEXT_PATH:/pip}
 
 spring:
+  config:
+    # 本机持久化密钥不入库、不提交；已有环境变量仍优先，禁止重建已使用的密钥。
+    import: optional:file:./.local/credential-encryption.properties
   datasource:
     # 本地 PostgreSQL JDBC 地址；DB_HOST 可同时包含主机和映射端口。
     url: jdbc:postgresql://${DB_HOST:localhost:15432}/${DB_NAME:pip_studio}

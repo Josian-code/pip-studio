@@ -53,6 +53,9 @@ export function useSubscriptionDiscoveryCatalogRuntime(
     showPlatforms.value ? discoveryStore.platforms.length > 0 : discoveryStore.channels.length > 0
   );
   const activeDiscoveryType = computed<InspirationContentType>(() => subscriptionType.value || "article");
+  const platformFiltersByType = computed(
+    () => !routeState.value.allChannels && !routeState.value.subscriptionTypeKey
+  );
   const pageHeading = computed(() => {
     if (discoveryMode.value === "platform") {
       return selectedPlatform.value?.platformName || discoveryStore.channelsPlatformName || "平台 RSS 频道";
@@ -74,7 +77,9 @@ export function useSubscriptionDiscoveryCatalogRuntime(
   const discoverySearchPlaceholder = computed(() => {
     const label = subscriptionTypeLabel(activeDiscoveryType.value);
     if (discoveryMode.value === "popular") return "搜索全部 RSS 频道";
-    if (discoveryMode.value === "platform") return `搜索当前平台的${label}频道`;
+    if (discoveryMode.value === "platform") {
+      return platformFiltersByType.value ? `搜索当前平台的${label}频道` : "搜索当前平台的全部频道";
+    }
     return "搜索全部 RSS 平台";
   });
 
@@ -111,7 +116,7 @@ export function useSubscriptionDiscoveryCatalogRuntime(
       await discoveryStore
         .loadChannels(
           {
-            ...(!routeState.value.allChannels ? { inspirationType: activeDiscoveryType.value } : {}),
+            ...(platformFiltersByType.value ? { inspirationType: activeDiscoveryType.value } : {}),
             keyword: searchKeyword.value.trim(),
             pageNo: append ? discoveryStore.channelsPageNo + 1 : 1,
             pageSize: 20,
@@ -132,7 +137,6 @@ export function useSubscriptionDiscoveryCatalogRuntime(
       .loadPlatforms(
         mode,
         {
-          ...(!searchesAllPlatforms ? { inspirationType: activeDiscoveryType.value } : {}),
           keyword: routeState.value.keyword || "",
           pageNo: append ? discoveryStore.platformsPageNo + 1 : 1,
           pageSize: 20,

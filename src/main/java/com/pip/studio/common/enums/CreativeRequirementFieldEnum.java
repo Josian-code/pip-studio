@@ -22,7 +22,11 @@ public enum CreativeRequirementFieldEnum {
     MUST_PRESERVE("mustPreserve", "必须保留"),
     WIDTH_PX("widthPx", "宽度"),
     HEIGHT_PX("heightPx", "高度"),
-    IMAGE_COUNT("imageCount", "图片数量");
+    IMAGE_COUNT("imageCount", "图片数量"),
+    TARGET_WORDS("targetWords", "建议正文字数"),
+    PARAGRAPH_COUNT("paragraphCount", "建议段落数"),
+    CONTENT_DEFAULTS("contentDefaults", "本次采用的创作默认"),
+    MEDIA_PREFERENCES("mediaPreferences", "本次采用的媒介偏好");
 
     /** 稳定字段名。 */
     @JsonValue private final String value;

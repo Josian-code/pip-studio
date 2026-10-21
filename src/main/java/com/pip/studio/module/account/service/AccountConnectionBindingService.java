@@ -121,10 +121,10 @@ public class AccountConnectionBindingService {
             requireEffective(context, accountId, scene, rule);
             var binding = bindings.resolve(scene, rule.ruleBundleId(), rule.ruleHash(), rule.spec());
             var client = client(scene.platformKey(), rule.spec().connectionStrategyKey(), binding);
-            return new AccountConnectionOptionDTO(scene.sceneKey(), rule.ruleBundleId(), rule.ruleHash(), client.strategyKey(),
+            return new AccountConnectionOptionDTO(scene.sceneKey(), scene.name(), rule.ruleBundleId(), rule.ruleHash(), client.strategyKey(),
                     binding == null ? null : binding.protocolKey(), binding == null ? null : binding.protocolContractVersion(),
                     binding == null ? null : binding.endpointProfileKey(), binding == null ? null : binding.bindingHash(),
-                    client.supportsManualSecret(), true, List.of());
+                    client.supportsManualSecret(), true, List.of(), client.productDescription());
         } catch (BusinessException exception) {
             var reason = Objects.equals(exception.getCodeInt(), Code.PLATFORM_PROTOCOL_ENDPOINT_UNAVAILABLE.getCode())
                     ? PublishCapabilityReasonEnum.PROTOCOL_ENDPOINT_UNAVAILABLE
@@ -132,12 +132,12 @@ public class AccountConnectionBindingService {
                         ? PublishCapabilityReasonEnum.PLATFORM_DISABLED
                         : scene.emergencyDisabled() || scene.disabled() ? PublishCapabilityReasonEnum.SCENE_DISABLED
                         : rule == null ? PublishCapabilityReasonEnum.RULE_INACTIVE : PublishCapabilityReasonEnum.PROTOCOL_BINDING_INVALID;
-            return new AccountConnectionOptionDTO(scene.sceneKey(), rule == null ? null : rule.ruleBundleId(),
+            return new AccountConnectionOptionDTO(scene.sceneKey(), scene.name(), rule == null ? null : rule.ruleBundleId(),
                     rule == null ? null : rule.ruleHash(), rule == null ? null : rule.spec().connectionStrategyKey(),
                     rule == null || rule.spec().protocolBinding() == null ? null : rule.spec().protocolBinding().protocolKey(),
                     rule == null || rule.spec().protocolBinding() == null ? null : rule.spec().protocolBinding().protocolContractVersion(),
                     rule == null || rule.spec().protocolBinding() == null ? null : rule.spec().protocolBinding().endpointProfileKey(),
-                    null, false, false, List.of(reason));
+                    null, false, false, List.of(reason), null);
         }
     }
 

@@ -20,6 +20,7 @@ import com.pip.studio.common.enums.WorkspacePermissionEnum;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.util.JsonPayloads;
 import com.pip.studio.module.account.model.dto.AccountProfileSnapshotDTO;
+import com.pip.studio.module.account.model.dto.AccountProfileSpecDTO;
 import com.pip.studio.module.account.service.AccountProfileService;
 import com.pip.studio.module.account.service.PlatformAccountIdentityService;
 import com.pip.studio.module.account.service.SocialPlatformCatalogService;
@@ -63,8 +64,6 @@ import java.util.Objects;
 public class CreativeBriefService {
     /** 当前可读写的输入格式版本。 */
     private static final int SCHEMA_VERSION = 1;
-    /** 本版明确支持的账号画像格式，与 Brief 格式分别升级。 */
-    private static final int ACCOUNT_PROFILE_SCHEMA_VERSION = 1;
     /** 草稿操作审计资源。 */
     private static final String AUDIT_RESOURCE = "creative_brief";
     /** 草稿保存审计动作，不记录原文或完整画像。 */
@@ -525,7 +524,7 @@ public class CreativeBriefService {
     }
 
     private CreativeBriefPreviewDTO explain(CreativeBriefInputDTO input, AccountProfileSnapshotDTO profile, Long sourceSnapshotId) {
-        var merge = requirementService.merge(input.requirements(), profile);
+        var merge = requirementService.merge(input.requirements(), profile, input.contentType());
         var issues = new ArrayList<>(merge.issues());
         if (input.creationMethod() == null) {
             issues.add(CreativeBriefIssueEnum.METHOD_REQUIRED);
@@ -566,7 +565,7 @@ public class CreativeBriefService {
             issues.add(sourceSnapshotId == null ? CreativeBriefIssueEnum.SOURCE_RESOLUTION_PENDING
                     : CreativeBriefIssueEnum.SOURCE_REVALIDATION_PENDING);
         }
-        if (input.creationMode() == CreationModeEnum.SOCIAL) {
+        if (input.creationMode() == CreationModeEnum.SOCIAL && input.sceneKey() != null) {
             issues.add(CreativeBriefIssueEnum.PLATFORM_CONSTRAINTS_PENDING);
         }
         if (input.contentType() == CreationContentTypeEnum.VIDEO || input.contentType() == CreationContentTypeEnum.AUDIO) {
@@ -659,7 +658,7 @@ public class CreativeBriefService {
                 || (input.accountId() == null ? profile != null : profile == null
                     || !Objects.equals(profile.workspaceId(), context.getWorkspaceId())
                     || !Objects.equals(profile.accountId(), input.accountId()) || profile.profile() == null
-                    || profile.identityVersion() < 1 || profile.profileVersion() < 0 || profile.schemaVersion() != ACCOUNT_PROFILE_SCHEMA_VERSION
+                    || profile.identityVersion() < 1 || profile.profileVersion() < 0 || !AccountProfileSpecDTO.supportsSchema(profile.schemaVersion(), profile.profile())
                     || !validator.validate(profile.profile()).isEmpty())) {
             throw new BusinessException(Code.CREATIVE_BRIEF_DATA_INVALID);
         }

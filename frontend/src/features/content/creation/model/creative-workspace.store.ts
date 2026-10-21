@@ -94,13 +94,14 @@ export function creativeSceneSelectable(
   );
 }
 
-/** 从当前账号真实创作能力中汇总目标形式；来源类型不参与过滤。 */
+/** 真实生产能力独立于平台连接及发布场景；常用形式只提供方向。 */
 export function creativeContentTypes(directory: PublishCapabilityDetail | null): CreationContentType[] {
-  if (!directory || directory.directoryBlockers.length) return [];
+  if (!directory) return [];
   return [...new Set(
-    directory.records
-      .filter((scene) => creativeSceneSelectable(scene, directory))
-      .map((scene) => scene.contentType)
+    directory.creationForms
+      .filter((form) => form.productionImplemented && form.canCreate
+        && contentWorkspaceRegistry.supports(form.contentType, null))
+      .map((form) => form.contentType)
       .filter((value): value is CreationContentType => value === "article" || value === "image"),
   )];
 }

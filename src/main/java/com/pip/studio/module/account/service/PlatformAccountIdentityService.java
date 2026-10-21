@@ -1,6 +1,12 @@
 package com.pip.studio.module.account.service;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.ObjectReader;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.pip.studio.common.code.Code;
 import com.pip.studio.common.enums.AccountAuthorizationStatusEnum;
 import com.pip.studio.common.enums.AccountIdentityBindingEnum;
@@ -12,6 +18,7 @@ import com.pip.studio.common.util.TextValues;
 import com.pip.studio.module.account.entity.TbPlatformAccount;
 import com.pip.studio.module.account.mapper.TbPlatformAccountMapper;
 import com.pip.studio.module.account.model.dto.PlatformAccountIdentityDTO;
+import com.pip.studio.module.account.model.dto.AccountContentPolicy;
 import com.pip.studio.module.account.model.form.PlatformAccountRecordSaveForm;
 import com.pip.studio.module.audit.service.AuditLogService;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
@@ -24,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Arrays;
 import java.util.Objects;
+import java.net.URI;
 
 /** 通用账号记录与身份版本 Owner，不验证外部凭据，不推导平台发送资格。 */
 @Service
@@ -37,6 +45,14 @@ public class PlatformAccountIdentityService {
     private static final String ACCOUNT_RESOURCE = "platform_account";
     /** 通用账号保存审计动作。 */
     private static final String SAVE_RECORD_ACTION = "account.record.save";
+    /** 账号头像仅为低频展示引用，原位保存在账号元数据中。 */
+    private static final String AVATAR_KEY = "avatarUrl";
+    /** 头像公开地址或同源图片路径的最大字符数。 */
+    private static final int MAX_AVATAR_LENGTH = 2048;
+    /** 元数据用现有 Jackson 严格解析，防止修改头像时丢弃重复键或尾部历史数据。 */
+    private static final ObjectReader METADATA_READER = new ObjectMapper().reader()
+            .with(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
+            .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
     private final TbPlatformAccountMapper accountMapper;
     private final WorkspaceService workspaceService;
@@ -102,9 +118,13 @@ public class PlatformAccountIdentityService {
             }
         }
         String before = creating ? AccountIdentityBindingEnum.UNKNOWN.getValue() : row.getIdentityBinding();
+        applyAvatarUrl(row, form.avatarUrl());
         applyUserReportedIdentity(row, form.externalAccountId(), false);
         row.setName(text(form.name()));
-        row.setDisplayName(text(form.name()));
+        if (form.displayName() != null) row.setDisplayName(text(form.displayName()));
+        else if (creating) row.setDisplayName(text(form.name()));
+        if (form.accountUrl() != null) row.setAccountUrl(normalizeAccountUrl(form.accountUrl()));
+        if (form.accountType() != null) row.setAccountType(form.accountType());
         row.setAuthorName(text(form.authorName()));
         row.setUpdateUserId(context.getOperatorUserId());
         try {
@@ -142,9 +162,7 @@ public class PlatformAccountIdentityService {
         String nextIdentity = text(reportedIdentity);
         boolean creating = row.getId() == null;
         boolean changed = !Objects.equals(text(row.getExternalAccountId()), nextIdentity);
-        if (!creating && changed && !text(row.getCredentialRef()).isEmpty()) {
-            throw new BusinessException(Code.ACCOUNT_BOUND_IDENTITY_IMMUTABLE);
-        }
+        requireReportedIdentityChangeAllowed(row, nextIdentity);
         boolean loseVerification = newCredential
                 && AccountIdentityBindingEnum.PROVIDER_VERIFIED.getValue().equals(row.getIdentityBinding());
         if (creating) {
@@ -182,6 +200,14 @@ public class PlatformAccountIdentityService {
         row.setExternalAccountId(nextIdentity.isEmpty() ? null : nextIdentity);
     }
 
+    // 参数准备复用同一纯校验，不为仍绑定凭据的不同身份创建不可执行确认。
+    void requireReportedIdentityChangeAllowed(TbPlatformAccount row, String reportedIdentity) {
+        if (row.getId() != null && !Objects.equals(text(row.getExternalAccountId()), text(reportedIdentity))
+                && !text(row.getCredentialRef()).isEmpty()) {
+            throw new BusinessException(Code.ACCOUNT_BOUND_IDENTITY_IMMUTABLE);
+        }
+    }
+
     // 同模块连接状态复用同一行快照，避免拆查询后混合不同版本。
     PlatformAccountIdentityDTO snapshot(TbPlatformAccount row) {
         requireBusinessVersion(row.getIdentityVersion());
@@ -213,7 +239,91 @@ public class PlatformAccountIdentityService {
                 row.getPlatformKey(), row.getName(), text(row.getExternalAccountId()), text(row.getAuthorName()),
                 row.getIdentityBinding(), row.getIdentityVersion(), row.getVerifiedExternalIdentity(),
                 row.getAuthStatus(), row.getAuthVersion(), JsonPayloads.parseTextArray(row.getScopesJson()),
-                row.getAuthExpiresAt(), row.getConnectionStrategyKey(), !text(row.getCredentialRef()).isEmpty());
+                row.getAuthExpiresAt(), row.getConnectionStrategyKey(), !text(row.getCredentialRef()).isEmpty(), avatarUrl(row),
+                row.getDisplayName(), row.getAccountUrl(), row.getAccountType(),
+                AccountContentPolicy.types(row.getContentTypesJson(), true), Boolean.TRUE.equals(row.getActive()),
+                row.getStatus(), row.getConnectionVerifiedAt());
+    }
+
+    /** 同模块画像 Owner 复用目录边界，避免目录与画像服务循环依赖。 */
+    com.pip.studio.module.account.model.dto.SocialPlatformRefDTO platform(String platformKey) {
+        return catalogService.platform(platformKey);
+    }
+
+    void auditDefault(WorkspaceRequestContext context, Long before, Long after, String action) {
+        auditLogService.recordWorkspaceAction(context, ACCOUNT_RESOURCE, after == null ? 0L : after, action,
+                before == null ? null : before.toString(), after == null ? null : after.toString(),
+                JsonPayloads.objectNode().put("workspaceId", context.getWorkspaceId()));
+    }
+
+    private String normalizeAccountUrl(String supplied) {
+        if (supplied.isBlank()) return null;
+        String value = supplied.strip();
+        try {
+            var uri = URI.create(value);
+            if (("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))
+                    && uri.getHost() != null && uri.getRawUserInfo() == null) return value;
+        } catch (IllegalArgumentException ignored) {}
+        throw new BusinessException(Code.ACCOUNT_RECORD_INVALID, "账号主页必须是公开HTTP或HTTPS地址");
+    }
+    // 同模块资料入口共用头像语义；省略保持全部历史元数据，显式空字符串只移除头像键。
+    void applyAvatarUrl(TbPlatformAccount row, String supplied) {
+        if (supplied == null) return;
+        String normalized = normalizeAvatarUrl(supplied);
+        ObjectNode metadata = metadata(row);
+        if (normalized == null) metadata.remove(AVATAR_KEY);
+        else metadata.put(AVATAR_KEY, normalized);
+        row.setMetaJson(metadata.toString());
+    }
+
+    // 仅投影有类型头像键，不把其他元数据或连接秘密带入身份响应。
+    String avatarUrl(TbPlatformAccount row) {
+        var value = metadata(row).get(AVATAR_KEY);
+        if (value == null || value.isNull()) return null;
+        if (!value.isTextual()) throw new BusinessException(Code.ACCOUNT_DATA_CONFLICT);
+        try {
+            return normalizeAvatarUrl(value.asText());
+        } catch (BusinessException exception) {
+            throw new BusinessException(Code.ACCOUNT_DATA_CONFLICT);
+        }
+    }
+
+    private ObjectNode metadata(TbPlatformAccount row) {
+        try {
+            var source = row.getMetaJson();
+            var value = METADATA_READER.readTree(source == null || source.isBlank() ? "{}" : source);
+            if (!(value instanceof ObjectNode object)) throw new BusinessException(Code.ACCOUNT_DATA_CONFLICT);
+            return object;
+        } catch (JsonProcessingException exception) {
+            throw new BusinessException(Code.ACCOUNT_DATA_CONFLICT);
+        }
+    }
+
+    /** 复用项目公开图片地址语义，只记录地址；不远程抓取，不允许协议相对地址、脚本或任意对象 Key。 */
+    private String normalizeAvatarUrl(String supplied) {
+        String value = supplied.strip();
+        if (value.isEmpty()) return null;
+        if (value.length() > MAX_AVATAR_LENGTH || value.indexOf('\\') >= 0) throw invalidAvatar();
+        try {
+            URI uri = URI.create(value);
+            if (uri.isAbsolute()) {
+                boolean web = "https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme());
+                if (web && uri.getHost() != null && uri.getRawUserInfo() == null) return value;
+            } else if (uri.getRawAuthority() == null && uri.getRawQuery() == null && uri.getRawFragment() == null) {
+                String path = uri.getPath();
+                boolean imagePath = path != null && (path.startsWith("assets/images/")
+                        || path.startsWith("/assets/images/") || path.startsWith("platform-logos/"));
+                if (imagePath && value.equals(uri.normalize().toString()) && !path.contains("..")
+                        && value.matches("[a-zA-Z0-9/_\\-.]+")) return value;
+            }
+        } catch (IllegalArgumentException exception) {
+            throw invalidAvatar();
+        }
+        throw invalidAvatar();
+    }
+
+    private BusinessException invalidAvatar() {
+        return new BusinessException(Code.PARAM_VERIFY_FAILED, "头像必须使用 HTTP/HTTPS 图片地址或受控同源图片路径");
     }
 
     private void requirePermission(WorkspaceRequestContext context, WorkspacePermissionEnum permission) {

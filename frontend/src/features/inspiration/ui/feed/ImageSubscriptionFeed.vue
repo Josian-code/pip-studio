@@ -9,6 +9,7 @@ import BoundedVirtualFeed from "./BoundedVirtualFeed.vue";
 
 defineProps<{ items: InspirationImageMediaItem[] }>();
 const emit = defineEmits<{
+  windowChange: [keys: Array<string | number>];
   create: [item: InspirationImageMediaItem];
   open: [item: InspirationImageMediaItem];
   original: [item: InspirationImageMediaItem];
@@ -21,6 +22,8 @@ function imageUrl(item: InspirationImageMediaItem) {
 
 <template>
   <BoundedVirtualFeed
+    preserve-anchor
+    @window-change="emit('windowChange', $event)"
     :items="items"
     class-name="inspiration-image-grid"
     :estimate-size="240"

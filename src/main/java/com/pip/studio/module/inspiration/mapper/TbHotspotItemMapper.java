@@ -19,6 +19,31 @@ import java.util.List;
 @Mapper
 public interface TbHotspotItemMapper extends BaseMapper<TbHotspotItem> {
 
+    /** 锁定人工纠偏目标，与保留回收共享同一热点行锁。 */
+    TbHotspotItem selectForIndustryCorrection(@Param("itemId") Long itemId);
+
+    /** 按主键游标将滚动窗口外热点转为过期并清除脏标记，返回本批实际变更 ID。 */
+    List<Long> expireOutsideRetentionWindow(
+            @Param("cutoff") LocalDateTime cutoff,
+            @Param("now") LocalDateTime now,
+            @Param("afterId") Long afterId,
+            @Param("limit") int limit
+    );
+
+    /** 有界锁定过期热点；人工纠偏与回收按同一目标行锁串行。 */
+    List<Long> listExpiredRetentionCandidates(
+            @Param("cutoff") LocalDateTime cutoff,
+            @Param("now") LocalDateTime now,
+            @Param("limit") int limit
+    );
+
+    /** 在取得行锁后的新语句快照中复查期限、人工分类和来源，返回实际物理删除 ID。 */
+    List<Long> physicalDeleteExpiredRetentionItems(
+            @Param("itemIds") Collection<Long> itemIds,
+            @Param("cutoff") LocalDateTime cutoff,
+            @Param("now") LocalDateTime now
+    );
+
     /**
      * 按稳定顺序批量申请渠道条目稳定身份事务锁。
      */
@@ -41,6 +66,9 @@ public interface TbHotspotItemMapper extends BaseMapper<TbHotspotItem> {
      * @return 新增行数，冲突时为 0
      */
     int insertIgnoreDuplicateHotspotKey(TbHotspotItem item);
+
+    /** 批量刷新内容未变条目的运行字段，返回成功更新的主键与版本。 */
+    List<TbHotspotItem> updateRuntimeBatch(@Param("items") Collection<TbHotspotItem> items);
 
     /**
      * 批量写入归一化热点；相同热点 key 已存在时更新当前聚合事实并返回实际数据库主键。
@@ -69,6 +97,13 @@ public interface TbHotspotItemMapper extends BaseMapper<TbHotspotItem> {
             @Param("cutoffTime") LocalDateTime cutoffTime,
             @Param("windowStart") LocalDateTime windowStart,
             @Param("heatVersion") String heatVersion
+    );
+
+    /** 按扫描游标选取下一批脏热点，避免反复变动的小 ID 长期占据队首。 */
+    List<TbHotspotItem> listHeatRecalculationCandidatesAfter(
+            @Param("cutoffTime") LocalDateTime cutoffTime,
+            @Param("limit") Integer limit,
+            @Param("afterId") Long afterId
     );
 
     /**
@@ -119,7 +154,7 @@ public interface TbHotspotItemMapper extends BaseMapper<TbHotspotItem> {
     int markHotspotsDirtyByPlatformIds(@Param("platformIds") Collection<Long> platformIds);
 
     /**
-     * 按读取时版本乐观更新一批热点；常规调度可要求读取时仍为脏状态，全量回填可绕过该条件。
+     * 按读取时版本乐观更新一批热点，跳过其他事务锁定的行；常规调度要求脏状态，全量回填可绕过该条件。
      */
     int updateIncrementalHeat(
             @Param("items") Collection<TbHotspotItem> items,
@@ -128,7 +163,7 @@ public interface TbHotspotItemMapper extends BaseMapper<TbHotspotItem> {
     );
 
     /**
-     * 计算结果未发生业务变化时，仅按读取版本清除脏标记。
+     * 计算结果未发生业务变化时，仅按读取版本清除脏标记；跳过锁定行并保留脏标记供后续重算。
      */
     int clearHeatRecalculationDirty(@Param("items") Collection<TbHotspotItem> items);
 

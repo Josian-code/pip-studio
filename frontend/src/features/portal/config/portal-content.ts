@@ -107,7 +107,7 @@ const portalAssetFolderRules = [
 
 const asset = (name: string) => {
   const folder = portalAssetFolderRules.find(({ prefix }) => name.startsWith(prefix))?.folder;
-  return buildPublicAssetUrl(`assets/images/portal-assets/${folder ? `${folder}/` : ""}${name}.png`);
+  return buildPublicAssetUrl(`assets/images/portal-assets/${folder ? `${folder}/` : ""}${name}.webp`);
 };
 
 export const portalNavItems = [

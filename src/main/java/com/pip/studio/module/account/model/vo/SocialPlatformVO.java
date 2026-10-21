@@ -2,7 +2,11 @@ package com.pip.studio.module.account.model.vo;
 
 import com.pip.studio.module.account.model.dto.SocialPlatformRefDTO;
 import com.pip.studio.module.account.model.dto.SocialPlatformCatalogRowDTO;
+import com.pip.studio.module.account.model.dto.SocialPlatformAdminSummaryDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
+import com.pip.studio.module.account.model.dto.PlatformConnectionConfigSpecDTO;
+import com.pip.studio.module.account.model.dto.AccountContentDefaultsDTO;
+import com.pip.studio.module.account.model.dto.AccountContentPolicy;
 
 /** HTTP 发布目录摘要；ID 与 CAS 使用十进制字符串无损传输。 */
 public record SocialPlatformVO(
@@ -33,7 +37,14 @@ public record SocialPlatformVO(
         @Schema(description = "最近联调材料核对时间，UTC") java.time.LocalDateTime lastIntegrationVerificationTime,
         @Schema(description = "当前适配器运行状态 healthy/degraded/fault/unknown") String runtimeStatus,
         @Schema(description = "当前有效能力 deliverable/preparable/blocked/unknown") String effectiveCapabilityStatus,
-        @Schema(description = "当前有效能力原因摘要") String effectiveCapabilityReason
+        @Schema(description = "当前有效能力原因摘要") String effectiveCapabilityReason,
+        @Schema(description = "无秘密账号对接参数定义，不代表连接能力") PlatformConnectionConfigSpecDTO connectionConfig,
+        @Schema(description = "平台已登记场景的成品形式；空表示未声明，不代表实时可发送") java.util.List<String> supportedContentTypes,
+        @Schema(description = "真实发布包及尝试统计，仅后台聚合分页读取") PlatformAccountPublishStatisticsVO publishStatistics,
+        @Schema(description = "平台登记投放类型，不代表当前可发送") java.util.List<String> declaredContentTypes,
+        @Schema(description = "平台建议的创作参数") AccountContentDefaultsDTO contentDefaults,
+        @Schema(description = "目录排序") int sortOrder,
+        @Schema(description = "对接定义业务修订，十进制字符串") String connectionConfigVersion
 ) {
     /** 转换公开目录快照，不额外查询业务事实。 */
     public static SocialPlatformVO from(SocialPlatformRefDTO ref) {
@@ -41,7 +52,9 @@ public record SocialPlatformVO(
                 ref.allowAddAccount(), ref.allowPrepare(), ref.allowSubmit(), String.valueOf(ref.version()),
                 ref.officialSite(), ref.documentationUrl(), ref.serviceRegion(), ref.description(),
                 ref.logoUrl(), ref.disabledReason(), ref.disabledImpactJson(), ref.catalogStage(),
-                0L, 0L, 0L, null, null, 0L, "unverified", null, null, "unknown", "unknown", "未读取当前运行状态");
+                0L, 0L, 0L, null, null, 0L, "unverified", null, null, "unknown", "unknown", "未读取当前运行状态",
+                ref.connectionConfig(), java.util.List.of(), null, ref.declaredContentTypes(), ref.contentDefaults(),
+                ref.sortOrder(), String.valueOf(ref.connectionConfigVersion()));
     }
 
     /** 转换后台聚合目录行。 */
@@ -53,6 +66,26 @@ public record SocialPlatformVO(
                 row.openSceneCount(), row.deliveryModeCount(), row.affectedAccountCount(),
                 row.activeRuleVersion(), row.lastVerificationTime(), row.alertCount(), row.verificationStatus(),
                 row.lastOfficialEvidenceTime(), row.lastIntegrationVerificationTime(), row.runtimeStatus(),
-                row.effectiveCapabilityStatus(), row.effectiveCapabilityReason());
+                row.effectiveCapabilityStatus(), row.effectiveCapabilityReason(),
+                PlatformConnectionConfigSpecDTO.parse(row.connectionConfigJson()), java.util.List.of(), null,
+                AccountContentPolicy.types(row.contentTypesJson(), false), AccountContentPolicy.readDefaults(row.contentDefaultsJson()),
+                row.sortOrder() == null ? 0 : row.sortOrder(), String.valueOf(row.connectionConfigVersion() == null ? 1 : row.connectionConfigVersion()));
+    }
+
+    /** 转换已由目录 Owner 按页组合的公开摘要，不跨模块访问持久化。 */
+    public static SocialPlatformVO from(SocialPlatformAdminSummaryDTO summary) {
+        var row = summary.platform();
+        return new SocialPlatformVO(String.valueOf(row.id()), row.platformKey(), row.name(), row.status(),
+                row.allowAddAccount(), row.allowPrepare(), row.allowSubmit(), String.valueOf(row.version()),
+                row.officialSite(), row.documentationUrl(), row.serviceRegion(), row.description(),
+                row.logoUrl(), row.disabledReason(), row.disabledImpactJson(), row.catalogStage(),
+                row.openSceneCount(), row.deliveryModeCount(), row.affectedAccountCount(),
+                row.activeRuleVersion(), row.lastVerificationTime(), row.alertCount(), row.verificationStatus(),
+                row.lastOfficialEvidenceTime(), row.lastIntegrationVerificationTime(), row.runtimeStatus(),
+                row.effectiveCapabilityStatus(), row.effectiveCapabilityReason(),
+                PlatformConnectionConfigSpecDTO.parse(row.connectionConfigJson()), summary.supportedContentTypes(),
+                PlatformAccountPublishStatisticsVO.from(summary.publishStatistics()),
+                AccountContentPolicy.types(row.contentTypesJson(), false), AccountContentPolicy.readDefaults(row.contentDefaultsJson()),
+                row.sortOrder() == null ? 0 : row.sortOrder(), String.valueOf(row.connectionConfigVersion() == null ? 1 : row.connectionConfigVersion()));
     }
 }

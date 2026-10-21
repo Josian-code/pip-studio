@@ -166,7 +166,7 @@ public class HotspotFeedParsingClient {
 
         ShadowExecution shadow = shadow(policy, selected, context);
         diagnostic.set("shadow", shadow.toJson(selected.engine()));
-        return new ParseResult(selected.items(), JsonPayloads.toJsonString(diagnostic));
+        return new ParseResult(selected.items(), JsonPayloads.toJsonString(diagnostic), selected.metadata());
     }
 
     private ShadowExecution shadow(
@@ -218,19 +218,11 @@ public class HotspotFeedParsingClient {
             ParseContext context
     ) {
         return switch (engine) {
-            case ENGINE_ROME -> new EngineExecution(
-                    ENGINE_ROME,
-                    RomeHotspotFeedParser.engineVersion(),
-                    RomeHotspotFeedParser.parsePrimary(
-                            context.payload(),
-                            context.contentType(),
-                            context.sourceName(),
-                            context.referer(),
-                            context.endpointUrl(),
-                            context.limit()
-                    ),
-                    "{}"
-            );
+            case ENGINE_ROME -> {
+                var parsed = RomeHotspotFeedParser.parsePrimaryDetails(context.payload(), context.contentType(),
+                        context.sourceName(), context.referer(), context.endpointUrl(), context.limit());
+                yield new EngineExecution(ENGINE_ROME, RomeHotspotFeedParser.engineVersion(), parsed.items(), "{}", parsed.metadata());
+            }
             case ENGINE_FEEDPARSER -> executeWorker(context);
             case ENGINE_LEGACY -> new EngineExecution(
                     ENGINE_LEGACY,
@@ -450,8 +442,12 @@ public class HotspotFeedParsingClient {
      */
     public record ParseResult(
             List<HotspotFetchedItem> items,
-            String diagnosticJson
+            String diagnosticJson,
+            ObjectNode metadata
     ) {
+        public ParseResult(List<HotspotFetchedItem> items, String diagnosticJson) {
+            this(items, diagnosticJson, null);
+        }
 
         public ParseResult {
             items = items == null ? List.of() : List.copyOf(items);
@@ -496,8 +492,12 @@ public class HotspotFeedParsingClient {
             String engine,
             String engineVersion,
             List<HotspotFetchedItem> items,
-            String diagnosticJson
+            String diagnosticJson,
+            ObjectNode metadata
     ) {
+        private EngineExecution(String engine, String version, List<HotspotFetchedItem> items, String diagnosticJson) {
+            this(engine, version, items, diagnosticJson, null);
+        }
 
         private EngineExecution {
             engine = JsonPayloads.text(engine);

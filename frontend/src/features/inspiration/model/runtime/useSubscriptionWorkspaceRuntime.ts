@@ -145,6 +145,17 @@ export function useSubscriptionWorkspaceRuntime() {
     }
   }
 
+  function onFeedWindowChange(keys: Array<string | number>) {
+    if (!keys.length || workspaceLoading.value || workspaceRefreshing.value) return;
+    const firstKey = String(keys[0]);
+    const index = workspaceItems.value.findIndex((item) => imageWorkspace.value
+      ? `${item.itemId}:${(item as InspirationImageMediaItem).media.mediaKey}` === firstKey
+      : String(item.itemId) === firstKey);
+    if (index >= 0 && index < 15) {
+      void subscriptionStore.restorePreviousWindow(imageWorkspace.value ? "imageTimeline" : "timeline");
+    }
+  }
+
   const subscriptionAutoRefresh = useVisibleAutoRefresh({
     canRefresh: () =>
       Boolean(appliedTimelineQueryKey) &&
@@ -230,6 +241,7 @@ export function useSubscriptionWorkspaceRuntime() {
     loaderRef,
     loadTimeline,
     refreshTimeline,
+    onFeedWindowChange,
     openFeedItem,
     openOriginal,
   };

@@ -33,8 +33,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -334,6 +336,85 @@ class CommandApplicationServiceTest {
                 operatingBriefApplicationService,
                 billingApplicationService
         );
+    }
+
+    @Test
+    void parameterFailureUsesExactOwnerTargetAndStatusVersionCasWithFixedError() {
+        var context = context();
+        when(workspaceApplicationService.isActiveMember(100L, 9L)).thenReturn(true);
+        var row = new TbCommandRequest();
+        row.setId(701L);
+        row.setWorkspaceId(100L);
+        row.setOperatorUserId(9L);
+        row.setActivePlatformAccountId(200L);
+        row.setCommandType("account.parameters.save");
+        row.setStatus(CommandService.STATUS_APPROVED);
+        row.setRequiresConfirmation(true);
+        row.setConfirmedTime(java.time.LocalDateTime.now());
+        row.setVersion(4L);
+        when(commandRequestMapper.lockAccountParametersCommand(100L, 701L)).thenReturn(row);
+        when(commandRequestMapper.update(isNull(), any())).thenAnswer(call -> {
+            var update = (com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<?>) call.getArgument(1);
+            assertThat(update.getSqlSegment()).contains("f_workspace_id", "f_operator_user_id",
+                    "f_active_platform_account_id", "f_command_type", "f_status", "f_version");
+            assertThat(update.getParamNameValuePairs().values()).contains(
+                    100L, 9L, 200L, "account.parameters.save", "approved", 4L, "failed", 5L,
+                    Code.ACCOUNT_CREDENTIAL_VERSION_CONFLICT.name());
+            return 1;
+        });
+        service().failConfirmedAccountParameters(context, 701L, 200L, Code.ACCOUNT_CREDENTIAL_VERSION_CONFLICT);
+        verify(workspaceApplicationService).requirePermission(100L, 9L, WorkspacePermissionEnum.ACCOUNT_MANAGE);
+        verify(auditLogApplicationService).recordWorkspaceAction(eq(context), eq("command"), eq(701L),
+                eq("account.parameters.command.fail"), eq("approved"), eq("failed"), any());
+        verifyNoInteractions(jobMapper, billingApplicationService);
+    }
+
+    @Test
+    void parameterFailureCannotOverwriteCommittedSuccessOrAnotherOperatorTarget() {
+        var context = context();
+        when(workspaceApplicationService.isActiveMember(100L, 9L)).thenReturn(true);
+        var row = new TbCommandRequest();
+        row.setId(701L);
+        row.setWorkspaceId(100L);
+        row.setOperatorUserId(9L);
+        row.setActivePlatformAccountId(200L);
+        row.setCommandType("account.parameters.save");
+        row.setStatus(CommandService.STATUS_SUCCEEDED);
+        row.setRequiresConfirmation(true);
+        row.setConfirmedTime(java.time.LocalDateTime.now());
+        row.setVersion(4L);
+        when(commandRequestMapper.lockAccountParametersCommand(100L, 701L)).thenReturn(row);
+        service().failConfirmedAccountParameters(context, 701L, 200L, Code.ACCOUNT_CREDENTIAL_VERSION_CONFLICT);
+        row.setStatus(CommandService.STATUS_APPROVED);
+        row.setOperatorUserId(10L);
+        assertThatThrownBy(() -> service().failConfirmedAccountParameters(context, 701L, 200L,
+                Code.ACCOUNT_CREDENTIAL_VERSION_CONFLICT)).isInstanceOf(BusinessException.class);
+        verify(commandRequestMapper, never()).update(isNull(), any());
+        verifyNoInteractions(auditLogApplicationService);
+    }
+
+    @Test
+    void parameterFailureRejectsInfrastructureReasonsAndCasFailureRollsBackAudit() {
+        var context = context();
+        when(workspaceApplicationService.isActiveMember(100L, 9L)).thenReturn(true);
+        assertThatThrownBy(() -> service().failConfirmedAccountParameters(context, 701L, 200L, Code.STATUS_ERROR))
+                .isInstanceOf(BusinessException.class);
+        verify(commandRequestMapper, never()).lockAccountParametersCommand(any(), any());
+        var row = new TbCommandRequest();
+        row.setId(701L);
+        row.setWorkspaceId(100L);
+        row.setOperatorUserId(9L);
+        row.setActivePlatformAccountId(200L);
+        row.setCommandType("account.parameters.save");
+        row.setStatus(CommandService.STATUS_APPROVED);
+        row.setRequiresConfirmation(true);
+        row.setConfirmedTime(java.time.LocalDateTime.now());
+        row.setVersion(4L);
+        when(commandRequestMapper.lockAccountParametersCommand(100L, 701L)).thenReturn(row);
+        assertThatThrownBy(() -> service().failConfirmedAccountParameters(context, 701L, 200L,
+                Code.ACCOUNT_CREDENTIAL_CONFIRMATION_INVALID))
+                .isInstanceOf(BusinessException.class).extracting("codeInt").isEqualTo(Code.COMMAND_STATUS_INVALID.getCode());
+        verifyNoInteractions(auditLogApplicationService);
     }
 
     private static void initTableInfo(Class<?> entityType) {

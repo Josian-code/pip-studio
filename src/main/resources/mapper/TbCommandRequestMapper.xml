@@ -1,6 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.pip.studio.module.execution.mapper.TbCommandRequestMapper">
+    <select id="lockAccountParametersCommand" resultType="com.pip.studio.module.execution.entity.TbCommandRequest"
+            useCache="false" flushCache="true">
+        SELECT f_id AS id, f_workspace_id AS workspaceId, f_operator_user_id AS operatorUserId,
+               f_active_platform_account_id AS activePlatformAccountId, f_command_type AS commandType,
+               f_status AS status, f_requires_confirmation AS requiresConfirmation,
+               f_confirmed_time AS confirmedTime, f_request_json AS requestJson,
+               f_version AS version, f_trace_id AS traceId, f_deleted AS deleted
+        FROM tb_command_request
+        WHERE f_workspace_id = #{workspaceId} AND f_id = #{commandId}
+          AND f_command_type = 'account.parameters.save' AND f_deleted = 0
+        FOR UPDATE
+    </select>
     <select id="lockLegacyStickerCommand" resultType="com.pip.studio.module.execution.entity.TbCommandRequest"
             useCache="false" flushCache="true">
         SELECT f_id AS id, f_workspace_id AS workspaceId, f_operator_user_id AS operatorUserId,

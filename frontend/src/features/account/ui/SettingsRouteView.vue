@@ -59,6 +59,10 @@ const {
   editAccount,
   editorPlatformKey,
   editorPlatformName,
+  editorPlatformLoading,
+  editorPlatformError,
+  editorPlatformBlocker,
+  reloadEditorPlatform,
   identityForm,
   deactivateAccount,
   loadInviteRecords,
@@ -72,13 +76,11 @@ const {
   showAccountEditor,
   state,
   syncAccountStickerCustomSize,
-  tailConfig,
   themeOptions,
   toneQuickOptions,
   toggleSocialBinding,
   updateAccountProfile,
   updateAccountFormField,
-  updateTailConfigField,
   workspaceId,
 } = useSettingsRuntime({
   refreshShellSession,
@@ -281,6 +283,9 @@ function handleProfileAction(action: string) {
     :account-list-revision="accountListRevision"
     :editor-platform-key="editorPlatformKey"
     :editor-platform-name="editorPlatformName"
+    :editor-platform-loading="editorPlatformLoading"
+    :editor-platform-error="editorPlatformError"
+    :editor-platform-blocker="editorPlatformBlocker"
     :account-platform-filter="accountPlatformFilter"
     :account-view="accountView"
     :active-tab="activeTab"
@@ -289,7 +294,6 @@ function handleProfileAction(action: string) {
     :persona-quick-options="personaQuickOptions"
     :show-account-editor="showAccountEditor"
     :state="state"
-    :tail-config="tailConfig"
     :theme-options="themeOptions"
     :tone-quick-options="toneQuickOptions"
     @cancel-new-account="cancelNewAccount"
@@ -301,11 +305,11 @@ function handleProfileAction(action: string) {
     @profile-action="handleProfileAction"
     @save-account="saveAccount"
     @connection-changed="refreshShellSession"
+    @reload-editor-platform="reloadEditorPlatform"
     @save-identity="saveIdentity"
     @set-account-sticker-size-from-ratio="setAccountStickerSizeFromRatio"
     @sync-account-sticker-custom-size="syncAccountStickerCustomSize"
     @update-account-form-field="updateAccountFormField"
-    @update-tail-config-field="updateTailConfigField"
   >
     <template #model-settings>
       <ModelSettingsSection

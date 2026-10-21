@@ -5,11 +5,12 @@ import { preferences } from '@vben/preferences';
 import { useAccessStore, useUserStore } from '@vben/stores';
 import { startProgress, stopProgress } from '@vben/utils';
 
+import { getAccessCodesApi } from '#/api';
+import { clearPipAuthToken } from '#/lib/pip-auth-token';
 import { accessRoutes, coreRouteNames } from '#/router/routes';
 import { useAuthStore } from '#/store';
 
 import { generateAccess } from './access';
-import { clearPipAuthToken } from '#/lib/pip-auth-token';
 
 /**
  * 通用守卫配置
@@ -106,10 +107,14 @@ function setupAccessGuard(router: Router) {
       };
     }
     const userRoles = userInfo.roles ?? [];
+    // 刷新后以服务端快照覆盖旧权限；查询失败不继续装配授权路由。
+    accessStore.setAccessCodes([]);
+    const accessCodes = await getAccessCodesApi();
+    accessStore.setAccessCodes(accessCodes);
 
-    // 生成菜单和路由
+    // Vben authority 统一匹配角色和显式职责，不改变用户实际角色。
     const { accessibleMenus, accessibleRoutes } = await generateAccess({
-      roles: userRoles,
+      roles: [...new Set([...userRoles, ...accessCodes])],
       router,
       // 则会在菜单中显示，但是访问会被重定向到403
       routes: accessRoutes,

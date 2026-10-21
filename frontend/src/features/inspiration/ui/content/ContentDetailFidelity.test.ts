@@ -1,5 +1,5 @@
 import { createApp, h, nextTick, type App, type Component } from "vue";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { InspirationSubscriptionDetail } from "../../api";
 import ArticleContentDetail from "./ArticleContentDetail.vue";
@@ -15,6 +15,7 @@ afterEach(() => {
   app?.unmount();
   app = undefined;
   document.body.innerHTML = "";
+  vi.unstubAllGlobals();
 });
 
 describe("subscription content detail fidelity", () => {
@@ -145,6 +146,11 @@ describe("subscription content detail fidelity", () => {
 
   it("plays structured social video instead of the duplicate inline video", async () => {
     const sourceUrl = "https://video.twimg.com/ext_tw_video/social.mp4";
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      code: 200,
+      data: { ...video("social-video", sourceUrl), playbackUrl: "/inspiration/subscription/item/media/stream?ticket=test-ticket" },
+      message: "success",
+    }))));
     const host = await mount(
       SocialContentDetail,
       detail({
@@ -156,7 +162,7 @@ describe("subscription content detail fidelity", () => {
 
     const videos = host.querySelectorAll<HTMLVideoElement>("video");
     expect(videos).toHaveLength(1);
-    expect(videos[0]?.src).toBe(sourceUrl);
+    await vi.waitFor(() => expect(videos[0]?.src).toContain("/inspiration/subscription/item/media/stream?ticket=test-ticket"));
     expect(videos[0]?.controls).toBe(true);
   });
 
@@ -229,6 +235,24 @@ describe("subscription content detail fidelity", () => {
 
     expect(host.querySelectorAll("audio")).toHaveLength(2);
     expect(host.textContent).toContain("节目说明");
+  });
+
+  it.each([VideoContentDetail, InspirationContentRenderer])("routes inline X video through the streaming player without hiding other videos", async (component) => {
+    const sourceUrl = "https://video.twimg.com/ext_tw_video/social.mp4";
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(() => Promise.resolve(new Response(JSON.stringify({
+      code: 200,
+      data: { ...video("social-video", sourceUrl), playbackUrl: "/inspiration/subscription/item/media/stream?ticket=test-ticket" },
+      message: "success",
+    })))));
+    const host = await mount(component, detail({
+      contentBody: `<p>说明</p><video><source src="${sourceUrl}"></video><video src="https://cdn.example.com/other.mp4"></video>`,
+      inspirationType: component === VideoContentDetail ? "video" : "social",
+      media: [video("social-video", sourceUrl)],
+    }), { bodyOnly: true });
+    await vi.waitFor(() => expect(host.querySelector<HTMLVideoElement>('video[src*="stream?ticket"]')).not.toBeNull());
+    expect(host.querySelectorAll("video")).toHaveLength(2);
+    expect(host.querySelector('video[src="https://cdn.example.com/other.mp4"]')).not.toBeNull();
+    expect(host.querySelector('source[src*="video.twimg.com"]')).toBeNull();
   });
 });
 

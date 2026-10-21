@@ -1,6 +1,7 @@
 package com.pip.studio.module.inspiration.service.hotspot;
 
 import com.pip.studio.common.code.Code;
+import com.pip.studio.module.inspiration.service.ops.HotspotSubscriptionProviderProperties;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.util.JsonPayloads;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,6 +27,19 @@ public class HotspotCollectStageExecutor {
     static final int FETCH_TIMEOUT_SECONDS = 60;
     static final int PERSISTENCE_TIMEOUT_SECONDS = 180;
 
+    private HotspotSubscriptionProviderProperties providerProperties;
+
+    @Autowired
+    public void setProviderProperties(HotspotSubscriptionProviderProperties properties) {
+        this.providerProperties = properties;
+    }
+
+    int fetchTimeoutSeconds() {
+        // Provider 请求截止之后仍需解析及排队预算，不能由外层提前判失败。
+        long providerMillis = providerProperties == null ? 90_000L : providerProperties.getRequestTimeoutMillis();
+        return (int) Math.min(Integer.MAX_VALUE, Math.max(FETCH_TIMEOUT_SECONDS, (providerMillis + 999L) / 1000L + 30L));
+    }
+
     private TaskExecutor hotspotFetchExecutor;
     private TaskExecutor hotspotPersistenceExecutor;
 
@@ -44,7 +58,7 @@ public class HotspotCollectStageExecutor {
     }
 
     <T> T executeFetch(Supplier<T> action) {
-        return executeOn(hotspotFetchExecutor, action, FETCH_TIMEOUT_SECONDS, "外部抓取");
+        return executeOn(hotspotFetchExecutor, action, fetchTimeoutSeconds(), "外部抓取");
     }
 
     <T> T executePersistence(Supplier<T> action) {

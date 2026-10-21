@@ -440,16 +440,12 @@ public class HotspotLightIndexQueryService {
         if (item == null) {
             throw new BusinessException(Code.HOTSPOT_NOT_FOUND);
         }
-        HotspotHeatRankRow globalHeat = globalHeatById(List.of(item)).get(item.getId());
-        if (globalHeat != null && globalHeat.getHeatScore() != null) {
-            item.setHeatScore(globalHeat.getHeatScore());
-        }
         List<TbInspirationChannelItem> channelItems = channelItemsForItem(item);
         HotspotReadContext sourceContext = channelContext(channelItems);
         channelItems = channelItems.stream()
                 .filter(channelItem -> isHotlistChannel(channelItem, sourceContext))
                 .toList();
-        HotspotReadContext channelContext = channelContext(channelItems);
+        HotspotReadContext channelContext = sourceContext;
         TbInspirationChannelItem primary = representativeChannelItem(item, channelItems);
         List<HotspotDetailIndustryVO> industries = detailIndustries(itemId);
         return HotspotDetailVO.of(

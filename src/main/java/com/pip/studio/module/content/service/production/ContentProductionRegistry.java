@@ -69,7 +69,7 @@ public class ContentProductionRegistry {
                 case IMAGE -> new ContentProductionRefDTO("neutral_image", 1);
                 default -> throw new BusinessException(Code.CONTENT_TYPE_UNAVAILABLE);
             };
-        } else if (input.schemaVersion() == 2 && input.productionRef() != null) {
+        } else if ((input.schemaVersion() == 2 || input.schemaVersion() == 3) && input.productionRef() != null) {
             ref = input.productionRef();
         } else throw new BusinessException(Code.CREATIVE_BRIEF_VERSION_INVALID);
         var strategy = versions.get(ref);

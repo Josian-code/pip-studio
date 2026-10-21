@@ -3,7 +3,8 @@ import { computed, onBeforeUnmount, ref } from "vue";
 import { Image as ImageIcon, Play } from "lucide-vue-next";
 
 import { AppImagePreviewModal } from "@/shared/ui";
-import type { InspirationMedia } from "../../api";
+import type { InspirationMedia, InspirationTargetId } from "../../api";
+import SubscriptionVideo from "./SubscriptionVideo.vue";
 import { disableEmbeddedMediaAutoplay } from "../../lib/subscription-content-sanitizer";
 import { useActiveMediaController } from "../../model/useActiveMediaController";
 
@@ -12,6 +13,7 @@ const VIDEO_PREVIEW_DELAY_MS = 180;
 const props = withDefaults(
   defineProps<{
     excludedUrls?: string[] | undefined;
+    itemId?: InspirationTargetId | undefined;
     limit?: number | undefined;
     media?: InspirationMedia[] | undefined;
     mode?: "preview" | "detail" | undefined;
@@ -183,18 +185,19 @@ onBeforeUnmount(() => {
         @click.stop="selectVideo(mediaItem)"
         @keydown.enter.prevent.stop="selectVideo(mediaItem)"
       >
-        <video
+        <SubscriptionVideo
           v-if="mode === 'detail' && directVideoUrl(mediaItem)"
-          :src="directVideoUrl(mediaItem)"
+          :item-id="itemId"
+          :media="mediaItem"
           :poster="mediaItem.posterUrl"
           :aria-label="mediaItem.title || '订阅视频'"
           controls
           playsinline
-          preload="metadata"
-        ></video>
-        <video
+        />
+        <SubscriptionVideo
           v-else-if="activeVideoKey === videoKey(mediaItem) && directVideoUrl(mediaItem)"
-          :src="directVideoUrl(mediaItem)"
+          :item-id="itemId"
+          :media="mediaItem"
           :poster="mediaItem.posterUrl"
           :aria-label="mediaItem.title || '订阅视频预览'"
           autoplay
@@ -202,7 +205,7 @@ onBeforeUnmount(() => {
           muted
           playsinline
           preload="none"
-        ></video>
+        />
         <iframe
           v-else-if="embedVideoUrl(mediaItem) && (mode === 'detail' || activeVideoKey === videoKey(mediaItem))"
           :src="embedVideoUrl(mediaItem)"

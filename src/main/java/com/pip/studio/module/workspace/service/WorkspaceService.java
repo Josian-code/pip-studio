@@ -51,6 +51,19 @@ public class WorkspaceService {
     private final UserReferenceService userReferenceService;
     private final AuditLogService auditLogApplicationService;
 
+    /** 已由调用方核实读取权限的有界空间引用查询，只返回名称，不授予成员权限。 */
+    public Map<Long, String> names(List<Long> workspaceIds) {
+        if (workspaceIds == null || workspaceIds.size() > 100
+                || workspaceIds.stream().anyMatch(id -> id == null || id <= 0)) {
+            throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        }
+        if (workspaceIds.isEmpty()) return Map.of();
+        return workspaceMapper.selectList(new LambdaQueryWrapper<TbWorkspace>()
+                        .select(TbWorkspace::getId, TbWorkspace::getName).in(TbWorkspace::getId, workspaceIds))
+                .stream().collect(java.util.stream.Collectors.toMap(TbWorkspace::getId,
+                        row -> row.getName() == null ? "" : row.getName()));
+    }
+
     /**
      * 确保用户拥有可用的默认工作空间，并成为 owner。
      *
@@ -533,7 +546,7 @@ public class WorkspaceService {
 
     private String defaultWorkspaceName(String userName) {
         String safeName = userName == null ? "" : userName.trim();
-        return safeName.isBlank() ? "默认工作空间" : safeName + " 的工作空间";
+        return safeName.isBlank() ? "default-workspace" : safeName + "-workspace";
     }
 
     private WorkspaceMemberDetail toDetail(TbWorkspaceMember member, UserRefDTO user) {

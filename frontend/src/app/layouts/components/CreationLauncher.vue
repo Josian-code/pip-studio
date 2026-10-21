@@ -342,7 +342,6 @@ function manageAccounts() {
 
 <style scoped>
 :global(.studio-creation-launcher-modal) {
-  position: relative;
   overflow: hidden;
   padding: 0;
   border: 0;

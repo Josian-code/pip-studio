@@ -56,11 +56,11 @@ public class HotspotLiveQueryService {
         }
         String queryHash = cacheService.listQueryHash(safeForm);
         String cacheKey = HotspotRedisKeyPolicy.listCacheKey(queryHash);
-        return cacheService.getJson(cacheKey, HotspotListVO.class)
-                .orElseGet(() -> rebuildList(safeForm, cacheKey));
+        return cacheService.getOrBuild(cacheKey, HotspotRedisKeyPolicy.cacheBuildLockKey(queryHash),
+                HotspotListVO.class, ttlPolicy.listCacheTtl(), () -> rebuildList(safeForm));
     }
 
-    private HotspotListVO rebuildList(HotspotListForm form, String cacheKey) {
+    private HotspotListVO rebuildList(HotspotListForm form) {
         HotspotListVO page = lightIndexQueryService.listHotspotsFromPostgres(form);
         boolean empty = page.getItems() == null || page.getItems().isEmpty();
         HotspotListVO freshPage = page.toBuilder()
@@ -68,7 +68,6 @@ public class HotspotLiveQueryService {
                         ? HotspotCacheStatusEnum.EMPTY.getValue()
                         : HotspotCacheStatusEnum.FRESH.getValue())
                 .build();
-        cacheService.setJson(cacheKey, freshPage, ttlPolicy.listCacheTtl());
         return freshPage;
     }
 
@@ -107,13 +106,9 @@ public class HotspotLiveQueryService {
             return lightIndexQueryService.detailFromPostgres(itemId);
         }
         String cacheKey = HotspotRedisKeyPolicy.itemDetailKey(itemId);
-        return cacheService.getJson(cacheKey, HotspotDetailVO.class)
-                .orElseGet(() -> rebuildDetail(itemId, cacheKey));
+        return cacheService.getOrBuild(cacheKey, HotspotRedisKeyPolicy.cacheBuildLockKey("detail:" + itemId),
+                HotspotDetailVO.class, ttlPolicy.itemDetailCacheTtl(),
+                () -> lightIndexQueryService.detailFromPostgres(itemId));
     }
 
-    private HotspotDetailVO rebuildDetail(Long itemId, String cacheKey) {
-        HotspotDetailVO detail = lightIndexQueryService.detailFromPostgres(itemId);
-        cacheService.setJson(cacheKey, detail, ttlPolicy.itemDetailCacheTtl());
-        return detail;
-    }
 }

@@ -230,7 +230,7 @@ class CreativeReplicaAnalysisInputServiceTest {
                 CreationMethodEnum.REPLICA, contentType, null, null, null, intent,
                 CreativeRequirementsDTO.empty(), List.of(reference), null);
         var preview = new CreativeBriefPreviewDTO(input, null,
-                new CreativeRequirementMergeDTO(CreativeRequirementsDTO.empty(), List.of(), List.of()),
+                new CreativeRequirementMergeDTO(CreativeRequirementsDTO.empty(), List.of(), List.of(), null),
                 List.of(), true, false);
         return new CreativeBriefSnapshotDTO(42L, 11L, 3L, 1, CreativeBriefStatusEnum.INCOMPLETE, 71L, preview);
     }

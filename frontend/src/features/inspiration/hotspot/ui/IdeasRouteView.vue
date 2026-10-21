@@ -56,6 +56,7 @@ const {
   ensureHotspotSourceContent,
   loadHotspotSource,
   openIdea,
+  onHotspotWindowChange,
   openHotspotExpansion,
   openHotspotDetail,
   platformChannelOptions,
@@ -393,6 +394,7 @@ function closeDetail() {
     @select-hotspot-expansion-item="selectHotspotExpansionItem"
     @adopt-hotspot="adoptHotspot"
     @set-loader-element="setLoaderElement"
+    @window-change="onHotspotWindowChange"
     @switch-channel="switchChannel"
     @switch-industry="switchIndustry"
     @switch-platform="switchPlatform"

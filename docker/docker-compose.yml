@@ -365,6 +365,9 @@ services:
     image: pip/studio-browser-worker:1.0.0
     container_name: pip-studio-browser-worker
     restart: unless-stopped
+    mem_limit: 1g
+    cpus: 2.0
+    pids_limit: 256
     ports:
       - "127.0.0.1:19095:8090"
     environment:
@@ -386,7 +389,7 @@ services:
       PIP_BROWSER_MAX_SUBREQUESTS: "180"
       # Chromium 上游代理；只影响页面出网，不代理 Worker 内部健康接口。
       PIP_BROWSER_PROXY_SERVER: http://host.docker.internal:7890
-      # 当前代理使用 198.18.0.0/15 fake-ip；仅在代理已配置时允许该保留网段。
+      # fake-IP 域名经固定公网 DoH 重新解析；代理必须支持向数值 IP CONNECT，不直接放行 fake-IP。
       PIP_BROWSER_ALLOW_FAKE_IP_NETWORK: "true"
     healthcheck:
       test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8090/health"]
@@ -417,18 +420,6 @@ services:
         condition: service_healthy
       minio-init:
         condition: service_completed_successfully
-      rsshub:
-        condition: service_healthy
-      rss-bridge:
-        condition: service_healthy
-      feedparser-worker:
-        condition: service_healthy
-      readability-worker:
-        condition: service_healthy
-      trafilatura-worker:
-        condition: service_healthy
-      browser-worker:
-        condition: service_healthy
     ports:
       # 前端静态资源和后端 API 共用 Spring Boot Web 容器。
       - "19091:8080"

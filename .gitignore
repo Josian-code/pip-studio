@@ -115,3 +115,6 @@ Thumbs.db
 
 # Generated spreadsheet inspection artifacts
 *.artifact-tool.tmp.xlsx.inspect.ndjson
+
+# Local credential encryption key; never commit or replace after saving credentials
+/.local/credential-encryption.properties

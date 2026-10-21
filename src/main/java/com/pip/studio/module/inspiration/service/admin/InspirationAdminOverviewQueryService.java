@@ -1,9 +1,11 @@
 package com.pip.studio.module.inspiration.service.admin;
 
 import com.pip.studio.common.result.PageResponseVO;
+import com.pip.studio.config.redis.RedisConstant;
 import com.pip.studio.module.inspiration.mapper.InspirationNewsAdminMapper;
 import com.pip.studio.module.inspiration.model.dto.InspirationAdminIssueRow;
 import com.pip.studio.module.inspiration.model.dto.InspirationAdminOverviewBacklogRow;
+import com.pip.studio.module.inspiration.model.dto.InspirationAdminOverviewBreakdownRow;
 import com.pip.studio.module.inspiration.model.dto.InspirationAdminOverviewRow;
 import com.pip.studio.module.inspiration.model.dto.InspirationAdminOverviewTrendRow;
 import com.pip.studio.module.inspiration.model.dto.InspirationAdminOverviewTriggerRow;
@@ -12,12 +14,14 @@ import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminOverview
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminOverviewTrendPointVO;
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminOverviewTriggerVO;
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminOverviewVO;
+import com.pip.studio.module.inspiration.service.ops.HotspotCacheService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -31,29 +35,41 @@ public class InspirationAdminOverviewQueryService {
 
     private static final int DEFAULT_LIMIT = 30;
     private static final int MAX_LIMIT = 100;
+    /** 后台总览最多复用 15 秒的聚合快照，时间窗口随快照冻结。 */
+    private static final Duration OVERVIEW_CACHE_TTL = Duration.ofSeconds(15);
 
     private final InspirationNewsAdminMapper adminMapper;
+    private final HotspotCacheService cacheService;
     private final Clock clock;
 
+    /** 查询最近 24 小时的全范围总览，允许复用 15 秒内的聚合快照。 */
     public InspirationAdminOverviewVO overview() {
         return overview("24h", "all");
     }
 
+    /** 按时间范围查询全范围总览，未知范围按最近 24 小时处理。 */
     public InspirationAdminOverviewVO overview(String range) {
         return overview(range, "all");
     }
 
+    /**
+     * 按时间和采集范围查询后台总览，短缓存只保存聚合数据；管理员权限由入口实时校验。
+     *
+     * @param range 24h 或 7d，未知值按 24h 处理
+     * @param scope all、hotlist 或 subscription，未知值按 all 处理
+     * @return 保留原始统计时间窗口的总览响应
+     */
     public InspirationAdminOverviewVO overview(String range, String scope) {
-        LocalDateTime now = utcNow();
         String safeRange = "7d".equals(clean(range)) ? "7d" : "24h";
         String safeScope = switch (clean(scope)) {
             case "hotlist" -> "hotlist";
             case "subscription" -> "subscription";
             default -> "all";
         };
+        OverviewSnapshot snapshot = loadOverviewSnapshot(safeRange, safeScope);
+        LocalDateTime now = snapshot.asOfTime();
         LocalDateTime windowStart = "7d".equals(safeRange) ? now.minusDays(7) : now.minusHours(24);
-        int bucketSeconds = "7d".equals(safeRange) ? 21_600 : 1_800;
-        InspirationAdminOverviewRow row = adminMapper.selectOverview(windowStart, now.minusHours(24), now);
+        InspirationAdminOverviewRow row = snapshot.overview();
         if (row == null) {
             row = new InspirationAdminOverviewRow();
         }
@@ -62,16 +78,14 @@ public class InspirationAdminOverviewQueryService {
         long totalLatency = safeLong(row.getTotalLatencyMillis());
         long expectedSupplyChannelCount = safeLong(row.getExpectedSupplyChannelCount());
         long currentSupplyChannelCount = safeLong(row.getCurrentSupplyChannelCount());
-        List<InspirationAdminOverviewTrendPointVO> trend = safeList(adminMapper.listOverviewTrend(
-                windowStart, now, bucketSeconds, safeScope
-        )).stream().map(this::toTrendPoint).toList();
-        InspirationAdminOverviewBacklogRow backlog = adminMapper.selectOverviewBacklog(now, safeScope);
+        List<InspirationAdminOverviewTrendPointVO> trend = safeList(snapshot.trend()).stream()
+                .map(this::toTrendPoint).toList();
+        InspirationAdminOverviewBacklogRow backlog = snapshot.backlog();
         if (backlog == null) {
             backlog = new InspirationAdminOverviewBacklogRow();
         }
-        List<InspirationAdminOverviewTriggerVO> triggerBreakdown = safeList(
-                adminMapper.listOverviewTriggerBreakdown(windowStart, now, safeScope)
-        ).stream().map(this::toTrigger).toList();
+        List<InspirationAdminOverviewTriggerVO> triggerBreakdown = safeList(snapshot.triggers()).stream()
+                .map(this::toTrigger).toList();
         long scheduledRunCount = trend.stream()
                 .mapToLong(item -> safeLong(item.getScheduledRunCount()))
                 .sum();
@@ -87,7 +101,7 @@ public class InspirationAdminOverviewQueryService {
         long scheduledRunningCount = trend.stream()
                 .mapToLong(item -> safeLong(item.getScheduledRunningRunCount()))
                 .sum();
-        List<InspirationAdminOverviewBreakdownVO> breakdown = safeList(adminMapper.listOverviewBreakdown()).stream()
+        List<InspirationAdminOverviewBreakdownVO> breakdown = safeList(snapshot.breakdown()).stream()
                 .map(item -> InspirationAdminOverviewBreakdownVO.builder()
                         .dimension(clean(item.getDimension()))
                         .segment(clean(item.getSegment()))
@@ -157,6 +171,36 @@ public class InspirationAdminOverviewQueryService {
                 .windowEnd(now)
                 .asOfTime(now)
                 .build();
+    }
+
+    private OverviewSnapshot loadOverviewSnapshot(String range, String scope) {
+        String suffix = range + ":" + scope;
+        return cacheService.getOrBuild(RedisConstant.INSPIRATION_ADMIN_OVERVIEW + suffix,
+                RedisConstant.INSPIRATION_ADMIN_OVERVIEW_LOCK + suffix,
+                OverviewSnapshot.class, OVERVIEW_CACHE_TTL, () -> {
+                    LocalDateTime now = utcNow();
+                    LocalDateTime start = "7d".equals(range) ? now.minusDays(7) : now.minusHours(24);
+                    return new OverviewSnapshot(now,
+                            adminMapper.selectOverview(start, now.minusHours(24), now),
+                            adminMapper.listOverviewTrend(start, now, "7d".equals(range) ? 21_600 : 1_800, scope),
+                            adminMapper.selectOverviewBacklog(now, scope),
+                            adminMapper.listOverviewTriggerBreakdown(start, now, scope),
+                            adminMapper.listOverviewBreakdown());
+                });
+    }
+
+    /** 只缓存聚合数据及统计时间，不缓存权限或用户会话。 */
+    private record OverviewSnapshot(
+            LocalDateTime asOfTime,
+            InspirationAdminOverviewRow overview,
+            List<InspirationAdminOverviewTrendRow> trend,
+            InspirationAdminOverviewBacklogRow backlog,
+            List<InspirationAdminOverviewTriggerRow> triggers,
+            List<InspirationAdminOverviewBreakdownRow> breakdown
+    ) {
+        private OverviewSnapshot {
+            if (asOfTime == null) throw new IllegalArgumentException("总览快照缺少统计时间");
+        }
     }
 
     public PageResponseVO<InspirationAdminIssueVO> listIssues(

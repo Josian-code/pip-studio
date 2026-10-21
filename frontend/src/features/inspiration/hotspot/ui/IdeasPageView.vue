@@ -70,6 +70,7 @@ import {
   TREND_CHART_WIDTH,
 } from "../model/hotspot-trend-chart";
 import HotspotCover from "./HotspotCover.vue";
+import BoundedVirtualFeed from "../../ui/feed/BoundedVirtualFeed.vue";
 
 type ChannelOption = IdeasChannelOption;
 
@@ -148,6 +149,7 @@ const emit = defineEmits<{
   (event: "refresh-hotspots"): void;
   (event: "select-hotspot-expansion-item", payload: HotspotExpansionSelectAction): void;
   (event: "adopt-hotspot", payload: HotspotAdoptionAction): void;
+  (event: "window-change", keys: Array<string | number>): void;
   (event: "set-loader-element", element: HTMLElement | null): void;
   (event: "switch-channel", key: string): void;
   (event: "switch-industry", key: string): void;
@@ -802,95 +804,104 @@ function adoptHotspot(useCandidate: boolean) {
         </AppButton>
       </header>
 
-      <div v-if="hasCurrentItems" class="ideas-news-list">
-        <article
-          v-for="item in currentItems"
-          :key="item.id"
-          class="ideas-news-row studio-card-base studio-card-base--interactive"
-          role="button"
-          tabindex="0"
-          :aria-label="`查看热点：${item.title}`"
-          @click="openHotspotDetail(item)"
-          @keydown.enter.prevent="openHotspotDetail(item)"
-          @keydown.space.prevent="openHotspotDetail(item)"
-        >
-          <HotspotCover
-            class="ideas-news-cover"
-            :cover-url="item.coverUrl"
-            :platform-logo-url="item.platformLogoUrl"
-            :platform-name="item.platformLabel"
-            :title="item.title"
-          />
-          <div class="ideas-news-main">
-            <div class="ideas-news-copy">
-              <h2>{{ item.title }}</h2>
-              <p>{{ item.summary }}</p>
+      <BoundedVirtualFeed
+        v-if="hasCurrentItems"
+        class-name="ideas-news-list"
+        :items="currentItems"
+        :item-key="(item) => item.id"
+        :estimate-size="180"
+        :gap="10"
+        preserve-anchor
+        @window-change="(keys) => emit('window-change', keys)"
+      >
+        <template #default="{ item }">
+          <article
+            class="ideas-news-row studio-card-base studio-card-base--interactive"
+            role="button"
+            tabindex="0"
+            :aria-label="`查看热点：${item.title}`"
+            @click="openHotspotDetail(item)"
+            @keydown.enter.prevent="openHotspotDetail(item)"
+            @keydown.space.prevent="openHotspotDetail(item)"
+          >
+            <HotspotCover
+              class="ideas-news-cover"
+              :cover-url="item.coverUrl"
+              :platform-logo-url="item.platformLogoUrl"
+              :platform-name="item.platformLabel"
+              :title="item.title"
+            />
+            <div class="ideas-news-main">
+              <div class="ideas-news-copy">
+                <h2>{{ item.title }}</h2>
+                <p>{{ item.summary }}</p>
+              </div>
+              <div class="ideas-news-signal" aria-label="热点排名与趋势">
+                <div class="is-rank">
+                  <span>{{ item.rankContextLabel }}</span>
+                  <strong>{{ item.rankLabel }}</strong>
+                  <small v-if="item.showGlobalHeat">{{ item.globalHeatLabel }}</small>
+                </div>
+                <div :class="`is-${String(item.original.trendStatus || 'unknown')}`">
+                  <span>热度趋势</span>
+                  <strong>{{ item.trendLabel }}</strong>
+                  <small>{{ item.trendNote }}</small>
+                </div>
+              </div>
+              <dl class="ideas-card-facts">
+                <div class="is-platform">
+                  <dt>平台</dt>
+                  <dd class="ideas-platform-fact">
+                    <PlatformAvatar :name="item.platformLabel" :src="item.platformLogoUrl" size="tiny" />
+                    <span>{{ item.platformLabel }}</span>
+                  </dd>
+                </div>
+                <div class="is-channel">
+                  <dt>热榜</dt>
+                  <dd>{{ item.channelLabel }}</dd>
+                </div>
+                <div class="is-industry">
+                  <dt>行业</dt>
+                  <dd>{{ item.industryLabels.join("、") || "未分类" }}</dd>
+                </div>
+                <div class="is-time">
+                  <dt>发布时间</dt>
+                  <dd>{{ item.publishedLabel }}</dd>
+                </div>
+                <div class="is-updated">
+                  <dt>更新时间</dt>
+                  <dd>{{ item.updatedLabel }}</dd>
+                </div>
+              </dl>
+              <div class="ideas-raw-metrics">
+                <span class="ideas-raw-metrics-label">
+                  <Flame aria-hidden="true" />
+                  原始热度
+                </span>
+                <span
+                  v-for="metric in item.rawMetrics"
+                  :key="`${item.id}-${metric.key}`"
+                  class="ideas-raw-metric"
+                >
+                  <strong v-if="!rawMetricUsesSectionLabel(metric)">{{ metric.label }}</strong>
+                  {{ metric.value }}
+                </span>
+                <span v-if="!item.rawMetrics.length" class="ideas-raw-metric is-empty">暂无原始指标</span>
+              </div>
             </div>
-            <div class="ideas-news-signal" aria-label="热点排名与趋势">
-              <div class="is-rank">
-                <span>{{ item.rankContextLabel }}</span>
-                <strong>{{ item.rankLabel }}</strong>
-                <small v-if="item.showGlobalHeat">{{ item.globalHeatLabel }}</small>
-              </div>
-              <div :class="`is-${String(item.original.trendStatus || 'unknown')}`">
-                <span>热度趋势</span>
-                <strong>{{ item.trendLabel }}</strong>
-                <small>{{ item.trendNote }}</small>
-              </div>
+            <div class="ideas-news-actions" @click.stop @keydown.stop>
+              <AppButton :disabled="!item.url" @click="openOriginal(item)">
+                <template #icon><ExternalLink aria-hidden="true" /></template>
+                查看原文
+              </AppButton>
+              <AppButton type="primary" @click="openTopicModal(item)">
+                <template #icon><Sparkles aria-hidden="true" /></template>
+                话题拓展
+              </AppButton>
             </div>
-            <dl class="ideas-card-facts">
-              <div class="is-platform">
-                <dt>平台</dt>
-                <dd class="ideas-platform-fact">
-                  <PlatformAvatar :name="item.platformLabel" :src="item.platformLogoUrl" size="tiny" />
-                  <span>{{ item.platformLabel }}</span>
-                </dd>
-              </div>
-              <div class="is-channel">
-                <dt>热榜</dt>
-                <dd>{{ item.channelLabel }}</dd>
-              </div>
-              <div class="is-industry">
-                <dt>行业</dt>
-                <dd>{{ item.industryLabels.join("、") || "未分类" }}</dd>
-              </div>
-              <div class="is-time">
-                <dt>发布时间</dt>
-                <dd>{{ item.publishedLabel }}</dd>
-              </div>
-              <div class="is-updated">
-                <dt>更新时间</dt>
-                <dd>{{ item.updatedLabel }}</dd>
-              </div>
-            </dl>
-            <div class="ideas-raw-metrics">
-              <span class="ideas-raw-metrics-label">
-                <Flame aria-hidden="true" />
-                原始热度
-              </span>
-              <span
-                v-for="metric in item.rawMetrics"
-                :key="`${item.id}-${metric.key}`"
-                class="ideas-raw-metric"
-              >
-                <strong v-if="!rawMetricUsesSectionLabel(metric)">{{ metric.label }}</strong>
-                {{ metric.value }}
-              </span>
-              <span v-if="!item.rawMetrics.length" class="ideas-raw-metric is-empty">暂无原始指标</span>
-            </div>
-          </div>
-          <div class="ideas-news-actions" @click.stop @keydown.stop>
-            <AppButton :disabled="!item.url" @click="openOriginal(item)">
-              <template #icon><ExternalLink aria-hidden="true" /></template>
-              查看原文
-            </AppButton>
-            <AppButton type="primary" @click="openTopicModal(item)">
-              <template #icon><Sparkles aria-hidden="true" /></template>
-              话题拓展
-            </AppButton>
-          </div>
-        </article>
-      </div>
+          </article>
+        </template>
+      </BoundedVirtualFeed>
 
       <section v-else-if="!state.loading" class="ideas-empty">
         <strong>{{ state.filling ? "正在补充热点" : "还没有热点" }}</strong>

@@ -137,8 +137,7 @@ WHERE tc.table_schema = 'public'
 
 WITH required_tenant_tables(table_name) AS (
     VALUES
-        ('tb_platform_account'), ('tb_account_profile'), ('tb_publish_preference'),
-        ('tb_workspace_credential'),
+        ('tb_platform_account'),
         ('tb_workspace_model_profile'),
         ('tb_content_item'), ('tb_content_body'), ('tb_platform_content_variant'),
         ('tb_content_relation'), ('tb_work_library_folder'), ('tb_work_library_item_state'),
@@ -164,13 +163,13 @@ WHERE NOT EXISTS (
 
 WITH code_tables(table_name) AS (
     VALUES
-        ('tb_social_platform'), ('tb_platform_application'), ('tb_platform_dictionary_snapshot'),
+        ('tb_social_platform'), ('tb_platform_dictionary_snapshot'),
         ('tb_platform_dictionary_refresh_run'),
-        ('tb_platform_media_policy'), ('tb_platform_style_template'), ('tb_platform_scene'),
+        ('tb_platform_media_policy'), ('tb_platform_style_template'),
         ('tb_platform_rule_bundle'), ('tb_platform_evidence'), ('tb_platform_rule_review'),
         ('tb_platform_validation_run'), ('tb_platform_rule_verification'), ('tb_platform_rule_canary'),
         ('tb_platform_rule_test_grant'), ('tb_platform_production_approval'),
-        ('tb_account_profile'), ('tb_agent_session'),
+        ('tb_agent_session'),
         ('tb_ai_tool_menu'), ('tb_ai_tool_scene'), ('tb_ai_tool_item'),
         ('tb_ai_tool_scene_menu'), ('tb_ai_tool_item_scene'),
         ('tb_workspace_model_profile'), ('tb_tool_execution'), ('tb_agent_turn'), ('tb_article'), ('tb_article_version'),
@@ -185,12 +184,12 @@ WITH code_tables(table_name) AS (
         ('tb_job_artifact'), ('tb_job_event'), ('tb_media_asset'), ('tb_template_asset'), ('tb_metric_source'),
         ('tb_operating_brief_snapshot'), ('tb_persona_preset'), ('tb_platform_account'),
         ('tb_platform_content_variant'), ('tb_publish_attempt'), ('tb_publish_draft'),
-        ('tb_publish_package'), ('tb_publish_preference'), ('tb_publish_receipt'), ('tb_quota_reservation'),
+        ('tb_publish_package'), ('tb_publish_receipt'), ('tb_quota_reservation'),
         ('tb_quota_wallet'), ('tb_review_insight'), ('tb_style_library'),
         ('tb_system_setting'), ('tb_dict_type'), ('tb_dict_data'),
         ('tb_job'), ('tb_topic_idea'), ('tb_topic_score'),
         ('tb_usage_ledger'), ('tb_usage_record'), ('tb_user'), ('tb_workspace'),
-        ('tb_workspace_credential'), ('tb_workspace_member'), ('tb_work_library_folder'),
+        ('tb_workspace_member'), ('tb_work_library_folder'),
         ('tb_work_library_item_state')
 )
 SELECT 'missing_code_table' AS check_name, t.table_name
@@ -213,6 +212,8 @@ WHERE g.f_permission_key NOT IN (
     'socialPlatform.read',
     'socialPlatform.config.edit',
     'socialPlatform.integration.edit',
+    'socialPlatform.account.read',
+    'socialPlatform.account.edit',
     'socialPlatform.resource.edit',
     'socialPlatform.evidence.edit',
     'socialPlatform.rule.review',

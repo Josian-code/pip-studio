@@ -173,12 +173,65 @@ final class HotspotFeedParser {
             String endpointUrl,
             int limit
     ) {
-        Document document = parseXml(xml);
+        return parseLegacy(parseXml(xml), source, referer, endpointUrl, limit);
+    }
+
+    static List<HotspotFetchedItem> parseLegacy(Document document, String source, String referer, String endpointUrl, int limit) {
         NodeList nodes = document.getElementsByTagName("item");
         if (nodes.getLength() > 0) {
             return parseRssItems(nodes, source, referer, endpointUrl, limit);
         }
         return parseAtomEntries(document.getElementsByTagName("entry"), source, referer, endpointUrl, limit);
+    }
+
+    /** 复用兼容解析 DOM 提取元数据，保持原有后代元素选择和 URL 校验语义。 */
+    static ObjectNode feedMetadata(Document document, String baseUrl) {
+        ObjectNode result = JsonPayloads.objectNode();
+        NodeList roots = document.getElementsByTagName("channel");
+        if (roots.getLength() == 0) roots = document.getElementsByTagName("feed");
+        if (roots.getLength() == 0) return result;
+        Element root = (Element) roots.item(0);
+        result.put("title", HotspotTextSanitizer.cleanHtmlText(descendantText(root, Set.of("title"))));
+        result.put("description", HotspotTextSanitizer.summary(descendantText(root, Set.of("description", "subtitle")), 1000));
+        String home = "";
+        NodeList links = root.getElementsByTagName("link");
+        for (int i = 0; i < links.getLength(); i++) {
+            Element link = (Element) links.item(i);
+            if (!link.hasAttribute("rel") || "alternate".equals(link.getAttribute("rel"))) {
+                home = firstNotBlank(link.getAttribute("href"), link.getTextContent());
+                break;
+            }
+        }
+        result.put("homeUrl", metadataUrl(home, baseUrl));
+        List<String> images = new ArrayList<>();
+        NodeList imageNodes = root.getElementsByTagName("image");
+        for (int i = 0; i < imageNodes.getLength(); i++) {
+            String value = descendantText((Element) imageNodes.item(i), Set.of("url"));
+            if (!value.isBlank()) images.add(value);
+        }
+        result.put("iconUrl", metadataUrl(firstNotBlank(String.join(" ", images),
+                descendantText(root, Set.of("icon", "logo"))), baseUrl));
+        return result;
+    }
+
+    private static String descendantText(Element root, Set<String> names) {
+        List<String> values = new ArrayList<>();
+        NodeList nodes = root.getElementsByTagName("*");
+        for (int i = 0; i < nodes.getLength(); i++) {
+            Element element = (Element) nodes.item(i);
+            if (names.contains(element.getTagName())) values.add(element.getTextContent().trim());
+        }
+        return String.join(" ", values).replaceAll("\\s+", " ").trim();
+    }
+
+    private static String metadataUrl(String value, String baseUrl) {
+        String url = HotspotUrlNormalizer.normalize(value, baseUrl, baseUrl);
+        try {
+            URI uri = URI.create(url);
+            return HotspotUrlNormalizer.looksAbsoluteUrl(url) && uri.getHost() != null && uri.getUserInfo() == null ? url : "";
+        } catch (RuntimeException ignored) {
+            return "";
+        }
     }
 
     private static List<HotspotFetchedItem> parseRssItems(
@@ -314,7 +367,7 @@ final class HotspotFeedParser {
         return result;
     }
 
-    private static Document parseXml(String xml) {
+    static Document parseXml(String xml) {
         try {
             String normalizedXml = HotspotFeedStructureHealer.heal(
                     JsonPayloads.valueOrEmpty(xml).replaceFirst("^\\uFEFF", "").stripLeading()

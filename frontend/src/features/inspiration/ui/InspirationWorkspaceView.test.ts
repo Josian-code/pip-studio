@@ -12,6 +12,7 @@ import {
 import {
   listInspirationDiscoveryCategories,
   listInspirationDiscoveryChannels,
+  listInspirationDiscoveryPlatforms,
   listPopularInspirationDiscoveryChannels,
   searchInspirationDiscoveryPlatforms,
 } from "../api/discovery.api";
@@ -28,6 +29,7 @@ vi.mock("../api/discovery.api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/discovery.api")>()),
   listInspirationDiscoveryCategories: vi.fn(),
   listInspirationDiscoveryChannels: vi.fn(),
+  listInspirationDiscoveryPlatforms: vi.fn(),
   listPopularInspirationDiscoveryChannels: vi.fn(),
   searchInspirationDiscoveryPlatforms: vi.fn(),
 }));
@@ -38,6 +40,7 @@ const listSubscriptionsMock = vi.mocked(listInspirationSubscriptions);
 const readAllChannelsMock = vi.mocked(readAllInspirationChannels);
 const listDiscoveryCategoriesMock = vi.mocked(listInspirationDiscoveryCategories);
 const listDiscoveryChannelsMock = vi.mocked(listInspirationDiscoveryChannels);
+const listDiscoveryPlatformsMock = vi.mocked(listInspirationDiscoveryPlatforms);
 const listPopularChannelsMock = vi.mocked(listPopularInspirationDiscoveryChannels);
 const searchDiscoveryPlatformsMock = vi.mocked(searchInspirationDiscoveryPlatforms);
 
@@ -82,6 +85,13 @@ describe("InspirationWorkspaceView subscription layout", () => {
       platformId: 0,
       platformKey: "",
       platformName: "",
+      total: 0,
+    });
+    listDiscoveryPlatformsMock.mockResolvedValue({
+      hasMore: false,
+      items: [],
+      pageNo: 1,
+      pageSize: 20,
       total: 0,
     });
     searchDiscoveryPlatformsMock.mockResolvedValue({
@@ -149,6 +159,93 @@ describe("InspirationWorkspaceView subscription layout", () => {
         "搜索全部 RSS 频道"
       );
       expect(host.querySelector('[aria-label="高热 RSS 灵感类型"]')).toBeNull();
+    } finally {
+      app.unmount();
+    }
+  });
+
+  it("drops high heat filters when browsing a category and its platform channels", async () => {
+    listDiscoveryCategoriesMock.mockResolvedValue([
+      { key: "technology", label: "科技", platformCount: 1 },
+    ]);
+    listDiscoveryPlatformsMock.mockResolvedValue({
+      hasMore: false,
+      items: [{
+        channelCount: 2,
+        platformId: 301,
+        platformKey: "tech",
+        platformName: "科技资讯",
+        platformType: "media",
+        subscriberCount: 1,
+        subscriptionTypeKeys: ["technology"],
+      }],
+      pageNo: 1,
+      pageSize: 20,
+      total: 1,
+    });
+    const { app, host, router } = await mountWorkspace("/ideas/discover?type=article&mode=popular");
+    const clickButton = (selector: string, label: string) => {
+      const button = Array.from(host.querySelectorAll<HTMLButtonElement>(selector))
+        .find((item) => item.textContent?.trim() === label);
+      expect(button).toBeDefined();
+      button?.click();
+    };
+
+    try {
+      clickButton('[aria-label="高热 RSS 灵感类型"] button', "图片");
+      await vi.waitFor(() => expect(listPopularChannelsMock).toHaveBeenLastCalledWith({
+        inspirationType: "image", keyword: "", pageNo: 1, pageSize: 20, sort: "hot",
+      }));
+
+      await router.push("/ideas/discover?type=image&mode=popular&keyword=图片搜索");
+      await flushUi();
+      clickButton('[aria-label="订阅目录模式"] button', "分类");
+      await vi.waitFor(() => {
+        expect(router.currentRoute.value.query["keyword"]).toBeUndefined();
+        expect(host.querySelector<HTMLInputElement>('[aria-label="搜索订阅目录"]')?.value).toBe("");
+        expect(host.querySelector(".inspiration-category-card")).not.toBeNull();
+      });
+      host.querySelector<HTMLButtonElement>(".inspiration-category-card")?.click();
+      const categoryQuery = {
+        keyword: "", pageNo: 1, pageSize: 20, sort: "catalog", subscriptionTypeKey: "technology",
+      };
+      await vi.waitFor(() => expect(listDiscoveryPlatformsMock).toHaveBeenLastCalledWith(categoryQuery));
+      expect(host.textContent).toContain("科技资讯");
+
+      host.querySelector<HTMLButtonElement>(".inspiration-platform-card")?.click();
+      await vi.waitFor(() => expect(listDiscoveryChannelsMock).toHaveBeenLastCalledWith({
+        keyword: "", pageNo: 1, pageSize: 20, platformId: "301", sort: "hot",
+      }));
+      expect(host.querySelector<HTMLInputElement>('[aria-label="搜索订阅目录"]')?.placeholder)
+        .toBe("搜索当前平台的全部频道");
+
+      const input = host.querySelector<HTMLInputElement>('[aria-label="搜索订阅目录"]')!;
+      input.value = "新闻";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      await flushUi();
+      clickButton("button", "搜索");
+      await vi.waitFor(() => expect(listDiscoveryChannelsMock).toHaveBeenLastCalledWith({
+        keyword: "新闻", pageNo: 1, pageSize: 20, platformId: "301", sort: "hot",
+      }));
+
+      listDiscoveryPlatformsMock.mockClear();
+      clickButton("button", "返回平台");
+      await vi.waitFor(() => expect(listDiscoveryPlatformsMock).toHaveBeenLastCalledWith(categoryQuery));
+      expect(router.currentRoute.value.query).toMatchObject({ mode: "category", subscriptionTypeKey: "technology" });
+      expect(router.currentRoute.value.query["keyword"]).toBeUndefined();
+    } finally {
+      app.unmount();
+    }
+  });
+
+  it("loads all channels when refreshing a category platform URL with a previous image type", async () => {
+    const { app } = await mountWorkspace(
+      "/ideas/discover?type=image&mode=platform&platformId=301&subscriptionTypeKey=technology"
+    );
+    try {
+      await vi.waitFor(() => expect(listDiscoveryChannelsMock).toHaveBeenCalledWith({
+        keyword: "", pageNo: 1, pageSize: 20, platformId: "301", sort: "hot",
+      }));
     } finally {
       app.unmount();
     }

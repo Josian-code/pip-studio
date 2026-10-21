@@ -15,7 +15,7 @@ const footerHrefMap: Record<string, string> = {
   工具库: "#tools",
   安全: "#security",
 };
-const ctaArtSrc = buildPublicAssetUrl("assets/images/portal-assets/cta/cta-studio.png");
+const ctaArtSrc = buildPublicAssetUrl("assets/images/portal-assets/cta/cta-studio.webp");
 
 function footerHref(label: string): string | undefined {
   return footerHrefMap[label];
@@ -26,7 +26,7 @@ function footerHref(label: string): string | undefined {
   <section class="finale-section" data-nav="dark">
     <div class="finale-wrap">
       <div class="cta-panel">
-        <img class="cta-art" :src="ctaArtSrc" alt="" aria-hidden="true" />
+        <img class="cta-art" :src="ctaArtSrc" alt="" aria-hidden="true" loading="lazy" decoding="async" />
         <div class="cta-copy">
           <h2>说出第一个想法，让它长成你的&nbsp;IP</h2>
           <p>不用先学工具。先开始，系统会帮你整理方向、生成内容、准备发布。</p>

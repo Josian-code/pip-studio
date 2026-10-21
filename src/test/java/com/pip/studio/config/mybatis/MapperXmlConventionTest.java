@@ -305,16 +305,20 @@ class MapperXmlConventionTest {
                 ))
                 .getSql();
         assertThat(latestHeatObservations)
-                .contains("ROW_NUMBER() OVER")
-                .contains("PARTITION BY observation.f_channel_item_id")
-                .contains("row_no <= 2")
-                .doesNotContain("CROSS JOIN LATERAL");
+                .contains("SELECT DISTINCT requested.channel_item_id")
+                .contains("CROSS JOIN LATERAL")
+                .contains("ORDER BY observation.f_captured_time DESC, observation.f_id DESC")
+                .contains("LIMIT 2")
+                .contains("observation.f_observation_date >= ?")
+                .contains("observation.f_captured_time < ?")
+                .doesNotContain("ROW_NUMBER() OVER");
 
         String sourceItems = configuration.getMappedStatement(
                         TbInspirationChannelItemMapper.class.getName() + ".listHeatRecalculationItems"
                 )
                 .getBoundSql(Map.of(
                         "channelIds", List.of(11L),
+                        "candidateItemIds", List.of(101L),
                         "cutoffTime", LocalDateTime.of(2026, 7, 15, 0, 0),
                         "calculatedAt", LocalDateTime.of(2026, 7, 22, 18, 0)
                 ))
@@ -322,7 +326,8 @@ class MapperXmlConventionTest {
         assertThat(sourceItems)
                 .contains("i.f_expire_time > ?")
                 .contains("i.f_presence_status IN ('off_board', 'stale')")
-                .contains("i.f_heat_score > 0");
+                .contains("i.f_heat_score > 0")
+                .contains("OR i.f_id IN");
     }
 
     @Test

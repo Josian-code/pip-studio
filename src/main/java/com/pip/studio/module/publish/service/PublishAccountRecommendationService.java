@@ -67,7 +67,7 @@ public class PublishAccountRecommendationService {
         List<String> terms = matchFeatures.contentTerms(matchSignals);
         var recalled = accountService.recommendationCandidateBatch(context, contentType, terms,
                 matchFeatures.preferenceTerms(signals.audience(), 4),
-                matchFeatures.preferenceTerms(signals.writingStyle(), 2));
+                matchFeatures.preferenceTerms(signals.writingStyle(), 2), matchFeatures.contentText(matchSignals));
         var candidateIds = new HashSet<Long>();
         var candidates = recalled.records().stream().filter(value -> {
             if (candidateIds.add(value.id())) return true;

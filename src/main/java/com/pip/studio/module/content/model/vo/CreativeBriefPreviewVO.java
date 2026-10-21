@@ -138,12 +138,18 @@ public record CreativeBriefPreviewVO(
             @Schema(description = "合并后的有效要求；mustPreserve 是两侧各最多 100 条的并集，不再套用单侧输入上限")
             CreativeRequirementsDTO effective,
             @Schema(description = "字段来源") List<FieldOriginVO> origins,
-            @Schema(description = "合并发现的结构/字面冲突") List<IssueVO> issues) {
+            @Schema(description = "合并发现的结构/字面冲突") List<IssueVO> issues,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            @Schema(description = "本次实际采用的账号媒介软偏好，不包含未来生产能力")
+            AccountProfileSpecDTO.MediaPreferences mediaPreferences,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            @Schema(description = "本次采用的创作默认；比例须按真实模型和平台规格解析")
+            com.pip.studio.module.account.model.dto.AccountContentDefaultsDTO contentDefaults) {
         /** 保留原有效条件及来源，不重新合并历史版本。 */
         public static RequirementsVO from(CreativeRequirementMergeDTO merge) {
             return new RequirementsVO(merge.effective(), merge.origins().stream().map(origin ->
                     new FieldOriginVO(origin.field(), origin.origin(), origin.protectedValue())).toList(),
-                    merge.issues().stream().map(IssueVO::from).toList());
+                    merge.issues().stream().map(IssueVO::from).toList(), merge.mediaPreferences(), merge.contentDefaults());
         }
     }
 

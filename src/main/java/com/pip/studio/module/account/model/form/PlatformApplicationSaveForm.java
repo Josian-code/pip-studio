@@ -8,7 +8,7 @@ import jakarta.validation.constraints.Size;
 /** 平台接入应用维护参数；Secret 只能通过凭据维护链路写入。 */
 public record PlatformApplicationSaveForm(
         Long applicationId,
-        @NotBlank @Pattern(regexp = "[a-z][a-z0-9_]{1,63}") String platformKey,
+        @NotBlank @Pattern(regexp = "[a-z][a-z0-9_]{0,63}") String platformKey,
         @NotBlank @Pattern(regexp = "[a-z][a-z0-9_.-]{1,127}") String applicationKey,
         @NotBlank @Size(max = 128) String applicationName,
         @Size(max = 255) String credentialRef,

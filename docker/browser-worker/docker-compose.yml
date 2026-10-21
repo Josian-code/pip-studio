@@ -10,6 +10,9 @@ services:
     image: pip/studio-browser-worker:1.0.0
     container_name: pip-studio-browser-worker
     restart: unless-stopped
+    mem_limit: 1g
+    cpus: 2.0
+    pids_limit: 256
     ports:
       # 仅供宿主机上的 Spring Boot 开发进程访问。
       - "127.0.0.1:19095:8090"
@@ -32,7 +35,7 @@ services:
       PIP_BROWSER_MAX_SUBREQUESTS: "180"
       # Chromium 上游代理；只影响浏览器访问外部页面。
       PIP_BROWSER_PROXY_SERVER: http://host.docker.internal:7890
-      # 当前系统代理使用 198.18.0.0/15 fake-ip；仅在代理已配置时允许该网段。
+      # fake-IP 域名经固定公网 DoH 重新解析；代理必须支持向数值 IP CONNECT。
       PIP_BROWSER_ALLOW_FAKE_IP_NETWORK: "true"
     healthcheck:
       test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8090/health"]

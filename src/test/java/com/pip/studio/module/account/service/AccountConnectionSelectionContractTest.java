@@ -76,8 +76,8 @@ class AccountConnectionSelectionContractTest {
         var platform = "fixture_" + java.util.UUID.randomUUID().toString().replace("-", "");
         var scene = new PlatformSceneRefDTO(3L, platform, platform + ".article", "Fixture", "article", "richArticle",
                 "serverApi", "saveDraft", "draftSaved", null, null, true, false, 1L);
-        var spec = mock(PlatformRuleSpecDTO.class);
-        when(spec.connectionStrategyKey()).thenReturn("fixture_secret");
+        var spec = new PlatformRuleSpecDTO(1, "fixture_adapter", 1, 1, "fixture_secret", List.of(), null,
+                List.of(), List.of(), "fixture_style", 1);
         var rule = new PlatformSceneRuleRefDTO(4L, scene.sceneKey(), 1, 1L, "draft", HASH, spec);
         when(catalog.scene(scene.sceneKey())).thenReturn(scene);
         when(catalog.platform(platform)).thenReturn(new SocialPlatformRefDTO(3L, platform, "Fixture", "active", true, false, false, 1L));

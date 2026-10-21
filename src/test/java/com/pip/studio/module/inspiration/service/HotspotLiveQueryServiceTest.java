@@ -43,6 +43,14 @@ class HotspotLiveQueryServiceTest {
     @Mock
     private HotspotItemIdentityService itemIdentityService;
 
+    @org.junit.jupiter.api.BeforeEach
+    void useRealReadThroughCache() {
+        org.mockito.Mockito.lenient().doCallRealMethod().when(cacheService).getOrBuild(
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any());
+    }
+
     @Test
     void listHotspotsReturnsSharedCacheWithoutTouchingPostgres() {
         HotspotListForm form = new HotspotListForm();

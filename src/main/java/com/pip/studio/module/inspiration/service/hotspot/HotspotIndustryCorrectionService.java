@@ -121,7 +121,7 @@ public class HotspotIndustryCorrectionService {
         if (itemId == null || itemId <= 0) {
             throw new BusinessException(Code.HOTSPOT_NOT_FOUND);
         }
-        TbHotspotItem item = itemMapper.selectById(itemId);
+        TbHotspotItem item = itemMapper.selectForIndustryCorrection(itemId);
         if (item == null) {
             throw new BusinessException(Code.HOTSPOT_NOT_FOUND);
         }

@@ -8,10 +8,13 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
-/** 全局平台接入应用；不保存 Secret，只保存受控凭据引用和协议策略。 */
+/**
+ * 平台 publishConfig.applications 的持久化投影；原应用 ID 和版本保持不变。
+ * 复用 MyBatis-Plus ID/CAS 基础字段，实际读取和集合写入由 Mapper XML 明确实现。
+ */
 @Data
 @EqualsAndHashCode(callSuper = true)
-@TableName("tb_platform_application")
+@TableName("tb_social_platform")
 @Schema(name = "TbPlatformApplication", description = "平台接入应用")
 public class TbPlatformApplication extends BaseEntity {
     @TableField("f_platform_key")

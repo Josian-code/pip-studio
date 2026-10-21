@@ -72,6 +72,21 @@ class AuthFilterTest {
     }
 
     @Test
+    void onlyMediaStreamGetAndHeadReachTicketValidationWithoutLogin() throws Exception {
+        for (String path : new String[]{"/inspiration/subscription/item/media/stream",
+                "/inspiration/subscription/item/media/playback", "/inspiration/subscription/item/detail"}) {
+            for (String method : new String[]{"GET", "HEAD", "POST"}) {
+                var request = request(path);
+                request.setMethod(method);
+                var response = new MockHttpServletResponse();
+                var called = new AtomicBoolean();
+                authFilter.doFilter(request, response, (req, res) -> called.set(true));
+                assertThat(called.get()).isEqualTo(path.endsWith("/stream") && !method.equals("POST"));
+            }
+        }
+    }
+
+    @Test
     void allowsAnonymousPlatformLogoAssetsRegardlessOfImageFormat() throws Exception {
         for (String path : new String[]{
                 "/assets/images/platform-logos/catalog/platform.bmp",

@@ -13,6 +13,10 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.cfg.CoercionAction;
 import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
 import com.pip.studio.common.code.Code;
+import com.pip.studio.module.account.model.dto.AccountProfileSpecDTO;
+import com.pip.studio.module.account.model.dto.AccountContentDefaultsDTO;
+import com.pip.studio.common.enums.AccountCanvasModeEnum;
+import com.pip.studio.common.enums.CreationContentTypeEnum;
 import com.pip.studio.common.enums.CreationModeEnum;
 import com.pip.studio.common.enums.CreationModelSourceEnum;
 import com.pip.studio.common.enums.CreativeBriefStatusEnum;
@@ -60,8 +64,6 @@ public class CreativeBriefVersionService {
     private static final String FROZEN_AUDIT_STATE = "frozen";
     /** 输入摘要统一使用 SHA-256 小写十六进制。 */
     private static final String HASH_PATTERN = "[a-f0-9]{64}";
-    /** 当前支持的已采用画像格式；历史读取不重合并画像。 */
-    private static final int ACCOUNT_PROFILE_SCHEMA_VERSION = 1;
     private final CreativeBriefService briefService;
     private final CreativeSourceSnapshotService sourceService;
     private final CreativeSourceReferenceService referenceService;
@@ -346,7 +348,8 @@ public class CreativeBriefVersionService {
     /** 只核对已存结构与内部关联，不重建历史合并结果或 Prompt。 */
     private void validate(CreativeFrozenInputDTO input) {
         try {
-            require(input != null && (input.schemaVersion() == 1 || input.schemaVersion() == CreativeGenerationInputService.SCHEMA_VERSION)
+            require(input != null && (input.schemaVersion() == 1 || input.schemaVersion() == 2
+                    || input.schemaVersion() == CreativeGenerationInputService.SCHEMA_VERSION)
                     && positive(input.workspaceId()) && positive(input.briefId())
                     && input.briefHeadVersion() != null && input.briefHeadVersion() >= 0 && input.briefHeadVersion() < Long.MAX_VALUE
                     && input.input() != null && validator.validate(input.input()).isEmpty());
@@ -357,6 +360,16 @@ public class CreativeBriefVersionService {
                     && Objects.equals(brief.sources(), referenceService.normalize(brief.sources()))
                     && input.requirements() != null && input.requirements().effective() != null
                     && input.requirements().origins() != null && input.requirements().issues() != null && input.requirements().issues().isEmpty());
+            var media = input.requirements().mediaPreferences();
+            require(media == null || validator.validate(media).isEmpty() && input.accountProfile() != null
+                    && input.accountProfile().schemaVersion() >= AccountProfileSpecDTO.MEDIA_SCHEMA_VERSION
+                    && input.accountProfile().profile() != null && input.accountProfile().profile().mediaPreferences() != null
+                    && media.video() == null && media.audio() == null && media.code() == null
+                    && (brief.contentType() == CreationContentTypeEnum.ARTICLE ? media.text() != null && media.image() == null
+                            && Objects.equals(media.text(), input.accountProfile().profile().mediaPreferences().text())
+                            : brief.contentType() == CreationContentTypeEnum.IMAGE && media.image() != null && media.text() == null
+                                && input.accountProfile().profile().mediaPreferences().image() != null));
+            validateDefaults(input);
             if (brief.creationMode() == CreationModeEnum.GENERAL) {
                 require(brief.accountId() == null && brief.sceneKey() == null && input.accountProfile() == null && input.platform() == null);
             } else {
@@ -365,15 +378,20 @@ public class CreativeBriefVersionService {
                 require(positive(brief.accountId()) && profile != null && Objects.equals(profile.accountId(), brief.accountId())
                         && Objects.equals(profile.workspaceId(), input.workspaceId()) && profile.profile() != null
                         && validator.validate(profile.profile()).isEmpty() && profile.identityVersion() > 0
-                        && profile.profileVersion() >= 0 && profile.schemaVersion() == ACCOUNT_PROFILE_SCHEMA_VERSION && platform != null
-                        && platform.platformKey() != null && platform.sceneKey() != null
-                        && platform.platformVersion() != null && platform.platformVersion() >= 0
-                        && platform.sceneVersion() != null && platform.sceneVersion() >= 0
-                        && positive(platform.ruleBundleId()) && platform.ruleVersionNo() > 0
-                        && digest(platform.ruleHash())
-                        && (brief.presentationSubtype() == null || brief.presentationSubtype().equals(platform.presentationSubtype()))
-                        && (brief.sceneKey() == null || brief.sceneKey().equals(platform.sceneKey())));
-                require(Objects.equals(platform.ruleHash(), ruleValidationService.compile(platform.spec()).ruleHash()));
+                        && profile.profileVersion() >= 0 && AccountProfileSpecDTO.supportsSchema(profile.schemaVersion(), profile.profile())
+                        && (profile.platformContentDefaults() == null || validator.validate(profile.platformContentDefaults()).isEmpty()));
+                if (platform == null) {
+                    require(input.schemaVersion() == CreativeGenerationInputService.SCHEMA_VERSION && brief.sceneKey() == null);
+                } else {
+                    require(platform.platformKey() != null && platform.sceneKey() != null
+                            && platform.platformVersion() != null && platform.platformVersion() >= 0
+                            && platform.sceneVersion() != null && platform.sceneVersion() >= 0
+                            && positive(platform.ruleBundleId()) && platform.ruleVersionNo() > 0
+                            && digest(platform.ruleHash())
+                            && (brief.presentationSubtype() == null || brief.presentationSubtype().equals(platform.presentationSubtype()))
+                            && (brief.sceneKey() == null || brief.sceneKey().equals(platform.sceneKey())));
+                    require(Objects.equals(platform.ruleHash(), ruleValidationService.compile(platform.spec()).ruleHash()));
+                }
             }
             require(brief.sources().isEmpty() ? input.source() == null : input.source() != null
                     && positive(input.source().snapshotId()) && digest(input.source().snapshotHash())
@@ -391,6 +409,38 @@ public class CreativeBriefVersionService {
         } catch (BusinessException | IllegalArgumentException | NullPointerException exception) {
             throw new BusinessException(Code.CREATIVE_BRIEF_VERSION_INVALID);
         }
+    }
+
+    /** 核对新增默认与采用画像及实际像素的一致性，不查询当前画像或重建历史 Prompt。 */
+    private void validateDefaults(CreativeFrozenInputDTO input) {
+        var brief = input.input();
+        var effective = input.requirements().effective();
+        var profile = input.accountProfile();
+        var article = CreativeRequirementService.inheritedArticle(profile);
+        if (brief.contentType() == CreationContentTypeEnum.ARTICLE) {
+            require(Objects.equals(effective.targetWords(), brief.requirements().targetWords() != null
+                    ? brief.requirements().targetWords() : article == null ? null : article.targetWords()));
+            require(Objects.equals(effective.paragraphCount(), brief.requirements().paragraphCount() != null
+                    ? brief.requirements().paragraphCount() : article == null ? null : article.paragraphCount()));
+        }
+        var defaults = input.requirements().contentDefaults();
+        if (defaults == null) return;
+        require(profile != null && validator.validate(defaults).isEmpty() && brief.contentType() == CreationContentTypeEnum.IMAGE
+                && defaults.image() != null && defaults.article() == null && defaults.video() == null && defaults.audio() == null);
+        var image = defaults.image();
+        var original = CreativeRequirementService.inheritedImage(profile);
+        require(original != null);
+        if (image.imageCount() != null) {
+            require(brief.requirements().imageCount() == null && Objects.equals(image.imageCount(), original.imageCount())
+                    && Objects.equals(effective.imageCount(), image.imageCount()));
+        }
+        var canvas = image.canvas();
+        if (canvas == null) return;
+        require(brief.requirements().widthPx() == null && brief.requirements().heightPx() == null
+                && Objects.equals(canvas, original.canvas()) && effective.widthPx() != null && effective.heightPx() != null);
+        require(canvas.mode() == AccountCanvasModeEnum.RATIO
+                ? (long) effective.widthPx() * canvas.ratioHeight() == (long) effective.heightPx() * canvas.ratioWidth()
+                : Objects.equals(effective.widthPx(), canvas.widthPx()) && Objects.equals(effective.heightPx(), canvas.heightPx()));
     }
 
     private CreativeFrozenInputDTO read(String json) {

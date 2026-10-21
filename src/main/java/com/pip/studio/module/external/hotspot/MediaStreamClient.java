@@ -1,0 +1,108 @@
+package com.pip.studio.module.external.hotspot;
+
+import com.pip.studio.common.code.Code;
+import com.pip.studio.common.exception.BusinessException;
+import com.pip.studio.module.external.hotspot.config.HotspotFetchProperties;
+import com.pip.studio.module.external.hotspot.model.dto.MediaStreamDTO;
+import jakarta.annotation.PreDestroy;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.stereotype.Component;
+
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.Proxy;
+import java.net.URI;
+import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/** 受控媒体流协议；普通抓取客户端会聚合响应体，不能用于大视频播放。 */
+@Component
+public class MediaStreamClient {
+    /** 每次播放连接最多占用十分钟；浏览器可用 Range 继续读取。 */
+    private static final Duration CALL_TIMEOUT = Duration.ofMinutes(10);
+    /** 只透传播放器需要的响应头，不透传 Cookie、重定向或上游缓存策略。 */
+    private static final List<String> RESPONSE_HEADERS = List.of(HttpHeaders.CONTENT_TYPE, HttpHeaders.CONTENT_LENGTH,
+            HttpHeaders.CONTENT_RANGE, HttpHeaders.ACCEPT_RANGES);
+    private final OkHttpClient client;
+
+    @Autowired
+    public MediaStreamClient(HotspotFetchProperties properties) {
+        this(new OkHttpClient.Builder()
+                .proxy(properties.getProxyHost().isBlank() || properties.getProxyPort() <= 0 ? Proxy.NO_PROXY
+                        : new Proxy(Proxy.Type.HTTP, new InetSocketAddress(properties.getProxyHost(), properties.getProxyPort())))
+                .connectTimeout(Duration.ofMillis(properties.getConnectTimeoutMillis()))
+                .readTimeout(Duration.ofMillis(properties.getResponseTimeoutMillis()))
+                .callTimeout(CALL_TIMEOUT)
+                .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build());
+    }
+
+    MediaStreamClient(OkHttpClient client) {
+        this.client = client;
+    }
+
+    /**
+     * 判断是否为受支持的公开 X MP4；不接受任意 URL、端口、用户信息或 HLS 清单。
+     * @param sourceUrl 数据库中的原始媒体地址
+     * @return 是否可使用本流式协议
+     */
+    public static boolean supports(String sourceUrl) {
+        try {
+            URI uri = URI.create(sourceUrl);
+            return "https".equalsIgnoreCase(uri.getScheme()) && "video.twimg.com".equalsIgnoreCase(uri.getHost())
+                    && (uri.getPort() == -1 || uri.getPort() == 443) && uri.getUserInfo() == null
+                    && uri.getFragment() == null && uri.getPath().toLowerCase(Locale.ROOT).endsWith(".mp4");
+        } catch (IllegalArgumentException | NullPointerException exception) {
+            return false;
+        }
+    }
+
+    /**
+     * 打开媒体响应，仅传送浏览器所需字节，不缓存或落盘；调用方负责关闭。
+     * @param sourceUrl 已授权条目的媒体地址
+     * @param range 浏览器单段字节范围，可为空
+     * @param head 是否只请求响应头
+     * @return 上游流与播放响应头
+     */
+    public MediaStreamDTO open(String sourceUrl, String range, boolean head) {
+        if (!supports(sourceUrl)) throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        if (range != null && (range.length() > 100 || !range.matches("bytes=(?:[0-9]+-[0-9]*|-[0-9]+)"))) {
+            throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        }
+        Request.Builder request = new Request.Builder().url(sourceUrl)
+                .header(HttpHeaders.ACCEPT_ENCODING, "identity")
+                .method(head ? "HEAD" : "GET", null);
+        if (range != null) request.header(HttpHeaders.RANGE, range);
+        try {
+            var response = client.newCall(request.build()).execute();
+            int status = response.code();
+            String type = response.header(HttpHeaders.CONTENT_TYPE, "").split(";", 2)[0].trim();
+            if (response.body() == null || (status != 200 && status != 206 && status != 416)
+                    || (status != 416 && !"video/mp4".equalsIgnoreCase(type))) {
+                response.close();
+                throw new BusinessException(Code.REST_CALL_FAILED, "视频来源暂不可用");
+            }
+            var headers = new LinkedHashMap<String, String>();
+            for (String name : RESPONSE_HEADERS) {
+                String value = response.header(name);
+                if (value != null) headers.put(name, value);
+            }
+            // 关闭 byteStream 同时关闭 ResponseBody，浏览器断开时立即释放上游连接。
+            return new MediaStreamDTO(status, Map.copyOf(headers), response.body().byteStream());
+        } catch (IOException exception) {
+            throw new BusinessException(Code.REST_CALL_FAILED, "视频来源连接失败");
+        }
+    }
+
+    @PreDestroy
+    void close() {
+        client.dispatcher().cancelAll();
+        client.connectionPool().evictAll();
+        client.dispatcher().executorService().shutdown();
+    }
+}

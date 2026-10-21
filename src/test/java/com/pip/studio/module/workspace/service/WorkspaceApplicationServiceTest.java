@@ -19,6 +19,8 @@ import org.apache.ibatis.session.Configuration;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -52,15 +54,16 @@ class WorkspaceApplicationServiceTest {
         initTableInfo(TbWorkspaceMember.class);
     }
 
-    @Test
-    void ensureDefaultWorkspaceCreatesWorkspaceAndOwnerMember() {
+    @ParameterizedTest
+    @CsvSource({"owner,owner-workspace", "' owner ',owner-workspace", "'',default-workspace", ",default-workspace"})
+    void ensureDefaultWorkspaceCreatesWorkspaceAndOwnerMember(String accountName, String expectedName) {
         when(workspaceMapper.insert(any(TbWorkspace.class))).thenAnswer(invocation -> {
             TbWorkspace workspace = invocation.getArgument(0);
             workspace.setId(100L);
             return 1;
         });
 
-        TbWorkspace workspace = service().ensureDefaultWorkspace(9L, "owner");
+        TbWorkspace workspace = service().ensureDefaultWorkspace(9L, accountName);
 
         ArgumentCaptor<TbWorkspace> workspaceCaptor = ArgumentCaptor.forClass(TbWorkspace.class);
         ArgumentCaptor<TbWorkspaceMember> memberCaptor = ArgumentCaptor.forClass(TbWorkspaceMember.class);
@@ -71,7 +74,7 @@ class WorkspaceApplicationServiceTest {
 
         assertThat(workspace).isSameAs(insertedWorkspace);
         assertThat(insertedWorkspace.getId()).isEqualTo(100L);
-        assertThat(insertedWorkspace.getName()).isEqualTo("owner 的工作空间");
+        assertThat(insertedWorkspace.getName()).isEqualTo(expectedName);
         assertThat(insertedWorkspace.getOwnerUserId()).isEqualTo(9L);
         assertThat(insertedWorkspace.getStatus()).isEqualTo(WorkspaceService.STATUS_ACTIVE);
         assertThat(insertedMember.getWorkspaceId()).isEqualTo(100L);
@@ -84,13 +87,16 @@ class WorkspaceApplicationServiceTest {
     @Test
     void existingMembershipIsNotPromotedOrReactivatedDuringInitialization() {
         TbWorkspace workspace = activeWorkspace(100L);
+        workspace.setName("已有工作室");
         when(workspaceMapper.findFirstActiveForMember(9L)).thenReturn(workspace);
 
         assertThat(service().ensureDefaultWorkspaceId(9L, "editor")).isEqualTo(100L);
+        assertThat(workspace.getName()).isEqualTo("已有工作室");
 
         verify(memberMapper, never()).update(any(), any());
         verify(memberMapper, never()).insert(any(TbWorkspaceMember.class));
         verify(workspaceMapper, never()).insert(any(TbWorkspace.class));
+        verify(workspaceMapper, never()).updateById(any(TbWorkspace.class));
     }
 
     @Test

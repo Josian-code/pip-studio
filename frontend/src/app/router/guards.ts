@@ -33,7 +33,9 @@ function isAdminSession(session: { user?: Record<string, unknown> | null | undef
   return sessionRole(session) === "admin";
 }
 
-function homePathForSession(_session: { user?: Record<string, unknown> | null | undefined } | null | undefined): string {
+function homePathForSession(
+  _session: { user?: Record<string, unknown> | null | undefined } | null | undefined
+): string {
   return HOME_PATH;
 }
 
@@ -61,12 +63,26 @@ export function setupRouterGuards(router: Router): Router {
     return router;
   }
   routerGuardsInstalled = true;
+  let initialSession: Promise<unknown> | null = null;
 
   router.beforeEach(async (to) => {
     const shellStore = useShellStore();
     const requiresAuth = needsAuthentication(to.meta);
 
     if (!requiresAuth) {
+      if (to.meta.allowAuthenticated === true) {
+        if (!shellStore.sessionReady && !initialSession) {
+          // 公共门户先显示；恢复失败时由受保护页面重新验证会话。
+          initialSession = shellStore
+            .refreshSession()
+            .catch(() => {})
+            .finally(() => {
+              initialSession = null;
+            });
+        }
+        return true;
+      }
+      if (!shellStore.sessionReady && initialSession) await initialSession;
       if (!shellStore.sessionReady) {
         try {
           await shellStore.refreshSession();
@@ -74,15 +90,13 @@ export function setupRouterGuards(router: Router): Router {
           shellStore.markSessionReady();
         }
       }
-      if (to.meta.allowAuthenticated === true) {
-        return true;
-      }
       if (shellStore.session.authenticated) {
         return homePathForSession(shellStore.session);
       }
       return true;
     }
 
+    if (!shellStore.sessionReady && initialSession) await initialSession;
     let session = shellStore.sessionReady ? shellStore.session : null;
     if (!session) {
       try {

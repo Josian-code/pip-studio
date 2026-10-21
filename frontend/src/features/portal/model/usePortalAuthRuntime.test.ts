@@ -52,18 +52,45 @@ describe("usePortalAuthRuntime", () => {
     expect(runtime.form.confirmPassword).toBe("");
   });
 
-  it("uses login endpoint for login mode", async () => {
+  it.each(["f", "ab", "creator_name"])("logs in existing account %s without applying registration name rules", async (name) => {
     loginMock.mockResolvedValue({ ok: true });
     const runtime = usePortalAuthRuntime();
 
     runtime.openAuthModal("login");
-    runtime.updateAuthField("name", "creator_name");
+    runtime.updateAuthField("name", name);
     runtime.updateAuthField("password", "secret");
 
     await runtime.submitAuth();
 
-    expect(loginMock).toHaveBeenCalledWith({ name: "creator_name", password: "secret" });
+    expect(runtime.errors.name).toBe("");
+    expect(loginMock).toHaveBeenCalledWith({ name, password: "secret" });
     expect(registerMock).not.toHaveBeenCalled();
+  });
+
+  it.each(["", "   "])("rejects an empty login name %j", async (name) => {
+    const runtime = usePortalAuthRuntime();
+    runtime.openAuthModal("login");
+    runtime.updateAuthField("name", name);
+    runtime.updateAuthField("password", "secret");
+
+    await runtime.submitAuth();
+
+    expect(runtime.errors.name).toBe("请输入账号。");
+    expect(loginMock).not.toHaveBeenCalled();
+  });
+
+  it.each(["f", "ab", "has space", "a".repeat(65)])("still rejects invalid registration name %s", async (name) => {
+    const runtime = usePortalAuthRuntime();
+    runtime.openAuthModal("register");
+    runtime.updateAuthField("name", name);
+    runtime.updateAuthField("password", "Password1!");
+    runtime.updateAuthField("confirmPassword", "Password1!");
+
+    await runtime.submitAuth();
+
+    expect(runtime.errors.name).toContain("账号需 3-64 位");
+    expect(registerMock).not.toHaveBeenCalled();
+    expect(loginMock).not.toHaveBeenCalled();
   });
 
   it("routes global admin users to the workspace while the management console is being rebuilt", async () => {
@@ -198,7 +225,7 @@ describe("usePortalAuthRuntime", () => {
     expect(runtime.open.value).toBe(false);
   });
 
-  it("adds an existing account after login authentication without redirecting", async () => {
+  it.each(["f", "existing"])("adds existing account %s after login authentication without redirecting", async (name) => {
     const replaceRoute = vi.fn();
     const refreshShellSession = vi.fn();
     authenticateAccountMock.mockResolvedValue({
@@ -209,7 +236,7 @@ describe("usePortalAuthRuntime", () => {
         platformAccounts: [],
         user: {
           id: 3,
-          name: "existing",
+          name,
         },
       },
       tokenName: "pip_studio_token",
@@ -222,20 +249,20 @@ describe("usePortalAuthRuntime", () => {
     });
 
     runtime.openAuthModal("login");
-    runtime.updateAuthField("name", "existing");
+    runtime.updateAuthField("name", name);
     runtime.updateAuthField("password", "Password1!");
 
     await runtime.submitAuth();
 
-    expect(authenticateAccountMock).toHaveBeenCalledWith({ name: "existing", password: "Password1!" });
+    expect(authenticateAccountMock).toHaveBeenCalledWith({ name, password: "Password1!" });
     expect(loginMock).not.toHaveBeenCalled();
     expect(registerMock).not.toHaveBeenCalled();
     expect(refreshShellSession).not.toHaveBeenCalled();
     expect(replaceRoute).not.toHaveBeenCalled();
     expect(saveAuthAccountMock).toHaveBeenCalledWith(
       expect.objectContaining({
-        displayName: "existing",
-        loginName: "existing",
+        displayName: name,
+        loginName: name,
         tokenValue: "existing-token",
         userId: 3,
       })

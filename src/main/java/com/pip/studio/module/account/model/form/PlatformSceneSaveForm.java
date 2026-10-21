@@ -11,7 +11,7 @@ import jakarta.validation.constraints.Size;
 
 /** 场景身份维护参数，不允许从此入口激活规则。 */
 public record PlatformSceneSaveForm(
-        @NotBlank @Pattern(regexp = "[a-z][a-z0-9_]{1,63}")
+        @NotBlank @Pattern(regexp = "[a-z][a-z0-9_]{0,63}")
         @Schema(description = "发布平台标识") String platformKey,
         @NotBlank @Pattern(regexp = "[a-z][a-z0-9_.-]{1,127}")
         @Schema(description = "全局稳定 sceneKey，以 platformKey 加点开头") String sceneKey,

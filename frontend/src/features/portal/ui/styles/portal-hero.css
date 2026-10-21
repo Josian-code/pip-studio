@@ -103,8 +103,6 @@
   width: 100%;
   height: 100%;
   cursor: grab;
-  perspective: 1500px;
-  transform-style: preserve-3d;
   touch-action: pan-y;
 }
 
@@ -129,7 +127,7 @@
   min-height: 0;
   overflow: hidden;
   border: 0;
-  border-radius: var(--radius-xl);
+  border-radius: var(--hero-card-radius, var(--radius-xl));
   background:
     radial-gradient(circle at 18% 18%, rgb(236 70 255 / 24%), transparent 26%),
     radial-gradient(circle at 78% 22%, rgb(74 163 255 / 22%), transparent 28%),
@@ -160,10 +158,6 @@
 .portal-home .hero-card.is-active-card .card-shell {
   padding: 0;
   gap: 0;
-}
-
-.portal-home .hero-card.is-detail-expanded {
-  background: #050008;
 }
 
 .portal-home .hero-card.is-active-card .card-head h2 {
@@ -289,19 +283,24 @@
   display: block;
   height: 100%;
   padding: 0;
-  opacity: var(--shell-opacity, 1);
-  transform: translate3d(0, calc(-8px * var(--detail-opacity, 0)), 0);
-  transition: opacity 260ms linear;
-  will-change: opacity, transform;
 }
 
 .portal-home .card-head {
+  --card-head-inset: clamp(20px, 2.55vw, 40px);
+
   position: absolute;
-  top: clamp(20px, 2.55vw, 40px);
-  right: clamp(20px, 2.55vw, 40px);
-  left: clamp(20px, 2.55vw, 40px);
+  top: var(--card-head-inset);
+  right: var(--card-head-inset);
+  left: var(--card-head-inset);
   z-index: 8;
   display: block;
+  opacity: var(--shell-opacity, 1);
+  transform: translate(
+      calc(var(--card-head-inset) * (var(--shell-inverse-scale-x, 1) - 1)),
+      calc(var(--card-head-inset) * (var(--shell-inverse-scale-y, 1) - 1))
+    )
+    scale(var(--shell-inverse-scale-x, 1), var(--shell-inverse-scale-y, 1));
+  transform-origin: left top;
   text-rendering: geometricprecision;
   -webkit-font-smoothing: antialiased;
 }
@@ -355,6 +354,13 @@
 }
 
 .portal-home .product-scene.has-asset {
+  background: none;
+}
+
+.portal-home .product-scene.has-asset::before {
+  position: absolute;
+  inset: 0;
+  content: "";
   background:
     radial-gradient(ellipse at 24% 18%, rgb(0 0 0 / 42%), transparent 34%),
     radial-gradient(ellipse at 80% 14%, rgb(0 0 0 / 42%), transparent 24%),
@@ -363,9 +369,11 @@
     radial-gradient(circle at 84% 72%, rgb(74 163 255 / 16%), transparent 26%), #000;
   background-position: center;
   background-size: cover;
+  box-shadow: inherit;
+  transform: scale(var(--scene-scale-x, 1), var(--scene-scale-y, 1));
 }
 
-.portal-home .product-scene.is-full-card-scene {
+.portal-home .product-scene.is-full-card-scene::before {
   background: var(--scene-image) center / cover no-repeat;
   box-shadow: none;
 }
@@ -385,16 +393,25 @@
 }
 
 .portal-home .scene-story {
+  --scene-story-inset: clamp(14px, 1.5vw, 24px);
+
   position: absolute;
-  right: clamp(14px, 1.5vw, 24px);
-  bottom: clamp(14px, 1.5vw, 24px);
-  left: clamp(14px, 1.5vw, 24px);
+  right: var(--scene-story-inset);
+  bottom: var(--scene-story-inset);
+  left: var(--scene-story-inset);
   z-index: 6;
   display: flex;
   flex-wrap: wrap;
   gap: 9px;
   align-items: center;
   pointer-events: none;
+  opacity: var(--shell-opacity, 1);
+  transform: translate(
+      calc(var(--scene-story-inset) * (var(--shell-inverse-scale-x, 1) - 1)),
+      calc(var(--scene-story-inset) * (1 - var(--shell-inverse-scale-y, 1)))
+    )
+    scale(var(--shell-inverse-scale-x, 1), var(--shell-inverse-scale-y, 1));
+  transform-origin: left bottom;
 }
 
 .portal-home .scene-story span {
@@ -735,7 +752,11 @@
 .portal-home .hero-card.has-detail-stage-asset .detail-layer {
   --detail-content-scale: 1;
 
-  inset: 0;
+  inset: auto;
+  top: 50%;
+  left: 50%;
+  width: var(--detail-w, 100%);
+  height: var(--detail-h, 100%);
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: clamp(28px, 3vw, 56px);
@@ -744,7 +765,7 @@
   overflow: hidden;
   border-radius: inherit;
   opacity: 1;
-  transform: translate3d(0, 0, 0);
+  transform: translate3d(-50%, -50%, 0) scale(var(--detail-layout-scale-x, 1), var(--detail-layout-scale-y, 1));
 }
 
 .portal-home .hero-card.has-detail-stage-asset .detail-layer::after {
@@ -765,10 +786,16 @@
   inset: 0;
   z-index: 0;
   opacity: var(--detail-media-opacity, 0);
-  background: var(--detail-image) center / cover no-repeat;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
   transform: scale(var(--detail-media-scale, 1.018));
   transform-origin: center center;
   will-change: opacity, transform;
+}
+
+.portal-home .hero-card.is-active-card .detail-stage-media {
+  background-image: var(--detail-image);
 }
 
 .portal-home .hero-card.has-detail-stage-asset .detail-copy,
@@ -1161,9 +1188,10 @@
   }
 
   .portal-home .hero-card {
+    --hero-card-radius: 30px;
+
     min-width: 0;
     min-height: 390px;
-    border-radius: 30px;
   }
 
   .portal-home .card-shell {
@@ -1175,9 +1203,7 @@
   }
 
   .portal-home .card-head {
-    top: 20px;
-    right: 20px;
-    left: 20px;
+    --card-head-inset: 20px;
   }
 
   .portal-home .hero-card.has-detail-stage-asset .detail-layer::after {
@@ -1213,9 +1239,7 @@
   }
 
   .portal-home .scene-story {
-    right: 18px;
-    bottom: 18px;
-    left: 18px;
+    --scene-story-inset: 18px;
   }
 
   .portal-home .detail-layer {

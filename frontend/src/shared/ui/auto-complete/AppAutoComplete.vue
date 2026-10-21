@@ -32,6 +32,7 @@ const emit = defineEmits<{
   "update:value": [value: string];
   change: [value: string];
   search: [value: string];
+  keydown: [event: KeyboardEvent];
 }>();
 
 const attrs = useAttrs();
@@ -83,6 +84,7 @@ function closeDropdown() {
 }
 
 function updateText(value: string) {
+  activeIndex.value = -1;
   filtering.value = true;
   filterText.value = value;
   emit("update:value", value);
@@ -115,15 +117,14 @@ function commitCurrentValue() {
 }
 
 function moveActive(step: number) {
+  if (!open.value) openAllOptions();
   const total = visibleOptions.value.length;
   if (!total) return;
-  activeIndex.value = (activeIndex.value + step + total) % total;
-  if (!open.value) {
-    openAllOptions();
-  }
+  activeIndex.value = activeIndex.value < 0 ? (step > 0 ? 0 : total - 1) : (activeIndex.value + step + total) % total;
 }
 
 function handleKeydown(event: KeyboardEvent) {
+  if (props.disabled || event.isComposing) return;
   if (event.key === "ArrowDown") {
     event.preventDefault();
     moveActive(1);
@@ -143,6 +144,7 @@ function handleKeydown(event: KeyboardEvent) {
   if (event.key === "Escape") {
     closeDropdown();
   }
+  emit("keydown", event);
 }
 
 function preventTriggerDismiss(event: Event) {
@@ -163,7 +165,8 @@ watch(visibleOptions, (items) => {
 
 <template>
   <Popover v-model:open="open">
-    <PopoverAnchor as-child>
+    <!-- Keep the native ref outside as-child slot cloning so input interaction is recognized as inside the anchor. -->
+    <PopoverAnchor>
       <span ref="triggerRef" class="app-auto-complete-trigger">
         <ShadcnInput
           v-bind="{ ...$attrs, class: undefined }"
@@ -176,6 +179,7 @@ watch(visibleOptions, (items) => {
           :aria-autocomplete="'list'"
           @update:model-value="handleInput"
           @focus="openAllOptions"
+          @click="openAllOptions"
           @change="commitCurrentValue"
           @keydown="handleKeydown"
         />
@@ -184,6 +188,7 @@ watch(visibleOptions, (items) => {
           class="app-auto-complete-toggle"
           tabindex="-1"
           :disabled="disabled"
+          :aria-label="open ? '收起选项' : '展开选项'"
           @pointerdown.prevent
           @click="open ? closeDropdown() : openAllOptions()"
         >

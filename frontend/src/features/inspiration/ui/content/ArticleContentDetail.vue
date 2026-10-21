@@ -44,6 +44,7 @@ const showCover = computed(() => {
       :hide-inline-video="hasPlayableVideo"
     />
     <SocialMediaGallery
+      :item-id="detail.itemId"
       :excluded-urls="mediaExclusions"
       :limit="0"
       :media="detail.media"

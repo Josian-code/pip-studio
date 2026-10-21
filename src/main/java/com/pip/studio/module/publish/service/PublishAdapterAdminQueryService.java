@@ -53,7 +53,7 @@ public class PublishAdapterAdminQueryService {
      */
     public PublishAdapterPlatformDTO platform(CurrentUserIdentity actor, String adapterKey, String platformKey) {
         permissions.require(actor, SOCIAL_PLATFORM_READ);
-        if (!validAdapterKey(adapterKey) || platformKey == null || !platformKey.matches("[a-z][a-z0-9_]{1,63}")) {
+        if (!validAdapterKey(adapterKey) || platformKey == null || !platformKey.matches("[a-z][a-z0-9_]{0,63}")) {
             throw new BusinessException(Code.PARAM_VERIFY_FAILED);
         }
         var value = registry.descriptor(adapterKey);

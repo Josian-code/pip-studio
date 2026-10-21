@@ -46,6 +46,7 @@ public class HotspotHeatRecalculationSchedulerService {
      * 每 5 分钟处理数据库脏标记中的有限候选。多实例互斥由 PostgreSQL 事务锁保证。
      */
     @Scheduled(
+            scheduler = "inspirationMaintenanceScheduler",
             fixedDelay = RECALCULATION_INTERVAL_MILLIS,
             initialDelay = RECALCULATION_INITIAL_DELAY_MILLIS
     )
@@ -75,6 +76,7 @@ public class HotspotHeatRecalculationSchedulerService {
      * 低频标记掉榜和陈旧来源，推进时间衰减，不扫描仍在榜的全部热点。
      */
     @Scheduled(
+            scheduler = "inspirationMaintenanceScheduler",
             fixedDelay = DECAY_INTERVAL_MILLIS,
             initialDelay = DECAY_INITIAL_DELAY_MILLIS
     )
@@ -104,6 +106,7 @@ public class HotspotHeatRecalculationSchedulerService {
      * 每 5 分钟处理已经关闭的观测窗口排名，不参与采集事务和热度分计算。
      */
     @Scheduled(
+            scheduler = "inspirationMaintenanceScheduler",
             fixedDelay = RECALCULATION_INTERVAL_MILLIS,
             initialDelay = RECALCULATION_INITIAL_DELAY_MILLIS + 15_000L
     )

@@ -21,6 +21,40 @@ public record PlatformAccountSummaryDTO(
         @Schema(description = "写作风格摘要，最多一百六十个字符") String writingStyleSummary,
         @Schema(description = "已配置的画像关键维度数，只计算方向、受众、写作风格") int configuredProfileDimensions,
         @Schema(description = "画像摘要参与统计的维度数，不是生成必填项数") int profileDimensionCount,
-        @Schema(description = "默认排版主题偏好，不等于平台格式规则") String defaultTheme
+        @Schema(description = "默认排版主题偏好，不等于平台格式规则") String defaultTheme,
+        @Schema(description = "已保存画像版本，无画像为 0") int profileVersion,
+        @Schema(description = "画像来源，历史画像需要复核") String profileSource,
+        @Schema(description = "账号定位摘要，最多一百六十个字符") String positioningSummary,
+        @Schema(description = "用户维护的账号头像地址，可空") String avatarUrl,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String displayName,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String accountUrl,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String accountType,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) List<String> preferredContentTypes,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) List<String> platformDeclaredContentTypes,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) List<String> effectiveContentTypes,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) Boolean workspaceDefault,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String accountStatus,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) java.time.LocalDateTime lastCheckedAt,
+        @Schema(description = "主要领域摘要，供账号匹配使用") String domainSummary
 ) {
+    public PlatformAccountSummaryDTO(Long id, Long workspaceId, String platformKey, String platformName,
+            boolean catalogAvailable, String name, String externalIdentityHint, String authStatus, boolean active,
+            List<String> topicPreview, int topicCount, String audienceSummary, String writingStyleSummary,
+            int configuredProfileDimensions, int profileDimensionCount, String defaultTheme, int profileVersion,
+            String profileSource, String positioningSummary, String avatarUrl) {
+        this(id, workspaceId, platformKey, platformName, catalogAvailable, name, externalIdentityHint, authStatus,
+                active, topicPreview, topicCount, audienceSummary, writingStyleSummary, configuredProfileDimensions,
+                profileDimensionCount, defaultTheme, profileVersion, profileSource, positioningSummary, avatarUrl,
+                null, null, null, null, null, null, null, null, null, null);
+    }
+    /** 既有推荐快照不额外加载账号展示元数据。 */
+    public PlatformAccountSummaryDTO(Long id, Long workspaceId, String platformKey, String platformName,
+            boolean catalogAvailable, String name, String externalIdentityHint, String authStatus, boolean active,
+            List<String> topicPreview, int topicCount, String audienceSummary, String writingStyleSummary,
+            int configuredProfileDimensions, int profileDimensionCount, String defaultTheme, int profileVersion,
+            String profileSource, String positioningSummary) {
+        this(id, workspaceId, platformKey, platformName, catalogAvailable, name, externalIdentityHint, authStatus,
+                active, topicPreview, topicCount, audienceSummary, writingStyleSummary, configuredProfileDimensions,
+                profileDimensionCount, defaultTheme, profileVersion, profileSource, positioningSummary, null);
+    }
 }

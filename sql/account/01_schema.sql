@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS tb_social_platform (
     f_service_region varchar(128),
     f_description varchar(2000),
     f_logo_url varchar(2048),
+    f_connection_config_json text NOT NULL DEFAULT '{"schemaVersion":1,"methods":[]}',
     f_disabled_reason varchar(500),
     f_disabled_impact_json text,
     f_catalog_stage varchar(32) NOT NULL DEFAULT 'preparing',
@@ -35,9 +36,22 @@ ALTER TABLE tb_social_platform
     ADD COLUMN IF NOT EXISTS f_service_region varchar(128),
     ADD COLUMN IF NOT EXISTS f_description varchar(2000),
     ADD COLUMN IF NOT EXISTS f_logo_url varchar(2048),
+    ADD COLUMN IF NOT EXISTS f_connection_config_json text NOT NULL DEFAULT '{"schemaVersion":1,"methods":[]}',
     ADD COLUMN IF NOT EXISTS f_disabled_reason varchar(500),
     ADD COLUMN IF NOT EXISTS f_disabled_impact_json text,
     ADD COLUMN IF NOT EXISTS f_catalog_stage varchar(32) NOT NULL DEFAULT 'preparing';
+ALTER TABLE tb_social_platform
+    ADD COLUMN IF NOT EXISTS f_connection_config_version bigint NOT NULL DEFAULT 1,
+    ADD COLUMN IF NOT EXISTS f_publish_config_json text NOT NULL DEFAULT '{"schemaVersion":1,"applications":[],"scenes":[]}',
+    ADD COLUMN IF NOT EXISTS f_content_types_json text NOT NULL DEFAULT '[]',
+    ADD COLUMN IF NOT EXISTS f_content_defaults_json text NOT NULL DEFAULT '{}',
+    ADD COLUMN IF NOT EXISTS f_sort_order integer NOT NULL DEFAULT 0;
+COMMENT ON COLUMN tb_social_platform.f_connection_config_version IS '对接定义独立业务修订';
+COMMENT ON COLUMN tb_social_platform.f_publish_config_json IS '系统应用及场景有类型集合，保留原ID和独立版本';
+COMMENT ON COLUMN tb_social_platform.f_content_types_json IS '平台登记投放形式，不代表实时发送能力';
+COMMENT ON COLUMN tb_social_platform.f_content_defaults_json IS '平台创作建议默认';
+COMMENT ON COLUMN tb_social_platform.f_sort_order IS '目录排序';
+
 COMMENT ON TABLE tb_social_platform IS '全局发布平台目录，不等同灵感来源平台或已接通能力';
 COMMENT ON COLUMN tb_social_platform.f_id IS '目录主键 ID';
 COMMENT ON COLUMN tb_social_platform.f_platform_key IS '真实平台稳定唯一标识，停用和逻辑删除后不复用';
@@ -47,6 +61,7 @@ COMMENT ON COLUMN tb_social_platform.f_documentation_url IS '官方开发文档�
 COMMENT ON COLUMN tb_social_platform.f_service_region IS '平台服务区域';
 COMMENT ON COLUMN tb_social_platform.f_description IS '平台说明';
 COMMENT ON COLUMN tb_social_platform.f_logo_url IS '平台 Logo 地址或受控对象存储引用';
+COMMENT ON COLUMN tb_social_platform.f_connection_config_json IS '有类型的账号对接参数定义；不保存秘密，不代表协议已部署或授权成功';
 COMMENT ON COLUMN tb_social_platform.f_disabled_reason IS '平台停用或暂停原因';
 COMMENT ON COLUMN tb_social_platform.f_disabled_impact_json IS '平台停用影响摘要，不保存租户正文';
 COMMENT ON COLUMN tb_social_platform.f_catalog_stage IS '筹备/可记录/可连接/可交付，独立于目录开关';
@@ -61,44 +76,6 @@ COMMENT ON COLUMN tb_social_platform.f_version IS '并发控制版本，不是�
 COMMENT ON COLUMN tb_social_platform.f_deleted IS '逻辑删除标记';
 COMMENT ON COLUMN tb_social_platform.f_create_time IS '创建时间';
 COMMENT ON COLUMN tb_social_platform.f_update_time IS '更新时间';
-
-CREATE TABLE IF NOT EXISTS tb_platform_application (
-    f_id bigint PRIMARY KEY,
-    f_platform_key varchar(64) NOT NULL,
-    f_application_key varchar(128) NOT NULL,
-    f_application_name varchar(128) NOT NULL,
-    f_credential_ref varchar(255),
-    f_auth_type varchar(64) NOT NULL,
-    f_scopes_json text NOT NULL DEFAULT '[]',
-    f_callback_policy varchar(1000),
-    f_token_refresh_policy varchar(1000),
-    f_revoke_policy varchar(1000),
-    f_external_identity_mapping_json text,
-    f_app_version varchar(128),
-    f_status varchar(32) NOT NULL DEFAULT 'disabled',
-    f_disabled_reason varchar(500),
-    f_create_user_id bigint NOT NULL DEFAULT 0,
-    f_update_user_id bigint NOT NULL DEFAULT 0,
-    f_refresh_time bigint NOT NULL DEFAULT 0,
-    f_version bigint NOT NULL DEFAULT 0,
-    f_deleted smallint NOT NULL DEFAULT 0,
-    f_create_time timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    f_update_time timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-COMMENT ON TABLE tb_platform_application IS '全局平台接入应用；只保存受控凭据引用和协议策略，不保存 Secret/Token';
-COMMENT ON COLUMN tb_platform_application.f_platform_key IS '真实发布平台稳定标识';
-COMMENT ON COLUMN tb_platform_application.f_application_key IS '平台应用稳定标识';
-COMMENT ON COLUMN tb_platform_application.f_application_name IS '平台应用名称';
-COMMENT ON COLUMN tb_platform_application.f_credential_ref IS '受控凭据引用，不是明文密钥';
-COMMENT ON COLUMN tb_platform_application.f_auth_type IS '授权方式，如 oauth2、appCredential、clientHandoff';
-COMMENT ON COLUMN tb_platform_application.f_scopes_json IS '服务端申请/核实的 scope 声明 JSON';
-COMMENT ON COLUMN tb_platform_application.f_callback_policy IS '回调策略引用，不保存回调密钥';
-COMMENT ON COLUMN tb_platform_application.f_token_refresh_policy IS 'Token 续期策略引用';
-COMMENT ON COLUMN tb_platform_application.f_revoke_policy IS '撤销检测策略引用';
-COMMENT ON COLUMN tb_platform_application.f_external_identity_mapping_json IS '外部身份到内部账号的受控字段映射';
-COMMENT ON COLUMN tb_platform_application.f_app_version IS '第三方应用或客户端最低兼容版本说明';
-COMMENT ON COLUMN tb_platform_application.f_status IS 'active/disabled';
-COMMENT ON COLUMN tb_platform_application.f_disabled_reason IS '停用原因';
 
 CREATE TABLE IF NOT EXISTS tb_platform_dictionary_snapshot (
     f_id bigint PRIMARY KEY,
@@ -232,50 +209,6 @@ COMMENT ON COLUMN tb_platform_style_template.f_schema_json IS '受限模板 Sche
 COMMENT ON COLUMN tb_platform_style_template.f_preview_json IS '预览差异和样例元数据';
 COMMENT ON COLUMN tb_platform_style_template.f_adapter_key IS '兼容的已部署适配器';
 COMMENT ON COLUMN tb_platform_style_template.f_status IS 'draft/active/retired';
-
-CREATE TABLE IF NOT EXISTS tb_platform_scene (
-    f_id bigint PRIMARY KEY,
-    f_platform_key varchar(64) NOT NULL,
-    f_scene_key varchar(128) NOT NULL,
-    f_name varchar(128) NOT NULL,
-    f_content_type varchar(32) NOT NULL,
-    f_presentation_subtype varchar(64),
-    f_delivery_mode varchar(32) NOT NULL,
-    f_delivery_action varchar(32) NOT NULL,
-    f_current_rule_bundle_id bigint,
-    f_canary_rule_bundle_id bigint,
-    f_next_version_no integer NOT NULL DEFAULT 1,
-    f_disabled boolean NOT NULL DEFAULT true,
-    f_emergency_disabled boolean NOT NULL DEFAULT false,
-    f_create_user_id bigint NOT NULL DEFAULT 0,
-    f_update_user_id bigint NOT NULL DEFAULT 0,
-    f_refresh_time bigint NOT NULL DEFAULT 0,
-    f_version bigint NOT NULL DEFAULT 0,
-    f_deleted smallint NOT NULL DEFAULT 0,
-    f_create_time timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    f_update_time timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-COMMENT ON TABLE tb_platform_scene IS '发布场景稳定身份，形式和交付组合独立于灵感来源';
-COMMENT ON COLUMN tb_platform_scene.f_id IS '场景主键 ID';
-COMMENT ON COLUMN tb_platform_scene.f_platform_key IS '真实发布平台标识';
-COMMENT ON COLUMN tb_platform_scene.f_scene_key IS '带平台前缀的全局稳定场景键，不随规则版本变化';
-COMMENT ON COLUMN tb_platform_scene.f_name IS '场景显示名称';
-COMMENT ON COLUMN tb_platform_scene.f_content_type IS '目标成品形式 article/image/video/audio，枚举不代表已实现';
-COMMENT ON COLUMN tb_platform_scene.f_presentation_subtype IS '内容表现子型，可为空';
-COMMENT ON COLUMN tb_platform_scene.f_delivery_mode IS '交付通道 serverApi/clientHandoff/export';
-COMMENT ON COLUMN tb_platform_scene.f_delivery_action IS '交付动作 saveDraft/submit/handoff/export，成功事实由固定动作契约解释';
-COMMENT ON COLUMN tb_platform_scene.f_current_rule_bundle_id IS '已获准生效规则 ID，草稿不可直接占用';
-COMMENT ON COLUMN tb_platform_scene.f_canary_rule_bundle_id IS '当前灰度规则 ID；必须结合受众与有效验证记录逐账号复核，不能全局使用';
-COMMENT ON COLUMN tb_platform_scene.f_next_version_no IS '下一个业务版本号，创建规则持有本场景行锁时递增';
-COMMENT ON COLUMN tb_platform_scene.f_disabled IS '新规则治理链路是否关闭；种子场景默认关闭，不表示旧草稿链路已熔断';
-COMMENT ON COLUMN tb_platform_scene.f_emergency_disabled IS '值班人员显式紧急停用标记，新旧草稿提交均需权威复核';
-COMMENT ON COLUMN tb_platform_scene.f_create_user_id IS '创建管理员 ID';
-COMMENT ON COLUMN tb_platform_scene.f_update_user_id IS '最近更新管理员 ID';
-COMMENT ON COLUMN tb_platform_scene.f_refresh_time IS '刷新时间戳';
-COMMENT ON COLUMN tb_platform_scene.f_version IS '场景配置 CAS 版本；灰度指针使用原指针 CAS，不使非灰度发布包失效';
-COMMENT ON COLUMN tb_platform_scene.f_deleted IS '逻辑删除标记';
-COMMENT ON COLUMN tb_platform_scene.f_create_time IS '创建时间';
-COMMENT ON COLUMN tb_platform_scene.f_update_time IS '更新时间';
 
 CREATE TABLE IF NOT EXISTS tb_platform_rule_bundle (
     f_id bigint PRIMARY KEY,
@@ -758,10 +691,6 @@ COMMENT ON COLUMN tb_platform_rule_canary.f_update_time IS '更新时间';
 CREATE UNIQUE INDEX IF NOT EXISTS ux_tb_social_platform_key ON tb_social_platform (f_platform_key);
 CREATE INDEX IF NOT EXISTS idx_tb_social_platform_status ON tb_social_platform (f_status, f_platform_key) WHERE f_deleted = 0;
 CREATE INDEX IF NOT EXISTS idx_tb_social_platform_stage ON tb_social_platform (f_catalog_stage, f_platform_key) WHERE f_deleted = 0;
-CREATE UNIQUE INDEX IF NOT EXISTS ux_tb_platform_application_key
-    ON tb_platform_application (f_platform_key, f_application_key) WHERE f_deleted = 0;
-CREATE INDEX IF NOT EXISTS idx_tb_platform_application_platform
-    ON tb_platform_application (f_platform_key, f_status, f_application_key) WHERE f_deleted = 0;
 CREATE INDEX IF NOT EXISTS idx_tb_platform_dictionary_platform_scene_key
     ON tb_platform_dictionary_snapshot (f_platform_key, f_scene_key, f_dictionary_key, f_id DESC)
     WHERE f_deleted = 0;
@@ -788,8 +717,6 @@ CREATE INDEX IF NOT EXISTS idx_tb_platform_style_template_scene_key_version
 CREATE UNIQUE INDEX IF NOT EXISTS ux_tb_platform_style_template_scene_key_version
     ON tb_platform_style_template (f_scene_key, f_template_key, f_template_version)
     WHERE f_deleted = 0;
-CREATE UNIQUE INDEX IF NOT EXISTS ux_tb_platform_scene_key ON tb_platform_scene (f_scene_key);
-CREATE INDEX IF NOT EXISTS idx_tb_platform_scene_platform ON tb_platform_scene (f_platform_key, f_scene_key) WHERE f_deleted = 0;
 CREATE UNIQUE INDEX IF NOT EXISTS ux_tb_platform_rule_scene_version ON tb_platform_rule_bundle (f_scene_key, f_version_no);
 CREATE INDEX IF NOT EXISTS idx_tb_platform_rule_scene_status ON tb_platform_rule_bundle (f_scene_key, f_status, f_version_no DESC) WHERE f_deleted = 0;
 CREATE UNIQUE INDEX IF NOT EXISTS ux_tb_platform_rule_test_grant_request
@@ -988,183 +915,87 @@ COMMENT ON COLUMN tb_platform_account.f_create_time IS '创建时间';
 COMMENT ON COLUMN tb_platform_account.f_update_time IS '更新时间';
 
 
-CREATE TABLE IF NOT EXISTS tb_account_profile (
-    f_id bigint NOT NULL, -- 主键 ID
-    f_workspace_id bigint NOT NULL, -- 工作空间 ID
-    f_platform_account_id bigint NOT NULL, -- 平台账号 ID
-    f_profile_version integer NOT NULL DEFAULT 1,
-    f_profile_schema_version integer NOT NULL DEFAULT 1,
-    f_profile_source varchar(32) NOT NULL DEFAULT 'legacy',
-    f_language_tag varchar(64) NOT NULL DEFAULT '',
-    f_ip_positioning text, -- IP 定位
-    f_domain varchar(128), -- 领域
-    f_content_columns_json text DEFAULT '[]', -- 主题方向 JSON
-    f_target_audience text, -- 目标读者
-    f_persona varchar(128), -- 写作人格
-    f_writing_style text, -- 写作风格说明
-    f_visual_style text, -- 视觉风格
-    f_constraint_json text DEFAULT '{}', -- 表达约束 JSON
-    f_meta_json text DEFAULT '{}', -- 扩展元数据 JSON
-    f_create_user_id bigint DEFAULT 0, -- 创建用户 ID
-    f_update_user_id bigint DEFAULT 0, -- 更新用户 ID
-    f_refresh_time bigint NOT NULL DEFAULT 0, -- 刷新时间戳
-    f_version bigint NOT NULL DEFAULT 0, -- 乐观锁版本号
-    f_deleted smallint NOT NULL DEFAULT 0, -- 逻辑删除标记
-    f_create_time timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP, -- 创建时间
-    f_update_time timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP, -- 更新时间
-    PRIMARY KEY (f_id)
-);
-
-ALTER TABLE tb_account_profile
-    ADD COLUMN IF NOT EXISTS f_profile_version integer NOT NULL DEFAULT 1,
-    ADD COLUMN IF NOT EXISTS f_profile_schema_version integer NOT NULL DEFAULT 1,
-    ADD COLUMN IF NOT EXISTS f_profile_source varchar(32) NOT NULL DEFAULT 'legacy',
-    ADD COLUMN IF NOT EXISTS f_language_tag varchar(64) NOT NULL DEFAULT '';
-
-COMMENT ON TABLE tb_account_profile IS '平台账号定位、受众、栏目和表达风格表';
-COMMENT ON COLUMN tb_account_profile.f_id IS '主键 ID';
-COMMENT ON COLUMN tb_account_profile.f_workspace_id IS '工作空间 ID';
-COMMENT ON COLUMN tb_account_profile.f_platform_account_id IS '平台账号 ID';
-COMMENT ON COLUMN tb_account_profile.f_profile_version IS '画像业务版本；冻结 Brief 保存对应版本及值，画像表不是历史版本表';
-COMMENT ON COLUMN tb_account_profile.f_profile_schema_version IS '画像格式版本，独立于 CAS 与画像业务版本';
-COMMENT ON COLUMN tb_account_profile.f_profile_source IS '画像来源 legacy/userConfirmed，迁移不伪造用户新确认';
-COMMENT ON COLUMN tb_account_profile.f_language_tag IS 'BCP 47 语言偏好，可空，不自动推断受众语言';
-COMMENT ON COLUMN tb_account_profile.f_ip_positioning IS 'IP 定位';
-COMMENT ON COLUMN tb_account_profile.f_domain IS '领域';
-COMMENT ON COLUMN tb_account_profile.f_content_columns_json IS '主题方向 JSON';
-COMMENT ON COLUMN tb_account_profile.f_target_audience IS '目标读者';
-COMMENT ON COLUMN tb_account_profile.f_persona IS '写作人格';
-COMMENT ON COLUMN tb_account_profile.f_writing_style IS '写作风格说明';
-COMMENT ON COLUMN tb_account_profile.f_visual_style IS '视觉风格';
-COMMENT ON COLUMN tb_account_profile.f_constraint_json IS '表达约束 JSON';
-COMMENT ON COLUMN tb_account_profile.f_meta_json IS '扩展元数据 JSON';
-COMMENT ON COLUMN tb_account_profile.f_create_user_id IS '创建用户 ID';
-COMMENT ON COLUMN tb_account_profile.f_update_user_id IS '更新用户 ID';
-COMMENT ON COLUMN tb_account_profile.f_refresh_time IS '刷新时间戳';
-COMMENT ON COLUMN tb_account_profile.f_version IS '乐观锁版本号';
-COMMENT ON COLUMN tb_account_profile.f_deleted IS '逻辑删除标记';
-COMMENT ON COLUMN tb_account_profile.f_create_time IS '创建时间';
-COMMENT ON COLUMN tb_account_profile.f_update_time IS '更新时间';
-
-
-CREATE TABLE IF NOT EXISTS tb_publish_preference (
-    f_id bigint NOT NULL, -- 主键 ID
-    f_workspace_id bigint NOT NULL, -- 工作空间 ID
-    f_platform_account_id bigint NOT NULL, -- 平台账号 ID
-    f_publish_mode varchar(64) DEFAULT 'wechat_draft', -- 发布模式
-    f_frequency_rule varchar(128), -- 发布频率规则
-    f_auto_publish_enabled boolean NOT NULL DEFAULT false, -- 是否启用自动发布
-    f_require_confirmation boolean NOT NULL DEFAULT true, -- 是否需要确认
-    f_risk_rule_json text DEFAULT '{}', -- 风险规则 JSON
-    f_time_window_json text DEFAULT '{}', -- 发布时间窗口 JSON
-    f_meta_json text DEFAULT '{}', -- 扩展元数据 JSON
-    f_create_user_id bigint DEFAULT 0, -- 创建用户 ID
-    f_update_user_id bigint DEFAULT 0, -- 更新用户 ID
-    f_refresh_time bigint NOT NULL DEFAULT 0, -- 刷新时间戳
-    f_version bigint NOT NULL DEFAULT 0, -- 乐观锁版本号
-    f_deleted smallint NOT NULL DEFAULT 0, -- 逻辑删除标记
-    f_create_time timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP, -- 创建时间
-    f_update_time timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP, -- 更新时间
-    PRIMARY KEY (f_id)
-);
-
-COMMENT ON TABLE tb_publish_preference IS '平台账号发布偏好、确认策略和风控规则表';
-COMMENT ON COLUMN tb_publish_preference.f_id IS '主键 ID';
-COMMENT ON COLUMN tb_publish_preference.f_workspace_id IS '工作空间 ID';
-COMMENT ON COLUMN tb_publish_preference.f_platform_account_id IS '平台账号 ID';
-COMMENT ON COLUMN tb_publish_preference.f_publish_mode IS '发布模式';
-COMMENT ON COLUMN tb_publish_preference.f_frequency_rule IS '发布频率规则';
-COMMENT ON COLUMN tb_publish_preference.f_auto_publish_enabled IS '是否启用自动发布';
-COMMENT ON COLUMN tb_publish_preference.f_require_confirmation IS '是否需要确认';
-COMMENT ON COLUMN tb_publish_preference.f_risk_rule_json IS '风险规则 JSON';
-COMMENT ON COLUMN tb_publish_preference.f_time_window_json IS '发布时间窗口 JSON';
-COMMENT ON COLUMN tb_publish_preference.f_meta_json IS '扩展元数据 JSON';
-COMMENT ON COLUMN tb_publish_preference.f_create_user_id IS '创建用户 ID';
-COMMENT ON COLUMN tb_publish_preference.f_update_user_id IS '更新用户 ID';
-COMMENT ON COLUMN tb_publish_preference.f_refresh_time IS '刷新时间戳';
-COMMENT ON COLUMN tb_publish_preference.f_version IS '乐观锁版本号';
-COMMENT ON COLUMN tb_publish_preference.f_deleted IS '逻辑删除标记';
-COMMENT ON COLUMN tb_publish_preference.f_create_time IS '创建时间';
-COMMENT ON COLUMN tb_publish_preference.f_update_time IS '更新时间';
-
-
-CREATE TABLE IF NOT EXISTS tb_workspace_credential (
-    f_id bigint NOT NULL, -- 主键 ID
-    f_workspace_id bigint NOT NULL, -- 工作空间 ID
-    f_credential_ref varchar(255) NOT NULL, -- 凭据引用标识
-    f_credential_type varchar(64), -- 凭据类型
-    f_credential_name varchar(255), -- 凭据名称
-    f_secret_value text, -- 认证加密密文，历史明文只允许显式迁移
-    f_platform_account_id bigint, -- 账号绑定；历史未迁移时可空
-    f_cipher_format varchar(32) NOT NULL DEFAULT 'legacy_plaintext', -- 存储协议，不靠正文前缀猜测
-    f_key_id varchar(64), -- 非秘密密钥版本标识
-    f_last_maintenance_command_id bigint DEFAULT 0, -- 最近成功存储维护 Command
-    f_status varchar(32) DEFAULT 'active', -- 凭据状态
-    f_meta_json text DEFAULT '{}', -- 扩展元数据 JSON
-    f_create_user_id bigint DEFAULT 0, -- 创建用户 ID
-    f_update_user_id bigint DEFAULT 0, -- 更新用户 ID
-    f_refresh_time bigint NOT NULL DEFAULT 0, -- 刷新时间戳
-    f_version bigint NOT NULL DEFAULT 0, -- 乐观锁版本号
-    f_deleted smallint NOT NULL DEFAULT 0, -- 逻辑删除标记
-    f_create_time timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP, -- 创建时间
-    f_update_time timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP, -- 更新时间
-    PRIMARY KEY (f_id)
-);
-
-ALTER TABLE tb_workspace_credential
-    ADD COLUMN IF NOT EXISTS f_platform_account_id bigint,
-    ADD COLUMN IF NOT EXISTS f_cipher_format varchar(32) NOT NULL DEFAULT 'legacy_plaintext',
-    ADD COLUMN IF NOT EXISTS f_key_id varchar(64),
-    ADD COLUMN IF NOT EXISTS f_last_maintenance_command_id bigint DEFAULT 0;
-
-COMMENT ON TABLE tb_workspace_credential IS 'Workspace 内第三方凭据引用和状态表';
-COMMENT ON COLUMN tb_workspace_credential.f_id IS '主键 ID';
-COMMENT ON COLUMN tb_workspace_credential.f_workspace_id IS '工作空间 ID';
-COMMENT ON COLUMN tb_workspace_credential.f_credential_ref IS '凭据引用标识';
-COMMENT ON COLUMN tb_workspace_credential.f_credential_type IS '凭据类型';
-COMMENT ON COLUMN tb_workspace_credential.f_credential_name IS '凭据名称';
-COMMENT ON COLUMN tb_workspace_credential.f_secret_value IS '认证加密密文；legacy_plaintext 只允许显式确认迁移，不参与发送读取';
-COMMENT ON COLUMN tb_workspace_credential.f_platform_account_id IS '绑定的平台账号 ID，参与认证加密上下文；历史迁移前可空';
-COMMENT ON COLUMN tb_workspace_credential.f_cipher_format IS '存储协议：legacy_plaintext 或 aes256_gcm_v1；未知协议拒绝读取';
-COMMENT ON COLUMN tb_workspace_credential.f_key_id IS '部署密钥版本标识，不存储加密密钥本身';
-COMMENT ON COLUMN tb_workspace_credential.f_last_maintenance_command_id IS '最近成功的迁移或轮换 Command ID，供重试回查，不代表外部授权';
-COMMENT ON COLUMN tb_workspace_credential.f_status IS '凭据状态';
-COMMENT ON COLUMN tb_workspace_credential.f_meta_json IS '扩展元数据 JSON';
-COMMENT ON COLUMN tb_workspace_credential.f_create_user_id IS '创建用户 ID';
-COMMENT ON COLUMN tb_workspace_credential.f_update_user_id IS '更新用户 ID';
-COMMENT ON COLUMN tb_workspace_credential.f_refresh_time IS '刷新时间戳';
-COMMENT ON COLUMN tb_workspace_credential.f_version IS '乐观锁版本号';
-COMMENT ON COLUMN tb_workspace_credential.f_deleted IS '逻辑删除标记';
-COMMENT ON COLUMN tb_workspace_credential.f_create_time IS '创建时间';
-COMMENT ON COLUMN tb_workspace_credential.f_update_time IS '更新时间';
-
+ALTER TABLE tb_platform_account
+    ADD COLUMN IF NOT EXISTS f_account_url varchar(2048),
+    ADD COLUMN IF NOT EXISTS f_account_type varchar(32),
+    ADD COLUMN IF NOT EXISTS f_content_types_json text,
+    ADD COLUMN IF NOT EXISTS f_profile_id bigint,
+    ADD COLUMN IF NOT EXISTS f_profile_storage_version bigint,
+    ADD COLUMN IF NOT EXISTS f_profile_version integer NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS f_profile_schema_version integer NOT NULL DEFAULT 3,
+    ADD COLUMN IF NOT EXISTS f_profile_source varchar(32),
+    ADD COLUMN IF NOT EXISTS f_ip_positioning text,
+    ADD COLUMN IF NOT EXISTS f_domain varchar(128),
+    ADD COLUMN IF NOT EXISTS f_content_columns_json text NOT NULL DEFAULT '[]',
+    ADD COLUMN IF NOT EXISTS f_target_audience text,
+    ADD COLUMN IF NOT EXISTS f_language_tag varchar(64) NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS f_persona varchar(128),
+    ADD COLUMN IF NOT EXISTS f_writing_style text,
+    ADD COLUMN IF NOT EXISTS f_visual_style text,
+    ADD COLUMN IF NOT EXISTS f_constraint_json text NOT NULL DEFAULT '{}',
+    ADD COLUMN IF NOT EXISTS f_content_defaults_json text NOT NULL DEFAULT '{}',
+    ADD COLUMN IF NOT EXISTS f_profile_meta_json text NOT NULL DEFAULT '{}',
+    ADD COLUMN IF NOT EXISTS f_profile_create_user_id bigint,
+    ADD COLUMN IF NOT EXISTS f_profile_update_user_id bigint,
+    ADD COLUMN IF NOT EXISTS f_profile_create_time timestamp,
+    ADD COLUMN IF NOT EXISTS f_profile_update_time timestamp,
+    ADD COLUMN IF NOT EXISTS f_profile_refresh_time bigint,
+    ADD COLUMN IF NOT EXISTS f_publish_preference_json text NOT NULL DEFAULT '{}',
+    ADD COLUMN IF NOT EXISTS f_publish_preference_version bigint,
+    ADD COLUMN IF NOT EXISTS f_connection_parameters_json text NOT NULL DEFAULT '{}',
+    ADD COLUMN IF NOT EXISTS f_credential_cipher_json text,
+    ADD COLUMN IF NOT EXISTS f_identity_namespace varchar(255),
+    ADD COLUMN IF NOT EXISTS f_refresh_token_expires_at timestamp,
+    ADD COLUMN IF NOT EXISTS f_connection_state_json text NOT NULL DEFAULT '{}',
+    ADD COLUMN IF NOT EXISTS f_grant_id varchar(64),
+    ADD COLUMN IF NOT EXISTS f_grant_owner_account_id bigint,
+    ADD COLUMN IF NOT EXISTS f_grant_meta_json text;
+COMMENT ON COLUMN tb_platform_account.f_account_url IS '公开账号主页';
+COMMENT ON COLUMN tb_platform_account.f_account_type IS '运营目标类别，不推断能力';
+COMMENT ON COLUMN tb_platform_account.f_content_types_json IS '常用形式原值；NULL继承，空数组无偏好';
+COMMENT ON COLUMN tb_platform_account.f_profile_id IS '原逻辑画像ID，无记录为空';
+COMMENT ON COLUMN tb_platform_account.f_profile_storage_version IS '画像区域独立存储CAS';
+COMMENT ON COLUMN tb_platform_account.f_profile_version IS '画像业务版本，无画像0';
+COMMENT ON COLUMN tb_platform_account.f_profile_schema_version IS '画像格式，旧记录保留1/2';
+COMMENT ON COLUMN tb_platform_account.f_profile_source IS '画像来源，无记录为空';
+COMMENT ON COLUMN tb_platform_account.f_ip_positioning IS '通用定位';
+COMMENT ON COLUMN tb_platform_account.f_domain IS '内容领域';
+COMMENT ON COLUMN tb_platform_account.f_content_columns_json IS '主题方向';
+COMMENT ON COLUMN tb_platform_account.f_target_audience IS '目标读者';
+COMMENT ON COLUMN tb_platform_account.f_language_tag IS '语言偏好';
+COMMENT ON COLUMN tb_platform_account.f_persona IS '表达角色';
+COMMENT ON COLUMN tb_platform_account.f_writing_style IS '文字风格';
+COMMENT ON COLUMN tb_platform_account.f_visual_style IS '视觉风格';
+COMMENT ON COLUMN tb_platform_account.f_constraint_json IS '约束及媒体风格，不重复保存contentDefaults';
+COMMENT ON COLUMN tb_platform_account.f_content_defaults_json IS '账号创作默认覆盖';
+COMMENT ON COLUMN tb_platform_account.f_profile_meta_json IS '原画像元数据，legacyStorageArchive为已删配置迁移审计';
+COMMENT ON COLUMN tb_platform_account.f_profile_create_user_id IS '原画像创建者';
+COMMENT ON COLUMN tb_platform_account.f_profile_update_user_id IS '画像更新者';
+COMMENT ON COLUMN tb_platform_account.f_profile_create_time IS '原画像创建时间';
+COMMENT ON COLUMN tb_platform_account.f_profile_update_time IS '画像更新时间';
+COMMENT ON COLUMN tb_platform_account.f_profile_refresh_time IS '原画像刷新时间';
+COMMENT ON COLUMN tb_platform_account.f_publish_preference_json IS '发布偏好逻辑行及原ID、版本';
+COMMENT ON COLUMN tb_platform_account.f_publish_preference_version IS '发布偏好独立CAS，无记录为空';
+COMMENT ON COLUMN tb_platform_account.f_connection_parameters_json IS '普通连接参数和采用的无秘密定义';
+COMMENT ON COLUMN tb_platform_account.f_credential_cipher_json IS '目标凭据封套，原密文、AAD、ID、引用及版本保持';
+COMMENT ON COLUMN tb_platform_account.f_identity_namespace IS '核实身份命名空间';
+COMMENT ON COLUMN tb_platform_account.f_refresh_token_expires_at IS '核实refresh token截止';
+COMMENT ON COLUMN tb_platform_account.f_connection_state_json IS '安全检测及续期摘要，不保存秘密';
+COMMENT ON COLUMN tb_platform_account.f_grant_id IS '根授权组预留';
+COMMENT ON COLUMN tb_platform_account.f_grant_owner_account_id IS '根授权Owner预留，本轮不开放共享授权';
+COMMENT ON COLUMN tb_platform_account.f_grant_meta_json IS '根授权元数据预留';
 
 CREATE INDEX IF NOT EXISTS idx_tb_platform_account_workspace ON tb_platform_account (f_workspace_id, f_active, f_status, f_deleted);
-
-CREATE INDEX IF NOT EXISTS idx_tb_account_profile_workspace_account ON tb_account_profile (f_workspace_id, f_platform_account_id, f_deleted);
-
-CREATE INDEX IF NOT EXISTS idx_tb_publish_preference_workspace_account ON tb_publish_preference (f_workspace_id, f_platform_account_id, f_deleted);
-
-CREATE UNIQUE INDEX IF NOT EXISTS ux_tb_workspace_credential_ref ON tb_workspace_credential (f_workspace_id, f_credential_ref) WHERE f_deleted = 0;
-CREATE INDEX IF NOT EXISTS idx_tb_workspace_credential_key
-    ON tb_workspace_credential (f_key_id, f_workspace_id, f_id) WHERE f_deleted = 0;
 
 -- 账号选择器的物理分页和平台聚合；旧库升级前先按开发计划确认目标环境。
 CREATE INDEX IF NOT EXISTS idx_tb_platform_account_workspace_page
     ON tb_platform_account (f_workspace_id, f_status, f_id DESC) WHERE f_deleted = 0;
 CREATE INDEX IF NOT EXISTS idx_tb_platform_account_workspace_platform_page
     ON tb_platform_account (f_workspace_id, f_platform_key, f_status, f_id DESC) WHERE f_deleted = 0;
-CREATE INDEX IF NOT EXISTS idx_tb_account_profile_workspace_domain_account
-    ON tb_account_profile (f_workspace_id, f_domain, f_platform_account_id) WHERE f_deleted = 0;
 CREATE UNIQUE INDEX IF NOT EXISTS ux_tb_account_verified_identity
     ON tb_platform_account (f_workspace_id, f_platform_key, f_verified_external_identity)
     WHERE f_deleted = 0 AND f_status = 'active' AND f_identity_binding = 'providerVerified'
       AND f_verified_external_identity IS NOT NULL;
-CREATE UNIQUE INDEX IF NOT EXISTS ux_tb_account_profile_workspace_account
-    ON tb_account_profile (f_workspace_id, f_platform_account_id) WHERE f_deleted = 0;
-CREATE UNIQUE INDEX IF NOT EXISTS ux_tb_publish_preference_workspace_account
-    ON tb_publish_preference (f_workspace_id, f_platform_account_id) WHERE f_deleted = 0;
-
 -- 正式规则激活需要独立的扩大账号范围与执行集群部署批准；历史事件不得自动补批准。
 COMMENT ON COLUMN tb_platform_rule_transition.f_production_approval_id IS '真实平台激活/回滚消费的正式上线批准；测试或历史事件为 NULL';
 CREATE TABLE IF NOT EXISTS tb_platform_production_approval (
@@ -1204,5 +1035,12 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_tb_platform_production_approval_request
     ON tb_platform_production_approval (f_create_user_id, f_request_id);
 CREATE INDEX IF NOT EXISTS idx_tb_platform_production_approval_scope
     ON tb_platform_production_approval (f_workspace_id, f_scene_key, f_rule_bundle_id, f_id DESC) WHERE f_deleted = 0;
+
+CREATE INDEX IF NOT EXISTS idx_tb_platform_account_workspace_domain_account
+    ON tb_platform_account (f_workspace_id, f_domain, f_id) WHERE f_deleted = 0;
+CREATE UNIQUE INDEX IF NOT EXISTS ux_tb_platform_account_workspace_default
+    ON tb_platform_account (f_workspace_id) WHERE f_deleted = 0 AND f_status = 'active' AND f_active = true;
+CREATE INDEX IF NOT EXISTS idx_tb_social_platform_sort
+    ON tb_social_platform (f_sort_order, f_platform_key) WHERE f_deleted = 0;
 
 COMMIT;

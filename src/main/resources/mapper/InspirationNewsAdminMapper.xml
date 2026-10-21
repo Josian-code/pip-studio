@@ -189,27 +189,33 @@
             SELECT
                 (SELECT COUNT(*) FROM tb_inspiration_channel_item
                  WHERE f_deleted = 0 AND f_presence_status = 'active') AS active_channel_item_count,
-                (SELECT COUNT(*) FROM tb_hotspot_item
-                 WHERE f_deleted = 0 AND f_display_status = 'active') AS active_hotspot_count,
-                (SELECT COUNT(*) FROM tb_hotspot_item
-                 WHERE f_deleted = 0 AND f_display_status = 'active'
-                   AND COALESCE(f_channel_coverage_count, 0) &gt; 1) AS multi_channel_hotspot_count,
-                (SELECT COUNT(*) FROM tb_hotspot_item
-                 WHERE f_deleted = 0 AND f_display_status = 'active'
-                   AND COALESCE(f_platform_coverage_count, 0) &gt; 1) AS cross_platform_hotspot_count
+                COUNT(*) AS active_hotspot_count,
+                COUNT(*) FILTER (WHERE COALESCE(f_channel_coverage_count, 0) &gt; 1)
+                    AS multi_channel_hotspot_count,
+                COUNT(*) FILTER (WHERE COALESCE(f_platform_coverage_count, 0) &gt; 1)
+                    AS cross_platform_hotspot_count
+            FROM tb_hotspot_item
+            WHERE f_deleted = 0 AND f_display_status = 'active'
+        ),
+        platform_stats AS MATERIALIZED (
+            SELECT
+                COUNT(*) AS platform_count,
+                COUNT(*) FILTER (
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM tb_inspiration_channel c
+                        WHERE c.f_deleted = 0 AND c.f_platform_id = p.f_id
+                    )
+                ) AS no_channel_platform_count,
+                COUNT(*) FILTER (WHERE p.f_create_time &gt;= #{windowStart}) AS platform_new_count
+            FROM tb_inspiration_platform p
+            WHERE p.f_deleted = 0
         )
         SELECT
-            (SELECT COUNT(*) FROM tb_inspiration_platform WHERE f_deleted = 0) AS platform_count,
+            (SELECT platform_count FROM platform_stats) AS platform_count,
             COUNT(DISTINCT f_platform_id) FILTER (WHERE f_hotlist_enabled = true) AS hotlist_platform_count,
             COUNT(DISTINCT f_platform_id) FILTER (WHERE hotlist_available) AS available_hotlist_platform_count,
-            (SELECT COUNT(*) FROM tb_inspiration_platform p
-             WHERE p.f_deleted = 0
-               AND NOT EXISTS (
-                   SELECT 1 FROM tb_inspiration_channel c
-                   WHERE c.f_deleted = 0 AND c.f_platform_id = p.f_id
-               )) AS no_channel_platform_count,
-            (SELECT COUNT(*) FROM tb_inspiration_platform
-             WHERE f_deleted = 0 AND f_create_time &gt;= #{windowStart}) AS platform_new_count,
+            (SELECT no_channel_platform_count FROM platform_stats) AS no_channel_platform_count,
+            (SELECT platform_new_count FROM platform_stats) AS platform_new_count,
             COUNT(*) AS channel_count,
             COUNT(*) FILTER (
                 WHERE hotlist_available OR directly_subscribable OR parameter_template
@@ -278,12 +284,7 @@
             COUNT(*) FILTER (WHERE issue_type IN ('collection_failed', 'no_snapshot', 'collection_overdue'))
                 AS runtime_incident_count,
             COUNT(*) FILTER (WHERE issue_type IN ('manual_required', 'compliance_blocked', 'config_not_ready', 'lifecycle_blocked'))
-                + (SELECT COUNT(*) FROM tb_inspiration_platform p
-                   WHERE p.f_deleted = 0
-                     AND NOT EXISTS (
-                         SELECT 1 FROM tb_inspiration_channel c
-                         WHERE c.f_deleted = 0 AND c.f_platform_id = p.f_id
-                     )) AS governance_backlog_count,
+                + (SELECT no_channel_platform_count FROM platform_stats) AS governance_backlog_count,
             COUNT(*) FILTER (
                 WHERE issue_type IS NOT NULL
                   AND issue_first_detected_time &gt;= #{windowStart}

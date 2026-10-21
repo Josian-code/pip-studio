@@ -53,6 +53,7 @@ import com.pip.studio.module.workspace.service.WorkspaceContextService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpSession;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
@@ -62,12 +63,14 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
+import java.io.IOException;
 
 /**
  * 灵感关注与热点订阅接口。
@@ -370,8 +373,10 @@ public class InspirationSubscriptionController {
     public BaseResult<InspirationMediaVO> subscriptionItemMediaPlayback(
             @RequestParam Long itemId,
             @RequestParam String mediaKey,
-            HttpSession session
+            HttpSession session,
+            HttpServletResponse response
     ) {
+        response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
         return BaseResultFactory.creatSuccessResult(
                 subscriptionQueryFacade.mediaPlayback(
                         context(session, "inspiration.subscription.item.media.playback"),
@@ -379,6 +384,36 @@ public class InspirationSubscriptionController {
                         mediaKey
                 )
         );
+    }
+
+    @Operation(summary = "凭短期媒体授权按需播放视频，不保存文件")
+    @GetMapping("/subscription/item/media/stream")
+    public void subscriptionItemMediaStream(
+            @RequestParam String ticket,
+            @RequestHeader(value = HttpHeaders.RANGE, required = false) String range,
+            HttpServletRequest request,
+            HttpServletResponse response
+    ) throws IOException {
+        response.setHeader(HttpHeaders.CACHE_CONTROL, "private, no-store");
+        response.setHeader("X-Accel-Buffering", "no");
+        response.setHeader("X-Content-Type-Options", "nosniff");
+        boolean head = "HEAD".equals(request.getMethod());
+        try (var stream = subscriptionQueryFacade.openMediaStream(ticket, range, head)) {
+            response.setStatus(stream.status());
+            stream.headers().forEach(response::setHeader);
+            if (stream.status() == HttpServletResponse.SC_REQUESTED_RANGE_NOT_SATISFIABLE) {
+                response.setContentLength(0);
+            } else if (!head) {
+                stream.body().transferTo(response.getOutputStream());
+            }
+        } catch (BusinessException exception) {
+            int code = exception.getCodeInt();
+            response.setStatus(code == Code.PARAM_VERIFY_FAILED.getCode() ? HttpServletResponse.SC_BAD_REQUEST
+                    : code == Code.ACCESS_DENIED.getCode() || code == Code.WORKSPACE_FORBIDDEN.getCode()
+                            ? HttpServletResponse.SC_FORBIDDEN
+                    : code == Code.RESOURCE_NOT_FOUND.getCode() ? HttpServletResponse.SC_NOT_FOUND
+                    : HttpServletResponse.SC_BAD_GATEWAY);
+        }
     }
 
     @Operation(summary = "查询一次采集记录真实命中的条目")

@@ -15,11 +15,13 @@ const props = withDefaults(defineProps<{
   maxLanes?: number;
   mediaAspectRatio?: number;
   overscan?: number;
+  preserveAnchor?: boolean;
 }>(), {
   gap: 0,
   maxLanes: 1,
   mediaAspectRatio: 0,
   overscan: 8,
+  preserveAnchor: false,
 });
 
 const emit = defineEmits<{
@@ -126,6 +128,9 @@ onMounted(async () => {
   await refreshLayout();
 });
 useEventListener(window, "resize", refreshLayout, { passive: true });
+useEventListener(scrollElementRef, "scroll", () => {
+  if (props.preserveAnchor) emit("windowChange", renderedKeys.value);
+}, { passive: true });
 watch(
   () => [props.items.length, lanes.value, rootWidth.value],
   refreshLayout
@@ -149,6 +154,44 @@ watch(
   },
   { flush: "pre" }
 );
+// 缓存窗口换页时，以可见条目的业务 key 和像素位置保留滚动锚点。
+watch(
+  () => props.items,
+  async (items, previousItems, onCleanup) => {
+    let cancelled = false;
+    onCleanup(() => { cancelled = true; });
+    const scroller = scrollElementRef.value;
+    if (!props.preserveAnchor || !scroller || !rootRef.value || !previousItems.length) return;
+    const viewport = scroller.getBoundingClientRect();
+    const anchor = [...rootRef.value.querySelectorAll<HTMLElement>(".inspiration-virtual-item")]
+      .find((element) => {
+        const rect = element.getBoundingClientRect();
+        return rect.bottom > viewport.top && rect.top < viewport.bottom;
+      });
+    if (!anchor) return;
+    const key = anchor.dataset["itemKey"];
+    const nextIndex = items.findIndex((item, index) => String(props.itemKey(item, index)) === key);
+    if (nextIndex < 0) return;
+    const top = anchor.getBoundingClientRect().top;
+    const previousIndex = Number(anchor.dataset["index"]);
+    const keys = new Set(items.map((item, index) => String(props.itemKey(item, index))));
+    if (previousItems.some((item, index) => !keys.has(String(props.itemKey(item, index))))) {
+      // Recycle virtualizer measurements as pages leave the bounded data window.
+      virtualizer.value.measure();
+    }
+    await nextTick();
+    if (cancelled || !rootRef.value) return;
+    if (nextIndex !== previousIndex && virtualizationEnabled.value) {
+      virtualizer.value.scrollToIndex(nextIndex, { align: "start" });
+      await nextTick();
+    }
+    if (cancelled || !rootRef.value) return;
+    const restored = [...rootRef.value.querySelectorAll<HTMLElement>(".inspiration-virtual-item")]
+      .find((element) => element.dataset["itemKey"] === key);
+    if (restored) scroller.scrollTop += restored.getBoundingClientRect().top - top;
+  },
+  { flush: "pre" }
+);
 watch(
   renderedKeys,
   (keys) => emit("windowChange", keys),
@@ -164,6 +207,7 @@ watch(
         :key="String(itemKey(item, index))"
         class="inspiration-virtual-item"
         :data-index="index"
+        :data-item-key="String(itemKey(item, index))"
         :style="staticItemStyle()"
       >
         <slot :index="index" :item="item" />
@@ -176,6 +220,7 @@ watch(
         :ref="measureElement"
         class="inspiration-virtual-item"
         :data-index="virtualItem.index"
+        :data-item-key="String(virtualItem.key)"
         :style="itemStyle(virtualItem.start, virtualItem.lane)"
       >
         <slot :index="virtualItem.index" :item="itemAt(virtualItem.index)" />
@@ -183,3 +228,23 @@ watch(
     </template>
   </div>
 </template>
+
+<style scoped>
+.inspiration-virtual-feed {
+  width: 100%;
+  position: relative;
+  display: block;
+}
+
+.inspiration-virtual-item {
+  min-width: 0;
+  position: absolute;
+  top: 0;
+  box-sizing: border-box;
+}
+
+.inspiration-virtual-item > :deep(article) {
+  width: 100%;
+  box-sizing: border-box;
+}
+</style>

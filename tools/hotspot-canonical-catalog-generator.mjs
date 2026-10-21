@@ -23,6 +23,10 @@ const sqlPaths = {
 };
 const checkOnly = process.argv.includes("--check");
 const snapshotFromDevDatabase = process.argv.includes("--snapshot-from-dev-db");
+// 每条临时表 INSERT 最多包含 200 行，避免 IDE 对单条超大语句反复分析。
+const SEED_INSERT_MAX_ROWS = 200;
+// 每条 INSERT 的 UTF-8 文本目标上限为 256 KiB；超限单行独立成批。
+const SEED_INSERT_MAX_BYTES = 256 * 1024;
 
 // 平台级安全标记只维护明确的成人内容平台，不能用“国外平台”推断 NSFW。
 const NSFW_PLATFORM_KEYS = new Set([
@@ -586,16 +590,37 @@ function sqlValue(value, type) {
   return sqlText(value);
 }
 
-function seedRows(rows, columns) {
-  return rows.map((row) => (
-    `    (${columns.map(([column, type]) => sqlValue(row[column], type)).join(", ")})`
-  )).join(",\n");
+function seedInsertStatements(name, rows, columns) {
+  // 保持普通 SQL 与现有 JDBC 脚本执行兼容，仅分割装载语句，不拆分外层事务。
+  const prefix = `INSERT INTO ${name} VALUES\n`;
+  const separator = ",\n";
+  const separatorBytes = Buffer.byteLength(separator);
+  const statementBytes = Buffer.byteLength(`${prefix};`);
+  const statements = [];
+  let batch = [];
+  let batchBytes = statementBytes;
+
+  for (const row of rows) {
+    const rowSql = `    (${columns.map(([column, type]) => sqlValue(row[column], type)).join(", ")})`;
+    const rowBytes = Buffer.byteLength(rowSql);
+    if (batch.length > 0
+        && (batch.length >= SEED_INSERT_MAX_ROWS
+          || batchBytes + separatorBytes + rowBytes > SEED_INSERT_MAX_BYTES)) {
+      statements.push(`${prefix}${batch.join(separator)};`);
+      batch = [];
+      batchBytes = statementBytes;
+    }
+    batchBytes += rowBytes + (batch.length > 0 ? separatorBytes : 0);
+    batch.push(rowSql);
+  }
+  if (batch.length > 0) statements.push(`${prefix}${batch.join(separator)};`);
+  return statements.join("\n\n");
 }
 
 function tempTable(name, columns, rows) {
   return `CREATE TEMP TABLE ${name} (\n${columns.map(([column, type]) => (
     `    ${column} ${type}`
-  )).join(",\n")}\n) ON COMMIT DROP;\n\nINSERT INTO ${name} VALUES\n${seedRows(rows, columns)};`;
+  )).join(",\n")}\n) ON COMMIT DROP;\n\n${seedInsertStatements(name, rows, columns)}`;
 }
 
 function buildPlatformSql(catalog) {

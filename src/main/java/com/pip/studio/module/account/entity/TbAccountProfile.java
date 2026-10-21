@@ -12,7 +12,7 @@ import lombok.EqualsAndHashCode;
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
-@TableName("tb_account_profile")
+@TableName("tb_platform_account")
 @Schema(name = "TbAccountProfile", description = "平台账号画像表")
 public class TbAccountProfile extends BaseEntity {
 
@@ -71,6 +71,8 @@ public class TbAccountProfile extends BaseEntity {
     @Schema(description = "表达约束 JSON")
     @TableField("f_constraint_json")
     private String constraintJson;
+    @TableField(exist = false)
+    private String contentTypesJson;
 
     @Schema(description = "记录状态")
     @TableField(exist = false)

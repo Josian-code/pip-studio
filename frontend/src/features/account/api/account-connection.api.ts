@@ -6,6 +6,17 @@ import type { AccountDirectoryPage } from "./account-directory.api";
 /** disconnect 只在 Pip Studio 断开，不表示平台侧撤权。 */
 export type AccountConnectionOperation = "verify" | "refresh" | "disconnect";
 
+/** 已部署连接策略的有限展示描述，不包含秘密，也不代表已授权或可发送。 */
+export interface AccountConnectionProductDescription {
+  displayName: string;
+  description: string;
+  identityLabel: string;
+  secretLabel: string;
+  supportedOperations: AccountConnectionOperation[];
+  verificationMeaning: string;
+  disconnectMeaning: string;
+}
+
 /** 连接证据查询不会隐式刷新或获得发送权限。 */
 export interface AccountConnectionState {
   account: PlatformAccountIdentity;
@@ -19,6 +30,8 @@ export interface AccountConnectionState {
   credentialCurrentlyValid: boolean;
   providerRevocationSupported: boolean;
   bindingSelectionRequired: boolean;
+  /** 未接入或原连接绑定无法核实时为空。 */
+  productDescription: AccountConnectionProductDescription | null;
 }
 
 export interface AccountConnectionPreparePayload {
@@ -36,6 +49,7 @@ export interface AccountConnectionPreparePayload {
 
 export interface AccountConnectionOption {
   sceneKey: string;
+  sceneName: string;
   ruleBundleId: string | null;
   ruleHash: string | null;
   connectionStrategyKey: string | null;
@@ -46,6 +60,8 @@ export interface AccountConnectionOption {
   manualSecretSupported: boolean;
   available: boolean;
   blockers: string[];
+  /** 不可用方案不声明可执行的产品描述。 */
+  productDescription: AccountConnectionProductDescription | null;
 }
 
 /** 总数为场景证据数，前台可在已加载页归并相同绑定。 */

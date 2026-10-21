@@ -123,4 +123,53 @@ describe("BoundedVirtualFeed", () => {
     expect(rendered.length).toBeLessThan(40);
     app.unmount();
   });
+  it("keeps the visible item at the same pixel when cached pages are evicted and restored", async () => {
+    const scrollHost = document.createElement("div");
+    scrollHost.className = "studio-content";
+    const host = document.createElement("div");
+    scrollHost.appendChild(host);
+    document.body.appendChild(scrollHost);
+    Object.defineProperty(scrollHost, "scrollHeight", { configurable: true, value: 36000 });
+    Object.defineProperty(scrollHost, "clientHeight", { configurable: true, value: 800 });
+    scrollHost.scrollTo = vi.fn((options?: ScrollToOptions | number) => {
+      if (typeof options === "object") scrollHost.scrollTop = options.top || 0;
+      scrollHost.dispatchEvent(new Event("scroll"));
+    });
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const item = this.classList.contains("inspiration-virtual-item");
+      const height = item ? 120 : 800;
+      const top = this === scrollHost ? 0 : (item ? Number(this.dataset["index"]) * 120 : 0) - scrollHost.scrollTop;
+      return { top, bottom: top + height, height, left: 0, right: 1200, width: 1200, x: 0, y: top, toJSON: () => ({}) };
+    });
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(120);
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(1200);
+    const items = ref(Array.from({ length: 300 }, (_, index) => ({ id: index + 1 })));
+    const app = createApp({
+      render: () => h(BoundedVirtualFeed as unknown as Component, {
+        className: "test-feed", estimateSize: 120, itemKey: (item: { id: number }) => item.id,
+        items: items.value, preserveAnchor: true,
+      }, { default: ({ item }: { item: { id: number } }) => h("article", String(item.id)) }),
+    });
+    app.mount(host);
+    await nextTick();
+    await nextTick();
+    scrollHost.scrollTop = 24025;
+    scrollHost.dispatchEvent(new Event("scroll"));
+    await nextTick();
+    await nextTick();
+    const anchorTop = () => host.querySelector<HTMLElement>('[data-item-key="201"]')?.getBoundingClientRect().top;
+    expect(anchorTop()).toBe(-25);
+    items.value = Array.from({ length: 300 }, (_, index) => ({ id: index + 31 }));
+    await vi.waitFor(() => {
+      expect(scrollHost.scrollTop).toBe(20425);
+      expect(anchorTop()).toBe(-25);
+    });
+    items.value = Array.from({ length: 300 }, (_, index) => ({ id: index + 1 }));
+    await vi.waitFor(() => {
+      expect(scrollHost.scrollTop).toBe(24025);
+      expect(anchorTop()).toBe(-25);
+    });
+    app.unmount();
+  });
+
 });

@@ -7,13 +7,13 @@ export const ACCOUNT_PREFERENCE_FIELDS = [
   { field: "audience", label: "目标受众" },
   { field: "domain", label: "领域" },
   { field: "languageTag", label: "语言" },
-  { field: "writingPersona", label: "表达身份" },
-  { field: "writingStyle", label: "写作风格" },
+  { field: "writingPersona", label: "表达角色" },
+  { field: "writingStyle", label: "表达手法" },
   { field: "visualStyle", label: "视觉风格" },
   { field: "tone", label: "语气" },
-  { field: "topics", label: "内容方向" },
-  { field: "avoidTerms", label: "避免表达" },
-  { field: "mustPreserve", label: "必须保留" },
+  { field: "topics", label: "主题关键词" },
+  { field: "avoidTerms", label: "禁用词与表达" },
+  { field: "mustPreserve", label: "必须保留的信息" },
 ] as const;
 
 export type AccountPreferenceField = typeof ACCOUNT_PREFERENCE_FIELDS[number]["field"];

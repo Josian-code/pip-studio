@@ -74,4 +74,13 @@
           AND f_deleted = 0
     </update>
 
+    <delete id="physicalDeleteAutomaticForTargets">
+        DELETE FROM tb_inspiration_industry_relation
+        WHERE f_target_type = #{targetType}
+          AND f_match_type &lt;&gt; 'manual'
+          AND f_target_id IN
+          <foreach collection="targetIds" item="targetId" open="(" separator="," close=")">
+              #{targetId}
+          </foreach>
+    </delete>
 </mapper>

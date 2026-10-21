@@ -51,6 +51,76 @@ class HotspotCacheServiceTest {
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Test
+    void cacheMissWaitsAndUsesTheResultBuiltByAnotherRequest() throws Exception {
+        when(redissonClientProvider.getIfAvailable()).thenReturn(redissonClient);
+        when(redissonClient.<String>getBucket("result")).thenReturn(bucket);
+        when(bucket.get()).thenReturn(null, "{\"name\":\"built\",\"score\":90}");
+        when(redissonClient.getLock("build")).thenReturn(lock);
+        when(lock.tryLock(5, TimeUnit.SECONDS)).thenReturn(true);
+        when(lock.isHeldByCurrentThread()).thenReturn(true);
+        var result = service().getOrBuild("result", "build", CachePayload.class, Duration.ofSeconds(15),
+                () -> { throw new AssertionError("must reuse the completed result"); });
+        assertThat(result).isEqualTo(new CachePayload("built", 90));
+        verify(lock).unlock();
+    }
+
+    @Test
+    void buildFailureReleasesLockWithoutRepeatingTheDatabaseOperation() throws Exception {
+        when(redissonClientProvider.getIfAvailable()).thenReturn(redissonClient);
+        when(redissonClient.<String>getBucket("result")).thenReturn(bucket);
+        when(redissonClient.getLock("build")).thenReturn(lock);
+        when(lock.tryLock(5, TimeUnit.SECONDS)).thenReturn(true);
+        when(lock.isHeldByCurrentThread()).thenReturn(true);
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service().getOrBuild(
+                "result", "build", CachePayload.class, Duration.ofSeconds(15), () -> {
+                    calls.incrementAndGet();
+                    throw new IllegalStateException("database unavailable");
+                })).isInstanceOf(IllegalStateException.class);
+        assertThat(calls.get()).isEqualTo(1);
+        verify(lock).unlock();
+    }
+
+    @Test
+    void contestedBuildWithoutCacheNeverRunsLoader() {
+        when(redissonClientProvider.getIfAvailable()).thenReturn(redissonClient);
+        when(redissonClient.<String>getBucket("result")).thenReturn(bucket);
+        when(redissonClient.getLock("build")).thenReturn(lock);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service().getOrBuild(
+                "result", "build", CachePayload.class, Duration.ofSeconds(15),
+                () -> { throw new AssertionError("contending requests must not query"); }))
+                .isInstanceOf(com.pip.studio.common.exception.BusinessException.class);
+        verify(lock, never()).unlock();
+    }
+
+    @Test
+    void redisOutageLimitsConcurrentFallbacksAndReleasesPermitsAfterFailure() throws Exception {
+        HotspotCacheService cache = service();
+        var entered = new java.util.concurrent.CountDownLatch(2);
+        var release = new java.util.concurrent.CountDownLatch(1);
+        try (var executor = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            java.util.function.Supplier<CachePayload> loader = () -> {
+                entered.countDown();
+                try { release.await(5, TimeUnit.SECONDS); }
+                catch (InterruptedException ex) { Thread.currentThread().interrupt(); }
+                throw new IllegalStateException("database failed");
+            };
+            var first = executor.submit(() -> cache.getOrBuild("a", "la", CachePayload.class, Duration.ofSeconds(15), loader));
+            var second = executor.submit(() -> cache.getOrBuild("b", "lb", CachePayload.class, Duration.ofSeconds(15), loader));
+            try {
+                assertThat(entered.await(3, TimeUnit.SECONDS)).isTrue();
+                org.assertj.core.api.Assertions.assertThatThrownBy(() -> cache.getOrBuild("c", "lc",
+                        CachePayload.class, Duration.ofSeconds(15), () -> { throw new AssertionError("overload"); }))
+                        .isInstanceOf(com.pip.studio.common.exception.BusinessException.class);
+            } finally { release.countDown(); }
+            org.assertj.core.api.Assertions.assertThatThrownBy(first::get).hasCauseInstanceOf(IllegalStateException.class);
+            org.assertj.core.api.Assertions.assertThatThrownBy(second::get).hasCauseInstanceOf(IllegalStateException.class);
+            assertThat(cache.getOrBuild("d", "ld", CachePayload.class, Duration.ofSeconds(15),
+                    () -> new CachePayload("recovered", 1)).name()).isEqualTo("recovered");
+        }
+    }
+
+    @Test
     void queryHashIsStableForSameLogicalMapRegardlessOfFieldOrder() {
         Map<String, Object> first = new LinkedHashMap<>();
         first.put("platformKey", "zhihu");
@@ -221,6 +291,42 @@ class HotspotCacheServiceTest {
 
         assertThat(service().tryBuildLock("hotspot:cache-build-lock:test", Duration.ofSeconds(30))).isFalse();
         assertThat(service().tryBuildLock("hotspot:cache-build-lock:test", Duration.ofSeconds(30))).isFalse();
+    }
+
+    @Test
+    void tryBuildLockHonorsBoundedWaitWithoutChangingLease() throws Exception {
+        when(redissonClientProvider.getIfAvailable()).thenReturn(redissonClient);
+        when(redissonClient.getLock("overview:lock")).thenReturn(lock);
+        when(lock.tryLock(5L, 30L, TimeUnit.SECONDS)).thenReturn(true);
+
+        assertThat(service().tryBuildLock("overview:lock", Duration.ofSeconds(5), Duration.ofSeconds(30)))
+                .isTrue();
+        verify(lock).tryLock(5L, 30L, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void tryBuildLockFallsBackWhenRedisLockFails() throws Exception {
+        when(redissonClientProvider.getIfAvailable()).thenReturn(redissonClient);
+        when(redissonClient.getLock("overview:lock")).thenReturn(lock);
+        when(lock.tryLock(5L, 30L, TimeUnit.SECONDS)).thenThrow(new IllegalStateException("Redis unavailable"));
+
+        assertThat(service().tryBuildLock("overview:lock", Duration.ofSeconds(5), Duration.ofSeconds(30)))
+                .isFalse();
+    }
+
+    @Test
+    void tryBuildLockPreservesInterruptOnInterruptedWait() throws Exception {
+        when(redissonClientProvider.getIfAvailable()).thenReturn(redissonClient);
+        when(redissonClient.getLock("overview:lock")).thenReturn(lock);
+        when(lock.tryLock(5L, 30L, TimeUnit.SECONDS)).thenThrow(new InterruptedException("cancelled"));
+
+        try {
+            assertThat(service().tryBuildLock("overview:lock", Duration.ofSeconds(5), Duration.ofSeconds(30)))
+                    .isFalse();
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+        } finally {
+            Thread.interrupted();
+        }
     }
 
     @Test

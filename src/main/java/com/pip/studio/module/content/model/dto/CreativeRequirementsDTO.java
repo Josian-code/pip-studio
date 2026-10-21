@@ -29,7 +29,20 @@ public record CreativeRequirementsDTO(
         @Positive @Max(16384) @Schema(description = "用户期望高度，像素；不代表模型或平台已支持") Integer heightPx,
         @Positive @Max(20) @Schema(description = "期望图片张数，最多 20；不代表平台数量限制") Integer imageCount,
         @JsonInclude(JsonInclude.Include.NON_NULL)
-        @Schema(description = "是否请求音视频资料转写；仅本次来源读取有效，可能产生额外费用") Boolean requestTranscript) {
+        @Schema(description = "是否请求音视频资料转写；仅本次来源读取有效，可能产生额外费用") Boolean requestTranscript,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Positive @Max(100000) @Schema(description = "本次建议正文字数，null 继承账号图文默认") Integer targetWords,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Positive @Max(500) @Schema(description = "本次建议段落数，null 继承账号图文默认") Integer paragraphCount) {
+    /** 保持历史输入序列化和现有转写调用方，不给旧快照增加字段。 */
+    public CreativeRequirementsDTO(
+            String positioning, String audience, String domain, String languageTag, String writingPersona,
+            String writingStyle, String visualStyle, String tone, String notes, List<String> topics,
+            List<String> avoidTerms, List<String> mustPreserve, Integer widthPx, Integer heightPx, Integer imageCount,
+            Boolean requestTranscript) {
+        this(positioning, audience, domain, languageTag, writingPersona, writingStyle, visualStyle, tone, notes,
+                topics, avoidTerms, mustPreserve, widthPx, heightPx, imageCount, requestTranscript, null, null);
+    }
     /** 兼容旧调用方；未明确请求时不执行音视频转写。 */
     public CreativeRequirementsDTO(
             String positioning, String audience, String domain, String languageTag, String writingPersona,

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { clearAuthToken, saveAuthToken } from "@/shared/api/auth-token";
+import { clearAuthToken, readAuthToken, saveAuthToken } from "@/shared/api/auth-token";
 import { apiGet, apiPostJson } from "@/shared/api/request";
 import { md5 } from "@/shared/lib/crypto/md5";
 
@@ -12,6 +12,7 @@ vi.mock("@/shared/api/request", () => ({
 }));
 vi.mock("@/shared/api/auth-token", () => ({
   clearAuthToken: vi.fn(),
+  readAuthToken: vi.fn(() => null),
   saveAuthToken: vi.fn(),
 }));
 
@@ -23,6 +24,7 @@ const saveAuthTokenMock = vi.mocked(saveAuthToken);
 describe("user.api", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(readAuthToken).mockReturnValue(null);
   });
 
   it("hashes login password with md5 before sending", async () => {
@@ -70,6 +72,7 @@ describe("user.api", () => {
   });
 
   it("clears stale local login token when session is anonymous", async () => {
+    vi.mocked(readAuthToken).mockReturnValue({ tokenName: "pip_studio_token", tokenValue: "expired-token" });
     getMock.mockResolvedValueOnce({
       activePlatformAccount: null,
       authenticated: false,
@@ -80,6 +83,23 @@ describe("user.api", () => {
     await getSession();
 
     expect(clearAuthTokenMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a newly logged-in token when an earlier anonymous session request finishes", async () => {
+    let finishSession!: (value: unknown) => void;
+    getMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishSession = resolve;
+        })
+    );
+
+    const pendingSession = getSession();
+    vi.mocked(readAuthToken).mockReturnValue({ tokenName: "pip_studio_token", tokenValue: "new-token" });
+    finishSession({ authenticated: false, user: null, platformAccounts: [] });
+    await pendingSession;
+
+    expect(clearAuthTokenMock).not.toHaveBeenCalled();
   });
 
   it("hashes register password with md5 before sending", async () => {

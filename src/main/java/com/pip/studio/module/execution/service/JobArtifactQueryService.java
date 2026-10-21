@@ -46,7 +46,9 @@ public class JobArtifactQueryService {
                 : commandMapper.selectById(job.getCommandId());
         TbJobArtifact summary = latestArtifact(request.getWorkspaceId(), request.getJobId(), request.getSummaryArtifactType());
         long itemCount = jobArtifactMapper.selectCount(itemQuery(request, null, false));
-        long filteredTotal = jobArtifactMapper.selectCount(itemQuery(request, request, false));
+        boolean filtered = !clean(request.getStatus()).isBlank() || !clean(request.getReasonCode()).isBlank()
+                || request.getChannelId() != null || !clean(request.getChannelKey()).isBlank();
+        long filteredTotal = filtered ? jobArtifactMapper.selectCount(itemQuery(request, request, false)) : itemCount;
         List<JobArtifactBatchResultRowDTO> rows = jobArtifactMapper.selectList(itemQuery(request, request, true)
                         .last("LIMIT " + request.getLimit() + " OFFSET " + request.getOffset()))
                 .stream()

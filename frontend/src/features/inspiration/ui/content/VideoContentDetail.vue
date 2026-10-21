@@ -2,6 +2,7 @@
 import { computed } from "vue";
 
 import type { InspirationSubscriptionDetail } from "../../api";
+import { requiresInspirationMediaStream } from "../../api/subscription.api";
 import {
   disableEmbeddedMediaAutoplay,
   subscriptionContentHasMedia,
@@ -9,6 +10,7 @@ import {
 } from "../../lib/subscription-content-sanitizer";
 import SubscriptionContentBody from "./SubscriptionContentBody.vue";
 import SubscriptionContentStatus from "./SubscriptionContentStatus.vue";
+import SubscriptionVideo from "./SubscriptionVideo.vue";
 
 const props = withDefaults(defineProps<{
   bodyOnly?: boolean | undefined;
@@ -22,12 +24,15 @@ const embeddedMediaUrls = computed(
 const contentHasVideo = computed(() =>
   subscriptionContentHasMedia(props.detail.contentBody, props.detail.contentFormat, "video")
 );
+const streamedMediaUrls = computed(() => props.detail.media
+  .filter((media) => media.playbackAvailable && requiresInspirationMediaStream(media))
+  .flatMap((media) => [media.sourceUrl || "", media.playbackUrl || ""]).filter(Boolean));
 const videoItems = computed(() =>
   props.detail.media
     .filter((item) => item.type === "video")
     .filter(
       (item) =>
-        ![item.sourceUrl, item.playbackUrl]
+        requiresInspirationMediaStream(item) || ![item.sourceUrl, item.playbackUrl]
           .map((value) => String(value || "").trim())
           .some((value) => value && embeddedMediaUrls.value.has(value))
     )
@@ -66,16 +71,17 @@ function playableVideoUrl(video: InspirationSubscriptionDetail["media"][number])
       :content="detail.contentBody"
       :fallback="bodyOnly ? '' : detail.summary"
       :format="detail.contentFormat"
+      :hide-inline-video-urls="streamedMediaUrls"
     />
     <div v-for="video in playableVideoItems" :key="video.mediaKey" class="inspiration-detail-video-player">
-      <video
+      <SubscriptionVideo
         v-if="video.playbackMode === 'direct'"
-        :src="video.playbackUrl || video.sourceUrl"
+        :item-id="detail.itemId"
+        :media="video"
         :poster="video.posterUrl || detail.coverSourceUrl"
         controls
         playsinline
-        preload="metadata"
-      ></video>
+      />
       <iframe
         v-else-if="embeddedVideoUrl(video)"
         :src="embeddedVideoUrl(video)"

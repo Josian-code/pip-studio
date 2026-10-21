@@ -43,6 +43,30 @@ class ThreadPoolConfigTest {
     }
 
     @Test
+    void blockedMaintenanceDoesNotDelayCollectionScheduling() throws Exception {
+        var config = new ThreadPoolConfig();
+        var maintenance = config.inspirationMaintenanceScheduler();
+        var normal = config.taskScheduler();
+        var entered = new java.util.concurrent.CountDownLatch(1);
+        var release = new java.util.concurrent.CountDownLatch(1);
+        var collectionRan = new java.util.concurrent.CountDownLatch(1);
+        try {
+            maintenance.execute(() -> {
+                entered.countDown();
+                try { release.await(); }
+                catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+            });
+            assertThat(entered.await(2, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            normal.schedule(collectionRan::countDown, java.time.Instant.now());
+            assertThat(collectionRan.await(2, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+        } finally {
+            release.countDown();
+            maintenance.shutdown();
+            normal.shutdown();
+        }
+    }
+
+    @Test
     void jobLeaseHeartbeatUsesIndependentScheduler() {
         ThreadPoolTaskScheduler scheduler = new ThreadPoolConfig().jobLeaseHeartbeatScheduler();
         try {

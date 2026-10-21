@@ -75,7 +75,7 @@ function mediaExclusions(
       :format="bodyFormat"
       :hide-inline-video="bodyHasPlayableVideo"
     />
-    <SocialMediaGallery :excluded-urls="bodyMediaUrls" :limit="0" :media="detail.media" mode="detail" />
+    <SocialMediaGallery :item-id="detail.itemId" :excluded-urls="bodyMediaUrls" :limit="0" :media="detail.media" mode="detail" />
     <blockquote v-if="detail.socialContext?.quotedPost">
       <strong>{{ detail.socialContext.quotedPost.author?.name || "引用内容" }}</strong>
       <SubscriptionContentBody
@@ -84,6 +84,7 @@ function mediaExclusions(
         :hide-inline-video="quotedHasPlayableVideo"
       />
       <SocialMediaGallery
+        :item-id="detail.itemId"
         :excluded-urls="quotedMediaUrls"
         :limit="0"
         :media="detail.socialContext.quotedPost.media"

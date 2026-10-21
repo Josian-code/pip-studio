@@ -11,5 +11,5 @@ import "@/app/styles/index.css";
 const app = createApp(App);
 
 setupStore(app);
-setupRouter(app);
-app.mount("#app");
+const router = setupRouter(app);
+void router.isReady().then(() => app.mount("#app"));

@@ -73,6 +73,17 @@ export interface SettingsUserPayload {
 export interface SettingsAccountPayload {
   active?: boolean | undefined;
   id?: NullableAccountId | undefined;
+  /** 长期画像字段由账号详情运行时补入；不改变旧账号保存接口。 */
+  positioning?: string | undefined;
+  domain?: string | undefined;
+  languageTag?: string | undefined;
+  visualStyle?: string | undefined;
+  avoidTerms?: string[] | undefined;
+  mustPreserve?: string[] | undefined;
+  profileNotes?: string | undefined;
+  profileVersion?: number | undefined;
+  profileIdentityVersion?: number | undefined;
+  profileSchemaVersion?: number | undefined;
   audience?: string | undefined;
   defaultTheme?: string | undefined;
   defaultThemeLabel?: string | undefined;
@@ -311,7 +322,7 @@ export async function saveAccount(payload: SaveAccountPayload) {
   const selectedAccountId = result.accountId || payload.accountId || payload.id || null;
   return {
     ...result,
-    message: "公众号配置已保存。",
+    message: "账号配置已保存。",
     selectedAccountId,
   };
 }

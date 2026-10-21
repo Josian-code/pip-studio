@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.account.mapper.TbPublishPreferenceMapper">
+    <sql id="storedRows">
+        SELECT CAST(f_publish_preference_json::jsonb -&gt;&gt; 'workspaceId' AS bigint) AS f_workspace_id,
+               CAST(f_publish_preference_json::jsonb -&gt;&gt; 'platformAccountId' AS bigint) AS f_platform_account_id,
+               CAST(f_publish_preference_json::jsonb -&gt;&gt; 'publishMode' AS text) AS f_publish_mode,
+               CAST(f_publish_preference_json::jsonb -&gt;&gt; 'frequencyRule' AS text) AS f_frequency_rule,
+               CAST(f_publish_preference_json::jsonb -&gt;&gt; 'autoPublishEnabled' AS boolean) AS f_auto_publish_enabled,
+               CAST(f_publish_preference_json::jsonb -&gt;&gt; 'requireConfirmation' AS boolean) AS f_require_confirmation,
+               CAST(f_publish_preference_json::jsonb -&gt;&gt; 'riskRuleJson' AS text) AS f_risk_rule_json,
+               CAST(f_publish_preference_json::jsonb -&gt;&gt; 'timeWindowJson' AS text) AS f_time_window_json,
+               CAST(f_publish_preference_json::jsonb -&gt;&gt; 'metaJson' AS text) AS f_meta_json,
+               CAST(f_publish_preference_json::jsonb -&gt;&gt; 'createUserId' AS bigint) AS f_create_user_id,
+               CAST(f_publish_preference_json::jsonb -&gt;&gt; 'updateUserId' AS bigint) AS f_update_user_id,
+               CAST(f_publish_preference_json::jsonb -&gt;&gt; 'id' AS bigint) AS f_id,
+               CAST(f_publish_preference_json::jsonb -&gt;&gt; 'refreshTime' AS bigint) AS f_refresh_time,
+               CAST(f_publish_preference_json::jsonb -&gt;&gt; 'version' AS bigint) AS f_version,
+               CAST(f_publish_preference_json::jsonb -&gt;&gt; 'deleted' AS integer) AS f_deleted,
+               CAST(f_publish_preference_json::jsonb -&gt;&gt; 'createTime' AS timestamp) AS f_create_time,
+               CAST(f_publish_preference_json::jsonb -&gt;&gt; 'updateTime' AS timestamp) AS f_update_time
+        FROM tb_platform_account WHERE f_deleted = 0 AND f_publish_preference_version IS NOT NULL
+    </sql>
+    <sql id="resultColumns">f_workspace_id AS workspaceId,
+               f_platform_account_id AS platformAccountId,
+               f_publish_mode AS publishMode,
+               f_frequency_rule AS frequencyRule,
+               f_auto_publish_enabled AS autoPublishEnabled,
+               f_require_confirmation AS requireConfirmation,
+               f_risk_rule_json AS riskRuleJson,
+               f_time_window_json AS timeWindowJson,
+               f_meta_json AS metaJson,
+               f_create_user_id AS createUserId,
+               f_update_user_id AS updateUserId,
+               f_id AS id,
+               f_refresh_time AS refreshTime,
+               f_version AS version,
+               f_deleted AS deleted,
+               f_create_time AS createTime,
+               f_update_time AS updateTime</sql>
+    <select id="selectList" resultType="com.pip.studio.module.account.entity.TbPublishPreference">
+        SELECT <include refid="resultColumns"/> FROM (<include refid="storedRows"/>) preference
+        <if test="ew != null">${ew.customSqlSegment}</if>
+    </select>
+    <select id="selectById" resultType="com.pip.studio.module.account.entity.TbPublishPreference">
+        SELECT <include refid="resultColumns"/> FROM (<include refid="storedRows"/>) preference WHERE f_id = #{id}
+    </select>
+    <select id="selectCount" resultType="java.lang.Long">
+        SELECT COUNT(*) FROM (<include refid="storedRows"/>) preference <if test="ew != null">${ew.customSqlSegment}</if>
+    </select>
+    <insert id="insert">
+        UPDATE tb_platform_account
+        SET f_publish_preference_json = (COALESCE(f_publish_preference_json::jsonb, '{}'::jsonb) || jsonb_build_object(
+                    'workspaceId', CAST(#{workspaceId} AS bigint),
+                    'platformAccountId', CAST(#{platformAccountId} AS bigint),
+                    'publishMode', CAST(#{publishMode} AS text),
+                    'frequencyRule', CAST(#{frequencyRule} AS text),
+                    'autoPublishEnabled', CAST(#{autoPublishEnabled} AS boolean),
+                    'requireConfirmation', CAST(#{requireConfirmation} AS boolean),
+                    'riskRuleJson', CAST(#{riskRuleJson} AS text),
+                    'timeWindowJson', CAST(#{timeWindowJson} AS text),
+                    'metaJson', CAST(#{metaJson} AS text),
+                    'createUserId', CAST(#{createUserId} AS bigint),
+                    'updateUserId', CAST(#{updateUserId} AS bigint),
+                    'id', CAST(#{id} AS bigint),
+                    'refreshTime', COALESCE(CAST(#{refreshTime} AS bigint), 0),
+                    'version', COALESCE(CAST(#{version} AS bigint), 0),
+                    'deleted', COALESCE(CAST(#{deleted} AS integer), 0),
+                    'createTime', COALESCE(CAST(#{createTime} AS timestamp), CURRENT_TIMESTAMP::timestamp),
+                    'updateTime', CURRENT_TIMESTAMP::timestamp))::text,
+            f_publish_preference_version = COALESCE(CAST(#{version} AS bigint), 0),
+            f_version = f_version + 1, f_update_time = CURRENT_TIMESTAMP
+        WHERE f_workspace_id = #{workspaceId} AND f_id = #{platformAccountId} AND f_deleted = 0
+          AND f_publish_preference_version IS NULL
+    </insert>
+    <update id="updateById">
+        UPDATE tb_platform_account
+        SET f_publish_preference_json = (COALESCE(f_publish_preference_json::jsonb, '{}'::jsonb) || jsonb_build_object(
+                    'workspaceId', CAST(#{et.workspaceId} AS bigint),
+                    'platformAccountId', CAST(#{et.platformAccountId} AS bigint),
+                    'publishMode', CAST(#{et.publishMode} AS text),
+                    'frequencyRule', CAST(#{et.frequencyRule} AS text),
+                    'autoPublishEnabled', CAST(#{et.autoPublishEnabled} AS boolean),
+                    'requireConfirmation', CAST(#{et.requireConfirmation} AS boolean),
+                    'riskRuleJson', CAST(#{et.riskRuleJson} AS text),
+                    'timeWindowJson', CAST(#{et.timeWindowJson} AS text),
+                    'metaJson', CAST(#{et.metaJson} AS text),
+                    'createUserId', CAST(#{et.createUserId} AS bigint),
+                    'updateUserId', CAST(#{et.updateUserId} AS bigint),
+                    'id', CAST(#{et.id} AS bigint),
+                    'refreshTime', COALESCE(CAST(#{et.refreshTime} AS bigint), 0),
+                    'version', COALESCE(CAST(#{et.version} AS bigint), 0),
+                    'deleted', COALESCE(CAST(#{et.deleted} AS integer), 0),
+                    'createTime', COALESCE(CAST(#{et.createTime} AS timestamp), CURRENT_TIMESTAMP::timestamp),
+                    'updateTime', CURRENT_TIMESTAMP::timestamp))::text,
+            f_publish_preference_version = COALESCE(CAST(#{et.version} AS bigint), 0),
+            f_version = f_version + 1, f_update_time = CURRENT_TIMESTAMP
+        WHERE f_workspace_id = #{et.workspaceId} AND f_id = #{et.platformAccountId} AND f_deleted = 0
+          AND CAST(f_publish_preference_json::jsonb -&gt;&gt; 'id' AS bigint) = #{et.id} AND f_publish_preference_version = #{MP_OPTLOCK_VERSION_ORIGINAL}
+    </update>
+</mapper>

@@ -1,4 +1,4 @@
-import type { AccountProfileSnapshot } from "@/features/account";
+import type { AccountContentDefaults, AccountProfileSnapshot } from "@/features/account";
 import type { CreationContentType } from "@/entities/content";
 import { apiGet, apiPostJson } from "@/shared/api/request";
 
@@ -15,7 +15,7 @@ export type CreativeSourceRole = "requiredFact" | "referenceCase" | "brandAttach
 /** 当前保存仅产生 incomplete；ready 也不能替代执行冻结。 */
 export type CreativeBriefStatus = "incomplete" | "ready" | "archived";
 /** 服务端计算的有效条件来源。 */
-export type CreativeRequirementOrigin = "user" | "account" | "default" | "combined";
+export type CreativeRequirementOrigin = "user" | "account" | "platform" | "default" | "combined";
 
 /** null/省略表示继承，空字符串或空列表明确清空软偏好；mustPreserve 始终合并。 */
 export interface CreativeRequirements {
@@ -36,6 +36,9 @@ export interface CreativeRequirements {
   heightPx?: number | null;
   /** 输入上限 20，不代表平台允许张数。 */
   imageCount?: number | null;
+  /** 图文创作软要求，不表示精确字数、段落保证。 */
+  targetWords?: number | null;
+  paragraphCount?: number | null;
   /** 是否请求来源中的音视频转写；可能产生额外费用。 */
   requestTranscript?: boolean | null;
 }
@@ -168,6 +171,8 @@ export interface CreativeBriefPreview {
   accountProfile: AccountProfileSnapshot | null;
   requirements: {
     effective: Required<CreativeRequirements>;
+    /** 当次采用的创作默认值，历史快照可省略。 */
+    contentDefaults?: AccountContentDefaults | null | undefined;
     origins: {
       field: keyof CreativeRequirements;
       origin: CreativeRequirementOrigin;

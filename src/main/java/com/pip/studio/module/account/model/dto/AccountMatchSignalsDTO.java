@@ -11,6 +11,9 @@ public record AccountMatchSignalsDTO(
         String writingStyle,
         List<String> targetTopics) {
     public AccountMatchSignalsDTO {
+        title = title == null ? "" : title;
+        summary = summary == null ? "" : summary;
+        bodyExcerpt = bodyExcerpt == null ? "" : bodyExcerpt;
         targetTopics = targetTopics == null ? List.of() : List.copyOf(targetTopics);
     }
 }

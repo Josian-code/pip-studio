@@ -22,7 +22,20 @@ public record PlatformAccountSummaryVO(
         @Schema(description = "写作风格摘要，最多一百六十个字符") String writingStyleSummary,
         @Schema(description = "已配置方向、受众、风格中的维度数") int configuredProfileDimensions,
         @Schema(description = "画像摘要统计维度总数，不是必填项数") int profileDimensionCount,
-        @Schema(description = "默认排版主题偏好，不是平台规则") String defaultTheme
+        @Schema(description = "默认排版主题偏好，不是平台规则") String defaultTheme,
+        @Schema(description = "画像版本，无记录为 0") int profileVersion,
+        @Schema(description = "画像来源") String profileSource,
+        @Schema(description = "定位摘要，不是完整画像") String positioningSummary,
+        @Schema(description = "账号头像地址，可空") String avatarUrl,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String displayName,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String accountUrl,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String accountType,
+        List<String> preferredContentTypes,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) List<String> platformDeclaredContentTypes,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) List<String> effectiveContentTypes,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) Boolean workspaceDefault,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String accountStatus,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) java.time.LocalDateTime lastCheckedAt
 ) {
     /** 将只读摘要转为 HTTP 契约，不查询数据库或补发凭据。 */
     public static PlatformAccountSummaryVO from(PlatformAccountSummaryDTO ref) {
@@ -30,6 +43,8 @@ public record PlatformAccountSummaryVO(
                 ref.platformKey(), ref.platformName(), ref.catalogAvailable(), ref.name(),
                 ref.externalIdentityHint(), ref.authStatus(), ref.active(), ref.topicPreview(), ref.topicCount(),
                 ref.audienceSummary(), ref.writingStyleSummary(), ref.configuredProfileDimensions(),
-                ref.profileDimensionCount(), ref.defaultTheme());
+                ref.profileDimensionCount(), ref.defaultTheme(), ref.profileVersion(), ref.profileSource(), ref.positioningSummary(),
+                ref.avatarUrl(), ref.displayName(), ref.accountUrl(), ref.accountType(), ref.preferredContentTypes(),
+                ref.platformDeclaredContentTypes(), ref.effectiveContentTypes(), ref.workspaceDefault(), ref.accountStatus(), ref.lastCheckedAt());
     }
 }

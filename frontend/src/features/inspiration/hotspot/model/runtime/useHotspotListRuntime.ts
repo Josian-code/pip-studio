@@ -10,12 +10,12 @@ import {
   ideaTime,
   ideaTitle,
   inspirationIdeaKey,
-  mergeInspirationIdeas,
   normalizePagination,
 } from "@/entities/inspiration";
 import type { InspirationChannel, InspirationIdea } from "@/entities/inspiration";
 import { resolvePlatformLogoUrl } from "@/entities/platform/config/platformLogoAssets";
 import { getHotspotFilters, getHotspots } from "../../api";
+import { HotspotPageWindow } from "../hotspot-page-window";
 import { useVisibleAutoRefresh } from "../../../model/useVisibleAutoRefresh";
 import type { IdeasPayload, IdeasState } from "../types";
 import {
@@ -104,6 +104,7 @@ export function useHotspotListRuntime({
   notify = { error: () => {}, info: () => {} },
   state,
 }: HotspotListRuntimeOptions) {
+  const pageWindow = new HotspotPageWindow();
   const loaderRef: Ref<HTMLElement | null> = ref(null);
   const activeChannelId = ref<RuntimeHotspotId | undefined>(cleanId(initialChannelId));
   const activeChannel = ref(
@@ -128,7 +129,10 @@ export function useHotspotListRuntime({
   let observer: IntersectionObserver | null = null;
   let scrollCheckFrame = 0;
   let hasUserScrolled = false;
+  let previousScrollTop = 0;
+  let scrollingBackward = false;
   let fillPollTimer = 0;
+  let fillPollVersion = 0;
   let hotspotFiltersLoaded = false;
   let hotspotListQueryVersion = 0;
 
@@ -142,9 +146,9 @@ export function useHotspotListRuntime({
     const keyword = searchKeyword.value.trim().toLowerCase();
     return state.items.filter((item) => {
       const kind = ideaKind(item);
-      const text = [ideaTitle(item), item.summary, item.source, item.sourceHost, ...(ideaTags(item) || [])]
+      const text = keyword ? [ideaTitle(item), item.summary, item.source, item.sourceHost, ...(ideaTags(item) || [])]
         .join(" ")
-        .toLowerCase();
+        .toLowerCase() : "";
       if (keyword && !text.includes(keyword)) return false;
       if (activeType.value !== "all" && kind !== activeType.value) return false;
       if (activeHeat.value !== "all" && heatLevel(item) !== activeHeat.value) return false;
@@ -352,6 +356,7 @@ export function useHotspotListRuntime({
   }
 
   function clearFillPoll() {
+    fillPollVersion += 1;
     if (!fillPollTimer) return;
     window.clearTimeout(fillPollTimer);
     fillPollTimer = 0;
@@ -381,42 +386,14 @@ export function useHotspotListRuntime({
     return queryVersion === hotspotListQueryVersion;
   }
 
-  function mergeRefreshedHotspots(currentItems: InspirationIdea[], refreshedItems: InspirationIdea[]) {
-    const refreshedKeys = new Set<string>();
-    const result: InspirationIdea[] = [];
-    refreshedItems.forEach((item) => {
-      const key = inspirationIdeaKey(item);
-      if (!key || refreshedKeys.has(key)) return;
-      refreshedKeys.add(key);
-      result.push(item);
-    });
-    currentItems.forEach((item) => {
-      const key = inspirationIdeaKey(item);
-      if (!key || refreshedKeys.has(key)) return;
-      refreshedKeys.add(key);
-      result.push(item);
-    });
-    return result;
-  }
-
-  function applyItems(payload: IdeasPayload, mode: "append" | "refresh" | "replace" = "replace") {
+  function applyItems(payload: IdeasPayload, mode: "append" | "prepend" | "refresh" | "replace" = "replace", offset = 0) {
     const items = Array.isArray(payload?.items) ? asInspirationIdeas(payload.items) : [];
-    const previousPagination = state.pagination;
     if (!hotspotFiltersLoaded && Array.isArray(payload?.channels) && payload.channels.length > 0) {
       state.channels = asInspirationChannels(payload.channels);
     }
-    state.items = mode === "append"
-      ? mergeInspirationIdeas(state.items, items)
-      : mode === "refresh" ? mergeRefreshedHotspots(state.items, items) : items;
-    const nextPagination = normalizePagination(payload?.pagination, state.items.length, PAGE_SIZE);
-    state.pagination = mode === "refresh"
-      ? {
-          ...nextPagination,
-          hasMore: Boolean(nextPagination.hasMore || previousPagination.hasMore),
-          nextOffset: state.items.length,
-          total: Math.max(Number(nextPagination.total || 0), state.items.length),
-        }
-      : nextPagination;
+    const window = pageWindow.apply(items, payload.pagination, mode, offset);
+    state.items = window.items;
+    state.pagination = window.pagination;
     state.filling = Boolean(payload?.hotspotInventory?.["filling"]);
     state.hotspotCacheStatus = String(payload?.cacheStatus || "");
     state.hotspotFetchedAt = String(payload?.fetchedAt || "");
@@ -434,16 +411,17 @@ export function useHotspotListRuntime({
   function scheduleFillPoll(mode: "append" | "refresh" | "replace" = "replace", offset = 0, queryVersion = hotspotListQueryVersion) {
     clearFillPoll();
     if (!state.filling || !isCurrentHotspotListQuery(queryVersion)) return;
+    const pollVersion = fillPollVersion;
     fillPollTimer = window.setTimeout(async () => {
       fillPollTimer = 0;
       try {
         const payload = await getHotspots(ideasQuery(offset));
-        if (!isCurrentHotspotListQuery(queryVersion)) return;
-        applyItems(payload, mode);
+        if (!isCurrentHotspotListQuery(queryVersion) || pollVersion !== fillPollVersion) return;
+        applyItems(payload, mode === "replace" ? "refresh" : mode, offset);
         if (state.filling) scheduleFillPoll(mode, offset, queryVersion);
         else hotspotAutoRefresh.markRefreshed();
       } catch {
-        if (!isCurrentHotspotListQuery(queryVersion)) return;
+        if (!isCurrentHotspotListQuery(queryVersion) || pollVersion !== fillPollVersion) return;
         state.filling = false;
         hotspotAutoRefresh.schedule();
       }
@@ -527,14 +505,15 @@ export function useHotspotListRuntime({
   }
 
   async function loadMore() {
-    if (state.loadingMore || !state.pagination.hasMore) return;
+    if (state.hotspotRefreshLoading || state.loadingMore || !state.pagination.hasMore) return;
     const queryVersion = hotspotListQueryVersion;
     state.loadingMore = true;
+    clearFillPoll();
     try {
       const offset = state.pagination.nextOffset ?? state.items.length;
       const payload = await getHotspots(ideasQuery(Number(offset)));
       if (!isCurrentHotspotListQuery(queryVersion)) return;
-      applyItems(payload, "append");
+      applyItems(payload, "append", Number(offset));
       scheduleFillPoll("append", Number(offset), queryVersion);
       hotspotAutoRefresh.markRefreshed();
     } catch (error) {
@@ -548,16 +527,40 @@ export function useHotspotListRuntime({
     }
   }
 
+  /** 上滑进入缓存窗口顶部时回读前一页，不让长列表对象永久留在内存。 */
+  async function onHotspotWindowChange(keys: Array<string | number>) {
+    if (!hasUserScrolled || !scrollingBackward || state.loading || state.loadingMore || state.hotspotRefreshLoading || pageWindow.previousOffset === null) return;
+    const head = filteredItems.value.slice(0, 8).map((item) => String(item.id));
+    if (!keys.some((key) => head.includes(String(key)))) return;
+    const offset = pageWindow.previousOffset;
+    if (offset === null) return;
+    scrollingBackward = false;
+    const queryVersion = hotspotListQueryVersion;
+    state.loadingMore = true;
+    clearFillPoll();
+    try {
+      const payload = await getHotspots(ideasQuery(offset));
+      if (!isCurrentHotspotListQuery(queryVersion)) return;
+      applyItems(payload, "prepend", offset);
+    } catch (error) {
+      if (isCurrentHotspotListQuery(queryVersion)) notify.error(getErrorMessage(error, "灵感加载失败"));
+    } finally {
+      if (isCurrentHotspotListQuery(queryVersion)) state.loadingMore = false;
+    }
+  }
+
   async function refreshHotspotList(silent: boolean) {
-    if (state.hotspotRefreshLoading) return null;
+    if (state.hotspotRefreshLoading || state.loadingMore) return null;
     state.hotspotRefreshLoading = true;
+    clearFillPoll();
     const queryVersion = hotspotListQueryVersion;
     const requestQueryKey = hotspotQueryKey();
     try {
-      const payload = await getHotspots(ideasQuery(0));
+      const offset = pageWindow.firstOffset;
+      const payload = await getHotspots(ideasQuery(offset));
       if (!isCurrentHotspotListQuery(queryVersion) || requestQueryKey !== hotspotQueryKey()) return null;
-      applyItems(payload, "refresh");
-      scheduleFillPoll("refresh", 0, queryVersion);
+      applyItems(payload, "refresh", offset);
+      scheduleFillPoll("refresh", offset, queryVersion);
       state.hotspotLastRefreshSummary = {
         cacheStatus: state.hotspotCacheStatus,
         refreshedFrom: "local_read",
@@ -593,7 +596,7 @@ export function useHotspotListRuntime({
       const offset = state.pagination.hasMore ? (state.pagination.nextOffset ?? state.items.length) : 0;
       const payload = await getHotspots(ideasQuery(Number(offset)));
       if (!isCurrentHotspotListQuery(queryVersion)) return;
-      applyItems(payload);
+      applyItems(payload, "replace", Number(offset));
       scheduleFillPoll("replace", Number(offset), queryVersion);
       hotspotAutoRefresh.markRefreshed();
       observeLoader();
@@ -627,8 +630,12 @@ export function useHotspotListRuntime({
     scheduleScrollLoader();
   }
 
-  function handleIdeasScroll() {
-    if (hasUserScrolled) scheduleScrollLoader();
+  function handleIdeasScroll(event: Event) {
+    const target = event.target instanceof HTMLElement ? event.target : document.scrollingElement || document.documentElement;
+    const scrollTop = target.scrollTop;
+    if (scrollTop !== previousScrollTop) scrollingBackward = scrollTop < previousScrollTop;
+    previousScrollTop = scrollTop;
+    if (hasUserScrolled && !scrollingBackward) scheduleScrollLoader();
   }
 
   function handleIdeasKeydown(event: KeyboardEvent) {
@@ -704,8 +711,11 @@ export function useHotspotListRuntime({
   async function reloadFromFirstPage() {
     invalidateHotspotListQuery();
     hasUserScrolled = false;
+    previousScrollTop = 0;
+    scrollingBackward = false;
     hotspotAutoRefresh.clear();
     clearFillPoll();
+    pageWindow.clear();
     state.items = [];
     state.loadingMore = false;
     state.shuffling = false;
@@ -863,6 +873,7 @@ export function useHotspotListRuntime({
     industryOptions,
     loaderRef,
     openIdea,
+    onHotspotWindowChange,
     pinnedIdeas,
     platformChannelOptions,
     platformOptions,

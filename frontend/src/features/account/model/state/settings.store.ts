@@ -21,6 +21,16 @@ interface IdentityForm {
 interface AccountForm extends AccountRecord {
   accountId: NullableAccountId;
   name: string;
+  positioning: string;
+  domain: string;
+  languageTag: string;
+  visualStyle: string;
+  avoidTerms: string;
+  mustPreserve: string;
+  profileNotes: string;
+  profileVersion: number;
+  profileIdentityVersion: number;
+  profileSchemaVersion: number;
   wechatAppId: string;
   wechatSecret: string;
   wechatAuthor: string;
@@ -38,13 +48,6 @@ interface AccountForm extends AccountRecord {
   stickerDefaultHeight: number;
   stickerDefaultCaptionWords: number;
   stickerNotes: string;
-}
-
-interface TailConfig extends AccountRecord {
-  followEnabled: boolean;
-  riskMode: string;
-  followText: string;
-  riskText: string;
 }
 
 function createSettingsState(): SettingsState {
@@ -69,6 +72,16 @@ function createAccountForm(): AccountForm {
   return {
     accountId: null,
     name: "",
+    positioning: "",
+    domain: "",
+    languageTag: "",
+    visualStyle: "",
+    avoidTerms: "",
+    mustPreserve: "",
+    profileNotes: "",
+    profileVersion: 0,
+    profileIdentityVersion: 0,
+    profileSchemaVersion: 1,
     wechatAppId: "",
     wechatSecret: "",
     wechatAuthor: "",
@@ -89,15 +102,6 @@ function createAccountForm(): AccountForm {
   };
 }
 
-function createTailConfig(): TailConfig {
-  return {
-    followEnabled: false,
-    riskMode: "auto",
-    followText: "",
-    riskText: "",
-  };
-}
-
 export const useSettingsStore = defineStore("accountSettings", () => {
   const activeTab = ref("identity");
   const accountConfigTab = ref<AccountConfigTab>("wechat");
@@ -105,7 +109,6 @@ export const useSettingsStore = defineStore("accountSettings", () => {
   const state = reactive<SettingsState>(createSettingsState());
   const identityForm = reactive<IdentityForm>(createIdentityForm());
   const accountForm = reactive<AccountForm>(createAccountForm());
-  const tailConfig = reactive<TailConfig>(createTailConfig());
 
   function resetRuntimeState() {
     activeTab.value = "identity";
@@ -114,7 +117,6 @@ export const useSettingsStore = defineStore("accountSettings", () => {
     Object.assign(state, createSettingsState());
     Object.assign(identityForm, createIdentityForm());
     Object.assign(accountForm, createAccountForm());
-    Object.assign(tailConfig, createTailConfig());
   }
 
   return {
@@ -125,6 +127,5 @@ export const useSettingsStore = defineStore("accountSettings", () => {
     personaDetailExpanded,
     resetRuntimeState,
     state,
-    tailConfig,
   };
 });

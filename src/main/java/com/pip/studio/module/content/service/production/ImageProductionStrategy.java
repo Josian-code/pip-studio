@@ -2,6 +2,7 @@ package com.pip.studio.module.content.service.production;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.pip.studio.module.account.model.dto.AccountProfileSpecDTO;
 import com.pip.studio.common.code.Code;
 import com.pip.studio.common.enums.*;
 import com.pip.studio.common.exception.BusinessException;
@@ -45,6 +46,16 @@ public class ImageProductionStrategy implements ContentProductionStrategy {
     public static final String ROLE_IMAGE_PROMPT_VERSION = "neutral-image-prompt-v5";
     /** 事实冲突已由用户明确处理的新图片生成语义。 */
     public static final String FACT_IMAGE_PROMPT_VERSION = "neutral-image-prompt-v6";
+    /** 按当前图片模块采用账号软偏好，不改变历史冻结 Prompt。 */
+    public static final String MEDIA_IMAGE_PROMPT_VERSION = "neutral-image-prompt-v7";
+    /** 新图片偏好与真实参考图共存的冻结语义。 */
+    public static final String MEDIA_IMAGE_REFERENCE_PROMPT_VERSION = "neutral-image-reference-prompt-v6";
+    /** 账号比例和风格只是软偏好，画布、数量和平台约束必须以明确有效要求为准。 */
+    private static final String MEDIA_PREFERENCE_INSTRUCTION = """
+            accountMediaPreferences 只包含本次实际采用的图片软偏好，不是新的授权。
+            effectiveRequirements 的明确画布、图片张数及本次表达要求优先，platformConstraints 是硬边界；
+            不能根据比例偏好改变画布、静默增减图片或忽略必须保留的事实。
+            """;
     /** 已冻结的确认前图片 Prompt，恢复时不重写。 */
     public static final String PREVIOUS_IMAGE_PROMPT_VERSION = "neutral-image-prompt-v2";
     /** 引用一张真实素材快照的图片生成语义。 */
@@ -145,14 +156,16 @@ public class ImageProductionStrategy implements ContentProductionStrategy {
         var effective = preparation.brief().preview().requirements().effective();
         var policy = preparation.policy();
         var reference = referenceImage(preparation.source());
+        var media = preparation.brief().preview().requirements().mediaPreferences();
         String size = effective.widthPx() + "x" + effective.heightPx();
         int count = effective.imageCount() == null ? DEFAULT_IMAGE_COUNT : effective.imageCount();
         var steps = IntStream.range(0, count).mapToObj(index -> {
             var invocation = new ManagedImageStepInputDTO(reference == null ? IMAGE_STEP_INPUT_SCHEMA_VERSION
                     : IMAGE_REFERENCE_STEP_INPUT_SCHEMA_VERSION, policy.id(), policy.configurationHash(),
-                    imagePrompt(input, effective, preparation.source(), preparation.platform(), index, count, reference != null), size, reference);
+                    imagePrompt(input, effective, preparation.source(), preparation.platform(), index, count, reference != null, media), size, reference);
             return new CreativeFrozenInputDTO.ImageStep(IMAGE_STEP_PREFIX + (index + 1),
-                    hasFactDecisions(input) ? reference == null ? FACT_IMAGE_PROMPT_VERSION : FACT_IMAGE_REFERENCE_PROMPT_VERSION
+                    media != null ? reference == null ? MEDIA_IMAGE_PROMPT_VERSION : MEDIA_IMAGE_REFERENCE_PROMPT_VERSION
+                            : hasFactDecisions(input) ? reference == null ? FACT_IMAGE_PROMPT_VERSION : FACT_IMAGE_REFERENCE_PROMPT_VERSION
                             : hasSourceRoles(input) ? reference == null ? ROLE_IMAGE_PROMPT_VERSION : ROLE_IMAGE_REFERENCE_PROMPT_VERSION
                             : analyzedMethod(input) ? reference == null ? ANALYZED_IMAGE_PROMPT_VERSION : ANALYZED_IMAGE_REFERENCE_PROMPT_VERSION
                             : reference == null ? IMAGE_PROMPT_VERSION : IMAGE_REFERENCE_PROMPT_VERSION,
@@ -174,7 +187,11 @@ public class ImageProductionStrategy implements ContentProductionStrategy {
         for (int index = 0; index < count; index++) {
             var step = input.imageSteps().get(index);
             require(step != null && Objects.equals(step.stepKey(), IMAGE_STEP_PREFIX + (index + 1))
-                    && (ROLE_IMAGE_PROMPT_VERSION.equals(step.promptVersion())
+                    && (input.requirements().mediaPreferences() != null) == (MEDIA_IMAGE_PROMPT_VERSION.equals(step.promptVersion())
+                        || MEDIA_IMAGE_REFERENCE_PROMPT_VERSION.equals(step.promptVersion()))
+                    && (MEDIA_IMAGE_PROMPT_VERSION.equals(step.promptVersion())
+                        || MEDIA_IMAGE_REFERENCE_PROMPT_VERSION.equals(step.promptVersion())
+                        || ROLE_IMAGE_PROMPT_VERSION.equals(step.promptVersion())
                         || ROLE_IMAGE_REFERENCE_PROMPT_VERSION.equals(step.promptVersion())
                         || FACT_IMAGE_PROMPT_VERSION.equals(step.promptVersion())
                         || FACT_IMAGE_REFERENCE_PROMPT_VERSION.equals(step.promptVersion())
@@ -373,7 +390,7 @@ public class ImageProductionStrategy implements ContentProductionStrategy {
     private void require(boolean valid) { if (!valid) throw new BusinessException(Code.CREATIVE_BRIEF_VERSION_INVALID); }
 
     private String imagePrompt(CreativeBriefInputDTO input, CreativeRequirementsDTO requirements,
-            CreativeSourceSnapshotDTO snapshot, PlatformSnapshot platform, int index, int count, boolean hasReference) {
+            CreativeSourceSnapshotDTO snapshot, PlatformSnapshot platform, int index, int count, boolean hasReference, AccountProfileSpecDTO.MediaPreferences media) {
         var sources = snapshot == null ? List.<PromptSource>of() : snapshot.sources().stream()
                 .map(source -> new PromptSource(source.ordinal(), source.input().kind().getValue(), source.title(),
                         source.readableScope().getValue(), source.input().direction(),
@@ -385,9 +402,10 @@ public class ImageProductionStrategy implements ContentProductionStrategy {
                     + (analyzedMethod(input) ? ANALYZED_METHOD_INSTRUCTION : "")
                     + (hasSourceRoles(input) ? SOURCE_ROLE_INSTRUCTION : "")
                     + (hasFactDecisions(input) ? FACT_DECISION_INSTRUCTION : "")
+                    + (media == null ? "" : MEDIA_PREFERENCE_INSTRUCTION)
                     + objectMapper.writeValueAsString(new ImagePromptTask(input.creationMethod().getValue(),
                     input.intent(), requirements, platform == null ? null : platform.spec(), sources,
-                    replicaMethod(input), factDecisions(input), index + 1, count));
+                    replicaMethod(input), factDecisions(input), index + 1, count, media));
         } catch (JsonProcessingException exception) {
             throw new BusinessException(Code.CREATIVE_FREEZE_INVALID);
         }
@@ -397,7 +415,9 @@ public class ImageProductionStrategy implements ContentProductionStrategy {
             PlatformRuleSpecDTO platformConstraints, List<PromptSource> sources, ReplicaMethodPrompt replicaMethod,
             @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
             List<FactDecisionPrompt> factDecisions,
-            int ordinal, int total) {
+            int ordinal, int total,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            AccountProfileSpecDTO.MediaPreferences accountMediaPreferences) {
     }
 
     private MaterialFrozenImageRefDTO referenceImage(CreativeSourceSnapshotDTO snapshot) {

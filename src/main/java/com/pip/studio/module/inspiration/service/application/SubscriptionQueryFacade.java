@@ -11,6 +11,8 @@ import com.pip.studio.module.inspiration.model.vo.InspirationMediaVO;
 import com.pip.studio.module.inspiration.model.vo.InspirationSubscriptionDetailVO;
 import com.pip.studio.module.inspiration.model.vo.InspirationSubscriptionPageVO;
 import com.pip.studio.module.inspiration.service.content.OriginalContentFetchService;
+import com.pip.studio.module.inspiration.service.content.InspirationMediaPlaybackService;
+import com.pip.studio.module.external.hotspot.model.dto.MediaStreamDTO;
 import com.pip.studio.module.inspiration.service.subscription.InspirationActivationPlanService;
 import com.pip.studio.module.inspiration.service.subscription.InspirationFollowService;
 import com.pip.studio.module.inspiration.service.hotspot.InspirationCollectRecordQueryService;
@@ -31,6 +33,7 @@ public class SubscriptionQueryFacade {
     private final InspirationSubscriptionQueryService subscriptionQueryService;
     private final InspirationCollectRecordQueryService collectRecordQueryService;
     private final OriginalContentFetchService originalContentFetchService;
+    private final InspirationMediaPlaybackService mediaPlaybackService;
 
     public List<InspirationFollowVO> listFollows(
             WorkspaceRequestContext context,
@@ -73,7 +76,12 @@ public class SubscriptionQueryFacade {
     }
 
     public InspirationMediaVO mediaPlayback(WorkspaceRequestContext context, Long itemId, String mediaKey) {
-        return subscriptionQueryService.playback(context, itemId, mediaKey);
+        return mediaPlaybackService.playback(context, itemId, mediaKey);
+    }
+
+    /** 按短期凭证重新鉴权并打开媒体流，调用方必须关闭；不保存视频文件。 */
+    public MediaStreamDTO openMediaStream(String ticket, String range, boolean head) {
+        return mediaPlaybackService.open(ticket, range, head);
     }
 
     public InspirationContentStatusVO contentStatus(WorkspaceRequestContext context, Long itemId) {

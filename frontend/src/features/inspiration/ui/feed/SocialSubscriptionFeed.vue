@@ -13,6 +13,7 @@ import BoundedVirtualFeed from "./BoundedVirtualFeed.vue";
 
 defineProps<{ items: InspirationSubscriptionItem[] }>();
 const emit = defineEmits<{
+  windowChange: [keys: Array<string | number>];
   create: [item: InspirationSubscriptionItem];
   open: [item: InspirationSubscriptionItem];
   original: [item: InspirationSubscriptionItem];
@@ -34,6 +35,8 @@ function plainText(value: string | undefined): string {
 
 <template>
   <BoundedVirtualFeed
+    preserve-anchor
+    @window-change="emit('windowChange', $event)"
     :items="items"
     class-name="inspiration-social-feed"
     :estimate-size="360"
@@ -64,7 +67,7 @@ function plainText(value: string | undefined): string {
           <time>{{ formatInspirationFeedTime(item.publishedTime || item.feedTime) }}</time>
         </header>
         <p class="inspiration-social-post">{{ socialPostText(item) }}</p>
-        <SocialMediaGallery :media="item.mediaPreview" @select="emit('open', item)" />
+        <SocialMediaGallery :item-id="item.itemId" :media="item.mediaPreview" @select="emit('open', item)" />
         <footer @click.stop>
           <div>
             <span v-for="metric in inspirationMetricDisplays(item).slice(0, 3)" :key="metric.key">

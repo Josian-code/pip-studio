@@ -144,7 +144,9 @@ const requirements: Required<NonNullable<CreativeBriefInput["requirements"]>> = 
   positioning: null, audience: null, domain: null, languageTag: null, writingPersona: null,
   writingStyle: null, visualStyle: null, tone: null, notes: null, topics: null,
   avoidTerms: null, mustPreserve: null, widthPx: null, heightPx: null, imageCount: null,
-  requestTranscript: null,
+        requestTranscript: null,
+        targetWords: null,
+        paragraphCount: null,
 };
 const accountProfile: AccountProfileSnapshot = {
   workspaceId: "11", accountId: "12", identityVersion: 3, profileVersion: 2, schemaVersion: 1, source: "userConfirmed",
@@ -350,22 +352,16 @@ describe("real creative Runtime flow through typed API boundaries", () => {
     await settlePage();
   }
   function primaryButton() {
-    // 新建条件阶段只保留面板内的步骤主操作，进入工作区后再使用顶部主操作。
+    // 新建条件阶段使用面板内唯一的“进入编辑器”，已有作品使用工作区顶部主操作。
     const stepButtons = [...host.querySelectorAll<HTMLButtonElement>(
       ".creative-input-step-actions button",
     )];
-    const next = stepButtons.find((button) =>
-      button.textContent?.includes("下一步") || button.textContent?.includes("继续")
-      || button.textContent?.includes("检查并开始创作")
-      || button.textContent?.includes("进入编辑器"));
-    if (next) return next;
+    const panelPrimary = stepButtons.find((button) => button.textContent?.includes("进入编辑器"));
+    if (panelPrimary) return panelPrimary;
     const button = host.querySelectorAll<HTMLButtonElement>(".creative-header")[1]
       ?.querySelector<HTMLButtonElement>("button");
     if (!button) throw new Error("real workspace primary action is missing");
     return button;
-  }
-  function activeStep() {
-    return host.querySelector("[aria-label='创作条件步骤'] [aria-current='step']")?.textContent;
   }
 
   it("does not let the input panel lock itself while it reports its own busy state", async () => {
@@ -379,74 +375,76 @@ describe("real creative Runtime flow through typed API boundaries", () => {
     expect(runtime.inputLocked.value).toBe(false);
   });
 
-  it("advances the real page input through source and requirement review before any write", async () => {
-    await mountPage();
-    store.changeInput(input("general", "independent", "article"));
-    await settlePage();
-    expect(activeStep()).toContain("目标与形式");
-    for (const expected of ["创作方式", "来源与方向", "本次要求"]) {
-      expect(primaryButton().textContent).toBe("下一步");
-      primaryButton().click();
+  it.each((["inspiration", "replica", "material", "independent"] as const).flatMap((method) =>
+    (["article", "image"] as const).map((contentType) => ({ method, contentType }))))(
+    "keeps general $method/$contentType creation conditions on one page",
+    async ({ method, contentType }) => {
+      await mountPage();
+      store.changeInput(input("general", method, contentType));
       await settlePage();
-      expect(activeStep()).toContain(expected);
-      expect(mocks.saveBrief).not.toHaveBeenCalled();
-      expect(mocks.create).not.toHaveBeenCalled();
+      expect(host.querySelector("[aria-label='内容形式']")).not.toBeNull();
+      expect(host.querySelector("[aria-label='创作方式']")).not.toBeNull();
+      expect(host.querySelector("[aria-label='准备创作内容']")).not.toBeNull();
+      expect(host.querySelector("[aria-label='本次要求']")).not.toBeNull();
+      expect(host.querySelector(".creative-input-step-actions")?.textContent).toContain("进入编辑器");
+      expect(host.querySelector(".creative-input-step-actions")?.textContent).not.toContain("下一步");
+      expect(host.querySelector(".creative-input-step-actions")?.textContent).not.toContain("上一步");
+      primaryButton().click();
+      await vi.waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
+      expect(mocks.saveBrief).toHaveBeenCalledTimes(1);
+      expect(store.panel).toBe("document");
+      expect(runtime.preparationOpen.value).toBe(false);
       expect(mocks.prepareInput).not.toHaveBeenCalled();
-      expect(mocks.generationPrepare).not.toHaveBeenCalled();
+      expect(mocks.freezeInput).not.toHaveBeenCalled();
       expect(mocks.generationStart).not.toHaveBeenCalled();
-    }
-    primaryButton().click();
-    await vi.waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
-    expect(mocks.saveBrief).toHaveBeenCalledTimes(1);
-    expect(store.panel).toBe("document");
-    expect(runtime.preparationOpen.value).toBe(false);
-    expect(mocks.prepareInput).not.toHaveBeenCalled();
-    expect(mocks.freezeInput).not.toHaveBeenCalled();
-    expect(mocks.generationStart).not.toHaveBeenCalled();
-  });
+    },
+  );
 
   it.each(["inspiration", "replica", "material", "independent"] as const)(
-    "keeps social %s creation conditions on one page",
+    "keeps social %s creation conditions in three explicit steps",
     async (method) => {
       await mountPage();
       store.changeInput(input("social", method, "article"));
       await settlePage();
       expect(host.querySelector("[aria-label='目标账号']")).not.toBeNull();
-      expect(host.querySelector("[aria-label='创作方式']")).not.toBeNull();
-      expect(host.querySelector("[aria-label='准备创作内容']")).not.toBeNull();
+      expect(host.querySelector("[aria-label='创作方式']")).toBeNull();
+      expect(host.querySelector("[aria-label='准备创作内容']")).toBeNull();
+      expect(host.querySelector("[aria-label='内容形式']")).toBeNull();
+      expect(host.querySelector("[aria-label='本次要求']")).toBeNull();
+      expect(host.querySelector(".creative-input-step-actions")?.textContent).toContain("下一步");
+      const next = host.querySelector<HTMLButtonElement>(".creative-input-step-actions button");
+      expect(next?.disabled).toBe(false);
+      next?.click();
+      await settlePage();
+      expect(host.querySelector("[aria-label='目标账号']")).toBeNull();
       expect(host.querySelector("[aria-label='内容形式']")).not.toBeNull();
+      expect(host.querySelector("[aria-label='创作方式']")).not.toBeNull();
+      expect(host.querySelector("[aria-label='准备创作内容']")).toBeNull();
+      expect(host.querySelector("[aria-label='本次要求']")).toBeNull();
+      expect(host.querySelector(".creative-input-step-actions")?.textContent).toContain("下一步");
+      host.querySelector<HTMLButtonElement>(".creative-input-step-actions .creative-primary-action")?.click();
+      await settlePage();
+      expect(host.querySelector("[aria-label='内容形式']")).toBeNull();
+      expect(host.querySelector("[aria-label='创作方式']")).toBeNull();
+      expect(host.querySelector("[aria-label='准备创作内容']")).not.toBeNull();
       expect(host.querySelector("[aria-label='本次要求']")).not.toBeNull();
       expect(host.querySelector(".creative-input-step-actions")?.textContent).toContain("进入编辑器");
-      expect(host.querySelector(".creative-input-step-actions")?.textContent).not.toContain("下一步");
-      expect(host.querySelector(".creative-input-step-actions")?.textContent).not.toContain("上一步");
       expect(mocks.saveBrief).not.toHaveBeenCalled();
     },
   );
 
-  it("reveals missing source intent and returns to an invalidated account without preparing", async () => {
+  it("keeps an incomplete general input on the same page without saving", async () => {
     await mountPage();
     store.changeInput({ ...input("general", "independent", "article"), intent: "" });
     await settlePage();
+    expect(host.querySelector("[aria-label='内容形式']")).not.toBeNull();
+    expect(host.querySelector("[aria-label='创作方式']")).not.toBeNull();
+    expect(host.querySelector("[aria-label='准备创作内容']")?.textContent).toContain("想创作什么");
+    expect(host.querySelector(".creative-input-step-actions")?.textContent).toContain("进入编辑器");
     primaryButton().click();
     await settlePage();
-    primaryButton().click();
-    await settlePage();
-    expect(activeStep()).toContain("来源与方向");
-    expect(host.querySelector(".creative-input-step-actions")?.textContent).toContain("想创作什么");
-    store.changeInput({ intent: "自己的想法" });
-    await settlePage();
-    primaryButton().click();
-    await settlePage();
-    expect(activeStep()).toContain("本次要求");
-    store.changeInput({ creationMode: "social", accountId: null, sceneKey: null });
-    await settlePage();
-    primaryButton().click();
-    await settlePage();
-    expect(activeStep()).toContain("目标账号");
-    store.changeInput({ accountId: "12" });
-    await settlePage();
-    expect(activeStep()).toContain("创作方式");
     expect(mocks.saveBrief).not.toHaveBeenCalled();
+    expect(mocks.create).not.toHaveBeenCalled();
     expect(mocks.generationPrepare).not.toHaveBeenCalled();
   });
 
@@ -458,7 +456,7 @@ describe("real creative Runtime flow through typed API boundaries", () => {
     expect(primaryButton().disabled).toBe(true);
     primaryButton().click();
     await settlePage();
-    expect(activeStep()).toContain("目标与形式");
+    expect(host.querySelector(".creative-input-step-actions")?.textContent).toContain("进入编辑器");
     expect(mocks.saveBrief).not.toHaveBeenCalled();
     runtime.busy.value = "";
   });
@@ -487,7 +485,7 @@ describe("real creative Runtime flow through typed API boundaries", () => {
       ...(entry === "hotspot" ? { hotspotItemId: "73" } : { channelItemId: "73" }) }];
     await adopted(value);
     await settlePage();
-    expect(activeStep()).toContain("本次要求");
+    expect(host.querySelector("[aria-label='本次要求']")).not.toBeNull();
     primaryButton().click();
     await vi.waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
     expect(store.input.creationMethod).toBe("inspiration");

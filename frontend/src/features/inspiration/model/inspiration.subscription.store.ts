@@ -1,4 +1,5 @@
 import { defineStore } from "pinia";
+import { SubscriptionItemWindow } from "./subscription-item-window";
 
 import {
   getInspirationSubscriptionDetail,
@@ -47,6 +48,44 @@ interface InspirationSubscriptionState {
 }
 
 const requestVersions = new WeakMap<object, Partial<Record<RequestScope, number>>>();
+
+type FeedWindowScope = "timeline" | "imageTimeline";
+const feedWindows = new WeakMap<object, {
+  timeline: SubscriptionItemWindow<InspirationSubscriptionItem>;
+  imageTimeline: SubscriptionItemWindow<InspirationImageMediaItem>;
+}>();
+function windows(store: object) {
+  let value = feedWindows.get(store);
+  if (!value) {
+    value = { timeline: new SubscriptionItemWindow(), imageTimeline: new SubscriptionItemWindow() };
+    feedWindows.set(store, value);
+  }
+  return value;
+}
+function resetWindow(store: object, scope: FeedWindowScope) {
+  const value = windows(store);
+  value[scope].dispose();
+  if (scope === "timeline") value.timeline = new SubscriptionItemWindow();
+  else value.imageTimeline = new SubscriptionItemWindow();
+}
+
+async function markWindowItemsRead(store: InspirationSubscriptionState, channelId?: InspirationTargetId, itemId?: InspirationTargetId) {
+  const active = windows(store);
+  const markRead = <T extends InspirationSubscriptionItem | InspirationImageMediaItem>(item: T): T =>
+    (channelId === undefined || String(item.channelId) === String(channelId))
+      && (itemId === undefined || String(item.itemId) === String(itemId))
+      && item.unread !== false ? { ...item, unread: false } : item;
+  await Promise.all([
+    active.timeline.run(async () => {
+      store.timeline = store.timeline.map(markRead);
+      await active.timeline.updateArchived(markRead);
+    }),
+    active.imageTimeline.run(async () => {
+      store.imageTimeline = store.imageTimeline.map(markRead);
+      await active.imageTimeline.updateArchived(markRead);
+    }),
+  ]);
+}
 
 function nextRequestVersion(store: object, scope: RequestScope) {
   const versions = requestVersions.get(store) || {};
@@ -132,12 +171,16 @@ export const useInspirationSubscriptionStore = defineStore("inspiration-subscrip
     activateWorkspace(workspaceKey: string) {
       if (workspaceKey === this.workspaceKey) return;
       invalidateRequests(this);
+      resetWindow(this, "timeline");
+      resetWindow(this, "imageTimeline");
       this.$reset();
       this.workspaceKey = workspaceKey;
     },
 
     /** 按当前页面状态重新加载订阅时间流。 */
     async loadTimeline(query: InspirationSubscriptionQuery = {}) {
+      resetWindow(this, "timeline");
+      const feedWindow = windows(this).timeline;
       const requestVersion = nextRequestVersion(this, "timeline");
       this.timelineRefreshing = false;
       this.timelineLoading = true;
@@ -148,15 +191,18 @@ export const useInspirationSubscriptionStore = defineStore("inspiration-subscrip
       this.timelineNextCursorFeedTime = "";
       this.timelineNextCursorItemId = undefined;
       try {
-        const page = await listInspirationSubscriptions(query);
-        if (isCurrentRequest(this, "timeline", requestVersion)) {
-          this.timeline = Array.isArray(page.items) ? page.items : [];
-          this.timelineHasMore = Boolean(page.hasMore);
-          this.timelineLoadedMore = false;
-          this.timelineNextCursorFeedTime = String(page.nextCursorFeedTime || "");
-          this.timelineNextCursorItemId = page.nextCursorItemId;
-        }
-        return page;
+        return await feedWindow.run(async () => {
+          const page = await listInspirationSubscriptions(query);
+          if (isCurrentRequest(this, "timeline", requestVersion)) {
+            this.timeline = Array.isArray(page.items) ? page.items : [];
+            this.timelineHasMore = Boolean(page.hasMore);
+            this.timelineLoadedMore = false;
+            feedWindow.backendHasMore = Boolean(page.hasMore);
+            this.timelineNextCursorFeedTime = String(page.nextCursorFeedTime || "");
+            this.timelineNextCursorItemId = page.nextCursorItemId;
+          }
+          return page;
+        });
       } catch (error) {
         if (isCurrentRequest(this, "timeline", requestVersion)) {
           this.timeline = [];
@@ -173,7 +219,7 @@ export const useInspirationSubscriptionStore = defineStore("inspiration-subscrip
 
     /** 加载下一页订阅时间流。 */
     async loadMoreTimeline(query: InspirationSubscriptionQuery = {}) {
-      if (this.timelineLoading || this.timelineRefreshing || !this.timelineHasMore || !this.timelineNextCursorItemId) {
+      if (this.timelineLoading || this.timelineRefreshing || !this.timelineHasMore || (!this.timelineNextCursorItemId && !windows(this).timeline.hasNext)) {
         return;
       }
       const cursorFeedTime = this.timelineNextCursorFeedTime;
@@ -181,21 +227,35 @@ export const useInspirationSubscriptionStore = defineStore("inspiration-subscrip
       const requestVersion = nextRequestVersion(this, "timeline");
       this.timelineLoading = true;
       this.timelineError = "";
+      const feedWindow = windows(this).timeline;
       try {
-        const page = await listInspirationSubscriptions({
-          ...query,
-          cursorFeedTime,
-          cursorItemId,
+        return await feedWindow.run(async () => {
+          if (feedWindow.hasNext) {
+            const restored = await feedWindow.next(this.timeline);
+            if (isCurrentRequest(this, "timeline", requestVersion)) {
+              this.timeline = restored;
+              this.timelineHasMore = feedWindow.hasNext || feedWindow.backendHasMore;
+            }
+            return;
+          }
+          const page = await listInspirationSubscriptions({
+            ...query,
+            cursorFeedTime,
+            cursorItemId,
+          });
+          if (isCurrentRequest(this, "timeline", requestVersion)) {
+            const boundedItems = await feedWindow.append(mergeItems(this.timeline, Array.isArray(page.items) ? page.items : [], (item) =>
+              String(item.itemId)
+            ));
+            if (!isCurrentRequest(this, "timeline", requestVersion)) return;
+            this.timeline = boundedItems;
+            feedWindow.backendHasMore = Boolean(page.hasMore);
+            this.timelineHasMore = Boolean(page.hasMore);
+            this.timelineLoadedMore = true;
+            this.timelineNextCursorFeedTime = String(page.nextCursorFeedTime || "");
+            this.timelineNextCursorItemId = page.nextCursorItemId;
+          }
         });
-        if (isCurrentRequest(this, "timeline", requestVersion)) {
-          this.timeline = mergeItems(this.timeline, Array.isArray(page.items) ? page.items : [], (item) =>
-            String(item.itemId)
-          );
-          this.timelineHasMore = Boolean(page.hasMore);
-          this.timelineLoadedMore = true;
-          this.timelineNextCursorFeedTime = String(page.nextCursorFeedTime || "");
-          this.timelineNextCursorItemId = page.nextCursorItemId;
-        }
       } catch (error) {
         if (isCurrentRequest(this, "timeline", requestVersion)) {
           this.timelineError = errorMessage(error, "更多订阅内容加载失败");
@@ -211,8 +271,13 @@ export const useInspirationSubscriptionStore = defineStore("inspiration-subscrip
     /** 静默刷新当前订阅时间流第一页，并保留已经下滑加载的历史内容和游标。 */
     async refreshTimeline(query: InspirationSubscriptionQuery = {}, options: TimelineRefreshOptions = {}) {
       if (this.timelineLoading || this.timelineRefreshing) return;
+      const feedWindow = windows(this).timeline;
+      if (feedWindow.hasPrevious) {
+        if (!options.silent) return this.loadTimeline(query);
+        return;
+      }
       const requestVersion = nextRequestVersion(this, "timeline");
-      const preserveLoadedCursor = this.timelineLoadedMore;
+      const preserveLoadedCursor = this.timelineLoadedMore || this.timeline.length > 0;
       const previousHasMore = this.timelineHasMore;
       const previousCursorFeedTime = this.timelineNextCursorFeedTime;
       const previousCursorItemId = this.timelineNextCursorItemId;
@@ -221,20 +286,25 @@ export const useInspirationSubscriptionStore = defineStore("inspiration-subscrip
         this.timelineError = "";
       }
       try {
-        const page = await listInspirationSubscriptions(query);
-        if (isCurrentRequest(this, "timeline", requestVersion)) {
-          this.timeline = mergeTimelineFirstPage(this.timeline, Array.isArray(page.items) ? page.items : []);
-          if (preserveLoadedCursor) {
-            this.timelineHasMore = previousHasMore;
-            this.timelineNextCursorFeedTime = previousCursorFeedTime;
-            this.timelineNextCursorItemId = previousCursorItemId;
-          } else {
-            this.timelineHasMore = Boolean(page.hasMore);
-            this.timelineNextCursorFeedTime = String(page.nextCursorFeedTime || "");
-            this.timelineNextCursorItemId = page.nextCursorItemId;
+        return await feedWindow.run(async () => {
+          const page = await listInspirationSubscriptions(query);
+          if (isCurrentRequest(this, "timeline", requestVersion)) {
+            const boundedItems = await feedWindow.prepend(mergeTimelineFirstPage(this.timeline, Array.isArray(page.items) ? page.items : []));
+            if (!isCurrentRequest(this, "timeline", requestVersion)) return page;
+            this.timeline = boundedItems;
+            if (preserveLoadedCursor) {
+              this.timelineHasMore = previousHasMore || feedWindow.hasNext;
+              this.timelineNextCursorFeedTime = previousCursorFeedTime;
+              this.timelineNextCursorItemId = previousCursorItemId;
+            } else {
+              feedWindow.backendHasMore = Boolean(page.hasMore);
+              this.timelineHasMore = feedWindow.hasNext || Boolean(page.hasMore);
+              this.timelineNextCursorFeedTime = String(page.nextCursorFeedTime || "");
+              this.timelineNextCursorItemId = page.nextCursorItemId;
+            }
           }
-        }
-        return page;
+          return page;
+        });
       } catch (error) {
         if (isCurrentRequest(this, "timeline", requestVersion) && !options.silent) {
           this.timelineError = errorMessage(error, "订阅内容刷新失败");
@@ -249,6 +319,8 @@ export const useInspirationSubscriptionStore = defineStore("inspiration-subscrip
 
     /** 按媒体单元加载图片订阅工作区。 */
     async loadImageTimeline(query: InspirationImageMediaQuery = {}) {
+      resetWindow(this, "imageTimeline");
+      const feedWindow = windows(this).imageTimeline;
       const requestVersion = nextRequestVersion(this, "imageTimeline");
       this.imageTimelineRefreshing = false;
       this.imageTimelineLoading = true;
@@ -260,16 +332,19 @@ export const useInspirationSubscriptionStore = defineStore("inspiration-subscrip
       this.imageTimelineNextCursorItemId = undefined;
       this.imageTimelineNextCursorMediaKey = "";
       try {
-        const page = await listInspirationImageMedia(query);
-        if (isCurrentRequest(this, "imageTimeline", requestVersion)) {
-          this.imageTimeline = Array.isArray(page.items) ? page.items : [];
-          this.imageTimelineHasMore = Boolean(page.hasMore);
-          this.imageTimelineLoadedMore = false;
-          this.imageTimelineNextCursorFeedTime = String(page.nextCursorFeedTime || "");
-          this.imageTimelineNextCursorItemId = page.nextCursorItemId;
-          this.imageTimelineNextCursorMediaKey = String(page.nextCursorMediaKey || "");
-        }
-        return page;
+        return await feedWindow.run(async () => {
+          const page = await listInspirationImageMedia(query);
+          if (isCurrentRequest(this, "imageTimeline", requestVersion)) {
+            this.imageTimeline = Array.isArray(page.items) ? page.items : [];
+            this.imageTimelineHasMore = Boolean(page.hasMore);
+            this.imageTimelineLoadedMore = false;
+            feedWindow.backendHasMore = Boolean(page.hasMore);
+            this.imageTimelineNextCursorFeedTime = String(page.nextCursorFeedTime || "");
+            this.imageTimelineNextCursorItemId = page.nextCursorItemId;
+            this.imageTimelineNextCursorMediaKey = String(page.nextCursorMediaKey || "");
+          }
+          return page;
+        });
       } catch (error) {
         if (isCurrentRequest(this, "imageTimeline", requestVersion)) {
           this.imageTimeline = [];
@@ -289,31 +364,45 @@ export const useInspirationSubscriptionStore = defineStore("inspiration-subscrip
         this.imageTimelineLoading ||
         this.imageTimelineRefreshing ||
         !this.imageTimelineHasMore ||
-        !this.imageTimelineNextCursorItemId
+        (!this.imageTimelineNextCursorItemId && !windows(this).imageTimeline.hasNext)
       ) {
         return;
       }
       const requestVersion = nextRequestVersion(this, "imageTimeline");
       this.imageTimelineLoading = true;
+      const feedWindow = windows(this).imageTimeline;
       try {
-        const page = await listInspirationImageMedia({
-          ...query,
-          cursorFeedTime: this.imageTimelineNextCursorFeedTime,
-          cursorItemId: this.imageTimelineNextCursorItemId,
-          cursorMediaKey: this.imageTimelineNextCursorMediaKey,
+        return await feedWindow.run(async () => {
+          if (feedWindow.hasNext) {
+            const restored = await feedWindow.next(this.imageTimeline);
+            if (isCurrentRequest(this, "imageTimeline", requestVersion)) {
+              this.imageTimeline = restored;
+              this.imageTimelineHasMore = feedWindow.hasNext || feedWindow.backendHasMore;
+            }
+            return;
+          }
+          const page = await listInspirationImageMedia({
+            ...query,
+            cursorFeedTime: this.imageTimelineNextCursorFeedTime,
+            cursorItemId: this.imageTimelineNextCursorItemId,
+            cursorMediaKey: this.imageTimelineNextCursorMediaKey,
+          });
+          if (isCurrentRequest(this, "imageTimeline", requestVersion)) {
+            const boundedItems = await feedWindow.append(mergeItems(
+              this.imageTimeline,
+              Array.isArray(page.items) ? page.items : [],
+              (item) => `${item.itemId}:${item.media.mediaKey}`
+            ));
+            if (!isCurrentRequest(this, "imageTimeline", requestVersion)) return;
+            this.imageTimeline = boundedItems;
+            feedWindow.backendHasMore = Boolean(page.hasMore);
+            this.imageTimelineHasMore = Boolean(page.hasMore);
+            this.imageTimelineLoadedMore = true;
+            this.imageTimelineNextCursorFeedTime = String(page.nextCursorFeedTime || "");
+            this.imageTimelineNextCursorItemId = page.nextCursorItemId;
+            this.imageTimelineNextCursorMediaKey = String(page.nextCursorMediaKey || "");
+          }
         });
-        if (isCurrentRequest(this, "imageTimeline", requestVersion)) {
-          this.imageTimeline = mergeItems(
-            this.imageTimeline,
-            Array.isArray(page.items) ? page.items : [],
-            (item) => `${item.itemId}:${item.media.mediaKey}`
-          );
-          this.imageTimelineHasMore = Boolean(page.hasMore);
-          this.imageTimelineLoadedMore = true;
-          this.imageTimelineNextCursorFeedTime = String(page.nextCursorFeedTime || "");
-          this.imageTimelineNextCursorItemId = page.nextCursorItemId;
-          this.imageTimelineNextCursorMediaKey = String(page.nextCursorMediaKey || "");
-        }
       } catch (error) {
         if (isCurrentRequest(this, "imageTimeline", requestVersion)) {
           this.timelineError = errorMessage(error, "更多图片订阅加载失败");
@@ -329,8 +418,13 @@ export const useInspirationSubscriptionStore = defineStore("inspiration-subscrip
     /** 静默刷新图片媒体第一页，并保留已经下滑的历史游标。 */
     async refreshImageTimeline(query: InspirationImageMediaQuery = {}, options: TimelineRefreshOptions = {}) {
       if (this.imageTimelineLoading || this.imageTimelineRefreshing) return;
+      const feedWindow = windows(this).imageTimeline;
+      if (feedWindow.hasPrevious) {
+        if (!options.silent) return this.loadImageTimeline(query);
+        return;
+      }
       const requestVersion = nextRequestVersion(this, "imageTimeline");
-      const preserveLoadedCursor = this.imageTimelineLoadedMore;
+      const preserveLoadedCursor = this.imageTimelineLoadedMore || this.imageTimeline.length > 0;
       const previousHasMore = this.imageTimelineHasMore;
       const previousCursorFeedTime = this.imageTimelineNextCursorFeedTime;
       const previousCursorItemId = this.imageTimelineNextCursorItemId;
@@ -338,25 +432,30 @@ export const useInspirationSubscriptionStore = defineStore("inspiration-subscrip
       this.imageTimelineRefreshing = true;
       if (!options.silent) this.timelineError = "";
       try {
-        const page = await listInspirationImageMedia(query);
-        if (isCurrentRequest(this, "imageTimeline", requestVersion)) {
-          this.imageTimeline = mergeImageTimelineFirstPage(
-            this.imageTimeline,
-            Array.isArray(page.items) ? page.items : []
-          );
-          if (preserveLoadedCursor) {
-            this.imageTimelineHasMore = previousHasMore;
-            this.imageTimelineNextCursorFeedTime = previousCursorFeedTime;
-            this.imageTimelineNextCursorItemId = previousCursorItemId;
-            this.imageTimelineNextCursorMediaKey = previousCursorMediaKey;
-          } else {
-            this.imageTimelineHasMore = Boolean(page.hasMore);
-            this.imageTimelineNextCursorFeedTime = String(page.nextCursorFeedTime || "");
-            this.imageTimelineNextCursorItemId = page.nextCursorItemId;
-            this.imageTimelineNextCursorMediaKey = String(page.nextCursorMediaKey || "");
+        return await feedWindow.run(async () => {
+          const page = await listInspirationImageMedia(query);
+          if (isCurrentRequest(this, "imageTimeline", requestVersion)) {
+            const boundedItems = await feedWindow.prepend(mergeImageTimelineFirstPage(
+              this.imageTimeline,
+              Array.isArray(page.items) ? page.items : []
+            ));
+            if (!isCurrentRequest(this, "imageTimeline", requestVersion)) return page;
+            this.imageTimeline = boundedItems;
+            if (preserveLoadedCursor) {
+              this.imageTimelineHasMore = previousHasMore || feedWindow.hasNext;
+              this.imageTimelineNextCursorFeedTime = previousCursorFeedTime;
+              this.imageTimelineNextCursorItemId = previousCursorItemId;
+              this.imageTimelineNextCursorMediaKey = previousCursorMediaKey;
+            } else {
+              feedWindow.backendHasMore = Boolean(page.hasMore);
+              this.imageTimelineHasMore = feedWindow.hasNext || Boolean(page.hasMore);
+              this.imageTimelineNextCursorFeedTime = String(page.nextCursorFeedTime || "");
+              this.imageTimelineNextCursorItemId = page.nextCursorItemId;
+              this.imageTimelineNextCursorMediaKey = String(page.nextCursorMediaKey || "");
+            }
           }
-        }
-        return page;
+          return page;
+        });
       } catch (error) {
         if (isCurrentRequest(this, "imageTimeline", requestVersion) && !options.silent) {
           this.timelineError = errorMessage(error, "图片订阅刷新失败");
@@ -366,6 +465,30 @@ export const useInspirationSubscriptionStore = defineStore("inspiration-subscrip
         if (isCurrentRequest(this, "imageTimeline", requestVersion)) {
           this.imageTimelineRefreshing = false;
         }
+      }
+    },
+
+    /** 靠近当前窗口顶部时恢复上一段历史，不增加响应式数组上限。 */
+    async restorePreviousWindow(scope: FeedWindowScope) {
+      const feedWindow = windows(this)[scope];
+      if (!feedWindow.hasPrevious || this[`${scope}Loading`] || this[`${scope}Refreshing`]) return;
+      const version = nextRequestVersion(this, scope);
+      this[`${scope}Loading`] = true;
+      try {
+        return await feedWindow.run(async () => {
+          if (scope === "timeline") {
+            const items = await windows(this).timeline.previous(this.timeline);
+            if (isCurrentRequest(this, scope, version)) this.timeline = items;
+          } else {
+            const items = await windows(this).imageTimeline.previous(this.imageTimeline);
+            if (isCurrentRequest(this, scope, version)) this.imageTimeline = items;
+          }
+          if (isCurrentRequest(this, scope, version)) this[`${scope}HasMore`] = true;
+        });
+      } catch (error) {
+        if (isCurrentRequest(this, scope, version)) this.timelineError = errorMessage(error, "订阅历史加载失败");
+      } finally {
+        if (isCurrentRequest(this, scope, version)) this[`${scope}Loading`] = false;
       }
     },
 
@@ -403,18 +526,10 @@ export const useInspirationSubscriptionStore = defineStore("inspiration-subscrip
 
     /** 推进单频道已读游标，并同步菜单和当前内容视图。 */
     async markItemRead(channelId: InspirationTargetId, itemId: InspirationTargetId) {
+      const workspaceKey = this.workspaceKey;
       const follow = await readInspirationChannel(channelId, itemId);
+      if (workspaceKey !== this.workspaceKey) return;
       useInspirationFollowStore().upsertFollow(follow);
-      this.timeline = this.timeline.map((item) =>
-        String(item.channelId) === String(channelId) && String(item.itemId) === String(itemId)
-          ? { ...item, unread: false }
-          : item
-      );
-      this.imageTimeline = this.imageTimeline.map((item) =>
-        String(item.channelId) === String(channelId) && String(item.itemId) === String(itemId)
-          ? { ...item, unread: false }
-          : item
-      );
       if (
         this.subscriptionDetail
         && String(this.subscriptionDetail.channelId) === String(channelId)
@@ -422,15 +537,16 @@ export const useInspirationSubscriptionStore = defineStore("inspiration-subscrip
       ) {
         this.subscriptionDetail.unread = false;
       }
+      await markWindowItemsRead(this, channelId, itemId);
     },
 
     /** 将单个频道或全部订阅按频道标记为已读。 */
     async markAllRead(channelId?: InspirationTargetId) {
+      const workspaceKey = this.workspaceKey;
       const follows = await readAllInspirationChannels(channelId);
+      if (workspaceKey !== this.workspaceKey) return;
       useInspirationFollowStore().replaceFollows(follows);
-      this.timeline = this.timeline.map((item) =>
-        channelId === undefined || String(item.channelId) === String(channelId) ? { ...item, unread: false } : item
-      );
+      await markWindowItemsRead(this, channelId);
     },
   },
 });

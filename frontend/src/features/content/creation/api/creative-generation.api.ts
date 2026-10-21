@@ -3,7 +3,7 @@ import { apiGet, apiPostJson } from "@/shared/api/request";
 
 /** 全部 Long ID/CAS 保持字符串；引用的是生成时基线，不是当前工作稿。 */
 export interface CreativeGenerationRequest {
-  schemaVersion: 1 | 2;
+  schemaVersion: 1 | 2 | 3;
   briefVersionId: string;
   inputHash: string;
   contentItemId: string;

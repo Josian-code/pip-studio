@@ -14,7 +14,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
-@TableName("tb_workspace_credential")
+@TableName("tb_platform_account")
 @Schema(name = "TbWorkspaceCredential", description = "Workspace 凭据表")
 public class TbWorkspaceCredential extends BaseEntity {
 

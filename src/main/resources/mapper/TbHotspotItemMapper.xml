@@ -305,6 +305,54 @@
         DO NOTHING
     </insert>
 
+    <!-- 只刷新已存在且非运行字段未变的条目；乐观版本冲突交由采集事务回滚重试。 -->
+    <select id="updateRuntimeBatch" resultType="com.pip.studio.module.inspiration.entity.TbHotspotItem"
+            affectData="true" flushCache="true">
+        UPDATE tb_hotspot_item target
+        SET f_heat_score = v.f_heat_score,
+            f_heat_change = CASE WHEN v.f_display_status = 'active' THEN target.f_heat_change ELSE v.f_heat_change END,
+            f_heat_score_time = v.f_heat_score_time,
+            f_trend_status = v.f_trend_status,
+            f_last_seen_time = v.f_last_seen_time,
+            f_display_status = v.f_display_status,
+            f_suppression_reason = v.f_suppression_reason,
+            f_merge_evidence_json = v.f_merge_evidence_json,
+            f_refresh_time = GREATEST(COALESCE(target.f_refresh_time, 0), COALESCE(v.f_refresh_time, 0)),
+            f_version = target.f_version + 1,
+            f_update_time = CURRENT_TIMESTAMP
+        FROM (VALUES
+            <foreach collection="items" item="item" separator=",">
+                (
+                    #{item.id}::bigint,
+                    #{item.version}::bigint,
+                    #{item.heatScore}::numeric,
+                    #{item.heatChange}::numeric,
+                    #{item.heatScoreTime}::timestamp,
+                    #{item.trendStatus}::text,
+                    #{item.lastSeenTime}::timestamp,
+                    #{item.displayStatus}::text,
+                    #{item.suppressionReason}::text,
+                    #{item.mergeEvidenceJson}::jsonb,
+                    #{item.refreshTime}::bigint
+                )
+            </foreach>
+        ) v(
+            f_id,
+            f_version,
+            f_heat_score,
+            f_heat_change,
+            f_heat_score_time,
+            f_trend_status,
+            f_last_seen_time,
+            f_display_status,
+            f_suppression_reason,
+            f_merge_evidence_json,
+            f_refresh_time
+        )
+        WHERE target.f_id = v.f_id AND target.f_version = v.f_version AND target.f_deleted = 0
+        RETURNING target.f_id AS "id", target.f_item_fingerprint AS "itemFingerprint", target.f_version AS "version", target.f_refresh_time AS "refreshTime"
+    </select>
+
     <select id="upsertBatch"
             resultType="com.pip.studio.module.inspiration.entity.TbHotspotItem"
             affectData="true"
@@ -455,6 +503,20 @@
         LIMIT #{limit}
     </select>
 
+    <select id="listHeatRecalculationCandidatesAfter"
+            resultMap="hotspotItemResultMap">
+        SELECT
+            <include refid="heatRecalculationColumns"/>
+        FROM tb_hotspot_item h
+        WHERE h.f_display_status IN ('active', 'suppressed')
+          AND h.f_last_seen_time &gt;= #{cutoffTime}
+          AND h.f_deleted = 0
+          AND h.f_refresh_time = 1
+          AND h.f_id &gt; #{afterId}
+        ORDER BY h.f_id
+        LIMIT #{limit}
+    </select>
+
     <select id="findOldestHeatRecalculationDirtyTime"
             resultType="java.time.LocalDateTime">
         SELECT MIN(h.f_update_time)
@@ -510,31 +572,43 @@
     </select>
 
     <update id="markDecayHotspotsDirty">
+        <!-- 采集中的热点留给下一轮衰减扫描，避免与批量 upsert 交叉等待行锁。 -->
+        WITH candidates AS MATERIALIZED (
+            SELECT h.f_id
+            FROM tb_hotspot_item h
+            WHERE h.f_display_status IN ('active', 'suppressed')
+              AND h.f_last_seen_time &gt;= #{cutoffTime}
+              AND h.f_deleted = 0
+              AND h.f_refresh_time = 0
+              AND EXISTS (
+                  SELECT 1
+                  FROM tb_inspiration_channel_item ci
+                  JOIN tb_inspiration_channel c
+                    ON c.f_id = ci.f_channel_id
+                   AND c.f_deleted = 0
+                  WHERE ci.f_deleted = 0
+                    AND ci.f_presence_status IN ('off_board', 'stale')
+                    AND ci.f_heat_score &gt; 0
+                    AND ci.f_expire_time &gt; #{calculatedAt}
+                    AND GREATEST(
+                        ci.f_last_seen_time
+                            + GREATEST(600, COALESCE(c.f_refresh_interval_seconds, 1800) * 2)
+                              * INTERVAL '1 second',
+                        COALESCE(h.f_heat_score_time, #{cutoffTime})
+                            + GREATEST(600, COALESCE(c.f_refresh_interval_seconds, 1800))
+                              * INTERVAL '1 second'
+                    ) &lt;= #{calculatedAt}
+                    AND h.f_source_channel_item_ids_json @&gt; jsonb_build_array(ci.f_id)
+              )
+            ORDER BY h.f_id
+            FOR UPDATE OF h SKIP LOCKED
+        )
         UPDATE tb_hotspot_item h
         SET f_refresh_time = 1,
             f_version = h.f_version + 1,
             f_update_time = CURRENT_TIMESTAMP
-        FROM tb_inspiration_channel_item ci
-        JOIN tb_inspiration_channel c
-          ON c.f_id = ci.f_channel_id
-         AND c.f_deleted = 0
-        WHERE h.f_display_status IN ('active', 'suppressed')
-          AND h.f_last_seen_time &gt;= #{cutoffTime}
-          AND h.f_deleted = 0
-          AND h.f_refresh_time = 0
-          AND ci.f_deleted = 0
-          AND ci.f_presence_status IN ('off_board', 'stale')
-          AND ci.f_heat_score &gt; 0
-          AND ci.f_expire_time &gt; #{calculatedAt}
-          AND GREATEST(
-              ci.f_last_seen_time
-                  + GREATEST(600, COALESCE(c.f_refresh_interval_seconds, 1800) * 2)
-                    * INTERVAL '1 second',
-              COALESCE(h.f_heat_score_time, #{cutoffTime})
-                  + GREATEST(600, COALESCE(c.f_refresh_interval_seconds, 1800))
-                    * INTERVAL '1 second'
-          ) &lt;= #{calculatedAt}
-          AND h.f_source_channel_item_ids_json @&gt; jsonb_build_array(ci.f_id)
+        FROM candidates
+        WHERE h.f_id = candidates.f_id
     </update>
 
     <update id="markHotspotsDirtyByPlatformIds">
@@ -577,21 +651,18 @@
     </update>
 
     <update id="updateIncrementalHeat">
-        UPDATE tb_hotspot_item h
-        SET
-            f_heat_score = facts.heat_score,
-            f_heat_change = facts.heat_change,
-            f_heat_score_time = #{calculatedAt},
-            f_channel_coverage_count = facts.channel_count,
-            f_platform_coverage_count = facts.platform_count,
-            f_trend_status = facts.trend_status,
-            f_display_status = facts.display_status,
-            f_suppression_reason = facts.suppression_reason,
-            f_merge_evidence_json = facts.merge_evidence_json,
-            f_refresh_time = 0,
-            f_version = h.f_version + 1,
-            f_update_time = CURRENT_TIMESTAMP
-        FROM (
+        WITH facts(
+            hotspot_item_id,
+            version_no,
+            heat_score,
+            heat_change,
+            channel_count,
+            platform_count,
+            trend_status,
+            display_status,
+            suppression_reason,
+            merge_evidence_json
+        ) AS (
             VALUES
             <foreach collection="items" item="item" separator=",">
                 (
@@ -607,18 +678,36 @@
                     #{item.mergeEvidenceJson,typeHandler=com.pip.studio.config.mybatis.handler.PostgresJsonbTypeHandler}::jsonb
                 )
             </foreach>
-        ) AS facts(
-            hotspot_item_id,
-            version_no,
-            heat_score,
-            heat_change,
-            channel_count,
-            platform_count,
-            trend_status,
-            display_status,
-            suppression_reason,
-            merge_evidence_json
+        ),
+        locked_targets AS MATERIALIZED (
+            <!-- 写回事务内跳过采集持有的行锁，避免 changed/unchanged 两批交叉等待。 -->
+            SELECT h.f_id
+            FROM tb_hotspot_item h
+            JOIN facts ON h.f_id = facts.hotspot_item_id
+            WHERE h.f_version = facts.version_no
+              AND h.f_deleted = 0
+              <if test="requireDirty">
+              AND h.f_refresh_time = 1
+              </if>
+            ORDER BY h.f_id
+            FOR UPDATE OF h SKIP LOCKED
         )
+        UPDATE tb_hotspot_item h
+        SET
+            f_heat_score = facts.heat_score,
+            f_heat_change = facts.heat_change,
+            f_heat_score_time = #{calculatedAt},
+            f_channel_coverage_count = facts.channel_count,
+            f_platform_coverage_count = facts.platform_count,
+            f_trend_status = facts.trend_status,
+            f_display_status = facts.display_status,
+            f_suppression_reason = facts.suppression_reason,
+            f_merge_evidence_json = facts.merge_evidence_json,
+            f_refresh_time = 0,
+            f_version = h.f_version + 1,
+            f_update_time = CURRENT_TIMESTAMP
+        FROM facts
+        JOIN locked_targets target ON target.f_id = facts.hotspot_item_id
         WHERE h.f_id = facts.hotspot_item_id
           AND h.f_version = facts.version_no
           AND h.f_deleted = 0
@@ -638,14 +727,27 @@
     </update>
 
     <update id="clearHeatRecalculationDirty">
-        UPDATE tb_hotspot_item h
-        SET f_refresh_time = 0
-        FROM (
+        WITH facts(hotspot_item_id, version_no) AS (
             VALUES
             <foreach collection="items" item="item" separator=",">
                 (#{item.id}::bigint, #{item.version}::bigint)
             </foreach>
-        ) AS facts(hotspot_item_id, version_no)
+        ),
+        locked_targets AS MATERIALIZED (
+            <!-- 忙碌行保留脏标记，下轮重新读取版本并计算。 -->
+            SELECT h.f_id
+            FROM tb_hotspot_item h
+            JOIN facts ON h.f_id = facts.hotspot_item_id
+            WHERE h.f_version = facts.version_no
+              AND h.f_refresh_time = 1
+              AND h.f_deleted = 0
+            ORDER BY h.f_id
+            FOR UPDATE OF h SKIP LOCKED
+        )
+        UPDATE tb_hotspot_item h
+        SET f_refresh_time = 0
+        FROM facts
+        JOIN locked_targets target ON target.f_id = facts.hotspot_item_id
         WHERE h.f_id = facts.hotspot_item_id
           AND h.f_version = facts.version_no
           AND h.f_refresh_time = 1
@@ -1800,5 +1902,91 @@
         <if test="channelKey != null and channelKey != ''">
             AND c.f_channel_key = #{channelKey}
         </if>
+    </select>
+    <select id="selectForIndustryCorrection" resultMap="hotspotItemResultMap">
+        SELECT <include refid="globalHotspotColumns"/>
+        FROM tb_hotspot_item h
+        WHERE h.f_id = #{itemId} AND h.f_deleted = 0
+        FOR UPDATE OF h
+    </select>
+
+    <!-- 仍有未过期来源的热点可能正由采集事务推进，不能按旧聚合时间回收。 -->
+    <sql id="noLiveRetentionSource">
+        AND NOT EXISTS (
+            SELECT 1
+            FROM jsonb_array_elements_text(
+                CASE WHEN jsonb_typeof(h.f_source_channel_item_ids_json) = 'array'
+                     THEN h.f_source_channel_item_ids_json ELSE '[]'::jsonb END
+            ) source(source_id)
+            JOIN tb_inspiration_channel_item ci
+              ON ci.f_id = CASE WHEN source_id ~ '^[0-9]+$' THEN source_id::bigint END
+            WHERE ci.f_deleted = 0
+              AND ci.f_expire_time &gt; #{now}
+        )
+    </sql>
+
+    <select id="expireOutsideRetentionWindow" resultType="java.lang.Long"
+            affectData="true" flushCache="true">
+        WITH candidates AS (
+            SELECT h.f_id
+            FROM tb_hotspot_item h
+            WHERE h.f_deleted = 0
+              AND h.f_first_seen_time &lt; #{cutoff}
+              AND h.f_last_seen_time &lt; #{cutoff}
+              AND h.f_display_status IN ('active', 'suppressed', 'expired')
+              AND (h.f_display_status &lt;&gt; 'expired' OR h.f_refresh_time &lt;&gt; 0)
+              <if test="afterId != null">AND h.f_id &gt; #{afterId}</if>
+              <include refid="noLiveRetentionSource"/>
+            ORDER BY h.f_id
+            LIMIT #{limit}
+            FOR UPDATE OF h SKIP LOCKED
+        )
+        UPDATE tb_hotspot_item h
+        SET f_display_status = 'expired',
+            f_trend_status = 'expired',
+            f_heat_score = 0,
+            f_heat_score_time = #{now},
+            f_refresh_time = 0,
+            f_version = h.f_version + 1,
+            f_update_time = #{now}
+        FROM candidates
+        WHERE h.f_id = candidates.f_id
+          AND h.f_deleted = 0
+          AND h.f_first_seen_time &lt; #{cutoff}
+          AND h.f_last_seen_time &lt; #{cutoff}
+        RETURNING h.f_id
+    </select>
+
+    <sql id="expiredRetentionHotspotConditions">
+        h.f_first_seen_time &lt; #{cutoff}
+        AND h.f_last_seen_time &lt; #{cutoff}
+        AND (h.f_deleted = 1 OR h.f_display_status IN ('expired', 'suppressed', 'deleted', 'retracted'))
+        AND NOT EXISTS (
+            SELECT 1 FROM tb_inspiration_industry_relation relation
+            WHERE relation.f_target_type = 'hotspot_item'
+              AND relation.f_target_id = h.f_id
+              AND relation.f_match_type = 'manual'
+        )
+        <include refid="noLiveRetentionSource"/>
+    </sql>
+
+    <select id="listExpiredRetentionCandidates" resultType="java.lang.Long">
+            SELECT h.f_id
+            FROM tb_hotspot_item h
+            WHERE <include refid="expiredRetentionHotspotConditions"/>
+            ORDER BY h.f_id
+            LIMIT #{limit}
+            FOR UPDATE OF h SKIP LOCKED
+    </select>
+
+    <select id="physicalDeleteExpiredRetentionItems" resultType="java.lang.Long"
+            affectData="true" flushCache="true">
+        DELETE FROM tb_hotspot_item h
+        WHERE h.f_id IN
+        <foreach collection="itemIds" item="itemId" open="(" separator="," close=")">
+            #{itemId}
+        </foreach>
+          AND <include refid="expiredRetentionHotspotConditions"/>
+        RETURNING h.f_id
     </select>
 </mapper>

@@ -820,6 +820,48 @@ public class CommandService {
     }
 
     /**
+     * 收敛账号参数 Owner 已确定无法执行的原确认，须在写入事务回滚后加入独立收尾事务。
+     *
+     * @param context 原空间及确认操作者，仍须有账号维护权限
+     * @param commandId 原参数保存意图
+     * @param accountId Owner 在原账号锁内复核的目标
+     * @param reason 仅允许不可恢复的 CAS 或确认过期码，不接受秘密、异常文字或外部响应
+     * @return 本次是否成功迁移终态；已成功或已失败返回 false，避免重复 Owner 审计
+     */
+    @Transactional(propagation = Propagation.MANDATORY, rollbackFor = Exception.class)
+    public boolean failConfirmedAccountParameters(WorkspaceRequestContext context, Long commandId, Long accountId, Code reason) {
+        requireWorkspaceMember(context);
+        requireActionPermission(context, AccountCommandTypeEnum.PARAMETERS_SAVE.getValue());
+        if (reason != Code.ACCOUNT_CREDENTIAL_VERSION_CONFLICT && reason != Code.ACCOUNT_CREDENTIAL_CONFIRMATION_INVALID) {
+            throw new BusinessException(Code.COMMAND_STATUS_INVALID);
+        }
+        var command = commandRequestMapper.lockAccountParametersCommand(context.getWorkspaceId(), commandId);
+        if (command == null || !Objects.equals(command.getOperatorUserId(), context.getOperatorUserId())
+                || !Objects.equals(command.getActivePlatformAccountId(), accountId)
+                || !Boolean.TRUE.equals(command.getRequiresConfirmation()) || command.getConfirmedTime() == null
+                || command.getVersion() == null) throw new BusinessException(Code.COMMAND_STATUS_INVALID);
+        // 原执行或另一实例已收敛时不覆盖终态、不重复记审计。
+        if (STATUS_SUCCEEDED.equals(command.getStatus()) || STATUS_FAILED.equals(command.getStatus())) return false;
+        if (!STATUS_APPROVED.equals(command.getStatus())) throw new BusinessException(Code.COMMAND_STATUS_INVALID);
+        var result = JsonPayloads.objectNode().put("accountId", accountId.toString()).put("errorCode", reason.name());
+        int affected = commandRequestMapper.update(null, new LambdaUpdateWrapper<TbCommandRequest>()
+                .eq(TbCommandRequest::getWorkspaceId, context.getWorkspaceId()).eq(TbCommandRequest::getId, commandId)
+                .eq(TbCommandRequest::getOperatorUserId, context.getOperatorUserId())
+                .eq(TbCommandRequest::getActivePlatformAccountId, accountId)
+                .eq(TbCommandRequest::getCommandType, AccountCommandTypeEnum.PARAMETERS_SAVE.getValue())
+                .eq(TbCommandRequest::getStatus, STATUS_APPROVED).eq(TbCommandRequest::getVersion, command.getVersion())
+                .set(TbCommandRequest::getStatus, STATUS_FAILED)
+                .set(TbCommandRequest::getResultJson, result.toString()).set(TbCommandRequest::getErrorCode, reason.name())
+                .set(TbCommandRequest::getErrorMessage, reason.getMessage())
+                .set(TbCommandRequest::getVersion, command.getVersion() + 1)
+                .set(TbCommandRequest::getUpdateUserId, context.getOperatorUserId())
+                .set(TbCommandRequest::getUpdateTime, LocalDateTime.now()));
+        if (affected != 1) throw new BusinessException(Code.COMMAND_STATUS_INVALID);
+        recordAudit(context, command, STATUS_APPROVED, STATUS_FAILED, "account.parameters.command.fail");
+        return true;
+    }
+
+    /**
      * 按发布 Owner 的完整目标摘要结束 Command，与计划状态及审计同事务提交。
      * 仅供内部事实收尾，不发起外部动作；原操作者离开空间后仍可记录已确认动作的结果。
      *

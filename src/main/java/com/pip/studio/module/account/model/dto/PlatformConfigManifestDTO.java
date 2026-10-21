@@ -16,7 +16,7 @@ import java.util.List;
 /** 可移植的全局配置清单；没有租户、凭据、部署地址、启停开关或已验证标记。 */
 public record PlatformConfigManifestDTO(
         @Schema(description = "配置包格式版本：1 仅原规则，2 可含规则 v1/v2") int formatVersion,
-        @NotBlank @Pattern(regexp = "[a-z][a-z0-9_]{1,63}")
+        @NotBlank @Pattern(regexp = "[a-z][a-z0-9_]{0,63}")
         @Schema(description = "真实平台稳定身份，不接受品牌别名") String platformKey,
         @NotBlank @Size(max = 128)
         @Schema(description = "平台名称；已存在平台导入时保留原名称") String name,
