@@ -1,6 +1,7 @@
 .writer-result-shell {
   grid-area: preview;
   min-width: 0;
+  container-type: inline-size;
   padding: 0 !important;
   border: 0 !important;
   background: transparent !important;
@@ -8,11 +9,11 @@
 }
 
 .writer-preview-workspace {
-  --workbench-preview-height: 1120px;
+  --workbench-preview-height: max(620px, calc(100dvh - 240px));
 
   position: relative;
   display: grid !important;
-  grid-template-columns: minmax(280px, 0.78fr) minmax(500px, 1.42fr) minmax(280px, 0.78fr) !important;
+  grid-template-columns: minmax(240px, 300px) minmax(494px, 1fr) minmax(240px, 320px) !important;
   align-items: stretch !important;
   gap: 18px !important;
   min-width: 0 !important;
@@ -69,14 +70,22 @@
 .writer-preview-workspace :deep(.writer-preview-result-panel .desktop-template-preview-pane),
 .writer-preview-workspace :deep(.writer-preview-result-panel .composed-template-preview-pane) {
   flex: 1 1 auto !important;
-  min-height: 0 !important;
+  min-height: max-content !important;
+  height: auto;
+  max-height: none;
+  align-items: flex-start;
+  overflow-x: auto;
+  box-sizing: border-box;
+  padding: 8px 18px 24px;
 }
 
 .writer-preview-workspace :deep(.writer-preview-result-panel .app-phone-preview) {
-  width: min(430px, 100%) !important;
-  height: 931.67px !important;
-  max-height: 100% !important;
-  min-height: 0 !important;
+  width: 430px;
+  max-width: none;
+  margin-inline: auto;
+  height: auto;
+  max-height: none;
+  --phone-preview-shadow: 0 6px 12px rgb(29 29 31 / 12%);
 }
 
 .writer-preview-workspace :deep(.writer-preview-result-panel .writer-phone-preview-body .stream-preview-frame) {
@@ -103,7 +112,20 @@
   display: none !important;
 }
 
-@media (width <= 1180px) {
+.writer-preview-workspace :deep(.writer-preview-result-panel) {
+  height: auto;
+  min-height: var(--workbench-preview-height);
+}
+
+@container (width >= 1010px) {
+  .writer-preview-workspace :deep(.writer-plan-result-panel),
+  .writer-preview-workspace :deep(.writer-components-result-panel) {
+    height: 100%;
+    contain: size;
+  }
+}
+
+@container (width < 1010px) {
   .writer-preview-workspace {
     display: grid !important;
     grid-template-columns: 1fr !important;
@@ -114,8 +136,8 @@
     min-height: 680px;
   }
 
-  :deep(.writer-preview-result-panel) {
-    min-height: 760px;
+  .writer-preview-workspace :deep(.writer-preview-result-panel) {
+    order: 0;
   }
 
   :deep(.writer-plan-sidebar),

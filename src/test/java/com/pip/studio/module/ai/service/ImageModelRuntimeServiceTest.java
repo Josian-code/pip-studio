@@ -13,12 +13,35 @@ import org.mockito.ArgumentCaptor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.never;
 
 class ImageModelRuntimeServiceTest {
+
+    @Test
+    void frozenImageUsesExplicitWorkspaceAndVersionThroughOriginalProviderClient() {
+        var workspaces = mock(WorkspaceService.class);
+        var profiles = mock(ModelProfileService.class);
+        var client = mock(ImageModelGenerationClient.class);
+        var audit = mock(AuditLogService.class);
+        var context = WorkspaceRequestContext.builder().workspaceId(11L).operatorUserId(12L).build();
+        var input = WorkspaceImageModelInvocationServiceTest.input(3L);
+        when(profiles.resolveFrozenImageProfilePayload(11L, 21L, 3L)).thenReturn(imageProfile().put("provider", "openai").put("model", "model"));
+        byte[] image = {1, 2, 3};
+        when(client.generateOpenAiImage(any())).thenReturn(image);
+        var runtime = new ImageModelRuntimeService(workspaces, profiles, audit, client);
+
+        assertThat(runtime.invokeFrozenImage(context, input)).isSameAs(image);
+        verify(profiles).resolveFrozenImageProfilePayload(11L, 21L, 3L);
+        verify(workspaces, never()).ensureDefaultWorkspaceId(any(), any());
+        verify(profiles, never()).resolveImageProfilePayload(any());
+        verify(audit).recordWorkspaceAction(eq(context), eq("modelProfile"), eq(0L), eq("ai.imageModel.generate"),
+                eq("requesting"), eq("succeeded"), any());
+    }
 
     @Test
     void resolveActiveImageProfileUsesWorkspaceModelProfile() {

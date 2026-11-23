@@ -30,7 +30,7 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class InspirationHtmlSubscriptionService {
 
-    private static final int PREVIEW_LIMIT = 8;
+    private static final int PREVIEW_LIMIT = InspirationSubscriptionQueryService.DEFAULT_LIMIT;
     private static final int MAX_SELECTOR_LENGTH = 512;
     private static final Set<String> TYPES = Set.of("article", "social", "image", "audio", "video");
 
@@ -62,15 +62,19 @@ public class InspirationHtmlSubscriptionService {
     ) {
         requireContext(context);
         requireHtmlEnabled();
-        return previewRecipe(form);
+        return previewRecipe(form, context);
     }
 
     /** 不写入渠道或关注关系，供已鉴权的前后台入口共用。 */
     public InspirationHtmlSubscriptionPreviewVO previewRecipe(InspirationHtmlSubscriptionForm form) {
+        return previewRecipe(form, null);
+    }
+
+    private InspirationHtmlSubscriptionPreviewVO previewRecipe(InspirationHtmlSubscriptionForm form, WorkspaceRequestContext context) {
         HtmlRecipe recipe = normalize(form);
         HotspotFetchResult result;
         try {
-            result = sourceFetchService.fetchResult(fetchChannel(recipe), PREVIEW_LIMIT);
+            result = sourceFetchService.previewResult(context, fetchChannel(recipe), PREVIEW_LIMIT);
         } catch (RuntimeException ex) {
             throw new BusinessException(
                     Code.INSPIRATION_HTML_RECIPE_INVALID,

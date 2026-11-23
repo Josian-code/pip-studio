@@ -32,6 +32,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
@@ -79,7 +80,7 @@ class ContentEditFrozenInputCompatibilityTest {
             new ContentDocumentCodecRegistry(List.of(new ArticleDocumentCodec(new ContentRichTextService()),
                     new ImageDocumentCodec())));
     private final ContentTextSelectionPatchService patches = new ContentTextSelectionPatchService(documents);
-    private final ManagedTextModelInvocationService text = new ManagedTextModelInvocationService(
+    @Spy private final ManagedTextModelInvocationService text = new ManagedTextModelInvocationService(
             null, null, null, null, null, null, mapper, VALIDATION.getValidator());
     private final WorkspaceRequestContext context = WorkspaceRequestContext.builder()
             .workspaceId(11L).operatorUserId(12L).requestSource("test").build();
@@ -166,6 +167,37 @@ class ContentEditFrozenInputCompatibilityTest {
         when(inputs.findRequest(11L, 12L, "edit-12345")).thenReturn(stored);
         assertThat(revisions().editInputByRequest(context, "edit-12345").input().selection())
                 .isEqualTo(selection);
+    }
+
+    @Test void freezesAndReadsWorkspaceCursorInputWithoutManagedBudgetFields() {
+        arrangeBody(7L);
+        var model = new com.pip.studio.module.ai.model.dto.ModelSelectionPreviewDTO(
+                com.pip.studio.common.enums.CreationModelRoleEnum.EXECUTOR,
+                com.pip.studio.common.enums.CreationModelSourceEnum.WORKSPACE, 23L, 1L, "a".repeat(64), "用户执行模型", "test",
+                com.pip.studio.common.enums.ModelConnectionProtocolEnum.TEXT_OPENAI,
+                com.pip.studio.common.enums.ModelSelectionReasonEnum.CONFIGURED, "", null, null);
+        var step = new com.pip.studio.module.ai.model.dto.WorkspaceTextStepInputDTO(1, model, "system", "data", 0.3, 4096, 240);
+        when(compiler.compile(eq(context), any(), eq("revise"), eq("insertAfter")))
+                .thenReturn(new ContentEditTextInputService.Compiled(null, STEP_HASH, null, step));
+        when(compiler.workspaceHash(step)).thenReturn(STEP_HASH);
+        when(identifiers.nextId(any())).thenReturn(71L);
+        when(inputs.insertIfAbsent(any())).thenReturn(1);
+        var selection = new ContentEditSelectionDTO(42L, 43L, 7L, 2L, BODY_HASH,
+                null, null, null, "", 2, new ContentEditTextRangeDTO(List.of(0), 0, 3, 0, 3));
+
+        revisions().freezeEditInput(context, selection, "revise", "edit-12345", "insertAfter");
+
+        var captured = ArgumentCaptor.forClass(TbContentEditInput.class);
+        verify(inputs).insertIfAbsent(captured.capture());
+        when(inputs.findRequest(11L, 12L, "edit-12345")).thenReturn(captured.getValue());
+        var restored = revisions().editInputByRequest(context, "edit-12345").input();
+        assertThat(restored.schemaVersion()).isEqualTo(4);
+        assertThat(restored.selection()).isEqualTo(selection);
+        assertThat(restored.workspaceInput()).isEqualTo(step);
+        assertThat(restored.operation()).isEqualTo("insertAfter");
+        assertThat(restored.textInput()).isNull();
+        assertThat(restored.maximumQuotaUnits()).isNull();
+        verifyNoInteractions(text);
     }
 
     @Test

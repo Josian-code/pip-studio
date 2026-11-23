@@ -128,6 +128,7 @@ function updateCreatorFormField(field: keyof StickerCreatorForm, value: unknown)
             @update-form-field="updateCreatorFormField"
           />
 
+          <slot v-if="form.sourceType !== 'upload'" name="caption-defaults" />
           <StickerSubmitCard :loading="planning" :label="primaryActionLabel" @submit="emit('handle-primary-action')" />
 
           <div v-if="plan" class="sticker-result-grid" :class="{ 'is-upload-edit': plan.sourceType === 'upload' }">

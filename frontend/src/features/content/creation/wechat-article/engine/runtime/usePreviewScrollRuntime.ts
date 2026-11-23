@@ -82,6 +82,7 @@ export type PreviewScrollSyncRuntimeOptions = {
 
 interface PreviewPlanSection {
   [key: string]: unknown;
+  sourceIndex?: number | undefined;
   componentId?: unknown | undefined;
   imageId?: unknown | undefined;
   image_id?: unknown | undefined;
@@ -641,6 +642,16 @@ export function usePreviewPlanNavigationActions(options: PreviewPlanNavigationOp
 
   function scrollPreviewToPlanSection(sectionOrIndex: unknown, fallbackIndex: unknown = null) {
     const section = typeof sectionOrIndex === "object" ? (sectionOrIndex as PreviewPlanTarget) : null;
+    const sourceIndex = section?.sourceIndex;
+    if (typeof sourceIndex === "number") {
+      if (!Number.isInteger(sourceIndex) || sourceIndex < 0) return false;
+      const doc = getPreviewDocument();
+      const target = doc?.querySelector(`[data-preview-source-index="${sourceIndex}"]`)
+        ?? doc?.querySelector(`[data-preview-block-index="${sourceIndex}"]`);
+      if (!target) return false;
+      setActivePreviewNode(target);
+      return scrollPreviewElementIntoView(target);
+    }
     if (
       section?.sectionRole === "lead" ||
       section?.section_role === "lead" ||

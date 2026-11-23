@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { inject } from "vue";
+import { computed, inject, unref, type MaybeRef } from "vue";
+import { AccountScenePreferencePanel } from "@/features/account";
+import { resolveCommandContext } from "@/features/execution/command";
 import { appMessage as message } from "@/shared/lib/notification";
 
 import StickerPostCreatorPageView from "./StickerPostCreatorPageView.vue";
@@ -7,10 +9,14 @@ import { useStickerPostCreatorRuntime } from "../model/runtime/useStickerPostCre
 import type { StickerCreatorForm } from "../types";
 
 const refreshShellSession = inject("refreshShellSession", async () => {});
-const shellSession = inject("shellSession", null);
+const shellSession = inject<MaybeRef<{ permissions?: string[]; accounts?: { id?: unknown; name?: unknown }[] } | null> | null>("shellSession", null);
+const commandContext = computed(() => resolveCommandContext(shellSession));
+const canManage = computed(() => unref(shellSession)?.permissions?.includes('account.manage'));
 
 const {
   canPublish,
+  selectedAccountId,
+  applyCaptionDefaults,
   captionWordOptions,
   countOptions,
   editableTags,
@@ -107,5 +113,13 @@ function handleHotspotScroll(value: unknown) {
     @update-creator-form-field="updateCreatorFormRuntimeField"
     @update-creator-plan-text-field="updateCreatorPlanTextField"
     @update-creator-selected-image-field="updateCreatorSelectedImageField"
-  />
+  >
+    <template #caption-defaults>
+      <section v-if="canManage && commandContext && selectedAccountId && String(commandContext.activePlatformAccountId) === String(selectedAccountId)" class="grid items-start gap-4 sm:grid-cols-2" aria-label="账号配文默认值">
+        <h3 class="font-semibold sm:col-span-2">账号配文默认值</h3>
+        <AccountScenePreferencePanel :key="`${commandContext.workspaceId}:${selectedAccountId}`" content-type="caption" :workspace-id="commandContext.workspaceId" :account-id="selectedAccountId" :theme-options="[]"
+          @caption-saved="applyCaptionDefaults($event.stickerDefaultCaptionWords, $event.stickerNotes)" />
+      </section>
+    </template>
+  </StickerPostCreatorPageView>
 </template>

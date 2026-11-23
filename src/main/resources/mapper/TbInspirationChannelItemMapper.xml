@@ -432,6 +432,14 @@
         LIMIT 1
     </select>
 
+    <!-- Only inspect small inline X bodies when a flattened attachment label could be in the summary. -->
+    <sql id="xSummaryEvidence">
+        CASE WHEN i.f_source_url ~* '^https?://(www\.)?(x|twitter)\.com/\w+/status/'
+              AND (i.f_summary LIKE '%Media%' OR i.f_content_body LIKE '%&lt;a %')
+              AND octet_length(i.f_content_body) &lt;= 32768
+             THEN i.f_content_body END AS x_summary_body,
+    </sql>
+
     <select id="listSubscriptionTimeline"
             resultType="com.pip.studio.module.inspiration.model.dto.InspirationSubscriptionItemRow">
         SELECT
@@ -447,6 +455,7 @@
             p.f_logo_storage_key AS platform_logo_storage_key,
             i.f_title AS title,
             i.f_summary AS summary,
+            <include refid="xSummaryEvidence"/>
             <include refid="contentAvailableExpression" /> AS content_available,
             i.f_content_size_bytes AS content_size_bytes,
             i.f_author AS author,
@@ -585,6 +594,7 @@
             p.f_logo_storage_key AS platform_logo_storage_key,
             i.f_title AS title,
             i.f_summary AS summary,
+            <include refid="xSummaryEvidence"/>
             <include refid="contentAvailableExpression" /> AS content_available,
             i.f_content_size_bytes AS content_size_bytes,
             i.f_author AS author,

@@ -8,6 +8,7 @@ const props = withDefaults(
   defineProps<{
     placement?: string | undefined;
     title?: string | undefined;
+    asChild?: boolean;
   }>(),
   {
     placement: "top",
@@ -34,7 +35,8 @@ const align = computed(() => {
 <template>
   <TooltipProvider :delay-duration="180">
     <Tooltip v-model:open="open">
-      <TooltipTrigger as-child>
+      <TooltipTrigger v-if="asChild" as-child><slot /></TooltipTrigger>
+      <TooltipTrigger v-else as-child>
         <span class="app-tooltip inline-flex">
           <slot />
         </span>

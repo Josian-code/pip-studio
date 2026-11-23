@@ -19,8 +19,12 @@ vi.mock("@/shared/ui", async () => {
     AppTooltip: component({ setup(_, { slots }) { return () => slots["default"]?.(); } }),
     AppModal: component({ setup() { return () => null; } }),
     AppSelect: component({ setup() { return () => element("select"); } }),
+    AppAlert: component({ setup() { return () => null; } }),
   };
 });
+vi.mock("../wechat-article/ui/WriterWorkbenchRouteView.vue", () => ({
+  default: defineComponent({ setup() { return () => h("div"); } }),
+}));
 vi.mock("@/features/content/rich-editor", async () => {
   const { defineComponent: component, h: element } = await import("vue");
   return {
@@ -38,7 +42,9 @@ vi.mock("@/features/material", async () => {
   return {
     ImmutableImagePicker: component({ setup() { return () => null; } }),
     ImmutableImagePreview: component({ setup() { return () => element("span"); } }),
-    useImmutableImageUrls: () => ({ acquire: vi.fn(), release: vi.fn() }),
+    useImmutableImageUrls: () => ({ acquire: vi.fn(() => ({
+      url: Promise.resolve("https://images.example.test/101.png"), release: vi.fn(),
+    })), release: vi.fn() }),
   };
 });
 
@@ -108,15 +114,12 @@ describe("real image edit hosts", () => {
     expect(changes).toEqual([]);
   });
 
-  it("emits cover, root insertion and exact rich-text path without touching the document", async () => {
+  it("keeps cover generation outside the original inline editor without changing the document", async () => {
     const { host, targets, changes } = await mount(article);
     click(host, "AI 创作封面");
-    click(host, "AI 插入图片");
-    click(host, "重新创作第 2 处插图");
+    await nextTick();
     expect(targets).toEqual([
       { operation: "setCover", role: "cover", sourceAssetId: "101" },
-      { operation: "insertInline", role: "inline", afterBlockIndex: -1 },
-      { operation: "replaceInline", role: "inline", nodePath: [2], sourceAssetId: "101" },
     ]);
     expect(changes).toEqual([]);
   });

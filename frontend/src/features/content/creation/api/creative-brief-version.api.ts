@@ -16,7 +16,7 @@ export interface CreativeBriefPreparePayload {
   briefId: string;
   /** 当前草稿头 CAS，不是不可变业务版本号。 */
   expectedVersion: string;
-  /** 省略使用 managed；workspace 尚未接入冻结，服务端明确拒绝，不自动回退。 */
+  /** 明确冻结模型来源；缺少配置时不自动回退。 */
   modelSource?: CreationModelSource | null;
   workspaceProfileId?: string | null;
 }
@@ -78,7 +78,7 @@ export interface CreativeFrozenModel {
   maxOutputTokens: number;
   timeoutSeconds: number;
   dataHandlingNotice: string;
-  textPrice: CreationTextPrice;
+  textPrice: CreationTextPrice | null;
 }
 
 export interface CreativeBriefPreparation {
@@ -109,7 +109,7 @@ export interface CreativeBriefPreparation {
     promptVersion: string;
     outputContract: string;
     inputHash: string;
-    maximumQuotaUnits: string;
+    maximumQuotaUnits: string | null;
     model: CreativeFrozenModel;
   }[];
   imageSteps: {
@@ -134,8 +134,8 @@ export interface CreativeBriefPreparation {
       imagePrice: CreationImagePrice;
     };
   }[];
-  /** 全部步骤的最高额度之和，未确认或预占；禁止转成浮点数进行金额运算。 */
-  maximumQuotaUnits: string;
+  /** 托管步骤的最高额度；自带模型由供应商计费，此处为空。 */
+  maximumQuotaUnits: string | null;
   inputHash: string;
   /** 输入投影固定 false；需走 generation.prepare/start，冻结本身不是执行许可。 */
   generationReady: boolean;

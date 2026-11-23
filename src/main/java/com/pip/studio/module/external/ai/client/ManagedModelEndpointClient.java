@@ -6,6 +6,7 @@ import com.pip.studio.common.enums.ModelConnectionProtocolEnum;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.module.external.ai.model.dto.ManagedModelEndpointRefDTO;
 import com.pip.studio.module.external.ai.config.ManagedModelEndpointProperties;
+import com.pip.studio.module.external.ai.config.SystemModelBindings;
 import com.pip.studio.module.external.ai.model.dto.ManagedTextCallRequestDTO;
 import com.pip.studio.module.external.ai.model.dto.ManagedTextCallResultDTO;
 import com.pip.studio.module.external.ai.model.dto.ManagedImageCallRequestDTO;
@@ -30,6 +31,7 @@ public class ManagedModelEndpointClient {
     private static final int MAX_PORT = 65535;
 
     private final ManagedModelEndpointProperties properties;
+    private final SystemModelBindings bindings;
     private final ManagedTextModelTransport textTransport;
     private final ManagedImageModelTransport imageTransport;
     private final Validator validator;
@@ -41,6 +43,11 @@ public class ManagedModelEndpointClient {
      * @return 端点身份及配置完整度；不会解析 DNS、请求供应商或返回密钥
      */
     public ManagedModelEndpointRefDTO describe(String endpointRef) {
+        if (SystemModelBindings.owns(endpointRef)) {
+            var meta=bindings.describe(endpointRef);
+            var protocol=ModelConnectionProtocolEnum.fromValue(meta.protocol());
+            return descriptor(endpointRef, protocol, normalizedBaseUrl(meta.baseUrl()), meta.keyConfigured() && (!protocol.isSecretRequired() || meta.secretConfigured()));
+        }
         return describe(endpointRef, endpoint(endpointRef));
     }
 
@@ -90,6 +97,11 @@ public class ManagedModelEndpointClient {
     }
 
     private BoundEndpoint endpoint(String endpointRef) {
+        if (SystemModelBindings.owns(endpointRef)) {
+            var bound = bindings.read(endpointRef);
+            var protocol = ModelConnectionProtocolEnum.fromValue(bound.protocol());
+            return new BoundEndpoint(protocol, normalizedBaseUrl(bound.baseUrl()), bound.apiKey(), bound.apiSecret());
+        }
         if (endpointRef == null || !endpointRef.matches(REFERENCE_PATTERN) || properties.getEndpoints() == null) {
             throw new BusinessException(Code.MANAGED_MODEL_ENDPOINT_UNAVAILABLE);
         }
@@ -104,8 +116,12 @@ public class ManagedModelEndpointClient {
     private ManagedModelEndpointRefDTO describe(String endpointRef, BoundEndpoint endpoint) {
         String baseUrl = endpoint.baseUrl();
         var protocol = endpoint.protocol();
-        String identity = IDENTITY_FORMAT + "\n" + endpointRef + "\n" + protocol.getValue() + "\n" + baseUrl;
         boolean configured = present(endpoint.apiKey()) && (!protocol.isSecretRequired() || present(endpoint.apiSecret()));
+        return descriptor(endpointRef, protocol, baseUrl, configured);
+    }
+
+    private ManagedModelEndpointRefDTO descriptor(String endpointRef, ModelConnectionProtocolEnum protocol, String baseUrl, boolean configured) {
+        String identity = IDENTITY_FORMAT + "\n" + endpointRef + "\n" + protocol.getValue() + "\n" + baseUrl;
         return new ManagedModelEndpointRefDTO(endpointRef, protocol, DigestUtil.sha256Hex(identity), configured);
     }
 

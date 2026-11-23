@@ -132,7 +132,10 @@ public class HotspotChannelCollectionExecutor {
             try {
                 channelConfigGuard.validateRawConfigJson(channel.getConfigJson());
                 HotspotFetchResult fetchResult = stageExecutor.executeFetch(
-                        () -> channelFetchService.fetch(channel)
+                        () -> com.pip.studio.common.enums.HotspotCollectTriggerTypeEnum.FIRST_FOLLOW.getValue()
+                                .equals(context.normalizedTriggerType())
+                                ? channelFetchService.fetchFirstFollow(channel, context.workspaceId(), context.operatorUserId())
+                                : channelFetchService.fetch(channel)
                 );
                 synchronizeWebSubDiscovery(channel, fetchResult);
                 if (cancellationChecker.getAsBoolean()) {

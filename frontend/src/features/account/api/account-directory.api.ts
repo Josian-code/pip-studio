@@ -20,6 +20,7 @@ export interface PlatformAccountSummary {
   externalIdentityHint: string;
   /** configured 仅代表已填凭据，不是授权验证通过。 */
   authStatus: string;
+  /** 旧空间默认账号偏好，不表示账号是否可用或连接是否有效。 */
   active: boolean;
   topicPreview: string[];
   topicCount: number;

@@ -2,7 +2,10 @@ package com.pip.studio.module.inspiration.model.form;
 
 import com.pip.studio.common.enums.CreationContentTypeEnum;
 import com.pip.studio.common.enums.CreationModeEnum;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.pip.studio.module.content.model.dto.CreativeBriefInputDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -21,6 +24,8 @@ public record HotspotManagedExpansionPrepareForm(
         @Positive @Schema(description = "账号身份版本") Integer expectedIdentityVersion,
         @PositiveOrZero @Schema(description = "账号画像版本") Integer expectedProfileVersion,
         @NotNull @Schema(description = "目标形式只影响方向表达") CreationContentTypeEnum contentType,
-        @Size(max = 2000) @Schema(description = "本次临时要求") String userRequirements
+        @Size(max = 2000) @Schema(description = "本次临时要求") String userRequirements,
+        @Valid @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(description = "创作页本次输入，服务端计算实际画像与要求") CreativeBriefInputDTO creationInput
 ) {
 }

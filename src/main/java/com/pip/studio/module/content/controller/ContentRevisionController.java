@@ -236,8 +236,9 @@ public class ContentRevisionController {
             @Parameter(description = "作品 ID") @RequestParam("contentItemId") Long contentItemId,
             @Parameter(description = "页码，从 1 开始") @RequestParam("page") int page,
             @Parameter(description = "每页条数，1～50") @RequestParam("size") int size,
+            @RequestParam(value = "historyOnly", defaultValue = "false") boolean historyOnly,
             HttpServletResponse response) {
-        var result = revisionService.list(context(workspaceId, response), contentItemId, page, size);
+        var result = revisionService.list(context(workspaceId, response), contentItemId, page, size, historyOnly);
         return BaseResultFactory.creatSuccessResult(new PageResponseVO<>(
                 result.getRecords().stream().map(ContentRevisionSummaryVO::from).toList(), result.getTotalCount()));
     }

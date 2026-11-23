@@ -72,7 +72,7 @@ export function listInspirationDiscoveryChannels(query: InspirationDiscoveryChan
 /**
  * 查询公开 RSS 频道最近内容；无已采集样本时由后端执行临时预览抓取。
  */
-export function previewInspirationDiscoveryChannel(channelId: InspirationTargetId, limit = 6) {
+export function previewInspirationDiscoveryChannel(channelId: InspirationTargetId, limit?: number) {
   return apiGet<InspirationSubscriptionItem[]>("/inspiration/subscription/discovery/channel/preview", {
     ...SOURCE_REQUEST_OPTIONS,
     query: { channelId, limit },

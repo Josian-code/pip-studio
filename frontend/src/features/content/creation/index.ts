@@ -154,3 +154,5 @@ export type {
   CreativeRecordPage,
   CreativeRecordQuery,
 } from "./api/creative-record.api";
+
+export { default as CreationAccountPicker } from "./ui/CreationAccountPicker.vue";

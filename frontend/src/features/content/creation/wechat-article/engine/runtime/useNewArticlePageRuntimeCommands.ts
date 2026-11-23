@@ -1,3 +1,4 @@
+import { useWriterWorkbenchHost } from "./writerWorkbenchHost";
 import { nextTick, onBeforeUnmount, onMounted, watch } from "vue";
 
 import { clearPreviewDocumentInteractionState } from "@/features/content/rich-editor";
@@ -127,6 +128,7 @@ export type RuntimeCommandOptions = {
 };
 
 export function useNewArticlePageRuntimeCommands(options: RuntimeCommandOptions) {
+  const host = useWriterWorkbenchHost();
   const previewWorkbenchShortcuts = options.previewWorkbenchShortcuts;
   const previewWorkbenchGlobalEvents = options.previewWorkbenchGlobalEvents;
   const writerResultWheelBridge = options.writerResultWheelBridge;
@@ -227,6 +229,7 @@ export function useNewArticlePageRuntimeCommands(options: RuntimeCommandOptions)
   }
 
   async function syncNewArticleRoute(articleId: unknown) {
+    if (host) return;
     const nextArticleId = Number(articleId || 0);
     if (!Number.isFinite(nextArticleId) || nextArticleId <= 0) return;
     if (
@@ -284,16 +287,18 @@ export function useNewArticlePageRuntimeCommands(options: RuntimeCommandOptions)
   }
 
   function backToComposer() {
+    if (host) return host.back();
     resetStream();
   }
 
   function handleShellAccountSwitched() {
+    if (host) return;
     if (options.editingArticleId.value || options.showStream.value) return;
     options.load();
   }
 
   watch(
-    () => route.fullPath,
+    () => host ? "" : route.fullPath,
     () => {
       if (options.shouldSkipNextRouteLoad()) {
         options.setSkipNextRouteLoad(false);

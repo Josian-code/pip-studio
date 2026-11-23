@@ -11,6 +11,7 @@ import {
 } from "../api/subscription.api";
 import { recommendCreationAccounts } from "../api/creation-subscription.api";
 import SubscriptionWorkspace from "./SubscriptionWorkspace.vue";
+import { useInspirationFollowStore } from "../model/inspiration.follow.store";
 
 vi.mock("../api/subscription.api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/subscription.api")>()),
@@ -531,6 +532,34 @@ describe("SubscriptionWorkspace detail routing", () => {
       expect(mounted.scrollHost.scrollTop).toBe(640);
     } finally {
       mounted.app.unmount();
+    }
+  });
+
+  it("reloads when the followed channel type arrives after navigation", async () => {
+    const mounted = await mountWorkspace("/ideas?type=social&view=subscription&channelId=71");
+    try {
+      expect(listSubscriptionsMock).toHaveBeenCalledTimes(1);
+      useInspirationFollowStore().follows = [await readChannelMock(71, 501)];
+      await flushUi();
+      expect(listImageMediaMock).toHaveBeenCalledWith(expect.objectContaining({ inspirationType: "image", channelId: "71" }));
+    } finally {
+      mounted.app.unmount();
+    }
+  });
+
+  it("shows the first collected items without a manual refresh", async () => {
+    vi.useFakeTimers();
+    listImageMediaMock.mockResolvedValueOnce({ items: [], hasMore: false });
+    const mounted = await mountWorkspace("/ideas?type=image&view=subscription&channelId=71");
+    try {
+      await vi.advanceTimersByTimeAsync(2_000);
+      await flushUi();
+      expect(mounted.host.textContent).toContain("产品界面灵感");
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(listImageMediaMock).toHaveBeenCalledTimes(2);
+    } finally {
+      mounted.app.unmount();
+      vi.useRealTimers();
     }
   });
 

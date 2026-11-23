@@ -1,3 +1,4 @@
+import { renderHostedWorkbenchPreview, useWriterWorkbenchHost } from "./writerWorkbenchHost";
 import { computed, reactive, ref } from "vue";
 
 import {
@@ -75,6 +76,7 @@ type FormLike = {
 type ModeCopyLike = Record<string, { title?: unknown }>;
 
 export type StreamPlanStateOptions = {
+  outlineSource?: RefLike<(() => string) | null> | undefined;
   editingArticleId?: RefLike<unknown> | undefined;
   form?: FormLike | undefined;
   modeCopy?: ModeCopyLike | undefined;
@@ -189,7 +191,8 @@ export function useStreamPlanState(options: StreamPlanStateOptions = {}) {
     normalizeContentPlanVisualPlan(streamContentPlan.value || stream?.contentPlan)
   );
   const streamContentPlanImageItems = computed(() => streamContentPlanVisualPlan.value?.["images"] || []);
-  const manualDraftOutlineItems = computed(() => extractManualDraftOutline(stream?.markdown, stream?.contentFormat));
+  const manualDraftOutlineItems = computed(() => stream?.active ? [] :
+    extractManualDraftOutline(options.outlineSource?.value?.() ?? stream?.markdown, stream?.contentFormat));
   const isManualDraft = computed(() => String(form?.sourceType || "").trim() === "manual");
   const currentWritingModeLabel = computed(() => {
     const sourceType = String(form?.sourceType || "");
@@ -218,6 +221,7 @@ export function useStreamPlanState(options: StreamPlanStateOptions = {}) {
 }
 
 export function useStreamPreviewDisplayState(options: StreamPreviewDisplayStateOptions = {}) {
+  const host = useWriterWorkbenchHost();
   const stream = options.stream;
   const form = options.form;
   const isEditingDraft = options.isEditingDraft;
@@ -230,7 +234,7 @@ export function useStreamPreviewDisplayState(options: StreamPreviewDisplayStateO
     Boolean(previewOnlyWorkbench && isHtmlStreamMode.value && isAssetTemplateKind(form?.templateKind))
   );
   const streamEditorReady = computed(
-    () =>
+    () => host ? !host.readOnly.value && !stream?.active :
       Boolean(isEditingDraft?.value) ||
       Boolean(stream?.completed) ||
       Boolean(stream?.failed && (String(stream?.markdown || "").trim() || stream?.articleId)) ||
@@ -242,7 +246,7 @@ export function useStreamPreviewDisplayState(options: StreamPreviewDisplayStateO
   const streamEditorMaskVisible = computed(() => Boolean(stream?.active && !stream?.firstTextReceived));
   const streamWaitingFirstToken = computed(() => Boolean(stream?.active && !stream?.firstTextReceived));
   const emptyPreviewDoc = computed(() => emptyStreamPreviewDocument());
-  const blankPreviewDoc = computed(() => blankStreamPreviewDocument());
+  const blankPreviewDoc = computed(() => host ? renderHostedWorkbenchPreview("", stream?.articleTitle || "") : blankStreamPreviewDocument());
   const streamPreviewSrcdoc = computed(() => {
     if (streamWaitingFirstToken.value && !stream?.previewDoc) {
       return blankPreviewDoc.value;
@@ -268,9 +272,11 @@ export function useStreamPreviewDisplayState(options: StreamPreviewDisplayStateO
 }
 
 export function useStreamDocumentState(options: StreamDocumentStateOptions = {}) {
+  const host = useWriterWorkbenchHost();
   const stream = options.stream;
 
   const streamDisplayTitle = computed(() => {
+    if (host) return stream?.articleTitle || "未命名文章";
     const extractedTitle = extractContentTitle(stream?.markdown || "", stream?.contentFormat || "", "");
     return extractedTitle || stream?.articleTitle || stream?.persistedTitle || "正在生成标题";
   });

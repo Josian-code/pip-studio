@@ -1,36 +1,28 @@
 <script setup lang="ts">
 import { ExternalLink, Sparkles } from "lucide-vue-next";
 
-import { PlatformAvatar } from "@/entities/platform";
+import SocialAccountAvatar from "../content/SocialAccountAvatar.vue";
 import { AppButton } from "@/shared/ui";
 import type { InspirationSubscriptionItem } from "../../api";
 import {
   formatInspirationFeedTime,
   inspirationMetricDisplays,
+  socialFeedKey,
 } from "../../model/feed-presentation";
 import SocialMediaGallery from "../content/SocialMediaGallery.vue";
+import { socialAuthor } from "../../lib/social-post";
+import SocialPostText from "../content/SocialPostText.vue";
 import BoundedVirtualFeed from "./BoundedVirtualFeed.vue";
 
 defineProps<{ items: InspirationSubscriptionItem[] }>();
 const emit = defineEmits<{
   windowChange: [keys: Array<string | number>];
   create: [item: InspirationSubscriptionItem];
+  read: [item: InspirationSubscriptionItem];
   open: [item: InspirationSubscriptionItem];
   original: [item: InspirationSubscriptionItem];
 }>();
 
-function socialPostText(item: InspirationSubscriptionItem): string {
-  const title = plainText(item.title);
-  const summary = plainText(item.summary);
-  return summary.length > title.length ? summary : title || summary;
-}
-
-function plainText(value: string | undefined): string {
-  const source = String(value || "").trim();
-  if (!source) return "";
-  const parsed = new DOMParser().parseFromString(source, "text/html");
-  return String(parsed.body.textContent || "").replace(/\s+/g, " ").trim();
-}
 </script>
 
 <template>
@@ -41,33 +33,34 @@ function plainText(value: string | undefined): string {
     class-name="inspiration-social-feed"
     :estimate-size="360"
     :gap="0"
-    :item-key="(item) => item.itemId"
+    :item-key="socialFeedKey"
     :overscan="6"
   >
     <template #default="{ item }">
     <article
       :class="{ unread: item.unread }"
-      role="button"
-      tabindex="0"
+      @click.capture="item.unread && emit('read', item)"
       @click="emit('open', item)"
-      @keydown.enter.prevent="emit('open', item)"
     >
       <i v-if="item.unread" aria-label="未读"></i>
-      <PlatformAvatar
-        :name="item.author || item.platformName || item.channelName"
-        :src="item.platformLogoSourceUrl"
+      <SocialAccountAvatar
+        :name="socialAuthor(item)"
+        :source="item.sourceUrl || item.canonicalUrl"
+        :platform="item.platformLogoSourceUrl"
         size="large"
       />
       <div class="inspiration-social-content">
         <header>
           <div>
-            <strong>{{ item.author || item.platformName || item.channelName }}</strong>
-            <span>{{ item.platformName || item.channelName }}</span>
+            <strong>{{ socialAuthor(item) }}</strong>
           </div>
-          <time>{{ formatInspirationFeedTime(item.publishedTime || item.feedTime) }}</time>
+          <button type="button" aria-label="查看帖子详情" title="查看帖子详情" @click.stop="emit('open', item)">
+            <time>{{ formatInspirationFeedTime(item.publishedTime || item.feedTime) }}</time>
+          </button>
         </header>
-        <p class="inspiration-social-post">{{ socialPostText(item) }}</p>
-        <SocialMediaGallery :item-id="item.itemId" :media="item.mediaPreview" @select="emit('open', item)" />
+        <SocialPostText class="inspiration-social-post" :item="item">
+          <SocialMediaGallery :item-id="item.itemId" :media="item.mediaPreview" :has-more-media="item.hasMoreMedia" />
+        </SocialPostText>
         <footer @click.stop>
           <div>
             <span v-for="metric in inspirationMetricDisplays(item).slice(0, 3)" :key="metric.key">

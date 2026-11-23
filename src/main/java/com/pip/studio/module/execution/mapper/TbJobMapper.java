@@ -2,9 +2,11 @@ package com.pip.studio.module.execution.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.pip.studio.module.execution.entity.TbJob;
+import com.pip.studio.module.execution.model.dto.CreativeGenerationRecordRefDTO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 
@@ -13,6 +15,14 @@ import java.util.List;
  */
 @Mapper
 public interface TbJobMapper extends BaseMapper<TbJob> {
+    /** 按每份作品最近一次生成任务分页，包含失败/取消任务，不包含只准备了报价的命令。 */
+    List<CreativeGenerationRecordRefDTO> listCreativeGenerationRecords(
+            @Param("workspaceId") Long workspaceId, @Param("jobTypes") List<String> jobTypes,
+            @Param("beforeCreatedAt") LocalDateTime beforeCreatedAt,
+            @Param("beforeRecordId") Long beforeRecordId, @Param("limit") int limit);
+    /** 只查执行模块自有的任务/命令引用，供内容删除前阻止活动生成、编辑和来源读取。 */
+    boolean hasActiveCreativeRecordJobs(@Param("workspaceId") Long workspaceId, @Param("briefId") Long briefId,
+            @Param("contentItemId") Long contentItemId);
 
     /** 按原操作者读取单个旧图文创作 Job 的最小状态，包括历史软删除行。 */
     TbJob findLegacyCreationJob(@Param("workspaceId") Long workspaceId,

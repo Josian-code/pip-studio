@@ -9,21 +9,25 @@ import com.pip.studio.module.admin.service.AdminPermissionService;
 import com.pip.studio.module.content.mapper.TbContentItemMapper;
 import com.pip.studio.module.content.mapper.TbCreativeBriefMapper;
 import com.pip.studio.module.content.model.dto.CreativeRecordPageDTO;
+import com.pip.studio.module.content.model.dto.CreativeRecordSummaryDTO;
 import com.pip.studio.module.content.model.dto.ContentCreationOriginDTO;
 import com.pip.studio.module.user.model.dto.CurrentUserIdentity;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
 import com.pip.studio.module.workspace.service.WorkspaceService;
+import com.pip.studio.module.execution.service.CreativeGenerationRecordQueryService;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 只读保存目录，查询只触达 content 自有事实；不恢复、确认或执行任何任务。 */
+/** 只读创作目录；生成事实通过 execution 公开服务取得，不恢复、确认或执行任务。 */
 @Service
 @RequiredArgsConstructor
 public class CreativeRecordQueryService {
@@ -44,6 +48,7 @@ public class CreativeRecordQueryService {
     private final TbContentItemMapper itemMapper;
     private final WorkspaceService workspaceService;
     private final AdminPermissionService adminPermissions;
+    private final CreativeGenerationRecordQueryService jobs;
 
     /** 供账号发布页有界读取原冻结分类，独立核验跨空间账号读取职责。 */
     public Map<Long, ContentCreationOriginDTO> adminCreationOrigins(
@@ -73,6 +78,13 @@ public class CreativeRecordQueryService {
     @Transactional(readOnly = true)
     public CreativeRecordPageDTO list(WorkspaceRequestContext context, CreativeRecordKindEnum kind, int limit,
                                       String beforeUpdatedAt, Long beforeRecordId) {
+        return list(context, kind, limit, beforeUpdatedAt, beforeRecordId, false);
+    }
+
+    /** 查询保存目录或已启动生成的最近创作；后者只通过执行 Owner 取得真实任务引用。 */
+    @Transactional(readOnly = true)
+    public CreativeRecordPageDTO list(WorkspaceRequestContext context, CreativeRecordKindEnum kind, int limit,
+                                      String beforeUpdatedAt, Long beforeRecordId, boolean generatedOnly) {
         if (context == null) {
             throw new BusinessException(Code.WORKSPACE_FORBIDDEN);
         }
@@ -82,6 +94,21 @@ public class CreativeRecordQueryService {
             throw new BusinessException(Code.PARAM_VERIFY_FAILED);
         }
         LocalDateTime before = parseCursorTime(beforeUpdatedAt);
+        if (generatedOnly) {
+            if (kind != CreativeRecordKindEnum.WORK) throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+            var references = jobs.listCreativeGenerationRecords(context, before, beforeRecordId, limit + 1);
+            boolean hasMore = references.size() > limit;
+            var page = references.stream().limit(limit).toList();
+            var rows = page.isEmpty() ? List.<CreativeRecordSummaryDTO>of()
+                    : itemMapper.listCreativeRecordsByIds(context.getWorkspaceId(), HEAD_SCHEMA_VERSION,
+                        page.stream().map(ref -> ref.contentItemId()).toList(), LABEL_LIMIT);
+            var byId = rows.stream().collect(Collectors.toMap(row -> row.getRecordId(), row -> row));
+            var records = page.stream().map(ref -> byId.get(ref.contentItemId())).filter(Objects::nonNull).toList();
+            var last = hasMore ? page.getLast() : null;
+            // 已删除的作品不回显；游标仍推进执行引用，允许稀疏页而不会循环读取已删条目。
+            return new CreativeRecordPageDTO(kind, records, hasMore,
+                    last == null ? null : last.createdAt(), last == null ? null : last.contentItemId());
+        }
         var result = switch (kind) {
             case WORK -> itemMapper.listCreativeRecords(context.getWorkspaceId(), HEAD_SCHEMA_VERSION,
                     before, beforeRecordId, limit + 1, LABEL_LIMIT);

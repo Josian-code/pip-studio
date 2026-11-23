@@ -127,6 +127,7 @@ export interface AccountProfile {
 }
 
 export interface AccountProfileSnapshot {
+  platformKey?: string | null;
   workspaceId: string;
   accountId: string;
   identityVersion: number;

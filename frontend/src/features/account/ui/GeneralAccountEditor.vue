@@ -5,7 +5,8 @@ import { useEventListener } from "@vueuse/core";
 import { AppAlert, AppAutoComplete, AppButton, AppForm, AppFormItem, AppModal, AppSelect, AppTextarea } from "@/shared/ui";
 import { creationLaunchPath } from "@/features/content/creation";
 import { appMessage } from "@/shared/lib/notification";
-import { ACCOUNT_PROFILE_OPTIONS } from "../config/account-profile-options";
+import { ACCOUNT_PROFILE_OPTIONS, ACCOUNT_PROFILE_LANGUAGE_OPTIONS } from "../config/account-profile-options";
+import { composeNotesWithTailConfig, parseTailConfigFromNotes } from "../lib/accountTail";
 import { useAccountCreation } from "../model/runtime/useAccountCreation";
 import { accountConnectionGuide, accountConnectionHelpUrl, accountConnectionMethodLabel } from "../lib/account-connection-guide";
 import AccountConnectionFields from "./AccountConnectionFields.vue";
@@ -15,6 +16,7 @@ import { useAccountEditorNavigation } from "../model/runtime/useAccountEditorNav
 import { useAccountProfileDomains } from "../model/runtime/useAccountProfileDomains";
 import AccountTopicKeywordsEditor from "./AccountTopicKeywordsEditor.vue";
 import AccountScenePreferencePanel from "./AccountScenePreferencePanel.vue";
+import AccountExpressionDefaultsEditor from "./AccountExpressionDefaultsEditor.vue";
 import AccountContentDefaultsEditor from "./AccountContentDefaultsEditor.vue";
 import AccountConnectionParametersEditor from "./AccountConnectionParametersEditor.vue";
 import AccountBasicRecordEditor from "./AccountBasicRecordEditor.vue";
@@ -43,7 +45,7 @@ const target = computed(() => props.workspaceId && props.platformKey
 function finishCreation(id: string) { emit("saved", id); }
 const runtime = useGeneralAccountEditor(() => target.value, finishCreation);
 const {
-  identity, snapshot, form, profile, topicsText, contentDefaults,
+  identity, snapshot, form, profile, topicsText, contentDefaults, mediaPreferences, avoidTermsText, mustPreserveText,
   avatarPreviewUrl, setAvatarFile,
   loading, saving, error, adoptSceneDefaults, reloadIdentity, reload,
   dirty, hasDirty, notices, conflict, resolveConflict, discard, saveAll,
@@ -64,6 +66,12 @@ const formSnapshot = computed<AccountProfileSnapshot | null>(() => snapshot.valu
 } : null));
 const profileOptions = Object.fromEntries(Object.entries(ACCOUNT_PROFILE_OPTIONS).map(([key, values]) =>
   [key, values.map((value) => ({ label: value, value }))]));
+const languageOptions = computed(() => profile.languageTag && !ACCOUNT_PROFILE_LANGUAGE_OPTIONS.some((item) => item.value === profile.languageTag)
+  ? [...ACCOUNT_PROFILE_LANGUAGE_OPTIONS, { value: profile.languageTag, label: profile.languageTag }] : ACCOUNT_PROFILE_LANGUAGE_OPTIONS);
+const bodyNotes = computed({
+  get: () => parseTailConfigFromNotes(profile.constraints.notes).cleanedNotes,
+  set: (value: string) => { profile.constraints.notes = composeNotesWithTailConfig(value, parseTailConfigFromNotes(profile.constraints.notes).config); },
+});
 const profileDomains = useAccountProfileDomains();
 const submitting = ref(false);
 const connectionDirty = ref(false);
@@ -204,27 +212,30 @@ useEventListener(window, "beforeunload", (event: BeforeUnloadEvent) => {
 
       <section class="my-6 space-y-6 border-t border-studio-line pt-6" aria-label="账号画像">
         <div>
-          <h3 class="text-[18px] font-semibold leading-6"><AccountFieldLabel label="账号画像" help="所有平台使用同一套画像字段，每个账号独立填写。内容领域选大类（如教育），关注主题补充具体内容（如幼小衔接、家庭阅读），不必重复填写。受众说明给谁看，语气说明如何表达，一句话介绍补充账号定位。画像用于按账号创作和推荐发布账号；全部选填，本次创作要求可覆盖长期偏好。" /></h3>
+          <h3 class="text-[18px] font-semibold leading-6"><AccountFieldLabel label="账号画像" help="维护账号长期写什么、写给谁看，以及使用的语言和视角；创作时自动沿用。" /></h3>
         </div>
         <AppAlert v-if="notices.profile.error" type="warning" show-icon :message="notices.profile.error" />
         <template v-if="!accountId || snapshot">
-          <div class="grid grid-cols-1 items-start gap-x-6 gap-y-4 md:grid-cols-2">
+          <div class="grid grid-cols-1 items-start gap-x-6 gap-y-5 md:grid-cols-2">
             <AppFormItem label="内容领域">
               <AppAutoComplete v-model:value="profile.domain" :options="profileDomains.options.value" :maxlength="128" :disabled="controlsDisabled" aria-label="内容领域" placeholder="选择大类，如教育、美食、科技，也可自定义" />
               <div v-if="profileDomains.error.value" class="mt-2 text-[12px] text-studio-secondary" role="status">领域选项读取失败，可直接输入。<AppButton type="text" size="small" :disabled="profileDomains.loading.value" @click="profileDomains.reload">重试</AppButton></div>
             </AppFormItem>
-            <AppFormItem label="目标受众">
-              <AppAutoComplete v-model:value="profile.audience" :options="profileOptions['audience']" :maxlength="4000" :disabled="controlsDisabled" aria-label="目标受众" placeholder="选择或输入目标受众" />
-            </AppFormItem>
-            <AppFormItem label="表达语气">
-              <AppAutoComplete v-model:value="profile.constraints.tone" :options="profileOptions['tone']" :maxlength="1000" :disabled="controlsDisabled" aria-label="表达语气" placeholder="选择或输入语气" />
-            </AppFormItem>
-            <AppFormItem label="关注主题（选填）">
+            <AppFormItem label="常写主题">
               <AccountTopicKeywordsEditor :key="String(accountId)" v-model:value="topicsText" :disabled="controlsDisabled" />
             </AppFormItem>
-            <AppFormItem class="md:col-span-2" label="一句话介绍（选填）">
-              <AppTextarea v-model:value="profile.positioning" :rows="2" :maxlength="4000" :disabled="controlsDisabled" aria-label="一句话介绍" placeholder="例如：为职场新人分享实用办公技巧" />
+            <AppFormItem label="目标读者">
+              <AppAutoComplete v-model:value="profile.audience" :options="profileOptions['audience']" :maxlength="4000" :disabled="controlsDisabled" aria-label="目标读者" placeholder="例如：零基础学习者、职场新人" />
             </AppFormItem>
+            <AppFormItem label="表达语气"><AppAutoComplete v-model:value="profile.constraints.tone" :options="profileOptions['tone']" :maxlength="1000" :disabled="controlsDisabled" aria-label="表达语气" placeholder="选择或自定义" /></AppFormItem>
+            <AppFormItem v-if="snapshot?.profile.positioning" label="账号定位">
+              <AppTextarea v-model:value="profile.positioning" :rows="2" :maxlength="4000" :disabled="controlsDisabled" aria-label="账号定位" placeholder="例如：为职场新人分享实用办公技巧" />
+            </AppFormItem>
+            <AppFormItem v-if="snapshot?.profile.languageTag" label="输出语言"><AppSelect v-model:value="profile.languageTag" :options="languageOptions" :disabled="controlsDisabled" aria-label="输出语言" /></AppFormItem>
+            <AppFormItem v-if="snapshot?.profile.writingPersona" label="叙述视角"><AppAutoComplete v-model:value="profile.writingPersona" :options="profileOptions['writingPersona']" :maxlength="128" :disabled="controlsDisabled" aria-label="叙述视角" /></AppFormItem>
+            <AppFormItem label="固定称呼和用词（选填）" class="md:col-span-2"><AppTextarea v-model:value="bodyNotes" :disabled="controlsDisabled" :rows="2" :maxlength="8000" aria-label="固定称呼和用词" placeholder="例如：称读者为“同学”，把“客户”写成“用户”。没有固定用法可留空。" /></AppFormItem>
+            <AppFormItem v-if="snapshot?.profile.constraints.mustPreserve.length" label="必须包含"><AppTextarea v-model:value="mustPreserveText" :disabled="controlsDisabled" :rows="2" :maxlength="8000" aria-label="必须包含" /></AppFormItem>
+            <AppFormItem v-if="snapshot?.profile.constraints.avoidTerms.length" label="不要出现"><AppTextarea v-model:value="avoidTermsText" :disabled="controlsDisabled" :rows="2" :maxlength="8000" aria-label="不要出现" /></AppFormItem>
           </div>
         </template>
         <p v-else class="rounded-lg border border-dashed border-studio-line p-5 text-[14px] leading-5 text-studio-secondary">{{ loading ? "正在读取内容画像" : "先保存账号资料，即可配置长期画像。平台未连接也可以保存画像。" }}</p>
@@ -236,7 +247,7 @@ useEventListener(window, "beforeunload", (event: BeforeUnloadEvent) => {
         </div>
         <AppAlert v-if="notices.defaults.error" type="warning" show-icon :message="notices.defaults.error" />
         <AccountContentDefaultsEditor v-if="formSnapshot" v-model:value="contentDefaults" :snapshot="formSnapshot" :platform-key="platformKey" :initial-content-type="configTab === 'sticker' ? 'image' : 'article'" :disabled="controlsDisabled">
-          <template #default="{ contentType }">
+          <template #presentation="{ contentType }">
             <AccountScenePreferencePanel v-if="platformKey === 'wechat_mp'" ref="preferenceEditor"
               :key="`${workspaceId}:${platformKey}:${accountId || 'new'}`" :creating="!accountId" :content-type="contentType"
               :legacy-specs="Boolean(snapshot && snapshot.schemaVersion < 3)"
@@ -244,9 +255,14 @@ useEventListener(window, "beforeunload", (event: BeforeUnloadEvent) => {
               :revision="snapshot?.profileVersion ?? 0" :disabled="controlsDisabled" @adopt="pendingSceneAdoption = $event"
               @busy-change="preferencesBusy = $event" @dirty-change="preferencesDirty = $event" />
           </template>
+          <template #default="{ contentType }">
+            <AccountExpressionDefaultsEditor :profile="profile" @update:profile="Object.assign(profile, $event)" v-model:media="mediaPreferences"
+              :platform-key="platformKey" :content-type="contentType" :disabled="controlsDisabled" />
+          </template>
         </AccountContentDefaultsEditor>
         <p v-else class="text-[14px] leading-5 text-studio-secondary">{{ creation.loading.value ? '正在读取平台默认值' : '平台配置读取后显示默认值' }}</p>
       </section>
+
 
       </fieldset>
       <div class="flex items-center justify-end gap-3 border-t border-studio-line pb-12 pt-4">

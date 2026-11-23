@@ -1,4 +1,5 @@
 import { computed } from "vue";
+import { useWriterWorkbenchHost } from "./writerWorkbenchHost";
 
 import {
   applyQualityPayloadToStream,
@@ -14,6 +15,7 @@ import { refValue } from "./streamQualityHelpers";
 import type { ArticlePayload, QualityPayload, StreamQualityStateOptions } from "./streamQualityTypes";
 
 export function useStreamQualityState(options: StreamQualityStateOptions = {} as StreamQualityStateOptions) {
+  const host = useWriterWorkbenchHost();
   const stream = options.stream;
   const aiTasteMode = options.aiTasteMode;
   const qualityChecking = options.qualityChecking;
@@ -26,7 +28,8 @@ export function useStreamQualityState(options: StreamQualityStateOptions = {} as
 
   const streamHasStoredQuality = computed(() => hasStoredQualityScore(stream?.compositeScore));
   const streamQualityStale = computed(() =>
-    Boolean(stream?.articleId && refValue(streamNeedsSync) && streamHasStoredQuality.value)
+    host ? !host.document.value.quality && streamHasStoredQuality.value
+      : Boolean(stream?.articleId && refValue(streamNeedsSync) && streamHasStoredQuality.value)
   );
   const streamHasScore = computed(() => streamHasStoredQuality.value && !streamQualityStale.value);
   const streamScoreTone = computed(() => streamScoreToneFromValue(streamHasScore.value, stream?.compositeScore));
@@ -72,9 +75,10 @@ export function useStreamQualityState(options: StreamQualityStateOptions = {} as
       score: stream?.compositeScore,
       stale: streamQualityStale.value,
       usesLlm: streamQualityUsesLlm.value,
+      source: stream?.qualitySource,
     })
   );
-  const streamScoreKicker = computed(() => streamScoreKickerText(streamHasScore.value, streamQualityUsesLlm.value));
+  const streamScoreKicker = computed(() => streamScoreKickerText(streamHasScore.value, streamQualityUsesLlm.value, stream?.qualitySource));
 
   function applyQualityPayload(quality: QualityPayload | null = {}, article: ArticlePayload | null = {}) {
     applyQualityPayloadToStream(stream, (quality || {}) as StreamQualityPayload, article || {});

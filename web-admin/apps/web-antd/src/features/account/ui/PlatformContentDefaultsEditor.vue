@@ -48,17 +48,13 @@ const subtitles = [
         <Button v-if="!disabled" size="small" type="text" @click="reset('article')">恢复初始值</Button>
       </div>
       <div class="grid items-start gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <label class="grid content-start gap-1 text-sm">目标字数
+        <label class="grid content-start gap-1 text-sm">推荐篇幅（字）
           <InputNumber class="w-full" :value="value.article?.targetWords ?? undefined" :disabled="disabled"
             :min="1" :max="100000" :precision="0" placeholder="留空使用初始值" @change="update('article', 'targetWords', typeof $event === 'number' ? $event : undefined)" />
         </label>
-        <label class="grid content-start gap-1 text-sm">段落数量
+        <label class="grid content-start gap-1 text-sm">段落目标
           <InputNumber class="w-full" :value="value.article?.paragraphCount ?? undefined" :disabled="disabled"
-            :min="1" :max="500" :precision="0" placeholder="留空使用初始值" @change="update('article', 'paragraphCount', typeof $event === 'number' ? $event : undefined)" />
-        </label>
-        <label class="grid content-start gap-1 text-sm"><span class="flex items-center gap-1">配图数量（张）<Tooltip title="用于配图规划；当前正文生成只采用目标字数和段落数量，不会因此自动生成配图。"><button type="button" aria-label="配图数量说明" class="inline-flex text-muted-foreground"><CircleHelp :size="14" /></button></Tooltip></span>
-          <InputNumber class="w-full" :value="value.article?.imageCount ?? undefined" :disabled="disabled"
-            :min="1" :max="20" :precision="0" placeholder="留空使用初始值" @change="update('article', 'imageCount', typeof $event === 'number' ? $event : undefined)" />
+            :min="0" :max="500" :precision="0" placeholder="留空使用初始值" @change="update('article', 'paragraphCount', typeof $event === 'number' ? $event : undefined)" /><Button type="link" size="small" :disabled="disabled" @click="update('article', 'paragraphCount', undefined)">按内容安排</Button>
         </label>
       </div>
     </section>

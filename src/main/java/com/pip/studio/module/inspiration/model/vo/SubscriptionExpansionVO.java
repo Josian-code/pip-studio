@@ -1,6 +1,12 @@
 package com.pip.studio.module.inspiration.model.vo;
 
 import com.pip.studio.module.inspiration.model.dto.SubscriptionExpansionCandidateDTO;
+import com.pip.studio.common.enums.CreationContentTypeEnum;
+import com.pip.studio.common.enums.CreationEntryEnum;
+import com.pip.studio.common.enums.CreationMethodEnum;
+import com.pip.studio.common.enums.CreationModeEnum;
+import com.pip.studio.module.content.model.dto.CreativeRequirementMergeDTO;
+import com.pip.studio.module.content.model.dto.CreativeRequirementsDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 
@@ -23,6 +29,17 @@ public record SubscriptionExpansionVO(
         @Schema(description = "本轮表达目标，不是输出限制") String contentType,
         @Schema(description = "本轮用户明确填写的要求") String userRequirements,
         @Schema(description = "临时候选；只有被采用的一个才进入内容模块") List<SubscriptionExpansionCandidateDTO> candidates,
-        @Schema(description = "仅热点发散的归一热点 ID；订阅为空") String hotspotItemId
+        @Schema(description = "仅热点发散的归一热点 ID；订阅为空") String hotspotItemId,
+        @Schema(description = "原创作条件及准备时的有效值；独立灵感页或过期会话为空") CreationContext creationContext
 ) {
+    /** 只投影用户需要核对的条件；不包含账号原画像、来源正文或模型 Prompt。 */
+    public record CreationContext(CreationInput input, Integer expectedIdentityVersion,
+            Integer expectedProfileVersion, CreativeRequirementMergeDTO requirements) {
+    }
+
+    /** 创作因子回显，账号 bigint 使用无损字符串；不携带来源内容。 */
+    public record CreationInput(CreationEntryEnum entry, CreationModeEnum creationMode,
+            CreationMethodEnum creationMethod, CreationContentTypeEnum contentType, String presentationSubtype,
+            String accountId, String sceneKey, String intent, CreativeRequirementsDTO requirements) {
+    }
 }

@@ -26,13 +26,13 @@ class ContentProductionInputDispatchTest {
     private final ContentProductionFixtures fixtures = new ContentProductionFixtures();
     @AfterEach void close() { fixtures.close(); }
 
-    @Test void publicOwnerDispatchesBothProducersAndKeepsTheOriginalPromptsAndStepHash() throws Exception {
+    @Test void publicOwnerDispatchesBothProducersAndFreezesVersionedStepHashes() throws Exception {
         var context = WorkspaceRequestContext.builder().workspaceId(11L).operatorUserId(12L).build();
         var text = spy(fixtures.textHash);
         var imageQuote = spy(fixtures.imageHash);
         var selections = mock(CreationModelSelectionService.class);
         var policies = mock(ManagedModelPolicyService.class);
-        var article = new ArticleProductionStrategy(text, mock(CreativeGenerationOutputService.class), fixtures.mapper, fixtures.validation.getValidator());
+        var article = new ArticleProductionStrategy(text, mock(CreativeGenerationOutputService.class), fixtures.mapper, fixtures.validation.getValidator(), org.mockito.Mockito.mock(com.pip.studio.module.ai.service.WorkspaceTextModelInvocationService.class));
         var image = new ImageProductionStrategy(imageQuote, null, null, null, mock(ImageProductionRetryService.class),
                 fixtures.documents, null, fixtures.mapper, fixtures.validation.getValidator());
         var registry = new ContentProductionRegistry(List.of(article, image));
@@ -59,7 +59,13 @@ class ContentProductionInputDispatchTest {
             assertThat(prepared.schemaVersion()).isEqualTo(3);
             assertThat(prepared.productionRef()).isEqualTo(registry.prepareFor(old.input().contentType(), null).descriptor().ref());
             assertThat(prepared.input().presentationSubtype()).isNull();
-            assertThat(prepared.textSteps()).isEqualTo(old.textSteps());
+            if (type.equals("article")) {
+                var step = prepared.textSteps().getFirst();
+                assertThat(step.promptVersion()).isEqualTo(ArticleProductionStrategy.FOCUSED_ARTICLE_PROMPT_VERSION);
+                assertThat(step.quote().inputHash()).isEqualTo(text.frozenInputHash(step.invocation()));
+                assertThat(step.userPrompt()).contains(old.input().intent());
+                registry.resolveFrozen(old).validateFrozen(old);
+            } else assertThat(prepared.textSteps()).isEqualTo(old.textSteps());
             assertThat(prepared.imageSteps()).isEqualTo(old.imageSteps());
             registry.resolveFrozen(prepared).validateFrozen(prepared);
             verify(selections).preview(eq(context), eq(policy.role()), any(), any());

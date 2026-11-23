@@ -1,3 +1,4 @@
+import { useWriterWorkbenchHost } from "./writerWorkbenchHost";
 import { nextTick, watch, type Ref } from "vue";
 
 import { generateArticleImage, uploadArticleImage } from "@/features/content/editor";
@@ -93,6 +94,7 @@ function errorMessage(error: unknown): string {
 }
 
 export function usePlanImageEditingActions(options: UsePlanImageEditingActionsOptions) {
+  const host = useWriterWorkbenchHost();
   const {
     stream,
     state,
@@ -157,6 +159,7 @@ export function usePlanImageEditingActions(options: UsePlanImageEditingActionsOp
   }
 
   function openPlanImageRegenerateDialog(image: PlanImageLike | null | undefined) {
+    if (host?.readOnly.value) return;
     if (planImageRegenerateLoading.value || planImageUploadLoading.value) {
       notify.info("已有一张正文插图正在处理。");
       return;
@@ -219,6 +222,7 @@ export function usePlanImageEditingActions(options: UsePlanImageEditingActionsOp
   }
 
   async function regeneratePlanImage() {
+    if (host && (host.readOnly.value || host.saving.value)) return;
     const image = planImageRegenerateTarget.value;
     if (!image) return;
     if (planImageRegenerateLoading.value) return;
@@ -231,9 +235,9 @@ export function usePlanImageEditingActions(options: UsePlanImageEditingActionsOp
     planImageRegenerateLoading.value = true;
     try {
       await ensurePlanImageArticleReady("重新生成配图");
-      const result = (await generateArticleImage(stream.articleId, {
-        promptHint: prompt,
-      })) as ImageServiceResult;
+      const generated = host ? await host.generateImage({ prompt, purpose: "replace", sourceUrl: String(image["url"] || image["imageUrl"] || "") }) : null;
+      if (host && !generated) { planImageRegenerateOpen.value = false; return; }
+      const result = generated ? { url: generated.url, name: generated.fileName } : (await generateArticleImage(stream.articleId, { promptHint: prompt })) as ImageServiceResult;
       if (!result?.url) {
         throw new Error("图片服务没有返回图片地址。");
       }
@@ -278,6 +282,7 @@ export function usePlanImageEditingActions(options: UsePlanImageEditingActionsOp
   }
 
   async function uploadPlanImageReplacement() {
+    if (host && (host.readOnly.value || host.saving.value)) return;
     const file = planImageReplacementFile.value;
     if (!file || !planImageRegenerateTarget.value) {
       notify.warning("请先选择一张图片。");
@@ -289,7 +294,9 @@ export function usePlanImageEditingActions(options: UsePlanImageEditingActionsOp
     formData.append("image", file, inferPreviewImageFileName(file));
     try {
       await ensurePlanImageArticleReady("上传替换配图");
-      const result = (await uploadArticleImage(stream.articleId, formData)) as ImageServiceResult;
+      const uploaded = host ? await host.uploadImage(file) : null;
+      if (host && !uploaded) { planImageRegenerateOpen.value = false; return; }
+      const result = uploaded ? { url: uploaded.url, name: uploaded.fileName } : (await uploadArticleImage(stream.articleId, formData)) as ImageServiceResult;
       if (!result?.url) {
         throw new Error("上传接口没有返回图片地址。");
       }
@@ -323,6 +330,7 @@ export function usePlanImageEditingActions(options: UsePlanImageEditingActionsOp
   }
 
   function applyPlanImageSizeAdjustment() {
+    if (host?.readOnly.value) return;
     const image = planImageRegenerateTarget.value;
     if (!image) return;
     const imageId = String(image.imageId || image.image_id || image.id || "").trim();
@@ -359,6 +367,7 @@ export function usePlanImageEditingActions(options: UsePlanImageEditingActionsOp
   }
 
   function submitPlanImageEdit() {
+    if (host?.readOnly.value) return;
     if (planImageEditMode.value === "size") {
       applyPlanImageSizeAdjustment();
       return;

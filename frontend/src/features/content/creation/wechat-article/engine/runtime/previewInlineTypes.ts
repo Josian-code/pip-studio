@@ -21,6 +21,7 @@ export type ToolbarInteractionState = {
 };
 
 export type PreviewInlineState = {
+  outlineSource?: RefLike<(() => string) | null>;
   activeCell?: Element | null | undefined;
   cleanup?: ((() => void) | null) | undefined;
   node?: Element | null | undefined;

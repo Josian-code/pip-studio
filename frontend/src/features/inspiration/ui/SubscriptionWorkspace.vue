@@ -15,6 +15,7 @@ import { recommendCreationAccounts } from "../api/creation-subscription.api";
 import type { CreationAccountSuggestion } from "../api/creation-subscription.api";
 import type { InspirationImageMediaItem, InspirationSubscriptionItem } from "../api";
 import { useSubscriptionWorkspaceRuntime } from "../model/runtime/useSubscriptionWorkspaceRuntime";
+import { socialQuote } from "../lib/social-post";
 import { useSubscriptionExpansionRuntime } from "../model/runtime/useSubscriptionExpansionRuntime";
 import { clearPendingAdoption, readPendingAdoption, savePendingAdoption } from "../model/pendingInspirationAdoption";
 import type { PendingInspirationAdoption } from "../model/pendingInspirationAdoption";
@@ -28,11 +29,12 @@ import InspirationContentDetailDrawer from "./content/InspirationContentDetailDr
 
 const {
   keyword,
+  feedItems,
+  imageItems,
   workspaceRef,
   subscriptionStore,
   subscriptionType,
   imageWorkspace,
-  workspaceItems,
   workspaceLoading,
   workspaceRefreshing,
   workspaceHasMore,
@@ -45,6 +47,14 @@ const {
   openFeedItem,
   openOriginal,
 } = useSubscriptionWorkspaceRuntime();
+const visibleCount = computed(() => imageWorkspace.value ? imageItems.value.length : feedItems.value.length);
+const readerDetail = computed(() => {
+  const detail = subscriptionStore.subscriptionDetail;
+  if (!detail || detail.inspirationType !== "social" || socialQuote(detail)) return detail;
+  const row = feedItems.value.find(item => String(item.itemId) === String(detail.itemId) && String(item.channelId) === String(detail.channelId));
+  const quote = row && socialQuote(row);
+  return quote ? { ...detail, postLinks: [...(detail.postLinks || []), quote] } : detail;
+});
 
 const activeFeedComponent = computed(() => ({
   article: ArticleSubscriptionFeed,
@@ -147,6 +157,10 @@ watch(identity, () => {
 }, { immediate: true });
 
 async function openCreation(item?: InspirationSubscriptionItem | InspirationImageMediaItem) {
+  if (String(item?.itemId || "").startsWith("preview-")) {
+    message.info("这条内容正在同步，完成后即可创作");
+    return;
+  }
   if (pendingAdoption.value) {
     message.error("原采用请求仍待核对，请先恢复原结果");
     return;
@@ -374,10 +388,10 @@ async function adoptSubscription() {
           <span>{{ resultLabel }}</span>
           <strong>
             {{
-              workspaceLoading && !workspaceItems.length
+              workspaceLoading && !visibleCount
                 ? " "
-                : workspaceItems.length
-                  ? `${workspaceItems.length} 条`
+                : visibleCount
+                  ? `${visibleCount} 条`
                   : "暂无结果"
             }}
           </strong>
@@ -393,8 +407,8 @@ async function adoptSubscription() {
       </header>
 
       <ImageSubscriptionFeed
-        v-if="imageWorkspace && subscriptionStore.imageTimeline.length"
-        :items="subscriptionStore.imageTimeline"
+        v-if="imageWorkspace && imageItems.length"
+        :items="imageItems"
         @create="openCreation"
         @window-change="onFeedWindowChange"
         @open="openFeedItem"
@@ -403,8 +417,9 @@ async function adoptSubscription() {
 
       <component
         :is="activeFeedComponent"
-        v-else-if="!imageWorkspace && subscriptionStore.timeline.length"
-        :items="subscriptionStore.timeline"
+        v-else-if="!imageWorkspace && feedItems.length"
+        :items="feedItems"
+        @read="(item: InspirationSubscriptionItem) => !String(item.itemId).startsWith('preview-') && subscriptionStore.markItemRead(item.channelId, item.itemId).catch(() => undefined)"
         @create="openCreation"
         @window-change="onFeedWindowChange"
         @open="openFeedItem"
@@ -431,9 +446,10 @@ async function adoptSubscription() {
 
     <InspirationContentDetailDrawer
       v-model:open="detailOpen"
-      :detail="subscriptionStore.subscriptionDetail"
+      :detail="readerDetail"
       :error="subscriptionStore.subscriptionDetailError"
       :loading="subscriptionStore.subscriptionDetailLoading"
+      :show-create="true"
       :creating="adoptionBusy"
       @create="openCreation()"
     />

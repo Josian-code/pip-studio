@@ -11,6 +11,7 @@ import com.pip.studio.module.ai.model.dto.ManagedTextStepInputDTO;
 import com.pip.studio.module.ai.model.dto.ManagedTextStepQuoteDTO;
 import com.pip.studio.module.ai.model.dto.ManagedImageStepInputDTO;
 import com.pip.studio.module.ai.model.dto.ManagedImageStepQuoteDTO;
+import com.pip.studio.module.ai.model.dto.WorkspaceTextStepInputDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.util.List;
@@ -77,11 +78,25 @@ public record CreativeFrozenInputDTO(
             @Schema(description = "成品输出契约版本，不是平台格式") String outputContract,
             @Schema(description = "原托管模型无秘密快照") ManagedModelPolicySnapshotDTO policy,
             @Schema(description = "原样系统/用户 Prompt、参数和策略引用") ManagedTextStepInputDTO invocation,
-            @Schema(description = "原步骤 inputHash 和上限") ManagedTextStepQuoteDTO quote) {
+            @Schema(description = "原步骤 inputHash 和上限；自带模型为空") ManagedTextStepQuoteDTO quote,
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(description = "自带模型原调用条件；托管和历史输入为空") WorkspaceTextStepInputDTO workspaceInvocation) {
+        public TextStep(String stepKey, String promptVersion, String outputContract,
+                ManagedModelPolicySnapshotDTO policy, ManagedTextStepInputDTO invocation, ManagedTextStepQuoteDTO quote) {
+            this(stepKey, promptVersion, outputContract, policy, invocation, quote, null);
+        }
+
+        /** 来源定位始终读同一冻结 Prompt，不按运行时模型来源重建。 */
+        public String userPrompt() { return workspaceInvocation == null ? invocation.userPrompt() : workspaceInvocation.userPrompt(); }
         @Override
         public String toString() {
             return "TextStep[stepKey=" + stepKey + "]";
         }
+    }
+
+    /** 自带模型输入单独确认，不构造零价托管预算。 */
+    public boolean usesWorkspaceModel() {
+        return !textSteps.isEmpty() && textSteps.stream().allMatch(step -> step.workspaceInvocation() != null);
     }
 
     /** 一张图片一个独立步骤；失败后必须按明确的新意图处理，不能复用键重发。 */

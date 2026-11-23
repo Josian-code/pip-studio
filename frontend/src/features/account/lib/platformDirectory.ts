@@ -1,14 +1,11 @@
-import { findPlatformEntry, normalizePlatformKey } from "@/entities/platform";
+import { findPlatformEntry } from "@/entities/platform";
 import type { PlatformEntry } from "@/entities/platform";
 import type { WorkspacePlatformSummary } from "../api/account-directory.api";
 
 /** 平台展示别名只在请求边界转换，其他平台保持服务端稳定键。 */
 export function accountPlatformKey(value: unknown): string {
   const raw = String(value ?? "").trim();
-  const key = normalizePlatformKey(raw, "");
-  if (key === "wechat-official") return "wechat_mp";
-  if (key === "shipinhao") return "wechat_channels";
-  return raw;
+  return raw ? findPlatformEntry(raw)?.platformKey || raw : "";
 }
 
 /** 平台目录决定名称和对象，静态清单只提供已有品牌图标。 */

@@ -56,7 +56,9 @@ public class CreativeAdoptedDirectionService {
                     || !Objects.equals(selected.channelItemId(), source.channelItemId())
                     || !Objects.equals(selected.sessionId(), row.getSessionId())
                     || !Objects.equals(selected.candidateId(), row.getCandidateId())
-                    || adoptedAngle.isBlank()) {
+                    || (selected.sessionId() == null) != (selected.candidateId() == null)
+                    // 直接选用灵感没有发散会话，创作角度是选填；AI 方向仍必须保留最终采用内容。
+                    || selected.sessionId() != null && adoptedAngle.isBlank()) {
                 throw new BusinessException(Code.CREATIVE_SOURCE_ADOPTION_CONFLICT);
             }
             return new CreativeAdoptedDirectionDTO(row.getRequestId(), selected.sessionId(), selected.candidateId(),

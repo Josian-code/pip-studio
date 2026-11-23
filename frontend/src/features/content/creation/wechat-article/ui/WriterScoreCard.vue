@@ -144,6 +144,7 @@ const scoreVisualStyle = computed<CSSProperties>(() => {
         </AppButton>
         <AppButton
           size="small"
+          v-if="paragraphs.length"
           :type="overlayEnabled ? 'primary' : 'default'"
           :disabled="qualityCheckDisabled"
           @click="emit('toggle-overlay')"
@@ -192,7 +193,7 @@ const scoreVisualStyle = computed<CSSProperties>(() => {
           <span>真人感强</span>
           <span>AI 味重</span>
         </div>
-        <div class="section-ai-legend" :class="{ 'is-empty': !hasScore }">
+        <div v-if="hasDistribution" class="section-ai-legend">
           <div class="ai-distribution-row">
             <span class="ai-dist-human">人工特征 {{ hasDistribution ? distribution.human || 0 : "--" }}%</span>
             <span class="ai-dist-suspect">疑似 AI {{ hasDistribution ? distribution.suspect || 0 : "--" }}%</span>
@@ -214,7 +215,6 @@ const scoreVisualStyle = computed<CSSProperties>(() => {
             <p v-else-if="paragraphs.length" class="writer-score-note">
               默认先保持预览区干净。需要时点“AIGC标记”，就能看到哪些文字块偏 AI。
             </p>
-            <p v-else class="writer-score-note">本次只返回总比例，没有返回可映射到正文的分段高亮。</p>
           </div>
         </template>
         <template v-else-if="postRefreshing || qualityStale">

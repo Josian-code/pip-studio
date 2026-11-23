@@ -88,7 +88,8 @@ class PlatformAccountDirectoryTest {
         var sql = statement.getBoundSql(Map.of("workspaceId", 200L, "platformKey", "vendor.code", "queryPattern", "", "onlyMine", true,
                 "platformStatus", "", "accountStatus", "active"));
         assertThat(sql.getSql()).contains("FULL JOIN", "a.f_workspace_id = ?", "COALESCE(p.f_platform_key, accounts.platformKey) = ?",
-                        "COALESCE(accounts.accountCount, 0) > 0", "p.f_logo_url AS logoUrl")
+                        "COALESCE(accounts.accountCount, 0) > 0", "p.f_logo_url AS logoUrl",
+                        "ORDER BY COALESCE(p.f_sort_order, 1000000), COALESCE(p.f_platform_key, accounts.platformKey)")
                 .doesNotContain("AND p.f_status =");
         assertThat(sql.getParameterMappings()).extracting("property").contains("workspaceId", "platformKey");
     }

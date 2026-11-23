@@ -47,7 +47,7 @@ public record CreativeBriefPreparationVO(
                 CreativeBriefPreviewVO.ProfileVO.from(frozen.accountProfile()),
                 CreativeBriefPreviewVO.RequirementsVO.from(frozen.requirements()), sourceVO, PlatformVO.from(frozen.platform()),
                 frozen.textSteps().stream().map(TextStepVO::from).toList(),
-                frozen.imageSteps().stream().map(ImageStepVO::from).toList(), frozen.maximumQuotaUnits().toPlainString(),
+                frozen.imageSteps().stream().map(ImageStepVO::from).toList(), frozen.maximumQuotaUnits() == null ? null : frozen.maximumQuotaUnits().toPlainString(),
                 dto.inputHash(), false, frozen.productionRef() == null ? null
                     : new ProductionRefVO(frozen.productionRef().producerKey(), frozen.productionRef().contractVersion()));
     }
@@ -138,6 +138,15 @@ public record CreativeBriefPreparationVO(
             @Schema(description = "单步骤最高额度，十进制字符串") String maximumQuotaUnits,
             @Schema(description = "原模型条件摘要，不表示当前仍可调用") ModelVO model) {
         private static TextStepVO from(CreativeFrozenInputDTO.TextStep step) {
+            var workspace = step.workspaceInvocation();
+            if (workspace != null) {
+                var model = workspace.model();
+                return new TextStepVO(step.stepKey(), step.promptVersion(), step.outputContract(),
+                        cn.hutool.crypto.digest.DigestUtil.sha256Hex(com.pip.studio.common.util.JsonPayloads.toJsonString(workspace)),
+                        null, new ModelVO(CreationModelSourceEnum.WORKSPACE, id(model.configurationId()),
+                            id(model.configurationVersion()), model.configurationHash(), model.name(), model.role(), model.protocol(),
+                            model.model(), 200000, workspace.maxOutputTokens(), workspace.timeoutSeconds(), model.dataHandlingNotice(), null));
+            }
             var policy = step.policy();
             var spec = policy.spec();
             return new TextStepVO(step.stepKey(), step.promptVersion(), step.outputContract(), step.quote().inputHash(),

@@ -7,7 +7,8 @@ import lombok.RequiredArgsConstructor;
 @Getter
 @RequiredArgsConstructor
 public enum ContentCommandTypeEnum {
-    CREATE_FROM_BRIEF("content.creation.generate", "根据冻结创作输入生成");
+    CREATE_FROM_BRIEF("content.creation.generate", "根据冻结创作输入生成"),
+    DELETE_RECORD("content.delete_creation_record", "删除最近创作对应的作品或草稿");
 
     /** 持久化动作标识。 */
     private final String value;

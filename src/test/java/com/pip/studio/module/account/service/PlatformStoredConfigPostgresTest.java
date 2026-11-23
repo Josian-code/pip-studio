@@ -42,6 +42,62 @@ import static org.assertj.core.api.Assertions.assertThat;
 class PlatformStoredConfigPostgresTest {
     @Test
     @Timeout(45)
+    void unifiedDirectorySeeds41EntriesWithoutOverwritingExistingConfiguration() throws Exception {
+        var seed = Files.readString(Path.of("sql/account/02_init_data.sql"));
+        var directory = seed.substring(seed.indexOf("-- BEGIN UNIFIED SOCIAL PLATFORM DIRECTORY"),
+                seed.indexOf("-- END UNIFIED SOCIAL PLATFORM DIRECTORY"));
+        try (var connection = java.sql.DriverManager.getConnection(
+                System.getProperty("account.storedConfig.db.url", "jdbc:postgresql://localhost:15432/pip_studio"),
+                System.getProperty("account.storedConfig.db.user", "pip_studio"),
+                System.getProperty("account.storedConfig.db.password", "pip_studio_dev"))) {
+            connection.setAutoCommit(false);
+            try (var statement = connection.createStatement()) {
+                statement.execute("""
+                        SET LOCAL search_path = pg_temp;
+                        CREATE TEMP TABLE tb_social_platform (LIKE public.tb_social_platform INCLUDING ALL) ON COMMIT DROP;
+                        CREATE TEMP TABLE tb_platform_account (f_platform_key text) ON COMMIT DROP;
+                        INSERT INTO tb_social_platform (f_id, f_platform_key, f_name, f_logo_url, f_sort_order,
+                            f_allow_prepare, f_allow_submit, f_connection_config_json, f_publish_config_json)
+                        VALUES (1, 'wechat_mp', '管理员自定义名称', 'custom.png', 7, true, true,
+                            '{"schemaVersion":1,"methods":[]}', '{"custom":"preserve"}');
+                        INSERT INTO tb_social_platform (f_id, f_platform_key, f_name)
+                        VALUES (1101000000002505, 'wechat_channels', '微信视频号');
+                        CREATE TEMP TABLE original AS SELECT * FROM tb_social_platform WHERE f_id = 1;
+                        """);
+                statement.execute(directory);
+                statement.execute("""
+                        DO $$ BEGIN
+                            ASSERT (SELECT count(*) = 41 FROM tb_social_platform WHERE f_deleted = 0), 'expected 41 entries';
+                            ASSERT NOT EXISTS (SELECT 1 FROM tb_social_platform WHERE f_platform_key !~ '^[a-z][a-z0-9_]{0,63}$'), 'keys must be valid';
+                            ASSERT NOT EXISTS (SELECT * FROM tb_social_platform WHERE f_id = 1 EXCEPT SELECT * FROM original), 'custom configuration must survive';
+                            ASSERT NOT EXISTS (SELECT 1 FROM tb_social_platform WHERE f_id <> 1
+                                AND f_deleted = 0 AND (f_allow_prepare OR f_allow_submit OR NOT f_allow_add_account)), 'new entries only allow recording';
+                            ASSERT (SELECT f_deleted = 1 FROM tb_social_platform WHERE f_platform_key = 'wechat_channels'), 'unused legacy seed is retired';
+                        END $$;
+                        CREATE TEMP TABLE after_first AS SELECT * FROM tb_social_platform;
+                        """);
+                statement.execute(directory);
+                statement.execute("""
+                        DO $$ BEGIN
+                            ASSERT NOT EXISTS (SELECT * FROM tb_social_platform EXCEPT SELECT * FROM after_first), 'seed must be idempotent';
+                        END $$;
+                        UPDATE tb_social_platform SET f_deleted = 0 WHERE f_platform_key = 'wechat_channels';
+                        INSERT INTO tb_platform_account VALUES ('wechat_channels');
+                        """);
+                statement.execute(directory);
+                statement.execute("""
+                        DO $$ BEGIN
+                            ASSERT (SELECT f_deleted = 0 FROM tb_social_platform WHERE f_platform_key = 'wechat_channels'), 'used legacy platform must survive';
+                        END $$;
+                        """);
+            } finally {
+                connection.rollback();
+            }
+        }
+    }
+
+    @Test
+    @Timeout(45)
     void seedCleanupOnlyRemovesKnownLegacyParametersAndIsIdempotent() throws Exception {
         var seed = Files.readString(Path.of("sql/account/02_init_data.sql"));
         var cleanup = seed.substring(seed.indexOf("-- 旧账号参数种子校正："),

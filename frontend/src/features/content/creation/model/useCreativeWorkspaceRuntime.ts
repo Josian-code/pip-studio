@@ -92,6 +92,10 @@ import { creativeInputStepIssue } from "./creative-input-steps";
 import { exportFrozenWork } from "../lib/frozen-work-export";
 import { readCreationLaunchPreset } from "./creation-launch";
 import { contentWorkspaceRegistry } from "./content-workspace-registry";
+import { getDefaultCreationModel } from "../api/creation-model.api";
+import type { CreationModelPreview, CreationModelRole } from "../api/creation-model.api";
+import { startWorkbenchReview, getWorkbenchReview } from "../api/content-workbench-review.api";
+import type { WorkbenchReview, WorkbenchReviewRequest } from "../api/content-workbench-review.api";
 
 /** 路由仅保存稳定定位，不携带正文、画像、Prompt 或确认摘要。 */
 const LOCATOR_KEYS = [
@@ -103,9 +107,17 @@ const LOCATOR_KEYS = [
   "analysisCommandId",
   "editCommandId",
   "imageEditCommandId",
+  "reviewCommandId",
   "sourceJobId",
   "copiedItemId",
 ] as const;
+/** 页内发散只增加自身恢复定位，不切换创作稿或隐式保存条件。 */
+const EXPANSION_QUERY_KEYS = new Set([
+  "subscriptionExpansionRequestId", "subscriptionExpansionItemId", "subscriptionExpansionWorkspaceId",
+  "hotspotManagedExpansionRequestId", "hotspotManagedExpansionItemId", "hotspotManagedExpansionWorkspaceId",
+]);
+/** 用户停止修改条件后再保存，避免每次按键都写入 Brief。 */
+const CONDITION_SAVE_DELAY_MS = 800;
 /** 写入前保存永久请求键，响应丢失时只读找回对应记录。 */
 const REQUEST_LOCATORS = {
   briefRequestId: "briefId",
@@ -116,7 +128,7 @@ const REQUEST_LOCATORS = {
   copyRequestId: "copiedItemId",
 } as const;
 type CreativeRouteKey = (typeof LOCATOR_KEYS)[number] | keyof typeof REQUEST_LOCATORS
-  | "analysisRequestId" | "editRequestId" | "imageEditRequestId";
+  | "analysisRequestId" | "editRequestId" | "imageEditRequestId" | "reviewRequestId";
 /** 只消费宿主提供的身份/空间摘要，不依赖 shell 运行时或全局激活账号。 */
 type CreativeSession = Pick<UserSessionPayload, "activeWorkspaceId" | "authenticated" | "permissions" | "user">;
 /** 不把全局激活账号变化作为本次创作身份变化。 */
@@ -134,7 +146,7 @@ function isDeterministicMutationError(error: unknown): boolean {
 }
 
 /** 新创作工作区编排；现有后台 Job 是唯一执行事实，不使用旧 NDJSON 生成。 */
-export function useCreativeWorkspaceRuntime() {
+export function useCreativeWorkspaceRuntime(options: { flushDocument?: () => boolean | Promise<boolean> } = {}) {
   const store = useCreativeWorkspaceStore();
   const runtimeOwner = Symbol("creative-workspace-runtime");
   runtimeOwners.set(store, runtimeOwner);
@@ -151,12 +163,24 @@ export function useCreativeWorkspaceRuntime() {
   const pendingReadOnly = ref(false);
   const recoveryPending = ref(false);
   const preparationOpen = ref(false);
+  const preparationError = ref("");
+  const preparingEditor = ref(false);
+  const conditionSaving = ref(false);
+  const conditionAutosaving = ref(false);
+  const conditionSaveError = ref("");
+  const conditionAutosaveRequested = ref(false);
+  const creationModels = ref<CreationModelPreview[]>([]);
+  const modelLoading = ref(false);
+  const modelError = ref("");
+  const modelRefresh = ref(0);
   const generationOpen = ref(false);
   const analysisOpen = ref(false);
   const editOpen = ref(false);
   const imageEditOpen = ref(false);
   const editAvailable = ref<boolean | null>(null);
   const qualityReport = shallowRef<ContentQualityReport | null>(null);
+  const workbenchReview = shallowRef<WorkbenchReview | null>(null);
+  const reviewCandidateOpen = ref(false);
   const documentInteracting = ref(false);
   const comparisonOpen = ref(false);
   const comparison = shallowRef<{ head: ContentRevisionWorkspace; revision: ContentRevision | null } | null>(null);
@@ -222,6 +246,32 @@ export function useCreativeWorkspaceRuntime() {
     ].join(":")
   );
   const canWrite = computed(() => available.value && Boolean(session.value?.permissions?.includes(CONTENT_WRITE)));
+  watch(
+    [identity, available, () => store.input.creationMode, () => store.input.contentType,
+      () => store.input.creationMethod, modelRefresh],
+    async ([, readable, mode, contentType, method], _previous, onCleanup) => {
+      creationModels.value = [];
+      modelError.value = "";
+      modelLoading.value = false;
+      if (!readable || mode !== "social" || method === "independent" || (contentType !== "article" && contentType !== "image")) return;
+      const request = new AbortController();
+      onCleanup(() => request.abort());
+      const roles: CreationModelRole[] = [contentType === "image" ? "image" : "executor"];
+      if (contentType === "article" || method === "replica") roles.push("strategy");
+      modelLoading.value = true;
+      try {
+        const models = await Promise.all(roles.map((role) => getDefaultCreationModel({
+          workspaceId: workspaceId.value, role,
+        }, request.signal)));
+        if (!request.signal.aborted) creationModels.value = models;
+      } catch (error) {
+        if (!request.signal.aborted) modelError.value = error instanceof Error ? error.message : "模型配置读取失败，请重试";
+      } finally {
+        if (!request.signal.aborted) modelLoading.value = false;
+      }
+    },
+    { immediate: true },
+  );
   const operationLocked = computed(() =>
     Boolean(
       busy.value || inputBusy.value || loading.value || pendingLabel.value || recoveryPending.value || !canWrite.value
@@ -253,7 +303,8 @@ export function useCreativeWorkspaceRuntime() {
    */
   const inputLocked = computed(
     () => Boolean(
-      busy.value || loading.value || pendingLabel.value || recoveryPending.value || !canWrite.value
+      (!conditionAutosaving.value && (busy.value || pendingLabel.value))
+        || loading.value || recoveryPending.value || !canWrite.value
         || !store.workspaceSupported || documentPersistence.busy.value || documentPersistence.pending.value
     )
   );
@@ -282,7 +333,7 @@ export function useCreativeWorkspaceRuntime() {
   );
   const hasRunningJob = computed(() =>
     [store.sourceJob?.status, store.generation?.job?.status, store.replicaAnalysis?.job?.status,
-      store.edit?.job?.status, store.imageEdit?.job?.status].some(
+      store.edit?.job?.status, store.imageEdit?.job?.status, workbenchReview.value?.status].some(
       (status) => status === "queued" || status === "running"
     )
   );
@@ -340,6 +391,23 @@ export function useCreativeWorkspaceRuntime() {
     && qualityReport.value.itemVersion === store.head.version
     && qualityReport.value.bodyVersion === store.head.working.bodyVersion
     && qualityReport.value.bodyHash === store.head.working.bodyHash));
+  const workbenchReviewCurrent = computed(() => Boolean(workbenchReview.value && store.head?.working
+    && !store.documentDirty && !store.conflict
+    && workbenchReview.value.workspaceId === workspaceId.value
+    && workbenchReview.value.contentItemId === store.head.contentItemId
+    && workbenchReview.value.contentBodyId === store.head.working.contentBodyId
+    && workbenchReview.value.bodyVersion === store.head.working.bodyVersion
+    && workbenchReview.value.bodyHash === store.head.working.bodyHash));
+  const workbenchReviewRunning = computed(() => Boolean(workbenchReview.value
+    && ["queued", "running"].includes(workbenchReview.value.status)));
+  const workbenchQuality = computed(() => {
+    const review = workbenchReview.value;
+    if (!review?.quality || review.workspaceId !== workspaceId.value || !store.head?.working
+      || review.contentItemId !== store.head.contentItemId || store.documentDirty || store.conflict)
+      return null;
+    const analyzedHash = review.operation === "humanize" ? review.candidateBodyHash : review.bodyHash;
+    return store.head.working.bodyHash === analyzedHash ? review.quality : null;
+  });
 
   function locator(key: (typeof LOCATOR_KEYS)[number]) {
     const value = route.query[key];
@@ -353,6 +421,7 @@ export function useCreativeWorkspaceRuntime() {
       "analysisRequestId",
       "editRequestId",
       "imageEditRequestId",
+      "reviewRequestId",
     ].map((key) => route.query[key] ?? ""));
   }
   function context(signal?: AbortSignal) {
@@ -489,7 +558,11 @@ export function useCreativeWorkspaceRuntime() {
     try {
       return await action();
     } catch (error) {
-      if (epoch === original) notify(error);
+      if (epoch === original) {
+        if (store.input.creationMode === "social" && store.panel === "conditions")
+          preparationError.value = error instanceof Error ? error.message : "创作准备未完成，请核对后重试";
+        notify(error);
+      }
       return undefined;
     } finally {
       if (epoch === original) {
@@ -565,19 +638,60 @@ export function useCreativeWorkspaceRuntime() {
     confirmResolve?.(answer);
     confirmResolve = null;
   }
-  async function allowLeave() {
+  async function allowLeave(updateLocation = true) {
+    if (options.flushDocument && !(await options.flushDocument())) return false;
     if (navigationBusy.value) {
       appMessage.info("当前操作尚未返回，请稍候");
       return false;
     }
-    if (!store.dirty && !pendingLabel.value && !recoveryPending.value && !documentPersistence.pending.value)
-      return true;
-    return confirm("离开当前创作？", "未保存的输入和未核实操作的重试信息将丢失，服务器上的任务不会停止。", "离开");
+    if (pendingLabel.value || recoveryPending.value || documentPersistence.pending.value) {
+      appMessage.info("请先核对原保存结果，当前填写内容已保留");
+      return false;
+    }
+    if (!store.dirty) return true;
+    const saved = await performFlow<CreativeBriefSnapshot | ContentRevisionWorkspace | null>("保存后返回", async () => {
+      if (store.inputDirty) {
+        const conditions = await saveConditionsCore(updateLocation);
+        if (conditions.kind !== "done") return conditions;
+      }
+      if (store.documentDirty && store.head?.working) return saveWorkForFlow(store.head);
+      return { kind: "done", value: store.brief };
+    });
+    if (saved.kind !== "done" || store.dirty) {
+      preparationError.value ||= saved.kind === "blocked" ? saved.reason : "保存尚未确认，已保留当前内容，请重试";
+      return false;
+    }
+    return true;
   }
-  onBeforeRouteLeave(allowLeave);
+  function returnToPreparation() {
+    if (navigationBusy.value) return;
+    store.panel = "conditions";
+  }
+  function localReturnPath(value: unknown) {
+    if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//")) return null;
+    try {
+      const url = new URL(value, window.location.origin);
+      return url.origin === window.location.origin && url.pathname !== "/creation"
+        ? `${url.pathname}${url.search}${url.hash}` : null;
+    } catch { return null; }
+  }
+  async function leavePreparation() {
+    if (!(await allowLeave())) return false;
+    const target = inspirationReturn.value
+      ?? localReturnPath(route.query["returnTo"])
+      ?? localReturnPath(router.options?.history.state["back"])
+      ?? "/";
+    await router.push(target);
+    return true;
+  }
+  onBeforeRouteLeave(() => allowLeave(false));
   onBeforeRouteUpdate(async (to, from) => {
     if (isInternalNavigation(to.fullPath) || to.fullPath === from.fullPath) return true;
-    return allowLeave();
+    const keys = new Set([...Object.keys(to.query), ...Object.keys(from.query)]);
+    if (to.path === from.path && to.hash === from.hash && JSON.stringify(to.params) === JSON.stringify(from.params)
+        && [...keys].every((key) => EXPANSION_QUERY_KEYS.has(key)
+          || JSON.stringify(to.query[key]) === JSON.stringify(from.query[key]))) return true;
+    return allowLeave(false);
   });
   useEventListener(window, "beforeunload", (event: BeforeUnloadEvent) => {
     if (
@@ -613,6 +727,7 @@ export function useCreativeWorkspaceRuntime() {
           contentItemId: store.head.contentItemId,
           page: store.page,
           size: CREATIVE_PAGE_SIZE,
+          ...(store.head.contentType === "article" && store.panel === "document" ? { historyOnly: true } : {}),
         },
         readController.signal
       )
@@ -644,6 +759,35 @@ export function useCreativeWorkspaceRuntime() {
     store.imageEdit = await ctx.wait(getContentImageEdit(
       { workspaceId: ctx.id, commandId: store.imageEdit.commandId }, readController.signal));
   }
+  async function readWorkbenchReview(ctx = context(readController.signal)) {
+    const previous = workbenchReview.value;
+    if (!previous) return;
+    const result = await ctx.wait(getWorkbenchReview({ workspaceId: ctx.id, commandId: previous.commandId }, readController.signal));
+    if (!result || result.contentItemId !== previous.contentItemId) throw new Error("原检测任务与作品不匹配。");
+    await acceptWorkbenchReview(result, ctx);
+  }
+  async function acceptWorkbenchReview(result: WorkbenchReview, ctx = context(readController.signal)) {
+    const newlyCompleted = result.status === "completed" && (workbenchReview.value?.commandId !== result.commandId
+      || workbenchReview.value.status !== "completed");
+    if (newlyCompleted && result.candidateBodyId && store.head?.contentItemId === result.contentItemId) {
+      const base = store.head;
+      const head = await ctx.wait(getContentRevisionWorkspace(
+        { workspaceId: ctx.id, contentItemId: result.contentItemId }, readController.signal));
+      // 本任务只追加候选且工作行未变时，推进自己的头版本，保留任务期间继续输入的文字。
+      if (store.head === base && store.documentDirty && !store.conflict && !documentPersistence.pending.value
+        && base.version === result.itemVersion && head.version === String(BigInt(result.itemVersion) + 1n)
+        && head.workspaceId === base.workspaceId && head.contentItemId === base.contentItemId
+        && head.frozenBodyId === base.frozenBodyId
+        && head.working?.contentBodyId === base.working?.contentBodyId
+        && head.working?.bodyVersion === base.working?.bodyVersion
+        && head.working?.bodyHash === base.working?.bodyHash)
+        store.head = head;
+      else documentPersistence.observe(head);
+      await readRevisions(ctx);
+    }
+    workbenchReview.value = result;
+    if (newlyCompleted && result.document) reviewCandidateOpen.value = true;
+  }
   async function readCurrent(ctx = context(readController.signal)) {
     if (store.brief) {
       const value = await ctx.wait(
@@ -652,6 +796,7 @@ export function useCreativeWorkspaceRuntime() {
       if (!store.inputDirty) store.acceptBrief(value);
       // 有本地修改时连头 CAS 也不替换，避免随后以新 CAS 覆盖他人更新。
     }
+    await readWorkbenchReview(ctx);
     if (store.head) {
       const value = await ctx.wait(
         getContentRevisionWorkspace(
@@ -688,6 +833,7 @@ export function useCreativeWorkspaceRuntime() {
         await readReplicaAnalysis(ctx);
         await readEdit(ctx);
         await readImageEdit(ctx);
+        await readWorkbenchReview(ctx);
         if (!hasRunningJob.value) poll.pause();
       } catch (error) {
         if (epoch === original && !signal.aborted) {
@@ -722,8 +868,16 @@ export function useCreativeWorkspaceRuntime() {
     analysisOpen.value = false;
     editOpen.value = false;
     imageEditOpen.value = false;
+    workbenchReview.value = null;
+    reviewCandidateOpen.value = false;
     editAvailable.value = null;
     preparationOpen.value = false;
+    conditionSaving.value = false;
+    conditionAutosaving.value = false;
+    conditionSaveError.value = "";
+    conditionAutosaveRequested.value = false;
+    preparationError.value = "";
+    preparingEditor.value = false;
     documentInteracting.value = false;
     comparisonOpen.value = false;
     comparison.value = null;
@@ -817,6 +971,16 @@ export function useCreativeWorkspaceRuntime() {
           } else recoveryPending.value = true;
         }
       }
+      const reviewRequestId = route.query["reviewRequestId"];
+      if (reviewRequestId != null && !locator("reviewCommandId")) {
+        if (typeof reviewRequestId !== "string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(reviewRequestId))
+          throw new Error("原检测请求定位无效");
+        const recoveredReview = await ctx.wait(getWorkbenchReview({ workspaceId: ctx.id, requestId: reviewRequestId }, readController.signal));
+        if (recoveredReview) {
+          workbenchReview.value = recoveredReview;
+          await ctx.wait(locate({ reviewCommandId: recoveredReview.commandId, reviewRequestId: null }));
+        } else recoveryPending.value = true;
+      }
       const recovered: Partial<CreativeRecovery> =
         Object.keys(recoveryQuery).length > 1
           ? await ctx.wait(recoverCreativeRequests(recoveryQuery, readController.signal))
@@ -847,8 +1011,12 @@ export function useCreativeWorkspaceRuntime() {
         store.imageEdit = await ctx.wait(getContentImageEdit(
           { workspaceId: ctx.id, commandId: locator("imageEditCommandId") }, readController.signal));
       }
+      if (locator("reviewCommandId")) {
+        workbenchReview.value = await ctx.wait(getWorkbenchReview({ workspaceId: ctx.id, commandId: locator("reviewCommandId") }, readController.signal));
+        if (!workbenchReview.value) throw new Error("原检测任务不存在，请保留当前作品后重新发起检测。");
+      }
       const itemId = locator("itemId") || store.generation?.request.contentItemId
-        || store.edit?.contentItemId || store.imageEdit?.contentItemId;
+        || store.edit?.contentItemId || store.imageEdit?.contentItemId || workbenchReview.value?.contentItemId;
       if (itemId) {
         const head = await ctx.wait(
           getContentRevisionWorkspace({ workspaceId: ctx.id, contentItemId: itemId }, readController.signal)
@@ -859,6 +1027,8 @@ export function useCreativeWorkspaceRuntime() {
           throw new Error("编辑任务与作品不匹配");
         if (store.imageEdit && store.imageEdit.contentItemId !== head.contentItemId)
           throw new Error("图片任务与作品不匹配");
+        if (workbenchReview.value && workbenchReview.value.contentItemId !== head.contentItemId)
+          throw new Error("检测任务与作品不匹配");
         store.acceptHead(head);
         store.panel = "document";
       }
@@ -935,7 +1105,7 @@ export function useCreativeWorkspaceRuntime() {
     }
   }
 
-  async function saveConditionsCore(): Promise<FlowStepResult<CreativeBriefSnapshot>> {
+  async function saveConditionsCore(updateLocation = true): Promise<FlowStepResult<CreativeBriefSnapshot>> {
     if (store.input.accountId && !store.profile) {
       return { kind: "blocked", reason: "请重新选择账号并查看画像" };
     }
@@ -954,24 +1124,88 @@ export function useCreativeWorkspaceRuntime() {
         ? { briefId: store.brief.briefId, expectedVersion: store.brief.version }
         : { creationRequestId: crypto.randomUUID() }),
     };
-    const value = await mutate(
+    // 离页守卫已有目的地，成功保存不能用 replace 启动另一条导航并取消它。
+    let locateResult = updateLocation;
+    conditionSaving.value = true;
+    if (conditionSaveError.value && preparationError.value === conditionSaveError.value) preparationError.value = "";
+    conditionSaveError.value = "";
+    try {
+      const value = await mutate(
         "保存条件",
         () => saveCreativeBrief(payload),
         async (value) => {
+          const localInput = creativeClone(store.input);
+          const localProfile = store.profile;
+          const changedSinceSubmission = JSON.stringify(localInput) !== JSON.stringify(payload.input);
           store.acceptBrief(value);
+          if (changedSinceSubmission) {
+            store.changeInput(localInput);
+            store.profile = localProfile;
+          }
           store.preparation = null;
           store.inputVersion = null;
-          await locate({ briefId: value.briefId, inputVersionId: null, inputRequestId: null });
+          if (locateResult) await locate({ briefId: value.briefId, inputVersionId: null, inputRequestId: null });
+          if (conditionSaveError.value && preparationError.value === conditionSaveError.value) preparationError.value = "";
+          conditionSaveError.value = "";
         },
-        payload.creationRequestId ? { briefRequestId: payload.creationRequestId, briefId: null } : undefined
+        updateLocation && payload.creationRequestId ? { briefRequestId: payload.creationRequestId, briefId: null } : undefined
       );
-    return { kind: "done", value };
+      return { kind: "done", value };
+    } catch (error) {
+      if (ctx.current()) conditionSaveError.value = error instanceof Error ? error.message : "条件保存失败，请重试";
+      if (!updateLocation && ctx.current() && !isDeterministicMutationError(error)) {
+        // 结果不明会阻止离页，此时仍写入原请求定位；后续重试继续使用原载荷和请求键。
+        locateResult = true;
+        try {
+          await locate(payload.creationRequestId
+            ? { briefRequestId: payload.creationRequestId, briefId: null }
+            : { briefId: payload.briefId! });
+        } catch { /* 保留原保存错误及内存中的同请求重试。 */ }
+      }
+      throw error;
+    } finally {
+      if (ctx.current()) conditionSaving.value = false;
+    }
   }
   function saveConditions() {
     if (locked.value) return;
     return performFlow("保存条件", saveConditionsCore);
   }
-  function adoptHotspot(selection: { hotspotItemId?: string; channelItemId?: string;
+  const conditionSaveState = computed<"idle" | "unsaved" | "saving" | "saved" | "error">(() => {
+    if (conditionSaving.value) return "saving";
+    if (conditionSaveError.value) return "error";
+    if (store.inputDirty) return "unsaved";
+    return store.brief ? "saved" : "idle";
+  });
+  watch(() => JSON.stringify(store.input), () => {
+    if (!available.value || loading.value || !store.inputDirty || !store.input.creationMethod || !store.input.contentType
+        || store.panel !== "conditions") return;
+    conditionSaveError.value = "";
+    conditionAutosaveRequested.value = true;
+  }, { flush: "post" });
+  watch([
+    conditionAutosaveRequested, conditionSaveError, () => JSON.stringify(store.input), () => store.inputDirty, locked,
+    () => store.conflict, () => store.panel, hasRunningJob, generationUnresolved, analysisUnresolved,
+    preparationOpen,
+  ], (_, _previous, onCleanup) => {
+    if (!conditionAutosaveRequested.value || conditionSaveError.value || !store.inputDirty || locked.value || store.conflict
+        || hasRunningJob.value || generationUnresolved.value || analysisUnresolved.value
+        || preparationOpen.value || store.panel !== "conditions"
+        || !store.input.creationMethod || !store.input.contentType
+        || store.input.accountId && !store.profile) return;
+    const timer = window.setTimeout(async () => {
+      conditionAutosaveRequested.value = false;
+      conditionAutosaving.value = true;
+      const ctx = context();
+      const result = await performFlow("自动保存条件", saveConditionsCore);
+      if (!ctx.current()) return;
+      conditionAutosaving.value = false;
+      if (result.kind === "blocked") conditionSaveError.value ||= result.reason;
+      else if (result.kind === "done" && store.inputDirty) conditionAutosaveRequested.value = true;
+    }, CONDITION_SAVE_DELAY_MS);
+    onCleanup(() => window.clearTimeout(timer));
+  });
+  async function adoptHotspot(selection: { hotspotItemId?: string; channelItemId?: string;
     sessionId?: string; sessionKind?: "hotspot" | "subscription"; candidateId?: string; userAngle?: string }) {
     const legacyDirection = store.brief?.preview.input.sources?.some((source) =>
       source.kind === "inspiration" && Boolean(source.direction?.trim()) && !source.adoptionRequestId
@@ -980,8 +1214,9 @@ export function useCreativeWorkspaceRuntime() {
     if (locked.value || (store.head && !legacyDirection) || store.input.creationMethod !== "inspiration") return;
     if (!selection.channelItemId && !selection.hotspotItemId && !(selection.sessionId && selection.candidateId)) return;
     if (store.brief && store.inputDirty) {
-      appMessage.warning("请先保存本次条件，再采用灵感");
-      return;
+      const ctx = context();
+      const saved = await saveConditions();
+      if (saved?.kind !== "done" || !ctx.current() || store.inputDirty) return;
     }
     if (store.input.accountId && !store.profile) {
       appMessage.warning("请重新选择账号并查看画像");
@@ -1107,9 +1342,11 @@ export function useCreativeWorkspaceRuntime() {
       );
     return { kind: "done", value };
   }
-  function adoptSources() {
+  async function adoptSources() {
     if (locked.value) return;
-    return performFlow("采用资料", adoptSourcesCore);
+    const result = await performFlow("采用资料", adoptSourcesCore);
+    if (result.kind === "done" && preparingEditor.value) await prepareEditor();
+    return result;
   }
   /**
    * 更新当前来源快照的一条事实冲突处理结果；只修改工作区输入，不声称事实已核实。
@@ -1133,7 +1370,7 @@ export function useCreativeWorkspaceRuntime() {
     });
     store.changeInput({ factDecisions: next });
   }
-  function adoptReplicaMethod(mode: "user" | "skip", method: string) {
+  async function adoptReplicaMethod(mode: "user" | "skip", method: string) {
     if (locked.value || !store.brief || store.inputDirty || !store.sourceSnapshot
         || store.brief.sourceSnapshotId !== store.sourceSnapshot.snapshotId
         || store.input.creationMethod !== "replica") return;
@@ -1150,7 +1387,7 @@ export function useCreativeWorkspaceRuntime() {
       appMessage.warning("请先填写自己的创作方法");
       return;
     }
-    return perform("确认复刻方法", () =>
+    const result = await perform("确认复刻方法", () =>
       mutate("确认复刻方法", () => adoptCreativeReplicaMethod(payload), async (value) => {
         store.acceptBrief(value);
         store.inputVersion = null;
@@ -1158,6 +1395,8 @@ export function useCreativeWorkspaceRuntime() {
         await locate({ inputVersionId: null, inputRequestId: null });
       })
     );
+    if (result && preparingEditor.value) await prepareEditor();
+    return result;
   }
   async function prepareAnalysisCore(): Promise<FlowStepResult<CreativeBriefSnapshot>> {
     if (!store.brief || store.inputDirty || !store.sourceSnapshot
@@ -1227,7 +1466,8 @@ export function useCreativeWorkspaceRuntime() {
       mutate("取消原文分析", () => cancelTask(original.job!.jobId), () => readReplicaAnalysis(ctx))
     );
   }
-  function prepareEdit(selection: ContentEditSelection, instruction: string, expectedBase: string) {
+  async function prepareEdit(selection: ContentEditSelection, instruction: string, expectedBase: string,
+    operation: "replace" | "insertAfter" = "replace") {
     const head = store.head;
     if (editAvailable.value !== true || locked.value || editUnresolved.value || store.documentDirty || store.conflict
         || !head?.working || head.contentType !== "article"
@@ -1243,21 +1483,24 @@ export function useCreativeWorkspaceRuntime() {
       expectedBodyVersion: head.working.bodyVersion,
       expectedBodyHash: head.working.bodyHash,
       ...selection,
+      operation,
       instruction: instruction.trim(),
       requestId: crypto.randomUUID(),
     };
-    return perform("准备选区编辑费用", () =>
+    const prepared = await perform("准备选区修改", () =>
       mutate(
-        "准备选区编辑费用",
+        "准备选区修改",
         () => prepareContentEdit(payload),
         async (value) => {
           store.edit = value;
           await locate({ editCommandId: value.commandId, editRequestId: null });
-          editOpen.value = true;
+          editOpen.value = value.modelSource !== "workspace";
         },
         { editRequestId: payload.requestId, editCommandId: null }
       )
     );
+    if (prepared?.modelSource === "workspace" && ctx.current()) await startEdit();
+    return prepared;
   }
   function startEdit() {
     const original = store.edit;
@@ -1320,14 +1563,15 @@ export function useCreativeWorkspaceRuntime() {
       })
     );
   }
-  function prepareImageEdit(target: ImageEditTarget, prompt: string, widthPx: number, heightPx: number,
+  async function prepareImageEdit(target: ImageEditTarget, prompt: string, widthPx: number, heightPx: number,
     useSourceAsReference: boolean, expectedDocumentKey: string) {
     if (locked.value || editUnresolved.value || imageEditUnresolved.value || generationUnresolved.value
       || analysisUnresolved.value || store.conflict || !store.head?.working || !store.workspaceSupported
       || store.document.schemaVersion === 1 || !prompt.trim() || !Number.isInteger(widthPx)
       || !Number.isInteger(heightPx) || widthPx <= 0 || heightPx <= 0 || widthPx * heightPx > 16_000_000)
       return;
-    return performFlow("准备单图费用", async () => {
+    const actionContext = context();
+    const result = await performFlow("准备图片创作", async () => {
       const original = store.head!;
       const saved = await saveWorkForFlow(original);
       if (saved.kind !== "done") return saved;
@@ -1342,13 +1586,16 @@ export function useCreativeWorkspaceRuntime() {
         expectedBodyHash: head.working.bodyHash, target, prompt: prompt.trim(), widthPx, heightPx,
         useSourceAsReference, requestId: crypto.randomUUID(),
       };
-      const value = await mutate("准备单图费用", () => prepareContentImageEdit(payload), async (prepared) => {
+      const value = await mutate("准备图片创作", () => prepareContentImageEdit(payload), async (prepared) => {
         store.imageEdit = prepared;
         await locate({ imageEditCommandId: prepared.commandId, imageEditRequestId: null });
-        imageEditOpen.value = true;
+        imageEditOpen.value = prepared.modelSource !== "workspace";
       }, { imageEditRequestId: payload.requestId, imageEditCommandId: null }, "readOnly");
       return { kind: "waiting", reason: value.commandStatus === CREATIVE_AWAITING_CONFIRMATION ? "confirmation" : "recovery" };
     });
+    if (result?.kind === "waiting" && result.reason === "confirmation"
+      && store.imageEdit?.modelSource === "workspace" && actionContext.current()) await startImageEdit();
+    return result;
   }
   function cropImage(target: ImageEditTarget, x: number, y: number, width: number, height: number,
     expectedDocumentKey: string) {
@@ -1442,7 +1689,7 @@ export function useCreativeWorkspaceRuntime() {
       } finally { window.setTimeout(() => URL.revokeObjectURL(url), 0); }
     });
   }
-  function adoptAnalyzedMethod(method: string) {
+  async function adoptAnalyzedMethod(method: string) {
     const original = store.replicaAnalysis;
     if (locked.value || !analysisCurrent.value || !store.brief || !original?.candidateId || !original.candidate
         || original.job?.status !== "completed" || original.commandStatus !== "succeeded" || store.inputDirty) return;
@@ -1462,7 +1709,7 @@ export function useCreativeWorkspaceRuntime() {
       sourceSnapshotHash: original.sourceSnapshotHash,
       method: trimmed,
     };
-    return perform("采用分析方法", () =>
+    const result = await perform("采用分析方法", () =>
       mutate("采用分析方法", () => adoptReplicaAnalysis(payload), async (value) => {
         store.acceptBrief(value);
         store.inputVersion = null;
@@ -1471,6 +1718,8 @@ export function useCreativeWorkspaceRuntime() {
         appMessage.success("方法已采用，可以继续创作");
       })
     );
+    if (result && preparingEditor.value) await prepareEditor();
+    return result;
   }
   async function createWorkCore(): Promise<FlowStepResult<ContentRevisionWorkspace>> {
     if (!store.brief || store.inputDirty ||
@@ -1662,10 +1911,21 @@ export function useCreativeWorkspaceRuntime() {
       return { kind: "blocked", reason: "请核对创作条件和原生成任务" };
     if (store.inputVersion) return { kind: "done", value: store.inputVersion };
     const ctx = context();
-    const payload = { workspaceId: ctx.id, briefId: store.brief.briefId, expectedVersion: store.brief.version };
+    const model = await ctx.wait(getDefaultCreationModel({ workspaceId: ctx.id,
+      role: store.input.contentType === "image" ? "image" : "executor" }, readController.signal));
+    if (!model.configurationReady || !model.configurationId)
+      return { kind: "blocked", reason: "请先到设置中配置本次创作需要的模型。" };
+    if (!model.generationReady)
+      return { kind: "blocked", reason: "当前模型配置不支持这次创作，请到设置中检查模型类型与配置。" };
+    if (store.input.contentType === "article" && model.source === "workspace") {
+      const planner = await ctx.wait(getDefaultCreationModel({ workspaceId: ctx.id, role: "strategy" }, readController.signal));
+      if (planner.source !== "workspace" || !planner.configurationReady || !planner.configurationId || !planner.generationReady)
+        return { kind: "blocked", reason: "请先到设置中配置本次文章规划需要的策略模型。" };
+    }
+    const payload = { workspaceId: ctx.id, briefId: store.brief.briefId, expectedVersion: store.brief.version,
+      modelSource: model.source, ...(model.source === "workspace" ? { workspaceProfileId: model.configurationId } : {}) };
     store.preparation = await ctx.wait(prepareCreativeBrief(payload, readController.signal));
-    preparationOpen.value = true;
-    return { kind: "waiting", reason: "review" };
+    return freezeInputCore();
   }
   function prepareInput() {
     if (locked.value) return;
@@ -1678,8 +1938,16 @@ export function useCreativeWorkspaceRuntime() {
       return { kind: "blocked", reason: "创作条件已经变化，请重新检查" };
     const ctx = context();
     const preparation = store.preparation;
+    const executionModel = preparation.textSteps.find((step) => step.model.role === "executor")?.model
+      ?? preparation.textSteps[0]?.model;
     const payload = {
-      preparation: { workspaceId: ctx.id, briefId: preparation.briefId, expectedVersion: preparation.briefHeadVersion },
+      preparation: {
+        workspaceId: ctx.id, briefId: preparation.briefId, expectedVersion: preparation.briefHeadVersion,
+        ...(executionModel?.source === "workspace" ? {
+          modelSource: "workspace" as const,
+          workspaceProfileId: executionModel.configurationId,
+        } : {}),
+      },
       expectedInputHash: preparation.inputHash,
       requestId: crypto.randomUUID(),
     };
@@ -1702,8 +1970,7 @@ export function useCreativeWorkspaceRuntime() {
   }
   function freezeInput() {
     if (locked.value) return;
-    return performFlow("确认创作条件", async () => {
-      // 此入口由条件审阅弹框确认；冻结后只准备报价，不授权开始生成。
+    return performFlow<ContentRevisionWorkspace | CreativeGeneration>("确认创作条件", async () => {
       preparationOpen.value = false;
       const input = await freezeInputCore();
       if (input.kind !== "done") return input;
@@ -2109,6 +2376,49 @@ export function useCreativeWorkspaceRuntime() {
       qualityReport.value = report;
     });
   }
+  function runWorkbenchReview(operation: "quality" | "humanize",
+    settings: { aiTasteMode: "fast" | "deep"; reduceAiTier?: "light" | "standard" | "deep" }) {
+    if (locked.value || workbenchReviewRunning.value || store.documentDirty || store.conflict || !store.head?.working
+      || store.head.contentType !== "article") return;
+    const head = store.head;
+    const body = head.working!;
+    const payload: WorkbenchReviewRequest = { workspaceId: workspaceId.value, contentItemId: head.contentItemId,
+      contentBodyId: body.contentBodyId, expectedItemVersion: head.version, expectedBodyVersion: body.bodyVersion,
+      expectedBodyHash: body.bodyHash, requestId: crypto.randomUUID(), operation, ...settings };
+    return perform(operation === "quality" ? "AIGC 检测" : "调整全文表达", () => mutate(
+      operation === "quality" ? "AIGC 检测" : "调整全文表达",
+      () => startWorkbenchReview(payload), async (result) => {
+        await acceptWorkbenchReview(result);
+        await locate({ reviewCommandId: result.commandId, reviewRequestId: null });
+      }, { reviewCommandId: null, reviewRequestId: payload.requestId }, "readOnly"));
+  }
+  function cancelWorkbenchReview() {
+    const review = workbenchReview.value;
+    if (locked.value || !review?.jobId || !workbenchReviewRunning.value) return;
+    return perform("停止检测或调整", () => mutate("停止检测或调整",
+      () => cancelTask(review.jobId), () => readWorkbenchReview()));
+  }
+  function adoptWorkbenchReview() {
+    const review = workbenchReview.value;
+    if (locked.value || !workbenchReviewCurrent.value || !review?.candidateBodyId || !review.candidateBodyHash || !store.head) return;
+    const ctx = context();
+    return perform("采用全文修改稿", async () => {
+      // 写入候选会推进作品头；仍按原工作行三项基线校验，并采用此刻读取的头 CAS。
+      const head = await ctx.wait(getContentRevisionWorkspace({ workspaceId: ctx.id, contentItemId: review.contentItemId }, readController.signal));
+      if (!workbenchReviewCurrent.value || head.working?.contentBodyId !== review.contentBodyId
+        || head.working.bodyVersion !== review.bodyVersion || head.working.bodyHash !== review.bodyHash)
+        throw new Error("工作稿已变化，修改稿保留供查看，不能覆盖当前正文。");
+      documentPersistence.observe(head);
+      const payload = { workspaceId: ctx.id, contentItemId: head.contentItemId, expectedVersion: head.version,
+        candidateBodyId: review.candidateBodyId!, expectedBodyHash: review.candidateBodyHash! };
+      return mutate("采用全文修改稿", () => adoptContentRevision(payload), async (result) => {
+        store.acceptHead(result);
+        reviewCandidateOpen.value = false;
+        await readRevisions();
+        appMessage.success("已采用修改稿，原稿保留在历史版本中");
+      });
+    });
+  }
   async function recheckRecovery() {
     if (navigationBusy.value) return;
     if (store.dirty || pendingLabel.value || documentPersistence.pending.value) return discardLocal();
@@ -2194,6 +2504,13 @@ export function useCreativeWorkspaceRuntime() {
   const methodReady = computed(() => store.input.creationMethod !== "replica" || Boolean(sourceAdopted.value
     && store.brief?.preview.input.replicaMethod?.sourceSnapshotId === store.sourceSnapshot?.snapshotId
     && store.brief?.preview.input.replicaMethod?.sourceSnapshotHash === store.sourceSnapshot?.snapshotHash));
+  const preparationNotice = computed(() => {
+    if (!preparingEditor.value) return "";
+    if (store.sourceJob && ["queued", "running"].includes(store.sourceJob.status)) return "正在准备创作资料…";
+    if (store.input.sources?.length && !sourceAdopted.value) return "正在准备创作资料；如有缺失或冲突，会在这里提示。";
+    if (!methodReady.value) return "请确认复刻方法：可以审阅 AI 分析、自行填写，或明确跳过。确认后会继续核对。";
+    return "准备尚未完成，当前输入已保留，可继续核对创作条件。";
+  });
   const flowContext = computed<FlowContext>(() => ({
     blockedReason: !available.value ? "当前创作不可读取" : !canWrite.value ? "当前空间没有创作权限"
       : !store.workspaceSupported ? "当前文档尚无可用工作区"
@@ -2262,12 +2579,25 @@ export function useCreativeWorkspaceRuntime() {
   }
   async function ensureSourcesReviewed(brief: CreativeBriefSnapshot): Promise<FlowStepResult<CreativeBriefSnapshot>> {
     if (!store.input.sources?.length || sourceAdopted.value) return { kind: "done", value: brief };
-    store.panel = "conditions";
-    return readSourceCore();
+    const snapshot = store.sourceSnapshot;
+    if (snapshot?.workspaceId === workspaceId.value && snapshot.briefId === brief.briefId
+        && JSON.stringify(snapshot.sources.map((source) => source.input)) === JSON.stringify(store.input.sources)) {
+      const unresolved = snapshot.conflicts.some((conflict) => !(store.input.factDecisions ?? []).some((decision) =>
+        decision.conflictKey === conflict.conflictKey && decision.sourceSnapshotId === snapshot.snapshotId
+        && decision.sourceSnapshotHash === snapshot.snapshotHash
+        && (decision.selectedSourceOrdinal !== null || Boolean(decision.resolutionNote?.trim()))));
+      if (unresolved) {
+        store.panel = "conditions";
+        return { kind: "blocked", reason: "资料存在事实冲突，请选择采用的版本或填写处理说明。" };
+      }
+      return adoptSourcesCore();
+    }
+    return readSourceCore(store.sourceJob?.status === "failed");
   }
   async function ensureMethodReviewed(brief: CreativeBriefSnapshot): Promise<FlowStepResult<CreativeBriefSnapshot>> {
     if (methodReady.value) return { kind: "done", value: brief };
     store.panel = "conditions";
+    if (preparingEditor.value) return { kind: "waiting", reason: "review" };
     if (analysisCurrent.value) {
       if (store.replicaAnalysis?.job && ["queued", "running"].includes(store.replicaAnalysis.job.status))
         return { kind: "waiting", reason: "job" };
@@ -2287,7 +2617,7 @@ export function useCreativeWorkspaceRuntime() {
       ? { kind: "blocked", reason: inputIssue.value } : saveConditionsCore(),
     ensureSourcesReviewed,
     ensureMethodReviewed,
-    ensureWork: () => createWorkCore(),
+    enterPreparedWork,
     ensureSavedForFlow: saveWorkForFlow,
     ensureFrozenInput: () => prepareInputCore(),
     prepareGeneration: prepareGenerationCore,
@@ -2295,6 +2625,44 @@ export function useCreativeWorkspaceRuntime() {
     currentWork: () => store.head,
     freezeWork: freezeSavedDocument,
   });
+  async function prepareEditor() {
+    if (locked.value) return;
+    preparationError.value = "";
+    preparingEditor.value = true;
+    store.panel = "conditions";
+    const result = await flowActions.prepareEditor();
+    if (result.kind === "blocked") preparationError.value ||= result.reason;
+    return result;
+  }
+  async function enterPreparedWork(reviewed: CreativeBriefSnapshot): Promise<FlowStepResult<ContentRevisionWorkspace>> {
+    if (store.inputDirty || !store.brief || reviewed.workspaceId !== workspaceId.value
+        || reviewed.briefId !== store.brief.briefId || reviewed.version !== store.brief.version)
+      return { kind: "blocked", reason: "创作条件已经变化，请保存后重试" };
+  let result: FlowStepResult<ContentRevisionWorkspace>;
+  const head = store.head;
+  if (head) {
+    const ctx = context();
+    if (head.workspaceId !== ctx.id || head.briefId !== reviewed.briefId
+        || head.contentType !== reviewed.preview.input.contentType
+        || head.presentationSubtype !== reviewed.preview.input.presentationSubtype)
+      return { kind: "blocked", reason: "已有作品与本次条件不匹配，请另建创作" };
+    const frozen = store.selectedRevision?.contentBodyId === head.frozenBodyId ? store.selectedRevision : null;
+    const revision = head.working ?? frozen ?? (head.frozenBodyId
+      ? await ctx.wait(getContentRevision({ workspaceId: ctx.id, contentBodyId: head.frozenBodyId }, readController.signal))
+      : null);
+    if (!revision || !store.head || !sameCreativeHead(store.head, head)
+        || revision.workspaceId !== ctx.id || revision.contentItemId !== head.contentItemId
+        || revision.creationAccountId !== (reviewed.preview.input.accountId ?? null)
+        || !head.working && (revision.status !== "frozen" || revision.contentBodyId !== head.frozenBodyId))
+      return { kind: "blocked", reason: "已有作品与本次账号或版本不匹配，请重新核对" };
+    result = { kind: "done", value: head };
+  } else result = await createWorkCore();
+  if (result.kind === "done") {
+    store.panel = "document";
+    preparingEditor.value = false;
+  }
+  return result;
+  }
   function retainOriginalWork() {
     store.generationIntent = false;
     store.retainedGenerationCommand = store.generation?.commandId ?? "";
@@ -2398,6 +2766,17 @@ export function useCreativeWorkspaceRuntime() {
     store,
     flow,
     flowActions,
+    prepareEditor,
+    conditionSaveState,
+    conditionSaveError,
+    returnToPreparation,
+    leavePreparation,
+    preparationError,
+    preparationNotice,
+    creationModels,
+    modelLoading,
+    modelError,
+    refreshModels: () => { modelRefresh.value++; },
     currentQuote,
     currentCandidate,
     generationBaseCurrent,
@@ -2435,6 +2814,14 @@ export function useCreativeWorkspaceRuntime() {
     editAvailable,
     qualityReport,
     qualityCurrent,
+    workbenchReview,
+    workbenchReviewCurrent,
+    workbenchReviewRunning,
+    workbenchQuality,
+    reviewCandidateOpen,
+    runWorkbenchReview,
+    cancelWorkbenchReview,
+    adoptWorkbenchReview,
     confirmation,
     copiedRoute,
     inspirationReturn,

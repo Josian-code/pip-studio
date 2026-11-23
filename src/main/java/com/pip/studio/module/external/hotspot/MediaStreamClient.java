@@ -5,8 +5,11 @@ import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.module.external.hotspot.config.HotspotFetchProperties;
 import com.pip.studio.module.external.hotspot.model.dto.MediaStreamDTO;
 import jakarta.annotation.PreDestroy;
+import okhttp3.Call;
+import okhttp3.Callback;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
+import okhttp3.Response;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
@@ -20,6 +23,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 /** 受控媒体流协议；普通抓取客户端会聚合响应体，不能用于大视频播放。 */
 @Component
@@ -30,6 +34,8 @@ public class MediaStreamClient {
     private static final List<String> RESPONSE_HEADERS = List.of(HttpHeaders.CONTENT_TYPE, HttpHeaders.CONTENT_LENGTH,
             HttpHeaders.CONTENT_RANGE, HttpHeaders.ACCEPT_RANGES);
     private final OkHttpClient client;
+    private static final long WARM_INTERVAL_NANOS = Duration.ofMinutes(1).toNanos();
+    private long lastWarmAttempt = System.nanoTime() - WARM_INTERVAL_NANOS;
 
     @Autowired
     public MediaStreamClient(HotspotFetchProperties properties) {
@@ -44,6 +50,19 @@ public class MediaStreamClient {
 
     MediaStreamClient(OkHttpClient client) {
         this.client = client;
+    }
+
+    /** 列表展示 X 视频时提前连接 CDN；不请求帖子或媒体字节，也不阻塞列表响应。 */
+    public synchronized void warmConnection() {
+        long now = System.nanoTime();
+        if (now - lastWarmAttempt < WARM_INTERVAL_NANOS || client.connectionPool().connectionCount() > 0) return;
+        lastWarmAttempt = now;
+        var call = client.newCall(new Request.Builder().url("https://video.twimg.com/").head().build());
+        call.timeout().timeout(8, TimeUnit.SECONDS);
+        call.enqueue(new Callback() {
+            @Override public void onFailure(Call call, IOException ignored) { /* 正常播放仍会自行建连。 */ }
+            @Override public void onResponse(Call call, Response response) { response.close(); }
+        });
     }
 
     /**
@@ -79,7 +98,7 @@ public class MediaStreamClient {
                 .method(head ? "HEAD" : "GET", null);
         if (range != null) request.header(HttpHeaders.RANGE, range);
         try {
-            var response = client.newCall(request.build()).execute();
+            var response = openResponse(request.build());
             int status = response.code();
             String type = response.header(HttpHeaders.CONTENT_TYPE, "").split(";", 2)[0].trim();
             if (response.body() == null || (status != 200 && status != 206 && status != 416)
@@ -96,6 +115,16 @@ public class MediaStreamClient {
             return new MediaStreamDTO(status, Map.copyOf(headers), response.body().byteStream());
         } catch (IOException exception) {
             throw new BusinessException(Code.REST_CALL_FAILED, "视频来源连接失败");
+        }
+    }
+
+    private Response openResponse(Request request) throws IOException {
+        try {
+            return client.newCall(request).execute();
+        } catch (IOException firstFailure) {
+            // X 的代理连接偶尔在响应头到达前断开。只重连一次，保留原始 Range。
+            if (Thread.currentThread().isInterrupted()) throw firstFailure;
+            return client.newCall(request).execute();
         }
     }
 

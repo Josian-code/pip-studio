@@ -78,7 +78,7 @@ class InspirationDiscoveryPreviewServiceTest {
     @Test
     void cacheHitSkipsLiveFetch() {
         WorkspaceRequestContext context = context();
-        TbInspirationChannel channel = channel("rss");
+        TbInspirationChannel channel = channel("adapter");
         prepareCatalog(context, channel);
         when(subscriptionQueryService.previewChannel(context, 501L, 6)).thenReturn(List.of());
         when(cacheService.queryHash(any())).thenReturn("cfg");
@@ -102,10 +102,7 @@ class InspirationDiscoveryPreviewServiceTest {
         channel.setFetchCheckpointJson("{\"etag\":\"old-etag\"}");
         prepareCatalog(context, channel);
         when(subscriptionQueryService.previewChannel(context, 501L, 6)).thenReturn(List.of());
-        when(cacheService.queryHash(any())).thenReturn("cfg");
-        when(cacheService.getJson(anyString(), eq(InspirationDiscoveryPreviewSnapshot.class)))
-                .thenReturn(Optional.empty());
-        when(sourceFetchService.fetchResult(any(), eq(12))).thenReturn(fetchResult(List.of(fetchedItem())));
+        when(sourceFetchService.previewResult(any(), any(), eq(30))).thenReturn(fetchResult(List.of(fetchedItem())));
         InspirationSubscriptionItemVO live = previewVO("实时样本");
         when(subscriptionQueryService.toPreviewVO(eq(context), any())).thenReturn(live);
 
@@ -113,7 +110,7 @@ class InspirationDiscoveryPreviewServiceTest {
 
         assertThat(result).containsExactly(live);
         ArgumentCaptor<HotspotFetchChannelDTO> fetchCaptor = ArgumentCaptor.forClass(HotspotFetchChannelDTO.class);
-        verify(sourceFetchService).fetchResult(fetchCaptor.capture(), eq(12));
+        verify(sourceFetchService).previewResult(any(), fetchCaptor.capture(), eq(30));
         assertThat(fetchCaptor.getValue().rawConfigJson())
                 .contains("https://example.com/feed.xml")
                 .doesNotContain("fetchCheckpoint", "old-etag");
@@ -131,11 +128,7 @@ class InspirationDiscoveryPreviewServiceTest {
         assertThat(row.getCoverSourceUrl()).isEqualTo("https://example.com/cover.jpg");
         assertThat(row.getMediaJson()).contains("https://example.com/cover.jpg");
         assertThat(row.getPublishedTime()).isEqualTo(LocalDateTime.of(2026, 7, 29, 2, 0));
-        verify(cacheService).setJson(
-                eq(RedisConstant.INSPIRATION_DISCOVERY_PREVIEW + "501:cfg"),
-                any(InspirationDiscoveryPreviewSnapshot.class),
-                eq(java.time.Duration.ofMinutes(30))
-        );
+        verifyNoInteractions(cacheService);
     }
 
     @Test
@@ -144,10 +137,7 @@ class InspirationDiscoveryPreviewServiceTest {
         TbInspirationChannel channel = channel("rss");
         prepareCatalog(context, channel);
         when(subscriptionQueryService.previewChannel(context, 501L, 6)).thenReturn(List.of());
-        when(cacheService.queryHash(any())).thenReturn("cfg");
-        when(cacheService.getJson(anyString(), eq(InspirationDiscoveryPreviewSnapshot.class)))
-                .thenReturn(Optional.empty());
-        when(sourceFetchService.fetchResult(any(), eq(12)))
+        when(sourceFetchService.previewResult(any(), any(), eq(30)))
                 .thenReturn(fetchResult(List.of(fetchedItem("实时摘要"))));
         when(subscriptionQueryService.toPreviewVO(eq(context), any())).thenReturn(previewVO("实时样本"));
 
@@ -170,14 +160,14 @@ class InspirationDiscoveryPreviewServiceTest {
         when(cacheService.getJson(anyString(), eq(InspirationDiscoveryPreviewSnapshot.class)))
                 .thenReturn(Optional.empty());
         when(builtinAdapterService.supports("rss_hotlist_adapter")).thenReturn(true);
-        when(builtinAdapterService.fetchResult(eq("rss_hotlist_adapter"), any(), eq(12)))
+        when(builtinAdapterService.fetchResult(eq("rss_hotlist_adapter"), any(), eq(30)))
                 .thenReturn(fetchResult(List.of(fetchedItem())));
         when(subscriptionQueryService.toPreviewVO(eq(context), any())).thenReturn(previewVO("adapter"));
 
         service().preview(context, 501L, 6);
 
-        verify(builtinAdapterService).fetchResult(eq("rss_hotlist_adapter"), any(), eq(12));
-        verify(sourceFetchService, never()).fetchResult(any(), anyInt());
+        verify(builtinAdapterService).fetchResult(eq("rss_hotlist_adapter"), any(), eq(30));
+        verify(sourceFetchService, never()).previewResult(any(), any(), anyInt());
     }
 
     @Test
@@ -185,10 +175,7 @@ class InspirationDiscoveryPreviewServiceTest {
         WorkspaceRequestContext context = context();
         prepareCatalog(context, channel("rss"));
         when(subscriptionQueryService.previewChannel(context, 501L, 6)).thenReturn(List.of());
-        when(cacheService.queryHash(any())).thenReturn("cfg");
-        when(cacheService.getJson(anyString(), eq(InspirationDiscoveryPreviewSnapshot.class)))
-                .thenReturn(Optional.empty());
-        when(sourceFetchService.fetchResult(any(), eq(12))).thenReturn(fetchResult(List.of()));
+        when(sourceFetchService.previewResult(any(), any(), eq(30))).thenReturn(fetchResult(List.of()));
 
         assertThatThrownBy(() -> service().preview(context, 501L, 6))
                 .isInstanceOf(BusinessException.class)
@@ -201,10 +188,7 @@ class InspirationDiscoveryPreviewServiceTest {
         WorkspaceRequestContext context = context();
         prepareCatalog(context, channel("rss"));
         when(subscriptionQueryService.previewChannel(context, 501L, 6)).thenReturn(List.of());
-        when(cacheService.queryHash(any())).thenReturn("cfg");
-        when(cacheService.getJson(anyString(), eq(InspirationDiscoveryPreviewSnapshot.class)))
-                .thenReturn(Optional.empty());
-        when(sourceFetchService.fetchResult(any(), eq(12))).thenThrow(new HotspotFetchEvidenceException(
+        when(sourceFetchService.previewResult(any(), any(), eq(30))).thenThrow(new HotspotFetchEvidenceException(
                 new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED),
                 new HotspotFailureEvidencePayload(new byte[0], ""),
                 503
@@ -322,6 +306,7 @@ class InspirationDiscoveryPreviewServiceTest {
                         0D,
                         "{}",
                         false,
+                        List.of(),
                         List.of()
                 ))
         );

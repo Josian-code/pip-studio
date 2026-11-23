@@ -25,6 +25,12 @@ public enum CreativeRequirementFieldEnum {
     IMAGE_COUNT("imageCount", "图片数量"),
     TARGET_WORDS("targetWords", "建议正文字数"),
     PARAGRAPH_COUNT("paragraphCount", "建议段落数"),
+    ARTICLE_IMAGE_COUNT("articleImageCount", "正文配图数量"),
+    TEXT_STRUCTURE("mediaPreferences.text.structure", "本次文字结构"),
+    TEXT_LENGTH_PREFERENCE("mediaPreferences.text.lengthPreference", "本次篇幅描述"),
+    TEXT_REFERENCE_STYLE("mediaPreferences.text.referenceStyle", "本次引用表达"),
+    IMAGE_STYLE("mediaPreferences.image.style", "本次图片风格"),
+    IMAGE_COMPOSITION("mediaPreferences.image.composition", "本次图片构图"),
     CONTENT_DEFAULTS("contentDefaults", "本次采用的创作默认"),
     MEDIA_PREFERENCES("mediaPreferences", "本次采用的媒介偏好");
 

@@ -42,6 +42,7 @@ import com.pip.studio.module.inspiration.model.vo.InspirationCreationSubscriptio
 import com.pip.studio.module.inspiration.model.vo.CreationInspirationSuggestionVO;
 import com.pip.studio.module.inspiration.model.vo.CreationHotspotSuggestionVO;
 import com.pip.studio.module.inspiration.model.vo.CreationAccountSuggestionVO;
+import com.pip.studio.module.content.model.form.CreativeBriefPreviewForm;
 import com.pip.studio.module.inspiration.service.application.CreationInspirationRecommendationService;
 import com.pip.studio.module.inspiration.service.application.CreationAccountRecommendationService;
 import com.pip.studio.module.inspiration.service.application.SubscriptionActionFacade;
@@ -53,6 +54,7 @@ import com.pip.studio.module.workspace.service.WorkspaceContextService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpSession;
+import jakarta.validation.Valid;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -238,40 +240,32 @@ public class InspirationSubscriptionController {
 
     /** 已选账号到本人订阅灵感的有界只读建议；结果不选择账号或保存来源。 */
     @Operation(summary = "推荐账号方向相关的订阅灵感")
-    @GetMapping("/creation/subscription/recommendations")
+    @PostMapping("/creation/subscription/recommendations")
     public BaseResult<List<CreationInspirationSuggestionVO>> creationRecommendations(
-            @RequestParam("workspaceId") Long workspaceId,
-            @RequestParam("accountId") Long accountId,
+            @Valid @RequestBody CreativeBriefPreviewForm form,
             HttpSession session,
             HttpServletResponse response
     ) {
         response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
-        if (workspaceId == null || workspaceId <= 0) {
-            throw new BusinessException(Code.PARAM_VERIFY_FAILED);
-        }
         userService.currentUserIdentity(session);
         return BaseResultFactory.creatSuccessResult(creationRecommendationService
-                .recommend(workspaceContextService.resolveCurrent(workspaceId, "inspiration.creation.recommend"), accountId)
+                .recommend(workspaceContextService.resolveCurrent(form.workspaceId(), "inspiration.creation.recommend"), form)
                 .stream().map(CreationInspirationSuggestionVO::from).toList());
     }
 
     /** 已选账号到公开热点的建议；不限制来源形式，也不产生收费发散任务。 */
     @Operation(summary = "推荐账号方向相关的热点")
-    @GetMapping("/creation/hotspot/recommendations")
+    @PostMapping("/creation/hotspot/recommendations")
     public BaseResult<List<CreationHotspotSuggestionVO>> creationHotspotRecommendations(
-            @RequestParam("workspaceId") Long workspaceId,
-            @RequestParam("accountId") Long accountId,
+            @Valid @RequestBody CreativeBriefPreviewForm form,
             HttpSession session,
             HttpServletResponse response
     ) {
         response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
-        if (workspaceId == null || workspaceId <= 0) {
-            throw new BusinessException(Code.PARAM_VERIFY_FAILED);
-        }
         userService.currentUserIdentity(session);
         return BaseResultFactory.creatSuccessResult(creationRecommendationService
                 .recommendHotspots(workspaceContextService.resolveCurrent(
-                        workspaceId, "inspiration.creation.hotspot.recommend"), accountId)
+                        form.workspaceId(), "inspiration.creation.hotspot.recommend"), form)
                 .stream().map(CreationHotspotSuggestionVO::from).toList());
     }
 
@@ -401,6 +395,9 @@ public class InspirationSubscriptionController {
         try (var stream = subscriptionQueryFacade.openMediaStream(ticket, range, head)) {
             response.setStatus(stream.status());
             stream.headers().forEach(response::setHeader);
+            if ("true".equals(request.getParameter("download")) && stream.status() < 300) {
+                response.setHeader(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"video.mp4\"");
+            }
             if (stream.status() == HttpServletResponse.SC_REQUESTED_RANGE_NOT_SATISFIABLE) {
                 response.setContentLength(0);
             } else if (!head) {
@@ -494,7 +491,7 @@ public class InspirationSubscriptionController {
     @GetMapping("/subscription/discovery/channel/preview")
     public BaseResult<List<InspirationSubscriptionItemVO>> subscriptionDiscoveryChannelPreview(
             @RequestParam Long channelId,
-            @RequestParam(required = false, defaultValue = "6") Integer limit,
+            @RequestParam(required = false) Integer limit,
             HttpSession session
     ) {
         return BaseResultFactory.creatSuccessResult(

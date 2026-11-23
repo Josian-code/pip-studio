@@ -26,7 +26,8 @@ export interface ImageEditPreparation {
   commandStatus: string;
   confirmedTime: string | null;
   scopeHash: string;
-  maximumQuotaUnits: string;
+  modelSource?: "managed" | "workspace";
+  maximumQuotaUnits: string | null;
   job: { jobId: string; status: string; cancelRequested: boolean; attempts: number; maxAttempts: number; message: string } | null;
   quota: CreativeGenerationQuota | null;
   candidate: {
@@ -56,7 +57,7 @@ export interface ImageEditIntent {
   requestId: string;
 }
 
-/** Freeze one saved location and quote its managed image step; no model call. */
+/** Freeze one saved location and the configured image model; no model call. */
 export function prepareContentImageEdit(payload: ImageEditIntent) {
   return apiPostJson<ImageEditPreparation>("/content/image-edit/prepare", payload);
 }

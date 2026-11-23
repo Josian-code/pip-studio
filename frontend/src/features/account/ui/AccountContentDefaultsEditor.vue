@@ -13,9 +13,9 @@ type Field = { key: string; label: string; input: "number" | "text" | "boolean" 
 const module = ref<Module>(props.initialContentType ?? "article");
 const resetOpen = ref(false);
 const wechat = computed(() => props.platformKey === "wechat_mp");
-// 微信三种模式共用账号创作偏好，保存默认值不改变平台投递能力。
+// 微信仅开放已有公众号与贴图号消费者。
 const modules = computed(() => wechat.value ? [
-  { value: "article", label: "公众号" }, { value: "image", label: "贴图号" }, { value: "video", label: "视频号" },
+  { value: "article", label: "公众号" }, { value: "image", label: "贴图号" },
 ] : [
   { value: "article", label: "图文" }, { value: "image", label: "图片" },
   { value: "video", label: "视频" }, { value: "audio", label: "音频" },
@@ -28,9 +28,9 @@ watch(modules, (values) => {
 }, { immediate: true });
 const definitions: Record<Module, Field[]> = {
   article: [
-    { key: "targetWords", label: "目标字数", input: "number", min: 1, max: 100000 },
-    { key: "paragraphCount", label: "段落数量", input: "number", min: 1, max: 500 },
-    { key: "imageCount", label: "配图数量", input: "number", min: 1, max: 20 },
+    { key: "targetWords", label: "文章篇幅（字）", input: "number", min: 1, max: 100000 },
+    { key: "paragraphCount", label: "段落目标", input: "number", min: 0, max: 500 },
+    { key: "imageCount", label: "正文配图数量", input: "number", min: 0, max: 20 },
   ],
   image: [
     { key: "canvas", label: "图片画布", input: "canvas" },
@@ -55,9 +55,9 @@ const draftSnapshot = computed(() => ({ ...props.snapshot, schemaVersion: 3,
 const resolved = computed(() => effectiveContentDefaults(draftSnapshot.value));
 const fields = computed(() => definitions[module.value]);
 const ownFields = computed(() => props.value[module.value] as Record<string, unknown> | undefined);
-const overrides = computed(() => fields.value.filter((field) => ownFields.value?.[field.key] != null));
+const overrides = computed(() => definitions[module.value].filter((field) => ownFields.value?.[field.key] != null));
 const description = computed(() => module.value === "article"
-  ? `${wechat.value ? "以文字为主，图片辅助表达。" : ""}字数与段落是创作目标。配图数量先保存为偏好，当前不会据此自动生成配图或收费。`
+  ? "篇幅是创作目标。正文配图数量用于规划插图位置，0 表示不配图，实际图片在编辑器中生成。"
   : module.value === "image" ? `${wechat.value ? "以图片为主，搭配简短文案。" : ""}最终像素由所选模型支持的规格决定。`
   : `${module.value === "video" ? "视频" : "音频"}可保存创作偏好，成品制作尚未接入。`);
 const subtitleOptions = [{ value: "yes", label: "需要字幕" }, { value: "no", label: "不需要字幕" }];
@@ -84,19 +84,27 @@ function resetModule() {
 </script>
 
 <template>
-  <div class="space-y-4">
+  <div class="space-y-6">
     <AppSegmented v-if="modules.length" :value="module" :options="modules" aria-label="创作默认的内容形式" @update:value="module = $event as Module" />
     <p v-else class="text-[14px] leading-5 text-studio-secondary">平台尚未配置支持的内容形式</p>
-    <section v-if="modules.length" class="space-y-5">
+    <section v-if="modules.length" class="space-y-5" aria-label="创作规格">
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <h4 class="text-[14px] font-medium leading-5"><AccountFieldLabel :label="wechat && module === 'article' ? '文章与配图' : wechat && module === 'image' ? '图片与配文' : '默认规格'" :help="`已填入默认值，可以直接修改。${description}`" /></h4>
+        <h4 class="text-[16px] font-semibold leading-6"><AccountFieldLabel label="创作规格" :help="description" /></h4>
         <AppButton size="small" :disabled="disabled || !overrides.length" @click="resetOpen = true">恢复默认规格</AppButton>
       </div>
       <div class="grid items-start gap-x-6 gap-y-4 sm:grid-cols-2">
         <template v-for="field in fields" :key="field.key">
-          <AccountCanvasEditor v-if="field.input === 'canvas'" :value="canvasFor(field)" :disabled="disabled" :label="field.label"
+          <AccountCanvasEditor v-if="field.input === 'canvas'" :value="canvasFor(field)" :inherited="ownFields?.[field.key] == null" :disabled="disabled" :label="field.label"
             :class="{ 'sm:row-span-2': wechat && module === 'image' }"
             @update:value="update(field, $event)" />
+          <AppFormItem v-else-if="field.key === 'paragraphCount'" :label="field.label">
+            <div class="flex min-w-0 items-center gap-2">
+              <AppSelect class="min-w-0 max-w-36 flex-1" :disabled="disabled" :value="value.article?.paragraphCount == null ? 'inherit' : value.article.paragraphCount === 0 ? 'auto' : 'fixed'"
+                :options="[{ value: 'inherit', label: '平台默认' }, { value: 'auto', label: '自动分段' }, { value: 'fixed', label: '指定段数' }]"
+                aria-label="段落安排" @update:value="!disabled && update(field, $event === 'inherit' ? null : $event === 'auto' ? 0 : Math.max(1, numberFor(field) ?? 1))" />
+              <AppInputNumber v-if="Number(value.article?.paragraphCount) > 0" class="min-w-0 flex-1" :value="numberFor(field)" :min="1" :max="field.max" :precision="0" :disabled="disabled" :aria-label="field.label" @update:value="update(field, $event)" />
+            </div>
+          </AppFormItem>
           <AppFormItem v-else :label="field.label">
             <AppSelect v-if="field.input === 'boolean'" :value="valueFor(field) === false ? 'no' : 'yes'" :options="subtitleOptions"
               :disabled="disabled" :aria-label="field.label" @update:value="update(field, $event === 'yes')" />
@@ -105,11 +113,13 @@ function resetModule() {
               @update:value="update(field, $event)" />
             <AppInput v-else :value="String(valueFor(field) ?? '')" :maxlength="field.key === 'voice' ? 160 : 64"
               :disabled="disabled" :aria-label="field.label" @update:value="update(field, String($event ?? ''))" />
+            <AppButton v-if="field.key !== 'paragraphCount' && ownFields?.[field.key] != null" type="link" :disabled="disabled" @click="update(field, null)">使用平台默认</AppButton>
           </AppFormItem>
         </template>
-        <slot :content-type="module" />
+        <slot name="presentation" :content-type="module" />
       </div>
     </section>
+    <slot v-if="modules.length" :content-type="module" />
     <AppModal :open="resetOpen" title="恢复默认规格" size="md" description="恢复当前内容形式的默认值，其他内容形式的设置保持不变。" @update:open="resetOpen = $event">
       <template #footer>
         <AppButton @click="resetOpen = false">取消</AppButton>

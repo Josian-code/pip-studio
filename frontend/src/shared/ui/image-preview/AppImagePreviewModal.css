@@ -48,6 +48,56 @@
   cursor: grab;
 }
 
+:global(.app-image-preview-fit .app-image-preview-body) {
+  padding: 0;
+}
+
+:global(.app-dialog-content.app-image-preview-fit) {
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.app-image-preview-stage.is-image-sized {
+  height: auto;
+  min-height: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.is-image-sized > .app-image-preview-img {
+  position: static;
+  width: auto;
+  height: auto;
+  cursor: zoom-out;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - 32px);
+}
+
+:global(.app-image-preview-fit > header) {
+  top: 8px;
+  right: 8px;
+}
+
+.image-step {
+  position: absolute;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 48%);
+  color: white;
+  transform: translateY(-50%);
+}
+
+.image-step.previous { left: 8px; }
+.image-step.next { right: 8px; }
+.image-step:disabled { visibility: hidden; }
+
 .app-image-preview-stage.is-dragging {
   cursor: grabbing;
 }

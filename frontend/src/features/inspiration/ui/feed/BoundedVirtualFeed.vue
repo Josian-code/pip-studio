@@ -112,7 +112,8 @@ function updateScrollMargin() {
 
 function resolveScrollElement() {
   if (!rootRef.value || typeof document === "undefined") return null;
-  return rootRef.value.closest<HTMLElement>(".studio-content")
+  return rootRef.value.closest<HTMLElement>("[data-feed-scroll]")
+    || rootRef.value.closest<HTMLElement>(".studio-content")
     || (document.scrollingElement as HTMLElement | null)
     || document.documentElement;
 }

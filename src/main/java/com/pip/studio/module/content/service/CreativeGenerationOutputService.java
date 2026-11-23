@@ -5,6 +5,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.cfg.CoercionAction;
 import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
 import com.fasterxml.jackson.databind.type.LogicalType;
@@ -16,6 +17,7 @@ import com.pip.studio.common.enums.CreativeSourceScopeEnum;
 import com.pip.studio.common.enums.ModelCallObservationStatusEnum;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.module.ai.model.dto.ManagedTextStepResultDTO;
+import com.pip.studio.module.ai.model.dto.TextModelInvocationDTO;
 import com.pip.studio.module.content.model.dto.CreativeArticleOutputDTO;
 import com.pip.studio.module.content.service.production.ArticleProductionStrategy;
 import com.pip.studio.module.content.model.dto.CreativeFrozenInputDTO;
@@ -81,8 +83,14 @@ public class CreativeGenerationOutputService {
         if (result.invocation() == null || result.metering() == null || result.metering().step() == null) {
             throw new BusinessException(Code.CREATIVE_GENERATION_OUTPUT_INVALID);
         }
-        var evidence = result.invocation().evidence();
-        String reply = result.invocation().reply();
+        return validateWorkspace(input, result.invocation());
+    }
+
+    /** 校验用户配置模型的真实完整返回，复用相同来源证据与正文约束，不创建作品或调用模型。 */
+    public CreativeArticleOutputDTO validateWorkspace(CreativeFrozenInputDTO input, TextModelInvocationDTO result) {
+        if (input == null || result == null) throw new BusinessException(Code.CREATIVE_GENERATION_OUTPUT_INVALID);
+        var evidence = result.evidence();
+        String reply = result.reply();
         if (evidence == null || evidence.callStatus() != ModelCallObservationStatusEnum.RETURNED
                 || !evidence.completeResponseObserved() || !evidence.finishObserved()
                 || !COMPLETE_STOP.equals(evidence.finishReason()) || reply == null || reply.length() > MAX_OUTPUT_CHARS) {
@@ -117,21 +125,26 @@ public class CreativeGenerationOutputService {
             }
             if (input.input().creationMethod() == CreationMethodEnum.REPLICA) {
                 boolean confirmedMethod = input.input().replicaMethod() != null
-                        && !input.textSteps().isEmpty()
+                        && composeStep(input) != null
                         && (ArticleProductionStrategy.ARTICLE_PROMPT_VERSION.equals(
-                            input.textSteps().getFirst().promptVersion())
+                            composeStep(input).promptVersion())
                             || ArticleProductionStrategy.ANALYZED_ARTICLE_PROMPT_VERSION.equals(
-                                input.textSteps().getFirst().promptVersion())
+                                composeStep(input).promptVersion())
                             || ArticleProductionStrategy.ROLE_ARTICLE_PROMPT_VERSION.equals(
-                                input.textSteps().getFirst().promptVersion())
+                                composeStep(input).promptVersion())
                             || ArticleProductionStrategy.LOCATED_ARTICLE_PROMPT_VERSION.equals(
-                                input.textSteps().getFirst().promptVersion())
+                                composeStep(input).promptVersion())
                             || ArticleProductionStrategy.MEDIA_ARTICLE_PROMPT_VERSION.equals(
-                                input.textSteps().getFirst().promptVersion())
+                                composeStep(input).promptVersion())
                             || ArticleProductionStrategy.DEFAULTS_ARTICLE_PROMPT_VERSION.equals(
-                                input.textSteps().getFirst().promptVersion())
+                                composeStep(input).promptVersion())
+                            || ArticleProductionStrategy.OVERRIDE_MEDIA_ARTICLE_PROMPT_VERSION.equals(
+                                composeStep(input).promptVersion())
                             || ArticleProductionStrategy.FACT_ARTICLE_PROMPT_VERSION.equals(
-                                input.textSteps().getFirst().promptVersion()));
+                                composeStep(input).promptVersion())
+                            || ArticleProductionStrategy.PLANNED_ARTICLE_PROMPT_VERSION.equals(composeStep(input).promptVersion())
+                            || ArticleProductionStrategy.RESEARCH_ARTICLE_PROMPT_VERSION.equals(composeStep(input).promptVersion())
+                            || ArticleProductionStrategy.FOCUSED_ARTICLE_PROMPT_VERSION.equals(composeStep(input).promptVersion()));
                 if (confirmedMethod ? !ordinals.isEmpty()
                         : ordinals.stream().noneMatch(ordinal ->
                             input.input().sources().get(ordinal).kind() == CreationSourceKindEnum.LINK)) {
@@ -147,8 +160,9 @@ public class CreativeGenerationOutputService {
 
     /** 所有定位只在原冻结 Prompt 的证据上验证，不拿后来变化的来源给模型输出补证明。 */
     private void validateFactReferences(CreativeFrozenInputDTO input, CreativeArticleOutputDTO output) throws JsonProcessingException {
-        boolean located = input.textSteps().size() == 1 && ArticleProductionStrategy.LOCATED_ARTICLE_OUTPUT_CONTRACT
-                .equals(input.textSteps().getFirst().outputContract());
+        var step = composeStep(input);
+        boolean located = step != null && ArticleProductionStrategy.LOCATED_ARTICLE_OUTPUT_CONTRACT
+                .equals(step.outputContract());
         if (!located) {
             if (output.factReferences() != null) throw new BusinessException(Code.CREATIVE_GENERATION_OUTPUT_INVALID);
             return;
@@ -156,7 +170,7 @@ public class CreativeGenerationOutputService {
         if (output.factReferences() == null || input.source() == null) {
             throw new BusinessException(Code.CREATIVE_GENERATION_OUTPUT_INVALID);
         }
-        var data = mapper.readTree(input.textSteps().getFirst().invocation().userPrompt());
+        var data = mapper.readTree(step.userPrompt());
         var sources = data.path("sources");
         if (!sources.isArray() || sources.size() != input.input().sources().size()) {
             throw new BusinessException(Code.CREATIVE_GENERATION_OUTPUT_INVALID);
@@ -196,8 +210,19 @@ public class CreativeGenerationOutputService {
      * @return 纯文字候选，不含平台 HTML 或媒体字节
      */
     public ContentDocumentDTO document(CreativeFrozenInputDTO input, CreativeArticleOutputDTO output) {
+        return document(input, output, null);
+    }
+
+    /** 第一阶段规划是独立真实结果，不能由正文模型自述或由账号画像补造。 */
+    public ContentDocumentDTO document(CreativeFrozenInputDTO input, CreativeArticleOutputDTO output, JsonNode contentPlan) {
+        ArticleContentPlanService.validate(contentPlan);
         return new ContentDocumentDTO(ContentDocumentService.SCHEMA_VERSION, CreationContentTypeEnum.ARTICLE,
-                input.input().presentationSubtype(), output.title(), "", output.markdown(), List.of());
+                input.input().presentationSubtype(), output.title(), "", output.markdown(), List.of(), null, null, contentPlan);
+    }
+
+    private CreativeFrozenInputDTO.TextStep composeStep(CreativeFrozenInputDTO input) {
+        return input.textSteps().stream().filter(step -> ArticleProductionStrategy.ARTICLE_STEP_KEY.equals(step.stepKey()))
+                .findFirst().orElse(null);
     }
 
     private void validateMarkdown(String markdown) {

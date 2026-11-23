@@ -120,7 +120,7 @@ flowchart LR
 | `pip-studio-redis` | 中间件 | 登录会话、缓存、锁、限流、队列和 RSSHub 缓存 | 依赖服务 / `app` |
 | `pip-studio-minio` | 中间件 | 文件、媒体、正文对象和失败证据存储 | 依赖服务 / `app` |
 | `pip-studio-minio-init` | 初始化任务 | 创建 `pip-studio` Bucket 并配置开发默认访问策略 | 依赖服务 / `app`，成功后退出 |
-| `pip-studio-rsshub` | RSS 扩展 | RSSHub 路由型订阅源和项目补充路由 | 依赖服务 / `app` |
+| `pip-studio-rsshub` | RSS 扩展 | RSSHub 官方路由型订阅源 | 依赖服务 / `app` |
 | `pip-studio-rss-bridge` | RSS 扩展 | 将部分网页和平台桥接为 RSS | 依赖服务 / `app` |
 | `pip-studio-feedparser-worker` | 解析 Worker | 兼容 ROME 无法正确解析的异常 Feed | 依赖服务 / `app` |
 | `pip-studio-readability-worker` | 解析 Worker | 使用 Mozilla Readability 提取文章正文 | 依赖服务 / `app` |
@@ -157,18 +157,19 @@ cd pip-studio-java
 | --- | --- |
 | `MINIO_PUBLIC_ENDPOINT` | 改为浏览器能够访问的对象存储域名或服务器 IP，不能使用 Docker 内部服务名 |
 | `HOTSPOT_FETCH_PROXY_HOST/PORT` | 当前模板使用宿主机 `7890` 代理；无代理时清空主机、把端口改为 `0`，并关闭 `HOTSPOT_FETCH_ALLOW_FAKE_IP_NETWORK` |
-| RSSHub `HTTP_PROXY/HTTPS_PROXY/PROXY_URI` | 三项必须使用同一个容器可达代理地址；无代理时同时清空，不能只清空其中一项 |
-| `RSS_BRIDGE_PROXY_URL` | 当前模板使用 `http://host.docker.internal:7890`；无代理时清空 |
+| RSSHub `PROXY_URI` | 此处设置容器可达的出口代理地址，HTTP 和 HTTPS 工具共用这个值。直连时将地址设为 `""` |
+| `RSSBRIDGE_PROXY_URL` | 当前模板使用 `http://host.docker.internal:7890`；无代理时清空 |
 | `PIP_BROWSER_PROXY_SERVER` | Browser Worker 的页面出网代理；无代理时清空并关闭 `PIP_BROWSER_ALLOW_FAKE_IP_NETWORK` |
 | `PLAYWRIGHT_BASE_IMAGE` | 默认使用微软 Playwright 镜像代理；能直连 MCR 时可改为 `mcr.microsoft.com/playwright:v1.61.1-noble` |
-| RSSHub Cookie/Token | Twitter、GitHub、Pixiv、Bilibili、YouTube 等受限路由按需填写 |
 | `HOTSPOT_WEBSUB_*` | 只有具备公网 HTTPS 回调域名和签名主密钥时才开启 WebSub |
 | `PIP_STUDIO_ID_WORKER_ID` | 单机保持 `1`；多实例部署时每个应用实例必须唯一 |
+
+**X 用户时间线：** 在 User timeline 只填公开账号的用户名，无需个人 Cookie。预览和后续采集优先使用官方 RSSHub；基础时间线返回 503 或没有帖子时，后端用该用户名请求FxTwitter 的公开 RSS，不会转发登录信息。上游限流或暂不可用时仍可保存订阅，后台按采集计划重试。自定义筛选不走镜像。
 
 可以先定位所有必须替换的默认值：
 
 ```bash
-rg -n "change_me|MINIO_PUBLIC_ENDPOINT|HOTSPOT_FETCH_PROXY|RSS_BRIDGE_PROXY|TWITTER_|GITHUB_ACCESS_TOKEN|WEIBO_COOKIES" docker/docker-compose.yml
+rg -n "change_me|MINIO_PUBLIC_ENDPOINT|HOTSPOT_FETCH_PROXY|RSSBRIDGE_PROXY" docker/docker-compose.yml
 ```
 
 ### 3. 构建全部镜像
@@ -181,8 +182,9 @@ docker compose -f docker/docker-compose.yml --profile app build
 
 1. Node.js 容器执行 `npm ci` 和 Vue/Vite 生产构建。
 2. Maven 容器使用 Java 21 编译 Spring Boot，并把前端产物打入 JAR。
-3. 构建 RSSHub 自维护路由镜像。
-4. 构建 RSS-Bridge、Feedparser、Readability、Trafilatura 和 Browser Worker 镜像。
+3. 构建 Feedparser、Readability、Trafilatura 和 Browser Worker 镜像。
+
+RSSHub 和 RSS-Bridge 直接拉取固定摘要的官方镜像，不参与构建。RSSHub 只提供上游路由：X 用户时间线不带项目原有的公开嵌入兜底，旧渠道「微博要闻」的 `/weibo/search/news` 不再提供（不同于微博热搜）。
 
 首次构建需要下载基础镜像、前端依赖和 Maven 依赖，耗时取决于网络和 Docker 缓存。
 
@@ -343,8 +345,8 @@ pip-studio/
 │   ├── postgres/              # PostgreSQL 扩展初始化
 │   ├── redis/                 # Redis 独立调试 Compose
 │   ├── minio/                 # MinIO 独立调试 Compose
-│   ├── rsshub/                # RSSHub 自维护路由镜像
-│   └── rss-bridge/            # RSS-Bridge 镜像
+│   ├── rsshub/                # RSSHub 官方镜像 Compose
+│   └── rss-bridge/            # RSS-Bridge 官方镜像 Compose
 ├── frontend/                  # Vue 3 前端应用
 ├── src/main/java/             # Spring Boot 后端代码
 ├── src/main/resources/        # 配置、Mapper、模板和生产静态资源

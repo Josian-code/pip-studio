@@ -17,13 +17,19 @@ public record ContentDocumentVO(
         @Schema(description = "版本 1 的原样 Markdown，其他版本为空；不保证旧稿媒体已经固定") String markdown,
         @Schema(description = "版本 3 的插图/封面，或版本 4 按成品顺序排列的原图片证据") List<MediaRef> media,
         @JsonInclude(JsonInclude.Include.NON_NULL)
-        @Schema(description = "版本 2/3 的结构化正文；不可当作 HTML，版本 1/4 不返回此字段") JsonNode richText) {
+        @Schema(description = "版本 2/3 的结构化正文；不可当作 HTML，版本 1/4 不返回此字段") JsonNode richText,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(description = "独立规划阶段的真实持久化结果，随工作稿版本保留") JsonNode contentPlan) {
+    public ContentDocumentVO(int schemaVersion, String contentType, String presentationSubtype, String title,
+            String summary, String markdown, List<MediaRef> media, JsonNode richText) {
+        this(schemaVersion, contentType, presentationSubtype, title, summary, markdown, media, richText, null);
+    }
     /** 转换安全字段，媒体 Long ID 不进入 JavaScript number。 */
     public static ContentDocumentVO from(ContentDocumentDTO dto) {
         return new ContentDocumentVO(dto.schemaVersion(), dto.contentType().getValue(), dto.presentationSubtype(),
                 dto.title(), dto.summary(), dto.markdown(), dto.media().stream()
                     .map(media -> new MediaRef(media.assetId().toString(), media.role().getValue(), ImageEvidence.from(media.image())))
-                    .toList(), dto.richText());
+                    .toList(), dto.richText(), dto.contentPlan());
     }
 
     public record MediaRef(

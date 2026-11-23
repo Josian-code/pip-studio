@@ -13,12 +13,13 @@ public record ContentRevisionSummaryVO(
         @Schema(description = "原正文标题") String title,
         @Schema(description = "原样完整正文 SHA-256") String bodyHash,
         @Schema(description = "原生成输入版本 ID，可空；十进制字符串") String briefVersionId,
-        @Schema(description = "原正文 ID，可空；十进制字符串") String baseBodyId) {
+        @Schema(description = "原正文 ID，可空；十进制字符串") String baseBodyId,
+        java.time.LocalDateTime updatedAt) {
     /** 只投影目录列，不重建或读取大正文。 */
     public static ContentRevisionSummaryVO from(ContentRevisionSummaryDTO dto) {
         return new ContentRevisionSummaryVO(dto.contentBodyId().toString(), dto.contentItemId().toString(),
                 dto.versionNo(), dto.bodyVersion().toString(), dto.status().getValue(), dto.title(), dto.bodyHash(),
                 dto.briefVersionId() == null ? null : dto.briefVersionId().toString(),
-                dto.baseBodyId() == null ? null : dto.baseBodyId().toString());
+                dto.baseBodyId() == null ? null : dto.baseBodyId().toString(), dto.updatedAt());
     }
 }

@@ -63,7 +63,7 @@ export function useSubscriptionPreviewRuntime(options: SubscriptionPreviewRuntim
     if (!item.followable) return;
     subscribePreviewLoading.value = true;
     try {
-      const items = await previewInspirationDiscoveryChannel(item.channelId, 6);
+      const items = await previewInspirationDiscoveryChannel(item.channelId);
       if (sequence === previewSequence) subscribePreviewItems.value = items;
     } catch (error) {
       if (sequence === previewSequence)
@@ -111,6 +111,9 @@ export function useSubscriptionPreviewRuntime(options: SubscriptionPreviewRuntim
       }
       if (sequence !== previewSequence) return;
       discoveryStore.setChannelFollowed(item.channelId, true);
+      await followStore.prepareFirstPage(item.channelId, selectedType, !!subscribePreviewItems.value.length,
+        () => sequence === previewSequence);
+      if (sequence !== previewSequence) return;
       subscribeModalOpen.value = false;
       message.success("订阅已保存");
       await router.push(inspirationPath(routeTypeForSubscription(selectedType), "subscription", item.channelId));

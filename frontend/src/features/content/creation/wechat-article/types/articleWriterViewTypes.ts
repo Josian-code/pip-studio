@@ -51,6 +51,7 @@ export interface StreamStageItem extends ArticleRuntimeRecord {
 export type StepClassResolver = (key: string) => string;
 
 export interface ContentPlan extends ArticleRuntimeRecord {
+  webSearch?: { completed: boolean; sources: { title: string; url: string }[] } | null;
   avoidPattern?: string | undefined;
   componentPlan?: ContentPlanPanelState | null | undefined;
   componentPrinciple?: string | undefined;
@@ -110,6 +111,7 @@ export interface ContentPlanImageItem extends PlanImageLike {
 }
 
 export interface WritingTipItem extends ArticleRuntimeRecord {
+  sourceIndex?: number;
   desc?: string | undefined;
   label?: string | undefined;
   title?: string | undefined;

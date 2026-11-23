@@ -23,7 +23,7 @@ it("follows platform forms and their changes while preserving hidden defaults", 
   try {
     await nextTick();
     expect(host.textContent).toContain("生成张数");
-    expect(host.textContent).not.toContain("目标字数");
+    expect(host.textContent).not.toContain("文章篇幅（字）");
     expect(host.textContent).not.toContain("目标时长");
     const count = host.querySelector<HTMLInputElement>('input[aria-label="生成张数"]')!;
     expect(count.value).toBe("5");
@@ -41,7 +41,7 @@ it("follows platform forms and their changes while preserving hidden defaults", 
     expect(host.querySelector<HTMLInputElement>('input[aria-label="生成张数"]')?.value).toBe("3");
     snapshot.value.platformDeclaredContentTypes = ["article"];
     await nextTick();
-    expect(host.textContent).toContain("目标字数");
+    expect(host.textContent).toContain("文章篇幅（字）");
     expect(host.textContent).not.toContain("生成张数");
     snapshot.value.platformDeclaredContentTypes = [];
     await nextTick();

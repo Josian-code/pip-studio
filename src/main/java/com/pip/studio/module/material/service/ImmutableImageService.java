@@ -553,6 +553,19 @@ public class ImmutableImageService {
         return referenceRow(context, row);
     }
 
+    /** 只读恢复同操作者原图片任务已归档的字节事实；没有结果返回null，不代表可以重新调用模型。 */
+    public ImmutableImageRefDTO recoverGenerated(WorkspaceRequestContext context, Long jobId, String stepKey) {
+        requireRead(context);
+        if (jobId == null || jobId <= 0 || stepKey == null || !stepKey.matches(STEP_KEY_PATTERN))
+            throw new BusinessException(Code.MATERIAL_IMAGE_INVALID);
+        String requestId = UUID.nameUUIDFromBytes((GENERATE_ACTION + ":" + context.getWorkspaceId() + ":"
+                + jobId + ":" + stepKey).getBytes(StandardCharsets.UTF_8)).toString();
+        var row = assetMapper.findImageIngest(context.getWorkspaceId(), context.getOperatorUserId(), requestId);
+        if (row == null) return null;
+        if (!GENERATED_SOURCE_TYPE.equals(row.getSourceType())) throw new BusinessException(Code.MATERIAL_IMAGE_DATA_INVALID);
+        return referenceRow(context, row);
+    }
+
     /**
      * 只读恢复内容工作区裁切产生的不可变图片，不重新读取原图或创建新资产。
      *

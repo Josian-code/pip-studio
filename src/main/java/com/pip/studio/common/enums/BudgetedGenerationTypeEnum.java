@@ -12,6 +12,7 @@ public enum BudgetedGenerationTypeEnum {
     IMAGE("content.image.generate", "生成图片候选", "content.creation.generate"),
     REPLICA_ANALYSIS("content.replica.analysis", "分析复刻创作方法", "content.replica.analysis.generate"),
     ARTICLE_EDIT("content.article.edit", "编辑图文选区", "content.article.edit.generate"),
+    WORKBENCH_REVIEW("content.workbench.review", "检测与修订正文", "content.workbench.review.generate"),
     IMAGE_EDIT("content.image.edit", "创作单张图片候选", "content.image.edit.generate"),
     SUBSCRIPTION_EXPANSION("inspiration.subscription.expansion", "订阅灵感发散", "inspiration.subscription.expansion.generate"),
     HOTSPOT_EXPANSION("inspiration.hotspot.expansion.budgeted", "热点灵感发散", "inspiration.hotspot.expansion.budgeted.generate");

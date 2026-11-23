@@ -18,7 +18,7 @@
   background:
     linear-gradient(145deg, rgb(255 255 255 / 96%), rgb(206 213 222 / 92%) 46%, rgb(255 255 255 / 92%)), #f3f5f7;
   box-shadow:
-    0 28px 76px rgb(29 29 31 / 14%),
+    var(--phone-preview-shadow, 0 28px 76px rgb(29 29 31 / 14%)),
     inset 0 0 0 5px rgb(255 255 255 / 88%),
     inset 0 0 0 7px rgb(29 29 31 / 6%);
   overscroll-behavior-y: auto;

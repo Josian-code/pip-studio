@@ -7,6 +7,7 @@ const props = withDefaults(
     name?: string | undefined;
     size?: "tiny" | "small" | "default" | "large" | undefined;
     src?: string | undefined;
+    fallbackSrc?: string | undefined;
   }>(),
   {
     name: "",
@@ -18,7 +19,7 @@ const props = withDefaults(
 const imageFailed = ref(false);
 const defaultLogoFailed = ref(false);
 const logoUrl = computed(() => resolvePlatformLogoUrl(props.src));
-const fallbackLogoUrl = computed(() => platformDefaultLogoUrl());
+const fallbackLogoUrl = computed(() => resolvePlatformLogoUrl(props.fallbackSrc) || platformDefaultLogoUrl());
 const displayLogoUrl = computed(() => {
   if (defaultLogoFailed.value) return "";
   if (imageFailed.value || !logoUrl.value) return fallbackLogoUrl.value;
@@ -26,7 +27,7 @@ const displayLogoUrl = computed(() => {
 });
 const initial = computed(() => String(props.name || "平").trim().slice(0, 1) || "平");
 
-watch(logoUrl, () => {
+watch([logoUrl, fallbackLogoUrl], () => {
   imageFailed.value = false;
   defaultLogoFailed.value = false;
 });
@@ -52,6 +53,7 @@ function handleImageError() {
       :src="displayLogoUrl"
       alt=""
       draggable="false"
+      referrerpolicy="no-referrer"
       @error="handleImageError"
     />
     <span v-else>{{ initial }}</span>

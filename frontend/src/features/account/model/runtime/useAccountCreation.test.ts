@@ -118,23 +118,23 @@ it("新增页同屏展示账号、AppID、Secret、画像与默认值，只有�
     expect(host.querySelector('input[aria-label="Secret"]')?.getAttribute("type")).toBe("password");
     expect(host.querySelector('[aria-label="账号画像"]')).not.toBeNull();
     expect(host.querySelector('[aria-label="创作默认"]')).not.toBeNull();
-    expect(host.querySelector('input[aria-label="目标字数"]')).not.toBeNull();
-    expect(host.querySelector("details")).toBeNull();
-    expect(host.querySelector('[role="switch"]')).toBeNull();
-    for (const label of ["内容领域", "目标受众", "表达语气", "关注主题"]) {
+    expect(host.querySelector('input[aria-label="文章篇幅（字）"]')).not.toBeNull();
+    expect(host.querySelector("details")?.open).toBe(false);
+    expect(host.querySelector('[aria-label="关注提醒"]')).not.toBeNull();
+    for (const label of ["内容领域", "写给谁看", "表达语气", "常写主题"]) {
       expect(host.querySelector(`input[aria-label="${label}"]`)).not.toBeNull();
     }
-    expect(host.querySelector('textarea[aria-label="一句话介绍"]')).not.toBeNull();
+    expect(host.querySelector('textarea[aria-label="账号定位"]')).not.toBeNull();
     expect(host.querySelector('input[type="file"]')).not.toBeNull();
     for (const label of ["表达角色", "平台昵称", "头像地址", "内容结构", "画面风格", "禁用表达"]) {
       expect(host.textContent).not.toContain(label);
     }
-    expect(host.querySelectorAll('[aria-label="账号画像"] input:not([type="hidden"]), [aria-label="账号画像"] textarea')).toHaveLength(5);
-    expect(host.querySelector<HTMLInputElement>('input[aria-label="目标字数"]')?.value).toBe("800");
+    expect(host.querySelectorAll('[aria-label="账号画像"] input:not([type="hidden"]), [aria-label="账号画像"] textarea')).toHaveLength(3);
+    expect(host.querySelector<HTMLInputElement>('input[aria-label="文章篇幅（字）"]')?.value).toBe("800");
     expect(host.textContent).not.toContain("继承");
     expect(host.querySelector('button[aria-label="内容领域填写说明"]')).toBeNull();
     expect(host.querySelector('button[aria-label="账号名称填写说明"]')).toBeNull();
-    expect([...host.querySelectorAll('button[aria-label$="填写说明"]')].every((button) => button.closest("h3, h4, h5"))).toBe(true);
+    expect(host.querySelector('[aria-label="关注提醒填写说明"]')).not.toBeNull();
     expect(host.textContent).not.toContain("下一步");
     expect([...host.querySelectorAll("button")].filter((button) => button.textContent === "保存账号")).toHaveLength(1);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
@@ -200,7 +200,7 @@ it("从贴图号入口打开时直接展示贴图创作默认", async () => {
   try {
     await vi.waitFor(() => expect(host.querySelector('[aria-label="生成张数"]')).not.toBeNull());
     expect(host.querySelector("h2")?.textContent).toBe("新增公众号账号");
-    expect(host.querySelector('[aria-label="目标字数"]')).toBeNull();
+    expect(host.querySelector('[aria-label="文章篇幅（字）"]')).toBeNull();
   } finally { app.unmount(); host.remove(); }
 });
 

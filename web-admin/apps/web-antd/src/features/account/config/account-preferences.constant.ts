@@ -55,7 +55,7 @@ export const ACCOUNT_DEFAULT_FIELDS: Record<
   article: [
     {
       key: 'targetWords',
-      label: '目标字数',
+      label: '文章篇幅（字）',
       kind: 'number',
       min: 1,
       max: 100000,
@@ -63,17 +63,17 @@ export const ACCOUNT_DEFAULT_FIELDS: Record<
     },
     {
       key: 'paragraphCount',
-      label: '段落数量',
+      label: '已有段落目标',
       kind: 'number',
-      min: 1,
+      min: 0,
       max: 500,
       precision: 0,
     },
     {
       key: 'imageCount',
-      label: '配图数量（张）',
+      label: '已有配图数量',
       kind: 'number',
-      min: 1,
+      min: 0,
       max: 20,
       precision: 0,
     },
@@ -142,13 +142,13 @@ export const ACCOUNT_STYLE_FIELDS = {
       },
       {
         key: 'lengthPreference',
-        label: '篇幅说明',
+        label: '已有节奏要求',
         options: ['简明扼要', '适度展开', '深入分析', '重点详写、背景简写'],
       },
       {
         key: 'referenceStyle',
-        label: '引用与证据',
-        options: ['关键事实注明来源', '数据与案例支撑', '优先引用原始资料', '区分事实与观点'],
+        label: '来源呈现',
+        options: ['文内标注', '文末列出来源', '文内标注并附来源列表'],
       },
     ],
   },

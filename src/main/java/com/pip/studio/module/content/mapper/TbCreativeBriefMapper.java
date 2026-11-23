@@ -11,6 +11,9 @@ import org.apache.ibatis.annotations.Param;
 /** Brief 持久化；创建冲突不覆盖另一请求，更新保留 CAS 与空间边界。 */
 @Mapper
 public interface TbCreativeBriefMapper extends BaseMapper<TbCreativeBrief> {
+    /** 锁内软删除草稿头，保留不可变版本和来源证据。 */
+    int deleteCreativeRecord(@Param("workspaceId") Long workspaceId, @Param("briefId") Long briefId,
+            @Param("operatorUserId") Long operatorUserId);
     /** 时间与 ID 倒序物理分页，只投影有限意图摘要，不加载画像或完整输入。 */
     List<CreativeRecordSummaryDTO> listCreativeRecords(@Param("workspaceId") Long workspaceId,
             @Param("schemaVersion") int schemaVersion, @Param("beforeUpdatedAt") LocalDateTime beforeUpdatedAt,

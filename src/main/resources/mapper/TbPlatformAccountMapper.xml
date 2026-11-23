@@ -123,7 +123,7 @@
                COALESCE(p.f_allow_prepare, false) AS allowPrepare,
                COALESCE(p.f_allow_submit, false) AS allowSubmit
         FROM (
-            SELECT f_id, f_platform_key, f_name, f_logo_url, f_status,
+            SELECT f_id, f_platform_key, f_name, f_logo_url, f_status, f_sort_order,
                    f_allow_add_account, f_allow_prepare, f_allow_submit
             FROM tb_social_platform WHERE f_deleted = 0
         ) p
@@ -149,7 +149,7 @@
                 AND p.f_status = #{platformStatus}
             </if>
         </where>
-        ORDER BY COALESCE(p.f_platform_key, accounts.platformKey)
+        ORDER BY COALESCE(p.f_sort_order, 1000000), COALESCE(p.f_platform_key, accounts.platformKey)
     </select>
     <select id="lockWorkspaceAccountIds" resultType="java.lang.Long" useCache="false" flushCache="true">
         SELECT f_id FROM tb_platform_account

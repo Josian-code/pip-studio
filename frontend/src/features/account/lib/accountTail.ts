@@ -41,7 +41,7 @@ export function parseTailConfigFromNotes(value: unknown): ParsedTailConfig {
         config.followEnabled = true;
       } else if (["关", "关闭", "否", "隐藏", "去掉", "0", "false", "off", "no"].includes(normalized)) {
         config.followEnabled = false;
-      }
+      } else { cleanedLines.push(rawLine); }
       continue;
     }
     if (key === "自动追加风险提示" || key === "文末风险提示") {
@@ -51,7 +51,7 @@ export function parseTailConfigFromNotes(value: unknown): ParsedTailConfig {
         config.riskMode = "off";
       } else if (["自动", "默认", "auto"].includes(normalized)) {
         config.riskMode = "auto";
-      }
+      } else { cleanedLines.push(rawLine); }
       continue;
     }
     if (key === "关注提示文案" || key === "文末关注文案") {

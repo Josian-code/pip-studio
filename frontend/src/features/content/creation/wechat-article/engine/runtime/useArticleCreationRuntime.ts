@@ -1,4 +1,4 @@
-import { computed, reactive, ref, unref } from "vue";
+import { computed, reactive, ref, unref, watch } from "vue";
 
 import { switchAccount as switchActiveAccount } from "@/features/account";
 import {
@@ -10,6 +10,8 @@ import {
 import { getArticleEditorPayload } from "@/features/content/editor";
 import { getHotspots as fetchHotspots } from "@/features/inspiration/hotspot";
 import { cancelTask } from "@/features/execution/task";
+
+import { renderHostedWorkbenchPreview, useWriterWorkbenchHost } from "./writerWorkbenchHost";
 
 import { ARTICLE_GENERATION_TASK_TYPE, HOTSPOT_PAGE_SIZE, WORD_COUNT_OPTIONS } from "../../config";
 import { getArticleNewContext, streamArticleGeneration } from "../../api";
@@ -359,6 +361,7 @@ export function useHotspotSelector(options: HotspotSelectorOptions = {}) {
 }
 
 export function useArticleDraftLoader(options: ArticleDraftLoaderOptions = {}) {
+  const host = useWriterWorkbenchHost();
   const {
     route,
     router,
@@ -465,7 +468,54 @@ export function useArticleDraftLoader(options: ArticleDraftLoaderOptions = {}) {
     }
   }
 
+  function hydrateHostedDraft() {
+    if (!host) return;
+    const draft = host.document.value;
+    const changed = stream.markdown !== draft.html || String(stream.articleId || "") !== draft.itemId;
+    form.sourceType = draft.contentPlan ? "title" : "manual";
+    form.contentFormat = "html";
+    stream.articleId = draft.itemId;
+    stream.articleTitle = draft.title;
+    stream.contentFormat = "html";
+    stream.markdown = draft.html;
+    stream.rawContent = draft.html;
+    stream.persistedMarkdown = draft.html;
+    stream.persistedTitle = draft.title;
+    stream.persistedContentFormat = "html";
+    stream.active = Boolean(draft.active);
+    stream.completed = !draft.active;
+    stream.failed = false;
+    stream.status = draft.status || "draft";
+    stream.stage = draft.stage || (draft.active ? "plan_outline" : "completed");
+    stream.message = draft.message || "";
+    stream.contentPlan = draft.contentPlan || null;
+    stream.firstTextReceived = Boolean(draft.html.trim());
+    stream.previewDoc = renderHostedWorkbenchPreview(draft.html, draft.title);
+    stream.previewLoading = false;
+    applyQualityPayload(draft.quality || {}, {});
+    if (changed) {
+      resetPreviewHistory();
+      clearPreviewSelectionState();
+    }
+  }
+
+  if (host) {
+    watch(() => host.document.value.revision, hydrateHostedDraft);
+    watch(() => host.document.value.title, (title) => { stream.articleTitle = title; });
+    watch(() => host.document.value.quality, (quality) => { applyQualityPayload(quality || {}, {}); });
+    watch(() => [host.document.value.active, host.document.value.stage, host.document.value.status, host.document.value.message, host.document.value.contentPlan], () => {
+      stream.active = Boolean(host.document.value.active);
+      stream.completed = !stream.active;
+      stream.status = host.document.value.status || "draft";
+      stream.stage = host.document.value.stage || (stream.active ? "plan_outline" : "completed");
+      stream.contentPlan = host.document.value.contentPlan || null;
+      form.sourceType = stream.contentPlan ? "title" : "manual";
+      stream.message = host.document.value.message || "";
+    });
+  }
+
   async function syncCompletedStreamFromServer(options: SyncCompletedStreamOptions = {}) {
+    if (host) { hydrateHostedDraft(); return true; }
     const articleId = options.articleId || stream.articleId;
     if (!articleId) return false;
     const preservedTaskId = stream.taskId;
@@ -488,6 +538,21 @@ export function useArticleDraftLoader(options: ArticleDraftLoaderOptions = {}) {
   }
 
   async function load() {
+    if (host) {
+      loading.value = true;
+      try {
+        hydrateHostedDraft();
+        const library = await host.loadTemplates();
+        payload.systemTemplates = library.articleTemplates?.items || library.builtInThemes || [];
+        payload.learnedTemplates = library.learnedStyles || [];
+        ensureTemplateSelection();
+      } catch (error) {
+        notify.error(errorMessage(error, "模板加载失败"));
+      } finally {
+        loading.value = false;
+      }
+      return;
+    }
     loading.value = true;
     try {
       resetStream();
@@ -595,6 +660,7 @@ export function useArticleDraftLoader(options: ArticleDraftLoaderOptions = {}) {
 }
 
 export function useArticleComposerActions(options: ArticleComposerActionsOptions = {}) {
+  const host = useWriterWorkbenchHost();
   const {
     route,
     router,
@@ -647,6 +713,7 @@ export function useArticleComposerActions(options: ArticleComposerActionsOptions
     if (!accountId || Number(accountId) === Number(payload.account?.id || 0)) return;
     accountSwitching.value = true;
     try {
+      if (host) return;
       await switchActiveAccount(accountId);
       await refreshShellSession();
       await load();
@@ -669,6 +736,7 @@ export function useArticleComposerActions(options: ArticleComposerActionsOptions
 }
 
 export function useArticleCreationFlow(options: ArticleCreationFlowOptions = {}) {
+  const host = useWriterWorkbenchHost();
   const {
     form,
     stream,
@@ -693,6 +761,7 @@ export function useArticleCreationFlow(options: ArticleCreationFlowOptions = {})
   } = options as RequiredDefined<ArticleCreationFlowOptions>;
 
   async function createBlankDraft() {
+    if (host) { await host.back(); return; }
     creatingBlankDraft.value = true;
     try {
       form.sourceType = "manual";
@@ -724,6 +793,7 @@ export function useArticleCreationFlow(options: ArticleCreationFlowOptions = {})
   }
 
   async function submit() {
+    if (host) { await host.generate(); return; }
     const hotspot = selectedHotspot.value;
     const hotspotTitle = currentHotspotTitle(hotspot, form.hotspotTitle);
     if (form.sourceType === "hotspot" && !hotspotTitle) {
@@ -869,6 +939,7 @@ export function useArticleCreationFlow(options: ArticleCreationFlowOptions = {})
   }
 
   async function cancelStream() {
+    if (host) { await host.cancelGeneration(); return; }
     const taskId = stream.taskId;
     if (stream.controller) {
       stream.controller.abort();

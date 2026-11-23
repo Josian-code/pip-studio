@@ -1,3 +1,79 @@
+.writer-workbench-grid {
+  display: grid;
+  grid-template: "editor preview" minmax(560px, 1fr) / minmax(0, 1.2fr) minmax(360px, 430px);
+  gap: var(--studio-page-gap, 18px);
+  align-items: stretch;
+}
+
+.writer-workbench-grid.is-preview-primary {
+  grid-template: "preview editor" minmax(560px, 1fr) / minmax(0, 1.36fr) minmax(300px, 0.84fr);
+}
+
+.writer-editor-card {
+  grid-area: editor;
+}
+
+.writer-document-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+
+.writer-document-title {
+  flex: 1 1 280px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.writer-document-title :deep(input) {
+  font-size: 18px;
+  line-height: 26px;
+  font-weight: 600;
+}
+
+.writer-document-title > :first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.writer-document-word-count {
+  flex: 0 0 auto;
+  color: var(--studio-ui-text-secondary);
+  font-size: 12px;
+}
+
+.writer-document-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.writer-details-content {
+  display: grid;
+  min-width: 0;
+  gap: 24px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.writer-details-content :deep(.creative-summary h3) {
+  margin: 0 0 12px;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.writer-details-content :deep(.page-panel) {
+  box-shadow: none;
+  border: 0;
+}
+
 .stream-preview-note {
   position: static;
   inset: auto;
@@ -865,9 +941,7 @@
 
 .article-page-vue .writer-workbench-grid.is-preview-only {
   grid-template:
-    "meta score" auto
-    "preview preview" minmax(760px, 1fr)
-    / minmax(0, 1fr) minmax(430px, 500px) !important;
+    "preview" auto / minmax(0, 1fr) !important;
 }
 
 .writer-status-inline {
@@ -932,6 +1006,14 @@
 }
 
 @media (width <= 1180px) {
+  .article-page-vue .writer-workbench-grid,
+  .article-page-vue .writer-workbench-grid.is-preview-primary,
+  .article-page-vue .writer-workbench-grid.is-preview-only {
+    grid-template:
+      "editor" auto
+      "preview" auto / minmax(0, 1fr) !important;
+  }
+
   .article-page-vue .writer-result-panel {
     height: auto;
     min-height: 680px;

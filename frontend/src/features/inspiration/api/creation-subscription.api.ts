@@ -1,8 +1,17 @@
-import { apiGet } from "@/shared/api/request";
+import { apiGet, apiPostJson } from "@/shared/api/request";
+import type { CreativeBriefPreviewPayload } from "@/features/content/creation";
 import { getHotspotDetail, getHotspots } from "../hotspot/api/hotspot.api";
 
+/** 与灵感模块共用的列表展示信息，不携带全文。 */
+export interface CreationInspirationPreview {
+  summary?: string | null | undefined;
+  coverUrl?: string | null | undefined;
+  platformLogoUrl?: string | null | undefined;
+  publishedTime?: string | null | undefined;
+}
+
 /** 创作入口只消费摘要和无损 ID，不依赖旧订阅流的大整数数值序列化。 */
-export interface InspirationCreationSubscriptionItem {
+export interface InspirationCreationSubscriptionItem extends CreationInspirationPreview {
   itemId: string;
   channelName: string | null;
   inspirationType: string;
@@ -23,11 +32,11 @@ export interface CreationInspirationSuggestion extends InspirationCreationSubscr
 
 /**
  * 读取已选账号相关的本人订阅灵感，不生成、不收费、不保存采用事实。
- * @param query 明确工作空间与目标账号。
+ * @param payload 本次输入与账号版本，服务端合并有效画像，不在 URL 暴露创作要求。
  * @returns 有界候选，空结果可继续手动搜索全部来源。
  */
-export function recommendCreationSubscriptions(query: { workspaceId: string; accountId: string }) {
-  return apiGet<CreationInspirationSuggestion[]>("/inspiration/creation/subscription/recommendations", { query });
+export function recommendCreationSubscriptions(payload: CreativeBriefPreviewPayload, signal?: AbortSignal) {
+  return apiPostJson<CreationInspirationSuggestion[]>("/inspiration/creation/subscription/recommendations", payload, { signal });
 }
 
 /** 来源到真实发布账号的只读建议；内容形式是当前基础场景提示，不限制源媒体类型。 */
@@ -57,6 +66,9 @@ export function recommendCreationAccounts(query: {
 
 export interface InspirationCreationSubscriptionQuery {
   workspaceId: string;
+  inspirationType?: string | undefined;
+  platformId?: string | undefined;
+  channelId?: string | undefined;
   keyword?: string;
   limit?: number;
   cursorFeedTime?: string | null | undefined;
@@ -77,7 +89,7 @@ export function listCreationSubscriptions(query: InspirationCreationSubscription
 }
 
 /** 热点目录只提供选用所需的无损身份和标题，不替代采用或来源读取。 */
-export interface CreationHotspotItem {
+export interface CreationHotspotItem extends CreationInspirationPreview {
   hotspotItemId: string;
   title: string;
   source: string;
@@ -90,11 +102,11 @@ export interface CreationHotspotSuggestion extends CreationHotspotItem {
 
 /**
  * 读取账号画像相关的现有公开热点，不发散、不产生费用或采用事实。
- * @param query 明确工作空间与目标账号。
+ * @param payload 本次输入与账号版本；不接收客户端有效画像或资格证明。
  * @returns 有界建议；空结果仍可手动搜索热点。
  */
-export function recommendCreationHotspots(query: { workspaceId: string; accountId: string }) {
-  return apiGet<CreationHotspotSuggestion[]>("/inspiration/creation/hotspot/recommendations", { query });
+export function recommendCreationHotspots(payload: CreativeBriefPreviewPayload, signal?: AbortSignal) {
+  return apiPostJson<CreationHotspotSuggestion[]>("/inspiration/creation/hotspot/recommendations", payload, { signal });
 }
 
 export interface CreationHotspotPage {
@@ -120,9 +132,13 @@ export async function readCreationHotspot(itemId: string): Promise<CreationHotsp
  * @param query 搜索词、偏移和有界分页；来源媒体类型不限制成品形式。
  * @returns 可引用热点摘要及下页定位，不能据此认定原文已可读取。
  */
-export async function listCreationHotspots(query: { keyword?: string; offset?: number; limit?: number }) {
+export async function listCreationHotspots(query: { keyword?: string; industryKey?: string; channelKey?: string; platformId?: string | undefined; offset?: number; limit?: number }) {
   const result = await getHotspots({
     keyword: query.keyword,
+    industryKey: query.industryKey || undefined,
+    channelKey: query.channelKey || undefined,
+    platformId: query.platformId || undefined,
+    followScope: "all",
     offset: query.offset ?? 0,
     limit: query.limit ?? 20,
   });
@@ -136,7 +152,11 @@ export async function listCreationHotspots(query: { keyword?: string; offset?: n
       return [{
         hotspotItemId: String(id),
         title: String(item.displayTitle || item.title || "未命名热点"),
-        source: String(item.platformName || item.channelName || "热点"),
+        source: [item.platformName, item.channelName].filter(Boolean).join(" · ") || "热点",
+        summary: item.summary,
+        coverUrl: item.imageUrl || item.coverEvidence?.coverUrl,
+        platformLogoUrl: item.platformLogoUrl,
+        publishedTime: item.publishedAt,
       }];
     }),
     hasMore: Boolean(result.pagination?.hasMore),

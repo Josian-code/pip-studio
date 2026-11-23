@@ -1,3 +1,5 @@
+import { shallowRef } from "vue";
+
 type PreviewCleanup = (() => void) | null;
 
 function isPreviewElement(value: unknown): value is HTMLElement {
@@ -14,6 +16,7 @@ export function useNewArticlePreviewBridgeState() {
   let inlineActiveCell: Element | null = null;
 
   const inlineEditingState = {
+    outlineSource: shallowRef<(() => string) | null>(null),
     get activeCell() {
       return inlineActiveCell;
     },

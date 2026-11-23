@@ -47,28 +47,34 @@ public class TemplateController {
     /**
      * 查询模板库数据。
      *
+     * @param workspaceId 显式空间；旧入口省略时沿用当前空间
      * @param session 当前 HTTP 会话
      * @return 模板库响应
      */
     @Operation(summary = "查询模板库数据")
     @GetMapping("/template/list")
-    public BaseResult<TemplateLibraryVO> templateLibrary(HttpSession session) {
-        return BaseResultFactory.creatSuccessResult(templateService.templateLibrary(requireContext(), requireUser(session).userId()));
+    public BaseResult<TemplateLibraryVO> templateLibrary(@RequestParam(required = false) Long workspaceId, HttpSession session) {
+        return BaseResultFactory.creatSuccessResult(templateService.templateLibrary(
+                workspaceId == null ? requireContext() : workspaceContextService.resolveCurrent(workspaceId, "web"),
+                requireUser(session).userId()));
     }
 
     /**
      * 查询模板组件包。
      *
      * @param key     模板 key
+     * @param workspaceId 显式空间；成员权限在上下文解析时核实
      * @param session 当前 HTTP 会话
      * @return 模板组件包响应
      */
     @Operation(summary = "查询模板组件包")
     @GetMapping("/template/assetPack")
-    public BaseResult<TemplateAssetPackVO> templateAssetPack(@RequestParam(name = "key", required = false) String key, HttpSession session) {
-        CurrentUserIdentity user = userService.currentUserIdentity(session);
+    public BaseResult<TemplateAssetPackVO> templateAssetPack(@RequestParam(name = "key", required = false) String key,
+            @RequestParam(required = false) Long workspaceId, HttpSession session) {
+        requireUser(session);
         try {
-            return BaseResultFactory.creatSuccessResult(templateService.templateAssetPack(requireContext().getWorkspaceId(), key));
+            return BaseResultFactory.creatSuccessResult(templateService.templateAssetPack(
+                    workspaceContextService.resolveCurrent(workspaceId, "web").getWorkspaceId(), key));
         } catch (IllegalArgumentException ex) {
             return templateActionError(Code.PARAM_VERIFY_FAILED);
         }

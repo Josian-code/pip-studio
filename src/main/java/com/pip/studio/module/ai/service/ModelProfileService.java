@@ -150,6 +150,30 @@ public class ModelProfileService {
         return copyTextOrFallback(savedProfiles, ModelProfilePayloads.text(normalized.get("executor_llm_profile_id")));
     }
 
+    /** 精确读取已确认的配置版本；在同一行读取后使用该值，不重新选择角色默认。 */
+    ObjectNode resolveFrozenTextProfilePayload(Long workspaceId, Long profileId, Long version) {
+        var row = modelProfileMapper.selectOne(new LambdaQueryWrapper<TbWorkspaceModelProfile>()
+                .eq(TbWorkspaceModelProfile::getWorkspaceId, workspaceId)
+                .eq(TbWorkspaceModelProfile::getId, profileId)
+                .eq(TbWorkspaceModelProfile::getVersion, version)
+                .eq(TbWorkspaceModelProfile::getProfileType, PROFILE_TYPE_LLM)
+                .eq(TbWorkspaceModelProfile::getStatus, STATUS_ACTIVE));
+        if (row == null) throw new BusinessException(Code.MODEL_SELECTION_INVALID);
+        return textRowPayload(row);
+    }
+
+    /** 精确读取已确认图片配置版本；默认配置切换不改变原图片调用。 */
+    ObjectNode resolveFrozenImageProfilePayload(Long workspaceId, Long profileId, Long version) {
+        var row = modelProfileMapper.selectOne(new LambdaQueryWrapper<TbWorkspaceModelProfile>()
+                .eq(TbWorkspaceModelProfile::getWorkspaceId, workspaceId)
+                .eq(TbWorkspaceModelProfile::getId, profileId)
+                .eq(TbWorkspaceModelProfile::getVersion, version)
+                .eq(TbWorkspaceModelProfile::getProfileType, PROFILE_TYPE_IMAGE)
+                .eq(TbWorkspaceModelProfile::getStatus, STATUS_ACTIVE));
+        if (row == null) throw new BusinessException(Code.MODEL_SELECTION_INVALID);
+        return imageRowPayload(row);
+    }
+
     /**
      * 按 Workspace 解析当前激活图片模型配置。
      *
@@ -275,6 +299,7 @@ public class ModelProfileService {
                 .name(ModelProfilePayloads.text(profile.get("name")))
                 .provider(ModelProfilePayloads.text(profile.get("provider")))
                 .baseUrl(ModelProfilePayloads.text(profile.get("base_url")))
+                .presetKey(ModelProfilePayloads.text(profile.get("preset_key")))
                 .websiteUrl(ModelProfilePayloads.text(profile.get("website_url")))
                 .apiFormat(ModelProfilePayloads.text(profile.get("api_format")))
                 .model(ModelProfilePayloads.text(profile.get("model")))
@@ -467,6 +492,7 @@ public class ModelProfileService {
                 firstText(profile.get("base_url"), profile.get("llm_base_url")),
                 ModelProfilePayloads.defaultBaseUrlForProtocol(provider)
         ));
+        result.put("preset_key", firstText(profile.get("preset_key"), profile.get("presetKey")));
         result.put("website_url", firstText(profile.get("website_url"), profile.get("websiteUrl")));
         result.put("api_format", normalizeApiFormat(firstText(profile.get("api_format"), profile.get("apiFormat"), provider)));
         result.put("model", model);
@@ -484,6 +510,7 @@ public class ModelProfileService {
         result.put("name", ModelProfilePayloads.blankDefault(profile.get("name"), "图片模型 " + (index + 1)));
         result.put("provider", provider);
         result.put("base_url", ModelProfilePayloads.blankDefault(baseUrl, ModelProfilePayloads.defaultImageBaseUrlForProvider(provider)));
+        result.put("preset_key", firstText(profile.get("preset_key"), profile.get("presetKey")));
         result.put("website_url", firstText(profile.get("website_url"), profile.get("websiteUrl")));
         result.put("api_format", normalizeApiFormat(firstText(profile.get("api_format"), profile.get("apiFormat"), provider)));
         result.put("model", ModelProfilePayloads.blankDefault(model, ModelProfilePayloads.defaultImageModelForProvider(provider)));
@@ -568,12 +595,14 @@ public class ModelProfileService {
 
     private void applyRowMeta(ObjectNode profile, TbWorkspaceModelProfile row) {
         ObjectNode meta = ModelProfilePayloads.objectValue(row == null ? "" : row.getMetaJson());
+        profile.put("preset_key", ModelProfilePayloads.text(meta.get("preset_key")));
         profile.put("website_url", ModelProfilePayloads.text(meta.get(META_WEBSITE_URL)));
         profile.put("api_format", normalizeApiFormat(ModelProfilePayloads.text(meta.get(META_API_FORMAT))));
     }
 
     private String profileMetaJson(ObjectNode profile) {
         ObjectNode meta = ModelProfilePayloads.objectNode();
+        meta.put("preset_key", ModelProfilePayloads.text(profile == null ? null : profile.get("preset_key")));
         meta.put(META_WEBSITE_URL, ModelProfilePayloads.text(profile == null ? null : profile.get("website_url")));
         meta.put(META_API_FORMAT, normalizeApiFormat(ModelProfilePayloads.text(profile == null ? null : profile.get("api_format"))));
         return ModelProfilePayloads.toJsonString(meta);
@@ -603,6 +632,7 @@ public class ModelProfileService {
         profile.put("name", ModelProfilePayloads.text(form.getName()));
         profile.put("provider", ModelProfilePayloads.text(form.getProvider()));
         profile.put("base_url", ModelProfilePayloads.text(form.getBaseUrl()));
+        profile.put("preset_key", ModelProfilePayloads.text(form.getPresetKey()));
         profile.put("website_url", ModelProfilePayloads.text(form.getWebsiteUrl()));
         profile.put("api_format", ModelProfilePayloads.text(form.getApiFormat()));
         profile.put("model", ModelProfilePayloads.text(form.getModel()));
@@ -619,6 +649,7 @@ public class ModelProfileService {
         profile.put("name", ModelProfilePayloads.text(form.getName()));
         profile.put("provider", ModelProfilePayloads.text(form.getProvider()));
         profile.put("base_url", ModelProfilePayloads.text(form.getBaseUrl()));
+        profile.put("preset_key", ModelProfilePayloads.text(form.getPresetKey()));
         profile.put("website_url", ModelProfilePayloads.text(form.getWebsiteUrl()));
         profile.put("api_format", ModelProfilePayloads.text(form.getApiFormat()));
         profile.put("model", ModelProfilePayloads.text(form.getModel()));

@@ -77,7 +77,7 @@ describe("InspirationMenuPanel subscription groups", () => {
     }
   });
 
-  it("uses the platform logo for channels inside a platform group", async () => {
+  it("uses each channel's own icon and falls back to its platform on image error", async () => {
     const { app, host } = await mountMenu();
     try {
       await vi.waitFor(() => expect(listFollowsMock).toHaveBeenCalled());
@@ -90,6 +90,12 @@ describe("InspirationMenuPanel subscription groups", () => {
         ".studio-inspiration-channel-list .platform-avatar img"
       );
       expect(channelLogos).toHaveLength(2);
+      expect(Array.from(channelLogos, logo => logo.getAttribute("src"))).toEqual([
+        "/assets/images/channel-icons/twitter-anthropic.svg",
+        "/assets/images/channel-icons/twitter-comments.svg",
+      ]);
+      channelLogos.forEach(logo => logo.dispatchEvent(new Event("error")));
+      await flushUi();
       channelLogos.forEach((logo) => {
         expect(logo.getAttribute("src")).toContain("assets/images/platform-logos/twitter.svg");
         expect(logo.getAttribute("src")).not.toContain("channel-icons");
@@ -120,6 +126,8 @@ describe("InspirationMenuPanel subscription groups", () => {
       const logos = [
         ...host.querySelectorAll<HTMLImageElement>(".studio-inspiration-channel-list .platform-avatar img"),
       ];
+      logos.forEach(logo => logo.dispatchEvent(new Event("error")));
+      await flushUi();
       expect(logos.map((logo) => logo.getAttribute("src"))).toEqual([
         "/assets/images/platform-logos/twitter.svg",
         "/assets/images/platform-logos/github.svg",

@@ -7,22 +7,24 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pip.studio.common.code.Code;
 import com.pip.studio.common.enums.ContentImageEditOperationEnum;
+import com.pip.studio.common.enums.BudgetedGenerationTypeEnum;
 import com.pip.studio.common.enums.CreationModelRoleEnum;
 import com.pip.studio.common.enums.CreationModelSourceEnum;
+import com.pip.studio.common.enums.ModelSelectionReasonEnum;
 import com.pip.studio.common.enums.WorkspacePermissionEnum;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.util.JsonPayloads;
-import com.pip.studio.module.ai.model.dto.ManagedImageStepInputDTO;
+import com.pip.studio.module.ai.model.dto.WorkspaceImageStepInputDTO;
 import com.pip.studio.module.ai.service.CreationModelSelectionService;
 import com.pip.studio.module.ai.service.ManagedImageStepQuoteService;
+import com.pip.studio.module.ai.service.WorkspaceImageModelInvocationService;
 import com.pip.studio.module.billing.service.CreationQuotaService;
 import com.pip.studio.module.content.entity.TbContentImageEditInput;
 import com.pip.studio.module.content.mapper.TbContentImageEditInputMapper;
 import com.pip.studio.module.content.model.dto.*;
 import com.pip.studio.module.execution.model.dto.ConfirmedCreationIntentDTO;
 import com.pip.studio.module.execution.service.CommandService;
-import com.pip.studio.module.material.model.dto.MaterialFrozenImageRefDTO;
-import com.pip.studio.module.material.service.MaterialCreationReferenceService;
+import com.pip.studio.module.execution.model.dto.WorkspaceCreationPolicyDTO;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
 import com.pip.studio.module.workspace.service.WorkspaceService;
 import jakarta.validation.Validator;
@@ -40,6 +42,8 @@ import java.util.Objects;
 public class ContentImageEditInputService {
     /** 图片编辑外层版本，与文档及模型步骤版本独立。 */
     private static final int INPUT_SCHEMA = 1;
+    /** 新图片编辑只使用用户空间配置；旧版本继续按原托管账本恢复。 */
+    private static final int WORKSPACE_INPUT_SCHEMA = 2;
     /** 用户原准备键，仅接受小写UUID。 */
     private static final String REQUEST_PATTERN = "[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}";
     /** 摘要原样小写SHA-256。 */
@@ -56,7 +60,7 @@ public class ContentImageEditInputService {
     private final ContentDocumentMediaService media;
     private final CreationModelSelectionService selections;
     private final ManagedImageStepQuoteService quotes;
-    private final MaterialCreationReferenceService references;
+    private final WorkspaceImageModelInvocationService workspaceModels;
     private final CommandService commands;
     private final CreationQuotaService quota;
     private final WorkspaceService workspaces;
@@ -108,7 +112,7 @@ public class ContentImageEditInputService {
     }
 
     /**
-     * P1/P2在事务外读取精确基线、可选独立参考快照并托管报价，不写任何收费事实。
+     * 在事务外读取精确基线并冻结用户空间图片配置，不写平台报价或收费事实。
      * @param context 原空间和操作者
      * @param intent 已规范校验的单图意图
      * @return 待短事务再次核验的冻结输入
@@ -125,35 +129,19 @@ public class ContentImageEditInputService {
                 || !Objects.equals(base.bodyHash(), selection.expectedBodyHash())) {
             throw new BusinessException(Code.CONTENT_REVISION_CONFLICT);
         }
-        var source = patches.validateTarget(base.document(), selection.target());
+        patches.validateTarget(base.document(), selection.target());
         media.validate(context, base.document());
-        var model = selections.preview(context, CreationModelRoleEnum.IMAGE, CreationModelSourceEnum.MANAGED, null);
-        if (model == null || model.configurationId() == null || model.configurationHash() == null) {
-            throw new BusinessException(Code.MODEL_PRICE_UNAVAILABLE);
-        }
-        MaterialFrozenImageRefDTO reference = null;
         if (Boolean.TRUE.equals(intent.useSourceAsReference())) {
-            if (source == null) throw new BusinessException(Code.CONTENT_REVISION_INVALID);
-            var capture = references.capture(context, source.assetId(), null);
-            var evidence = source.image();
-            if (capture == null || !Objects.equals(capture.assetId(), source.assetId())
-                    || !Objects.equals(capture.checksum(), evidence.checksum())
-                    || !Objects.equals(capture.contentType(), evidence.contentType())
-                    || capture.sizeBytes() != evidence.sizeBytes()
-                    || !Objects.equals(capture.widthPx(), evidence.width())
-                    || !Objects.equals(capture.heightPx(), evidence.height())) {
-                throw new BusinessException(Code.MATERIAL_IMAGE_DATA_INVALID);
-            }
-            reference = new MaterialFrozenImageRefDTO(0, capture.storageKey(), capture.checksum(),
-                    capture.contentType(), capture.sizeBytes(), capture.widthPx(), capture.heightPx());
+            throw new BusinessException(Code.MODEL_SELECTION_INVALID, "当前自带图片模型仅支持文字生图，不能忽略原图进行参考创作。");
         }
-        var step = new ManagedImageStepInputDTO(reference == null ? 1 : 2, model.configurationId(),
-                model.configurationHash(), intent.prompt(), intent.widthPx() + "x" + intent.heightPx(), reference);
-        var quote = quotes.quote(context, step);
-        var frozen = new ContentImageEditFrozenInputDTO(INPUT_SCHEMA, context.getWorkspaceId(), selection.contentItemId(),
+        var model = selections.workspaceDefault(context, CreationModelRoleEnum.IMAGE);
+        if (model == null || model.reason() != ModelSelectionReasonEnum.CONFIGURED)
+            throw new BusinessException(Code.IMAGE_MODEL_CONFIG_INVALID, "请先在当前工作空间的设置中配置默认图片模型。");
+        var step = new WorkspaceImageStepInputDTO(1, model, intent.prompt(), intent.widthPx() + "x" + intent.heightPx());
+        var frozen = new ContentImageEditFrozenInputDTO(WORKSPACE_INPUT_SCHEMA, context.getWorkspaceId(), selection.contentItemId(),
                 selection.contentBodyId(), selection.expectedItemVersion(), selection.expectedBodyVersion(),
                 selection.expectedBodyHash(), base.document(), selection.target(), intent.prompt(), intent.widthPx(),
-                intent.heightPx(), intent.useSourceAsReference(), step, quote.inputHash(), quote.maximumQuotaUnits());
+                intent.heightPx(), false, null, workspaceModels.inputHash(step), null, step);
         validateFrozen(frozen);
         return frozen;
     }
@@ -202,9 +190,12 @@ public class ContentImageEditInputService {
         var snapshot = readRow(context, row, false);
         if (snapshot.commandId() != null) return snapshot;
         String json = JsonPayloads.toJsonString(ContentImageEditReferenceDTO.from(snapshot));
-        var policy = quota.quotePolicy(context, snapshot.input().maximumQuotaUnits(), DigestUtil.sha256Hex(json));
-        var command = commands.createConfirmedImageEditRef(context,
-                new ConfirmedCreationIntentDTO(null, intent.requestId(), json, policy));
+        var command = snapshot.input().usesWorkspaceModel()
+                ? commands.createConfirmedWorkspaceActionRef(context, null, intent.requestId(), json,
+                    new WorkspaceCreationPolicyDTO(1, CreationModelSourceEnum.WORKSPACE, DigestUtil.sha256Hex(json)),
+                    BudgetedGenerationTypeEnum.IMAGE_EDIT.getCommandType())
+                : commands.createConfirmedImageEditRef(context, new ConfirmedCreationIntentDTO(null, intent.requestId(), json,
+                    quota.quotePolicy(context, snapshot.input().maximumQuotaUnits(), DigestUtil.sha256Hex(json))));
         if (inputs.bindCommand(context.getWorkspaceId(), snapshot.inputId(), command.commandId()) != 1) {
             var bound = inputs.findRetainedRequest(context.getWorkspaceId(), context.getOperatorUserId(), intent.requestId());
             if (bound == null || !Objects.equals(bound.getCommandId(), command.commandId())) {
@@ -271,13 +262,23 @@ public class ContentImageEditInputService {
     }
 
     private void validateFrozen(ContentImageEditFrozenInputDTO input) {
-        if (input == null || input.schemaVersion() != INPUT_SCHEMA || input.imageInput() == null
-                || input.maximumQuotaUnits() == null || input.maximumQuotaUnits().compareTo(BigDecimal.ZERO) <= 0
+        if (input == null || input.schemaVersion() != INPUT_SCHEMA && input.schemaVersion() != WORKSPACE_INPUT_SCHEMA
                 || input.imageInputHash() == null || !input.imageInputHash().matches(HASH_PATTERN)) invalid();
         validateIntent(null, new ContentImageEditIntentDTO(input.workspaceId(), selection(input), input.prompt(),
                 input.widthPx(), input.heightPx(), input.useSourceAsReference(), "00000000-0000-0000-0000-000000000000"));
         documents.validate(input.document(), false);
         var source = patches.validateTarget(input.document(), input.target());
+        if (!Objects.equals(documents.hash(documents.encode(input.document())), input.baseBodyHash())) invalid();
+        if (input.usesWorkspaceModel()) {
+            var step = input.workspaceImageInput();
+            if (input.imageInput() != null || input.maximumQuotaUnits() != null || input.useSourceAsReference()
+                    || step == null || !Objects.equals(step.prompt(), input.prompt())
+                    || !Objects.equals(step.size(), input.widthPx() + "x" + input.heightPx())
+                    || !Objects.equals(workspaceModels.inputHash(step), input.imageInputHash())) invalid();
+            return;
+        }
+        if (input.workspaceImageInput() != null || input.imageInput() == null
+                || input.maximumQuotaUnits() == null || input.maximumQuotaUnits().compareTo(BigDecimal.ZERO) <= 0) invalid();
         var step = input.imageInput();
         if (!validator.validate(step).isEmpty() || !Objects.equals(step.prompt(), input.prompt())
                 || !Objects.equals(step.size(), input.widthPx() + "x" + input.heightPx())

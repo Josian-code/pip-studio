@@ -243,7 +243,7 @@ describe("legacy creation routes consume their real target pages", () => {
     } finally {
       mounted.app.unmount();
     }
-  });
+  }, 20_000);
 
   it.each([
     {

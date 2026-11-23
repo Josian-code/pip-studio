@@ -82,7 +82,7 @@ class CreativeSourceRoleContractTest {
         var textQuotes = spy(fixtures.textHash);
         var imageQuotes = spy(fixtures.imageHash);
         var article = new ArticleProductionStrategy(textQuotes, mock(CreativeGenerationOutputService.class),
-                fixtures.mapper, fixtures.validation.getValidator());
+                fixtures.mapper, fixtures.validation.getValidator(), org.mockito.Mockito.mock(com.pip.studio.module.ai.service.WorkspaceTextModelInvocationService.class));
         var image = new ImageProductionStrategy(imageQuotes, null, null, null, mock(ImageProductionRetryService.class),
                 fixtures.documents, null, fixtures.mapper, fixtures.validation.getValidator());
         var source = text(CreativeSourceRoleEnum.REQUIRED_FACT);
@@ -105,7 +105,7 @@ class CreativeSourceRoleContractTest {
                 var steps = article.prepareSteps(new ContentProductionInputContextDTO(context, brief, snapshot, null,
                         previous.textSteps().getFirst().policy()));
                 var step = steps.textSteps().getFirst();
-                assertThat(step.promptVersion()).isEqualTo(ArticleProductionStrategy.ROLE_ARTICLE_PROMPT_VERSION);
+                assertThat(step.promptVersion()).isEqualTo(ArticleProductionStrategy.FOCUSED_ARTICLE_PROMPT_VERSION);
                 assertThat(step.invocation().systemPrompt()).contains("sources.role", "visualReference", "verificationNotes");
                 assertThat(step.invocation().userPrompt()).contains("\"role\":\"requiredFact\"");
             } else {

@@ -284,6 +284,7 @@ public record HotspotFetchedItem(
         rawPayloadDigest = JsonPayloads.valueOrEmpty(rawPayloadDigest);
         contentFormat = JsonPayloads.blankDefault(contentFormat, CONTENT_FORMAT_NONE).toLowerCase();
         contentBody = JsonPayloads.valueOrEmpty(contentBody);
+        description = HotspotFeedContentPolicy.displaySummary(url, description, contentBody);
         sourceUpdatedAt = JsonPayloads.valueOrEmpty(sourceUpdatedAt);
         sourceLifecycle = normalizeSourceLifecycle(sourceLifecycle);
         if (contentBody.isBlank()) {

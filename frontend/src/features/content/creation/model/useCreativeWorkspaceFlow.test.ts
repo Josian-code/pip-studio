@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { createApp, defineComponent, nextTick, reactive, ref } from "vue";
+import { createApp, defineComponent, h, nextTick, reactive, ref } from "vue";
 import type { Ref } from "vue";
 import { createPinia, setActivePinia } from "pinia";
-import { RouterLink } from "vue-router";
+import { createMemoryHistory, createRouter, RouterLink, RouterView } from "vue-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountProfileSnapshot } from "@/features/account";
+import type { PublishCapabilityDetail } from "@/features/publish";
 import type { CreativeBriefInput, CreativeBriefSnapshot, CreationMethod, CreationMode,
   NormalizedCreativeBriefInput } from "../api/creative-brief.api";
 import type { CreativeBriefPreparation, CreativeBriefVersion } from "../api/creative-brief-version.api";
@@ -16,6 +17,7 @@ import type { ContentRevision, ContentRevisionWorkspace,
 import { creativeClone, useCreativeWorkspaceStore } from "./creative-workspace.store";
 import { contentWorkspaceRegistry } from "./content-workspace-registry";
 import { creativeDocumentKey } from "../lib/creative-document";
+import { parseTailConfigFromNotes } from "../wechat-article/lib/tailConfig";
 import { useCreativeWorkspaceRuntime } from "./useCreativeWorkspaceRuntime";
 import * as workspaceRuntimeModule from "./useCreativeWorkspaceRuntime";
 import CreativeWorkspaceRouteView from "../ui/CreativeWorkspaceRouteView.vue";
@@ -26,27 +28,39 @@ const mocks = vi.hoisted(() => ({
   saveBrief: vi.fn(), getBrief: vi.fn(), adoptInspiration: vi.fn(), adoptMethod: vi.fn(),
   resolveSources: vi.fn(), resolution: vi.fn(), snapshot: vi.fn(), adoptSources: vi.fn(),
   prepareInput: vi.fn(), freezeInput: vi.fn(), inputVersion: vi.fn(),
-  create: vi.fn(), save: vi.fn(), workspace: vi.fn(), revision: vi.fn(), freeze: vi.fn(), adopt: vi.fn(),
+  create: vi.fn(), save: vi.fn(), workspace: vi.fn(), revision: vi.fn(), freeze: vi.fn(), reopen: vi.fn(), adopt: vi.fn(),
   generationPrepare: vi.fn(), generationStart: vi.fn(), generationDetail: vi.fn(),
   analysisPrepare: vi.fn(), analysisStart: vi.fn(), analysisDetail: vi.fn(), analysisAdopt: vi.fn(),
   imagePrepare: vi.fn(), imageStart: vi.fn(), imageDetail: vi.fn(), imageRecover: vi.fn(), imageAdopt: vi.fn(),
   contentEditAvailability: vi.fn(),
-  error: vi.fn(), warning: vi.fn(),
+  error: vi.fn(), warning: vi.fn(), openDelivery: vi.fn(),
   exportWork: vi.fn(),
+  accountIdentity: vi.fn(), accountProfile: vi.fn(), saveAccountProfile: vi.fn(),
+  pagePlatforms: vi.fn(), pageAccounts: vi.fn(), capability: vi.fn(), imageCanvases: vi.fn(),
+  modelPreview: vi.fn(), routeLeave: vi.fn(), liveRouter: false,
+  workbenchReviewStart: vi.fn(), workbenchReviewDetail: vi.fn(),
 }));
 function routeTarget(target: { path: string; query?: Record<string, unknown> }) {
   const query = Object.fromEntries(Object.entries(target.query ?? {}).filter(([, value]) => value != null)
     .map(([key, value]) => [key, String(value)]));
   return { query, fullPath: `${target.path}?${new URLSearchParams(query).toString()}` };
 }
-vi.mock("vue-router", async () => {
+vi.mock("vue-router", async (importOriginal) => {
+  const original = await importOriginal<typeof import("vue-router")>();
   const { defineComponent: component, h } = await import("vue");
   return {
+    ...original,
     RouterLink: component({ setup: (_, { slots }) => () => h("a", slots["default"]?.()) }),
-    useRoute: () => mocks.route,
-    useRouter: () => ({ replace: mocks.replace, push: mocks.push, resolve: routeTarget }),
-    onBeforeRouteLeave: vi.fn(), onBeforeRouteUpdate: vi.fn(),
-    isNavigationFailure: () => false, NavigationFailureType: { duplicated: 16 },
+    useRoute: () => mocks.liveRouter ? original.useRoute() : mocks.route,
+    useRouter: () => mocks.liveRouter ? original.useRouter()
+      : { replace: mocks.replace, push: mocks.push, resolve: routeTarget },
+    onBeforeRouteLeave: (guard: Parameters<typeof original.onBeforeRouteLeave>[0]) => {
+      mocks.routeLeave(guard);
+      if (mocks.liveRouter) original.onBeforeRouteLeave(guard);
+    },
+    onBeforeRouteUpdate: (guard: Parameters<typeof original.onBeforeRouteUpdate>[0]) => {
+      if (mocks.liveRouter) original.onBeforeRouteUpdate(guard);
+    },
   };
 });
 vi.mock("@vueuse/core", async (importOriginal) => {
@@ -61,8 +75,10 @@ vi.mock("@vueuse/core", async (importOriginal) => {
 });
 vi.mock("../ui/CreativeArticleDocument.vue", async () => {
   const { defineComponent: component, h } = await import("vue");
-  return { default: component({ emits: ["editImage"], setup(_, { emit }) {
+  return { default: component({ emits: ["editImage"], setup(_, { emit, slots, expose }) {
+    expose({ openDelivery: mocks.openDelivery });
     return () => h("div", [
+      slots["actions"]?.(),
       h("button", { class: "article-cover-action", onClick: () =>
         emit("editImage", { operation: "setCover", role: "cover" }) }, "AI 封面"),
       h("button", { class: "article-insert-action", onClick: () =>
@@ -90,11 +106,27 @@ vi.mock("@/shared/lib/notification", () => ({ appMessage: {
 vi.mock("@/features/execution/task", () => ({ cancelTask: vi.fn() }));
 vi.mock("@/features/execution/command", () => ({ confirmCommand: vi.fn() }));
 vi.mock("@/features/material", () => ({ getImmutableImage: vi.fn(), uploadCreationFile: vi.fn() }));
-vi.mock("@/features/account", async (importOriginal) => ({
-  ...await importOriginal<typeof import("@/features/account")>(),
-  pagePlatformAccounts: vi.fn(async () => ({ records: [], totalCount: 0 })),
-  pageWorkspacePlatforms: vi.fn(async () => ({ records: [], totalCount: 0 })),
-  getPlatformAccountIdentity: vi.fn(async () => ({ name: "原账号", platformKey: "wechat_mp", externalAccountId: "original" })),
+vi.mock("@/features/account/api/account-directory.api", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/features/account/api/account-directory.api")>(),
+  pagePlatformAccounts: mocks.pageAccounts,
+  pageWorkspacePlatforms: mocks.pagePlatforms,
+}));
+vi.mock("@/features/account", async (importOriginal) => {
+  const { ref: makeRef } = await import("vue");
+  return {
+    ...await importOriginal<typeof import("@/features/account")>(),
+    pagePlatformAccounts: mocks.pageAccounts,
+    pageWorkspacePlatforms: mocks.pagePlatforms,
+    getPlatformAccountIdentity: mocks.accountIdentity,
+    getAccountProfileSnapshot: mocks.accountProfile,
+    saveAccountProfile: mocks.saveAccountProfile,
+    useAccountProfileDomains: () => ({ options: makeRef([{ label: "教育", value: "教育" }]),
+      error: makeRef(false), loading: makeRef(false), reload: vi.fn() }),
+  };
+});
+vi.mock("@/features/publish", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/features/publish")>(),
+  getPublishCapability: mocks.capability,
 }));
 vi.mock("../lib/frozen-work-export", () => ({ exportFrozenWork: mocks.exportWork }));
 vi.mock("../api/creative-record.api", () => ({ listCreativeRecords: vi.fn() }));
@@ -102,7 +134,7 @@ vi.mock("../api/creative-recovery.api", () => ({ recoverCreativeRequests: vi.fn(
 vi.mock("../api/creative-brief.api", () => ({
   saveCreativeBrief: mocks.saveBrief, getCreativeBrief: mocks.getBrief,
   adoptCreativeInspiration: mocks.adoptInspiration, adoptCreativeReplicaMethod: mocks.adoptMethod,
-  getCreativeImageCanvases: vi.fn(async () => ({ options: [] })),
+  getCreativeImageCanvases: mocks.imageCanvases,
 }));
 vi.mock("../api/creative-source.api", () => ({
   resolveCreativeSources: mocks.resolveSources, getCreativeSourceResolution: mocks.resolution,
@@ -112,12 +144,16 @@ vi.mock("../api/creative-brief-version.api", () => ({
   prepareCreativeBrief: mocks.prepareInput, freezeCreativeBrief: mocks.freezeInput,
   getCreativeBriefVersion: mocks.inputVersion,
 }));
+vi.mock("../api/creation-model.api", () => ({ getDefaultCreationModel: mocks.modelPreview }));
+vi.mock("../api/content-workbench-review.api", () => ({
+  startWorkbenchReview: mocks.workbenchReviewStart, getWorkbenchReview: mocks.workbenchReviewDetail,
+}));
 vi.mock("../api/content-revision.api", () => ({
   createContentRevision: mocks.create, saveContentRevision: mocks.save,
   getContentRevisionWorkspace: mocks.workspace, getContentRevision: mocks.revision,
   freezeContentRevision: mocks.freeze, adoptContentRevision: mocks.adopt,
   listContentRevisions: vi.fn(async () => ({ records: [], totalCount: 0 })),
-  getContentQualityReport: vi.fn(), reopenContentRevision: vi.fn(), copyContentRevision: vi.fn(),
+  getContentQualityReport: vi.fn(), reopenContentRevision: mocks.reopen, copyContentRevision: vi.fn(),
   copyContentDraft: vi.fn(), convertContentRevision: vi.fn(),
 }));
 vi.mock("../api/creative-generation.api", () => ({
@@ -141,12 +177,14 @@ vi.mock("../api/content-image-edit.api", () => ({
 }));
 
 const requirements: Required<NonNullable<CreativeBriefInput["requirements"]>> = {
+  mediaPreferences: null,
   positioning: null, audience: null, domain: null, languageTag: null, writingPersona: null,
   writingStyle: null, visualStyle: null, tone: null, notes: null, topics: null,
   avoidTerms: null, mustPreserve: null, widthPx: null, heightPx: null, imageCount: null,
         requestTranscript: null,
         targetWords: null,
         paragraphCount: null,
+        articleImageCount: null,
 };
 const accountProfile: AccountProfileSnapshot = {
   workspaceId: "11", accountId: "12", identityVersion: 3, profileVersion: 2, schemaVersion: 1, source: "userConfirmed",
@@ -154,6 +192,26 @@ const accountProfile: AccountProfileSnapshot = {
     writingPersona: "教师", writingStyle: "清晰", visualStyle: "明亮", constraints: {
       tone: "平实", notes: "", avoidTerms: [], mustPreserve: [],
     } },
+};
+const accountCapability: PublishCapabilityDetail = {
+  workspaceId: "11", accountId: "12", platformKey: "wechat_mp", platformVersion: "1", accountVersion: "1",
+  identityVersion: 3, authVersion: 1, credentialVersion: null, evaluatedAt: "2026-10-22T00:00:00Z",
+  directoryBlockers: [], content: null,
+  creationForms: (["article", "image"] as const).map((contentType) => ({
+    contentType, productionImplemented: true, canCreate: true, blockedReasons: [],
+  })),
+  records: (["article", "image"] as const).map((contentType) => ({
+    sceneKey: contentType === "article" ? "wechat_mp.article.draft" : "wechat_mp.newspic.draft",
+    name: contentType === "article" ? "公众号文章" : "公众号贴图", contentType,
+    presentationSubtype: contentType === "image" ? "imageGallery" : null,
+    deliveryMode: "serverApi", deliveryAction: "saveDraft", successMeaning: "draftSaved", disabled: false,
+    sceneVersion: "1", ruleBundleId: null, ruleVersionNo: null, ruleHash: null, ruleAdapterKey: null, adapter: null,
+    canCreate: true, canPrepare: false, canSubmit: false,
+    create: { status: "ready", blockedReasons: [], conditions: [] },
+    prepare: { status: "conditional", blockedReasons: [], conditions: [] },
+    submit: { status: "conditional", blockedReasons: [], conditions: [] },
+  })),
+  totalCount: 2,
 };
 function normalize(input: CreativeBriefInput): NormalizedCreativeBriefInput {
   return {
@@ -253,9 +311,25 @@ describe("real creative Runtime flow through typed API boundaries", () => {
 
   beforeEach(async () => {
     vi.resetAllMocks();
+    mocks.liveRouter = false;
     // resetAllMocks 会清掉工厂内 vi.fn 的实现；每个用例都必须重新声明
     // 内容创作页初始化所依赖的只读能力查询，否则页面会被误判为不可用。
     mocks.contentEditAvailability.mockResolvedValue({ available: true });
+    mocks.pageAccounts.mockResolvedValue({ records: [], totalCount: 0 });
+    mocks.pagePlatforms.mockResolvedValue({ records: [], totalCount: 0 });
+    mocks.accountIdentity.mockResolvedValue({
+      id: "12", workspaceId: "11", identityVersion: 3, name: "原账号", platformKey: "wechat_mp", externalAccountId: "original",
+    });
+    mocks.accountProfile.mockImplementation(async () => creativeClone(accountProfile));
+    mocks.capability.mockImplementation(async () => creativeClone(accountCapability));
+    mocks.imageCanvases.mockResolvedValue({ options: [{ widthPx: 1024, heightPx: 1024 }] });
+    mocks.modelPreview.mockImplementation(async ({ role }: { role: string }) => ({
+      role, source: "managed", configurationId: "16", configurationVersion: "1", configurationHash: "model-hash",
+      name: role === "image" ? "托管图片模型" : "托管文字模型", model: "test-model", protocol: "text.openai",
+      configurationReady: true, generationReady: true, reason: "configured", dataHandlingNotice: "测试模型条件",
+      textPrice: { schemaVersion: 1, inputUnitsPerMillion: "1", cachedInputUnitsPerMillion: null,
+        outputUnitsPerMillion: "2", maximumQuotaUnits: "10", responseModels: [] }, imagePrice: null,
+    }));
     mocks.exportWork.mockResolvedValue({ blob: new Blob(["export"]), fileName: "work.zip" });
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:creative-work");
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
@@ -332,7 +406,7 @@ describe("real creative Runtime flow through typed API boundaries", () => {
     store = useCreativeWorkspaceStore(pinia);
     for (let i = 0; i < 8; i++) await nextTick();
   });
-  afterEach(() => { app.unmount(); host.remove(); vi.restoreAllMocks(); });
+  afterEach(() => { app.unmount(); host.remove(); vi.restoreAllMocks(); vi.useRealTimers(); });
 
   async function settlePage() {
     for (let i = 0; i < 12; i++) await nextTick();
@@ -352,14 +426,13 @@ describe("real creative Runtime flow through typed API boundaries", () => {
     await settlePage();
   }
   function primaryButton() {
-    // 新建条件阶段使用面板内唯一的“进入编辑器”，已有作品使用工作区顶部主操作。
+    // 条件阶段使用面板主操作，已有作品在编辑器使用工作区顶部主操作。
     const stepButtons = [...host.querySelectorAll<HTMLButtonElement>(
       ".creative-input-step-actions button",
     )];
-    const panelPrimary = stepButtons.find((button) => button.textContent?.includes("进入编辑器"));
-    if (panelPrimary) return panelPrimary;
-    const button = host.querySelectorAll<HTMLButtonElement>(".creative-header")[1]
-      ?.querySelector<HTMLButtonElement>("button");
+    const panelPrimary = stepButtons.find((button) => /AI创作|进入编辑器/.test(button.textContent ?? ""));
+    if (panelPrimary && (store.panel === "conditions" || !store.head)) return panelPrimary;
+    const button = host.querySelector<HTMLButtonElement>("[data-testid='workspace-main-action']");
     if (!button) throw new Error("real workspace primary action is missing");
     return button;
   }
@@ -380,12 +453,12 @@ describe("real creative Runtime flow through typed API boundaries", () => {
     "keeps general $method/$contentType creation conditions on one page",
     async ({ method, contentType }) => {
       await mountPage();
-      store.changeInput(input("general", method, contentType));
+      store.changeInput({ ...input("general", method, contentType), ...(method === "independent" ? { intent: "" } : {}) });
       await settlePage();
       expect(host.querySelector("[aria-label='内容形式']")).not.toBeNull();
       expect(host.querySelector("[aria-label='创作方式']")).not.toBeNull();
-      expect(host.querySelector("[aria-label='准备创作内容']")).not.toBeNull();
-      expect(host.querySelector("[aria-label='本次要求']")).not.toBeNull();
+      expect(Boolean(host.querySelector('textarea[aria-label="创作想法"]'))).toBe(method !== "independent");
+      expect(Boolean(host.querySelector("[aria-label='本次采用的创作条件']"))).toBe(method !== "independent");
       expect(host.querySelector(".creative-input-step-actions")?.textContent).toContain("进入编辑器");
       expect(host.querySelector(".creative-input-step-actions")?.textContent).not.toContain("下一步");
       expect(host.querySelector(".creative-input-step-actions")?.textContent).not.toContain("上一步");
@@ -400,46 +473,471 @@ describe("real creative Runtime flow through typed API boundaries", () => {
     },
   );
 
-  it.each(["inspiration", "replica", "material", "independent"] as const)(
-    "keeps social %s creation conditions in three explicit steps",
+  async function mountSocialLaunch() {
+    mocks.route.query = reactive({ launchMode: "social", launchAccountId: "12" });
+    mocks.route.fullPath = "/creation?launchMode=social&launchAccountId=12";
+    await mountPage();
+    await vi.waitFor(() => expect(store.input.accountId).toBe("12"));
+    await settlePage();
+  }
+  function field(label: string) {
+    const element = host.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[aria-label="${label}"]`);
+    if (!element) throw new Error(`Missing input: ${label}`);
+    return element;
+  }
+  async function fillField(label: string, value: string) {
+    const element = field(label);
+    element.value = value;
+    element.dispatchEvent(new Event("input", { bubbles: true }));
+    await settlePage();
+  }
+  async function selectField(label: string, optionText: string) {
+    field(label).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await settlePage();
+    const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((item) => item.textContent?.trim() === optionText)!;
+    option.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await settlePage();
+  }
+  function namedButton(name: string) {
+    const button = [...host.querySelectorAll<HTMLButtonElement>("button")]
+      .find((element) => element.textContent?.trim() === name || element.querySelector("strong")?.textContent === name);
+    if (!button) throw new Error(`Missing button: ${name}`);
+    return button;
+  }
+  function contentButton(name: string) {
+    const button = [...host.querySelectorAll<HTMLButtonElement>("[aria-label='内容形式'] button")]
+      .find((element) => element.querySelector("strong")?.textContent === name);
+    if (!button) throw new Error(`Missing content option: ${name}`);
+    return button;
+  }
+
+  it.each(["inspiration", "replica", "material"] as const)(
+    "keeps social %s creation on one page after verifying the launch account",
     async (method) => {
-      await mountPage();
+      await mountSocialLaunch();
       store.changeInput(input("social", method, "article"));
       await settlePage();
-      expect(host.querySelector("[aria-label='目标账号']")).not.toBeNull();
-      expect(host.querySelector("[aria-label='创作方式']")).toBeNull();
-      expect(host.querySelector("[aria-label='准备创作内容']")).toBeNull();
-      expect(host.querySelector("[aria-label='内容形式']")).toBeNull();
-      expect(host.querySelector("[aria-label='本次要求']")).toBeNull();
-      expect(host.querySelector(".creative-input-step-actions")?.textContent).toContain("下一步");
-      const next = host.querySelector<HTMLButtonElement>(".creative-input-step-actions button");
-      expect(next?.disabled).toBe(false);
-      next?.click();
-      await settlePage();
-      expect(host.querySelector("[aria-label='目标账号']")).toBeNull();
+      expect(host.textContent).toContain("原账号");
+      const methodInput = host.querySelector('[aria-label="创作方式"] .creative-method-input');
+      expect(methodInput?.querySelector('[aria-label="必填"]')?.textContent).toBe("*");
+      expect(methodInput?.querySelector('h2')).toBeNull();
+      expect(host.querySelector('textarea[aria-label="创作想法"]')?.hasAttribute("required")).toBe(false);
+      expect(host.textContent).not.toContain("给谁创作");
+      expect(host.querySelector(".platform-grid-vue")).toBeNull();
+      expect(host.querySelector(".creative-step-heading")).toBeNull();
       expect(host.querySelector("[aria-label='内容形式']")).not.toBeNull();
       expect(host.querySelector("[aria-label='创作方式']")).not.toBeNull();
-      expect(host.querySelector("[aria-label='准备创作内容']")).toBeNull();
-      expect(host.querySelector("[aria-label='本次要求']")).toBeNull();
-      expect(host.querySelector(".creative-input-step-actions")?.textContent).toContain("下一步");
-      host.querySelector<HTMLButtonElement>(".creative-input-step-actions .creative-primary-action")?.click();
-      await settlePage();
-      expect(host.querySelector("[aria-label='内容形式']")).toBeNull();
-      expect(host.querySelector("[aria-label='创作方式']")).toBeNull();
-      expect(host.querySelector("[aria-label='准备创作内容']")).not.toBeNull();
-      expect(host.querySelector("[aria-label='本次要求']")).not.toBeNull();
-      expect(host.querySelector(".creative-input-step-actions")?.textContent).toContain("进入编辑器");
-      expect(mocks.saveBrief).not.toHaveBeenCalled();
+      expect(host.querySelector(`[aria-label="${{ inspiration: '灵感来源', replica: '参考原文', material: '创作资料' }[method]}"]`)).not.toBeNull();
+      expect(host.querySelector("[aria-label='本次采用的创作条件']")).not.toBeNull();
+      expect(host.querySelector("[aria-label='本次内容领域']")).toBeNull();
+      expect(host.textContent).not.toContain("已沿用账号画像与默认值");
+      expect(host.querySelector(".creative-input-step-actions")?.textContent).toContain("AI创作");
+      expect(host.querySelector(".creative-input-step-actions")?.textContent).not.toContain("下一步");
+      expect(host.querySelector(".creative-input-step-actions")?.textContent).not.toContain("上一步");
+      mocks.resolveSources.mockResolvedValue({ jobId: "72", status: "queued", briefId: "31", briefVersion: "1",
+        snapshotId: null, snapshotHash: null, errorCode: "", message: "读取中" });
+      primaryButton().click();
+      await vi.waitFor(() => expect(mocks.resolveSources).toHaveBeenCalledOnce());
+      expect(mocks.prepareInput).not.toHaveBeenCalled();
+      expect(mocks.saveBrief).toHaveBeenCalledTimes(1);
+      expect(mocks.saveBrief).toHaveBeenCalledWith(expect.objectContaining({
+        expectedIdentityVersion: 3, expectedProfileVersion: 2,
+        input: expect.objectContaining({ accountId: "12", creationMethod: method }),
+      }));
+      expect(store.panel).toBe("document");
+      expect(mocks.create).toHaveBeenCalledOnce();
+      expect(mocks.freezeInput).not.toHaveBeenCalled();
+      expect(mocks.generationStart).not.toHaveBeenCalled();
+      expect(host.querySelector("[aria-label='AI 生成服务']")).toBeNull();
     },
   );
 
+  it("defaults to basic settings without copying inherited profile fields into this creation", async () => {
+    await mountSocialLaunch();
+    contentButton("公众号").click();
+    await settlePage();
+    const original = creativeClone(store.input);
+    expect(namedButton("简易模式").getAttribute("aria-pressed")).toBe("true");
+    for (const label of ["本次内容领域", "常写主题", "本次账号定位", "已有段落目标", "本次文章结构", "本次语言", "必须包含", "不要出现"])
+      expect(host.querySelector(`[aria-label="${label}"]`)).toBeNull();
+    expect(host.querySelector("[aria-label='文章篇幅']")).not.toBeNull();
+    expect(host.querySelector('[aria-label="本次目标受众"]')).toBeNull();
+    namedButton("专业模式").click();
+    await settlePage();
+    expect(field("本次目标受众").value).toBe("退休读者");
+    expect(field("本次表达语气").value).toBe("平实");
+    expect(host.querySelector('[aria-label="本次账号定位"]')).toBeNull();
+    namedButton("简易模式").click();
+    await settlePage();
+    expect(store.input).toEqual(original);
+    expect(mocks.saveAccountProfile).not.toHaveBeenCalled();
+    expect(mocks.saveBrief).not.toHaveBeenCalled();
+    expect(mocks.generationStart).not.toHaveBeenCalled();
+  });
+
+  it("preserves professional overrides and custom length when returning to basic mode and preparing creation", async () => {
+    await mountSocialLaunch();
+    await adopted({ ...input("social", "material", "article"), requirements: { paragraphCount: 6 } });
+    mocks.saveBrief.mockImplementation(async ({ input }: { input: CreativeBriefInput }) => {
+      savedBrief = brief(input, "71");
+      return creativeClone(savedBrief);
+    });
+    namedButton("专业模式").click();
+    await settlePage();
+    await selectField("文章篇幅", "自定义字数");
+    await fillField("自定义字数", "1800");
+    await fillField("指定段数", "8");
+    await fillField("来源呈现", "文内标注");
+    await fillField("正文配图数量", "3");
+    namedButton("简易模式").click();
+    await settlePage();
+    const dialog = document.querySelector('[role="dialog"]')!;
+    [...dialog.querySelectorAll('button')].find(b => b.textContent?.trim() === '切换到简易模式')!.click();
+    await settlePage();
+    expect(field('自定义字数').value).toBe('1800');
+    expect(host.textContent).not.toContain("本次调整已生效");
+    expect(host.querySelector("[aria-label='段落要求']")).toBeNull();
+    expect(host.querySelector('[aria-label="其他要求"]')).toBeNull();
+    expect(host.querySelector('[aria-label="其他写作要求"]')).toBeNull();
+    expect(store.input.requirements).toEqual({ targetWords: 1800, articleImageCount: 3 });
+    primaryButton().click();
+    await vi.waitFor(() => expect(mocks.generationPrepare).toHaveBeenCalledOnce());
+    expect(mocks.saveBrief).toHaveBeenCalledWith(expect.objectContaining({
+      input: expect.objectContaining({ requirements: expect.objectContaining({
+        targetWords: 1800, articleImageCount: 3,
+      }) }),
+    }));
+    expect(mocks.saveAccountProfile).not.toHaveBeenCalled();
+  });
+
+  it("inherits article tail defaults, preserves prose requirements, and freezes only this creation's changes", async () => {
+    const profile = creativeClone(accountProfile);
+    profile.profile.constraints.notes = "保留真实数据\n文末关注提示：开启\n关注提示文案：关注账号获取更新\n文末风险提示：自动\n风险提示文案：仅供参考";
+    mocks.accountProfile.mockResolvedValue(profile);
+    await mountSocialLaunch();
+    await adopted(input("social", "material", "article"), "article", profile);
+    mocks.saveBrief.mockImplementation(async ({ input }: { input: CreativeBriefInput }) => {
+      savedBrief = brief(input, "71");
+      savedBrief.preview.accountProfile = profile;
+      return creativeClone(savedBrief);
+    });
+    await settlePage();
+    const followSwitch = () => host.querySelector<HTMLButtonElement>('[role="switch"][aria-label="关注提示"]')!;
+    expect(followSwitch().getAttribute("aria-checked")).toBe("true");
+    expect(field("关注提示文案").value).toBe("关注账号获取更新");
+    await fillField("关注提示文案", "每周看新案例");
+    expect(host.querySelector('[aria-label="风险提示文案"]')).toBeNull();
+    followSwitch().click();
+    await settlePage();
+    expect(host.querySelector('[aria-label="关注提示文案"]')).toBeNull();
+    expect(parseTailConfigFromNotes(store.input.requirements?.notes).followEnabled).toBe(false);
+    namedButton("专业模式").click();
+    await settlePage();
+    expect(field("本次固定称呼和用词").value).toBe("保留真实数据");
+    await fillField("本次固定称呼和用词", "保留真实数据，使用短句");
+    followSwitch().click();
+    await settlePage();
+    expect(followSwitch().getAttribute("aria-checked")).toBe("true");
+    expect(field("关注提示文案").value).toBe("每周看新案例");
+    expect(field("本次固定称呼和用词").value).toBe("保留真实数据，使用短句");
+    await fillField("关注提示文案", "关注我，每周分享经验");
+    field("风险提示").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await settlePage();
+    [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((option) => option.textContent?.includes("不显示"))!
+      .dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await settlePage();
+    expect(host.querySelector('[aria-label="风险提示文案"]')).toBeNull();
+    namedButton("简易模式").click();
+    await settlePage();
+    const confirm = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
+      .find(button => button.textContent?.trim() === '切换到简易模式')!;
+    confirm.click();
+    await settlePage();
+    expect(field("关注提示文案").value).toBe("关注我，每周分享经验");
+    await fillField("关注提示文案", "订阅下一篇案例");
+    namedButton("专业模式").click();
+    await settlePage();
+    expect(host.querySelector('[aria-label="风险提示文案"]')).toBeNull();
+    const edited = creativeClone(store.input);
+    store.changeInput(creativeClone(edited));
+    await settlePage();
+    expect(field("关注提示文案").value).toBe("订阅下一篇案例");
+    primaryButton().click();
+    await vi.waitFor(() => expect(mocks.generationPrepare).toHaveBeenCalledOnce());
+    const frozenNotes = version.preparation.input.requirements.notes;
+    expect(parseTailConfigFromNotes(frozenNotes)).toEqual({ followEnabled: true, followText: "订阅下一篇案例",
+      riskMode: "off", riskText: "仅供参考" });
+    expect(frozenNotes).toContain("保留真实数据，使用短句");
+    expect(profile.profile.constraints.notes).toContain("关注账号获取更新");
+    expect(mocks.saveAccountProfile).not.toHaveBeenCalled();
+  });
+
+  it("selects a basic length and restores its account default without clearing professional settings", async () => {
+    const profile = creativeClone(accountProfile);
+    profile.profile.contentDefaults = { article: { targetWords: 1200 } };
+    mocks.accountProfile.mockResolvedValue(profile);
+    await mountSocialLaunch();
+    store.changeInput({ ...input("social", "material", "article"),
+      requirements: { paragraphCount: 8, mediaPreferences: { text: { structure: "案例、方法、总结" } } } });
+    await settlePage();
+    expect(host.querySelector("[aria-label='文章篇幅']")?.textContent).toContain("1200");
+    async function selectLength(label: string) {
+      const option = [...field("文章篇幅").querySelectorAll<HTMLButtonElement>('button')]
+        .find((element) => element.textContent?.includes(label));
+      expect(option).toBeDefined();
+      option!.click();
+      await settlePage();
+    }
+    await selectLength("适中");
+    expect(store.input.requirements?.targetWords).toBe(1500);
+    await selectLength("沿用默认");
+    expect(store.input.requirements).toMatchObject({ targetWords: null, paragraphCount: 8,
+      mediaPreferences: { text: { structure: "案例、方法、总结" } } });
+    expect(host.querySelector("[aria-label='文章篇幅']")?.textContent).toContain("1200");
+    expect(mocks.saveAccountProfile).not.toHaveBeenCalled();
+  });
+
+  it("reveals a hidden invalid professional setting so basic users can fix it", async () => {
+    await mountSocialLaunch();
+    store.changeInput({ ...input("social", "material", "article"), requirements: { paragraphCount: -1 } });
+    await settlePage();
+    expect(primaryButton().disabled).toBe(true);
+    namedButton("专业模式").click();
+    await settlePage();
+    expect(field("指定段数").value).toBe("-1");
+    await fillField("指定段数", "6");
+    expect(primaryButton().disabled).toBe(false);
+    expect(mocks.saveAccountProfile).not.toHaveBeenCalled();
+  });
+
+  it("offers only the two WeChat forms and uses their real selectable scene keys", async () => {
+    await mountSocialLaunch();
+    expect([...host.querySelectorAll("[aria-label='内容形式'] button strong")].map((element) => element.textContent))
+      .toEqual(["公众号", "贴图号"]);
+    contentButton("公众号").click();
+    await settlePage();
+    expect(store.input.contentType).toBe("article");
+    expect(store.input.sceneKey).toBe("wechat_mp.article.draft");
+    contentButton("贴图号").click();
+    await settlePage();
+    expect(store.input.contentType).toBe("image");
+    expect(store.input.sceneKey).toBe("wechat_mp.newspic.draft");
+    expect(store.input.presentationSubtype).toBe("imageGallery");
+    expect(field("图片数量")).toBeTruthy();
+    expect(host.querySelector("[aria-label='创作方式']")).not.toBeNull();
+    expect(mocks.saveBrief).not.toHaveBeenCalled();
+    expect(mocks.saveAccountProfile).not.toHaveBeenCalled();
+  });
+
+  it("keeps both WeChat forms selectable when model configuration is missing without creating a work early", async () => {
+    const capability = creativeClone(accountCapability);
+    const reasons = {
+      article: { code: "modelConfigurationMissing", message: "尚未配置可用的文字创作模型" },
+      image: { code: "modelConfigurationMissing", message: "尚未配置可用的图片创作模型" },
+    };
+    capability.creationForms = capability.creationForms.map((form) => ({ ...form, canCreate: false,
+      blockedReasons: [reasons[form.contentType as keyof typeof reasons]],
+    }));
+    capability.records = capability.records.map((scene) => ({ ...scene, canCreate: false,
+      create: { status: "blocked", blockedReasons: [reasons[scene.contentType as keyof typeof reasons]], conditions: [] },
+    }));
+    mocks.capability.mockResolvedValue(capability);
+    await mountSocialLaunch();
+    for (const name of ["公众号", "贴图号"]) {
+      const button = contentButton(name);
+      expect(button.disabled).toBe(false);
+      expect(button.textContent).not.toContain("暂未开放");
+      button.click();
+    }
+    await settlePage();
+    expect(store.input.contentType).toBe("image");
+    expect(mocks.saveBrief).not.toHaveBeenCalled();
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+
+  it("inherits, overrides, clears and restores this creation's profile without editing the account snapshot", async () => {
+    const profile = creativeClone(accountProfile);
+    profile.profile.topics = ["AI", "家庭阅读"];
+    mocks.accountProfile.mockResolvedValue(profile);
+    await mountSocialLaunch();
+    contentButton("公众号").click();
+    namedButton("专业模式").click();
+    await settlePage();
+    const original = creativeClone(store.profile);
+    expect(host.querySelector('[aria-label="本次内容领域"]')).toBeNull();
+    expect(field("本次目标受众").value).toBe("退休读者");
+    expect(field("本次表达语气").value).toBe("平实");
+    for (const name of ["本次目标受众", "本次表达语气"])
+      expect(field(name).getAttribute("role")).toBe("combobox");
+    expect(host.querySelector('[aria-label="常写主题"]')).toBeNull();
+    await fillField("本次目标受众", "职场新人");
+    await fillField("本次表达语气", "轻松");
+    expect(store.input.requirements).toMatchObject({
+      audience: "职场新人", tone: "轻松",
+    });
+    expect(store.profile).toEqual(original);
+    await fillField("本次目标受众", "");
+    expect(store.input.requirements?.audience).toBe("");
+    expect(field("本次目标受众").value).toBe("");
+    store.changeInput({ intent: "保留本次方向", requirements: { ...store.input.requirements, targetWords: 1800 } });
+    field("还原创作设置").click();
+    await settlePage();
+    expect(field("本次目标受众").value).toBe("退休读者");
+    expect(store.input.requirements).toEqual({});
+    expect(store.input.intent).toBe("保留本次方向");
+    expect(store.profile).toEqual(original);
+    expect(mocks.saveAccountProfile).not.toHaveBeenCalled();
+  });
+
+  it("edits inherited factors directly on one page with one editor entry", async () => {
+    await mountSocialLaunch();
+    namedButton("专业模式").click();
+    await settlePage();
+    store.changeInput(input("social", "material", "article"));
+    await settlePage();
+    expect(host.querySelector(".creative-factor-editor")).toBeNull();
+    expect(host.querySelector("aside.creative-preparation-factors")).toBeNull();
+    expect(host.textContent).not.toContain("保存并返回上一页");
+    expect(host.textContent).not.toContain("新建创作");
+    expect(host.textContent).not.toContain("AI 生成服务");
+    expect(primaryButton().textContent).toBe("AI创作");
+    expect(namedButton("切换账号").disabled).toBe(false);
+    await fillField("本次目标受众", "单页调整后的受众");
+    expect(field("本次目标受众").value).toBe("单页调整后的受众");
+    field("还原创作设置").click();
+    await settlePage();
+    expect(field("本次目标受众").value).toBe("退休读者");
+    expect(store.input.requirements?.audience).toBeUndefined();
+    expect(mocks.saveAccountProfile).not.toHaveBeenCalled();
+  });
+
+  it("changes article defaults for this creation and restores them without losing profile, source or intent", async () => {
+    const profile = creativeClone(accountProfile);
+    profile.schemaVersion = 3;
+    profile.profile.contentDefaults = { article: { targetWords: 1200, paragraphCount: 6 } };
+    mocks.accountProfile.mockResolvedValue(profile);
+    await mountSocialLaunch();
+    namedButton("专业模式").click();
+    await settlePage();
+    contentButton("公众号").click();
+    await settlePage();
+    expect(field("文章篇幅").textContent).toContain("1200");
+    expect(field("段落安排").textContent).toContain("6 段");
+    await selectField("文章篇幅", "自定义字数");
+    await fillField("自定义字数", "1800");
+    await selectField("段落安排", "指定段数");
+    await fillField("指定段数", "8");
+    store.changeInput({ intent: "保留本次方向", sources: [{ kind: "text", text: "保留来源", role: "requiredFact" }],
+      requirements: { ...store.input.requirements, audience: "新手" } });
+    expect(store.input.requirements).toMatchObject({ targetWords: 1800, paragraphCount: 8 });
+    expect(store.profile).toEqual(profile);
+    field("还原创作设置").click();
+    await settlePage();
+    expect(field("文章篇幅").textContent).toContain("1200");
+    expect(field("段落安排").textContent).toContain("6 段");
+    expect(store.input.requirements?.audience).toBeUndefined();
+    expect(store.input.intent).toBe("保留本次方向");
+    expect(store.input.sources?.[0]?.text).toBe("保留来源");
+    expect(store.profile).toEqual(profile);
+    expect(mocks.saveAccountProfile).not.toHaveBeenCalled();
+  });
+
+  it("overrides and restores article media preferences field by field without saving account settings", async () => {
+    const profile = creativeClone(accountProfile);
+    profile.profile.mediaPreferences = { text: {
+      structure: "问题、案例、结论", lengthPreference: "短段落", referenceStyle: "标注出处",
+    } };
+    mocks.accountProfile.mockResolvedValue(profile);
+    await mountSocialLaunch();
+    namedButton("专业模式").click();
+    await settlePage();
+    contentButton("公众号").click();
+    await settlePage();
+    expect(field("文章写法").textContent).toContain("问题、案例、结论");
+    expect(field("来源呈现").value).toBe("标注出处");
+    await selectField("文章写法", "自定义写法或大纲");
+    await fillField("自定义写法或大纲", "按时间讲述");
+    await fillField("来源呈现", "");
+    expect(store.input.requirements?.writingStyle).toBe("按时间讲述");
+    expect(store.input.requirements?.mediaPreferences?.text).toEqual({ structure: "", referenceStyle: "" });
+    expect(store.profile?.profile.mediaPreferences?.text?.lengthPreference).toBe("短段落");
+    await selectField("文章写法", "使用账号默认 · 清晰；问题、案例、结论");
+    expect(field("文章写法").textContent).toContain("问题、案例、结论");
+    expect(field("来源呈现").value).toBe("");
+    expect(store.input.requirements?.mediaPreferences?.text).toMatchObject({ structure: null, referenceStyle: "" });
+    field("还原创作设置").click();
+    await settlePage();
+    expect(field("文章写法").textContent).toContain("问题、案例、结论");
+    expect(field("来源呈现").value).toBe("标注出处");
+    expect(store.input.requirements?.mediaPreferences?.text).toBeUndefined();
+    expect(store.profile).toEqual(profile);
+    expect(mocks.saveAccountProfile).not.toHaveBeenCalled();
+  });
+
+  it("inherits image defaults and restores this creation's count and style without changing the account", async () => {
+    const profile = creativeClone(accountProfile);
+    profile.schemaVersion = 3;
+    profile.profile.contentDefaults = { image: { canvas: { mode: "ratio", ratioWidth: 1, ratioHeight: 1 }, imageCount: 3 } };
+    mocks.accountProfile.mockResolvedValue(profile);
+    await mountSocialLaunch();
+    namedButton("专业模式").click();
+    await settlePage();
+    contentButton("贴图号").click();
+    await vi.waitFor(() => expect(mocks.imageCanvases).toHaveBeenCalledWith(expect.objectContaining({
+      workspaceId: "11", accountId: "12", sceneKey: "wechat_mp.newspic.draft",
+    }), expect.any(AbortSignal)));
+    await settlePage();
+    expect(field("图片数量").value).toBe("3");
+    expect(field("本次画面风格").value).toBe("明亮");
+    expect(host.querySelector("[aria-label='图片尺寸和比例']")?.textContent).toContain("1024 × 1024");
+    await fillField("图片数量", "5");
+    await fillField("本次画面风格", "柔和");
+    store.changeInput({ intent: "保留贴图方向", sources: [{ kind: "text", text: "贴图素材", role: "requiredFact" }],
+      requirements: { ...store.input.requirements, audience: "新手" } });
+    expect(store.input.requirements).toMatchObject({ imageCount: 5, mediaPreferences: { image: { style: "柔和" } } });
+    expect(store.profile).toEqual(profile);
+    field("还原创作设置").click();
+    await settlePage();
+    expect(field("图片数量").value).toBe("3");
+    expect(field("本次画面风格").value).toBe("明亮");
+    expect(host.querySelector("[aria-label='图片尺寸和比例']")?.textContent).toContain("1024 × 1024");
+    expect(store.input.requirements?.audience).toBeUndefined();
+    expect(store.input.intent).toBe("保留贴图方向");
+    expect(store.input.sources?.[0]?.text).toBe("贴图素材");
+    expect(store.profile).toEqual(profile);
+    expect(mocks.saveAccountProfile).not.toHaveBeenCalled();
+  });
+
+  it.each(["article", "image"] as const)("opens a blank social %s for manual creation without a model", async (contentType) => {
+    await mountSocialLaunch();
+    mocks.modelPreview.mockClear();
+    mocks.modelPreview.mockRejectedValue(new Error("没有配置模型"));
+    store.changeInput({ ...input("social", "independent", contentType), intent: "" });
+    await settlePage();
+    expect(primaryButton().disabled).toBe(false);
+    expect(primaryButton().textContent).toBe("进入编辑器");
+    expect(host.querySelector("[aria-label='创作想法']")).toBeNull();
+    expect(host.querySelector("[aria-label='本次采用的创作条件']")).toBeNull();
+    primaryButton().click();
+    await vi.waitFor(() => expect(store.panel).toBe("document"));
+    expect(store.head?.working?.creationAccountId).toBe("12");
+    expect(store.document).toEqual(contentWorkspaceRegistry.createDocument(contentType, store.input.presentationSubtype));
+    expect(mocks.create).toHaveBeenCalledOnce();
+    expect(mocks.modelPreview).not.toHaveBeenCalled();
+    expect(mocks.resolveSources).not.toHaveBeenCalled();
+    expect(mocks.prepareInput).not.toHaveBeenCalled();
+    expect(mocks.generationPrepare).not.toHaveBeenCalled();
+    expect(mocks.generationStart).not.toHaveBeenCalled();
+    expect(store.generationIntent).toBe(false);
+  });
+
   it("keeps an incomplete general input on the same page without saving", async () => {
     await mountPage();
-    store.changeInput({ ...input("general", "independent", "article"), intent: "" });
+    store.changeInput({ ...input("general", "material", "article"), sources: [], intent: "" });
     await settlePage();
     expect(host.querySelector("[aria-label='内容形式']")).not.toBeNull();
     expect(host.querySelector("[aria-label='创作方式']")).not.toBeNull();
-    expect(host.querySelector("[aria-label='准备创作内容']")?.textContent).toContain("想创作什么");
+    expect(primaryButton().disabled).toBe(true);
     expect(host.querySelector(".creative-input-step-actions")?.textContent).toContain("进入编辑器");
     primaryButton().click();
     await settlePage();
@@ -461,17 +959,19 @@ describe("real creative Runtime flow through typed API boundaries", () => {
     runtime.busy.value = "";
   });
 
-  it("keeps an existing work's primary action at explicit freeze confirmation, not guided generation", async () => {
+  it("opens cover preparation before freezing or generating from an existing work", async () => {
     await mountPage();
     const value = input("general", "independent", "article");
     savedHead = workspace(value);
     store.acceptHead(creativeClone(savedHead));
     store.generationIntent = false;
+    store.panel = "document";
     await settlePage();
-    expect(primaryButton().textContent).toBe("保存定稿");
+    expect(primaryButton().textContent).toBe("下一步");
     primaryButton().click();
     await settlePage();
-    expect(runtime.confirmation.value?.title).toBe("保存定稿版本？");
+    expect(mocks.openDelivery).toHaveBeenCalledOnce();
+    expect(runtime.confirmation.value).toBeNull();
     expect(mocks.freeze).not.toHaveBeenCalled();
     expect(mocks.generationPrepare).not.toHaveBeenCalled();
     runtime.answerConfirmation(false);
@@ -485,7 +985,7 @@ describe("real creative Runtime flow through typed API boundaries", () => {
       ...(entry === "hotspot" ? { hotspotItemId: "73" } : { channelItemId: "73" }) }];
     await adopted(value);
     await settlePage();
-    expect(host.querySelector("[aria-label='本次要求']")).not.toBeNull();
+    expect(host.querySelector("[aria-label='本次采用的创作条件']")).not.toBeNull();
     primaryButton().click();
     await vi.waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
     expect(store.input.creationMethod).toBe("inspiration");
@@ -500,7 +1000,7 @@ describe("real creative Runtime flow through typed API boundaries", () => {
     return {
       entry: "creation", creationMode: mode, creationMethod: method, contentType,
       accountId: mode === "social" ? "12" : null,
-      sceneKey: mode === "social" ? contentType === "image" ? "wechat_mp.newspic" : "wechat_mp.article" : null,
+      sceneKey: mode === "social" ? contentType === "image" ? "wechat_mp.newspic.draft" : "wechat_mp.article.draft" : null,
       presentationSubtype: contentType === "image" ? "imageGallery" : null, intent: "讲解如何使用AI",
       requirements: mode === "general" ? { audience: "新手", writingStyle: "简明" } : {},
       sources: method === "independent" ? [] : [method === "inspiration"
@@ -509,8 +1009,9 @@ describe("real creative Runtime flow through typed API boundaries", () => {
           : { kind: "material", materialAssetId: "74", role: "requiredFact" }],
     };
   }
-  async function adopted(value: CreativeBriefInput, sourceType = "article") {
+  async function adopted(value: CreativeBriefInput, sourceType = "article", profile?: typeof accountProfile) {
     savedBrief = brief(value, value.sources?.length ? "71" : null);
+    if (profile) savedBrief.preview.accountProfile = profile;
     if (value.creationMethod === "replica") savedBrief.preview.input.replicaMethod = {
       mode: "user", method: "自己的创作方法", sourceSnapshotId: "71", sourceSnapshotHash: "s".repeat(64), contextHash: "m".repeat(64),
     };
@@ -524,13 +1025,651 @@ describe("real creative Runtime flow through typed API boundaries", () => {
   }
   async function quoted() {
     expect((await runtime.flowActions.beginGeneration()).kind).toBe("waiting");
-    expect(runtime.preparationOpen.value).toBe(true);
-    expect(mocks.generationPrepare).not.toHaveBeenCalled();
-    await runtime.freezeInput();
+    expect(runtime.preparationOpen.value).toBe(false);
+    expect(mocks.freezeInput).toHaveBeenCalledTimes(1);
+    expect(mocks.generationPrepare).toHaveBeenCalledTimes(1);
     expect(runtime.generationOpen.value).toBe(true);
     expect(runtime.currentQuote.value).toBe(true);
     expect(mocks.generationStart).not.toHaveBeenCalled();
   }
+
+  it.each([false, true])("uses the user's model configuration and blocks unsupported execution (configured=%s)", async (configured) => {
+    await mountSocialLaunch();
+    await adopted(input("social", "independent", "article"));
+    mocks.modelPreview.mockResolvedValue({ source: "workspace", configurationId: configured ? "99" : null,
+      configurationReady: configured, generationReady: false });
+    const result = await runtime.flowActions.beginGeneration();
+    expect(result.kind).toBe("blocked");
+    if (result.kind === "blocked") expect(result.reason).toContain(configured ? "不支持这次创作" : "设置中配置");
+    expect(mocks.prepareInput).not.toHaveBeenCalled();
+    expect(mocks.generationStart).not.toHaveBeenCalled();
+  });
+
+  it("keeps the user's model identity when freezing without a second conditions dialog", async () => {
+    await mountSocialLaunch();
+    await adopted(input("social", "independent", "article"));
+    mocks.modelPreview.mockResolvedValue({ source: "workspace", configurationId: "99",
+      configurationReady: true, generationReady: true });
+    mocks.prepareInput.mockImplementation(async () => ({ ...preparation(savedBrief), maximumQuotaUnits: null,
+      textSteps: [
+        { stepKey: "article.plan", model: { role: "strategy", source: "workspace", configurationId: "98" }, maximumQuotaUnits: null },
+        { stepKey: "article.compose", model: { role: "executor", source: "workspace", configurationId: "99" }, maximumQuotaUnits: null },
+      ] }));
+    await quoted();
+    expect(mocks.prepareInput).toHaveBeenCalledWith(expect.objectContaining({ modelSource: "workspace", workspaceProfileId: "99" }), expect.anything());
+    expect(mocks.freezeInput).toHaveBeenCalledWith(expect.objectContaining({
+      preparation: expect.objectContaining({ modelSource: "workspace", workspaceProfileId: "99" }),
+    }));
+  });
+
+  it("guides missing strategy configuration before freezing the two-stage article generation", async () => {
+    await mountSocialLaunch();
+    await adopted(input("social", "independent", "article"));
+    mocks.modelPreview.mockImplementation(async ({ role }: { role: string }) => ({
+      role, source: "workspace", configurationId: role === "executor" ? "99" : null,
+      configurationReady: role === "executor", generationReady: role === "executor",
+    }));
+    const result = await runtime.flowActions.beginGeneration();
+    expect(result).toMatchObject({ kind: "blocked", reason: expect.stringContaining("策略模型") });
+    expect(mocks.freezeInput).not.toHaveBeenCalled();
+    expect(mocks.generationStart).not.toHaveBeenCalled();
+  });
+
+  it.each(["inspiration", "replica", "material", "independent"] as const)(
+    "enters saved social %s creation directly without a second review dialog", async (method) => {
+      await mountSocialLaunch();
+      await adopted(input("social", method, "article"));
+      expect((await runtime.prepareEditor())?.kind).toBe("done");
+      expect(store.panel).toBe("document");
+      expect(mocks.create).toHaveBeenCalledOnce();
+      expect(mocks.prepareInput).not.toHaveBeenCalled();
+      expect(mocks.freezeInput).not.toHaveBeenCalled();
+      expect(mocks.generationStart).not.toHaveBeenCalled();
+    },
+  );
+
+  function useWorkspaceGeneration() {
+    mocks.modelPreview.mockImplementation(async ({ role }: { role: string }) => ({
+      role, source: "workspace", configurationId: role === "strategy" ? "98" : "99",
+      configurationReady: true, generationReady: true,
+    }));
+    const prepared = () => ({ ...preparation(savedBrief), maximumQuotaUnits: null, textSteps: [
+      { stepKey: "article.plan", model: { role: "strategy", source: "workspace", configurationId: "98" }, maximumQuotaUnits: null },
+      { stepKey: "article.compose", model: { role: "executor", source: "workspace", configurationId: "99" }, maximumQuotaUnits: null },
+    ] } as CreativeBriefPreparation);
+    mocks.prepareInput.mockImplementation(async () => prepared());
+    mocks.freezeInput.mockImplementation(async () => {
+      version = { versionId: "81", versionNo: "1", headVersionAfterFreeze: "2", preparation: prepared() };
+      savedBrief = { ...savedBrief, version: "2" };
+      return creativeClone(version);
+    });
+    const prepare = mocks.generationPrepare.getMockImplementation()!;
+    mocks.generationPrepare.mockImplementation(async (payload: CreativeGenerationPreparePayload) => {
+      const result = await prepare(payload);
+      generated = { ...result, modelSource: "workspace", maximumQuotaUnits: null };
+      return creativeClone(generated);
+    });
+  }
+
+  it("starts real social AI creation from the visible button using the exact Workspace command", async () => {
+    useWorkspaceGeneration();
+    await mountSocialLaunch();
+    await adopted({ ...input("social", "material", "article"),
+      requirements: { audience: "此次内容面向新手", targetWords: 1200 } });
+    await settlePage();
+    await vi.waitFor(() => expect(runtime.modelLoading.value).toBe(false));
+    expect(runtime.creationModels.value).toHaveLength(2);
+    primaryButton().click();
+    await vi.waitFor(() => expect(mocks.generationStart).toHaveBeenCalledOnce());
+    expect(mocks.generationStart).toHaveBeenCalledWith({
+      workspaceId: "11", commandId: "91", expectedScopeHash: "g".repeat(64),
+    });
+    expect(mocks.freezeInput).toHaveBeenCalledOnce();
+    expect(mocks.generationPrepare).toHaveBeenCalledOnce();
+    expect(store.generation?.job?.status).toBe("queued");
+    expect(store.panel).toBe("document");
+    expect(runtime.generationOpen.value).toBe(false);
+    expect(document.querySelector("[role='dialog']")).toBeNull();
+    expect(mocks.create).toHaveBeenCalledOnce();
+  });
+
+  async function startSourceCreation() {
+    useWorkspaceGeneration();
+    await mountSocialLaunch();
+    store.changeInput(input("social", "material", "article"));
+    mocks.resolveSources.mockResolvedValue({ jobId: "72", status: "queued", briefId: "31", briefVersion: "1",
+      snapshotId: null, snapshotHash: null, errorCode: "", message: "读取中" });
+    mocks.adoptSources.mockImplementation(async () => {
+      savedBrief = { ...savedBrief, version: "2", sourceSnapshotId: "71" };
+      return creativeClone(savedBrief);
+    });
+    await settlePage();
+    await vi.waitFor(() => expect(runtime.modelLoading.value).toBe(false));
+    primaryButton().click();
+    await vi.waitFor(() => expect(host.textContent).toContain("正在准备创作资料，完成后自动继续"));
+    expect(mocks.generationStart).not.toHaveBeenCalled();
+    expect(store.panel).toBe("document");
+    expect(mocks.create).toHaveBeenCalledOnce();
+  }
+  function completeSourceReading() {
+    store.sourceJob = { ...store.sourceJob!, status: "completed", snapshotId: "71", snapshotHash: "s".repeat(64) };
+    store.sourceSnapshot = snapshot(savedBrief);
+  }
+
+  it("continues the social AI click after internal source preparation exactly once", async () => {
+    await startSourceCreation();
+    completeSourceReading();
+    await vi.waitFor(() => expect(mocks.generationStart).toHaveBeenCalledOnce());
+    expect(mocks.adoptSources).toHaveBeenCalledOnce();
+    expect(mocks.adoptSources).toHaveBeenCalledWith(expect.objectContaining({
+      snapshotId: "71", snapshotHash: "s".repeat(64),
+    }));
+    expect(host.textContent).not.toContain("采用已查看资料");
+    expect(host.querySelector(".creative-launcher")?.textContent).not.toContain("资料读取");
+    await settlePage();
+    expect(mocks.generationStart).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the editor after a source failure and continues only after an explicit retry", async () => {
+    await startSourceCreation();
+    store.sourceJob = { ...store.sourceJob!, status: "failed", message: "读取失败" };
+    await settlePage();
+    expect(store.panel).toBe("document");
+    expect(mocks.generationStart).not.toHaveBeenCalled();
+    mocks.resolveSources.mockResolvedValue({ ...store.sourceJob, jobId: "73", status: "queued", message: "读取中" });
+    const retry = [...host.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "重试创作");
+    expect(retry).toBeDefined();
+    retry!.click();
+    await vi.waitFor(() => expect(mocks.resolveSources).toHaveBeenCalledTimes(2));
+    expect(mocks.create).toHaveBeenCalledOnce();
+    await settlePage();
+    completeSourceReading();
+    await vi.waitFor(() => expect(mocks.generationStart).toHaveBeenCalledOnce());
+  });
+
+  it.each(["input", "account", "failure", "remount"])(
+    "does not continue source generation after %s changes the original click", async (change) => {
+      await startSourceCreation();
+      if (change === "input") store.changeInput({ intent: "更新后的方向" });
+      if (change === "account") store.changeInput({ accountId: "13" });
+      if (change === "failure") store.sourceJob = { ...store.sourceJob!, status: "failed", message: "读取失败" };
+      if (change === "remount") {
+        mocks.resolution.mockResolvedValue(creativeClone(store.sourceJob));
+        vi.mocked(workspaceRuntimeModule.useCreativeWorkspaceRuntime).mockRestore();
+        await mountPage();
+        await vi.waitFor(() => expect(runtime.loading.value).toBe(false));
+        expect(store.sourceJob?.status).toBe("queued");
+      }
+      await settlePage();
+      completeSourceReading();
+      await settlePage();
+      expect(mocks.adoptSources).not.toHaveBeenCalled();
+      expect(mocks.generationStart).not.toHaveBeenCalled();
+    },
+  );
+
+  it("requires a fact conflict decision before continuing internal adoption", async () => {
+    await startSourceCreation();
+    completeSourceReading();
+    store.sourceSnapshot!.conflicts = [{ conflictKey: "count", factType: "数字", factKey: "人数",
+      alternatives: [{ sourceOrdinal: 0, value: "10", start: 0, end: 2, evidenceText: "10人" }] }];
+    await vi.waitFor(() => expect(host.textContent).toContain("资料事实冲突"));
+    await settlePage();
+    expect(mocks.adoptSources).not.toHaveBeenCalled();
+    expect(mocks.generationStart).not.toHaveBeenCalled();
+    runtime.setFactDecision("count", 0, null);
+    await settlePage();
+    primaryButton().click();
+    await vi.waitFor(() => expect(mocks.generationStart).toHaveBeenCalledOnce());
+    expect(mocks.adoptSources).toHaveBeenCalledWith(expect.objectContaining({
+      factDecisions: [expect.objectContaining({ conflictKey: "count", selectedSourceOrdinal: 0,
+        sourceSnapshotId: "71", sourceSnapshotHash: "s".repeat(64) })],
+    }));
+  });
+
+  it("shows incomplete source warnings only for the current sources", async () => {
+    await mountSocialLaunch();
+    store.acceptBrief(brief(input("social", "material", "article")));
+    store.sourceSnapshot = snapshot(store.brief!);
+    store.sourceSnapshot.sources[0]!.readableScope = "summary";
+    await settlePage();
+    expect(host.textContent).toContain("未取得完整原文");
+    store.changeInput({ sources: [] });
+    await settlePage();
+    expect(host.textContent).not.toContain("未取得完整原文");
+    expect(mocks.generationStart).not.toHaveBeenCalled();
+  });
+
+  it("keeps social preparation visible when the configured model is missing", async () => {
+    await mountSocialLaunch();
+    store.changeInput(input("social", "material", "article"));
+    mocks.modelPreview.mockResolvedValue({ source: "workspace", configurationId: null,
+      configurationReady: false, generationReady: false });
+    runtime.refreshModels();
+    await vi.waitFor(() => {
+      expect(runtime.modelLoading.value).toBe(false);
+      expect(runtime.creationModels.value.every((model) => !model.configurationReady)).toBe(true);
+      expect(runtime.creationModels.value).toHaveLength(2);
+    });
+    primaryButton().click();
+    await settlePage();
+    expect(runtime.preparationError.value).toContain("设置中配置");
+    expect(store.panel).toBe("conditions");
+    expect(host.textContent).toContain("去设置");
+    expect(mocks.saveBrief).not.toHaveBeenCalled();
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.prepareInput).not.toHaveBeenCalled();
+    expect(mocks.generationPrepare).not.toHaveBeenCalled();
+    expect(mocks.generationStart).not.toHaveBeenCalled();
+  });
+
+  it.each(["loading", "error", "empty"] as const)("does not create an empty social work while model readiness is %s", async (state) => {
+    await mountSocialLaunch();
+    store.changeInput(input("social", "material", "article"));
+    await settlePage();
+    runtime.modelLoading.value = state === "loading";
+    runtime.modelError.value = state === "error" ? "读取失败" : "";
+    if (state === "empty") runtime.creationModels.value = [];
+    primaryButton().click();
+    await settlePage();
+    expect(store.panel).toBe("conditions");
+    expect(runtime.preparationError.value).toContain(state === "loading" ? "正在读取模型配置" : "尚未读取成功");
+    expect(mocks.saveBrief).not.toHaveBeenCalled();
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.generationPrepare).not.toHaveBeenCalled();
+    expect(mocks.generationStart).not.toHaveBeenCalled();
+  });
+
+  it("opens the shared platform and account picker when switching social accounts", async () => {
+    await mountSocialLaunch();
+    mocks.pageAccounts.mockResolvedValue({ records: [{
+      id: "12", workspaceId: "11", platformKey: "wechat_mp", name: "原账号", active: false, topicPreview: [],
+    }], totalCount: 1 });
+    namedButton("切换账号").click();
+    await settlePage();
+    await vi.waitFor(() => expect(mocks.pageAccounts).toHaveBeenCalledWith(
+      expect.objectContaining({ workspaceId: "11", page: 1 }), expect.any(AbortSignal),
+    ));
+    expect(document.querySelector("[role='dialog'] [aria-label='平台筛选']")).not.toBeNull();
+    expect(document.querySelector("[role='dialog'] [aria-label='创作菜单']")).toBeNull();
+    expect(document.querySelector("[role='dialog']")?.textContent).toContain("原账号");
+    expect(mocks.push).not.toHaveBeenCalled();
+    expect(mocks.saveBrief).not.toHaveBeenCalled();
+    expect(store.input.accountId).toBe("12");
+  });
+
+  it("returns from the editor to preparation before returning to account selection", async () => {
+    await mountSocialLaunch();
+    await adopted(input("social", "independent", "article"));
+    await runtime.prepareEditor();
+    await settlePage();
+    namedButton("返回").click();
+    await settlePage();
+    expect(store.panel).toBe("conditions");
+    expect(mocks.pageAccounts).not.toHaveBeenCalled();
+    expect(mocks.push).not.toHaveBeenCalled();
+  });
+
+  it("generates a separate candidate from an existing social work without replacing its text", async () => {
+    useWorkspaceGeneration();
+    await mountSocialLaunch();
+    await adopted(input("social", "material", "article"));
+    await runtime.prepareEditor();
+    const document = { ...store.document, title: "保留我写好的正文" };
+    savedHead = { ...savedHead, working: { ...savedHead.working!, document } };
+    store.acceptHead(creativeClone(savedHead));
+    store.generationIntent = false;
+    runtime.returnToPreparation();
+    await settlePage();
+    await vi.waitFor(() => expect(runtime.modelLoading.value).toBe(false));
+    expect(runtime.creationModels.value).toHaveLength(2);
+    primaryButton().click();
+    await vi.waitFor(() => expect(mocks.generationStart).toHaveBeenCalledOnce());
+    expect(mocks.create).toHaveBeenCalledOnce();
+    expect(mocks.generationPrepare).toHaveBeenCalledWith(expect.objectContaining({
+      contentItemId: savedHead.contentItemId, contentBodyId: savedHead.working!.contentBodyId,
+      expectedBodyHash: savedHead.working!.bodyHash,
+    }));
+    expect(store.document.title).toBe("保留我写好的正文");
+    expect(store.head?.contentItemId).toBe(savedHead.contentItemId);
+  });
+
+  it("continues into editing after explicit source adoption", async () => {
+    await mountSocialLaunch();
+    store.changeInput(input("social", "material", "article"));
+    mocks.resolveSources.mockResolvedValue({ jobId: "72", status: "queued", briefId: "31", briefVersion: "1",
+      snapshotId: null, snapshotHash: null, errorCode: "", message: "读取中" });
+    expect(await runtime.prepareEditor()).toEqual({ kind: "waiting", reason: "job" });
+    expect(mocks.create).not.toHaveBeenCalled();
+    store.sourceJob = { ...store.sourceJob!, status: "completed", snapshotId: "71", snapshotHash: "s".repeat(64) };
+    store.sourceSnapshot = snapshot(savedBrief);
+    mocks.adoptSources.mockImplementation(async () => {
+      savedBrief = { ...savedBrief, version: "2", sourceSnapshotId: "71" };
+      return creativeClone(savedBrief);
+    });
+    await runtime.adoptSources();
+    expect(mocks.adoptSources).toHaveBeenCalledOnce();
+    expect(store.panel).toBe("document");
+    expect(mocks.create).toHaveBeenCalledOnce();
+    expect(mocks.prepareInput).not.toHaveBeenCalled();
+    expect(mocks.generationStart).not.toHaveBeenCalled();
+  });
+
+  it("returns to the same editor after changing factors without replacing writing", async () => {
+    await adopted(input("social", "independent", "article"));
+    await runtime.prepareEditor();
+    store.document.title = "保留正在编写的正文";
+    runtime.returnToPreparation();
+    store.changeInput({ requirements: { audience: "本次新受众" } });
+    await runtime.prepareEditor();
+    expect(store.brief?.preview.input.requirements.audience).toBe("本次新受众");
+    expect(store.panel).toBe("document");
+    expect(store.document.title).toBe("保留正在编写的正文");
+    expect(mocks.create).toHaveBeenCalledOnce();
+    expect(mocks.prepareInput).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])("returns to a frozen work without reopening it when cached=%s", async (cached) => {
+    await mountSocialLaunch();
+    await adopted(input("social", "independent", "article"));
+    const head = workspace(store.input);
+    const frozen: ContentRevision = { ...head.working!, contentBodyId: "61", status: "frozen" };
+    savedHead = { ...head, working: null, frozenBodyId: frozen.contentBodyId };
+    store.acceptHead(creativeClone(savedHead));
+    store.selectedRevision = cached ? creativeClone(frozen) : null;
+    mocks.revision.mockResolvedValue(creativeClone(frozen));
+    store.generationIntent = false;
+    store.panel = "document";
+    runtime.returnToPreparation();
+    await settlePage();
+    expect((await runtime.prepareEditor())?.kind).toBe("done");
+    await settlePage();
+    expect(store.panel).toBe("document");
+    expect(store.head).toEqual(savedHead);
+    expect(mocks.revision).toHaveBeenCalledTimes(cached ? 0 : 1);
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.reopen).not.toHaveBeenCalled();
+    expect(mocks.prepareInput).not.toHaveBeenCalled();
+  });
+
+  it.each(["brief", "contentType", "account"] as const)(
+    "rejects entering a frozen work with a mismatched %s", async (mismatch) => {
+      await adopted(input("social", "independent", "article"));
+      const head = workspace(store.input);
+      const frozen: ContentRevision = { ...head.working!, contentBodyId: "61", status: "frozen",
+        ...(mismatch === "account" ? { creationAccountId: "99" } : {}) };
+      store.acceptHead({ ...head, working: null, frozenBodyId: frozen.contentBodyId });
+      store.selectedRevision = frozen;
+      if (mismatch === "brief") store.head = { ...store.head!, briefId: "99" };
+      if (mismatch === "contentType") store.head = { ...store.head!, contentType: "image" };
+      expect((await runtime.prepareEditor())?.kind).toBe("blocked");
+      expect(store.panel).toBe("conditions");
+      expect(mocks.create).not.toHaveBeenCalled();
+      expect(mocks.reopen).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps the same editor input and document when returning to preparation", async () => {
+    await mountSocialLaunch();
+    await adopted(input("social", "independent", "article"));
+    await runtime.prepareEditor();
+    store.changeInput({ requirements: { ...store.input.requirements, audience: "临时受众" } });
+    store.document.title = "正在编辑的正文";
+    const current = creativeClone(store.input);
+    runtime.returnToPreparation();
+    expect(store.panel).toBe("conditions");
+    expect(store.input).toEqual(current);
+    expect(store.document.title).toBe("正在编辑的正文");
+    expect(mocks.push).not.toHaveBeenCalled();
+    expect(mocks.generationStart).not.toHaveBeenCalled();
+  });
+
+  it("saves preparation with its original CAS before returning to the source page", async () => {
+    await mountSocialLaunch();
+    await adopted(input("social", "independent", "article"));
+    mocks.route.query["returnTo"] = "/accounts?platform=wechat_mp";
+    store.changeInput({ intent: "返回后继续的方向", requirements: { audience: "本次受众" } });
+    expect(await runtime.leavePreparation()).toBe(true);
+    expect(mocks.saveBrief).toHaveBeenCalledWith(expect.objectContaining({ briefId: "31", expectedVersion: "1",
+      input: expect.objectContaining({ intent: "返回后继续的方向", requirements: { audience: "本次受众" } }),
+    }));
+    expect(mocks.route.query["briefId"]).toBe("31");
+    expect(mocks.push).toHaveBeenCalledWith("/accounts?platform=wechat_mp");
+    expect(mocks.saveBrief.mock.invocationCallOrder[0]).toBeLessThan(mocks.push.mock.invocationCallOrder[0]!);
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+
+  it("stays on preparation and preserves user inputs when saving before return fails", async () => {
+    await mountSocialLaunch();
+    store.changeInput(input("social", "independent", "article"));
+    mocks.saveBrief.mockRejectedValueOnce({ code: 15001, message: "保存被拒绝" });
+    const original = creativeClone(store.input);
+    expect(await runtime.leavePreparation()).toBe(false);
+    expect(store.input).toEqual(original);
+    expect(store.inputDirty).toBe(true);
+    expect(mocks.push).not.toHaveBeenCalled();
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+
+  it("saves dirty preparation when the browser route-leave guard runs", async () => {
+    await mountSocialLaunch();
+    store.changeInput(input("social", "independent", "article"));
+    const leave = mocks.routeLeave.mock.lastCall?.[0] as () => Promise<boolean>;
+    expect(await leave()).toBe(true);
+    expect(mocks.saveBrief).toHaveBeenCalledOnce();
+    expect(store.inputDirty).toBe(false);
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+
+  async function mountRealRouter() {
+    app.unmount();
+    mocks.liveRouter = true;
+    const page = defineComponent({ setup() { runtime = useCreativeWorkspaceRuntime(); return () => h("main"); } });
+    const other = defineComponent({ setup: () => () => h("div") });
+    const router = createRouter({ history: createMemoryHistory(), routes: [
+      { path: "/", component: other }, { path: "/accounts", component: other }, { path: "/creation", component: page },
+    ] });
+    app = createApp({ render: () => h(RouterView) });
+    app.use(pinia);
+    app.use(router);
+    app.provide("shellSession", session);
+    await router.push("/");
+    await router.push("/accounts");
+    await router.push("/creation?launchMode=social");
+    app.mount(host);
+    await settlePage();
+    store.changeInput(input("social", "independent", "article"));
+    store.profile = creativeClone(accountProfile);
+    return router;
+  }
+
+  it("debounces condition autosave and stores the newest input with a stable brief locator", async () => {
+    vi.useFakeTimers();
+    const router = await mountRealRouter();
+    await settlePage();
+    await vi.advanceTimersByTimeAsync(500);
+    store.changeInput({ intent: "本次最新创作目标" });
+    await settlePage();
+    await vi.advanceTimersByTimeAsync(799);
+    expect(mocks.saveBrief).not.toHaveBeenCalled();
+    expect(runtime.conditionSaveState.value).toBe("unsaved");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(mocks.saveBrief).toHaveBeenCalledOnce();
+    expect(mocks.saveBrief.mock.calls[0]?.[0].input.intent).toBe("本次最新创作目标");
+    expect(router.currentRoute.value.query["briefId"]).toBe("31");
+    expect(store.inputDirty).toBe(false);
+    expect(runtime.conditionSaveState.value).toBe("saved");
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(mocks.saveBrief).toHaveBeenCalledOnce();
+  });
+
+  it("does not autosave while opening or restoring a saved preparation", async () => {
+    vi.useFakeTimers();
+    await mountSocialLaunch();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(mocks.saveBrief).not.toHaveBeenCalled();
+    await adopted(input("social", "independent", "article"));
+    await runtime.restore();
+    await settlePage();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(mocks.saveBrief).not.toHaveBeenCalled();
+    expect(runtime.conditionSaveState.value).toBe("saved");
+  });
+
+  it("keeps edits made during autosave and saves them against the acknowledged server version", async () => {
+    vi.useFakeTimers();
+    await adopted(input("social", "independent", "article"));
+    let resolveSave!: (value: CreativeBriefSnapshot) => void;
+    mocks.saveBrief.mockImplementationOnce(() => new Promise<CreativeBriefSnapshot>((resolve) => { resolveSave = resolve; }));
+    store.changeInput({ intent: "先提交的目标" });
+    await settlePage();
+    await vi.advanceTimersByTimeAsync(800);
+    expect(runtime.conditionSaveState.value).toBe("saving");
+    expect(runtime.inputLocked.value).toBe(false);
+    expect(runtime.locked.value).toBe(true);
+    store.changeInput({ intent: "保存过程中继续修改的目标" });
+    await settlePage();
+    const submitted = mocks.saveBrief.mock.calls[0]?.[0].input as CreativeBriefInput;
+    resolveSave({ ...brief(submitted), version: "2" });
+    await settlePage();
+    expect(store.input.intent).toBe("保存过程中继续修改的目标");
+    expect(store.brief?.version).toBe("2");
+    expect(store.inputDirty).toBe(true);
+    await vi.advanceTimersByTimeAsync(800);
+    expect(mocks.saveBrief).toHaveBeenCalledTimes(2);
+    expect(mocks.saveBrief.mock.calls[1]?.[0]).toMatchObject({ briefId: "31", expectedVersion: "2",
+      input: { intent: "保存过程中继续修改的目标" } });
+    expect(store.inputDirty).toBe(false);
+  });
+
+  it.each([true, false])("preserves autosave failure without automatic retry when deterministic=%s", async (deterministic) => {
+    vi.useFakeTimers();
+    await adopted(input("social", "independent", "article"));
+    const failure = Object.assign(new Error("条件保存失败"), deterministic ? { status: 409 } : {});
+    mocks.saveBrief.mockRejectedValueOnce(failure);
+    store.changeInput({ intent: "保存失败仍需保留" });
+    await settlePage();
+    await vi.advanceTimersByTimeAsync(800);
+    expect(runtime.conditionSaveState.value).toBe("error");
+    expect(runtime.conditionSaveError.value).toBe("条件保存失败");
+    expect(store.input.intent).toBe("保存失败仍需保留");
+    expect(store.inputDirty).toBe(true);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(mocks.saveBrief).toHaveBeenCalledOnce();
+    expect(runtime.pendingLabel.value).toBe(deterministic ? "" : "保存条件");
+  });
+
+  it("waits for a busy input panel before autosaving conditions", async () => {
+    vi.useFakeTimers();
+    await adopted(input("social", "independent", "article"));
+    runtime.inputBusy.value = true;
+    store.changeInput({ intent: "等待读取后保存" });
+    await settlePage();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(mocks.saveBrief).not.toHaveBeenCalled();
+    runtime.inputBusy.value = false;
+    await settlePage();
+    await vi.advanceTimersByTimeAsync(800);
+    expect(mocks.saveBrief).toHaveBeenCalledOnce();
+  });
+
+  it("clears the autosave error only after an explicit retry acknowledges the original payload", async () => {
+    vi.useFakeTimers();
+    await adopted(input("social", "independent", "article"));
+    mocks.saveBrief.mockRejectedValueOnce(new Error("条件保存结果未返回"));
+    store.changeInput({ intent: "等待原请求确认" });
+    await settlePage();
+    await vi.advanceTimersByTimeAsync(800);
+    const original = mocks.saveBrief.mock.calls[0]?.[0];
+    expect(runtime.conditionSaveState.value).toBe("error");
+    await runtime.retryPending();
+    expect(mocks.saveBrief.mock.calls[1]?.[0]).toEqual(original);
+    expect(runtime.conditionSaveState.value).toBe("saved");
+    expect(runtime.conditionSaveError.value).toBe("");
+    expect(runtime.preparationError.value).toBe("");
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(mocks.saveBrief).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["subscriptionExpansion", "hotspotManagedExpansion"] as const)(
+    "keeps the saved brief and local edits when %s changes only page-local query keys", async (prefix) => {
+      vi.useFakeTimers();
+      const router = await mountRealRouter();
+      await runtime.saveConditions();
+      expect(router.currentRoute.value.query["briefId"]).toBe("31");
+      const restoreCount = mocks.getBrief.mock.calls.length;
+      store.changeInput({ intent: "页内发散时保留输入" });
+      const baseQuery = { ...router.currentRoute.value.query };
+      const query = { ...baseQuery, [`${prefix}RequestId`]: "expansion-request", [`${prefix}ItemId`]: "73",
+        [`${prefix}WorkspaceId`]: "11" };
+      expect(await router.replace({ path: "/creation", query })).toBeUndefined();
+      expect(router.currentRoute.value.query["briefId"]).toBe("31");
+      expect(store.input.intent).toBe("页内发散时保留输入");
+      expect(mocks.saveBrief).toHaveBeenCalledOnce();
+      expect(mocks.getBrief).toHaveBeenCalledTimes(restoreCount);
+      expect(await router.replace({ path: "/creation", query: baseQuery })).toBeUndefined();
+      expect(mocks.saveBrief).toHaveBeenCalledOnce();
+      expect(mocks.getBrief).toHaveBeenCalledTimes(restoreCount);
+      expect(store.input.intent).toBe("页内发散时保留输入");
+      expect(await router.replace({ path: "/creation", query: { ...baseQuery, returnTo: "/accounts" } })).toBeUndefined();
+      expect(mocks.saveBrief).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it("saves changed conditions before adopting inspiration and uses the returned brief CAS", async () => {
+    await adopted(input("social", "inspiration", "article"));
+    store.changeInput({ requirements: { audience: "新的画像受众" } });
+    mocks.saveBrief.mockImplementationOnce(async ({ input }: { input: CreativeBriefInput }) => {
+      savedBrief = { ...brief(input), version: "2" }; return creativeClone(savedBrief);
+    });
+    mocks.adoptInspiration.mockImplementationOnce(async () => creativeClone(savedBrief));
+    await runtime.adoptHotspot({ hotspotItemId: "75" });
+    expect(mocks.saveBrief).toHaveBeenCalledOnce();
+    expect(mocks.adoptInspiration).toHaveBeenCalledWith(expect.objectContaining({
+      briefId: "31", expectedVersion: "2", hotspotItemId: "75",
+    }));
+    expect(mocks.warning).not.toHaveBeenCalled();
+  });
+
+  it("does not adopt inspiration when saving its changed conditions is unresolved", async () => {
+    await adopted(input("social", "inspiration", "article"));
+    store.changeInput({ requirements: { audience: "保留未确认受众" } });
+    mocks.saveBrief.mockRejectedValueOnce(new Error("保存结果未返回"));
+    await runtime.adoptHotspot({ hotspotItemId: "75" });
+    expect(mocks.adoptInspiration).not.toHaveBeenCalled();
+    expect(store.input.requirements?.audience).toBe("保留未确认受众");
+  });
+
+  it("finishes a real route change after saving a new preparation without a nested navigation", async () => {
+    const router = await mountRealRouter();
+    expect(await router.push("/accounts")).toBeUndefined();
+    expect(router.currentRoute.value.path).toBe("/accounts");
+    expect(mocks.saveBrief).toHaveBeenCalledOnce();
+    expect(savedBrief.preview.input.intent).toBe("讲解如何使用AI");
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+
+  it("preserves prior history when browser back saves preparation", async () => {
+    const router = await mountRealRouter();
+    router.back();
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe("/accounts"));
+    expect(mocks.saveBrief).toHaveBeenCalledOnce();
+    router.back();
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe("/"));
+  });
+
+  it("blocks a real route change and retains the original recovery key when saving is uncertain", async () => {
+    const router = await mountRealRouter();
+    mocks.saveBrief.mockRejectedValueOnce(new Error("保存结果未返回"));
+    await router.push("/accounts");
+    expect(router.currentRoute.value.path).toBe("/creation");
+    expect(router.currentRoute.value.query["briefRequestId"])
+      .toBe(mocks.saveBrief.mock.calls[0]?.[0].creationRequestId);
+    expect(store.input.intent).toBe("讲解如何使用AI");
+    expect(store.inputDirty).toBe(true);
+    expect(runtime.pendingLabel.value).toBe("保存条件");
+  });
+
   function completeCandidate(): ContentRevision {
     if (!savedHead.working || !generated.job) throw new Error("fixture has no generation work");
     const document = creativeClone(savedHead.working.document);
@@ -634,25 +1773,24 @@ describe("real creative Runtime flow through typed API boundaries", () => {
     expect(mocks.generationStart).not.toHaveBeenCalled();
   });
 
-  it("waits for actual source reading and explicit range adoption before any work or quote", async () => {
+  it("waits for source reading then automatically adopts the exact snapshot before preparing a quote", async () => {
     const value = input("general", "material", "article");
     savedBrief = brief(value);
     store.acceptBrief(savedBrief);
     mocks.resolveSources.mockResolvedValue({ jobId: "72", status: "queued", briefId: "31", briefVersion: "1",
       snapshotId: null, snapshotHash: null, errorCode: "", message: "读取中" });
     expect(await runtime.flowActions.beginGeneration()).toEqual({ kind: "waiting", reason: "job" });
-    expect(mocks.create).not.toHaveBeenCalled();
+    expect(store.panel).toBe("document");
+    expect(mocks.create).toHaveBeenCalledOnce();
     expect(mocks.prepareInput).not.toHaveBeenCalled();
     expect(await runtime.flowActions.beginGeneration()).toEqual({ kind: "waiting", reason: "job" });
     expect(mocks.resolveSources).toHaveBeenCalledOnce();
     store.sourceJob = { ...store.sourceJob!, status: "completed", snapshotId: "71", snapshotHash: "s".repeat(64) };
     store.sourceSnapshot = snapshot(savedBrief);
-    expect(await runtime.flowActions.beginGeneration()).toEqual({ kind: "waiting", reason: "review" });
-    expect(mocks.adoptSources).not.toHaveBeenCalled();
     mocks.adoptSources.mockImplementation(async () => {
       savedBrief = { ...savedBrief, version: "2", sourceSnapshotId: "71" }; return creativeClone(savedBrief);
     });
-    await runtime.adoptSources();
+    expect(await runtime.flowActions.beginGeneration()).toEqual({ kind: "waiting", reason: "confirmation" });
     expect(mocks.adoptSources).toHaveBeenCalledWith(expect.objectContaining({ snapshotId: "71", snapshotHash: "s".repeat(64) }));
     expect(mocks.generationStart).not.toHaveBeenCalled();
   });
@@ -668,7 +1806,7 @@ describe("real creative Runtime flow through typed API boundaries", () => {
     expect(await runtime.flowActions.beginGeneration()).toEqual({ kind: "waiting", reason: "confirmation" });
     expect(runtime.analysisOpen.value).toBe(true);
     expect(mocks.analysisStart).not.toHaveBeenCalled();
-    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.create).toHaveBeenCalledOnce();
     expect(mocks.adoptMethod).not.toHaveBeenCalled();
     runtime.analysisOpen.value = false;
     await runtime.flowActions.beginGeneration();
@@ -680,6 +1818,26 @@ describe("real creative Runtime flow through typed API boundaries", () => {
     expect(await runtime.flowActions.beginGeneration()).toEqual({ kind: "waiting", reason: "review" });
     expect(mocks.analysisAdopt).not.toHaveBeenCalled();
     expect(mocks.prepareInput).not.toHaveBeenCalled();
+  });
+
+  it("restores the previewed history document into the current working row using its current versions", async () => {
+    await mountPage();
+    savedHead = workspace(input("general", "independent", "article"));
+    store.acceptHead(creativeClone(savedHead));
+    store.panel = "document";
+    const old = creativeClone(savedHead.working!);
+    old.contentBodyId = "99";
+    old.status = "superseded";
+    old.document.title = "选择的历史标题";
+    store.selectedRevision = old;
+    await settlePage();
+    const restore = [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent?.trim() === "恢复此版本");
+    expect(restore?.disabled).toBe(false);
+    restore!.click();
+    await vi.waitFor(() => expect(mocks.save).toHaveBeenCalledOnce());
+    expect(mocks.save.mock.calls[0]?.[0]).toMatchObject({ contentItemId: "21", contentBodyId: "41", expectedVersion: "1",
+      expectedBodyVersion: "1", document: { title: "选择的历史标题" } });
+    await vi.waitFor(() => expect(store.selectedRevision).toBeNull());
   });
 
   it("returns the actual saved double version under the outer busy lock and freezes precisely that head", async () => {
@@ -851,7 +2009,7 @@ describe("real creative Runtime flow through typed API boundaries", () => {
     prompt!.dispatchEvent(new Event("input", { bubbles: true }));
     await settlePage();
     const quote = [...document.querySelectorAll<HTMLButtonElement>("button")]
-      .find((button) => button.textContent?.trim() === "查看费用" && !button.disabled);
+      .find((button) => button.textContent?.trim() === "生成图片" && !button.disabled);
     expect(quote).toBeDefined();
     quote?.click();
     await vi.waitFor(() => expect(mocks.imagePrepare).toHaveBeenCalledOnce());
@@ -936,9 +2094,13 @@ describe("real creative Runtime flow through typed API boundaries", () => {
       job: { jobId: "103", status: "failed", cancelRequested: false, attempts: 1, maxAttempts: 1, message: "等待核对" } };
     store.panel = "document";
     await settlePage();
-    expect(host.textContent).toContain("候选尚未就绪");
-    expect(host.textContent).toContain("下载生成图片");
-    expect(host.textContent).not.toContain("采用候选");
+    [...host.querySelectorAll<HTMLButtonElement>("button")]
+      .find((button) => button.textContent === "创作记录与检查")!.click();
+    await settlePage();
+    const drawer = document.querySelector(".creative-record-drawer")!;
+    expect(drawer.textContent).toContain("候选尚未就绪");
+    expect(drawer.textContent).toContain("下载生成图片");
+    expect(drawer.textContent).not.toContain("采用候选");
     expect(mocks.imagePrepare).toHaveBeenCalledOnce();
     expect(mocks.imageStart).not.toHaveBeenCalled();
     expect(mocks.imageAdopt).not.toHaveBeenCalled();
@@ -997,5 +2159,113 @@ describe("real creative Runtime flow through typed API boundaries", () => {
     expect(mocks.prepareInput).not.toHaveBeenCalled();
     expect(mocks.generationPrepare).not.toHaveBeenCalled();
     expect(mocks.generationStart).not.toHaveBeenCalled();
+  });
+
+  it("uses the configured image model after the original generate action without a second quota dialog", async () => {
+    savedHead = workspace(input("general", "independent", "image"));
+    store.acceptHead(creativeClone(savedHead));
+    mocks.imagePrepare.mockImplementation(async (payload: ImageEditIntent) => ({
+      ...imageQuote(payload), modelSource: "workspace", maximumQuotaUnits: null, quota: null,
+    }));
+    await runtime.prepareImageEdit({ operation: "appendGallery", role: "gallery" }, "新图片", 1024, 1024,
+      false, creativeDocumentKey(store.document));
+    expect(mocks.imageStart).toHaveBeenCalledOnce();
+    expect(runtime.imageEditOpen.value).toBe(false);
+    expect(store.imageEdit?.modelSource).toBe("workspace");
+  });
+
+  it("runs the original quality action against the saved revision and keeps its durable recovery locator", async () => {
+    savedBrief = brief(input("general", "independent", "article"));
+    savedHead = workspace(savedBrief.preview.input);
+    store.acceptHead(creativeClone(savedHead));
+    mocks.workbenchReviewStart.mockImplementation(async (payload) => {
+      expect(mocks.route.query["reviewRequestId"]).toBe(payload.requestId);
+      return { workspaceId: "11", commandId: "121", jobId: "122", status: "queued", operation: "quality",
+        contentItemId: savedHead.contentItemId, contentBodyId: savedHead.working!.contentBodyId,
+        itemVersion: savedHead.version, bodyVersion: savedHead.working!.bodyVersion, bodyHash: savedHead.working!.bodyHash,
+        quality: null, document: null, candidateBodyId: null, candidateBodyHash: null, errorMessage: "" };
+    });
+    await runtime.runWorkbenchReview("quality", { aiTasteMode: "deep" });
+    expect(mocks.workbenchReviewStart).toHaveBeenCalledWith(expect.objectContaining({
+      contentBodyId: savedHead.working!.contentBodyId, expectedBodyHash: savedHead.working!.bodyHash,
+      expectedItemVersion: savedHead.version, expectedBodyVersion: savedHead.working!.bodyVersion,
+      operation: "quality", aiTasteMode: "deep",
+    }));
+    expect(mocks.route.query["reviewCommandId"]).toBe("121");
+    expect(mocks.route.query["reviewRequestId"]).toBeUndefined();
+    expect(runtime.workbenchReviewRunning.value).toBe(true);
+    await runtime.runWorkbenchReview("quality", { aiTasteMode: "deep" });
+    expect(mocks.workbenchReviewStart).toHaveBeenCalledOnce();
+  });
+
+  it("recovers an uncertain whole-draft action without repeating the paid start", async () => {
+    savedBrief = brief(input("general", "independent", "article"));
+    savedHead = workspace(savedBrief.preview.input);
+    store.acceptHead(creativeClone(savedHead));
+    mocks.workbenchReviewStart.mockRejectedValueOnce(new Error("response lost"));
+    await runtime.runWorkbenchReview("humanize", { aiTasteMode: "deep", reduceAiTier: "light" });
+    const original = mocks.workbenchReviewStart.mock.calls[0]![0];
+    expect(runtime.pendingReadOnly.value).toBe(true);
+    mocks.workbenchReviewDetail.mockResolvedValue({ workspaceId: "11", commandId: "121", jobId: "122",
+      status: "running", operation: "humanize", contentItemId: savedHead.contentItemId,
+      contentBodyId: savedHead.working!.contentBodyId, itemVersion: savedHead.version,
+      bodyVersion: savedHead.working!.bodyVersion, bodyHash: savedHead.working!.bodyHash,
+      quality: null, document: null, candidateBodyId: null, candidateBodyHash: null, errorMessage: "" });
+    await runtime.retryPending();
+    expect(mocks.workbenchReviewDetail).toHaveBeenCalledWith({ workspaceId: "11", requestId: original.requestId }, expect.anything());
+    expect(mocks.workbenchReviewStart).toHaveBeenCalledOnce();
+    expect(runtime.workbenchReview.value?.commandId).toBe("121");
+  });
+
+  it("retains the full-article candidate but refuses to overwrite changed text", async () => {
+    savedHead = workspace(input("general", "independent", "article"));
+    store.acceptHead(creativeClone(savedHead));
+    runtime.workbenchReview.value = { workspaceId: "11", commandId: "121", jobId: "122", status: "completed",
+      operation: "humanize", contentItemId: savedHead.contentItemId, contentBodyId: savedHead.working!.contentBodyId,
+      itemVersion: savedHead.version, bodyVersion: savedHead.working!.bodyVersion, bodyHash: savedHead.working!.bodyHash,
+      aiTasteMode: "deep", reduceAiTier: "standard", quality: null, document: creativeClone(store.document),
+      candidateBodyId: "123", candidateBodyHash: "c".repeat(64), errorMessage: "" };
+    store.document.title = "用户在任务期间继续修改的标题";
+    expect(runtime.workbenchReviewCurrent.value).toBe(false);
+    await runtime.adoptWorkbenchReview();
+    expect(mocks.adopt).not.toHaveBeenCalled();
+    expect(runtime.workbenchReview.value.document).not.toBeNull();
+    expect(store.document.title).toBe("用户在任务期间继续修改的标题");
+  });
+
+  it("keeps new typing when its own completed review only appends a candidate", async () => {
+    savedHead = workspace(input("general", "independent", "article"));
+    store.acceptHead(creativeClone(savedHead));
+    const baseVersion = savedHead.version;
+    runtime.workbenchReview.value = { workspaceId: "11", commandId: "121", jobId: "122", status: "running",
+      operation: "humanize", contentItemId: savedHead.contentItemId, contentBodyId: savedHead.working!.contentBodyId,
+      itemVersion: baseVersion, bodyVersion: savedHead.working!.bodyVersion, bodyHash: savedHead.working!.bodyHash,
+      aiTasteMode: "deep", reduceAiTier: "standard", quality: null, document: null,
+      candidateBodyId: null, candidateBodyHash: null, errorMessage: "" };
+    store.document.title = "任务期间继续编辑";
+    savedHead = { ...savedHead, version: String(BigInt(baseVersion) + 1n) };
+    mocks.workbenchReviewDetail.mockResolvedValue({ ...runtime.workbenchReview.value, status: "completed",
+      candidateBodyId: "123", candidateBodyHash: "c".repeat(64), document: creativeClone(savedHead.working!.document),
+      quality: { aiTasteScore: 12 } });
+    await runtime.refresh();
+    expect(store.document.title).toBe("任务期间继续编辑");
+    expect(store.documentDirty).toBe(true);
+    expect(store.conflict).toBe(false);
+    expect(store.head?.version).toBe(savedHead.version);
+    expect(runtime.workbenchQuality.value).toBeNull();
+    expect(runtime.reviewCandidateOpen.value).toBe(true);
+  });
+
+  it("shows a rewritten candidate score only when that candidate is the displayed work", () => {
+    savedHead = workspace(input("general", "independent", "article"));
+    store.acceptHead(creativeClone(savedHead));
+    runtime.workbenchReview.value = { workspaceId: "11", commandId: "121", jobId: "122", status: "completed",
+      operation: "humanize", contentItemId: savedHead.contentItemId, contentBodyId: savedHead.working!.contentBodyId,
+      itemVersion: savedHead.version, bodyVersion: savedHead.working!.bodyVersion, bodyHash: savedHead.working!.bodyHash,
+      aiTasteMode: "deep", reduceAiTier: "standard", quality: { aiTasteScore: 12 },
+      document: creativeClone(store.document), candidateBodyId: "123", candidateBodyHash: "c".repeat(64), errorMessage: "" };
+    expect(runtime.workbenchQuality.value).toBeNull();
+    store.acceptHead({ ...savedHead, working: { ...savedHead.working!, contentBodyId: "123", bodyHash: "c".repeat(64) } });
+    expect(runtime.workbenchQuality.value).toEqual({ aiTasteScore: 12 });
   });
 });

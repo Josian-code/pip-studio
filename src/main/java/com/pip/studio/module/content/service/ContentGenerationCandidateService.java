@@ -37,14 +37,17 @@ public class ContentGenerationCandidateService {
             CreativeGenerationRequestDTO request, CreationBudgetPolicyDTO policy, ContentProductionResultDTO result) {
         var job = jobService.requireExecutionLease(lease, false);
         var input = version.preparation().input();
-        if (result == null || result.document() == null || result.meteringStatus() == null
+        if (result == null || result.document() == null || !input.usesWorkspaceModel() && result.meteringStatus() == null
+                || input.usesWorkspaceModel() && (result.meteringStatus() != null || policy != null)
                 || result.document().contentType() != input.input().contentType()
                 || result.factReferences() != null && input.source() == null) {
             throw new BusinessException(Code.CREATIVE_GENERATION_INVALID);
         }
         documentService.validate(result.document(), true);
         var provenance = new CreativeCandidateProvenanceDTO(PROVENANCE_SCHEMA_VERSION, lease.jobId(), lease.commandId(),
-                policy.scopeHash(), request, result.sourceThinking(), result.verificationNotes(),
+                policy == null ? commandService.workspaceCreationPolicy(
+                        commandService.requireCommandRef(context.getWorkspaceId(), lease.commandId())).scopeHash() : policy.scopeHash(),
+                request, result.sourceThinking(), result.verificationNotes(),
                 result.factReferences() == null ? null : input.source().snapshotId(), result.factReferences());
         var candidate = revisionService.appendCandidate(context, lease, input, result.document(), provenance);
         var outcome = JsonPayloads.toJsonNode(new CreativeGenerationOutcomeDTO(candidate.contentItemId(),
@@ -52,6 +55,6 @@ public class ContentGenerationCandidateService {
         jobService.addJobArtifactRef(job, result.artifactType(), result.artifactName(), outcome, outcome, "active");
         commandService.completeConfirmedAction(context, lease.commandId(), outcome);
         jobService.finishLeasedJob(lease, JobCompletionStatusEnum.COMPLETED, outcome, result.completionMessage());
-        quotaService.finishGenerationBudget(lease.workspaceId(), lease.jobId());
+        if (!input.usesWorkspaceModel()) quotaService.finishGenerationBudget(lease.workspaceId(), lease.jobId());
     }
 }

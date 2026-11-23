@@ -1,3 +1,4 @@
+import { useWriterWorkbenchHost } from "./writerWorkbenchHost";
 import { nextTick } from "vue";
 
 import { checkArticleQuality, createConfirmedAigcCommand, reduceArticleAi } from "@/features/content/aigc";
@@ -18,6 +19,7 @@ import type {
 } from "./streamQualityTypes";
 
 export function useStreamQualityActions(options: StreamQualityActionsOptions = {} as StreamQualityActionsOptions) {
+  const host = useWriterWorkbenchHost();
   const {
     stream,
     aiTasteMode,
@@ -57,6 +59,10 @@ export function useStreamQualityActions(options: StreamQualityActionsOptions = {
   }
 
   function cancelStreamQualityScore(options: CancelQualityOptions = {}) {
+    if (host) {
+      void Promise.resolve(host.cancelReview?.()).catch((error) => notify.error(errorMessage(error) || "停止检测失败"));
+      return;
+    }
     const wasRunning = Boolean(refValue(qualityChecking) || refValue(postReduceQualityRefreshing));
     const messageKey = refValue(postReduceQualityRefreshing) ? "reduce-ai-postcheck" : "reduce-ai-detect";
     abortQualityRequest();
@@ -72,6 +78,10 @@ export function useStreamQualityActions(options: StreamQualityActionsOptions = {
   }
 
   function cancelAiReduction() {
+    if (host) {
+      void Promise.resolve(host.cancelReview?.()).catch((error) => notify.error(errorMessage(error) || "停止降 AIGC 失败"));
+      return;
+    }
     const wasRunning = Boolean(
       refValue(humanizingDraft) || refValue(qualityChecking) || refValue(postReduceQualityRefreshing)
     );
@@ -104,6 +114,18 @@ export function useStreamQualityActions(options: StreamQualityActionsOptions = {
   }
 
   async function refreshStreamQualityScore(options: RefreshQualityOptions = {}) {
+    if (host) {
+      if (host.readOnly.value || host.saving.value || stream.active || qualityChecking.value
+          || host.document.value.qualityChecking || host.document.value.humanizing) return false;
+      qualityChecking.value = true;
+      try {
+        await host.checkQuality({ aiTasteMode: aiTasteMode.value === "fast" ? "fast" : "deep" });
+        return Boolean(host.document.value.quality);
+      } catch (error) {
+        if (!options.silent) notify.error(errorMessage(error) || "AI 味评分刷新失败");
+        return false;
+      } finally { qualityChecking.value = false; }
+    }
     if (!stream.markdown.trim()) {
       notify.warning("先准备好正文，再检测 AI 味评分。");
       return false;
@@ -198,6 +220,7 @@ export function useStreamQualityActions(options: StreamQualityActionsOptions = {
   }
 
   async function pollPostReduceQualityScore(options: PollQualityOptions = {}) {
+    if (host) return false;
     const articleId = options.articleId || stream.articleId;
     if (!articleId) return false;
     const messageKey = options.messageKey || "reduce-ai-postcheck";
@@ -211,7 +234,7 @@ export function useStreamQualityActions(options: StreamQualityActionsOptions = {
         const data = (await getArticleEditorPayload(articleId)) as EditorPayload;
         const article = data.article || {};
         const quality = article.quality || {};
-        if (qualityPayloadHasScore(quality) && qualityPayloadUsesLlm(quality)) {
+        if (qualityPayloadHasScore(quality) && (quality?.scoreSource === "tencent_zhuque" || qualityPayloadUsesLlm(quality))) {
           applyQualityPayloadSafe(quality, article);
           if (!options.silent) {
             notify.success({ content: "降低后的 AI 味评分已刷新。", key: messageKey, duration: 1.6 });
@@ -242,6 +265,17 @@ export function useStreamQualityActions(options: StreamQualityActionsOptions = {
   }
 
   async function reduceAiFlavorForStreamDraft() {
+    if (host) {
+      if (host.readOnly.value || host.saving.value || stream.active || humanizingDraft.value
+          || host.document.value.qualityChecking || host.document.value.humanizing) return;
+      humanizingDraft.value = true;
+      try {
+        await host.humanize({ aiTasteMode: "deep", reduceAiTier: aiReduceTier.value === "light"
+          ? "light" : aiReduceTier.value === "deep" ? "deep" : "standard" });
+      } catch (error) { notify.error(errorMessage(error) || "降 AIGC 失败"); }
+      finally { humanizingDraft.value = false; }
+      return;
+    }
     if (!stream.markdown.trim()) {
       notify.warning("先准备好正文，再降低 AI 味道。");
       return;

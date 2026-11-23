@@ -15,7 +15,8 @@ export interface ContentEdit {
   commandStatus: string;
   confirmedTime: string | null;
   scopeHash: string;
-  maximumQuotaUnits: string;
+  modelSource?: "managed" | "workspace";
+  maximumQuotaUnits: string | null;
   job: {
     jobId: string;
     status: "queued" | "running" | "completed" | "failed" | "canceled";
@@ -51,6 +52,7 @@ export function prepareContentEdit(payload: ContentEditSelection & {
   expectedBodyVersion: string;
   expectedBodyHash: string;
   instruction: string;
+  operation?: "replace" | "insertAfter";
   requestId: string;
 }) {
   return apiPostJson<ContentEdit>("/content/edit/prepare", payload);

@@ -10,7 +10,6 @@ export {
   MODEL_SETTING_TYPES,
   MODEL_SETTING_TYPE_VALUES,
   PROTOCOL_OPTIONS,
-  modelProviderPresetsForType,
   modelSettingTypeMeta,
   normalizeAiToolRoute,
   resolveAiToolIcon,

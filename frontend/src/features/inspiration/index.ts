@@ -6,8 +6,8 @@ export { default as InspirationWorkspaceView } from "./ui/InspirationWorkspaceVi
 export { default as InspirationMenuPanel } from "./ui/InspirationMenuPanel.vue";
 export { default as SubscriptionExpansionPanel } from "./ui/SubscriptionExpansionPanel.vue";
 export { useSubscriptionExpansionRuntime } from "./model/runtime/useSubscriptionExpansionRuntime";
-export { generateHotspotExpansion, getHotspotExpansionSession, normalizeHotspotExpansion } from "./hotspot/api";
-export type { HotspotExpansion, HotspotExpansionItem } from "./hotspot/api";
+export { getHotspotFilters, generateHotspotExpansion, getHotspotExpansionSession, normalizeHotspotExpansion } from "./hotspot/api";
+export type { HotspotFilterPayload, HotspotExpansion, HotspotExpansionItem } from "./hotspot/api";
 export {
   listCreationHotspots,
   listCreationSubscriptions,
@@ -25,3 +25,7 @@ export type {
   InspirationCreationSubscriptionPage,
   InspirationCreationSubscriptionItem,
 } from "./api/creation-subscription.api";
+
+export { default as InspirationSourceCard } from "./ui/InspirationSourceCard.vue";
+export { default as InspirationPicker } from "./ui/InspirationPicker.vue";
+export type { InspirationRouteState } from "./model/route-state";

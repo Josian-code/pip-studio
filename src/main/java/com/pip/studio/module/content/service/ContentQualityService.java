@@ -1,6 +1,7 @@
 package com.pip.studio.module.content.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.pip.studio.module.content.service.CreationPromptLibrary.Template;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -35,6 +36,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -51,6 +53,10 @@ import java.util.regex.PatternSyntaxException;
 @Service
 @RequiredArgsConstructor
 public class ContentQualityService {
+    private java.util.function.Function<Template, String> promptText = Template::original;
+    @org.springframework.beans.factory.annotation.Autowired
+    void configurePrompts(CreationPromptLibrary library) { promptText = library::resolve; }
+
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
@@ -216,6 +222,114 @@ public class ContentQualityService {
     private final WorkspaceService workspaceApplicationService;
     private final CommandService commandApplicationService;
     private final AigcPayloadAssembler payloadAssembler = new AigcPayloadAssembler();
+
+    /** 工作区适配只替换模型执行边界，复用原快/深检测流程、案例库、报告与修订规则。 */
+    @FunctionalInterface
+    public interface WorkspaceModelCaller {
+        String invoke(String role, String systemPrompt, String userPrompt, double temperature, int maxTokens, int timeoutSeconds);
+        default String prompt(Template template) { return template.original(); }
+    }
+
+    Map<Template, String> freezeReviewPrompts() {
+        var frozen = new java.util.EnumMap<Template, String>(Template.class);
+        for (var template : List.of(Template.DIAGNOSIS, Template.REWRITE, Template.ACCEPT, Template.ACCEPT_BLOCK,
+                Template.HTML_BLOCK, Template.HTML_BATCH, Template.MD_BLOCK, Template.MD_BATCH))
+            frozen.put(template, promptText.apply(template));
+        return frozen;
+    }
+
+    private String reviewPrompt(WorkspaceModelCaller caller, Template template) {
+        return caller == null ? promptText.apply(template) : caller.prompt(template);
+    }
+
+    private String invokeDetection(WorkspaceModelCaller caller, UserRefDTO user, String role, String systemPrompt,
+            String userPrompt, double temperature, int maxTokens, int timeoutSeconds) {
+        return caller == null ? textModelRuntimeService.invokeText(user, role, systemPrompt, userPrompt,
+                temperature, maxTokens, timeoutSeconds)
+                : caller.invoke(role, systemPrompt, userPrompt, temperature, maxTokens, timeoutSeconds);
+    }
+
+    /** 不读取旧文章或全局账号，不写旧草稿；评分与逐块处方来自真实模型。 */
+    public JsonNode workspaceQuality(String title, String html, String mode, WorkspaceModelCaller caller) {
+        if (caller == null || !Set.of("fast", "deep").contains(mode) || html == null || html.isBlank())
+            throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        var article = new TbArticle();
+        article.setTitle(title);
+        var content = new ContentBundle("html", html);
+        var seed = enrichQualityWithCasebook(new PayloadObject(), html, "html");
+        var report = "fast".equals(mode) ? buildFastLlmDetectionReport(null, article, content, seed, caller)
+                : buildLongFormLlmDetectionReport(null, article, content, seed, caller);
+        return toJsonNode(applyLlmDetectionReport(seed, report, "html", mode));
+    }
+
+    private void requireWorkspaceRiskScore(PayloadObject report) {
+        var score = report == null ? null : report.get("overall_ai_risk");
+        if (score == null || !score.isNumber() || !Double.isFinite(score.asDouble())
+                || score.asDouble() < 0 || score.asDouble() > 100)
+            throw new BusinessException(Code.AIGC_MODEL_OUTPUT_INVALID);
+    }
+
+    private void requireWorkspaceBlockDiagnosis(PayloadObject report) {
+        var block = report != null && report.path("block").isObject() ? report.object("block") : report;
+        if (block == null || !Set.of("high", "medium", "low", "protect").contains(ContentPayloads.text(block.get("risk_level")))
+                || ContentPayloads.text(block.get("why_ai_like")).isBlank())
+            throw new BusinessException(Code.AIGC_MODEL_OUTPUT_INVALID);
+    }
+
+    private void requireWorkspaceRepairItems(PayloadObject report, List<String> expectedIds) {
+        var items = report == null ? null : report.array("items");
+        if (items == null || items.size() != expectedIds.size()) throw new BusinessException(Code.AIGC_MODEL_OUTPUT_INVALID);
+        var seen = new HashSet<String>();
+        for (int index = 0; index < items.size(); index++) {
+            var item = items.object(index);
+            String id = ContentPayloads.text(item == null ? null : item.get("id"));
+            var text = item == null ? null : item.get("text");
+            if (!expectedIds.contains(id) || !seen.add(id) || text == null || !text.isTextual() || text.asText().isBlank())
+                throw new BusinessException(Code.AIGC_MODEL_OUTPUT_INVALID);
+        }
+    }
+
+    /** 与原工作台相同的 camelCase 报告，用于评分、逐块覆盖和修改指导展示。 */
+    public JsonNode workspaceQualityView(JsonNode quality) { return camelize(quality); }
+
+    /** 使用原全文降 AI Prompt、原档位和已完成的大模型处方；模型不能修改编辑器结构。 */
+    public String workspaceRewrite(String title, String html, String tier, JsonNode quality, WorkspaceModelCaller caller) {
+        if (caller == null || !Set.of("light", "standard", "deep").contains(tier))
+            throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        var article = new TbArticle();
+        article.setTitle(title);
+        var options = reduceAiRewriteOptions(PayloadObject.of("reduce_ai_tier", tier,
+                "strength", "light".equals(tier) ? "light" : "deep".equals(tier) ? "strong" : "standard"), false);
+        var beforeQuality = toJsonObject(quality);
+        if (!hasLlmDetectionGuide(beforeQuality)) throw new BusinessException(Code.AIGC_DETECTION_FAILED);
+        var review = draftReview(html, "html", options, beforeQuality);
+        attachPreflightDetectionToReview(review, beforeQuality);
+        var sourcePayload = PayloadObject.of("workspace_exact_body", true);
+        WorkspaceModelCaller rewriteCaller = new WorkspaceModelCaller() {
+            public String prompt(Template template) { return caller.prompt(template); }
+            public String invoke(String role, String system, String user, double temperature, int tokens, int timeout) {
+                return caller.invoke(role, system + "\n必须保留所有 HTML 标签、属性和顺序，只修改 data-pip-text-node span 内的文字；每个标记必须原样保留一次。图片、组件和标记不能新增、删除或重排。",
+                        user, temperature, tokens, timeout);
+            }
+        };
+        if (shouldSkipRewriteByDetection(review, options)) return html;
+        String rewritten = rewriteBodyByDetectionBlocks(null, null, article, sourcePayload, options, "html", html, review, false, rewriteCaller);
+        if (rewritten == null) {
+            var protection = protectHtmlBlocks(html);
+            String raw = rewriteCaller.invoke(TextModelRuntimeService.ROLE_EXECUTOR, reductionSystemPrompt(caller, "html"),
+                    reductionUserPrompt(null, article, sourcePayload, options, "html", protection.html(), review, beforeQuality, false),
+                    0.35, rewriteMaxTokens(html), 240);
+            rewritten = restoreHtmlBlocks(cleanModelBody(raw, "html"), toJsonObject(protection.protectedBlocks()));
+        }
+        validateRewriteBody(rewritten, "html");
+        if (shouldRepairPrescriptionResiduals(options))
+            rewritten = repairRewriteByPrescription(null, null, article, sourcePayload, options, "html", html, rewritten, review, rewriteCaller);
+        applyReviewResult(review, html, rewritten, "html", beforeQuality, options, false);
+        var failures = review.array("rewrite_failure_reasons");
+        if (doubleValue(review.get("change_ratio"), 0.0) <= 0.0001 && failures != null && !failures.isEmpty())
+            throw new BusinessException(Code.AIGC_REWRITE_FAILED);
+        return rewritten;
+    }
 
     /**
      * 压缩静态文本中的空白字符。
@@ -774,20 +888,30 @@ public class ContentQualityService {
      * @return 快速模式检测报告
      */
     private PayloadObject buildFastLlmDetectionReport(UserRefDTO user, TbArticle article, ContentBundle content, PayloadObject seedQuality) {
+        return buildFastLlmDetectionReport(user, article, content, seedQuality, null);
+    }
+
+    private PayloadObject buildFastLlmDetectionReport(UserRefDTO user, TbArticle article, ContentBundle content, PayloadObject seedQuality, WorkspaceModelCaller caller) {
         String text = reviewText(content.body(), content.contentFormat());
         PayloadArray sourceUnits = longFormPlanningSourceUnits(content, text);
         PayloadObject blockBudget = fastDetectionBlockBudget(text, sourceUnits);
         int maxTokens = fastDetectionMaxTokens(text, blockBudget);
-        String raw = textModelRuntimeService.invokeText(
+        String raw = invokeDetection(caller,
                 user,
                 TextModelRuntimeService.ROLE_EXECUTOR,
-                llmDetectionSystemPrompt(),
+                reviewPrompt(caller, Template.DIAGNOSIS),
                 fastDetectionUserPrompt(article, content, seedQuality, text, sourceUnits, blockBudget),
                 0.14,
                 maxTokens,
                 240
         );
         PayloadObject data = parseModelJson(raw);
+        if (caller != null) {
+            requireWorkspaceRiskScore(data);
+            var blocks = data.array("blocks");
+            if (blocks == null || blocks.isEmpty()) throw new BusinessException(Code.AIGC_MODEL_OUTPUT_INVALID);
+            for (int index = 0; index < blocks.size(); index++) requireWorkspaceBlockDiagnosis(blocks.object(index));
+        }
         return normalizeFastLlmDetectionReport(data, seedQuality, content.contentFormat(), text, sourceUnits, blockBudget);
     }
 
@@ -1374,28 +1498,7 @@ public class ContentQualityService {
      *
      * @return 系统提示词
      */
-    private String llmDetectionSystemPrompt() {
-        return """
-                你是中文内容的 AI 味识别总编，只做第一阶段诊断和修改指导书，不直接改写正文。
 
-                你的判断要以主观读感、上下文推进、作者判断、信息取舍和句子骨架为主。系统只提供正文块和案例库参照，不提供本地评分；评分、分布、分块风险和每段修改指导书都由你主观判断。
-
-                你要按“真实 AIGC 检测器判卷”的方式工作：
-                - 先看全文级规律：段落是否过于平均、推进是否过顺、每段是否都完整闭环、是否缺少作者取舍。
-                - 再看块级证据：句首、转场、解释链、段尾、断言方式、事实锚点、句长节奏是否像模型生成。
-                - 最后给低 AI 率修改处方：每条处方必须说明它要消除哪一种检测证据，不能只写“优化表达/增强自然度/调整语气”。
-                - 如果某个词只是正常语境需要，不要误判；必须区分“词命中”和“检测器会据此判 AI 的上下文证据”。
-
-                禁止事项：
-                - 不要输出改写后的正文。
-                - 不要把“命中某个词”直接等同于 AI。必须解释为什么这段在当前语境里像模型写的。
-                - 不要鼓励编造朋友、采访、经历、数据、来源。
-                - 不要为了降低 AI 味而建议加口头禅、闲聊或夸张情绪。
-                - 不要给泛泛修改建议。每条修改动作都必须能对应一个低 AI 率目标。
-
-                只返回 JSON，不要 Markdown，不要代码块，不要解释。
-                """.strip();
-    }
 
     /**
      * 构造大模型 AI 味检测用户提示词。
@@ -1490,8 +1593,12 @@ public class ContentQualityService {
      * @return 长文诊断报告
      */
     private PayloadObject buildLongFormLlmDetectionReport(UserRefDTO user, TbArticle article, ContentBundle content, PayloadObject seedQuality) {
+        return buildLongFormLlmDetectionReport(user, article, content, seedQuality, null);
+    }
+
+    private PayloadObject buildLongFormLlmDetectionReport(UserRefDTO user, TbArticle article, ContentBundle content, PayloadObject seedQuality, WorkspaceModelCaller caller) {
         String text = reviewText(content.body(), content.contentFormat());
-        LongFormPlanningResult planningResult = buildLongFormPlanning(user, article, content, seedQuality, text);
+        LongFormPlanningResult planningResult = buildLongFormPlanning(user, article, content, seedQuality, text, caller);
         PayloadObject planning = toJsonObject(planningResult.planning());
         PayloadArray plannedBlocks = toJsonArray(planningResult.blocks());
         if (plannedBlocks.isEmpty()) {
@@ -1502,7 +1609,7 @@ public class ContentQualityService {
                 longFormOverviewUserPrompt(article, content, seedQuality, text, plannedBlocks),
                 0.16,
                 8000,
-                "long_form_ai_taste_overview"
+                "long_form_ai_taste_overview", caller
         );
         PayloadObject overview = toJsonObject(overviewResult.data());
         PayloadArray blockDiagnoses = new PayloadArray();
@@ -1512,22 +1619,24 @@ public class ContentQualityService {
         for (int i = 0; i < plannedBlocks.size(); i++) {
             PayloadObject plannedBlock = plannedBlocks.object(i);
             String diagnosisPrompt = longFormBlockDiagnosisUserPrompt(article, content, overview, plannedBlocks, plannedBlock, i + 1);
-            String rawBlockDiagnosis = invokeLongFormBlockDiagnosis(user, diagnosisPrompt, false);
+            String rawBlockDiagnosis = invokeLongFormBlockDiagnosis(user, diagnosisPrompt, false, caller);
             modelCallCount++;
             PayloadObject rawDiagnosis;
             try {
                 rawDiagnosis = parseModelJson(rawBlockDiagnosis);
             } catch (RuntimeException ex) {
                 retryCalls++;
-                String rawRetryDiagnosis = invokeLongFormBlockDiagnosis(user, longFormBlockDiagnosisRetryPrompt(diagnosisPrompt), true);
+                String rawRetryDiagnosis = invokeLongFormBlockDiagnosis(user, longFormBlockDiagnosisRetryPrompt(diagnosisPrompt), true, caller);
                 modelCallCount++;
                 try {
                     rawDiagnosis = parseModelJson(rawRetryDiagnosis);
                     retrySuccessCount++;
                 } catch (RuntimeException retryEx) {
+                    if (caller != null) throw retryEx;
                     rawDiagnosis = fallbackLongFormBlockDiagnosis(plannedBlock, i + 1, plannedBlocks.size(), retryEx);
                 }
             }
+            if (caller != null) requireWorkspaceBlockDiagnosis(rawDiagnosis);
             blockDiagnoses.add(normalizeLongFormBlockDiagnosis(rawDiagnosis, plannedBlock, i + 1, plannedBlocks.size()));
         }
         LongFormJsonStageResult calibrationResult = invokeLongFormJsonStage(
@@ -1535,9 +1644,10 @@ public class ContentQualityService {
                 longFormCalibrationUserPrompt(content, overview, blockDiagnoses),
                 0.12,
                 8000,
-                "long_form_ai_taste_final_calibration"
+                "long_form_ai_taste_final_calibration", caller
         );
         PayloadObject calibration = toJsonObject(calibrationResult.data());
+        if (caller != null) requireWorkspaceRiskScore(calibration);
         modelCallCount += calibrationResult.callCount();
         return mergeLongFormDetectionReport(
                 content.contentFormat(),
@@ -1563,11 +1673,11 @@ public class ContentQualityService {
      * @param stageName   阶段名称
      * @return JSON 阶段结果
      */
-    private LongFormJsonStageResult invokeLongFormJsonStage(UserRefDTO user, String prompt, double temperature, int maxTokens, String stageName) {
-        String raw = textModelRuntimeService.invokeText(
+    private LongFormJsonStageResult invokeLongFormJsonStage(UserRefDTO user, String prompt, double temperature, int maxTokens, String stageName, WorkspaceModelCaller caller) {
+        String raw = invokeDetection(caller,
                 user,
                 TextModelRuntimeService.ROLE_STRATEGY,
-                llmDetectionSystemPrompt(),
+                reviewPrompt(caller, Template.DIAGNOSIS),
                 prompt,
                 temperature,
                 maxTokens,
@@ -1576,10 +1686,10 @@ public class ContentQualityService {
         try {
             return new LongFormJsonStageResult(toJsonNode(parseModelJson(raw)), 1, 0, 0);
         } catch (RuntimeException firstEx) {
-            String retryRaw = textModelRuntimeService.invokeText(
+            String retryRaw = invokeDetection(caller,
                     user,
                     TextModelRuntimeService.ROLE_STRATEGY,
-                    llmDetectionSystemPrompt(),
+                    reviewPrompt(caller, Template.DIAGNOSIS),
                     longFormJsonStageRetryPrompt(prompt, stageName),
                     Math.min(0.10, Math.max(0.05, temperature)),
                     maxTokens,
@@ -1614,7 +1724,7 @@ public class ContentQualityService {
      * @param text        可见正文
      * @return 分块规划结果
      */
-    private LongFormPlanningResult buildLongFormPlanning(UserRefDTO user, TbArticle article, ContentBundle content, PayloadObject seedQuality, String text) {
+    private LongFormPlanningResult buildLongFormPlanning(UserRefDTO user, TbArticle article, ContentBundle content, PayloadObject seedQuality, String text, WorkspaceModelCaller caller) {
         PayloadObject planning = new PayloadObject();
         PayloadArray plannedBlocks = new PayloadArray();
         String planningError = "";
@@ -1622,10 +1732,10 @@ public class ContentQualityService {
         PayloadArray sourceUnits = longFormPlanningSourceUnits(content, text);
         try {
             modelCalled = true;
-            String rawPlanning = textModelRuntimeService.invokeText(
+            String rawPlanning = invokeDetection(caller,
                     user,
                     TextModelRuntimeService.ROLE_STRATEGY,
-                    llmDetectionSystemPrompt(),
+                    reviewPrompt(caller, Template.DIAGNOSIS),
                     longFormBlockPlanningUserPrompt(article, content, text, sourceUnits),
                     0.12,
                     12000,
@@ -1634,6 +1744,7 @@ public class ContentQualityService {
             planning = parseModelJson(rawPlanning);
             plannedBlocks = normalizeLongFormModelPlannedBlocks(planning.array("blocks"), text, sourceUnits, content.contentFormat());
         } catch (Exception ex) {
+            if (caller != null) throw ex instanceof RuntimeException runtime ? runtime : new BusinessException(Code.AIGC_MODEL_OUTPUT_INVALID);
             planningError = ex.getClass().getSimpleName() + ": " + clipText(ex.getMessage(), 180);
             planning = new PayloadObject();
         }
@@ -1658,11 +1769,11 @@ public class ContentQualityService {
      * @param retry  是否重试调用
      * @return 模型原始响应
      */
-    private String invokeLongFormBlockDiagnosis(UserRefDTO user, String prompt, boolean retry) {
-        return textModelRuntimeService.invokeText(
+    private String invokeLongFormBlockDiagnosis(UserRefDTO user, String prompt, boolean retry, WorkspaceModelCaller caller) {
+        return invokeDetection(caller,
                 user,
                 TextModelRuntimeService.ROLE_STRATEGY,
-                llmDetectionSystemPrompt(),
+                reviewPrompt(caller, Template.DIAGNOSIS),
                 prompt,
                 retry ? 0.12 : 0.18,
                 5000,
@@ -3008,7 +3119,7 @@ public class ContentQualityService {
      */
     private PayloadObject normalizeLongFormBlockDiagnosis(PayloadObject rawDiagnosis, PayloadObject plannedBlock, int index, int total) {
         PayloadObject raw = rawDiagnosis == null ? new PayloadObject() : rawDiagnosis;
-        if (raw.object("block") != null) {
+        if (raw.path("block").isObject()) {
             raw = raw.object("block");
         }
         PayloadObject block = new PayloadObject(plannedBlock);
@@ -4073,7 +4184,7 @@ public class ContentQualityService {
         if (!textModelRuntimeService.ready(user, TextModelRuntimeService.ROLE_EXECUTOR)) {
             return failure(Code.TEXT_MODEL_CONFIG_INVALID);
         }
-        String rewritten = rewriteBodyByDetectionBlocks(user, account, article, sourcePayload, rewriteOptions, content.contentFormat(), content.body(), review, humanize);
+        String rewritten = rewriteBodyByDetectionBlocks(user, account, article, sourcePayload, rewriteOptions, content.contentFormat(), content.body(), review, humanize, null);
         if (rewritten == null) {
             String sourceForModel = content.body();
             HtmlProtection protection = new HtmlProtection(sourceForModel, null);
@@ -4085,7 +4196,7 @@ public class ContentQualityService {
             String raw = textModelRuntimeService.invokeText(
                     user,
                     TextModelRuntimeService.ROLE_EXECUTOR,
-                    reductionSystemPrompt(content.contentFormat()),
+                    reductionSystemPrompt(null, content.contentFormat()),
                     reductionUserPrompt(account, article, sourcePayload, rewriteOptions, content.contentFormat(), sourceForModel, review, beforeQuality, humanize),
                     0.35,
                     rewriteMaxTokens(content.body()),
@@ -4099,7 +4210,7 @@ public class ContentQualityService {
         rewritten = stripLeadingTitle(rewritten, ContentPayloads.valueOrEmpty(article.getTitle()), content.contentFormat());
         validateRewriteBody(rewritten, content.contentFormat());
         if (!humanize && shouldRepairPrescriptionResiduals(rewriteOptions)) {
-            rewritten = repairRewriteByPrescription(user, account, article, sourcePayload, rewriteOptions, content.contentFormat(), content.body(), rewritten, review);
+            rewritten = repairRewriteByPrescription(user, account, article, sourcePayload, rewriteOptions, content.contentFormat(), content.body(), rewritten, review, null);
         }
         applyReviewResult(review, content.body(), rewritten, content.contentFormat(), beforeQuality, rewriteOptions, humanize);
         PayloadArray failureReasons = review.array("rewrite_failure_reasons");
@@ -5021,7 +5132,7 @@ public class ContentQualityService {
      * @param humanize      是否人味修订
      * @return 块级修订正文；没有可用块级产出时返回 null
      */
-    private String rewriteBodyByDetectionBlocks(UserRefDTO user, PlatformAccountShellDTO account, TbArticle article, PayloadObject sourcePayload, PayloadObject options, String contentFormat, String sourceBody, PayloadObject review, boolean humanize) {
+    private String rewriteBodyByDetectionBlocks(UserRefDTO user, PlatformAccountShellDTO account, TbArticle article, PayloadObject sourcePayload, PayloadObject options, String contentFormat, String sourceBody, PayloadObject review, boolean humanize, WorkspaceModelCaller caller) {
         PayloadArray targets = initialBlockRewriteTargets(review, options, humanize);
         PayloadObject summary = initialBlockRewriteSummary(contentFormat, options, targets);
         if (targets.isEmpty()) {
@@ -5032,9 +5143,9 @@ public class ContentQualityService {
         }
         String rewritten = null;
         if ("markdown".equals(contentFormat)) {
-            rewritten = repairMarkdownBlocksByPrescription(user, account, article, sourcePayload, options, sourceBody, sourceBody, review, targets);
+            rewritten = repairMarkdownBlocksByPrescription(user, account, article, sourcePayload, options, sourceBody, sourceBody, review, targets, caller);
         } else if ("html".equals(contentFormat)) {
-            rewritten = repairHtmlBlocksByPrescription(user, account, article, sourcePayload, options, sourceBody, sourceBody, review, targets);
+            rewritten = repairHtmlBlocksByPrescription(user, account, article, sourcePayload, options, sourceBody, sourceBody, review, targets, caller);
         }
         if (rewritten == null || textChangeRatio(sourceBody, rewritten) <= 0.0001) {
             summary.put("applied", false);
@@ -5245,14 +5356,14 @@ public class ContentQualityService {
      * @param review        审阅结果
      * @return 返修后的正文；无法返修时返回首轮正文
      */
-    private String repairRewriteByPrescription(UserRefDTO user, PlatformAccountShellDTO account, TbArticle article, PayloadObject sourcePayload, PayloadObject options, String contentFormat, String beforeBody, String rewritten, PayloadObject review) {
+    private String repairRewriteByPrescription(UserRefDTO user, PlatformAccountShellDTO account, TbArticle article, PayloadObject sourcePayload, PayloadObject options, String contentFormat, String beforeBody, String rewritten, PayloadObject review, WorkspaceModelCaller caller) {
         PayloadObject firstAcceptance = prescriptionAcceptanceReview(review, beforeBody, rewritten);
         PayloadArray unresolved = firstAcceptance.array("unresolved");
         int maxRounds = maxPrescriptionRepairRounds(options);
         String current = rewritten;
         PayloadArray currentUnresolved = unresolved;
         if (currentUnresolved == null || currentUnresolved.isEmpty()) {
-            PayloadObject verification = pAcceptanceVerification(user, account, article, sourcePayload, options, contentFormat, beforeBody, current, review, firstAcceptance, new PayloadArray(), 0, maxRounds);
+            PayloadObject verification = pAcceptanceVerification(user, account, article, sourcePayload, options, contentFormat, beforeBody, current, review, firstAcceptance, new PayloadArray(), 0, maxRounds, caller);
             appendPVerification(review, verification);
             if (verification.booleanValue("pass")) {
                 return current;
@@ -5267,9 +5378,9 @@ public class ContentQualityService {
             try {
                 String repaired = null;
                 if ("markdown".equals(contentFormat)) {
-                    repaired = repairMarkdownBlocksByPrescription(user, account, article, sourcePayload, options, beforeBody, current, review, currentUnresolved);
+                    repaired = repairMarkdownBlocksByPrescription(user, account, article, sourcePayload, options, beforeBody, current, review, currentUnresolved, caller);
                 } else if ("html".equals(contentFormat)) {
-                    repaired = repairHtmlBlocksByPrescription(user, account, article, sourcePayload, options, beforeBody, current, review, currentUnresolved);
+                    repaired = repairHtmlBlocksByPrescription(user, account, article, sourcePayload, options, beforeBody, current, review, currentUnresolved, caller);
                 }
                 if (repaired == null) {
                     String sourceForModel = current;
@@ -5278,10 +5389,10 @@ public class ContentQualityService {
                         repairProtection = protectHtmlBlocks(sourceForModel);
                         sourceForModel = repairProtection.html();
                     }
-                    String raw = textModelRuntimeService.invokeText(
+                    String raw = invokeDetection(caller,
                             user,
                             TextModelRuntimeService.ROLE_EXECUTOR,
-                            reductionSystemPrompt(contentFormat),
+                            reductionSystemPrompt(caller, contentFormat),
                             prescriptionRepairUserPrompt(account, article, sourcePayload, options, contentFormat, beforeBody, sourceForModel, review, currentUnresolved),
                             0.28,
                             rewriteMaxTokens(current),
@@ -5295,7 +5406,7 @@ public class ContentQualityService {
                 repaired = stripLeadingTitle(repaired, ContentPayloads.valueOrEmpty(article.getTitle()), contentFormat);
                 validateRewriteBody(repaired, contentFormat);
                 PayloadObject finalAcceptance = prescriptionAcceptanceReview(review, beforeBody, repaired);
-                PayloadObject acceptanceVerification = pAcceptanceVerification(user, account, article, sourcePayload, options, contentFormat, beforeBody, repaired, review, finalAcceptance, currentUnresolved, round, maxRounds);
+                PayloadObject acceptanceVerification = pAcceptanceVerification(user, account, article, sourcePayload, options, contentFormat, beforeBody, repaired, review, finalAcceptance, currentUnresolved, round, maxRounds, caller);
                 verification.putAll(acceptanceVerification);
                 verification.put("applied", textChangeRatio(current, repaired) > 0.0001);
                 appendPVerification(review, verification);
@@ -5305,6 +5416,7 @@ public class ContentQualityService {
                 }
                 currentUnresolved = verificationRepairItems(verification);
             } catch (Exception ex) {
+                if (caller != null) throw ex instanceof RuntimeException runtime ? runtime : new BusinessException(Code.AIGC_REWRITE_FAILED);
                 String detail = ContentPayloads.valueOrEmpty(ex.getMessage());
                 verification.put("applied", false);
                 verification.put("pass", false);
@@ -5365,7 +5477,8 @@ public class ContentQualityService {
             PayloadObject acceptance,
             PayloadArray unresolvedBefore,
             int round,
-            int maxRounds
+            int maxRounds,
+            WorkspaceModelCaller caller
     ) {
         PayloadObject verification = basePVerification(round, maxRounds, unresolvedBefore == null ? 0 : unresolvedBefore.size());
         PayloadObject safeAcceptance = acceptance == null ? new PayloadObject() : acceptance;
@@ -5381,7 +5494,7 @@ public class ContentQualityService {
             return verification;
         }
 
-        PayloadObject blockVerification = pBlockAcceptanceVerification(user, account, article, sourcePayload, contentFormat, beforeBody, currentBody, review, round);
+        PayloadObject blockVerification = pBlockAcceptanceVerification(user, account, article, sourcePayload, contentFormat, beforeBody, currentBody, review, round, caller);
         verification.put("block_p_acceptance", blockVerification);
         if (blockVerification.intValue("target_block_count") > 0) {
             PayloadObject aggregate = blockVerification.object("p_acceptance");
@@ -5403,7 +5516,7 @@ public class ContentQualityService {
             return verification;
         }
 
-        PayloadObject verdict = llmPrescriptionAcceptance(user, account, article, sourcePayload, options, contentFormat, beforeBody, currentBody, review, round);
+        PayloadObject verdict = llmPrescriptionAcceptance(user, account, article, sourcePayload, options, contentFormat, beforeBody, currentBody, review, round, caller);
         verification.put("p_acceptance_attempted", !verdict.booleanValue("skipped"));
         verification.put("p_acceptance", pAcceptanceRecord(verdict));
         verification.put("risk_level_after", ContentPayloads.valueOrEmpty(verdict.get("risk_level_after")));
@@ -5436,7 +5549,7 @@ public class ContentQualityService {
      * @param round         返修轮次
      * @return 逐块验收记录
      */
-    private PayloadObject pBlockAcceptanceVerification(UserRefDTO user, PlatformAccountShellDTO account, TbArticle article, PayloadObject sourcePayload, String contentFormat, String beforeBody, String currentBody, PayloadObject review, int round) {
+    private PayloadObject pBlockAcceptanceVerification(UserRefDTO user, PlatformAccountShellDTO account, TbArticle article, PayloadObject sourcePayload, String contentFormat, String beforeBody, String currentBody, PayloadObject review, int round, WorkspaceModelCaller caller) {
         PayloadArray blocks = pAcceptanceTargetBlocks(review);
         PayloadObject result = new PayloadObject();
         PayloadArray records = new PayloadArray();
@@ -5448,7 +5561,7 @@ public class ContentQualityService {
         int newIssueCount = 0;
         for (int i = 0; i < blocks.size(); i++) {
             PayloadObject block = blocks.object(i);
-            PayloadObject verdict = llmBlockPrescriptionAcceptance(user, account, article, sourcePayload, contentFormat, beforeBody, currentBody, review, block, round);
+            PayloadObject verdict = llmBlockPrescriptionAcceptance(user, account, article, sourcePayload, contentFormat, beforeBody, currentBody, review, block, round, caller);
             PayloadObject normalizedVerdict = enrichBlockVerdict(verdict, block);
             if (normalizedVerdict.booleanValue("skipped")) {
                 skipped++;
@@ -5537,22 +5650,27 @@ public class ContentQualityService {
      * @param round         返修轮次
      * @return 归一化后的 P 级验收结果
      */
-    private PayloadObject llmPrescriptionAcceptance(UserRefDTO user, PlatformAccountShellDTO account, TbArticle article, PayloadObject sourcePayload, PayloadObject options, String contentFormat, String beforeBody, String currentBody, PayloadObject review, int round) {
-        if (!textModelRuntimeService.ready(user, TextModelRuntimeService.ROLE_STRATEGY)) {
+    private PayloadObject llmPrescriptionAcceptance(UserRefDTO user, PlatformAccountShellDTO account, TbArticle article, PayloadObject sourcePayload, PayloadObject options, String contentFormat, String beforeBody, String currentBody, PayloadObject review, int round, WorkspaceModelCaller caller) {
+        if (caller == null && !textModelRuntimeService.ready(user, TextModelRuntimeService.ROLE_STRATEGY)) {
             return skippedPAcceptance("P 级验收需要可用的策略模型。");
         }
         try {
-            String raw = textModelRuntimeService.invokeText(
+            String raw = invokeDetection(caller,
                     user,
                     TextModelRuntimeService.ROLE_STRATEGY,
-                    "你是文章改写验收员。只返回 JSON，不输出解释。",
+                    reviewPrompt(caller, Template.ACCEPT),
                     pAcceptanceUserPrompt(account, article, sourcePayload, contentFormat, beforeBody, currentBody, review, round),
                     0.12,
                     1400,
                     240
             );
-            return normalizePAcceptanceVerdict(parseModelJson(raw));
+            var verdict = parseModelJson(raw);
+            if (caller != null && (verdict.get("pass") == null || !verdict.get("pass").isBoolean()
+                    || verdict.get("needs_repair") == null || !verdict.get("needs_repair").isBoolean()))
+                throw new BusinessException(Code.AIGC_MODEL_OUTPUT_INVALID);
+            return normalizePAcceptanceVerdict(verdict);
         } catch (Exception ex) {
+                if (caller != null) throw ex instanceof RuntimeException runtime ? runtime : new BusinessException(Code.AIGC_REWRITE_FAILED);
             String detail = ContentPayloads.valueOrEmpty(ex.getMessage());
             return skippedPAcceptance("P 级验收调用失败：" + ex.getClass().getSimpleName() + (detail.isBlank() ? "" : "：" + clipText(detail, 160)));
         }
@@ -5573,22 +5691,27 @@ public class ContentQualityService {
      * @param round         返修轮次
      * @return 单块验收结果
      */
-    private PayloadObject llmBlockPrescriptionAcceptance(UserRefDTO user, PlatformAccountShellDTO account, TbArticle article, PayloadObject sourcePayload, String contentFormat, String beforeBody, String currentBody, PayloadObject review, PayloadObject block, int round) {
-        if (!textModelRuntimeService.ready(user, TextModelRuntimeService.ROLE_STRATEGY)) {
+    private PayloadObject llmBlockPrescriptionAcceptance(UserRefDTO user, PlatformAccountShellDTO account, TbArticle article, PayloadObject sourcePayload, String contentFormat, String beforeBody, String currentBody, PayloadObject review, PayloadObject block, int round, WorkspaceModelCaller caller) {
+        if (caller == null && !textModelRuntimeService.ready(user, TextModelRuntimeService.ROLE_STRATEGY)) {
             return skippedPAcceptance("P 级验收需要可用的策略模型。");
         }
         try {
-            String raw = textModelRuntimeService.invokeText(
+            String raw = invokeDetection(caller,
                     user,
                     TextModelRuntimeService.ROLE_STRATEGY,
-                    "你是文章改写块级验收员。只返回 JSON，不输出解释。",
+                    reviewPrompt(caller, Template.ACCEPT_BLOCK),
                     pBlockAcceptanceUserPrompt(account, article, sourcePayload, contentFormat, beforeBody, currentBody, review, block, round),
                     0.12,
                     1400,
                     240
             );
-            return normalizePAcceptanceVerdict(parseModelJson(raw));
+            var verdict = parseModelJson(raw);
+            if (caller != null && (verdict.get("pass") == null || !verdict.get("pass").isBoolean()
+                    || verdict.get("needs_repair") == null || !verdict.get("needs_repair").isBoolean()))
+                throw new BusinessException(Code.AIGC_MODEL_OUTPUT_INVALID);
+            return normalizePAcceptanceVerdict(verdict);
         } catch (Exception ex) {
+                if (caller != null) throw ex instanceof RuntimeException runtime ? runtime : new BusinessException(Code.AIGC_REWRITE_FAILED);
             String detail = ContentPayloads.valueOrEmpty(ex.getMessage());
             return skippedPAcceptance("P 级验收调用失败：" + ex.getClass().getSimpleName() + (detail.isBlank() ? "" : "：" + clipText(detail, 160)));
         }
@@ -6758,24 +6881,11 @@ public class ContentQualityService {
      * @param contentFormat 正文格式
      * @return 系统提示词
      */
-    private String reductionSystemPrompt(String contentFormat) {
+    private String reductionSystemPrompt(WorkspaceModelCaller caller, String contentFormat) {
         String output = "html".equals(contentFormat)
                 ? "只返回修订后的公众号正文 HTML 片段，不输出 html/body/head/doctype，不输出解释。"
                 : "只返回修订后的公众号正文 Markdown，不输出标题、解释、修改说明或代码块。";
-        return """
-                你是公众号成稿编辑，负责在事实、主题、结构和信息密度不漂移的前提下，降低正文里的 AI 痕迹。
-                你的任务是直接交付可发布正文，不是输出修改建议。
-
-                工作边界：
-                - 保留事实、数字、对象、因果边界和主要段落顺序。
-                - 压掉模板连接词、总结腔、宣传腔、空泛升格、模糊归因和过齐段落节奏。
-                - 不编新增案例、采访、朋友经历、后台私信、公司内部信息或素材外结论。
-                - 不把正文改短成摘要，也不要为了降 AI 大幅扩写。
-                - 标点按语义选择，不能靠连续短段或批量破折号制造真人感。
-
-                输出要求：
-                %s
-                """.formatted(output).strip();
+        return reviewPrompt(caller, Template.REWRITE) + "\n\n输出要求：\n" + output;
     }
 
     /**
@@ -6837,7 +6947,7 @@ public class ContentQualityService {
                 thirdPartyReportPromptBlock(options),
                 rewriteCasebookPrompt(rewriteCasebookCases(quality, review, 8), 8),
                 lowAiRules(),
-                clipPreserveEdges(sourceContent, rewritePromptBodyLimit(sourcePayload))
+                truthy(sourcePayload.get("workspace_exact_body")) ? sourceContent : clipPreserveEdges(sourceContent, rewritePromptBodyLimit(sourcePayload))
         ).strip();
     }
 
@@ -6999,7 +7109,7 @@ public class ContentQualityService {
      * @param unresolved    未通过验收的指导块
      * @return 合回后的 Markdown；无法定位任何块时返回 null
      */
-    private String repairMarkdownBlocksByPrescription(UserRefDTO user, PlatformAccountShellDTO account, TbArticle article, PayloadObject sourcePayload, PayloadObject options, String beforeBody, String currentBody, PayloadObject review, PayloadArray unresolved) {
+    private String repairMarkdownBlocksByPrescription(UserRefDTO user, PlatformAccountShellDTO account, TbArticle article, PayloadObject sourcePayload, PayloadObject options, String beforeBody, String currentBody, PayloadObject review, PayloadArray unresolved, WorkspaceModelCaller caller) {
         PayloadArray targets = prescriptionRepairTargets(review, unresolved);
         if (targets.isEmpty()) {
             return null;
@@ -7007,7 +7117,7 @@ public class ContentQualityService {
         String result = ContentPayloads.valueOrEmpty(currentBody);
         boolean repairedAny = false;
         int limit = blockRepairTargetLimit(options);
-        String batchRepaired = tryRepairMarkdownBlocksByBatch(user, account, article, sourcePayload, options, beforeBody, result, review, targets, limit);
+        String batchRepaired = tryRepairMarkdownBlocksByBatch(user, account, article, sourcePayload, options, beforeBody, result, review, targets, limit, caller);
         if (batchRepaired != null) {
             return batchRepaired;
         }
@@ -7017,10 +7127,10 @@ public class ContentQualityService {
             if (range == null) {
                 continue;
             }
-            String raw = textModelRuntimeService.invokeText(
+            String raw = invokeDetection(caller,
                     user,
                     TextModelRuntimeService.ROLE_EXECUTOR,
-                    markdownBlockRepairSystemPrompt(),
+                    reviewPrompt(caller, Template.MD_BLOCK),
                     markdownBlockRepairUserPrompt(account, article, sourcePayload, options, beforeBody, range.markdown(), review, target),
                     0.54,
                     Math.max(1200, Math.min(3600, (int) (range.markdown().length() * 1.8) + 800)),
@@ -7052,7 +7162,7 @@ public class ContentQualityService {
      * @param limit         最大目标数量
      * @return 批量合回后的 Markdown；批量不可用时返回 null
      */
-    private String tryRepairMarkdownBlocksByBatch(UserRefDTO user, PlatformAccountShellDTO account, TbArticle article, PayloadObject sourcePayload, PayloadObject options, String beforeBody, String currentBody, PayloadObject review, PayloadArray targets, int limit) {
+    private String tryRepairMarkdownBlocksByBatch(UserRefDTO user, PlatformAccountShellDTO account, TbArticle article, PayloadObject sourcePayload, PayloadObject options, String beforeBody, String currentBody, PayloadObject review, PayloadArray targets, int limit, WorkspaceModelCaller caller) {
         List<MarkdownBatchRepairTarget> batchTargets = markdownBatchRepairTargets(currentBody, targets, limit);
         if (batchTargets.size() <= 1 || markdownBatchRangesOverlap(batchTargets)) {
             return null;
@@ -7065,7 +7175,7 @@ public class ContentQualityService {
         int failedBatchCount = 0;
         for (int i = 0; i < batches.size(); i++) {
             List<MarkdownBatchRepairTarget> batch = batches.get(i);
-            Map<Integer, String> batchResult = invokeMarkdownBatchRepair(user, account, article, sourcePayload, options, beforeBody, review, batch, batchTargets.size(), i + 1, batches.size());
+            Map<Integer, String> batchResult = invokeMarkdownBatchRepair(user, account, article, sourcePayload, options, beforeBody, review, batch, batchTargets.size(), i + 1, batches.size(), caller);
             if (batchResult.isEmpty()) {
                 failedBatchCount++;
                 continue;
@@ -7179,16 +7289,16 @@ public class ContentQualityService {
      * @param batchCount    批次数量
      * @return 批次内目标序号到 Markdown 文本的映射
      */
-    private Map<Integer, String> invokeMarkdownBatchRepair(UserRefDTO user, PlatformAccountShellDTO account, TbArticle article, PayloadObject sourcePayload, PayloadObject options, String beforeBody, PayloadObject review, List<MarkdownBatchRepairTarget> batch, int totalTargets, int batchIndex, int batchCount) {
+    private Map<Integer, String> invokeMarkdownBatchRepair(UserRefDTO user, PlatformAccountShellDTO account, TbArticle article, PayloadObject sourcePayload, PayloadObject options, String beforeBody, PayloadObject review, List<MarkdownBatchRepairTarget> batch, int totalTargets, int batchIndex, int batchCount, WorkspaceModelCaller caller) {
         if (batch == null || batch.isEmpty()) {
             return Map.of();
         }
         int totalChars = batch.stream().mapToInt(item -> visibleCharCount(item.range().markdown())).sum();
         try {
-            String raw = textModelRuntimeService.invokeText(
+            String raw = invokeDetection(caller,
                     user,
                     TextModelRuntimeService.ROLE_EXECUTOR,
-                    markdownBatchBlockRepairSystemPrompt(),
+                    reviewPrompt(caller, Template.MD_BATCH),
                     markdownBatchBlockRepairUserPrompt(account, article, sourcePayload, options, beforeBody, review, batch, totalTargets, batchIndex, batchCount),
                     0.72,
                     fastBatchRepairMaxTokens(totalChars, batch.size()),
@@ -7196,6 +7306,7 @@ public class ContentQualityService {
             );
             return parseMarkdownBatchRepairTexts(raw, article, batch);
         } catch (RuntimeException ignored) {
+            if (caller != null) throw ignored;
             return Map.of();
         }
     }
@@ -7205,11 +7316,7 @@ public class ContentQualityService {
      *
      * @return 系统提示词
      */
-    private String markdownBatchBlockRepairSystemPrompt() {
-        return """
-                你是公众号 Markdown 正文的批量局部返工编辑。只返回 JSON，不输出完整正文、不输出解释或修改说明。
-                """.strip();
-    }
+
 
     /**
      * 构造 Markdown 批量返工用户提示词。
@@ -7495,11 +7602,7 @@ public class ContentQualityService {
      *
      * @return 系统提示词
      */
-    private String markdownBlockRepairSystemPrompt() {
-        return """
-                你是公众号正文的局部返工编辑。只返回返工后的当前 Markdown 块，不输出全文、不输出标题、不输出解释或修改说明。
-                """.strip();
-    }
+
 
     /**
      * 构造 Markdown 块级返修用户提示词。
@@ -7579,7 +7682,7 @@ public class ContentQualityService {
      * @param unresolved    未通过验收的指导块
      * @return 合回后的 HTML；无法安全定位任何块时返回 null
      */
-    private String repairHtmlBlocksByPrescription(UserRefDTO user, PlatformAccountShellDTO account, TbArticle article, PayloadObject sourcePayload, PayloadObject options, String beforeBody, String currentBody, PayloadObject review, PayloadArray unresolved) {
+    private String repairHtmlBlocksByPrescription(UserRefDTO user, PlatformAccountShellDTO account, TbArticle article, PayloadObject sourcePayload, PayloadObject options, String beforeBody, String currentBody, PayloadObject review, PayloadArray unresolved, WorkspaceModelCaller caller) {
         PayloadArray targets = prescriptionRepairTargets(review, unresolved);
         if (targets.isEmpty()) {
             return null;
@@ -7587,7 +7690,7 @@ public class ContentQualityService {
         String result = ContentPayloads.valueOrEmpty(currentBody);
         boolean repairedAny = false;
         int limit = blockRepairTargetLimit(options);
-        String batchRepaired = tryRepairHtmlBlocksByBatch(user, account, article, sourcePayload, options, beforeBody, result, review, targets, limit);
+        String batchRepaired = tryRepairHtmlBlocksByBatch(user, account, article, sourcePayload, options, beforeBody, result, review, targets, limit, caller);
         if (batchRepaired != null) {
             return batchRepaired;
         }
@@ -7598,15 +7701,16 @@ public class ContentQualityService {
                 continue;
             }
             List<String> itemIds = htmlRepairItemIds(group.ranges());
-            String raw = textModelRuntimeService.invokeText(
+            String raw = invokeDetection(caller,
                     user,
                     TextModelRuntimeService.ROLE_EXECUTOR,
-                    htmlBlockRepairSystemPrompt(),
+                    reviewPrompt(caller, Template.HTML_BLOCK),
                     htmlBlockRepairUserPrompt(account, article, sourcePayload, options, beforeBody, group, itemIds, review, target),
                     0.54,
                     Math.max(900, Math.min(3200, (int) (group.visibleText().length() * 2.2) + 900)),
                     240
             );
+            if (caller != null) requireWorkspaceRepairItems(parseModelJson(raw), itemIds);
             PayloadObject repairedTexts = parseHtmlBlockRepairTexts(raw, itemIds);
             if (repairedTexts.isEmpty()) {
                 continue;
@@ -7632,7 +7736,7 @@ public class ContentQualityService {
      * @param limit         最大目标数量
      * @return 批量合回后的 HTML；批量不可用时返回 null
      */
-    private String tryRepairHtmlBlocksByBatch(UserRefDTO user, PlatformAccountShellDTO account, TbArticle article, PayloadObject sourcePayload, PayloadObject options, String beforeBody, String currentBody, PayloadObject review, PayloadArray targets, int limit) {
+    private String tryRepairHtmlBlocksByBatch(UserRefDTO user, PlatformAccountShellDTO account, TbArticle article, PayloadObject sourcePayload, PayloadObject options, String beforeBody, String currentBody, PayloadObject review, PayloadArray targets, int limit, WorkspaceModelCaller caller) {
         List<HtmlBatchRepairTarget> batchTargets = htmlBatchRepairTargets(currentBody, targets, limit);
         if (batchTargets.size() <= 1 || htmlBatchRangesOverlap(batchTargets)) {
             return null;
@@ -7645,7 +7749,7 @@ public class ContentQualityService {
         int failedBatchCount = 0;
         for (int i = 0; i < batches.size(); i++) {
             List<HtmlBatchRepairTarget> batch = batches.get(i);
-            Map<Integer, PayloadObject> batchResult = invokeHtmlBatchRepair(user, account, article, sourcePayload, options, beforeBody, review, batch, batchTargets.size(), i + 1, batches.size());
+            Map<Integer, PayloadObject> batchResult = invokeHtmlBatchRepair(user, account, article, sourcePayload, options, beforeBody, review, batch, batchTargets.size(), i + 1, batches.size(), caller);
             if (batchResult.isEmpty()) {
                 failedBatchCount++;
                 continue;
@@ -7706,24 +7810,37 @@ public class ContentQualityService {
      * @param batchCount    批次数量
      * @return 批次内目标序号到文本映射的结果
      */
-    private Map<Integer, PayloadObject> invokeHtmlBatchRepair(UserRefDTO user, PlatformAccountShellDTO account, TbArticle article, PayloadObject sourcePayload, PayloadObject options, String beforeBody, PayloadObject review, List<HtmlBatchRepairTarget> batch, int totalTargets, int batchIndex, int batchCount) {
+    private Map<Integer, PayloadObject> invokeHtmlBatchRepair(UserRefDTO user, PlatformAccountShellDTO account, TbArticle article, PayloadObject sourcePayload, PayloadObject options, String beforeBody, PayloadObject review, List<HtmlBatchRepairTarget> batch, int totalTargets, int batchIndex, int batchCount, WorkspaceModelCaller caller) {
         if (batch == null || batch.isEmpty()) {
             return Map.of();
         }
         int totalChars = batch.stream().mapToInt(item -> visibleCharCount(item.group().visibleText())).sum();
         int totalItems = batch.stream().mapToInt(item -> item.itemIds().size()).sum();
         try {
-            String raw = textModelRuntimeService.invokeText(
+            String raw = invokeDetection(caller,
                     user,
                     TextModelRuntimeService.ROLE_EXECUTOR,
-                    htmlBatchBlockRepairSystemPrompt(),
+                    reviewPrompt(caller, Template.HTML_BATCH),
                     htmlBatchBlockRepairUserPrompt(account, article, sourcePayload, options, beforeBody, review, batch, totalTargets, batchIndex, batchCount),
                     0.72,
                     htmlBatchRepairMaxTokens(totalChars, totalItems),
                     240
             );
+            if (caller != null) {
+                var groups = parseModelJson(raw).array("groups");
+                if (groups == null || groups.size() != batch.size()) throw new BusinessException(Code.AIGC_MODEL_OUTPUT_INVALID);
+                var seen = new HashSet<Integer>();
+                for (int index = 0; index < groups.size(); index++) {
+                    var group = groups.object(index);
+                    int groupIndex = intValue(group == null ? null : group.get("index"), -1);
+                    var target = batch.stream().filter(item -> item.index() == groupIndex).findFirst().orElse(null);
+                    if (target == null || !seen.add(groupIndex)) throw new BusinessException(Code.AIGC_MODEL_OUTPUT_INVALID);
+                    requireWorkspaceRepairItems(group, target.itemIds());
+                }
+            }
             return parseHtmlBatchRepairTexts(raw, batch);
         } catch (RuntimeException ignored) {
+            if (caller != null) throw ignored;
             return Map.of();
         }
     }
@@ -7733,11 +7850,7 @@ public class ContentQualityService {
      *
      * @return 系统提示词
      */
-    private String htmlBatchBlockRepairSystemPrompt() {
-        return """
-                你是公众号 HTML 正文的批量局部返工编辑。只返回 JSON，不输出完整 HTML、不输出 Markdown、不输出解释或修改说明。
-                """.strip();
-    }
+
 
     /**
      * 构造 HTML 批量返工用户提示词。
@@ -8077,11 +8190,7 @@ public class ContentQualityService {
      *
      * @return 系统提示词
      */
-    private String htmlBlockRepairSystemPrompt() {
-        return """
-                你是公众号 HTML 正文的局部返工编辑。只返回当前文本块的 JSON，不输出完整 HTML、不输出 Markdown、不输出解释或修改说明。
-                """.strip();
-    }
+
 
     /**
      * 构造 HTML 块级返修用户提示词。
@@ -8382,14 +8491,12 @@ public class ContentQualityService {
      * @param raw     原始序号或对象
      */
     private void appendSourceIndex(List<Integer> indexes, Object raw) {
-        if (raw instanceof PayloadArray array) {
-            for (int i = 0; i < array.size(); i++) {
-                appendSourceIndex(indexes, array.get(i));
-            }
+        if (raw instanceof JsonNode node && node.isArray()) {
+            for (JsonNode value : node) appendSourceIndex(indexes, value);
             return;
         }
-        if (raw instanceof PayloadObject object) {
-            appendSourceIndex(indexes, firstNotBlank(object.get("source_index"), object.get("index"), object.get("id"), object.get("unit_index")));
+        if (raw instanceof JsonNode node && node.isObject()) {
+            appendSourceIndex(indexes, firstNotBlank(node.get("source_index"), node.get("index"), node.get("id"), node.get("unit_index")));
             return;
         }
         String text = ContentPayloads.text(raw);
@@ -8598,7 +8705,8 @@ public class ContentQualityService {
         }
         String rawText = html.substring(start, end);
         String visible = htmlText(rawText);
-        if (compactText(visible).length() < 4 || hasBlockedHtmlRepairAncestor(stack) || hasBlockHtmlRepairAncestor(stack)) {
+        boolean anchored = stack.getLast().openTag().contains("data-pip-text-node=");
+        if (compactText(visible).length() < 4 || hasBlockedHtmlRepairAncestor(stack) || !anchored && hasBlockHtmlRepairAncestor(stack)) {
             return;
         }
         String lower = rawText.toLowerCase(Locale.ROOT);
@@ -8609,7 +8717,8 @@ public class ContentQualityService {
         ranges.add(new HtmlRepairRange(
                 start,
                 end,
-                parent.tagName(),
+                anchored ? stack.stream().filter(frame -> frame.tagName().matches("h[1-6]") || Set.of("p", "li", "blockquote").contains(frame.tagName()))
+                        .reduce((first, last) -> last).orElse(parent).tagName() : parent.tagName(),
                 "",
                 "",
                 leafHtmlContext(parent, rawText),
@@ -8801,7 +8910,8 @@ public class ContentQualityService {
      */
     private boolean isSafeHtmlRepairRange(String block, String innerHtml) {
         String lowerBlock = ContentPayloads.valueOrEmpty(block).toLowerCase(Locale.ROOT);
-        if (lowerBlock.contains("data-template-block")
+        if (lowerBlock.contains("data-pip-text-node=")
+                || lowerBlock.contains("data-template-block")
                 || lowerBlock.contains("data-standard-tail")
                 || lowerBlock.contains("data-generated-inline-image")
                 || lowerBlock.contains("data-ai-inline-image-slot")
@@ -8822,7 +8932,8 @@ public class ContentQualityService {
      */
     private String replaceHtmlRange(String html, HtmlRepairRange range, String text) {
         String value = ContentPayloads.valueOrEmpty(html);
-        String replacement = escapeHtmlText(ContentPayloads.valueOrEmpty(text).strip()).replace("\n", "<br />");
+        String replacement = escapeHtmlText(ContentPayloads.valueOrEmpty(text).strip());
+        if (!range.html().contains("data-pip-text-node=")) replacement = replacement.replace("\n", "<br />");
         if (!range.textNodeOnly()) {
             replacement = range.openTag() + replacement + range.closeTag();
         }

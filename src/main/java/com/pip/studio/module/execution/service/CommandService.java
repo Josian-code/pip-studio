@@ -27,6 +27,7 @@ import com.pip.studio.module.audit.service.AuditLogService;
 import com.pip.studio.module.billing.service.BillingService;
 import com.pip.studio.module.billing.model.dto.QuotaReservationRefDTO;
 import com.pip.studio.module.billing.model.dto.CreationBudgetPolicyDTO;
+import com.pip.studio.module.execution.model.dto.WorkspaceCreationPolicyDTO;
 import com.pip.studio.module.billing.model.dto.QuotaBudgetSnapshotDTO;
 import com.pip.studio.common.enums.ContentJobTypeEnum;
 import com.pip.studio.module.execution.model.form.CommandConfirmForm;
@@ -693,6 +694,70 @@ public class CommandService {
         return result;
     }
 
+    /** 内容 Owner 为用户自带模型保存原输入确认；不创建平台钱包或托管预算。 */
+    @Transactional(rollbackFor = Exception.class)
+    public CommandRefDTO createConfirmedWorkspaceCreationRef(WorkspaceRequestContext context, Long accountId,
+            String requestId, String requestJson, WorkspaceCreationPolicyDTO policy) {
+        return createConfirmedWorkspaceActionRef(context, accountId, requestId, requestJson, policy,
+                ContentCommandTypeEnum.CREATE_FROM_BRIEF.getValue());
+    }
+
+    /** 仅开放已经接入租约和候选持久化的内容 Owner 操作。 */
+    @Transactional(rollbackFor = Exception.class)
+    public CommandRefDTO createConfirmedWorkspaceActionRef(WorkspaceRequestContext context, Long accountId,
+            String requestId, String requestJson, WorkspaceCreationPolicyDTO policy, String commandType) {
+        requireWorkspaceMember(context);
+        JsonNode request = JsonPayloads.parseJson(requestJson);
+        if (!workspaceCommandType(commandType) || policy == null || accountId != null && accountId <= 0 || requestId == null
+                || !requestId.matches(CREATION_IDEMPOTENCY_PATTERN) || requestJson == null
+                || requestJson.length() > MAX_CREATION_REQUEST_LENGTH || request == null || !request.isObject()) {
+            throw new BusinessException(Code.COMMAND_STATUS_INVALID);
+        }
+        var form = new CommandCreateForm();
+        form.setWorkspaceId(context.getWorkspaceId());
+        form.setCommandType(commandType);
+        form.setActivePlatformAccountId(accountId);
+        form.setIdempotencyKey(requestId);
+        form.setRequiresConfirmation(true);
+        form.setRiskLevel("high");
+        form.setRequestJson(request.toString());
+        form.setPolicySnapshotJson(OBJECT_MAPPER.valueToTree(policy).toString());
+        var created = createCommandRef(context.toBuilder().activePlatformAccountId(null).activePlatformKey("").build(), form);
+        var result = requireCommandRef(context.getWorkspaceId(), created.commandId());
+        if (!Objects.equals(result.commandType(), commandType) || !Objects.equals(result.operatorUserId(), context.getOperatorUserId())
+                || !Objects.equals(result.activePlatformAccountId(), accountId) || !Boolean.TRUE.equals(result.requiresConfirmation())
+                || !Objects.equals(JsonPayloads.parseJson(result.requestJson()), request)
+                || !Objects.equals(workspaceCreationPolicy(result), policy) || result.quotaReservationId() != null) {
+            throw new BusinessException(Code.COMMAND_STATUS_INVALID);
+        }
+        return result;
+    }
+
+    /** 只有内容 Owner 创建的精确自带模型策略可绕过托管钱包；普通 JSON 标志不成立。 */
+    public WorkspaceCreationPolicyDTO workspaceCreationPolicy(CommandRefDTO command) {
+        var tree = command == null ? null : JsonPayloads.parseJson(command.policySnapshotJson());
+        if (tree == null || !tree.has("modelSource")) return null;
+        if (!workspaceCommandType(command.commandType()))
+            throw new BusinessException(Code.COMMAND_STATUS_INVALID);
+        try {
+            return OBJECT_MAPPER.readerFor(WorkspaceCreationPolicyDTO.class)
+                    .with(com.fasterxml.jackson.core.JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
+                    .with(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                    .with(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                    .with(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
+                    .with(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_NUMBERS_FOR_ENUMS)
+                    .without(com.fasterxml.jackson.databind.DeserializationFeature.ACCEPT_FLOAT_AS_INT)
+                    .readValue(command.policySnapshotJson());
+        } catch (Exception exception) { throw new BusinessException(Code.COMMAND_STATUS_INVALID); }
+    }
+
+    private boolean workspaceCommandType(String value) {
+        return ContentCommandTypeEnum.CREATE_FROM_BRIEF.getValue().equals(value)
+                || BudgetedGenerationTypeEnum.ARTICLE_EDIT.getCommandType().equals(value)
+                || BudgetedGenerationTypeEnum.IMAGE_EDIT.getCommandType().equals(value)
+                || BudgetedGenerationTypeEnum.WORKBENCH_REVIEW.getCommandType().equals(value);
+    }
+
     /**
      * 串行化同空间生成准备请求并回查原 Command，供 Owner 在核对可变基线前重放。
      *
@@ -746,7 +811,8 @@ public class CommandService {
         var command = requireCommandRef(context.getWorkspaceId(), commandId);
         if (!BudgetedGenerationTypeEnum.isCommand(command.commandType())
                 || !Objects.equals(command.operatorUserId(), context.getOperatorUserId())
-                || !Objects.equals(creationBudgetPolicy(command.policySnapshotJson()).scopeHash(), scopeHash)) {
+                || !Objects.equals(workspaceCreationPolicy(command) == null
+                    ? creationBudgetPolicy(command.policySnapshotJson()).scopeHash() : workspaceCreationPolicy(command).scopeHash(), scopeHash)) {
             throw new BusinessException(Code.COMMAND_STATUS_INVALID);
         }
         if (isAwaitingConfirmation(command)) {
@@ -1309,7 +1375,7 @@ public class CommandService {
     private boolean isHighRiskCommand(String commandType) {
         return switch (blankDefault(commandType, "")) {
             case "publish.plan.execute", "publish.create_wechat_draft", "publish.create_draft", "publish.execute", "publish.auto_execute",
-                 "content.delete_draft", "content.delete_all_drafts", "content.delete_sticker_draft",
+                 "content.delete_creation_record", "content.delete_draft", "content.delete_all_drafts", "content.delete_sticker_draft",
                  "content.delete_all_sticker_drafts", "publish.delete_record", "publish.delete_records_by_kind",
                  "account.update_credential", "account.credential.maintain", "billing.change_plan", "skill.install" -> true;
             default -> false;

@@ -61,7 +61,7 @@ export interface CreationModelPreview {
   protocol: CreationModelProtocol | null;
   /** 只表示本地配置齐备，不能据此开启生成或宣称供应商验证成功。 */
   configurationReady: boolean;
-  /** 仅表示本版冻结/报价路径已接入；自带模型即使配置齐备仍为 false。 */
+  /** 仅表示对应执行路径已接入，不代表供应商已验证或免费。 */
   generationReady: boolean;
   reason: CreationModelSelectionReason;
   dataHandlingNotice: string;
@@ -111,4 +111,9 @@ export function listCreationWorkspaceModels(query: CreationWorkspaceModelQuery, 
     query: { ...query },
     signal,
   });
+}
+
+/** 读取用户在当前空间设置的角色默认模型，不回退托管模型，也不返回密钥。 */
+export function getDefaultCreationModel(query: { workspaceId: string; role: CreationModelRole }, signal?: AbortSignal) {
+  return apiGet<CreationModelPreview>("/ai/creationModel/workspaceDefault", { query, signal });
 }

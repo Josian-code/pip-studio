@@ -14,6 +14,12 @@ import org.apache.ibatis.annotations.Param;
  */
 @Mapper
 public interface TbContentItemMapper extends BaseMapper<TbContentItem> {
+    /** 从执行 Owner 给出的有界引用读取仍存在的作品，禁止扫描或跨模块联表。 */
+    List<CreativeRecordSummaryDTO> listCreativeRecordsByIds(@Param("workspaceId") Long workspaceId,
+            @Param("schemaVersion") int schemaVersion, @Param("itemIds") List<Long> itemIds, @Param("labelLimit") int labelLimit);
+    /** 锁内软删除中立作品头，保留正文版本、素材及发布引用。 */
+    int deleteCreativeRecord(@Param("workspaceId") Long workspaceId, @Param("contentItemId") Long contentItemId,
+            @Param("operatorUserId") Long operatorUserId);
     /** 从明确正文关联的不可变输入读取创作分类，不读可变 Brief 头。 */
     List<ContentCreationOriginDTO> selectCreationOrigins(
             @Param("workspaceId") Long workspaceId, @Param("bodyIds") List<Long> bodyIds);

@@ -6,6 +6,7 @@ import com.pip.studio.common.enums.CreationContentTypeEnum;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.module.content.model.dto.ContentDocumentDTO;
 import com.pip.studio.module.content.model.dto.ContentEditTextRangeDTO;
+import com.pip.studio.module.content.model.dto.ContentEditSelectionDTO;
 import com.pip.studio.module.content.service.document.ArticleDocumentCodec;
 import com.pip.studio.module.content.service.document.ImageDocumentCodec;
 import com.pip.studio.module.content.service.document.ContentDocumentCodecRegistry;
@@ -31,6 +32,29 @@ class ContentTextSelectionPatchServiceTest {
     @AfterAll
     static void closeValidation() {
         VALIDATION.close();
+    }
+
+    @Test void insertsAtBeginningMiddleAndEndWithoutReplacingTextOrDroppingMarks() throws Exception {
+        var source = paragraph("{\"type\":\"text\",\"text\":\"原文\",\"marks\":[{\"type\":\"bold\"}]}");
+        for (int offset = 0; offset <= 2; offset++) {
+            var selection = new ContentEditSelectionDTO(42L, 43L, 1L, 1L, "a".repeat(64), List.of(0, 0), offset, offset, "");
+            var result = patches.apply(source, selection, "插入", "insertAfter");
+            assertThat(result.richText().at("/content/0/content/0/text").asText())
+                    .isEqualTo("原文".substring(0, offset) + "插入" + "原文".substring(offset));
+            assertThat(result.richText().at("/content/0/content/0/marks/0/type").asText()).isEqualTo("bold");
+            invalid(() -> patches.apply(source, selection, "插入", "replace"));
+        }
+        assertThat(source.richText().at("/content/0/content/0/text").asText()).isEqualTo("原文");
+    }
+
+    @Test void emptyParagraphUsesZeroWidthRangeAndKeepsOtherParagraphs() throws Exception {
+        var source = article(2, "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\"},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"保留\"}]}]}");
+        var selection = new ContentEditSelectionDTO(42L, 43L, 1L, 1L, "a".repeat(64), null, null, null, "", 2,
+                new ContentEditTextRangeDTO(List.of(0), 0, 0, 0, 0));
+        var result = patches.apply(source, selection, "新段落", "insertAfter");
+        assertThat(result.richText().at("/content/0/content/0/text").asText()).isEqualTo("新段落");
+        assertThat(result.richText().at("/content/1/content/0/text").asText()).isEqualTo("保留");
+        invalid(() -> patches.apply(source, selection, "新段落", "replace"));
     }
 
     @Test

@@ -528,6 +528,7 @@ onMounted(async () => {
               :icon-source-url="sourceRecognition?.iconUrl"
               :recommended-type="sourceRecognition?.recommendedType"
               :preview-items="sourcePreviewItems"
+              :preview-error="sourceRecognition?.status === 'feed_pending' ? sourceRecognition.message : ''"
               recommendation-reason=""
               empty-text="此订阅源暂时没有内容，仍可订阅。"
               @update:selected-type="addRssType = $event"

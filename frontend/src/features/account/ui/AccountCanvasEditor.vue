@@ -2,11 +2,11 @@
 import { AppFormItem, AppInputNumber, AppSelect } from "@/shared/ui";
 import type { AccountCanvas } from "../api";
 
-const props = defineProps<{ value?: AccountCanvas | undefined; disabled?: boolean; label?: string }>();
+const props = defineProps<{ value?: AccountCanvas | undefined; inherited: boolean; disabled?: boolean; label?: string }>();
 const emit = defineEmits<{ "update:value": [value: AccountCanvas | undefined] }>();
-const modes = [{ value: "ratio", label: "宽高比例" }, { value: "pixels", label: "固定像素" }];
+const modes = [{ value: "inherit", label: "使用平台默认" }, { value: "ratio", label: "宽高比例" }, { value: "pixels", label: "固定像素" }];
 function changeMode(raw: unknown) {
-  emit("update:value", raw === "ratio" ? { mode: "ratio", ratioWidth: 16, ratioHeight: 9 }
+  emit("update:value", props.value && props.value.mode === raw ? { ...props.value } : raw === "ratio" ? { mode: "ratio", ratioWidth: 16, ratioHeight: 9 }
     : raw === "pixels" ? { mode: "pixels", widthPx: 1920, heightPx: 1080 } : undefined);
 }
 function changeSide(side: "width" | "height", value: number | null) {
@@ -21,7 +21,7 @@ function changeSide(side: "width" | "height", value: number | null) {
 <template>
   <div class="space-y-3">
     <AppFormItem :label="label || '默认画布'">
-      <AppSelect :value="value?.mode || ''" :options="modes" :disabled="disabled" :aria-label="label || '默认画布'" @update:value="changeMode" />
+      <AppSelect :value="inherited ? 'inherit' : value?.mode" :options="modes" :disabled="disabled" :aria-label="label || '默认画布'" @update:value="changeMode" />
     </AppFormItem>
     <div v-if="value" class="grid grid-cols-2 gap-3">
       <AppFormItem :label="value.mode === 'ratio' ? '宽比例' : '宽度（像素）'">

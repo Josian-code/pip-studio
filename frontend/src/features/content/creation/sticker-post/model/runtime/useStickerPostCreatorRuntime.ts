@@ -868,6 +868,11 @@ export function useStickerPostCreatorRuntime(options: StickerCreatorRuntimeOptio
     publishing,
     removeUploadedImage,
     selectedAccountId,
+    applyCaptionDefaults(words: number, notes: string) {
+      if (form.captionWords === context.defaults.captionWords) form.captionWords = words;
+      context.defaults.captionWords = words;
+      context.defaults.notes = notes;
+    },
     selectedImage,
     selectedImageId,
     selectedStickerSizeHint,

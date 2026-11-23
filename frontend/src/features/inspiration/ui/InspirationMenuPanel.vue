@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SocialAccountAvatar from "./content/SocialAccountAvatar.vue";
 import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import {
@@ -27,7 +28,7 @@ import {
 } from "@/shared/ui";
 import { appMessage as message } from "@/shared/lib/notification";
 import { PlatformAvatar } from "@/entities/platform";
-import { inspirationMenuPath, normalizeInspirationRoute } from "../model/route-state";
+import { inspirationMenuPath, normalizeInspirationRoute, type InspirationRouteState } from "../model/route-state";
 import { useInspirationStore } from "../model/inspiration.store";
 import { useInspirationFollowStore } from "../model/inspiration.follow.store";
 import { useInspirationSubscriptionStore } from "../model/inspiration.subscription.store";
@@ -61,6 +62,8 @@ interface SubscriptionPlatformGroup {
 
 const props = defineProps<{
   workspaceId?: InspirationTargetId | null | undefined;
+  navigation?: InspirationRouteState | undefined;
+  selectionOnly?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -82,7 +85,7 @@ const movePreviewLoading = ref(false);
 const movePreviewError = ref("");
 const cancelConfirmOpen = ref(false);
 const subscriptionActionLoading = ref(false);
-const inspirationRoute = computed(() => normalizeInspirationRoute(route.query, route.path));
+const inspirationRoute = computed(() => props.navigation ?? normalizeInspirationRoute(route.query, route.path));
 
 const inspirationTypeItems = [
   { key: "hotlist", label: "全部热榜", icon: Newspaper },
@@ -172,7 +175,7 @@ const activeSubscriptionGroupKey = computed(() => {
 });
 
 function inspirationTypePath(type: InspirationRouteType) {
-  if (type !== "hotlist") {
+  if (type !== "hotlist" && !props.selectionOnly) {
     const firstChannel = buildSubscriptionPlatformGroups(
       followStore.follows.filter((item) => item.followScene === "subscription" && item.inspirationType === type)
     )[0]?.channels[0];
@@ -423,7 +426,7 @@ watch(
 );
 
 watch(
-  [() => route.path.startsWith("/ideas"), () => props.workspaceId] as const,
+  [() => props.selectionOnly || route.path.startsWith("/ideas"), () => props.workspaceId] as const,
   ([active, workspaceId]) => {
     if (active) {
       inspirationStore.activateWorkspace(workspaceId);
@@ -482,6 +485,9 @@ watch(
         <small v-if="totalSubscriptionUnread">{{ totalSubscriptionUnread }} 未读</small>
         <small v-else>{{ subscriptionPlatformGroups.length }}</small>
       </div>
+      <AppMenuItem v-if="selectionOnly" class="studio-inspiration-follow-item"
+        :active="inspirationRoute.view === 'subscription' && !inspirationRoute.channelId && !inspirationRoute.platformId"
+        @click="emit('nav-click', inspirationMenuPath(inspirationRoute.type, { view: 'subscription' }))">全部订阅</AppMenuItem>
       <AppMenu v-if="subscriptionPlatformGroups.length" class="studio-inspiration-follow-list">
         <div v-for="item in subscriptionPlatformGroups" :key="item.key" class="studio-inspiration-subscription-group">
           <div
@@ -514,9 +520,10 @@ watch(
             </AppMenuItem>
           </div>
 
-          <AppContextMenu
+          <component
+            :is="selectionOnly ? 'div' : AppContextMenu"
             v-else
-            :items="subscriptionContextItems(item.channels[0]!)"
+            v-bind="selectionOnly ? {} : { items: subscriptionContextItems(item.channels[0]!) }"
             @select="handleSubscriptionContextAction($event, item.channels[0]!)"
           >
             <AppMenuItem
@@ -524,9 +531,12 @@ watch(
               :active="isSubscriptionChannelActive(item.channels[0]!)"
               @click="emit('nav-click', subscriptionChannelPath(item.channels[0]!))"
             >
-              <PlatformAvatar
+              <SocialAccountAvatar
+                channel-icon
                 :name="item.channels[0]?.name || item.name"
-                :src="item.platformLogoSourceUrl || item.channels[0]?.iconSourceUrl || item.iconSourceUrl"
+                :source="item.channels[0]?.sourceUrl"
+                :original="item.channels[0]?.iconSourceUrl"
+                :platform="item.platformLogoSourceUrl || item.channels[0]?.platformLogoSourceUrl"
                 size="small"
               />
               <span class="studio-inspiration-follow-copy">
@@ -537,7 +547,7 @@ watch(
               </span>
               <span v-if="item.unreadCount" class="studio-inspiration-unread">{{ unreadLabel(item.unreadCount) }}</span>
             </AppMenuItem>
-          </AppContextMenu>
+          </component>
 
           <div
             v-if="(item.category || (item.platformId && item.channelCount > 1)) && isSubscriptionGroupExpanded(item)"
@@ -545,10 +555,11 @@ watch(
             role="group"
             :aria-label="`${item.name}订阅频道`"
           >
-            <AppContextMenu
+            <component
+              :is="selectionOnly ? 'div' : AppContextMenu"
               v-for="channel in item.channels"
               :key="channel.followId"
-              :items="subscriptionContextItems(channel)"
+              v-bind="selectionOnly ? {} : { items: subscriptionContextItems(channel) }"
               @select="handleSubscriptionContextAction($event, channel)"
             >
               <AppMenuItem
@@ -556,9 +567,12 @@ watch(
                 :active="isSubscriptionChannelActive(channel)"
                 @click="emit('nav-click', subscriptionChannelPath(channel))"
               >
-                <PlatformAvatar
+                <SocialAccountAvatar
+                  channel-icon
                   :name="channel.name"
-                  :src="item.platformLogoSourceUrl || channel.platformLogoSourceUrl || channel.iconSourceUrl"
+                  :source="channel.sourceUrl"
+                  :platform="channel.platformLogoSourceUrl || item.platformLogoSourceUrl"
+                  :original="channel.iconSourceUrl"
                   size="small"
                 />
                 <span class="studio-inspiration-follow-copy">
@@ -568,7 +582,7 @@ watch(
                   unreadLabel(channel.unreadCount)
                 }}</span>
               </AppMenuItem>
-            </AppContextMenu>
+            </component>
           </div>
         </div>
       </AppMenu>
@@ -576,6 +590,7 @@ watch(
     </section>
 
     <AppButton
+      v-if="!selectionOnly"
       class="studio-inspiration-add"
       type="primary"
       @click="emit('nav-click', `/ideas/discover?type=${encodeURIComponent(inspirationRoute.type)}&mode=popular`)"

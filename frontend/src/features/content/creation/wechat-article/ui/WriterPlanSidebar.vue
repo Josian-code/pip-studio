@@ -73,7 +73,7 @@ function componentTitle(component: ContentPlanComponentItem) {
 
 <template>
   <aside class="writer-plan-sidebar">
-    <div class="writer-plan-sidebar-head">
+    <div v-if="plan" class="writer-plan-sidebar-head">
       <strong>文章大纲</strong>
       <span>按这次写作规划查看章节、插图和内容重点。</span>
     </div>
@@ -83,7 +83,26 @@ function componentTitle(component: ContentPlanComponentItem) {
       <span>正在生成文章规划、章节结构和内容重点</span>
     </div>
 
+    <div v-if="manualOutlineItems.length" class="writer-plan-block writer-plan-section-block">
+      <div class="writer-plan-section-title"><span>正文结构</span><AppTag>{{ manualOutlineItems.length }} 项</AppTag></div>
+      <ol class="writer-plan-section-list" aria-label="当前文章目录">
+        <li v-for="(item, index) in manualOutlineItems" :key="index">
+          <button type="button" class="writer-plan-section outline-entry" :disabled="item.sourceIndex == null"
+            @click="emit('scroll-section', { sourceIndex: item.sourceIndex }, index)">
+            <span class="writer-plan-section-head"><span>{{ contentPlanSectionNumber(index) }}</span><strong>{{ item.title }}</strong><AppTag>{{ item.label }}</AppTag></span>
+          </button>
+        </li>
+      </ol>
+    </div>
     <div v-if="plan" class="writer-plan-panel">
+      <div v-if="plan.webSearch" class="writer-plan-block">
+        <strong>参考资料</strong>
+        <p v-if="!plan.webSearch.completed">当前模型不支持联网搜索，本次使用已有资料。</p>
+        <p v-else-if="!plan.webSearch.sources.length">已完成联网搜索，未返回可引用的来源。</p>
+        <p v-for="source in plan.webSearch.sources" :key="source.url">
+          <a :href="source.url" target="_blank" rel="noopener noreferrer">{{ source.title || source.url }}</a>
+        </p>
+      </div>
       <div v-if="highlights.length" class="writer-plan-highlight-list">
         <div v-for="item in highlights" :key="item.label" class="writer-plan-highlight">
           <span>{{ item.label }}</span>
@@ -220,45 +239,7 @@ function componentTitle(component: ContentPlanComponentItem) {
         </div>
       </div>
     </div>
-    <div v-else class="writer-plan-empty">
-      <div class="writer-plan-manual-intro">
-        <span>公众号写作小技巧</span>
-        <strong>自由写作时先把阅读路径搭清楚</strong>
-        <p>全新创作不生成 AI 大纲，这里放写公众号时常用的检查点。右侧组件库负责搭版式，中间预览区直接写正文。</p>
-      </div>
-      <div class="writer-plan-manual-list">
-        <div
-          v-for="item in writingTips"
-          :key="`${item.label}-${item.title}`"
-          class="writer-plan-section writer-plan-section-manual"
-        >
-          <div class="writer-plan-section-head">
-            <span>{{ item.label }}</span>
-            <strong>{{ item.title }}</strong>
-          </div>
-          <p>{{ item.desc }}</p>
-        </div>
-      </div>
-      <div v-if="manualOutlineItems.length" class="writer-plan-manual-outline">
-        <div class="writer-plan-manual-outline-head">
-          <strong>当前手写结构</strong>
-          <span>来自正文标题</span>
-        </div>
-        <div class="writer-plan-manual-list">
-          <div
-            v-for="item in manualOutlineItems"
-            :key="`outline-${item.label}-${item.title}`"
-            class="writer-plan-section writer-plan-section-manual"
-          >
-            <div class="writer-plan-section-head">
-              <span>{{ item.label }}</span>
-              <strong>{{ item.title }}</strong>
-            </div>
-            <p>{{ item.desc }}</p>
-          </div>
-        </div>
-      </div>
-    </div>
+    <p v-else-if="!planningActive && !manualOutlineItems.length" class="writer-plan-empty">开始写作后，这里会显示文章目录。</p>
   </aside>
 </template>
 

@@ -3,7 +3,6 @@ package com.pip.studio.module.execution.service;
 import com.pip.studio.common.enums.HotspotJobTypeEnum;
 import com.pip.studio.common.telemetry.HotspotCollectionTelemetry;
 import com.pip.studio.config.redis.RedisConstant;
-import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import com.pip.studio.module.execution.model.dto.QueueSettingsSnapshot;
 import lombok.extern.slf4j.Slf4j;
@@ -12,6 +11,9 @@ import org.redisson.api.RedissonClient;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Service;
 
@@ -74,9 +76,9 @@ public class JobRedisQueueWorkerService {
     }
 
     /**
-     * 应用启动后注册 Redis 队列消费者。Redisson 未启用时不启动消费者，避免无 Redis 环境启动失败。
+     * 应用启动成功后才消费任务，避免端口绑定失败时仍领取任务并访问已关闭的数据库连接池。
      */
-    @PostConstruct
+    @EventListener(ApplicationReadyEvent.class)
     public void startConsumers() {
         RedissonClient redissonClient = redissonClientProvider.getIfAvailable();
         if (redissonClient == null || !started.compareAndSet(false, true)) {
@@ -109,8 +111,9 @@ public class JobRedisQueueWorkerService {
     }
 
     /**
-     * 应用停机时请求消费者退出阻塞循环。
+     * 容器关闭时先退出消费循环，让线程池在数据库等依赖销毁前完成停机。
      */
+    @EventListener(ContextClosedEvent.class)
     @PreDestroy
     public void stopConsumers() {
         stopping = true;

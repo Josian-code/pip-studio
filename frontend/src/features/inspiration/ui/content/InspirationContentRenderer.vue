@@ -4,6 +4,7 @@ import { computed, onMounted } from "vue";
 import type { InspirationSubscriptionDetail } from "../../api";
 import { requiresInspirationMediaStream } from "../../api/subscription.api";
 import { subscriptionContentMediaUrls } from "../../lib/subscription-content-sanitizer";
+import { socialBody } from "../../lib/social-post";
 import { useActiveMediaController } from "../../model/useActiveMediaController";
 import ArticleContentDetail from "./ArticleContentDetail.vue";
 import AudioContentDetail from "./AudioContentDetail.vue";
@@ -20,6 +21,10 @@ const props = withDefaults(defineProps<{
   bodyOnly: false,
 });
 const { deactivateAudio, deactivateVideo } = useActiveMediaController();
+const detail = computed(() => {
+  const body = socialBody(props.detail);
+  return body === props.detail.contentBody ? props.detail : { ...props.detail, contentBody: body };
+});
 
 onMounted(() => {
   // 详情媒体只能由用户主动启动，打开详情时先终止列表中的悬浮预览和音频。

@@ -1,8 +1,12 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import { RouterLink } from "vue-router";
 import { FilePenLine } from "lucide-vue-next";
 
 import { AppModal } from "@/shared/ui";
+import { useWriterWorkbenchHost } from "../engine/runtime/writerWorkbenchHost";
+
+const host = useWriterWorkbenchHost();
 
 import type { ContentPlanImageItem, UploadListItem } from "../types/articleWriterViewTypes";
 import { clampPreviewImageWidthPercent } from "../lib/previewImageSizing";
@@ -158,6 +162,9 @@ function switchMode(mode: string, event: MouseEvent) {
           调整大小
         </button>
       </div>
+      <p v-if="mode === 'prompt' && host">使用你配置的图片模型，生成后可审阅并采用。
+        <RouterLink to="/settings?section=models&modelType=image">配置图片模型</RouterLink>
+      </p>
       <label v-if="mode === 'prompt'">
         <span>图片提示词</span>
         <textarea

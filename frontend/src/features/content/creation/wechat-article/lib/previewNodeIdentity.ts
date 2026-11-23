@@ -38,7 +38,10 @@ export function previewNodeKey(node: unknown, options: PreviewNodeKeyOptions = {
     return previewNodeKey(root, options);
   }
   const assetId = element.getAttribute("data-template-asset-id");
-  if (assetId) return `asset:${assetId}`;
+  if (assetId) {
+    const position = element.getAttribute("data-preview-source-index") ?? element.getAttribute("data-preview-block-index");
+    return position === null ? `asset:${assetId}` : `asset:${assetId}:${position}`;
+  }
   const target = element.getAttribute("data-preview-target");
   if (target) return `target:${target}`;
   const sourceIndex = element.getAttribute("data-preview-source-index");

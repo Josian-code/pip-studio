@@ -51,7 +51,7 @@ public class CreativeRequirementService {
                 language, trim(input.writingPersona()), trim(input.writingStyle()), trim(input.visualStyle()),
                 trim(input.tone()), trim(input.notes()), normalizeList(input.topics()), normalizeList(input.avoidTerms()),
                 normalizeList(input.mustPreserve()), input.widthPx(), input.heightPx(), input.imageCount(),
-                input.requestTranscript(), input.targetWords(), input.paragraphCount());
+                input.requestTranscript(), input.targetWords(), input.paragraphCount(), normalizeMedia(input.mediaPreferences()), input.articleImageCount());
     }
 
     /**
@@ -66,6 +66,8 @@ public class CreativeRequirementService {
         var account = snapshot == null ? null : snapshot.profile();
         var inherited = accountRequirements(account);
         var media = selectMedia(account, input, contentType);
+        var imageStyle = contentType == CreationContentTypeEnum.IMAGE && input.mediaPreferences() != null
+                && input.mediaPreferences().image() != null ? input.mediaPreferences().image().style() : null;
         var defaults = selectDefaults(snapshot, input, contentType);
         var image = defaults == null ? null : defaults.image();
         var canvas = image == null ? null : image.canvas();
@@ -92,10 +94,11 @@ public class CreativeRequirementService {
                 choose(CreativeRequirementFieldEnum.DOMAIN, input.domain(), inherited.domain(), "", origins),
                 choose(CreativeRequirementFieldEnum.LANGUAGE_TAG, input.languageTag(), inherited.languageTag(), "", origins),
                 choose(CreativeRequirementFieldEnum.WRITING_PERSONA, input.writingPersona(), inherited.writingPersona(), "", origins),
-                choose(CreativeRequirementFieldEnum.WRITING_STYLE, input.writingStyle(), inherited.writingStyle(), "", origins),
-                choose(CreativeRequirementFieldEnum.VISUAL_STYLE, input.visualStyle(), inherited.visualStyle(), "", origins),
+                contentType == CreationContentTypeEnum.IMAGE ? null : choose(CreativeRequirementFieldEnum.WRITING_STYLE, input.writingStyle(), inherited.writingStyle(), "", origins),
+                choose(CreativeRequirementFieldEnum.VISUAL_STYLE, imageStyle != null ? imageStyle : input.visualStyle(),
+                        inherited.visualStyle(), "", origins),
                 choose(CreativeRequirementFieldEnum.TONE, input.tone(), inherited.tone(), "", origins),
-                choose(CreativeRequirementFieldEnum.NOTES, input.notes(), inherited.notes(), "", origins),
+                sceneNotes(choose(CreativeRequirementFieldEnum.NOTES, input.notes(), inherited.notes(), "", origins), contentType, snapshot),
                 choose(CreativeRequirementFieldEnum.TOPICS, input.topics(), inherited.topics(), List.of(), origins),
                 choose(CreativeRequirementFieldEnum.AVOID_TERMS, input.avoidTerms(), inherited.avoidTerms(), List.of(), origins),
                 preserve,
@@ -106,10 +109,12 @@ public class CreativeRequirementService {
                 chooseDefault(CreativeRequirementFieldEnum.IMAGE_COUNT, input.imageCount(),
                         accountImage == null ? null : accountImage.imageCount(), platformImage == null ? null : platformImage.imageCount(), origins),
                 input.requestTranscript(),
-                chooseDefault(CreativeRequirementFieldEnum.TARGET_WORDS, input.targetWords(),
+                contentType == CreationContentTypeEnum.IMAGE ? null : chooseDefault(CreativeRequirementFieldEnum.TARGET_WORDS, input.targetWords(),
                         accountArticle == null ? null : accountArticle.targetWords(), platformArticle == null ? null : platformArticle.targetWords(), origins),
-                chooseDefault(CreativeRequirementFieldEnum.PARAGRAPH_COUNT, input.paragraphCount(),
-                        accountArticle == null ? null : accountArticle.paragraphCount(), platformArticle == null ? null : platformArticle.paragraphCount(), origins));
+                contentType == CreationContentTypeEnum.IMAGE ? null : chooseDefault(CreativeRequirementFieldEnum.PARAGRAPH_COUNT, input.paragraphCount(),
+                        accountArticle == null ? null : accountArticle.paragraphCount(), platformArticle == null ? null : platformArticle.paragraphCount(), origins), null,
+                contentType != CreationContentTypeEnum.ARTICLE ? null : chooseDefault(CreativeRequirementFieldEnum.ARTICLE_IMAGE_COUNT, input.articleImageCount(),
+                        accountArticle == null ? null : accountArticle.imageCount(), platformArticle == null ? null : platformArticle.imageCount(), origins));
         List<CreativeBriefIssueEnum> issues = new ArrayList<>();
         if ((effective.widthPx() == null) != (effective.heightPx() == null)) {
             issues.add(CreativeBriefIssueEnum.DIMENSIONS_INCOMPLETE);
@@ -120,8 +125,7 @@ public class CreativeRequirementService {
                         .map(term -> term.toLowerCase(Locale.ROOT)).anyMatch(value::contains))) {
             issues.add(CreativeBriefIssueEnum.PRESERVATION_CONFLICT);
         }
-        if (media != null) origins.add(new CreativeRequirementMergeDTO.FieldOrigin(
-                CreativeRequirementFieldEnum.MEDIA_PREFERENCES, CreativeRequirementOriginEnum.ACCOUNT, false));
+        if (media != null) addMediaOrigins(input, account, contentType, origins);
         if (defaults != null) {
             var countOrigin = defaultOrigin(accountImage == null ? null : accountImage.imageCount(),
                     platformImage == null ? null : platformImage.imageCount());
@@ -188,24 +192,86 @@ public class CreativeRequirementService {
         return image;
     }
 
-    /** 只采用当前已实现媒介模块；本次明确要求可清除软偏好，未来模块绝不进入现有 Prompt。 */
-    private AccountProfileSpecDTO.MediaPreferences selectMedia(AccountProfileSpecDTO account,
+    /** 只采用当前媒介，逐字段覆盖；供冻结恢复复核原快照，不读取当前账号。 */
+    static AccountProfileSpecDTO.MediaPreferences selectMedia(AccountProfileSpecDTO account,
             CreativeRequirementsDTO input, CreationContentTypeEnum contentType) {
-        if (account == null || account.mediaPreferences() == null) return null;
-        var preferences = account.mediaPreferences();
-        if (contentType == CreationContentTypeEnum.ARTICLE && preferences.text() != null) {
-            return new AccountProfileSpecDTO.MediaPreferences(preferences.text(), null, null, null, null);
+        var preferences = account == null ? null : account.mediaPreferences();
+        var overrides = input.mediaPreferences();
+        if (contentType == CreationContentTypeEnum.ARTICLE) {
+            var text = preferences == null ? null : preferences.text();
+            var user = overrides == null ? null : overrides.text();
+            if (user == null) return text == null ? null
+                    : new AccountProfileSpecDTO.MediaPreferences(text, null, null, null, null);
+            var selected = new AccountProfileSpecDTO.TextPreferences(
+                    inherit(user.structure(), text == null ? null : text.structure()),
+                    inherit(user.lengthPreference(), text == null ? null : text.lengthPreference()),
+                    inherit(user.referenceStyle(), text == null ? null : text.referenceStyle()));
+            return new AccountProfileSpecDTO.MediaPreferences(selected, null, null, null, null);
         }
-        if (contentType != CreationContentTypeEnum.IMAGE || preferences.image() == null) return null;
-        var image = preferences.image();
+        if (contentType != CreationContentTypeEnum.IMAGE) return null;
+        var image = preferences == null ? null : preferences.image();
+        var user = overrides == null ? null : overrides.image();
+        if (image == null && user == null) return null;
         var selected = new AccountProfileSpecDTO.ImagePreferences(
-                input.visualStyle() == null ? image.style() : null,
-                image.composition(),
+                user != null && user.style() != null ? user.style()
+                        : input.visualStyle() == null && image != null ? image.style() : null,
+                inherit(user == null ? null : user.composition(), image == null ? null : image.composition()),
                 null, null);
         if (selected.style() == null && selected.composition() == null && selected.aspectRatio() == null && selected.imageCount() == null) {
             return null;
         }
         return new AccountProfileSpecDTO.MediaPreferences(null, selected, null, null, null);
+    }
+
+    /** null 继承，空字符串是明确覆盖；空模块不改变历史输入序列化。 */
+    private CreativeRequirementsDTO.MediaPreferences normalizeMedia(CreativeRequirementsDTO.MediaPreferences value) {
+        if (value == null) return null;
+        var text = value.text() == null ? null : new CreativeRequirementsDTO.TextPreferences(
+                trim(value.text().structure()), trim(value.text().lengthPreference()), trim(value.text().referenceStyle()));
+        if (text != null && text.structure() == null && text.lengthPreference() == null && text.referenceStyle() == null) text = null;
+        var image = value.image() == null ? null : new CreativeRequirementsDTO.ImagePreferences(
+                trim(value.image().style()), trim(value.image().composition()));
+        if (image != null && image.style() == null && image.composition() == null) image = null;
+        return text == null && image == null ? null : new CreativeRequirementsDTO.MediaPreferences(text, image);
+    }
+
+    private static <T> T inherit(T user, T account) { return user != null ? user : account; }
+
+    /** 来源按实际字段标记，恢复默认不会伪装成本次明确选择。 */
+    private void addMediaOrigins(CreativeRequirementsDTO input, AccountProfileSpecDTO account, CreationContentTypeEnum type,
+            List<CreativeRequirementMergeDTO.FieldOrigin> origins) {
+        var media = account == null ? null : account.mediaPreferences();
+        var overrides = input.mediaPreferences();
+        List<CreativeRequirementMergeDTO.FieldOrigin> fields = new ArrayList<>();
+        if (type == CreationContentTypeEnum.ARTICLE) {
+            var inherited = media == null ? null : media.text();
+            var user = overrides == null ? null : overrides.text();
+            mediaOrigin(CreativeRequirementFieldEnum.TEXT_STRUCTURE, user == null ? null : user.structure(),
+                    inherited == null ? null : inherited.structure(), fields);
+            mediaOrigin(CreativeRequirementFieldEnum.TEXT_LENGTH_PREFERENCE, user == null ? null : user.lengthPreference(),
+                    inherited == null ? null : inherited.lengthPreference(), fields);
+            mediaOrigin(CreativeRequirementFieldEnum.TEXT_REFERENCE_STYLE, user == null ? null : user.referenceStyle(),
+                    inherited == null ? null : inherited.referenceStyle(), fields);
+        } else if (type == CreationContentTypeEnum.IMAGE) {
+            var inherited = media == null ? null : media.image();
+            var user = overrides == null ? null : overrides.image();
+            mediaOrigin(CreativeRequirementFieldEnum.IMAGE_STYLE, user == null ? null : user.style(),
+                    input.visualStyle() != null || inherited == null ? null : inherited.style(), fields);
+            mediaOrigin(CreativeRequirementFieldEnum.IMAGE_COMPOSITION, user == null ? null : user.composition(),
+                    inherited == null ? null : inherited.composition(), fields);
+        }
+        boolean user = fields.stream().anyMatch(field -> field.origin() == CreativeRequirementOriginEnum.USER);
+        boolean inherited = fields.stream().anyMatch(field -> field.origin() == CreativeRequirementOriginEnum.ACCOUNT);
+        var origin = user ? inherited ? CreativeRequirementOriginEnum.COMBINED : CreativeRequirementOriginEnum.USER
+                : CreativeRequirementOriginEnum.ACCOUNT;
+        origins.add(new CreativeRequirementMergeDTO.FieldOrigin(CreativeRequirementFieldEnum.MEDIA_PREFERENCES, origin, false));
+        origins.addAll(fields);
+    }
+
+    private void mediaOrigin(CreativeRequirementFieldEnum field, String user, String inherited,
+            List<CreativeRequirementMergeDTO.FieldOrigin> origins) {
+        origins.add(new CreativeRequirementMergeDTO.FieldOrigin(field, user != null ? CreativeRequirementOriginEnum.USER
+                : inherited != null && !inherited.isBlank() ? CreativeRequirementOriginEnum.ACCOUNT : CreativeRequirementOriginEnum.DEFAULT, false));
     }
 
     private CreativeRequirementsDTO accountRequirements(AccountProfileSpecDTO account) {
@@ -255,6 +321,18 @@ public class CreativeRequirementService {
 
     private List<String> list(List<String> values) {
         return values == null ? List.of() : values;
+    }
+
+    private static final java.util.regex.Pattern TAIL_LINE = java.util.regex.Pattern.compile(
+            "^\\s*(?:自动追加|文末)?(关注|风险)(?:提示(?:文案)?|文案)\\s*[:：=].*$");
+
+    private String sceneNotes(String notes, CreationContentTypeEnum type, AccountProfileSnapshotDTO snapshot) {
+        boolean article = type == CreationContentTypeEnum.ARTICLE;
+        if (article && snapshot != null && "wechat_mp".equals(snapshot.platformKey())) return notes;
+        return notes.lines().filter(line -> {
+            var tail = TAIL_LINE.matcher(line);
+            return !tail.matches() || article && "风险".equals(tail.group(1));
+        }).collect(java.util.stream.Collectors.joining("\n"));
     }
 
     private String trim(String value) {

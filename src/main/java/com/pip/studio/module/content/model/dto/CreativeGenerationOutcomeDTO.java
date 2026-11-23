@@ -15,5 +15,5 @@ public record CreativeGenerationOutcomeDTO(
         @NotNull @Positive @JsonSerialize(using = ToStringSerializer.class)
         @Schema(description = "独立候选正文 ID") Long candidateBodyId,
         @NotNull @Pattern(regexp = "[a-f0-9]{64}") @Schema(description = "候选正文摘要") String bodyHash,
-        @NotNull @Schema(description = "生成完成时的步骤计量状态，预算另行查询") QuotaStepStatusEnum meteringStatus) {
+        @Schema(description = "托管生成完成时步骤计量；自带模型为空，供应商账单独立于平台额度") QuotaStepStatusEnum meteringStatus) {
 }

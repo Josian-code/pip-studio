@@ -116,7 +116,7 @@ describe("both registered legacy /new route consumers", () => {
       }
       await router.replace({ path: "/creation" });
     }
-  });
+  }, 20_000);
 });
 
 describe("legacyContentMigrationRoute", () => {

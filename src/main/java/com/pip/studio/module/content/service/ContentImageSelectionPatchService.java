@@ -114,7 +114,8 @@ public class ContentImageSelectionPatchService {
             case CROP -> throw new BusinessException(Code.CONTENT_REVISION_INVALID, "裁切请使用确定性裁切动作");
         }
         return documents.validate(new ContentDocumentDTO(schema, original.contentType(), original.presentationSubtype(),
-                original.title(), original.summary(), original.markdown(), media, tree), false);
+                original.title(), original.summary(), original.markdown(), media, tree,
+                original.mediaAssets(), original.contentPlan()), false);
     }
 
     /**

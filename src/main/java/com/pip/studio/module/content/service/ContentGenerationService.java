@@ -1,6 +1,7 @@
 package com.pip.studio.module.content.service;
 
 import cn.hutool.crypto.digest.DigestUtil;
+import com.pip.studio.module.content.service.CreationPromptLibrary.Template;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -81,6 +82,10 @@ import java.util.regex.Pattern;
 @Service
 @RequiredArgsConstructor
 public class ContentGenerationService {
+    private java.util.function.Function<Template, String> promptText = Template::original;
+    @org.springframework.beans.factory.annotation.Autowired
+    void configurePrompts(CreationPromptLibrary library) { promptText = library::resolve; }
+
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
@@ -1479,18 +1484,7 @@ public class ContentGenerationService {
      * @return 系统提示词
      */
     private String structuredSlotSystemPrompt(String sourceType, String titleLock) {
-        return """
-                你是严谨的 JSON 内容填槽器。只返回 JSON。
-
-                JSON 内容填槽协议：
-                - 你要直接写最终正文内容，再放进 JSON 槽位；不要把关键判断和正文质感留给后续改写。
-                - 槽位顺序不是八股结构，每节写法要按内容差异变化。
-                - 结构规划里的 heading 是内部标签，不是必须照抄的正文标题；写最终 heading 时必须按正文语气重新拟定。
-                - lead_paragraphs 必须是真实开场正文，先用具体信息交代最小背景；不要让文章一开头就是悬空判断、小标题、加粗导语或引用块。
-                - paragraphs 必须是成稿自然段，不要继承参考材料的一句话一段排版；每个主体 paragraph 通常承载 2-4 句和一个完整逻辑。
-                - 标点按语境选择：轻承接或自然停顿可用逗号，解释说明可用冒号；破折号只用于必要插入、语义突转或引语语气，不要把普通承接批量写成“—/——”。
-                - 模板组件只在内容需要时使用；优先服从第一阶段 component_plan 里的 component_id、component_type 和插入位置，没有真实内容需求就不要额外新增结构组件。
-
+        return promptText.apply(Template.SLOT_BODY) + "\n\n" + """
                 低 AI 写作底线：
                 %s
 
@@ -1671,20 +1665,7 @@ public class ContentGenerationService {
         String output = "html".equals(contentFormat)
                 ? "只返回修订后的公众号正文 HTML 片段，不输出 html/body/head/doctype，不输出解释。"
                 : "只返回修订后的公众号正文 Markdown，不输出标题、解释、修改说明或代码块。";
-        return """
-                你是公众号成稿编辑，负责在事实、主题、结构和信息密度不漂移的前提下，降低正文里的 AI 痕迹。
-                你的任务是直接交付可发布正文，不是输出修改建议。
-
-                工作边界：
-                - 保留事实、数字、对象、因果边界和主要段落顺序。
-                - 压掉模板连接词、总结腔、宣传腔、空泛升格、模糊归因和过齐段落节奏。
-                - 不编新增案例、采访、朋友经历、后台私信、公司内部信息或素材外结论。
-                - 不把正文改短成摘要，也不要为了降 AI 大幅扩写。
-                - 标点按语义选择，不能靠连续短段或批量破折号制造真人感。
-
-                输出要求：
-                %s
-                """.formatted(output).strip();
+        return promptText.apply(Template.REWRITE) + "\n\n输出要求：\n" + output;
     }
 
     /**
@@ -3189,10 +3170,7 @@ public class ContentGenerationService {
      * @return 系统提示词
      */
     private String generationSystemPrompt(String sourceType, String contentFormat, String titleLock, PayloadObject payload) {
-        return """
-                你是公众号主笔，负责直接交付可发布正文。
-                先写文章内核，再考虑结构和组件；不要像资料整理助手、新闻摘要助手或模板填空工具。
-
+        return promptText.apply(Template.LEGACY_BODY) + "\n\n" + """
                 生成入口：%s
                 具体写作身份、目标读者、语气、账号定位、素材和输出边界以本次用户提示词为准，必须优先服从。
 
@@ -6556,7 +6534,7 @@ public class ContentGenerationService {
     private String htmlSlotPlanSystemPrompt(PayloadObject payload, PayloadObject fallback) {
         int expectedSections = fallback == null || fallback.array("sections") == null ? 2 : Math.max(2, fallback.array("sections").size());
         return joinPromptSections(List.of(
-                "你是通用写作规划器。只返回 JSON。",
+                promptText.apply(Template.SLOT_PLAN),
                 promptSection("通用写作规划协议", htmlSlotPlannerSystemContract()),
                 promptSection("组件选择规则", htmlSlotPlanComponentRules()),
                 promptSection("输出 JSON 结构", htmlSlotPlanOutputSchema()),
@@ -6570,16 +6548,7 @@ public class ContentGenerationService {
      * @return 通用规划协议文本
      */
     private String htmlSlotPlannerSystemContract() {
-        return """
-                - 只输出给写作生成阶段使用的写作备忘 JSON；不写成稿、不拟最终段落标题、不模仿文风。
-                - 规划只解决：账号配置如何落到本篇、文章内核、素材/事实边界、可选展开方向、组件边界和文中插图计划。
-                - 规划字段只写内容任务和事实边界，不写可直接放进正文的句子；opening_move、content_tension、goal、rhythm_note 都不能写成带文风示范的成稿表达。
-                - 规划里的标点、断句和节奏词会影响第二阶段落笔，所以不要在规划字段里示范用同一种连接符串起事实、解释和判断的句式；需要说明关系时，用短语、冒号或拆句表达。
-                - 所有自然语言字段必须使用中文；英文只保留必要的公司名、产品名、模型名、英文缩写和单位。
-                - 只能使用素材和账号配置支持的事实；不要补写素材没有的数据、采访、内部动机、因果链或确定性结论。
-                - 模板只提供视觉承载方式，不决定文章逻辑；不要规划封面图、标题占位、作者栏、模板示例文案或渲染层标签/样式。
-                - 只返回一个合法 JSON 对象，不输出 Markdown、代码块、解释、检查过程或成稿内容。
-                """.strip();
+        return ArticleContentPlanService.htmlSlotPlannerSystemContract();
     }
 
     /**
@@ -6656,92 +6625,7 @@ public class ContentGenerationService {
      * @return JSON 结构说明
      */
     private String htmlSlotPlanOutputSchema() {
-        return """
-                {
-                  "account_contract": {
-                    "audience_lens": "本篇具体读者和关注点",
-                    "persona_moves": {
-                      "opening": "开头取向",
-                      "evidence_order": "事实/数据展开顺序",
-                      "rhythm": "段落节奏取向",
-                      "ending": "收尾取向"
-                    },
-                    "voice_rules": "本篇语气落点",
-                    "topic_boundary": "主题和判断边界",
-                    "must_do": ["本篇必须做到的动作"],
-                    "must_not_do": ["本篇必须避免的写法"],
-                    "tail_policy": "文末开关对结尾的影响"
-                  },
-                  "article_brief": {
-                    "writer_role": "主笔说话位置",
-                    "core_thesis": "有边界的核心判断",
-                    "reader_payoff": "读者读完多拿走什么",
-                    "opening_move": "开头入口，不写成稿句子",
-                    "source_use": "素材重组方式",
-                    "content_tension": "最值得展开的冲突/错位",
-                    "avoid_pattern": "要避开的写法",
-                    "writer_decision_space": "第二阶段可重排、改写、调整 section 内自然段组织的空间；不得删除或合并规划节",
-                    "section_plan": [
-                      {
-                        "heading": "内部标签，不是最终成稿标题",
-                        "goal": "这个方向承担的信息/判断/场景任务",
-                        "content_need": "这一节的信息形态和读者理解需求",
-                        "slot_reason": "为什么这一节应该作为正文大纲独立展开",
-                        "evidence_anchor": "可用事实、案例、场景或步骤",
-                        "rhythm_note": "节奏提醒",
-                        "target_chars": 180
-                      }
-                    ],
-                    "ending_move": "结尾停在哪里"
-                  },
-                  "evidence_contract": {
-                    "evidence_card": ["可用支撑"],
-                    "quote_bank": ["可短引用原话或关键词"],
-                    "do_not_infer": ["不能补写或暗示的内容"]
-                  },
-                  "visual_contract": {
-                    "component_principle": "组件选择原则",
-                    "template_fit": "模板承载方式",
-                    "use_lead_block": false,
-                    "summary_points": [],
-                    "cta_goal": "",
-                    "component_plan": {
-                      "enabled": false,
-                      "count": 0,
-                      "decision_reason": "为什么需要或不需要独立结构组件",
-                      "items": [
-                        {
-                          "component_id": "cmp_1",
-                          "component_type": "key_judgment|table|cards",
-                          "title": "组件标题或短标签",
-                          "content_goal": "这个组件承接什么判断、对比或要点",
-                          "insert_after_section_index": 1,
-                          "insert_after_paragraph_index": 1,
-                          "template_component_type": "从当前模板可用正文组件中选择的 component_type；没有合适组件则为空",
-                          "template_component_name": "从当前模板可用正文组件中选择的 component_name；没有合适组件则为空",
-                          "component_match_reason": "为什么这个模板组件适合这个插入点"
-                        }
-                      ],
-                      "skip_reason": "不加结构组件理由"
-                    },
-                    "visual_plan": {
-                      "enabled": false,
-                      "count": 0,
-                      "decision_reason": "为什么需要或不需要文中插图",
-                      "images": [
-                        {
-                          "image_id": "img_1",
-                          "insert_after_section_index": 1,
-                          "insert_after_paragraph_index": 1,
-                          "caption": "图注是什么",
-                          "prompt": "生图提示词"
-                        }
-                      ],
-                      "skip_reason": "不加图理由"
-                    }
-                  }
-                }
-                """.strip();
+        return ArticleContentPlanService.htmlSlotPlanOutputSchema();
     }
 
     /**
@@ -6750,17 +6634,7 @@ public class ContentGenerationService {
      * @return 组件选择规则
      */
     private String htmlSlotPlanComponentRules() {
-        return """
-                - 模板组件是动态的：只能从本次“模板与组件数据”列出的当前模板可用正文组件里选择，不得发明组件类型，也不得跨模板借组件。
-                - 文章内核先行，组件后置；section_plan 只负责正文大纲，表格、核心判断、引用、卡片这类结构组件必须放进 component_plan.items。
-                - component_plan.items 里的每个组件都要绑定 plan_section_id 或 insert_after_section_index，并写清 insert_after_paragraph_index；落笔时组件跟随对应正文规划节，不得抢正文锚点。
-                - template_component_type/template_component_name 只放在 component_plan.items 里；没有合适模板组件就留空，不要把普通正文段也包装成结构组件。
-                - 开头默认先用正文完成最小背景，不因为模板有导语、摘要、引用或大色块就硬塞。
-                - 数字、比例、门槛、时间点只有形成真实对照、排序或结构关系时才组件化；如果只是论据，留在自然段里。
-                - 组件不能破坏自然段完整度。如果一节会被组件切成多个短句，退回普通正文承载。
-                - 同一篇里组件节奏可以错开，但“错开”不是硬凑组件；没有合适内容就以正文组件为主。
-                - 不要输出结尾横线；文末提示和风险提示由系统统一追加。
-                """.strip();
+        return ArticleContentPlanService.htmlSlotPlanComponentRules();
     }
 
     /**

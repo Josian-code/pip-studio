@@ -37,9 +37,5 @@ export {
   MIMO_TEXT_MODEL_ALIASES,
   PROTOCOL_OPTIONS,
 } from "./model.constant";
-export {
-  IMAGE_MODEL_PROVIDER_PRESETS,
-  TEXT_MODEL_PROVIDER_PRESETS,
-  modelProviderPresetsForType,
-} from "./model-provider-presets.constant";
+export { providerForProfile } from "./model-provider-presets.constant";
 export type { ModelProviderPreset, ModelProviderPresetType } from "./model-provider-presets.constant";

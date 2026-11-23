@@ -12,6 +12,10 @@ import com.pip.studio.common.enums.WorkspacePermissionEnum;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.util.JsonPayloads;
 import com.pip.studio.module.ai.service.ManagedTextModelInvocationService;
+import com.pip.studio.module.ai.service.WorkspaceTextModelInvocationService;
+import com.pip.studio.module.execution.model.dto.WorkspaceCreationPolicyDTO;
+import com.pip.studio.common.enums.CreationModelSourceEnum;
+import com.pip.studio.common.enums.ModelCallObservationStatusEnum;
 import com.pip.studio.module.billing.model.dto.CreationBudgetPolicyDTO;
 import com.pip.studio.module.billing.service.CreationQuotaService;
 import com.pip.studio.module.content.model.dto.ContentEditInputSnapshotDTO;
@@ -67,6 +71,7 @@ public class ContentEditService {
     private final WorkspaceService workspaces;
     private final PlatformTransactionManager transactionManager;
     private final ObjectMapper objectMapper;
+    private final WorkspaceTextModelInvocationService workspaceText;
 
     /**
      * 查询当前数据库是否具备选区编辑的最小事实结构，不缓存迁移前的结果。
@@ -97,9 +102,16 @@ public class ContentEditService {
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public ContentEditPreparationDTO prepare(WorkspaceRequestContext context, ContentEditSelectionDTO selection,
             String instruction, String requestId) {
+        return prepare(context, selection, instruction, requestId, null);
+    }
+
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
+    public ContentEditPreparationDTO prepare(WorkspaceRequestContext context, ContentEditSelectionDTO selection,
+            String instruction, String requestId, String operation) {
         requireEditAvailable(context);
         var previous = commands.lockCreationRequest(context, requestId);
-        var id = revisions.freezeEditInput(context, selection, instruction, requestId);
+        var id = operation == null ? revisions.freezeEditInput(context, selection, instruction, requestId)
+                : revisions.freezeEditInput(context, selection, instruction, requestId, operation);
         var frozen = revisions.editInputByRequest(context, requestId);
         if (frozen == null || !Objects.equals(id, frozen.inputId()) || !frozen.input().executable()) {
             throw new BusinessException(Code.CONTENT_REVISION_REQUEST_CONFLICT);
@@ -107,9 +119,15 @@ public class ContentEditService {
         if (previous != null) return verified(context, previous, frozen, requestId);
         var reference = reference(frozen);
         String json = JsonPayloads.toJsonString(reference);
-        var policy = quota.quotePolicy(context, frozen.input().maximumQuotaUnits(), DigestUtil.sha256Hex(json));
-        var command = commands.createConfirmedArticleEditRef(context,
-                new ConfirmedCreationIntentDTO(null, requestId, json, policy));
+        CommandRefDTO command;
+        if (frozen.input().workspaceInput() != null) {
+            var policy = new WorkspaceCreationPolicyDTO(1, CreationModelSourceEnum.WORKSPACE, DigestUtil.sha256Hex(json));
+            command = commands.createConfirmedWorkspaceActionRef(context, null, requestId, json, policy,
+                    BudgetedGenerationTypeEnum.ARTICLE_EDIT.getCommandType());
+        } else {
+            var policy = quota.quotePolicy(context, frozen.input().maximumQuotaUnits(), DigestUtil.sha256Hex(json));
+            command = commands.createConfirmedArticleEditRef(context, new ConfirmedCreationIntentDTO(null, requestId, json, policy));
+        }
         revisions.bindEditCommand(context, id, command.commandId());
         return verified(context, command, revisions.editInputByRequest(context, requestId), requestId);
     }
@@ -129,19 +147,23 @@ public class ContentEditService {
         var command = requireCommand(context, commandId);
         var frozen = requireInput(context, command);
         var prepared = verified(context, command, frozen, command.idempotencyKey());
-        if (!Objects.equals(prepared.policy().scopeHash(), expectedScopeHash)) {
+        if (!Objects.equals(scopeHash(prepared), expectedScopeHash)) {
             throw new BusinessException(Code.QUOTA_POLICY_INVALID);
         }
         if (prepared.job() != null) return prepared;
         var input = frozen.input();
-        revisions.lockEditSelection(context, input.selection());
-        var quote = text.quote(context, input.textInput());
-        if (!Objects.equals(quote.inputHash(), input.textInputHash())
-                || quote.maximumQuotaUnits().compareTo(prepared.policy().maximumUnits()) != 0) {
-            throw new BusinessException(Code.MODEL_POLICY_CONFLICT);
+        if ("insertAfter".equals(input.operation())) revisions.lockEditSelection(context, input.selection(), input.operation());
+        else revisions.lockEditSelection(context, input.selection());
+        if (input.workspaceInput() != null) workspaceText.verify(context, input.workspaceInput());
+        else {
+            var quote = text.quote(context, input.textInput());
+            if (!Objects.equals(quote.inputHash(), input.textInputHash())
+                    || quote.maximumQuotaUnits().compareTo(prepared.policy().maximumUnits()) != 0) {
+                throw new BusinessException(Code.MODEL_POLICY_CONFLICT);
+            }
         }
         commands.approveCreation(context, commandId, expectedScopeHash);
-        commands.attachCreationBudget(context, commandId, quota.reserve(context, commandId));
+        if (input.workspaceInput() == null) commands.attachCreationBudget(context, commandId, quota.reserve(context, commandId));
         jobs.createConfirmedJobRef(context, new ConfirmedJobIntentDTO(commandId,
                 BudgetedGenerationTypeEnum.ARTICLE_EDIT.getValue(), JOB_TIMEOUT_SECONDS,
                 MAX_JOB_ATTEMPTS, "等待编辑选区"));
@@ -189,7 +211,7 @@ public class ContentEditService {
             throw new BusinessException(Code.TASK_NOT_FOUND);
         }
         var current = jobs.cancelConfirmedJob(context, jobId);
-        if (TERMINAL_STATUSES.contains(current.status())) quota.finishGenerationBudget(context.getWorkspaceId(), jobId);
+        if (TERMINAL_STATUSES.contains(current.status())) finishBudget(context.getWorkspaceId(), jobId);
         return current;
     }
 
@@ -206,7 +228,7 @@ public class ContentEditService {
                 || !BudgetedGenerationTypeEnum.ARTICLE_EDIT.getValue().equals(job.type())) return false;
         boolean changed = jobs.recoverConfirmedJob(workspaceId, jobId);
         var current = jobs.findJobRef(jobId);
-        if (TERMINAL_STATUSES.contains(current.status())) quota.finishGenerationBudget(workspaceId, jobId);
+        if (TERMINAL_STATUSES.contains(current.status())) finishBudget(workspaceId, jobId);
         return changed;
     }
 
@@ -230,7 +252,7 @@ public class ContentEditService {
                 var frozen = requireInput(context, command);
                 var prepared = verified(context, command, frozen, command.idempotencyKey());
                 if (!CommandService.STATUS_APPROVED.equals(command.status()) || command.confirmedTime() == null
-                        || command.quotaReservationId() == null || prepared.job() == null
+                        || frozen.input().workspaceInput() == null && command.quotaReservationId() == null || prepared.job() == null
                         || !Objects.equals(lease.jobId(), prepared.job().jobId())
                         || lease.accountId() != null) {
                     throw new BusinessException(Code.COMMAND_STATUS_INVALID);
@@ -239,19 +261,30 @@ public class ContentEditService {
             });
             if (original == null) throw new BusinessException(Code.CONTENT_REVISION_INVALID);
             var input = original.frozen().input();
-            var result = text.invoke(lease, original.command().quotaReservationId(),
-                    original.policy().scopeHash(), STEP_KEY, input.textInput(), input.textInputHash());
-            if (result.failure() != null) throw new BusinessException(result.failure());
-            var replacement = result.invocation().reply();
+            final String replacement;
+            if (input.workspaceInput() != null) {
+                var result = workspaceText.invoke(context, lease, STEP_KEY, input.workspaceInput());
+                var evidence = result == null ? null : result.evidence();
+                if (evidence == null || evidence.callStatus() != ModelCallObservationStatusEnum.RETURNED
+                        || !evidence.completeResponseObserved() || !evidence.finishObserved()
+                        || !"stop".equals(evidence.finishReason()) || result.reply() == null)
+                    throw new BusinessException(Code.CREATIVE_GENERATION_OUTPUT_INVALID);
+                replacement = result.reply();
+            } else {
+                var result = text.invoke(lease, original.command().quotaReservationId(),
+                        original.policy().scopeHash(), STEP_KEY, input.textInput(), input.textInputHash());
+                if (result.failure() != null) throw new BusinessException(result.failure());
+                replacement = result.invocation().reply();
+            }
             transaction.executeWithoutResult(status -> {
                 jobs.requireExecutionLease(lease, false);
-                quota.lockGenerationFinish(lease);
+                if (input.workspaceInput() == null) quota.lockGenerationFinish(lease);
                 var candidate = revisions.appendEditCandidate(context, lease, original.frozen().inputId(), replacement);
                 var output = JsonPayloads.objectNode().put("editInputId", original.frozen().inputId().toString())
                         .put("candidateId", candidate.candidateId().toString());
                 commands.completeConfirmedAction(context, lease.commandId(), output);
                 jobs.finishLeasedJob(lease, JobCompletionStatusEnum.COMPLETED, output, "编辑候选待审阅");
-                quota.finishGenerationBudget(lease.workspaceId(), lease.jobId());
+                if (input.workspaceInput() == null) quota.finishGenerationBudget(lease.workspaceId(), lease.jobId());
             });
         } catch (Exception exception) {
             Code reason = exception instanceof BusinessException business
@@ -260,9 +293,10 @@ public class ContentEditService {
             Code failure = reason;
             try {
                 transaction.executeWithoutResult(status -> {
-                    quota.lockGenerationFinish(lease);
+                    boolean workspace = commands.workspaceCreationPolicy(commands.requireCommandRef(lease.workspaceId(), lease.commandId())) != null;
+                    if (!workspace) quota.lockGenerationFinish(lease);
                     jobs.failLeasedAction(lease, failure);
-                    quota.finishGenerationBudget(lease.workspaceId(), lease.jobId());
+                    if (!workspace) quota.finishGenerationBudget(lease.workspaceId(), lease.jobId());
                 });
             } catch (Exception ignored) {
                 log.warn("编辑任务未收敛，jobId={}，等待原租约恢复，不重发模型", lease.jobId());
@@ -273,7 +307,8 @@ public class ContentEditService {
     private ContentEditPreparationDTO verified(WorkspaceRequestContext context, CommandRefDTO command,
             ContentEditInputSnapshotDTO frozen, String requestId) {
         var reference = reference(frozen);
-        var policy = read(command.policySnapshotJson(), CreationBudgetPolicyDTO.class);
+        var workspacePolicy = commands.workspaceCreationPolicy(command);
+        var policy = workspacePolicy == null ? read(command.policySnapshotJson(), CreationBudgetPolicyDTO.class) : null;
         if (!BudgetedGenerationTypeEnum.ARTICLE_EDIT.getCommandType().equals(command.commandType())
                 || !Objects.equals(command.workspaceId(), context.getWorkspaceId())
                 || !Objects.equals(command.operatorUserId(), context.getOperatorUserId())
@@ -282,8 +317,11 @@ public class ContentEditService {
                 || command.activePlatformAccountId() != null
                 || !Objects.equals(frozen.commandId(), command.commandId())
                 || !Objects.equals(read(command.requestJson(), EditReference.class), reference)
-                || !Objects.equals(policy.scopeHash(), DigestUtil.sha256Hex(JsonPayloads.toJsonString(reference)))
-                || policy.maximumUnits().compareTo(frozen.input().maximumQuotaUnits()) != 0) {
+                || !Objects.equals(workspacePolicy == null ? policy.scopeHash() : workspacePolicy.scopeHash(),
+                    DigestUtil.sha256Hex(JsonPayloads.toJsonString(reference)))
+                || (workspacePolicy == null) != (frozen.input().workspaceInput() == null)
+                || workspacePolicy != null && (command.quotaReservationId() != null || frozen.input().maximumQuotaUnits() != null)
+                || policy != null && policy.maximumUnits().compareTo(frozen.input().maximumQuotaUnits()) != 0) {
             throw new BusinessException(Code.CONTENT_REVISION_REQUEST_CONFLICT);
         }
         return snapshot(context, command, frozen, policy);
@@ -301,7 +339,18 @@ public class ContentEditService {
                 ? revisions.editCandidateByInput(context, frozen.inputId(), job.jobId()) : null;
         return new ContentEditPreparationDTO(command, frozen.inputId(), frozen.inputHash(),
                 frozen.input().contentItemId(), frozen.input().baseBodyId(), frozen.input().baseItemVersion(),
-                frozen.input().baseBodyVersion(), frozen.input().baseBodyHash(), policy, job, budget, candidate);
+                frozen.input().baseBodyVersion(), frozen.input().baseBodyHash(), policy, job, budget, candidate,
+                commands.workspaceCreationPolicy(command));
+    }
+
+    private String scopeHash(ContentEditPreparationDTO value) {
+        return value.workspacePolicy() == null ? value.policy().scopeHash() : value.workspacePolicy().scopeHash();
+    }
+
+    private void finishBudget(Long workspaceId, Long jobId) {
+        var job = jobs.findJobRef(jobId);
+        if (job == null || commands.workspaceCreationPolicy(commands.requireCommandRef(workspaceId, job.commandId())) == null)
+            quota.finishGenerationBudget(workspaceId, jobId);
     }
 
     private ContentEditInputSnapshotDTO requireInput(WorkspaceRequestContext context, CommandRefDTO command) {

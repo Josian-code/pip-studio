@@ -9,7 +9,7 @@ describe("BoundedVirtualFeed", () => {
     document.body.innerHTML = "";
   });
 
-  it("keeps a large cursor result inside a bounded DOM window", async () => {
+  it.each(["workspace", "picker"])("keeps a large cursor result inside its %s scroll container", async (surface) => {
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
       const height = this.classList.contains("inspiration-virtual-item") ? 120 : 800;
       return {
@@ -29,7 +29,8 @@ describe("BoundedVirtualFeed", () => {
     Object.defineProperty(window, "innerHeight", { configurable: true, value: 800 });
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 1200 });
     const scrollHost = document.createElement("div");
-    scrollHost.className = "studio-content";
+    if (surface === "workspace") scrollHost.className = "studio-content";
+    else scrollHost.dataset["feedScroll"] = "";
     const host = document.createElement("div");
     scrollHost.appendChild(host);
     document.body.appendChild(scrollHost);

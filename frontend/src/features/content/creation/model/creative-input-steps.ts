@@ -10,10 +10,11 @@ export type CreativeInputNavigationResult =
   | { kind: "ready" }
   | { kind: "blocked" };
 
-/** 宿主只通过这两个方法控制条件步骤，业务动作仍由原Runtime负责。 */
+/** 宿主控制条件与账号选择，业务动作仍由原Runtime负责。 */
 export interface CreativeInputPanelNavigation {
   advanceGuidedInput(): CreativeInputNavigationResult;
   revealInputStep(step?: CreativeInputStep): CreativeInputNavigationResult;
+  openAccountPicker(): void;
 }
 
 function sourceIssue(input: CreativeBriefInput): string {
@@ -29,7 +30,7 @@ function sourceIssue(input: CreativeBriefInput): string {
         ? "请为每份资料选择用途"
         : "";
     case "independent":
-      return input.intent?.trim() ? "" : "请写下想创作什么";
+      return "";
     default:
       return "请选择创作方式";
   }
@@ -41,11 +42,12 @@ export function creativeSpecificationIssue(input: CreativeBriefInput): string {
     ? [{ value: input.requirements?.imageCount, max: 20, label: "图片数量" }]
     : input.contentType === "article" ? [
       { value: input.requirements?.targetWords, max: 100000, label: "目标字数" },
-      { value: input.requirements?.paragraphCount, max: 500, label: "段落数量" },
+      { value: input.requirements?.articleImageCount, max: 20, min: 0, label: "正文配图数量" },
+      { value: input.requirements?.paragraphCount, max: 500, min: 0, label: "段落数量" },
     ] : [];
   const invalid = fields.find((field) => field.value != null
-    && (!Number.isInteger(field.value) || field.value < 1 || field.value > field.max));
-  return invalid ? `${invalid.label}需填写 1 至 ${invalid.max} 的整数，或清空以继承默认值。` : "";
+    && (!Number.isInteger(field.value) || field.value < ("min" in field ? field.min : 1) || field.value > field.max));
+  return invalid ? `${invalid.label}需填写 ${"min" in invalid ? invalid.min : 1} 至 ${invalid.max} 的整数，或清空以继承默认值。` : "";
 }
 
 /** 进入下一步前的最小用户输入，不能替代 Brief 校验或平台资格。 */
@@ -65,7 +67,7 @@ export function creativeInputStepIssue(input: CreativeBriefInput, step: Creative
   if (step === 2) return sourceIssue(input);
   if (step === 3) {
     if (input.contentType !== "article" && input.contentType !== "image") return "请选择当前可创作的内容形式";
-    return creativeSpecificationIssue(input);
+    return input.creationMethod === "independent" ? "" : creativeSpecificationIssue(input);
   }
   if (step === 4) return "";
   return "";

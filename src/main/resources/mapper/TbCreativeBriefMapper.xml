@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.pip.studio.module.content.mapper.TbCreativeBriefMapper">
+    <update id="deleteCreativeRecord">
+        UPDATE tb_creative_brief
+        SET f_deleted = 1, f_version = f_version + 1, f_update_user_id = #{operatorUserId}, f_update_time = CURRENT_TIMESTAMP
+        WHERE f_workspace_id = #{workspaceId} AND f_id = #{briefId} AND f_deleted = 0
+    </update>
     <select id="listCreativeRecords" resultType="com.pip.studio.module.content.model.dto.CreativeRecordSummaryDTO" useCache="false">
         SELECT f_id AS recordId, f_id AS briefId, NULL::bigint AS contentItemId,
                LEFT(COALESCE(f_input_json ->> 'intent', ''), #{labelLimit}) AS label,
@@ -16,7 +21,7 @@
     </select>
     <select id="lockDraft" resultType="com.pip.studio.module.content.entity.TbCreativeBrief" useCache="false" flushCache="true">
         SELECT f_id AS id, f_workspace_id AS workspaceId, f_schema_version AS schemaVersion,
-               f_version AS version, f_status AS status, f_creation_mode AS creationMode,
+               f_version AS version, f_update_time AS updateTime, f_status AS status, f_creation_mode AS creationMode,
                f_creation_method AS creationMethod, f_content_type AS contentType,
                f_platform_account_id AS platformAccountId, f_source_snapshot_id AS sourceSnapshotId,
                f_next_version_no AS nextVersionNo, f_input_json::text AS inputJson,

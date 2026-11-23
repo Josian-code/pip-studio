@@ -1,4 +1,4 @@
-import type { AccountContentDefaults, AccountProfileSnapshot } from "@/features/account";
+import type { AccountContentDefaults, AccountMediaPreferences, AccountProfileSnapshot } from "@/features/account";
 import type { CreationContentType } from "@/entities/content";
 import { apiGet, apiPostJson } from "@/shared/api/request";
 
@@ -16,6 +16,13 @@ export type CreativeSourceRole = "requiredFact" | "referenceCase" | "brandAttach
 export type CreativeBriefStatus = "incomplete" | "ready" | "archived";
 /** 服务端计算的有效条件来源。 */
 export type CreativeRequirementOrigin = "user" | "account" | "platform" | "default" | "combined";
+
+/** 本次已实现媒体的软偏好；逐字段继承，空字符串明确清空。 */
+export interface CreativeMediaPreferences {
+  text?: { structure?: string | null; lengthPreference?: string | null; referenceStyle?: string | null } | null;
+  /** 本次图片 style 优先于通用 visualStyle；构图独立继承。 */
+  image?: { style?: string | null; composition?: string | null } | null;
+}
 
 /** null/省略表示继承，空字符串或空列表明确清空软偏好；mustPreserve 始终合并。 */
 export interface CreativeRequirements {
@@ -39,9 +46,20 @@ export interface CreativeRequirements {
   /** 图文创作软要求，不表示精确字数、段落保证。 */
   targetWords?: number | null;
   paragraphCount?: number | null;
+  articleImageCount?: number | null;
   /** 是否请求来源中的音视频转写；可能产生额外费用。 */
   requestTranscript?: boolean | null;
+  mediaPreferences?: CreativeMediaPreferences | null;
 }
+
+export type CreativeRequirementField = keyof CreativeRequirements
+  | "contentDefaults"
+  | "mediaPreferences.text.structure" | "mediaPreferences.text.lengthPreference" | "mediaPreferences.text.referenceStyle"
+  | "mediaPreferences.image.style" | "mediaPreferences.image.composition";
+
+/** 历史规范输入可缺少新增媒介覆盖字段。 */
+export type NormalizedCreativeRequirements = Required<Omit<CreativeRequirements, "mediaPreferences" | "articleImageCount">>
+  & Pick<CreativeRequirements, "mediaPreferences" | "articleImageCount">;
 
 /** 有序来源引用，服务端检查各 kind 允许的字段组合。 */
 export interface CreativeSourceInput {
@@ -115,7 +133,7 @@ export interface NormalizedCreativeBriefInput {
   accountId: string | null;
   sceneKey: string | null;
   intent: string;
-  requirements: Required<CreativeRequirements>;
+  requirements: NormalizedCreativeRequirements;
   sources: NormalizedCreativeSourceInput[];
   factDecisions: CreativeFactDecision[];
   replicaMethod?: CreativeReplicaMethod | null;
@@ -170,11 +188,13 @@ export interface CreativeBriefPreview {
   /** 采用时的画像，读取已存草稿不会自动更新。 */
   accountProfile: AccountProfileSnapshot | null;
   requirements: {
-    effective: Required<CreativeRequirements>;
+    effective: NormalizedCreativeRequirements;
+    /** 本次逐字段合并后的适用媒体偏好，也是实际生产使用的条件。 */
+    mediaPreferences?: AccountMediaPreferences | null;
     /** 当次采用的创作默认值，历史快照可省略。 */
     contentDefaults?: AccountContentDefaults | null | undefined;
     origins: {
-      field: keyof CreativeRequirements;
+      field: CreativeRequirementField;
       origin: CreativeRequirementOrigin;
       protectedValue: boolean;
     }[];

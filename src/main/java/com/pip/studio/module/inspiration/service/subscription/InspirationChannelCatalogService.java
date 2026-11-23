@@ -35,7 +35,7 @@ public class InspirationChannelCatalogService {
     // 用户自定义订阅允许选择的灵感分类。
     private static final Set<String> TYPES = Set.of("article", "social", "image", "audio", "video");
     // 校验自定义订阅时最多返回的样例条数。
-    private static final int VALIDATION_SAMPLE_LIMIT = 5;
+    private static final int VALIDATION_SAMPLE_LIMIT = InspirationSubscriptionQueryService.DEFAULT_LIMIT;
 
     private final HotspotSourceFetchService sourceFetchService;
     private final HotspotIdentityService identityService;
@@ -76,18 +76,22 @@ public class InspirationChannelCatalogService {
             InspirationSourceRecognitionForm form
     ) {
         requireContext(context);
-        return recognizeSource(form);
+        return recognizeSource(form, context);
     }
 
     /** 来源识别的共享内核；调用方分别执行 Workspace 或管理员权限校验。 */
     public InspirationSourceRecognitionVO recognizeSource(InspirationSourceRecognitionForm form) {
+        return recognizeSource(form, null);
+    }
+
+    private InspirationSourceRecognitionVO recognizeSource(InspirationSourceRecognitionForm form, WorkspaceRequestContext context) {
         InspirationCustomSubscriptionForm request = new InspirationCustomSubscriptionForm();
         request.setUrl(form == null ? "" : form.getUrl());
         request.setName(form == null ? "" : form.getName());
         request.setInspirationType(form == null ? "article" : form.getInspirationType());
         CustomFeed feed = normalizeForm(request);
         try {
-            HotspotFetchResult result = sourceFetchService.fetchResult(
+            HotspotFetchResult result = sourceFetchService.previewResult(context,
                     fetchChannel(feed),
                     VALIDATION_SAMPLE_LIMIT
             );
@@ -144,7 +148,7 @@ public class InspirationChannelCatalogService {
         if (form.getCustomTitle() == null && !clean(form.getName()).isBlank()) form.setCustomTitle(form.getName());
         form.validateSettings();
         CustomFeed feed = normalizeForm(form);
-        HotspotFetchResult validation = sourceFetchService.fetchResult(fetchChannel(feed),
+        HotspotFetchResult validation = sourceFetchService.previewResult(safeContext, fetchChannel(feed),
                 VALIDATION_SAMPLE_LIMIT
         );
         if (validation == null || (validation.items().isEmpty() && !parsedFeed(validation))) {

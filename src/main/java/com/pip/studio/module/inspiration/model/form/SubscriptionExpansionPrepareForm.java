@@ -3,7 +3,9 @@ package com.pip.studio.module.inspiration.model.form;
 import com.pip.studio.common.enums.CreationContentTypeEnum;
 import com.pip.studio.common.enums.CreationModeEnum;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.pip.studio.module.content.model.dto.CreativeBriefInputDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -24,12 +26,15 @@ public record SubscriptionExpansionPrepareForm(
         @NotNull @Schema(description = "目标形式仅是表达提示，与来源形式无关") CreationContentTypeEnum contentType,
         @Size(max = 2000) @Schema(description = "本次关注方向或临时要求") String userRequirements,
         @JsonInclude(JsonInclude.Include.NON_NULL)
-        @Positive @Schema(description = "仅热点发散内部冻结的归一热点 ID；订阅请求不得填写") Long hotspotItemId
+        @Positive @Schema(description = "仅热点发散内部冻结的归一热点 ID；订阅请求不得填写") Long hotspotItemId,
+        @Valid @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(description = "创作页本次输入；服务端校验账号版本并合并有效条件，不接受客户端画像快照")
+        CreativeBriefInputDTO creationInput
 ) {
     public SubscriptionExpansionPrepareForm(Long workspaceId, String requestId, Long channelItemId,
             CreationModeEnum creationMode, Long accountId, Integer expectedIdentityVersion,
             Integer expectedProfileVersion, CreationContentTypeEnum contentType, String userRequirements) {
         this(workspaceId, requestId, channelItemId, creationMode, accountId, expectedIdentityVersion,
-                expectedProfileVersion, contentType, userRequirements, null);
+                expectedProfileVersion, contentType, userRequirements, null, null);
     }
 }

@@ -13,5 +13,6 @@ public record ContentRevisionSummaryDTO(
         @Schema(description = "标题") String title,
         @Schema(description = "完整正文摘要") String bodyHash,
         @Schema(description = "原生成输入版本，可空") Long briefVersionId,
-        @Schema(description = "原正文，可空") Long baseBodyId) {
+        @Schema(description = "原正文，可空") Long baseBodyId,
+        java.time.LocalDateTime updatedAt) {
 }

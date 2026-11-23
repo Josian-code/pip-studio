@@ -33,6 +33,10 @@ import java.util.function.Consumer;
 @Component
 @Slf4j
 public class TextModelClient {
+    private final TextModelWebSearchTransport webSearch = new TextModelWebSearchTransport();
+
+    @jakarta.annotation.PreDestroy
+    void close() { webSearch.close(); }
 
     /**
      * 模型调用最小超时时间，单位秒。
@@ -106,6 +110,14 @@ public class TextModelClient {
 
     private TextModelCallResultDTO callModel(TextModelCallRequestDTO request, Consumer<String> chunkConsumer,
                                              Consumer<TextModelCallEvidenceDTO> evidenceObserver) {
+        if (request.webSearch()) {
+            var searched = webSearch.call(request, evidenceObserver);
+            if (searched != null) return searched;
+            var fallback = callModel(request.withoutWebSearch("当前模型不支持联网工具，本次未进行联网搜索。仅使用已有资料，不猜测原文或新增具体事实，资料缺口须在规划中明确保留。"),
+                    chunkConsumer, evidenceObserver);
+            return new TextModelCallResultDTO(fallback.protocol(), fallback.reply(), fallback.evidence(),
+                    new com.pip.studio.module.external.ai.model.dto.TextModelWebSearchDTO(false, List.of()));
+        }
         String protocol = "anthropic".equals(request.protocol()) ? "anthropic" : "openai";
         int timeoutSeconds = safeTimeoutSeconds(request.timeoutSeconds());
         TextModelEvidenceCollector collector = new TextModelEvidenceCollector(protocol, request.apiKey());

@@ -1,3 +1,4 @@
+import { useWriterWorkbenchHost } from "./writerWorkbenchHost";
 import { computed, unref, type Ref } from "vue";
 
 import { STREAM_GENERATION_STAGE } from "../../config";
@@ -42,6 +43,7 @@ function callAction(action: ArticleWriterRuntimeAction | undefined, ...args: unk
 const ARTICLE_PLAN_LOADING_STAGES: Set<string> = new Set([STREAM_GENERATION_STAGE.planOutline]);
 
 export function useArticleWriterViewBindings(options: ArticleWriterViewBindingOptions = {}) {
+  const host = useWriterWorkbenchHost();
   const {
     stream = {},
     form = {},
@@ -80,6 +82,9 @@ export function useArticleWriterViewBindings(options: ArticleWriterViewBindingOp
   }));
 
   const writerMetaCardEvents = {
+    "title-change": (value: unknown) => {
+      if (host && !host.readOnly.value) stream.articleTitle = String(value || "");
+    },
     "template-category-change": actions.handleTemplateCategoryChange,
     "template-change": actions.handleTemplateChange,
   };
@@ -89,11 +94,13 @@ export function useArticleWriterViewBindings(options: ArticleWriterViewBindingOp
     hasScore: unref(derived.streamHasScore) as boolean,
     compositeScore: stream.compositeScore as string | number | null,
     postRefreshing: refValue(state.postReduceQualityRefreshing) as boolean,
-    qualityChecking: refValue(state.qualityChecking) as boolean,
-    qualityCheckDisabled: unref(derived.streamQualityCheckDisabled) as boolean,
+    qualityChecking: Boolean(refValue(state.qualityChecking) || host?.document.value.qualityChecking),
+    qualityCheckDisabled: Boolean(unref(derived.streamQualityCheckDisabled) || host?.readOnly.value || host?.saving.value
+      || host?.document.value.qualityChecking || host?.document.value.humanizing),
     overlayEnabled: refValue(state.qualityOverlayEnabled) as boolean,
-    humanizing: refValue(state.humanizingDraft) as boolean,
-    humanizeDisabled: unref(derived.streamHumanizeDisabled) as boolean,
+    humanizing: Boolean(refValue(state.humanizingDraft) || host?.document.value.humanizing),
+    humanizeDisabled: Boolean(unref(derived.streamHumanizeDisabled) || host?.readOnly.value || host?.saving.value
+      || host?.document.value.qualityChecking || host?.document.value.humanizing),
     reduceTierOptions: constants.aiReduceTierOptions as WriterScoreCardProps["reduceTierOptions"],
     scoreKicker: unref(derived.streamScoreKicker) as string,
     qualityPercent: unref(derived.streamQualityPercent) as number,
@@ -140,8 +147,8 @@ export function useArticleWriterViewBindings(options: ArticleWriterViewBindingOp
     templateAssetError: unref(derived.currentTemplateAssetError) as string,
     previewTitle: unref(derived.previewCardTitle) as string,
     editorReady: unref(derived.streamEditorReady) as boolean,
-    saveLoading: refValue(state.streamSaving) as boolean,
-    saveDisabled: refValue(state.publishingFromStream) as boolean,
+    saveLoading: host ? host.saving.value : refValue(state.streamSaving) as boolean,
+    saveDisabled: host ? host.readOnly.value || host.saving.value || !host.dirty.value : refValue(state.publishingFromStream) as boolean,
     saveLabel: unref(derived.streamSaveInlineLabel) as string,
     toolbarVisible: unref(derived.previewToolbarVisible) as boolean,
     inlineEditEnabled: unref(derived.previewInlineEditEnabled) as boolean,
@@ -178,7 +185,7 @@ export function useArticleWriterViewBindings(options: ArticleWriterViewBindingOp
     manualOutlineItems: unref(derived.manualDraftOutlineItems) as WritingTipItem[],
     streamActive: stream.active as boolean,
     planningActive: Boolean(stream.active && ARTICLE_PLAN_LOADING_STAGES.has(stream.stage as string)),
-    continueVisible: !stream.active && stream.status === "canceled",
+    continueVisible: !host?.readOnly.value && !stream.active && (stream.status === "canceled" || Boolean(host && !String(stream.markdown || "").trim())),
     imageRegenerateLoading: refValue(state.planImageRegenerateLoading) as boolean,
     imageRegenerateTarget: refValue(state.planImageRegenerateTarget) as ContentPlanImageItem | null,
     imageTitleResolver: helpers.planImageTitle as ImageTitleResolver,

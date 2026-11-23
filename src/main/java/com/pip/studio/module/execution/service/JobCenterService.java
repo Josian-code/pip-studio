@@ -125,7 +125,7 @@ public class JobCenterService {
                     ContentJobTypeEnum.SOURCE_RESOLVE.getValue(), ContentJobTypeEnum.ARTICLE_GENERATE.getValue(),
                     ContentJobTypeEnum.IMAGE_GENERATE.getValue(),
                     BudgetedGenerationTypeEnum.REPLICA_ANALYSIS.getValue(),
-                    BudgetedGenerationTypeEnum.ARTICLE_EDIT.getValue(),
+                    BudgetedGenerationTypeEnum.ARTICLE_EDIT.getValue(), BudgetedGenerationTypeEnum.WORKBENCH_REVIEW.getValue(),
                     BudgetedGenerationTypeEnum.IMAGE_EDIT.getValue()),
             HotspotJobTypeEnum.userVisibleValues().stream()
     ).toList();
@@ -137,7 +137,7 @@ public class JobCenterService {
                     AccountJobTypeEnum.CONNECTION.getValue(), ContentJobTypeEnum.SOURCE_RESOLVE.getValue(),
                     ContentJobTypeEnum.ARTICLE_GENERATE.getValue(), ContentJobTypeEnum.IMAGE_GENERATE.getValue(),
                     BudgetedGenerationTypeEnum.REPLICA_ANALYSIS.getValue(),
-                    BudgetedGenerationTypeEnum.ARTICLE_EDIT.getValue(),
+                    BudgetedGenerationTypeEnum.ARTICLE_EDIT.getValue(), BudgetedGenerationTypeEnum.WORKBENCH_REVIEW.getValue(),
                     BudgetedGenerationTypeEnum.IMAGE_EDIT.getValue(),
                     PublishJobTypeEnum.PLAN_TARGET_DELIVER.getValue()),
             HotspotJobTypeEnum.queueValues().stream()
@@ -491,6 +491,7 @@ public class JobCenterService {
         if (AccountJobTypeEnum.isAccountJob(task.getType()) || ContentJobTypeEnum.isContentJob(task.getType())
                 || BudgetedGenerationTypeEnum.isInspirationExpansionJob(task.getType())
                 || BudgetedGenerationTypeEnum.REPLICA_ANALYSIS.getValue().equals(task.getType())
+                || BudgetedGenerationTypeEnum.WORKBENCH_REVIEW.getValue().equals(task.getType())
                 || BudgetedGenerationTypeEnum.ARTICLE_EDIT.getValue().equals(task.getType())
                 || BudgetedGenerationTypeEnum.IMAGE_EDIT.getValue().equals(task.getType())) {
             var context = WorkspaceRequestContext.builder().workspaceId(task.getWorkspaceId())
@@ -1142,7 +1143,7 @@ public class JobCenterService {
                             ContentJobTypeEnum.SOURCE_RESOLVE.getValue(), ContentJobTypeEnum.ARTICLE_GENERATE.getValue(),
                             ContentJobTypeEnum.IMAGE_GENERATE.getValue(),
                             BudgetedGenerationTypeEnum.REPLICA_ANALYSIS.getValue(),
-                            BudgetedGenerationTypeEnum.ARTICLE_EDIT.getValue(),
+                            BudgetedGenerationTypeEnum.ARTICLE_EDIT.getValue(), BudgetedGenerationTypeEnum.WORKBENCH_REVIEW.getValue(),
                             BudgetedGenerationTypeEnum.IMAGE_EDIT.getValue(),
                             BudgetedGenerationTypeEnum.SUBSCRIPTION_EXPANSION.getValue(),
                             BudgetedGenerationTypeEnum.HOTSPOT_EXPANSION.getValue());
@@ -1151,7 +1152,7 @@ public class JobCenterService {
                                         ContentJobTypeEnum.SOURCE_RESOLVE.getValue(), ContentJobTypeEnum.ARTICLE_GENERATE.getValue(),
                                         ContentJobTypeEnum.IMAGE_GENERATE.getValue(),
                                         BudgetedGenerationTypeEnum.REPLICA_ANALYSIS.getValue(),
-                                        BudgetedGenerationTypeEnum.ARTICLE_EDIT.getValue(),
+                                        BudgetedGenerationTypeEnum.ARTICLE_EDIT.getValue(), BudgetedGenerationTypeEnum.WORKBENCH_REVIEW.getValue(),
                                         BudgetedGenerationTypeEnum.IMAGE_EDIT.getValue(),
                                         BudgetedGenerationTypeEnum.SUBSCRIPTION_EXPANSION.getValue(),
                                         BudgetedGenerationTypeEnum.HOTSPOT_EXPANSION.getValue())
@@ -1479,7 +1480,7 @@ public class JobCenterService {
                                 ContentJobTypeEnum.SOURCE_RESOLVE.getValue(), ContentJobTypeEnum.ARTICLE_GENERATE.getValue(),
                                 ContentJobTypeEnum.IMAGE_GENERATE.getValue(),
                                 BudgetedGenerationTypeEnum.REPLICA_ANALYSIS.getValue(),
-                                BudgetedGenerationTypeEnum.ARTICLE_EDIT.getValue(),
+                                BudgetedGenerationTypeEnum.ARTICLE_EDIT.getValue(), BudgetedGenerationTypeEnum.WORKBENCH_REVIEW.getValue(),
                                 BudgetedGenerationTypeEnum.IMAGE_EDIT.getValue(),
                                 BudgetedGenerationTypeEnum.SUBSCRIPTION_EXPANSION.getValue(),
                                 BudgetedGenerationTypeEnum.HOTSPOT_EXPANSION.getValue(),
@@ -2430,6 +2431,9 @@ public class JobCenterService {
         if (BudgetedGenerationTypeEnum.REPLICA_ANALYSIS.getValue().equals(type)) {
             return BudgetedGenerationTypeEnum.REPLICA_ANALYSIS.getDesc();
         }
+        if (BudgetedGenerationTypeEnum.WORKBENCH_REVIEW.getValue().equals(type)) {
+            return BudgetedGenerationTypeEnum.WORKBENCH_REVIEW.getDesc();
+        }
         if (BudgetedGenerationTypeEnum.ARTICLE_EDIT.getValue().equals(type)) {
             return BudgetedGenerationTypeEnum.ARTICLE_EDIT.getDesc();
         }
@@ -2650,6 +2654,7 @@ public class JobCenterService {
                 .ne(TbJob::getType, ContentJobTypeEnum.ARTICLE_GENERATE.getValue())
                 .ne(TbJob::getType, ContentJobTypeEnum.IMAGE_GENERATE.getValue())
                 .ne(TbJob::getType, BudgetedGenerationTypeEnum.REPLICA_ANALYSIS.getValue())
+                .ne(TbJob::getType, BudgetedGenerationTypeEnum.WORKBENCH_REVIEW.getValue())
                 .ne(TbJob::getType, BudgetedGenerationTypeEnum.ARTICLE_EDIT.getValue())
                 .ne(TbJob::getType, BudgetedGenerationTypeEnum.IMAGE_EDIT.getValue())
                 .ne(TbJob::getType, BudgetedGenerationTypeEnum.SUBSCRIPTION_EXPANSION.getValue())
@@ -2685,6 +2690,10 @@ public class JobCenterService {
         for (TbJob task : staleTasks) {
             if (BudgetedGenerationTypeEnum.REPLICA_ANALYSIS.getValue().equals(task.getType())) {
                 replicaAnalysisService.recoverJob(task.getWorkspaceId(), task.getId());
+                continue;
+            }
+            if (BudgetedGenerationTypeEnum.WORKBENCH_REVIEW.getValue().equals(task.getType())) {
+                jobApplicationService.recoverConfirmedJob(task.getWorkspaceId(), task.getId());
                 continue;
             }
             if (BudgetedGenerationTypeEnum.ARTICLE_EDIT.getValue().equals(task.getType())) {
@@ -2747,6 +2756,10 @@ public class JobCenterService {
             }
             if (BudgetedGenerationTypeEnum.REPLICA_ANALYSIS.getValue().equals(task.getType())) {
                 replicaAnalysisService.recoverJob(task.getWorkspaceId(), task.getId());
+                continue;
+            }
+            if (BudgetedGenerationTypeEnum.WORKBENCH_REVIEW.getValue().equals(task.getType())) {
+                jobApplicationService.recoverConfirmedJob(task.getWorkspaceId(), task.getId());
                 continue;
             }
             if (BudgetedGenerationTypeEnum.ARTICLE_EDIT.getValue().equals(task.getType())) {

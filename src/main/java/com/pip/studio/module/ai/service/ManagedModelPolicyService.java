@@ -232,6 +232,26 @@ public class ManagedModelPolicyService {
                 .eq(TbManagedModelPolicy::getRole, role.getValue()).eq(TbManagedModelPolicy::getSelectedDefault, true));
     }
 
+    /** One administrator choice, two role-bound immutable policies used by existing workers. */
+    @Transactional(rollbackFor = Exception.class)
+    public void selectTextDefault(CurrentUserIdentity actor, ManagedModelDefaultForm choice, Long strategyId, Long strategyVersion) {
+        if (choice.role() != CreationModelRoleEnum.EXECUTOR) throw new BusinessException(Code.MODEL_POLICY_INVALID);
+        var selected = selectDefault(actor, choice);
+        ManagedModelPolicySnapshotDTO planning = null;
+        if (selected != null) {
+            planning = create(actor, new ManagedModelPolicyCreateForm("text-planning." + selected.id(), selected.name(),
+                    CreationModelRoleEnum.STRATEGY, selected.spec()));
+            if (!planning.enabled()) {
+                boolean updatingCurrent = planning.id().equals(strategyId);
+                if (updatingCurrent && !Objects.equals(planning.version(), strategyVersion)) throw new BusinessException(Code.MODEL_POLICY_CONFLICT);
+                planning = setEnabled(actor, new ManagedModelPolicyStateForm(planning.id(), planning.version(), true));
+                if (updatingCurrent) strategyVersion = planning.version();
+            }
+        }
+        selectDefault(actor, new ManagedModelDefaultForm(CreationModelRoleEnum.STRATEGY, strategyId, strategyVersion,
+                planning == null ? null : planning.id(), planning == null ? null : planning.version()));
+    }
+
     private TbManagedModelPolicy requireRow(Long id) {
         if (id == null || id <= 0) {
             throw new BusinessException(Code.MODEL_POLICY_NOT_FOUND);

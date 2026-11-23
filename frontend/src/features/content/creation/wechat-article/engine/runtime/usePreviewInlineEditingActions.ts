@@ -122,6 +122,7 @@ export function usePreviewInlineEditingActions(options: PreviewInlineEditingActi
       });
     }
     state.node = null;
+    if (state.outlineSource) state.outlineSource.value = null;
     state.activeCell = null;
     state.originalHtml = "";
     state.originalOuterHtml = "";
@@ -130,6 +131,11 @@ export function usePreviewInlineEditingActions(options: PreviewInlineEditingActi
     if (toolbarFontSizeValue) toolbarFontSizeValue.value = "16px";
     syncPreviewToolbarSelectControls(currentNode, "paragraph", "16px");
     toolbarInteraction?.reset?.();
+  }
+
+  function withEditedBlock(node: Element, index: number, html: string) {
+    return !String(stream.markdown || "").trim() && index === 0 ? html
+      : replaceHtmlSourceBlocksAtIndex(stream.markdown, index, getPreviewNodeBlockCount(node), html);
   }
 
   function commitInlinePreviewEdit() {
@@ -181,13 +187,7 @@ export function usePreviewInlineEditingActions(options: PreviewInlineEditingActi
       return false;
     }
 
-    const replacementHtml = currentOuterHtml;
-    const nextHtml = replaceHtmlSourceBlocksAtIndex(
-      stream.markdown,
-      sourceIndex,
-      getPreviewNodeBlockCount(node),
-      replacementHtml
-    );
+    const nextHtml = withEditedBlock(node, sourceIndex, currentOuterHtml);
     clearInlinePreviewEditing();
     if (nextHtml !== stream.markdown) {
       rememberPreviewHistoryBaseline();
@@ -288,6 +288,9 @@ export function usePreviewInlineEditingActions(options: PreviewInlineEditingActi
       commitInlinePreviewEdit();
     };
     const onInput = () => {
+      if (state.outlineSource && target.hasAttribute("data-preview-source-index") && !["title", "title-subtitle"].includes(target.getAttribute("data-preview-source-role") || "")) {
+        state.outlineSource.value = () => withEditedBlock(target, Number(target.getAttribute("data-preview-source-index")), target.outerHTML);
+      }
       clearTransientRedoHtml();
       normalizePreviewTableHeaderTextStyles(target);
       syncPreviewToolbarBlockValue(target);

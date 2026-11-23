@@ -47,7 +47,8 @@ export interface CreativeGeneration {
   commandStatus: string;
   confirmedTime: string | null;
   scopeHash: string;
-  maximumQuotaUnits: string;
+  modelSource?: "managed" | "workspace";
+  maximumQuotaUnits: string | null;
   request: CreativeGenerationRequest;
   inputVersion: CreativeBriefVersion;
   job: {
@@ -70,7 +71,8 @@ export interface CreativeGeneration {
       | "unknown"
       | "settled"
       | "released"
-      | "reconciliationRequired";
+      | "reconciliationRequired"
+      | null;
   } | null;
   /** 图片任务按冻结顺序返回；未开始的步骤不等于免费或失败。图文任务可省略。 */
   imageSteps?: {

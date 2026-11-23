@@ -54,14 +54,18 @@ public class SubscriptionQueryFacade {
             WorkspaceRequestContext context,
             InspirationSubscriptionListForm form
     ) {
-        return subscriptionQueryService.list(context, form);
+        var page = subscriptionQueryService.list(context, form);
+        mediaPlaybackService.warmPreviewConnection(page);
+        return page;
     }
 
     public InspirationSubscriptionPageVO listSubscriptionChannel(
             WorkspaceRequestContext context,
             InspirationSubscriptionListForm form
     ) {
-        return subscriptionQueryService.listChannel(context, form);
+        var page = subscriptionQueryService.listChannel(context, form);
+        mediaPlaybackService.warmPreviewConnection(page);
+        return page;
     }
 
     public InspirationImageMediaPageVO listImageMedia(

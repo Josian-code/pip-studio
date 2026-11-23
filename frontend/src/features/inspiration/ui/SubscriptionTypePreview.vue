@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import { LoaderCircle, Music2, Rss, Users, Video } from "lucide-vue-next";
+import { computed, ref } from "vue";
+import { LoaderCircle, Music2, Rss, Users } from "lucide-vue-next";
 
 import { PlatformAvatar } from "@/entities/platform";
 import { AppAlert } from "@/shared/ui";
@@ -12,6 +12,12 @@ import {
   subscriptionTypeLabel,
 } from "./subscription-type-options";
 import HotspotCover from "../hotspot/ui/HotspotCover.vue";
+import SubscriptionVideoPoster from "./feed/SubscriptionVideoPoster.vue";
+import { socialAuthor } from "../lib/social-post";
+import SocialPostText from "./content/SocialPostText.vue";
+import SocialAccountAvatar from "./content/SocialAccountAvatar.vue";
+
+const hovered = ref("");
 
 const props = withDefaults(
   defineProps<{
@@ -58,6 +64,7 @@ const emit = defineEmits<{
   "update:selectedType": [type: InspirationContentType];
 }>();
 
+const visiblePreviewItems = computed(() => props.previewItems.slice(0, 5));
 const selectedTypeMeta = computed(
   () => SUBSCRIPTION_TYPE_OPTIONS.find((item) => item.value === props.selectedType) || SUBSCRIPTION_TYPE_OPTIONS[0]
 );
@@ -140,17 +147,17 @@ function previewItemKey(item: InspirationSubscriptionItem, index: number) {
       </div>
 
       <div v-else-if="selectedType === 'social'" class="inspiration-preview-social-list">
-        <article v-for="(item, index) in previewItems" :key="previewItemKey(item, index)">
-          <PlatformAvatar
-            :name="item.author || item.platformName || item.channelName"
-            :src="item.platformLogoSourceUrl"
+        <article v-for="(item, index) in visiblePreviewItems" :key="previewItemKey(item, index)">
+          <SocialAccountAvatar
+            :name="socialAuthor(item)"
+            :source="item.sourceUrl || item.canonicalUrl" :platform="item.platformLogoSourceUrl || iconSourceUrl"
           />
           <div>
             <header>
-              <strong>{{ item.author || item.platformName || item.channelName }}</strong>
+              <strong>{{ socialAuthor(item) }}</strong>
               <span>{{ previewTime(item) }}</span>
             </header>
-            <p>{{ item.summary || item.title }}</p>
+            <SocialPostText :item="item" />
             <img
               v-if="previewContentCoverUrl(item)"
               :src="previewContentCoverUrl(item)"
@@ -166,8 +173,11 @@ function previewItemKey(item: InspirationSubscriptionItem, index: number) {
         class="inspiration-preview-media-grid"
         :class="`is-${selectedType}`"
       >
-        <article v-for="(item, index) in previewItems" :key="previewItemKey(item, index)">
-          <div>
+        <article v-for="(item, index) in visiblePreviewItems" :key="previewItemKey(item, index)"
+          @mouseenter="hovered = previewItemKey(item, index)" @mouseleave="hovered = ''">
+          <SubscriptionVideoPoster v-if="selectedType === 'video'" :item="item" :logo="iconSourceUrl"
+            :hovered="hovered === previewItemKey(item, index)" />
+          <div v-else>
             <HotspotCover
               class="inspiration-preview-cover"
               :cover-url="previewContentCoverUrl(item)"
@@ -175,7 +185,6 @@ function previewItemKey(item: InspirationSubscriptionItem, index: number) {
               :platform-name="item.platformName || item.channelName"
               :title="item.title"
             />
-            <span v-if="selectedType === 'video'"><Video aria-hidden="true" /></span>
           </div>
           <strong>{{ item.title }}</strong>
           <small>{{ item.channelName }} · {{ previewTime(item) }}</small>
@@ -183,7 +192,7 @@ function previewItemKey(item: InspirationSubscriptionItem, index: number) {
       </div>
 
       <div v-else-if="selectedType === 'audio'" class="inspiration-preview-audio-list">
-        <article v-for="(item, index) in previewItems" :key="previewItemKey(item, index)">
+        <article v-for="(item, index) in visiblePreviewItems" :key="previewItemKey(item, index)">
           <div class="inspiration-preview-audio-cover">
             <HotspotCover
               class="inspiration-preview-cover"
@@ -202,7 +211,7 @@ function previewItemKey(item: InspirationSubscriptionItem, index: number) {
       </div>
 
       <div v-else class="inspiration-preview-article-list">
-        <article v-for="(item, index) in previewItems" :key="previewItemKey(item, index)">
+        <article v-for="(item, index) in visiblePreviewItems" :key="previewItemKey(item, index)">
           <HotspotCover
             class="inspiration-preview-cover"
             :cover-url="previewContentCoverUrl(item)"

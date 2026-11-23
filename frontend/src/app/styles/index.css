@@ -96,7 +96,7 @@
   --studio-card-hover-transition: 190ms cubic-bezier(0.2, 0, 0, 1);
   --studio-workspace-gutter-x: 40px;
   --studio-workspace-gutter-top: var(--studio-workspace-gutter-x);
-  --studio-workspace-gutter-bottom: 32px;
+  --studio-workspace-gutter-bottom: 16px;
   --studio-workspace-button-4char-width: 88px;
   --studio-workspace-search-input-width: 388px;
   --studio-workspace-search-action-gap: 8px;
@@ -3766,7 +3766,6 @@ svg {
 
   .studio-content {
     --studio-workspace-gutter-x: 24px;
-    --studio-workspace-gutter-bottom: 24px;
 
     padding:
       var(--studio-workspace-gutter-top)
@@ -3905,7 +3904,6 @@ svg {
 @media (width <= 520px) {
   .studio-content {
     --studio-workspace-gutter-x: 16px;
-    --studio-workspace-gutter-bottom: 20px;
 
     padding:
       var(--studio-workspace-gutter-top)

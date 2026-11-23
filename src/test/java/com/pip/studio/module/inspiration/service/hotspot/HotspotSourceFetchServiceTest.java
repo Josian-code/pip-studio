@@ -22,6 +22,36 @@ import static org.mockito.Mockito.when;
 class HotspotSourceFetchServiceTest {
 
     @Test
+    void firstFollowReusesPreviewButOrdinaryRefreshFetchesAgain() {
+        var client = mock(HotspotFetchClient.class);
+        var service = new HotspotSourceFetchService(client);
+        var cache = mock(com.pip.studio.module.inspiration.service.ops.HotspotCacheService.class);
+        service.setPreviewCache(cache);
+        var stored = new java.util.HashMap<String, com.pip.studio.module.external.hotspot.HotspotFetchResult>();
+        when(cache.queryHash(any())).thenReturn("same-config");
+        when(cache.getJson(any(), eq(com.pip.studio.module.external.hotspot.HotspotFetchResult.class)))
+                .thenAnswer(call -> java.util.Optional.ofNullable(stored.get(call.getArgument(0))));
+        org.mockito.Mockito.doAnswer(call -> {
+            stored.put(call.getArgument(0), call.getArgument(1));
+            return null;
+        }).when(cache).setJson(any(), any(), any());
+        var channel = channel("rss", "{\"feedUrl\":\"https://example.com/feed\"}");
+        var response = com.pip.studio.module.external.hotspot.HotspotFetchResult.success(
+                externalRequest(channel), List.of(externalItem()), "", false);
+        when(client.fetchFeed(any(), eq(30))).thenReturn(response);
+        when(client.fetchFeed(any(), eq(0))).thenReturn(response);
+        var context = com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext.builder()
+                .workspaceId(10L).operatorUserId(20L).build();
+
+        service.previewResult(context, channel, 30);
+        assertThat(service.fetchFirstFollow(channel, 10L, 20L).items()).hasSize(1);
+        verify(client, never()).fetchFeed(any(), eq(0));
+        service.fetchFirstFollow(channel, 11L, 20L);
+        service.fetchResult(channel, 0);
+        verify(client, org.mockito.Mockito.times(2)).fetchFeed(any(), eq(0));
+    }
+
+    @Test
     void rejectsAdapterModeBeforeCallingExternalClient() {
         HotspotFetchClient client = mock(HotspotFetchClient.class);
         HotspotSourceFetchService service = new HotspotSourceFetchService(client);

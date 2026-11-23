@@ -1,3 +1,4 @@
+import { renderHostedWorkbenchPreview, useWriterWorkbenchHost } from "./writerWorkbenchHost";
 import { watch } from "vue";
 
 import { previewGeneratedArticle } from "../../api";
@@ -170,6 +171,7 @@ export function useStreamPreviewRefresh(options: StreamPreviewRefreshOptions = {
 }
 
 export function useGeneratedArticlePreviewRefresh(options: GeneratedArticlePreviewRefreshOptions = {}) {
+  const host = useWriterWorkbenchHost();
   const stream = options.stream || ({ previewDoc: "", previewLoading: false } as StreamPreviewRefreshState);
   const form = options.form || {};
   const getDisplayTitle = options.getDisplayTitle || (() => "");
@@ -179,8 +181,9 @@ export function useGeneratedArticlePreviewRefresh(options: GeneratedArticlePrevi
     stream,
     hasMeaningfulContent: () => hasMeaningfulEditorContent(stream?.markdown, stream?.contentFormat),
     isStreaming: () => Boolean(stream?.active && !stream?.completed && !stream?.failed),
-    requestPreview: () =>
-      previewGeneratedArticle({
+    requestPreview: () => host
+      ? { previewDoc: renderHostedWorkbenchPreview(stream.markdown || "", getDisplayTitle()) }
+      : previewGeneratedArticle({
         markdownContent: stream?.contentFormat === "html" ? "" : stream?.markdown || "",
         htmlContent: stream?.contentFormat === "html" ? stream?.markdown || "" : "",
         contentFormat: stream?.contentFormat,

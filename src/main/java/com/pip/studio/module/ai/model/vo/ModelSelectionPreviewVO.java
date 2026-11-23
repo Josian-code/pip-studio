@@ -32,8 +32,8 @@ public record ModelSelectionPreviewVO(
                 value.configurationVersion() == null ? null : value.configurationVersion().toString(),
                 value.configurationHash(), value.name(), value.model(), value.protocol(),
                 value.reason() == ModelSelectionReasonEnum.CONFIGURED,
-                value.source() == CreationModelSourceEnum.MANAGED
-                        && value.reason() == ModelSelectionReasonEnum.CONFIGURED,
+                value.reason() == ModelSelectionReasonEnum.CONFIGURED && (value.source() == CreationModelSourceEnum.MANAGED
+                        || value.protocol() == ModelConnectionProtocolEnum.TEXT_OPENAI || value.protocol() != null && value.protocol().isImage()),
                 value.reason(), value.dataHandlingNotice(),
                 value.textPrice(), value.imagePrice());
     }

@@ -79,6 +79,21 @@ public class CreationModelSelectionService {
     }
 
     /**
+     * 读取用户在当前空间设置的角色默认模型，不回退系统托管，不读取秘密或调用供应商。
+     * @param context 明确空间和操作者
+     * @param role 创作需要的文本或图片角色
+     * @return 当前默认配置的无秘密预检，未配置返回明确缺口
+     */
+    public ModelSelectionPreviewDTO workspaceDefault(WorkspaceRequestContext context, CreationModelRoleEnum role) {
+        requireSelectionContext(context, role);
+        var readiness = profileMapper.selectConfigurationReadiness(context.getWorkspaceId(),
+                role.isImage() ? IMAGE_PROFILE : TEXT_PROFILE, role.getValue(), "active");
+        if (readiness == null) return new ModelSelectionPreviewDTO(role, CreationModelSourceEnum.WORKSPACE,
+                null, null, null, "", "", null, ModelSelectionReasonEnum.DEFAULT_MISSING, "", null, null);
+        return preview(context, role, CreationModelSourceEnum.WORKSPACE, readiness.id());
+    }
+
+    /**
      * 物理分页读取显式空间的自带模型候选；使用数据库 ID，不复用旧接口的业务配置键。
      *
      * @param context 当前空间与真实操作者，需 content.write

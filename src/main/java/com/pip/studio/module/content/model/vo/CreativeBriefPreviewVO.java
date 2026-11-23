@@ -125,11 +125,20 @@ public record CreativeBriefPreviewVO(
             @Schema(description = "采用时画像版本") int profileVersion,
             @Schema(description = "画像格式版本") int schemaVersion,
             @Schema(description = "画像来源，缺省为空") String source,
-            @Schema(description = "长期画像值，不写回临时要求") AccountProfileSpecDTO profile) {
+            @Schema(description = "长期画像值，不写回临时要求") AccountProfileSpecDTO profile,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            @Schema(description = "采用时的平台建议默认值；历史快照缺省时不补当前默认")
+            com.pip.studio.module.account.model.dto.AccountContentDefaultsDTO platformContentDefaults,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            @Schema(description = "采用时的平台登记投放类型，不代表当前可发送") List<String> platformDeclaredContentTypes,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            @Schema(description = "采用时的账号常用类型；null 继承，空数组无偏好") List<String> preferredContentTypes,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String platformKey) {
         /** 只转换明确保存的无秘密画像。 */
         public static ProfileVO from(AccountProfileSnapshotDTO profile) {
             return profile == null ? null : new ProfileVO(id(profile.workspaceId()), id(profile.accountId()),
-                    profile.identityVersion(), profile.profileVersion(), profile.schemaVersion(), profile.source(), profile.profile());
+                    profile.identityVersion(), profile.profileVersion(), profile.schemaVersion(), profile.source(), profile.profile(),
+                    profile.platformContentDefaults(), profile.platformDeclaredContentTypes(), profile.preferredContentTypes(), profile.platformKey());
         }
     }
 

@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import { RouterLink } from "vue-router";
 
 import { AppModal } from "@/shared/ui";
+import { useWriterWorkbenchHost } from "../engine/runtime/writerWorkbenchHost";
+
+const host = useWriterWorkbenchHost();
 
 interface PreviewImageModalProps {
   open?: boolean | undefined;
@@ -87,6 +91,9 @@ function close() {
       <button type="button" class="preview-editor-secondary-btn" :disabled="imageLoading" @click="emit('generate')">
         {{ imageLoading ? "生成中" : "生成 AI 图片预览" }}
       </button>
+      <p v-if="host">使用你配置的图片模型，生成后可审阅并采用。
+        <RouterLink to="/settings?section=models&modelType=image">配置图片模型</RouterLink>
+      </p>
       <div v-if="previewUrl" class="image-preview-box">
         <img :src="previewUrl" :alt="previewName || 'AI 配图预览'" />
         <span>预览确认无误后，点击底部按钮插入正文。</span>

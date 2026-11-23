@@ -74,6 +74,23 @@ class CreativeLocatedSourceEvidenceTest {
         assertThatThrownBy(() -> outputs.validate(input, result(null))).isInstanceOf(BusinessException.class);
     }
 
+    @Test void mediaOverridePromptKeepsConfirmedReplicaOutputSemantics() throws Exception {
+        var frozen = input(CreativeSourceRoleEnum.REQUIRED_FACT);
+        var original = frozen.input();
+        var requirements = new CreativeRequirementsDTO(null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null,
+                new CreativeRequirementsDTO.MediaPreferences(new CreativeRequirementsDTO.TextPreferences("先结论", null, null), null));
+        var replica = new CreativeBriefInputDTO(original.entry(), original.creationMode(), CreationMethodEnum.REPLICA,
+                original.contentType(), original.presentationSubtype(), null, null, original.intent(), requirements,
+                original.sources(), new CreativeReplicaMethodDTO(ReplicaMethodModeEnum.SKIP, null,
+                    frozen.source().snapshotId(), frozen.source().snapshotHash(), "a".repeat(64)));
+        var step = frozen.textSteps().getFirst();
+        var overrideStep = new CreativeFrozenInputDTO.TextStep(step.stepKey(), ArticleProductionStrategy.OVERRIDE_MEDIA_ARTICLE_PROMPT_VERSION,
+                step.outputContract(), step.policy(), step.invocation(), step.quote());
+        var output = outputs.validate(replaceTextStep(frozen, overrideStep, replica), result(List.of()));
+        assertThat(output.sourceThinking()).isEmpty();
+    }
+
     @Test void articlePromptAndOutputContractsCannotBeMixed() throws Exception {
         var valid = input(CreativeSourceRoleEnum.REQUIRED_FACT);
         var original = valid.textSteps().getFirst();
@@ -107,7 +124,7 @@ class CreativeLocatedSourceEvidenceTest {
 
     private ArticleProductionStrategy strategyFor(CreativeFrozenInputDTO ignored) {
         return new ArticleProductionStrategy(fixtures.textHash, outputs, fixtures.mapper,
-                fixtures.validation.getValidator());
+                fixtures.validation.getValidator(), org.mockito.Mockito.mock(com.pip.studio.module.ai.service.WorkspaceTextModelInvocationService.class));
     }
 
     private CreativeFrozenInputDTO replaceTextStep(CreativeFrozenInputDTO value,
@@ -138,7 +155,7 @@ class CreativeLocatedSourceEvidenceTest {
         var snapshot = new CreativeSourceSnapshotDTO(51L, 11L, 42L, 3L, 52L, "b".repeat(64),
                 "c".repeat(64), CreativeSourceReaderService.LOCATED_READER_VERSION, List.of(evidence));
         var quotes = spy(fixtures.textHash);
-        var strategy = new ArticleProductionStrategy(quotes, outputs, fixtures.mapper, fixtures.validation.getValidator());
+        var strategy = new ArticleProductionStrategy(quotes, outputs, fixtures.mapper, fixtures.validation.getValidator(), org.mockito.Mockito.mock(com.pip.studio.module.ai.service.WorkspaceTextModelInvocationService.class));
         doAnswer(call -> new ManagedTextStepQuoteDTO(quotes.frozenInputHash(call.getArgument(1)),
                 old.maximumQuotaUnits())).when(quotes).quote(any(), any());
         var brief = new CreativeBriefSnapshotDTO(42L, 11L, 3L, 1, CreativeBriefStatusEnum.INCOMPLETE, 51L,

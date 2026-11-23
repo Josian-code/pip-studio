@@ -1,4 +1,5 @@
-import { inject } from "vue";
+import { useWriterWorkbenchHost } from "./writerWorkbenchHost";
+import { inject, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { appMessage as message } from "@/shared/lib/notification";
 
@@ -11,6 +12,8 @@ import {
   TABLE_HEADER_THEME_VALUE,
 } from "../../config";
 import { isDomElement } from "../../lib/dom";
+import { PREVIEW_AI_PRESETS } from "../../config";
+import { getPreviewInlineRange } from "../../lib/previewSelectionRange";
 import { hasMeaningfulEditorContent } from "../../lib/htmlSourceBlocks";
 import { useStreamQualityState } from "./useStreamQualityRuntime";
 import { useNewArticleRuntimeState } from "./useNewArticleRuntimeState";
@@ -78,10 +81,11 @@ function isPreviewToolbarLinkRequest(value: unknown): value is PreviewToolbarLin
 }
 
 export function useNewArticlePageRuntime() {
+  const host = useWriterWorkbenchHost();
   const route = useRoute();
   const router = useRouter();
   const refreshShellSession = inject("refreshShellSession", async () => {});
-  const shellSession = inject("shellSession", null);
+  const shellSession = host ? null : inject("shellSession", null);
   const {
     loading,
     submitting,
@@ -269,6 +273,17 @@ export function useNewArticlePageRuntime() {
     notify: message,
   });
 
+  if (host) {
+    watch(() => [stream.articleTitle, stream.markdown], () => {
+      if (!stream.articleId || host.readOnly.value) return;
+      if (stream.articleTitle === host.document.value.title && stream.markdown === host.document.value.html) return;
+      try {
+        host.changed({ title: stream.articleTitle, html: stream.markdown });
+      } catch (error) {
+        message.error(error instanceof Error ? error.message : "正文无法保存，请撤销刚才的修改。");
+      }
+    }, { flush: "post" });
+  }
   const {
     previewHistory,
     rememberPreviewHistoryBaseline,
@@ -528,6 +543,7 @@ export function useNewArticlePageRuntime() {
     templateSelection,
     visibleStreamStages,
   } = useNewArticlePlanningTemplateBridge({
+    outlineSource: previewInlineEditingState.outlineSource,
     route,
     payload,
     form,
@@ -639,7 +655,7 @@ export function useNewArticlePageRuntime() {
     previewInlineAutoSave,
     previewWorkbenchGlobalEvents,
     previewWorkbenchShortcuts,
-    saveStreamDraft,
+    saveStreamDraft: persistStreamDraft,
     streamDisplayTitle,
     streamDocumentState,
     streamNeedsSync,
@@ -678,6 +694,14 @@ export function useNewArticlePageRuntime() {
     isManualDraft: () => isManualDraft.value,
     notify: message,
   });
+  function readDraft() {
+    commitInlinePreviewEdit();
+    return { title: stream.articleTitle, html: stream.markdown };
+  }
+  function saveStreamDraft(saveOptions: { silent?: boolean | undefined; syncRoute?: boolean | undefined } = {}) {
+    readDraft();
+    return persistStreamDraft(saveOptions);
+  }
   const previewInlineRefresh = useNewArticlePreviewAutoRefreshBridge({
     hasInlineEditNode: () => Boolean(previewBridge.inlineEditNode),
     isStreamingHtml: () => stream.active && isHtmlStreamMode.value,
@@ -972,7 +996,23 @@ export function useNewArticlePageRuntime() {
       handleWorkbenchShortcut,
       insertTemplateAssetHtmlIntoSource,
       movePreviewImageBlock,
-      openPreviewContextMenu,
+      openPreviewContextMenu: (doc: Document, node: Element, event: MouseEvent) => {
+        const range = getPreviewInlineRange(node);
+        const editable = node.matches(previewInlineEditableSelector) ? node :
+          (event.target as Element | null)?.closest?.(previewInlineEditableSelector);
+        const actions = editable && node.contains(editable) && editable.textContent?.trim() && !editable.closest('[data-template-block="image"]') ?
+          Object.entries(PREVIEW_AI_PRESETS).map(([mode, preset]) => ({ label: preset.label, run: () => {
+            if (!previewInlineEditEnabled.value) return;
+            startInlinePreviewEditing(editable, { preserveSelection: true, placeCaret: false });
+            if (range && editable.contains(range.commonAncestorContainer)) {
+              const selection = doc.defaultView?.getSelection();
+              selection?.removeAllRanges();
+              selection?.addRange(range);
+            }
+            openPreviewAi(mode);
+          } })) : [];
+        return openPreviewContextMenu(doc, node, event, { actions });
+      },
       openPreviewImagePlaceholderDialog,
       openPreviewLargeImageDialog,
       previewDragPayload,
@@ -1079,6 +1119,11 @@ export function useNewArticlePageRuntime() {
     },
   });
 
+  if (host) {
+    watch(() => host.readOnly.value, (locked) => {
+      if (locked) clearInlinePreviewEditing({ restore: false });
+    });
+  }
   useNewArticlePageLifecycleBridge({
     lateBoundRuntime,
     route,
@@ -1128,6 +1173,7 @@ export function useNewArticlePageRuntime() {
   });
 
   return {
+    readDraft,
     loading,
     showStream,
     writerStreamActionsProps,

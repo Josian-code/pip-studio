@@ -2,7 +2,7 @@ package com.pip.studio.module.content.model.dto;
 
 import java.util.List;
 
-/** 已采用的一条 AI 方向；来源事实、用户最终方向与 AI 建议仍分别表达。 */
+/** 已采用的灵感来源或 AI 方向；直接选用时允许没有会话和创作角度，不冒充 AI 发散结果。 */
 public record CreativeAdoptedDirectionDTO(String requestId, String sessionId, Long candidateId,
         String angleTitle, String coreViewpoint, String audienceHint, String approach,
         List<String> outline, List<String> referenceLinks, List<String> riskNotes, String adoptedAngle) {

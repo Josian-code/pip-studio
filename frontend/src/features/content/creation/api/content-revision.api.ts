@@ -32,6 +32,8 @@ interface ContentDocumentFields {
   summary: string;
   /** v1/v2 必须为空，v3 插图/封面或 v4 有序图片组最多 20 项。 */
   media: ContentMediaRef[];
+  /** 实际独立规划结果随正文版本保存；包含创作思路、正文节、组件和配图计划。 */
+  contentPlan?: Record<string, unknown> | null;
 }
 
 /** 格式版本分离；版本 2 不再把 HTML 或富文本投影冒充原样 Markdown。 */
@@ -103,7 +105,7 @@ export type ContentRevisionSummary = Pick<
   | "bodyHash"
   | "briefVersionId"
   | "baseBodyId"
-> & { title: string };
+> & { title: string; updatedAt?: string };
 
 export interface ContentRevisionPage {
   records: ContentRevisionSummary[];
@@ -230,6 +232,7 @@ export interface ContentRevisionAdoptPayload {
 }
 
 export interface ContentRevisionListQuery {
+  historyOnly?: boolean;
   workspaceId: string;
   contentItemId: string;
   /** 页码从 1 开始。 */

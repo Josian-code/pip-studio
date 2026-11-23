@@ -19,6 +19,19 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class FeedHotspotAdapterTest {
 
     @Test
+    void removesOnlyTheGeneratedAttachmentFromAnExactXSummary() {
+        String url = "https://x.com/ai_xiaomu/status/2124123137562574940";
+        String quote = "https://x.com/i/article/2124052625788461056";
+        String text = "作者写的 Media";
+        String html = "<p>" + text + "</p><p><a href='https://video.twimg.com/demo.mp4?tag&#61;29'>Media</a></p>"
+                + "<blockquote><a href='" + quote + "'>" + quote + "</a></blockquote>";
+        String summary = text + " Media " + quote;
+        assertThat(HotspotFeedContentPolicy.displaySummary(url, summary, html)).isEqualTo(text + " " + quote);
+        assertThat(HotspotFeedContentPolicy.displaySummary(url, "原文 Media", html)).isEqualTo("原文 Media");
+        assertThat(HotspotFeedContentPolicy.displaySummary("https://example.org", summary, html)).isEqualTo(summary);
+    }
+
+    @Test
     void discoversAlternateAfterBrokenCandidateAndExtractsEmptyFeedMetadata() {
         var adapter = FeedHotspotAdapter.withBodyLoader((url, referer) -> {
             if (url.endsWith("/broken")) return "<rss>not a valid feed";

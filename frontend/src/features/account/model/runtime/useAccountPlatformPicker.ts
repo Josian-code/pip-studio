@@ -30,7 +30,9 @@ export function useAccountPlatformPicker(target: () => PlatformDirectoryTarget) 
   let timer: ReturnType<typeof setTimeout> | null = null;
   let disposed = false;
 
-  async function load() {
+  const hasMore = computed(() => page.value * ACCOUNT_PLATFORM_PAGE_SIZE < totalCount.value);
+
+  async function fetchPage(nextPage: number, append = false) {
     const current = target();
     const active = ++revision;
     controller?.abort();
@@ -43,24 +45,27 @@ export function useAccountPlatformPicker(target: () => PlatformDirectoryTarget) 
     loading.value = true;
     error.value = "";
     // 总数是可选摘要，失败或慢响应不阻断平台目录；两种响应都验证当前请求。
-    if (current.includeAccountCount) {
+    if (current.includeAccountCount && !append) {
       void pagePlatformAccounts({ workspaceId: String(current.workspaceId), page: 1, size: 1 }, signal).then(
         (accounts) => { if (active === revision && !disposed) accountCount.value = accounts.totalCount; },
         () => { if (active === revision && !disposed) accountCount.value = null; },
       );
-    } else accountCount.value = null;
+    } else if (!current.includeAccountCount) accountCount.value = null;
     try {
       const result = await pageWorkspacePlatforms({
         workspaceId: String(current.workspaceId), onlyMine: current.onlyMine,
-        page: page.value, size: ACCOUNT_PLATFORM_PAGE_SIZE, query: query.value.trim(),
+        page: nextPage, size: ACCOUNT_PLATFORM_PAGE_SIZE, query: query.value.trim(),
         ...(current.status ? { status: current.status } : {}),
       }, signal);
       if (active !== revision || disposed) return;
-      if (!result.records.length && result.totalCount > 0 && page.value > 1) {
+      if (!append && !result.records.length && result.totalCount > 0 && nextPage > 1) {
         page.value = Math.max(1, Math.ceil(result.totalCount / ACCOUNT_PLATFORM_PAGE_SIZE));
         void load(); return;
       }
-      records.value = result.records;
+      records.value = append
+        ? [...new Map([...records.value, ...result.records].map((item) => [item.platformKey, item])).values()]
+        : result.records;
+      page.value = nextPage;
       totalCount.value = result.totalCount;
     } catch (cause) {
       if (active === revision && !signal.aborted && !disposed) {
@@ -69,6 +74,12 @@ export function useAccountPlatformPicker(target: () => PlatformDirectoryTarget) 
     } finally {
       if (active === revision && !disposed) loading.value = false;
     }
+  }
+
+  function load() { return fetchPage(page.value); }
+  function loadMore() {
+    if (!loading.value && hasMore.value) return fetchPage(page.value + 1, true);
+    return undefined;
   }
 
   function clearTimer() { if (timer) clearTimeout(timer); timer = null; }
@@ -93,5 +104,5 @@ export function useAccountPlatformPicker(target: () => PlatformDirectoryTarget) 
     timer = setTimeout(search, PLATFORM_SEARCH_DELAY_MS);
   }, { flush: "sync" });
   onScopeDispose(() => { disposed = true; revision += 1; controller?.abort(); clearTimer(); });
-  return { records, query, page, totalCount, accountCount, loading, error, load, search, goTo };
+  return { records, query, page, totalCount, accountCount, loading, error, hasMore, load, loadMore, search, goTo };
 }

@@ -8,6 +8,7 @@ import com.pip.studio.common.code.Code;
 import com.pip.studio.common.enums.ContentCommandTypeEnum;
 import com.pip.studio.common.enums.JobCompletionStatusEnum;
 import com.pip.studio.common.enums.WorkspacePermissionEnum;
+import com.pip.studio.common.enums.CreationModelSourceEnum;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.module.billing.model.dto.CreationBudgetPolicyDTO;
 import com.pip.studio.module.billing.service.CreationQuotaService;
@@ -26,6 +27,7 @@ import com.pip.studio.module.execution.model.dto.ConfirmedCreationIntentDTO;
 import com.pip.studio.module.execution.model.dto.ConfirmedJobIntentDTO;
 import com.pip.studio.module.execution.model.dto.JobExecutionLeaseDTO;
 import com.pip.studio.module.execution.model.dto.JobRefDTO;
+import com.pip.studio.module.execution.model.dto.WorkspaceCreationPolicyDTO;
 import com.pip.studio.module.execution.service.CommandService;
 import com.pip.studio.module.execution.service.JobService;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
@@ -96,6 +98,12 @@ public class CreativeGenerationService {
         productionRegistry.resolveFrozen(version.preparation().input()).verifyExecutionBase(context, version, request, null);
         revisionService.requireGenerationBase(context, request, version.preparation().input());
         String json = documentService.encode(request);
+        if (version.preparation().input().usesWorkspaceModel()) {
+            var command = commandService.createConfirmedWorkspaceCreationRef(context,
+                    version.preparation().input().input().accountId(), form.requestId(), json,
+                    new WorkspaceCreationPolicyDTO(1, CreationModelSourceEnum.WORKSPACE, documentService.hash(json)));
+            return snapshot(context, command);
+        }
         var policy = quotaService.quotePolicy(context, version.preparation().input().maximumQuotaUnits(), documentService.hash(json));
         var command = commandService.createConfirmedCreationRef(context,
                 new ConfirmedCreationIntentDTO(version.preparation().input().input().accountId(), form.requestId(), json, policy));
@@ -148,8 +156,7 @@ public class CreativeGenerationService {
         requireForm(context, form, form == null ? null : form.workspaceId());
         jobService.lockJobCreation("confirmed-command", context.getWorkspaceId() + ":" + form.commandId());
         var command = requireCommand(context, form.commandId());
-        var policy = policy(command);
-        if (!Objects.equals(policy.scopeHash(), form.expectedScopeHash())) {
+        if (!Objects.equals(scopeHash(command), form.expectedScopeHash())) {
             throw new BusinessException(Code.CREATIVE_GENERATION_INVALID);
         }
         if (jobService.findConfirmedJobRef(context, command.commandId()) != null) {
@@ -160,10 +167,12 @@ public class CreativeGenerationService {
         verifyPolicy(command, version);
         inputService.verifyFrozenControls(context, version.preparation().input());
         productionRegistry.resolveFrozen(version.preparation().input()).verifyExecutionBase(context, version, request, command.commandId());
-        commandService.approveCreation(context, command.commandId(), policy.scopeHash());
+        commandService.approveCreation(context, command.commandId(), scopeHash(command));
         // 启动与收尾都先锁预算钱包再锁作品，避免同一作品/钱包并发形成反向等待。
-        var budget = quotaService.reserve(context, command.commandId());
-        commandService.attachCreationBudget(context, command.commandId(), budget);
+        if (!version.preparation().input().usesWorkspaceModel()) {
+            var budget = quotaService.reserve(context, command.commandId());
+            commandService.attachCreationBudget(context, command.commandId(), budget);
+        }
         revisionService.requireGenerationBase(context, request, version.preparation().input());
         var spec = productionRegistry.resolveFrozen(version.preparation().input()).jobSpec(version.preparation().input(), request);
         jobService.createConfirmedJobRef(context, new ConfirmedJobIntentDTO(command.commandId(),
@@ -200,7 +209,7 @@ public class CreativeGenerationService {
         }
         var job = jobService.cancelConfirmedJob(context, jobId);
         if (TERMINAL_JOB_STATUSES.contains(job.status())) {
-            quotaService.finishGenerationBudget(context.getWorkspaceId(), jobId);
+            finishBudget(context.getWorkspaceId(), jobId);
         }
         return job;
     }
@@ -221,7 +230,7 @@ public class CreativeGenerationService {
         boolean changed = jobService.recoverConfirmedJob(workspaceId, jobId);
         var current = jobService.findJobRef(jobId);
         if (changed && TERMINAL_JOB_STATUSES.contains(current.status())) {
-            quotaService.finishGenerationBudget(workspaceId, jobId);
+            finishBudget(workspaceId, jobId);
         }
         return changed;
     }
@@ -247,7 +256,8 @@ public class CreativeGenerationService {
                 var version = requireInput(context, request(command));
                 verifyPolicy(command, version);
                 if (!CommandService.STATUS_APPROVED.equals(command.status()) || command.confirmedTime() == null
-                        || command.quotaReservationId() == null || command.quotaReservationId() <= 0
+                        || !version.preparation().input().usesWorkspaceModel()
+                            && (command.quotaReservationId() == null || command.quotaReservationId() <= 0)
                         || !Objects.equals(command.activePlatformAccountId(), lease.accountId())) {
                     throw new BusinessException(Code.COMMAND_STATUS_INVALID);
                 }
@@ -265,12 +275,12 @@ public class CreativeGenerationService {
             if (!Objects.equals(strategy.jobSpec(input, request).jobType(), lease.jobType())) {
                 throw new BusinessException(Code.CREATIVE_GENERATION_INVALID);
             }
-            var budgetPolicy = policy(original.command());
+            var budgetPolicy = input.usesWorkspaceModel() ? null : policy(original.command());
             var result = strategy.execute(new ContentProductionExecutionContextDTO(context, lease, original.command(),
                     request, original.version(), budgetPolicy));
             transaction.executeWithoutResult(status -> {
                 jobService.requireExecutionLease(lease, false);
-                quotaService.lockGenerationFinish(lease);
+                if (!input.usesWorkspaceModel()) quotaService.lockGenerationFinish(lease);
                 requirePermission(context, WorkspacePermissionEnum.CONTENT_WRITE);
                 var current = requireInput(context, request);
                 strategy.verifyExecutionBase(context, current, request, original.command().commandId());
@@ -280,9 +290,10 @@ public class CreativeGenerationService {
             Code reason = safeFailure(exception);
             try {
                 transaction.executeWithoutResult(status -> {
-                    quotaService.lockGenerationFinish(lease);
+                    if (commandService.workspaceCreationPolicy(commandService.requireCommandRef(lease.workspaceId(), lease.commandId())) == null)
+                        quotaService.lockGenerationFinish(lease);
                     jobService.failLeasedAction(lease, reason);
-                    quotaService.finishGenerationBudget(lease.workspaceId(), lease.jobId());
+                    finishBudget(lease.workspaceId(), lease.jobId());
                 });
             } catch (Exception ignored) {
                 log.warn("生成任务未收敛，jobId={}，等待租约恢复，不自动重发已开始步骤", lease.jobId());
@@ -310,12 +321,15 @@ public class CreativeGenerationService {
                 if (!Objects.equals(outcome.contentItemId(), request.contentItemId())) {
                     throw new BusinessException(Code.CREATIVE_GENERATION_INVALID);
                 }
+                if (input.preparation().input().usesWorkspaceModel() != (outcome.meteringStatus() == null))
+                    throw new BusinessException(Code.CREATIVE_GENERATION_INVALID);
             }
         }
         var imageSteps = productionRegistry.resolveFrozen(input.preparation().input())
                 .imageSteps(context, command, input, request, job);
-        return new CreativeGenerationSnapshotDTO(command, request, input, policy(command),
-                job, budget, outcome, imageSteps);
+        var workspacePolicy = commandService.workspaceCreationPolicy(command);
+        return new CreativeGenerationSnapshotDTO(command, request, input, workspacePolicy == null ? policy(command) : null,
+                job, budget, outcome, imageSteps, workspacePolicy);
     }
 
     private CommandRefDTO requireCommand(WorkspaceRequestContext context, Long id) {
@@ -338,6 +352,16 @@ public class CreativeGenerationService {
     }
 
     private void verifyPolicy(CommandRefDTO command, CreativeBriefVersionDTO version) {
+        var workspacePolicy = commandService.workspaceCreationPolicy(command);
+        if (version.preparation().input().usesWorkspaceModel()) {
+            if (workspacePolicy == null || command.quotaReservationId() != null
+                    || version.preparation().input().maximumQuotaUnits() != null
+                    || !Objects.equals(workspacePolicy.scopeHash(), documentService.hash(command.requestJson()))
+                    || !Objects.equals(command.activePlatformAccountId(), version.preparation().input().input().accountId()))
+                throw new BusinessException(Code.CREATIVE_GENERATION_INVALID);
+            return;
+        }
+        if (workspacePolicy != null) throw new BusinessException(Code.CREATIVE_GENERATION_INVALID);
         var policy = policy(command);
         if (!Objects.equals(policy.scopeHash(), documentService.hash(command.requestJson()))
                 || policy.maximumUnits().compareTo(productionRegistry.resolveFrozen(version.preparation().input())
@@ -356,6 +380,17 @@ public class CreativeGenerationService {
 
     private CreationBudgetPolicyDTO policy(CommandRefDTO command) {
         return parse(command.policySnapshotJson(), CreationBudgetPolicyDTO.class);
+    }
+
+    private String scopeHash(CommandRefDTO command) {
+        var workspace = commandService.workspaceCreationPolicy(command);
+        return workspace == null ? policy(command).scopeHash() : workspace.scopeHash();
+    }
+
+    private void finishBudget(Long workspaceId, Long jobId) {
+        var job = jobService.findJobRef(jobId);
+        var command = commandService.requireCommandRef(workspaceId, job.commandId());
+        if (commandService.workspaceCreationPolicy(command) == null) quotaService.finishGenerationBudget(workspaceId, jobId);
     }
 
     private <T> T parse(String json, Class<T> type) {

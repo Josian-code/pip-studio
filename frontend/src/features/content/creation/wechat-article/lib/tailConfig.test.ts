@@ -6,9 +6,24 @@ import {
   normalizeTailRiskMode,
   parseTailConfigFromNotes,
   tailConfigFromAccount,
+  splitTailConfigNotes,
+  writeTailConfigNotes,
 } from "./tailConfig";
 
 describe("tailConfig", () => {
+  it("replaces legacy tail aliases while preserving unrelated requirements and restoring all choices", () => {
+    const original = "创作设置：字数：1200\n保留真实数据\n自动追加关注提示：开启\n文末关注提示：关闭\n文末风险文案：旧文案";
+    const config = { followEnabled: true, followText: "关注我", riskMode: "on", riskText: "仅供参考" };
+    const notes = writeTailConfigNotes(original, config);
+    expect(splitTailConfigNotes(notes).body).toBe("创作设置：字数：1200\n保留真实数据");
+    expect(parseTailConfigFromNotes(notes)).toEqual(config);
+    expect(notes).not.toContain("自动追加关注提示");
+    expect(notes).not.toContain("旧文案");
+    const disabled = writeTailConfigNotes(notes, { ...config, followEnabled: false, riskMode: "off" });
+    expect(parseTailConfigFromNotes(disabled)).toEqual({ ...config, followEnabled: false, riskMode: "off" });
+    expect(writeTailConfigNotes(notes, config)).toBe(notes);
+  });
+
   it("keeps the default article tail config unchanged", () => {
     expect(defaultTailConfig()).toEqual({
       followEnabled: false,

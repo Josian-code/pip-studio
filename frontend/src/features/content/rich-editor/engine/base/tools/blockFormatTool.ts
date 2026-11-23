@@ -10,4 +10,5 @@ export type RichEditorBlockFormatOption = {
 export const richEditorBlockFormatOptions: RichEditorBlockFormatOption[] = [
   { label: "正文", value: "paragraph" },
   ...richEditorHeadingTags.map((tag) => ({ label: tag.toUpperCase(), value: tag })),
+  { label: "代码块", value: "pre" },
 ];

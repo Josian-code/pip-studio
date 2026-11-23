@@ -61,6 +61,14 @@ async function fill(label: string, value: string) {
   input.dispatchEvent(new Event("input", { bubbles: true }));
   await nextTick();
 }
+async function select(label: string, option: string) {
+  const trigger = host.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!;
+  trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  await vi.waitFor(() => expect(document.querySelector('[role="option"]')).not.toBeNull());
+  [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(item => item.textContent?.trim() === option)!
+    .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  await vi.waitFor(() => expect(trigger.textContent).toContain(option));
+}
 beforeEach(async () => {
   platformKey.value = "linkedin";
   api.domains.mockResolvedValue([{ key: "tech", label: "科技", enabled: true }]);
@@ -117,6 +125,11 @@ it("已有账号直接展开简化表单，默认规格可编辑，统一保存�
     expect(section).not.toBeNull();
     expect(section.style.display).not.toBe("none");
   }
+  expect(host.querySelector('details')).toBeNull();
+  expect(host.querySelector('section[aria-label="账号画像"] [aria-label="目标读者"]')).not.toBeNull();
+  expect(host.querySelector('section[aria-label="创作默认"] [aria-label="目标读者"]')).toBeNull();
+  expect(host.querySelector('section[aria-label="创作默认"] [aria-label="必须包含"]')).toBeNull();
+  expect(host.querySelector('section[aria-label="账号画像"] [aria-label="固定称呼和用词"]')).not.toBeNull();
   expect(host.textContent).not.toContain("编辑资料");
   expect(host.querySelector('[aria-label="账号配置区域"]')).toBeNull();
   expect(host.querySelector('button[aria-label="上传账号头像"]')).not.toBeNull();
@@ -169,57 +182,88 @@ it("保存期间锁定整页，部分失败后保留草稿，重试只提交未�
 it("画像更新触发公众号偏好重读时，统一保存等待最新版本且不漏掉偏好草稿", async () => {
   platformKey.value = "wechat_mp";
   await flush();
-  const notes = host.querySelector<HTMLTextAreaElement>('textarea[aria-label="贴图补充要求"]')!;
-  notes.value = "保留这次偏好修改";
-  notes.dispatchEvent(new Event("input", { bubbles: true }));
+  await select('文章排版', '简洁专业');
   await fill("内容领域", "科技");
   let finish!: (value: unknown) => void;
   api.scene.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
-  api.scene.mockResolvedValue({ ...scene, version: "2" });
+  api.scene.mockResolvedValue({ ...scene, version: "2", stickerNotes: "其他入口更新", stickerDefaultCaptionWords: 240 });
   button("保存账号").click();
   await flush();
   expect(api.saveScene).not.toHaveBeenCalled();
   expect(button("保存账号").disabled).toBe(true);
-  finish({ ...scene, version: "2" });
+  finish({ ...scene, version: "2", stickerNotes: "其他入口更新", stickerDefaultCaptionWords: 240 });
   await flush();
-  expect(api.saveScene).toHaveBeenCalledWith(expect.objectContaining({ expectedVersion: "2", stickerNotes: "保留这次偏好修改" }));
+  expect(api.saveScene).toHaveBeenCalledWith(expect.objectContaining({ expectedVersion: "2", defaultTheme: 'professional-clean', stickerNotes: "其他入口更新", stickerDefaultCaptionWords: 240 }));
   expect(button("保存账号").disabled).toBe(true);
 });
 
-it("公众号三种模式在账号内配置，切换和统一保存保留各自默认值", async () => {
+it("公众号两种模式在账号内配置，切换和统一保存保留各自默认值", async () => {
   api.profile.mockResolvedValue({ ...snapshot, platformDeclaredContentTypes: ["article", "image"],
-    platformContentDefaults: { ...snapshot.platformContentDefaults, article: { targetWords: 800, paragraphCount: 6, imageCount: 3 } } });
+    platformContentDefaults: { ...snapshot.platformContentDefaults, article: { targetWords: 800, imageCount: 3 } } });
   platformKey.value = "wechat_mp";
   await flush();
   expect(host.textContent).not.toContain("高级偏好");
   expect(host.querySelector('[aria-label="文章排版"]')?.closest('.hidden')).toBeNull();
-  expect(host.querySelector<HTMLInputElement>('input[aria-label="配图数量"]')?.value).toBe("3");
-  await fill("目标字数", "1200");
+  expect(host.querySelector('input[aria-label="已有配图数量"]')).toBeNull();
+  expect(host.querySelector('[aria-label="历史设置"]')).toBeNull();
+  await select('段落安排', '自动分段');
+  await select('段落安排', '指定段数');
+  await fill('段落目标', '4');
+  await fill("文章篇幅（字）", "1200");
   const toggle = (label: string) => [...host.querySelectorAll("button")].find((item) => item.textContent === label)!;
   toggle("贴图号").click();
   await nextTick();
   await fill("生成张数", "4");
-  await fill("配文字数", "200");
-  const notes = host.querySelector<HTMLTextAreaElement>('textarea[aria-label="贴图补充要求"]')!;
-  notes.value = "每张图讲一个要点";
-  notes.dispatchEvent(new Event("input", { bubbles: true }));
-  await nextTick();
+  expect(host.querySelector('[aria-label="配文字数"]')).toBeNull();
+  expect(host.querySelector('[aria-label="贴图补充要求"]')).toBeNull();
+  await select('图片画布', '固定像素');
+  await select('图片画布', '使用平台默认');
+  expect(host.querySelector<HTMLInputElement>('input[aria-label="宽比例"]')?.value).toBe('16');
+  await fill('画面风格', '扁平插画');
   toggle("公众号").click(); await nextTick();
-  expect(host.querySelector('[aria-label="目标字数"]')).not.toBeNull();
+  expect(host.querySelector('[aria-label="文章篇幅（字）"]')).not.toBeNull();
   toggle("贴图号").click(); await nextTick();
-  expect(host.querySelector<HTMLInputElement>('input[aria-label="配文字数"]')?.value).toBe("200");
-  expect(host.querySelector<HTMLTextAreaElement>('textarea[aria-label="贴图补充要求"]')?.value).toBe("每张图讲一个要点");
-  toggle("视频号").click(); await nextTick();
-  await fill("目标时长（秒）", "60");
-  await fill("帧率", "30");
-  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  expect(host.querySelector<HTMLInputElement>('input[aria-label="画面风格"]')?.value).toBe('扁平插画');
+  expect(host.textContent).not.toContain("视频号");
   toggle("公众号").click(); await nextTick();
-  expect(host.querySelector<HTMLInputElement>('input[aria-label="目标字数"]')?.value).toBe("1200");
-  toggle("视频号").click(); await nextTick();
-  expect(host.querySelector<HTMLInputElement>('input[aria-label="目标时长（秒）"]')?.value).toBe("60");
+  expect(host.querySelector<HTMLInputElement>('input[aria-label="文章篇幅（字）"]')?.value).toBe("1200");
   button("保存账号").click(); await flush();
   expect(api.saveDefaults).toHaveBeenCalledWith(expect.objectContaining({ contentDefaults: {
-    article: { targetWords: 1200 }, image: { imageCount: 4 }, video: { durationSeconds: 60, frameRate: 30 },
+    article: { targetWords: 1200, paragraphCount: 4 }, image: { imageCount: 4 },
   } }));
-  expect(api.saveScene).toHaveBeenCalledWith(expect.objectContaining({ stickerDefaultCaptionWords: 200, stickerNotes: "每张图讲一个要点" }));
+  expect(api.saveProfile.mock.lastCall![0].profile).toMatchObject({ visualStyle: '简洁', mediaPreferences: { image: { style: '扁平插画' } } });
+  expect(api.saveScene).not.toHaveBeenCalled();
+});
+
+
+it("编辑合并后的文章写法和文末提醒，完整保存保留其他历史画像", async () => {
+  api.profile.mockResolvedValue({ ...snapshot, platformDeclaredContentTypes: ["article", "image"],
+    profile: { ...snapshot.profile, mediaPreferences: { text: { structure: "结论先行", lengthPreference: "适度展开", referenceStyle: "文末来源" }, video: { pace: "自然" } } } });
+  platformKey.value = "wechat_mp";
+  await flush();
+  const writing = host.querySelector<HTMLTextAreaElement>('[aria-label="自定义写法或大纲"]')!;
+  expect(writing.value).toBe("案例；结论先行");
+  writing.value = "先给判断，再用两个案例解释";
+  writing.dispatchEvent(new Event("input", { bubbles: true }));
+  await nextTick();
+  host.querySelector<HTMLButtonElement>('[aria-label="关注提醒"]')!.click();
+  await nextTick();
+  await fill("关注文案", "关注获取后续案例");
+  const body = host.querySelector<HTMLTextAreaElement>('[aria-label="固定称呼和用词"]')!;
+  body.value = "保留历史说明；案例需注明来源";
+  body.dispatchEvent(new Event("input", { bubbles: true }));
+  await nextTick();
+  button("保存账号").click();
+  await flush();
+  const saved = api.saveProfile.mock.lastCall![0].profile;
+  expect(saved.writingStyle).toBe("先给判断，再用两个案例解释");
+  expect(saved.mediaPreferences.text.structure).toBeUndefined();
+  expect(saved.mediaPreferences.text.lengthPreference).toBeUndefined();
+  expect(saved.mediaPreferences.text.referenceStyle).toBe("文末来源");
+  expect(saved.mediaPreferences.video.pace).toBe("自然");
+  expect(saved.writingPersona).toBe("历史角色");
+  expect(saved.constraints.avoidTerms).toEqual(["禁用词"]);
+  expect(saved.constraints.notes).toContain("保留历史说明");
+  expect(saved.constraints.notes).toContain("案例需注明来源");
+  expect(saved.constraints.notes).toContain("关注获取后续案例");
 });

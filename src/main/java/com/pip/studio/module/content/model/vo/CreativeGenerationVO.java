@@ -2,6 +2,7 @@ package com.pip.studio.module.content.model.vo;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.pip.studio.common.enums.QuotaStepStatusEnum;
+import com.pip.studio.common.enums.CreationModelSourceEnum;
 import com.pip.studio.module.content.model.dto.CreativeGenerationSnapshotDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -25,7 +26,8 @@ public record CreativeGenerationVO(
         @Schema(description = "固定失败代码，无失败时为空字符串") String errorCode,
         @Schema(description = "固定失败说明，不暴露供应商原始异常") String errorMessage,
         @JsonInclude(JsonInclude.Include.NON_EMPTY)
-        @Schema(description = "图片冻结顺序的步骤状态，未开始为 pending；图文任务省略") List<ImageStepVO> imageSteps) {
+        @Schema(description = "图片冻结顺序的步骤状态，未开始为 pending；图文任务省略") List<ImageStepVO> imageSteps,
+        @Schema(description = "本次实际模型来源；workspace不使用平台额度") CreationModelSourceEnum modelSource) {
     /** 按白名单转换原条件，不将完成候选解释为已采用或可发送。 */
     public static CreativeGenerationVO from(CreativeGenerationSnapshotDTO dto) {
         var command = dto.command();
@@ -33,7 +35,8 @@ public record CreativeGenerationVO(
         var quota = dto.quota();
         var outcome = dto.outcome();
         return new CreativeGenerationVO(command.workspaceId().toString(), command.commandId().toString(),
-                command.status(), command.confirmedTime(), dto.policy().scopeHash(), dto.policy().maximumUnits().toPlainString(),
+                command.status(), command.confirmedTime(), dto.workspacePolicy() == null ? dto.policy().scopeHash() : dto.workspacePolicy().scopeHash(),
+                dto.policy() == null ? null : dto.policy().maximumUnits().toPlainString(),
                 CreativeGenerationRequestVO.from(dto.request()), CreativeBriefVersionVO.from(dto.inputVersion()),
                 job == null ? null : new JobVO(job.jobId().toString(), job.status(), Boolean.TRUE.equals(job.cancelRequested()),
                         job.attempts(), job.maxAttempts(), job.message()),
@@ -41,7 +44,7 @@ public record CreativeGenerationVO(
                         quota.maximumUnits().toPlainString(), quota.remainingUnits().toPlainString(),
                         quota.allocatedUnits().toPlainString(), quota.consumedUnits().toPlainString()),
                 outcome == null ? null : new OutcomeVO(outcome.candidateBodyId().toString(), outcome.bodyHash(),
-                        outcome.meteringStatus().getValue()),
+                        outcome.meteringStatus() == null ? null : outcome.meteringStatus().getValue()),
                 command.errorCode() == null ? "" : command.errorCode(),
                 command.errorMessage() == null ? "" : command.errorMessage(),
                 dto.imageSteps().isEmpty() ? List.of() : IntStream.range(0, dto.imageSteps().size()).mapToObj(index -> {
@@ -55,7 +58,7 @@ public record CreativeGenerationVO(
                             record != null && record.step().status() == QuotaStepStatusEnum.SETTLED
                                     && record.receipt() != null && record.receipt().assetId() != null
                                 ? record.receipt().assetId().toString() : null);
-                }).toList());
+                }).toList(), dto.workspacePolicy() == null ? CreationModelSourceEnum.MANAGED : CreationModelSourceEnum.WORKSPACE);
     }
 
     public record JobVO(

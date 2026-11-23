@@ -1,4 +1,7 @@
+import { collectHtmlSourceLogicalBlocks } from "./htmlSourceBlocks";
+
 type ManualOutlineItem = {
+  sourceIndex?: number;
   label: string;
   title: string;
   desc: string;
@@ -60,20 +63,42 @@ export function extractManualDraftOutline(content: unknown, contentFormat: unkno
   if (!source.trim()) return [];
   const rows: ManualOutlineItem[] = [];
   if (String(contentFormat || "").toLowerCase() === "html") {
-    const headingPattern = /<h([1-4])\b[^>]*>([\s\S]*?)<\/h\1>/gi;
-    let match: RegExpExecArray | null;
-    while ((match = headingPattern.exec(source))) {
-      const title = cleanOutlineText(match[2]);
-      if (title) {
-        rows.push({
-          label: `H${match[1]}`,
-          title,
-          desc: "来自当前正文标题",
-        });
-      }
+    const template = document.createElement("template");
+    template.innerHTML = source;
+    const root = template.content;
+    root.querySelectorAll("script,style,template,[data-template-cover-hidden]").forEach(node => node.remove());
+    const indexes = new Map<Element, number>(collectHtmlSourceLogicalBlocks(root).map((node, i) => [node, i]));
+    let text = "";
+    function add(label: string, value: string, index?: number) {
+      const title = value.replace(/[\s\u200b]+/g, " ").trim();
+      if (title) rows.push({ label, title: title.length > 58 ? `${title.slice(0, 58)}…` : title, desc: "", ...(index !== undefined && { sourceIndex: index }) });
     }
+    function flush(label: string, index?: number) { add(label, text, index); text = ""; }
+    function walk(node: Node, label: string, index?: number) {
+      if (node.nodeType === 3) { text += node.textContent; return; }
+      if (node.nodeType !== 1) return;
+      const el = node as Element;
+      const tag = el.tagName.toLowerCase();
+      const block = el.matches("p,div,section,figure,h1,h2,h3,h4,h5,h6,blockquote,ul,ol,li,pre,table,hr,br,img");
+      if (block) flush(label, index);
+      const target = indexes.get(el) ?? index;
+      const nextLabel = /^h[1-6]$/.test(tag) ? tag.toUpperCase() : ({ blockquote: "引用", pre: "代码", li: "列表", table: "表格" }[tag] ?? label);
+      if (el.matches('[data-template-block="image"],figure') && el.querySelector('img,[data-pip-image-placeholder]')) {
+        const caption = el.querySelector("figcaption,[data-pip-image-caption],:scope > img + span")?.textContent || el.getAttribute("data-image-caption");
+        const images = el.querySelectorAll("img");
+        if (!images.length) add("图片", caption || "图片占位", target);
+        images.forEach(img => add("图片", caption || img.alt || "正文插图", target));
+      } else if (tag === "img") add("图片", el.getAttribute("alt") || "正文插图", target);
+      else if (tag === "hr") add("分隔线", "分隔线", target);
+      else if (tag === "table") add("表格", el.textContent || "表格", target);
+      else el.childNodes.forEach(child => walk(child, nextLabel, target));
+      if (block) flush(nextLabel, target);
+    }
+    root.childNodes.forEach(node => walk(node, "正文"));
+    flush("正文");
+    return rows;
   } else {
-    const headingPattern = /^(#{1,4})\s+(.+)$/gm;
+    const headingPattern = /^(#{1,6})[ \t]+(.+)$/gm;
     let match: RegExpExecArray | null;
     while ((match = headingPattern.exec(source))) {
       const title = cleanOutlineText(match[2] || "");
@@ -86,7 +111,7 @@ export function extractManualDraftOutline(content: unknown, contentFormat: unkno
       }
     }
   }
-  if (rows.length) return rows.slice(0, 12);
+  if (rows.length) return rows;
   const plainText = cleanOutlineText(source);
   return plainText
     ? [

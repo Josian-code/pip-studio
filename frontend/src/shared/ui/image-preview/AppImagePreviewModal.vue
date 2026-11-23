@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { useSwipe, useWindowSize } from "@vueuse/core";
+import { ChevronLeft, ChevronRight } from "lucide-vue-next";
 
 import { AppModal } from "../modal";
 
 interface AppImagePreviewModalProps {
+  fitImage?: boolean;
+  images?: string[];
   alt?: string | undefined;
   maxZoom?: number | undefined;
   minZoom?: number | undefined;
@@ -50,6 +54,7 @@ const props = withDefaults(defineProps<AppImagePreviewModalProps>(), {
 
 const emit = defineEmits<{
   "update:open": [open: boolean];
+  "update:src": [src: string];
 }>();
 
 const modalOpen = computed({
@@ -62,6 +67,29 @@ const imageRef = ref<HTMLImageElement | null>(null);
 const zoom = ref(1);
 const offset = ref<ImagePreviewOffset>({ x: 0, y: 0 });
 const naturalSize = ref<ImagePreviewSize>({ width: 0, height: 0 });
+const viewport = useWindowSize();
+const wholeImage = computed(() => {
+  const { width, height } = naturalSize.value;
+  if (!width || !height) return { width: 0, maxZoom: 1 };
+  const availableW = Math.max(1, viewport.width.value - 32);
+  const availableH = Math.max(1, viewport.height.value - 32);
+  const fit = Math.min(availableW / width, availableH / height);
+  const initial = Math.min(1, fit);
+  return { width: width * initial, maxZoom: fit / initial };
+});
+const imageIndex = computed(() => props.images?.indexOf(props.src) ?? -1);
+function step(delta: number) {
+  if (!props.open || imageIndex.value < 0) return;
+  const next = props.images?.[imageIndex.value + delta];
+  if (next) emit("update:src", next);
+}
+useSwipe(stageRef, {
+  onSwipeEnd(_, direction) {
+    if (!props.fitImage && zoom.value !== 1) return;
+    if (direction === "left") step(1);
+    if (direction === "right") step(-1);
+  },
+});
 const stageSize = ref<ImagePreviewSize>({ width: 0, height: 0 });
 const dragging = ref(false);
 const minimapDragging = ref(false);
@@ -94,6 +122,10 @@ const renderedImageSize = computed(() => ({
 }));
 
 const imageStyle = computed(() => {
+  if (props.fitImage) {
+    return { width: wholeImage.value.width
+      ? `${wholeImage.value.width * Math.min(zoom.value, wholeImage.value.maxZoom)}px` : undefined };
+  }
   const width = baseImageSize.value.width;
   const height = baseImageSize.value.height;
   return {
@@ -105,8 +137,8 @@ const imageStyle = computed(() => {
 
 const canPan = computed(
   () =>
-    renderedImageSize.value.width > stageSize.value.width + 1 ||
-    renderedImageSize.value.height > stageSize.value.height + 1
+    !props.fitImage && (renderedImageSize.value.width > stageSize.value.width + 1 ||
+    renderedImageSize.value.height > stageSize.value.height + 1)
 );
 
 const minimapSize = computed(() => {
@@ -258,6 +290,11 @@ function handleWheelZoom(event: WheelEvent) {
   if (!rawDeltaY) return;
   const modeScale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? stageSize.value.height : 1;
   const normalizedSteps = clamp((-rawDeltaY * modeScale) / wheelPixelsPerZoomStep, -1, 1);
+  if (props.fitImage) {
+    const max = Math.min(clampedMaxZoom.value, wholeImage.value.maxZoom);
+    zoom.value = clamp(Math.min(zoom.value, max) + normalizedSteps * props.zoomStep, clampedMinZoom.value, max);
+    return;
+  }
   const rect = stageRef.value?.getBoundingClientRect?.();
   const anchorPoint = rect
     ? {
@@ -384,15 +421,17 @@ onBeforeUnmount(() => {
   <AppModal
     v-model:open="modalOpen"
     class="app-image-preview-modal"
+    :class="{ 'app-image-preview-fit': fitImage }"
     :footer="null"
     centered
-    :width="width"
+    :width="fitImage ? 'max-content' : width"
+    :overlay-class="fitImage ? 'bg-transparent backdrop-blur-none' : undefined"
     body-class="app-image-preview-body"
   >
     <div
       ref="stageRef"
       class="app-image-preview-stage"
-      :class="{ 'is-pannable': canPan, 'is-dragging': dragging }"
+      :class="{ 'is-image-sized': fitImage, 'is-pannable': canPan, 'is-dragging': dragging }"
       @wheel="handleWheelZoom"
       @pointerdown="handlePointerDown"
       @pointermove="handlePointerMove"
@@ -408,11 +447,22 @@ onBeforeUnmount(() => {
         :src="src"
         :alt="alt"
         draggable="false"
+        @click="fitImage && (modalOpen = false)"
         @load="handleImageLoad"
       />
 
       <button
-        v-if="src && minimapSize.width && minimapSize.height"
+        v-if="images && images.length > 1 && imageIndex >= 0"
+        type="button" class="image-step previous" aria-label="上一张" title="上一张"
+        :disabled="imageIndex === 0" @click="step(-1)"
+      ><ChevronLeft aria-hidden="true" /></button>
+      <button
+        v-if="images && images.length > 1 && imageIndex >= 0"
+        type="button" class="image-step next" aria-label="下一张" title="下一张"
+        :disabled="imageIndex === images.length - 1" @click="step(1)"
+      ><ChevronRight aria-hidden="true" /></button>
+      <button
+        v-if="src && !fitImage && minimapSize.width && minimapSize.height"
         type="button"
         class="app-image-preview-minimap"
         :class="{ 'is-dragging': minimapDragging }"

@@ -46,7 +46,7 @@ export const ACCOUNT_MEDIA_PREFERENCE_MODULES: AccountMediaPreferenceModule[] = 
     fields: [
       { key: "structure", options: ["结论先行", "问题—分析—解决", "分步骤讲解", "故事叙述", "清单式"], label: "内容结构", placeholder: "例如：先给结论，再解释原因和操作步骤" },
       { key: "lengthPreference", options: ["简明扼要", "适度展开", "深入分析", "重点详写、背景简写"], label: "篇幅倾向", placeholder: "例如：简明完整，避免重复解释" },
-      { key: "referenceStyle", options: ["关键事实注明来源", "数据与案例支撑", "优先引用原始资料", "区分事实与观点"], label: "引用方式", placeholder: "例如：关键事实附来源，区分观点与事实" },
+      { key: "referenceStyle", options: ["文内标注", "文末列出来源", "文内标注并附来源列表"], label: "来源呈现", placeholder: "例如：关键事实附来源，区分观点与事实" },
     ],
   },
   {

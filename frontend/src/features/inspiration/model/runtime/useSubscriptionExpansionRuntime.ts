@@ -1,7 +1,7 @@
 import { computed, onUnmounted, ref, watch, type Ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { getAccountProfileSnapshot, getPlatformAccountIdentity } from "@/features/account";
-import type { CreationContentType, CreationMode } from "@/features/content/creation";
+import type { CreationContentType, CreationMode, CreativeBriefPreviewPayload } from "@/features/content/creation";
 import {
   prepareSubscriptionExpansion,
   recoverSubscriptionExpansion,
@@ -45,10 +45,30 @@ interface ExpansionContext {
   accountId: Ref<string>;
   contentType: Ref<CreationContentType>;
   userRequirements: Ref<string>;
+  /** 创作页明确看到的账号版本与本次条件；独立灵感页沿用原账号读取。 */
+  creationContext?: Ref<CreativeBriefPreviewPayload | null>;
+  /** 创作 Owner 先保存当前 Brief 并定位地址；失败时不创建发散请求。 */
+  beforePrepare?: (() => Promise<boolean>) | undefined;
   onRestoreSource: (itemId: string, title: string) => void;
 }
 
 type PreparePayload = SubscriptionExpansionPreparePayload | HotspotManagedExpansionPreparePayload;
+
+function creationContextSignature(value: SubscriptionExpansionSnapshot["creationContext"]) {
+  if (!value) return "";
+  const input = { ...value.input };
+  delete input.sources;
+  delete input.factDecisions;
+  delete input.replicaMethod;
+  // 服务端补齐的 null 与省略均为继承；显式清空的字符串/数组仍参与比较。
+  return JSON.stringify({ input, expectedIdentityVersion: value.expectedIdentityVersion,
+    expectedProfileVersion: value.expectedProfileVersion }, (_key, field: unknown) => {
+    if (field === null) return undefined;
+    if (field && typeof field === "object" && !Array.isArray(field))
+      return Object.fromEntries(Object.entries(field).sort(([left], [right]) => left.localeCompare(right)));
+    return field;
+  });
+}
 
 function pendingKey(source: "subscription" | "hotspot", workspaceId: string, identity: string) {
   return `${PENDING_PREPARE_PREFIX}:${source}:${workspaceId}:${identity}`;
@@ -106,6 +126,12 @@ export function useSubscriptionExpansionRuntime(context: ExpansionContext) {
   const requestId = ref("");
   const recoveredMissing = ref(false);
   const selectedCandidateId = ref("");
+  const contextUnavailable = computed(() => Boolean(snapshot.value && context.creationContext
+    && !snapshot.value.creationContext));
+  const contextChanged = computed(() => Boolean(snapshot.value
+    && ((snapshot.value.userRequirements ?? "").trim() !== context.userRequirements.value.trim()
+      || context.creationContext?.value && snapshot.value.creationContext
+        && creationContextSignature(snapshot.value.creationContext) !== creationContextSignature(context.creationContext.value))));
   let epoch = 0;
   let controller: AbortController | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -191,12 +217,34 @@ export function useSubscriptionExpansionRuntime(context: ExpansionContext) {
       error.value = "请先选择账号，再生成符合账号画像的方向";
       return;
     }
+    if (context.beforePrepare) {
+      const version = epoch;
+      const workspaceId = context.workspaceId.value;
+      const itemId = context.sourceId.value;
+      busy.value = true;
+      error.value = "";
+      try {
+        if (!await context.beforePrepare() || !valid(version, workspaceId, itemId)) return;
+      } catch (failure) {
+        if (valid(version, workspaceId, itemId))
+          error.value = failure instanceof Error ? failure.message : "创作条件尚未保存，请重试后生成方向";
+        return;
+      } finally {
+        if (valid(version, workspaceId, itemId)) busy.value = false;
+      }
+    }
     stop();
     const version = epoch;
     const workspaceId = context.workspaceId.value;
     const itemId = context.sourceId.value;
     const form = context.contentType.value;
     const requirements = context.userRequirements.value.trim();
+    const creationContext = context.creationContext?.value;
+    const contextSignature = creationContextSignature(creationContext);
+    if (context.creationContext && !creationContext) {
+      error.value = "请先读取当前账号画像，再生成方向";
+      return;
+    }
     if (requirements.length > 2000) {
       error.value = "本次方向要求不能超过2000字";
       return;
@@ -210,7 +258,19 @@ export function useSubscriptionExpansionRuntime(context: ExpansionContext) {
           creationMode: mode, contentType: form, userRequirements: requirements }
         : { workspaceId, requestId: crypto.randomUUID(), channelItemId: itemId,
           creationMode: mode, contentType: form, userRequirements: requirements };
-      if (accountId) {
+      if (creationContext) {
+        if (creationContext.workspaceId !== workspaceId || creationContext.input.creationMode !== mode
+            || (creationContext.input.accountId ?? "") !== accountId
+            || creationContext.input.contentType !== form) throw new Error("创作条件已变化，请核对后再生成方向");
+        payload.creationInput = JSON.parse(JSON.stringify(creationContext.input));
+        if (accountId) {
+          if (creationContext.expectedIdentityVersion == null || creationContext.expectedProfileVersion == null)
+            throw new Error("请先重新读取账号画像");
+          payload.accountId = accountId;
+          payload.expectedIdentityVersion = creationContext.expectedIdentityVersion;
+          payload.expectedProfileVersion = creationContext.expectedProfileVersion;
+        }
+      } else if (accountId) {
         const [account, profile] = await Promise.all([
           getPlatformAccountIdentity({ workspaceId, accountId }),
           getAccountProfileSnapshot({ workspaceId, accountId }),
@@ -222,7 +282,8 @@ export function useSubscriptionExpansionRuntime(context: ExpansionContext) {
       }
       if (!valid(version, workspaceId, itemId) || mode !== context.creationMode.value ||
           form !== context.contentType.value || accountId !== (context.creationMode.value === "social"
-            ? context.accountId.value : "") || requirements !== context.userRequirements.value.trim()) return;
+            ? context.accountId.value : "") || requirements !== context.userRequirements.value.trim()
+          || contextSignature !== creationContextSignature(context.creationContext?.value)) return;
       savePendingPrepare(source, workspaceId, context.identity.value, payload);
       await router.replace({ query: {
         ...route.query, [requestQuery]: payload.requestId, [itemQuery]: itemId,
@@ -353,7 +414,7 @@ export function useSubscriptionExpansionRuntime(context: ExpansionContext) {
 
   onUnmounted(stop);
   return {
-    snapshot, busy, error, requestId, selectedCandidateId, candidate, canPrepare, recoveredMissing, statusLabel,
+    snapshot, busy, error, requestId, selectedCandidateId, candidate, canPrepare, recoveredMissing, statusLabel, contextChanged, contextUnavailable,
     prepare, retryOriginalPrepare, discardMissingPrepare, start, recover,
   };
 }

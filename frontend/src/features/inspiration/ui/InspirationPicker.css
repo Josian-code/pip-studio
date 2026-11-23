@@ -1,0 +1,211 @@
+.inspiration-picker {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  height: min(72dvh, 760px);
+  min-height: 0;
+  color: var(--studio-ui-text);
+}
+
+.inspiration-picker-sidebar {
+  min-width: 0;
+  padding: 16px;
+  overflow-y: auto;
+  border-right: 1px solid var(--studio-ui-line);
+  background: var(--studio-shell-menu-bg, #f8fafc);
+}
+
+.inspiration-picker .studio-inspiration-menu-panel {
+  grid-template-rows: auto auto auto;
+  gap: 24px;
+}
+
+.inspiration-picker-main {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+
+.inspiration-picker-toolbar {
+  display: grid;
+  gap: 14px;
+  padding: 18px 24px;
+  border-bottom: 1px solid var(--studio-ui-line);
+}
+
+.inspiration-picker-heading,
+.inspiration-picker-search,
+.inspiration-picker-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.inspiration-picker-heading h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.inspiration-picker-heading > span,
+.inspiration-picker-meta,
+.inspiration-picker-state {
+  color: var(--studio-ui-text-muted);
+  font-size: 12px;
+}
+
+.inspiration-source-detail {
+  display: flex;
+  flex-direction: column;
+  height: min(72dvh, 760px);
+  min-height: 0;
+  color: var(--studio-ui-text);
+}
+
+.inspiration-source-detail-toolbar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--studio-ui-line);
+}
+
+.inspiration-source-detail-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 24px;
+  overscroll-behavior: contain;
+}
+
+.inspiration-picker-search > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.inspiration-picker-filters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.inspiration-picker-results {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 18px 24px;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.inspiration-picker-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+}
+
+.inspiration-picker-card-content {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.inspiration-picker-cover {
+  flex: 0 0 104px;
+  width: 104px;
+  height: 90px;
+  overflow: hidden;
+  border-radius: 8px;
+}
+
+.inspiration-picker-copy {
+  display: grid;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+}
+
+.inspiration-picker-copy > strong,
+.inspiration-picker-summary {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.inspiration-picker-copy > strong {
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 600;
+}
+
+.inspiration-picker-summary {
+  color: var(--studio-ui-text-muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.inspiration-picker-meta {
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.inspiration-picker-card-actions {
+  display: grid;
+  flex-shrink: 0;
+  gap: 6px;
+}
+
+.inspiration-picker-state {
+  padding: 24px 8px;
+  margin: 0;
+  text-align: center;
+}
+
+@media (width <= 760px) {
+  .inspiration-picker {
+    grid-template-columns: 150px minmax(0, 1fr);
+  }
+
+  .inspiration-picker-sidebar,
+  .inspiration-picker-toolbar,
+  .inspiration-picker-results {
+    padding: 12px;
+  }
+
+  .inspiration-picker .studio-inspiration-type-list {
+    grid-template-columns: repeat(6, minmax(28px, 1fr));
+    overflow-x: auto;
+  }
+
+  .inspiration-picker-heading > span,
+  .inspiration-picker-cover {
+    display: none;
+  }
+
+  .inspiration-picker-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .inspiration-picker-card {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .inspiration-picker-card-actions {
+    display: flex;
+  }
+}

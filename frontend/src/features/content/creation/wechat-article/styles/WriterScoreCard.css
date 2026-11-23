@@ -1,3 +1,12 @@
+.writer-score-card {
+  --writer-score-pill-height: 40px;
+
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: auto;
+}
+
 .writer-score-panel-full {
   --score-solid: #1d1d1f;
   --score-gradient: linear-gradient(135deg, #16a34a 0%, #eab308 44%, #dc2626 100%);

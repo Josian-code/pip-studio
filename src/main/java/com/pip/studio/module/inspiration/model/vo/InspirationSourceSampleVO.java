@@ -1,6 +1,8 @@
 package com.pip.studio.module.inspiration.model.vo;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import com.pip.studio.module.external.hotspot.HotspotFeedContentPolicy;
+import com.pip.studio.module.inspiration.model.dto.SocialPostLink;
 import lombok.Builder;
 import lombok.Value;
 
@@ -16,6 +18,7 @@ public class InspirationSourceSampleVO {
     String url;
     String publishedAt;
     String summary;
+    java.util.List<SocialPostLink> postLinks;
     String author;
     String imageUrl;
     @Builder.Default
@@ -26,7 +29,9 @@ public class InspirationSourceSampleVO {
         if (items == null) return java.util.List.of();
         return items.stream().filter(item -> item != null && !item.title().isBlank()).limit(limit)
                 .map(item -> builder().title(item.title()).url(item.url()).publishedAt(item.publishedAt())
-                        .summary(item.description()).author(item.author()).imageUrl(item.imageUrl())
+                        .summary(HotspotFeedContentPolicy.displaySummary(item.url(), item.description(), item.contentBody()))
+                        .postLinks(SocialPostLink.fromHtml(item.contentBody(), item.url()))
+                        .author(item.author()).imageUrl(item.imageUrl())
                         .media(item.media().stream().limit(12).toList()).build()).toList();
     }
 }

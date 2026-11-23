@@ -10,6 +10,8 @@ import {
 } from "../api/subscription.api";
 import type {
   InspirationImageMediaItem,
+  InspirationImageMediaPage,
+  InspirationSubscriptionPage,
   InspirationImageMediaQuery,
   InspirationSubscriptionDetail,
   InspirationSubscriptionItem,
@@ -178,7 +180,7 @@ export const useInspirationSubscriptionStore = defineStore("inspiration-subscrip
     },
 
     /** 按当前页面状态重新加载订阅时间流。 */
-    async loadTimeline(query: InspirationSubscriptionQuery = {}) {
+    async loadTimeline(query: InspirationSubscriptionQuery = {}, initial?: InspirationSubscriptionPage) {
       resetWindow(this, "timeline");
       const feedWindow = windows(this).timeline;
       const requestVersion = nextRequestVersion(this, "timeline");
@@ -192,7 +194,7 @@ export const useInspirationSubscriptionStore = defineStore("inspiration-subscrip
       this.timelineNextCursorItemId = undefined;
       try {
         return await feedWindow.run(async () => {
-          const page = await listInspirationSubscriptions(query);
+          const page = initial ?? await listInspirationSubscriptions(query);
           if (isCurrentRequest(this, "timeline", requestVersion)) {
             this.timeline = Array.isArray(page.items) ? page.items : [];
             this.timelineHasMore = Boolean(page.hasMore);
@@ -318,7 +320,7 @@ export const useInspirationSubscriptionStore = defineStore("inspiration-subscrip
     },
 
     /** 按媒体单元加载图片订阅工作区。 */
-    async loadImageTimeline(query: InspirationImageMediaQuery = {}) {
+    async loadImageTimeline(query: InspirationImageMediaQuery = {}, initial?: InspirationImageMediaPage) {
       resetWindow(this, "imageTimeline");
       const feedWindow = windows(this).imageTimeline;
       const requestVersion = nextRequestVersion(this, "imageTimeline");
@@ -333,7 +335,7 @@ export const useInspirationSubscriptionStore = defineStore("inspiration-subscrip
       this.imageTimelineNextCursorMediaKey = "";
       try {
         return await feedWindow.run(async () => {
-          const page = await listInspirationImageMedia(query);
+          const page = initial ?? await listInspirationImageMedia(query);
           if (isCurrentRequest(this, "imageTimeline", requestVersion)) {
             this.imageTimeline = Array.isArray(page.items) ? page.items : [];
             this.imageTimelineHasMore = Boolean(page.hasMore);

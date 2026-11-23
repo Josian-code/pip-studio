@@ -3,6 +3,11 @@ import { parseApiUtcDateTime } from "@/shared/lib/dateTime";
 
 export type InspirationMediaAsset = InspirationMedia;
 
+export function socialFeedKey(item: InspirationSubscriptionItem) {
+  const url = item.sourceUrl || item.canonicalUrl;
+  return url ? `${item.channelId}:${url}` : item.itemId;
+}
+
 export interface InspirationMetricDisplay {
   key: string;
   label: string;

@@ -1,3 +1,5 @@
+export { default as AccountFieldLabel } from "./ui/AccountFieldLabel.vue";
+export { default as AccountScenePreferencePanel } from "./ui/AccountScenePreferencePanel.vue";
 export {
   executeAccountCredential,
   prepareAccountCredential,
@@ -119,3 +121,12 @@ export { default as IdentitySettingsPanel } from "./ui/IdentitySettingsPanel.vue
 export { default as SettingsPageView } from "./ui/SettingsPageView.vue";
 export { default as SettingsRouteView } from "./ui/SettingsRouteView.vue";
 export { useSettingsRuntime } from "./model/runtime/useSettingsRuntime";
+export { platformDirectoryEntry } from "./lib/platformDirectory";
+
+export { ACCOUNT_PROFILE_LANGUAGE_OPTIONS, ACCOUNT_PROFILE_OPTIONS } from "./config/account-profile-options";
+export { ACCOUNT_MEDIA_PREFERENCE_MODULES } from "./config/account-profile.constant";
+export { useAccountProfileDomains } from "./model/runtime/useAccountProfileDomains";
+export { default as AccountTopicKeywordsEditor } from "./ui/AccountTopicKeywordsEditor.vue";
+
+export { default as ArticleWritingEditor } from "./ui/ArticleWritingEditor.vue";
+export { ARTICLE_WRITING_OPTIONS, articleWritingValue, isLegacyLengthPreset } from "./lib/articleWriting";

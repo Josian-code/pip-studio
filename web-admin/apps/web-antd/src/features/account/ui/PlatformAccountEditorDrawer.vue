@@ -128,6 +128,7 @@ defineExpose({ canLeave });
           </div>
           <AccountPreferencesPanel
             :profile="latestProfile"
+            :platform-key="detail.platformKey"
             :platform-defaults="detail.profile?.platformContentDefaults"
             :types="detail.platformDeclaredContentTypes || []"
           />
@@ -204,6 +205,7 @@ defineExpose({ canLeave });
             <AccountPreferencesPanel
               v-if="detail.profile"
               :profile="form.profile"
+              :platform-key="detail.platformKey"
               :platform-defaults="detail.profile.platformContentDefaults"
               :types="detail.platformDeclaredContentTypes || []"
               editable

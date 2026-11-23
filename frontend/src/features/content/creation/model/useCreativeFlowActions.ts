@@ -11,7 +11,7 @@ export interface CreativeFlowPorts {
   ensureConditionsSaved: () => Promise<FlowStepResult<CreativeBriefSnapshot>>;
   ensureSourcesReviewed: (brief: CreativeBriefSnapshot) => Promise<FlowStepResult<CreativeBriefSnapshot>>;
   ensureMethodReviewed: (brief: CreativeBriefSnapshot) => Promise<FlowStepResult<CreativeBriefSnapshot>>;
-  ensureWork: (brief: CreativeBriefSnapshot) => Promise<FlowStepResult<ContentRevisionWorkspace>>;
+  enterPreparedWork: (brief: CreativeBriefSnapshot) => Promise<FlowStepResult<ContentRevisionWorkspace>>;
   ensureSavedForFlow: (head: ContentRevisionWorkspace) => Promise<FlowStepResult<ContentRevisionWorkspace>>;
   ensureFrozenInput: (brief: CreativeBriefSnapshot) => Promise<FlowStepResult<CreativeBriefVersion>>;
   prepareGeneration: (head: ContentRevisionWorkspace, input: CreativeBriefVersion) => Promise<FlowStepResult<CreativeGeneration>>;
@@ -32,6 +32,21 @@ export function useCreativeFlowActions(ports: CreativeFlowPorts) {
     return null;
   }
 
+  /** 保存本次条件和必要来源确认后进入编辑器，不依赖 AI 模型或生成报价。 */
+  async function prepareEditor(): Promise<FlowStepResult<ContentRevisionWorkspace>> {
+    const stop = blocked();
+    if (stop) return stop;
+    return ports.perform("进入编辑器", async () => {
+      const conditions = await ports.ensureConditionsSaved();
+      if (conditions.kind !== "done") return conditions;
+      const sources = await ports.ensureSourcesReviewed(conditions.value);
+      if (sources.kind !== "done") return sources;
+      const method = await ports.ensureMethodReviewed(sources.value);
+      if (method.kind !== "done") return method;
+      return ports.enterPreparedWork(method.value);
+    });
+  }
+
   /** 保存条件/来源/工作稿并准备原报价，到费用确认即停止，不调用start。 */
   async function beginGeneration(): Promise<FlowStepResult<CreativeGeneration>> {
     const stop = blocked();
@@ -40,12 +55,12 @@ export function useCreativeFlowActions(ports: CreativeFlowPorts) {
     return ports.perform("开始创作", async () => {
       const conditions = await ports.ensureConditionsSaved();
       if (conditions.kind !== "done") return conditions;
+      const work = await ports.enterPreparedWork(conditions.value);
+      if (work.kind !== "done") return work;
       const sources = await ports.ensureSourcesReviewed(conditions.value);
       if (sources.kind !== "done") return sources;
       const method = await ports.ensureMethodReviewed(sources.value);
       if (method.kind !== "done") return method;
-      const work = await ports.ensureWork(method.value);
-      if (work.kind !== "done") return work;
       const saved = await ports.ensureSavedForFlow(work.value);
       if (saved.kind !== "done") return saved;
       const input = await ports.ensureFrozenInput(method.value);
@@ -82,5 +97,5 @@ export function useCreativeFlowActions(ports: CreativeFlowPorts) {
     });
   }
 
-  return { beginGeneration, confirmGeneration, saveFrozenWork };
+  return { prepareEditor, beginGeneration, confirmGeneration, saveFrozenWork };
 }

@@ -11,11 +11,14 @@ import java.time.Instant;
 import java.util.List;
 import java.util.function.BiFunction;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 
 /**
  * RSSHub / rss-bridge 桥接 Feed 热点 adapter。
  */
 class BridgeFeedHotspotAdapter {
+
+    private static final Pattern X_USER_ROUTE = Pattern.compile("/twitter/user/([A-Za-z0-9_]{1,15})/?");
 
     private final FeedHotspotAdapter feedAdapter;
 
@@ -103,7 +106,7 @@ class BridgeFeedHotspotAdapter {
         }
         HotspotSourceConfigContext sourceContext = HotspotSourceConfigContext.from(safeChannel, config, bridgeConfig.endpointUrl());
         String feedRawConfig = delegatedFeedConfig(sourceContext, bridgeConfig.endpointUrl(), config);
-        HotspotFetchResult feedResult = feedAdapter.fetch(new HotspotFetchChannelDTO(
+        var primary = new HotspotFetchChannelDTO(
                 safeChannel.sourceKey(),
                 safeChannel.sourceName(),
                 HotspotCollectModeEnum.RSS.getValue(),
@@ -113,7 +116,27 @@ class BridgeFeedHotspotAdapter {
                 safeChannel.trustedPrivateNetworkOrigin(),
                 safeChannel.trustedProviderResponseTimeoutMillis(),
                 safeChannel.trustedProviderRequestTimeoutMillis()
-        ), limit);
+        );
+        var username = X_USER_ROUTE.matcher(bridgeConfig.route());
+        boolean publicTimeline = "rsshub".equals(bridgeConfig.bridgeType())
+                && !JsonPayloads.text(safeChannel.trustedPrivateNetworkOrigin()).isEmpty() && username.matches();
+        String usedEndpoint = bridgeConfig.endpointUrl();
+        HotspotFetchResult feedResult;
+        try {
+            feedResult = feedAdapter.fetch(primary, limit);
+        } catch (HotspotFetchEvidenceException ex) {
+            if (!publicTimeline || ex.statusCode() != 503) throw ex;
+            feedResult = null;
+        }
+        if (publicTimeline && (feedResult == null || (!feedResult.notModified() && feedResult.items().isEmpty()))) {
+            usedEndpoint = "https://fxtwitter.com/" + username.group(1) + "/feed.xml";
+            // 镜像使用独立的 RSS 阅读器请求，不转发主源的凭据、缓存校验头或内网信任。
+            var mirrorConfig = JsonPayloads.objectNode().put("feedUrl", usedEndpoint);
+            mirrorConfig.putObject("headers").put("User-Agent", "Pip-Studio/1.0 (RSS reader)");
+            feedResult = feedAdapter.fetch(new HotspotFetchChannelDTO(primary.sourceKey(), primary.sourceName(),
+                    primary.collectMode(), "", mirrorConfig.toString(),
+                    primary.sourceTimezone()), limit);
+        }
         return bridgeResult(
                 safeChannel,
                 feedResult.items(),
@@ -126,7 +149,7 @@ class BridgeFeedHotspotAdapter {
                 bridgeDiagnostic(
                         bridgeConfig,
                         feedResult.partial() ? "route_failed" : "allowed",
-                        feedResult.diagnosticJson()
+                        feedResult.diagnosticJson(), usedEndpoint
                 )
         );
     }
@@ -140,8 +163,7 @@ class BridgeFeedHotspotAdapter {
                 baseUrl,
                 route,
                 HotspotConfiguredEndpointResolver.resolveBridgeEndpointUrl(config),
-                !HotspotConfiguredEndpointResolver.bridgeRouteAllowed(config),
-                false
+                !HotspotConfiguredEndpointResolver.bridgeRouteAllowed(config)
         );
     }
 
@@ -187,22 +209,22 @@ class BridgeFeedHotspotAdapter {
     }
 
     private ObjectNode bridgeDiagnostic(BridgeConfig config, String routeStatus) {
-        return bridgeDiagnostic(config, routeStatus, "{}");
+        return bridgeDiagnostic(config, routeStatus, "{}", config.endpointUrl());
     }
 
     private ObjectNode bridgeDiagnostic(
             BridgeConfig config,
             String routeStatus,
-            String feedDiagnosticJson
+            String feedDiagnosticJson, String usedEndpoint
     ) {
         ObjectNode diagnostic = JsonPayloads.objectNode();
         diagnostic.put("bridgeKey", config.bridgeKey());
         diagnostic.put("bridgeType", config.bridgeType());
         diagnostic.put("bridgeRoute", config.route());
         diagnostic.put("bridgeInstanceUrl", config.instanceUrl());
-        diagnostic.put("usedEndpoint", config.endpointUrl());
+        diagnostic.put("usedEndpoint", usedEndpoint);
         diagnostic.put("routeStatus", JsonPayloads.blankDefault(routeStatus, "unknown"));
-        diagnostic.put("failoverUsed", config.failoverUsed());
+        diagnostic.put("failoverUsed", !config.endpointUrl().equals(usedEndpoint));
         JsonNode feedDiagnostic = JsonPayloads.parseJson(feedDiagnosticJson);
         if (feedDiagnostic != null && feedDiagnostic.isObject()) {
             diagnostic.set("feedDiagnostic", feedDiagnostic);
@@ -252,8 +274,7 @@ class BridgeFeedHotspotAdapter {
             String instanceUrl,
             String route,
             String endpointUrl,
-            boolean routeForbidden,
-            boolean failoverUsed
+            boolean routeForbidden
     ) {
     }
 }

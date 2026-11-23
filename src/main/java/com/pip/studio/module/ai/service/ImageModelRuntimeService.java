@@ -2,8 +2,10 @@ package com.pip.studio.module.ai.service;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.pip.studio.common.code.Code;
+import com.pip.studio.common.enums.WorkspacePermissionEnum;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.module.ai.model.dto.ModelProfileSnapshot;
+import com.pip.studio.module.ai.model.dto.WorkspaceImageStepInputDTO;
 import com.pip.studio.module.audit.service.AuditLogService;
 import com.pip.studio.module.external.ai.model.dto.ImageModelGenerationRequestDTO;
 import com.pip.studio.module.external.ai.client.ImageModelGenerationClient;
@@ -83,6 +85,21 @@ public class ImageModelRuntimeService {
         return generateImage(user, prompt, imageSizeLabel(ratio, DEFAULT_STICKER_IMAGE_SIZE));
     }
 
+    /** 按明确空间、原配置ID及版本生成图片，复用已有供应商协议，不读取个人默认空间。 */
+    public byte[] invokeFrozenImage(WorkspaceRequestContext context, WorkspaceImageStepInputDTO input) {
+        if (context == null || input == null || input.model() == null)
+            throw new BusinessException(Code.MODEL_SELECTION_INVALID);
+        workspaceService.requirePermission(context.getWorkspaceId(), context.getOperatorUserId(), WorkspacePermissionEnum.CONTENT_WRITE);
+        var model = input.model();
+        var profile = modelProfileService.resolveFrozenImageProfilePayload(context.getWorkspaceId(),
+                model.configurationId(), model.configurationVersion());
+        if (model.protocol() == null || !model.protocol().isImage()
+                || !model.protocol().getProvider().equals(ModelProfilePayloads.text(profile.get("provider")))
+                || !model.model().equals(ModelProfilePayloads.text(profile.get("model"))))
+            throw new BusinessException(Code.MODEL_SELECTION_INVALID);
+        return generateImage(context, profile, input.prompt(), input.size());
+    }
+
     /**
      * 解析当前激活图片模型配置。
      *
@@ -132,10 +149,16 @@ public class ImageModelRuntimeService {
      */
     private byte[] generateImage(UserRefDTO user, String prompt, String size) {
         ObjectNode profile = resolveActiveImageProfilePayload(user);
+        var context = WorkspaceRequestContext.builder().workspaceId(workspaceIdForUser(user))
+                .operatorUserId(user.userId()).requestSource("ai").traceId("").build();
+        return generateImage(context, profile, prompt, size);
+    }
+
+    private byte[] generateImage(WorkspaceRequestContext context, ObjectNode profile, String prompt, String size) {
         long startedAt = System.nanoTime();
         String apiKey = ModelProfilePayloads.text(profile.get("api_key"));
         if (apiKey.isBlank()) {
-            recordImageModelRuntimeAudit(user, profile, size, "failed", elapsedMillis(startedAt), 0, "configInvalid");
+            recordImageModelRuntimeAudit(context, profile, size, "failed", elapsedMillis(startedAt), 0, "configInvalid");
             throw new BusinessException(Code.IMAGE_MODEL_CONFIG_INVALID);
         }
         String provider = ModelProfilePayloads.text(profile.get("provider"));
@@ -148,13 +171,13 @@ public class ImageModelRuntimeService {
                     resolvedSize
             );
             byte[] image = generateProviderImage(provider, request);
-            recordImageModelRuntimeAudit(user, profile, resolvedSize, "succeeded", elapsedMillis(startedAt), image == null ? 0 : image.length, "");
+            recordImageModelRuntimeAudit(context, profile, resolvedSize, "succeeded", elapsedMillis(startedAt), image == null ? 0 : image.length, "");
             return image;
         } catch (BusinessException ex) {
-            recordImageModelRuntimeAudit(user, profile, resolvedSize, "failed", elapsedMillis(startedAt), 0, ex.getMessage());
+            recordImageModelRuntimeAudit(context, profile, resolvedSize, "failed", elapsedMillis(startedAt), 0, String.valueOf(ex.getCodeInt()));
             throw ex;
         } catch (Exception ex) {
-            recordImageModelRuntimeAudit(user, profile, resolvedSize, "failed", elapsedMillis(startedAt), 0, ex.getMessage());
+            recordImageModelRuntimeAudit(context, profile, resolvedSize, "failed", elapsedMillis(startedAt), 0, String.valueOf(Code.IMAGE_MODEL_REQUEST_FAILED.getCode()));
             throw new BusinessException(Code.IMAGE_MODEL_REQUEST_FAILED, ex);
         }
     }
@@ -291,6 +314,16 @@ public class ImageModelRuntimeService {
                     .requestSource("ai")
                     .traceId("")
                     .build();
+            recordImageModelRuntimeAudit(context, profile, size, status, latencyMs, imageBytes, failureReason);
+        } catch (Exception ignored) {
+            // 图片模型审计失败不能反向影响生成结果。
+        }
+    }
+
+    private void recordImageModelRuntimeAudit(WorkspaceRequestContext context, ObjectNode profile, String size,
+            String status, int latencyMs, int imageBytes, String failureReason) {
+        if (context == null || context.getWorkspaceId() == null || auditLogService == null) return;
+        try {
             auditLogService.recordWorkspaceAction(
                     context,
                     "modelProfile",

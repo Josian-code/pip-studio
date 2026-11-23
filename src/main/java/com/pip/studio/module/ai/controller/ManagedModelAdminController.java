@@ -100,4 +100,11 @@ public class ManagedModelAdminController {
         adminAccessService.requireAdmin(actor);
         return actor;
     }
+
+    @PostMapping("/admin/managedModel/textDefault")
+    public BaseResult<?> textDefault(HttpSession session, HttpServletResponse response, @RequestBody @Valid ManagedModelDefaultForm form,
+                                     @RequestParam(required=false) Long strategyId, @RequestParam(required=false) Long strategyVersion) {
+        policyService.selectTextDefault(admin(session,response), form, strategyId, strategyVersion);
+        return BaseResultFactory.creatEmptySuccessResult();
+    }
 }

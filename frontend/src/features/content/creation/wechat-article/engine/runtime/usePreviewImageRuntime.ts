@@ -1,3 +1,4 @@
+import { useWriterWorkbenchHost } from "./writerWorkbenchHost";
 import { type Ref } from "vue";
 
 import { generateArticleImage, uploadArticleImage } from "@/features/content/editor";
@@ -111,6 +112,7 @@ type PreviewImageActionResult = {
 };
 
 export type PreviewImageActionsOptions = {
+  getTargetIndex?: (() => unknown) | undefined;
   insertPreviewImageByUrl: (url: unknown, alt: unknown, successText?: string) => boolean;
   notify: {
     error: (message: string) => void;
@@ -202,6 +204,7 @@ function imageWidthButtonFromEvent(event: Event): Element | null {
 }
 
 export function usePreviewImageActions(options: PreviewImageActionsOptions = {} as PreviewImageActionsOptions) {
+  const host = useWriterWorkbenchHost();
   const { stream, state, insertPreviewImageByUrl, notify } = options;
 
   const {
@@ -220,6 +223,7 @@ export function usePreviewImageActions(options: PreviewImageActionsOptions = {} 
   }
 
   async function uploadLocalPreviewImage(event: unknown) {
+    if (host && (host.readOnly.value || host.saving.value)) return;
     const input = inputElementFromEvent(event);
     const file = input?.files?.[0];
     if (input) input.value = "";
@@ -232,8 +236,10 @@ export function usePreviewImageActions(options: PreviewImageActionsOptions = {} 
     const formData = new FormData();
     formData.append("image", file, inferPreviewImageFileName(file));
     try {
-      const result = (await uploadArticleImage(stream.articleId, formData)) as PreviewImageActionResult;
-      const inserted = insertPreviewImageByUrl(result.url, result.name || previewImageAlt.value || "配图");
+      const uploaded = host ? await host.uploadImage(file) : null;
+      if (host && !uploaded) { previewImageOpen.value = false; return; }
+      const result = uploaded ? { url: uploaded.url, name: uploaded.fileName } : (await uploadArticleImage(stream.articleId, formData)) as PreviewImageActionResult;
+      const inserted = insertPreviewImageByUrl(result.url, cleanImageCaptionText(previewImageAlt.value) || result.name || "配图");
       if (inserted) {
         previewImageOpen.value = false;
       }
@@ -245,6 +251,7 @@ export function usePreviewImageActions(options: PreviewImageActionsOptions = {} 
   }
 
   async function generatePreviewAiImage() {
+    if (host && (host.readOnly.value || host.saving.value)) return;
     if (!stream.articleId) {
       notify.warning("请先保存为草稿，再生成正文配图。");
       return;
@@ -256,9 +263,12 @@ export function usePreviewImageActions(options: PreviewImageActionsOptions = {} 
     }
     previewImageLoading.value = true;
     try {
-      const result = (await generateArticleImage(stream.articleId, {
-        promptHint: prompt,
-      })) as PreviewImageActionResult;
+      const targetIndex = Number(options.getTargetIndex?.());
+      const generated = host ? await host.generateImage({ prompt, alt: previewImageAlt.value, purpose: "insert",
+        ...(Number.isFinite(targetIndex) ? { blockIndex: targetIndex } : {}),
+      }) : null;
+      if (host && !generated) { previewImageOpen.value = false; return; }
+      const result = generated ? { url: generated.url, name: generated.fileName } : (await generateArticleImage(stream.articleId, { promptHint: prompt })) as PreviewImageActionResult;
       previewImagePreviewUrl.value = String(result.url || "");
       previewImagePreviewName.value = String(result.name || "AI 配图");
       notify.success("AI 图片已生成，确认后再插入正文");

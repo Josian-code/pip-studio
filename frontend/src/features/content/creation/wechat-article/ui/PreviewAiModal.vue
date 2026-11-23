@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import { RouterLink } from "vue-router";
 
 import { AppModal } from "@/shared/ui";
+import { useWriterWorkbenchHost } from "../engine/runtime/writerWorkbenchHost";
+
+const host = useWriterWorkbenchHost();
 
 interface PreviewAiModalProps {
   open?: boolean | undefined;
@@ -45,7 +49,7 @@ const selectionPreview = computed(() => {
   <AppModal
     v-model:open="openModel"
     :title="title"
-    ok-text="写回当前组件"
+    :ok-text="host ? '生成修改稿' : '写回当前组件'"
     cancel-text="取消"
     :confirm-loading="loading"
     @ok="emit('run')"
@@ -58,6 +62,9 @@ const selectionPreview = computed(() => {
       <div v-if="selectedText" class="preview-ai-selection">
         {{ selectionPreview }}
       </div>
+      <p v-if="host">使用你配置的文本模型，生成后可审阅并采用。
+        <RouterLink to="/settings?section=models&modelType=llm">配置文本模型</RouterLink>
+      </p>
     </div>
   </AppModal>
 </template>

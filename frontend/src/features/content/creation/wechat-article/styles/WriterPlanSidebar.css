@@ -393,6 +393,32 @@
   line-height: var(--writer-plan-line-height);
 }
 
+.outline-entry {
+  width: 100%;
+  text-align: left;
+}
+
+.manual-outline {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  font-size: var(--writer-plan-body-size);
+}
+
+.manual-outline li {
+  display: grid;
+  grid-template-columns: 2.25em 1fr;
+  gap: 8px;
+  align-items: baseline;
+  overflow-wrap: anywhere;
+}
+
+.manual-outline li > span {
+  color: var(--writer-plan-text-muted);
+}
+
 .writer-plan-manual-intro {
   display: grid;
   gap: 7px;

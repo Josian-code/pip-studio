@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { CircleX, LoaderCircle } from "lucide-vue-next";
 
 import { AppButton, AppForm, AppFormItem, AppInput, AppInputPassword, AppModal, AppSelect } from "@/shared/ui";
@@ -48,6 +48,7 @@ const open = defineModel("open", {
   type: Boolean,
   default: false,
 });
+const fields = computed(() => props.providerPresets.find(row => row.key === props.selectedProviderPresetKey)?.fields ?? []);
 
 type ModelSelectExpose = {
   openDropdown: () => Promise<void> | void;
@@ -100,7 +101,7 @@ watch(() => props.modelCatalogOpenToken, async (nextToken, previousToken) => {
         </div>
       </section>
       <section class="model-profile-config-panel">
-        <AppFormItem label="配置名称">
+        <AppFormItem v-if="fields.includes('name')" label="配置名称">
           <AppInput
             :value="modal.profile.name"
             size="large"
@@ -109,7 +110,7 @@ watch(() => props.modelCatalogOpenToken, async (nextToken, previousToken) => {
             @update:value="emit('update-profile-field', 'name', $event)"
           />
         </AppFormItem>
-        <AppFormItem label="官网链接">
+        <AppFormItem v-if="fields.includes('websiteUrl')" label="官网链接">
           <AppInput
             :value="modal.profile.websiteUrl"
             size="large"
@@ -120,7 +121,7 @@ watch(() => props.modelCatalogOpenToken, async (nextToken, previousToken) => {
             @update:value="emit('update-profile-field', 'websiteUrl', $event)"
           />
         </AppFormItem>
-        <AppFormItem label="API 格式">
+        <AppFormItem v-if="fields.includes('apiFormat')" label="API 格式">
           <AppSelect
             :value="modal.profile.apiFormat || modal.profile.provider"
             size="large"
@@ -131,7 +132,7 @@ watch(() => props.modelCatalogOpenToken, async (nextToken, previousToken) => {
             @update:value="emit('update-profile-field', 'apiFormat', $event)"
           />
         </AppFormItem>
-        <AppFormItem label="请求地址">
+        <AppFormItem v-if="fields.includes('baseUrl')" label="请求地址">
           <AppInput
             :value="modal.profile.baseUrl"
             size="large"
@@ -142,7 +143,7 @@ watch(() => props.modelCatalogOpenToken, async (nextToken, previousToken) => {
             @update:value="emit('update-profile-field', 'baseUrl', $event)"
           />
         </AppFormItem>
-        <AppFormItem label="API Key">
+        <AppFormItem v-if="fields.includes('apiKey')" label="API Key">
           <AppInputPassword
             :value="modal.profile.apiKey"
             size="large"
@@ -153,7 +154,7 @@ watch(() => props.modelCatalogOpenToken, async (nextToken, previousToken) => {
             @update:value="emit('update-profile-field', 'apiKey', $event)"
           />
         </AppFormItem>
-        <AppFormItem label="模型名称">
+        <AppFormItem v-if="fields.includes('model')" label="模型名称">
           <div class="model-profile-model-row">
             <AppSelect
               v-if="fetchedModelOptions.length"
@@ -185,14 +186,14 @@ watch(() => props.modelCatalogOpenToken, async (nextToken, previousToken) => {
             </AppButton>
           </div>
         </AppFormItem>
-        <AppFormItem v-if="modal.type === 'image'" label="API Secret">
+        <AppFormItem v-if="fields.includes('apiSecret')" label="API Secret">
           <AppInputPassword
             :value="modal.profile.apiSecret"
             size="large"
             autocomplete="new-password"
             autocapitalize="off"
             spellcheck="false"
-            placeholder="豆包等平台需要时填写，OpenAI 可留空"
+            placeholder="填写此厂商的 API Secret"
             @update:value="emit('update-profile-field', 'apiSecret', $event)"
           />
         </AppFormItem>

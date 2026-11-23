@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { platformPickerEntries } from "../config/platforms";
 import type { PlatformEntry } from "../model/platform.types";
 import PlatformLogo from "./PlatformLogo.vue";
 
@@ -7,11 +6,10 @@ defineOptions({ name: "PlatformGrid" });
 
 const props = withDefaults(
   defineProps<{
-    entries?: PlatformEntry[] | undefined;
+    entries: PlatformEntry[];
     disabled?: boolean;
   }>(),
   {
-    entries: () => platformPickerEntries,
     disabled: false,
   }
 );

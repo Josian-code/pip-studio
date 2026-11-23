@@ -15,6 +15,33 @@ type AccountWithNotes = {
   notes?: unknown | undefined;
 } | null;
 
+function isTailConfigLine(line: string): boolean {
+  const match = line.match(tailConfigPattern);
+  if (!match) return false;
+  return match[1]!.endsWith("文案") || [...truthyTailValues, ...falsyTailValues,
+    ...(match[1]!.includes("风险") ? ["自动", "默认", "auto"] : [])].includes(match[2]!.trim().toLowerCase());
+}
+
+/** 分离已有文末配置，其他写作要求与历史篇幅设置原样保留。 */
+export function splitTailConfigNotes(value: unknown): { body: string; tail: string } {
+  const lines = String(value ?? "").split("\n");
+  return {
+    body: lines.filter((line) => !isTailConfigLine(line)).join("\n").trim(),
+    tail: lines.filter((line) => isTailConfigLine(line)).join("\n").trim(),
+  };
+}
+
+/** 沿用账号备注的文末配置格式，使本次选项随 Brief 保存、冻结并进入生成要求。 */
+export function writeTailConfigNotes(value: unknown, config: TailConfig): string {
+  return [
+    splitTailConfigNotes(value).body,
+    `文末关注提示：${config.followEnabled ? "开启" : "关闭"}`,
+    `关注提示文案：${config.followText.trim()}`,
+    `文末风险提示：${config.riskMode === "on" ? "开启" : config.riskMode === "off" ? "关闭" : "自动"}`,
+    `风险提示文案：${config.riskText.trim()}`,
+  ].filter(Boolean).join("\n");
+}
+
 export function defaultTailConfig(): TailConfig {
   return {
     followEnabled: false,

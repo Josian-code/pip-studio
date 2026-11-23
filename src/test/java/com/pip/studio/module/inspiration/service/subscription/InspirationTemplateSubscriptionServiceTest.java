@@ -1,5 +1,9 @@
 package com.pip.studio.module.inspiration.service.subscription;
 
+import com.pip.studio.common.code.Code;
+import com.pip.studio.common.exception.BusinessException;
+import com.pip.studio.module.external.hotspot.HotspotFetchEvidenceException;
+import com.pip.studio.module.external.hotspot.HotspotUpstreamRateLimitException;
 import com.pip.studio.module.inspiration.model.dto.HotspotFetchChannelDTO;
 import com.pip.studio.module.inspiration.service.hotspot.HotspotSourceFetchService;
 import com.pip.studio.module.inspiration.model.dto.HotspotFetchResult;
@@ -14,6 +18,8 @@ import com.pip.studio.module.inspiration.support.HotspotTestFixtures;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
 import com.pip.studio.module.workspace.service.WorkspaceService;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -71,7 +77,7 @@ class InspirationTemplateSubscriptionServiceTest {
         when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
         when(channelMapper.selectById(3202L)).thenReturn(template);
         when(identityService.canonicalSourceUrl(feedUrl)).thenReturn(feedUrl);
-        when(fetchService.fetchResult(any(), eq(5))).thenReturn(
+        when(fetchService.previewResult(any(), any(), eq(30))).thenReturn(
                 new HotspotFetchResult(
                         "template-rss-validation-3202",
                         "GitHub Releases",
@@ -120,7 +126,7 @@ class InspirationTemplateSubscriptionServiceTest {
 
         ArgumentCaptor<HotspotFetchChannelDTO> channelCaptor =
                 ArgumentCaptor.forClass(HotspotFetchChannelDTO.class);
-        verify(fetchService).fetchResult(channelCaptor.capture(), eq(5));
+        verify(fetchService).previewResult(any(), channelCaptor.capture(), eq(30));
         assertThat(channelCaptor.getValue().rawConfigJson())
                 .contains("\"feedUrl\":\"" + feedUrl + "\"")
                 .contains("\"sourceName\":\"GitHub Releases · openai/openai-python\"");
@@ -164,6 +170,36 @@ class InspirationTemplateSubscriptionServiceTest {
     }
 
     @Test
+    void canFollowAPlainUsernameWhenPreviewIsTemporarilyUnavailable() {
+        var properties = new HotspotSubscriptionProviderProperties();
+        properties.setRsshubBaseUrl("https://rsshub.example.com/");
+        var service = service(properties);
+        var template = template();
+        template.setConfigJson("""
+                {"providerType":"rsshub","routeTemplate":"/twitter/user/:id"}
+                """);
+        template.setTemplateSchemaJson("""
+                {"type":"object","required":["id"],"properties":{"id":{"type":"string"}}}
+                """);
+        var form = form(3202L, "social", Map.of("id", "example"));
+        when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
+        when(channelMapper.selectById(3202L)).thenReturn(template);
+        when(identityService.canonicalSourceUrl(any())).thenAnswer(call -> call.getArgument(0));
+        when(fetchService.previewResult(any(), any(), eq(30)))
+                .thenThrow(new HotspotFetchEvidenceException(new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED), null, 503))
+                .thenThrow(new HotspotUpstreamRateLimitException(429, 30, ""));
+
+        assertThat(service.preview(context(), form).getStatus()).isEqualTo("feed_pending");
+        assertThat(service.preview(context(), form).getSamples()).isEmpty();
+        when(identityService.sha256(any())).thenReturn("hash");
+        var expected = InspirationFollowVO.builder().followId(123L).build();
+        when(persistenceService.createOrReuseTemplateInstance(any(), eq(template), eq("rsshub://twitter/user/example"),
+                any(), eq("social"), any(), eq("hash"), any(), eq(form), any())).thenReturn(expected);
+        assertThat(service.createSubscription(context(), form)).isSameAs(expected);
+        verify(fetchService, org.mockito.Mockito.times(2)).previewResult(any(), any(), eq(30));
+    }
+
+    @Test
     void rejectsTemplateMarkedForMaintenanceBeforeFetching() {
         InspirationTemplateSubscriptionService service = service(new HotspotSubscriptionProviderProperties());
         TbInspirationChannel template = template();
@@ -178,7 +214,7 @@ class InspirationTemplateSubscriptionServiceTest {
                 .isInstanceOf(com.pip.studio.common.exception.BusinessException.class)
                 .hasMessage("该订阅渠道正在维护中，暂时无法订阅");
 
-        verify(fetchService, never()).fetchResult(any(), any(Integer.class));
+        verify(fetchService, never()).previewResult(any(), any(), any(Integer.class));
     }
 
     @Test
@@ -226,7 +262,7 @@ class InspirationTemplateSubscriptionServiceTest {
         when(identityService.canonicalSourceUrl("https://rsshub.example.com/"))
                 .thenReturn("https://rsshub.example.com/");
         when(identityService.canonicalSourceUrl(feedUrl)).thenReturn(feedUrl);
-        when(fetchService.fetchResult(any(), eq(5))).thenReturn(
+        when(fetchService.previewResult(any(), any(), eq(30))).thenReturn(
                 new HotspotFetchResult(
                         "template-rss-validation-3203",
                         "Bilibili 用户动态",
@@ -275,7 +311,7 @@ class InspirationTemplateSubscriptionServiceTest {
 
         ArgumentCaptor<HotspotFetchChannelDTO> channelCaptor =
                 ArgumentCaptor.forClass(HotspotFetchChannelDTO.class);
-        verify(fetchService).fetchResult(channelCaptor.capture(), eq(5));
+        verify(fetchService).previewResult(any(), channelCaptor.capture(), eq(30));
         assertThat(channelCaptor.getValue().rawConfigJson()).contains("\"route\":\"/bilibili/user/dynamic/123456\"")
                 .doesNotContain("feedUrl", "providerBaseUrl");
         assertThat(actual).isSameAs(expected);
@@ -324,8 +360,9 @@ class InspirationTemplateSubscriptionServiceTest {
                 .isInstanceOf(com.pip.studio.common.exception.BusinessException.class);
     }
 
-    @Test
-    void rendersExpandedRsshubRouteParametersAsOnePathSegment() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void rendersXTimelineWithOnlyNonDefaultRouteParameters(boolean customOptions) {
         HotspotSubscriptionProviderProperties properties = new HotspotSubscriptionProviderProperties();
         properties.setRsshubBaseUrl("https://rsshub.example.com/");
         InspirationTemplateSubscriptionService service = new InspirationTemplateSubscriptionService(
@@ -343,18 +380,18 @@ class InspirationTemplateSubscriptionServiceTest {
         InspirationTemplateSubscriptionForm form = new InspirationTemplateSubscriptionForm();
         form.setTemplateChannelId(3205L);
         form.setInspirationType("social");
-        form.setParameters(Map.of(
+        form.setParameters(customOptions ? Map.of(
                 "id", "durov",
                 "readable", "1",
                 "includeReplies", "true"
-        ));
+        ) : Map.of("id", "durov"));
         TbInspirationChannel template = template();
         template.setId(3205L);
         template.setChannelName("Twitter 用户");
         template.setTemplateSchemaJson("""
                 {"type":"object","required":["id"],"properties":{
                   "id":{"type":"string","minLength":1,"transport":"path"},
-                  "readable":{"type":"string","minLength":0,"transport":"routeParams"},
+                  "readable":{"type":"string","default":"false","minLength":0,"transport":"routeParams"},
                   "includeReplies":{"type":"string","minLength":0,"transport":"routeParams"}
                 },"routeParameterKeys":["readable","includeReplies"],
                   "routeParameterRequired":false}
@@ -363,7 +400,8 @@ class InspirationTemplateSubscriptionServiceTest {
                 {"routeTemplate":"/twitter/user/:id/:routeParams?",
                  "providerType":"rsshub","sourceName":"Twitter 用户"}
                 """);
-        String feedUrl = "rsshub://twitter/user/durov/readable=1&includeReplies=true";
+        String route = "/twitter/user/durov" + (customOptions ? "/readable=1&includeReplies=true" : "");
+        String feedUrl = "rsshub:/" + route;
         InspirationFollowVO expected = InspirationFollowVO.builder().followId(102L).build();
 
         when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
@@ -371,7 +409,7 @@ class InspirationTemplateSubscriptionServiceTest {
         when(identityService.canonicalSourceUrl("https://rsshub.example.com/"))
                 .thenReturn("https://rsshub.example.com/");
         when(identityService.canonicalSourceUrl(feedUrl)).thenReturn(feedUrl);
-        when(fetchService.fetchResult(any(), eq(5))).thenReturn(
+        when(fetchService.previewResult(any(), any(), eq(30))).thenReturn(
                 new HotspotFetchResult(
                         "template-rss-validation-3205",
                         "Twitter 用户",
@@ -416,13 +454,14 @@ class InspirationTemplateSubscriptionServiceTest {
                 any()
         )).thenReturn(expected);
 
+        if (!customOptions) assertThat(service.preview(context, form).getStatus()).isEqualTo("feed_ready");
         InspirationFollowVO actual = service.createSubscription(context, form);
 
         ArgumentCaptor<HotspotFetchChannelDTO> channelCaptor =
                 ArgumentCaptor.forClass(HotspotFetchChannelDTO.class);
-        verify(fetchService).fetchResult(channelCaptor.capture(), eq(5));
+        verify(fetchService).previewResult(any(), channelCaptor.capture(), eq(30));
         assertThat(channelCaptor.getValue().rawConfigJson())
-                .contains("\"route\":\"/twitter/user/durov/readable=1&includeReplies=true\"");
+                .contains("\"route\":\"" + route + "\"");
         assertThat(actual).isSameAs(expected);
     }
 
@@ -453,7 +492,7 @@ class InspirationTemplateSubscriptionServiceTest {
 
         ArgumentCaptor<HotspotFetchChannelDTO> channelCaptor =
                 ArgumentCaptor.forClass(HotspotFetchChannelDTO.class);
-        verify(fetchService).fetchResult(channelCaptor.capture(), eq(5));
+        verify(fetchService).previewResult(any(), channelCaptor.capture(), eq(30));
         assertThat(channelCaptor.getValue().rawConfigJson())
                 .contains("\"route\":\"/blizzard/news/en-US\"");
         assertThat(actual).isSameAs(expected);
@@ -618,7 +657,7 @@ class InspirationTemplateSubscriptionServiceTest {
                     .thenReturn("https://rssbridge.example.com/");
         }
         when(identityService.canonicalSourceUrl(feedUrl)).thenReturn(feedUrl);
-        when(fetchService.fetchResult(any(), eq(5))).thenReturn(successfulResult(template.getId(), feedUrl));
+        when(fetchService.previewResult(any(), any(), eq(30))).thenReturn(successfulResult(template.getId(), feedUrl));
         when(identityService.sha256(any())).thenReturn(parameterHash);
         when(persistenceService.createOrReuseTemplateInstance(
                 eq(context),

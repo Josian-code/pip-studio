@@ -52,6 +52,7 @@ class ContentEditServiceTest {
     @Mock private CommandService commands;
     @Mock private JobService jobs;
     @Mock private ManagedTextModelInvocationService text;
+    @Mock private com.pip.studio.module.ai.service.WorkspaceTextModelInvocationService workspaceText;
     @Mock private WorkspaceContextService contexts;
     @Mock private WorkspaceService workspaces;
     @Mock private PlatformTransactionManager transactions;
@@ -60,6 +61,42 @@ class ContentEditServiceTest {
             .workspaceId(11L).operatorUserId(12L).requestSource("test").build();
     private final ContentEditSelectionDTO selection = new ContentEditSelectionDTO(42L, 43L, 7L, 2L,
             "a".repeat(64), List.of(0), 0, 2, "原文");
+
+    @Test void workspaceCursorEditUsesItsExactProfileAndNeverReservesPlatformQuota() {
+        var old = frozen(81L).input();
+        var model = new com.pip.studio.module.ai.model.dto.ModelSelectionPreviewDTO(
+                com.pip.studio.common.enums.CreationModelRoleEnum.EXECUTOR,
+                com.pip.studio.common.enums.CreationModelSourceEnum.WORKSPACE, 23L, 1L, "b".repeat(64), "用户模型", "test",
+                com.pip.studio.common.enums.ModelConnectionProtocolEnum.TEXT_OPENAI,
+                com.pip.studio.common.enums.ModelSelectionReasonEnum.CONFIGURED, "", null, null);
+        var invocation = new com.pip.studio.module.ai.model.dto.WorkspaceTextStepInputDTO(1, model, "system", "data", 0.3, 4096, 240);
+        var input = new ContentEditFrozenInputDTO(4, 11L, 42L, 43L, 7L, 2L, "a".repeat(64), List.of(0, 0),
+                1, 1, "", "续写", old.document(), null, "c".repeat(64), null, null, null, invocation, "insertAfter");
+        var frozen = new ContentEditInputSnapshotDTO(71L, "d".repeat(64), 81L, input);
+        var policy = new com.pip.studio.module.execution.model.dto.WorkspaceCreationPolicyDTO(1,
+                com.pip.studio.common.enums.CreationModelSourceEnum.WORKSPACE, commandScopeHash());
+        var base = command();
+        var command = new CommandRefDTO(81L, 11L, 12L, null, base.commandType(), "test", "edit-12345",
+                "awaitingConfirmation", true, "high", null, base.requestJson(), null,
+                com.pip.studio.common.util.JsonPayloads.toJsonString(policy), null, null, null, null, "trace", null, null, null);
+        when(editInputs.schemaReady()).thenReturn(true);
+        when(commands.requireCommandRef(11L, 81L)).thenReturn(command);
+        when(commands.workspaceCreationPolicy(command)).thenReturn(policy);
+        when(revisions.editInputByRequest(context, "edit-12345")).thenReturn(frozen);
+        when(jobs.findConfirmedJobRef(context, 81L)).thenReturn(null, editJob("queued", false));
+
+        var prepared = service().start(context, 81L, policy.scopeHash());
+
+        verify(revisions).lockEditSelection(context, input.selection(), "insertAfter");
+        verify(workspaceText).verify(context, invocation);
+        verify(commands).approveCreation(context, 81L, policy.scopeHash());
+        verify(jobs).createConfirmedJobRef(eq(context), any());
+        verifyNoInteractions(quota, text);
+        var view = com.pip.studio.module.content.model.vo.ContentEditVO.from(prepared);
+        assertThat(view.modelSource()).isEqualTo(com.pip.studio.common.enums.CreationModelSourceEnum.WORKSPACE);
+        assertThat(view.maximumQuotaUnits()).isNull();
+        assertThat(view.quota()).isNull();
+    }
 
     @ParameterizedTest
     @ValueSource(ints = {2, 3})
@@ -235,7 +272,7 @@ class ContentEditServiceTest {
 
     private ContentEditService service() {
         return new ContentEditService(revisions, editInputs, quota, commands, jobs, text, contexts,
-                workspaces, transactions, mapper);
+                workspaces, transactions, mapper, workspaceText);
     }
 
     private JobRefDTO editJob(String status, boolean cancelRequested) {

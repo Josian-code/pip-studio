@@ -1,10 +1,8 @@
-import type { Component } from "vue";
+import { defineAsyncComponent, type Component } from "vue";
 import type { CreationContentType } from "@/entities/content";
 import { neutralRichTextHasText } from "@/features/content/rich-editor";
 import type { ContentDocument } from "../api/content-revision.api";
 import { emptyCreativeDocument, emptyCreativeGallery } from "../lib/empty-content-document";
-import CreativeArticleDocument from "../ui/CreativeArticleDocument.vue";
-import CreativeGalleryDocument from "../ui/CreativeGalleryDocument.vue";
 
 /** 已部署工作区宿主声明；后端不能下发可执行组件或脚本。 */
 export interface ContentWorkspaceRegistration {
@@ -75,7 +73,7 @@ export const contentWorkspaceRegistry = createContentWorkspaceRegistry([
     schemaVersions: [1, 2, 3],
     presentationSubtype: "richArticle",
     kind: "article",
-    component: CreativeArticleDocument,
+    component: defineAsyncComponent(() => import("../ui/CreativeArticleDocument.vue").then((module) => module.default)),
     exportKind: "article",
     initialDocument: emptyCreativeDocument,
     hasBody: (document) => document.contentType === "article" && (document.schemaVersion === 1
@@ -87,7 +85,7 @@ export const contentWorkspaceRegistry = createContentWorkspaceRegistry([
     schemaVersions: [4],
     presentationSubtype: "imageGallery",
     kind: "gallery",
-    component: CreativeGalleryDocument,
+    component: defineAsyncComponent(() => import("../ui/CreativeGalleryDocument.vue").then((module) => module.default)),
     exportKind: "gallery",
     initialDocument: emptyCreativeGallery,
     hasBody: (document) => document.contentType === "image" && document.media.length > 0,

@@ -51,6 +51,7 @@ class ModelProfileServiceTest {
         TextModelProfileForm profile = new TextModelProfileForm();
         profile.setId("llm-openai");
         profile.setName("OpenAI");
+        profile.setPresetKey("openai-proxy");
         profile.setProvider("openai");
         profile.setBaseUrl("https://api.openai.com/v1");
         profile.setModel("gpt-4.1-mini");
@@ -73,6 +74,7 @@ class ModelProfileServiceTest {
         assertThat(saved.getWorkspaceId()).isEqualTo(100L);
         assertThat(saved.getProfileType()).isEqualTo("llm");
         assertThat(saved.getProfileId()).isEqualTo("llm-openai");
+        assertThat(saved.getMetaJson()).contains("openai-proxy");
         assertThat(saved.getApiKey()).isEqualTo("sk-secret-789");
         assertThat(saved.getActive()).isTrue();
         assertThat(saved.getStrategy()).isTrue();

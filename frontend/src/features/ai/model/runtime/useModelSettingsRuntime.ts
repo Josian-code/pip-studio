@@ -1,4 +1,7 @@
-import { computed, onBeforeUnmount, reactive, ref, watch } from "vue";
+import { computed, onBeforeUnmount, reactive, ref } from "vue";
+import { providerForProfile } from '../../config';
+import { apiGet } from "@/shared/api/request";
+import { buildPublicAssetUrl } from "@/shared/config";
 
 import {
   fetchModelCatalog,
@@ -11,14 +14,9 @@ import {
   createDefaultLlmProfile,
   hydrateModelProfiles,
   listModelProfiles,
-  modelProviderPresetsForType,
   normalizeImageProfile,
   normalizeLlmProfile,
   saveModelProfiles,
-  syncImageProfileDefaults,
-  syncImageProfileProviderFromModel,
-  syncLlmProfileDefaultsFromModel,
-  syncProtocolBaseUrl,
   testModelConnection,
 } from "@/features/ai";
 import type { ModelProfileListResult, ModelProfilePayload, ModelProfileSavePayload } from "@/features/ai";
@@ -121,6 +119,7 @@ function createModelModal(): ModelModal {
 
 function modelProfilePayload(profile: ModelProfilePayload): ModelProfilePayload {
   return {
+    presetKey: profile.presetKey,
     apiKey: profile.apiKey,
     apiSecret: profile.apiSecret,
     apiFormat: profile.apiFormat,
@@ -212,21 +211,10 @@ export function useModelSettingsRuntime(options: ModelSettingsRuntimeOptions = {
   const modelModalProtocolOptions = computed(() =>
     modelModal.type === "llm" ? protocolOptions : imageProtocolOptions
   );
-  const modelModalProviderPresets = computed(() => modelProviderPresetsForType(modelModal.type));
-  const selectedProviderPresetKey = computed(() => {
-    const profile = modelModal.profile;
-    const baseUrl = profile.baseUrl.trim().toLowerCase();
-    const provider = profile.provider.trim().toLowerCase();
-    if (!baseUrl) {
-      return "custom";
-    }
-    return (
-      modelModalProviderPresets.value.find((preset) => {
-        if (preset.custom) return false;
-        return preset.protocol.toLowerCase() === provider && preset.baseUrl.toLowerCase() === baseUrl;
-      })?.key || "custom"
-    );
-  });
+  const providerCatalog = ref<ModelProviderPreset[]>([]);
+  const modelModalProviderPresets = computed(() => providerCatalog.value.filter(preset => preset.type === modelModal.type));
+  const selectedProviderPresetKey = computed(() => modelModal.profile.presetKey || '');
+  let modalRevision = 0;
   const selectedProviderPreset = computed(() =>
     modelModalProviderPresets.value.find((preset) => preset.key === selectedProviderPresetKey.value) || null
   );
@@ -234,6 +222,7 @@ export function useModelSettingsRuntime(options: ModelSettingsRuntimeOptions = {
   function applyModalProfile(profile: ModelProfilePayload) {
     const normalized = modelModal.type === "llm" ? normalizeLlmProfile(profile) : normalizeImageProfile(profile);
     Object.assign(modelModal.profile, {
+      presetKey: normalized.presetKey || providerForProfile(providerCatalog.value, modelModal.type, normalized)?.key || modelModalProviderPresets.value.find(p => p.custom)?.key || '',
       id: normalized.id,
       name: normalized.name,
       provider: normalized.provider,
@@ -259,11 +248,17 @@ export function useModelSettingsRuntime(options: ModelSettingsRuntimeOptions = {
     Object.assign(modelState, hydrateModelProfiles(models));
   }
 
+  async function readProviders() {
+    const catalog = await apiGet<ModelProviderPreset[]>('/ai/providers');
+    return catalog.map(preset => ({ ...preset, key: preset.bindingKey ?? preset.key, icon: preset.icon.startsWith("/") ? preset.icon : buildPublicAssetUrl(preset.icon) }));
+  }
+
   async function loadModelProfiles() {
     loading.value = true;
     error.value = "";
     try {
-      const models = await listModelProfiles(workspaceIdValue(options.workspaceId));
+      const [models, catalog] = await Promise.all([listModelProfiles(workspaceIdValue(options.workspaceId)), readProviders()]);
+      providerCatalog.value = catalog;
       applyModelProfiles(models);
     } catch (loadError) {
       error.value = errorMessage(loadError) || "模型配置加载失败";
@@ -317,6 +312,16 @@ export function useModelSettingsRuntime(options: ModelSettingsRuntimeOptions = {
   }
 
   async function openModelProfile(type: ModelProfileType, profile: ModelProfilePayload | null = null) {
+    const revision = ++modalRevision;
+    try {
+      const catalog = await readProviders();
+      if (revision !== modalRevision) return;
+      providerCatalog.value = catalog;
+    } catch (loadError) {
+      notify.error(errorMessage(loadError) || '模型厂商加载失败');
+      return;
+    }
+    if (!providerCatalog.value.some(row => row.type === type)) { notify.warning('暂无可用模型厂商'); return; }
     const isLlm = type === "llm";
     const normalized = profile
       ? isLlm
@@ -331,11 +336,13 @@ export function useModelSettingsRuntime(options: ModelSettingsRuntimeOptions = {
     applyModalProfile(normalized);
     fetchedModelOptions.value = [];
     if (!profile) {
+      const first = modelModalProviderPresets.value.find(row => row.custom) ?? modelModalProviderPresets.value[0];
+      if (first) selectProviderPreset(first);
       return;
     }
     try {
       const detail = await loadEditableProfile(type, normalized);
-      if (!modelModal.open || modelModal.type !== type || modelModal.profile.id !== normalized.id) {
+      if (revision !== modalRevision || !modelModal.open || modelModal.type !== type || modelModal.profile.id !== normalized.id) {
         return;
       }
       applyModalProfile(detail);
@@ -345,10 +352,12 @@ export function useModelSettingsRuntime(options: ModelSettingsRuntimeOptions = {
   }
 
   function closeModelModal() {
+    modalRevision++;
     modelModal.open = false;
   }
 
   function updateModelModalProfileField(field: ModelModalProfileField, value: unknown) {
+    modalRevision++;
     modelModal.profile[field] = String(value ?? "");
     if (field === "apiFormat" && modelModal.type === "llm") {
       modelModal.profile.provider = String(value ?? "");
@@ -359,16 +368,12 @@ export function useModelSettingsRuntime(options: ModelSettingsRuntimeOptions = {
   }
 
   function selectProviderPreset(preset: ModelProviderPreset) {
-    if (preset.custom) {
-      modelModal.profile.provider = preset.protocol;
-      modelModal.profile.apiFormat = preset.apiFormat;
-      modelModal.profile.websiteUrl = "";
-      modelModal.profile.baseUrl = "";
-      modelModal.profile.model = "";
-      modelModal.profile.name = preset.label;
-      fetchedModelOptions.value = [];
-      return;
+    modalRevision++;
+    if (modelModal.profile.presetKey !== preset.key) {
+      modelModal.profile.apiKey = '';
+      modelModal.profile.apiSecret = '';
     }
+    modelModal.profile.presetKey = preset.key;
     modelModal.profile.provider = preset.protocol;
     modelModal.profile.apiFormat = preset.apiFormat;
     modelModal.profile.websiteUrl = preset.websiteUrl;
@@ -380,6 +385,7 @@ export function useModelSettingsRuntime(options: ModelSettingsRuntimeOptions = {
 
   async function fetchModalModelCatalog() {
     const profile = modelModal.profile;
+    const revision = modalRevision;
     if (!profile.baseUrl.trim() || !profile.apiKey.trim()) {
       notify.warning("请先填写请求地址和 API Key");
       return;
@@ -394,8 +400,9 @@ export function useModelSettingsRuntime(options: ModelSettingsRuntimeOptions = {
         apiFormat: profile.apiFormat || profile.provider,
         apiKey: profile.apiKey,
         baseUrl: profile.baseUrl,
-        modelsUrl: selectedProviderPreset.value?.modelsUrl || "",
+        modelsUrl: selectedProviderPreset.value?.baseUrl === profile.baseUrl ? selectedProviderPreset.value.modelsUrl || "" : "",
       });
+      if (revision !== modalRevision || !modelModal.open) return;
       fetchedModelOptions.value = (models || [])
         .map((item: ModelCatalogItemPayload) => String(item.id || "").trim())
         .filter(Boolean)
@@ -625,31 +632,6 @@ export function useModelSettingsRuntime(options: ModelSettingsRuntimeOptions = {
     modelTestController.abort({ silent: Boolean(options.silent) });
   }
 
-  watch(
-    () => modelModal.profile.provider,
-    (nextValue, previousValue) => {
-      if (!modelModal.open || !previousValue || nextValue === previousValue) {
-        return;
-      }
-      if (modelModal.type === "llm") {
-        syncProtocolBaseUrl(modelModal.profile, "provider", "baseUrl", previousValue);
-      } else {
-        syncImageProfileDefaults(modelModal.profile, previousValue);
-      }
-    }
-  );
-
-  watch(
-    () => modelModal.profile.model,
-    () => {
-      if (modelModal.open && modelModal.type === "llm") {
-        syncLlmProfileDefaultsFromModel(modelModal.profile);
-      }
-      if (modelModal.open && modelModal.type === "image") {
-        syncImageProfileProviderFromModel(modelModal.profile, modelModal.profile.provider);
-      }
-    }
-  );
 
   onBeforeUnmount(() => {
     cancelModelTest({ silent: true });
@@ -671,6 +653,7 @@ export function useModelSettingsRuntime(options: ModelSettingsRuntimeOptions = {
     loading,
     modelModal,
     modelModalProviderPresets,
+    providerCatalog,
     modelModalProtocolOptions,
     modelModalTitle,
     modelCatalogOpenToken,

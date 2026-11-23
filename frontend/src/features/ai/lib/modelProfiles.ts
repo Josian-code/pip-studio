@@ -19,6 +19,7 @@ export type NormalizedModelProfile = {
   model: string;
   name: string;
   provider: string;
+  presetKey?: string | undefined;
   strategy?: boolean | undefined;
   websiteUrl?: string | undefined;
 };
@@ -117,6 +118,7 @@ export function normalizeLlmProfile(profile: ProfileInput = {}, index = 0): Norm
     name: textValue(source["name"]) || `文本模型 ${index + 1}`,
     provider,
     apiFormat: normalizeApiFormat(source["apiFormat"] || source["api_format"] || provider),
+    presetKey: textValue(source["presetKey"]),
     websiteUrl: textValue(source["websiteUrl"] || source["website_url"]),
     baseUrl:
       textValue(source["baseUrl"]) ||
@@ -138,6 +140,7 @@ export function normalizeImageProfile(profile: ProfileInput = {}, index = 0): No
     name: textValue(source["name"]) || `图片模型 ${index + 1}`,
     provider,
     apiFormat: normalizeApiFormat(source["apiFormat"] || source["api_format"] || provider),
+    presetKey: textValue(source["presetKey"]),
     websiteUrl: textValue(source["websiteUrl"] || source["website_url"]),
     baseUrl: textValue(source["baseUrl"]) || defaults["baseUrl"],
     model: textValue(source["model"]) || defaults["model"],
@@ -205,6 +208,7 @@ export function buildModelProfilePayload(modelState: ModelProfileState) {
         name: textValue(source["name"]),
         provider: textValue(source["provider"]),
         apiFormat: normalizeApiFormat(source["apiFormat"] || source["api_format"] || source["provider"]),
+        presetKey: textValue(source["presetKey"]),
         websiteUrl: textValue(source["websiteUrl"] || source["website_url"]),
         baseUrl: textValue(source["baseUrl"]),
         model: textValue(source["model"]),
@@ -221,6 +225,7 @@ export function buildModelProfilePayload(modelState: ModelProfileState) {
         name: textValue(source["name"]),
         provider: textValue(source["provider"]),
         apiFormat: normalizeApiFormat(source["apiFormat"] || source["api_format"] || source["provider"]),
+        presetKey: textValue(source["presetKey"]),
         websiteUrl: textValue(source["websiteUrl"] || source["website_url"]),
         baseUrl: textValue(source["baseUrl"]),
         model: textValue(source["model"]),

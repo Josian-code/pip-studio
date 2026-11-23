@@ -51,6 +51,7 @@ const {
   loading,
   modelModal,
   modelModalProviderPresets,
+  providerCatalog,
   modelModalProtocolOptions,
   modelModalTitle,
   modelCatalogOpenToken,
@@ -87,6 +88,7 @@ onMounted(loadModelProfiles);
   <section class="settings-section settings-section-ai" :aria-busy="loading">
     <AppAlert v-if="error" type="error" show-icon :message="error" />
     <ModelSettingsPanel
+        :catalog="providerCatalog"
         v-model:strategy-llm-profile-id="modelState.strategyLlmProfileId"
         v-model:executor-llm-profile-id="modelState.executorLlmProfileId"
         :llm-profiles="modelState.llmProfiles"

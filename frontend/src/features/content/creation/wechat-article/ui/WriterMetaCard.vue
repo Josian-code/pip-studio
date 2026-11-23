@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { computed } from "vue";
 
-import { AppCard, AppForm, AppFormItem, AppSelect } from "@/shared/ui";
+import { AppCard, AppForm, AppFormItem, AppInput, AppSelect } from "@/shared/ui";
+import { useWriterWorkbenchHost } from "../engine/runtime/writerWorkbenchHost";
 import type { WriterMetaCardProps } from "../types/articleWriterViewTypes";
 
-const props = withDefaults(defineProps<Partial<WriterMetaCardProps>>(), {
+const host = useWriterWorkbenchHost();
+
+const props = withDefaults(defineProps<Partial<WriterMetaCardProps> & { showTitle?: boolean }>(), {
+  showTitle: true,
   showStreamSteps: false,
   stages: () => [],
   stepClass: () => "",
@@ -20,6 +24,7 @@ const props = withDefaults(defineProps<Partial<WriterMetaCardProps>>(), {
 });
 
 const emit = defineEmits<{
+  "title-change": [value: string];
   "template-category-change": [value: unknown];
   "template-change": [value: unknown];
 }>();
@@ -35,17 +40,19 @@ const templateSelectOptions = computed(() =>
 
 <template>
   <AppCard class="page-panel writer-meta-card" :bordered="false">
-    <template #title>当前写作信息</template>
+    <template #title>{{ showTitle ? "当前写作信息" : "排版设置" }}</template>
 
     <div class="writer-editor-header">
-      <div class="writer-title-block">
+      <div v-if="showTitle" class="writer-title-block">
         <span class="writer-title-eyebrow">当前草稿标题</span>
-        <h2 class="writer-title-main" :title="displayTitle">{{ displayTitle }}</h2>
+        <AppInput v-if="host" :value="title" :readonly="host.readOnly.value"
+          aria-label="作品标题" placeholder="作品标题" @update:value="emit('title-change', String($event))" />
+        <h2 v-else class="writer-title-main" :title="displayTitle">{{ displayTitle }}</h2>
       </div>
-      <div class="writer-meta-divider" aria-hidden="true"></div>
+      <div v-if="showTitle" class="writer-meta-divider" aria-hidden="true"></div>
 
       <div class="writer-config-block">
-        <div class="writer-meta-compact-row" :class="{ 'is-manual': isManualDraft }">
+        <div v-if="showTitle" class="writer-meta-compact-row" :class="{ 'is-manual': isManualDraft }">
           <div class="writer-info-tile">
             <span class="writer-info-label">写法</span>
             <strong class="writer-info-pill">{{ writingModeLabel }}</strong>

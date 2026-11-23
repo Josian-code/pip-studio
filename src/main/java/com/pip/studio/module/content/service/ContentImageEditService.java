@@ -15,6 +15,7 @@ import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.util.JsonPayloads;
 import com.pip.studio.module.ai.service.ManagedImageModelInvocationService;
 import com.pip.studio.module.ai.service.ManagedImageStepQuoteService;
+import com.pip.studio.module.ai.service.WorkspaceImageModelInvocationService;
 import com.pip.studio.module.billing.model.dto.CreationBudgetPolicyDTO;
 import com.pip.studio.module.billing.model.dto.QuotaImageStepRecordDTO;
 import com.pip.studio.module.billing.service.CreationQuotaService;
@@ -68,6 +69,7 @@ public class ContentImageEditService {
     private final TbContentImageEditCandidateMapper candidates;
     private final ManagedImageStepQuoteService quotes;
     private final ManagedImageModelInvocationService models;
+    private final WorkspaceImageModelInvocationService workspaceModels;
     private final ImmutableImageService images;
     private final CommandService commands;
     private final JobService jobs;
@@ -113,18 +115,23 @@ public class ContentImageEditService {
         var command = command(context, commandId);
         var frozen = original(context, command);
         var prepared = verified(context, command, frozen);
-        if (!Objects.equals(prepared.policy().scopeHash(), expectedScopeHash)) throw new BusinessException(Code.QUOTA_POLICY_INVALID);
+        if (!Objects.equals(prepared.scopeHash(), expectedScopeHash)) throw new BusinessException(Code.QUOTA_POLICY_INVALID);
         if (prepared.job() != null) return prepared;
         var baseline = revisions.lockImageEditBase(context, ContentImageEditInputService.selection(frozen.input()));
         patches.validateTarget(baseline.base().document(), frozen.input().target());
-        var quote = quotes.quote(context, frozen.input().imageInput());
-        if (!Objects.equals(quote.inputHash(), frozen.input().imageInputHash())
-                || quote.maximumQuotaUnits().compareTo(frozen.input().maximumQuotaUnits()) != 0) {
-            throw new BusinessException(Code.MODEL_POLICY_CONFLICT);
+        int timeout = JOB_TIMEOUT_SECONDS;
+        if (frozen.input().usesWorkspaceModel()) {
+            workspaceModels.verify(context, frozen.input().workspaceImageInput());
+        } else {
+            var quote = quotes.quote(context, frozen.input().imageInput());
+            if (!Objects.equals(quote.inputHash(), frozen.input().imageInputHash())
+                    || quote.maximumQuotaUnits().compareTo(frozen.input().maximumQuotaUnits()) != 0) {
+                throw new BusinessException(Code.MODEL_POLICY_CONFLICT);
+            }
+            timeout = Math.addExact(timeout, quotes.executablePolicy(context, frozen.input().imageInput()).spec().timeoutSeconds());
         }
-        int timeout = Math.addExact(JOB_TIMEOUT_SECONDS, quotes.executablePolicy(context, frozen.input().imageInput()).spec().timeoutSeconds());
         commands.approveCreation(context, commandId, expectedScopeHash);
-        commands.attachCreationBudget(context, commandId, quota.reserve(context, commandId));
+        if (!frozen.input().usesWorkspaceModel()) commands.attachCreationBudget(context, commandId, quota.reserve(context, commandId));
         jobs.createConfirmedJobRef(context, new ConfirmedJobIntentDTO(commandId,
                 BudgetedGenerationTypeEnum.IMAGE_EDIT.getValue(), timeout, MAX_JOB_ATTEMPTS, "等待生成单图编辑候选"));
         return verified(context, command(context, commandId), frozen);
@@ -166,7 +173,7 @@ public class ContentImageEditService {
         permission(context, WorkspacePermissionEnum.CONTENT_WRITE);
         requireJob(context.getWorkspaceId(), jobId);
         var job = jobs.cancelConfirmedJob(context, jobId);
-        if (TERMINAL_STATUSES.contains(job.status())) quota.finishGenerationBudget(context.getWorkspaceId(), jobId);
+        if (TERMINAL_STATUSES.contains(job.status())) finishBudget(job);
         return job;
     }
 
@@ -183,8 +190,10 @@ public class ContentImageEditService {
         var command = command(context, job.commandId());
         var frozen = original(context, command);
         verified(context, command, frozen);
-        var record = recorded(context, command, job);
-        if (!Boolean.TRUE.equals(job.cancelRequested()) && recoverable(record, frozen)) {
+        boolean localResult = frozen.input().usesWorkspaceModel()
+                ? recordedWorkspaceImage(context, job, frozen) != null
+                : recoverable(recorded(context, command, job), frozen);
+        if (!Boolean.TRUE.equals(job.cancelRequested()) && localResult) {
             var lease = jobs.claimImageEditLocalRecovery(workspaceId, jobId, job.commandId());
             if (lease == null) return false;
             run(lease, false);
@@ -193,7 +202,7 @@ public class ContentImageEditService {
         return Boolean.TRUE.equals(transaction().execute(status -> {
             boolean changed = jobs.recoverConfirmedJob(workspaceId, jobId);
             var current = requireJob(workspaceId, jobId);
-            if (TERMINAL_STATUSES.contains(current.status())) quota.finishGenerationBudget(workspaceId, jobId);
+            if (TERMINAL_STATUSES.contains(current.status())) finishBudget(current);
             return changed;
         }));
     }
@@ -219,47 +228,55 @@ public class ContentImageEditService {
                 var frozen = original(executionContext, command);
                 var prepared = verified(executionContext, command, frozen);
                 if (!CommandService.STATUS_APPROVED.equals(command.status()) || command.confirmedTime() == null
-                        || command.quotaReservationId() == null || prepared.job() == null
+                        || (frozen.input().usesWorkspaceModel() ? command.quotaReservationId() != null : command.quotaReservationId() == null)
+                        || prepared.job() == null
                         || !Objects.equals(prepared.job().jobId(), lease.jobId()) || lease.accountId() != null) {
                     throw new BusinessException(Code.COMMAND_STATUS_INVALID);
                 }
                 return new Execution(command, frozen, prepared.policy());
             });
             if (original == null) throw new BusinessException(Code.CONTENT_REVISION_DATA_INVALID);
-            var record = quota.imageStep(lease, original.command().quotaReservationId(), ContentJobTypeEnum.IMAGE_EDIT_STEP_KEY);
-            if (allowInvoke && (record == null || record.step().status() == QuotaStepStatusEnum.PREPARED)) {
-                var result = models.invoke(lease, original.command().quotaReservationId(), original.policy().scopeHash(),
-                        ContentJobTypeEnum.IMAGE_EDIT_STEP_KEY, original.frozen().input().imageInput(), original.frozen().input().imageInputHash());
-                if (result.failure() != null) throw new BusinessException(result.failure());
-                record = quota.imageStep(lease, original.command().quotaReservationId(), ContentJobTypeEnum.IMAGE_EDIT_STEP_KEY);
+            ImmutableImageRefDTO asset;
+            if (original.frozen().input().usesWorkspaceModel()) {
+                asset = workspaceModels.invoke(context, lease, original.frozen().input().workspaceImageInput(), allowInvoke);
+            } else {
+                var record = quota.imageStep(lease, original.command().quotaReservationId(), ContentJobTypeEnum.IMAGE_EDIT_STEP_KEY);
+                if (allowInvoke && (record == null || record.step().status() == QuotaStepStatusEnum.PREPARED)) {
+                    var result = models.invoke(lease, original.command().quotaReservationId(), original.policy().scopeHash(),
+                            ContentJobTypeEnum.IMAGE_EDIT_STEP_KEY, original.frozen().input().imageInput(), original.frozen().input().imageInputHash());
+                    if (result.failure() != null) throw new BusinessException(result.failure());
+                    record = quota.imageStep(lease, original.command().quotaReservationId(), ContentJobTypeEnum.IMAGE_EDIT_STEP_KEY);
+                }
+                if (record != null && record.step().status() == QuotaStepStatusEnum.UNKNOWN && recoverable(record, original.frozen())) {
+                    models.settleRecorded(lease, original.command().quotaReservationId(), ContentJobTypeEnum.IMAGE_EDIT_STEP_KEY,
+                            original.frozen().input().imageInputHash());
+                    record = quota.imageStep(lease, original.command().quotaReservationId(), ContentJobTypeEnum.IMAGE_EDIT_STEP_KEY);
+                }
+                if (record == null || record.step().status() != QuotaStepStatusEnum.SETTLED || !recoverable(record, original.frozen())) {
+                    throw new BusinessException(Code.MODEL_METERING_INVALID);
+                }
+                asset = asset(context, record, original.frozen());
             }
-            if (record != null && record.step().status() == QuotaStepStatusEnum.UNKNOWN && recoverable(record, original.frozen())) {
-                models.settleRecorded(lease, original.command().quotaReservationId(), ContentJobTypeEnum.IMAGE_EDIT_STEP_KEY,
-                        original.frozen().input().imageInputHash());
-                record = quota.imageStep(lease, original.command().quotaReservationId(), ContentJobTypeEnum.IMAGE_EDIT_STEP_KEY);
-            }
-            if (record == null || record.step().status() != QuotaStepStatusEnum.SETTLED || !recoverable(record, original.frozen())) {
-                throw new BusinessException(Code.MODEL_METERING_INVALID);
-            }
-            var asset = asset(context, record, original.frozen());
             var execution = original;
             transaction().executeWithoutResult(status -> {
                 jobs.requireExecutionLease(lease, false);
-                quota.lockGenerationFinish(lease);
+                if (!execution.frozen().input().usesWorkspaceModel()) quota.lockGenerationFinish(lease);
                 var candidate = revisions.appendImageEditCandidate(executionContext, lease, execution.frozen(), asset);
                 jobs.storeImageEditArtifact(lease, candidate.candidateId(), candidate.generatedAssetId(), candidate.documentHash());
                 var output = JsonPayloads.objectNode().put("editInputId", execution.frozen().inputId().toString())
                         .put("candidateId", candidate.candidateId().toString()).put("assetId", asset.assetId().toString());
                 commands.completeConfirmedAction(executionContext, lease.commandId(), output);
                 jobs.finishLeasedJob(lease, JobCompletionStatusEnum.COMPLETED, output, "单图编辑候选待审阅");
-                quota.finishGenerationBudget(lease.workspaceId(), lease.jobId());
+                if (!execution.frozen().input().usesWorkspaceModel()) quota.finishGenerationBudget(lease.workspaceId(), lease.jobId());
             });
         } catch (Exception exception) {
             boolean localRecovery = false;
             try {
                 var job = jobs.findJobRef(lease.jobId());
                 if (original != null && context != null && job != null && !Boolean.TRUE.equals(job.cancelRequested())) {
-                    localRecovery = recoverable(recorded(context, original.command(), job), original.frozen());
+                    localRecovery = original.frozen().input().usesWorkspaceModel()
+                            ? recordedWorkspaceImage(context, job, original.frozen()) != null
+                            : recoverable(recorded(context, original.command(), job), original.frozen());
                 }
             } catch (Exception unreadable) {
                 // 无法读回原出站事实时不猜免费或重发，保留租约供原Owner核对。
@@ -272,10 +289,12 @@ public class ContentImageEditService {
             Code reason = exception instanceof BusinessException business ? Code.getCodeByCodeInt(business.getCodeInt()) : Code.IMAGE_MODEL_REQUEST_FAILED;
             Code failure = reason == null ? Code.IMAGE_MODEL_REQUEST_FAILED : reason;
             try {
+                var failedCommand = commands.requireCommandRef(lease.workspaceId(), lease.commandId());
+                boolean workspaceModel = commands.workspaceCreationPolicy(failedCommand) != null;
                 transaction().executeWithoutResult(status -> {
-                    quota.lockGenerationFinish(lease);
+                    if (!workspaceModel) quota.lockGenerationFinish(lease);
                     jobs.failLeasedAction(lease, failure);
-                    quota.finishGenerationBudget(lease.workspaceId(), lease.jobId());
+                    if (!workspaceModel) quota.finishGenerationBudget(lease.workspaceId(), lease.jobId());
                 });
             } catch (Exception unfinished) {
                 log.warn("单图编辑任务未收尾，jobId={}，等待原租约核对", lease.jobId());
@@ -286,11 +305,16 @@ public class ContentImageEditService {
     private ContentImageEditPreparationDTO verified(WorkspaceRequestContext context, CommandRefDTO command,
             ContentImageEditInputSnapshotDTO frozen) {
         var reference = ContentImageEditReferenceDTO.from(frozen);
-        var policy = parse(command.policySnapshotJson(), CreationBudgetPolicyDTO.class);
+        var workspacePolicy = commands.workspaceCreationPolicy(command);
+        var policy = workspacePolicy == null ? parse(command.policySnapshotJson(), CreationBudgetPolicyDTO.class) : null;
         if (!Objects.equals(frozen.commandId(), command.commandId()) || !Objects.equals(frozen.requestId(), command.idempotencyKey())
                 || !Objects.equals(reference, parse(command.requestJson(), ContentImageEditReferenceDTO.class))
-                || !Objects.equals(policy.scopeHash(), DigestUtil.sha256Hex(JsonPayloads.toJsonString(reference)))
-                || policy.maximumUnits() == null || policy.maximumUnits().compareTo(frozen.input().maximumQuotaUnits()) != 0) {
+                || frozen.input().usesWorkspaceModel() != (workspacePolicy != null)
+                || !Objects.equals(workspacePolicy == null ? policy.scopeHash() : workspacePolicy.scopeHash(),
+                    DigestUtil.sha256Hex(JsonPayloads.toJsonString(reference)))
+                || (workspacePolicy == null
+                    ? policy.maximumUnits() == null || policy.maximumUnits().compareTo(frozen.input().maximumQuotaUnits()) != 0
+                    : command.quotaReservationId() != null || frozen.input().maximumQuotaUnits() != null)) {
             throw new BusinessException(Code.CONTENT_REVISION_REQUEST_CONFLICT);
         }
         var job = jobs.findConfirmedJobRef(context, command.commandId());
@@ -307,10 +331,30 @@ public class ContentImageEditService {
         }
         var candidate = row == null ? null : revisions.imageEditCandidate(context, row.getId(), frozen);
         Long generatedAssetId = null;
-        var record = job == null || command.quotaReservationId() == null || command.quotaReservationId() <= 0
-                ? null : recorded(context, command, job);
-        if (recoverable(record, frozen)) generatedAssetId = asset(context, record, frozen).assetId();
-        return new ContentImageEditPreparationDTO(command, frozen, policy, job, budget, candidate, generatedAssetId);
+        if (workspacePolicy != null) {
+            if (candidate != null) generatedAssetId = candidate.generatedAssetId();
+            else if (job != null) {
+                var image = recordedWorkspaceImage(context, job, frozen);
+                if (image != null) generatedAssetId = image.assetId();
+            }
+        } else {
+            var record = job == null || command.quotaReservationId() == null || command.quotaReservationId() <= 0
+                    ? null : recorded(context, command, job);
+            if (recoverable(record, frozen)) generatedAssetId = asset(context, record, frozen).assetId();
+        }
+        return new ContentImageEditPreparationDTO(command, frozen, policy, job, budget, candidate, generatedAssetId, workspacePolicy);
+    }
+
+    private ImmutableImageRefDTO recordedWorkspaceImage(WorkspaceRequestContext context, JobRefDTO job,
+            ContentImageEditInputSnapshotDTO frozen) {
+        try {
+            return workspaceModels.recorded(context, job, frozen.input().workspaceImageInput());
+        } catch (BusinessException invalid) {
+            // 确定无效的归档不能成为候选，也不能让任务永远等待本地恢复。
+            if (invalid.getCodeInt() == Code.MATERIAL_IMAGE_DATA_INVALID.getCode()
+                    || invalid.getCodeInt() == Code.JOB_ARTIFACT_INVALID.getCode()) return null;
+            throw invalid;
+        }
     }
 
     private ContentImageEditInputSnapshotDTO original(WorkspaceRequestContext context, CommandRefDTO command) {
@@ -379,6 +423,11 @@ public class ContentImageEditService {
         } catch (Exception exception) {
             throw new BusinessException(Code.CONTENT_REVISION_DATA_INVALID);
         }
+    }
+
+    private void finishBudget(JobRefDTO job) {
+        var command = commands.requireCommandRef(job.workspaceId(), job.commandId());
+        if (commands.workspaceCreationPolicy(command) == null) quota.finishGenerationBudget(job.workspaceId(), job.jobId());
     }
 
     private TransactionTemplate transaction() {

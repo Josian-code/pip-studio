@@ -1,6 +1,7 @@
 package com.pip.studio.module.inspiration.model.vo;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import com.pip.studio.module.inspiration.model.dto.SocialPostLink;
 import lombok.Builder;
 import lombok.Value;
 
@@ -26,6 +27,7 @@ public class InspirationSubscriptionItemVO {
     String platformLogoStorageKey;
     String title;
     String summary;
+    List<SocialPostLink> postLinks;
     String author;
     String contentLanguage;
     String sourceUrl;

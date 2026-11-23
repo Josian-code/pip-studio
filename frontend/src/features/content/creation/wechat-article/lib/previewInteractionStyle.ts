@@ -326,22 +326,29 @@ export const previewInteractionStyleCss: string = `
   }
 
   .pip-preview-context-menu__button {
+    display: flex;
+    align-items: center;
+    gap: 9px;
     width: 100%;
     min-width: 0;
     height: 36px;
     border: 0;
     border-radius: 8px;
     background: transparent;
-    color: #b42318;
+    color: #26302c;
     text-align: left;
     font: inherit;
-    font-weight: 700;
+    font-weight: 400;
     cursor: pointer;
     padding: 0 12px;
   }
 
   .pip-preview-context-menu__button:hover {
-    background: rgba(180, 35, 24, .08);
+    background: rgba(31, 45, 38, .06);
+  }
+
+  .pip-preview-context-menu__button:last-child {
+    color: #b42318;
   }
 `;
 

@@ -20,6 +20,7 @@ import com.pip.studio.module.inspiration.model.dto.HotspotFetchChannelDTO;
 import com.pip.studio.module.inspiration.model.dto.HotspotFetchResult;
 import com.pip.studio.module.inspiration.model.dto.HotspotFetchedItem;
 import com.pip.studio.module.inspiration.model.dto.InspirationDiscoveryPreviewSnapshot;
+import com.pip.studio.module.inspiration.model.dto.SocialPostLink;
 import com.pip.studio.module.inspiration.model.dto.InspirationSubscriptionItemRow;
 import com.pip.studio.module.inspiration.model.vo.InspirationSubscriptionItemVO;
 import com.pip.studio.module.inspiration.service.ops.HotspotCacheService;
@@ -52,9 +53,9 @@ import java.util.Set;
 public class InspirationDiscoveryPreviewService {
 
     /** 订阅发现预览默认条数。 */
-    private static final int DEFAULT_PREVIEW_LIMIT = 6;
+    private static final int DEFAULT_PREVIEW_LIMIT = InspirationSubscriptionQueryService.DEFAULT_LIMIT;
     /** 订阅发现预览最大抓取和返回条数。 */
-    private static final int MAX_PREVIEW_LIMIT = 12;
+    private static final int MAX_PREVIEW_LIMIT = InspirationSubscriptionQueryService.DEFAULT_LIMIT;
     /** 单条预览最多缓存的媒体数量。 */
     private static final int MAX_PREVIEW_MEDIA = 32;
     /** 订阅发现临时预览缓存时长。 */
@@ -86,7 +87,7 @@ public class InspirationDiscoveryPreviewService {
      *
      * @param context   Workspace 请求上下文
      * @param channelId 系统 RSS 渠道 ID
-     * @param limit     返回条数，最大 12 条
+     * @param limit     返回条数，默认一个订阅分页
      * @return 可展示的频道样本
      */
     public List<InspirationSubscriptionItemVO> preview(
@@ -108,14 +109,15 @@ public class InspirationDiscoveryPreviewService {
             return persisted;
         }
 
-        String cacheKey = cacheKey(channel);
-        InspirationDiscoveryPreviewSnapshot snapshot = cacheService.getJson(
+        boolean adapter = HotspotCollectModeEnum.isAdapterValue(channel.getCollectMode());
+        String cacheKey = adapter ? cacheKey(channel) : null;
+        InspirationDiscoveryPreviewSnapshot snapshot = !adapter ? null : cacheService.getJson(
                 cacheKey,
                 InspirationDiscoveryPreviewSnapshot.class
         ).orElse(null);
         if (snapshot == null || snapshot.items() == null || snapshot.items().isEmpty()) {
-            snapshot = liveSnapshot(channel, platform);
-            cacheService.setJson(cacheKey, snapshot, PREVIEW_CACHE_TTL);
+            snapshot = liveSnapshot(safeContext, channel, platform);
+            if (adapter) cacheService.setJson(cacheKey, snapshot, PREVIEW_CACHE_TTL);
         }
         InspirationDiscoveryPreviewSnapshot resolvedSnapshot = snapshot;
         return resolvedSnapshot.items().stream()
@@ -128,6 +130,7 @@ public class InspirationDiscoveryPreviewService {
     }
 
     private InspirationDiscoveryPreviewSnapshot liveSnapshot(
+            WorkspaceRequestContext context,
             TbInspirationChannel channel,
             TbInspirationPlatform platform
     ) {
@@ -140,7 +143,7 @@ public class InspirationDiscoveryPreviewService {
                 }
                 result = builtinAdapterService.fetchResult(channel.getAdapterCode(), fetchChannel, MAX_PREVIEW_LIMIT);
             } else {
-                result = sourceFetchService.fetchResult(fetchChannel, MAX_PREVIEW_LIMIT);
+                result = sourceFetchService.previewResult(context, fetchChannel, MAX_PREVIEW_LIMIT);
             }
         } catch (HotspotUpstreamRateLimitException ex) {
             throw new BusinessException(
@@ -215,7 +218,8 @@ public class InspirationDiscoveryPreviewService {
                 Math.max(0D, rawHeatValue),
                 validJson(item.metricJson(), "{}"),
                 textContentAvailable || mediaContentAvailable,
-                media
+                media,
+                SocialPostLink.fromHtml(item.contentBody(), sourceUrl)
         );
     }
 
@@ -241,6 +245,7 @@ public class InspirationDiscoveryPreviewService {
         row.setPlatformLogoStorageKey(clean(platform.getLogoStorageKey()));
         row.setTitle(clean(item.title()));
         row.setSummary(clean(item.summary()));
+        row.setPostLinks(item.postLinks());
         row.setContentAvailable(item.contentAvailable());
         row.setContentSizeBytes(item.contentAvailable() ? 1L : 0L);
         row.setAuthor(clean(item.author()));
@@ -350,6 +355,7 @@ public class InspirationDiscoveryPreviewService {
 
     private String cacheKey(TbInspirationChannel channel) {
         Map<String, Object> identity = new LinkedHashMap<>();
+        identity.put("limit", MAX_PREVIEW_LIMIT);
         identity.put("channelId", channel.getId());
         identity.put("configHash", clean(channel.getConfigHash()));
         identity.put("configJson", validJson(channel.getConfigJson(), "{}"));

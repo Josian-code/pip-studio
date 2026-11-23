@@ -45,6 +45,18 @@ public class CreationModelController {
                 result.getRecords().stream().map(ModelSelectionPreviewVO::from).toList(), result.getTotalCount()));
     }
 
+    /** 按设置中的角色默认读取当前空间配置，不向创作页返回凭据。 */
+    @GetMapping("/creationModel/workspaceDefault")
+    @Operation(summary = "读取用户配置的默认创作模型")
+    public BaseResult<ModelSelectionPreviewVO> workspaceDefault(@RequestParam Long workspaceId,
+            @RequestParam CreationModelRoleEnum role, HttpServletResponse response) {
+        response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
+        var context = contextService.resolveCurrent(workspaceId, "web");
+        var personal = selectionService.workspaceDefault(context, role);
+        if (personal.configurationId() == null) return BaseResultFactory.creatSuccessResult(ModelSelectionPreviewVO.from(selectionService.preview(context, role, null, null)));
+        return BaseResultFactory.creatSuccessResult(ModelSelectionPreviewVO.from(personal));
+    }
+
     /** 查询时显式空间，普通用户不获得托管秘密或端点内容。 */
     @PostMapping("/creationModel/preview")
     @Operation(summary = "预检创作模型本地配置")

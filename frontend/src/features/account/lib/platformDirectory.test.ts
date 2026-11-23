@@ -24,6 +24,9 @@ describe("账号平台请求标识", () => {
   it.each([
     ["wechat-official", "wechat_mp"], ["shipinhao", "wechat_channels"],
     ["wechat_channels", "wechat_channels"], ["douyin", "douyin"],
+    ["wechat-sticker", "wechat_mp"], ["sohu-video", "sohu_video"],
+    ["qq-video", "qq_video"], ["xiaohongshu-shop", "xiaohongshu_shop"],
+    ["server_only", "server_only"], ["", ""],
   ])("resolves %s to %s", (input, expected) => {
     expect(accountPlatformKey(input)).toBe(expected);
   });

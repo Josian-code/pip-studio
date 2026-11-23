@@ -86,8 +86,8 @@ export interface TemplateDeleteResult extends TemplateApiRecord {
  * 查询素材模板库。
  * @returns 内置模板、学习风格、资产包统计和账号上下文，不改变后端业务状态。
  */
-export function getTemplateLibrary() {
-  return apiGet<TemplateLibraryPayload>("/material/template/list");
+export function getTemplateLibrary(workspaceId?: string) {
+  return apiGet<TemplateLibraryPayload>("/material/template/list", { query: { workspaceId } });
 }
 
 /**
@@ -95,8 +95,8 @@ export function getTemplateLibrary() {
  * @param key 模板或资产包标识。
  * @returns 模板资产包详情，不改变后端业务状态。
  */
-export function getTemplateAssetPack(key: string | number) {
-  return apiGet<TemplateAssetPackResponse>("/material/template/assetPack", { query: { key } });
+export function getTemplateAssetPack(key: string | number, workspaceId?: string) {
+  return apiGet<TemplateAssetPackResponse>("/material/template/assetPack", { query: { key, workspaceId } });
 }
 
 /**

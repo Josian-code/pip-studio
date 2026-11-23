@@ -7,6 +7,36 @@ describe("usePreviewInteractionBinder", () => {
     document.body.innerHTML = "";
   });
 
+  it.each([{ button: 2 }, { button: 0, ctrlKey: true }])("keeps the selection menu open on release: %o", async (gesture) => {
+    document.body.innerHTML = '<p data-preview-source-index="0">选中的正文</p>';
+    const paragraph = document.querySelector("p")!;
+    const selection = document.getSelection()!;
+    selection.selectAllChildren(paragraph);
+    const state: { cleanup?: () => void } = {};
+    const openPreviewContextMenu = vi.fn();
+    const clearPreviewContextMenu = vi.fn();
+    try {
+      usePreviewInteractionBinder({
+        state,
+        isInlineEditEnabled: () => true,
+        getInlineEditableSelector: () => "[data-preview-source-index]",
+        previewSourceTargetNode: () => paragraph,
+        openPreviewContextMenu,
+        clearPreviewContextMenu,
+      }).bindPreviewInteractions(document);
+      clearPreviewContextMenu.mockClear();
+      paragraph.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, ...gesture }));
+      paragraph.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, ...gesture }));
+      await new Promise((resolve) => window.setTimeout(resolve, 0));
+      expect(openPreviewContextMenu).toHaveBeenCalledOnce();
+      expect(clearPreviewContextMenu).not.toHaveBeenCalled();
+      expect(selection.toString()).toBe("选中的正文");
+    } finally {
+      state.cleanup?.();
+      selection.removeAllRanges();
+    }
+  });
+
   it("keeps iframe toolbar clicks from clearing preview selection", () => {
     const doc = document;
     const state = {};

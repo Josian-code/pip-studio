@@ -471,7 +471,8 @@ watch(() => props.workspaceId, () => {
         </template>
       </section>
 
-      <AppModal v-model:open="accountPickerOpen" title="添加账号" width="min(1400px, calc(100vw - 32px))" centered :footer="null">
+      <AppModal v-model:open="accountPickerOpen" title="添加账号" width="min(1400px, calc(100vw - 32px))" centered :footer="null"
+        body-class="flex flex-col overflow-hidden">
         <template #header-content><span class="sr-only">添加账号</span></template>
         <div class="settings-platform-picker">
           <AccountPlatformPicker title="选择平台，添加账号" :workspace-id="workspaceId" :visible="accountPickerOpen" @select="selectPlatformAccount" />

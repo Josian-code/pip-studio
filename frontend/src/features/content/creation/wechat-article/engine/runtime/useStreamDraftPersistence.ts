@@ -1,3 +1,4 @@
+import { useWriterWorkbenchHost } from "./writerWorkbenchHost";
 import { saveArticleEdit } from "@/features/content/editor";
 
 import { saveArticleDraft } from "../../api";
@@ -118,6 +119,7 @@ function errorMessage(error: unknown, fallback: string) {
 }
 
 export function useStreamDraftPersistence(options: StreamDraftPersistenceOptions = {}) {
+  const host = useWriterWorkbenchHost();
   const {
     stream,
     form,
@@ -148,9 +150,21 @@ export function useStreamDraftPersistence(options: StreamDraftPersistenceOptions
 
   async function saveStreamDraft(options: SaveStreamDraftOptions = {}) {
     const { silent = false, syncRoute: shouldSyncRoute = true } = options;
+    if (host && (host.readOnly.value || host.saving.value)) return false;
     streamSavingRef.value = true;
     try {
       const title = readTitle() || draftStream.articleTitle || "未命名文章";
+      if (host) {
+        const saved = { title, html: draftStream.markdown || "" };
+        const ok = await host.save(saved);
+        if (ok) {
+          draftStream.persistedMarkdown = saved.html;
+          draftStream.persistedTitle = saved.title;
+          draftStream.persistedContentFormat = "html";
+          if (!silent) notifier.success("正文已保存");
+        }
+        return ok;
+      }
       const payload = {
         title,
         summary: "",
@@ -234,6 +248,7 @@ export function useStreamDraftPersistence(options: StreamDraftPersistenceOptions
   }
 
   async function goToPublishFromStream() {
+    if (host) { await host.publish(); return; }
     if (!draftStream.articleId) return;
     publishingFromStreamRef.value = true;
     try {

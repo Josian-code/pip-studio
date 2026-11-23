@@ -4,8 +4,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.util.JsonPayloads;
 import com.pip.studio.module.external.hotspot.HotspotTextSanitizer;
+import com.pip.studio.module.external.hotspot.HotspotFeedContentPolicy;
 import com.pip.studio.module.inspiration.model.dto.InspirationMediaDTO;
 import com.pip.studio.module.inspiration.model.dto.InspirationSubscriptionItemRow;
+import com.pip.studio.module.inspiration.model.dto.SocialPostLink;
 import com.pip.studio.module.inspiration.model.vo.InspirationImageMediaVO;
 import com.pip.studio.module.inspiration.model.vo.InspirationMediaVO;
 import com.pip.studio.module.inspiration.model.vo.InspirationSubscriptionItemVO;
@@ -85,7 +87,8 @@ public class InspirationSubscriptionReadModelAssembler {
                 ))
                 .platformLogoStorageKey(clean(row.getPlatformLogoStorageKey()))
                 .title(clean(row.getTitle()))
-                .summary(clean(row.getSummary()))
+                .postLinks(row.getPostLinks() != null ? row.getPostLinks() : SocialPostLink.fromHtml(row.getXSummaryBody(), row.getSourceUrl()))
+                .summary(clean(HotspotFeedContentPolicy.displaySummary(row.getSourceUrl(), row.getSummary(), row.getXSummaryBody())))
                 .author(clean(row.getAuthor()))
                 .contentLanguage(clean(row.getContentLanguage()))
                 .sourceUrl(clean(row.getSourceUrl()))

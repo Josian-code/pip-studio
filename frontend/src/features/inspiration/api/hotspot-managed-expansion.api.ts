@@ -1,5 +1,5 @@
 import { apiGet, apiPostJson } from "@/shared/api/request";
-import type { CreationContentType, CreationMode } from "@/features/content/creation";
+import type { CreationContentType, CreationMode, CreativeBriefInput } from "@/features/content/creation";
 import type { SubscriptionExpansionSnapshot } from "./subscription-expansion.api";
 
 /** 热点准备请求不接受客户端原文、账号画像或报价。 */
@@ -13,6 +13,8 @@ export interface HotspotManagedExpansionPreparePayload {
   expectedProfileVersion?: number;
   contentType: CreationContentType;
   userRequirements: string;
+  /** 创作页原始输入，服务端按账号版本生成有效条件。 */
+  creationInput?: CreativeBriefInput;
 }
 
 /** 冻结可读热点原文与预算上限，不调用模型。 */

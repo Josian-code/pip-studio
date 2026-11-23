@@ -7,6 +7,7 @@ import com.pip.studio.config.redis.MediaPlaybackTicketCache.Grant;
 import com.pip.studio.module.external.hotspot.MediaStreamClient;
 import com.pip.studio.module.external.hotspot.model.dto.MediaStreamDTO;
 import com.pip.studio.module.inspiration.model.vo.InspirationMediaVO;
+import com.pip.studio.module.inspiration.model.vo.InspirationSubscriptionPageVO;
 import com.pip.studio.module.inspiration.service.subscription.InspirationSubscriptionQueryService;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
 import com.pip.studio.module.workspace.service.WorkspaceService;
@@ -27,6 +28,13 @@ public class InspirationMediaPlaybackService {
     private final MediaStreamClient streamClient;
     private final WorkspaceService workspaceService;
     private final UserReferenceService userReferenceService;
+
+    /** 只为用户当前可读列表中实际展示的 X 视频预热共享连接。 */
+    public void warmPreviewConnection(InspirationSubscriptionPageVO page) {
+        if (page.getItems().stream().flatMap(item -> item.getMediaPreview().stream()).anyMatch(this::streamable)) {
+            streamClient.warmConnection();
+        }
+    }
 
     /**
      * 校验条目读取权限后，给 X 视频签发仅限该媒体的短期地址，其余媒体保持原播放能力。

@@ -1,6 +1,11 @@
 package com.pip.studio.module.inspiration.service.hotspot;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.pip.studio.config.redis.RedisConstant;
+import com.pip.studio.module.inspiration.service.ops.HotspotCacheService;
+import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
+import java.time.Duration;
 import com.pip.studio.common.code.Code;
 import com.pip.studio.common.enums.HotspotCollectModeEnum;
 import com.pip.studio.common.exception.BusinessException;
@@ -33,6 +38,13 @@ import java.util.Locale;
 public class HotspotSourceFetchService {
 
     private static final int SOURCE_ITEM_KEY_SOURCE_PREFIX_LIMIT = 96;
+
+    private HotspotCacheService previewCache;
+
+    @Autowired
+    void setPreviewCache(HotspotCacheService cache) {
+        this.previewCache = cache;
+    }
 
     private final HotspotFetchClient hotspotFetchClient;
     private final HotspotCollectionModeRegistry collectionModeRegistry;
@@ -77,6 +89,20 @@ public class HotspotSourceFetchService {
     }
 
     public HotspotFetchResult fetchResult(HotspotFetchChannelDTO channel, int limit) {
+        return fetchResult(channel, limit, null, null, false);
+    }
+
+    public HotspotFetchResult previewResult(WorkspaceRequestContext context, HotspotFetchChannelDTO channel, int limit) {
+        return context == null ? fetchResult(channel, limit) : fetchResult(channel, limit,
+                context.getWorkspaceId(), context.getOperatorUserId(), true);
+    }
+
+    HotspotFetchResult fetchFirstFollow(HotspotFetchChannelDTO channel, Long workspaceId, Long userId) {
+        return fetchResult(channel, 0, workspaceId, userId, false);
+    }
+
+    private HotspotFetchResult fetchResult(HotspotFetchChannelDTO channel, int limit, Long workspaceId,
+                                             Long userId, boolean preview) {
         HotspotFetchChannelDTO safeChannel = channel == null ? new HotspotFetchChannelDTO("") : channel;
         String collectMode = normalizedCollectMode(safeChannel.collectMode());
         if (HotspotCollectModeEnum.isAdapterValue(collectMode)) {
@@ -94,6 +120,11 @@ public class HotspotSourceFetchService {
                     "热点渠道缺少可执行 rawConfigJson，sourceKey=" + JsonPayloads.text(safeChannel.sourceKey())
             );
         }
+        String batchKey = previewBatchKey(externalRequest, workspaceId, userId);
+        if (!batchKey.isEmpty()) {
+            var cached = previewCache.getJson(batchKey, com.pip.studio.module.external.hotspot.HotspotFetchResult.class);
+            if (cached.isPresent()) return attachBusinessContext(safeChannel, cached.get(), null, !preview);
+        }
         com.pip.studio.module.external.hotspot.HotspotFetchResult fetched =
                 handler.fetch(externalRequest, limit);
         HotspotFailureEvidencePayload evidencePayload = null;
@@ -110,7 +141,51 @@ public class HotspotSourceFetchService {
                 evidencePayload.contentType()
         )
                 : null;
-        return attachBusinessContext(safeChannel, fetched, evidenceCandidate);
+        if (preview && !batchKey.isEmpty() && fetched != null && !fetched.partial() && !fetched.notModified()
+                && fetched.errorCode().isBlank() && !fetched.items().isEmpty()
+                && fetched.items().size() <= limit && fetched.payloadBytes() <= 4 * 1024 * 1024) {
+            previewCache.setJson(batchKey, fetched, Duration.ofMinutes(10));
+            // HTML auto-detection returns resolved selectors; confirmation submits those exact selectors.
+            var config = (ObjectNode) JsonPayloads.parseJson(externalRequest.rawConfigJson()).deepCopy();
+            JsonNode diagnostic = JsonPayloads.parseJson(fetched.diagnosticJson());
+            if ("html".equals(collectMode)) {
+                for (String field : List.of("itemSelector", "titleSelector", "urlSelector", "urlAttribute",
+                        "summarySelector", "publishedAtSelector", "publishedAtAttribute", "imageSelector", "imageAttribute")) {
+                    String resolved = diagnostic.path("resolved" + Character.toUpperCase(field.charAt(0)) + field.substring(1)).asText("");
+                    if (!resolved.isBlank()) config.put(field, resolved);
+                }
+                config.put("autoSuggestSelectors", false);
+            } else if (config.has("feedUrl") && !config.has("providerType")) {
+                String resolved = diagnostic.path("resolvedFeedUrl").asText("");
+                if (!resolved.isBlank()) config.put("feedUrl", resolved);
+            }
+            String resolvedKey = previewBatchKey(config, externalRequest, workspaceId, userId);
+            if (!resolvedKey.isBlank() && !resolvedKey.equals(batchKey)) {
+                previewCache.setJson(resolvedKey, fetched, Duration.ofMinutes(10));
+            }
+        }
+        return attachBusinessContext(safeChannel, fetched, evidenceCandidate, false);
+    }
+
+    private String previewBatchKey(com.pip.studio.module.external.hotspot.model.dto.HotspotFetchChannelDTO request,
+                                   Long workspaceId, Long userId) {
+        if (previewCache == null || workspaceId == null || userId == null
+                || !(JsonPayloads.parseJson(request.rawConfigJson()) instanceof ObjectNode config)) return "";
+        return previewBatchKey(config, request, workspaceId, userId);
+    }
+
+    private String previewBatchKey(ObjectNode config,
+                                   com.pip.studio.module.external.hotspot.model.dto.HotspotFetchChannelDTO request,
+                                   Long workspaceId, Long userId) {
+        ObjectNode identity = config.deepCopy();
+        // Only presentation and business metadata differ between a draft and its saved channel.
+        identity.remove(List.of("sourceName", "templateChannelKey", "templateVersion", "instanceParameters", "queryMatched"));
+        if ("subscription".equals(identity.path("feedKind").asText())) identity.remove("feedKind");
+        if (identity.path("fetchCheckpoint").isEmpty()) identity.remove("fetchCheckpoint");
+        String hash = previewCache.queryHash(List.of(identity, JsonPayloads.text(request.trustedPrivateNetworkOrigin()),
+                JsonPayloads.text(request.sourceTimezone())));
+        return hash.isEmpty() ? "" : RedisConstant.INSPIRATION_DISCOVERY_PREVIEW + "batch:" + workspaceId
+                + ":" + userId + ":" + request.collectMode() + ":" + hash;
     }
 
     private com.pip.studio.module.external.hotspot.model.dto.HotspotFetchChannelDTO externalRequest(
@@ -153,7 +228,8 @@ public class HotspotSourceFetchService {
     private HotspotFetchResult attachBusinessContext(
             HotspotFetchChannelDTO channel,
             com.pip.studio.module.external.hotspot.HotspotFetchResult fetched,
-            HotspotFailureEvidenceCandidateDTO evidenceCandidate
+            HotspotFailureEvidenceCandidateDTO evidenceCandidate,
+            boolean fromPreview
     ) {
         com.pip.studio.module.external.hotspot.HotspotFetchResult safeResult = fetched == null
                 ? com.pip.studio.module.external.hotspot.HotspotFetchResult.success(
@@ -167,9 +243,15 @@ public class HotspotSourceFetchService {
         List<HotspotFetchedItem> items = safeResult.items().stream()
                 .map(item -> attachBusinessContext(item, context, safeResult.fetchedAt()))
                 .toList();
+        String diagnosticJson = safeResult.diagnosticJson();
+        if (fromPreview && JsonPayloads.parseJson(diagnosticJson) instanceof ObjectNode diagnostic) {
+            // A bounded first page is not proof the whole feed was consumed.
+            diagnostic.remove("outputCheckpoint");
+            diagnosticJson = JsonPayloads.toJsonString(diagnostic);
+        }
         return new HotspotFetchResult(
-                safeResult.sourceKey(),
-                safeResult.sourceName(),
+                fromPreview ? channel.sourceKey() : safeResult.sourceKey(),
+                fromPreview ? channel.sourceName() : safeResult.sourceName(),
                 channel.channelId(),
                 channel.sourceKind(),
                 channel.hotlistEnabled(),
@@ -188,7 +270,7 @@ public class HotspotSourceFetchService {
                 safeResult.errorCode(),
                 safeResult.errorMessage(),
                 safeResult.rawPayloadDigest(),
-                safeResult.diagnosticJson(),
+                diagnosticJson,
                 safeResult.notModified(),
                 safeResult.statusCode(),
                 safeResult.payloadBytes(),

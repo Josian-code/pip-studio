@@ -34,6 +34,7 @@ import com.pip.studio.common.enums.LegacyPublishJobTypeEnum;
 import com.pip.studio.common.enums.JobCompletionStatusEnum;
 import com.pip.studio.common.enums.WorkspacePermissionEnum;
 import com.pip.studio.common.exception.BusinessException;
+import com.pip.studio.common.util.JsonPayloads;
 import com.pip.studio.module.execution.entity.TbJob;
 import com.pip.studio.module.execution.mapper.TbJobMapper;
 import com.pip.studio.module.execution.model.form.JobArtifactAddForm;
@@ -148,6 +149,7 @@ public class JobService {
                     ContentJobTypeEnum.IMAGE_GENERATE.getValue(),
                     BudgetedGenerationTypeEnum.REPLICA_ANALYSIS.getValue(),
                     BudgetedGenerationTypeEnum.ARTICLE_EDIT.getValue(),
+                    BudgetedGenerationTypeEnum.WORKBENCH_REVIEW.getValue(),
                     BudgetedGenerationTypeEnum.IMAGE_EDIT.getValue()),
             HotspotJobTypeEnum.userVisibleValues().stream()
     ).toList();
@@ -464,7 +466,10 @@ public class JobService {
         }
         if (!(generation ? BudgetedGenerationTypeEnum.commandForJob(intent.jobType())
                 : AccountJobTypeEnum.CONNECTION.getCommandType().getValue()).equals(command.commandType())
-                || (generation && (command.quotaReservationId() == null || command.quotaReservationId() <= 0))) {
+                || (generation && commandApplicationService.workspaceCreationPolicy(command) == null
+                    && (command.quotaReservationId() == null || command.quotaReservationId() <= 0))
+                || (generation && commandApplicationService.workspaceCreationPolicy(command) != null
+                    && command.quotaReservationId() != null)) {
             throw new BusinessException(Code.COMMAND_STATUS_INVALID);
         }
         workspaceApplicationService.requirePermission(context.getWorkspaceId(), context.getOperatorUserId(),
@@ -596,11 +601,12 @@ public class JobService {
             throw new BusinessException(Code.PARAM_VERIFY_FAILED);
         }
         var job = lockExecutionLease(lease, status != JobCompletionStatusEnum.COMPLETED);
+        var terminalOutput = preserveWorkspaceCalls(job, (ObjectNode) output);
         String terminal = Boolean.TRUE.equals(job.getCancelRequested()) ? JobCompletionStatusEnum.CANCELED.getValue() : status.getValue();
         int affected = jobMapper.update(null, new LambdaUpdateWrapper<TbJob>()
                 .eq(TbJob::getWorkspaceId, lease.workspaceId()).eq(TbJob::getId, lease.jobId())
                 .eq(TbJob::getStatus, STATUS_RUNNING).eq(TbJob::getExecutionToken, lease.executionToken())
-                .set(TbJob::getStatus, terminal).set(TbJob::getOutputJson, output.toString())
+                .set(TbJob::getStatus, terminal).set(TbJob::getOutputJson, terminalOutput.toString())
                 .set(TbJob::getMessage, message).set(TbJob::getFinishedAt, utcNowText())
                 .set(TbJob::getExecutionToken, null).set(TbJob::getWorkerId, null).set(TbJob::getLeaseOwner, null)
                 .set(TbJob::getLeaseExpireTime, null).set(TbJob::getLeaseExpiresAt, null)
@@ -609,7 +615,7 @@ public class JobService {
         if (affected != 1) {
             throw new BusinessException(Code.JOB_LEASE_LOST);
         }
-        appendJobEvent(job, "job." + terminal, EXECUTION_STAGE, message, output, "user", terminal);
+        appendJobEvent(job, "job." + terminal, EXECUTION_STAGE, message, terminalOutput, "user", terminal);
         return ExecutionRefs.toJobRef(jobMapper.selectById(lease.jobId()));
     }
 
@@ -703,6 +709,144 @@ public class JobService {
             enqueueAfterCommit(job);
         }
         return true;
+    }
+
+    /** 自带模型调用前写入原步骤标记；同键不重发，包括返回结果后本地保存失败的情形。 */
+    @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
+    public void beginWorkspaceTextCall(JobExecutionLeaseDTO lease, String stepKey, String inputHash) {
+        beginWorkspaceCall(lease, stepKey, inputHash);
+    }
+
+    /** 单图编辑复用同一原任务派发事实；即使返回未知，也不能自动再次收费。 */
+    @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
+    public void beginWorkspaceImageCall(JobExecutionLeaseDTO lease, String stepKey, String inputHash) {
+        requireWorkspaceImageStep(lease, stepKey);
+        beginWorkspaceCall(lease, stepKey, inputHash);
+    }
+
+    private void beginWorkspaceCall(JobExecutionLeaseDTO lease, String stepKey, String inputHash) {
+        var job = lockExecutionLease(lease, false);
+        var command = commandApplicationService.requireCommandRef(job.getWorkspaceId(), job.getCommandId());
+        if (commandApplicationService.workspaceCreationPolicy(command) == null || command.quotaReservationId() != null
+                || !CommandService.STATUS_APPROVED.equals(command.status()) || command.confirmedTime() == null
+                || !Objects.equals(command.operatorUserId(), job.getUserId()) || stepKey == null
+                || !stepKey.matches("[a-z][a-zA-Z0-9_.:-]{0,63}") || inputHash == null || !inputHash.matches("[a-f0-9]{64}"))
+            throw new BusinessException(Code.COMMAND_STATUS_INVALID);
+        var output = JsonPayloads.parseJson(job.getOutputJson());
+        var value = output != null && output.isObject() ? (com.fasterxml.jackson.databind.node.ObjectNode) output
+                : OBJECT_MAPPER.createObjectNode();
+        var calls = value.withObject("workspaceCalls");
+        if (calls.has(stepKey)) throw new BusinessException(Code.CREATIVE_GENERATION_INTERRUPTED);
+        calls.putObject(stepKey).put("inputHash", inputHash).put("status", "dispatched");
+        job.setOutputJson(value.toString());
+        requireJobUpdate(job);
+        appendJobEvent(job, "job.model.dispatched", EXECUTION_STAGE, "正在调用用户配置的模型",
+                OBJECT_MAPPER.createObjectNode().put("stepKey", stepKey).put("inputHash", inputHash), "user", STATUS_RUNNING);
+    }
+
+    /** 只保存供应商调用观测；不把调用成功转换为平台额度结算，也不保存提示词或回复正文。 */
+    @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
+    public void completeWorkspaceTextCall(JobExecutionLeaseDTO lease, String stepKey, String inputHash, JsonNode evidence) {
+        completeWorkspaceCall(lease, stepKey, inputHash, evidence);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
+    public void completeWorkspaceImageCall(JobExecutionLeaseDTO lease, String stepKey, String inputHash, JsonNode evidence) {
+        requireWorkspaceImageStep(lease, stepKey);
+        completeWorkspaceCall(lease, stepKey, inputHash, evidence);
+    }
+
+    private void requireWorkspaceImageStep(JobExecutionLeaseDTO lease, String stepKey) {
+        if (lease == null || !BudgetedGenerationTypeEnum.IMAGE_EDIT.getValue().equals(lease.jobType())
+                || !ContentJobTypeEnum.IMAGE_EDIT_STEP_KEY.equals(stepKey)) throw new BusinessException(Code.JOB_LEASE_LOST);
+    }
+
+    private void completeWorkspaceCall(JobExecutionLeaseDTO lease, String stepKey, String inputHash, JsonNode evidence) {
+        var job = lockExecutionLease(lease, false);
+        var output = JsonPayloads.parseJson(job.getOutputJson());
+        var call = output == null ? null : output.path("workspaceCalls").path(stepKey);
+        if (call == null || !call.isObject() || !inputHash.equals(call.path("inputHash").asText())
+                || !"dispatched".equals(call.path("status").asText()))
+            throw new BusinessException(Code.CREATIVE_GENERATION_INTERRUPTED);
+        ((com.fasterxml.jackson.databind.node.ObjectNode) call).put("status", "returned").set("evidence", evidence);
+        job.setOutputJson(output.toString());
+        requireJobUpdate(job);
+        var event = OBJECT_MAPPER.createObjectNode().put("stepKey", stepKey).put("inputHash", inputHash);
+        event.set("evidence", evidence);
+        appendJobEvent(job, "job.model.returned", EXECUTION_STAGE, "用户模型已返回结果", event, "user", STATUS_RUNNING);
+    }
+
+    /** 原租约读取唯一已返回步骤产物；其他步骤、空间或输入不能复用。 */
+    @Transactional(rollbackFor = Exception.class)
+    public JsonNode workspaceTextArtifact(JobExecutionLeaseDTO lease, String stepKey, String inputHash) {
+        return workspaceTextArtifact(lockExecutionLease(lease, false), stepKey, inputHash);
+    }
+
+    /** 持原 Job 行锁保存真实模型步骤产物，供后续步骤或进程恢复使用。 */
+    @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
+    public void storeWorkspaceTextArtifact(JobExecutionLeaseDTO lease, String stepKey, String inputHash, JsonNode result) {
+        var job = lockExecutionLease(lease, false);
+        var existing = workspaceTextArtifact(job, stepKey, inputHash);
+        if (result == null || !result.isObject() || result.toString().length() > 160_000) {
+            throw new BusinessException(Code.JOB_ARTIFACT_INVALID);
+        }
+        requireReturnedWorkspaceCall(job, stepKey, inputHash);
+        if (existing != null) {
+            if (!existing.equals(result)) throw new BusinessException(Code.JOB_ARTIFACT_INVALID);
+            return;
+        }
+        var payload = OBJECT_MAPPER.createObjectNode().put("stepKey", stepKey).put("inputHash", inputHash);
+        payload.set("result", result.deepCopy());
+        var summary = OBJECT_MAPPER.createObjectNode().put("stepKey", stepKey).put("inputHash", inputHash);
+        if (addJobArtifact(job, "model.workspace." + stepKey, "模型步骤产物", payload, summary, "active") == null)
+            throw new BusinessException(Code.JOB_ARTIFACT_INVALID);
+        appendJobEvent(job, "job.model.artifact", EXECUTION_STAGE, "创作规划已保存", summary, "user", STATUS_RUNNING);
+    }
+
+    private JsonNode workspaceTextArtifact(TbJob job, String stepKey, String inputHash) {
+        if (stepKey == null || !stepKey.matches("[a-z][a-zA-Z0-9_.-]{0,63}")
+                || inputHash == null || !inputHash.matches("[a-f0-9]{64}")) throw new BusinessException(Code.JOB_ARTIFACT_INVALID);
+        var rows = jobArtifactMapper.selectHandoffArtifacts(job.getWorkspaceId(), job.getId(), "model.workspace." + stepKey);
+        if (rows.isEmpty()) return null;
+        var row = rows.getFirst();
+        var payload = JsonPayloads.parseJson(row.getPayloadJson());
+        if (rows.size() != 1 || !Objects.equals(row.getDeleted(), 0) || !"active".equals(row.getStatus())
+                || !Objects.equals(row.getCommandId(), job.getCommandId()) || payload == null || !payload.isObject()
+                || !stepKey.equals(payload.path("stepKey").asText()) || !inputHash.equals(payload.path("inputHash").asText())
+                || !payload.path("result").isObject()) throw new BusinessException(Code.JOB_ARTIFACT_INVALID);
+        requireReturnedWorkspaceCall(job, stepKey, inputHash);
+        return payload.get("result").deepCopy();
+    }
+
+    private void requireReturnedWorkspaceCall(TbJob job, String stepKey, String inputHash) {
+        var command = commandApplicationService.requireCommandRef(job.getWorkspaceId(), job.getCommandId());
+        var output = JsonPayloads.parseJson(job.getOutputJson());
+        var call = output == null ? null : output.path("workspaceCalls").path(stepKey);
+        if (commandApplicationService.workspaceCreationPolicy(command) == null || command.quotaReservationId() != null
+                || !CommandService.STATUS_APPROVED.equals(command.status()) || command.confirmedTime() == null
+                || !Objects.equals(command.operatorUserId(), job.getUserId()) || call == null || !call.isObject()
+                || !inputHash.equals(call.path("inputHash").asText()) || !"returned".equals(call.path("status").asText()))
+            throw new BusinessException(Code.JOB_ARTIFACT_INVALID);
+    }
+
+    /** 工作台 Owner 独占输入；Worker 只能在原有效租约中读取同 Command 的唯一产物。 */
+    @Transactional(rollbackFor = Exception.class)
+    public JsonNode readWorkspaceOwnerArtifact(JobExecutionLeaseDTO lease, String artifactType) {
+        var job = lockExecutionLease(lease, false);
+        var command = commandApplicationService.requireCommandRef(job.getWorkspaceId(), job.getCommandId());
+        if (!BudgetedGenerationTypeEnum.WORKBENCH_REVIEW.getValue().equals(job.getType())
+                || !"content.workbench.review.input".equals(artifactType)
+                || commandApplicationService.workspaceCreationPolicy(command) == null || command.quotaReservationId() != null
+                || !CommandService.STATUS_APPROVED.equals(command.status()) || command.confirmedTime() == null
+                || !Objects.equals(command.operatorUserId(), job.getUserId())) throw new BusinessException(Code.JOB_ARTIFACT_INVALID);
+        var rows = jobArtifactMapper.selectHandoffArtifacts(job.getWorkspaceId(), job.getId(), artifactType);
+        if (rows.size() != 1) throw new BusinessException(Code.JOB_ARTIFACT_INVALID);
+        var row = rows.getFirst();
+        var payload = JsonPayloads.parseJson(row.getPayloadJson());
+        if (!Objects.equals(row.getDeleted(), 0) || !"active".equals(row.getStatus())
+                || !Objects.equals(row.getCommandId(), job.getCommandId()) || payload == null || !payload.isObject())
+            throw new BusinessException(Code.JOB_ARTIFACT_INVALID);
+        return payload;
     }
 
     /**
@@ -833,8 +977,18 @@ public class JobService {
     }
 
     private ObjectNode failureOutput(TbJob job, Code reason) {
-        return OBJECT_MAPPER.createObjectNode().put("jobId", job.getId().toString())
-                .put("errorCode", reason.name()).put("errorMessage", reason.getMessage());
+        return preserveWorkspaceCalls(job, OBJECT_MAPPER.createObjectNode().put("jobId", job.getId().toString())
+                .put("errorCode", reason.name()).put("errorMessage", reason.getMessage()));
+    }
+
+    private ObjectNode preserveWorkspaceCalls(TbJob job, ObjectNode output) {
+        var saved = output.deepCopy();
+        var previous = JsonPayloads.parseJson(job.getOutputJson());
+        // 终态仍保留出站及归档证据，取消后也能找回已生成图片。
+        if (previous != null && previous.path("workspaceCalls").isObject()) {
+            saved.set("workspaceCalls", previous.get("workspaceCalls").deepCopy());
+        }
+        return saved;
     }
 
     private void clearExecutionLease(TbJob job) {
@@ -1577,7 +1731,9 @@ public class JobService {
         if (!BudgetedGenerationTypeEnum.IMAGE_EDIT.getCommandType().equals(command.commandType())
                 || !Objects.equals(command.operatorUserId(), job.getUserId())
                 || !CommandService.STATUS_APPROVED.equals(command.status()) || command.confirmedTime() == null
-                || command.quotaReservationId() == null) throw new BusinessException(Code.COMMAND_STATUS_INVALID);
+                || (commandApplicationService.workspaceCreationPolicy(command) == null
+                    ? command.quotaReservationId() == null : command.quotaReservationId() != null))
+            throw new BusinessException(Code.COMMAND_STATUS_INVALID);
         String worker = "image-edit-local:" + UUID.randomUUID();
         job.setWorkerId(worker);
         job.setLeaseOwner(worker);
@@ -1704,7 +1860,9 @@ public class JobService {
     @Transactional(rollbackFor = Exception.class)
     public TbJobArtifact addArtifact(WorkspaceRequestContext context, JobArtifactAddForm request) {
         if (request == null || request.getArtifactType() == null || request.getArtifactType().isBlank()
-                || JobHandoffArtifactQueryService.ARTIFACT_TYPE.equals(request.getArtifactType().trim())) {
+                || JobHandoffArtifactQueryService.ARTIFACT_TYPE.equals(request.getArtifactType().trim())
+                || request.getArtifactType().trim().startsWith("model.workspace.")
+                || request.getArtifactType().trim().startsWith("content.workbench.review.")) {
             throw new BusinessException(Code.JOB_ARTIFACT_INVALID);
         }
         requireWorkspaceMember(context);
@@ -2003,6 +2161,21 @@ public class JobService {
         return jobMapper.selectCount(new LambdaQueryWrapper<TbJob>()
                 .in(TbJob::getArticleId, normalizedArticleIds)
                 .in(TbJob::getStatus, List.of(STATUS_QUEUED, STATUS_RUNNING)));
+    }
+
+    /**
+     * 查询明确空间内仍在执行的创作引用；调用方须持有对应 Brief/作品锁防止并发启动。
+     * @param context 当前空间与操作者，复查内容写权限
+     * @param briefId 对应草稿 ID
+     * @param contentItemId 可选作品 ID
+     * @return 是否存在排队或运行中的来源读取、分析、生成或编辑任务
+     */
+    public boolean hasActiveCreativeRecordJobs(WorkspaceRequestContext context, Long briefId, Long contentItemId) {
+        requireWorkspaceMember(context);
+        workspaceApplicationService.requirePermission(context.getWorkspaceId(), context.getOperatorUserId(), WorkspacePermissionEnum.CONTENT_WRITE);
+        if (briefId == null || briefId <= 0 || contentItemId != null && contentItemId <= 0)
+            throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        return jobMapper.hasActiveCreativeRecordJobs(context.getWorkspaceId(), briefId, contentItemId);
     }
 
     /**

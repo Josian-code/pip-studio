@@ -214,6 +214,36 @@ export function buildPreservedTextSlotOverrides(
   return overrides;
 }
 
+/** 旧资产可能没有插槽或使用自定义插槽名；替换样式时不能用模板示例覆盖正文。 */
+export function hydrateTemplateComponentWithText(component: TemplateComponentLike, text: string): string {
+  const html = hydrateTemplateComponentHtml(component, buildPreservedTextSlotOverrides(component, text));
+  if (!text.trim()) return html;
+  const template = document.createElement("template");
+  template.innerHTML = html;
+  const normalize = (value: string) => value.replace(/\s+/g, "").trim();
+  if (normalize(template.content.textContent || "") === normalize(text)) return html;
+  const walker = document.createTreeWalker(template.content, NodeFilter.SHOW_TEXT);
+  const nodes: Text[] = [];
+  let node: Node | null;
+  while ((node = walker.nextNode())) {
+    if (node.textContent?.trim() && !node.parentElement?.closest("script,style,[data-pip-image-placeholder]")) nodes.push(node as Text);
+  }
+  const target = nodes.find((entry) => entry.textContent === text) || nodes.reduce<Text | null>((longest, current) =>
+    !longest || current.length > longest.length ? current : longest, null);
+  if (!target) return "";
+  for (const entry of nodes) {
+    if (entry === target) { entry.textContent = text; continue; }
+    let parent = entry.parentElement;
+    entry.remove();
+    while (parent?.matches("strong,em,span") && !parent.hasChildNodes()) {
+      const empty = parent;
+      parent = empty.parentElement;
+      empty.remove();
+    }
+  }
+  return template.innerHTML;
+}
+
 export function templateAssetComponentOrigin(
   component: TemplateComponentLike | null | undefined
 ): "system" | "template" {

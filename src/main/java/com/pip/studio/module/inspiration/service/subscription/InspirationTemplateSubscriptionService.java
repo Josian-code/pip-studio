@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.pip.studio.common.code.Code;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.util.JsonPayloads;
+import com.pip.studio.module.external.hotspot.HotspotFetchEvidenceException;
+import com.pip.studio.module.external.hotspot.HotspotUpstreamRateLimitException;
 import com.pip.studio.module.inspiration.model.dto.HotspotFetchChannelDTO;
 import com.pip.studio.module.inspiration.model.dto.HotspotFetchResult;
 import com.pip.studio.module.inspiration.entity.TbInspirationChannel;
@@ -56,7 +58,7 @@ public class InspirationTemplateSubscriptionService {
             "(/?):([A-Za-z0-9_]+)(?:\\{([^}]*)})?(\\?)?"
     );
     // 模板实例验证时最多读取的样例条数。
-    private static final int VALIDATION_SAMPLE_LIMIT = 5;
+    private static final int VALIDATION_SAMPLE_LIMIT = InspirationSubscriptionQueryService.DEFAULT_LIMIT;
     // 单个模板允许提交的最大参数数量。
     private static final int MAX_PARAMETER_COUNT = 32;
     // 单个模板参数允许的最大字符数。
@@ -82,17 +84,22 @@ public class InspirationTemplateSubscriptionService {
             WorkspaceRequestContext context,
             InspirationTemplateSubscriptionForm form
     ) {
-        PreparedTemplate prepared = prepare(context, form);
+        PreparedTemplate prepared = prepare(context, form, false);
         return persistenceService.createOrReuseTemplateInstance(context, prepared.template(), prepared.url(),
                 prepared.name(), form.getInspirationType(), prepared.homeUrl(), prepared.parameterHash(),
                 prepared.parametersJson(), form,
-                JsonPayloads.parseJson(prepared.result().diagnosticJson()).path("feedMetadata"));
+                prepared.metadata());
     }
 
     public InspirationSourceRecognitionVO preview(
             WorkspaceRequestContext context, InspirationTemplateSubscriptionForm form) {
-        PreparedTemplate prepared = prepare(context, form);
-        JsonNode metadata = JsonPayloads.parseJson(prepared.result().diagnosticJson()).path("feedMetadata");
+        PreparedTemplate prepared = prepare(context, form, true);
+        if (prepared.result() == null) {
+            return InspirationSourceRecognitionVO.builder().status("feed_pending").normalizedUrl(prepared.url())
+                    .suggestedName(prepared.name()).homeUrl(prepared.homeUrl()).sampleCount(0).htmlDiscovered(false)
+                    .message("上游暂时无法提供帖子。可以先订阅，后台会按采集计划重试。").build();
+        }
+        JsonNode metadata = prepared.metadata();
         return InspirationSourceRecognitionVO.builder()
                 .status("feed_ready").normalizedUrl(prepared.url()).suggestedName(prepared.name())
                 .description(metadata.path("description").asText("")).iconUrl(metadata.path("iconUrl").asText(""))
@@ -102,7 +109,7 @@ public class InspirationTemplateSubscriptionService {
                 .samples(InspirationSourceSampleVO.from(prepared.result().items(), VALIDATION_SAMPLE_LIMIT)).build();
     }
 
-    private PreparedTemplate prepare(WorkspaceRequestContext context, InspirationTemplateSubscriptionForm form) {
+    private PreparedTemplate prepare(WorkspaceRequestContext context, InspirationTemplateSubscriptionForm form, boolean preview) {
         requireContext(context);
         persistenceService.requireSourceCreation(false);
         if (form == null) throw new BusinessException(Code.PARAM_VERIFY_FAILED);
@@ -119,10 +126,33 @@ public class InspirationTemplateSubscriptionService {
         String channelName = channelName(template, config, parameters);
         String normalizedRequestedUrl = identityService.canonicalSourceUrl(requestedUrl);
         ObjectNode instanceParameters = instanceParameters(renderedFeed, parameters);
-        HotspotFetchResult validation = sourceFetchService.fetchResult(
-                fetchChannel(template, channelName, normalizedRequestedUrl, instanceParameters),
-                VALIDATION_SAMPLE_LIMIT
-        );
+        String instanceParametersJson = JsonPayloads.toJsonString(instanceParameters);
+        String instanceParameterHash = identityService.sha256(instanceParametersJson);
+        PreparedTemplate pending = null;
+        if ("rsshub".equals(renderedFeed.providerType()) && requestedUrl.matches("rsshub://twitter/user/[a-zA-Z0-9_]{1,15}/?")) {
+            pending = new PreparedTemplate(template, normalizedRequestedUrl, channelName,
+                    renderedHomeUrl(template, config, parameters), instanceParameterHash, instanceParametersJson, null);
+            // 关注的是固定账号路由；保存时不再次请求刚预览过、可能正在限流的时间线。
+            if (!preview) return pending;
+        }
+        HotspotFetchResult validation;
+        try {
+            validation = sourceFetchService.previewResult(context,
+                    fetchChannel(template, channelName, normalizedRequestedUrl, instanceParameters), VALIDATION_SAMPLE_LIMIT);
+        } catch (HotspotUpstreamRateLimitException ex) {
+            if (pending != null) return pending;
+            throw new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED, "上游请求过于频繁，请稍后重试", ex);
+        } catch (HotspotFetchEvidenceException ex) {
+            if (pending != null && ex.statusCode() == 503) return pending;
+            if (ex.statusCode() == 503 && requestedUrl.startsWith("rsshub://twitter/user/")) {
+                throw new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED,
+                        "暂时无法读取这个 X 账号的时间线（503）。请确认用户名及账号是否公开，稍后重试。", ex);
+            }
+            if (ex.codeInt() == Code.HOTSPOT_SOURCE_PARSE_FAILED.getCode()) {
+                throw new BusinessException(Code.HOTSPOT_SOURCE_PARSE_FAILED, ex);
+            }
+            throw new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED, ex);
+        }
         if (validation == null || validation.items() == null || validation.items().isEmpty()
                 && !JsonPayloads.parseJson(validation.diagnosticJson()).path("feedParsed").asBoolean(false)) {
             throw new BusinessException(Code.HOTSPOT_SOURCE_EMPTY_RESULT);
@@ -134,8 +164,6 @@ public class InspirationTemplateSubscriptionService {
         String normalizedUrl = identityService.canonicalSourceUrl(
                 !"direct".equals(renderedFeed.providerType()) || finalRequestUrl.isBlank()
                         ? normalizedRequestedUrl : finalRequestUrl);
-        String instanceParametersJson = JsonPayloads.toJsonString(instanceParameters);
-        String instanceParameterHash = identityService.sha256(instanceParametersJson);
         JsonNode metadata = JsonPayloads.parseJson(validation.diagnosticJson()).path("feedMetadata");
         return new PreparedTemplate(template, normalizedUrl,
                 firstNotBlank(metadata.path("title").asText(""), channelName),
@@ -253,7 +281,7 @@ public class InspirationTemplateSubscriptionService {
     ) {
         Map<String, String> renderedParameters = withRouteParameters(
                 template.getTemplateSchemaJson(),
-                parameters
+                parameters, "/twitter/user/:id/:routeParams?".equals(config.path("routeTemplate").asText())
         );
         String urlTemplate = firstNotBlank(
                 JsonPayloads.textField(config, "feedUrlTemplate"),
@@ -301,7 +329,7 @@ public class InspirationTemplateSubscriptionService {
 
     private Map<String, String> withRouteParameters(
             String schemaJson,
-            Map<String, String> parameters
+            Map<String, String> parameters, boolean omitDefaults
     ) {
         JsonNode schema = requireObject(schemaJson);
         JsonNode routeParameterKeys = schema.get("routeParameterKeys");
@@ -312,6 +340,7 @@ public class InspirationTemplateSubscriptionService {
         routeParameterKeys.forEach(item -> {
             String key = clean(item.asText());
             String value = clean(parameters.get(key));
+            if (omitDefaults && value.equals(schema.path("properties").path(key).path("default").asText(""))) return;
             if (!key.isBlank() && !value.isBlank()) {
                 encoded.add(urlEncode(key) + "=" + urlEncode(value));
             }
@@ -495,7 +524,7 @@ public class InspirationTemplateSubscriptionService {
                 "",
                 "",
                 VALIDATION_SAMPLE_LIMIT,
-                ""
+                clean(template.getTimezoneOverride())
         );
     }
 
@@ -575,5 +604,9 @@ public class InspirationTemplateSubscriptionService {
     }
 
     private record PreparedTemplate(TbInspirationChannel template, String url, String name, String homeUrl,
-                                    String parameterHash, String parametersJson, HotspotFetchResult result) {}
+                                    String parameterHash, String parametersJson, HotspotFetchResult result) {
+        private JsonNode metadata() {
+            return result == null ? JsonPayloads.objectNode() : JsonPayloads.parseJson(result.diagnosticJson()).path("feedMetadata");
+        }
+    }
 }

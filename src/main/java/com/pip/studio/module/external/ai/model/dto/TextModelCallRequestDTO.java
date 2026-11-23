@@ -24,8 +24,23 @@ public record TextModelCallRequestDTO(
         double temperature,
         int maxTokens,
         int timeoutSeconds,
-        boolean stream
+        boolean stream,
+        boolean webSearch
 ) {
+    public TextModelCallRequestDTO(String protocol, String baseUrl, String model, String apiKey,
+            String systemPrompt, String userPrompt, double temperature, int maxTokens, int timeoutSeconds, boolean stream) {
+        this(protocol, baseUrl, model, apiKey, systemPrompt, userPrompt, temperature, maxTokens, timeoutSeconds, stream, false);
+    }
+
+    public TextModelCallRequestDTO withWebSearch(boolean enabled) {
+        return new TextModelCallRequestDTO(protocol, baseUrl, model, apiKey, systemPrompt, userPrompt,
+                temperature, maxTokens, timeoutSeconds, stream, enabled);
+    }
+
+    public TextModelCallRequestDTO withoutWebSearch(String instruction) {
+        return new TextModelCallRequestDTO(protocol, baseUrl, model, apiKey, systemPrompt + "\n" + instruction,
+                userPrompt, temperature, maxTokens, timeoutSeconds, stream, false);
+    }
 
     /**
      * 复制请求并改写流式标记。
@@ -44,7 +59,8 @@ public record TextModelCallRequestDTO(
                 temperature,
                 maxTokens,
                 timeoutSeconds,
-                stream
+                stream,
+                webSearch
         );
     }
 }

@@ -53,7 +53,8 @@ public record InspirationDiscoveryPreviewSnapshot(
             double rawHeatValue,
             String metricJson,
             boolean contentAvailable,
-            List<HotspotSourceMediaDTO> media
+            List<HotspotSourceMediaDTO> media,
+            List<SocialPostLink> postLinks
     ) {
     }
 }

@@ -96,6 +96,7 @@ export interface InspirationFollow extends InspirationSubscriptionSettings {
 }
 
 export interface InspirationSubscriptionItem {
+  postLinks?: { text: string; href: string; parentPostText?: string | null }[];
   author?: string | undefined;
   canonicalUrl?: string | undefined;
   channelId: InspirationTargetId;
@@ -270,6 +271,7 @@ export interface InspirationCustomValidation {
 }
 
 export interface InspirationSourceSample {
+  postLinks?: NonNullable<InspirationSubscriptionItem["postLinks"]>;
   summary?: string | undefined;
   author?: string | undefined;
   imageUrl?: string | undefined;
@@ -290,7 +292,7 @@ export interface InspirationSourceRecognition {
   normalizedUrl: string;
   sampleCount: number;
   samples: InspirationSourceSample[];
-  status: "feed_ready" | "feed_discovered" | "template_matched" | "html_convertible" | "unsupported";
+  status: "feed_ready" | "feed_pending" | "feed_discovered" | "template_matched" | "html_convertible" | "unsupported";
   suggestedName: string;
 }
 

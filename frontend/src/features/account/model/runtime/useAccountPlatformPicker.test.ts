@@ -23,6 +23,26 @@ function scope() { const value = effectScope(); scopes.push(value); return value
 afterEach(() => { scopes.forEach((value) => value.stop()); scopes.length = 0; vi.useRealTimers(); vi.resetAllMocks(); });
 
 describe("统一平台目录", () => {
+  it("appends scroll batches, preserves existing entries after failure, and retries the same page", async () => {
+    api.pageWorkspacePlatforms.mockResolvedValueOnce({ records: [platform("first")], totalCount: 41 })
+      .mockRejectedValueOnce(new Error("网络暂不可用"))
+      .mockResolvedValueOnce({ records: [platform("first"), platform("second")], totalCount: 41 })
+      .mockResolvedValueOnce({ records: [platform("last")], totalCount: 41 });
+    const runtime = scope().run(() => useAccountPlatformPicker(() => ({ workspaceId: "10", visible: true, onlyMine: false })))!;
+    await flush();
+    await runtime.loadMore();
+    expect(runtime.page.value).toBe(1);
+    expect(runtime.records.value.map((item) => item.platformKey)).toEqual(["first"]);
+    expect(runtime.error.value).toBe("网络暂不可用");
+    await runtime.loadMore();
+    expect(api.pageWorkspacePlatforms).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 }), expect.any(AbortSignal));
+    expect(runtime.records.value.map((item) => item.platformKey)).toEqual(["first", "second"]);
+    expect(runtime.error.value).toBe("");
+    await runtime.loadMore();
+    expect(runtime.records.value.map((item) => item.platformKey)).toEqual(["first", "second", "last"]);
+    expect(runtime.hasMore.value).toBe(false);
+  });
+
   it("loads server-only platforms in physical pages without depending on the brand list", async () => {
     api.pageWorkspacePlatforms.mockResolvedValueOnce({ records: [platform("new_platform")], totalCount: 41 })
       .mockResolvedValueOnce({ records: [platform("page_two")], totalCount: 41 });

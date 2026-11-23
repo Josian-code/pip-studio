@@ -7,6 +7,7 @@ import type {
 } from "../../api";
 import VideoContentDetail from "../content/VideoContentDetail.vue";
 import VideoSubscriptionFeed from "./VideoSubscriptionFeed.vue";
+import SubscriptionTypePreview from "../SubscriptionTypePreview.vue";
 
 let app: App | undefined;
 
@@ -60,9 +61,40 @@ describe("video subscription playback", () => {
     expect(iframe?.src).toContain("muted=true");
     expect(iframe?.tabIndex).toBe(-1);
     expect(iframe?.hasAttribute("sandbox")).toBe(false);
+    expect(host.querySelector('[aria-label="视频加载中"]')).not.toBeNull();
+    iframe?.dispatchEvent(new Event("load"));
+    await nextTick();
+    expect(host.querySelector('[aria-label="视频加载中"]')).toBeNull();
 
     host.querySelector("article")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     expect(open).toHaveBeenCalledOnce();
+  });
+
+  it("shows buffering in video settings until playback, and cancels on leave", async () => {
+    vi.useFakeTimers();
+    const host = document.createElement("div");
+    const item = videoItem();
+    const sourceUrl = "https://example.com/video.mp4";
+    item.mediaPreview = [{ mediaKey: "m1", playbackAvailable: true, playbackMode: "direct", sourceUrl, type: "video" }];
+    const sample = { ...item, itemId: "preview-0", sourceUrl: "https://x.com/i/status/3",
+      mediaPreview: [{ ...item.mediaPreview[0]!, sourceUrl: "https://video.twimg.com/demo.mp4" }] };
+    app = createApp({ render: () => h(SubscriptionTypePreview, { selectedType: "video", previewItems: [item, sample] }) });
+    app.mount(host);
+    try {
+      const [card, unavailable] = host.querySelectorAll("article");
+      card?.dispatchEvent(new MouseEvent("mouseenter"));
+      await vi.advanceTimersByTimeAsync(200);
+      expect(card?.querySelector('[aria-label="视频加载中"]')).toBeTruthy();
+      card?.querySelector("video")?.dispatchEvent(new Event("playing"));
+      await nextTick();
+      expect(card?.querySelector('[aria-label="视频加载中"]')).toBeNull();
+      card?.dispatchEvent(new MouseEvent("mouseleave"));
+      unavailable?.dispatchEvent(new MouseEvent("mouseenter"));
+      await vi.advanceTimersByTimeAsync(200);
+      expect(host.querySelector("video, [aria-label='视频加载中']")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("loads the embedded player in detail without starting autoplay", async () => {

@@ -2,7 +2,7 @@ import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import type { InspirationImageMediaItem, InspirationSubscriptionItem } from "../../api";
-import { useInspirationFollowStore } from "../inspiration.follow.store";
+import { SUBSCRIPTION_PAGE_SIZE, useInspirationFollowStore } from "../inspiration.follow.store";
 import { useInspirationSubscriptionStore } from "../inspiration.subscription.store";
 import {
   inspirationPath,
@@ -10,11 +10,11 @@ import {
   subscriptionTypeForRoute,
 } from "../route-state";
 import { useInfiniteScrollLoader } from "../useInfiniteScrollLoader";
+import { socialFeedKey } from "../feed-presentation";
 import { useVisibleAutoRefresh } from "../useVisibleAutoRefresh";
 
 const SUBSCRIPTION_AUTO_REFRESH_INTERVAL_MS = 30_000;
 const SUBSCRIPTION_AUTO_REFRESH_TOP_THRESHOLD_PX = 96;
-const SUBSCRIPTION_PAGE_SIZE = 30;
 
 export function useSubscriptionWorkspaceRuntime() {
   const route = useRoute();
@@ -24,6 +24,7 @@ export function useSubscriptionWorkspaceRuntime() {
   const keyword = ref("");
   const workspaceRef = ref<HTMLElement | null>(null);
   let appliedTimelineQueryKey = "";
+  let initialReadDeadline = 0;
 
   const routeState = computed(() => normalizeInspirationRoute(route.query, route.path));
   const selectedChannel = computed(() =>
@@ -42,6 +43,8 @@ export function useSubscriptionWorkspaceRuntime() {
   const workspaceItems = computed(() => imageWorkspace.value
     ? subscriptionStore.imageTimeline
     : subscriptionStore.timeline);
+  const feedItems = computed(() => subscriptionStore.timeline);
+  const imageItems = computed(() => subscriptionStore.imageTimeline);
   const workspaceLoading = computed(() => imageWorkspace.value
     ? subscriptionStore.imageTimelineLoading
     : subscriptionStore.timelineLoading);
@@ -53,7 +56,7 @@ export function useSubscriptionWorkspaceRuntime() {
     : subscriptionStore.timelineHasMore);
   const timelineRouteKey = computed(
     () =>
-      `${routeState.value.type}:${routeState.value.subscriptionType || ""}:${routeState.value.view}:${routeState.value.platformId || ""}:${routeState.value.channelId || ""}`
+      `${subscriptionStore.workspaceKey}:${routeState.value.type}:${subscriptionType.value}:${routeState.value.view}:${routeState.value.platformId || ""}:${routeState.value.channelId || ""}`
   );
   const detailOpen = computed({
     get: () => Boolean(routeState.value.itemId),
@@ -109,10 +112,14 @@ export function useSubscriptionWorkspaceRuntime() {
     resetScrollIntent();
     const query = timelineQuery();
     appliedTimelineQueryKey = JSON.stringify(query);
+    const initial = followStore.firstPage;
+    followStore.firstPage = null;
+    const batch = initial && initial.channelId === String(query.channelId) && initial.type === query.inspirationType
+      && !query.keyword && !query.platformId ? initial : null;
     const page = imageWorkspace.value
-      ? await subscriptionStore.loadImageTimeline(query).catch(() => undefined)
-      : await subscriptionStore.loadTimeline(query).catch(() => undefined);
-    if (page) {
+      ? await subscriptionStore.loadImageTimeline(query, batch?.type === "image" ? batch.page : undefined).catch(() => undefined)
+      : await subscriptionStore.loadTimeline(query, batch && batch.type !== "image" ? batch.page : undefined).catch(() => undefined);
+    if (page && JSON.stringify(query) === timelineQueryKey()) {
       subscriptionAutoRefresh.markRefreshed();
     }
     await refreshObserver();
@@ -150,7 +157,8 @@ export function useSubscriptionWorkspaceRuntime() {
     const firstKey = String(keys[0]);
     const index = workspaceItems.value.findIndex((item) => imageWorkspace.value
       ? `${item.itemId}:${(item as InspirationImageMediaItem).media.mediaKey}` === firstKey
-      : String(item.itemId) === firstKey);
+      : subscriptionType.value === "social" && "inspirationType" in item
+        ? String(socialFeedKey(item)) === firstKey : String(item.itemId) === firstKey);
     if (index >= 0 && index < 15) {
       void subscriptionStore.restorePreviousWindow(imageWorkspace.value ? "imageTimeline" : "timeline");
     }
@@ -163,7 +171,8 @@ export function useSubscriptionWorkspaceRuntime() {
       isWorkspaceNearTop() &&
       !workspaceLoading.value &&
       !workspaceRefreshing.value,
-    delayMs: () => SUBSCRIPTION_AUTO_REFRESH_INTERVAL_MS,
+    delayMs: () => routeState.value.channelId && !keyword.value.trim() && !workspaceItems.value.length
+      && Date.now() < initialReadDeadline ? 2_000 : SUBSCRIPTION_AUTO_REFRESH_INTERVAL_MS,
     refresh: () => refreshTimeline(true),
   });
 
@@ -181,6 +190,7 @@ export function useSubscriptionWorkspaceRuntime() {
   }
 
   function closeDetail() {
+    if (!routeState.value.itemId) return;
     void router.push(
       inspirationPath(
         routeState.value.type,
@@ -206,10 +216,12 @@ export function useSubscriptionWorkspaceRuntime() {
     timelineRouteKey,
     async () => {
       keyword.value = "";
+      initialReadDeadline = Date.now() + 20_000;
       await loadTimeline();
     },
     { immediate: true }
   );
+
 
   watch(
     () => routeState.value.itemId,
@@ -228,6 +240,8 @@ export function useSubscriptionWorkspaceRuntime() {
 
   return {
     keyword,
+    feedItems,
+    imageItems,
     workspaceRef,
     subscriptionStore,
     subscriptionType,

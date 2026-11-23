@@ -21,6 +21,19 @@ class ContentEditPrepareFormTest {
         VALIDATION.close();
     }
 
+    @Test void acceptsCursorInsertionOnlyWhenTheOperationIsExplicit() {
+        var insert = new ContentEditPrepareForm(11L, 42L, 43L, 7L, 2L, "a".repeat(64), List.of(0, 0),
+                0, 0, "", "续写", "edit-12345", null, null, "insertAfter");
+        var empty = new ContentEditPrepareForm(11L, 42L, 43L, 7L, 2L, "a".repeat(64), null,
+                null, null, "", "续写", "edit-12345", 2,
+                new ContentEditTextRangeDTO(List.of(0), 0, 0, 0, 0), "insertAfter");
+        var replace = new ContentEditPrepareForm(11L, 42L, 43L, 7L, 2L, "a".repeat(64), List.of(0, 0),
+                0, 0, "", "替换", "edit-12345", null, null, "replace");
+        assertThat(VALIDATION.getValidator().validate(insert)).isEmpty();
+        assertThat(VALIDATION.getValidator().validate(empty)).isEmpty();
+        assertThat(VALIDATION.getValidator().validate(replace)).isNotEmpty();
+    }
+
     @Test
     void acceptsOriginalSingleNodeAndExplicitVersionOneWithoutChangingIdentity() {
         var original = form(null, List.of(0, 0), 0, 2, null);

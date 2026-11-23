@@ -2,6 +2,10 @@ import { Node, mergeAttributes } from "@tiptap/core";
 import Blockquote from "@tiptap/extension-blockquote";
 import TableHeader from "@tiptap/extension-table-header";
 
+import { coerceStyleColor as readColor, darkenHex, hexToRgb } from "../../core/color";
+import { getStyleValue } from "../../core/htmlStyle";
+import { resolveTableHeaderTextColor as headerTextColor } from "../table/tableHtmlStyle";
+
 import type { RichEditorNodeAttrs } from "../../../types";
 
 type QuoteThemeDefaults = {
@@ -65,13 +69,13 @@ function createWrapperNode(name: string, tag: string) {
 }
 
 export function createPreviewEditorSchemaExtensions(options: PreviewEditorSchemaOptions = {}) {
-  const coerceStyleColor = options.coerceStyleColor as (value: unknown, fallback?: string) => string;
-  const extractStyleColor = options.extractStyleColor as (styleText: unknown, propertyName: unknown) => string;
-  const normalizeHexColor = options.normalizeHexColor as (value: unknown, fallback?: string) => string;
-  const resolveQuoteAccentColor = options.resolveQuoteAccentColor as (backgroundColor: string) => string;
-  const resolveTableGridColor = options.resolveTableGridColor as () => string;
-  const resolveTableHeaderTextColor = options.resolveTableHeaderTextColor as (backgroundColor: string) => string;
-  const getQuoteThemeDefaults = options.getQuoteThemeDefaults as () => QuoteThemeDefaults;
+  const coerceStyleColor = options.coerceStyleColor ?? readColor;
+  const extractStyleColor = options.extractStyleColor ?? ((style: unknown, property: unknown) => String(getStyleValue(style, String(property)) || ""));
+  const normalizeHexColor = options.normalizeHexColor ?? ((value: unknown, fallback = "") => String(value || fallback));
+  const resolveQuoteAccentColor = options.resolveQuoteAccentColor ?? darkenHex;
+  const resolveTableGridColor = options.resolveTableGridColor ?? (() => "#e5e7eb");
+  const resolveTableHeaderTextColor = options.resolveTableHeaderTextColor ?? ((color: string) => headerTextColor(color, hexToRgb));
+  const getQuoteThemeDefaults = options.getQuoteThemeDefaults ?? (() => ({ background: "#f5f5ff", accent: "#5e5ce6" }));
 
   const ColoredBlockquote = Blockquote.extend({
     addAttributes() {
@@ -87,6 +91,7 @@ export function createPreviewEditorSchemaExtensions(options: PreviewEditorSchema
           default: null,
           parseHTML: (element) =>
             coerceStyleColor(element.getAttribute("data-quote-bg")) ||
+            element.style.backgroundColor ||
             coerceStyleColor(extractStyleColor(element.getAttribute("style"), "background(?:-color)?")) ||
             getQuoteThemeDefaults().background,
         },
@@ -94,6 +99,7 @@ export function createPreviewEditorSchemaExtensions(options: PreviewEditorSchema
           default: null,
           parseHTML: (element) =>
             coerceStyleColor(element.getAttribute("data-quote-accent")) ||
+            element.style.borderLeftColor ||
             coerceStyleColor(extractStyleColor(element.getAttribute("style"), "border-left(?:-color)?")) ||
             getQuoteThemeDefaults().accent,
         },
@@ -132,6 +138,7 @@ export function createPreviewEditorSchemaExtensions(options: PreviewEditorSchema
           default: null,
           parseHTML: (element) =>
             normalizeHexColor(element.getAttribute("data-header-bg")) ||
+            element.style.backgroundColor ||
             normalizeHexColor(extractStyleColor(element.getAttribute("style"), "background(?:-color)?")),
         },
       };

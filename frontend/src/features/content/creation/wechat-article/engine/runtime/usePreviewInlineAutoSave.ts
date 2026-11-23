@@ -1,3 +1,4 @@
+import { useWriterWorkbenchHost } from "./writerWorkbenchHost";
 import type { StreamDraftState } from "./previewInlineTypes";
 
 export type PreviewInlineAutoSaveOptions = {
@@ -9,6 +10,7 @@ export type PreviewInlineAutoSaveOptions = {
 };
 
 export function usePreviewInlineAutoSave(options: PreviewInlineAutoSaveOptions = {}) {
+  const host = useWriterWorkbenchHost();
   const stream = options.stream;
   const isSaving = options.isSaving || (() => false);
   const isManualDraft = options.isManualDraft || (() => false);
@@ -19,6 +21,7 @@ export function usePreviewInlineAutoSave(options: PreviewInlineAutoSaveOptions =
   let pending = false;
 
   function shouldAutoSave() {
+    if (host && (host.readOnly.value || host.saving.value)) return false;
     if (stream?.active || isSaving()) return false;
     if (!stream?.articleId && isManualDraft()) return false;
     const hasContent = Boolean(

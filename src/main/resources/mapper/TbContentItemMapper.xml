@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.pip.studio.module.content.mapper.TbContentItemMapper">
+    <update id="deleteCreativeRecord">
+        UPDATE tb_content_item
+        SET f_deleted = 1, f_version = f_version + 1, f_update_user_id = #{operatorUserId}, f_update_time = CURRENT_TIMESTAMP
+        WHERE f_workspace_id = #{workspaceId} AND f_id = #{contentItemId} AND f_deleted = 0
+    </update>
     <select id="findLegacyArticleContentItemIds" resultType="java.lang.Long" useCache="false">
         WITH legacy AS (
             SELECT f_id,
@@ -36,9 +41,9 @@
                    THEN original_command_id::numeric END = CAST(#{commandId} AS numeric)
         ORDER BY f_id LIMIT 2
     </select>
-    <select id="listCreativeRecords" resultType="com.pip.studio.module.content.model.dto.CreativeRecordSummaryDTO" useCache="false">
+    <sql id="creativeRecordColumns">
         SELECT item.f_id AS recordId, item.f_brief_id AS briefId, item.f_id AS contentItemId,
-               LEFT(COALESCE(item.f_title, ''), #{labelLimit}) AS label, item.f_content_type AS contentType,
+               LEFT(COALESCE(NULLIF(item.f_title, ''), brief.f_input_json -&gt;&gt; 'intent', ''), #{labelLimit}) AS label, item.f_content_type AS contentType,
                NULL::text AS creationMode, NULL::text AS creationMethod, NULL::text AS briefStatus,
                (item.f_working_body_id IS NOT NULL) AS hasWorkingBody,
                (item.f_frozen_body_id IS NOT NULL) AS hasFrozenBody, item.f_update_time AS updatedAt
@@ -46,6 +51,14 @@
         INNER JOIN tb_creative_brief brief ON brief.f_id = item.f_brief_id
             AND brief.f_workspace_id = item.f_workspace_id AND brief.f_deleted = 0 AND brief.f_schema_version = #{schemaVersion}
         WHERE item.f_workspace_id = #{workspaceId} AND item.f_deleted = 0 AND item.f_revision_schema_version = #{schemaVersion}
+    </sql>
+    <select id="listCreativeRecordsByIds" resultType="com.pip.studio.module.content.model.dto.CreativeRecordSummaryDTO" useCache="false">
+        <include refid="creativeRecordColumns"/>
+        AND item.f_id IN
+        <foreach collection="itemIds" item="itemId" open="(" separator="," close=")">#{itemId}</foreach>
+    </select>
+    <select id="listCreativeRecords" resultType="com.pip.studio.module.content.model.dto.CreativeRecordSummaryDTO" useCache="false">
+        <include refid="creativeRecordColumns"/>
         <if test="beforeUpdatedAt != null">
             AND (item.f_update_time, item.f_id) &lt; (#{beforeUpdatedAt}, #{beforeRecordId})
         </if>
@@ -60,7 +73,7 @@
                f_presentation_subtype AS presentationSubtype, f_distribution_identity AS distributionIdentity,
                f_working_body_id AS workingBodyId, f_frozen_body_id AS frozenBodyId, f_next_version_no AS nextVersionNo,
                f_creation_request_id AS creationRequestId, f_creation_request_hash AS creationRequestHash,
-               f_create_user_id AS createUserId, f_version AS version
+               f_create_user_id AS createUserId, f_version AS version, f_update_time AS updateTime
         FROM tb_content_item
         WHERE f_workspace_id = #{workspaceId} AND f_id = #{contentItemId} AND f_deleted = 0
         FOR UPDATE

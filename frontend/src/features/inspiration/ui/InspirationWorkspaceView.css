@@ -1263,7 +1263,7 @@
   height: 24px;
 }
 
-.inspiration-preview-media-grid article > div > span {
+.inspiration-preview-media-grid .inspiration-video-play {
   position: absolute;
   right: 7px;
   bottom: 7px;
@@ -1276,7 +1276,7 @@
   color: #fff;
 }
 
-.inspiration-preview-media-grid article > div > span svg {
+.inspiration-preview-media-grid .inspiration-video-play svg {
   width: 13px;
   height: 13px;
 }
@@ -1332,13 +1332,13 @@
 }
 
 .inspiration-social-feed > .inspiration-virtual-item > article {
+  cursor: pointer;
   min-width: 0;
   position: relative;
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr);
   gap: 12px;
   border-bottom: 1px solid var(--studio-ui-line);
-  cursor: pointer;
   padding: 20px 4px;
 }
 
@@ -1386,6 +1386,10 @@
   font-size: 16px;
   font-weight: 600;
   line-height: 24px;
+}
+
+.inspiration-social-content > header button {
+  cursor: pointer;
 }
 
 .inspiration-social-content > header span,
@@ -1494,7 +1498,7 @@
   left: 8px;
 }
 
-.inspiration-video-poster > span {
+.inspiration-video-poster > .inspiration-video-play {
   position: absolute;
   right: 10px;
   bottom: 10px;
@@ -1507,7 +1511,7 @@
   color: #fff;
 }
 
-.inspiration-video-poster > span svg {
+.inspiration-video-poster > .inspiration-video-play svg {
   width: 15px;
   height: 15px;
   fill: currentcolor;
@@ -1944,7 +1948,7 @@
 
 .inspiration-detail-social > p,
 .inspiration-detail-social > .inspiration-detail-body,
-.inspiration-detail-social blockquote p {
+.inspiration-detail-social > blockquote > p {
   margin: 0;
   color: var(--studio-ui-text);
   font-size: 16px;
@@ -1957,7 +1961,7 @@
   white-space: normal;
 }
 
-.inspiration-detail-social blockquote {
+.inspiration-detail-social > blockquote {
   display: grid;
   gap: 8px;
   margin: 0;
@@ -1997,7 +2001,7 @@
   object-fit: contain;
 }
 
-.inspiration-social-gallery button,
+.inspiration-social-gallery > button,
 .inspiration-social-gallery-media {
   min-width: 0;
   position: relative;
@@ -2137,7 +2141,16 @@
 }
 
 .inspiration-detail-video-player {
+  position: relative;
   display: grid;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :is(.inspiration-social-gallery-media, .inspiration-detail-video-player):not(:hover)
+    > .subscription-video-controls:not(.is-settings-open, :has(:focus-visible)) {
+    opacity: 0;
+    pointer-events: none;
+  }
 }
 
 .inspiration-detail-video-player > :is(video, iframe, .inspiration-detail-media-fallback),

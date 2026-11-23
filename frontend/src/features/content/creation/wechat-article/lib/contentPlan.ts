@@ -24,6 +24,24 @@ function asRecord(value: unknown): ContentPlanRecord | null {
   return value && typeof value === "object" ? (value as ContentPlanRecord) : null;
 }
 
+function normalizeWebSearch(value: unknown) {
+  const search = asRecord(value);
+  if (!search || typeof search["completed"] !== "boolean") return null;
+  const sources: { title: string; url: string }[] = [];
+  if (search["completed"] && Array.isArray(search["sources"])) {
+    for (const entry of search["sources"].slice(0, 32)) {
+      const source = asRecord(entry);
+      if (!source || typeof source["url"] !== "string" || source["url"].length > 2048) continue;
+      try {
+        const url = new URL(source["url"]);
+        if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) continue;
+        sources.push({ title: typeof source["title"] === "string" ? source["title"].slice(0, 512) : url.hostname, url: url.href });
+      } catch { /* 不把无效或可执行地址显示为检索来源。 */ }
+    }
+  }
+  return { completed: search["completed"], sources };
+}
+
 function firstField(source: unknown, ...keys: string[]): unknown {
   const record = asRecord(source);
   if (!record) return undefined;
@@ -123,6 +141,7 @@ export function normalizeContentPlan(plan: unknown): ContentPlanRecord | null {
     ? rawSummaryPoints.map((item) => contentPlanTextValue(item)).filter(Boolean)
     : [];
   const normalized: ContentPlanRecord = {
+    webSearch: normalizeWebSearch(rawPlan["webSearch"]),
     coreThesis: contentPlanTextValue(firstField(rawPlan, "coreThesis", "core_thesis")),
     readerPayoff: contentPlanTextValue(firstField(rawPlan, "readerPayoff", "reader_payoff")),
     avoidPattern: contentPlanTextValue(firstField(rawPlan, "avoidPattern", "avoid_pattern")),

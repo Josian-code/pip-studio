@@ -99,7 +99,7 @@ describe('account profile suggestions', () => {
         ACCOUNT_PROFILE_HELP.positioning,
       ),
     );
-    expect(document.querySelectorAll('button[aria-label$="填写说明"]')).toHaveLength(12);
+    expect(document.querySelectorAll('button[aria-label$="填写说明"]')).toHaveLength(1);
     expect(document.querySelector('input[type="checkbox"]')).toBeNull();
     expect([...document.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)).toEqual([
       '图文',
@@ -149,9 +149,13 @@ describe('account profile suggestions', () => {
     );
     await nextTick();
     expect(profile.topics).toContain('自定义维修栏目');
-    expect(input('account-style-article-structure').value).toBe('先说明适用边界，再展开论据');
-    await choose('account-style-article-structure', '结论先行');
-    expect(profile.mediaPreferences.text?.structure).toBe('结论先行');
+    const writing = document.querySelector<HTMLTextAreaElement>('[aria-label="自定义写法或大纲"]')!;
+    expect(writing.value).toBe('先讲现场问题，再给可复现的步骤；先说明适用边界，再展开论据');
+    writing.value = '先给判断，再解释步骤';
+    writing.dispatchEvent(new Event('input', { bubbles: true }));
+    await nextTick();
+    expect(profile.writingStyle).toBe('先给判断，再解释步骤');
+    expect(profile.mediaPreferences.text?.structure).toBeNull();
   });
 
   it('keeps read-only details free of editable dropdowns', async () => {

@@ -3,7 +3,8 @@ import { getAccountScenePreference, saveAccountScenePreference } from "../../api
 import type { AccountScenePreference, AccountSnapshotQuery } from "../../api";
 
 /** 默认值独立读取与保存；旧响应不能覆盖切换后的空间或账号。 */
-export function useAccountScenePreference(target: () => AccountSnapshotQuery | null, creating: () => boolean = () => false) {
+export function useAccountScenePreference(target: () => AccountSnapshotQuery | null, creating: () => boolean = () => false,
+  editableFields: readonly ("defaultTheme" | "stickerDefaultCaptionWords" | "stickerNotes")[] = ["defaultTheme", "stickerDefaultCaptionWords", "stickerNotes"]) {
   const snapshot = ref<AccountScenePreference | null>(null);
   const form = reactive({ defaultTheme: "professional-clean", stickerDefaultImageCount: 3, stickerDefaultRatio: "1280:1707",
     stickerDefaultCaptionWords: 120, stickerNotes: "" });
@@ -31,10 +32,11 @@ export function useAccountScenePreference(target: () => AccountSnapshotQuery | n
       const saved = await getAccountScenePreference(current, controller.signal);
       if (active !== generation) return;
       snapshot.value = saved;
+      const draft = editable();
+      const changed = keepDraft ? Object.fromEntries(editableFields.map(key => [key, draft[key]])) : {};
       baseline.value = { defaultTheme: saved.defaultTheme, stickerDefaultCaptionWords: saved.stickerDefaultCaptionWords, stickerNotes: saved.stickerNotes };
       Object.assign(form, { stickerDefaultImageCount: saved.stickerDefaultImageCount, stickerDefaultRatio: saved.stickerDefaultRatio,
-        ...(!keepDraft ? { defaultTheme: saved.defaultTheme, stickerDefaultCaptionWords: saved.stickerDefaultCaptionWords,
-          stickerNotes: saved.stickerNotes } : {}) });
+        ...baseline.value, ...changed });
     } catch (cause) {
       if (active === generation) error.value = cause instanceof Error ? cause.message : "读取场景默认值失败";
     } finally {

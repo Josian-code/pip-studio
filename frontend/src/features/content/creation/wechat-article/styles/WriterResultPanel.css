@@ -24,9 +24,9 @@
 }
 
 .writer-result-panel-head {
-  flex: 0 0 64px;
-  height: 64px;
-  min-height: 64px;
+  flex: 0 0 56px;
+  height: 56px;
+  min-height: 56px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -45,8 +45,8 @@
 
 .writer-result-panel-head strong {
   color: #1d1d1f;
-  font-size: 15px;
-  line-height: 1.25;
+  font-size: 16px;
+  line-height: 24px;
 }
 
 .writer-result-panel-head span {

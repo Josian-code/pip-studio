@@ -10,10 +10,13 @@ const platformKeyAliases: Record<string, string> = {
   wechat_official: "wechat-official",
   "wechat-official-account": "wechat-official",
   wechat_channels: "shipinhao",
+  sohu_video: "sohu-video",
+  qq_video: "qq-video",
+  xiaohongshu_shop: "xiaohongshu-shop",
 };
 
 /**
- * 平台账号入口展示清单。用于账号配置页和创作启动器，避免多处维护平台顺序、名称和状态。
+ * 平台品牌资产及历史入口别名；运行时可选目录、名称和排序由后台提供。
  */
 export const platformEntries: PlatformEntry[] = [
   {
@@ -163,6 +166,7 @@ export const platformEntries: PlatformEntry[] = [
   },
   {
     key: "sohu-video",
+    platformKey: "sohu_video",
     label: "搜狐视频",
     mark: "播",
     tone: "sohu-video",
@@ -179,6 +183,7 @@ export const platformEntries: PlatformEntry[] = [
   },
   {
     key: "qq-video",
+    platformKey: "qq_video",
     label: "腾讯视频",
     mark: "腾",
     tone: "qq-video",
@@ -283,6 +288,7 @@ export const platformEntries: PlatformEntry[] = [
   },
   {
     key: "xiaohongshu-shop",
+    platformKey: "xiaohongshu_shop",
     label: "小红书商家号",
     mark: "商",
     tone: "xiaohongshu-shop",
@@ -370,10 +376,6 @@ export const platformEntries: PlatformEntry[] = [
     logoSrc: "其他账号.png",
   },
 ];
-
-export const platformPickerEntries = platformEntries.filter((entry) =>
-  !["wechat-sticker", "shipinhao"].includes(entry.key)
-);
 
 /**
  * 归一化平台 key，避免后端存储标识和前端展示标识不一致导致筛选/聚合失败。

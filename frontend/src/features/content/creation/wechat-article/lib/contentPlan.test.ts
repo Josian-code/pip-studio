@@ -16,6 +16,14 @@ import {
 } from "./contentPlan";
 
 describe("contentPlan", () => {
+  it("retains actual research sources and filters unsafe links", () => {
+    const source = { title: "公开资料", url: "https://example.org/source" };
+    const plan = normalizeContentPlan({ core_thesis: "主题", webSearch: { completed: true, sources: [source,
+      { title: "脚本", url: "javascript:alert(1)" }, { title: "凭据", url: "https://secret@example.org/" }] } });
+    expect(plan?.["webSearch"]).toEqual({ completed: true, sources: [source] });
+    expect(normalizeContentPlan({ core_thesis: "主题", webSearch: { completed: false, sources: [source] } })?.["webSearch"])
+      .toEqual({ completed: false, sources: [] });
+  });
   it("normalizes content plan strategy, sections, summary points and nested plans", () => {
     expect(
       normalizeContentPlan({

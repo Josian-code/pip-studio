@@ -1,3 +1,18 @@
+.writer-meta-card {
+  --writer-meta-pill-height: 40px;
+  --writer-meta-label-color: rgb(29 29 31 / 52%);
+  --writer-meta-value-color: #1d1d1f;
+  --writer-meta-label-size: 12px;
+  --writer-meta-value-size: 14px;
+  --writer-meta-section-gap: 12px;
+  --writer-template-top-gap: 8px;
+
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: auto;
+}
+
 .writer-editor-header {
   flex: 1 1 auto !important;
   min-height: 0 !important;
@@ -40,7 +55,7 @@
   color: var(--writer-meta-label-color) !important;
   font-size: var(--writer-meta-label-size) !important;
   line-height: 1.2 !important;
-  font-weight: 650 !important;
+  font-weight: 600 !important;
 }
 
 .writer-title-main {
@@ -95,7 +110,7 @@
   color: var(--writer-meta-label-color) !important;
   font-size: var(--writer-meta-label-size) !important;
   line-height: 1.25 !important;
-  font-weight: 650 !important;
+  font-weight: 600 !important;
 }
 
 .writer-meta-compact-row .writer-info-pill {
@@ -114,7 +129,7 @@
   box-shadow: none !important;
   font-size: var(--writer-meta-value-size) !important;
   line-height: 1 !important;
-  font-weight: 650 !important;
+  font-weight: 600 !important;
   white-space: nowrap !important;
   overflow: hidden !important;
   text-overflow: ellipsis !important;
@@ -133,6 +148,10 @@
 }
 
 @media (width <= 1180px) {
+  .writer-meta-card {
+    height: auto;
+  }
+
   .writer-template-row,
   .writer-meta-compact-row {
     grid-template-columns: 1fr !important;

@@ -89,9 +89,6 @@ public class CreativeGenerationInputService {
         var role = strategy.descriptor().modelRole();
         var selection = modelSelectionService.preview(context, role,
                 form.modelSource(), form.workspaceProfileId());
-        if (selection.source() != CreationModelSourceEnum.MANAGED) {
-            throw new BusinessException(Code.CREATIVE_GENERATION_UNSUPPORTED, "自带模型的冻结与计量尚未接入，不会改用系统模型");
-        }
         if (selection.reason() != ModelSelectionReasonEnum.CONFIGURED) {
             throw new BusinessException(switch (selection.reason()) {
                 case DEFAULT_MISSING -> Code.MODEL_POLICY_NOT_FOUND;
@@ -105,6 +102,14 @@ public class CreativeGenerationInputService {
         }
         if (selection.configurationId() == null) {
             throw new BusinessException(Code.MODEL_SELECTION_INVALID);
+        }
+        if (selection.source() == CreationModelSourceEnum.WORKSPACE) {
+            if (input.contentType() != CreationContentTypeEnum.ARTICLE)
+                throw new BusinessException(Code.CREATIVE_GENERATION_UNSUPPORTED, "当前图片生产尚未接入这项自带模型协议");
+            var steps = strategy.prepareSteps(new ContentProductionInputContextDTO(context, brief, source, platform, null, selection));
+            return new CreativeFrozenInputDTO(SCHEMA_VERSION, context.getWorkspaceId(), brief.briefId(), brief.version(),
+                    input, brief.preview().accountProfile(), brief.preview().requirements(), sourceRef(source), platform,
+                    steps.textSteps(), steps.imageSteps(), null, strategy.descriptor().ref());
         }
         var policy = modelPolicyService.detail(selection.configurationId());
         if (policy.role() != role

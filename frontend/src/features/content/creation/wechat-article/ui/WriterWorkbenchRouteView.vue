@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
+import { SlidersHorizontal, ScanText } from "lucide-vue-next";
 
 import ArticleComposerPanel from "./ArticleComposerPanel.vue";
 import WriterEditorCard from "./WriterEditorCard.vue";
@@ -11,13 +12,16 @@ import WriterScoreCard from "./WriterScoreCard.vue";
 import WriterStreamActions from "./WriterStreamActions.vue";
 import { useNewArticlePageRuntime } from "../engine/runtime/useNewArticlePageRuntime";
 import type { StreamEditorMetrics } from "../engine/runtime/usePreviewScrollRuntime";
-import { AppAlert } from "@/shared/ui";
+import { useWriterWorkbenchHost } from "../engine/runtime/writerWorkbenchHost";
+import { AppAlert, AppButton, AppDrawer, AppInput } from "@/shared/ui";
 
 interface WriterWorkbenchRouteViewProps {
   showComposerFallback?: boolean | undefined;
   hideStreamSteps?: boolean | undefined;
   fallbackMessage?: string | undefined;
 }
+
+const host = useWriterWorkbenchHost();
 
 const props = withDefaults(defineProps<WriterWorkbenchRouteViewProps>(), {
   showComposerFallback: true,
@@ -26,6 +30,7 @@ const props = withDefaults(defineProps<WriterWorkbenchRouteViewProps>(), {
 });
 
 const {
+  readDraft,
   loading,
   showStream,
   writerStreamActionsProps,
@@ -54,6 +59,10 @@ const {
   articleComposerPanelEvents,
 } = useNewArticlePageRuntime();
 
+const detailsOpen = ref(false);
+const scoreOpen = ref(false);
+defineExpose({ readDraft });
+
 const writerMetaCardDisplayProps = computed(() => {
   if (!props.hideStreamSteps) return writerMetaCardProps.value;
   return {
@@ -79,16 +88,46 @@ function handleStreamEditorScrollEvent(metrics: unknown) {
 <template>
   <div class="article-page-vue" :aria-busy="loading">
     <template v-if="showStream">
-        <WriterStreamActions v-bind="writerStreamActionsProps" v-on="writerStreamActionsEvents" />
+        <WriterStreamActions v-if="!host" v-bind="writerStreamActionsProps" v-on="writerStreamActionsEvents" />
+
+        <div class="writer-document-toolbar">
+          <div class="writer-document-title">
+            <AppInput v-if="host" :value="writerMetaCardProps.title" :readonly="host.readOnly.value"
+              aria-label="作品标题" placeholder="作品标题"
+              @update:value="writerMetaCardEvents['title-change'](String($event))" />
+            <strong v-else>{{ writerMetaCardProps.title || '正在生成标题' }}</strong>
+            <span class="writer-document-word-count">{{ writerMetaCardProps.wordCount }} 字</span>
+            <slot name="status" />
+          </div>
+          <div class="writer-document-actions">
+            <AppButton :icon="SlidersHorizontal" @click="detailsOpen = true">创作条件</AppButton>
+            <AppButton :icon="ScanText" @click="scoreOpen = true">
+              AI 味评分<span v-if="writerScoreCardProps.hasScore"> · {{ writerScoreCardProps.compositeScore }}</span>
+            </AppButton>
+            <slot name="actions" />
+          </div>
+        </div>
+
+        <AppDrawer v-model:open="detailsOpen" title="创作条件" class="sm:max-w-none" width="min(560px, 100vw)">
+          <div class="writer-details-content">
+            <slot name="conditions" />
+            <WriterMetaCard v-if="!host" :show-title="false" v-bind="writerMetaCardDisplayProps" v-on="writerMetaCardEvents" />
+          </div>
+          <template v-if="host" #footer>
+            <AppButton :disabled="host.readOnly.value || host.saving.value"
+              @click="detailsOpen = false; host.back()">修改创作条件</AppButton>
+          </template>
+        </AppDrawer>
+        <AppDrawer v-model:open="scoreOpen" title="AI 味评分" class="sm:max-w-none" width="min(520px, 100vw)">
+          <div class="writer-details-content">
+            <WriterScoreCard v-bind="writerScoreCardProps" v-on="writerScoreCardEvents" />
+          </div>
+        </AppDrawer>
 
         <div
           class="writer-workbench-grid stream-live-layout"
           :class="{ 'is-preview-primary': workbenchViewMode === 'preview', 'is-preview-only': previewOnlyWorkbench }"
         >
-          <WriterMetaCard v-bind="writerMetaCardDisplayProps" v-on="writerMetaCardEvents" />
-
-          <WriterScoreCard v-bind="writerScoreCardProps" v-on="writerScoreCardEvents" />
-
           <WriterEditorCard
             v-if="!previewOnlyWorkbench"
             ref="streamEditorRef"
@@ -117,11 +156,11 @@ function handleStreamEditorScrollEvent(metrics: unknown) {
           />
         </div>
 
-        <WriterNextStepCard v-if="stream.articleId" :loading="publishingFromStream" @publish="goToPublishFromStream" />
+        <WriterNextStepCard v-if="stream.articleId && !host" :loading="publishingFromStream" @publish="goToPublishFromStream" />
     </template>
 
     <ArticleComposerPanel
-      v-else-if="showComposerFallback"
+      v-else-if="showComposerFallback && !host"
       v-bind="articleComposerPanelProps"
       v-on="articleComposerPanelEvents"
     />

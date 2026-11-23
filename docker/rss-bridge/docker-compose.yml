@@ -2,10 +2,7 @@ name: pip-studio-rss-bridge
 
 services:
   rss-bridge:
-    # 固定镜像 digest，吸收 RSS-Bridge 对现有 Bridge 的兼容修复并避免部署漂移。
-    build:
-      context: .
-    image: pip/studio-rss-bridge:2026-07-24
+    image: rssbridge/rss-bridge@sha256:ca00e6d11fe0dc3a466c741cc8906163a2461d7deb1ae46bc2fabbdcb21c1b7b
     container_name: pip-studio-rss-bridge
     restart: unless-stopped
     ports:
@@ -13,11 +10,12 @@ services:
       - "127.0.0.1:3000:80"
     environment:
       # 容器访问宿主机代理时不能填写 127.0.0.1，应使用 host.docker.internal。
-      RSS_BRIDGE_PROXY_URL: http://host.docker.internal:7890
+      RSSBRIDGE_PROXY_URL: http://host.docker.internal:7890
       # 单次上游请求超时，单位秒。
-      RSS_BRIDGE_HTTP_TIMEOUT: "15"
-      # 上游请求失败后的重试次数。
-      RSS_BRIDGE_HTTP_RETRIES: "1"
+      RSSBRIDGE_HTTP_TIMEOUT: "15"
+      RSSBRIDGE_SYSTEM_ENABLED_BRIDGES: "*"
+      RSSBRIDGE_SYSTEM_TIMEZONE: Asia/Shanghai
+      RSSBRIDGE_ERROR_OUTPUT: http
     extra_hosts:
       - "host.docker.internal:host-gateway"
     healthcheck:

@@ -35,6 +35,7 @@ type ArticlePayload = {
 };
 
 type StreamQualityCaptionOptions = {
+  source?: unknown;
   postReduceRefreshing?: boolean | undefined;
   stale?: boolean | undefined;
   hasScore?: boolean | undefined;
@@ -121,6 +122,7 @@ export function streamQualityCaption(options: StreamQualityCaptionOptions = {}):
     if (!hasMarkdown) return "先把正文准备出来。";
     return "";
   }
+  if (options.source === "tencent_zhuque") return "";
   if (options.usesLlm) {
     return options.humanizer?.summary || "大模型已完成主观 AI 味识别，并生成修改指导书。";
   }
@@ -129,8 +131,9 @@ export function streamQualityCaption(options: StreamQualityCaptionOptions = {}):
   return "这一版 AI 味偏重，建议补更多真实判断、案例和个性表达。";
 }
 
-export function streamScoreKicker(hasScore: boolean, usesLlm: boolean): string {
+export function streamScoreKicker(hasScore: boolean, usesLlm: boolean, source?: unknown): string {
   if (!hasScore) return "";
+  if (source === "tencent_zhuque") return "腾讯朱雀 · AI 生成置信度";
   if (usesLlm) return "大模型主观识别结果";
   return "这份评分主要帮你快速定位“哪里像模型直出”";
 }

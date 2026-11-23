@@ -2,83 +2,26 @@ name: pip-studio-rsshub
 
 services:
   rsshub:
-    # 基于固定版本 Chromium bundled 镜像补充 Pip Studio 自维护路由。
-    build:
-      context: .
-      args:
-        # 固定上游镜像 digest，避免重新构建时版本漂移。
-        RSSHUB_BASE_IMAGE: diygod/rsshub@sha256:35f0de12bad7250c90aa8416081dc8b3eb87903306e81c1a5f5cc112ae860212
-    image: pip/studio-rsshub:1.0.0
+    image: diygod/rsshub@sha256:b0a3a5db34876a3e80594020e08aa628e8ada01950844efc95527b27d7e7b5f4
     container_name: pip-studio-rsshub
     restart: unless-stopped
     ports:
       # 仅供宿主机调试；应用容器通过共享网络访问 1200 端口。
       - "127.0.0.1:1200:1200"
     environment:
-      # 固定为生产运行模式。
-      NODE_ENV: production
       # RSSHub 缓存使用 Redis。
       CACHE_TYPE: redis
       # RSSHub 使用独立 Redis DB，避免与 Pip Studio 业务缓存混用 key。
       REDIS_URL: redis://:pip_studio_redis_change_me@pip-studio-redis:6379/2
-      # Node.js HTTP 请求代理；容器访问宿主机代理必须使用 host.docker.internal。
-      HTTP_PROXY: http://host.docker.internal:7890
-      # Node.js HTTPS 请求代理；与宿主机当前系统代理保持一致。
-      HTTPS_PROXY: http://host.docker.internal:7890
-      # 以下地址始终直连，不经过代理。
+      # RSSHub 与读取标准代理变量的工具共用一个出口。
+      PROXY_URI: &rsshub_proxy http://host.docker.internal:7890
+      HTTP_PROXY: *rsshub_proxy
+      HTTPS_PROXY: *rsshub_proxy
       NO_PROXY: localhost,127.0.0.1,pip-studio-redis
-      # RSSHub 的 ofetch/got 请求层读取 PROXY_URI；仅配置 HTTP_PROXY/HTTPS_PROXY 不会代理路由请求。
-      PROXY_URI: http://host.docker.internal:7890
-      # 所有目标地址都允许进入代理匹配。
-      PROXY_URL_REGEX: ".*"
-      # 命中规则后代理全部 RSSHub 上游请求。
-      PROXY_STRATEGY: all
       # RSSHub 必须在 Pip Studio 的单次渠道抓取总截止时间内结束，避免客户端超时后路由仍长期占用资源。
       REQUEST_TIMEOUT: "10000"
       # 避免 RSSHub 内部重试与 Pip Studio 重试叠加。
       REQUEST_RETRY: "0"
-      # X / Twitter Cookie 认证令牌，受限路由按需填写。
-      TWITTER_AUTH_TOKEN: ""
-      # X / Twitter OAuth Consumer Key，使用 OAuth 时填写。
-      TWITTER_CONSUMER_KEY: ""
-      # X / Twitter OAuth Consumer Secret，使用 OAuth 时填写。
-      TWITTER_CONSUMER_SECRET: ""
-      # X / Twitter OAuth Access Token，使用 OAuth 时填写。
-      TWITTER_ACCESS_TOKEN: ""
-      # X / Twitter OAuth Access Secret，使用 OAuth 时填写。
-      TWITTER_ACCESS_SECRET: ""
-      # X / Twitter 第三方兼容 API 地址，采用第三方服务时填写。
-      TWITTER_THIRD_PARTY_API: ""
-      # GitHub API Token，用于提高限额和访问授权内容。
-      GITHUB_ACCESS_TOKEN: ""
-      # Pixiv Refresh Token，用于需要登录的 Pixiv 路由。
-      PIXIV_REFRESHTOKEN: ""
-      # Pixiv 图片反代，避免前端直接访问受限图片域名。
-      PIXIV_IMG_PROXY: https://i.pixiv.re
-      # 什么值得买 Cookie，用于需要登录状态的路由。
-      SMZDM_COOKIE: ""
-      # Bilibili Cookie，减少匿名限流和空结果。
-      BILIBILI_COOKIE_0: ""
-      # YouTube Data API Key，用于需要官方 API 的路由。
-      YOUTUBE_KEY: ""
-      # Telegram 会话字符串，用于需要登录的 Telegram 路由。
-      TELEGRAM_SESSION: ""
-      # Telegram API ID，与 API Hash 配套使用。
-      TELEGRAM_API_ID: ""
-      # Telegram API Hash，与 API ID 配套使用。
-      TELEGRAM_API_HASH: ""
-      # 今日热榜 Cookie，用于受限路由。
-      TOPHUB_COOKIE: ""
-      # 微博 Cookie，用于需要登录状态的微博路由。
-      WEIBO_COOKIES: ""
-      # 知乎 Cookie，用于需要登录状态的知乎路由。
-      ZHIHU_COOKIES: ""
-      # X丝纪社 Cookie，用于需要登录状态的对应路由。
-      XSIJISHE_COOKIE: ""
-      # X丝纪社 User-Agent，与 Cookie 配套使用。
-      XSIJISHE_USER_AGENT: ""
-      # 禁止用户模板直接热链第三方资源。
-      ALLOW_USER_HOTLINK_TEMPLATE: "false"
     healthcheck:
       test: ["CMD", "curl", "-f", "http://127.0.0.1:1200/healthz"]
       interval: 30s

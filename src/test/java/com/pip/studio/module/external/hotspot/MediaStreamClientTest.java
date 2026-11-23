@@ -15,6 +15,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
 import java.io.ByteArrayInputStream;
+import java.io.EOFException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -25,6 +26,28 @@ class MediaStreamClientTest {
     private static final String URL = "https://video.twimg.com/ext_tw_video/demo.mp4?tag=14";
     private final OkHttpClient http = mock(OkHttpClient.class);
     private final MediaStreamClient client = new MediaStreamClient(http);
+
+    @Test
+    void warmsOnlyTheFixedOriginOnceWithoutFetchingAnyMedia() throws Exception {
+        var transport = spy(new OkHttpClient());
+        var warmer = new MediaStreamClient(transport);
+        var call = mock(Call.class);
+        when(call.timeout()).thenReturn(new okio.Timeout());
+        doReturn(call).when(transport).newCall(any());
+        warmer.warmConnection();
+        warmer.warmConnection();
+        var request = ArgumentCaptor.forClass(Request.class);
+        verify(transport).newCall(request.capture());
+        assertThat(request.getValue().method()).isEqualTo("HEAD");
+        assertThat(request.getValue().url().toString()).isEqualTo("https://video.twimg.com/");
+        var callback = ArgumentCaptor.forClass(okhttp3.Callback.class);
+        verify(call).enqueue(callback.capture());
+        var body = mock(ResponseBody.class);
+        var response = new Response.Builder().request(request.getValue()).protocol(Protocol.HTTP_1_1)
+                .code(400).message("Bad Request").body(body).build();
+        callback.getValue().onResponse(call, response);
+        verify(body).close();
+    }
 
     @Test
     void opensRangeAsStreamWithoutReadingOrStoringBody() throws Exception {
@@ -47,6 +70,33 @@ class MediaStreamClientTest {
             assertThat(result.body().readAllBytes()).containsExactly(1, 2, 3);
         }
         verify(input).close();
+    }
+
+    @Test
+    void reconnectsOnceWithTheSameRangeAfterAnEarlyDisconnect() throws Exception {
+        var dropped = mock(Call.class);
+        when(dropped.execute()).thenThrow(new EOFException());
+        var recovered = mock(Call.class);
+        var response = new Response.Builder().request(new Request.Builder().url(URL).build())
+                .protocol(Protocol.HTTP_1_1).code(206).message("Partial Content")
+                .header("Content-Type", "video/mp4").body(ResponseBody.create(new byte[]{42}, null)).build();
+        when(recovered.execute()).thenReturn(response);
+        when(http.newCall(any())).thenReturn(dropped, recovered);
+        try (var stream = client.open(URL, "bytes=7-7", false)) {
+            assertThat(stream.body().read()).isEqualTo(42);
+        }
+        var requests = ArgumentCaptor.forClass(Request.class);
+        verify(http, times(2)).newCall(requests.capture());
+        assertThat(requests.getAllValues()).allSatisfy(r -> assertThat(r.header("Range")).isEqualTo("bytes=7-7"));
+    }
+
+    @Test
+    void stopsAfterTwoConnectionFailures() throws Exception {
+        var dropped = mock(Call.class);
+        when(dropped.execute()).thenThrow(new EOFException());
+        when(http.newCall(any())).thenReturn(dropped);
+        assertThatThrownBy(() -> client.open(URL, "bytes=0-", false)).isInstanceOf(BusinessException.class);
+        verify(http, times(2)).newCall(any());
     }
 
     @Test

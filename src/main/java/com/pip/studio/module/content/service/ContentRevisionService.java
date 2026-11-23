@@ -54,6 +54,7 @@ import com.pip.studio.module.content.model.form.ContentRevisionCreateForm;
 import com.pip.studio.module.content.model.form.ContentRevisionFreezeForm;
 import com.pip.studio.module.content.model.form.ContentRevisionReopenForm;
 import com.pip.studio.module.content.model.form.ContentRevisionSaveForm;
+import com.pip.studio.module.content.model.form.ContentWorkbenchReviewForm;
 import com.pip.studio.module.execution.model.dto.JobExecutionLeaseDTO;
 import com.pip.studio.module.execution.service.JobService;
 import com.pip.studio.module.execution.service.CommandService;
@@ -449,6 +450,12 @@ public class ContentRevisionService {
     @Transactional(propagation = Propagation.MANDATORY, rollbackFor = Exception.class)
     public ContentEditSelectionSnapshotDTO lockEditSelection(WorkspaceRequestContext context,
             ContentEditSelectionDTO selection) {
+        return lockEditSelection(context, selection, "replace");
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY, rollbackFor = Exception.class)
+    public ContentEditSelectionSnapshotDTO lockEditSelection(WorkspaceRequestContext context,
+            ContentEditSelectionDTO selection, String operation) {
         requirePermission(context, WorkspacePermissionEnum.CONTENT_READ);
         requirePermission(context, WorkspacePermissionEnum.CONTENT_WRITE);
         if (selection == null || selection.contentBodyId() == null || selection.contentBodyId() <= 0
@@ -465,7 +472,8 @@ public class ContentRevisionService {
         }
         var base = snapshot(item, body);
         mediaService.validate(context, base.document());
-        selectionPatches.replace(base.document(), selection, selection.selectedText());
+        if ("insertAfter".equals(operation)) selectionPatches.apply(base.document(), selection, "", operation);
+        else selectionPatches.replace(base.document(), selection, selection.selectedText());
         return new ContentEditSelectionSnapshotDTO(context.getWorkspaceId(), item.getVersion(), base, selection);
     }
 
@@ -509,31 +517,39 @@ public class ContentRevisionService {
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public Long freezeEditInput(WorkspaceRequestContext context, ContentEditSelectionDTO selection,
             String instruction, String requestId) {
+        return freezeEditInput(context, selection, instruction, requestId, null);
+    }
+
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
+    public Long freezeEditInput(WorkspaceRequestContext context, ContentEditSelectionDTO selection,
+            String instruction, String requestId, String operation) {
         requirePermission(context, WorkspacePermissionEnum.CONTENT_READ);
         requirePermission(context, WorkspacePermissionEnum.CONTENT_WRITE);
         if (requestId == null || !requestId.matches(CreativeRecoveryService.REQUEST_KEY_PATTERN)
                 || instruction == null || instruction.isBlank() || instruction.length() > MAX_EDIT_INSTRUCTION_CHARS
-                || selection == null) {
+                || selection == null || operation != null && !List.of("replace", "insertAfter").contains(operation)) {
             throw new BusinessException(Code.CONTENT_REVISION_INVALID);
         }
-        String requestHash = documentService.hash(documentService.encode(new EditRequestIdentity(selection, instruction)));
+        String requestHash = documentService.hash(documentService.encode(new EditRequestIdentity(selection, instruction, operation)));
         var previous = editInputs.findRequest(context.getWorkspaceId(), context.getOperatorUserId(), requestId);
         if (previous != null) return replayEditInput(previous, requestHash).getId();
-        var snapshot = lockEditSelection(context, selection);
+        var snapshot = "insertAfter".equals(operation) ? lockEditSelection(context, selection, operation) : lockEditSelection(context, selection);
         var base = snapshot.base();
         if (base.document().contentType() != CreationContentTypeEnum.ARTICLE
                 || !List.of(ContentDocumentService.RICH_SCHEMA_VERSION, ContentDocumentService.MEDIA_SCHEMA_VERSION)
                     .contains(base.document().schemaVersion())) {
             throw new BusinessException(Code.CONTENT_REVISION_INVALID, "当前选区不属于可编辑的中立图文正文");
         }
-        var compiled = editTextInputs.compile(context, snapshot, instruction);
-        var frozen = new ContentEditFrozenInputDTO(selection.selectionVersion() == null
+        var compiled = operation == null ? editTextInputs.compile(context, snapshot, instruction)
+                : editTextInputs.compile(context, snapshot, instruction, operation);
+        var frozen = new ContentEditFrozenInputDTO(compiled.workspaceStep() != null ? 4 : selection.selectionVersion() == null
                 ? EDIT_INPUT_SCHEMA_VERSION : RANGE_EDIT_INPUT_SCHEMA_VERSION, context.getWorkspaceId(),
                 selection.contentItemId(), selection.contentBodyId(), snapshot.itemVersion(),
                 selection.expectedBodyVersion(), selection.expectedBodyHash(), selection.path(),
                 selection.startOffset(), selection.endOffset(), selection.selectedText(),
                 instruction, base.document(), compiled.step(), compiled.inputHash(), compiled.maximumQuotaUnits(),
-                selection.selectionVersion(), selection.range());
+                selection.selectionVersion(), selection.range(), compiled.workspaceStep(),
+                compiled.workspaceStep() == null ? null : operation == null ? "replace" : operation);
         String json = documentService.encode(frozen);
         var row = new TbContentEditInput();
         row.setId(identifierGenerator.nextId(row).longValue());
@@ -627,7 +643,9 @@ public class ContentRevisionService {
             throw new BusinessException(Code.CONTENT_REVISION_INVALID);
         }
         var frozen = readEditInput(input);
-        var document = selectionPatches.replace(frozen.document(), frozen.selection(), replacement);
+        var document = "insertAfter".equals(frozen.operation())
+                ? selectionPatches.apply(frozen.document(), frozen.selection(), replacement, frozen.operation())
+                : selectionPatches.replace(frozen.document(), frozen.selection(), replacement);
         documentService.validate(document, false);
         String json = documentService.encode(document);
         var previous = editCandidates.findInput(context.getWorkspaceId(), inputId);
@@ -774,21 +792,27 @@ public class ContentRevisionService {
                 throw new BusinessException(Code.CONTENT_REVISION_DATA_INVALID);
             }
             JsonNode encoded = objectMapper.readTree(row.getInputJson());
-            if (value.schemaVersion() == RANGE_EDIT_INPUT_SCHEMA_VERSION
+            if ((value.schemaVersion() == RANGE_EDIT_INPUT_SCHEMA_VERSION || value.schemaVersion() == 4 && value.selectionVersion() != null)
                     ? !Objects.equals(value.selectionVersion(), 2) || value.range() == null
                         || encoded.has("path") || encoded.has("startOffset") || encoded.has("endOffset")
                     : encoded.has("selectionVersion") || encoded.has("range")) {
                 throw new BusinessException(Code.CONTENT_REVISION_DATA_INVALID);
             }
-            if (value.executable()
+            if (value.schemaVersion() == 4) {
+                if (value.workspaceInput() == null || value.textInput() != null || value.maximumQuotaUnits() != null
+                        || !("replace".equals(value.operation()) || "insertAfter".equals(value.operation()))
+                        || !Objects.equals(value.textInputHash(), editTextInputs.workspaceHash(value.workspaceInput())))
+                    throw new BusinessException(Code.CONTENT_REVISION_DATA_INVALID);
+            } else if (value.workspaceInput() != null || value.operation() != null || (value.executable()
                     ? value.textInput() == null || value.maximumQuotaUnits() == null
                         || value.maximumQuotaUnits().signum() <= 0
                         || !Objects.equals(value.textInputHash(), textModels.frozenInputHash(value.textInput()))
                     : value.textInput() != null || value.textInputHash() != null
-                        || value.maximumQuotaUnits() != null) {
+                        || value.maximumQuotaUnits() != null)) {
                 throw new BusinessException(Code.CONTENT_REVISION_DATA_INVALID);
             }
-            selectionPatches.replace(value.document(), value.selection(), value.selectedText());
+            if ("insertAfter".equals(value.operation())) selectionPatches.apply(value.document(), value.selection(), "", value.operation());
+            else selectionPatches.replace(value.document(), value.selection(), value.selectedText());
             return value;
         } catch (JsonProcessingException | IllegalArgumentException | BusinessException e) {
             throw new BusinessException(Code.CONTENT_REVISION_DATA_INVALID);
@@ -875,6 +899,12 @@ public class ContentRevisionService {
         requireVersion(body.getVersion(), form.expectedBodyVersion());
         if (same) {
             return workspaceSnapshot(context, item);
+        }
+        if (document.contentType() == CreationContentTypeEnum.ARTICLE) {
+            // 已存原稿可归档，即使本次编辑正是为了移除已失效的素材。恢复时仍校验新工作稿的素材。
+            var history = allocateBody(context, item, snapshot(item, body).document(), body.getId(), body.getBriefVersionId());
+            history.setStatus(ContentRevisionStatusEnum.SUPERSEDED.getValue());
+            bodyMapper.insertRevision(history);
         }
         updateDocument(body, document, json, hash, context.getOperatorUserId());
         if (bodyMapper.updateWorkingRevision(body, form.expectedBodyVersion(), ContentRevisionStatusEnum.WORKING.getValue()) != 1) {
@@ -1171,6 +1201,48 @@ public class ContentRevisionService {
         return snapshot(item, body);
     }
 
+    /** 整稿修订候选沿用正文版本存储；单独记录真实修订基线，不伪造 Brief 生成归因。 */
+    @Transactional(propagation = Propagation.MANDATORY, rollbackFor = Exception.class)
+    public ContentRevisionDTO appendWorkbenchCandidate(WorkspaceRequestContext context, JobExecutionLeaseDTO lease,
+            ContentWorkbenchReviewForm base, ContentDocumentDTO document) {
+        requirePermission(context, WorkspacePermissionEnum.CONTENT_WRITE);
+        jobService.requireExecutionLease(lease, false);
+        if (!BudgetedGenerationTypeEnum.WORKBENCH_REVIEW.getValue().equals(lease.jobType())
+                || !Objects.equals(lease.workspaceId(), context.getWorkspaceId())
+                || !Objects.equals(lease.operatorUserId(), context.getOperatorUserId())
+                || !Objects.equals(base.workspaceId(), context.getWorkspaceId()) || !"humanize".equals(base.operation())) {
+            throw new BusinessException(Code.CONTENT_REVISION_INVALID);
+        }
+        documentService.validate(document, true);
+        var item = requireItem(context, base.contentItemId(), true);
+        requireType(item, document);
+        var original = requireBody(context, item, base.contentBodyId());
+        var previous = bodyMapper.selectOne(Wrappers.<TbContentBody>lambdaQuery()
+                .eq(TbContentBody::getWorkspaceId, context.getWorkspaceId()).eq(TbContentBody::getGenerationJobId, lease.jobId()));
+        if (previous != null) {
+            var previousBase = workbenchCandidateBase(previous);
+            if (!Objects.equals(previous.getBodyHash(), documentService.hash(documentService.encode(document)))
+                    || !Objects.equals(previous.getContentItemId(), item.getId()) || previousBase == null
+                    || !Objects.equals(previousBase.jobId(), lease.jobId()) || !Objects.equals(previousBase.commandId(), lease.commandId())
+                    || !Objects.equals(previousBase.baseBodyId(), base.contentBodyId())
+                    || !Objects.equals(previousBase.baseBodyVersion(), base.expectedBodyVersion())
+                    || !Objects.equals(previousBase.baseBodyHash(), base.expectedBodyHash()))
+                throw new BusinessException(Code.CONTENT_REVISION_CONFLICT);
+            return snapshot(item, previous);
+        }
+        var body = newBody(context, item, document, original.getId(), original.getBriefVersionId());
+        body.setStatus(ContentRevisionStatusEnum.CANDIDATE.getValue());
+        body.setGenerationJobId(lease.jobId());
+        var origin = JsonPayloads.objectNode().put("schemaVersion", 1).put("jobId", lease.jobId().toString())
+                .put("commandId", lease.commandId().toString()).put("baseBodyId", base.contentBodyId().toString())
+                .put("baseBodyVersion", base.expectedBodyVersion().toString()).put("baseBodyHash", base.expectedBodyHash());
+        body.setMetaJson(JsonPayloads.objectNode().set("workbenchReview", origin).toString());
+        bodyMapper.insertRevision(body);
+        advanceHead(context, item);
+        audit(context, item, body, CANDIDATE_ACTION);
+        return snapshot(item, body);
+    }
+
     /**
      * 将明确候选采用为新工作行，只在原工作内容未变时替换当前工作指针。
      *
@@ -1198,9 +1270,12 @@ public class ContentRevisionService {
         }
         requireVersion(item.getVersion(), form.expectedVersion());
         var snapshot = snapshot(item, candidate);
-        var base = snapshot.generation().request();
-        if (!Objects.equals(current.getId(), base.baseBodyId()) || !Objects.equals(current.getVersion(), base.baseBodyVersion())
-                || !Objects.equals(current.getBodyHash(), base.baseBodyHash())) {
+        var reviewBase = workbenchCandidateBase(candidate);
+        Long baseId = reviewBase == null ? snapshot.generation().request().baseBodyId() : reviewBase.baseBodyId();
+        Long baseVersion = reviewBase == null ? snapshot.generation().request().baseBodyVersion() : reviewBase.baseBodyVersion();
+        String baseHash = reviewBase == null ? snapshot.generation().request().baseBodyHash() : reviewBase.baseBodyHash();
+        if (!Objects.equals(current.getId(), baseId) || !Objects.equals(current.getVersion(), baseVersion)
+                || !Objects.equals(current.getBodyHash(), baseHash)) {
             throw new BusinessException(Code.CONTENT_REVISION_CONFLICT, "生成期间工作稿已改变，候选已保留，可复制为另一份作品");
         }
         current.setUpdateUserId(context.getOperatorUserId());
@@ -1280,7 +1355,7 @@ public class ContentRevisionService {
      * @param size 每页 1～50 条
      * @return 轻量版本目录
      */
-    public PageResponseVO<ContentRevisionSummaryDTO> list(WorkspaceRequestContext context, Long contentItemId, int page, int size) {
+    public PageResponseVO<ContentRevisionSummaryDTO> list(WorkspaceRequestContext context, Long contentItemId, int page, int size, boolean historyOnly) {
         requirePermission(context, WorkspacePermissionEnum.CONTENT_READ);
         requireItem(context, contentItemId, false);
         if (page < 1 || size < 1 || size > MAX_PAGE_SIZE) {
@@ -1289,7 +1364,8 @@ public class ContentRevisionService {
         var result = bodyMapper.selectPage(new Page<>(page, size), Wrappers.<TbContentBody>lambdaQuery()
                 .select(TbContentBody::getId, TbContentBody::getContentItemId, TbContentBody::getVersionNo,
                         TbContentBody::getVersion, TbContentBody::getStatus, TbContentBody::getTitle,
-                        TbContentBody::getBodyHash, TbContentBody::getBriefVersionId, TbContentBody::getBaseBodyId)
+                        TbContentBody::getBodyHash, TbContentBody::getBriefVersionId, TbContentBody::getBaseBodyId, TbContentBody::getUpdateTime)
+                .eq(historyOnly, TbContentBody::getStatus, ContentRevisionStatusEnum.SUPERSEDED.getValue())
                 .eq(TbContentBody::getWorkspaceId, context.getWorkspaceId()).eq(TbContentBody::getContentItemId, contentItemId)
                 .in(TbContentBody::getSchemaVersion, ContentDocumentService.SCHEMA_VERSION,
                         ContentDocumentService.RICH_SCHEMA_VERSION, ContentDocumentService.MEDIA_SCHEMA_VERSION,
@@ -1298,7 +1374,7 @@ public class ContentRevisionService {
                 .orderByDesc(TbContentBody::getVersionNo));
         return new PageResponseVO<>(result.getRecords().stream().map(body -> new ContentRevisionSummaryDTO(body.getId(),
                 body.getContentItemId(), body.getVersionNo(), body.getVersion(), status(body.getStatus()), body.getTitle(),
-                body.getBodyHash(), body.getBriefVersionId(), body.getBaseBodyId())).toList(), result.getTotal());
+                body.getBodyHash(), body.getBriefVersionId(), body.getBaseBodyId(), body.getUpdateTime())).toList(), result.getTotal());
     }
 
     private TbContentItem newItem(WorkspaceRequestContext context, String requestId, String requestHash, Long briefId,
@@ -1333,6 +1409,11 @@ public class ContentRevisionService {
                                   Long baseBodyId, Long briefVersionId) {
         documentService.validate(document, false);
         mediaService.validate(context, document);
+        return allocateBody(context, item, document, baseBodyId, briefVersionId);
+    }
+
+    private TbContentBody allocateBody(WorkspaceRequestContext context, TbContentItem item, ContentDocumentDTO document,
+                                       Long baseBodyId, Long briefVersionId) {
         Integer next = item.getNextVersionNo();
         if (next == null || next < 1 || next == Integer.MAX_VALUE) {
             throw new BusinessException(Code.CONTENT_REVISION_CONFLICT);
@@ -1417,7 +1498,14 @@ public class ContentRevisionService {
             throw new BusinessException(Code.CONTENT_REVISION_DATA_INVALID);
         }
         CreativeCandidateProvenanceDTO generation = null;
-        if (state == ContentRevisionStatusEnum.CANDIDATE) {
+        var reviewBase = state == ContentRevisionStatusEnum.CANDIDATE ? workbenchCandidateBase(body) : null;
+        if (state == ContentRevisionStatusEnum.CANDIDATE && reviewBase != null) {
+            if (body.getGenerationJson() != null || body.getGenerationHash() != null
+                    || !Objects.equals(reviewBase.jobId(), body.getGenerationJobId())
+                    || !Objects.equals(reviewBase.baseBodyId(), body.getBaseBodyId())) {
+                throw new BusinessException(Code.CONTENT_REVISION_DATA_INVALID);
+            }
+        } else if (state == ContentRevisionStatusEnum.CANDIDATE) {
             generation = documentService.readGeneration(body.getGenerationJson(), body.getGenerationHash());
             if (generation == null || generation.schemaVersion() != ContentDocumentService.SCHEMA_VERSION
                     || generation.request() == null || generation.request().schemaVersion() != ContentDocumentService.SCHEMA_VERSION
@@ -1440,6 +1528,27 @@ public class ContentRevisionService {
                 body.getVersionNo(), body.getVersion(),
                 state, body.getBodyHash(), body.getBriefVersionId(), body.getBaseBodyId(), body.getFrozenFromItemVersion(), document, generation);
     }
+
+    private WorkbenchCandidateBase workbenchCandidateBase(TbContentBody body) {
+        var meta = JsonPayloads.parseJson(body.getMetaJson());
+        if (meta == null || !meta.has("workbenchReview")) return null;
+        try {
+            var value = meta.get("workbenchReview");
+            if (!value.isObject() || value.size() != 6 || value.path("schemaVersion").asInt() != 1)
+                throw new IllegalArgumentException();
+            var result = new WorkbenchCandidateBase(Long.valueOf(value.path("jobId").asText()),
+                    Long.valueOf(value.path("commandId").asText()), Long.valueOf(value.path("baseBodyId").asText()),
+                    Long.valueOf(value.path("baseBodyVersion").asText()), value.path("baseBodyHash").asText());
+            if (result.jobId() <= 0 || result.commandId() <= 0 || result.baseBodyId() <= 0
+                    || result.baseBodyVersion() < 0 || !result.baseBodyHash().matches("[a-f0-9]{64}"))
+                throw new IllegalArgumentException();
+            return result;
+        } catch (RuntimeException exception) {
+            throw new BusinessException(Code.CONTENT_REVISION_DATA_INVALID);
+        }
+    }
+
+    private record WorkbenchCandidateBase(Long jobId, Long commandId, Long baseBodyId, Long baseBodyVersion, String baseBodyHash) { }
 
     private TbContentItem requireItem(WorkspaceRequestContext context, Long id, boolean lock) {
         if (id == null || id <= 0) {
@@ -1606,6 +1715,7 @@ public class ContentRevisionService {
     private record LegacyIdentity(String action, LegacyContentAdoptForm request) {
     }
 
-    private record EditRequestIdentity(ContentEditSelectionDTO selection, String instruction) {
+    private record EditRequestIdentity(ContentEditSelectionDTO selection, String instruction,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String operation) {
     }
 }

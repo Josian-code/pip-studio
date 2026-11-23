@@ -378,7 +378,6 @@ export function usePreviewInteractionBinder(options: PreviewInteractionBinderOpt
     if (!selected) return false;
     if (event && !eventTargetIntersectsRange(event, selected.range)) return false;
     clearClickFocusTimer();
-    callbacks.clearPreviewContextMenu();
     callbacks.clearPreviewImageResizeControls();
     setSelectedImageOnlyIndex(null);
     callbacks.setActivePreviewNode(closestTemplateAssetPreviewNode(selected.target) || selected.target);
@@ -627,6 +626,7 @@ export function usePreviewInteractionBinder(options: PreviewInteractionBinderOpt
     };
 
     const onContextMenu = (event: MouseEvent) => {
+      if (!isInlineEditEnabled()) return;
       const target = callbacks.previewSourceTargetNode(event);
       if (!isDomElement(target)) return;
       event.preventDefault();
@@ -637,7 +637,8 @@ export function usePreviewInteractionBinder(options: PreviewInteractionBinderOpt
       callbacks.openPreviewContextMenu(doc, target, event);
     };
 
-    const onMouseUp = () => {
+    const onMouseUp = (event: MouseEvent) => {
+      if (event.button !== 0 || event.ctrlKey || closestFromTarget(event.target, ".pip-preview-context-menu")) return;
       scheduleRememberSelectedInlinePreviewRange(doc);
     };
 

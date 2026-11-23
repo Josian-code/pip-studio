@@ -17,7 +17,7 @@ public record CreativeRequirementMergeDTO(
         @Schema(description = "已发现的结构或字面冲突，不代表完成语义和安全检查")
         List<CreativeBriefIssueEnum> issues,
         @JsonInclude(JsonInclude.Include.NON_NULL)
-        @Schema(description = "本次实际采用的文本或图片软偏好，来源账号；本次明确表达和技术尺寸优先")
+        @Schema(description = "本次实际采用的文本或图片软偏好，按本次明确输入逐字段覆盖账号，技术尺寸另行校验")
         AccountProfileSpecDTO.MediaPreferences mediaPreferences,
         @JsonInclude(JsonInclude.Include.NON_NULL)
         @Schema(description = "本次采用的账号/平台图片默认，比例在冻结时解析为真实像素；未来形式不采用")

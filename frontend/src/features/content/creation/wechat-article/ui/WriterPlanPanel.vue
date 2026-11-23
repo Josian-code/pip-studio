@@ -54,7 +54,7 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <WriterResultPanel title="文章规划" subtitle="章节、插图和内容重点" variant="plan">
+  <WriterResultPanel :title="plan || planningActive ? '创作思路' : '文章大纲'" variant="plan">
     <WriterPlanSidebar
       :plan="plan"
       :highlights="highlights"

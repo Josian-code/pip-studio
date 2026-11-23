@@ -70,6 +70,16 @@ public class ContentDocumentService {
             throw new BusinessException(Code.CONTENT_REVISION_INVALID);
         }
         var codec = codecRegistry.resolve(document);
+        if (document.contentPlan() != null) {
+            if (document.contentType() != com.pip.studio.common.enums.CreationContentTypeEnum.ARTICLE) {
+                throw new BusinessException(Code.CONTENT_REVISION_INVALID);
+            }
+            try {
+                ArticleContentPlanService.validate(document.contentPlan());
+            } catch (BusinessException exception) {
+                throw new BusinessException(Code.CONTENT_REVISION_INVALID);
+            }
+        }
         for (String text : List.of(document.title(), document.summary(), document.markdown())) {
             if (text.indexOf('\0') >= 0 || !StandardCharsets.UTF_8.newEncoder().canEncode(text)) {
                 throw new BusinessException(Code.CONTENT_REVISION_INVALID);

@@ -665,7 +665,8 @@ public class TemplateService {
      */
     TemplatePayloadObject templateLibraryPayload(WorkspaceRequestContext context, UserRefDTO user) {
         Long userId = user.userId();
-        PlatformAccountShellDTO account = platformAccountService.activeShell(userId);
+        PlatformAccountShellDTO account = context != null && context.getActivePlatformAccountId() == null
+                ? null : platformAccountService.activeShell(userId);
         Long workspaceId = workspaceId(context, user, account);
         TemplatePayloadObject library = rawTemplateLibraryPayload(workspaceId, account == null ? null : account.getId());
         TemplatePayloadObject result = new TemplatePayloadObject();

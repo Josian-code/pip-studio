@@ -21,6 +21,8 @@ public class ModelProfileItemVO {
     @Schema(description = "模型供应商或协议")
     String provider;
 
+    String presetKey;
+
     @Schema(description = "模型 Base URL")
     String baseUrl;
 

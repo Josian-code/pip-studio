@@ -501,7 +501,8 @@ public class HotspotRefreshOrchestrationService {
      * @param channelKey 渠道 key
      * @return 刷新任务提交结果
      */
-    @Transactional(rollbackFor = Exception.class)
+    // First-follow submission runs in afterCommit; it needs its own commit for the worker to see the Job.
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
     public HotspotRefreshVO submitSourceRefreshJob(WorkspaceRequestContext context, String channelKey) {
         WorkspaceRequestContext safeContext = refreshContext(context);
         TbInspirationChannel channel = requireAdminChannel(channelKey);

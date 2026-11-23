@@ -86,7 +86,7 @@ class InspirationSourceAlignmentTest {
         var fetch = mock(HotspotSourceFetchService.class);
         var persistence = mock(InspirationCustomSubscriptionPersistenceService.class);
         var service = new InspirationChannelCatalogService(fetch, identity, persistence, null);
-        when(fetch.fetchResult(any(), eq(5))).thenReturn(new HotspotFetchResult(
+        when(fetch.previewResult(org.mockito.ArgumentMatchers.isNull(), any(), eq(30))).thenReturn(new HotspotFetchResult(
                 "preview", "", "", List.of(), false, false, "", "", "", "",
                 """
                 {"feedParsed":true,"resolvedFeedUrl":"http://localhost:1200/tophub/WnBe01o371",
@@ -101,7 +101,7 @@ class InspirationSourceAlignmentTest {
         assertThat(result.getSampleCount()).isZero();
         assertThat(result.getIconUrl()).isEqualTo("https://example.com/icon.png");
         var captured = ArgumentCaptor.forClass(HotspotFetchChannelDTO.class);
-        verify(fetch).fetchResult(captured.capture(), eq(5));
+        verify(fetch).previewResult(org.mockito.ArgumentMatchers.isNull(), captured.capture(), eq(30));
         assertThat(captured.getValue().rawConfigJson()).contains("\"route\":\"/tophub/WnBe01o371\"").doesNotContain("feedUrl");
         var provider = new HotspotSubscriptionProviderProperties();
         provider.setRsshubBaseUrl("http://localhost:1200");

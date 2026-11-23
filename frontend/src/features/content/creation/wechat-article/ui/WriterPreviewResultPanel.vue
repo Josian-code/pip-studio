@@ -74,7 +74,7 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <WriterResultPanel title="预览区" variant="preview" body-class="writer-preview-result-body">
+  <WriterResultPanel title="正文编辑" variant="preview" body-class="writer-preview-result-body">
     <template #actions>
       <div class="writer-preview-head-actions">
         <AppButton
@@ -96,8 +96,7 @@ const emit = defineEmits<{
         <AppButton
           v-else-if="editorReady"
           class="writer-save-draft-button"
-          type="primary"
-          size="large"
+          size="small"
           :loading="saveLoading"
           :disabled="saveDisabled"
           @click="emit('save-draft')"

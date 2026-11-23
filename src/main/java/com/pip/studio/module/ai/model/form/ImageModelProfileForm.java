@@ -19,6 +19,9 @@ public class ImageModelProfileForm {
     @Schema(description = "图片模型服务商")
     private String provider;
 
+    @jakarta.validation.constraints.Pattern(regexp = "[a-zA-Z0-9_.-]{0,100}")
+    private String presetKey;
+
     @Schema(description = "模型 Base URL")
     private String baseUrl;
 

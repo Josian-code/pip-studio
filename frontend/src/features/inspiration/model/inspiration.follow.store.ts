@@ -1,9 +1,11 @@
-import { defineStore } from "pinia";
+import { acceptHMRUpdate, defineStore } from "pinia";
 
 import {
   cancelInspirationFollow,
   createInspirationFollow,
   listInspirationFollows,
+  listInspirationSubscriptions,
+  listInspirationImageMedia,
   updateInspirationFollow,
 } from "../api/subscription.api";
 import type {
@@ -11,6 +13,8 @@ import type {
   InspirationFollow,
   InspirationTargetId,
   InspirationSubscriptionSettings,
+  InspirationImageMediaPage,
+  InspirationSubscriptionPage,
 } from "../api";
 
 interface FollowRequest {
@@ -18,7 +22,13 @@ interface FollowRequest {
   workspaceKey: string;
 }
 
+export const SUBSCRIPTION_PAGE_SIZE = 30;
+
+type FirstPage = { type: "image"; page: InspirationImageMediaPage }
+  | { type: Exclude<InspirationContentType, "image">; page: InspirationSubscriptionPage };
+
 interface InspirationFollowState {
+  firstPage: (FirstPage & { channelId: string }) | null;
   follows: InspirationFollow[];
   followsError: string;
   followsLoaded: boolean;
@@ -43,6 +53,7 @@ function sortFollows(follows: InspirationFollow[]) {
 /** 当前 Workspace 的收藏平台、订阅频道和菜单状态。 */
 export const useInspirationFollowStore = defineStore("inspiration-follow", {
   state: (): InspirationFollowState => ({
+    firstPage: null,
     follows: [],
     followsError: "",
     followsLoaded: false,
@@ -50,6 +61,30 @@ export const useInspirationFollowStore = defineStore("inspiration-follow", {
     workspaceKey: "",
   }),
   actions: {
+    async prepareFirstPage(channelId: InspirationTargetId, type: InspirationContentType, hasSamples: boolean,
+                           current: () => boolean) {
+      const workspace = this.workspaceKey;
+      this.firstPage = null;
+      if (!hasSamples) return;
+      const query = { channelId, inspirationType: type, limit: SUBSCRIPTION_PAGE_SIZE };
+      // The worker commits real item IDs. Keep the preview open during this short handoff.
+      for (const delay of [0, 250, 500, 1000, 1500]) {
+        if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+        if (workspace !== this.workspaceKey || !current()) return;
+        let batch: FirstPage;
+        try {
+          batch = type === "image" ? { type, page: await listInspirationImageMedia(query) }
+            : { type, page: await listInspirationSubscriptions(query) };
+        } catch {
+          return; // Following already succeeded. Normal list loading can retry.
+        }
+        if (workspace !== this.workspaceKey || !current()) return;
+        if (batch.page.items.length) {
+          this.firstPage = { ...batch, channelId: String(channelId) };
+          return;
+        }
+      }
+    },
     /** 切换 Workspace 时清理关注菜单和请求状态。 */
     activateWorkspace(workspaceKey: string) {
       if (workspaceKey === this.workspaceKey) return;
@@ -176,3 +211,7 @@ export const useInspirationFollowStore = defineStore("inspiration-follow", {
     },
   },
 });
+
+if (import.meta.hot) {
+  import.meta.hot.accept(acceptHMRUpdate(useInspirationFollowStore, import.meta.hot));
+}

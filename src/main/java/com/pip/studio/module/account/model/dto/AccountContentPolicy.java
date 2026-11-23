@@ -86,8 +86,8 @@ public final class AccountContentPolicy {
         return new AccountContentDefaultsDTO(
                 types.contains("article") ? new AccountContentDefaultsDTO.Article(
                         fallback(article == null ? null : article.targetWords(), 800),
-                        fallback(article == null ? null : article.paragraphCount(), 6),
-                        fallback(article == null ? null : article.imageCount(), 3)) : null,
+                        article == null ? null : article.paragraphCount(),
+                        article == null ? null : article.imageCount()) : null,
                 types.contains("image") ? new AccountContentDefaultsDTO.Image(
                         fallback(image == null ? null : image.canvas(), canvas), fallback(image == null ? null : image.imageCount(), 3)) : null,
                 types.contains("video") ? new AccountContentDefaultsDTO.Video(

@@ -4,7 +4,7 @@ import { CircleX, Copy, FlaskConical, HelpCircle, LoaderCircle, Mic2, Pencil, Pl
 
 import { AppButton, AppSelect, AppTag, AppTooltip } from "@/shared/ui";
 import ModelProfileCard from "./ModelProfileCard.vue";
-import { MODEL_SETTING_TYPES, modelSettingTypeMeta, normalizeModelSettingType } from "../config";
+import { MODEL_SETTING_TYPES, modelSettingTypeMeta, normalizeModelSettingType, providerForProfile, type ModelProviderPreset } from "../config";
 import { profileBaseUrlLabel } from "../lib/modelProfiles";
 import type { ModelSettingType } from "../config";
 import type { ModelProfilePayload } from "../api";
@@ -29,6 +29,7 @@ const executorLlmProfileId = defineModel("executorLlmProfileId", {
 });
 
 interface ModelSettingsPanelProps {
+  catalog?: ModelProviderPreset[];
   activeLlmProfileId?: string | undefined;
   activeImageProfileId?: string | undefined;
   imageProfiles?: ModelProfile[] | undefined;
@@ -41,6 +42,7 @@ interface ModelSettingsPanelProps {
 }
 
 const props = withDefaults(defineProps<ModelSettingsPanelProps>(), {
+  catalog: () => [],
   activeLlmProfileId: "",
   activeImageProfileId: "",
   imageProfiles: () => [],
@@ -254,6 +256,7 @@ watch(
           <div class="model-card-grid">
             <ModelProfileCard
               v-for="profile in llmProfiles"
+              :preset="providerForProfile(catalog, 'llm', profile)"
               :key="profile.id || profile.model || profile.name || `llm-${profile.provider || 'profile'}`"
               :profile="profile"
               :provider-label="optionLabel(protocolOptions, profile.provider)"
@@ -390,6 +393,7 @@ watch(
           <div class="model-card-grid">
             <ModelProfileCard
               v-for="profile in imageProfiles"
+              :preset="providerForProfile(catalog, 'image', profile)"
               :key="profile.id || profile.model || profile.name || `image-${profile.provider || 'profile'}`"
               :profile="profile"
               :provider-label="optionLabel(imageProtocolOptions, profile.provider)"

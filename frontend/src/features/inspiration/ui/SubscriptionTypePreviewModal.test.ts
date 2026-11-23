@@ -38,6 +38,21 @@ describe("SubscriptionTypePreviewModal", () => {
     expect(covers[1]?.querySelector<HTMLImageElement>(".hotspot-cover__platform-logo")?.src)
       .toContain("/assets/images/platform-logos/twitter.svg");
   });
+
+  it("renders only the first five entries without truncating the subscription batch", async () => {
+    const items = Array.from({ length: 30 }, (_, index) => previewItem(index + 1, ""));
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    app = createApp({
+      render: () => h(SubscriptionTypePreviewModal, { open: true, selectedType: "article", previewItems: items }),
+    });
+    app.mount(host);
+    await vi.waitFor(() => {
+      const titles = document.body.querySelectorAll(".inspiration-preview-article-list article strong");
+      expect(Array.from(titles, title => title.textContent)).toEqual(items.slice(0, 5).map(item => item.title));
+    });
+    expect(items).toHaveLength(30);
+  });
 });
 
 function previewItem(itemId: number, coverSourceUrl: string): InspirationSubscriptionItem {

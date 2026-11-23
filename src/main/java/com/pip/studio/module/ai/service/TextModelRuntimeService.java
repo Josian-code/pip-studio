@@ -9,6 +9,7 @@ import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.util.JsonPayloads;
 import com.pip.studio.module.ai.model.dto.ModelProfileSnapshot;
 import com.pip.studio.module.ai.model.dto.TextModelInvocationDTO;
+import com.pip.studio.module.ai.model.dto.WorkspaceTextStepInputDTO;
 import com.pip.studio.module.audit.service.AuditLogService;
 import com.pip.studio.module.external.ai.model.dto.TextModelCallRequestDTO;
 import com.pip.studio.module.external.ai.model.dto.TextModelCallResultDTO;
@@ -226,12 +227,37 @@ public class TextModelRuntimeService {
                                                boolean stream, Consumer<String> chunkConsumer) {
         WorkspaceRequestContext checked = requireContext(context, true);
         ObjectNode profile = resolveProfilePayload(checked, role);
+        return executeProfile(checked, role, profile, systemPrompt, userPrompt, temperature, maxTokens,
+                timeoutSeconds, stream, chunkConsumer);
+    }
+
+    /** 执行已经确认的空间模型版本，不读取后来变更的角色默认，不回退托管服务。 */
+    public TextModelInvocationDTO invokeFrozenText(WorkspaceRequestContext context, WorkspaceTextStepInputDTO input) {
+        WorkspaceRequestContext checked = requireContext(context, true);
+        var model = input.model();
+        var profile = modelProfileService.resolveFrozenTextProfilePayload(checked.getWorkspaceId(),
+                model.configurationId(), model.configurationVersion());
+        return executeProfile(checked, model.role().getValue(), profile, input.systemPrompt(), input.userPrompt(),
+                input.temperature(), input.maxOutputTokens(), input.timeoutSeconds(), false, null, Boolean.TRUE.equals(input.webSearch()));
+    }
+
+    private TextModelInvocationDTO executeProfile(WorkspaceRequestContext checked, String role, ObjectNode profile,
+            String systemPrompt, String userPrompt, double temperature, int maxTokens, int timeoutSeconds,
+            boolean stream, Consumer<String> chunkConsumer) {
+        return executeProfile(checked, role, profile, systemPrompt, userPrompt, temperature, maxTokens, timeoutSeconds,
+                stream, chunkConsumer, false);
+    }
+
+    private TextModelInvocationDTO executeProfile(WorkspaceRequestContext checked, String role, ObjectNode profile,
+            String systemPrompt, String userPrompt, double temperature, int maxTokens, int timeoutSeconds,
+            boolean stream, Consumer<String> chunkConsumer, boolean webSearch) {
         List<String> missing = missingRequiredFields(profile);
         if (!missing.isEmpty()) {
             throw new BusinessException(Code.TEXT_MODEL_CONFIG_INVALID);
         }
         int safeTimeout = Math.max(timeoutSeconds, MIN_TIMEOUT_SECONDS);
-        TextModelCallRequestDTO request = textModelCallRequest(profile, systemPrompt, userPrompt, temperature, maxTokens, safeTimeout, stream);
+        TextModelCallRequestDTO request = textModelCallRequest(profile, systemPrompt, userPrompt, temperature, maxTokens, safeTimeout, stream)
+                .withWebSearch(webSearch);
         AtomicReference<TextModelCallEvidenceDTO> evidence = new AtomicReference<>();
         long startedAt = System.nanoTime();
         String failureReason = "";
@@ -247,7 +273,7 @@ public class TextModelRuntimeService {
                 throw new BusinessException(Code.TEXT_MODEL_NO_CONTENT);
             }
             status = STATUS_SUCCEEDED;
-            return new TextModelInvocationDTO(result.protocol(), reply, result.evidence());
+            return new TextModelInvocationDTO(result.protocol(), reply, result.evidence(), result.webSearch());
         } catch (BusinessException ex) {
             if (failureReason.isEmpty()) {
                 failureReason = String.valueOf(ex.getCodeInt());

@@ -12,6 +12,7 @@ import com.pip.studio.common.util.JsonPayloads;
 import com.pip.studio.module.ai.model.dto.ManagedImageStepInputDTO;
 import com.pip.studio.module.ai.service.ManagedImageModelInvocationService;
 import com.pip.studio.module.ai.service.ManagedImageStepQuoteService;
+import com.pip.studio.module.ai.service.WorkspaceImageModelInvocationService;
 import com.pip.studio.module.billing.model.dto.CreationBudgetPolicyDTO;
 import com.pip.studio.module.billing.model.dto.QuotaImageReceiptDTO;
 import com.pip.studio.module.billing.model.dto.QuotaImageStepRecordDTO;
@@ -65,6 +66,7 @@ class ContentImageEditServiceTest {
     @Mock private TbContentImageEditCandidateMapper candidates;
     @Mock private ManagedImageStepQuoteService quotes;
     @Mock private ManagedImageModelInvocationService models;
+    @Mock private WorkspaceImageModelInvocationService workspaceModels;
     @Mock private ImmutableImageService images;
     @Mock private CommandService commands;
     @Mock private JobService jobs;

@@ -60,7 +60,7 @@ class InspirationChannelCatalogServiceTest {
         when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
         when(identityService.canonicalSourceUrl("https://example.com/feed.xml"))
                 .thenReturn("https://example.com/feed.xml");
-        when(fetchService.fetchResult(any(), eq(5))).thenReturn(
+        when(fetchService.previewResult(any(), any(), eq(30))).thenReturn(
                 new HotspotFetchResult(
                         "custom-rss-validation",
                         "Example Feed",
@@ -106,7 +106,7 @@ class InspirationChannelCatalogServiceTest {
         InspirationFollowVO actual = service.createCustomSubscription(context, form);
 
         InOrder order = inOrder(fetchService, persistenceService);
-        order.verify(fetchService).fetchResult(any(), eq(5));
+        order.verify(fetchService).previewResult(any(), any(), eq(30));
         order.verify(persistenceService).createOrReuse(
                 context,
                 "https://feeds.example.com/main.xml",
@@ -130,7 +130,7 @@ class InspirationChannelCatalogServiceTest {
                 .thenReturn("https://example.com");
         when(identityService.canonicalSourceUrl("https://example.com/feed.xml"))
                 .thenReturn("https://example.com/feed.xml");
-        when(fetchService.fetchResult(any(), eq(5)))
+        when(fetchService.previewResult(any(), any(), eq(30)))
                 .thenReturn(feedResult("{\"resolvedFeedUrl\":\"https://example.com/feed.xml\"}"))
                 .thenReturn(feedResult("""
                         {
@@ -158,7 +158,7 @@ class InspirationChannelCatalogServiceTest {
         when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
         when(identityService.canonicalSourceUrl("https://example.com"))
                 .thenReturn("https://example.com");
-        when(fetchService.fetchResult(any(), eq(5))).thenThrow(
+        when(fetchService.previewResult(any(), any(), eq(30))).thenThrow(
                 new BusinessException(
                         Code.HOTSPOT_SOURCE_EMPTY_RESULT,
                         "页面没有发现 RSS"

@@ -3,8 +3,10 @@ package com.pip.studio.module.content.model.dto;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 
@@ -33,7 +35,46 @@ public record CreativeRequirementsDTO(
         @JsonInclude(JsonInclude.Include.NON_NULL)
         @Positive @Max(100000) @Schema(description = "本次建议正文字数，null 继承账号图文默认") Integer targetWords,
         @JsonInclude(JsonInclude.Include.NON_NULL)
-        @Positive @Max(500) @Schema(description = "本次建议段落数，null 继承账号图文默认") Integer paragraphCount) {
+        @PositiveOrZero @Max(500) @Schema(description = "历史段落目标，0 明确按内容安排，null 继承账号默认") Integer paragraphCount,
+        @Valid @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(description = "本次文字或图片表达偏好，逐字段继承账号；空字符串明确清空，不写回账号")
+        MediaPreferences mediaPreferences,
+        @JsonInclude(JsonInclude.Include.NON_NULL) @PositiveOrZero @Max(20) Integer articleImageCount) {
+    public CreativeRequirementsDTO(String positioning, String audience, String domain, String languageTag, String writingPersona,
+            String writingStyle, String visualStyle, String tone, String notes, List<String> topics, List<String> avoidTerms,
+            List<String> mustPreserve, Integer widthPx, Integer heightPx, Integer imageCount, Boolean requestTranscript,
+            Integer targetWords, Integer paragraphCount, MediaPreferences mediaPreferences) {
+        this(positioning, audience, domain, languageTag, writingPersona, writingStyle, visualStyle, tone, notes, topics,
+                avoidTerms, mustPreserve, widthPx, heightPx, imageCount, requestTranscript, targetWords, paragraphCount, mediaPreferences, null);
+    }
+    /** 只开放已有生产消费者的字段；未选形式的模块保留输入但不进入本次生成。 */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record MediaPreferences(
+            @Valid @Schema(description = "本次文字结构、篇幅与引用表达") TextPreferences text,
+            @Valid @Schema(description = "本次图片风格与构图") ImagePreferences image) { }
+
+    /** 表达手法仍由 writingStyle 表示，以下字段分别控制结构、篇幅和引用。 */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record TextPreferences(
+            @Size(max = 1000) @Schema(description = "本次正文结构，null 继承，空字符串清空") String structure,
+            @Size(max = 1000) @Schema(description = "本次篇幅描述，null 继承，精确字数另由 targetWords 表示") String lengthPreference,
+            @Size(max = 1000) @Schema(description = "本次引用表达，null 继承，空字符串清空") String referenceStyle) { }
+
+    /** 同时提供本次 style 与通用 visualStyle 时，图片专用 style 优先，避免冲突。 */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record ImagePreferences(
+            @Size(max = 1000) @Schema(description = "本次图片风格，优先于通用 visualStyle；空字符串清空") String style,
+            @Size(max = 1000) @Schema(description = "本次图片构图，null 继承，空字符串清空") String composition) { }
+
+    /** 保持历史有类型规格调用与序列化，旧输入没有本次媒介偏好字段。 */
+    public CreativeRequirementsDTO(
+            String positioning, String audience, String domain, String languageTag, String writingPersona,
+            String writingStyle, String visualStyle, String tone, String notes, List<String> topics,
+            List<String> avoidTerms, List<String> mustPreserve, Integer widthPx, Integer heightPx, Integer imageCount,
+            Boolean requestTranscript, Integer targetWords, Integer paragraphCount) {
+        this(positioning, audience, domain, languageTag, writingPersona, writingStyle, visualStyle, tone, notes,
+                topics, avoidTerms, mustPreserve, widthPx, heightPx, imageCount, requestTranscript, targetWords, paragraphCount, null);
+    }
     /** 保持历史输入序列化和现有转写调用方，不给旧快照增加字段。 */
     public CreativeRequirementsDTO(
             String positioning, String audience, String domain, String languageTag, String writingPersona,

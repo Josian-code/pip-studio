@@ -1,3 +1,4 @@
+import { useWriterWorkbenchHost } from "./writerWorkbenchHost";
 import { computed, nextTick, ref, type Ref } from "vue";
 
 import {
@@ -176,6 +177,7 @@ function insertTextIntoPreviewRange(range: Range | null | undefined, text: unkno
 }
 
 export function usePreviewAiActions(options: PreviewAiActionsOptions = {}) {
+  const host = useWriterWorkbenchHost();
   const {
     stream = { articleTitle: "", markdown: "" },
     state = {
@@ -229,7 +231,7 @@ export function usePreviewAiActions(options: PreviewAiActionsOptions = {}) {
     previewAiTargetNode = node;
     previewAiSavedRange =
       preset.operation === "rewrite"
-        ? selectedRange || createNodeContentsRange(node)
+        ? (selectedText ? selectedRange : createNodeContentsRange(node))
         : selectedRange || createNodeEndRange(node);
     previewAiSelectedText.value = preset.operation === "rewrite" ? selectedText || fullText : selectedText;
     previewAiMode.value = mode;
@@ -255,6 +257,33 @@ export function usePreviewAiActions(options: PreviewAiActionsOptions = {}) {
     previewAiLoading.value = true;
     const context = previewAiContext(node, selectedText);
     try {
+      if (host) {
+        if (host.readOnly.value || host.saving.value) return;
+        const prefix = node.ownerDocument.createRange();
+        prefix.selectNodeContents(node);
+        prefix.setEnd(range.startContainer, range.startOffset);
+        const selectionStart = prefix.toString().length;
+        const generated = await host.assist({
+          mode: previewAiMode.value,
+          operation: preset.operation,
+          instruction: previewAiInstruction.value || preset.prompt,
+          selectedText,
+          contextBefore: context.before,
+          contextAfter: context.after,
+          html: stream.markdown,
+          blockIndex: Number(node.getAttribute("data-preview-source-index")),
+          blockText: node.textContent || "",
+          selectionStart,
+          selectionEnd: selectionStart + range.toString().length,
+        });
+        if (generated) {
+          insertTextIntoPreviewRange(range, generated, node);
+          focusPreviewEditableNode(node, { placeCaret: false });
+          commitInlinePreviewEdit();
+        }
+        previewAiOpen.value = false;
+        return;
+      }
       const result = await assistArticleContent(stream.articleId, {
         operation: preset.operation,
         instruction: previewAiInstruction.value || preset.prompt,

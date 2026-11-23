@@ -55,6 +55,12 @@ const emit = defineEmits<{
   background: #f5f5ff;
 }
 
+.rte-toolbar-button :deep(svg) {
+  width: 17px;
+  height: 17px;
+  stroke-width: 1.6;
+}
+
 .rte-toolbar-button:disabled {
   cursor: not-allowed;
   opacity: 0.45;

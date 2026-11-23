@@ -3,7 +3,6 @@ import { createPinia } from "pinia";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { gsap } from "gsap";
 import { pageWorkspacePlatforms } from "../api/account-directory.api";
-import { platformPickerEntries } from "@/entities/platform";
 import AccountPlatformPicker from "./AccountPlatformPicker.vue";
 
 vi.mock("../api/account-directory.api", () => ({ pageWorkspacePlatforms: vi.fn() }));
@@ -27,7 +26,9 @@ async function mountPicker(readonly = false) {
       allowAddAccount: true, allowPrepare: false, allowSubmit: false },
     { platformKey: "linkedin", name: "LinkedIn", catalogAvailable: true, status: "active", accountCount: 0,
       allowAddAccount: true, allowPrepare: false, allowSubmit: false },
-  ], totalCount: 2 });
+    { platformKey: "server_only", name: "后台新增平台", catalogAvailable: true, status: "active", accountCount: 0,
+      allowAddAccount: true, allowPrepare: false, allowSubmit: false },
+  ], totalCount: 3 });
   const host = document.createElement("div");
   document.body.appendChild(host);
   app = createApp({ render: () => h(AccountPlatformPicker, { workspaceId: "10", visible: true, readonly, onSelect: selected }) });
@@ -51,21 +52,23 @@ afterEach(() => {
 });
 
 describe("平台入口搜索和悬浮动效", () => {
-  it("shows the same complete ordered catalog as creation without depending on configured platforms", async () => {
+  it("uses backend names and order, including server-only entries, and searches the backend", async () => {
     const host = await mountPicker();
     expect([...host.querySelectorAll(".account-platform-choice strong")].map((node) => node.textContent))
-      .toEqual(platformPickerEntries.map((entry) => entry.label));
-    expect(host.querySelectorAll(".account-platform-choice")).toHaveLength(41);
+      .toEqual(["微信公众号", "LinkedIn", "后台新增平台"]);
+    expect(host.querySelectorAll(".account-platform-choice")).toHaveLength(3);
     expect(host.querySelector(".account-platform-group-label")).toBeNull();
     expect(host.querySelector('button[type="submit"]')?.classList.contains("app-button-primary-gradient")).toBe(true);
-    expect(pageWorkspacePlatforms).not.toHaveBeenCalled();
+    expect(pageWorkspacePlatforms).toHaveBeenCalledWith(expect.objectContaining({ onlyMine: false, size: 20, page: 1 }), expect.any(AbortSignal));
+    vi.mocked(pageWorkspacePlatforms).mockResolvedValue({ records: [], totalCount: 0 });
     const input = host.querySelector<HTMLInputElement>("input")!;
     input.value = "公众号";
     input.dispatchEvent(new Event("input", { bubbles: true }));
     await nextTick();
     host.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
-    expect([...host.querySelectorAll(".account-platform-choice strong")].map((node) => node.textContent))
-      .toEqual(["公众号"]);
+    await flush();
+    expect(pageWorkspacePlatforms).toHaveBeenLastCalledWith(expect.objectContaining({ query: "公众号", page: 1 }), expect.any(AbortSignal));
+    expect(host.textContent).toContain("没有匹配的平台");
   });
 
   it("checks the selected platform in the current workspace before allowing account creation", async () => {
@@ -81,11 +84,11 @@ describe("平台入口搜索和悬浮动效", () => {
   it("keeps unconfigured platforms visible and explains why an account cannot be added", async () => {
     const host = await mountPicker();
     vi.mocked(pageWorkspacePlatforms).mockResolvedValue({ records: [], totalCount: 0 });
-    host.querySelector<HTMLButtonElement>('button[title="豆瓣"]')!.click();
+    host.querySelector<HTMLButtonElement>('button[title="后台新增平台"]')!.click();
     await flush();
-    expect(host.textContent).toContain("豆瓣尚未配置，暂不可新增账号");
+    expect(host.textContent).toContain("后台新增平台尚未配置，暂不可新增账号");
     expect(selected).not.toHaveBeenCalled();
-    expect(host.querySelectorAll(".account-platform-choice")).toHaveLength(41);
+    expect(host.querySelectorAll(".account-platform-choice")).toHaveLength(3);
   });
 
   it("preserves server-side disabled-platform gates", async () => {
@@ -154,7 +157,7 @@ it("公众号直接进入账号配置，不弹出三种模式选择", async () =
   const host = await mountPicker();
   expect(host.querySelector('button[title="贴图号"]')).toBeNull();
   expect(host.querySelector('button[title="微信视频号"]')).toBeNull();
-  host.querySelector<HTMLButtonElement>('button[title="公众号"]')!.click();
+  host.querySelector<HTMLButtonElement>('button[title="微信公众号"]')!.click();
   await flush();
   expect(document.querySelector('[role="dialog"]')).toBeNull();
   expect(selected).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ platformKey: "wechat_mp" }));

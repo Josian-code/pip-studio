@@ -141,6 +141,7 @@ export function useNewArticlePreviewDialogActions(options: PreviewDialogActionsO
 
   const previewImageActions = usePreviewImageActions({
     stream,
+    getTargetIndex: resolvePreviewInsertTargetIndex,
     state: {
       previewImageFileInput: state.previewImageFileInput,
       previewImageOpen: state.previewImageOpen,

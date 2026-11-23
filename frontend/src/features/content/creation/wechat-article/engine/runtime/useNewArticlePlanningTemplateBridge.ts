@@ -16,6 +16,7 @@ export function useNewArticlePlanningTemplateBridge(options: NewArticlePlanningT
   const { form, payload, previewToolbarFontSizeValue, route, stream } = options;
   const { articleCreationModeEntries, editingArticleId, isEditingDraft, modeCopy } = useNewArticleRouteState(route);
   const streamPlanState = useStreamPlanState({
+    outlineSource: options.outlineSource,
     stream,
     form,
     editingArticleId,

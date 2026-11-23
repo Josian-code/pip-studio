@@ -32,29 +32,45 @@ public record ContentDocumentDTO(
         @JsonInclude(JsonInclude.Include.NON_EMPTY)
         @Size(max = 20)
         @Schema(description = "视频/音频成品的不可变媒体资产证据；图文和图片组必须为空")
-        List<@NotNull @Valid MediaAssetRef> mediaAssets) {
+        List<@NotNull @Valid MediaAssetRef> mediaAssets,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(description = "独立规划阶段产生的本篇创作思路、正文节、组件和配图计划；不代表媒体已生成")
+        JsonNode contentPlan) {
 
     /** 原 Markdown 调用仍使用版本 1 的原编码；新增空字段不改变原请求摘要。 */
     public ContentDocumentDTO(Integer schemaVersion, CreationContentTypeEnum contentType, String presentationSubtype,
                               String title, String summary, String markdown, List<MediaRef> media) {
-        this(schemaVersion, contentType, presentationSubtype, title, summary, markdown, media, null, null);
+        this(schemaVersion, contentType, presentationSubtype, title, summary, markdown, media, null, null, null);
     }
 
     /** 保持旧富文本构造调用的二进制兼容；新媒体证据通过完整构造器传入。 */
     public ContentDocumentDTO(Integer schemaVersion, CreationContentTypeEnum contentType, String presentationSubtype,
                               String title, String summary, String markdown, List<MediaRef> media, JsonNode richText) {
-        this(schemaVersion, contentType, presentationSubtype, title, summary, markdown, media, richText, null);
+        this(schemaVersion, contentType, presentationSubtype, title, summary, markdown, media, richText, null, null);
+    }
+
+    /** 历史媒体调用不需要规划字段，原序列化结果保持不变。 */
+    public ContentDocumentDTO(Integer schemaVersion, CreationContentTypeEnum contentType, String presentationSubtype,
+                              String title, String summary, String markdown, List<MediaRef> media, JsonNode richText,
+                              List<MediaAssetRef> mediaAssets) {
+        this(schemaVersion, contentType, presentationSubtype, title, summary, markdown, media, richText, mediaAssets, null);
     }
 
     public ContentDocumentDTO {
         media = media == null ? null : List.copyOf(media);
         richText = richText == null ? null : richText.deepCopy();
         mediaAssets = mediaAssets == null ? List.of() : List.copyOf(mediaAssets);
+        contentPlan = contentPlan == null ? null : contentPlan.deepCopy();
     }
 
     @Override
     public JsonNode richText() {
         return richText == null ? null : richText.deepCopy();
+    }
+
+    @Override
+    public JsonNode contentPlan() {
+        return contentPlan == null ? null : contentPlan.deepCopy();
     }
 
     /** 角色归 content 管理；证据在写入/冻结前必须与 material Owner 的原记录完全相符。 */

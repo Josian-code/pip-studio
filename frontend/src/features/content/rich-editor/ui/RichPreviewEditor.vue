@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { EditorContent, useEditor } from "@tiptap/vue-3";
+import { Extension, getSchema } from "@tiptap/core";
+import { Plugin, type SelectionBookmark } from "@tiptap/pm/state";
+import type { RichTextDocument } from "@/entities/content";
+import { createNeutralRichExtensions, readNeutralRichText, neutralImageIds } from "../engine/neutral/neutralRichText";
+import type { NeutralImageResolver } from "../engine/neutral/neutralImage";
+import { neutralTextSelection, type NeutralTextSelection } from "../engine/neutral/neutralTextSelection";
 import StarterKit from "@tiptap/starter-kit";
 import { splitBlockKeepMarks } from "prosemirror-commands";
 import Link from "@tiptap/extension-link";
@@ -36,7 +42,7 @@ import {
   resolveTableGridColor,
   resolveTableHeaderTextColor as resolveTableHeaderTextColorBase,
 } from "../engine/plugins/table/tableHtmlStyle";
-import { extractTemplateSkinVars } from "../engine/plugins/material-template/templateAssets";
+import { extractTemplateSkinVars, tagTemplateAssetHtml } from "../engine/plugins/material-template/templateAssets";
 import { usePreviewEditorTemplateAssetInsertion } from "../engine/plugins/material-template/usePreviewEditorTemplateAssetInsertion";
 import type {
   PreviewEditorToolbarActions,
@@ -45,10 +51,14 @@ import type {
   RichEditorServices,
   RichEditorTemplateSkinVars,
 } from "../types";
-import { AppModal } from "@/shared/ui";
+import { AppAlert, AppModal } from "@/shared/ui";
 import PreviewEditorToolbar from "./PreviewEditorToolbar.vue";
 
 interface RichPreviewEditorProps {
+  documentValue?: RichTextDocument;
+  images?: boolean;
+  resolveImage?: NeutralImageResolver;
+  validateImages?: (ids: string[]) => boolean;
   modelValue?: string | undefined;
   placeholder?: string | undefined;
   readOnly?: boolean | undefined;
@@ -76,10 +86,66 @@ const props = withDefaults(defineProps<RichPreviewEditorProps>(), {
 
 const emit = defineEmits<{
   "update:modelValue": [value: string];
+  "update:documentValue": [value: RichTextDocument];
+  chooseImage: [];
+  editSelection: [value: NeutralTextSelection, instruction?: string];
+  dialogChange: [value: boolean];
   save: [];
   scroll: [metrics: unknown];
 }>();
 
+const documentError = ref("");
+let imageSelection: { bookmark: SelectionBookmark; value: string } | null = null;
+function chooseDocumentImage() {
+  const current = editor.value;
+  if (!current || props.readOnly || !props.images) return;
+  imageSelection = { bookmark: current.state.selection.getBookmark(), value: JSON.stringify(current.getJSON()) };
+  emit("chooseImage");
+}
+function insertImage(assetId: string, alt: string): boolean {
+  const current = editor.value;
+  if (!current || !imageSelection || props.readOnly || imageSelection.value !== JSON.stringify(current.getJSON())) return false;
+  const before = current.state.doc;
+  const selection = imageSelection.bookmark;
+  imageSelection = null;
+  current.chain().focus().command(({ tr }) => { tr.setSelection(selection.resolve(tr.doc)); return true; })
+    .insertContent({ type: "image", attrs: { assetId, alt } }).run();
+  return !current.state.doc.eq(before);
+}
+function getTextSelection() {
+  return editor.value && !props.readOnly ? neutralTextSelection(editor.value.state.doc, editor.value.state.selection) : null;
+}
+function requestDocumentEdit(mode: string) {
+  const selection = getTextSelection();
+  const instructions: Record<string, string> = {
+    polish: "润色选中文字，保留原意与事实，使表达清晰自然。",
+    expand: "扩写选中文字，补充论述与说明，不编造事实。",
+    shrink: "精简选中文字，保留核心观点和必要事实。",
+  };
+  if (selection) emit("editSelection", selection, instructions[mode] || "");
+  else message.info("请先选择要修改的文字。");
+}
+function replaceCurrentBlock(renderHtml: (text: string) => string, options: { componentId: string; componentOrigin: "system" | "template" }) {
+  const current = editor.value;
+  const range = clampSelectionRange();
+  if (!current || !range || props.readOnly || props.saving) return false;
+  const point = current.state.doc.resolve(range.from);
+  if (!point.parent.isTextblock) return false;
+  let depth = point.depth;
+  for (let index = depth - 1; index > 0; index--) {
+    if (point.node(index).attrs["data-template-component-root"]) { depth = index; break; }
+  }
+  const block = point.node(depth);
+  let hasImage = false;
+  block.descendants((node) => { if (node.type.name === "image") hasImage = true; });
+  if (hasImage) return false;
+  const html = sanitizeHtml(tagTemplateAssetHtml(renderHtml(block.textContent), options.componentId, options.componentOrigin));
+  if (!html.trim()) return false;
+  const before = current.state.doc;
+  current.chain().focus().insertContentAt({ from: point.before(depth), to: point.after(depth) }, html).run();
+  rememberSelection();
+  return !current.state.doc.eq(before);
+}
 const scrollHost = ref<HTMLElement | null>(null);
 const imageFileInput = ref<HTMLInputElement | null>(null);
 const aiOpen = ref(false);
@@ -318,12 +384,47 @@ const { ColoredBlockquote, ColoredTableHeader, TemplateArticle, TemplateDiv, Tem
     getQuoteThemeDefaults: () => quoteThemeDefaults.value,
   });
 
+const structuredExtensions = createNeutralRichExtensions({ images: props.images, resolveImage: props.resolveImage });
+function initialContent() {
+  if (!props.documentValue) return sanitizeHtml(props.modelValue);
+  try {
+    readNeutralRichText(props.documentValue, getSchema(structuredExtensions), Boolean(props.images));
+    return props.documentValue;
+  } catch (error) {
+    documentError.value = error instanceof Error ? error.message : "正文格式无法读取，请保留原稿";
+    return "";
+  }
+}
 const editor = useEditor({
-  content: sanitizeHtml(props.modelValue),
-  editable: !props.readOnly,
-  extensions: [
+  content: initialContent(),
+  enableContentCheck: true,
+  editable: !props.readOnly && !documentError.value,
+  extensions: props.documentValue ? [...structuredExtensions, Placeholder.configure({ placeholder: props.placeholder }),
+    Extension.create({
+      name: "creationDocumentBounds",
+      addProseMirrorPlugins() {
+        return [new Plugin({
+          filterTransaction(transaction, state) {
+            if (!transaction.docChanged) return true;
+            if (documentError.value) return false;
+            try {
+              const value = transaction.doc.toJSON() as RichTextDocument;
+              readNeutralRichText(value, state.schema, Boolean(props.images));
+              if (props.validateImages && !props.validateImages(neutralImageIds(value))) throw new Error("图片证据缺失或超过上限，请通过图片选择器插入。");
+              return true;
+            } catch (error) {
+              message.warning(error instanceof Error ? error.message : "正文格式无效，已保留原稿。");
+              return false;
+            }
+          },
+        })];
+      },
+    }),
+  ] : [
     StarterKit.configure({
       blockquote: false,
+      link: false,
+      underline: false,
       heading: { levels: [1, 2, 3, 4] },
     }),
     Underline,
@@ -359,6 +460,19 @@ const editor = useEditor({
   editorProps: {
     attributes: {
       class: "article-preview-editor-prose",
+      "aria-label": "图文正文",
+      role: "textbox",
+      "aria-multiline": "true",
+    },
+    handlePaste(_view, event) {
+      if (props.documentValue && event.clipboardData?.files.length) {
+        message.info("请通过图片选择器插入图片。");
+        return true;
+      }
+      return false;
+    },
+    handleDrop(_view, _event, _slice, moved) {
+      return Boolean(props.documentValue && !moved);
     },
     handleKeyDown(_view, event) {
       if (event.key !== "Enter") return false;
@@ -387,6 +501,11 @@ const editor = useEditor({
   onUpdate({ editor: currentEditor }) {
     if (syncingFromOutside) return;
     rememberSelection(currentEditor);
+    if (props.documentValue) {
+      emit("update:documentValue", currentEditor.getJSON() as RichTextDocument);
+      queueScrollMetrics();
+      return;
+    }
     const nextHtml = sanitizeHtml(currentEditor.getHTML());
     lastEmittedHtml = nextHtml;
     emit("update:modelValue", nextHtml);
@@ -411,8 +530,8 @@ const previewToolbarActions: PreviewEditorToolbarActions = {
   clearLink,
   copyArticleContent,
   insertDivider: () => run((chain) => chain.setHorizontalRule()),
-  openAi: (mode) => openAi(String(mode || "")),
-  openImageDialog,
+  openAi: (mode) => props.documentValue ? requestDocumentEdit(String(mode || "")) : openAi(String(mode || "")),
+  openImageDialog: () => props.documentValue ? chooseDocumentImage() : openImageDialog(),
   openPalette,
   openTablePicker,
   redo: () => run((chain) => chain.redo()),
@@ -435,7 +554,7 @@ watch(
   () => props.modelValue,
   (value) => {
     const currentEditor = editor.value;
-    if (!currentEditor) return;
+    if (!currentEditor || props.documentValue) return;
     const nextValue = sanitizeHtml(value);
     const currentValue = sanitizeHtml(currentEditor.getHTML());
     if (nextValue === lastEmittedHtml || currentValue === nextValue) {
@@ -455,10 +574,24 @@ watch(
   }
 );
 
+watch(() => props.documentValue, (value) => {
+  const current = editor.value;
+  if (!value || !current || JSON.stringify(value) === JSON.stringify(current.getJSON())) return;
+  try {
+    readNeutralRichText(value, current.schema, Boolean(props.images));
+    documentError.value = "";
+    current.commands.setContent(value, { emitUpdate: false });
+  } catch (error) {
+    documentError.value = error instanceof Error ? error.message : "正文格式无法读取，请保留原稿";
+  }
+  current.setEditable(!props.readOnly && !documentError.value);
+});
+watch(() => linkOpen.value || tableOpen.value || imageOpen.value || aiOpen.value, (open) => emit("dialogChange", open));
+
 watch(
   () => props.readOnly,
   (readOnly) => {
-    editor.value?.setEditable(!readOnly);
+    editor.value?.setEditable(!readOnly && !documentError.value);
   }
 );
 
@@ -484,6 +617,9 @@ defineExpose({
   getViewportBlockIndex,
   focusLogicalBlock,
   insertTemplateAssetHtml,
+  replaceCurrentBlock,
+  insertImage,
+  getTextSelection,
 });
 </script>
 
@@ -493,6 +629,7 @@ defineExpose({
     :class="{ 'has-template-skin': hasTemplateSkin, 'is-asset-drop-active': assetDragActive }"
     :style="{ height, ...templateSkinVars }"
   >
+    <AppAlert v-if="documentError" type="error" :message="documentError" />
     <PreviewEditorToolbar
       v-model:custom-highlight-color="customHighlightColor"
       v-model:custom-quote-bg-color="customQuoteBgColor"

@@ -2,21 +2,43 @@
 import { computed } from "vue";
 import { BadgeCheck } from "lucide-vue-next";
 
-import { PlatformAvatar } from "@/entities/platform";
+import SocialAccountAvatar from "./SocialAccountAvatar.vue";
 import type { InspirationSubscriptionDetail } from "../../api";
-import { subscriptionContentMediaUrls } from "../../lib/subscription-content-sanitizer";
+import { resolveSubscriptionContentFormat, subscriptionContentMediaUrls } from "../../lib/subscription-content-sanitizer";
 import SocialMediaGallery from "./SocialMediaGallery.vue";
 import SubscriptionContentBody from "./SubscriptionContentBody.vue";
+import { detailQuote, displayMetadata, quotedStatusUrl, socialAuthor, socialQuote } from "../../lib/social-post";
+import SocialPostText from "./SocialPostText.vue";
+import XQuotePreview from "./XQuotePreview.vue";
+import { formatInspirationFeedTime } from "../../model/feed-presentation";
 
 const props = defineProps<{ detail: InspirationSubscriptionDetail }>();
+const post = computed(() => ({
+  ...props.detail,
+  mediaPreview: props.detail.media,
+  // A text-only detail can contain a longer version than the timeline summary.
+  summary: props.detail.contentFormat === "text" && props.detail.contentBody.length > (props.detail.summary || "").length
+    ? props.detail.contentBody : props.detail.summary,
+}));
+const bodyFormat = computed(() => resolveSubscriptionContentFormat(props.detail.contentBody, props.detail.contentFormat));
+const htmlBody = computed(() => bodyFormat.value === "html"
+  ? new DOMParser().parseFromString(props.detail.contentBody, "text/html").body : undefined);
+const quote = computed(() => socialQuote(post.value) || detailQuote(props.detail, htmlBody.value));
 const bodyContent = computed(() => {
-  return String(props.detail.contentBody || "").trim();
+  const body = (props.detail.contentBody || "").trim();
+  if (!quote.value || !htmlBody.value) return body;
+  const fragment = htmlBody.value.cloneNode(true) as HTMLElement;
+  const id = quotedStatusUrl.exec(quote.value.href)?.[2];
+  const link = [...fragment.querySelectorAll("a[href]")].reverse().find(a => quotedStatusUrl.exec(a.getAttribute("href") || "")?.[2] === id);
+  if (!link) return body;
+  const block = link.closest("blockquote") || link.closest("p");
+  if (block && block.textContent?.trim() === link.textContent?.trim() && !block.querySelector("img,video,audio")) block.remove();
+  else link.remove();
+  return fragment.innerHTML;
 });
-const bodyFormat = computed(() => props.detail.contentFormat);
-const authorName = computed(() => visibleIdentity(
-  props.detail.socialContext?.author?.name || props.detail.author
-));
-const authorHandle = computed(() => visibleIdentity(props.detail.socialContext?.author?.handle));
+const usePostText = computed(() => !htmlBody.value && (!bodyContent.value || bodyFormat.value === "text"));
+const authorName = computed(() => displayMetadata(props.detail.socialContext?.author?.name) || socialAuthor(props.detail));
+const authorHandle = computed(() => displayMetadata(props.detail.socialContext?.author?.handle));
 const showAuthor = computed(() => Boolean(authorName.value || authorHandle.value));
 const bodyMediaUrls = computed(() => mediaExclusions(
   bodyContent.value,
@@ -28,11 +50,6 @@ const quotedBody = computed(() => props.detail.socialContext?.quotedPost?.body |
 const quotedMedia = computed(() => props.detail.socialContext?.quotedPost?.media || []);
 const quotedMediaUrls = computed(() => mediaExclusions(quotedBody.value, "html", quotedMedia.value));
 const quotedHasPlayableVideo = computed(() => hasPlayableVideo(quotedMedia.value));
-
-function visibleIdentity(value: string | undefined): string {
-  const text = String(value || "").trim();
-  return ["unknown", "unavailable", "未知", "未记录"].includes(text.toLowerCase()) ? "" : text;
-}
 
 function hasPlayableVideo(media: InspirationSubscriptionDetail["media"]): boolean {
   return media.some((item) => item.type === "video" && item.playbackAvailable);
@@ -56,10 +73,11 @@ function mediaExclusions(
 
 <template>
   <article class="inspiration-detail-social">
-    <header v-if="showAuthor">
-      <PlatformAvatar
+    <header v-if="showAuthor || detail.publishedTime || detail.feedTime">
+      <SocialAccountAvatar
         :name="authorName || authorHandle"
-        :src="detail.socialContext?.author?.avatarUrl"
+        :source="detail.sourceUrl || detail.canonicalUrl" :platform="detail.platformLogoSourceUrl"
+        :original="detail.socialContext?.author?.avatarUrl"
         size="large"
       />
       <div>
@@ -68,16 +86,20 @@ function mediaExclusions(
           <BadgeCheck v-if="detail.socialContext?.author?.verified" aria-label="已认证" />
         </strong>
         <span v-if="authorHandle && authorHandle !== authorName">{{ authorHandle }}</span>
+        <time v-if="detail.publishedTime || detail.feedTime">{{ formatInspirationFeedTime(detail.publishedTime || detail.feedTime) }}</time>
       </div>
     </header>
+    <SocialPostText v-if="usePostText" :item="post" text-only class="inspiration-social-post" />
     <SubscriptionContentBody
+      v-else
       :content="bodyContent"
       :format="bodyFormat"
       :hide-inline-video="bodyHasPlayableVideo"
     />
     <SocialMediaGallery :item-id="detail.itemId" :excluded-urls="bodyMediaUrls" :limit="0" :media="detail.media" mode="detail" />
-    <blockquote v-if="detail.socialContext?.quotedPost">
-      <strong>{{ detail.socialContext.quotedPost.author?.name || "引用内容" }}</strong>
+    <XQuotePreview v-if="quote" :key="quote.href" :href="quote.href" :text="quote.text" />
+    <blockquote v-if="!quote && detail.socialContext?.quotedPost">
+      <strong v-if="displayMetadata(detail.socialContext.quotedPost.author?.name)">{{ detail.socialContext.quotedPost.author?.name }}</strong>
       <SubscriptionContentBody
         :content="quotedBody"
         format="html"

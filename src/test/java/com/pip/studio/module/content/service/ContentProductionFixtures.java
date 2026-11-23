@@ -29,7 +29,7 @@ final class ContentProductionFixtures implements AutoCloseable {
             null, null, null, null, null, null, mapper, validation.getValidator());
     final ManagedImageStepQuoteService imageHash = new ManagedImageStepQuoteService(null, null, null, mapper, validation.getValidator());
     final ArticleProductionStrategy article = new ArticleProductionStrategy(textHash,
-            mock(CreativeGenerationOutputService.class), mapper, validation.getValidator());
+            mock(CreativeGenerationOutputService.class), mapper, validation.getValidator(), org.mockito.Mockito.mock(com.pip.studio.module.ai.service.WorkspaceTextModelInvocationService.class));
     final ImageProductionStrategy image = new ImageProductionStrategy(imageHash, null, null, null,
             mock(ImageProductionRetryService.class), documents, null, mapper, validation.getValidator());
     final ContentProductionRegistry registry = new ContentProductionRegistry(List.of(article, image));

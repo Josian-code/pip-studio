@@ -361,14 +361,26 @@ public class CreativeBriefVersionService {
                     && input.requirements() != null && input.requirements().effective() != null
                     && input.requirements().origins() != null && input.requirements().issues() != null && input.requirements().issues().isEmpty());
             var media = input.requirements().mediaPreferences();
-            require(media == null || validator.validate(media).isEmpty() && input.accountProfile() != null
-                    && input.accountProfile().schemaVersion() >= AccountProfileSpecDTO.MEDIA_SCHEMA_VERSION
-                    && input.accountProfile().profile() != null && input.accountProfile().profile().mediaPreferences() != null
-                    && media.video() == null && media.audio() == null && media.code() == null
-                    && (brief.contentType() == CreationContentTypeEnum.ARTICLE ? media.text() != null && media.image() == null
-                            && Objects.equals(media.text(), input.accountProfile().profile().mediaPreferences().text())
-                            : brief.contentType() == CreationContentTypeEnum.IMAGE && media.image() != null && media.text() == null
-                                && input.accountProfile().profile().mediaPreferences().image() != null));
+            if (brief.requirements().mediaPreferences() != null) {
+                require(input.schemaVersion() == CreativeGenerationInputService.SCHEMA_VERSION
+                        && Objects.equals(media, CreativeRequirementService.selectMedia(
+                            input.accountProfile() == null ? null : input.accountProfile().profile(),
+                            brief.requirements(), brief.contentType())));
+                var imageOverride = brief.requirements().mediaPreferences().image();
+                if (brief.contentType() == CreationContentTypeEnum.IMAGE && imageOverride != null && imageOverride.style() != null) {
+                    require(Objects.equals(input.requirements().effective().visualStyle(), imageOverride.style()));
+                }
+            } else {
+                // 历史格式仍按原账号媒介约束复核，不重新合并当前偏好或重建 Prompt。
+                require(media == null || validator.validate(media).isEmpty() && input.accountProfile() != null
+                        && input.accountProfile().schemaVersion() >= AccountProfileSpecDTO.MEDIA_SCHEMA_VERSION
+                        && input.accountProfile().profile() != null && input.accountProfile().profile().mediaPreferences() != null
+                        && media.video() == null && media.audio() == null && media.code() == null
+                        && (brief.contentType() == CreationContentTypeEnum.ARTICLE ? media.text() != null && media.image() == null
+                                && Objects.equals(media.text(), input.accountProfile().profile().mediaPreferences().text())
+                                : brief.contentType() == CreationContentTypeEnum.IMAGE && media.image() != null && media.text() == null
+                                    && input.accountProfile().profile().mediaPreferences().image() != null));
+            }
             validateDefaults(input);
             if (brief.creationMode() == CreationModeEnum.GENERAL) {
                 require(brief.accountId() == null && brief.sceneKey() == null && input.accountProfile() == null && input.platform() == null);
@@ -422,6 +434,11 @@ public class CreativeBriefVersionService {
                     ? brief.requirements().targetWords() : article == null ? null : article.targetWords()));
             require(Objects.equals(effective.paragraphCount(), brief.requirements().paragraphCount() != null
                     ? brief.requirements().paragraphCount() : article == null ? null : article.paragraphCount()));
+            // 老版本冻结记录没有采纳配图数量，不从当前默认反推历史输入。
+            if (effective.articleImageCount() != null || brief.requirements().articleImageCount() != null) {
+                require(Objects.equals(effective.articleImageCount(), brief.requirements().articleImageCount() != null
+                        ? brief.requirements().articleImageCount() : article == null ? null : article.imageCount()));
+            }
         }
         var defaults = input.requirements().contentDefaults();
         if (defaults == null) return;

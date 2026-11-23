@@ -7,7 +7,7 @@ import type { CreativeBriefVersion } from "../api/creative-brief-version.api";
 import type { CreativeGeneration } from "../api/creative-generation.api";
 import type { ContentRevision, ContentRevisionWorkspace } from "../api/content-revision.api";
 
-const sequence = ["ensureConditionsSaved", "ensureSourcesReviewed", "ensureMethodReviewed", "ensureWork",
+const sequence = ["ensureConditionsSaved", "enterPreparedWork", "ensureSourcesReviewed", "ensureMethodReviewed",
   "ensureSavedForFlow", "ensureFrozenInput", "prepareGeneration"] as const;
 
 function fixture() {
@@ -38,7 +38,7 @@ function fixture() {
     ensureConditionsSaved: step("ensureConditionsSaved", brief),
     ensureSourcesReviewed: step("ensureSourcesReviewed", brief),
     ensureMethodReviewed: step("ensureMethodReviewed", brief),
-    ensureWork: step("ensureWork", head),
+    enterPreparedWork: step("enterPreparedWork", head),
     ensureSavedForFlow: step("ensureSavedForFlow", head),
     ensureFrozenInput: step("ensureFrozenInput", input),
     prepareGeneration: step("prepareGeneration", quote),
@@ -50,6 +50,27 @@ function fixture() {
 }
 
 describe("creative flow action assembly", () => {
+  it("enters the editor after saving and source review without preparing a model or generation", async () => {
+    const asset = fixture();
+    expect(await asset.flow.prepareEditor()).toEqual({ kind: "done", value: asset.head });
+    expect(asset.calls).toEqual(["ensureConditionsSaved", "ensureSourcesReviewed", "ensureMethodReviewed",
+      "enterPreparedWork"]);
+    expect(asset.ports.ensureFrozenInput).not.toHaveBeenCalled();
+    expect(asset.ports.prepareGeneration).not.toHaveBeenCalled();
+    expect(asset.ports.startGeneration).not.toHaveBeenCalled();
+  });
+
+  it.each(["ensureSourcesReviewed", "ensureMethodReviewed"] as const)(
+    "keeps preparation on the same page when %s needs review", async (name) => {
+      const asset = fixture();
+      asset.ports[name].mockResolvedValueOnce({ kind: "waiting", reason: "review" });
+      expect(await asset.flow.prepareEditor()).toEqual({ kind: "waiting", reason: "review" });
+      expect(asset.ports.enterPreparedWork).not.toHaveBeenCalled();
+      expect(asset.ports.prepareGeneration).not.toHaveBeenCalled();
+      expect(asset.ports.startGeneration).not.toHaveBeenCalled();
+    },
+  );
+
   it("prepares a quote under a single lock and never starts generation automatically", async () => {
     const asset = fixture();
     expect(await asset.flow.beginGeneration()).toEqual({ kind: "waiting", reason: "confirmation" });

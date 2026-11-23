@@ -1,433 +1,315 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from "vue";
-import { refDebounced, useEventListener } from "@vueuse/core";
-import { Crop, Download, Save, FileType2, FileCode2, ImagePlus, Trash2, WandSparkles } from "lucide-vue-next";
-import {
-  ToolbarButton,
-  NeutralRichTextEditor,
-  previewNeutralMarkdownConversion,
-  neutralRichTextHtml,
-  neutralImageIds,
-} from "@/features/content/rich-editor";
-import type { NeutralTextSelection } from "@/features/content/rich-editor";
-import { ImmutableImagePicker, ImmutableImagePreview, useImmutableImageUrls } from "@/features/material";
-import type { ImmutableImage } from "@/features/material";
-import { AppButton, AppInput, AppTextarea, AppTooltip, AppModal, AppSelect } from "@/shared/ui";
+import { computed, nextTick, onBeforeUnmount, provide, ref, shallowRef, watch } from "vue";
+import { Crop, ImagePlus, Trash2, WandSparkles } from "lucide-vue-next";
+import { AppAlert, AppButton, AppInput, AppTextarea, AppModal, AppTooltip } from "@/shared/ui";
 import { appMessage } from "@/shared/lib/notification";
-import type { RichTextDocument, RichTextNode } from "@/entities/content";
-import type { ContentDocument, ContentImageEvidence, ContentMediaRef } from "../api/content-revision.api";
+import { NeutralRichTextEditor, previewNeutralMarkdownConversion } from "@/features/content/rich-editor";
+import type { NeutralTextSelection } from "@/features/content/rich-editor";
+import { getTemplateLibrary, getTemplateAssetPack, ImmutableImagePicker, ImmutableImagePreview,
+  useImmutableImageUrls, uploadImmutableImage, recoverImmutableImage } from "@/features/material";
+import type { ImmutableImage } from "@/features/material";
+import type { CreativeBriefPreview } from "../api/creative-brief.api";
+import CreativeInputSummary from "./CreativeInputSummary.vue";
+import type { ContentDocument, ContentMediaRef } from "../api/content-revision.api";
 import type { ImageEditTarget } from "../api/content-image-edit.api";
-import { CREATIVE_PREVIEW_LIMIT, creativeArticlePreview } from "../lib/creative-article-preview";
+import type { CreativeArticleWorkbenchActions } from "../model/creative-article-workbench";
+import { workbenchImageTarget, workbenchTextSelection } from "../model/creative-article-workbench";
+import { readWorkbenchDocument, renderWorkbenchDocument } from "../lib/workbench-document-bridge";
 import { creativeDocumentKey } from "../lib/creative-document";
+import WriterWorkbenchRouteView from "../wechat-article/ui/WriterWorkbenchRouteView.vue";
+import { writerWorkbenchHostKey, type WriterWorkbenchDraft, type WriterWorkbenchHost } from "../wechat-article/engine/runtime/writerWorkbenchHost";
 
-const props = withDefaults(
-  defineProps<{
-    document: Extract<ContentDocument, { schemaVersion: 1 | 2 | 3 }>;
-    workspaceId: string;
-    readOnly: boolean;
-    saving: boolean;
-    saveDisabled?: boolean;
-    canConvert?: boolean;
-    canEditSelection?: boolean;
-    conversionKey?: string;
-  }>(),
-  { canConvert: false, canEditSelection: false, conversionKey: "", saveDisabled: false }
-);
+const props = withDefaults(defineProps<{
+  document: Extract<ContentDocument, { schemaVersion: 1 | 2 | 3 }>;
+  workspaceId: string;
+  brief?: CreativeBriefPreview;
+  accountName?: string | undefined;
+  platformKey?: string | undefined;
+  readOnly: boolean;
+  saving: boolean;
+  saveDisabled?: boolean;
+  canConvert?: boolean;
+  conversionKey?: string;
+  itemId?: string;
+  contentPlan?: Record<string, unknown> | null;
+  active?: boolean;
+  status?: string;
+  message?: string;
+  quality?: Record<string, unknown> | null;
+  qualityChecking?: boolean;
+  humanizing?: boolean;
+  actions?: CreativeArticleWorkbenchActions;
+}>(), { saveDisabled: false, canConvert: false, conversionKey: "", itemId: "", contentPlan: null,
+  active: false, status: "draft", message: "" });
 const emit = defineEmits<{
-  change: [value: ContentDocument];
-  save: [];
-  convert: [value: Extract<ContentDocument, { schemaVersion: 2 | 3 }>];
-  editSelection: [value: NeutralTextSelection];
-  editImage: [target: ImageEditTarget];
-  cropImage: [target: ImageEditTarget];
-  interactionChange: [value: boolean];
+  change: [document: ContentDocument]; save: [];
+  convert: [document: Extract<ContentDocument, { schemaVersion: 2 | 3 }>];
+  editSelection: [selection: NeutralTextSelection, instruction?: string];
+  editImage: [target: ImageEditTarget]; cropImage: [target: ImageEditTarget];
+  interactionChange: [interacting: boolean];
 }>();
-const preview = ref(false);
-const conversionOpen = ref(false);
-const conversion = ref<Extract<ContentDocument, { schemaVersion: 3 }> | null>(null);
-const richEditor = ref<InstanceType<typeof NeutralRichTextEditor> | null>(null);
-const pickerOpen = ref(false);
-const composing = ref(false);
-const toolbarDialogOpen = ref(false);
-const pickerRole = ref<"inline" | "cover">("inline");
+const workbench = ref<InstanceType<typeof WriterWorkbenchRouteView> | null>(null);
 const resources = useImmutableImageUrls();
-const evidenceById = new Map<string, ContentImageEvidence>();
-const cover = computed(() => props.document.media.find((media) => media.role === "cover"));
-const insertAfter = ref("-1");
-const insertOptions = computed(() => [
-  { label: "正文开头", value: "-1" },
-  ...(props.document.schemaVersion === 1 ? [] : props.document.richText.content.map((_, index) => (
-    { label: `第 ${index + 1} 个正文块后`, value: String(index) }
-  ))),
-]);
-const inlinePositions = computed(() => {
-  if (props.document.schemaVersion !== 3) return [];
-  const positions: { path: number[]; assetId: string }[] = [];
-  const visit = (nodes: RichTextNode[], path: number[]) => nodes.forEach((node, index) => {
-    const next = [...path, index];
-    if (node.type === "image" && typeof node.attrs?.["assetId"] === "string")
-      positions.push({ path: next, assetId: node.attrs["assetId"] });
-    if (node.content) visit(node.content, next);
-  });
-  visit(props.document.richText.content, []);
-  return positions;
-});
-const coverImage = computed(() =>
-  cover.value ? { ...cover.value.image, workspaceId: props.workspaceId, assetId: cover.value.assetId } : null
-);
-/** 正文清单上限对应服务端，不含重复出现次数；中立封面占一项。 */
-const MEDIA_LIMIT = 20;
-let pickerSource = "";
-let pickerIdentity = "";
-let conversionSource = "";
-let conversionIdentity = "";
-const markdown = computed(() => props.document.markdown);
-const deferredMarkdown = refDebounced(markdown, 250);
-const safePreview = computed(() => (preview.value ? creativeArticlePreview(deferredMarkdown.value) : ""));
-watch(
-  () => composing.value || pickerOpen.value || conversionOpen.value || toolbarDialogOpen.value,
-  (value) => emit("interactionChange", value),
-  { flush: "sync" }
-);
-useEventListener(window, "blur", () => {
-  composing.value = false;
-});
-onBeforeUnmount(() => emit("interactionChange", false));
+const imageUrls = new Map<string, string>();
+const availableMedia = new Map<string, ContentMediaRef>();
+const leases = new Map<string, ReturnType<typeof resources.acquire>>();
+const ready = ref(false);
+const documentError = ref("");
+const projectedHtml = ref("");
+const revision = ref(0);
+const localDraft = shallowRef<WriterWorkbenchDraft | null>(null);
+let latestProjection = 0;
+let disposed = false;
 
-watch(
-  () => props.document.media,
-  (media) => {
-    // 保留本工作行移除过的图片证据供撤销恢复；宿主换行/换空间时整组件卸载。
-    for (const item of media) evidenceById.set(item.assetId, item.image);
-  },
-  { immediate: true, flush: "sync" }
-);
-function resolveImage(assetId: string) {
-  const image = evidenceById.get(assetId);
-  if (!image) throw new Error("原图片证据缺失，请保留原稿。");
-  const reference = { ...image, workspaceId: props.workspaceId, assetId };
-  return { width: image.width, height: image.height, acquire: () => resources.acquire(reference) };
+async function retainImage(media: ContentMediaRef) {
+  availableMedia.set(media.assetId, media);
+  let lease = leases.get(media.assetId);
+  if (!lease) {
+    lease = resources.acquire({ ...media.image, workspaceId: props.workspaceId, assetId: media.assetId });
+    leases.set(media.assetId, lease);
+  }
+  try { imageUrls.set(media.assetId, await lease.url); }
+  catch (error) { lease.release(); leases.delete(media.assetId); throw error; }
 }
-function validateImages(ids: string[]) {
-  return ids.length + (cover.value ? 1 : 0) <= MEDIA_LIMIT && ids.every((id) => evidenceById.has(id));
+watch(() => [props.document, props.workspaceId] as const, async ([value], _, onCleanup) => {
+  const ticket = ++latestProjection;
+  let current = true;
+  onCleanup(() => { current = false; });
+  if (value.schemaVersion === 1) { ready.value = false; return; }
+  try {
+    await Promise.all(value.media.map(retainImage));
+    if (!current || disposed || ticket !== latestProjection) return;
+    const html = renderWorkbenchDocument(value, imageUrls);
+    let echoed = false;
+    if (localDraft.value && value.title === localDraft.value.title) {
+      try { echoed = creativeDocumentKey(readWorkbenchDocument(localDraft.value.html, value, imageUrls,
+        [...availableMedia.values()])) === creativeDocumentKey(value); }
+      catch { /* 外部版本可替换已拒绝的本地格式，不用旧稿阻止读取新版本。 */ }
+    }
+    if (!echoed) { projectedHtml.value = html; revision.value++; }
+    documentError.value = "";
+    ready.value = true;
+  } catch (error) {
+    if (current) documentError.value = error instanceof Error ? error.message : "原稿读取失败，请保留原文。";
+  }
+}, { immediate: true });
+
+function changed(draft: WriterWorkbenchDraft) {
+  if (props.readOnly || props.document.schemaVersion === 1) return false;
+  localDraft.value = draft;
+  try {
+    const value = readWorkbenchDocument(draft.html, props.document, imageUrls, [...availableMedia.values()]);
+    value.title = draft.title;
+    documentError.value = "";
+    if (creativeDocumentKey(value) !== creativeDocumentKey(props.document)) emit("change", value);
+    return true;
+  } catch (error) {
+    documentError.value = error instanceof Error ? error.message : "正文暂时无法保存，编辑内容已保留。";
+    return false;
+  }
 }
-function mediaFor(value: RichTextDocument): ContentMediaRef[] {
-  const result: ContentMediaRef[] = neutralImageIds(value).map((assetId) => {
-    const image = evidenceById.get(assetId);
-    if (!image) throw new Error("原图片证据缺失，请保留原稿。");
-    return { assetId, image, role: "inline" };
-  });
-  if (cover.value) result.push(cover.value);
-  return result;
+function flush() {
+  if (props.readOnly || props.document.schemaVersion === 1) return true;
+  const draft = workbench.value?.readDraft();
+  return draft ? changed(draft) : !documentError.value;
 }
-function chooseImage(role: "inline" | "cover") {
-  if (props.readOnly || props.saving || props.document.schemaVersion !== 3) return;
-  pickerRole.value = role;
+const deliveryOpen = ref(false);
+const deliveryBusy = ref(false);
+async function openDelivery() {
+  if (props.readOnly || props.saving || !flush()) return;
+  await nextTick();
+  deliveryOpen.value = true;
+}
+async function continueDelivery() {
+  if (deliveryBusy.value || props.readOnly || props.saving) return;
+  deliveryBusy.value = true;
+  try {
+    const actions = await prepareAction();
+    deliveryOpen.value = false;
+    await actions.publish();
+  } catch (error) {
+    appMessage.error(error instanceof Error ? error.message : "请保存正文后再继续。");
+  } finally { deliveryBusy.value = false; }
+}
+defineExpose({ flush, openDelivery });
+async function save(draft: WriterWorkbenchDraft) {
+  if (!changed(draft)) return false;
+  await nextTick();
+  if (props.actions) return props.actions.save();
+  emit("save");
+  return false;
+}
+function requireActions() {
+  if (!props.actions || props.readOnly) throw new Error("请返回可编辑的工作稿后操作。");
+  return props.actions;
+}
+async function prepareAction() {
+  if (!flush()) throw new Error(documentError.value);
+  await nextTick();
+  const actions = requireActions();
+  if (!(await actions.save())) throw new Error("请先处理正文保存结果，再继续操作。");
+  return actions;
+}
+const pickerOpen = ref(false);
+let pickerSource = "";
+async function chooseCover() {
+  if (props.readOnly || props.saving || props.document.schemaVersion !== 3 || !flush()) return;
+  await nextTick();
   pickerSource = creativeDocumentKey(props.document);
-  // 工作行/空间切换由宿主 key 重建；同一稿保存后仅 CAS 前进，不使插入选区失效。
-  pickerIdentity = props.workspaceId;
   pickerOpen.value = true;
 }
-function selectImage(image: ImmutableImage, alt: string) {
-  if (
-    props.readOnly ||
-    props.saving ||
-    !pickerOpen.value ||
-    props.document.schemaVersion !== 3 ||
-    image.workspaceId !== props.workspaceId ||
-    pickerIdentity !== props.workspaceId ||
-    pickerSource !== creativeDocumentKey(props.document)
-  )
-    return;
+function mediaForImage(image: ImmutableImage, role: "inline" | "cover"): ContentMediaRef {
   const { schemaVersion, contentType, sizeBytes, width, height, checksum } = image;
-  const evidence: ContentImageEvidence = { schemaVersion, contentType, sizeBytes, width, height, checksum };
-  const ids = neutralImageIds(props.document.richText);
-  const inlineCount = ids.length + (pickerRole.value === "inline" && !ids.includes(image.assetId) ? 1 : 0);
-  const hasCover = pickerRole.value === "cover" || Boolean(cover.value);
-  if (inlineCount + (hasCover ? 1 : 0) > MEDIA_LIMIT) {
-    appMessage.warning("正文插图与封面合计最多 20 项，请先移除不需要的图片。");
-    return;
-  }
-  evidenceById.set(image.assetId, evidence);
-  if (pickerRole.value === "cover") {
-    emit("change", {
-      ...props.document,
-      media: [
-        ...props.document.media.filter((media) => media.role === "inline"),
-        { assetId: image.assetId, role: "cover", image: evidence },
-      ],
-    });
-  } else if (!richEditor.value?.insertImage(image.assetId, alt)) {
-    appMessage.warning("原插入位置已改变或当前位置无法插图，请重新选择插入位置。");
-    return;
-  }
-  pickerOpen.value = false;
+  return { assetId: image.assetId, role, image: { schemaVersion, contentType, sizeBytes, width, height, checksum } };
 }
-function removeCover() {
-  if (!props.readOnly && !props.saving && props.document.schemaVersion === 3) {
-    emit("change", { ...props.document, media: props.document.media.filter((media) => media.role !== "cover") });
-  }
+async function selectedImage(image: ImmutableImage) {
+  if (image.workspaceId !== props.workspaceId || props.readOnly || props.saving || !pickerOpen.value
+      || props.document.schemaVersion !== 3 || pickerSource !== creativeDocumentKey(props.document)) return;
+  try {
+    const media = mediaForImage(image, "cover");
+    await retainImage(media);
+    if (disposed || props.readOnly || pickerSource !== creativeDocumentKey(props.document)) return;
+    emit("change", { ...props.document, media: [...props.document.media.filter((item) => item.role !== "cover"), media] });
+    pickerOpen.value = false;
+  } catch (error) { appMessage.error(error instanceof Error ? error.message : "图片读取失败"); }
 }
-function requestImage(target: ImageEditTarget) {
-  if (!props.readOnly && !props.saving && props.document.schemaVersion >= 2) emit("editImage", target);
-}
-function change(field: "title" | "summary" | "markdown", value: string) {
-  if (props.readOnly || props.saving) return;
-  if (field === "markdown") {
-    if (props.document.schemaVersion === 1) emit("change", { ...props.document, markdown: value });
-  } else {
-    emit("change", { ...props.document, [field]: value });
+watch(pickerOpen, (open) => emit("interactionChange", open));
+const cover = computed(() => props.document.media.find((image) => image.role === "cover"));
+const coverImage = computed(() => cover.value ? { ...cover.value.image,
+  workspaceId: props.workspaceId, assetId: cover.value.assetId } : null);
+async function changeCover(action: "generate" | "remove" | "crop") {
+  if (props.readOnly || props.saving || props.document.schemaVersion !== 3 || !flush()) return;
+  await nextTick();
+  if (action === "remove") emit("change", { ...props.document,
+    media: props.document.media.filter((image) => image.role !== "cover") });
+  else if (action === "crop" && cover.value) {
+    deliveryOpen.value = false;
+    emit("cropImage", { operation: "crop", role: "cover", sourceAssetId: cover.value.assetId });
+  } else if (action === "generate") {
+    deliveryOpen.value = false;
+    emit("editImage", { operation: "setCover", role: "cover",
+    ...(cover.value ? { sourceAssetId: cover.value.assetId } : {}) });
   }
 }
-function changeRichText(value: RichTextDocument) {
-  if (!props.readOnly && !props.saving && props.document.schemaVersion !== 1) {
-    emit("change", {
-      ...props.document,
-      richText: value,
-      media: props.document.schemaVersion === 3 ? mediaFor(value) : [],
-    });
-  }
-}
-function requestEditSelection() {
-  if (props.readOnly || props.saving || !props.canEditSelection || props.document.schemaVersion === 1) return;
-  const selection = richEditor.value?.getTextSelection();
-  if (!selection) {
-    appMessage.info("请先在正文中选中同一段文字，再进行修改。");
-    return;
-  }
-  emit("editSelection", selection);
-}
+const pendingUpload = new WeakMap<File, string>();
+
+const host: WriterWorkbenchHost = {
+  document: computed(() => ({ itemId: props.itemId, title: props.document.title, html: projectedHtml.value,
+    revision: String(revision.value), contentPlan: props.contentPlan, active: props.active,
+    status: props.status, message: props.message, quality: props.quality ?? null,
+    qualityChecking: Boolean(props.qualityChecking), humanizing: Boolean(props.humanizing) })),
+  readOnly: computed(() => props.readOnly || !ready.value),
+  saving: computed(() => props.saving), dirty: computed(() => !props.saveDisabled), changed, save,
+  loadTemplates: () => getTemplateLibrary(props.workspaceId),
+  loadTemplatePack: (key) => getTemplateAssetPack(key, props.workspaceId),
+  generate: async () => (await prepareAction()).generate(),
+  cancelGeneration: () => requireActions().cancelGeneration(),
+  back: () => requireActions().back(),
+  publish: async () => (await prepareAction()).publish(),
+  checkQuality: async (options) => (await prepareAction()).checkQuality(options),
+  humanize: async (options) => (await prepareAction()).humanize(options),
+  cancelReview: () => requireActions().cancelReview(),
+  assist: async (request) => {
+    const actions = await prepareAction();
+    const selection = workbenchTextSelection(props.document, request.html, request.blockIndex,
+      request.operation === "insert" ? request.selectionEnd : request.selectionStart,
+      request.selectionEnd, request.operation === "insert");
+    if (!selection) throw new Error("请在同一正文段落内选择文字，标题、表格或跨段范围需要分别修改。");
+    await actions.editSelection(selection, request.instruction, request.operation === "insert" ? "insertAfter" : "replace");
+    return null;
+  },
+  generateImage: async (request) => {
+    const actions = await prepareAction();
+    await actions.editImage(workbenchImageTarget(props.document, imageUrls, request), request.prompt);
+    return null;
+  },
+  uploadImage: async (file) => {
+    if (props.readOnly || props.saving || props.document.schemaVersion !== 3) throw new Error("请先启用图片编辑。");
+    let image: ImmutableImage;
+    const pending = pendingUpload.get(file);
+    if (pending) image = await recoverImmutableImage({ workspaceId: props.workspaceId, requestId: pending });
+    else {
+      const requestId = crypto.randomUUID();
+      pendingUpload.set(file, requestId);
+      image = await uploadImmutableImage(props.workspaceId, requestId, file);
+    }
+    if (disposed || image.workspaceId !== props.workspaceId) return null;
+    await retainImage(mediaForImage(image, "inline"));
+    pendingUpload.delete(file);
+    return { url: imageUrls.get(image.assetId)!, fileName: image.fileName };
+  },
+};
+provide(writerWorkbenchHostKey, host);
+
+const conversionOpen = ref(false);
+const conversion = ref<Extract<ContentDocument, { schemaVersion: 3 }> | null>(null);
+let conversionSource = "";
 function previewConversion() {
   if (props.readOnly || props.saving || !props.canConvert || props.document.schemaVersion === 3) return;
-  try {
-    conversion.value = {
-      ...props.document,
-      schemaVersion: 3,
-      markdown: "",
-      richText:
-        props.document.schemaVersion === 1
-          ? previewNeutralMarkdownConversion(props.document.markdown)
-          : props.document.richText,
-    };
-    conversionSource = JSON.stringify(props.document);
-    conversionIdentity = props.conversionKey;
-    conversionOpen.value = true;
-  } catch (reason) {
-    appMessage.warning(reason instanceof Error ? reason.message : "无法转换，请保留原文。");
-  }
+  conversion.value = { ...props.document, schemaVersion: 3, markdown: "", richText: props.document.schemaVersion === 1
+    ? previewNeutralMarkdownConversion(props.document.markdown) : props.document.richText };
+  conversionSource = creativeDocumentKey(props.document);
+  conversionOpen.value = true;
 }
 function confirmConversion() {
-  if (
-    props.readOnly ||
-    props.saving ||
-    !props.canConvert ||
-    !conversion.value ||
-    conversionIdentity !== props.conversionKey ||
-    conversionSource !== JSON.stringify(props.document)
-  )
-    return;
+  if (!conversion.value || conversionSource !== creativeDocumentKey(props.document) || !props.canConvert) return;
   emit("convert", conversion.value);
   conversionOpen.value = false;
 }
-watch(
-  () => [props.conversionKey, props.document, props.workspaceId],
-  () => {
-    if (
-      pickerOpen.value &&
-      (pickerIdentity !== props.workspaceId || pickerSource !== creativeDocumentKey(props.document))
-    ) {
-      pickerOpen.value = false;
-    }
-    if (
-      conversionOpen.value &&
-      (conversionIdentity !== props.conversionKey || conversionSource !== JSON.stringify(props.document))
-    ) {
-      conversionOpen.value = false;
-      conversion.value = null;
-      appMessage.info("原稿状态已改变，请重新检查转换预览。");
-    }
-  }
-);
-function download(html = false) {
-  let text: string;
-  let extension: string;
-  let mime: string;
-  try {
-    if (props.document.schemaVersion === 1) {
-      text = `# ${props.document.title}\n\n${props.document.markdown}`;
-      extension = "md";
-      mime = "text/markdown";
-    } else if (html) {
-      if (props.document.media.length) throw new Error("含图片的正文请下载完整原文 JSON，当前不提供带图 HTML 导出。");
-      const titleNode = document.createElement("h1");
-      titleNode.textContent = props.document.title;
-      text = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><body>${titleNode.outerHTML}${neutralRichTextHtml(props.document.richText)}</body></html>`;
-      extension = "html";
-      mime = "text/html";
-    } else {
-      text = JSON.stringify(props.document, null, 2);
-      extension = "json";
-      mime = "application/json";
-    }
-  } catch (reason) {
-    appMessage.warning(reason instanceof Error ? reason.message : "无法导出 HTML，请下载原文保留。");
-    return;
-  }
-  const blob = new Blob([text], { type: `${mime};charset=utf-8` });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  const title = Array.from(props.document.title, (char) => (char.charCodeAt(0) < 32 ? "_" : char)).join("");
-  anchor.download = `${title.replace(/[\\/:*?"<>|]/g, "_").slice(0, 80) || "图文作品"}.${extension}`;
-  anchor.click();
-  // 让浏览器完成本次下载定位后释放，不进入 Pinia 或持久缓存。
-  window.setTimeout(() => URL.revokeObjectURL(url), 0);
-}
+onBeforeUnmount(() => { disposed = true; emit("interactionChange", false); });
 </script>
 
 <template>
-  <section
-    class="creative-document"
-    @compositionstart="composing = true"
-    @compositionend="composing = false"
-    @focusout="composing = false"
-  >
-    <label class="creative-field">
-      <span>标题</span>
-      <AppInput
-        :value="document.title"
-        :readonly="readOnly || saving"
-        :maxlength="1000"
-        aria-label="作品标题"
-        @update:value="change('title', $event)"
-      />
-    </label>
-    <details>
-      <summary>内容摘要</summary>
-      <AppTextarea
-        :value="document.summary"
-        :readonly="readOnly || saving"
-        :rows="3"
-        :maxlength="8000"
-        aria-label="内容摘要"
-        @update:value="change('summary', $event)"
-      />
-    </details>
-    <div class="creative-row">
-      <div v-if="document.schemaVersion === 1" class="studio-workspace-tabs" role="group" aria-label="正文视图">
-        <button type="button" :class="{ active: !preview }" :aria-pressed="!preview" @click="preview = false">
-          <span class="studio-workspace-tab-label">原文</span>
-        </button>
-        <button type="button" :class="{ active: preview }" :aria-pressed="preview" @click="preview = true">
-          <span class="studio-workspace-tab-label">预览</span>
-        </button>
-      </div>
-      <div class="creative-row">
-        <AppButton
-          v-if="document.schemaVersion !== 3 && !readOnly"
-          :icon="FileType2"
-          :disabled="!canConvert || saving"
-          @click="previewConversion"
-          >{{ document.schemaVersion === 1 ? "转换为富文本" : "启用图片编辑" }}</AppButton
-        >
-        <AppTooltip v-if="!readOnly" title="保存正文"
-          ><ToolbarButton label="保存正文" :disabled="saveDisabled || saving" @press="emit('save')"
-            ><Save class="size-4" /></ToolbarButton
-        ></AppTooltip>
-        <AppTooltip v-if="document.schemaVersion !== 1 && !readOnly" title="修改选中文字">
-          <ToolbarButton label="修改选中文字" :disabled="!canEditSelection || saving" @press="requestEditSelection">
-            <WandSparkles class="size-4" />
-          </ToolbarButton>
+  <section class="creative-document">
+    <AppAlert v-if="documentError && !ready" type="warning" :message="documentError" />
+    <template v-if="document.schemaVersion === 1">
+      <AppInput :value="document.title" :readonly="readOnly || saving" aria-label="作品标题"
+        @update:value="emit('change', { ...document, title: $event })" />
+      <AppTextarea :value="document.markdown" :readonly="readOnly || saving" :rows="24" aria-label="Markdown 正文"
+        @update:value="emit('change', { ...document, markdown: $event })" />
+      <AppButton v-if="!readOnly" :disabled="!canConvert || saving" @click="previewConversion">转换为富文本</AppButton>
+    </template>
+    <WriterWorkbenchRouteView v-else-if="ready" ref="workbench" :show-composer-fallback="false">
+      <template #status>
+        <AppTooltip v-if="documentError" :title="documentError" as-child>
+          <span tabindex="0" role="status" class="shrink-0 text-sm text-amber-800" :aria-label="documentError">无法保存</span>
         </AppTooltip>
-        <AppTooltip :title="document.schemaVersion === 1 ? '下载 Markdown' : '下载原文 JSON'"
-          ><ToolbarButton :label="document.schemaVersion === 1 ? '下载 Markdown' : '下载原文 JSON'" @press="download()"
-            ><Download class="size-4" /></ToolbarButton
-        ></AppTooltip>
-        <AppTooltip v-if="document.schemaVersion !== 1 && !document.media.length" title="下载 HTML"
-          ><ToolbarButton label="下载 HTML" @press="download(true)"><FileCode2 class="size-4" /></ToolbarButton
-        ></AppTooltip>
-      </div>
-    </div>
-    <NeutralRichTextEditor
-      v-if="document.schemaVersion !== 1"
-      ref="richEditor"
-      :key="document.schemaVersion"
-      :model-value="document.richText"
-      :read-only="readOnly || saving"
-      :images="document.schemaVersion === 3"
-      :resolve-image="resolveImage"
-      :validate-images="validateImages"
-      @update:model-value="changeRichText"
-      @choose-image="chooseImage('inline')"
-      @dialog-change="toolbarDialogOpen = $event"
-    />
-    <div v-if="document.schemaVersion >= 2 && !readOnly" class="creative-row">
-      <AppSelect :value="insertAfter" :options="insertOptions" :disabled="saving || document.media.length >= 20"
-        aria-label="AI 图片插入位置" @change="insertAfter = String($event)" />
-      <AppButton :icon="WandSparkles" :disabled="saving || document.media.length >= 20"
-        @click="requestImage({ operation: 'insertInline', role: 'inline', afterBlockIndex: Number(insertAfter) })"
-        >AI 插入图片</AppButton>
-    </div>
-    <div v-if="document.schemaVersion === 3 && inlinePositions.length && !readOnly" class="creative-row">
-      <AppButton v-for="(position, index) in inlinePositions" :key="position.path.join(':')"
-        :icon="WandSparkles" :disabled="saving"
-        @click="requestImage({ operation: 'replaceInline', role: 'inline', nodePath: position.path, sourceAssetId: position.assetId })"
-        >重新创作第 {{ index + 1 }} 处插图</AppButton>
-      <AppButton v-for="(position, index) in inlinePositions" :key="`crop:${position.path.join(':')}`"
-        :icon="Crop" :disabled="saving"
-        @click="emit('cropImage', { operation: 'crop', role: 'inline', nodePath: position.path, sourceAssetId: position.assetId })"
-        >裁切第 {{ index + 1 }} 处插图</AppButton>
-    </div>
-    <AppTextarea
-      v-else-if="!preview"
-      :value="document.markdown"
-      :readonly="readOnly || saving"
-      class="creative-markdown"
-      :rows="24"
-      :maxlength="200000"
-      aria-label="Markdown 正文"
-      @update:value="change('markdown', $event)"
-    />
-    <p v-else-if="document.markdown.length > CREATIVE_PREVIEW_LIMIT">正文较长，请切换原文查看或下载。</p>
-    <article v-else class="creative-prose" aria-label="正文安全预览" v-html="safePreview"></article>
-    <section v-if="document.schemaVersion === 3" class="creative-input-section">
+      </template>
+      <template #actions>
+        <slot name="actions" />
+        <AppButton v-if="readOnly && cover" @click="deliveryOpen = true">查看封面</AppButton>
+      </template>
+      <template #conditions>
+        <CreativeInputSummary v-if="brief" compact :value="brief" :account-name="accountName" :platform-key="platformKey" />
+        <p v-else>本篇未记录创作条件。</p>
+      </template>
+    </WriterWorkbenchRouteView>
+    <p v-else-if="!documentError" role="status">正在读取原稿和图片…</p>
+    <AppButton v-if="document.schemaVersion === 2 && !readOnly" :disabled="!canConvert || saving"
+      @click="previewConversion">启用图片编辑</AppButton>
+    <AppModal v-model:open="deliveryOpen" title="封面与发送" size="lg">
+    <section v-if="document.schemaVersion === 3" class="creative-cover-preparation">
       <div class="creative-row">
         <h2>作品封面</h2>
         <template v-if="!readOnly">
-          <AppButton :icon="WandSparkles" :disabled="saving || (!cover && document.media.length >= 20)"
-            @click="requestImage({ operation: 'setCover', role: 'cover', ...(cover ? { sourceAssetId: cover.assetId } : {}) })"
-            >AI 创作封面</AppButton>
-          <AppTooltip :title="cover ? '更换封面' : '选择封面'">
-            <ToolbarButton :label="cover ? '更换封面' : '选择封面'" :disabled="saving" @press="chooseImage('cover')">
-              <ImagePlus class="size-4" />
-            </ToolbarButton>
-          </AppTooltip>
-          <AppTooltip v-if="cover" title="移除封面">
-            <ToolbarButton label="移除封面" :disabled="saving" @press="removeCover"
-              ><Trash2 class="size-4"
-            /></ToolbarButton>
-          </AppTooltip>
-          <AppTooltip v-if="cover" title="裁切封面">
-            <ToolbarButton label="裁切封面" :disabled="saving"
-              @press="emit('cropImage', { operation: 'crop', role: 'cover', sourceAssetId: cover.assetId })">
-              <Crop class="size-4" />
-            </ToolbarButton>
-          </AppTooltip>
+          <AppButton :icon="WandSparkles" :disabled="saving" @click="changeCover('generate')">AI 创作封面</AppButton>
+          <AppButton :icon="ImagePlus" :disabled="saving" @click="chooseCover">{{ cover ? '更换封面' : '选择封面' }}</AppButton>
+          <AppButton v-if="cover" :icon="Trash2" :disabled="saving" @click="changeCover('remove')">移除封面</AppButton>
+          <AppButton v-if="cover" :icon="Crop" :disabled="saving" @click="changeCover('crop')">裁切封面</AppButton>
         </template>
       </div>
-      <ImmutableImagePreview v-if="coverImage" :key="coverImage.assetId" :image="coverImage" alt="作品封面" />
-      <p v-else>未选择封面</p>
+      <ImmutableImagePreview v-if="coverImage" :image="coverImage" alt="作品封面" />
+      <p v-else class="creative-cover-empty">尚未选择封面，可在此选择素材或使用 AI 创作。</p>
     </section>
-    <ImmutableImagePicker
-      v-if="document.schemaVersion === 3"
-      v-model:open="pickerOpen"
-      :workspace-id="workspaceId"
-      :disabled="readOnly || saving"
-      :with-description="pickerRole === 'inline'"
-      @select="selectImage"
-    />
+    <p v-else>继续后核对平台所需的封面和发送资料。</p>
+    <template #footer>
+      <AppButton @click="deliveryOpen = false">{{ readOnly ? "关闭" : "返回编辑" }}</AppButton>
+      <AppButton v-if="!readOnly" type="primary" :loading="deliveryBusy" :disabled="readOnly || saving || !actions" @click="continueDelivery">下一步：平台发送</AppButton>
+    </template>
+    </AppModal>
+    <ImmutableImagePicker v-model:open="pickerOpen" :workspace-id="workspaceId" :disabled="readOnly || saving" @select="selectedImage" />
     <AppModal v-model:open="conversionOpen" title="检查转换后的正文" size="xl">
-      <p>确认后新建工作稿，原稿保留在历史版本中。请核对段落、列表和表格排版。</p>
+      <p>确认后新建工作稿，原稿保留在历史版本中。</p>
       <NeutralRichTextEditor v-if="conversion" :model-value="conversion.richText" read-only />
       <template #footer>
         <AppButton @click="conversionOpen = false">保留原文</AppButton>

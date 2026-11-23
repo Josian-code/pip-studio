@@ -46,14 +46,10 @@ describe("previewToolbarMarkup", () => {
       "unlink",
       "divider",
       "clear",
-      "ai-polish",
-      "ai-expand",
-      "ai-shorten",
       "copy-article",
       "download-article",
     ]);
     expect(wrapper.querySelector("[data-preview-command='heading'] option")?.textContent).toBe("正文");
-    expect(wrapper.querySelector("[data-preview-command='ai-polish']")?.getAttribute("title")).toBe("AI 润色");
     expect(wrapper.querySelector("[data-preview-command='download-article']")?.getAttribute("aria-label")).toBe(
       "下载 HTML"
     );

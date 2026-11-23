@@ -37,6 +37,13 @@ public class CreativeSourceReaderService {
     public static final String LEGACY_READER_VERSION = "creation-source-reader-v2";
     /** 新任务保留实际文本段落偏移，历史任务仍使用原一段证据。 */
     public static final String LOCATED_READER_VERSION = "creation-source-reader-v3";
+    /** 新任务先尝试灵感原文，读取失败继续保留已知摘要或标题。 */
+    public static final String FETCHING_READER_VERSION = "creation-source-reader-v4";
+
+    /** 当前或历史读取版本是否保留真实段落偏移；用于原快照兼容校验。 */
+    public static boolean hasLocatedFragments(String version) {
+        return LOCATED_READER_VERSION.equals(version) || FETCHING_READER_VERSION.equals(version);
+    }
     /** 来源文本片段上限；达到上限后余下文字留在最后一段，不丢弃已读内容。 */
     private static final int MAX_FRAGMENTS = 200;
     /** 仅切分纯文本换行，不将偏移解释成原文件页码或媒体时间码。 */
@@ -92,7 +99,7 @@ public class CreativeSourceReaderService {
     public CreativeSourceEvidenceDTO read(WorkspaceRequestContext context, CreativeSourceInputDTO source,
             int ordinal, String readerVersion, boolean requestTranscript) {
         if (!READER_VERSION.equals(readerVersion) && !LEGACY_READER_VERSION.equals(readerVersion)
-                && !LOCATED_READER_VERSION.equals(readerVersion)) {
+                && !hasLocatedFragments(readerVersion)) {
             throw new BusinessException(Code.CREATIVE_SOURCE_INVALID);
         }
         try {
@@ -100,16 +107,16 @@ public class CreativeSourceReaderService {
                 case TEXT -> evidence(source, ordinal, "", "", "text/plain", CreativeSourceScopeEnum.USER_TEXT,
                         source.text(), DigestUtil.sha256Hex(source.text()), null, List.of());
                 case MATERIAL -> material(context, source, ordinal, requestTranscript);
-                case INSPIRATION -> inspiration(context, source, ordinal);
+                case INSPIRATION -> inspiration(context, source, ordinal, FETCHING_READER_VERSION.equals(readerVersion));
                 case LINK -> webpage(source, ordinal);
                 case LEGACY_CONTENT -> {
-                    if (!LEGACY_READER_VERSION.equals(readerVersion) && !LOCATED_READER_VERSION.equals(readerVersion)) {
+                    if (!LEGACY_READER_VERSION.equals(readerVersion) && !hasLocatedFragments(readerVersion)) {
                         throw new BusinessException(Code.CREATIVE_SOURCE_INVALID);
                     }
                     yield legacy(context, source, ordinal);
                 }
             };
-            return LOCATED_READER_VERSION.equals(readerVersion) ? located(result) : result;
+            return hasLocatedFragments(readerVersion) ? located(result) : result;
         } catch (BusinessException exception) {
             if (!READ_FAILURES.contains(exception.getCodeInt())) {
                 throw exception;
@@ -186,8 +193,20 @@ public class CreativeSourceReaderService {
                 content.checksum(), metadata, warnings);
     }
 
-    private CreativeSourceEvidenceDTO inspiration(WorkspaceRequestContext context, CreativeSourceInputDTO source, int ordinal) {
+    private CreativeSourceEvidenceDTO inspiration(WorkspaceRequestContext context, CreativeSourceInputDTO source, int ordinal, boolean fetchOriginal) {
         var content = inspirationService.creationContent(context, source.hotspotItemId(), source.channelItemId());
+        String type = content.reference().inspirationType();
+        boolean media = type != null && Set.of("image", "audio", "video").contains(type);
+        if (fetchOriginal && !media && content.scope() != CreativeSourceScopeEnum.EXTRACTED_TEXT
+                && content.sourceUrl() != null && !content.sourceUrl().isBlank()) {
+            try {
+                var fetched = webpage(source, ordinal, content.sourceUrl());
+                if (fetched.readableScope() == CreativeSourceScopeEnum.EXTRACTED_TEXT) return fetched;
+            } catch (BusinessException exception) {
+                if (!READ_FAILURES.contains(exception.getCodeInt())) throw exception;
+                // 外站拒绝或超时时保留已有摘要，不能让可见灵感变成不可用资料。
+            }
+        }
         var warnings = new ArrayList<>(List.of(CreativeSourceWarningEnum.COMPLETENESS_UNVERIFIED,
                 CreativeSourceWarningEnum.RIGHTS_UNVERIFIED));
         if (content.truncated()) {
@@ -196,8 +215,7 @@ public class CreativeSourceReaderService {
         if (content.bodyUnavailable()) {
             warnings.add(CreativeSourceWarningEnum.UNREADABLE);
         }
-        String type = content.reference().inspirationType();
-        if (type != null && Set.of("image", "audio", "video").contains(type)) {
+        if (media) {
             warnings.add(CreativeSourceWarningEnum.MEDIA_NOT_READ);
         }
         return evidence(source, ordinal, content.reference().title(), content.sourceUrl(), type, content.scope(),
@@ -205,7 +223,11 @@ public class CreativeSourceReaderService {
     }
 
     private CreativeSourceEvidenceDTO webpage(CreativeSourceInputDTO source, int ordinal) {
-        var response = webpageClient.fetch(source.url());
+        return webpage(source, ordinal, source.url());
+    }
+
+    private CreativeSourceEvidenceDTO webpage(CreativeSourceInputDTO source, int ordinal, String url) {
+        var response = webpageClient.fetch(url);
         String title = "";
         String text = response.content();
         if (!"text/plain".equals(response.contentType())) {

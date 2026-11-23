@@ -29,6 +29,28 @@ public class ContentTextSelectionPatchService {
         this.documents = documents;
     }
 
+    /** 插入定位在原选区结束处；零宽光标无需伪造选中文字，原段落和 marks 保持不变。 */
+    public ContentDocumentDTO apply(ContentDocumentDTO original, ContentEditSelectionDTO selection,
+            String replacement, String operation) {
+        if (operation == null || "replace".equals(operation)) return replace(original, selection, replacement);
+        if (!"insertAfter".equals(operation) || selection == null || selection.selectedText() == null)
+            throw new BusinessException(Code.CONTENT_REVISION_INVALID);
+        if (!selection.selectedText().isEmpty()) replace(original, selection, selection.selectedText());
+        if (selection.selectionVersion() == null) {
+            if (selection.range() != null || selection.path() == null || selection.startOffset() == null
+                    || selection.endOffset() == null || selection.selectedText().isEmpty()
+                        && !selection.startOffset().equals(selection.endOffset())) throw new BusinessException(Code.CONTENT_REVISION_INVALID);
+            return replaceNode(original, selection.path(), selection.endOffset(), selection.endOffset(), "", replacement, true);
+        }
+        var range = selection.range();
+        if (selection.selectionVersion() != 2 || range == null || selection.path() != null || selection.startOffset() != null
+                || selection.endOffset() != null || selection.selectedText().isEmpty()
+                    && (!Objects.equals(range.startChildIndex(), range.endChildIndex())
+                        || !Objects.equals(range.startOffset(), range.endOffset()))) throw new BusinessException(Code.CONTENT_REVISION_INVALID);
+        return replaceRange(original, new ContentEditTextRangeDTO(range.blockPath(), range.endChildIndex(), range.endOffset(),
+                range.endChildIndex(), range.endOffset()), "", replacement, true);
+    }
+
     /**
      * 按显式选区版本分派补丁，拒绝混合定位；旧单节点编码和算法保持原语义。
      * @param original 精确已保存正文
@@ -62,6 +84,11 @@ public class ContentTextSelectionPatchService {
      */
     public ContentDocumentDTO replaceRange(ContentDocumentDTO original, ContentEditTextRangeDTO range,
             String selectedText, String replacement) {
+        return replaceRange(original, range, selectedText, replacement, false);
+    }
+
+    private ContentDocumentDTO replaceRange(ContentDocumentDTO original, ContentEditTextRangeDTO range,
+            String selectedText, String replacement, boolean insertion) {
         if (original == null || original.contentType() != CreationContentTypeEnum.ARTICLE
                 || !List.of(ContentDocumentService.RICH_SCHEMA_VERSION, ContentDocumentService.MEDIA_SCHEMA_VERSION)
                     .contains(original.schemaVersion())
@@ -70,7 +97,7 @@ public class ContentTextSelectionPatchService {
                 || range.startChildIndex() == null || range.endChildIndex() == null
                 || range.startOffset() == null || range.endOffset() == null
                 || range.startChildIndex() < 0 || range.endChildIndex() < range.startChildIndex()
-                || selectedText == null || selectedText.isEmpty() || replacement == null
+                || selectedText == null || !insertion && selectedText.isEmpty() || replacement == null
                 || replacement.length() > MAX_REPLACEMENT_CHARS) {
             throw new BusinessException(Code.CONTENT_REVISION_INVALID);
         }
@@ -85,10 +112,17 @@ public class ContentTextSelectionPatchService {
             }
             block = children.get(index);
         }
-        if (!"paragraph".equals(block.path("type").asText()) || !(block.get("content") instanceof ArrayNode children)
-                || range.endChildIndex() >= children.size()) {
+        if (!"paragraph".equals(block.path("type").asText())) {
             throw new BusinessException(Code.CONTENT_REVISION_INVALID, "仅支持同一段落内的连续文字选区");
         }
+        if (insertion && range.startChildIndex() == 0 && range.endChildIndex() == 0 && range.startOffset() == 0
+                && range.endOffset() == 0 && (!block.has("content") || block.path("content").isEmpty())) {
+            var content = ((ObjectNode) block).putArray("content");
+            if (!replacement.isEmpty()) content.addObject().put("type", "text").put("text", replacement);
+            return document(original, tree);
+        }
+        if (!(block.get("content") instanceof ArrayNode children) || range.endChildIndex() >= children.size())
+            throw new BusinessException(Code.CONTENT_REVISION_INVALID);
         var selected = new StringBuilder();
         List<JsonNode> commonMarks = null;
         for (int i = range.startChildIndex(); i <= range.endChildIndex(); i++) {
@@ -108,11 +142,12 @@ public class ContentTextSelectionPatchService {
             if (commonMarks == null) commonMarks = new ArrayList<>(marks);
             else commonMarks.retainAll(marks);
         }
-        if (selected.isEmpty()) throw new BusinessException(Code.CONTENT_REVISION_INVALID);
+        if (!insertion && selected.isEmpty()) throw new BusinessException(Code.CONTENT_REVISION_INVALID);
         if (!selected.toString().equals(selectedText)) throw new BusinessException(Code.CONTENT_REVISION_CONFLICT);
 
         var first = (ObjectNode) children.get(range.startChildIndex());
         var last = (ObjectNode) children.get(range.endChildIndex());
+        if (insertion && commonMarks == null) commonMarks = marks(first);
         List<JsonNode> next = new ArrayList<>();
         for (int i = 0; i < range.startChildIndex(); i++) next.add(children.get(i));
         String prefix = first.path("text").asText().substring(0, range.startOffset());
@@ -143,9 +178,7 @@ public class ContentTextSelectionPatchService {
                 children.add(node);
             }
         }
-        return documents.validate(new ContentDocumentDTO(original.schemaVersion(), original.contentType(),
-                original.presentationSubtype(), original.title(), original.summary(), original.markdown(),
-                original.media(), tree), false);
+        return document(original, tree);
     }
 
     private List<JsonNode> marks(JsonNode node) {
@@ -173,11 +206,16 @@ public class ContentTextSelectionPatchService {
      */
     public ContentDocumentDTO replace(ContentDocumentDTO original, List<Integer> path, int startOffset,
             int endOffset, String selectedText, String replacement) {
+        return replaceNode(original, path, startOffset, endOffset, selectedText, replacement, false);
+    }
+
+    private ContentDocumentDTO replaceNode(ContentDocumentDTO original, List<Integer> path, int startOffset,
+            int endOffset, String selectedText, String replacement, boolean insertion) {
         if (original == null || original.contentType() != CreationContentTypeEnum.ARTICLE
                 || !List.of(ContentDocumentService.RICH_SCHEMA_VERSION, ContentDocumentService.MEDIA_SCHEMA_VERSION)
                     .contains(original.schemaVersion())
                 || path == null || path.isEmpty() || path.size() > MAX_PATH_DEPTH
-                || selectedText == null || selectedText.isEmpty() || replacement == null
+                || selectedText == null || !insertion && selectedText.isEmpty() || replacement == null
                 || replacement.length() > MAX_REPLACEMENT_CHARS) {
             throw new BusinessException(Code.CONTENT_REVISION_INVALID);
         }
@@ -200,7 +238,7 @@ public class ContentTextSelectionPatchService {
             throw new BusinessException(Code.CONTENT_REVISION_INVALID);
         }
         String text = textNode.get("text").textValue();
-        if (startOffset < 0 || endOffset <= startOffset || endOffset > text.length()
+        if (startOffset < 0 || (insertion ? endOffset < startOffset : endOffset <= startOffset) || endOffset > text.length()
                 || splitsSurrogate(text, startOffset) || splitsSurrogate(text, endOffset)) {
             throw new BusinessException(Code.CONTENT_REVISION_INVALID);
         }
@@ -210,9 +248,13 @@ public class ContentTextSelectionPatchService {
         String nextText = text.substring(0, startOffset) + replacement + text.substring(endOffset);
         if (nextText.isEmpty()) parent.remove(childIndex);
         else textNode.put("text", nextText);
+        return document(original, tree);
+    }
+
+    private ContentDocumentDTO document(ContentDocumentDTO original, JsonNode tree) {
         return documents.validate(new ContentDocumentDTO(original.schemaVersion(), original.contentType(),
                 original.presentationSubtype(), original.title(), original.summary(), original.markdown(),
-                original.media(), tree), false);
+                original.media(), tree, original.mediaAssets(), original.contentPlan()), false);
     }
 
     private boolean splitsSurrogate(String text, int offset) {

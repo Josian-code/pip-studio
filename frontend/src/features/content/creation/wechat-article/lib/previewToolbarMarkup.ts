@@ -1,4 +1,4 @@
-import { normalizeRichEditorFontSize } from "@/features/content/rich-editor";
+import { normalizeRichEditorFontSize, richEditorBlockFormatOptions } from "@/features/content/rich-editor";
 
 type PreviewToolbarCommandHandler = (command: string, value?: string) => void;
 
@@ -11,14 +11,7 @@ export const previewIframeToolbarHtml = `
   <button type="button" data-preview-command="redo" title="重做">↷</button>
   <span class="toolbar-separator" aria-hidden="true"></span>
   <select data-preview-command="heading" aria-label="标题级别">
-    <option value="paragraph">正文</option>
-    <option value="h1">H1</option>
-    <option value="h2">H2</option>
-    <option value="h3">H3</option>
-    <option value="h4">H4</option>
-    <option value="h5">H5</option>
-    <option value="h6">H6</option>
-    <option value="h7">H7</option>
+    ${richEditorBlockFormatOptions.map(({ label, value }) => `<option value="${value}">${label}</option>`).join("")}
   </select>
   <select data-preview-command="font-size" aria-label="字号" title="字号">
     <option value="12px">12px</option>
@@ -63,10 +56,6 @@ export const previewIframeToolbarHtml = `
   <button type="button" data-preview-command="unlink" title="取消链接">⨯</button>
   <button type="button" data-preview-command="divider" title="插入分割线">—</button>
   <button type="button" data-preview-command="clear" title="清除格式">Tx</button>
-  <span class="toolbar-separator" aria-hidden="true"></span>
-  <button type="button" data-preview-command="ai-polish" title="AI 润色" aria-label="AI 润色">✦</button>
-  <button type="button" data-preview-command="ai-expand" title="段落扩写" aria-label="段落扩写">↗</button>
-  <button type="button" data-preview-command="ai-shorten" title="缩写" aria-label="缩写">↘</button>
   <span class="toolbar-separator" aria-hidden="true"></span>
   <button type="button" data-preview-command="copy-article" title="复制全文" aria-label="复制全文">⧉</button>
   <button type="button" data-preview-command="download-article" title="下载 HTML" aria-label="下载 HTML">⇩</button>
@@ -123,7 +112,7 @@ function isDomElement(node: unknown): node is Element {
 
 export function previewToolbarBlockTypeForNode(node: unknown, headingTags: string[] = []) {
   const tagName = String((node as { tagName?: unknown } | null)?.tagName || "").toLowerCase();
-  if ((headingTags || []).includes(tagName)) {
+  if (tagName === "pre" || headingTags.includes(tagName)) {
     return tagName;
   }
   return "paragraph";

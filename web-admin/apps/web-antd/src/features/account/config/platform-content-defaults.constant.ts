@@ -2,7 +2,7 @@ import type { AccountContentDefaults } from '../api/account-content-defaults.typ
 
 /** 平台创作建议的初始值；不是平台发布限制或模型参数。 */
 export const PLATFORM_INITIAL_CONTENT_DEFAULTS = {
-  article: { targetWords: 800, paragraphCount: 6, imageCount: 3 },
+  article: { targetWords: 800 },
   image: { canvas: { mode: 'ratio', ratioWidth: 16, ratioHeight: 9 }, imageCount: 3 },
   video: {
     canvas: { mode: 'ratio', ratioWidth: 16, ratioHeight: 9 },

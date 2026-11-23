@@ -34,6 +34,13 @@ public class HotspotChannelFetchService {
         this.collectPlanService = collectPlanService;
     }
 
+    HotspotFetchResult fetchFirstFollow(TbInspirationChannel channel, Long workspaceId, Long userId) {
+        if (Boolean.TRUE.equals(channel.getHotlistEnabled()) || HotspotCollectModeEnum.isAdapterValue(channel.getCollectMode())) {
+            return fetch(channel);
+        }
+        return sourceFetchService.fetchFirstFollow(collectPlanService.fetchChannel(channel), workspaceId, userId);
+    }
+
     HotspotFetchResult fetch(TbInspirationChannel channel) {
         HotspotFetchChannelDTO requestChannel = collectPlanService.fetchChannel(channel);
         if (HotspotCollectModeEnum.isAdapterValue(channel == null ? "" : channel.getCollectMode())) {

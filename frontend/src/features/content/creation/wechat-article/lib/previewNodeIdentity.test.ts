@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { applyPreviewActiveClass } from "@/features/content/rich-editor";
 import { previewNodeBlockCount, previewNodeIndex, previewNodeKey } from "./previewNodeIdentity";
 
 function elementWithAttrs(attrs: Record<string, string>) {
@@ -62,6 +63,16 @@ describe("previewNodeIdentity", () => {
         closestTemplateAssetNode: () => root,
       })
     ).toBe("asset:asset-root");
+  });
+
+  it("selects the second use of a paragraph template below an H3", () => {
+    const doc = document.implementation.createHTMLDocument();
+    doc.body.innerHTML = `<p data-template-asset-id="para" data-preview-source-index="2">同一段正文</p>
+      <h3 data-preview-source-index="3">中标题</h3>
+      <p data-template-asset-id="para" data-preview-source-index="4">同一段正文</p>`;
+    const target = doc.body.lastElementChild!;
+    applyPreviewActiveClass(doc, { activeNodeKey: previewNodeKey(target), nodeKey: previewNodeKey, pointerActive: true });
+    expect(Array.from(doc.querySelectorAll(".is-preview-active"))).toEqual([target]);
   });
 
   it("keeps key fallback order for asset, target, source and block attributes", () => {

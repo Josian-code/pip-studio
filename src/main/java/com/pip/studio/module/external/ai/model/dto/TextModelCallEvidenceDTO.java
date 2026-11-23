@@ -20,7 +20,7 @@ import java.util.Map;
  * @param responseModel 响应体报告的模型，缺失为 null，不使用请求型号补齐
  * @param finishReason 响应体报告的停止原因，缺失为 null
  * @param finishObserved 是否观察到非空停止原因；不等于已见 SSE DONE 或供应商账单终态
- * @param completeResponseObserved 是否来自完整非流式 chat.completion 响应；流式和旧观测缺省为 false
+ * @param completeResponseObserved 是否来自完整非流式文本响应；流式和旧观测缺省为 false
  * @param units 已实际报告的 token 计数；缺失键表示未知，禁止转成零，子项不可重复累加
  */
 public record TextModelCallEvidenceDTO(

@@ -5,7 +5,7 @@
 
 BEGIN;
 
--- 14 平台账号目录：只登记平台和无秘密表单定义，不创建场景、应用或未部署协议。
+-- 已定义连接方式的平台目录：只登记平台和无秘密表单定义，不创建场景、应用或未部署协议。
 -- 已有目录保留自定义名称、开关和参数定义；只修正明确匹配的旧种子。
 -- 内置品牌资源复用 frontend/public/platform-logos；自定义 Logo 不被初始化覆盖。
 WITH definitions AS (
@@ -45,8 +45,6 @@ WITH definitions AS (
             'https://open.kuaishou.com/', '中国大陆', 'oauth'),
         (1101000000002504::bigint, 'bilibili', '哔哩哔哩', 'https://www.bilibili.com/',
             'https://openhome.bilibili.com/', '中国大陆', 'oauth'),
-        (1101000000002505::bigint, 'wechat_channels', '微信视频号', 'https://channels.weixin.qq.com/',
-            NULL, '中国大陆', 'local'),
         (1101000000002506::bigint, 'tiktok', 'TikTok', 'https://www.tiktok.com/',
             'https://developers.tiktok.com/', '国际', 'oauth'),
         (1101000000002507::bigint, 'youtube', 'YouTube', 'https://www.youtube.com/',
@@ -77,7 +75,6 @@ SELECT directory.id, directory.platform_key, directory.name, directory.official_
            WHEN 'xiaohongshu' THEN '小红书以图文笔记和视频内容为主。目录采用浏览器登录方式，用户登录自己的创作者账号并按指引完成连接。'
            WHEN 'kuaishou' THEN '快手以短视频内容为主。目录采用平台授权方式，由用户登录并确认授权。'
            WHEN 'bilibili' THEN '哔哩哔哩以视频创作和投稿为主。目录采用开放平台授权方式，用户登录并确认授权；应用凭据由后台维护。'
-           WHEN 'wechat_channels' THEN '微信视频号面向微信用户发布视频内容。目录采用浏览器登录方式，用户登录自己的视频号并按指引完成连接。'
            WHEN 'tiktok' THEN 'TikTok 以短视频和图片内容为主。目录采用平台授权方式，用户登录并确认授权。'
            WHEN 'youtube' THEN 'YouTube 用于发布和管理视频。目录采用平台授权方式，用户登录 Google 账号并选择对应频道。'
            WHEN 'facebook' THEN 'Facebook 用于发布社交内容。目录采用平台授权方式，用户登录后选择自己有权管理的 Facebook 公共主页（Page）。'
@@ -101,7 +98,6 @@ SELECT directory.id, directory.platform_key, directory.name, directory.official_
            WHEN 'xiaohongshu' THEN '["image","video"]'
            WHEN 'kuaishou' THEN '["video"]'
            WHEN 'bilibili' THEN '["video"]'
-           WHEN 'wechat_channels' THEN '["video"]'
            WHEN 'tiktok' THEN '["image","video"]'
            WHEN 'youtube' THEN '["video"]'
            WHEN 'facebook' THEN '["article","image","video"]'
@@ -118,7 +114,6 @@ SELECT directory.id, directory.platform_key, directory.name, directory.official_
            WHEN 'xiaohongshu' THEN 'assets/images/platform-logos/小红书.png'
            WHEN 'kuaishou' THEN 'assets/images/platform-logos/快手.png'
            WHEN 'bilibili' THEN 'assets/images/platform-logos/哔哩哔哩.png'
-           WHEN 'wechat_channels' THEN 'assets/images/platform-logos/视频号.png'
            WHEN 'tiktok' THEN 'assets/images/platform-logos/TikTok.png'
            WHEN 'youtube' THEN 'assets/images/platform-logos/YouTube.png'
            WHEN 'facebook' THEN 'assets/images/platform-logos/Facebook.png'
@@ -142,6 +137,77 @@ WHERE tb_social_platform.f_deleted = 0
       'Facebook 用于发布社交内容。目录采用平台授权方式，用户登录后选择自己有权管理的发布目标。',
       'LinkedIn 面向职业与行业交流。目录采用平台授权方式，用户登录后选择有权发布的个人或组织目标。'));
 
+-- 统一前后台 41 个平台入口；仅补充建档目录，不开启连接、发布准备或提交。
+-- BEGIN UNIFIED SOCIAL PLATFORM DIRECTORY
+WITH directory(id, platform_key, name, logo_url, description, sort_order) AS (
+    VALUES
+        (1101000000002601::bigint, 'wechat_mp', '公众号', 'assets/images/platform-logos/微信公众号.png', 'MVP 可配置，可用于文章和贴图发布包', 10),
+        (1101000000002602::bigint, 'xiaohongshu', '小红书', 'assets/images/platform-logos/小红书.png', '图文笔记账号，待接入', 20),
+        (1101000000002603::bigint, 'douyin', '抖音', 'assets/images/platform-logos/抖音.png', '短视频账号，待接入', 30),
+        (1101000000002604::bigint, 'kuaishou', '快手', 'assets/images/platform-logos/快手.png', '短视频账号，待接入', 40),
+        (1101000000002605::bigint, 'bilibili', '哔哩哔哩', 'assets/images/platform-logos/哔哩哔哩.png', '视频账号，待接入', 50),
+        (1101000000002606::bigint, 'baijia', '百家号', 'assets/images/platform-logos/百家号.png', '资讯账号，待接入', 60),
+        (1101000000002607::bigint, 'toutiao', '头条号', 'assets/images/platform-logos/头条号.png', '资讯账号，待接入', 70),
+        (1101000000002608::bigint, 'weibo', '新浪微博', 'assets/images/platform-logos/新浪微博.png', '微博账号，待接入', 80),
+        (1101000000002609::bigint, 'zhihu', '知乎', 'assets/images/platform-logos/知乎.png', '问答账号，待接入', 90),
+        (1101000000002610::bigint, 'sohu', '搜狐号', 'assets/images/platform-logos/搜狐号.png', '媒体账号，待接入', 100),
+        (1101000000002611::bigint, 'yidian', '一点号', 'assets/images/platform-logos/一点号.png', '资讯账号，待接入', 110),
+        (1101000000002612::bigint, 'dayu', '大鱼号', 'assets/images/platform-logos/大鱼号.png', '媒体账号，待接入', 120),
+        (1101000000002613::bigint, 'netease', '网易号', 'assets/images/platform-logos/网易号.png', '媒体账号，待接入', 130),
+        (1101000000002614::bigint, 'iqiyi', '爱奇艺', 'assets/images/platform-logos/爱奇艺.png', '视频账号，待接入', 140),
+        (1101000000002615::bigint, 'weishi', '腾讯微视', 'assets/images/platform-logos/腾讯微视.png', '短视频账号，待接入', 150),
+        (1101000000002616::bigint, 'sohu_video', '搜狐视频', 'assets/images/platform-logos/搜狐视频.png', '视频账号，待接入', 160),
+        (1101000000002617::bigint, 'pipixia', '皮皮虾', 'assets/images/platform-logos/皮皮虾.png', '社区账号，待接入', 170),
+        (1101000000002618::bigint, 'qq_video', '腾讯视频', 'assets/images/platform-logos/腾讯视频.png', '视频账号，待接入', 180),
+        (1101000000002619::bigint, 'duoduo', '多多视频', 'assets/images/platform-logos/多多视频.png', '视频账号，待接入', 190),
+        (1101000000002620::bigint, 'meipai', '美拍', 'assets/images/platform-logos/美拍.png', '短视频账号，待接入', 200),
+        (1101000000002621::bigint, 'acfun', 'AcFun', 'assets/images/platform-logos/AcFun.png', '视频账号，待接入', 210),
+        (1101000000002622::bigint, 'kuaichuan', '快传号', 'assets/images/platform-logos/快传号.png', '媒体账号，待接入', 220),
+        (1101000000002623::bigint, 'xueqiu', '雪球号', 'assets/images/platform-logos/雪球号.png', '财经账号，待接入', 230),
+        (1101000000002624::bigint, 'feng', '蜂网', 'assets/images/platform-logos/蜂网.png', '媒体账号，待接入', 240),
+        (1101000000002625::bigint, 'dewu', '得物', 'assets/images/platform-logos/得物.png', '社区账号，待接入', 250),
+        (1101000000002626::bigint, 'meiyou', '美柚', 'assets/images/platform-logos/美柚.png', '社区账号，待接入', 260),
+        (1101000000002627::bigint, 'douban', '豆瓣', 'assets/images/platform-logos/豆瓣.png', '社区账号，待接入', 270),
+        (1101000000002628::bigint, 'csdn', 'CSDN', 'assets/images/platform-logos/CSDN.png', '技术账号，待接入', 280),
+        (1101000000002629::bigint, 'jianshu', '简书', 'assets/images/platform-logos/简书.png', '图文账号，待接入', 290),
+        (1101000000002630::bigint, 'chejia', '车家号', 'assets/images/platform-logos/车家号.png', '汽车账号，待接入', 300),
+        (1101000000002631::bigint, 'xiaohongshu_shop', '小红书商家号', 'assets/images/platform-logos/小红书商家号.png', '商家账号，待接入', 310),
+        (1101000000002632::bigint, 'yiche', '易车号', 'assets/images/platform-logos/易车号.png', '汽车账号，待接入', 320),
+        (1101000000002633::bigint, 'tiktok', 'TikTok', 'assets/images/platform-logos/TikTok.png', '海外短视频，待接入', 330),
+        (1101000000002634::bigint, 'youtube', 'YouTube', 'assets/images/platform-logos/YouTube.png', '海外视频，待接入', 340),
+        (1101000000002635::bigint, 'facebook', 'Facebook', 'assets/images/platform-logos/Facebook.png', '海外社媒，待接入', 350),
+        (1101000000002636::bigint, 'instagram', 'Instagram', 'assets/images/platform-logos/Instagram.png', '海外图文，待接入', 360),
+        (1101000000002637::bigint, 'threads', 'Threads', 'assets/images/platform-logos/catalog/threads.net-b21d0b295038.ico', '社交媒体账号', 370),
+        (1101000000002638::bigint, 'x', 'X', 'assets/images/platform-logos/catalog/x.com-7f7ed12dfe7a.png', '社交媒体账号', 380),
+        (1101000000002639::bigint, 'pinterest', 'Pinterest', 'assets/images/platform-logos/catalog/pinterest.com-ff5effacb4d4.png', '图片社交账号', 390),
+        (1101000000002640::bigint, 'linkedin', 'LinkedIn', 'assets/images/platform-logos/catalog/linkedin.com-68c1e55b7e75.png', '职业社交账号', 400),
+        (1101000000002641::bigint, 'other', '其他账号', 'assets/images/platform-logos/其他账号.png', '自定义平台，待接入', 410)
+)
+INSERT INTO tb_social_platform (
+    f_id, f_platform_key, f_name, f_logo_url, f_description, f_sort_order,
+    f_catalog_stage, f_status, f_allow_add_account, f_allow_prepare, f_allow_submit
+)
+SELECT id, platform_key, name, logo_url, description, sort_order,
+       'recordable', 'active', true, false, false
+FROM directory
+ON CONFLICT (f_platform_key) DO UPDATE
+SET f_sort_order = CASE WHEN tb_social_platform.f_sort_order = 0 THEN EXCLUDED.f_sort_order ELSE tb_social_platform.f_sort_order END,
+    f_logo_url = COALESCE(NULLIF(BTRIM(tb_social_platform.f_logo_url), ''), EXCLUDED.f_logo_url),
+    f_version = tb_social_platform.f_version + 1,
+    f_update_time = CURRENT_TIMESTAMP
+WHERE tb_social_platform.f_deleted = 0
+  AND (tb_social_platform.f_sort_order = 0
+       OR NULLIF(BTRIM(tb_social_platform.f_logo_url), '') IS NULL);
+
+-- 视频号不再单列入口；只收起未被使用或管理员改动的历史系统种子，保留原行与配置。
+UPDATE tb_social_platform p
+SET f_deleted = 1, f_version = f_version + 1, f_update_time = CURRENT_TIMESTAMP
+WHERE p.f_id = 1101000000002505 AND p.f_platform_key = 'wechat_channels'
+  AND p.f_deleted = 0 AND p.f_create_user_id = 0 AND p.f_update_user_id = 0
+  AND p.f_publish_config_json::jsonb = '{"schemaVersion":1,"applications":[],"scenes":[]}'::jsonb
+  AND NOT EXISTS (SELECT 1 FROM tb_platform_account a WHERE a.f_platform_key = p.f_platform_key);
+-- END UNIFIED SOCIAL PLATFORM DIRECTORY
+
 -- 兼容早期公众号目录：只补齐空的展示资料，不覆盖管理员维护值或对接配置。
 UPDATE tb_social_platform
 SET f_official_site = COALESCE(NULLIF(BTRIM(f_official_site), ''), 'https://mp.weixin.qq.com/'),
@@ -160,7 +226,7 @@ WHERE f_platform_key = 'wechat_mp' AND f_deleted = 0
 -- 创作初始值：只补已声明形式的空字段，已有自定义值优先，画布整组保留。
 WITH initial_defaults AS (
     SELECT $content_defaults${
-      "article": {"targetWords": 800, "paragraphCount": 6, "imageCount": 3},
+      "article": {"targetWords": 800},
       "image": {"canvas": {"mode": "ratio", "ratioWidth": 16, "ratioHeight": 9}, "imageCount": 3},
       "video": {"canvas": {"mode": "ratio", "ratioWidth": 16, "ratioHeight": 9}, "durationSeconds": 60, "resolution": "1080p", "frameRate": 30, "subtitles": true},
       "audio": {"durationSeconds": 60, "language": "zh-CN", "voice": "自然清晰", "pace": 1}

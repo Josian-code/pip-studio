@@ -12,7 +12,7 @@ public record ContentImageEditVO(String workspaceId, String contentItemId, Strin
         TargetVO target, String commandId, String commandStatus, LocalDateTime confirmedTime,
         String scopeHash, String maximumQuotaUnits, CreativeGenerationVO.JobVO job,
         CreativeGenerationVO.QuotaVO quota, CandidateVO candidate, String generatedAssetId,
-        String errorCode, String errorMessage) {
+        String errorCode, String errorMessage, String modelSource) {
     /** 只映射公开字段；所有Long身份均编码为字符串。 */
     public static ContentImageEditVO from(ContentImageEditPreparationDTO value) {
         var command = value.command();
@@ -23,15 +23,16 @@ public record ContentImageEditVO(String workspaceId, String contentItemId, Strin
         return new ContentImageEditVO(command.workspaceId().toString(), input.contentItemId().toString(),
                 frozen.inputId().toString(), input.baseBodyId().toString(), input.baseItemVersion().toString(),
                 input.baseBodyVersion().toString(), input.baseBodyHash(), TargetVO.from(input.target()),
-                command.commandId().toString(), command.status(), command.confirmedTime(), value.policy().scopeHash(),
-                value.policy().maximumUnits().toPlainString(),
+                command.commandId().toString(), command.status(), command.confirmedTime(), value.scopeHash(),
+                value.policy() == null ? null : value.policy().maximumUnits().toPlainString(),
                 job == null ? null : new CreativeGenerationVO.JobVO(job.jobId().toString(), job.status(),
                         Boolean.TRUE.equals(job.cancelRequested()), job.attempts(), job.maxAttempts(), job.message()),
                 quota == null ? null : new CreativeGenerationVO.QuotaVO(quota.reservationId().toString(), quota.status().getValue(),
                         quota.maximumUnits().toPlainString(), quota.remainingUnits().toPlainString(),
                         quota.allocatedUnits().toPlainString(), quota.consumedUnits().toPlainString()),
                 CandidateVO.from(value.candidate()), value.generatedAssetId() == null ? null : value.generatedAssetId().toString(),
-                command.errorCode() == null ? "" : command.errorCode(), command.errorMessage() == null ? "" : command.errorMessage());
+                command.errorCode() == null ? "" : command.errorCode(), command.errorMessage() == null ? "" : command.errorMessage(),
+                value.workspacePolicy() == null ? "managed" : "workspace");
     }
 
     /** 原稿精确位置，不包含参考快照对象地址；原图ID仅在当前空间有效。 */

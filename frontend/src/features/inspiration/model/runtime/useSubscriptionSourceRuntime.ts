@@ -110,6 +110,7 @@ export function useSubscriptionSourceRuntime(options: SubscriptionSourceRuntimeO
       inspirationType: addRssType.value,
       title: sample.title,
       summary: sample.summary,
+      postLinks: sample.postLinks || [],
       author: sample.author,
       sourceUrl: sample.url,
       publishedTime: sample.publishedAt,
@@ -119,7 +120,7 @@ export function useSubscriptionSourceRuntime(options: SubscriptionSourceRuntimeO
         mediaKey: `preview-media-${mediaIndex}`,
         playbackMode: "external",
         playbackAvailable: false,
-        posterUrl: media.previewImageUrl,
+        posterUrl: media.previewImageUrl || (media.type === "video" ? sample.imageUrl : undefined),
       })),
     }));
   });
@@ -409,6 +410,9 @@ export function useSubscriptionSourceRuntime(options: SubscriptionSourceRuntimeO
               url: addRssUrl.value.trim(),
             });
       if (sequence !== requestSequence) return;
+      await followStore.prepareFirstPage(follow.channelId || follow.targetId, createdType, !!sourcePreviewItems.value.length,
+        () => sequence === requestSequence);
+      if (sequence !== requestSequence) return;
       addRssModalOpen.value = false;
       message.success("订阅已保存");
       await router.push(
@@ -697,6 +701,9 @@ export function useSubscriptionSourceRuntime(options: SubscriptionSourceRuntimeO
       const follow = await createHtmlInspirationSubscription(htmlPayload());
       if (sequence !== requestSequence) return;
       followStore.upsertFollow(follow);
+      await followStore.prepareFirstPage(follow.channelId || follow.targetId, createdType, !!sourcePreviewItems.value.length,
+        () => sequence === requestSequence);
+      if (sequence !== requestSequence) return;
       addRssModalOpen.value = false;
       message.success("网页订阅已保存");
       await router.push(

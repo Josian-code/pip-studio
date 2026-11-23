@@ -1,7 +1,4 @@
 <script setup lang="ts">
-import { HelpCircle } from "lucide-vue-next";
-
-import { AppTooltip } from "@/shared/ui";
 import WriterResultPanel from "./WriterResultPanel.vue";
 import WriterTemplateAssetSidebar from "./WriterTemplateAssetSidebar.vue";
 import type { TemplateAssetPack } from "@/features/material/assets";
@@ -31,15 +28,9 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <WriterResultPanel title="组件库" subtitle="拖拽组件到预览区组装文章" variant="components">
-    <template #actions>
-      <AppTooltip v-if="active && hint" :title="hint" placement="left">
-        <button type="button" class="template-asset-help-btn" aria-label="组件库说明">
-          <HelpCircle />
-        </button>
-      </AppTooltip>
-    </template>
+  <WriterResultPanel title="组件库" variant="components">
 
+    <slot name="controls" />
     <WriterTemplateAssetSidebar
       :active="active"
       :pack="pack"

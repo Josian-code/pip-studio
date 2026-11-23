@@ -1,16 +1,17 @@
+import { useWriterWorkbenchHost } from "./writerWorkbenchHost";
 import { computed, nextTick, reactive, ref, watch, type ComputedRef, type Ref } from "vue";
 
 import { buildDisplayTemplateAssetPack, type TemplateAssetPack } from "@/features/material/assets";
 import { getTemplateAssetPack } from "@/features/material";
 
 import { isDomElement } from "../../lib/dom";
-import { findHtmlSourceModuleEntry, insertHtmlSourceModuleRelativeAtBlockIndex } from "../../lib/htmlSourceBlocks";
-import { replaceHtmlSourceBlocksAtIndex } from "../../lib/htmlSourceEditing";
+import { insertHtmlSourceModuleRelativeAtBlockIndex } from "../../lib/htmlSourceBlocks";
+import { htmlSourceDeletionTargets, replaceHtmlSourceBlocksAtIndex } from "../../lib/htmlSourceEditing";
 import { previewDragPayload as readPreviewDragPayload, type PreviewDragEventLike } from "../../lib/previewDragDrop";
 import { isDirectAssetTemplateKind } from "../../lib/templateAssetKind";
 import { tagTemplateAssetSourceHtml } from "../../lib/templateAssetSourceHtml";
 import {
-  buildPreservedTextSlotOverrides,
+  hydrateTemplateComponentWithText,
   hydrateTemplateComponentHtml,
   templateAssetComponentOrigin,
 } from "../../lib/templateComponentMatching";
@@ -220,6 +221,7 @@ export function useTemplateSelection(options: TemplateSelectionOptions = {}) {
 }
 
 export function useTemplateAssetLibrary(options: TemplateAssetLibraryOptions = {}) {
+  const host = useWriterWorkbenchHost();
   const form = options.form;
   const selectedTemplateOption = options.selectedTemplateOption;
   const isHtmlStreamMode = options.isHtmlStreamMode;
@@ -266,7 +268,7 @@ export function useTemplateAssetLibrary(options: TemplateAssetLibraryOptions = {
     library.loading[key] = true;
     delete library.errors[key];
     try {
-      const result = await getTemplateAssetPack(key);
+      const result = host ? await host.loadTemplatePack(key) : await getTemplateAssetPack(key);
       library.cache[key] = (result.pack || null) as TemplateAssetPack | null;
       return library.cache[key];
     } catch (error) {
@@ -298,19 +300,6 @@ export function useTemplateAssetLibrary(options: TemplateAssetLibraryOptions = {
     templateAssetLibrary: library,
     templateAssetPaletteHint,
   };
-}
-
-function sourceModuleTextAtBlockIndex(sourceHtml: unknown, targetIndex: unknown) {
-  const wrapper = document.createElement("div");
-  wrapper.innerHTML = String(sourceHtml || "");
-  const entry = findHtmlSourceModuleEntry(wrapper, targetIndex);
-  const target = entry?.node || null;
-  if (!isDomElement(target)) return "";
-  return String((target as HTMLElement).innerText || target.textContent || "")
-    .replace(/\u00a0/g, " ")
-    .replace(/[ \t]+\n/g, "\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
 }
 
 export function useTemplateAssetPreviewActions(options: TemplateAssetPreviewActionOptions) {
@@ -379,11 +368,15 @@ export function useTemplateAssetPreviewActions(options: TemplateAssetPreviewActi
     if (isDomElement(options.getInlineEditNode?.())) {
       commitInlinePreviewEdit();
     }
-    const preservedText = sourceModuleTextAtBlockIndex(stream.markdown, Number(targetIndex));
-    const html = hydrateTemplateComponentHtml(
-      runtimeComponent,
-      buildPreservedTextSlotOverrides(runtimeComponent, preservedText)
-    );
+    const source = document.createElement("div");
+    source.innerHTML = stream.markdown;
+    const targets = htmlSourceDeletionTargets(source, targetIndex, activePreviewDeleteBlockCount(Number(targetIndex)));
+    if (targets.some((target) => target.matches("img") || target.querySelector("img"))) {
+      notify.warning("当前段落包含图片，请选择纯文字段落应用组件，避免替换时丢失原图。");
+      return;
+    }
+    const preservedText = targets.map((target) => (target as HTMLElement).innerText || target.textContent || "").join("\n").trim();
+    const html = hydrateTemplateComponentWithText(runtimeComponent, preservedText);
     if (!html) {
       notify.warning("这个组件没有可替换的 HTML。");
       return;

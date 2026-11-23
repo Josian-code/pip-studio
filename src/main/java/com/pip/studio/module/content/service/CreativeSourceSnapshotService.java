@@ -326,6 +326,7 @@ public class CreativeSourceSnapshotService {
             transaction.executeWithoutResult(status -> persist(context, lease, start, body, json));
         } catch (Exception exception) {
             Code reason = safeFailure(exception);
+            log.warn("来源读取未完成，jobId={}，reason={}，exceptionType={}", lease.jobId(), reason.name(), exception.getClass().getSimpleName());
             try {
                 transaction.executeWithoutResult(status -> {
                     var job = jobService.requireExecutionLease(lease, true);
@@ -438,17 +439,19 @@ public class CreativeSourceSnapshotService {
                 || CreativeSourceReaderService.LEGACY_READER_VERSION.equals(body.readerVersion())
                     && (body.schemaVersion() == LEGACY_CONTENT_SCHEMA_VERSION || body.schemaVersion() == FACT_SCHEMA_VERSION)
                 || CreativeSourceReaderService.LOCATED_READER_VERSION.equals(body.readerVersion())
-                    && (body.schemaVersion() == LOCATED_SCHEMA_VERSION || body.schemaVersion() == FACT_SCHEMA_VERSION))
+                    && (body.schemaVersion() == LOCATED_SCHEMA_VERSION || body.schemaVersion() == FACT_SCHEMA_VERSION)
+                || CreativeSourceReaderService.FETCHING_READER_VERSION.equals(body.readerVersion()) && body.schemaVersion() == FACT_SCHEMA_VERSION)
                 || !validator.validate(body).isEmpty()) {
             throw new BusinessException(Code.CREATIVE_SOURCE_SNAPSHOT_INVALID);
         }
         for (int index = 0; index < body.sources().size(); index++) {
             var source = body.sources().get(index);
             if (source.ordinal() != index || !Objects.equals(source.input(), referenceService.normalize(List.of(source.input())).getFirst())
-                    || !validFragments(source, body.schemaVersion() == LOCATED_SCHEMA_VERSION)
+                    || !validFragments(source, CreativeSourceReaderService.hasLocatedFragments(body.readerVersion()))
                     || source.input().adoptionRequestId() == null && source.adoptedDirection() != null
                     || source.input().kind() == CreationSourceKindEnum.LEGACY_CONTENT
-                        && body.schemaVersion() != LEGACY_CONTENT_SCHEMA_VERSION && body.schemaVersion() != LOCATED_SCHEMA_VERSION
+                        && !CreativeSourceReaderService.LEGACY_READER_VERSION.equals(body.readerVersion())
+                        && !CreativeSourceReaderService.hasLocatedFragments(body.readerVersion())
                     || source.input().adoptionRequestId() != null && (body.schemaVersion() == LEGACY_SCHEMA_VERSION
                         || source.adoptedDirection() == null
                         || !source.input().adoptionRequestId().equals(source.adoptedDirection().requestId()))) {
@@ -462,7 +465,7 @@ public class CreativeSourceSnapshotService {
     }
 
     private String readerVersion(List<CreativeSourceInputDTO> sources) {
-        return CreativeSourceReaderService.LOCATED_READER_VERSION;
+        return CreativeSourceReaderService.FETCHING_READER_VERSION;
     }
 
     private boolean compatibleReader(List<CreativeSourceInputDTO> sources, String version) {
@@ -486,7 +489,7 @@ public class CreativeSourceSnapshotService {
     private boolean validReaderVersion(String readerVersion) {
         return CreativeSourceReaderService.READER_VERSION.equals(readerVersion)
                 || CreativeSourceReaderService.LEGACY_READER_VERSION.equals(readerVersion)
-                || CreativeSourceReaderService.LOCATED_READER_VERSION.equals(readerVersion);
+                || CreativeSourceReaderService.hasLocatedFragments(readerVersion);
     }
 
     private String json(Object value) {

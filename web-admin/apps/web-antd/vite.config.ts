@@ -24,7 +24,7 @@ export default defineConfig(async ({ command, mode }) => {
     vite: {
       server: {
         proxy: {
-          '^/pip/(?:user|admin/(?:inspiration|permissions|permissionChange)|account|publish|execution|material)(?:/|$)':
+          '^/pip/(?:user|admin/(?:inspiration|permissions|permissionChange)|account|publish|execution|material|ai)(?:/|$)':
             {
               changeOrigin: true,
               target: backendTarget,

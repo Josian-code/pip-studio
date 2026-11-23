@@ -2,6 +2,7 @@ package com.pip.studio.module.external.hotspot;
 
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
 
 import java.util.Locale;
 
@@ -16,6 +17,26 @@ public final class HotspotFeedContentPolicy {
     private static final int SHORT_STRUCTURED_BODY_MIN_LENGTH = 24;
 
     private HotspotFeedContentPolicy() {
+    }
+
+    /** Only rebuild a flattened X summary when its full text agrees with the source HTML. */
+    public static String displaySummary(String pageUrl, String summary, String html) {
+        if (html == null || summary == null || !summary.contains("Media") || !html.contains("video.twimg.com/")
+                || pageUrl == null || !pageUrl.matches("(?i)https?://(?:www\\.)?(?:x|twitter)\\.com/\\w+/status/\\d+.*")) {
+            return summary;
+        }
+        Element body = Jsoup.parseBodyFragment(html).body();
+        if (!body.text().equals(summary.trim())) return summary;
+        boolean changed = false;
+        for (Element link : body.select("p > a:only-child[href^=https://video.twimg.com/]")) {
+            Element p = link.parent();
+            if (p != null && link.closest("blockquote") == null && p.select("img,video,audio").isEmpty()
+                    && "Media".equals(p.text()) && "Media".equals(link.text())) {
+                p.remove();
+                changed = true;
+            }
+        }
+        return changed ? body.text() : summary;
     }
 
     public static Selection selectRss(String title, String rawContent, String rawDescription) {

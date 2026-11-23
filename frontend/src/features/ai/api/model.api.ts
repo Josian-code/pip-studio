@@ -24,6 +24,7 @@ export interface ModelConnectionTestPayload extends ModelApiRecord {
 }
 
 export interface ModelProfilePayload extends ModelApiRecord {
+  presetKey?: string | undefined;
   active?: boolean | undefined;
   apiFormat?: string | undefined;
   apiKey?: string | undefined;

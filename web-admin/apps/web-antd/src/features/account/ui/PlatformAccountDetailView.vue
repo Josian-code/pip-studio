@@ -239,6 +239,7 @@ onBeforeRouteUpdate(() => editor.value?.canLeave() ?? true);
           <TabPane key="profile" tab="账号画像">
             <AccountPreferencesPanel
               :profile="profile"
+              :platform-key="detail.platformKey"
               :platform-defaults="detail.profile?.platformContentDefaults"
               :types="detail.platformDeclaredContentTypes || []"
             />

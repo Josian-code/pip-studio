@@ -1,5 +1,8 @@
 package com.pip.studio.module.inspiration.service.subscription;
 
+import com.pip.studio.module.external.hotspot.HotspotFeedContentPolicy;
+import com.pip.studio.module.inspiration.model.dto.SocialPostLink;
+
 import com.pip.studio.common.code.Code;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.util.JsonPayloads;
@@ -52,7 +55,7 @@ public class InspirationSubscriptionQueryService {
     /**
      * 订阅时间流默认单页条数。
      */
-    private static final int DEFAULT_LIMIT = 30;
+    static final int DEFAULT_LIMIT = 30;
     /**
      * 订阅时间流单页最大条数。
      */
@@ -291,7 +294,7 @@ public class InspirationSubscriptionQueryService {
         if (channelId == null || channelId <= 0) {
             throw new BusinessException(Code.PARAM_VERIFY_FAILED);
         }
-        int safeLimit = Math.max(1, Math.min(limit == null ? 6 : limit, 12));
+        int safeLimit = Math.max(1, Math.min(limit == null ? DEFAULT_LIMIT : limit, DEFAULT_LIMIT));
         return channelItemMapper.listDiscoveryChannelPreview(channelId, safeLimit).stream()
                 .map(row -> readModelAssembler.toItemVO(safeContext, row))
                 .toList();
@@ -394,7 +397,8 @@ public class InspirationSubscriptionQueryService {
                 ))
                 .platformLogoStorageKey(clean(row.getPlatformLogoStorageKey()))
                 .title(clean(row.getTitle()))
-                .summary(clean(row.getSummary()))
+                .summary(clean(HotspotFeedContentPolicy.displaySummary(pageUrl, row.getSummary(), storedContentBody)))
+                .postLinks(SocialPostLink.fromHtml(storedContentBody, pageUrl))
                 .contentFormat(resolvedContent.format())
                 .contentBody(resolvedContent.body())
                 .contentSizeBytes((long) resolvedContent.body().getBytes(StandardCharsets.UTF_8).length)

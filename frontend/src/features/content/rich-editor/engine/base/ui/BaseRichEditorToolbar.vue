@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import AlignmentTool from "./tools/AlignmentTool.vue";
-import AiTool from "./tools/AiTool.vue";
 import BlockFormatTool from "./tools/BlockFormatTool.vue";
 import ClearFormatTool from "./tools/ClearFormatTool.vue";
 import DividerTool from "./tools/DividerTool.vue";
@@ -214,7 +213,6 @@ function hideTooltip() {
       <ClearFormatTool @run-command="emit('run-command', $event)" />
 
       <ToolbarSeparator />
-      <AiTool @run-command="emit('run-command', $event)" />
       <ExportTool @copy-article="emit('copy-article')" @download-article="emit('download-article')" />
     </div>
 
@@ -285,7 +283,7 @@ function hideTooltip() {
   display: flex;
   align-items: center;
   gap: 6px;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   min-width: 0;
   padding: 10px 12px;
   border: 1px solid rgba(31, 45, 38, 0.1);

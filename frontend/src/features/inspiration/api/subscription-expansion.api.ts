@@ -1,5 +1,5 @@
 import { apiGet, apiPostJson } from "@/shared/api/request";
-import type { CreationContentType, CreationMode } from "@/features/content/creation";
+import type { CreationContentType, CreationMode, CreativeBriefInput, CreativeBriefPreview } from "@/features/content/creation";
 
 /** 临时方向只保留在原会话，候选序号不是持久化 Topic ID。 */
 export interface SubscriptionExpansionCandidate {
@@ -32,6 +32,13 @@ export interface SubscriptionExpansionSnapshot {
   accountId: string | null;
   contentType: string;
   userRequirements: string | null;
+  /** 本轮原始创作条件及当时有效值；历史独立发散可为空，不返回来源正文或模型 Prompt。 */
+  creationContext?: {
+    input: CreativeBriefInput;
+    expectedIdentityVersion?: number | null;
+    expectedProfileVersion?: number | null;
+    requirements?: (Omit<CreativeBriefPreview["requirements"], "issues"> & { issues: string[] }) | null;
+  } | null;
   candidates: SubscriptionExpansionCandidate[];
 }
 
@@ -46,6 +53,8 @@ export interface SubscriptionExpansionPreparePayload {
   expectedProfileVersion?: number;
   contentType: CreationContentType;
   userRequirements: string;
+  /** 本次输入由服务端重新合并，不提交原画像或有效条件证明。 */
+  creationInput?: CreativeBriefInput;
 }
 
 /** 准备原材料和最高额度，不调用模型或扣费。 */

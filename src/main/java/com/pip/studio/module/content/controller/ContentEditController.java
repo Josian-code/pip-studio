@@ -52,7 +52,7 @@ public class ContentEditController {
     public BaseResult<ContentEditVO> prepare(@Valid @RequestBody ContentEditPrepareForm form,
             HttpServletResponse response) {
         return BaseResultFactory.creatSuccessResult(ContentEditVO.from(edits.prepare(
-                context(form.workspaceId(), response), form.selection(), form.instruction(), form.requestId())));
+                context(form.workspaceId(), response), form.selection(), form.instruction(), form.requestId(), form.operation())));
     }
 
     @Operation(summary = "确认原报价并启动唯一编辑任务")

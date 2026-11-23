@@ -106,6 +106,18 @@ export function creativeContentTypes(directory: PublishCapabilityDetail | null):
   )];
 }
 
+/** 模型未就绪仍可整理创作条件；权限、未知缺口和未实现形式继续阻断。 */
+export function creativePreparationContentTypes(directory: PublishCapabilityDetail | null): CreationContentType[] {
+  const modelReasons = new Set(["modelConfigurationMissing", "modelPolicyDisabled", "modelEndpointUnavailable",
+    "modelEndpointChanged", "modelProtocolUnsupported", "modelPriceUnavailable"]);
+  return (directory?.creationForms ?? [])
+    .filter((form) => form.productionImplemented && (form.canCreate
+      || form.blockedReasons.length > 0 && form.blockedReasons.every((reason) => modelReasons.has(reason.code)))
+      && contentWorkspaceRegistry.supports(form.contentType, null))
+    .map((form) => form.contentType)
+    .filter((value): value is CreationContentType => value === "article" || value === "image");
+}
+
 /** 克隆仅 JSON 业务值，避免直接修改后端快照或 Vue Proxy。 */
 export function creativeClone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;

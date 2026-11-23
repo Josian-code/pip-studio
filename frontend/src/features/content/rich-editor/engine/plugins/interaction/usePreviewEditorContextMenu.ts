@@ -17,6 +17,7 @@ type PreviewEditorContextMenuOptions = {
 };
 
 type PreviewContextMenuOpenOptions = {
+  actions?: ReadonlyArray<{ label: string; run: () => void }>;
   deleteLabel?: string | undefined;
 };
 
@@ -52,6 +53,7 @@ export function usePreviewEditorContextMenu(options: PreviewEditorContextMenuOpt
     if (!Number.isFinite(sourceIndex) && !allowedWithoutIndex) return false;
     const blockCount = getNodeBlockCount(blockNode);
     cleanup = mountPreviewContextMenu(doc, event, {
+      actions: openOptions.actions,
       deleteLabel: openOptions.deleteLabel || options.deleteLabel,
       onClose: () => {
         cleanup = null;

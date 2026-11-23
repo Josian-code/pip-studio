@@ -115,6 +115,140 @@ class AccountMediaProductionContractTest {
         assertThat(requirements.merge(CreativeRequirementsDTO.empty(), null, CreationContentTypeEnum.IMAGE).mediaPreferences()).isNull();
     }
 
+    @Test void mediaOverridesNormalizeWithoutLosingInheritanceOrExplicitClearing() throws Exception {
+        var normalized = requirements.normalize(withMedia(CreativeRequirementsDTO.empty(),
+                new CreativeRequirementsDTO.TextPreferences(" 先结论后案例 ", null, "  "),
+                new CreativeRequirementsDTO.ImagePreferences(null, " 三分构图 ")));
+        assertThat(normalized.mediaPreferences().text()).isEqualTo(
+                new CreativeRequirementsDTO.TextPreferences("先结论后案例", null, ""));
+        assertThat(normalized.mediaPreferences().image().composition()).isEqualTo("三分构图");
+        assertThat(requirements.normalize(withMedia(CreativeRequirementsDTO.empty(),
+                new CreativeRequirementsDTO.TextPreferences(null, null, null),
+                new CreativeRequirementsDTO.ImagePreferences(null, null))).mediaPreferences()).isNull();
+        assertThat(json.writeValueAsString(CreativeRequirementsDTO.empty())).doesNotContain("mediaPreferences");
+        assertThatThrownBy(() -> requirements.normalize(withMedia(CreativeRequirementsDTO.empty(),
+                new CreativeRequirementsDTO.TextPreferences("字".repeat(1001), null, null), null)))
+                .isInstanceOf(BusinessException.class).extracting("codeInt").isEqualTo(Code.CREATIVE_BRIEF_INVALID.getCode());
+    }
+
+    @Test void textOverridesMergeFieldByFieldAndDoNotChangeAccountOrInactiveImageInput() {
+        var user = requirements.normalize(withMedia(CreativeRequirementsDTO.empty(),
+                new CreativeRequirementsDTO.TextPreferences("先结论后案例", null, ""),
+                new CreativeRequirementsDTO.ImagePreferences("水彩", "三分构图")));
+        var merged = requirements.merge(user, profile, CreationContentTypeEnum.ARTICLE);
+        assertThat(merged.mediaPreferences().text()).isEqualTo(
+                new AccountProfileSpecDTO.TextPreferences("先结论后案例", "简明", ""));
+        assertThat(merged.effective().writingStyle()).isEqualTo("平实");
+        assertThat(merged.mediaPreferences().image()).isNull();
+        assertThat(user.mediaPreferences().image().style()).isEqualTo("水彩");
+        assertThat(profile.profile().mediaPreferences().text()).isEqualTo(
+                new AccountProfileSpecDTO.TextPreferences("先例子后解释", "简明", "具体来源"));
+        assertThat(merged.origins()).contains(
+                new CreativeRequirementMergeDTO.FieldOrigin(CreativeRequirementFieldEnum.TEXT_STRUCTURE, CreativeRequirementOriginEnum.USER, false),
+                new CreativeRequirementMergeDTO.FieldOrigin(CreativeRequirementFieldEnum.TEXT_LENGTH_PREFERENCE, CreativeRequirementOriginEnum.ACCOUNT, false),
+                new CreativeRequirementMergeDTO.FieldOrigin(CreativeRequirementFieldEnum.TEXT_REFERENCE_STYLE, CreativeRequirementOriginEnum.USER, false),
+                new CreativeRequirementMergeDTO.FieldOrigin(CreativeRequirementFieldEnum.MEDIA_PREFERENCES, CreativeRequirementOriginEnum.COMBINED, false));
+    }
+
+    @Test void imageOverridesHaveExplicitPrecedenceAndKeepIndependentCompositionAndDefaults() {
+        var generic = new CreativeRequirementsDTO(null, null, null, null, null, null, "通用视觉要求", null, null,
+                null, null, null, null, null, null);
+        var explicit = withMedia(generic, null, new CreativeRequirementsDTO.ImagePreferences("水彩", ""));
+        var merged = requirements.merge(explicit, profile, CreationContentTypeEnum.IMAGE);
+        assertThat(merged.mediaPreferences().image()).isEqualTo(new AccountProfileSpecDTO.ImagePreferences("水彩", "", null, null));
+        assertThat(merged.effective().visualStyle()).isEqualTo("水彩");
+        assertThat(merged.effective().imageCount()).isEqualTo(3);
+        assertThat(merged.contentDefaults().image().canvas().ratioWidth()).isEqualTo(9);
+        assertThat(merged.origins()).contains(new CreativeRequirementMergeDTO.FieldOrigin(
+                CreativeRequirementFieldEnum.IMAGE_STYLE, CreativeRequirementOriginEnum.USER, false));
+        var compositionOnly = requirements.merge(withMedia(CreativeRequirementsDTO.empty(), null,
+                new CreativeRequirementsDTO.ImagePreferences(null, "")), profile, CreationContentTypeEnum.IMAGE);
+        assertThat(compositionOnly.mediaPreferences().image().style()).isEqualTo("清晰插画");
+        var genericOnly = requirements.merge(withMedia(generic, null,
+                new CreativeRequirementsDTO.ImagePreferences(null, "三分构图")), profile, CreationContentTypeEnum.IMAGE);
+        assertThat(genericOnly.mediaPreferences().image().style()).isNull();
+        assertThat(genericOnly.mediaPreferences().image().composition()).isEqualTo("三分构图");
+        assertThat(genericOnly.effective().visualStyle()).isEqualTo("通用视觉要求");
+        var cleared = requirements.merge(withMedia(generic, null,
+                new CreativeRequirementsDTO.ImagePreferences("", null)), profile, CreationContentTypeEnum.IMAGE);
+        assertThat(cleared.effective().visualStyle()).isEmpty();
+        assertThat(cleared.mediaPreferences().image().composition()).isEqualTo("主体居中");
+    }
+
+    @Test void textOverridesReachProductionAndFrozenRestoreWithAndWithoutAnAccount() throws Exception {
+        var template = fixtures.input("article");
+        var user = withMedia(new CreativeRequirementsDTO(null, null, null, null, null, "对话式", null, null, null,
+                null, null, null, null, null, null, null, 900, 7),
+                new CreativeRequirementsDTO.TextPreferences("先结论后案例", null, ""),
+                new CreativeRequirementsDTO.ImagePreferences("本次未采用的图片偏好", null));
+        var text = mock(ManagedTextModelInvocationService.class);
+        when(text.quote(any(), any())).thenAnswer(call -> new ManagedTextStepQuoteDTO(
+                fixtures.textHash.frozenInputHash(call.getArgument(1)), new BigDecimal("10.0000")));
+        when(text.frozenInputHash(any())).thenAnswer(call -> fixtures.textHash.frozenInputHash(call.getArgument(0)));
+        var strategy = new ArticleProductionStrategy(text, mock(CreativeGenerationOutputService.class), json, fixtures.validation.getValidator(), org.mockito.Mockito.mock(com.pip.studio.module.ai.service.WorkspaceTextModelInvocationService.class));
+        var registry = new ContentProductionRegistry(List.of(strategy));
+        for (var mode : List.of(CreationModeEnum.SOCIAL, CreationModeEnum.GENERAL)) {
+            var input = creationInput(template.input(), user, mode);
+            var merge = requirements.merge(user, mode == CreationModeEnum.SOCIAL ? profile : null, CreationContentTypeEnum.ARTICLE);
+            var platform = mode == CreationModeEnum.SOCIAL ? platform(input) : null;
+            var steps = strategy.prepareSteps(new ContentProductionInputContextDTO(context, brief(input, merge), null, platform,
+                    template.textSteps().getFirst().policy()));
+            var step = steps.textSteps().getFirst();
+            assertThat(step.promptVersion()).isEqualTo(ArticleProductionStrategy.FOCUSED_ARTICLE_PROMPT_VERSION);
+            assertThat(step.invocation().userPrompt()).contains("先结论后案例", "对话式",
+                    "\"targetWords\":900", "\"paragraphCount\":7")
+                    .doesNotContain("先例子后解释", "具体来源", "本次未采用的图片偏好");
+            assertThat(step.invocation().systemPrompt()).contains("唯一正文要求", "未提供 paragraphCount");
+            var frozen = frozen(input, merge, platform, steps, strategy.descriptor().ref());
+            var recovered = recover(frozen, registry);
+            assertThat(recovered.requirements()).isEqualTo(merge);
+            assertThat(recovered.textSteps()).isEqualTo(steps.textSteps());
+            assertThat(recovered.input().requirements().mediaPreferences().image()).isEqualTo(user.mediaPreferences().image());
+            var forgedMerge = new CreativeRequirementMergeDTO(merge.effective(), merge.origins(), merge.issues(),
+                    new AccountProfileSpecDTO.MediaPreferences(new AccountProfileSpecDTO.TextPreferences("伪造结构", null, null),
+                            null, null, null, null), merge.contentDefaults());
+            assertThatThrownBy(() -> recover(frozen(input, forgedMerge, platform, steps, strategy.descriptor().ref()), registry))
+                    .isInstanceOf(BusinessException.class).extracting("codeInt").isEqualTo(Code.CREATIVE_BRIEF_VERSION_INVALID.getCode());
+            var oldStep = new CreativeFrozenInputDTO.TextStep(step.stepKey(), ArticleProductionStrategy.DEFAULTS_ARTICLE_PROMPT_VERSION,
+                    step.outputContract(), step.policy(), step.invocation(), step.quote());
+            var oldSteps = new ContentProductionStepsDTO(List.of(oldStep), List.of(), steps.maximumQuotaUnits());
+            assertThatThrownBy(() -> recover(frozen(input, merge, platform, oldSteps, strategy.descriptor().ref()), registry))
+                    .isInstanceOf(BusinessException.class).extracting("codeInt").isEqualTo(Code.CREATIVE_BRIEF_VERSION_INVALID.getCode());
+        }
+        verify(text, never()).invoke(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test void imageOverridesReachQuotedStepsAndFrozenRestoreWithAndWithoutAnAccount() throws Exception {
+        var template = fixtures.input("image");
+        var user = withMedia(new CreativeRequirementsDTO(null, null, null, null, null, null, "通用视觉要求", null, null,
+                null, null, null, 1024, 1024, 2), null, new CreativeRequirementsDTO.ImagePreferences("水彩", "三分构图"));
+        var quote = mock(ManagedImageStepQuoteService.class);
+        when(quote.quote(any(), any())).thenAnswer(call -> new ManagedImageStepQuoteDTO(
+                fixtures.imageHash.frozenInputHash(call.getArgument(1)), new BigDecimal("10.0000")));
+        when(quote.frozenInputHash(any())).thenAnswer(call -> fixtures.imageHash.frozenInputHash(call.getArgument(0)));
+        var strategy = new ImageProductionStrategy(quote, null, null, null, mock(ImageProductionRetryService.class),
+                fixtures.documents, null, json, fixtures.validation.getValidator());
+        var registry = new ContentProductionRegistry(List.of(strategy));
+        for (var mode : List.of(CreationModeEnum.SOCIAL, CreationModeEnum.GENERAL)) {
+            var input = creationInput(template.input(), user, mode);
+            var merge = requirements.merge(user, mode == CreationModeEnum.SOCIAL ? profile : null, CreationContentTypeEnum.IMAGE);
+            var platform = mode == CreationModeEnum.SOCIAL ? platform(input) : null;
+            var steps = strategy.prepareSteps(new ContentProductionInputContextDTO(context, brief(input, merge), null, platform,
+                    template.imageSteps().getFirst().policy()));
+            assertThat(steps.imageSteps()).hasSize(2);
+            assertThat(steps.maximumQuotaUnits()).isEqualByComparingTo("20.0000");
+            assertThat(steps.imageSteps()).allSatisfy(step -> {
+                assertThat(step.promptVersion()).isEqualTo(ImageProductionStrategy.OVERRIDE_MEDIA_IMAGE_PROMPT_VERSION);
+                assertThat(step.invocation().size()).isEqualTo("1024x1024");
+                assertThat(step.invocation().prompt()).contains("\"style\":\"水彩\"", "\"visualStyle\":\"水彩\"", "三分构图")
+                        .doesNotContain("通用视觉要求", "清晰插画", "主体居中");
+            });
+            var restored = recover(frozen(input, merge, platform, steps, strategy.descriptor().ref()), registry);
+            assertThat(restored.requirements()).isEqualTo(merge);
+            assertThat(restored.imageSteps()).isEqualTo(steps.imageSteps());
+        }
+    }
+
     @Test void articlePreferenceIsInActualPromptAndRecoverableFrozenVersion() throws Exception {
         var template = fixtures.input("article");
         var user = CreativeRequirementsDTO.empty();
@@ -124,13 +258,13 @@ class AccountMediaProductionContractTest {
         when(text.quote(any(), any())).thenAnswer(call -> new ManagedTextStepQuoteDTO(
                 fixtures.textHash.frozenInputHash(call.getArgument(1)), new BigDecimal("10.0000")));
         when(text.frozenInputHash(any())).thenAnswer(call -> fixtures.textHash.frozenInputHash(call.getArgument(0)));
-        var strategy = new ArticleProductionStrategy(text, mock(CreativeGenerationOutputService.class), json, fixtures.validation.getValidator());
+        var strategy = new ArticleProductionStrategy(text, mock(CreativeGenerationOutputService.class), json, fixtures.validation.getValidator(), org.mockito.Mockito.mock(com.pip.studio.module.ai.service.WorkspaceTextModelInvocationService.class));
         var platform = platform(input);
         var brief = brief(input, merge);
         var steps = strategy.prepareSteps(new ContentProductionInputContextDTO(context, brief, null, platform,
                 template.textSteps().getFirst().policy()));
-        assertThat(steps.textSteps().getFirst().promptVersion()).isEqualTo(ArticleProductionStrategy.MEDIA_ARTICLE_PROMPT_VERSION);
-        assertThat(steps.textSteps().getFirst().invocation().userPrompt()).contains("accountMediaPreferences", "先例子后解释", "具体来源")
+        assertThat(steps.textSteps().getFirst().promptVersion()).isEqualTo(ArticleProductionStrategy.FOCUSED_ARTICLE_PROMPT_VERSION);
+        assertThat(steps.textSteps().getFirst().invocation().userPrompt()).contains("accountBackground", "先例子后解释", "具体来源")
                 .contains("教育账号", "教育", "科学", "家长", "zh-CN", "讲解者", "平实", "温和", "共同要求")
                 .doesNotContain("实拍", "亲切", "Java", "清晰插画");
         var frozen = frozen(input, merge, platform, steps, strategy.descriptor().ref());
@@ -304,12 +438,12 @@ class AccountMediaProductionContractTest {
         var text = mock(ManagedTextModelInvocationService.class);
         when(text.quote(any(), any())).thenAnswer(call -> new ManagedTextStepQuoteDTO(
                 fixtures.textHash.frozenInputHash(call.getArgument(1)), new BigDecimal("10.0000")));
-        var strategy = new ArticleProductionStrategy(text, mock(CreativeGenerationOutputService.class), json, fixtures.validation.getValidator());
+        var strategy = new ArticleProductionStrategy(text, mock(CreativeGenerationOutputService.class), json, fixtures.validation.getValidator(), org.mockito.Mockito.mock(com.pip.studio.module.ai.service.WorkspaceTextModelInvocationService.class));
         var brief = new CreativeBriefSnapshotDTO(42L, 11L, 3L, 1, CreativeBriefStatusEnum.READY, null,
                 new CreativeBriefPreviewDTO(input, adopted, merge, List.of(), true, false));
         var steps = strategy.prepareSteps(new ContentProductionInputContextDTO(context, brief, null, platform(input),
                 fixtures.input("article").textSteps().getFirst().policy()));
-        assertThat(steps.textSteps().getFirst().promptVersion()).isEqualTo(ArticleProductionStrategy.DEFAULTS_ARTICLE_PROMPT_VERSION);
+        assertThat(steps.textSteps().getFirst().promptVersion()).isEqualTo(ArticleProductionStrategy.FOCUSED_ARTICLE_PROMPT_VERSION);
         assertThat(steps.textSteps().getFirst().invocation().userPrompt()).contains("\"targetWords\":800", "\"paragraphCount\":6", "先例子后解释");
     }
 
@@ -339,9 +473,21 @@ class AccountMediaProductionContractTest {
                 template.presentationSubtype(), 21L, "fixture." + template.contentType().getValue(), template.intent(), user,
                 template.sources(), null, List.of());
     }
+    private CreativeBriefInputDTO creationInput(CreativeBriefInputDTO template, CreativeRequirementsDTO user, CreationModeEnum mode) {
+        if (mode == CreationModeEnum.SOCIAL) return socialInput(template, user);
+        return new CreativeBriefInputDTO(template.entry(), mode, template.creationMethod(), template.contentType(),
+                template.presentationSubtype(), null, null, template.intent(), user, template.sources(), null, List.of());
+    }
+    private CreativeRequirementsDTO withMedia(CreativeRequirementsDTO base, CreativeRequirementsDTO.TextPreferences text,
+            CreativeRequirementsDTO.ImagePreferences image) {
+        return new CreativeRequirementsDTO(base.positioning(), base.audience(), base.domain(), base.languageTag(),
+                base.writingPersona(), base.writingStyle(), base.visualStyle(), base.tone(), base.notes(), base.topics(),
+                base.avoidTerms(), base.mustPreserve(), base.widthPx(), base.heightPx(), base.imageCount(), base.requestTranscript(),
+                base.targetWords(), base.paragraphCount(), new CreativeRequirementsDTO.MediaPreferences(text, image));
+    }
     private CreativeBriefSnapshotDTO brief(CreativeBriefInputDTO input, CreativeRequirementMergeDTO merge) {
         return new CreativeBriefSnapshotDTO(42L, 11L, 3L, 1, CreativeBriefStatusEnum.READY, null,
-                new CreativeBriefPreviewDTO(input, profile, merge, List.of(), true, false));
+                new CreativeBriefPreviewDTO(input, input.creationMode() == CreationModeEnum.SOCIAL ? profile : null, merge, List.of(), true, false));
     }
     private CreativeFrozenInputDTO.PlatformSnapshot platform(CreativeBriefInputDTO input) {
         var spec = new PlatformRuleSpecDTO(1, "fixture", 1, 1, "fixture", List.of(), json.createObjectNode(), List.of(), List.of(), "fixture", 1, null);
@@ -350,7 +496,8 @@ class AccountMediaProductionContractTest {
     }
     private CreativeFrozenInputDTO frozen(CreativeBriefInputDTO input, CreativeRequirementMergeDTO merge,
             CreativeFrozenInputDTO.PlatformSnapshot platform, ContentProductionStepsDTO steps, ContentProductionRefDTO ref) {
-        return new CreativeFrozenInputDTO(2, 11L, 42L, 3L, input, profile, merge, null, platform,
+        return new CreativeFrozenInputDTO(input.requirements().mediaPreferences() == null ? 2 : 3, 11L, 42L, 3L,
+                input, input.creationMode() == CreationModeEnum.SOCIAL ? profile : null, merge, null, platform,
                 steps.textSteps(), steps.imageSteps(), steps.maximumQuotaUnits(), ref);
     }
 }

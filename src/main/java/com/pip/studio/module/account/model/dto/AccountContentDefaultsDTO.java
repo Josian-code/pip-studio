@@ -11,12 +11,13 @@ import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 
 /** 账号长期创作参数，与表达画像及发布规则分离；保存不声明生产能力。 */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record AccountContentDefaultsDTO(
-        @Valid @Schema(description = "图文默认；字数和段落数为生成建议，配图数量仅保存") Article article,
+        @Valid @Schema(description = "图文默认；字数和段落数为生成建议，配图数量用于正文规划") Article article,
         @Valid @Schema(description = "图片默认；实际生成仍核对模型与平台规格") Image image,
         @Valid @Schema(description = "视频默认，仅保存，不开放视频生成") Video video,
         @Valid @Schema(description = "音频默认，仅保存，不开放音频生成") Audio audio) {
@@ -25,8 +26,8 @@ public record AccountContentDefaultsDTO(
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Article(
             @Positive @Max(100000) @Schema(description = "建议正文字数，1 至 100000") Integer targetWords,
-            @Positive @Max(500) @Schema(description = "建议段落数，1 至 500") Integer paragraphCount,
-            @Positive @Max(20) @Schema(description = "建议配图数量，1 至 20，仅保存") Integer imageCount) { }
+            @PositiveOrZero @Max(500) @Schema(description = "历史段落目标，1 至 500；0 明确按内容安排，null 继承") Integer paragraphCount,
+            @PositiveOrZero @Max(20) @Schema(description = "配图规划数量，1 至 20；0 不配图，null 继承，不自动生成图片") Integer imageCount) { }
 
     /** 图片数量与画布分别继承，可分别被本次要求覆盖。 */
     @JsonInclude(JsonInclude.Include.NON_NULL)

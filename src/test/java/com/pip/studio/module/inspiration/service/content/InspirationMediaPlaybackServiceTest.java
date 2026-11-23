@@ -5,6 +5,8 @@ import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.config.redis.MediaPlaybackTicketCache;
 import com.pip.studio.module.external.hotspot.MediaStreamClient;
 import com.pip.studio.module.inspiration.model.vo.InspirationMediaVO;
+import com.pip.studio.module.inspiration.model.vo.InspirationSubscriptionItemVO;
+import com.pip.studio.module.inspiration.model.vo.InspirationSubscriptionPageVO;
 import com.pip.studio.module.inspiration.service.subscription.InspirationSubscriptionQueryService;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
 import com.pip.studio.module.workspace.service.WorkspaceService;
@@ -29,6 +31,18 @@ class InspirationMediaPlaybackServiceTest {
     private final MediaPlaybackTicketCache.Grant grant = new MediaPlaybackTicketCache.Grant(10L, 20L, 30L, "video");
     private final InspirationMediaVO video = InspirationMediaVO.builder().mediaKey("video").type("video")
             .playbackMode("direct").playbackAvailable(true).sourceUrl("https://video.twimg.com/demo.mp4").build();
+
+    @Test
+    void warmsOnlyDisplayedXVideoWithoutIssuingTickets() {
+        var embed = video.toBuilder().playbackMode("embed").build();
+        var item = InspirationSubscriptionItemVO.builder().mediaPreview(java.util.List.of(embed)).build();
+        service.warmPreviewConnection(InspirationSubscriptionPageVO.builder().items(java.util.List.of(item)).build());
+        verifyNoInteractions(client);
+        var mixed = InspirationSubscriptionItemVO.builder().mediaPreview(java.util.List.of(embed, video, video)).build();
+        service.warmPreviewConnection(InspirationSubscriptionPageVO.builder().items(java.util.List.of(mixed)).build());
+        verify(client).warmConnection();
+        verifyNoInteractions(tickets, query);
+    }
 
     @Test
     void issuesScopedAddressOnlyAfterReadableItemCheck() {

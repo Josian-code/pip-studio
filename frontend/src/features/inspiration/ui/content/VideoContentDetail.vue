@@ -11,6 +11,7 @@ import {
 import SubscriptionContentBody from "./SubscriptionContentBody.vue";
 import SubscriptionContentStatus from "./SubscriptionContentStatus.vue";
 import SubscriptionVideo from "./SubscriptionVideo.vue";
+import { distinctVideoAssets } from "../../lib/x-video-renditions";
 
 const props = withDefaults(defineProps<{
   bodyOnly?: boolean | undefined;
@@ -38,7 +39,7 @@ const videoItems = computed(() =>
     )
 );
 const playableVideoItems = computed(() =>
-  videoItems.value.filter((video) => Boolean(playableVideoUrl(video)))
+  distinctVideoAssets(videoItems.value.filter((video) => Boolean(playableVideoUrl(video))))
 );
 const showStandaloneVideoFallback = computed(() =>
   playableVideoItems.value.length === 0 && !contentHasVideo.value

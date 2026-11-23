@@ -1,16 +1,17 @@
-import { generateHTML, generateJSON, getSchema } from "@tiptap/core";
+import { Extension, Node as TiptapNode, generateHTML, generateJSON, getSchema } from "@tiptap/core";
 import type { Extensions, JSONContent } from "@tiptap/core";
 import type { Node as ProseMirrorNode, Schema } from "@tiptap/pm/model";
 import StarterKit from "@tiptap/starter-kit";
 import Link from "@tiptap/extension-link";
 import TextAlign from "@tiptap/extension-text-align";
-import { FontSize, TextStyle } from "@tiptap/extension-text-style";
+import { BackgroundColor, FontSize, LineHeight, TextStyle } from "@tiptap/extension-text-style";
 import Color from "@tiptap/extension-color";
 import Highlight from "@tiptap/extension-highlight";
-import { Table, TableRow, TableCell, TableHeader } from "@tiptap/extension-table";
+import { Table, TableRow, TableCell } from "@tiptap/extension-table";
 import { Marked } from "marked";
 import DOMPurify from "dompurify";
 import type { RichTextDocument, RichTextNode } from "@/entities/content";
+import { createPreviewEditorSchemaExtensions } from "../plugins/schema/previewEditorExtensions";
 import { NeutralImage } from "./neutralImage";
 import type { NeutralImageResolver } from "./neutralImage";
 
@@ -28,6 +29,9 @@ export const NEUTRAL_RICH_LIMITS = {
 export const NEUTRAL_FONT_SIZES = ["12px", "14px", "16px", "18px", "20px", "22px", "24px", "28px", "32px"];
 /** 无媒体图文 Schema 的公开标签白名单，只用于本编辑器的 HTML 交换与本地导出。 */
 const TAGS = [
+  "article",
+  "section",
+  "div",
   "p",
   "br",
   "strong",
@@ -82,14 +86,50 @@ export function neutralLinkAllowed(href: string): boolean {
   }
 }
 
+/** 原工作台用于定位章节、组件与图片的持久化标记，不能扩展为任意 data 属性。 */
+export const WORKBENCH_CONTENT_ATTRIBUTES = [
+  "data-plan-section-id", "data-plan-anchor-id", "data-plan-anchor-role", "data-plan-component-id", "data-section-index",
+  "data-image-id", "data-image-prompt", "data-image-alt", "data-image-caption", "data-image-status", "data-image-width",
+  "data-ai-inline-image-slot", "data-generated-inline-image", "data-pip-image-component",
+  "data-pip-image-placeholder", "data-pip-image-caption", "data-standard-tail", "data-ww-quote-id",
+] as const;
+const imageBlockSelector = 'p[data-template-block="image"],p[data-generated-inline-image],p[data-pip-image-component]';
+
 /** 已安装 Tiptap 的受限组合；不使用旧 HTML 编解码、平台模板、媒体或收费工具。 */
 export function createNeutralRichExtensions(
   options: { images?: boolean | undefined; resolveImage?: NeutralImageResolver | undefined } = {}
 ): Extensions {
+  const { ColoredBlockquote, ColoredTableHeader, TemplateArticle, TemplateDiv, TemplateSection } = createPreviewEditorSchemaExtensions({
+    coerceStyleColor: (value) => colorAllowed(value) ? String(value) : "",
+  });
   return [
-    StarterKit.configure({ link: false, trailingNode: false, heading: { levels: [1, 2, 3, 4, 5, 6] } }),
+    TemplateArticle, TemplateDiv, TemplateSection, ColoredBlockquote,
+    TiptapNode.create({ name: "templateImageBlock", group: "block", content: "block*", defining: true,
+      priority: 1100,
+      parseHTML: () => imageBlockSelector.split(",").map((tag) => ({ tag })),
+      renderHTML: ({ HTMLAttributes }) => ["p", HTMLAttributes, 0],
+    }),
+    TiptapNode.create({ name: "templateImageCaption", group: "block", content: "inline*", defining: true,
+      priority: 1100,
+      parseHTML: () => imageBlockSelector.split(",").map((parent) => ({ tag: `${parent} > span` })),
+      renderHTML: ({ HTMLAttributes }) => ["span", HTMLAttributes, 0],
+    }),
+    Extension.create({
+      name: "creationLayoutStyles",
+      addGlobalAttributes() {
+        return [{ types: ["bold", "italic", "underline", "strike", "code", "textStyle", "paragraph", "heading", "bulletList", "orderedList", "listItem", "table", "tableRow", "tableCell", "horizontalRule", "templateImageBlock", "templateImageCaption", "image"],
+          attributes: { style: { default: null, parseHTML: (element) => element.getAttribute("style") } } },
+        { types: ["paragraph", "heading", "blockquote", "bulletList", "orderedList", "table", "horizontalRule", "templateArticle", "templateDiv", "templateSection", "templateImageBlock", "templateImageCaption", "image", "textStyle"],
+          attributes: Object.fromEntries(["class", "data-template-block", "data-ww-source", "data-template-asset-id",
+            "data-template-component-origin", "data-template-component-root", "data-template-component-wrapper", ...WORKBENCH_CONTENT_ATTRIBUTES]
+            .map((name) => [name, { default: null, parseHTML: (element: HTMLElement) => element.getAttribute(name) }])) }];
+      },
+    }),
+    StarterKit.configure({ link: false, blockquote: false, trailingNode: false, heading: { levels: [1, 2, 3, 4, 5, 6] } }),
     TextStyle,
     FontSize,
+    LineHeight,
+    BackgroundColor,
     Color,
     Highlight.configure({ multicolor: true }),
     TextAlign.configure({ types: ["heading", "paragraph"] }),
@@ -103,13 +143,28 @@ export function createNeutralRichExtensions(
     Table.configure({ resizable: false }),
     TableRow,
     TableCell,
-    TableHeader,
+    ColoredTableHeader,
     ...(options.images ? [NeutralImage.configure({ resolveImage: options.resolveImage })] : []),
   ];
 }
 
 const schema = getSchema(createNeutralRichExtensions());
 const mediaSchema = getSchema(createNeutralRichExtensions({ images: true }));
+
+/** 只允许正文排版属性；拒绝外链、脚本、定位覆盖和未知 CSS，不静默丢弃格式。 */
+export function creationStyleAllowed(value: string): boolean {
+  if (value.length > 6000 || /[\\<>@{}]|\/\*|(?:url|expression|var)\s*\(/i.test(value)) return false;
+  return value.split(";").every((declaration) => {
+    if (!declaration.trim()) return true;
+    const split = declaration.indexOf(":");
+    const property = declaration.slice(0, split).trim();
+    const cssValue = declaration.slice(split + 1).trim();
+    return split > 0 && /^(?:color|background(?:-color|-image)?|font-(?:size|weight|family|style)|line-height|letter-spacing|text-(?:align|decoration|indent|transform)|margin(?:-(?:top|right|bottom|left))?|padding(?:-(?:top|right|bottom|left))?|border(?:-(?:top|right|bottom|left))?(?:-(?:width|style|color|radius))?|border-collapse|border-spacing|width|min-width|max-width|height|min-height|max-height|display|align-items|justify-content|aspect-ratio|cursor|vertical-align|list-style-type|box-shadow|opacity|overflow|word-break|white-space|box-sizing)$/.test(property)
+      && /^[a-z0-9#.,%()'" /+_-]+$/i.test(cssValue)
+      && [...cssValue.matchAll(/([a-z-]+)\s*\(/gi)].every((match) => ["rgb", "rgba", "hsl", "hsla", "linear-gradient", "repeating-linear-gradient"].includes(match[1]!.toLowerCase()));
+  });
+}
+const colorAllowed = (value: unknown) => typeof value === "string" && /^(?:#[a-f\d]{3,8}|rgba?\([\d.,% ]+\)|transparent)?$/i.test(value);
 
 /** 校验属性值而非清洗后覆盖；非法格式必须让用户保留原稿再处理。 */
 function assertAttributes(attrs: RichTextNode["attrs"], type: string): void {
@@ -129,8 +184,14 @@ function assertAttributes(attrs: RichTextNode["attrs"], type: string): void {
   for (const [key, value] of Object.entries(attrs ?? {})) {
     if (type === "image" && ["assetId", "alt"].includes(key)) continue;
     if (value === null) continue;
-    if (key === "color" && typeof value === "string" && /^#[a-f\d]{6}$/i.test(value)) continue;
-    if (key === "fontSize" && typeof value === "string" && NEUTRAL_FONT_SIZES.includes(value)) continue;
+    if (["color", "backgroundColor", "quoteBg", "quoteAccent", "headerBg"].includes(key) && colorAllowed(value)) continue;
+    if (key === "style" && typeof value === "string" && creationStyleAllowed(value)) continue;
+    if (key === "class" && type !== "link" && typeof value === "string" && /^[a-z0-9 _-]{0,1000}$/i.test(value)) continue;
+    if (key.startsWith("data-template-") || key === "data-ww-source" || WORKBENCH_CONTENT_ATTRIBUTES.includes(key as typeof WORKBENCH_CONTENT_ATTRIBUTES[number])) {
+      if (typeof value === "string" && value.length <= (key === "data-image-prompt" ? 8000 : 1000) && !/[<>\0]/.test(value)) continue;
+    }
+    if (key === "lineHeight" && typeof value === "string" && /^(?:[1-3](?:\.\d{1,2})?|[1-9]\d?px)?$/.test(value)) continue;
+    if (key === "fontSize" && typeof value === "string" && /^(?:(?:[8-9]|[1-8]\d|9[0-6])px)?$/.test(value)) continue;
     if (["textAlign", "align"].includes(key) && ["left", "center", "right", "justify"].includes(String(value)))
       continue;
     if (key === "level" && Number.isInteger(value) && Number(value) >= 1 && Number(value) <= 6) continue;
@@ -362,8 +423,13 @@ export function neutralRichTextHtml(value: RichTextDocument, allowImages = false
   readNeutralRichText(value, allowImages ? mediaSchema : schema, allowImages);
   return DOMPurify.sanitize(generateHTML(value, createNeutralRichExtensions({ images: allowImages })), {
     ALLOWED_TAGS: TAGS,
-    ALLOWED_ATTR: HTML_ATTRS,
+    ALLOWED_ATTR: [...HTML_ATTRS, ...WORKBENCH_CONTENT_ATTRIBUTES, "data-template-block", "data-ww-source",
+      "data-template-asset-id", "data-template-component-origin", "data-template-component-root", "data-template-component-wrapper",
+      "data-quote-bg", "data-quote-accent", "data-header-bg"],
     ALLOW_DATA_ATTR: false,
     ALLOW_ARIA_ATTR: false,
+    ADD_URI_SAFE_ATTR: [...WORKBENCH_CONTENT_ATTRIBUTES, "data-template-block", "data-ww-source",
+      "data-template-asset-id", "data-template-component-origin", "data-template-component-root", "data-template-component-wrapper",
+      "data-quote-bg", "data-quote-accent", "data-header-bg"],
   });
 }

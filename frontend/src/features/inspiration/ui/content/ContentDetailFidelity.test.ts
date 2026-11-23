@@ -40,6 +40,27 @@ describe("subscription content detail fidelity", () => {
     expect(host.querySelector("td")?.textContent).toBe("原始表格");
   });
 
+  it("renders the quoted X status as one card even when the feed wraps its link", async () => {
+    const host = await mount(SocialContentDetail, detail({
+      inspirationType: "social", sourceUrl: "https://x.com/parent/status/100",
+      contentFormat: "html", contentBody: '<p>我的评论</p><blockquote><p><span><a href="https://x.com/guest/status/200">被引用的帖子</a></span></p></blockquote>',
+    }));
+    expect(host.querySelector(".inspiration-reader-html")?.textContent).toBe("我的评论");
+    expect(host.textContent).toContain("@guest");
+    expect(host.textContent?.match(/被引用的帖子/g)).toHaveLength(1);
+  });
+
+  it("keeps paragraphs, captions and inline images in source order in a Zhihu pin", async () => {
+    const host = await mount(SocialContentDetail, detail({
+      inspirationType: "social", sourceUrl: "https://www.zhihu.com/pin/100",
+      contentFormat: "text", contentBody: '<p>第一段<br>下一行</p><figure><img src="https://example.com/photo.jpg"><figcaption>图注</figcaption></figure><p>第二段</p>',
+    }));
+    const body = host.querySelector(".inspiration-reader-html")!;
+    expect([...body.children].map(el => el.tagName)).toEqual(["P", "FIGURE", "P"]);
+    expect(body.querySelector("br")).not.toBeNull();
+    expect(body.querySelector("figcaption")?.textContent).toBe("图注");
+  });
+
   it("plays structured article video when the article has no正文 body", async () => {
     const sourceUrl = "https://cdn.example.com/article.mp4";
     const host = await mount(
@@ -141,7 +162,23 @@ describe("subscription content detail fidelity", () => {
     );
 
     expect(host.querySelector(".inspiration-reader-html")?.innerHTML).toContain("正文<br>第二行");
-    expect(host.querySelectorAll(".inspiration-social-gallery > button")).toHaveLength(5);
+    expect(host.querySelectorAll(".image-track > button")).toHaveLength(5);
+  });
+
+  it("shows the X handle and keeps genuine labels and quotes beside an attachment", async () => {
+    const sourceUrl = "https://video.twimg.com/video.mp4?tag=29";
+    const quote = "https://x.com/i/article/2124052625788461056";
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ code: 200, data: { playbackUrl: "/stream" } }))));
+    const host = await mount(InspirationContentRenderer, detail({
+      author: "unknown", inspirationType: "social",
+      sourceUrl: "https://x.com/ai_xiaomu/status/2124123137562574940",
+      contentBody: `<p>Media 是原文</p><p><a href="${sourceUrl}">Media</a></p><blockquote><a href="${quote}">${quote}</a></blockquote>`,
+      media: [video("x", sourceUrl)],
+    }));
+    expect(host.querySelector(".inspiration-detail-social > header")?.textContent).toContain("@ai_xiaomu");
+    expect(host.querySelector(".inspiration-reader-html")?.textContent).toBe("Media 是原文" + quote);
+    expect(host.querySelector("blockquote a")?.getAttribute("href")).toBe(quote);
+    expect(host.querySelector("video")).toBeTruthy();
   });
 
   it("plays structured social video instead of the duplicate inline video", async () => {
@@ -164,6 +201,7 @@ describe("subscription content detail fidelity", () => {
     expect(videos).toHaveLength(1);
     await vi.waitFor(() => expect(videos[0]?.src).toContain("/inspiration/subscription/item/media/stream?ticket=test-ticket"));
     expect(videos[0]?.controls).toBe(true);
+    expect(host.querySelectorAll('[aria-label="视频设置"]')).toHaveLength(0);
   });
 
   it("does not invent a social author or正文 from source placeholders", async () => {

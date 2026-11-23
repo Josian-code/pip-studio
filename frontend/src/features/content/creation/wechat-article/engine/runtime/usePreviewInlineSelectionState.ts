@@ -204,7 +204,7 @@ export function usePreviewInlineSelectionState(options: PreviewInlineSelectionSt
       return { blockNode: null, fontNode: null };
     }
     const headingTags = getHeadingTags();
-    const blockSelector = [...headingTags, "p", "blockquote", "li", "td", "th"].join(",");
+    const blockSelector = [...headingTags, "p", "pre", "blockquote", "li", "td", "th"].join(",");
     const targetElement = elementFromNode(target);
     const selectionElement = selectionStyleAnchor(root);
     const anchor = targetElement && root.contains(targetElement) ? targetElement : selectionElement;

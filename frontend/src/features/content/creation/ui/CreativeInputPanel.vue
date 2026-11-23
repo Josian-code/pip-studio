@@ -1,65 +1,82 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import {
-  Search,
   Upload,
   Trash2,
   RefreshCw,
+  RotateCcw,
   Sparkles,
-  HelpCircle,
   FileText,
   Image as ImageIcon,
   Video,
   Music2,
+  ArrowLeft,
+  Lightbulb,
+  Copy,
+  FolderOpen,
+  Pencil,
 } from "lucide-vue-next";
 import {
   findPlatformEntry,
-  platformPickerEntries,
-  PlatformGrid,
+  PlatformLogo,
 } from "@/entities/platform";
-import { contentDefaultSource, effectiveContentDefaults, AccountSummaryCard } from "@/features/account";
-import { SubscriptionExpansionPanel } from "@/features/inspiration";
+import {
+  ACCOUNT_PROFILE_OPTIONS, ACCOUNT_MEDIA_PREFERENCE_MODULES,
+  contentDefaultSource, effectiveContentDefaults, AccountFieldLabel,
+  platformDirectoryEntry, ArticleWritingEditor, articleWritingValue, isLegacyLengthPreset,
+} from "@/features/account";
+import { InspirationPicker, InspirationSourceCard, SubscriptionExpansionPanel } from "@/features/inspiration";
 import type { CreationHotspotItem } from "@/features/inspiration";
-import { AppAlert, AppButton, AppInput, AppInputNumber, AppModal, AppSelect, AppTextarea, AppTooltip } from "@/shared/ui";
+import { AppAlert, AppAutoComplete, AppButton, AppInput, AppInputNumber, AppModal, AppSegmented, AppSelect, AppSwitch, AppTextarea, AppTooltip } from "@/shared/ui";
 import { appMessage } from "@/shared/lib/notification";
+import type { CreativeRequirements } from "../api/creative-brief.api";
+import { TAIL_RISK_MODE_OPTIONS } from "../wechat-article/config";
+import { normalizeTailRiskMode, parseTailConfigFromNotes, splitTailConfigNotes, writeTailConfigNotes, type TailConfig } from "../wechat-article/lib/tailConfig";
+import CreationAccountPicker from "./CreationAccountPicker.vue";
+import { useCreationLauncherRuntime } from "../model/useCreationLauncherRuntime";
 import { useCreativeInputRuntime } from "../model/useCreativeInputRuntime";
-import { readCreationLaunchPreset } from "../model/creation-launch";
-import { creativeImageControlDefaults } from "../model/creative-control-defaults";
+import { creationLaunchPath, readCreationLaunchPreset } from "../model/creation-launch";
+import { CREATIVE_ARTICLE_LENGTH_OPTIONS, creativeImageControlDefaults } from "../model/creative-control-defaults";
 import { CREATIVE_SOURCE_ROLE_OPTIONS } from "../model/creative-source-roles";
 import { creativeInputStepIssue, creativeSpecificationIssue, type CreativeInputNavigationResult,
   type CreativeInputPanelNavigation, type CreativeInputStep } from "../model/creative-input-steps";
 import {
   CREATIVE_CONTENT_OPTIONS,
   CREATIVE_METHOD_OPTIONS,
-  CREATIVE_PAGE_SIZE,
-  creativeContentTypes,
+  creativePreparationContentTypes,
   creativeSceneSelectable,
   useCreativeWorkspaceStore,
 } from "../model/creative-workspace.store";
 
-const props = defineProps<{ workspaceId: string; identity: string; locked: boolean }>();
+const props = defineProps<{
+  workspaceId: string; identity: string; locked: boolean;
+  beforePrepare?: () => Promise<boolean>;
+  actionLocked?: boolean;
+  saveState?: "idle" | "unsaved" | "saving" | "saved" | "error";
+  saveError?: string;
+}>();
 const emit = defineEmits<{
   "busy-change": [value: boolean];
-  "step-change": [value: CreativeInputStep];
+  "account-name-change": [value: string];
+  "platform-key-change": [value: string];
   finish: [];
+  save: [];
   "adopt-hotspot": [value: { hotspotItemId?: string; channelItemId?: string;
     sessionId?: string; sessionKind?: "hotspot" | "subscription"; candidateId?: string; userAngle?: string }];
 }>();
 const store = useCreativeWorkspaceStore();
 const route = useRoute();
+const router = useRouter();
 const runtime = useCreativeInputRuntime({
   workspaceId: () => props.workspaceId,
   identity: () => props.identity,
   locked: () => props.locked,
+  beforePrepare: () => props.beforePrepare?.() ?? Promise.resolve(true),
 });
 const {
   platforms,
   accounts,
-  accountPage,
-  accountTotal,
-  accountQuery,
-  accountError,
   legacyDirectionSource,
   canRechooseLegacyDirection,
   capability,
@@ -67,13 +84,16 @@ const {
   imageCanvasLoading,
   imageCanvasError,
   inspirationQuery,
+  inspirationNavigation,
+  inspirationError,
+  inspirationLoading,
   inspirationTab,
   inspiration,
   hotspots,
-  suggestions,
-  suggestionError,
-  hotspotSuggestions,
-  hotspotSuggestionError,
+  hotspotFilters,
+  hotspotFilterError,
+  hotspotIndustry,
+  hotspotChannel,
   inspirationOpen,
   selectedHotspot,
   launchHotspotLoading,
@@ -90,172 +110,80 @@ const {
   selectedCandidateId,
   userAngle,
   inputBusy,
-  querying,
 } = runtime;
 const fileInput = ref<HTMLInputElement | null>(null);
 const link = ref("");
 const disabled = computed(() => props.locked || Boolean(inputBusy.value));
+const actionDisabled = computed(() => disabled.value || props.actionLocked);
 const contentDisabled = computed(() => disabled.value
   || (store.input.creationMode === "social" && !store.input.accountId));
-const guided = computed(() => !store.head);
-const step = ref<CreativeInputStep>(0);
-const furthestStep = ref<CreativeInputStep>(0);
 const accountSelectingId = ref<string | null>(null);
 const accountSelectError = ref("");
+const accountPickerOpen = ref(false);
+const accountDirectory = useCreationLauncherRuntime({
+  open: accountPickerOpen,
+  workspaceId: computed(() => props.workspaceId),
+  userId: computed(() => props.identity),
+  canWrite: computed(() => false),
+  authenticated: computed(() => Boolean(props.identity)),
+  includeRecent: false,
+});
 const generalContentTypeChosen = ref(Boolean(readCreationLaunchPreset(route.query)?.contentType));
-function socialStepIssue(value: CreativeInputStep): string {
-  if (store.input.creationMode !== "social") return "";
-  if (value === 0) return store.input.accountId ? "" : "请选择一个账号";
-  if (value === 1) {
-    if (store.input.contentType !== "article" && store.input.contentType !== "image") return "请选择内容形式";
-    return store.input.creationMethod ? "" : "请选择创作方式";
-  }
-  if (value === 2) {
-    if (store.input.contentType !== "article" && store.input.contentType !== "image") return "请选择内容形式";
-    if (!store.input.creationMethod) return "请选择创作方式";
-    return creativeInputStepIssue(store.input, 2) || creativeSpecificationIssue(store.input);
-  }
-  return "";
-}
-function stepIssueFor(value: CreativeInputStep): string {
-  return store.input.creationMode === "social" ? socialStepIssue(value) : creativeInputStepIssue(store.input, value);
-}
-const socialIssue = computed(() => {
-  if (store.input.creationMode !== "social") return "";
-  for (const currentStep of [0, 1, 2] as CreativeInputStep[]) {
-    const issue = socialStepIssue(currentStep);
-    if (issue) return issue;
-  }
-  return "";
-});
+const launchAccountId = computed(() => readCreationLaunchPreset(route.query)?.accountId ?? "");
+const isSocial = computed(() => store.input.creationMode === "social");
+const manualCreation = computed(() => store.input.creationMethod === "independent");
+const professionalMode = ref(false);
+const showAdvanced = computed(() => !isSocial.value || professionalMode.value);
+const socialReady = computed(() => isSocial.value && Boolean(store.input.accountId));
+const isWechat = computed(() => (store.profile?.platformKey || runtime.selectedAccount.value?.platformKey || runtime.platformKey.value) === "wechat_mp");
+const wechatArticle = computed(() => socialReady.value && isWechat.value && store.input.contentType === "article");
 const inputIssue = computed(() => {
-  if (store.input.creationMode === "social") return socialIssue.value;
-  for (const currentStep of [0, 1, 2, 3] as CreativeInputStep[]) {
-    const issue = creativeInputStepIssue(store.input, currentStep);
+  for (const value of [0, 1, 2, 3] as CreativeInputStep[]) {
+    const issue = creativeInputStepIssue(store.input, value);
     if (issue) return issue;
   }
   return "";
 });
-const currentStepIssue = computed(() => store.input.creationMode === "social"
-  ? socialStepIssue(step.value)
-  : inputIssue.value);
-const stepEntries = computed(() => {
-  if (store.input.creationMode !== "social") {
-    return [
-      { step: 0 as CreativeInputStep, label: "目标与形式" },
-      { step: 1 as CreativeInputStep, label: "创作方式" },
-      { step: 2 as CreativeInputStep, label: "来源与方向" },
-      { step: 3 as CreativeInputStep, label: "本次要求" },
-    ];
-  }
-  return [
-    { step: 0 as CreativeInputStep, label: "目标账号" },
-    { step: 1 as CreativeInputStep, label: "形式与方式" },
-    { step: 2 as CreativeInputStep, label: "来源与要求" },
-  ];
-});
-const finalStep = computed<CreativeInputStep>(() =>
-  store.input.creationMode === "social" ? 2 : 3,
-);
+const hasSelectedInspiration = computed(() => store.input.sources?.some((source) => source.kind === "inspiration"));
 const currentMethodLabel = computed(() =>
   CREATIVE_METHOD_OPTIONS.find((option) => option.value === store.input.creationMethod)?.label || "未选择");
 const methodInputTitle = computed(() => ({
-  inspiration: "选择一条灵感",
-  replica: "提供原文链接",
-  material: "上传创作资料",
-  independent: "描述你的想法",
+  inspiration: "灵感来源",
+  replica: "参考原文",
+  material: "创作资料",
 } as Record<string, string>)[store.input.creationMethod ?? ""] || "准备创作内容");
-const methodIntentLabel = computed(() => ({
-  replica: "我的主题和切入点",
-  material: "希望生成什么",
-  independent: "想创作什么",
-} as Record<string, string>)[store.input.creationMethod ?? ""] || "本次创作说明");
-const methodIntentPlaceholder = computed(() => ({
-  replica: "例如：借鉴原文的结构，但改写成面向新手的实用版本",
-  material: "例如：提炼资料中的 3 个关键观点，写成一篇易读的文章",
-  independent: "例如：我想讲讲退休后学画画的经历，做给同龄人看",
-} as Record<string, string>)[store.input.creationMethod ?? ""] || "补充本次创作的方向");
+const methodIntentPlaceholder = computed(() => store.input.contentType === "image"
+  ? "描述想画的内容，也可以补充需要保留或避开的元素"
+  : ({
+    inspiration: "想从什么角度来写？不填也可以根据所选灵感创作",
+    replica: "例如：借鉴原文结构，改写成面向新手的实用版本",
+    material: "例如：提炼资料中的关键观点，重点讲实际怎么做",
+  } as Record<string, string>)[store.input.creationMethod ?? ""] || "写下这次想表达的内容");
 function methodDescription(value: string) {
   return ({
     inspiration: "从热点、订阅和灵感方向开始",
     replica: "提供原文链接，拆解结构后重写",
     material: "上传资料，让 AI 基于资料创作",
-    independent: "只描述想法，从零开始创作",
+    independent: "进入空白编辑器，手动创作",
   } as Record<string, string>)[value] || "";
 }
-watch(step, (value) => emit("step-change", value), { immediate: true });
-watch(() => store.resetVersion, () => { step.value = 0; furthestStep.value = 0; }, { flush: "sync" });
-watch(() => store.brief?.briefId, (value) => {
-  if (value && !store.head && stepEntries.value.every((entry) => !stepIssueFor(entry.step))) {
-    step.value = finalStep.value;
-    furthestStep.value = finalStep.value;
-  }
-}, { immediate: true, flush: "sync" });
-function canVisitStep(value: CreativeInputStep) {
-  const index = stepEntries.value.findIndex((entry) => entry.step === value);
-  if (index < 0 || value > furthestStep.value) return false;
-  return stepEntries.value
-    .slice(0, index)
-    .every((entry) => !stepIssueFor(entry.step));
-}
-function goToStep(value: CreativeInputStep) {
-  if (disabled.value || !canVisitStep(value)) return;
-  step.value = value;
-}
-function firstIssue(through: CreativeInputStep): CreativeInputNavigationResult | null {
-  for (const entry of stepEntries.value) {
-    if (entry.step > through) break;
-    const reason = stepIssueFor(entry.step);
-    if (reason) {
-      step.value = entry.step;
-      return { kind: "invalid", step: entry.step, reason };
-    }
-  }
-  return null;
-}
+const methodIcons = { inspiration: Lightbulb, replica: Copy, material: FolderOpen, independent: Pencil };
 function advanceGuidedInput(): CreativeInputNavigationResult {
   if (disabled.value) return { kind: "blocked" };
-  if (!guided.value) return { kind: "ready" };
-  if (store.input.creationMode === "social") {
-    const currentIssue = socialStepIssue(step.value);
-    if (currentIssue) return { kind: "invalid", step: step.value, reason: currentIssue };
-    const index = stepEntries.value.findIndex((entry) => entry.step === step.value);
-    const next = stepEntries.value[index + 1]?.step;
-    if (next !== undefined) {
-      furthestStep.value = Math.max(furthestStep.value, next) as CreativeInputStep;
-      step.value = next;
-      return { kind: "advanced", step: next };
-    }
-    return { kind: "ready" };
+  for (const value of [0, 1, 2, 3] as CreativeInputStep[]) {
+    const reason = creativeInputStepIssue(store.input, value);
+    if (reason) return { kind: "invalid", step: value, reason };
   }
-  const invalid = firstIssue(finalStep.value);
-  if (invalid) return invalid;
   return { kind: "ready" };
 }
-function previousStep() {
-  const index = stepEntries.value.findIndex((entry) => entry.step === step.value);
-  if (index > 0) goToStep(stepEntries.value[index - 1]!.step);
+function revealInputStep(): CreativeInputNavigationResult {
+  return advanceGuidedInput();
 }
-function revealInputStep(value?: CreativeInputStep): CreativeInputNavigationResult {
-  if (disabled.value) return { kind: "blocked" };
-  if (!guided.value) return { kind: "ready" };
-  const requested = store.input.creationMode === "social" && value !== undefined && value >= 3 ? 2 : value;
-  const invalid = firstIssue(requested ?? finalStep.value);
-  if (invalid) return invalid;
-  if (value === undefined) return { kind: "ready" };
-  const target = requested as CreativeInputStep;
-  if (target === 1 || target === 2) {
-    furthestStep.value = Math.max(furthestStep.value, target) as CreativeInputStep;
-  }
-  if (!canVisitStep(target)) return { kind: "blocked" };
-  goToStep(target);
-  return { kind: "advanced", step: target };
-}
-defineExpose<CreativeInputPanelNavigation>({ advanceGuidedInput, revealInputStep });
+defineExpose<CreativeInputPanelNavigation>({ advanceGuidedInput, revealInputStep, openAccountPicker });
 const launchHotspotAngle = computed(() => readCreationLaunchPreset(route.query)?.hotspotAngle ?? "");
 const contentOptions = computed(() => {
   if (store.input.creationMode !== "social") return CREATIVE_CONTENT_OPTIONS;
-  const available = creativeContentTypes(capability.value);
+  const available = creativePreparationContentTypes(capability.value);
   return CREATIVE_CONTENT_OPTIONS.map((option) => ({
     ...option,
     disabled: option.disabled || !available.includes(option.value as "article" | "image"),
@@ -263,7 +191,7 @@ const contentOptions = computed(() => {
 });
 const contentTypeCards = computed(() => [
   { value: "article" as const, label: "图文", icon: FileText },
-  { value: "image" as const, label: "生图", icon: ImageIcon },
+  { value: "image" as const, label: "图片", icon: ImageIcon },
   { value: "video" as const, label: "视频", icon: Video },
   { value: "audio" as const, label: "音频", icon: Music2 },
 ].map((item) => ({
@@ -271,51 +199,142 @@ const contentTypeCards = computed(() => [
   disabled: item.value === "video" || item.value === "audio"
     || contentOptions.value.some((option) => option.value === item.value && option.disabled),
 })));
+const socialContentCards = computed(() => contentTypeCards.value
+  .filter((item) => item.value === "article" || item.value === "image")
+  .map((item) => ({ ...item,
+    label: isWechat.value ? item.value === "article" ? "公众号" : "贴图号" : item.label,
+    description: isWechat.value ? item.value === "article" ? "图文正文，适合文章和长内容" : "多图配文，适合系列贴图" : "",
+    unavailableReason: capability.value?.creationForms.find((form) => form.contentType === item.value)
+      ?.blockedReasons.map((reason) => reason.message).join("；") || "暂未开放",
+  })));
 const sceneOptions = computed(() => capability.value?.records
   .filter((scene) => scene.contentType === store.input.contentType && creativeSceneSelectable(scene, capability.value))
   .map((scene) => ({
     key: scene.sceneKey,
     label: scene.name || (scene.contentType === "article" ? "公众号图文" : "贴图号"),
   })) ?? []);
-const requirementFields = [
-  { key: "positioning", label: "表达定位", max: 4000 },
-  { key: "audience", label: "给谁看", max: 4000 },
-  { key: "domain", label: "内容领域", max: 128 },
-  { key: "languageTag", label: "语言", max: 64 },
-  { key: "writingPersona", label: "表达角色", max: 128 },
-  { key: "writingStyle", label: "表达手法", max: 8000 },
-  { key: "visualStyle", label: "视觉风格", max: 4000 },
-  { key: "tone", label: "语气", max: 1000 },
-  { key: "topics", label: "主题关键词", max: 4000 },
-  { key: "avoidTerms", label: "禁用词与表达", max: 4000 },
-  { key: "mustPreserve", label: "必须保留的信息", max: 4000 },
-  { key: "notes", label: "本次要求", max: 8000 },
-] as const;
-function requirementValue(field: (typeof requirementFields)[number]["key"]) {
-  const value = store.input.requirements?.[field];
-  return Array.isArray(value) ? value.join("\n") : value ?? "";
+const toneOptions = ACCOUNT_PROFILE_OPTIONS.tone.map((value) => ({ label: value, value }));
+const referenceOptions = (ACCOUNT_MEDIA_PREFERENCE_MODULES.find(module => module.key === 'text')?.fields.find(field => field.key === 'referenceStyle')?.options ?? [])
+  .map(value => ({ label: value, value }));
+const defaultFollowText = '欢迎关注，获取更多相关内容。';
+const toneValue = computed(() => store.input.requirements?.tone ?? store.profile?.profile.constraints.tone ?? "");
+const mediaFields = [
+  { module: "image" as const, key: "style" as const, label: "画面风格", placeholder: "例如：纪实摄影、水彩插画" },
+  { module: "image" as const, key: "composition" as const, label: "画面构图", placeholder: "例如：主体居中、留白用于配文" },
+];
+type MediaField = typeof mediaFields[number];
+function mediaOptions(field: MediaField) {
+  return (ACCOUNT_MEDIA_PREFERENCE_MODULES.find((module) => module.key === field.module)
+    ?.fields.find((item) => item.key === field.key)?.options ?? []).map((value) => ({ label: value, value }));
+}
+function mediaOverride(field: MediaField) {
+  return store.input.requirements?.mediaPreferences?.image?.[field.key]
+    ?? (field.key === "style" ? store.input.requirements?.visualStyle : undefined);
+}
+function mediaValue(field: MediaField) {
+  return mediaOverride(field) ?? store.profile?.profile.mediaPreferences?.image?.[field.key]
+    ?? (field.key === "style" ? store.profile?.profile.visualStyle : "") ?? "";
+}
+function changeMedia(field: MediaField, value: string | null) {
+  if (contentDisabled.value) return;
+  const mediaPreferences = store.input.requirements?.mediaPreferences;
+  store.changeInput({ requirements: { ...store.input.requirements,
+    ...(field.key === "style" ? { visualStyle: null } : {}), mediaPreferences: {
+      ...mediaPreferences, image: { ...mediaPreferences?.image, [field.key]: value },
+    } } });
+}
+const switchDialog = ref(false);
+const professionalDraft = ref<CreativeRequirements | null>(null);
+const defaultsOverridden = computed(() => !!professionalDraft.value || Object.entries(store.input.requirements ?? {}).some(([key, value]) => key !== 'requestTranscript' && value != null));
+function mergeFollowSettings(notes: string, { followEnabled, followText }: TailConfig) {
+  const previous = parseTailConfigFromNotes(notes);
+  return previous.followEnabled === followEnabled && previous.followText === followText ? notes
+    : writeTailConfigNotes(notes, { ...previous, followEnabled, followText });
+}
+function simpleFactors(current: CreativeRequirements): CreativeRequirements {
+  const factors: CreativeRequirements = {};
+  const keys = store.input.contentType === 'image' ? ['widthPx', 'heightPx', 'imageCount'] as const : ['targetWords', 'articleImageCount'] as const;
+  for (const key of keys) if (current[key] != null) factors[key] = current[key];
+  if (current.requestTranscript != null) factors.requestTranscript = current.requestTranscript;
+  if (wechatArticle.value && current.notes != null) {
+    const notes = mergeFollowSettings(inheritedNotes.value, parseTailConfigFromNotes(current.notes));
+    if (notes !== inheritedNotes.value) factors.notes = notes;
+  }
+  return factors;
+}
+function switchMode(advanced: boolean) {
+  if (advanced === professionalMode.value) return;
+  const current = store.input.requirements ?? {};
+  if (!advanced) {
+    const simple = simpleFactors(current);
+    if (Object.entries(current).some(([key, value]) => value != null && value !== simple[key as keyof CreativeRequirements])) { switchDialog.value = true; return; }
+  } else if (professionalDraft.value) {
+    const restored = { ...professionalDraft.value };
+    for (const key of ['targetWords', 'articleImageCount', 'widthPx', 'heightPx', 'imageCount'] as const) restored[key] = current[key] ?? null;
+    if (wechatArticle.value) {
+      const notes = restored.notes ?? inheritedNotes.value;
+      const merged = mergeFollowSettings(notes, tailConfig.value);
+      if (merged !== notes) restored.notes = merged;
+    }
+    store.changeInput({ requirements: restored });
+    professionalDraft.value = null;
+  }
+  professionalMode.value = advanced;
+}
+function pauseProfessional() {
+  professionalDraft.value = { ...store.input.requirements };
+  store.changeInput({ requirements: simpleFactors(professionalDraft.value) });
+  professionalMode.value = false;
+  switchDialog.value = false;
+}
+watch([() => props.workspaceId, () => props.identity, () => store.input.accountId, () => store.input.contentType, () => store.resetVersion], () => {
+  professionalDraft.value = null;
+  switchDialog.value = false;
+});
+function restoreDefaults() {
+  if (contentDisabled.value) return;
+  professionalDraft.value = null;
+  const requirements: CreativeRequirements = {};
+  if (store.input.requirements?.requestTranscript != null) requirements.requestTranscript = store.input.requirements.requestTranscript;
+  customLength.value = false;
+  store.changeInput({ requirements });
 }
 const creationDefaults = computed(() => effectiveContentDefaults(store.profile));
 function defaultSource(module: "article" | "image", field: string) {
-  return contentDefaultSource(store.profile, module, field) === "platform" ? "平台建议" : "账号默认";
+  const source = contentDefaultSource(store.profile, module, field);
+  return source === "platform" ? "平台建议" : source === "account" ? "账号默认" : "系统默认";
 }
 const imageControlDefaults = computed(() =>
   creativeImageControlDefaults(store.profile, store.input.requirements, imageCanvases.value));
-const lengthPreset = ref("");
-const paragraphPreset = ref("");
-const customRequirement = ref("");
+const effectiveNotes = computed(() => store.input.requirements?.notes ?? store.profile?.profile.constraints.notes ?? "");
+const lengthPreset = computed(() => effectiveNotes.value.match(/^创作设置：[^\n]*?字数：([^；\n]+)/u)?.[1] ?? "");
+const inheritedNotes = computed(() => store.profile?.profile.constraints.notes ?? "");
+const tailConfig = computed(() => parseTailConfigFromNotes(effectiveNotes.value));
+function saveNotes(notes: string | null) {
+  if (contentDisabled.value) return;
+  if (notes && notes.length > 8000) {
+    appMessage.error("写作要求与补充提示合计不能超过 8000 字，请缩短文案后重试。");
+    return;
+  }
+  runtime.changeRequirement("notes", notes);
+}
+function changeTailConfig(patch: Partial<TailConfig>) {
+  const config = { ...tailConfig.value, ...patch };
+  if (patch.followEnabled && !config.followText) config.followText = defaultFollowText;
+  const notes = writeTailConfigNotes(effectiveNotes.value, config);
+  const inherited = inheritedNotes.value;
+  saveNotes(notes === writeTailConfigNotes(inherited, parseTailConfigFromNotes(inherited)) ? null : notes);
+}
 const targetWords = computed(() => store.input.requirements?.targetWords ?? creationDefaults.value.article?.targetWords
   ?? (Number(lengthPreset.value.match(/\d+/u)?.[0]) || null));
-const paragraphCount = computed(() => store.input.requirements?.paragraphCount ?? creationDefaults.value.article?.paragraphCount
-  ?? (Number(paragraphPreset.value.match(/\d+/u)?.[0]) || null));
-function syncStructuredRequirements() {
-  const directives = [lengthPreset.value && `字数：${lengthPreset.value}`, paragraphPreset.value && `段落：${paragraphPreset.value}`];
-  const directiveText = directives
-    .filter(Boolean)
-    .join("；");
-  runtime.changeRequirement("notes", [directiveText && `创作设置：${directiveText}`, customRequirement.value.trim()]
-    .filter(Boolean).join("\n") || null);
-}
+const articleLengthOptions = computed(() => {
+  const inherited = creationDefaults.value.article?.targetWords;
+  return [
+    { label: inherited ? `沿用默认 · 约 ${inherited} 字` : "沿用默认 · 按内容决定", value: "default" as string | number },
+    ...CREATIVE_ARTICLE_LENGTH_OPTIONS,
+    { label: "自定义字数", value: "custom" as string | number },
+  ];
+});
 function changeImageCount(value: unknown) {
   if (contentDisabled.value) return;
   if (value == null) { store.changeInput({ requirements: { ...store.input.requirements, imageCount: null } }); return; }
@@ -323,46 +342,83 @@ function changeImageCount(value: unknown) {
   if (!Number.isFinite(imageCount)) return;
   store.changeInput({ requirements: { ...store.input.requirements, imageCount } });
 }
-function changeArticleNumber(field: "targetWords" | "paragraphCount", value: number | null) {
-  if (contentDisabled.value) return;
-  if (field === "targetWords") lengthPreset.value = "";
-  else paragraphPreset.value = "";
-  store.changeInput({ requirements: { ...store.input.requirements, [field]: value } });
-  syncStructuredRequirements();
+const customLength = ref(false);
+const selectedLength = computed(() => {
+  const words = store.input.requirements?.targetWords;
+  if (customLength.value || (words != null && !CREATIVE_ARTICLE_LENGTH_OPTIONS.some(option => option.value === words))) return 'custom';
+  return words ?? 'default';
+});
+watch([() => store.brief?.briefId, () => store.input.accountId, () => store.resetVersion], () => {
+  const current = store.input.requirements ?? {};
+  const simple = simpleFactors(current);
+  professionalMode.value = isSocial.value && Object.entries(current).some(([key, value]) => value != null && value !== simple[key as keyof CreativeRequirements]);
+}, { immediate: true });
+function chooseLength(value: unknown) {
+  customLength.value = value === "custom";
+  if (!customLength.value) changeArticleNumber("targetWords", value === "default" ? null : Number(value));
 }
-function restoreStructuredRequirements() {
-  const notes = String(store.input.requirements?.notes ?? "");
-  const settings = notes.match(/^创作设置：([^\n]*)/u)?.[1] ?? "";
-  lengthPreset.value = settings.match(/字数：([^；]+)/u)?.[1] ?? "";
-  paragraphPreset.value = settings.match(/段落：([^；]+)/u)?.[1] ?? "";
-  customRequirement.value = notes.replace(/^创作设置：[^\n]*\n?/u, "").trim();
+function withoutLegacyLength(notes: string) {
+  return notes.replace(/^创作设置：([^\n]*)(?:\n|$)/u, (_, content: string) => {
+    const rest = content.split("；").filter((item) => !item.startsWith("字数："));
+    return rest.length ? "创作设置：" + rest.join("；") + "\n" : "";
+  }).trim();
+}
+function changeArticleNumber(field: "targetWords", value: number | null) {
+  if (contentDisabled.value) return;
+  const notes = withoutLegacyLength(effectiveNotes.value);
+  const requirements = { ...store.input.requirements, [field]: value };
+  if (notes !== effectiveNotes.value.trim()) requirements.notes = notes;
+  const length = requirements.mediaPreferences?.text?.lengthPreference ?? store.profile?.profile.mediaPreferences?.text?.lengthPreference;
+  if (isLegacyLengthPreset(length)) {
+    requirements.mediaPreferences = { ...requirements.mediaPreferences,
+      text: { ...requirements.mediaPreferences?.text, lengthPreference: "" } };
+  }
+  store.changeInput({ requirements });
+}
+const inheritedWriting = computed(() => articleWritingValue(store.profile?.profile.writingStyle, store.profile?.profile.mediaPreferences?.text?.structure));
+const effectiveWriting = computed(() => articleWritingValue(store.input.requirements?.writingStyle ?? store.profile?.profile.writingStyle,
+  store.input.requirements?.mediaPreferences?.text?.structure ?? store.profile?.profile.mediaPreferences?.text?.structure));
+const writingOverride = computed(() => store.input.requirements?.writingStyle != null
+  || store.input.requirements?.mediaPreferences?.text?.structure != null ? effectiveWriting.value : null);
+function changeWriting(value: string | null) {
+  if (contentDisabled.value) return;
+  const media = store.input.requirements?.mediaPreferences;
+  const length = media?.text?.lengthPreference ?? store.profile?.profile.mediaPreferences?.text?.lengthPreference;
+  store.changeInput({ requirements: { ...store.input.requirements, writingStyle: value,
+    mediaPreferences: { ...media, text: { ...media?.text, structure: value == null ? null : "",
+      ...(value == null
+        ? media?.text?.lengthPreference === "" || isLegacyLengthPreset(media?.text?.lengthPreference) ? { lengthPreference: null } : {}
+        : isLegacyLengthPreset(length) ? { lengthPreference: "" } : {}) } } } });
 }
 const selectedImageSize = computed(() => imageControlDefaults.value.selectedSize);
-const specificationIssue = computed(() => creativeSpecificationIssue(store.input));
-const platformLogoEntries = computed(() => {
-  // 创作入口展示完整平台目录；账号数量只决定点击后的空状态，不把平台选择再切成分页。
-  return platformPickerEntries;
+const imageCanvasNeedsSelection = computed(() => imageControlDefaults.value.hasCanvasDefault
+  && !imageControlDefaults.value.explicitSize && !imageControlDefaults.value.inheritedCanvas);
+const invalidLegacyParagraphs = computed(() => {
+  const value = store.input.requirements?.paragraphCount;
+  return store.input.contentType === "article" && value != null
+    && (!Number.isInteger(value) || value < 0 || value > 500);
 });
-const selectedPlatformEntry = computed(() => findPlatformEntry(runtime.platformKey.value));
-const accountSelectionLoading = computed(() => runtime.accountLoading.value
-  || (querying.value && Boolean(runtime.platformKey.value)));
+const specificationIssue = computed(() => creativeSpecificationIssue(store.input));
+const platformLogoEntries = computed(() => platforms.value.map(platformDirectoryEntry));
+const currentPlatformKey = computed(() => runtime.selectedAccount.value?.platformKey || runtime.platformKey.value);
+const selectedPlatformEntry = computed(() => platformLogoEntries.value.find((entry) => entry.key === currentPlatformKey.value)
+  ?? findPlatformEntry(currentPlatformKey.value));
+const inspectingInspiration = computed(() => inspirationTab.value === "hotspot"
+  ? Boolean(selectedHotspot.value) : Boolean(selectedSubscription.value));
+function openAccountPicker() {
+  accountSelectError.value = "";
+  accountPickerOpen.value = true;
+}
+function returnToInspirationList() {
+  if (inspirationTab.value === "hotspot") selectedHotspot.value = null;
+  else selectedSubscription.value = null;
+}
 const accountReadLoading = computed(() => inputBusy.value === "读取账号");
-const accountProfile = computed(() => store.profile?.profile ?? null);
-const accountProfileTopics = computed(() => accountProfile.value?.topics ?? []);
-const hasAccountProfile = computed(() => Boolean(accountProfile.value && [
-  accountProfile.value.positioning,
-  accountProfile.value.domain,
-  accountProfile.value.audience,
-  accountProfile.value.writingPersona,
-  accountProfile.value.writingStyle,
-  accountProfile.value.constraints.tone,
-  ...accountProfileTopics.value,
-].some((value) => String(value || "").trim())));
 const currentPlatformLabel = computed(() =>
-  selectedPlatformEntry.value?.label || (runtime.platformKey.value ? runtime.platformKey.value : "未选择"));
+  selectedPlatformEntry.value?.label || currentPlatformKey.value || "未选择");
 const imageCanvasOptions = computed(() => {
   const current = selectedImageSize.value;
-  const sourceLabel = imageControlDefaults.value.canvasSource === "platform" ? "平台建议" : "账号默认";
+  const sourceLabel = defaultSource("image", "canvas");
   const options = imageCanvases.value.map((canvas) => ({
     value: `${canvas.widthPx}x${canvas.heightPx}`,
     label: `${!imageControlDefaults.value.explicitSize && current === `${canvas.widthPx}x${canvas.heightPx}` ? `${sourceLabel} · ` : ""}${canvas.widthPx === canvas.heightPx ? "方形" :
@@ -376,6 +432,7 @@ const imageCanvasOptions = computed(() => {
     : options;
 });
 const subscriptionContextChanged = computed(() => {
+  if (subscriptionExpansion.contextChanged?.value) return true;
   const snapshot = subscriptionExpansion.snapshot.value;
   return Boolean(snapshot && (snapshot.creationMode !== store.input.creationMode ||
     (snapshot.accountId || "") !== (store.input.creationMode === "social" ? store.input.accountId || "" : "") ||
@@ -383,25 +440,25 @@ const subscriptionContextChanged = computed(() => {
 });
 // 上传与选择期间也锁住宿主写动作，避免资料晚到跨越一次条件保存。
 watch(inputBusy, (value) => emit("busy-change", Boolean(value)), { immediate: true, flush: "sync" });
+watch(runtime.selectedName, (value) => emit("account-name-change", value), { immediate: true });
+watch(currentPlatformKey, (value) => emit("platform-key-change", value), { immediate: true });
 watch(
   () => store.resetVersion,
   () => {
     link.value = "";
     generalContentTypeChosen.value = Boolean(readCreationLaunchPreset(route.query)?.contentType);
-    lengthPreset.value = "";
-    paragraphPreset.value = "";
-    customRequirement.value = "";
+    customLength.value = false;
+    accountPickerOpen.value = false;
   },
   { flush: "sync" }
 );
-watch(() => store.input.requirements?.notes, restoreStructuredRequirements, { immediate: true });
-watch(() => store.brief?.version, (version, previous) => {
-  if (version && version !== previous) inspirationOpen.value = false;
-});
+watch(() => store.brief?.preview.input.sources.flatMap((source) => source.adoptionRequestId ? [source.adoptionRequestId] : []) ?? [],
+  (adoptions, previous) => {
+    if (adoptions.some((id) => !previous.includes(id))) inspirationOpen.value = false;
+  });
+watch(() => store.input.accountId, () => { customLength.value = false; });
 watch(() => store.input.creationMode, () => {
   if (!store.head) {
-    step.value = 0;
-    furthestStep.value = 0;
     if (store.input.creationMode === "general" && !readCreationLaunchPreset(route.query)?.contentType)
       generalContentTypeChosen.value = false;
   }
@@ -411,10 +468,6 @@ watch(() => store.input.contentType, (contentType) => {
     generalContentTypeChosen.value = true;
   }
 }, { immediate: true, flush: "sync" });
-watch(() => store.input.creationMethod, (method, previous) => {
-  if (!store.head && store.input.creationMode === "social" && method && method !== previous && step.value === 1)
-    furthestStep.value = Math.max(furthestStep.value, 1) as CreativeInputStep;
-}, { flush: "post" });
 watch(
   () => [props.workspaceId, props.locked, store.resetVersion, store.input.creationMode,
     route.query["launchAccountId"]] as const,
@@ -425,7 +478,7 @@ watch(
   { immediate: true, flush: "post" }
 );
 function adoptSelectedHotspot(withCandidate: boolean) {
-  if (disabled.value || !selectedHotspot.value || (store.head && !canRechooseLegacyDirection.value)
+  if (actionDisabled.value || (hasSelectedInspiration.value && !canRechooseLegacyDirection.value) || !selectedHotspot.value || (store.head && !canRechooseLegacyDirection.value)
       || (legacyDirectionSource.value && selectedHotspot.value.hotspotItemId !== legacyDirectionSource.value.hotspotItemId))
     return;
   const managed = hotspotManagedExpansion.snapshot.value;
@@ -442,21 +495,16 @@ function adoptSelectedHotspot(withCandidate: boolean) {
   });
 }
 function adoptSubscription(channelItemId: string) {
-  if (disabled.value || (store.head && !canRechooseLegacyDirection.value)
+  if (actionDisabled.value || (hasSelectedInspiration.value && !canRechooseLegacyDirection.value)
+      || (store.head && !canRechooseLegacyDirection.value)
       || (legacyDirectionSource.value && channelItemId !== legacyDirectionSource.value.channelItemId)) return;
   emit("adopt-hotspot", { channelItemId });
-}
-function chooseSubscription(itemId: string, title: string | null) {
-  if (disabled.value || (store.head && !canRechooseLegacyDirection.value)
-      || (legacyDirectionSource.value && itemId !== legacyDirectionSource.value.channelItemId)) return;
-  selectedSubscription.value = { itemId, title: title || "未命名灵感" };
-  subscriptionAngle.value = "";
-  subscriptionRequirements.value = "";
 }
 function adoptSubscriptionDirection() {
   const candidate = subscriptionExpansion.candidate.value;
   const snapshot = subscriptionExpansion.snapshot.value;
-  if (disabled.value || (store.head && !canRechooseLegacyDirection.value)
+  if (actionDisabled.value || (hasSelectedInspiration.value && !canRechooseLegacyDirection.value)
+      || (store.head && !canRechooseLegacyDirection.value)
       || (legacyDirectionSource.value && selectedSubscription.value?.itemId !== legacyDirectionSource.value.channelItemId)
       || !candidate || snapshot?.status !== "completed") return;
   emit("adopt-hotspot", {
@@ -480,30 +528,31 @@ function addLink() {
 }
 function selectMethod(value: string) {
   runtime.changeMethod(value);
-  if (value === "inspiration") runtime.openInspiration();
 }
-function chooseSocialHotspot(item: CreationHotspotItem) {
-  if (disabled.value || store.input.creationMode !== "social") return;
-  runtime.chooseHotspot(item);
-  // 社交创作中热点本身就是来源，选中后直接回到条件页。
+function selectInspirationHotspot(item: CreationHotspotItem) {
+  if (actionDisabled.value || store.head || legacyDirectionSource.value || hasSelectedInspiration.value) return;
   emit("adopt-hotspot", { hotspotItemId: item.hotspotItemId });
-  inspirationOpen.value = false;
 }
-function chooseSocialSubscription(item: { itemId: string }) {
-  if (disabled.value || store.input.creationMode !== "social") return;
-  emit("adopt-hotspot", { channelItemId: item.itemId });
-  inspirationOpen.value = false;
-}
+
 function chooseContentType(value: string) {
   if (store.input.creationMode === "general") generalContentTypeChosen.value = true;
   runtime.changeContentType(value);
-}
-function chooseTargetPlatform(entry: { key: string }) {
-  accountSelectError.value = "";
-  void runtime.choosePlatform(entry.key);
+  if (isWechat.value && store.input.contentType === value) {
+    const scene = capability.value?.records.find((item) => item.contentType === value
+      && creativeSceneSelectable(item, capability.value));
+    if (scene) runtime.chooseScene(scene.sceneKey);
+  }
 }
 async function chooseAccountCard(account: typeof accounts.value[number]) {
   if (disabled.value || accountSelectingId.value) return;
+  if (account.id === store.input.accountId) {
+    accountPickerOpen.value = false;
+    return;
+  }
+  if (store.head) {
+    await router.push(creationLaunchPath(props.workspaceId, { mode: "social", accountId: account.id }));
+    return;
+  }
   accountSelectingId.value = account.id;
   accountSelectError.value = "";
   const selected = await runtime.chooseAccount(account);
@@ -512,8 +561,7 @@ async function chooseAccountCard(account: typeof accounts.value[number]) {
     accountSelectError.value = "账号读取失败，请重试";
     return;
   }
-  step.value = 0;
-  furthestStep.value = Math.max(furthestStep.value, 1) as CreativeInputStep;
+  accountPickerOpen.value = false;
 }
 function finishInput() {
   if (advanceGuidedInput().kind === "ready") emit("finish");
@@ -521,12 +569,8 @@ function finishInput() {
 </script>
 
 <template>
-  <div class="creative-conditions">
-    <div v-if="store.input.creationMode === 'social'" class="creative-step-heading" aria-live="polite">
-      <span>第 {{ step + 1 }} 步 / 3</span>
-      <strong>{{ stepEntries.find((entry) => entry.step === step)?.label }}</strong>
-    </div>
-    <fieldset v-if="store.input.creationMode === 'general'" v-show="!guided || step === 0" :disabled="disabled">
+  <div class="creative-conditions" :class="{ 'creative-social-form': socialReady, 'creative-basic-form': socialReady && !showAdvanced }">
+    <fieldset v-if="store.input.creationMode === 'general'" :disabled="disabled">
       <legend>创作模式</legend>
       <AppSelect
         :value="store.input.creationMode"
@@ -540,100 +584,48 @@ function finishInput() {
       />
     </fieldset>
 
-    <section v-if="store.input.creationMode === 'social' && step === 0"
-      class="creative-input-section creative-target-section"
-      aria-label="目标账号">
-      <div class="creative-section-heading">
-        <div class="creative-title-with-help">
-          <h2>给谁创作</h2>
-          <AppTooltip title="先选平台，再选该平台账号。账号画像会自动带入后面的创作匹配。">
-            <HelpCircle aria-hidden="true" />
-          </AppTooltip>
-        </div>
-      </div>
-      <PlatformGrid
-        :entries="platformLogoEntries"
-        :disabled="disabled || Boolean(store.head)"
-        @select="chooseTargetPlatform"
-      />
-      <section v-if="runtime.platformKey.value" class="creative-inline-account-selection" aria-label="选择账号">
-        <div class="creative-section-heading">
-          <div class="creative-title-with-help">
-            <h3>{{ currentPlatformLabel }}账号</h3>
-            <AppTooltip title="点击账号卡片完成选择；下一步会进入内容形式和创作方式。">
-              <HelpCircle aria-hidden="true" />
-            </AppTooltip>
-          </div>
-          <AppButton type="link" :disabled="disabled || querying" @click="runtime.choosePlatform('')">更换平台</AppButton>
-        </div>
-        <div v-if="accountTotal > 0 || querying || accountQuery" class="creative-account-toolbar">
-          <AppInput v-model:value="accountQuery" aria-label="搜索当前平台账号"
-            placeholder="搜索当前平台账号" @keydown.enter.prevent="runtime.loadAccounts()" />
-          <AppButton :disabled="disabled || querying" @click="runtime.loadAccounts()">搜索</AppButton>
-        </div>
-        <p v-if="accountReadLoading" class="creative-selection-progress" role="status">正在读取账号画像…</p>
-        <p v-else-if="accountSelectionLoading" class="creative-selection-progress" role="status">正在读取账号…</p>
-        <p v-if="accountError" role="status">{{ accountError }}</p>
-        <p v-if="accountSelectError" class="creative-account-select-error" role="alert">{{ accountSelectError }}</p>
-        <div class="creative-account-list">
-          <AccountSummaryCard
-            v-for="account in accounts"
-            :key="account.id"
-            :account="account"
-            :platform-entry="selectedPlatformEntry"
-            :disabled="disabled || accountSelectingId === account.id"
-            :selected="store.input.accountId === account.id || accountSelectingId === account.id"
-            status-title="连接"
-            :status-label="accountSelectingId === account.id ? '正在读取画像…' : account.authStatus === 'authorized'
-              ? '已授权'
-              : account.catalogAvailable === false ? '平台待接入' : '发送前需核对连接'"
-            @activate="chooseAccountCard(account)"
-          />
-        </div>
-        <div v-if="!querying && !accountError && !accounts.length" class="creative-account-empty">
-          <p>这个平台还没有账号。</p>
-          <RouterLink to="/settings?section=accounts">去社交媒体新增账号</RouterLink>
-        </div>
-        <div v-if="accountTotal > CREATIVE_PAGE_SIZE" class="creative-row creative-pagination">
-          <AppButton :disabled="accountPage <= 1 || querying" aria-label="上一页账号"
-            @click="runtime.loadAccounts(accountPage - 1)">上一页</AppButton>
-          <span>{{ accountPage }} / {{ Math.ceil(accountTotal / CREATIVE_PAGE_SIZE) }}</span>
-          <AppButton :disabled="accountPage * CREATIVE_PAGE_SIZE >= accountTotal || querying"
-            aria-label="下一页账号" @click="runtime.loadAccounts(accountPage + 1)">下一页</AppButton>
-        </div>
-      </section>
-      <section v-if="store.input.accountId" class="creative-account-profile" aria-label="账号画像">
-        <div class="creative-account-profile-heading">
-          <div class="creative-title-with-help">
-            <h3>账号画像</h3>
-            <AppTooltip title="用于匹配创作方式、热点和默认表达风格。">
-              <HelpCircle aria-hidden="true" />
-            </AppTooltip>
-          </div>
-          <RouterLink :to="`/settings?section=accounts&accountId=${store.input.accountId}`">编辑画像</RouterLink>
-        </div>
-        <div v-if="hasAccountProfile" class="creative-account-profile-grid">
-          <div v-if="accountProfile?.positioning"><span>定位</span><strong>{{ accountProfile.positioning }}</strong></div>
-          <div v-if="accountProfile?.domain"><span>领域</span><strong>{{ accountProfile.domain }}</strong></div>
-          <div v-if="accountProfile?.audience"><span>受众</span><strong>{{ accountProfile.audience }}</strong></div>
-          <div v-if="accountProfile?.writingPersona"><span>表达角色</span><strong>{{ accountProfile.writingPersona }}</strong></div>
-          <div v-if="accountProfile?.writingStyle"><span>表达手法</span><strong>{{ accountProfile.writingStyle }}</strong></div>
-          <div v-if="accountProfile?.constraints.tone"><span>语气</span><strong>{{ accountProfile.constraints.tone }}</strong></div>
-          <div v-if="accountProfileTopics.length" class="is-wide"><span>主题关键词</span><strong>{{ accountProfileTopics.join("、") }}</strong></div>
-          <div v-if="accountProfile?.constraints.avoidTerms.length" class="is-wide"><span>禁用词与表达</span><strong>{{ accountProfile.constraints.avoidTerms.join("、") }}</strong></div>
-        </div>
-        <p v-else class="creative-account-profile-empty">还没有完整画像，建议先补充定位、受众和表达风格。</p>
-      </section>
+    <section v-if="isSocial && !store.input.accountId && !launchAccountId" class="creative-input-section">
+      <h2>选择创作账号</h2>
+      <AppButton :disabled="disabled" @click="openAccountPicker">选择平台与账号</AppButton>
     </section>
+    <AppModal v-model:open="accountPickerOpen" title="切换账号" :width="1180" body-class="p-0" :footer="null">
+      <CreationAccountPicker v-if="accountPickerOpen" class="creative-account-switcher"
+        :runtime="accountDirectory" :context-key="`${workspaceId}:${identity}`"
+        :disabled="disabled" :selected-account-id="store.input.accountId" :selection-error="accountSelectError"
+        @select="chooseAccountCard" @manage="router.push('/settings?section=accounts')" />
+    </AppModal>
+    <section v-if="isSocial && launchAccountId && !store.input.accountId" class="creative-input-section" aria-label="读取所选账号">
+      <p v-if="accountReadLoading" role="status">正在读取账号画像和默认值…</p>
+      <p v-else-if="props.locked" role="status">正在恢复创作，请稍候…</p>
+      <template v-else>
+        <AppAlert v-if="runtime.accountSelectionError.value" type="error" :message="runtime.accountSelectionError.value" />
+        <AppButton :disabled="disabled" @click="runtime.prefillLaunchAccount(launchAccountId)">重新读取账号</AppButton>
+      </template>
+    </section>
+    <div v-if="socialReady" class="creative-preparation-toolbar">
+    <section class="creative-social-account" aria-label="当前创作账号">
+      <PlatformLogo v-if="selectedPlatformEntry" :entry="selectedPlatformEntry" />
+      <div>
+        <strong>{{ runtime.selectedName.value || '当前账号' }}</strong>
+        <span>{{ currentPlatformLabel }}</span>
+      </div>
+    </section>
+    <div v-if="!manualCreation" class="creative-mode-choice">
+      <AppSegmented :value="professionalMode" :options="[{ label: '简易模式', value: false }, { label: '专业模式', value: true }]"
+        role="group" aria-label="配置模式" @update:value="switchMode(Boolean($event))" />
+      <AppModal v-model:open="switchDialog" title="切换到简易模式" description="本次专业设置将暂停使用，切回专业模式可继续编辑。" size="md">
+        <template #footer><AppButton @click="switchDialog = false">保留专业模式</AppButton><AppButton type="primary" @click="pauseProfessional">切换到简易模式</AppButton></template>
+      </AppModal>
+    </div>
+    </div>
+    <div class="creative-preparation-layout" :class="{ 'is-social': socialReady }">
 
+    <div class="creative-preparation-main">
     <section v-if="store.input.creationMode === 'general'"
       class="creative-input-section creative-content-type-section" aria-label="内容形式">
       <div class="creative-section-heading">
         <div class="creative-title-with-help">
-          <h2>内容形式</h2>
-          <AppTooltip title="先确定最终要做的成品类型，后面的要求会按形式变化。">
-            <HelpCircle aria-hidden="true" />
-          </AppTooltip>
+          <h2><AccountFieldLabel label="内容形式" required help="先确定最终要做的成品类型，后面的要求会按形式变化。" /></h2>
         </div>
       </div>
       <div v-if="!generalContentTypeChosen" class="creative-content-type-grid">
@@ -656,29 +648,30 @@ function finishInput() {
       </div>
     </section>
     <section
-      v-if="store.input.creationMode === 'social' && step === 1"
-      class="creative-input-section creative-content-type-section"
+      v-if="socialReady"
+      class="creative-input-section creative-content-type-section creative-social-content"
       aria-label="内容形式"
     >
       <div class="creative-section-heading">
         <div class="creative-title-with-help">
-          <h2>内容形式</h2>
-          <AppTooltip title="先确定要生成图文还是图片，再选择创作方式。">
-            <HelpCircle aria-hidden="true" />
-          </AppTooltip>
+          <h2><AccountFieldLabel label="内容形式" required
+            :help="isWechat ? '公众号创作图文文章，贴图号创作图片和配文。' : '选择本次创作的内容形式，下面会显示对应的默认值。'" /></h2>
         </div>
       </div>
-      <div class="creative-content-type-grid">
-        <button v-for="option in contentTypeCards" :key="option.value" type="button"
+      <div class="creative-social-type-grid">
+        <button v-for="option in socialContentCards" :key="option.value" type="button" class="studio-card-base studio-card-base--interactive"
+          :class="{ 'studio-card-base--active': store.input.contentType === option.value,
+            'studio-card-base--disabled': contentDisabled || Boolean(store.head) || option.disabled }"
           :disabled="contentDisabled || Boolean(store.head) || option.disabled"
           :aria-pressed="store.input.contentType === option.value"
+          :title="option.description"
           @click="chooseContentType(option.value)">
           <component :is="option.icon" aria-hidden="true" />
           <strong>{{ option.label }}</strong>
-          <span v-if="option.disabled">暂未开放</span>
+          <span v-if="option.disabled">{{ option.unavailableReason }}</span>
         </button>
       </div>
-      <label v-if="sceneOptions.length" class="creative-field creative-scene-field">
+      <label v-if="!isWechat && sceneOptions.length" class="creative-field creative-scene-field">
         <span>发布规格参考（可选）</span>
         <AppSelect
           :value="store.input.sceneKey ?? ''"
@@ -696,16 +689,13 @@ function finishInput() {
       />
     </section>
     <section
-      v-if="(store.input.creationMode === 'social' && step === 1)
+      v-if="socialReady
         || store.input.creationMode === 'general' && generalContentTypeChosen"
       class="creative-input-section creative-method-section"
       aria-label="创作方式">
       <div class="creative-section-heading">
         <div class="creative-title-with-help">
-          <h2>创作方式</h2>
-          <AppTooltip title="四种方式只决定你从哪里开始，下面的要求会随方式变化。">
-            <HelpCircle aria-hidden="true" />
-          </AppTooltip>
+          <h2><AccountFieldLabel label="创作方式" required help="独立创作直接进入编辑器，其他方式按所选来源准备。" /></h2>
         </div>
       </div>
       <div v-if="store.input.entry === 'inspiration'" class="social-flow-locked-choice">
@@ -716,361 +706,290 @@ function finishInput() {
           v-for="option in CREATIVE_METHOD_OPTIONS"
           :key="option.value"
           type="button"
+          class="studio-card-base studio-card-base--interactive"
+          :class="{ 'studio-card-base--active': store.input.creationMethod === option.value,
+            'studio-card-base--disabled': contentDisabled }"
           :disabled="contentDisabled"
           :aria-pressed="store.input.creationMethod === option.value"
+          :title="methodDescription(option.value)"
           @click="selectMethod(option.value)"
         >
+          <component :is="methodIcons[option.value]" aria-hidden="true" />
           <strong>{{ option.label }}</strong>
-          <span>{{ methodDescription(option.value) }}</span>
         </button>
       </div>
+      <div v-if="store.input.creationMethod && !manualCreation" class="creative-method-input" :aria-label="methodInputTitle">
+        <AccountFieldLabel :label="methodInputTitle" required
+          :help="methodDescription(store.input.creationMethod)" />
+        <AppAlert
+          v-if="store.input.creationMethod && legacyDirectionSource && store.input.creationMethod === 'inspiration'"
+          type="warning"
+          :message="store.inputDirty
+            ? '旧方向仅保留文字，未关联当时的候选。请先保存当前条件，再重新选择方向。'
+            : '旧方向仍可继续使用。重新选择原灵感的方向会更新本次条件，不改变已生成内容；再次发散需确认额度。'"
+        />
+        <div v-if="store.input.creationMethod === 'inspiration' && (!hasSelectedInspiration || canRechooseLegacyDirection)" class="creative-row">
+          <AppButton
+            :disabled="contentDisabled || Boolean(legacyDirectionSource) && !canRechooseLegacyDirection
+              || Boolean(store.head) && !canRechooseLegacyDirection"
+            @click="runtime.openInspiration()"
+          >{{ canRechooseLegacyDirection ? "重新选择方向" : "选择灵感" }}</AppButton
+          >
+        </div>
+        <div v-if="store.input.creationMethod === 'inspiration'" class="grid gap-3" aria-label="已选灵感">
+          <template v-for="(source, index) in store.input.sources" :key="`${source.kind}:${source.channelItemId || source.hotspotItemId || index}`">
+            <InspirationSourceCard v-if="source.kind === 'inspiration'" :workspace-id="workspaceId" :source="source"
+              :preview="source.hotspotItemId ? hotspots.items.find((item) => item.hotspotItemId === source.hotspotItemId)
+                : inspiration.items.find((item) => item.itemId === source.channelItemId)">
+              <template #actions>
+                <AppTooltip title="移除来源引用">
+                  <AppButton :icon="Trash2" size="icon" :disabled="contentDisabled" aria-label="移除来源引用"
+                    @click="runtime.removeSource(index)" />
+                </AppTooltip>
+              </template>
+            </InspirationSourceCard>
+          </template>
+        </div>
+        <div v-if="store.input.creationMethod === 'replica'" class="creative-row">
+          <AppInput
+            v-model:value="link"
+            :disabled="contentDisabled"
+            type="url"
+            aria-label="原文链接"
+            placeholder="原文链接"
+            @keydown.enter.prevent="addLink"
+          />
+          <AppButton :disabled="disabled || !link.trim()" @click="addLink">添加链接</AppButton>
+        </div>
+        <div v-if="store.input.creationMethod === 'material'" class="creative-row">
+          <AppButton :icon="Upload" :disabled="contentDisabled" @click="fileInput?.click()">
+            上传资料
+          </AppButton>
+          <input
+            ref="fileInput"
+            class="sr-only"
+            type="file"
+            accept=".txt,.md,.markdown,.csv,.pdf,.docx,.docm,.xlsx,.xlsm,.pptx,.pptm,.png,.jpg,.jpeg,.mp3,.wav,.ogg,.oga,.aac,.m4a,.mp4,.mov,.webm,.avi,.mkv"
+            aria-label="上传创作资料"
+            @change="runtime.uploadFile"
+          />
+        </div>
+        <ul v-if="store.input.creationMethod && store.input.sources?.some((source) => store.input.creationMethod !== 'inspiration' || source.kind !== 'inspiration')" class="creative-source-list">
+          <template v-for="(source, index) in store.input.sources"
+            :key="`${source.kind}:${source.url || source.channelItemId || source.hotspotItemId || source.materialAssetId || source.materialStorageKey || index}`">
+          <li v-if="store.input.creationMethod !== 'inspiration' || source.kind !== 'inspiration'">
+            <span v-if="source.kind === 'link' && source.label">
+              {{ source.label }}（自填标签） · {{ source.url }}
+            </span>
+            <span v-else>{{ source.label || source.url || `灵感 ${source.channelItemId || source.hotspotItemId || ""}` }}</span>
+            <label v-if="source.kind === 'material' || source.kind === 'text'" class="creative-field">
+              <AccountFieldLabel label="资料用途" :required="store.input.creationMethod === 'material'" help="说明这份资料是事实依据、参考案例还是视觉参考。" />
+              <AppSelect :options="CREATIVE_SOURCE_ROLE_OPTIONS" :value="source.role ?? ''" :disabled="contentDisabled"
+                :aria-label="`资料 ${index + 1} 用途`" :aria-required="store.input.creationMethod === 'material'" @change="runtime.changeSourceRole(index, $event)" />
+            </label>
+            <AppTooltip title="移除来源引用">
+              <AppButton
+                :icon="Trash2"
+                size="icon"
+                :disabled="contentDisabled"
+                aria-label="移除来源引用"
+                @click="runtime.removeSource(index)"
+              />
+            </AppTooltip>
+          </li>
+          </template>
+        </ul>
+        <label class="creative-field">
+          <AccountFieldLabel label="创作想法" help="选填。补充本次主题或切入点，已有方向可以直接沿用。" />
+          <AppTextarea
+            :value="store.input.intent"
+            :disabled="contentDisabled"
+            :maxlength="8000"
+            :rows="4"
+            aria-label="创作想法"
+            :placeholder="methodIntentPlaceholder"
+            @update:value="store.changeInput({ intent: $event })"
+          />
+        </label>
+      </div>
+      <div class="creative-method-review"><slot name="review" /></div>
     </section>
-    <section
-      v-if="(store.input.creationMode === 'social' && step === 2)
-        || store.input.creationMode === 'general' && generalContentTypeChosen"
-      class="creative-input-section"
-      aria-label="准备创作内容"
-    >
-      <div class="creative-section-heading">
-        <div class="creative-title-with-help">
-          <h2>{{ store.input.creationMethod === 'inspiration' ? '选择灵感' : methodInputTitle }}</h2>
-          <AppTooltip title="这里填写本次创作的来源或方向，不会改变账号长期画像。">
-            <HelpCircle aria-hidden="true" />
-          </AppTooltip>
+    </div>
+
+    <div v-if="!manualCreation && (socialReady && store.input.contentType || store.input.creationMode === 'general' && generalContentTypeChosen)"
+      class="creative-preparation-factors" aria-label="本次采用的创作条件">
+      <section class="creative-factor-card" aria-label="本次创作规格">
+        <div class="creative-section-heading">
+          <h2>创作设置</h2>
+          <AppButton type="text" size="icon" :icon="RotateCcw" aria-label="还原创作设置" title="还原创作设置"
+            :disabled="contentDisabled || !defaultsOverridden" @click="restoreDefaults" />
         </div>
-      </div>
-      <p v-if="!store.input.creationMethod" class="creative-selection-progress">
-        先在上方选择一种创作方式，下面会显示对应的输入。
-      </p>
-      <AppAlert
-        v-if="store.input.creationMethod && legacyDirectionSource && store.input.creationMethod === 'inspiration'"
-        type="warning"
-        :message="store.inputDirty
-          ? '旧方向仅保留文字，未关联当时的候选。请先保存当前条件，再重新选择方向。'
-          : '旧方向仍可继续使用。重新选择原灵感的方向会更新本次条件，不改变已生成内容；再次发散需确认额度。'"
-      />
-      <div v-if="store.input.creationMethod === 'inspiration'" class="creative-row">
-        <AppButton
-          :disabled="contentDisabled || Boolean(legacyDirectionSource) && !canRechooseLegacyDirection
-            || Boolean(store.head) && !canRechooseLegacyDirection"
-          @click="runtime.openInspiration()"
-        >{{ canRechooseLegacyDirection ? "重新选择方向" : "选择灵感" }}</AppButton
-        >
-      </div>
-      <div v-if="store.input.creationMethod === 'inspiration' && selectedHotspot" class="creative-selected-inspiration">
-        <div>
-          <span>已选热点</span>
-          <strong>{{ selectedHotspot.title }}</strong>
-          <small>{{ selectedHotspot.source || '与当前账号匹配' }}</small>
+        <AppAlert v-if="specificationIssue" type="warning" :message="specificationIssue" />
+        <AppButton v-if="invalidLegacyParagraphs" type="link" :disabled="contentDisabled"
+          @click="store.changeInput({ requirements: { ...store.input.requirements, paragraphCount: 0 } })">取消无效段落限制</AppButton>
+        <div v-if="showAdvanced" class="space-y-3" role="group" aria-label="本次画像">
+          <h3 class="text-base font-semibold">本次画像</h3>
+          <div class="grid items-start gap-4 md:grid-cols-2">
+            <label class="creative-field"><AccountFieldLabel label="目标读者" /><AppAutoComplete :value="store.input.requirements?.audience ?? store.profile?.profile.audience ?? ''" :options="ACCOUNT_PROFILE_OPTIONS.audience.map(value => ({label: value, value}))" :disabled="contentDisabled" :maxlength="4000" aria-label="本次目标受众" @update:value="runtime.changeRequirement('audience', $event)" /></label>
+            <label class="creative-field"><AccountFieldLabel label="表达语气" /><AppAutoComplete :value="toneValue" :options="toneOptions" :disabled="contentDisabled" :maxlength="1000" placeholder="沿用账号默认" aria-label="本次表达语气" @update:value="runtime.changeRequirement('tone', $event)" /></label>
+            <label class="creative-field md:col-span-2"><AccountFieldLabel label="固定称呼和用词" /><AppTextarea :value="splitTailConfigNotes(effectiveNotes).body" :disabled="contentDisabled" :rows="2" :maxlength="8000" aria-label="本次固定称呼和用词" @update:value="saveNotes([$event, splitTailConfigNotes(effectiveNotes).tail].filter(Boolean).join('\n'))" /></label>
+          </div>
         </div>
-        <AppButton type="text" :disabled="disabled" @click="runtime.openInspiration()">更换</AppButton>
-      </div>
-      <div v-if="store.input.creationMethod === 'replica'" class="creative-row">
-        <AppInput
-          v-model:value="link"
-          :disabled="contentDisabled"
-          type="url"
-          aria-label="原文链接"
-          placeholder="原文链接"
-          @keydown.enter.prevent="addLink"
-        />
-        <AppButton :disabled="disabled || !link.trim()" @click="addLink">添加链接</AppButton>
-      </div>
-      <div v-if="store.input.creationMethod === 'material'" class="creative-row">
-        <AppButton :icon="Upload" :disabled="contentDisabled" @click="fileInput?.click()">
-          上传资料
-        </AppButton>
-        <input
-          ref="fileInput"
-          class="sr-only"
-          type="file"
-          accept=".txt,.md,.markdown,.csv,.pdf,.docx,.docm,.xlsx,.xlsm,.pptx,.pptm,.png,.jpg,.jpeg,.mp3,.wav,.ogg,.oga,.aac,.m4a,.mp4,.mov,.webm,.avi,.mkv"
-          aria-label="上传创作资料"
-          @change="runtime.uploadFile"
-        />
-      </div>
-      <ul v-if="store.input.creationMethod && store.input.sources?.length" class="creative-source-list">
-        <li
-          v-for="(source, index) in store.input.sources"
-          :key="`${source.kind}:${source.url || source.channelItemId || source.hotspotItemId || source.materialAssetId || source.materialStorageKey || index}`"
-        >
-          <span v-if="source.kind === 'link' && source.label">
-            {{ source.label }}（自填标签） · {{ source.url }}
-          </span>
-          <span v-else>{{ source.label || source.url || `灵感 ${source.channelItemId || source.hotspotItemId || ""}` }}</span>
-          <label v-if="source.kind === 'material' || source.kind === 'text'" class="creative-field">
-            <span>资料用途</span>
-            <AppSelect :options="CREATIVE_SOURCE_ROLE_OPTIONS" :value="source.role ?? ''" :disabled="contentDisabled"
-              :aria-label="`资料 ${index + 1} 用途`" @change="runtime.changeSourceRole(index, $event)" />
-          </label>
-          <AppTooltip title="移除来源引用">
-            <AppButton
-              :icon="Trash2"
-              size="icon"
-              :disabled="contentDisabled"
-              aria-label="移除来源引用"
-              @click="runtime.removeSource(index)"
-            />
-          </AppTooltip>
-        </li>
-      </ul>
-      <label v-if="store.input.creationMethod && store.input.creationMethod !== 'inspiration'" class="creative-field">
-        <span>{{ methodIntentLabel }}</span>
-        <AppTextarea
-          :value="store.input.intent"
-          :disabled="contentDisabled"
-          :maxlength="8000"
-          :rows="4"
-          aria-label="创作意图与方向"
-          :placeholder="methodIntentPlaceholder"
-          @update:value="store.changeInput({ intent: $event })"
-        />
-      </label>
-    </section>
-    <section
-      v-if="(store.input.creationMode === 'social' && step === 2)
-        || store.input.creationMode === 'general' && generalContentTypeChosen"
-      class="creative-input-section"
-      aria-label="本次要求"
-    >
-      <div v-if="store.input.creationMode === 'social'" class="creative-section-heading">
-        <div class="creative-title-with-help">
-          <h2>补充这次创作</h2>
-          <AppTooltip title="这些要求只影响本次内容，不会改动账号长期画像。">
-            <HelpCircle aria-hidden="true" />
-          </AppTooltip>
+        <h3 v-if="showAdvanced" class="mt-5 text-base font-semibold">{{ store.input.contentType === 'article' ? '文章设置' : '图片设置' }}</h3>
+        <div class="creative-common-settings">
+          <template v-if="store.input.contentType === 'article'">
+            <div class="creative-field" :class="{ 'creative-field-wide': !showAdvanced }">
+              <AccountFieldLabel label="文章篇幅" help="沿用账号默认，可调整本次目标篇幅。" />
+              <div v-if="!showAdvanced" class="creative-length-options" role="group" aria-label="文章篇幅">
+                <AppButton v-for="option in articleLengthOptions" :key="option.value"
+                  :aria-pressed="selectedLength === option.value"
+                  :disabled="contentDisabled" @click="chooseLength(option.value)">{{ option.label }}</AppButton>
+              </div>
+              <AppSelect v-else :value="selectedLength" :options="articleLengthOptions"
+                :disabled="contentDisabled" aria-label="文章篇幅" @change="chooseLength" />
+              <AppInputNumber v-if="selectedLength === 'custom'" :value="targetWords" :min="1" :max="100000" :precision="0"
+                :disabled="contentDisabled" aria-label="自定义字数" @update:value="customLength = true; changeArticleNumber('targetWords', $event)" />
+            </div>
+            <div v-if="showAdvanced" class="creative-field creative-writing-field">
+              <AccountFieldLabel label="文章写法" help="选择写法，或填写自己的提纲；自动安排会取消账号固定写法。" />
+              <ArticleWritingEditor :value="writingOverride" :inherited="inheritedWriting" :disabled="contentDisabled" @update:value="changeWriting" />
+            </div>
+            <label class="creative-field"><AccountFieldLabel label="正文配图数量" help="规划正文插图位置，不含封面；0 表示不配图。" /><AppInputNumber :value="store.input.requirements?.articleImageCount ?? creationDefaults.article?.imageCount" :min="0" :max="20" :precision="0" placeholder="按内容安排" aria-label="正文配图数量" :disabled="contentDisabled" @update:value="store.changeInput({requirements: {...store.input.requirements, articleImageCount: $event}})" /></label>
+            <div v-if="showAdvanced" class="creative-field"><AccountFieldLabel label="段落目标" /><div class="flex items-center gap-2">
+              <AppSelect :value="store.input.requirements?.paragraphCount == null ? 'default' : store.input.requirements.paragraphCount === 0 ? 'auto' : 'fixed'" :disabled="contentDisabled" aria-label="段落安排"
+                :options="[{value:'default',label:creationDefaults.article?.paragraphCount ? `沿用默认 · ${creationDefaults.article.paragraphCount} 段` : '沿用默认 · 自动分段'},{value:'auto',label:'自动分段'},{value:'fixed',label:'指定段数'}]" @update:value="store.changeInput({requirements:{...store.input.requirements,paragraphCount:$event === 'default' ? null : $event === 'auto' ? 0 : creationDefaults.article?.paragraphCount || 1}})" />
+              <AppInputNumber v-if="store.input.requirements?.paragraphCount" :value="store.input.requirements.paragraphCount" :min="1" :max="500" :precision="0" aria-label="指定段数" :disabled="contentDisabled" @update:value="store.changeInput({requirements:{...store.input.requirements,paragraphCount:$event}})" />
+            </div></div>
+            <label v-if="showAdvanced" class="creative-field"><AccountFieldLabel label="来源呈现" /><AppAutoComplete :value="store.input.requirements?.mediaPreferences?.text?.referenceStyle ?? store.profile?.profile.mediaPreferences?.text?.referenceStyle ?? ''" :options="referenceOptions" :disabled="contentDisabled" :maxlength="1000" placeholder="按内容决定" aria-label="来源呈现" @update:value="store.changeInput({requirements:{...store.input.requirements,mediaPreferences:{...store.input.requirements?.mediaPreferences,text:{...store.input.requirements?.mediaPreferences?.text,referenceStyle:$event}}}})" /></label>
+          </template>
+          <template v-else-if="store.input.contentType === 'image'">
+            <label class="creative-field">
+              <AccountFieldLabel label="图片数量" />
+              <AppInputNumber :value="imageControlDefaults.imageCount" :min="1" :max="20" :precision="0" :disabled="contentDisabled"
+                aria-label="图片数量" @update:value="changeImageCount" />
+            </label>
+            <label class="creative-field">
+              <AccountFieldLabel label="图片尺寸" help="沿用账号画幅，也可选择当前可用尺寸。" />
+              <AppSelect :value="selectedImageSize" :options="imageCanvasOptions" :disabled="contentDisabled || imageCanvasLoading || !imageCanvases.length"
+                aria-label="图片尺寸和比例" @change="runtime.chooseImageCanvas" />
+            </label>
+            <label v-if="showAdvanced" class="creative-field">
+              <AccountFieldLabel label="画面风格" help="只影响本次画面表达。" />
+              <AppAutoComplete :value="mediaValue(mediaFields[0]!)" :options="mediaOptions(mediaFields[0]!)" :disabled="contentDisabled"
+                :maxlength="1000" placeholder="沿用账号默认" aria-label="本次画面风格" @update:value="changeMedia(mediaFields[0]!, $event)" />
+            </label>
+            <label v-if="showAdvanced" class="creative-field creative-field-wide">
+              <AccountFieldLabel label="画面构图" />
+              <AppAutoComplete :value="mediaValue(mediaFields[1]!)" :options="mediaOptions(mediaFields[1]!)" :disabled="contentDisabled"
+                :maxlength="1000" :placeholder="mediaFields[1]!.placeholder" aria-label="本次画面构图" @update:value="changeMedia(mediaFields[1]!, $event)" />
+            </label>
+          </template>
         </div>
-      </div>
-      <div v-else class="creative-title-with-help">
-        <h2>本次要求</h2>
-        <AppTooltip title="填写本次内容的受众、方向和规格；未填写时使用系统通用默认。">
-          <HelpCircle aria-hidden="true" />
-        </AppTooltip>
-      </div>
-      <p v-if="!store.input.contentType" class="creative-selection-progress creative-section-placeholder">
-        选择内容形式后，这里会显示对应的尺寸、数量和表达要求。
-      </p>
-      <AppAlert v-if="specificationIssue" type="warning" show-icon :message="specificationIssue" />
-      <label v-if="store.input.contentType === 'image'" class="creative-field">
-        <span>尺寸 / 分辨率</span>
-        <AppSelect
-          :value="selectedImageSize"
-          :options="imageCanvasOptions"
-          :disabled="contentDisabled || imageCanvasLoading || !imageCanvases.length"
-          placeholder="选择尺寸和比例"
-          aria-label="图片尺寸和比例"
-          @change="runtime.chooseImageCanvas"
-        />
-      </label>
-      <div v-if="store.input.contentType === 'image'" class="creative-row">
-        <p v-if="imageCanvasLoading" role="status">正在读取可用画幅</p>
-        <p v-else-if="imageCanvasError" role="status">{{ imageCanvasError }}</p>
-        <p v-else-if="imageControlDefaults.hasCanvasDefault && !imageControlDefaults.explicitSize && !imageControlDefaults.inheritedCanvas"
-          role="status">{{ defaultSource('image', 'canvas') }} {{ imageControlDefaults.inheritedLabel }} 与当前可用画幅不匹配，请选择本次尺寸。</p>
-        <p v-else-if="selectedImageSize && !imageCanvases.some(
-          (canvas) => `${canvas.widthPx}x${canvas.heightPx}` === selectedImageSize
-        )" role="status">原尺寸与当前模型或场景不匹配，请重新选择</p>
-        <AppTooltip title="重新读取当前模型与场景支持的画幅">
-          <AppButton :icon="RefreshCw" size="icon"
-            :disabled="contentDisabled || imageCanvasLoading"
-            aria-label="刷新图片画幅" @click="runtime.refreshImageCanvases()" />
-        </AppTooltip>
-      </div>
-      <div v-if="store.input.contentType === 'image'" class="creative-structured-requirements">
-        <div class="creative-structured-grid">
-          <label class="creative-field">
-            <span>图片数量</span>
-            <AppInputNumber :value="imageControlDefaults.imageCount" :min="1" :max="20" :precision="0"
-              :disabled="contentDisabled" aria-label="图片数量" @update:value="changeImageCount" />
-            <span v-if="store.input.requirements?.imageCount == null && creationDefaults.image?.imageCount"
-              class="text-[12px] leading-5 text-studio-secondary">继承{{ defaultSource('image', 'imageCount') }} {{ creationDefaults.image.imageCount }} 张</span>
-          </label>
-          <label class="creative-field">
-            <span>视觉风格</span>
-            <AppInput :value="requirementValue('visualStyle')" :disabled="contentDisabled" placeholder="例如：明亮、极简、生活化"
-              aria-label="视觉风格" @update:value="runtime.changeRequirement('visualStyle', $event)" />
-          </label>
-          <label class="creative-field">
-            <span>画面文字</span>
-            <AppInput :value="requirementValue('mustPreserve')" :disabled="contentDisabled" placeholder="例如：画面必须出现的文字"
-              aria-label="画面文字" @update:value="runtime.changeRequirementList('mustPreserve', $event)" />
-          </label>
+        <div v-if="store.input.contentType === 'image' && (imageCanvasLoading || imageCanvasError)" class="creative-canvas-status" role="status">
+          {{ imageCanvasLoading ? '正在读取可用尺寸…' : imageCanvasError }}
+          <AppButton v-if="imageCanvasError" type="link" :disabled="contentDisabled" @click="runtime.refreshImageCanvases()">重新读取尺寸</AppButton>
         </div>
-        <label class="creative-field">
-          <span>避免元素</span>
-          <AppTextarea :value="requirementValue('avoidTerms')" :disabled="contentDisabled" :rows="2"
-            placeholder="例如：水印、复杂背景、过小文字" aria-label="避免元素"
-            @update:value="runtime.changeRequirementList('avoidTerms', $event)" />
-        </label>
-        <label class="creative-field">
-          <span>其他要求</span>
-          <AppTextarea v-model:value="customRequirement" :disabled="contentDisabled" :rows="3"
-            placeholder="补充这次生图的特殊要求" aria-label="其他图片要求" @update:value="syncStructuredRequirements" />
-        </label>
-      </div>
-      <div v-else-if="store.input.contentType === 'article'" class="creative-structured-requirements">
-        <div class="creative-structured-grid">
-          <label class="creative-field">
-            <span>字数</span>
-            <AppInputNumber :value="targetWords" :min="1" :max="100000" :precision="0" :disabled="contentDisabled"
-              placeholder="本次决定" aria-label="字数要求" @update:value="changeArticleNumber('targetWords', $event)" />
-            <span v-if="store.input.requirements?.targetWords == null && creationDefaults.article?.targetWords"
-              class="text-[12px] leading-5 text-studio-secondary">继承{{ defaultSource('article', 'targetWords') }} {{ creationDefaults.article.targetWords }} 字</span>
-          </label>
-          <label class="creative-field">
-            <span>段落</span>
-            <AppInputNumber :value="paragraphCount" :min="1" :max="500" :precision="0" :disabled="contentDisabled"
-              placeholder="本次决定" aria-label="段落要求" @update:value="changeArticleNumber('paragraphCount', $event)" />
-            <span v-if="store.input.requirements?.paragraphCount == null && creationDefaults.article?.paragraphCount"
-              class="text-[12px] leading-5 text-studio-secondary">继承{{ defaultSource('article', 'paragraphCount') }} {{ creationDefaults.article.paragraphCount }} 段</span>
-          </label>
-          <label class="creative-field">
-            <span>语气</span>
-            <AppInput :value="requirementValue('tone')" :disabled="contentDisabled" placeholder="例如：专业、轻松、有观点"
-              aria-label="本次语气" @update:value="runtime.changeRequirement('tone', $event)" />
-          </label>
-          <label class="creative-field">
-            <span>内容方向</span>
-            <AppInput :value="requirementValue('topics')" :disabled="contentDisabled" placeholder="多个方向用逗号分隔"
-              aria-label="本次内容方向" @update:value="runtime.changeRequirementList('topics', $event)" />
-          </label>
+        <AppAlert v-if="store.input.contentType === 'image' && imageCanvasNeedsSelection && imageCanvases.length"
+          type="warning" message="账号默认画幅暂不可用，请选择本次图片尺寸。" />
+        <div v-if="store.input.contentType === 'article' && (wechatArticle || showAdvanced)" class="creative-tail-fields" role="group" aria-label="文末附加">
+          <h3 v-if="showAdvanced" class="text-base font-semibold">文末设置</h3>
+          <div class="creative-tail-options">
+            <div v-if="wechatArticle" class="creative-tail-group">
+              <div class="creative-tail-option">
+              <span>关注提醒</span>
+              <AppSwitch :checked="tailConfig.followEnabled" :disabled="contentDisabled" aria-label="关注提示" @update:checked="changeTailConfig({ followEnabled: $event })" />
+              </div>
+              <label v-if="tailConfig.followEnabled" class="creative-field">
+                <AccountFieldLabel label="关注文案" />
+                <AppInput :value="tailConfig.followText" :disabled="contentDisabled" :maxlength="1000"
+                  aria-label="关注提示文案" :placeholder="defaultFollowText" @update:value="changeTailConfig({ followText: $event })" />
+              </label>
+            </div>
+            <div v-if="showAdvanced" class="creative-tail-group">
+              <div class="creative-tail-option">
+              <span>风险提示</span>
+              <AppSelect :value="tailConfig.riskMode" :options="TAIL_RISK_MODE_OPTIONS" :disabled="contentDisabled" aria-label="风险提示" @update:value="changeTailConfig({ riskMode: normalizeTailRiskMode($event) })" />
+              </div>
+              <label v-if="tailConfig.riskMode !== 'off'" class="creative-field">
+                <AccountFieldLabel label="风险文案" />
+                <AppInput :value="tailConfig.riskText" :disabled="contentDisabled" :maxlength="1000"
+                  aria-label="风险提示文案" placeholder="留空自动拟写" @update:value="changeTailConfig({ riskText: $event })" />
+              </label>
+            </div>
+          </div>
         </div>
-        <label class="creative-field">
-          <span>必须包含</span>
-          <AppTextarea :value="requirementValue('mustPreserve')" :disabled="contentDisabled" :rows="2"
-            placeholder="例如：产品名称、关键数据、行动入口" aria-label="必须包含"
-            @update:value="runtime.changeRequirementList('mustPreserve', $event)" />
-        </label>
-        <label class="creative-field">
-          <span>禁用词与表达</span>
-          <AppTextarea :value="requirementValue('avoidTerms')" :disabled="contentDisabled" :rows="2"
-            placeholder="例如：夸张承诺、行业黑话、重复开场" aria-label="避免表达"
-            @update:value="runtime.changeRequirementList('avoidTerms', $event)" />
-        </label>
-        <label class="creative-field">
-          <span>其他要求</span>
-          <AppTextarea v-model:value="customRequirement" :disabled="contentDisabled" :rows="3"
-            placeholder="补充这一次的特殊要求" aria-label="其他要求" @update:value="syncStructuredRequirements" />
-        </label>
+      </section>
+    </div>
+    </div>
+    <div class="creative-input-step-actions">
+      <div v-if="saveState === 'error'" class="creative-save-feedback" role="alert">
+        <p class="creative-step-error">{{ saveError || '保存失败，当前输入仍保留' }}</p>
+        <AppButton type="link" size="small" :disabled="disabled" @click="emit('save')">重试保存</AppButton>
       </div>
-    </section>
-    <div v-if="guided" class="creative-input-step-actions">
-      <AppButton v-if="store.input.creationMode === 'social' && step > 0"
-        type="default" :disabled="disabled" @click="previousStep">上一步</AppButton>
-      <p v-if="currentStepIssue" class="creative-step-error" role="alert">{{ currentStepIssue }}</p>
-      <AppButton
-        class="creative-primary-action"
-        type="primary"
-        :disabled="disabled || Boolean(currentStepIssue)"
-        @click="finishInput"
-      >{{ store.input.creationMode === 'social' && step < finalStep ? '下一步' : '进入编辑器' }}</AppButton>
+      <p id="creative-input-issue" class="sr-only" aria-live="polite">{{ inputIssue }}</p>
+      <AppTooltip :title="inputIssue" as-child>
+        <span class="creative-primary-action-wrap" :tabindex="inputIssue ? 0 : undefined" aria-describedby="creative-input-issue">
+          <AppButton class="creative-primary-action" type="primary" :icon="isSocial && !manualCreation ? Sparkles : undefined"
+            :disabled="disabled || actionLocked || Boolean(inputIssue)" @click="finishInput">{{ isSocial && !manualCreation ? 'AI创作' : '进入编辑器' }}</AppButton>
+        </span>
+      </AppTooltip>
     </div>
     <AppModal v-model:open="inspirationOpen"
       title="选择灵感"
-      size="lg" body-class="creative-inspiration-modal-body" :footer="null">
-      <div class="creative-conditions">
+      :width="1100" body-class="creative-inspiration-modal-body" :footer="null">
+      <InspirationPicker v-if="!legacyDirectionSource && !inspectingInspiration"
+        :workspace-id="workspaceId" :navigation="inspirationNavigation" :subscriptions="inspiration.items"
+        :hotspots="hotspots.items" :filters="hotspotFilters" :filter-error="hotspotFilterError"
+        :industry="hotspotIndustry" :channel="hotspotChannel" :keyword="inspirationQuery"
+        :loading="inspirationLoading" :error="inspirationError"
+        :has-more="inspirationTab === 'subscription' ? inspiration.hasMore : hotspots.hasMore"
+        :disabled="actionDisabled || Boolean(store.head)"
+        @navigate="runtime.navigateInspiration" @filter="runtime.filterHotspots"
+        @search="inspirationQuery = $event; runtime.searchInspiration()"
+        @retry-filters="runtime.loadHotspotFilters()"
+        @retry="inspirationTab === 'subscription' ? runtime.loadInspiration(Boolean(inspiration.items.length))
+          : runtime.loadHotspots(Boolean(hotspots.items.length))"
+        @load-more="inspirationTab === 'subscription' ? runtime.loadInspiration(true) : runtime.loadHotspots(true)"
+        @select-subscription="adoptSubscription($event.itemId)" @select-hotspot="selectInspirationHotspot" />
+      <div v-else class="creative-conditions creative-picker-scroll creative-inspiration-detail">
         <p v-if="launchHotspotLoading" role="status">正在核对原热点</p>
         <p v-else-if="launchHotspotError" role="status">{{ launchHotspotError }}</p>
-        <div v-if="legacyDirectionSource && legacyDirectionSource.hotspotItemId && legacyDirectionSource.channelItemId
-          || !legacyDirectionSource"
+        <div v-if="legacyDirectionSource && legacyDirectionSource.hotspotItemId && legacyDirectionSource.channelItemId"
           class="creative-row" role="group" aria-label="灵感来源">
           <AppButton
             :type="inspirationTab === 'subscription' ? 'primary' : 'default'"
-            :disabled="querying || Boolean(legacyDirectionSource && !legacyDirectionSource.channelItemId)"
+            :disabled="inspirationLoading || Boolean(legacyDirectionSource && !legacyDirectionSource.channelItemId)"
             @click="runtime.chooseInspirationTab('subscription')"
-          >订阅</AppButton>
+          >我的订阅</AppButton>
           <AppButton
             :type="inspirationTab === 'hotspot' ? 'primary' : 'default'"
-            :disabled="querying || Boolean(legacyDirectionSource && !legacyDirectionSource.hotspotItemId)"
+            :disabled="inspirationLoading || Boolean(legacyDirectionSource && !legacyDirectionSource.hotspotItemId)"
             @click="runtime.chooseInspirationTab('hotspot')"
           >全部热榜</AppButton>
         </div>
-        <template v-if="!legacyDirectionSource
-          && inspirationTab === 'subscription' && store.input.accountId && suggestions.length">
-          <h3>与当前账号相关</h3>
-          <ul class="creative-choice-list">
-            <li v-for="item in suggestions" :key="`suggested:${item.itemId}`">
-              <button type="button" :disabled="disabled || Boolean(store.head) && !canRechooseLegacyDirection"
-                @click="store.input.creationMode === 'social' ? chooseSocialSubscription(item) : adoptSubscription(item.itemId)">
-                <strong>{{ item.title }}</strong>
-                <span>{{ item.channelName }} · {{ item.reason }}</span>
-              </button>
-              <AppButton :icon="Sparkles" :disabled="disabled || Boolean(store.head) && !canRechooseLegacyDirection"
-                @click="chooseSubscription(item.itemId, item.title)">看看创作方向</AppButton>
-            </li>
-          </ul>
-        </template>
-        <p v-if="!legacyDirectionSource
-          && inspirationTab === 'subscription' && suggestionError"
-          role="status">{{ suggestionError }}</p>
-        <template v-if="!legacyDirectionSource && inspirationTab === 'hotspot' && store.input.accountId && hotspotSuggestions.length">
-          <h3>匹配当前账号的热点</h3>
-          <ul class="creative-choice-list">
-            <li v-for="item in hotspotSuggestions" :key="`suggested-hotspot:${item.hotspotItemId}`">
-              <button type="button" :disabled="disabled"
-                :aria-pressed="selectedHotspot?.hotspotItemId === item.hotspotItemId"
-                @click="chooseSocialHotspot(item)">
-                <strong>{{ item.title }}</strong>
-                <span>{{ item.source }} · {{ item.reason }}</span>
-              </button>
-            </li>
-          </ul>
-        </template>
-        <p v-if="!legacyDirectionSource && inspirationTab === 'hotspot' && hotspotSuggestionError"
-          role="status">{{ hotspotSuggestionError }}</p>
-        <div v-if="!legacyDirectionSource" class="creative-row">
-          <AppInput
-            v-model:value="inspirationQuery"
-            aria-label="搜索灵感"
-            placeholder="搜索灵感"
-            @keydown.enter.prevent="runtime.searchInspiration()"
-          />
-          <AppButton :icon="Search" :disabled="querying" @click="runtime.searchInspiration()">查找</AppButton>
-        </div>
-        <ul v-if="!legacyDirectionSource
-          && inspirationTab === 'subscription'" class="creative-choice-list">
-          <li v-for="item in inspiration.items" :key="item.itemId">
-            <button
-              type="button"
-              :disabled="disabled || Boolean(store.head) && !canRechooseLegacyDirection"
-              @click="store.input.creationMode === 'social' ? chooseSocialSubscription(item) : adoptSubscription(item.itemId)"
-            >
-              <strong>{{ item.title }}</strong
-              ><span>{{ item.channelName }} · {{ item.inspirationType }}</span>
-            </button>
-            <AppButton :icon="Sparkles" :disabled="disabled || Boolean(store.head) && !canRechooseLegacyDirection"
-              @click="chooseSubscription(item.itemId, item.title)">看看创作方向</AppButton>
-          </li>
-        </ul>
-        <ul v-else-if="!legacyDirectionSource" class="creative-choice-list">
-          <li v-for="item in hotspots.items" :key="item.hotspotItemId">
-            <button
-              type="button"
-              :disabled="disabled"
-              :aria-pressed="selectedHotspot?.hotspotItemId === item.hotspotItemId"
-              @click="store.input.creationMode === 'social' ? chooseSocialHotspot(item) : runtime.chooseHotspot(item)"
-            >
-              <strong>{{ item.title }}</strong><span>{{ item.source }}</span>
-            </button>
-          </li>
-        </ul>
-        <section v-if="store.input.creationMode !== 'social' && inspirationTab === 'subscription'
+        <AppButton v-if="inspectingInspiration && !legacyDirectionSource" type="link" :icon="ArrowLeft"
+          :disabled="disabled || expansionBusy" @click="returnToInspirationList">返回灵感列表</AppButton>
+        <section v-if="inspirationTab === 'subscription'
           && selectedSubscription" class="creative-input-section">
           <h3>{{ selectedSubscription.title }}</h3>
+          <p class="creative-factor-help">可以直接采用来源，再填写自己的切入点；需要更多思路时，再生成创作方向。</p>
+          <AppButton v-if="!legacyDirectionSource" type="primary" :disabled="actionDisabled || Boolean(store.head)"
+            @click="adoptSubscription(selectedSubscription.itemId)">使用这个来源</AppButton>
           <label class="grid gap-2">
             <span>方向要求（可选）</span>
             <AppTextarea v-model:value="subscriptionRequirements" :maxlength="2000" :rows="2"
               :disabled="disabled || Boolean(store.head) && !canRechooseLegacyDirection" />
           </label>
           <p v-if="subscriptionContextChanged" role="status">
-            本轮方向来自切换前的账号或内容形式；可继续采用，创作条件会按当前选择重新核对。
+            本轮方向使用的创作条件已与当前不同。已有方向会保留，采用前请重新核对。
           </p>
+          <p v-if="subscriptionExpansion.contextUnavailable.value" class="creative-factor-help">这轮历史方向未记录完整创作条件，请人工核对后采用。</p>
           <SubscriptionExpansionPanel :runtime="subscriptionExpansion"
-            :locked="disabled || Boolean(store.head) && !canRechooseLegacyDirection" />
+            :locked="actionDisabled || Boolean(store.head) && !canRechooseLegacyDirection" />
           <template v-if="subscriptionExpansion.candidate.value">
             <AppTextarea v-model:value="subscriptionAngle" :maxlength="4000"
               :disabled="disabled || Boolean(store.head) && !canRechooseLegacyDirection" aria-label="调整订阅创作方向" />
-            <AppButton :disabled="disabled || Boolean(store.head) && !canRechooseLegacyDirection"
+            <AppButton :disabled="actionDisabled || Boolean(store.head) && !canRechooseLegacyDirection"
               @click="adoptSubscriptionDirection">
               采用所选方向
             </AppButton>
@@ -1078,8 +997,9 @@ function finishInput() {
         </section>
         <section v-if="inspirationTab === 'hotspot' && selectedHotspot" class="creative-input-section">
           <h3>{{ selectedHotspot.title }}</h3>
+          <p class="creative-factor-help">热点事实与创作方向分别保留。可直接采用热点，也可生成方向后选择采用。</p>
           <p v-if="expansionContextChanged" role="status">
-            本轮方向来自切换前的账号或内容形式；可继续采用，创作条件会按当前选择重新核对。
+            本轮方向使用的创作条件已与当前不同。已有方向会保留，采用前请重新核对。
           </p>
           <div v-if="!legacyDirectionSource && launchHotspotAngle && !hotspotManagedExpansion.requestId.value && !selectedCandidateId">
             <p>旧链接中的方向由用户核对后采用，不代表系统已采用过发散候选。</p>
@@ -1087,15 +1007,16 @@ function finishInput() {
               aria-label="旧链接创作方向" placeholder="核对并调整这个方向" />
           </div>
           <div v-if="!legacyDirectionSource" class="creative-row">
-            <AppButton type="primary" :disabled="disabled || Boolean(store.head) && !canRechooseLegacyDirection"
+            <AppButton type="primary" :disabled="actionDisabled || Boolean(store.head) && !canRechooseLegacyDirection"
               @click="adoptSelectedHotspot(false)">使用这个热点</AppButton>
           </div>
+          <p v-if="hotspotManagedExpansion.contextUnavailable.value" class="creative-factor-help">这轮历史方向未记录完整创作条件，请人工核对后采用。</p>
           <SubscriptionExpansionPanel :runtime="hotspotManagedExpansion"
-            :locked="disabled || Boolean(store.head) && !canRechooseLegacyDirection" />
+            :locked="actionDisabled || Boolean(store.head) && !canRechooseLegacyDirection" />
           <template v-if="hotspotManagedExpansion.snapshot.value?.status === 'completed' && hotspotManagedExpansion.candidate.value">
             <AppTextarea v-model:value="userAngle" :maxlength="4000"
               aria-label="调整创作方向" placeholder="可选：用自己的话调整这个方向" />
-            <AppButton :disabled="disabled || Boolean(store.head) && !canRechooseLegacyDirection"
+            <AppButton :disabled="actionDisabled || Boolean(store.head) && !canRechooseLegacyDirection"
               @click="adoptSelectedHotspot(true)">
               采用所选方向
             </AppButton>
@@ -1119,23 +1040,12 @@ function finishInput() {
           <template v-if="!hotspotManagedExpansion.requestId.value && selectedCandidateId">
             <AppTextarea v-model:value="userAngle" :maxlength="4000"
               aria-label="调整创作方向" placeholder="可选：用自己的话调整这个方向" />
-            <AppButton :disabled="disabled || Boolean(store.head) && !canRechooseLegacyDirection"
+            <AppButton :disabled="actionDisabled || Boolean(store.head) && !canRechooseLegacyDirection"
               @click="adoptSelectedHotspot(true)">
               采用所选方向
             </AppButton>
           </template>
         </section>
-        <p v-if="!legacyDirectionSource
-          && !querying && inspirationTab === 'subscription' && !inspiration.items.length">
-          暂无匹配的订阅灵感</p>
-        <p v-if="!legacyDirectionSource && !querying && inspirationTab === 'hotspot' && !hotspots.items.length">
-          暂无匹配的热点</p>
-        <AppButton v-if="!legacyDirectionSource
-          && inspirationTab === 'subscription'"
-          :disabled="querying || !inspiration.hasMore"
-          @click="runtime.loadInspiration(true)">下一页</AppButton>
-        <AppButton v-else-if="!legacyDirectionSource" :disabled="querying || !hotspots.hasMore"
-          @click="runtime.loadHotspots(true)">下一页</AppButton>
       </div>
     </AppModal>
   </div>

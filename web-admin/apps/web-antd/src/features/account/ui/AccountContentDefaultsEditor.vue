@@ -56,7 +56,7 @@ function canvasLabel() {
       @update:value="update('canvas', $event)"
     />
     <div
-      v-for="field in ACCOUNT_DEFAULT_FIELDS[type]"
+      v-for="field in ACCOUNT_DEFAULT_FIELDS[type].filter((item) => type !== 'article' || item.key !== 'imageCount')"
       :key="field.key"
       class="grid content-start gap-1"
     >
@@ -108,6 +108,7 @@ function canvasLabel() {
         ]"
         @change="update(field.key, $event === 'yes')"
       />
+      <Button v-if="type === 'article' && field.key !== 'targetWords'" type="link" size="small" :disabled="disabled" @click="update(field.key, 0)">{{ field.key === 'paragraphCount' ? '按内容安排' : '不预设配图' }}</Button>
     </div>
   </div>
 </template>

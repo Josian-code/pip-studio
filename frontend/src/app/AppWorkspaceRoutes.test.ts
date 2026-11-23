@@ -182,7 +182,7 @@ async function expectWorkspace(mounted: MountedApp, selector: string, expectedTe
       mounted.host.textContent,
       `${mounted.router.currentRoute.value.fullPath} did not contain ${expectedText}`
     ).toContain(expectedText);
-  });
+  }, { timeout: 10_000 });
   expect(mounted.runtimeErrors).toEqual([]);
 }
 

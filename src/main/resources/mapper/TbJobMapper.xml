@@ -3,6 +3,46 @@
         PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.pip.studio.module.execution.mapper.TbJobMapper">
+    <select id="listCreativeGenerationRecords" resultType="com.pip.studio.module.execution.model.dto.CreativeGenerationRecordRefDTO" useCache="false">
+        WITH started AS (
+            SELECT CASE WHEN command.f_request_json IS JSON OBJECT
+                        THEN command.f_request_json::json -&gt;&gt; 'contentItemId' END AS item_id,
+                   job.f_create_time AS created_at
+            FROM tb_job job
+            INNER JOIN tb_command_request command ON command.f_id = job.f_command_id
+                AND command.f_workspace_id = job.f_workspace_id
+            WHERE job.f_workspace_id = #{workspaceId} AND job.f_deleted = 0
+              AND command.f_command_type = 'content.creation.generate'
+              AND job.f_type IN
+              <foreach collection="jobTypes" item="jobType" open="(" separator="," close=")">#{jobType}</foreach>
+        ), typed AS (
+            SELECT CASE WHEN item_id ~ '^[1-9][0-9]{0,18}$'
+                        THEN CASE WHEN item_id::numeric &lt;= 9223372036854775807 THEN item_id::bigint END
+                   END AS item_id, created_at FROM started
+        ), recent AS (
+            SELECT item_id, MAX(created_at) AS created_at FROM typed WHERE item_id IS NOT NULL GROUP BY item_id
+        )
+        SELECT item_id AS contentItemId, created_at AS createdAt FROM recent
+        <if test="beforeCreatedAt != null">
+            WHERE (created_at, item_id) &lt; (#{beforeCreatedAt}, #{beforeRecordId})
+        </if>
+        ORDER BY created_at DESC, item_id DESC LIMIT #{limit}
+    </select>
+    <select id="hasActiveCreativeRecordJobs" resultType="boolean" useCache="false">
+        SELECT EXISTS (
+            SELECT 1 FROM tb_job job
+            LEFT JOIN tb_command_request command ON command.f_id = job.f_command_id
+                AND command.f_workspace_id = job.f_workspace_id
+            WHERE job.f_workspace_id = #{workspaceId} AND job.f_deleted = 0 AND job.f_status IN ('queued', 'running')
+              AND (
+                CASE WHEN job.f_input_json IS JSON OBJECT THEN job.f_input_json::json -&gt;&gt; 'briefId' END = CAST(#{briefId} AS text)
+                OR CASE WHEN command.f_request_json IS JSON OBJECT THEN command.f_request_json::json -&gt;&gt; 'briefId' END = CAST(#{briefId} AS text)
+                <if test="contentItemId != null">
+                    OR CASE WHEN command.f_request_json IS JSON OBJECT THEN command.f_request_json::json -&gt;&gt; 'contentItemId' END = CAST(#{contentItemId} AS text)
+                </if>
+              )
+        )
+    </select>
     <sql id="legacyCreationRecoveryColumns">
         f_id AS id, f_workspace_id AS workspaceId, f_command_id AS commandId,
         f_user_id AS userId, f_account_id AS accountId, f_article_id AS articleId,

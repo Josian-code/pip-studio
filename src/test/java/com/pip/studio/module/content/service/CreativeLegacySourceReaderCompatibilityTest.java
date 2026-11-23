@@ -117,6 +117,34 @@ class CreativeLegacySourceReaderCompatibilityTest {
         assertThat(result.fragments()).isEmpty();
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"creation-source-reader-v3", "creation-source-reader-v4"})
+    void currentFactSnapshotAcceptsLocatedParagraphsAndStillRejectsOverlappingOffsets(String version) throws Exception {
+        var source = new CreativeSourceInputDTO(CreationSourceKindEnum.TEXT, null, null, null, null,
+                "第一段\n第二段", null, null, null, null);
+        var evidence = reader.read(context(), source, 0, version);
+        var body = mapper.createObjectNode().put("schemaVersion", 5)
+                .put("readerVersion", version);
+        body.set("sources", mapper.valueToTree(List.of(evidence)));
+        var sourceInput = mapper.createObjectNode().put("readerVersion", version);
+        sourceInput.set("sources", mapper.valueToTree(List.of(source)));
+        var row = new TbContentSourceSnapshot();
+        row.setId(705L); row.setWorkspaceId(11L); row.setBriefId(31L); row.setBriefVersion(1L); row.setJobId(40L);
+        row.setReaderVersion(version);
+        row.setSourceInputHash(DigestUtil.sha256Hex(mapper.writeValueAsString(sourceInput)));
+        row.setSnapshotJson(mapper.writeValueAsString(body));
+        row.setSnapshotHash(DigestUtil.sha256Hex(row.getSnapshotJson()));
+        when(snapshots.selectOne(any(Wrapper.class))).thenReturn(row);
+        when(references.normalize(List.of(source))).thenReturn(List.of(source));
+        when(factService.analyze(any())).thenReturn(new CreativeSourceFactService.Analysis(List.of(), List.of()));
+        assertThat(sourceService.detail(context(), row.getId()).sources().getFirst().fragments()).hasSize(2);
+        ((com.fasterxml.jackson.databind.node.ObjectNode) body.path("sources").get(0).path("fragments").get(1))
+                .put("start", 0).put("end", 3);
+        row.setSnapshotJson(mapper.writeValueAsString(body));
+        row.setSnapshotHash(DigestUtil.sha256Hex(row.getSnapshotJson()));
+        assertThatThrownBy(() -> sourceService.detail(context(), row.getId())).isInstanceOf(RuntimeException.class);
+    }
+
     private WorkspaceRequestContext context() {
         return WorkspaceRequestContext.builder().workspaceId(11L).operatorUserId(7L).build();
     }

@@ -321,7 +321,7 @@ public class AccountProfileService {
                 row == null ? 0 : row.getProfileVersion(),
                 row == null ? AccountProfileSpecDTO.SCHEMA_VERSION : row.getProfileSchemaVersion(),
                 row == null ? null : row.getProfileSource(), spec, platform == null ? null : AccountContentPolicy.platformDefaults(platform.declaredContentTypes(), platform.contentDefaults()),
-                platform == null ? List.of() : platform.declaredContentTypes(), preferred);
+                platform == null ? List.of() : platform.declaredContentTypes(), preferred, platformKey);
     }
 
     private AccountProfileSpecDTO readSpec(TbAccountProfile row) {

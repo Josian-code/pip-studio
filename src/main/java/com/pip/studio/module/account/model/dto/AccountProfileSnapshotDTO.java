@@ -17,8 +17,14 @@ public record AccountProfileSnapshotDTO(
         @JsonInclude(JsonInclude.Include.NON_NULL)
         @Schema(description = "平台登记的投放类型，不代表当前可发送") java.util.List<String> platformDeclaredContentTypes,
         @JsonInclude(JsonInclude.Include.NON_NULL)
-        @Schema(description = "账号常用类型原值；null 继承，空数组无偏好") java.util.List<String> preferredContentTypes
+        @Schema(description = "账号常用类型原值；null 继承，空数组无偏好") java.util.List<String> preferredContentTypes,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String platformKey
 ) {
+    public AccountProfileSnapshotDTO(Long workspaceId, Long accountId, int identityVersion, int profileVersion,
+            int schemaVersion, String source, AccountProfileSpecDTO profile, AccountContentDefaultsDTO defaults,
+            java.util.List<String> types, java.util.List<String> preferred) {
+        this(workspaceId, accountId, identityVersion, profileVersion, schemaVersion, source, profile, defaults, types, preferred, null);
+    }
     /** 历史快照构造保持原账号覆盖；没有平台建议和常用类型事实时不虚构。 */
     public AccountProfileSnapshotDTO(Long workspaceId, Long accountId, int identityVersion, int profileVersion,
             int schemaVersion, String source, AccountProfileSpecDTO profile) {

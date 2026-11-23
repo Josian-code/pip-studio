@@ -2,6 +2,7 @@ package com.pip.studio.module.inspiration.model.dto;
 
 import com.pip.studio.module.account.model.dto.AccountProfileSnapshotDTO;
 import com.pip.studio.module.ai.model.dto.ManagedTextStepInputDTO;
+import com.pip.studio.module.content.model.dto.CreativeRequirementMergeDTO;
 import com.pip.studio.module.inspiration.model.form.SubscriptionExpansionPrepareForm;
 import java.util.List;
 
@@ -10,13 +11,14 @@ public record SubscriptionExpansionSessionDTO(String sessionId, Long workspaceId
         Long commandId, String requestHash, String inputHash, String expiresAt,
         SubscriptionExpansionPrepareForm request, InspirationSourceContentDTO source,
         AccountProfileSnapshotDTO accountProfile, ManagedTextStepInputDTO textInput,
-        String status, String errorCode, List<SubscriptionExpansionCandidateDTO> candidates) {
+        String status, String errorCode, List<SubscriptionExpansionCandidateDTO> candidates,
+        CreativeRequirementMergeDTO creationRequirements) {
     /** 状态更新不延长过期时间，也不修改原输入。 */
     public SubscriptionExpansionSessionDTO withResult(String nextStatus, String nextError,
             List<SubscriptionExpansionCandidateDTO> items) {
         return new SubscriptionExpansionSessionDTO(sessionId, workspaceId, operatorUserId, commandId,
                 requestHash, inputHash, expiresAt, request, source, accountProfile, textInput,
-                nextStatus, nextError, List.copyOf(items));
+                nextStatus, nextError, List.copyOf(items), creationRequirements);
     }
 
     @Override

@@ -1,3 +1,4 @@
+import { useWriterWorkbenchHost } from "./writerWorkbenchHost";
 import { generateArticleImage } from "@/features/content/editor";
 import { getTask as fetchTask, type TaskDetailPayload } from "@/features/execution/task";
 
@@ -113,6 +114,7 @@ export function useInlineImagesHtmlApplication(options: InlineImagesHtmlApplicat
 }
 
 export function useInlineImagesPolling(options: InlineImagesPollingOptions) {
+  const host = useWriterWorkbenchHost();
   const stream = options.stream;
   const getTask = options.getTask || fetchTask;
   const applyHtmlContent = options.applyHtmlContent || (() => false);
@@ -141,6 +143,7 @@ export function useInlineImagesPolling(options: InlineImagesPollingOptions) {
   }
 
   function start(info: unknown = null, startOptions: InlineImagesPollingStartOptions = {}) {
+    if (host) return;
     const nextInfo = updateState(info) || stream.inlineImages;
     const taskId = startOptions.taskId || stream.inlineImagesTaskId || nextInfo?.taskId;
     const articleId = startOptions.articleId || stream.articleId;
@@ -193,9 +196,11 @@ export function useInlineImagesPolling(options: InlineImagesPollingOptions) {
 }
 
 export function useInlineImageRetryActions(options: InlineImageRetryActionsOptions) {
+  const host = useWriterWorkbenchHost();
   const { stream, retryingIds, replaceInlineImageSlotWithGeneratedImage, saveStreamDraft, notify } = options;
 
   async function retryInlineImageGeneration(slot: unknown) {
+    if (host && (host.readOnly.value || host.saving.value)) return;
     if (!isDomElement(slot)) return;
     if (!stream.articleId) {
       notify.warning("请先保存为草稿，再重新生成配图。");
@@ -216,9 +221,9 @@ export function useInlineImageRetryActions(options: InlineImageRetryActionsOptio
       button.setAttribute("disabled", "disabled");
     }
     try {
-      const result = (await generateArticleImage(stream.articleId, {
-        promptHint: prompt,
-      })) as GeneratedImageResult;
+      const generated = host ? await host.generateImage({ prompt, purpose: "replace", sourceUrl: slot.querySelector("img")?.getAttribute("src") || "", blockIndex: Number(slot.getAttribute("data-preview-source-index")) }) : null;
+      if (host && !generated) return;
+      const result = generated ? { url: generated.url, name: generated.fileName } : (await generateArticleImage(stream.articleId, { promptHint: prompt })) as GeneratedImageResult;
       if (!result?.url) {
         throw new Error("图片服务没有返回图片地址。");
       }
