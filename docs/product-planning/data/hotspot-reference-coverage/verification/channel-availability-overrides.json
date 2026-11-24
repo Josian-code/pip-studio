@@ -154,6 +154,13 @@
     }
   ],
   "sourceRepairs": {
+    "36kr-rss": {
+      "channelId": "1101000000003103",
+      "previousSourceUrl": "https://36kr.com/feed",
+      "sourceUrl": "https://www.36kr.com/feed",
+      "validationEnvironment": "local-http-rss-parse",
+      "validatedAt": "2026-11-24T04:22:38Z"
+    },
     "catalog-rss-andreaverlicchi-eu-url-andreaverlicchi-eu-feed-feed-xml-e981d8beed85": {
       "channelId": 1103899835826132,
       "sourceUrl": "https://andreaverlicchi.eu/en/feed/feed.xml",

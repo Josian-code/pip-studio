@@ -30,6 +30,7 @@ import {
   formatCount,
   labelOf,
 } from '#/features/inspiration/model';
+import { channelOperationState } from '#/features/inspiration/model/channel-diagnosis';
 import { useAdminPlatformDetailRuntime } from '#/features/inspiration/model/runtime/useAdminPlatformDetailRuntime';
 import { getPipAssetUrl } from '#/lib/pip-entry';
 
@@ -78,14 +79,8 @@ const channelGridOptions: VxeTableGridOptions<AdminChannel> = {
     {
       field: 'lifecycleStatus',
       minWidth: 120,
-      slots: { default: 'lifecycleStatus' },
-      title: '生命周期',
-    },
-    {
-      field: 'collectable',
-      minWidth: 120,
-      slots: { default: 'collectable' },
-      title: '采集运行',
+      slots: { default: 'state' },
+      title: '运行情况',
     },
     {
       field: 'lastSuccessTime',
@@ -141,13 +136,6 @@ watch(platformKey, () => {
 
 function platformLogoUrl(value: null | string | undefined) {
   return getPipAssetUrl(value, import.meta.env.BASE_URL);
-}
-
-function lifecycleColor(value: unknown) {
-  if (value === 'active') return 'green';
-  if (value === 'disabled') return 'red';
-  if (value === 'restricted') return 'volcano';
-  return 'orange';
 }
 
 function incrementText(value: unknown) {
@@ -417,14 +405,9 @@ async function refreshPage() {
           <template #collectMode="{ row }">
             {{ labelOf(row.collectMode) }}
           </template>
-          <template #lifecycleStatus="{ row }">
-            <Tag :color="lifecycleColor(row.lifecycleStatus)">
-              {{ labelOf(row.lifecycleStatus) }}
-            </Tag>
-          </template>
-          <template #collectable="{ row }">
-            <Tag :color="row.collectable ? 'green' : 'orange'">
-              {{ row.collectable ? '可用' : '需关注' }}
+          <template #state="{ row }">
+            <Tag :color="channelOperationState(row).color">
+              {{ channelOperationState(row).label }}
             </Tag>
           </template>
           <template #lastSuccessTime="{ row }">

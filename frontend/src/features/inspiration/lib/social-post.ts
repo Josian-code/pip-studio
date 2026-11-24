@@ -58,6 +58,7 @@ export function detailQuote(detail: InspirationSubscriptionDetail, body?: HTMLEl
     if (target && target[2] !== ownId && (id === target[2] || link.closest("blockquote")?.textContent?.trim() === link.textContent?.trim()))
       return { href, text: link.textContent?.trim() || href };
   }
+  return undefined;
 }
 
 export function socialQuote(item: InspirationSubscriptionItem) {

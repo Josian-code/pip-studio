@@ -14,11 +14,7 @@ import { Avatar, Button, Space, Tag, message } from 'ant-design-vue';
 import { Pencil, Plus } from 'lucide-vue-next';
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
-import {
-  formatAdminTime,
-  formatCount,
-  labelOf,
-} from '#/features/inspiration/model';
+import { formatCount, labelOf } from '#/features/inspiration/model';
 import { useAdminPlatformListRuntime } from '#/features/inspiration/model/runtime/useAdminPlatformListRuntime';
 import { getPipAssetUrl } from '#/lib/pip-entry';
 
@@ -154,13 +150,6 @@ const gridOptions: VxeTableGridOptions<AdminPlatform> = {
     },
     {
       align: 'left',
-      field: 'healthStatus',
-      slots: { default: 'healthStatus' },
-      minWidth: 190,
-      title: '采集运行',
-    },
-    {
-      align: 'left',
       field: 'users',
       minWidth: 170,
       slots: { default: 'users' },
@@ -221,29 +210,6 @@ const [Grid, gridApi] = useVbenVxeGrid<AdminPlatform>({
   },
   gridOptions,
 });
-
-function healthColor(value: unknown) {
-  if (value === 'healthy' || value === 'normal') return 'green';
-  if (value === 'unknown') return 'blue';
-  if (value === 'critical' || value === 'failed') return 'red';
-  return 'orange';
-}
-
-function healthLabel(value: unknown) {
-  const labels: Record<string, string> = {
-    abnormal: '异常',
-    critical: '严重异常',
-    degraded: '降级',
-    healthy: '正常',
-    normal: '正常',
-    unknown: '待采集',
-    warning: '需关注',
-    risk: '风险',
-    blocked: '严重异常',
-  };
-  const key = String(value || 'unknown');
-  return labels[key] || labelOf(key);
-}
 
 function platformLogoUrl(value: null | string | undefined) {
   return getPipAssetUrl(value, import.meta.env.BASE_URL);
@@ -363,17 +329,6 @@ async function handleSubmit(
               <strong class="font-semibold text-red-600 dark:text-red-400">
                 {{ formatCount(row.abnormalSubscriptionChannelCount ?? 0) }}
               </strong>
-            </div>
-          </div>
-        </template>
-
-        <template #healthStatus="{ row }">
-          <div class="space-y-1 whitespace-nowrap">
-            <Tag :color="healthColor(row.healthStatus)">
-              {{ healthLabel(row.healthStatus) }}
-            </Tag>
-            <div class="text-xs text-muted-foreground">
-              最近成功 {{ formatAdminTime(row.lastSuccessTime) }}
             </div>
           </div>
         </template>

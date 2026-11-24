@@ -100,7 +100,7 @@ public class HotspotChannelGovernanceQueryService {
     /**
      * 后台展示使用的当前热度算法版本。
      */
-    private static final String DEFAULT_HEAT_VERSION = "heat-v8";
+    private static final String DEFAULT_HEAT_VERSION = HotspotTrendSnapshotCalculator.HEAT_ALGORITHM_VERSION;
     /**
      * 缺少自适应画像时使用的默认刷新间隔秒数。
      */

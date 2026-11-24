@@ -96,8 +96,29 @@
         SELECT fn_inspiration_ensure_item_observation_partition(#{observationDate})
     </select>
 
+    <update id="limitPartitionLockWait">
+        SET LOCAL lock_timeout = '500ms'
+    </update>
+
     <select id="dropExpiredPartitions" resultType="java.lang.Integer">
         SELECT fn_inspiration_drop_expired_item_observation_partitions(#{cutoffDate})
+    </select>
+
+    <select id="historicalBoardPeak" resultType="java.math.BigDecimal">
+        SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY peak)::numeric
+        FROM (
+            SELECT MAX(o.f_raw_heat_value) AS peak
+            FROM tb_inspiration_item_observation o
+            JOIN tb_inspiration_channel_item i ON i.f_id = o.f_channel_item_id
+            WHERE i.f_channel_id = #{channelId}
+              AND o.f_observation_date BETWEEN CAST(#{since} AS date) AND CAST(#{before} AS date)
+              AND o.f_captured_time &gt;= #{since} AND o.f_captured_time &lt; #{before}
+              AND o.f_hit_in_record AND o.f_observation_status = 'observed'
+              AND o.f_metric_json ->> 'rankingMetricType' = #{metricType}
+              AND o.f_metric_json ->> 'rankingMetricUnit' = #{metricUnit}
+              AND o.f_raw_heat_value &gt; 0
+            GROUP BY date_trunc('hour', o.f_captured_time)
+        ) hourly_peaks HAVING COUNT(*) &gt;= 12
     </select>
 
     <select id="selectLatestByChannelItemIds"

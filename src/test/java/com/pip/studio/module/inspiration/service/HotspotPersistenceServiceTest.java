@@ -500,7 +500,7 @@ class HotspotPersistenceServiceTest {
         verify(channelItemMapper).upsertBatch(channelItemCaptor.capture());
         assertThat(channelItemCaptor.getValue())
                 .allSatisfy(item -> assertThat(item.getMetaJson())
-                        .contains("\"heatVersion\":\"heat-v8\"")
+                        .contains("\"heatVersion\":\"heat-v9\"")
                         .contains("\"platformWeight\":1.0000"));
         ArgumentCaptor<Collection<TbHotspotItem>> hotspotCaptor = collectionCaptor();
         verify(hotspotItemMapper, times(1)).upsertBatch(hotspotCaptor.capture());
@@ -530,6 +530,95 @@ class HotspotPersistenceServiceTest {
                     assertThat(event.changeType()).isEqualTo("created");
                     assertThat(event.provenance()).contains("\"adapterCode\":\"generic_rss\"");
                 });
+    }
+
+    @Test
+    void offBoardWriteUsesVersionReturnedByHitWriteForSameHotspot() {
+        var hit = existingHotlistItem();
+        var missing = existingHotlistItem();
+        missing.setId(hit.getId() + 1);
+        String fingerprint = new HotspotIdentityService().itemFingerprint(hit.getCanonicalUrl(), hit.getTitle());
+        var assigned = existingHotspot(hit);
+        assigned.setHotspotKey(fingerprint);
+        assigned.setItemFingerprint(fingerprint);
+        assigned.setSourceChannelItemIdsJson("[" + hit.getId() + "," + missing.getId() + "]");
+        assigned.setVersion(29L);
+        var fingerprintMatch = new TbHotspotItem();
+        org.springframework.beans.BeanUtils.copyProperties(assigned, fingerprintMatch);
+        var previous = new TbInspirationItemObservation();
+        previous.setChannelItemId(missing.getId());
+        when(channelItemMapper.selectList(any(LambdaQueryWrapper.class)))
+                .thenReturn(List.of(hit), List.of(missing));
+        when(channelItemMapper.upsertBatch(any())).thenAnswer(invocation ->
+                List.copyOf((Collection<TbInspirationChannelItem>) invocation.getArgument(0)));
+        when(hotspotItemMapper.selectBySourceChannelItemIds(any())).thenReturn(List.of(assigned));
+        when(hotspotItemMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(fingerprintMatch));
+        when(observationMapper.selectLatestByChannelItemIds(any())).thenReturn(List.of(previous));
+        var expectedVersion = new java.util.concurrent.atomic.AtomicLong(29);
+        org.mockito.stubbing.Answer<List<TbHotspotItem>> write = invocation -> {
+            Collection<TbHotspotItem> items = invocation.getArgument(0);
+            assertThat(items).singleElement().satisfies(item -> {
+                assertThat(item.getId()).isEqualTo(assigned.getId());
+                assertThat(item.getVersion()).isEqualTo(expectedVersion.get());
+            });
+            var returned = new TbHotspotItem();
+            org.springframework.beans.BeanUtils.copyProperties(items.iterator().next(), returned);
+            returned.setVersion(expectedVersion.incrementAndGet());
+            return List.of(returned);
+        };
+        lenient().doAnswer(write).when(hotspotItemMapper).upsertBatch(any());
+        lenient().doAnswer(write).when(hotspotItemMapper).updateRuntimeBatch(any());
+
+        var result = service().persistFetchedItems(hotlistChannel(), 8112L, List.of(fetchedItem()), true);
+
+        assertThat(expectedVersion.get()).isEqualTo(31L);
+        assertThat(result.observationCount()).isEqualTo(2);
+        ArgumentCaptor<Collection<TbInspirationItemObservation>> observations = collectionCaptor();
+        verify(observationMapper).upsertBatch(observations.capture());
+        assertThat(observations.getValue()).anySatisfy(row -> {
+            assertThat(row.getChannelItemId()).isEqualTo(missing.getId());
+            assertThat(row.getHitInRecord()).isFalse();
+        });
+    }
+
+    @Test
+    void repeatedCollectionConsolidatesExistingUrlsAndKeepsTheStrongerSource() {
+        var current = existingHotlistItem();
+        var other = existingHotlistItem();
+        other.setId(9202L);
+        other.setChannelId(73L);
+        other.setLastSeenTime(LocalDateTime.now(Clock.systemUTC()).minusMinutes(1));
+        var otherChannel = hotlistChannel();
+        otherChannel.setId(73L);
+        otherChannel.setPlatformId(1003L);
+        var canonical = existingHotspot(other);
+        canonical.setId(9300L);
+        canonical.setFirstSeenTime(other.getLastSeenTime());
+        var duplicate = existingHotspot(current);
+        String urlFingerprint = new HotspotIdentityService().itemFingerprint(current.getCanonicalUrl(), current.getTitle());
+        duplicate.setHotspotKey(urlFingerprint);
+        duplicate.setItemFingerprint(urlFingerprint);
+        duplicate.setFirstSeenTime(other.getLastSeenTime());
+
+        when(channelItemMapper.selectList(any(LambdaQueryWrapper.class)))
+                .thenReturn(List.of(current), List.of(), List.of(current), List.of());
+        captureChannelItemBatch();
+        when(channelItemMapper.selectBatchIds(any())).thenReturn(List.of(other));
+        when(channelMapper.selectBatchIds(any())).thenReturn(List.of(otherChannel));
+        when(hotspotItemMapper.selectBySourceChannelItemIds(any())).thenReturn(List.of(duplicate), List.of(canonical));
+        when(hotspotItemMapper.selectList(any(LambdaQueryWrapper.class)))
+                .thenReturn(List.of(duplicate), List.of(canonical, duplicate), List.of(duplicate), List.of(canonical));
+        when(hotspotItemMapper.upsertBatch(any())).thenAnswer(invocation ->
+                List.copyOf((Collection<TbHotspotItem>) invocation.getArgument(0)));
+
+        for (long runId : List.of(8111L, 8112L)) {
+            service().persistFetchedItems(hotlistChannel(), runId, List.of(fetchedItem()), true);
+            assertThat(duplicate.getDisplayStatus()).isEqualTo("suppressed");
+            assertThat(duplicate.getSourceChannelItemIdsJson()).isEqualTo("[]");
+            assertThat(canonical.getPlatformCoverageCount()).isEqualTo(2);
+            assertThat(JsonPayloads.parseJson(canonical.getSourceChannelItemIdsJson())).hasSize(2);
+            assertThat(canonical.getPrimaryChannelItemId()).isEqualTo(other.getId());
+        }
     }
 
     @Test
@@ -664,7 +753,7 @@ class HotspotPersistenceServiceTest {
         assertThat(persisted)
                 .allSatisfy(item -> assertThat(item.getMetaJson())
                         .contains("\"sourceTopN\":30")
-                        .contains("\"heatVersion\":\"heat-v8\""));
+                        .contains("\"heatVersion\":\"heat-v9\""));
     }
 
     @Test
@@ -682,6 +771,7 @@ class HotspotPersistenceServiceTest {
             TbInspirationItemObservation previous = new TbInspirationItemObservation();
             previous.setHotspotItemId(persistedHotspot.get().getId());
             previous.setHeatScore(new BigDecimal("40.0000"));
+            previous.setMetricJson("{\"eventHeatVersion\":\"heat-v9\"}");
             previous.setCapturedTime(LocalDateTime.of(2026, 7, 16, 11, 55));
             return List.of(previous);
         });
@@ -1010,6 +1100,50 @@ class HotspotPersistenceServiceTest {
     }
 
     @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void concurrentRuntimeUpdateRereadsVersionInFreshTransaction(boolean conflictsAgain) {
+        var service = service();
+        var channel = subscriptionChannel();
+        var rows = List.of(fetchedItem());
+        var stored = new AtomicReference<TbInspirationChannelItem>();
+        when(channelItemMapper.upsertBatch(any())).thenAnswer(invocation -> {
+            Collection<TbInspirationChannelItem> items = invocation.getArgument(0);
+            stored.set(items.iterator().next());
+            return List.copyOf(items);
+        });
+        service.persistFetchedItems(channel, 8110L, rows);
+
+        var version = new java.util.concurrent.atomic.AtomicLong(1);
+        when(channelItemMapper.selectList(any(LambdaQueryWrapper.class))).thenAnswer(invocation -> {
+            var snapshot = new TbInspirationChannelItem();
+            org.springframework.beans.BeanUtils.copyProperties(stored.get(), snapshot);
+            snapshot.setVersion(version.get());
+            return List.of(snapshot);
+        });
+        org.mockito.Mockito.doAnswer(invocation -> {
+            Collection<TbInspirationChannelItem> items = invocation.getArgument(0);
+            long expected = version.getAndIncrement();
+            assertThat(items).singleElement().extracting(TbInspirationChannelItem::getVersion).isEqualTo(expected);
+            return expected == 1 || conflictsAgain ? List.of() : List.copyOf(items);
+        }).when(channelItemMapper).updateRuntimeBatch(any());
+        var manager = org.mockito.Mockito.mock(org.springframework.transaction.PlatformTransactionManager.class);
+        when(manager.getTransaction(any())).thenAnswer(invocation -> new org.springframework.transaction.support.SimpleTransactionStatus());
+        service.setPersistenceTransactionManager(manager);
+        if (conflictsAgain) {
+            assertThatThrownBy(() -> service.persistFetchedItems(channel, 8110L, rows))
+                    .isInstanceOf(org.springframework.dao.OptimisticLockingFailureException.class);
+            verify(manager, times(2)).rollback(any());
+            verify(manager, never()).commit(any());
+        } else {
+            assertThat(service.persistFetchedItems(channel, 8110L, rows).unchangedCount()).isOne();
+            var order = inOrder(manager);
+            order.verify(manager).rollback(any());
+            order.verify(manager).commit(any());
+        }
+        verify(channelItemMapper, times(2)).updateRuntimeBatch(any());
+    }
+
+    @ParameterizedTest
     @CsvSource({"false,partial_failed", "true,canceled"})
     void secondBatchFailurePreservesCommittedProgressInTheTerminalResult(boolean canceled, String expectedStatus) {
         TbInspirationChannel channel = subscriptionChannel();
@@ -1316,6 +1450,26 @@ class HotspotPersistenceServiceTest {
         verify(channelItemMapper, never()).upsertBatch(any());
         verify(observationMapper, never()).upsertBatch(any());
         verify(discoveryEventPublisher, never()).publishAfterCommit(any());
+    }
+
+    @Test
+    void usableSourceWithFailedPersistenceRecoversChannelWithoutAdvancingCheckpoint() {
+        TbInspirationChannel channel = hotlistChannel();
+        channel.setLifecycleStatus("active");
+        channel.setComplianceStatus("allowed");
+        channel.setConfigStatus("ready");
+        channel.setRecoveryStatus("self_healing");
+        channel.setFetchCheckpointJson("{\"etag\":\"before\"}");
+        when(channelMapper.selectById(72L)).thenReturn(channel);
+        var run = runningRecord(8201L, 72L);
+        var fetched = new HotspotFetchResult("weibo-hot", "微博热搜", "", List.of(fetchedItem()),
+                false, false, "", "", "", "digest", "{}");
+        service().markRunFailed(run, "14002", "热点版本已变化", 0, "{}", fetched);
+        assertThat(run.getStatus()).isEqualTo("failed");
+        assertThat(run.getRiskType()).isEqualTo("persistence_failure");
+        assertThat(channel.getRecoveryStatus()).isEqualTo("observing");
+        assertThat(channel.getFetchCheckpointJson()).isEqualTo("{\"etag\":\"before\"}");
+        assertThat(channel.getLastSnapshotCollectRecordId()).isNull();
     }
 
     @Test

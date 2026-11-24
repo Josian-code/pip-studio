@@ -8,6 +8,9 @@ import com.pip.studio.module.inspiration.mapper.TbInspirationIndustryRelationMap
 import com.pip.studio.module.inspiration.mapper.TbHotspotItemMapper;
 import com.pip.studio.module.inspiration.mapper.TbInspirationItemObservationMapper;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.CannotAcquireLockException;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -31,6 +34,7 @@ import java.util.concurrent.TimeUnit;
  * 热点保留清理服务。短事务分批回收来源事实，不修改用户采用记录、来源快照或人工分类。
  */
 @Service
+@Slf4j
 @RequiredArgsConstructor
 public class HotspotRetentionService {
 
@@ -136,11 +140,12 @@ public class HotspotRetentionService {
         if (!expireHotspots(publicItemCutoff, current, committedViewChanges)) {
             return RetentionCleanupResult.lockSkipped();
         }
-        Integer observationPartitionsDeleted = lockedTransaction(() -> {
-            int dropped = observationMapper.dropExpiredPartitions(observationCutoff.toLocalDate());
+        Boolean futurePartitionsReady = partitionTransaction("create", () -> {
             ensureFutureObservationPartitions(current.toLocalDate());
-            return dropped;
+            return true;
         });
+        Integer observationPartitionsDeleted = partitionTransaction("drop", () ->
+                observationMapper.dropExpiredPartitions(observationCutoff.toLocalDate()));
         int channelItemDeleted = 0;
         int publicItemDeleted = 0;
         int industryDeleted = 0;
@@ -187,6 +192,7 @@ public class HotspotRetentionService {
                 observationPartitionsDeleted == null ? 0 : observationPartitionsDeleted,
                 collectRecordDeleted,
                 0,
+                futurePartitionsReady == null || observationPartitionsDeleted == null,
                 false
         );
     }
@@ -226,6 +232,19 @@ public class HotspotRetentionService {
     private <T> T lockedTransaction(Supplier<T> operation) {
         Supplier<T> locked = () -> Boolean.TRUE.equals(channelMapper.tryLockRetentionCleanup()) ? operation.get() : null;
         return transactionTemplate == null ? locked.get() : transactionTemplate.execute(status -> locked.get());
+    }
+
+    private <T> T partitionTransaction(String operation, Supplier<T> work) {
+        try {
+            return lockedTransaction(() -> {
+                observationMapper.limitPartitionLockWait();
+                return work.get();
+            });
+        } catch (CannotAcquireLockException | QueryTimeoutException ex) {
+            log.info("Deferred observation partition maintenance until next run. operation={}, reason={}",
+                    operation, ex.getClass().getSimpleName());
+            return null;
+        }
     }
 
     private boolean withinBudget(int batch, long started) {
@@ -283,6 +302,7 @@ public class HotspotRetentionService {
      * @param collectRecordDeleted 清理的渠道采集记录数
      * @param failureEvidenceObjectCount 已删除的失败证据对象数；共享引用协调落地前固定为零
      * @param skipped              是否因为其他实例已取得清理锁而跳过
+     * @param partitionMaintenanceDeferred 是否有分区维护留待下轮执行
      */
     public record RetentionCleanupResult(
             int publicItemDeleted,
@@ -291,10 +311,11 @@ public class HotspotRetentionService {
             int observationPartitionsDeleted,
             int collectRecordDeleted,
             int failureEvidenceObjectCount,
+            boolean partitionMaintenanceDeferred,
             boolean skipped
     ) {
         private static RetentionCleanupResult lockSkipped() {
-            return new RetentionCleanupResult(0, 0, 0, 0, 0, 0, true);
+            return new RetentionCleanupResult(0, 0, 0, 0, 0, 0, true, true);
         }
     }
 }

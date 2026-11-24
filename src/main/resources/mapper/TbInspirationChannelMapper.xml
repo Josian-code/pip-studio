@@ -273,10 +273,9 @@
                  OR (LOWER(TRIM(COALESCE(c.f_auth_mode, ''))) NOT IN ('', 'none')
                      AND LOWER(TRIM(COALESCE(c.f_credential_profile_key, ''))) IN ('', 'none'))
                  OR c.f_manual_required = true THEN 'abnormal'
-            WHEN c.f_entry_type = 'executable_channel' AND (
+            WHEN c.f_entry_type = 'executable_channel' AND
                 COALESCE((<include refid="channelRecoveryStatus"/>), '') NOT IN ('', 'healthy', 'observing')
-                OR r.f_status IN ('failed', 'partial_failed', 'timeout')
-            ) THEN 'abnormal'
+                THEN 'abnormal'
             ELSE 'normal'
         END
     </sql>

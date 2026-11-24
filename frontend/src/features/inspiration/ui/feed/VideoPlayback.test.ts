@@ -70,7 +70,7 @@ describe("video subscription playback", () => {
     expect(open).toHaveBeenCalledOnce();
   });
 
-  it("shows buffering in video settings until playback, and cancels on leave", async () => {
+  it("plays only the clicked settings preview and leaves buffering to its player", async () => {
     vi.useFakeTimers();
     const host = document.createElement("div");
     const item = videoItem();
@@ -78,19 +78,27 @@ describe("video subscription playback", () => {
     item.mediaPreview = [{ mediaKey: "m1", playbackAvailable: true, playbackMode: "direct", sourceUrl, type: "video" }];
     const sample = { ...item, itemId: "preview-0", sourceUrl: "https://x.com/i/status/3",
       mediaPreview: [{ ...item.mediaPreview[0]!, sourceUrl: "https://video.twimg.com/demo.mp4" }] };
-    app = createApp({ render: () => h(SubscriptionTypePreview, { selectedType: "video", previewItems: [item, sample] }) });
+    app = createApp({ render: () => h(SubscriptionTypePreview, { selectedType: "video", previewItems: [item, sample, youtubeVideoItem()] }) });
     app.mount(host);
     try {
-      const [card, unavailable] = host.querySelectorAll("article");
+      const [card, unavailable, embedded] = host.querySelectorAll("article");
       card?.dispatchEvent(new MouseEvent("mouseenter"));
       await vi.advanceTimersByTimeAsync(200);
-      expect(card?.querySelector('[aria-label="视频加载中"]')).toBeTruthy();
-      card?.querySelector("video")?.dispatchEvent(new Event("playing"));
+      expect(host.querySelector("video, iframe, [aria-label='视频加载中']")).toBeNull();
+      expect(unavailable?.querySelector("button")).toBeNull();
+      card?.querySelector("button")?.click();
       await nextTick();
-      expect(card?.querySelector('[aria-label="视频加载中"]')).toBeNull();
+      const video = card?.querySelector("video");
+      expect(video?.autoplay).toBe(true);
+      expect(video?.controls).toBe(true);
+      video?.dispatchEvent(new Event("waiting"));
       card?.dispatchEvent(new MouseEvent("mouseleave"));
-      unavailable?.dispatchEvent(new MouseEvent("mouseenter"));
-      await vi.advanceTimersByTimeAsync(200);
+      await nextTick();
+      expect(card?.querySelector("video")).toBe(video);
+      expect(card?.querySelector('[aria-label="视频加载中"]')).toBeNull();
+      embedded?.querySelector("button")?.click();
+      await nextTick();
+      expect(embedded?.querySelector("iframe")?.tabIndex).toBe(0);
       expect(host.querySelector("video, [aria-label='视频加载中']")).toBeNull();
     } finally {
       vi.useRealTimers();

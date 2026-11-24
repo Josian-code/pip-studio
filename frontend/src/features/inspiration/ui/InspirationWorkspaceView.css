@@ -1466,7 +1466,7 @@
   aspect-ratio: 16 / 9;
 }
 
-.inspiration-video-poster > iframe {
+.inspiration-video-poster > iframe[aria-hidden="true"] {
   pointer-events: none;
 }
 

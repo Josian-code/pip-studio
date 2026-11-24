@@ -181,7 +181,7 @@ class HotspotTrendServiceTest {
 
         ArgumentCaptor<HotspotTrendService.TrendCachePayload> payloadCaptor = ArgumentCaptor.forClass(HotspotTrendService.TrendCachePayload.class);
         verify(cacheService).setJson(eq(RedisConstant.HOTSPOT_TREND_6H + "hotspot:v3"), payloadCaptor.capture(), eq(Duration.ofHours(12)));
-        assertThat(payloadCaptor.getValue().points().getLast().heatVersion()).isEqualTo("heat-v8");
+        assertThat(payloadCaptor.getValue().points().getLast().heatVersion()).isEqualTo("heat-v9");
     }
 
     @Test
@@ -284,7 +284,7 @@ class HotspotTrendServiceTest {
 
         assertThat(result.getTimeRange()).isEqualTo("24h");
         assertThat(result.getCacheStatus()).isEqualTo("empty");
-        assertThat(result.getHeatVersion()).isEqualTo("heat-v8");
+        assertThat(result.getHeatVersion()).isEqualTo("heat-v9");
         verify(cacheService).getJson(RedisConstant.HOTSPOT_TREND_24H + "hotspot:custom", HotspotTrendService.TrendCachePayload.class);
     }
 

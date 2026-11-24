@@ -879,6 +879,30 @@ class HotspotCoreRulesTest {
     }
 
     @Test
+    void eventTitlesPreserveTheActionAndItsQualifiers() {
+        assertThat(identityService.eventTitleFingerprint("北京地铁今晨暂停运营"))
+                .isEqualTo(identityService.eventTitleFingerprint("北京地铁今早停运"))
+                .isNotEqualTo(identityService.eventTitleFingerprint("北京地铁今早恢复运营"));
+        assertThat(identityService.isEventTitle("周末书单")).isFalse();
+    }
+
+    @Test
+    void fourIndependentBoardsSetTheMaximumEvenWithMorePlatformsAndMirrors() {
+        LocalDateTime now = LocalDateTime.of(2026, 11, 24, 12, 0);
+        List<HotspotTrendSnapshotCalculator.PlatformEvidence> sources = new java.util.ArrayList<>();
+        for (long i = 1; i <= 6; i++) {
+            sources.add(new HotspotTrendSnapshotCalculator.PlatformEvidence(i, i, new BigDecimal("80"),
+                    now, 600, BigDecimal.ONE, BigDecimal.ONE, new BigDecimal("80"), BigDecimal.ONE,
+                    BigDecimal.ZERO, BigDecimal.ONE, true, i <= 2 ? "same-feed" : "feed-" + i));
+        }
+        var score = trendSnapshotCalculator.aggregateHeatScore(sources, now);
+        assertThat(score.platformCount()).isEqualTo(5);
+        assertThat(score.score()).isEqualByComparingTo("215");
+        assertThat(trendSnapshotCalculator.aggregateHeatScore(sources.subList(0, 2), now.plusHours(3)).score())
+                .isLessThan(new BigDecimal("50"));
+    }
+
+    @Test
     void heatScoreAggregationAppliesFreshnessOnlyAfterPerPlatformMaximum() {
         LocalDateTime capturedAt = LocalDateTime.parse("2026-07-02T12:00:00");
 
@@ -897,7 +921,7 @@ class HotspotCoreRulesTest {
                 capturedAt
         );
 
-        assertThat(aggregated.score()).isEqualByComparingTo(new BigDecimal("87.5512"));
+        assertThat(aggregated.score()).isEqualByComparingTo(new BigDecimal("145.0000"));
         assertThat(aggregated.platformCount()).isEqualTo(2);
         assertThat(aggregated.channelCount()).isEqualTo(3);
         assertThat(aggregated.resonanceFactor()).isEqualByComparingTo(new BigDecimal("0.5034"));
@@ -919,7 +943,7 @@ class HotspotCoreRulesTest {
                 capturedAt
         );
 
-        assertThat(aggregated.score()).isEqualByComparingTo(new BigDecimal("80.0000"));
+        assertThat(aggregated.score()).isEqualByComparingTo(new BigDecimal("100.0000"));
         assertThat(aggregated.platformCount()).isEqualTo(1);
         assertThat(aggregated.channelCount()).isEqualTo(2);
         assertThat(aggregated.resonanceFactor()).isEqualByComparingTo(BigDecimal.ZERO);
@@ -958,7 +982,7 @@ class HotspotCoreRulesTest {
 
         assertThat(lowConfidence.resonanceFactor()).isEqualByComparingTo(new BigDecimal("0.2517"));
         assertThat(weakAlignment.resonanceFactor()).isLessThan(new BigDecimal("0.0010"));
-        assertThat(lowConfidence.score()).isEqualByComparingTo(new BigDecimal("83.7756"));
+        assertThat(lowConfidence.score()).isEqualByComparingTo(new BigDecimal("145.0000"));
         assertThat(weakAlignment.timeAlignment()).isLessThan(new BigDecimal("0.3500"));
     }
 
@@ -1003,7 +1027,7 @@ class HotspotCoreRulesTest {
     }
 
     @Test
-    void globalHeatAddsMetricPercentileAndMomentumOnlyAfterCrossChannelNormalization() {
+    void globalHeatKeepsMomentumSeparateFromWeightedPlatformScores() {
         LocalDateTime capturedAt = LocalDateTime.parse("2026-07-02T12:00:00");
 
         HotspotTrendSnapshotCalculator.AggregatedHeatScore aggregated =
@@ -1043,7 +1067,7 @@ class HotspotCoreRulesTest {
 
         assertThat(aggregated.metricPercentile()).isEqualByComparingTo(new BigDecimal("1.0000"));
         assertThat(aggregated.momentum()).isEqualByComparingTo(new BigDecimal("1.0000"));
-        assertThat(aggregated.score()).isEqualByComparingTo(new BigDecimal("82.5512"));
+        assertThat(aggregated.score()).isEqualByComparingTo(new BigDecimal("132.5000"));
     }
 
     @Test

@@ -75,6 +75,7 @@ public class InspirationRetentionSchedulerService {
         summary.put("channelItemDeleted", result.channelItemDeleted());
         summary.put("itemIndustryDeleted", result.itemIndustryDeleted());
         summary.put("observationPartitionsDeleted", result.observationPartitionsDeleted());
+        summary.put("partitionMaintenanceDeferred", result.partitionMaintenanceDeferred());
         summary.put("collectRecordDeleted", result.collectRecordDeleted());
         summary.put("failureEvidenceObjectCount", result.failureEvidenceObjectCount());
         summary.put("totalDeleted", result.publicItemDeleted()

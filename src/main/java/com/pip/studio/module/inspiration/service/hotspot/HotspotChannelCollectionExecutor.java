@@ -129,6 +129,7 @@ public class HotspotChannelCollectionExecutor {
                         committed
                 );
             }
+            HotspotFetchResult completedFetch = null;
             try {
                 channelConfigGuard.validateRawConfigJson(channel.getConfigJson());
                 HotspotFetchResult fetchResult = stageExecutor.executeFetch(
@@ -137,6 +138,7 @@ public class HotspotChannelCollectionExecutor {
                                 ? channelFetchService.fetchFirstFollow(channel, context.workspaceId(), context.operatorUserId())
                                 : channelFetchService.fetch(channel)
                 );
+                completedFetch = fetchResult;
                 synchronizeWebSubDiscovery(channel, fetchResult);
                 if (cancellationChecker.getAsBoolean()) {
                     TbInspirationCollectRecord canceledRun = run;
@@ -374,43 +376,6 @@ public class HotspotChannelCollectionExecutor {
                         failedChannels,
                         limitedChannels
                 );
-            } catch (BusinessException ex) {
-                if (cancellationChecker.getAsBoolean()) {
-                    TbInspirationCollectRecord canceledRun = run;
-                    HotspotPersistenceService.PersistResult committed = stageExecutor.executePersistence(() -> persistenceService.markRunCanceled(
-                            canceledRun,
-                            HotspotPersistenceService.PersistResult.empty(),
-                            null,
-                            "任务执行期间被取消"
-                    ));
-                    return resultAssembler.canceled(
-                            channel,
-                            context,
-                            committed
-                    );
-                }
-                failedChannels.add(realtimeCacheWriter.channelRefreshIssue(
-                        channel,
-                        String.valueOf(ex.getCodeInt()),
-                        ex.getMessage()
-                ));
-                TbInspirationCollectRecord failedRun = run;
-                HotspotPersistenceService.PersistResult committed = stageExecutor.executePersistence(() -> persistenceService.markRunFailed(
-                        failedRun,
-                        String.valueOf(ex.getCodeInt()),
-                        ex.getMessage()
-                ));
-                return resultAssembler.completed(
-                        channel,
-                        context,
-                        committed,
-                        1,
-                        0,
-                        0,
-                        cacheUpdatedCount,
-                        failedChannels,
-                        limitedChannels
-                );
             } catch (Exception ex) {
                 if (cancellationChecker.getAsBoolean()) {
                     TbInspirationCollectRecord canceledRun = run;
@@ -426,17 +391,14 @@ public class HotspotChannelCollectionExecutor {
                             committed
                     );
                 }
-                failedChannels.add(realtimeCacheWriter.channelRefreshIssue(
-                        channel,
-                        String.valueOf(Code.HOTSPOT_REFRESH_FAILED.getCode()),
-                        ex.getMessage()
-                ));
+                String errorCode = ex instanceof BusinessException business
+                        ? String.valueOf(business.getCodeInt()) : String.valueOf(Code.HOTSPOT_REFRESH_FAILED.getCode());
+                HotspotFetchResult fetched = completedFetch;
+                failedChannels.add(realtimeCacheWriter.channelRefreshIssue(channel, errorCode, ex.getMessage()));
                 TbInspirationCollectRecord failedRun = run;
-                HotspotPersistenceService.PersistResult committed = stageExecutor.executePersistence(() -> persistenceService.markRunFailed(
-                        failedRun,
-                        String.valueOf(Code.HOTSPOT_REFRESH_FAILED.getCode()),
-                        ex.getMessage()
-                ));
+                HotspotPersistenceService.PersistResult committed = stageExecutor.executePersistence(() ->
+                        fetched == null ? persistenceService.markRunFailed(failedRun, errorCode, ex.getMessage())
+                                : persistenceService.markRunFailed(failedRun, errorCode, ex.getMessage(), 0, "{}", fetched));
                 return resultAssembler.completed(
                         channel,
                         context,

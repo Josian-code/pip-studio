@@ -25,7 +25,7 @@ class InspirationRetentionSchedulerServiceTest {
     @Test
     void successfulCleanupWritesQueryableSystemMaintenanceEvidence() {
         when(retentionService.cleanupDefault()).thenReturn(new HotspotRetentionService.RetentionCleanupResult(
-                2, 3, 4, 1, 5, 6, false
+                2, 3, 4, 1, 5, 6, false, false
         ));
         InspirationRetentionSchedulerService service = new InspirationRetentionSchedulerService(
                 retentionService,
@@ -49,7 +49,7 @@ class InspirationRetentionSchedulerServiceTest {
     @Test
     void skippedCleanupDoesNotWriteFalseSuccessEvidence() {
         when(retentionService.cleanupDefault()).thenReturn(new HotspotRetentionService.RetentionCleanupResult(
-                0, 0, 0, 0, 0, 0, true
+                0, 0, 0, 0, 0, 0, true, true
         ));
         InspirationRetentionSchedulerService service = new InspirationRetentionSchedulerService(
                 retentionService,

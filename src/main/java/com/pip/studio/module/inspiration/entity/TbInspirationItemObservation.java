@@ -76,7 +76,7 @@ public class TbInspirationItemObservation implements Serializable {
     @TableField("f_raw_heat_value")
     private BigDecimal rawHeatValue;
 
-    @Schema(description = "本次 Heat V8 热度分快照，范围 0-100；订阅内容为空")
+    @Schema(description = "本次全网事件热度快照；订阅内容为空")
     @TableField("f_heat_score")
     private BigDecimal heatScore;
 

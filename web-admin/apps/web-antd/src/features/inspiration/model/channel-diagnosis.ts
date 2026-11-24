@@ -52,10 +52,7 @@ function channelOperationKey(channel: AdminChannel): string {
     return 'abnormal';
   if (
     executable &&
-    (!['', 'healthy', 'observing'].includes(channel.recoveryStatus || '') ||
-      ['failed', 'partial_failed', 'timeout'].includes(
-        channel.lastRunStatus || '',
-      ))
+    !['', 'healthy', 'observing'].includes(channel.recoveryStatus || '')
   )
     return 'abnormal';
   return 'normal';
@@ -284,9 +281,6 @@ export function diagnoseChannel(
     } as const;
   const failed =
     channel.manualRequired ||
-    ['failed', 'partial_failed', 'timeout'].includes(
-      channel.lastRunStatus || '',
-    ) ||
     validation?.validationStatus === 'failed';
   if (failed) {
     const scheduled =

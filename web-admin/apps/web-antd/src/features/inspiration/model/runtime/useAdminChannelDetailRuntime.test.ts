@@ -176,11 +176,10 @@ describe('channel detail summary', () => {
       api.submitAdminChannelTask.mockClear();
       runtime.channel.value!.recoveryStatus = 'pending_it';
       runtime.checkAndRepair();
-      expect(runtime.taskResultOpen.value).toBe(true);
-      expect(runtime.repairJobId.value).toBe(20);
+      expect(runtime.taskOpen.value).toBe(true);
+      expect(runtime.taskAction.value).toBe('verify_recovery');
       expect(api.submitAdminChannelTask).not.toHaveBeenCalled();
       const resultAction = runtime.taskResultAction.value;
-      runtime.openTask('verify_recovery');
       await nextTick();
       runtime.taskReason.value = '';
       await runtime.confirmTask();

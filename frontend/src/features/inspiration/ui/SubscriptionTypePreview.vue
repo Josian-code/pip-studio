@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed } from "vue";
 import { LoaderCircle, Music2, Rss, Users } from "lucide-vue-next";
 
 import { PlatformAvatar } from "@/entities/platform";
@@ -16,8 +16,6 @@ import SubscriptionVideoPoster from "./feed/SubscriptionVideoPoster.vue";
 import { socialAuthor } from "../lib/social-post";
 import SocialPostText from "./content/SocialPostText.vue";
 import SocialAccountAvatar from "./content/SocialAccountAvatar.vue";
-
-const hovered = ref("");
 
 const props = withDefaults(
   defineProps<{
@@ -173,10 +171,9 @@ function previewItemKey(item: InspirationSubscriptionItem, index: number) {
         class="inspiration-preview-media-grid"
         :class="`is-${selectedType}`"
       >
-        <article v-for="(item, index) in visiblePreviewItems" :key="previewItemKey(item, index)"
-          @mouseenter="hovered = previewItemKey(item, index)" @mouseleave="hovered = ''">
+        <article v-for="(item, index) in visiblePreviewItems" :key="previewItemKey(item, index)">
           <SubscriptionVideoPoster v-if="selectedType === 'video'" :item="item" :logo="iconSourceUrl"
-            :hovered="hovered === previewItemKey(item, index)" />
+            click-to-play />
           <div v-else>
             <HotspotCover
               class="inspiration-preview-cover"

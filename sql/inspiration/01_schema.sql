@@ -566,7 +566,7 @@ COMMENT ON COLUMN tb_hotspot_item.f_title IS '归一化展示标题';
 COMMENT ON COLUMN tb_hotspot_item.f_summary IS '归一化展示摘要';
 COMMENT ON COLUMN tb_hotspot_item.f_primary_channel_item_id IS '主渠道事实 ID';
 COMMENT ON COLUMN tb_hotspot_item.f_source_channel_item_ids_json IS '所有来源渠道事实 ID 数组';
-COMMENT ON COLUMN tb_hotspot_item.f_heat_score IS '当前全网热度分，范围 0-100；Heat V8 由最佳来源分叠加跨平台共振、渠道内指标百分位和排名动量得到';
+COMMENT ON COLUMN tb_hotspot_item.f_heat_score IS '全网事件热度分，范围 0-215，取四个独立平台递减加权';
 COMMENT ON COLUMN tb_hotspot_item.f_heat_change IS '最近一次观测相对上一次统一热度分的变化';
 COMMENT ON COLUMN tb_hotspot_item.f_heat_score_time IS '当前统一热度分计算时间';
 COMMENT ON COLUMN tb_hotspot_item.f_channel_coverage_count IS '当前不同渠道覆盖数，由来源条目关联渠道后去重计算';
@@ -781,7 +781,7 @@ COMMENT ON COLUMN tb_inspiration_item_observation.f_heat_rank_no IS '该采样�
 COMMENT ON COLUMN tb_inspiration_item_observation.f_heat_source IS '热榜热度来源：observed、estimated、mixed、not_available；订阅为空';
 COMMENT ON COLUMN tb_inspiration_item_observation.f_raw_heat_text IS '本次原始热度文本';
 COMMENT ON COLUMN tb_inspiration_item_observation.f_raw_heat_value IS '本次原始热度数值';
-COMMENT ON COLUMN tb_inspiration_item_observation.f_heat_score IS '本次 Heat V8 热度分快照，范围 0-100；订阅内容为空';
+COMMENT ON COLUMN tb_inspiration_item_observation.f_heat_score IS '本次全网事件热度快照；订阅内容为空';
 COMMENT ON COLUMN tb_inspiration_item_observation.f_channel_coverage_count IS '本次归一化热点覆盖渠道数';
 COMMENT ON COLUMN tb_inspiration_item_observation.f_platform_coverage_count IS '本次归一化热点覆盖平台数';
 COMMENT ON COLUMN tb_inspiration_item_observation.f_trend_status IS '热榜趋势状态，订阅为空';

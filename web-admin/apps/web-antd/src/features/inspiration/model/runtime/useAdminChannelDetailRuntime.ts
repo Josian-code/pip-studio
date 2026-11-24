@@ -2,6 +2,7 @@ import { useTimeoutPoll } from '@vueuse/core';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { channelCapabilityLabel } from '../channel-presentation';
+import { channelRepairAction } from '../channel-repair-action';
 import type {
   AdminChannel,
   AdminChannelConfigSchema,
@@ -207,30 +208,7 @@ export function useAdminChannelDetailRuntime() {
       !canValidate()
     )
       return;
-    if (
-      channel.value.recoveryStatus === 'pending_it' &&
-      channel.value.recoveryRepairJobId
-    ) {
-      repairJobId.value = channel.value.recoveryRepairJobId;
-      taskResultOpen.value = true;
-    } else if (
-      channel.value.configStatus !== 'ready' ||
-      channel.value.credentialStatus === 'missing' ||
-      channel.value.recoveryStatus === 'pending_it'
-    ) {
-      // 无法执行采集时仍保留真实检查记录，不在界面伪造修复成功。
-      openTask('validate');
-    } else if (canRecover()) {
-      openTask('recover');
-    } else if (
-      channel.value.lifecycleStatus !== 'active' ||
-      channel.value.complianceStatus !== 'allowed'
-    ) {
-      openTask('validate_enable');
-    } else {
-      // 健康或仍在自愈的渠道执行真实采集，不提前宣告恢复或修改治理状态。
-      openTask('check');
-    }
+    openTask(channelRepairAction(channel.value));
   }
 
   function canCollect() {

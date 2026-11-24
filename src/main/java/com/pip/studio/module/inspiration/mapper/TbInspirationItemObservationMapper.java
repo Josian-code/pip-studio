@@ -17,6 +17,10 @@ import java.util.List;
 @Mapper
 public interface TbInspirationItemObservationMapper extends BaseMapper<TbInspirationItemObservation> {
 
+    java.math.BigDecimal historicalBoardPeak(@Param("channelId") Long channelId,
+            @Param("metricType") String metricType, @Param("metricUnit") String metricUnit,
+            @Param("since") LocalDateTime since, @Param("before") LocalDateTime before);
+
     /**
      * 批量写入一次采集的条目观测；幂等重放时更新同一业务日期、采集记录和渠道条目的观测。
      *
@@ -32,6 +36,9 @@ public interface TbInspirationItemObservationMapper extends BaseMapper<TbInspira
      * @return 分区名称
      */
     String ensurePartition(@Param("observationDate") LocalDate observationDate);
+
+    /** 限制当前维护事务中分区 DDL 的等锁时间。 */
+    void limitPartitionLockWait();
 
     /**
      * 删除截止日期之前的 observation 日分区。

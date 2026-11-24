@@ -105,6 +105,24 @@ public class HotspotIdentityService {
         return sha256(normalizeTitle(title));
     }
 
+    // Only match complete event headlines across different URLs; short topics recur across boards.
+    private static final java.util.regex.Pattern EVENT_ACTION = java.util.regex.Pattern.compile(
+            "夺冠|获胜|当选|辞任|辞职|退役|宣布|发布|回应|开通|停运|暂停运营|恢复|发生|启动|通报|完成|发射|取消|打破纪录|获批|遇袭|逝世");
+
+    public boolean isEventTitle(String title) {
+        String normalized = normalizeTitle(title);
+        return normalized.codePointCount(0, normalized.length()) >= 8 && EVENT_ACTION.matcher(normalized).find();
+    }
+
+    public String eventTitleFingerprint(String title) {
+        if (!isEventTitle(title)) return titleFingerprint(title);
+        String normalized = java.text.Normalizer.normalize(title, java.text.Normalizer.Form.NFKC)
+                .replaceAll("[\\p{P}\\p{Z}]+", "")
+                .replace("今晨", "今早").replace("暂停运营", "停运")
+                .replace("宣布退役", "退役").replace("宣布辞职", "辞职");
+        return titleFingerprint(normalized);
+    }
+
     /**
      * 构造渠道内容事实 SHA-256。
      *

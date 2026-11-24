@@ -117,11 +117,11 @@ class HotspotRetentionServiceTest {
         when(itemMapper.expireOutsideRetentionWindow(NOW.minusDays(7), NOW, null, 500))
                 .thenReturn(List.of(11L));
         when(observationMapper.dropExpiredPartitions(NOW.minusDays(7).toLocalDate())).thenAnswer(invocation -> {
-            assertThat(transactions.commits).isEqualTo(1);
+            assertThat(transactions.commits).isEqualTo(2);
             return 0;
         });
         doAnswer(invocation -> {
-            assertThat(transactions.commits).isEqualTo(5);
+            assertThat(transactions.commits).isEqualTo(6);
             return null;
         }).when(hotspotCacheService).invalidateHotspotViewCaches();
 
@@ -146,7 +146,7 @@ class HotspotRetentionServiceTest {
         when(channelItemMapper.listExpiredRetentionCandidates(NOW, null, 500)).thenReturn(List.of(expired));
         when(channelItemMapper.markExpiredRetentionCandidates(List.of(701L), NOW)).thenReturn(List.of(701L));
         doAnswer(invocation -> {
-            assertThat(transactions.commits).isEqualTo(3);
+            assertThat(transactions.commits).isEqualTo(4);
             return null;
         }).when(expiredItemMarkerService).markExpired(List.of(701L));
 
@@ -211,8 +211,8 @@ class HotspotRetentionServiceTest {
         verify(channelItemMapper).listExpiredRetentionCandidates(NOW, 9_500L, 500);
         verify(itemMapper, times(20)).listExpiredRetentionCandidates(NOW.minusDays(7), NOW, 500);
         verify(collectRecordMapper, times(20)).physicalDeleteExpired(NOW.minusDays(7), 500);
-        assertThat(transactions.commits).isEqualTo(81);
-        assertThat(transactions.propagations).hasSize(81)
+        assertThat(transactions.commits).isEqualTo(82);
+        assertThat(transactions.propagations).hasSize(82)
                 .allMatch(value -> value == TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         verify(hotspotCacheService).invalidateHotspotViewCaches();
     }
@@ -272,9 +272,32 @@ class HotspotRetentionServiceTest {
 
         assertThatThrownBy(() -> service().cleanupDefault(NOW)).isInstanceOf(IllegalStateException.class);
 
-        assertThat(transactions.commits).isEqualTo(1);
+        assertThat(transactions.commits).isEqualTo(2);
         assertThat(transactions.rollbacks).isEqualTo(1);
         verify(hotspotCacheService).invalidateHotspotViewCaches();
+    }
+
+    @Test
+    void busyPartitionRollsBackOnlyItsOwnPhaseAndRetriesNextRun() {
+        when(channelMapper.tryLockRetentionCleanup()).thenReturn(true);
+        when(observationMapper.dropExpiredPartitions(NOW.minusDays(7).toLocalDate()))
+                .thenThrow(new org.springframework.dao.CannotAcquireLockException("lock timeout"))
+                .thenThrow(new org.springframework.dao.QueryTimeoutException("statement canceled"))
+                .thenReturn(1);
+        when(collectRecordMapper.physicalDeleteExpired(NOW.minusDays(7), 500)).thenReturn(3);
+        var service = service();
+
+        for (int run = 0; run < 2; run++) {
+            var deferred = service.cleanupDefault(NOW);
+            assertThat(deferred.partitionMaintenanceDeferred()).isTrue();
+            assertThat(deferred.observationPartitionsDeleted()).isZero();
+            assertThat(deferred.collectRecordDeleted()).isEqualTo(3);
+        }
+        var retried = service.cleanupDefault(NOW);
+        assertThat(retried.partitionMaintenanceDeferred()).isFalse();
+        assertThat(retried.observationPartitionsDeleted()).isEqualTo(1);
+        assertThat(transactions.rollbacks).isEqualTo(2);
+        verify(observationMapper, times(6)).limitPartitionLockWait();
     }
 
     @Test
@@ -302,7 +325,7 @@ class HotspotRetentionServiceTest {
         assertThatThrownBy(() -> service().cleanupDefault(NOW)).isInstanceOf(IllegalStateException.class)
                 .hasMessage("source deletion failed");
 
-        assertThat(transactions.commits).isEqualTo(2);
+        assertThat(transactions.commits).isEqualTo(3);
         assertThat(transactions.rollbacks).isEqualTo(1);
         verifyNoInteractions(hotspotCacheService, expiredItemMarkerService, itemIndustryMapper, collectRecordMapper);
     }
@@ -324,7 +347,7 @@ class HotspotRetentionServiceTest {
         assertThatThrownBy(() -> service().cleanupDefault(NOW)).isInstanceOf(IllegalStateException.class)
                 .hasMessage("later source deletion failed");
 
-        assertThat(transactions.commits).isEqualTo(3);
+        assertThat(transactions.commits).isEqualTo(4);
         assertThat(transactions.rollbacks).isEqualTo(1);
         verify(expiredItemMarkerService).markExpired(firstIds);
         verify(expiredItemMarkerService, never()).markExpired(List.of(501L));

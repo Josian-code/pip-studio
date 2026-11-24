@@ -43,7 +43,8 @@ class HotspotChannelCollectionExecutorTest {
         if (cancel) {
             when(persistence.markRunCanceled(eq(run), any(), isNull(), anyString())).thenReturn(committed);
         } else {
-            when(persistence.markRunFailed(eq(run), anyString(), anyString())).thenReturn(committed);
+            when(persistence.markRunFailed(eq(run), anyString(), anyString(), eq(0), eq("{}"), any(HotspotFetchResult.class)))
+                    .thenReturn(committed);
             when(cache.channelRefreshIssue(any(), anyString(), anyString())).thenReturn(Map.of());
         }
         var executor = new HotspotChannelCollectionExecutor(persistence, fetch, mock(HotspotChannelConfigGuard.class),

@@ -101,7 +101,7 @@ public class HotspotItemVO {
     @Schema(description = "匹配标签")
     String fitLabel;
 
-    @Schema(description = "当前统一热度分，范围 0-100")
+    @Schema(description = "当前统一热度分，全网事件范围 0-215")
     Double heatScore;
 
     @Schema(description = "原始热度文本")
@@ -127,7 +127,7 @@ public class HotspotItemVO {
 
     @Builder.Default
     @Schema(description = "热度计算版本")
-    String heatVersion = "heat-v8";
+    String heatVersion = "heat-v9";
 
     @Builder.Default
     @Schema(description = "平台渠道展开列表")

@@ -30,7 +30,7 @@ public class HotspotTrendSnapshotVO {
     @Schema(description = "来源指标 JSON")
     String metricJson;
 
-    @Schema(description = "统一热度分，范围 0-100")
+    @Schema(description = "统一热度分，全网事件范围 0-215")
     Double heatScore;
 
     @Schema(description = "热度变化")

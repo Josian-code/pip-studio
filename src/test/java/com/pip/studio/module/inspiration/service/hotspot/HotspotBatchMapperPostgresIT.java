@@ -1073,7 +1073,7 @@ class HotspotBatchMapperPostgresIT {
             try (ResultSet result = statement.executeQuery()) {
                 assertThat(result.next()).isTrue();
                 assertThat(result.getString(1))
-                        .contains("\"heatVersion\": \"heat-v8\"")
+                        .contains("\"heatVersion\": \"heat-v9\"")
                         .contains("\"platformContributions\": [");
             }
         }

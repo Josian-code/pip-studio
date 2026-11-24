@@ -6,10 +6,11 @@ import type {
 import { ref } from 'vue';
 import { Page } from '@vben/common-ui';
 import { useDebounceFn } from '@vueuse/core';
-import { Alert, Avatar, Button, Space, Tag, Tooltip } from 'ant-design-vue';
-import { Pencil, Plus } from 'lucide-vue-next';
+import { Alert, Avatar, Button, Dropdown, Input, Menu, MenuItem, Modal, Space, Tag, Tooltip, message } from 'ant-design-vue';
+import { ChevronDown, Pencil, Plus } from 'lucide-vue-next';
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
-import { listAdminPlatforms } from '#/features/inspiration/api';
+import { listAdminPlatforms, submitAdminChannelTask } from '#/features/inspiration/api';
+import { channelRepairAction } from '#/features/inspiration/model/channel-repair-action';
 import {
   collectModeOptions,
   formatAdminTime,
@@ -46,7 +47,7 @@ const {
   offset,
   openChannel,
   openCreate,
-  openEdit,
+  openEdit: editChannel,
   platformKey,
   rows,
   submitChannel,
@@ -54,6 +55,15 @@ const {
   updateUrl,
 } = useAdminChannelListRuntime();
 const platformSearch = ref('');
+const disableOnOpen = ref(false);
+function openEdit(row: AdminChannel) {
+  disableOnOpen.value = false;
+  editChannel(row);
+}
+function openDisable(row: AdminChannel) {
+  disableOnOpen.value = true;
+  editChannel(row);
+}
 const assetBase = import.meta.env.BASE_URL;
 const searchPlatforms = useDebounceFn((value: string) => {
   platformSearch.value = value;
@@ -188,7 +198,7 @@ const [Grid, gridApi] = useVbenVxeGrid<AdminChannel>({
       {
         field: 'action',
         title: '操作',
-        width: 135,
+        width: 208,
         fixed: 'right',
         align: 'left',
         slots: { default: 'action' },
@@ -233,6 +243,41 @@ const [Grid, gridApi] = useVbenVxeGrid<AdminChannel>({
 async function handleSubmitChannel(payload: AdminChannelUpdatePayload) {
   await submitChannel(payload);
   if (!editorOpen.value && !editorError.value) await gridApi.query();
+}
+type RowTask = ReturnType<typeof channelRepairAction> | 'collect';
+const pending = ref<{ row: AdminChannel; action: RowTask }>();
+const submitting = ref(false);
+const reason = ref('');
+function startTask(row: AdminChannel, action: RowTask) {
+  if (pending.value || submitting.value) return;
+  reason.value = '';
+  pending.value = { row, action };
+  if (action !== 'verify_recovery' && action !== 'validate_enable') void submitTask();
+}
+async function submitTask() {
+  const task = pending.value;
+  if (!task || submitting.value) return;
+  if (task.action === 'verify_recovery' && !reason.value.trim()) {
+    message.warning('请填写 IT 检查与处理记录');
+    return;
+  }
+  submitting.value = true;
+  try {
+    const result = await submitAdminChannelTask({
+      channelId: task.row.channelId, action: task.action,
+      idempotencyKey: globalThis.crypto?.randomUUID?.() || `admin-${Date.now()}-${Math.random()}`,
+      reason: reason.value.trim() || undefined,
+    });
+    if (!result.accepted || !result.jobId) throw new Error(result.message || '操作未能开始');
+    message.success(result.alreadyActive ? '已有操作正在处理中' : '操作已受理，可在详情查看进度');
+    pending.value = undefined;
+    await gridApi.query();
+  } catch (failure) {
+    message.error(failure instanceof Error ? failure.message : '渠道操作失败');
+    if (!['verify_recovery', 'validate_enable'].includes(task.action)) pending.value = undefined;
+  } finally {
+    submitting.value = false;
+  }
 }
 </script>
 
@@ -314,6 +359,19 @@ async function handleSubmitChannel(payload: AdminChannelUpdatePayload) {
             >
               <template #icon><Pencil :size="14" /></template>编辑
             </Button>
+            <Dropdown v-if="canEdit(row)" :trigger="['click']">
+              <Button type="link" size="small" class="p-0!" :disabled="submitting" @click.stop>
+                更多操作<ChevronDown :size="13" />
+              </Button>
+              <template #overlay>
+                <Menu>
+                  <MenuItem key="enable" :disabled="row.entryType !== 'executable_channel' || row.lifecycleStatus === 'active'" @click="startTask(row, 'validate_enable')">启用</MenuItem>
+                  <MenuItem key="disable" :disabled="row.lifecycleStatus === 'disabled'" @click="openDisable(row)">停用</MenuItem>
+                  <MenuItem key="repair" :disabled="row.entryType !== 'executable_channel' || row.recoveryStatus === 'repairing'" @click="startTask(row, channelRepairAction(row))">一键修复</MenuItem>
+                  <MenuItem key="collect" :disabled="row.entryType !== 'executable_channel' || row.recoveryStatus === 'repairing'" @click="startTask(row, 'collect')">立即采集</MenuItem>
+                </Menu>
+              </template>
+            </Dropdown>
           </Space>
         </template>
         <template #empty
@@ -323,12 +381,19 @@ async function handleSubmitChannel(payload: AdminChannelUpdatePayload) {
         >
       </Grid>
     </Page>
+    <Modal :open="!!pending && ['validate_enable', 'verify_recovery'].includes(pending.action)"
+      :title="pending?.row.channelName" :confirm-loading="submitting" :closable="!submitting"
+      ok-text="确认检查" @ok="submitTask" @cancel="!submitting && (pending = undefined)">
+      <p v-if="pending?.action === 'validate_enable'">完整采集通过后启用渠道，并解除原有运营限制。</p>
+      <Input.TextArea v-else v-model:value="reason" placeholder="请填写 IT 检查与处理记录" />
+    </Modal>
     <ChannelCreator
       :open="editorOpen && !editorChannel"
       @update:open="editorOpen = $event"
       @created="gridApi.reload()"
     />
     <ChannelEditor
+      :disable-on-open="disableOnOpen"
       :open="editorOpen && Boolean(editorChannel)"
       :channel="editorChannel"
       :error="editorError"

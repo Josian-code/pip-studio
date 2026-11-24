@@ -408,7 +408,8 @@ public class HotspotIncrementalHeatRecalculationService {
                         signal.credibility(),
                         signal.metricPercentile(),
                         signal.momentum(),
-                        signal.onBoard()
+                        signal.onBoard(),
+                        signal.channel().getSourceUrlHash()
                 ));
             }
             HotspotTrendSnapshotCalculator.AggregatedHeatScore aggregate =
@@ -429,6 +430,11 @@ public class HotspotIncrementalHeatRecalculationService {
                     ? clean(hotspot.getTrendStatus()).isBlank() ? "stable" : hotspot.getTrendStatus()
                     : trend.trendStatus();
             String mergeEvidence = mergeEvidence(hotspot, aggregate);
+            String previousVersion = JsonPayloads.parseJson(hotspot.getMergeEvidenceJson()).path("heatVersion").asText();
+            if (!previousVersion.isEmpty() && !HotspotTrendSnapshotCalculator.HEAT_ALGORITHM_VERSION.equals(previousVersion)) {
+                heatChange = BigDecimal.ZERO;
+                trendStatus = "stable";
+            }
             boolean hasUsableEvidence = aggregate.platformCount() > 0;
             String displayStatus = hasUsableEvidence ? "active" : "suppressed";
             String suppressionReason = hasUsableEvidence ? "none" : "no_executable_hotlist_source";
@@ -811,7 +817,7 @@ public class HotspotIncrementalHeatRecalculationService {
                         item,
                         channel,
                         platform,
-                        score.score(),
+                        score.score().multiply(evidenceDecimal(item, "historicalMetricFactor", BigDecimal.ONE)),
                         score.rankScore(),
                         platformWeight,
                         channelWeight,
@@ -1053,6 +1059,7 @@ public class HotspotIncrementalHeatRecalculationService {
             putNullable(item, "platformId", contribution.platformId());
             putNullable(item, "channelId", contribution.channelId());
             item.put("freshnessFactor", scale(contribution.freshnessFactor()));
+            item.put("contribution", scale(contribution.contribution()));
             item.put("platformWeight", scale(contribution.platformWeight()));
             item.put("channelWeight", scale(contribution.channelWeight()));
             item.put("mergeConfidence", scale(contribution.mergeConfidence()));

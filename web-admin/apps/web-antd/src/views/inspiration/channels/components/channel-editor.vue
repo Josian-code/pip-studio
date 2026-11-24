@@ -65,6 +65,7 @@ import {
 const props = withDefaults(
   defineProps<{
     channel?: AdminChannel | null;
+    disableOnOpen?: boolean;
     error?: string;
     loading?: boolean;
     open: boolean;
@@ -313,7 +314,7 @@ function reset() {
   form.homeUrl = channel?.homeUrl || '';
   form.refreshIntervalSeconds = Number(channel?.refreshIntervalSeconds ?? 1800);
   form.priority = Number(channel?.priority ?? 100);
-  form.lifecycleStatus = channel?.lifecycleStatus || 'candidate';
+  form.lifecycleStatus = props.disableOnOpen ? 'disabled' : channel?.lifecycleStatus || 'candidate';
   form.complianceStatus = channel?.complianceStatus || 'review';
   form.manualRequired = Boolean(channel?.manualRequired);
   form.manualRequiredReason = channel?.manualRequiredReason || 'none';

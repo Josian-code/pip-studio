@@ -258,7 +258,7 @@ class HotspotSchemaScriptTest {
     }
 
     @Test
-    void schemaAndInitDataOwnTheCompleteUnifiedHeatV8Contract() throws Exception {
+    void schemaAndInitDataOwnTheCompleteUnifiedHeatV9Contract() throws Exception {
         String schemaSql = schemaSql().toLowerCase(Locale.ROOT);
         String initDataSql = bootstrapSql().toLowerCase(Locale.ROOT);
 
@@ -269,16 +269,16 @@ class HotspotSchemaScriptTest {
                 .doesNotContain("f_evidence_score")
                 .doesNotContain("idx_tb_hotspot_item_evidence");
         assertThat(initDataSql)
-                .contains("'heat-v8'")
+                .contains("'heat-v9'")
                 .contains("\"field\":\"heatscore\"")
                 .contains("\"sourcerange\":[0,80]")
-                .contains("\"globalrange\":[0,100]")
+                .contains("\"globalrange\":[0,215]")
                 .contains("\"rankcomponent\":\"r=0.70*exp(-0.08*(rank-1))+0.30*(n-rank)/(n-1)\"")
                 .contains("\"formula\":\"sourcescore=80*r*platformweight*channelweight*credibility*freshness\"")
                 .contains("\"missingrank\":\"returned_position\"")
                 .contains("\"platformaggregation\":\"best_channel_per_distinct_platform\"")
                 .contains("\"sameplatformmultiplechannelsbonus\":false")
-                .contains("\"formula\":\"globalscore=clamp(a+15*x+3*metricpercentile+2*momentum,0,100)\"")
+                .contains("\"formula\":\"globalscore=s1+0.60*s2+0.35*s3+0.20*s4\"")
                 .contains("\"metricpercentile\"")
                 .doesNotContain("baseheat")
                 .contains("\"heatcredibility\"")

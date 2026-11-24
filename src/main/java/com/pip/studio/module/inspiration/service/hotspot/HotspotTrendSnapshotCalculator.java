@@ -27,7 +27,7 @@ public class HotspotTrendSnapshotCalculator {
     /**
      * 当前热点热度算法版本。
      */
-    public static final String HEAT_ALGORITHM_VERSION = "heat-v8";
+    public static final String HEAT_ALGORITHM_VERSION = "heat-v9";
 
     private Clock clock = Clock.systemUTC();
 
@@ -92,17 +92,9 @@ public class HotspotTrendSnapshotCalculator {
      */
     private static final double MAX_COMBINED_WEIGHT = 1D;
     /**
-     * 跨平台共振最高奖励。
+     * 最强的四个独立平台对事件排序的贡献系数。
      */
-    private static final double GLOBAL_RESONANCE_MAX = 15D;
-    /**
-     * 渠道内原始指标百分位最高奖励。
-     */
-    private static final double GLOBAL_METRIC_PERCENTILE_MAX = 3D;
-    /**
-     * 排名上升动量最高奖励。
-     */
-    private static final double GLOBAL_MOMENTUM_MAX = 2D;
+    private static final double[] PLATFORM_FACTORS = {1D, 0.60D, 0.35D, 0.20D};
     private static final int DEFAULT_REFRESH_INTERVAL_SECONDS = 1800;
     private static final long MIN_GRACE_SECONDS = 10L * 60L;
     private static final long MAX_GRACE_SECONDS = 24L * 60L * 60L;
@@ -313,19 +305,14 @@ public class HotspotTrendSnapshotCalculator {
         if (evidence == null || evidence.isEmpty()) {
             return AggregatedHeatScore.empty();
         }
-        Map<String, PlatformContribution> maxContributionByPlatform = new LinkedHashMap<>();
+        Map<String, PlatformContribution> bestByBoard = new LinkedHashMap<>();
         Set<Long> channelIds = new LinkedHashSet<>();
         for (PlatformEvidence item : evidence) {
             if (item == null || item.heatScore() == null || item.heatScore().compareTo(BigDecimal.ZERO) <= 0) {
                 continue;
             }
-            String platformKey = item.platformId() == null
-                    ? "platform:unknown"
-                    : "platform:" + item.platformId();
-            double freshness = item.onBoard()
-                    ? 1D
-                    : freshnessFactor(item.lastSeenTime(), capturedAt, item.refreshIntervalSeconds());
-            double adjustedHeat = item.heatScore().doubleValue() * freshness;
+            double freshness = freshnessFactor(item.lastSeenTime(), capturedAt, item.refreshIntervalSeconds());
+            double adjustedHeat = item.heatScore().doubleValue() / SOURCE_SCORE_MAX * 100D * freshness;
             if (adjustedHeat <= 0D) {
                 continue;
             }
@@ -344,27 +331,26 @@ public class HotspotTrendSnapshotCalculator {
                     item.lastSeenTime(),
                     item.refreshIntervalSeconds()
             );
-            maxContributionByPlatform.merge(
-                    platformKey,
-                    contribution,
-                    (left, right) -> right.contribution().compareTo(left.contribution()) > 0 ? right : left
-            );
+            String boardKey = item.boardIdentity() == null || item.boardIdentity().isBlank()
+                    ? "channel:" + item.platformId() + ":" + item.channelId() : "board:" + item.boardIdentity();
+            bestByBoard.merge(boardKey, contribution, this::strongerContribution);
             if (item.channelId() != null) {
                 channelIds.add(item.channelId());
             }
         }
-        if (maxContributionByPlatform.isEmpty()) {
+        if (bestByBoard.isEmpty()) {
             return AggregatedHeatScore.empty();
         }
-        List<PlatformContribution> selected = List.copyOf(maxContributionByPlatform.values());
+        Map<Long, PlatformContribution> bestByPlatform = new LinkedHashMap<>();
+        for (PlatformContribution source : bestByBoard.values()) {
+            bestByPlatform.merge(source.platformId(), source, this::strongerContribution);
+        }
+        List<PlatformContribution> selected = bestByPlatform.values().stream()
+                .sorted(Comparator.comparing(PlatformContribution::contribution).reversed()
+                        .thenComparing(PlatformContribution::platformId, Comparator.nullsLast(Long::compareTo)))
+                .toList();
         int platformCount = selected.size();
         int channelCount = Math.max(platformCount, channelIds.size());
-        double baseContribution = selected.stream()
-                .map(PlatformContribution::contribution)
-                .filter(value -> value != null)
-                .mapToDouble(BigDecimal::doubleValue)
-                .max()
-                .orElse(0D);
         double mergeConfidence = mergeConfidence(selected);
         double timeAlignment = timeAlignment(selected);
         double resonanceFactor = resonanceFactor(platformCount, mergeConfidence, timeAlignment);
@@ -380,14 +366,10 @@ public class HotspotTrendSnapshotCalculator {
                 .mapToDouble(BigDecimal::doubleValue)
                 .max()
                 .orElse(0D);
-        double score = clamp(
-                baseContribution
-                        + GLOBAL_RESONANCE_MAX * resonanceFactor
-                        + GLOBAL_METRIC_PERCENTILE_MAX * metricPercentile
-                        + GLOBAL_MOMENTUM_MAX * momentum,
-                0D,
-                100D
-        );
+        double score = 0D;
+        for (int i = 0; i < Math.min(selected.size(), PLATFORM_FACTORS.length); i++) {
+            score += selected.get(i).contribution().doubleValue() * PLATFORM_FACTORS[i];
+        }
         return new AggregatedHeatScore(
                 decimal(score),
                 channelCount,
@@ -399,6 +381,19 @@ public class HotspotTrendSnapshotCalculator {
                 decimal(momentum),
                 selected
         );
+    }
+
+    static BigDecimal historicalMetricFactor(BigDecimal raw, BigDecimal typicalPeak) {
+        double ratio = raw.doubleValue() / typicalPeak.doubleValue();
+        return BigDecimal.valueOf(0.80D + 0.20D * Math.min(1D, Math.log1p(ratio) / Math.log(5D)))
+                .setScale(4, RoundingMode.HALF_UP);
+    }
+
+    private PlatformContribution strongerContribution(PlatformContribution left, PlatformContribution right) {
+        Comparator<PlatformContribution> order = Comparator.comparing(PlatformContribution::contribution).reversed()
+                .thenComparing(PlatformContribution::platformId, Comparator.nullsLast(Long::compareTo))
+                .thenComparing(PlatformContribution::channelId, Comparator.nullsLast(Long::compareTo));
+        return order.compare(left, right) <= 0 ? left : right;
     }
 
     /**
@@ -432,7 +427,7 @@ public class HotspotTrendSnapshotCalculator {
         BigDecimal freshness = decimal(freshnessFactor(lastObservedAt, capturedAt, (int) refreshSeconds));
         BigDecimal heatScore = safeHeat(lastObservedHeat).multiply(freshness)
                 .max(BigDecimal.ZERO)
-                .min(BigDecimal.valueOf(100D))
+                .min(BigDecimal.valueOf(215D))
                 .setScale(4, RoundingMode.HALF_UP);
         BigDecimal heatDelta = heatScore.subtract(previousHeat).setScale(4, RoundingMode.HALF_UP);
         return new TrendSnapshot(
@@ -1027,8 +1022,16 @@ public class HotspotTrendSnapshotCalculator {
             BigDecimal mergeConfidence,
             BigDecimal metricPercentile,
             BigDecimal momentum,
-            boolean onBoard
+            boolean onBoard,
+            String boardIdentity
     ) {
+        public PlatformEvidence(Long platformId, Long channelId, BigDecimal heatScore, LocalDateTime lastSeenTime,
+                Integer refreshIntervalSeconds, BigDecimal platformWeight, BigDecimal channelWeight,
+                BigDecimal rankScore, BigDecimal mergeConfidence, BigDecimal metricPercentile,
+                BigDecimal momentum, boolean onBoard) {
+            this(platformId, channelId, heatScore, lastSeenTime, refreshIntervalSeconds, platformWeight, channelWeight,
+                    rankScore, mergeConfidence, metricPercentile, momentum, onBoard, null);
+        }
         public PlatformEvidence(
                 Long platformId,
                 Long channelId,

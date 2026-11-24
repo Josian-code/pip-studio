@@ -37,7 +37,7 @@ describe('operator channel diagnosis', () => {
     [{ recoveryStatus: 'self_healing' }, 'abnormal'],
     [{ recoveryStatus: 'repairing' }, 'abnormal'],
     [{ recoveryStatus: 'observing' }, 'normal'],
-    [{ recoveryStatus: 'observing', lastRunStatus: 'failed' }, 'abnormal'],
+    [{ recoveryStatus: 'observing', lastRunStatus: 'failed' }, 'normal'],
     [{ recoveryStatus: 'pending_operator' }, 'abnormal'],
     [{ manualRequired: true }, 'abnormal'],
     [
@@ -49,8 +49,8 @@ describe('operator channel diagnosis', () => {
       },
       'abnormal',
     ],
-    [{ lastRunStatus: 'failed' }, 'abnormal'],
-    [{ lastRunStatus: 'partial_failed' }, 'abnormal'],
+    [{ lastRunStatus: 'failed' }, 'normal'],
+    [{ lastRunStatus: 'partial_failed' }, 'normal'],
     [{ lastSuccessTime: undefined }, 'normal'],
     [{ recoveryStatus: undefined }, 'normal'],
     [{ collectPolicy: 'on_follow', subscriptionCount: 0 }, 'normal'],
@@ -187,11 +187,6 @@ describe('operator channel diagnosis', () => {
       { lifecycleStatus: 'restricted', manualRequired: true },
       '自动重试已转人工处理',
       'recover',
-    ],
-    [
-      { lastRunStatus: 'failed', lastErrorCode: '14004' },
-      '来源内容格式已变化',
-      'validate',
     ],
   ] as const)('uses explicit governance state %j', (changes, title, action) => {
     expect(diagnoseChannel({ ...channel, ...changes })).toMatchObject({
