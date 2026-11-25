@@ -571,6 +571,13 @@
         </foreach>
     </select>
 
+    <update id="queueHeatBackfill">
+        UPDATE tb_hotspot_item
+        SET f_refresh_time = 1, f_version = f_version + 1, f_update_time = CURRENT_TIMESTAMP
+        WHERE f_deleted = 0 AND f_refresh_time = 0
+          AND f_display_status IN ('active', 'suppressed') AND f_last_seen_time &gt;= #{cutoffTime}
+    </update>
+
     <update id="markDecayHotspotsDirty">
         <!-- 采集中的热点留给下一轮衰减扫描，避免与批量 upsert 交叉等待行锁。 -->
         WITH candidates AS MATERIALIZED (
@@ -580,7 +587,7 @@
               AND h.f_last_seen_time &gt;= #{cutoffTime}
               AND h.f_deleted = 0
               AND h.f_refresh_time = 0
-              AND (h.f_merge_evidence_json ->> 'heatVersion' IS DISTINCT FROM 'heat-v9' OR EXISTS (
+              AND EXISTS (
                   SELECT 1
                   FROM tb_inspiration_channel_item ci
                   JOIN tb_inspiration_channel c
@@ -599,7 +606,7 @@
                               * INTERVAL '1 second'
                     ) &lt;= #{calculatedAt}
                     AND h.f_source_channel_item_ids_json @&gt; jsonb_build_array(ci.f_id)
-              ))
+              )
             ORDER BY h.f_id
             FOR UPDATE OF h SKIP LOCKED
         )
@@ -764,7 +771,8 @@
                 h.f_source_channel_item_ids_json,
                 h.f_merge_evidence_json
             FROM tb_hotspot_item h
-            WHERE h.f_display_status = 'active'
+            WHERE (h.f_display_status = 'active' OR
+                   (h.f_display_status = 'suppressed' AND h.f_suppression_reason = 'no_executable_hotlist_source'))
               AND h.f_last_seen_time >= #{cutoffTime}
               AND h.f_deleted = 0
         ),
@@ -809,8 +817,7 @@
                     ELSE c.f_refresh_interval_seconds
                 END AS f_refresh_interval_seconds,
                 CASE
-                    WHEN ci.f_meta_json #>> '{heatEvidence,heatVersion}' IN ('heat-v8', 'heat-v9')
-                         AND (ci.f_meta_json #>> '{heatEvidence,rankScore}')
+                    WHEN (ci.f_meta_json #>> '{heatEvidence,rankScore}')
                              ~ '^[+-]?[0-9]+([.][0-9]+)?$'
                         THEN LEAST(
                             80::numeric,
@@ -842,14 +849,8 @@
                     WHEN c.f_collect_mode = 'rss' THEN 0.8500::numeric
                     ELSE 0.8000::numeric
                 END AS composite_confidence,
-                CASE
-                    WHEN p.f_heat_weight IS NULL OR p.f_heat_weight <= 0 THEN 1::numeric
-                    ELSE p.f_heat_weight
-                END AS platform_weight,
-                CASE
-                    WHEN c.f_heat_weight IS NULL OR c.f_heat_weight <= 0 THEN 1::numeric
-                    ELSE c.f_heat_weight
-                END AS channel_weight
+                GREATEST(0::numeric, COALESCE(p.f_heat_weight, 1)) AS platform_weight,
+                GREATEST(0::numeric, COALESCE(c.f_heat_weight, 1)) AS channel_weight
             FROM source_ids source
             JOIN tb_inspiration_channel_item ci
               ON ci.f_id = source.channel_item_id
@@ -882,7 +883,8 @@
                     observation.f_id DESC
                 LIMIT 1
             ) latest_observation ON true
-            WHERE (
+            WHERE COALESCE(c.f_meta_json ->> 'globalHeatEligible', 'true') <> 'false'
+              AND (
                 ci.f_presence_status = 'active'
                 OR (
                     ci.f_presence_status IN ('off_board', 'stale')
@@ -951,7 +953,7 @@
         source_ranked AS (
             SELECT
                 source.*,
-                LEAST(1::numeric, GREATEST(0.25::numeric,
+                LEAST(1::numeric, GREATEST(0::numeric,
                     source.platform_weight * source.channel_weight
                 )) AS combined_weight,
                 CASE
@@ -961,17 +963,7 @@
                             0.70::numeric * EXP(
                                 -0.08::numeric * (source.effective_rank_no - 1)
                             )
-                            + 0.30::numeric * CASE
-                                WHEN source.source_top_n <= 1 THEN 1::numeric
-                                ELSE LEAST(
-                                    1::numeric,
-                                    GREATEST(
-                                        0::numeric,
-                                        (source.source_top_n - source.effective_rank_no)::numeric
-                                        / (source.source_top_n - 1)::numeric
-                                    )
-                                )
-                            END
+                            + 0.30::numeric * GREATEST(0::numeric, (30 - source.effective_rank_no) / 29::numeric)
                         )
                     ELSE GREATEST(0::numeric, source.rank_score)
                 END AS effective_rank_score
@@ -987,7 +979,6 @@
                             0::numeric,
                             source.effective_rank_score
                             * source.combined_weight
-                            * source.composite_confidence
                         )
                     ),
                     4
@@ -1155,9 +1146,7 @@
             SELECT
                 source.hotspot_item_id,
                 COUNT(*)::integer AS platform_count,
-                SUM(source.contribution * CASE source.contribution_position
-                    WHEN 1 THEN 1 WHEN 2 THEN 0.60 WHEN 3 THEN 0.35 WHEN 4 THEN 0.20 ELSE 0
-                END) AS event_score,
+                SUM(source.contribution * POWER(0.60::numeric, source.contribution_position - 1)) AS event_score,
                 CASE
                     WHEN BOOL_AND(source.composite_confidence > 0)
                         THEN EXP(AVG(LN(source.composite_confidence)))
@@ -1214,7 +1203,7 @@
         scored_hotspots AS (
             SELECT
                 active.f_id AS hotspot_item_id,
-                CASE WHEN active.f_merge_evidence_json ->> 'heatVersion' <> #{heatVersion}
+                CASE WHEN jsonb_exists(active.f_merge_evidence_json, 'heatVersion')
                     THEN COALESCE(scores.event_score, 0::numeric)
                     ELSE active.f_heat_score END AS previous_heat_score,
                 active.f_last_seen_time,
@@ -1292,6 +1281,8 @@
         UPDATE tb_hotspot_item hotspot
         SET
             f_heat_score = ROUND(final.heat_score, 4),
+            f_display_status = CASE WHEN final.platform_count > 0 THEN 'active' ELSE 'suppressed' END,
+            f_suppression_reason = CASE WHEN final.platform_count > 0 THEN 'none' ELSE 'no_executable_hotlist_source' END,
             f_heat_change = ROUND(
                 final.heat_score - COALESCE(final.previous_heat_score, 0::numeric),
                 4
@@ -1305,7 +1296,7 @@
                 WHEN final.heat_score - COALESCE(final.previous_heat_score, 0::numeric) <= -3 THEN 'falling'
                 ELSE 'stable'
             END,
-            f_merge_evidence_json = COALESCE(final.f_merge_evidence_json, '{}'::jsonb)
+            f_merge_evidence_json = (COALESCE(final.f_merge_evidence_json, '{}'::jsonb) - 'heatVersion')
                 || jsonb_build_object(
                     'channelCount', final.channel_count,
                     'platformCount', final.platform_count,
@@ -1316,7 +1307,6 @@
                     'metricPercentile', ROUND(final.metric_percentile, 4),
                     'momentum', ROUND(final.momentum, 4),
                     'platformContributions', final.platform_contributions,
-                    'heatVersion', #{heatVersion},
                     'calculatedAt', TO_CHAR(
                         #{calculatedAt},
                         'YYYY-MM-DD"T"HH24:MI:SS'
@@ -1330,6 +1320,7 @@
         WHERE hotspot.f_id = target.f_id
           AND (
               hotspot.f_heat_score IS DISTINCT FROM ROUND(final.heat_score, 4)
+              OR hotspot.f_display_status IS DISTINCT FROM CASE WHEN final.platform_count > 0 THEN 'active' ELSE 'suppressed' END
               OR hotspot.f_heat_score_time IS DISTINCT FROM #{calculatedAt}
               OR hotspot.f_heat_change IS DISTINCT FROM ROUND(
                   final.heat_score - COALESCE(final.previous_heat_score, 0::numeric),
@@ -1342,7 +1333,7 @@
                   ELSE 'stable'
               END
               OR hotspot.f_merge_evidence_json IS DISTINCT FROM (
-                  COALESCE(final.f_merge_evidence_json, '{}'::jsonb)
+                  (COALESCE(final.f_merge_evidence_json, '{}'::jsonb) - 'heatVersion')
                   || jsonb_build_object(
                       'channelCount', final.channel_count,
                       'platformCount', final.platform_count,
@@ -1353,7 +1344,6 @@
                       'metricPercentile', ROUND(final.metric_percentile, 4),
                       'momentum', ROUND(final.momentum, 4),
                       'platformContributions', final.platform_contributions,
-                      'heatVersion', #{heatVersion},
                       'calculatedAt', TO_CHAR(
                           #{calculatedAt},
                           'YYYY-MM-DD"T"HH24:MI:SS'

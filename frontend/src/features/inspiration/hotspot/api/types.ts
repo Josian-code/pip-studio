@@ -27,7 +27,6 @@ export interface HotspotPlatformChannel extends HotspotApiRecord {
 export interface HotspotHeatEvidence extends HotspotApiRecord {
   heatConfidence?: number | undefined;
   heatReason?: string | undefined;
-  heatVersion?: string | undefined;
   metricJson?: string | undefined;
   metricType?: string | undefined;
   metricUnit?: string | undefined;
@@ -235,6 +234,8 @@ export interface HotspotDetailChannelOccurrence extends HotspotApiRecord {
   channelId?: HotspotId | undefined;
   channelKey?: string | undefined;
   channelName?: string | undefined;
+  title?: string | undefined;
+  summary?: string | undefined;
   channelItemKey?: string | undefined;
   channelUrl?: string | undefined;
   contentAvailable?: boolean | undefined;
@@ -268,14 +269,12 @@ export interface HotspotTrendSnapshot extends HotspotApiRecord {
   missCount?: number | undefined;
   surge?: boolean | undefined;
   surgeReason?: string | undefined;
-  heatVersion?: string | undefined;
 }
 
 export interface HotspotTrendPayload extends HotspotApiRecord {
   cacheStatus?: HotspotCacheStatus | undefined;
   empty?: boolean | undefined;
   fetchedAt?: string | undefined;
-  heatVersion?: string | undefined;
   hotspotKey?: string | undefined;
   latestPoint?: HotspotTrendSnapshot | null | undefined;
   points: HotspotTrendSnapshot[];

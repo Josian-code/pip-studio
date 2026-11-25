@@ -1336,7 +1336,7 @@ onBeforeUnmount(() => {
                   v-model:value="form.heatWeight"
                   class="w-full"
                   :max="1"
-                  :min="0.1"
+                  :min="0"
                   :precision="4"
                   :step="0.1"
                 />

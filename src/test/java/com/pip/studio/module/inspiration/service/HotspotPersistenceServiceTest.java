@@ -500,7 +500,7 @@ class HotspotPersistenceServiceTest {
         verify(channelItemMapper).upsertBatch(channelItemCaptor.capture());
         assertThat(channelItemCaptor.getValue())
                 .allSatisfy(item -> assertThat(item.getMetaJson())
-                        .contains("\"heatVersion\":\"heat-v9\"")
+                        .doesNotContain("heatVersion")
                         .contains("\"platformWeight\":1.0000"));
         ArgumentCaptor<Collection<TbHotspotItem>> hotspotCaptor = collectionCaptor();
         verify(hotspotItemMapper, times(1)).upsertBatch(hotspotCaptor.capture());
@@ -753,7 +753,7 @@ class HotspotPersistenceServiceTest {
         assertThat(persisted)
                 .allSatisfy(item -> assertThat(item.getMetaJson())
                         .contains("\"sourceTopN\":30")
-                        .contains("\"heatVersion\":\"heat-v9\""));
+                        .doesNotContain("heatVersion"));
     }
 
     @Test
@@ -771,7 +771,7 @@ class HotspotPersistenceServiceTest {
             TbInspirationItemObservation previous = new TbInspirationItemObservation();
             previous.setHotspotItemId(persistedHotspot.get().getId());
             previous.setHeatScore(new BigDecimal("40.0000"));
-            previous.setMetricJson("{\"eventHeatVersion\":\"heat-v9\"}");
+            previous.setMetricJson("{}");
             previous.setCapturedTime(LocalDateTime.of(2026, 7, 16, 11, 55));
             return List.of(previous);
         });
@@ -1411,7 +1411,9 @@ class HotspotPersistenceServiceTest {
         assertThat(existing.getCurrentRankNo()).isZero();
         assertThat(existing.getHeatScore()).isZero();
         assertThat(existing.getMetaJson()).contains("\"status\":\"deleted\"");
-        verify(hotspotItemMapper).updateRuntimeBatch(any());
+        verify(hotspotItemMapper).upsertBatch(any());
+        assertThat(hotspot.getChannelCoverageCount()).isZero();
+        assertThat(hotspot.getPlatformCoverageCount()).isZero();
         assertThat(hotspot.getDisplayStatus()).isEqualTo("deleted");
         assertThat(hotspot.getHeatScore()).isZero();
 

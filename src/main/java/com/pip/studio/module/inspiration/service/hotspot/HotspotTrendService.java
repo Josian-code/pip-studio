@@ -34,9 +34,6 @@ import java.util.List;
 @Service
 public class HotspotTrendService {
 
-    // 当前热点热度算法展示版本。
-    private static final String DEFAULT_HEAT_VERSION =
-            HotspotTrendSnapshotCalculator.HEAT_ALGORITHM_VERSION;
     // 正常命中榜单的观测状态。
     private static final String OBSERVATION_OBSERVED = "observed";
     // 未在本次完整榜单中出现的观测状态。
@@ -218,7 +215,6 @@ public class HotspotTrendService {
                 .trendStatus(latest.getTrendStatus())
                 .surge(Boolean.TRUE.equals(latest.getSurge()))
                 .surgeReason(clean(latest.getSurgeReason()))
-                .heatVersion(DEFAULT_HEAT_VERSION)
                 .cacheStatus(HotspotCacheStatusEnum.FALLBACK.getValue())
                 .empty(false)
                 .points(points)
@@ -303,7 +299,6 @@ public class HotspotTrendService {
                 trendStatus,
                 surge,
                 surgeReason,
-                firstNotBlank(input.heatVersion(), DEFAULT_HEAT_VERSION),
                 normalizeObservationStatus(input.observationStatus()),
                 clean(input.observationReason()),
                 safeMissCount(input.missCount())
@@ -319,7 +314,6 @@ public class HotspotTrendService {
                 .trendStatus(HotspotTrendStatusEnum.normalizeOrDefault(latest.trendStatus(), HotspotTrendStatusEnum.UNKNOWN.getValue()))
                 .surge(Boolean.TRUE.equals(latest.surge()))
                 .surgeReason(clean(latest.surgeReason()))
-                .heatVersion(firstNotBlank(latest.heatVersion(), DEFAULT_HEAT_VERSION))
                 .cacheStatus(HotspotCacheStatusEnum.FRESH.getValue())
                 .empty(false)
                 .points(points.stream().map(this::toPointVO).toList())
@@ -341,7 +335,6 @@ public class HotspotTrendService {
                 .missCount(safeMissCount(point.missCount()))
                 .surge(point.surge())
                 .surgeReason(point.surgeReason())
-                .heatVersion(point.heatVersion())
                 .build();
     }
 
@@ -370,7 +363,6 @@ public class HotspotTrendService {
                 .missCount(safeMissCount(observation.getMissCount()))
                 .surge(surge)
                 .surgeReason(surge ? "heat delta " + compactDouble(heatDelta) + " between consecutive observations" : "")
-                .heatVersion(DEFAULT_HEAT_VERSION)
                 .build();
     }
 
@@ -386,7 +378,6 @@ public class HotspotTrendService {
                 .trendStatus(HotspotTrendStatusEnum.UNKNOWN.getValue())
                 .surge(false)
                 .surgeReason("")
-                .heatVersion(DEFAULT_HEAT_VERSION)
                 .cacheStatus(HotspotCacheStatusEnum.EMPTY.getValue())
                 .empty(true)
                 .points(List.of())
@@ -505,7 +496,6 @@ public class HotspotTrendService {
                 .missCount(0)
                 .surge(surge)
                 .surgeReason(surge ? "heat delta " + compactDouble(heatDelta) + " to current fact" : "")
-                .heatVersion(DEFAULT_HEAT_VERSION)
                 .build());
         return List.copyOf(result);
     }
@@ -613,7 +603,6 @@ public class HotspotTrendService {
             Double heatDelta,
             Integer rankDelta,
             String trendStatus,
-            String heatVersion,
             String observationStatus,
             String observationReason,
             Integer missCount
@@ -627,8 +616,7 @@ public class HotspotTrendService {
                 Double heatScore,
                 Double heatDelta,
                 Integer rankDelta,
-                String trendStatus,
-                String heatVersion
+                String trendStatus
         ) {
             this(
                     hotspotKey,
@@ -640,7 +628,6 @@ public class HotspotTrendService {
                     heatDelta,
                     rankDelta,
                     trendStatus,
-                    heatVersion,
                     OBSERVATION_OBSERVED,
                     "",
                     0
@@ -662,7 +649,6 @@ public class HotspotTrendService {
             String trendStatus,
             Boolean surge,
             String surgeReason,
-            String heatVersion,
             String observationStatus,
             String observationReason,
             Integer missCount
@@ -677,8 +663,7 @@ public class HotspotTrendService {
                 Integer rankDelta,
                 String trendStatus,
                 Boolean surge,
-                String surgeReason,
-                String heatVersion
+                String surgeReason
         ) {
             this(
                     capturedAt,
@@ -691,7 +676,6 @@ public class HotspotTrendService {
                     trendStatus,
                     surge,
                     surgeReason,
-                    heatVersion,
                     OBSERVATION_OBSERVED,
                     "",
                     0

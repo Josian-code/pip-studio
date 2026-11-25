@@ -98,10 +98,6 @@ public class HotspotChannelGovernanceQueryService {
      */
     private static final int DEFAULT_SOURCE_MANUAL_WEIGHT = 100;
     /**
-     * 后台展示使用的当前热度算法版本。
-     */
-    private static final String DEFAULT_HEAT_VERSION = HotspotTrendSnapshotCalculator.HEAT_ALGORITHM_VERSION;
-    /**
      * 缺少自适应画像时使用的默认刷新间隔秒数。
      */
     private static final int DEFAULT_REFRESH_INTERVAL_SECONDS = 1800;
@@ -771,7 +767,6 @@ public class HotspotChannelGovernanceQueryService {
                 .heatEvidenceCoverageRate(numberOrZero(row.getHeatEvidenceCoverageRate()))
                 .hasRankEvidence(Boolean.TRUE.equals(row.getHasRankEvidence()))
                 .hasMetricEvidence(Boolean.TRUE.equals(row.getHasMetricEvidence()))
-                .heatVersion(DEFAULT_HEAT_VERSION)
                 .openRiskCount(numberOrZero(row.getOpenRiskCount()))
                 .highestRiskLevel(firstNotBlank(row.getHighestRiskLevel(), "none"))
                 .latestErrorCode(JsonPayloads.valueOrEmpty(row.getLatestErrorCode()))
@@ -808,7 +803,6 @@ public class HotspotChannelGovernanceQueryService {
                 .heatScore(item.getHeatScore())
                 .metricType("")
                 .metricUnit("")
-                .heatVersion("")
                 .heatReason("channel_item")
                 .publishedAt(item.getPublishedTime() == null ? "" : item.getPublishedTime().toString())
                 .publishedTime(item.getPublishedTime())

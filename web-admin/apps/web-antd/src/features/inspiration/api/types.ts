@@ -847,7 +847,6 @@ export interface AdminOpmlPreview {
 
 export interface AdminHotspotTrend {
   empty: boolean;
-  heatVersion: string;
   timeRange: string;
   rankScope: string;
   points: {

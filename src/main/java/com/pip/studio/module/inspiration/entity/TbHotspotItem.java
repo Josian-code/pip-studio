@@ -48,7 +48,7 @@ public class TbHotspotItem extends BaseEntity {
     @TableField(value = "f_source_channel_item_ids_json", typeHandler = PostgresJsonbTypeHandler.class)
     private String sourceChannelItemIdsJson;
 
-    @Schema(description = "当前统一热度分，范围 0-215")
+    @Schema(description = "当前统一热度分，范围 0-250")
     @TableField("f_heat_score")
     private BigDecimal heatScore;
 

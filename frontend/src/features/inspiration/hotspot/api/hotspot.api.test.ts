@@ -224,7 +224,6 @@ describe("inspiration api", () => {
         sourceWeight: 1.25,
         heatConfidence: 0.88,
         heatReason: "realMetric rawHeat=128",
-        heatVersion: "heat-v2",
       },
       timeEvidence: {
         displayTime: "2026-07-01T08:00:00",
@@ -266,7 +265,6 @@ describe("inspiration api", () => {
       metricType: "points",
       metricJson: "{\"points\":128,\"views\":2048}",
       sourceWeight: 1.25,
-      heatVersion: "heat-v2",
     });
     expect(result["timeEvidence"]).toMatchObject({
       displayTime: "2026-07-01T08:00:00",

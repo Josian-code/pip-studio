@@ -60,11 +60,8 @@ describe("IdeasPageView hotspot detail actions", () => {
     await nextTick();
 
     const header = document.body.querySelector(".ideas-detail-header-context");
-    expect(header?.textContent).toContain("微博");
-    expect(header?.textContent).toContain("实时热搜");
-    expect(header?.textContent).not.toContain("热点来源");
-    expect(header?.querySelector<HTMLImageElement>(".platform-avatar img")?.getAttribute("src"))
-      .toBe("/assets/images/platform-logos/weibo.png");
+    expect(header?.textContent).toBe("热点榜");
+    expect(header?.querySelector(".platform-avatar")).toBeNull();
   });
 
   it("shows only real hotspot industries and never falls back to channel tags", () => {
@@ -277,6 +274,43 @@ describe("IdeasPageView hotspot detail actions", () => {
     expect(submissions).toEqual([{ end: "", keyword: "人工智能", start: "" }]);
   });
 
+  it("switches detail header, title and cover platform to the selected source", async () => {
+    const idea: InspirationIdea = {
+      id: 102,
+      title: "神舟二十四号发射成功",
+      summary: "多平台同时报道。",
+      source: "微博",
+      channelCoverageCount: 2,
+      heatRankNo: 1,
+    };
+    mountView(idea, () => {}, {
+      hotspotDetailOpen: true,
+      hotspotDetail: {
+        item: {
+          id: 102,
+          title: "神舟二十四号发射成功",
+          platformName: "微博",
+          channelName: "实时热搜",
+        },
+        industries: [],
+        channelOccurrences: [
+          { id: 601, channelName: "实时热搜", platformKey: "weibo", platformName: "微博", title: "神舟二十四号发射成功", latestRank: 1 },
+          { id: 602, channelName: "热榜", platformKey: "douyin", platformName: "抖音", title: "神24发射圆满成功", latestRank: 3 },
+        ],
+      },
+      hotspotSourceItemId: 602,
+    });
+
+    await nextTick();
+
+    const header = document.body.querySelector(".ideas-detail-header-context")?.textContent || "";
+    expect(header).toBe("热点榜");
+    expect(document.body.querySelector(".ideas-detail-heading h3")?.textContent).toBe("神24发射圆满成功");
+    expect(document.body.textContent).toContain("2 个来源 · 2 个平台共振");
+    expect(document.body.querySelector(".ideas-news-rank-number")?.textContent).toBe("1");
+    expect(document.body.querySelector(".ideas-news-rank-resonance")?.textContent).toContain("2 源共振");
+  });
+
   it("renders backend hotspot detail facts in the detail modal", async () => {
     const idea: InspirationIdea = {
       id: 101,
@@ -392,8 +426,7 @@ describe("IdeasPageView hotspot detail actions", () => {
     expect(document.body.querySelector(".ideas-source-content h4")).toBeNull();
     expect(document.body.querySelector(".ideas-source-content img")).toBeNull();
     expect(document.body.textContent).not.toContain("渠道记录");
-    expect(document.body.querySelector(".ideas-detail-header-context")?.textContent).toContain("Hacker News");
-    expect(document.body.querySelector(".ideas-detail-header-context")?.textContent).toContain("Top");
+    expect(document.body.querySelector(".ideas-detail-header-context")?.textContent).toBe("热点榜");
     expect(document.body.querySelector(".ideas-detail-header-actions")).toBeNull();
     expect(document.body.querySelectorAll(".ideas-source-tab")).toHaveLength(1);
     expect(document.body.querySelector(".ideas-source-tab")?.textContent).toContain("可阅读");
@@ -691,7 +724,6 @@ describe("IdeasPageView hotspot detail actions", () => {
         sourceWeight: 1.25,
         heatConfidence: 0.88,
         heatReason: "realMetric rawHeat=128",
-        heatVersion: "heat-v2",
       },
       timeEvidence: {
         displayTime: "2026-07-01T08:00:00",
@@ -745,20 +777,17 @@ describe("IdeasPageView hotspot detail actions", () => {
     expect(document.body.textContent).toContain("2026-07-01");
     expect(document.body.textContent).toContain("全网热度 92.6");
     expect(document.body.textContent).not.toContain("平台热度");
+    expect(document.body.querySelector(".ideas-platform-fact .platform-avatar")).toBeNull();
     expect(
-      document.body.querySelector<HTMLImageElement>(".ideas-platform-fact .platform-avatar img")
-        ?.getAttribute("src")
-    ).toBe("/assets/images/platform-logos/hacker-news.png");
-    expect(
-      document.body.querySelector<HTMLImageElement>(".ideas-detail-header-context .platform-avatar img")
-        ?.getAttribute("src")
-    ).toBe("/assets/images/platform-logos/hacker-news.png");
+      document.body.querySelector(".ideas-detail-header-context .platform-avatar")
+    ).toBeNull();
     expect(document.body.textContent).toContain("近 1 小时上升 6 位");
     const rawSignalText = document.body
       .querySelector(".ideas-detail-signal-raw")
       ?.textContent?.replace(/\s+/g, "");
     expect(rawSignalText).not.toContain("原始热度原始热度");
-    expect(document.body.querySelector(".ideas-news-cover img")).toBeTruthy();
+    expect(document.body.querySelector(".ideas-news-rank-tile .ideas-news-rank-number")).toBeTruthy();
+    expect(document.body.querySelector(".ideas-news-row .hotspot-cover")).toBeNull();
     expect(document.body.textContent).not.toContain("封面覆盖");
     expect(document.body.textContent).not.toContain("缓存 fallback");
   });

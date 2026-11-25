@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type { AdminProfile } from '#/features/inspiration/api';
 import { computed, ref } from 'vue';
-import { Button, Empty, Select, Spin, Tag, Tooltip } from 'ant-design-vue';
+import { queueHeatBackfill } from '#/features/inspiration/api';
+import { Button, Empty, message, Select, Spin, Tag, Tooltip } from 'ant-design-vue';
 import { Pencil } from 'lucide-vue-next';
 import {
   configValue,
@@ -12,6 +13,21 @@ import ConfigHelp from './config-help.vue';
 const props = defineProps<{ profiles: AdminProfile[]; loading: boolean }>();
 defineEmits<{ edit: [AdminProfile] }>();
 const selectedType = ref('collection');
+const queuing = ref(false);
+
+async function backfill() {
+  if (queuing.value) return;
+  queuing.value = true;
+  try {
+    const count = await queueHeatBackfill();
+    message.success(`已新增 ${count} 条待重算热点`);
+  } catch (error) {
+    message.error(error instanceof Error ? error.message : '热度回填提交失败');
+  } finally {
+    queuing.value = false;
+  }
+}
+
 const current = computed(
   () =>
     props.profiles.find(
@@ -79,6 +95,11 @@ const groups = computed(() =>
         <header class="mb-4 flex min-h-10 items-center justify-between gap-3">
           <div class="flex min-w-0 flex-wrap items-center gap-2">
             <h2 class="m-0 text-base font-semibold">{{ current.title }}</h2>
+            <Button
+              v-if="current.configType === 'heat'"
+              :loading="queuing"
+              @click="backfill"
+            >重算近七天热度</Button>
             <ConfigHelp
               :label="current.title || '策略'"
               :text="current.summary"

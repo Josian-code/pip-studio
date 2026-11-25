@@ -259,11 +259,20 @@ const selectedExpansionItem = computed(
 const hotspotDetail = computed(() => props.state.hotspotDetail);
 const hotspotDetailItem = computed(() => hotspotDetail.value?.item);
 const hotspotDetailTitle = computed(() =>
-  String(hotspotDetailItem.value?.displayTitle || hotspotDetailItem.value?.title || "热点详情")
+  String(
+    selectedHotspotSource.value?.title
+      || hotspotDetailItem.value?.displayTitle
+      || hotspotDetailItem.value?.title
+      || "热点详情"
+  ).trim()
 );
 const hotspotDetailSummary = computed(() => {
-  const title = String(hotspotDetailItem.value?.displayTitle || hotspotDetailItem.value?.title || "").trim();
-  const summary = String(hotspotDetailItem.value?.summary || "").trim();
+  const title = hotspotDetailTitle.value;
+  const summary = String(
+    selectedHotspotSource.value?.title
+      ? selectedHotspotSource.value.summary || ""
+      : hotspotDetailItem.value?.summary || ""
+  ).trim();
   if (!summary || summary === title) return "";
   return summary;
 });
@@ -305,6 +314,45 @@ const selectedHotspotSource = computed(() => {
   return hotspotSources.value.find((source) => String(source.id || "") === selectedId)
     || hotspotSources.value[0]
     || null;
+});
+const hotspotDetailActivePlatformLabel = computed(() =>
+  String(
+    selectedHotspotSource.value?.platformName
+      || selectedHotspotSource.value?.platformKey
+      || hotspotDetailContextItem.value?.platformLabel
+      || hotspotDetailSource.value
+  )
+);
+const hotspotDetailActivePlatformLogoUrl = computed(() =>
+  selectedHotspotSource.value
+    ? selectedHotspotSource.value.platformLogoUrl || ""
+    : hotspotDetailContextItem.value?.platformLogoUrl || ""
+);
+const hotspotDetailActiveChannelLabel = computed(() =>
+  String(
+    selectedHotspotSource.value?.channelName
+      || hotspotDetailContextItem.value?.channelLabel
+      || hotspotDetailItem.value?.channelName
+      || "热榜"
+  )
+);
+// 封面属于热点的代表来源；切到其他平台来源时改用该平台 logo，避免图文错位。
+const hotspotDetailActiveCoverUrl = computed(() => {
+  const source = selectedHotspotSource.value;
+  const coverUrl = hotspotDetailDisplayItem.value?.coverUrl || "";
+  if (!source) return coverUrl;
+  const sourcePlatform = String(source.platformName || "").trim();
+  return sourcePlatform && sourcePlatform === hotspotDetailDisplayItem.value?.platformLabel ? coverUrl : "";
+});
+const hotspotSourceCountText = computed(() => {
+  const sourceCount = hotspotSources.value.length;
+  if (!sourceCount) return "暂无来源";
+  const platformCount = new Set(
+    hotspotSources.value.map((source) => String(source.platformKey || source.platformName || source.id || ""))
+  ).size;
+  return platformCount > 1
+    ? `${sourceCount} 个来源 · ${platformCount} 个平台共振`
+    : `${sourceCount} 个来源`;
 });
 const selectedHotspotSourceRawHeat = computed(() =>
   selectedHotspotSource.value ? hotspotSourceRawHeatText(selectedHotspotSource.value) : "未记录"
@@ -824,13 +872,18 @@ function adoptHotspot(useCandidate: boolean) {
             @keydown.enter.prevent="openHotspotDetail(item)"
             @keydown.space.prevent="openHotspotDetail(item)"
           >
-            <HotspotCover
-              class="ideas-news-cover"
-              :cover-url="item.coverUrl"
-              :platform-logo-url="item.platformLogoUrl"
-              :platform-name="item.platformLabel"
-              :title="item.title"
-            />
+            <div
+              class="ideas-news-rank-tile"
+              :class="{ 'is-top': item.rankNumber !== null && item.rankNumber <= 3 }"
+              :aria-label="item.rankNumber === null ? '暂无排名' : `${item.rankContextLabel}第 ${item.rankNumber} 名`"
+            >
+              <span class="ideas-news-rank-context">{{ item.rankContextLabel }}</span>
+              <strong class="ideas-news-rank-number">{{ item.rankNumber ?? "—" }}</strong>
+              <span v-if="item.sourceCount > 1" class="ideas-news-rank-resonance">
+                <Flame aria-hidden="true" />
+                {{ item.sourceCount }} 源共振
+              </span>
+            </div>
             <div class="ideas-news-main">
               <div class="ideas-news-copy">
                 <h2>{{ item.title }}</h2>
@@ -850,10 +903,9 @@ function adoptHotspot(useCandidate: boolean) {
               </div>
               <dl class="ideas-card-facts">
                 <div class="is-platform">
-                  <dt>平台</dt>
+                  <dt>来源</dt>
                   <dd class="ideas-platform-fact">
-                    <PlatformAvatar :name="item.platformLabel" :src="item.platformLogoUrl" size="tiny" />
-                    <span>{{ item.platformLabel }}</span>
+                    <span>{{ item.sourceCount > 1 ? `${item.platformLabel} 等 ${item.sourceCount} 个来源` : item.platformLabel }}</span>
                   </dd>
                 </div>
                 <div class="is-channel">
@@ -940,14 +992,7 @@ function adoptHotspot(useCandidate: boolean) {
     >
       <template #header-content>
         <div class="ideas-detail-header-context">
-          <PlatformAvatar
-            :name="hotspotDetailContextItem?.platformLabel || hotspotDetailSource"
-            :src="hotspotDetailContextItem?.platformLogoUrl"
-            size="small"
-          />
-          <strong>{{ hotspotDetailContextItem?.platformLabel || hotspotDetailSource }}</strong>
-          <span>/</span>
-          <span>{{ hotspotDetailContextItem?.channelLabel || hotspotDetailItem?.channelName || "热榜" }}</span>
+          <strong>热点榜</strong>
         </div>
       </template>
       <AppSkeleton v-if="state.hotspotDetailLoading" active :paragraph="{ rows: 6 }" />
@@ -956,13 +1001,17 @@ function adoptHotspot(useCandidate: boolean) {
         <main class="ideas-detail-main">
           <section class="ideas-detail-overview" aria-label="热点基本信息">
             <div class="ideas-detail-overview-head">
-              <HotspotCover
-                class="ideas-detail-cover"
-                :cover-url="hotspotDetailDisplayItem?.coverUrl"
-                :platform-logo-url="hotspotDetailDisplayItem?.platformLogoUrl"
-                :platform-name="hotspotDetailDisplayItem?.platformLabel || hotspotDetailSource"
-                :title="hotspotDetailTitle"
-              />
+              <div
+                class="ideas-detail-rank-tile"
+                :class="{ 'is-top': (hotspotDetailDisplayItem?.rankNumber ?? 0) > 0 && (hotspotDetailDisplayItem?.rankNumber ?? 0) <= 3 }"
+              >
+                <span class="ideas-detail-rank-context">{{ hotspotDetailDisplayItem?.rankContextLabel || "全网排名" }}</span>
+                <strong class="ideas-detail-rank-number">{{ hotspotDetailDisplayItem?.rankNumber ?? "—" }}</strong>
+                <span v-if="hotspotSources.length > 1" class="ideas-detail-rank-resonance">
+                  <Flame aria-hidden="true" />
+                  {{ hotspotSources.length }} 源共振
+                </span>
+              </div>
               <div class="ideas-detail-heading">
                 <div class="ideas-detail-kicker">
                   <span class="ideas-detail-industry">
@@ -1134,7 +1183,7 @@ function adoptHotspot(useCandidate: boolean) {
                   </button>
                 </AppTooltip>
               </div>
-              <span>{{ hotspotSources.length ? `${hotspotSources.length} 个来源` : "暂无来源" }}</span>
+              <span>{{ hotspotSourceCountText }}</span>
             </div>
 
             <div v-if="hotspotSources.length" class="ideas-source-tabs" aria-label="热点来源列表">

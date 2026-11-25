@@ -32,8 +32,6 @@ public class HotspotTrendVO {
     @Schema(description = "骤升原因")
     String surgeReason;
 
-    @Schema(description = "热度计算版本")
-    String heatVersion;
 
     @Schema(description = "缓存状态，fresh/fallback/empty")
     String cacheStatus;

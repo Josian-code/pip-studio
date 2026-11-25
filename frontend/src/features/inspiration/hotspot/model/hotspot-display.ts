@@ -25,6 +25,10 @@ export interface HotspotDisplayItem {
   updatedLabel: string;
   rankContextLabel: string;
   rankLabel: string;
+  /** 当前视角下的排名数字，列表左侧排名块使用；无排名时为 null。 */
+  rankNumber: number | null;
+  /** 报道该热点的渠道来源数，来源越多说明跨平台共振越强。 */
+  sourceCount: number;
   rawMetrics: HotspotMetricDisplayItem[];
   source: string;
   summary: string;
@@ -227,6 +231,8 @@ export function createHotspotDisplayItem(
     meta: context.ideaTime(item) || "待观察",
     rankContextLabel: globalScope ? "全网排名" : "平台排名",
     rankLabel: formatDetailRank(rank),
+    rankNumber: positiveRank(rank),
+    sourceCount: sourceCountFromIdea(item),
     rawMetrics: rawMetricsFromIdea(item, context.sourceLabel),
     changeLabel: changeLabelFromIdea(item),
     dataSourceLabel: dataSourceLabelFromIdea(item),
@@ -279,6 +285,16 @@ export function formatRawMetricValue(value: unknown): string {
 
 export function rawMetricUsesSectionLabel(metric: HotspotMetricDisplayItem): boolean {
   return ["原始热度", "热度"].includes(metric.label.trim());
+}
+
+function positiveRank(value: unknown): number | null {
+  const number = Number(value);
+  return Number.isFinite(number) && number > 0 ? Math.round(number) : null;
+}
+
+function sourceCountFromIdea(item: InspirationIdea): number {
+  const count = Number(item.channelCoverageCount || 0);
+  return Number.isFinite(count) && count > 0 ? Math.round(count) : 1;
 }
 
 export function formatDetailRank(value: unknown): string {

@@ -57,7 +57,7 @@ public class InspirationAdminPlatformUpdateForm {
     private Boolean catalogVisible;
 
     @NotNull
-    @DecimalMin("0.1000")
+    @DecimalMin("0")
     @DecimalMax("1.0000")
     private BigDecimal heatWeight;
 

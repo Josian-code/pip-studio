@@ -130,9 +130,6 @@ public class HotspotPersistenceService {
     private static final String PROFILE_STATUS_PUBLISHED = "published";
     // 全局配置作用域值。
     private static final String PROFILE_SCOPE_GLOBAL = "global";
-    // 当前热点热度算法版本。
-    private static final String HEAT_ALGORITHM_VERSION =
-            HotspotTrendSnapshotCalculator.HEAT_ALGORITHM_VERSION;
     // adapter 未提供真实指标可信度时，已解析到指标使用的保守默认值。
     private static final BigDecimal DEFAULT_METRIC_CONFIDENCE = new BigDecimal("0.7500");
     // adapter 未提供热度信号可信度时，使用排名估算热度的保守默认值。
@@ -199,7 +196,7 @@ public class HotspotPersistenceService {
         this.configProfileMapper = configProfileMapper;
         this.identityService = identityService;
         this.textClassifier = textClassifier;
-        this.trendSnapshotCalculator = trendSnapshotCalculator;
+        this.trendSnapshotCalculator = trendSnapshotCalculator == null ? new HotspotTrendSnapshotCalculator() : trendSnapshotCalculator;
         this.mediaCodec = mediaCodec;
         this.executionSnapshotFactory = executionSnapshotFactory;
         this.adaptiveRefreshPolicy = adaptiveRefreshPolicy;
@@ -1453,7 +1450,6 @@ public class HotspotPersistenceService {
         JsonNode evidence = JsonPayloads.parseJson(metaJson);
         evidence = evidence == null ? null : evidence.path("heatEvidence");
         String[] fields = {
-                "heatVersion",
                 "rankScore",
                 "sourceTopN",
                 "platformWeight",
@@ -1741,13 +1737,16 @@ public class HotspotPersistenceService {
                         .filter(candidate -> candidate.getFirstSeenTime() != null
                                 && !candidate.getFirstSeenTime().isBefore(capturedTime.minusHours(36))
                                 && !candidate.getFirstSeenTime().isAfter(capturedTime))
+                        .filter(candidate -> identityService.isEventTitle(candidate.getTitle()))
                         .filter(candidate -> eventTitle.equals(candidate.getTitleFingerprint())
-                                || eventTitle.equals(identityService.eventTitleFingerprint(candidate.getTitle())))
+                                || eventTitle.equals(identityService.eventTitleFingerprint(candidate.getTitle()))
+                                || identityService.isSameEvent(channelItem.getTitle(), candidate.getTitle()))
                         .min(Comparator.comparing(TbHotspotItem::getId)).orElse(null);
                 if (assigned != null && "active".equals(assigned.getDisplayStatus())
                         && (fingerprintMatch == null || reassignedUrl)
                         && numericIds(assigned.getSourceChannelItemIdsJson()).contains(channelItem.getId())
-                        && eventTitle.equals(identityService.eventTitleFingerprint(assigned.getTitle()))
+                        && (eventTitle.equals(identityService.eventTitleFingerprint(assigned.getTitle()))
+                            || identityService.isSameEvent(channelItem.getTitle(), assigned.getTitle()))
                         && (event == null || assigned.getId() < event.getId())) {
                     event = assigned;
                 }
@@ -1800,11 +1799,11 @@ public class HotspotPersistenceService {
         item.setSummary(defaultText(channelItem.getSummary(), ""));
         item.setPrimaryChannelItemId(defaultLong(item.getPrimaryChannelItemId(), channelItem.getId()));
         item.setSourceChannelItemIdsJson(appendNumericId(item.getSourceChannelItemIdsJson(), channelItem.getId()));
-        refreshHotspotCoverage(item, channelItem, channel, capturedTime, batchContext);
+        CoverageSnapshot coverage = refreshHotspotCoverage(item, channelItem, channel, capturedTime, batchContext);
         item.setLastSeenTime(capturedTime);
         if (authoritativeCurrentState) {
-            item.setDisplayStatus("active");
-            item.setSuppressionReason(REASON_NONE);
+            item.setDisplayStatus(coverage.active() ? "active" : "suppressed");
+            item.setSuppressionReason(coverage.active() ? REASON_NONE : "no_executable_hotlist_source");
         }
         batchContext.putHotspot(item);
         batchContext.assignHotspot(channelItem.getId(), item);
@@ -2118,8 +2117,7 @@ public class HotspotPersistenceService {
             PersistenceBatchContext batchContext
     ) {
         ensureObservationPartition(batchContext, capturedTime);
-        HotspotTrendSnapshotCalculator.TrendSnapshot snapshot = trendSnapshotCalculator == null ? null
-                : trendSnapshotCalculator.calculateOffBoard(new HotspotTrendSnapshotCalculator.OffBoardTrackingInput(
+        HotspotTrendSnapshotCalculator.TrendSnapshot snapshot = trendSnapshotCalculator.calculateOffBoard(new HotspotTrendSnapshotCalculator.OffBoardTrackingInput(
                 new HotspotTrendSnapshotCalculator.PreviousSnapshot(
                         nonNegative(channelItem.getHeatScore()),
                         previous.getRankNo()
@@ -2319,18 +2317,13 @@ public class HotspotPersistenceService {
             }
             BigDecimal heatScore = nonNegative(hotspotItem.getHeatScore());
             TbInspirationItemObservation previous = previousByHotspotId.get(hotspotItem.getId());
-            ObjectNode metrics = (ObjectNode) JsonPayloads.parseJson(jsonObject(observation.getMetricJson()));
-            metrics.put("eventHeatVersion", HEAT_ALGORITHM_VERSION);
-            observation.setMetricJson(JsonPayloads.toJsonString(metrics));
-            boolean versionChanged = previous != null && !HEAT_ALGORITHM_VERSION.equals(
-                    JsonPayloads.parseJson(jsonObject(previous.getMetricJson())).path("eventHeatVersion").asText());
-            HotspotTrendSnapshotCalculator.TrendSnapshot trend = trendSnapshotCalculator == null
-                    ? null
-                    : trendSnapshotCalculator.calculate(
+            boolean previousFormula = previous != null && JsonPayloads.parseJson(
+                    jsonObject(previous.getMetricJson())).has("eventHeatVersion");
+            HotspotTrendSnapshotCalculator.TrendSnapshot trend = trendSnapshotCalculator.calculate(
                     previous == null
                             ? null
                             : new HotspotTrendSnapshotCalculator.PreviousSnapshot(
-                            versionChanged ? heatScore : defaultDecimal(previous.getHeatScore(), BigDecimal.ZERO),
+                            previousFormula ? heatScore : defaultDecimal(previous.getHeatScore(), BigDecimal.ZERO),
                             null
                     ),
                     new HotspotTrendSnapshotCalculator.CurrentSnapshot(heatScore, null)
@@ -2769,9 +2762,6 @@ public class HotspotPersistenceService {
             BigDecimal heat,
             Integer rank
     ) {
-        if (trendSnapshotCalculator == null) {
-            return null;
-        }
         return trendSnapshotCalculator.calculate(previousSnapshot(previous),
                 new HotspotTrendSnapshotCalculator.CurrentSnapshot(heat, rank));
     }
@@ -2846,7 +2836,6 @@ public class HotspotPersistenceService {
         } else {
             coverageItems = channelItems.isEmpty() ? List.of() : List.of(channelItems.getFirst());
         }
-        Set<Long> channelIds = new LinkedHashSet<>();
         TbInspirationChannelItem primary = null;
         LocalDateTime heatScoreTime = null;
         List<HotspotTrendSnapshotCalculator.PlatformEvidence> platformEvidence = new ArrayList<>();
@@ -2854,8 +2843,34 @@ public class HotspotPersistenceService {
             if (item == null) {
                 continue;
             }
-            if (item.getChannelId() != null) {
-                channelIds.add(item.getChannelId());
+            TbInspirationChannel sourceChannel = batchContext.channel(item.getChannelId());
+            if (sourceChannel != null && !JsonPayloads.parseJson(sourceChannel.getMetaJson())
+                    .path("globalHeatEligible").asBoolean(true)) {
+                continue;
+            }
+            HeatScoreEvidence heatEvidence = heatScoreEvidence(item, batchContext);
+            BigDecimal sourceScore = heatEvidence.heatScore();
+            BigDecimal rankScore = heatEvidence.rankScore();
+            BigDecimal platformWeight = heatEvidence.platformWeight();
+            BigDecimal channelWeight = heatEvidence.channelWeight();
+            BigDecimal credibility = heatEvidence.compositeConfidence();
+            if (sourceChannel != null) {
+                TbInspirationPlatform sourcePlatform = batchContext.platformsById.computeIfAbsent(
+                        sourceChannel.getPlatformId(), this::findPlatform);
+                platformWeight = platformWeight(sourcePlatform);
+                channelWeight = channelWeight(sourceChannel);
+                credibility = channelCredibility(sourceChannel);
+                if ("active".equals(item.getPresenceStatus()) && item.getCurrentRankNo() != null
+                        && item.getCurrentRankNo() > 0 && item.getCurrentRankNo() <= MAX_SOURCE_RANK) {
+                    rankScore = BigDecimal.valueOf(trendSnapshotCalculator.rankScore(item.getCurrentRankNo()));
+                }
+                if (rankScore.signum() > 0) {
+                    sourceScore = trendSnapshotCalculator.calculateHeatScoreFromRankScore(
+                            rankScore, null, platformWeight, channelWeight, credibility).score();
+                }
+            }
+            if (platformWeight.signum() <= 0 || channelWeight.signum() <= 0) {
+                continue;
             }
             if (primary == null || compareCurrentSource(item, primary) < 0) {
                 primary = item;
@@ -2863,23 +2878,6 @@ public class HotspotPersistenceService {
             if (item.getLastSeenTime() != null
                     && (heatScoreTime == null || item.getLastSeenTime().isAfter(heatScoreTime))) {
                 heatScoreTime = item.getLastSeenTime();
-            }
-            TbInspirationChannel sourceChannel = batchContext.channel(item.getChannelId());
-            HeatScoreEvidence heatEvidence = heatScoreEvidence(item, batchContext);
-            BigDecimal sourceScore = heatEvidence.heatScore();
-            BigDecimal platformWeight = heatEvidence.platformWeight();
-            BigDecimal channelWeight = heatEvidence.channelWeight();
-            BigDecimal credibility = heatEvidence.compositeConfidence();
-            if (sourceChannel != null && trendSnapshotCalculator != null) {
-                TbInspirationPlatform sourcePlatform = batchContext.platformsById.computeIfAbsent(
-                        sourceChannel.getPlatformId(), this::findPlatform);
-                platformWeight = platformWeight(sourcePlatform);
-                channelWeight = channelWeight(sourceChannel);
-                credibility = channelCredibility(sourceChannel);
-                if (heatEvidence.rankScore().signum() > 0) {
-                    sourceScore = trendSnapshotCalculator.calculateHeatScoreFromRankScore(
-                            heatEvidence.rankScore(), null, platformWeight, channelWeight, credibility).score();
-                }
             }
             platformEvidence.add(new HotspotTrendSnapshotCalculator.PlatformEvidence(
                     sourceChannel == null ? null : sourceChannel.getPlatformId(),
@@ -2892,7 +2890,7 @@ public class HotspotPersistenceService {
                             : refreshIntervalSeconds(sourceChannel),
                     platformWeight,
                     channelWeight,
-                    heatEvidence.rankScore(),
+                    rankScore,
                     credibility,
                     heatEvidence.metricPercentile(),
                     heatEvidence.momentum(),
@@ -2900,20 +2898,6 @@ public class HotspotPersistenceService {
                             && defaultInt(item.getCurrentRankNo(), 0) > 0,
                     sourceChannel == null ? null : sourceChannel.getSourceUrlHash()
             ));
-        }
-        Set<Long> platformIds = new LinkedHashSet<>();
-        if (!channelIds.isEmpty()) {
-            for (Long channelId : channelIds) {
-                TbInspirationChannel channel = batchContext.channel(channelId);
-                if (channel != null && channel.getPlatformId() != null) {
-                    platformIds.add(channel.getPlatformId());
-                }
-            }
-        }
-        if (fallbackChannel != null
-                && fallbackChannel.getPlatformId() != null
-                && coverageItems.stream().anyMatch(item -> Objects.equals(item.getChannelId(), fallbackChannel.getId()))) {
-            platformIds.add(fallbackChannel.getPlatformId());
         }
         if (primary != null && primary.getId() != null) {
             hotspotItem.setPrimaryChannelItemId(primary.getId());
@@ -2923,33 +2907,14 @@ public class HotspotPersistenceService {
                 hotspotItem.setSummary(defaultText(primary.getSummary(), ""));
             }
         }
-        HotspotTrendSnapshotCalculator.AggregatedHeatScore heatScore = trendSnapshotCalculator == null
-                ? new HotspotTrendSnapshotCalculator.AggregatedHeatScore(
-                coverageItems.stream()
-                        .map(TbInspirationChannelItem::getHeatScore)
-                        .filter(Objects::nonNull)
-                        .max(BigDecimal::compareTo)
-                        .orElse(BigDecimal.ZERO),
-                channelIds.size(),
-                platformIds.size(),
-                BigDecimal.ZERO,
-                DEFAULT_LEGACY_MERGE_CONFIDENCE,
-                BigDecimal.ONE.setScale(4),
-                List.of()
-        )
-                : trendSnapshotCalculator.aggregateHeatScore(
-                        platformEvidence,
-                        defaultTime(calculatedAt, utcNow())
-                );
-        hotspotItem.setChannelCoverageCount(Math.max(1, heatScore.channelCount()));
-        hotspotItem.setPlatformCoverageCount(Math.max(
-                1,
-                Math.min(heatScore.platformCount(), hotspotItem.getChannelCoverageCount())
-        ));
+        HotspotTrendSnapshotCalculator.AggregatedHeatScore heatScore = trendSnapshotCalculator.aggregateHeatScore(
+                platformEvidence, defaultTime(calculatedAt, utcNow()));
+        hotspotItem.setChannelCoverageCount(heatScore.channelCount());
+        hotspotItem.setPlatformCoverageCount(heatScore.platformCount());
         hotspotItem.setHeatScore(active ? heatScore.score() : BigDecimal.ZERO);
         hotspotItem.setHeatScoreTime(defaultTime(calculatedAt, heatScoreTime));
         hotspotItem.setMergeEvidenceJson(mergeEvidenceJson(hotspotItem, heatScore));
-        return new CoverageSnapshot(active, hotspotItem.getHeatScore(), heatScoreTime);
+        return new CoverageSnapshot(active && heatScore.platformCount() > 0, hotspotItem.getHeatScore(), heatScoreTime);
     }
 
     private boolean isCurrentHotlistItem(TbInspirationChannelItem item) {
@@ -3006,42 +2971,6 @@ public class HotspotPersistenceService {
             HotspotFetchedItem row,
             int rank
     ) {
-        if (trendSnapshotCalculator == null) {
-            int configuredTopN = row == null || row.sourceTopN() <= 0
-                    ? 30
-                    : Math.min(row.sourceTopN(), MAX_SOURCE_RANK);
-            int topN = Math.max(Math.max(1, rank), configuredTopN);
-            double linear = topN <= 1
-                    ? 1D
-                    : Math.max(0D, Math.min(1D, (double) (topN - Math.max(1, rank)) / (double) (topN - 1)));
-            BigDecimal rankScore = BigDecimal.valueOf(
-                            80D * (
-                                    0.70D * Math.exp(-0.08D * (Math.max(1, rank) - 1D))
-                                            + 0.30D * linear
-                            )
-                    ).setScale(4, RoundingMode.HALF_UP);
-            BigDecimal combinedWeight = platformWeight(platform)
-                    .multiply(channelWeight(channel))
-                    .min(BigDecimal.ONE)
-                    .max(new BigDecimal("0.25"))
-                    .setScale(4, RoundingMode.HALF_UP);
-            BigDecimal credibility = channelCredibility(channel);
-            BigDecimal score = rankScore.multiply(combinedWeight).multiply(credibility)
-                    .min(new BigDecimal("80"))
-                    .setScale(4, RoundingMode.HALF_UP);
-            return new HotspotTrendSnapshotCalculator.HeatScoreCalculation(
-                    score,
-                    rankScore,
-                    topN,
-                    platformWeight(platform),
-                    channelWeight(channel),
-                    combinedWeight,
-                    credibility,
-                    metricConfidence(row, rawHeatValue(row).compareTo(BigDecimal.ZERO) > 0),
-                    signalConfidence(row, rawHeatValue(row).compareTo(BigDecimal.ZERO) > 0, rank),
-                    credibility
-            );
-        }
         boolean observedMetric = rawHeatValue(row).compareTo(BigDecimal.ZERO) > 0;
         BigDecimal credibility = channelCredibility(channel);
         return trendSnapshotCalculator.calculateHeatScore(new HotspotTrendSnapshotCalculator.HeatNormalizationInput(
@@ -3073,11 +3002,11 @@ public class HotspotPersistenceService {
     }
 
     private BigDecimal platformWeight(TbInspirationPlatform platform) {
-        return positiveWeight(platform == null ? null : platform.getHeatWeight());
+        return HotspotTrendSnapshotCalculator.heatWeight(platform == null ? null : platform.getHeatWeight());
     }
 
     private BigDecimal channelWeight(TbInspirationChannel channel) {
-        return positiveWeight(channel == null ? null : channel.getHeatWeight());
+        return HotspotTrendSnapshotCalculator.heatWeight(channel == null ? null : channel.getHeatWeight());
     }
 
     private BigDecimal channelCredibility(TbInspirationChannel channel) {
@@ -3130,7 +3059,6 @@ public class HotspotPersistenceService {
                 ? HotspotTrendSnapshotCalculator.HeatScoreCalculation.empty()
                 : heatScore;
         ObjectNode heatEvidence = meta.putObject("heatEvidence");
-        heatEvidence.put("heatVersion", HEAT_ALGORITHM_VERSION);
         heatEvidence.put("rankScore", score.rankScore());
         heatEvidence.put("sourceTopN", score.effectiveSourceTopN());
         heatEvidence.put("platformWeight", score.platformWeight());
@@ -3417,7 +3345,6 @@ public class HotspotPersistenceService {
                         heatScore == null ? List.of() : heatScore.platformContributions()
                 )
         );
-        evidence.put("heatVersion", HEAT_ALGORITHM_VERSION);
         return JsonPayloads.toJsonString(evidence);
     }
 
@@ -3639,12 +3566,6 @@ public class HotspotPersistenceService {
     private BigDecimal confidence(double value) {
         return BigDecimal.valueOf(Math.max(0D, Math.min(1D, value)))
                 .setScale(4, RoundingMode.HALF_UP);
-    }
-
-    private BigDecimal positiveWeight(BigDecimal value) {
-        return value == null || value.compareTo(BigDecimal.ZERO) <= 0
-                ? BigDecimal.ONE.setScale(4)
-                : value.setScale(4, RoundingMode.HALF_UP);
     }
 
     private HeatScoreEvidence heatScoreEvidence(

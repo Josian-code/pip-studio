@@ -667,7 +667,7 @@ public class InspirationAdminChannelManagementService {
                 || priority == null
                 || priority < 0
                 || heatWeight == null
-                || heatWeight.compareTo(new BigDecimal("0.1000")) < 0
+                || heatWeight.signum() < 0
                 || heatWeight.compareTo(BigDecimal.ONE) > 0) {
             throw new BusinessException(Code.INSP_INVALID_ARGUMENT);
         }

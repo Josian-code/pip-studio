@@ -382,6 +382,10 @@ export async function getAdminBatchPolicy() {
   );
 }
 
+export function queueHeatBackfill() {
+  return requestClient.post<number>('/admin/inspiration/news/settings/heat/backfill');
+}
+
 export async function listAdminProfiles() {
   return requestClient.get<AdminProfile[]>(
     '/admin/inspiration/news/settings/profile/list',

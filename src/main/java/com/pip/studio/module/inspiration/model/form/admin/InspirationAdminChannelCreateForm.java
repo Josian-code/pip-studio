@@ -102,7 +102,7 @@ public class InspirationAdminChannelCreateForm {
     private Integer priority = 100;
 
     @NotNull
-    @DecimalMin("0.1000")
+    @DecimalMin("0")
     @DecimalMax("1.0000")
     private BigDecimal heatWeight = BigDecimal.ONE;
 

@@ -61,6 +61,12 @@ class HotspotIncrementalHeatRecalculationServiceTest {
     private HotspotCacheService hotspotCacheService;
 
     @Test
+    void manualBackfillQueuesTheActiveWindow() {
+        when(hotspotItemMapper.queueHeatBackfill(CUTOFF_TIME)).thenReturn(12);
+        assertThat(service().queueHeatBackfill()).isEqualTo(12);
+    }
+
+    @Test
     void scheduledDrainIsBoundedAndContinuesAfterLastIdInsteadOfRevisitingBusyLowIds() {
         var config = org.mockito.Mockito.mock(com.pip.studio.module.inspiration.service.ops.InspirationNewsConfigService.class);
         when(config.integer("heat", "recalculationBatchSize")).thenReturn(1);

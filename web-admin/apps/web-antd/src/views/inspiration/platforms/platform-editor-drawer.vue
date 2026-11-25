@@ -389,7 +389,7 @@ function close() {
               <template #label>
                 平台热度权重
                 <Tooltip
-                  title="权重越大，平台热点热度越高；1 为最高权重。"
+                  title="权重越大，平台热点热度越高；0 表示不贡献全网热度。"
                 >
                   <CircleHelp
                     class="ml-1 inline-block size-3.5 text-muted-foreground"
@@ -400,7 +400,7 @@ function close() {
                 v-model:value="form.heatWeight"
                 class="w-full"
                 :max="1"
-                :min="0.1"
+                :min="0"
                 :precision="4"
                 :step="0.1"
               />

@@ -140,7 +140,6 @@ public class InspirationNewsPlatformDTO {
 
     Boolean hasMetricEvidence;
 
-    String heatVersion;
 
     Integer openRiskCount;
 

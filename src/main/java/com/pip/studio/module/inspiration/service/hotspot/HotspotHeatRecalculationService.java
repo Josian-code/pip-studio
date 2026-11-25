@@ -89,8 +89,7 @@ public class HotspotHeatRecalculationService {
             }
             if (!Boolean.TRUE.equals(hotspotItemMapper.hasGlobalHeatRecalculationDue(
                     cutoffTime,
-                    windowStart,
-                    HotspotTrendSnapshotCalculator.HEAT_ALGORITHM_VERSION
+                    windowStart
             ))) {
                 return RecalculationResult.windowSkipped(calculationTime);
             }
@@ -125,8 +124,7 @@ public class HotspotHeatRecalculationService {
     ) {
         int updatedCount = hotspotItemMapper.recalculateGlobalHeat(
                 cutoffTime,
-                calculatedAt,
-                HotspotTrendSnapshotCalculator.HEAT_ALGORITHM_VERSION
+                calculatedAt
         );
         if (updatedCount > 0) {
             invalidateViewCachesAfterCommit();

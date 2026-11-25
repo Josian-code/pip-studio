@@ -140,7 +140,7 @@ public class TbInspirationChannelItem extends BaseEntity {
     @TableField("f_current_raw_heat_value")
     private BigDecimal currentRawHeatValue;
 
-    @Schema(description = "当前来源热度分，范围 0-80；Heat V8 按原始排名、平台/渠道权重和渠道级可信度计算，在榜期间不做时间衰减")
+    @Schema(description = "当前来源热度分，范围 0-80；按固定名次曲线和平台、渠道权重计算，在榜期间不做时间衰减")
     @TableField("f_heat_score")
     private BigDecimal heatScore;
 

@@ -335,3 +335,17 @@ WHERE h.f_deleted = 0 AND h.f_refresh_time = 0 AND h.f_display_status IN ('activ
       JOIN changed_heat_channel c ON c.id = i.f_channel_id
   );
 COMMIT;
+
+-- 历史日历保留渠道榜与采集记录，仅退出全网计分。
+UPDATE tb_inspiration_channel
+SET f_meta_json = COALESCE(f_meta_json, '{}'::jsonb) || '{"globalHeatEligible":false}'::jsonb,
+    f_version = f_version + 1, f_update_time = CURRENT_TIMESTAMP
+WHERE f_channel_key = 'baidu-history-today' AND f_source_scope = 'system' AND f_deleted = 0
+  AND NOT jsonb_exists(COALESCE(f_meta_json, '{}'::jsonb), 'globalHeatEligible');
+
+-- 将旧公式的活跃数据交给现有增量任务分批回填，已升级的记录不重复标脏。
+UPDATE tb_hotspot_item
+SET f_refresh_time = 1, f_version = f_version + 1, f_update_time = CURRENT_TIMESTAMP
+WHERE f_display_status IN ('active', 'suppressed') AND f_deleted = 0 AND f_refresh_time = 0
+  AND f_last_seen_time >= (CURRENT_TIMESTAMP AT TIME ZONE 'UTC') - INTERVAL '7 days'
+  AND jsonb_exists(f_merge_evidence_json, 'heatVersion');

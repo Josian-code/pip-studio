@@ -627,7 +627,7 @@ class HotspotCoreRulesTest {
     }
 
     @Test
-    void heatScoreUsesV8RankCurveAndExplicitWeightsWithoutBreakingSourceOrder() {
+    void heatScoreUsesFixedRankCurveAndExplicitWeightsWithoutBreakingSourceOrder() {
         LocalDateTime capturedAt = LocalDateTime.parse("2026-07-02T12:00:00");
 
         HotspotTrendSnapshotCalculator.HeatScoreCalculation rankFive = trendSnapshotCalculator.calculateHeatScore(
@@ -674,7 +674,7 @@ class HotspotCoreRulesTest {
         assertThat(rankFive.rankScore()).isEqualByComparingTo(new BigDecimal("61.3540"));
         assertThat(rankFive.combinedWeight()).isEqualByComparingTo(new BigDecimal("0.9600"));
         assertThat(rankFive.compositeConfidence()).isEqualByComparingTo(new BigDecimal("0.8500"));
-        assertThat(rankFive.score()).isEqualByComparingTo(new BigDecimal("50.0649"));
+        assertThat(rankFive.score()).isEqualByComparingTo(new BigDecimal("58.8998"));
         assertThat(rankEighteen.score()).isLessThan(rankFive.score());
         assertThat(rankFive.score()).isLessThan(new BigDecimal("80.0000"));
     }
@@ -784,10 +784,10 @@ class HotspotCoreRulesTest {
                 )
         ).score();
 
-        assertThat(hotRankHeat).isEqualByComparingTo(new BigDecimal("68.0000"));
-        assertThat(searchRankHeat).isEqualByComparingTo(new BigDecimal("57.8000"));
-        assertThat(recommendRankHeat).isEqualByComparingTo(new BigDecimal("47.6000"));
-        assertThat(latestRankHeat).isEqualByComparingTo(new BigDecimal("27.2000"));
+        assertThat(hotRankHeat).isEqualByComparingTo(new BigDecimal("80.0000"));
+        assertThat(searchRankHeat).isEqualByComparingTo(new BigDecimal("68.0000"));
+        assertThat(recommendRankHeat).isEqualByComparingTo(new BigDecimal("56.0000"));
+        assertThat(latestRankHeat).isEqualByComparingTo(new BigDecimal("32.0000"));
         assertThat(rssHotlistHeat).isEqualByComparingTo(hotRankHeat);
         assertThat(latestRankHeat).isLessThan(hotRankHeat);
     }
@@ -831,6 +831,22 @@ class HotspotCoreRulesTest {
 
         assertThat(lowMetricHeat).isEqualByComparingTo(new BigDecimal("80.0000"));
         assertThat(hugeMetricHeat).isEqualByComparingTo(lowMetricHeat);
+    }
+
+    @Test
+    void rankIsIndependentOfBoardLengthAndZeroWeightDisablesContribution() {
+        for (int length : List.of(30, 50, 100)) {
+            var score = trendSnapshotCalculator.calculateHeatScore(new HotspotTrendSnapshotCalculator.HeatNormalizationInput(
+                    BigDecimal.ZERO, 30, length, BigDecimal.ONE, 1, null, null));
+            assertThat(score.rankScore()).isEqualByComparingTo("5.5033");
+        }
+        for (var weight : List.of(BigDecimal.ZERO, BigDecimal.ONE.negate())) {
+            assertThat(trendSnapshotCalculator.calculateHeatScoreFromRankScore(
+                    BigDecimal.TEN, 30, weight, BigDecimal.ONE, BigDecimal.ONE).score()).isZero();
+        }
+        assertThat(trendSnapshotCalculator.calculateHeatScoreFromRankScore(
+                BigDecimal.TEN, 30, null, new BigDecimal("0.1"), new BigDecimal("0.85")).score())
+                .isEqualByComparingTo("1");
     }
 
     @Test
@@ -884,10 +900,19 @@ class HotspotCoreRulesTest {
                 .isEqualTo(identityService.eventTitleFingerprint("北京地铁今早停运"))
                 .isNotEqualTo(identityService.eventTitleFingerprint("北京地铁今早恢复运营"));
         assertThat(identityService.isEventTitle("周末书单")).isFalse();
+        assertThat(identityService.isEventTitle("官方回应了")).isFalse();
+        assertThat(identityService.isEventTitle("雷军回应？")).isFalse();
+        assertThat(identityService.isEventTitle("雷军回应")).isTrue();
+        assertThat(identityService.eventTitleFingerprint("雷军最新回应"))
+                .isEqualTo(identityService.eventTitleFingerprint("雷军回应了"))
+                .isNotEqualTo(identityService.eventTitleFingerprint("雷军未回应"))
+                .isNotEqualTo(identityService.eventTitleFingerprint("雷鸣回应"));
+        assertThat(identityService.eventTitleFingerprint("地铁1号线停运"))
+                .isNotEqualTo(identityService.eventTitleFingerprint("地铁2号线停运"));
     }
 
     @Test
-    void fourIndependentBoardsSetTheMaximumEvenWithMorePlatformsAndMirrors() {
+    void everyIndependentPlatformContributesAndMirrorsCountOnce() {
         LocalDateTime now = LocalDateTime.of(2026, 11, 24, 12, 0);
         List<HotspotTrendSnapshotCalculator.PlatformEvidence> sources = new java.util.ArrayList<>();
         for (long i = 1; i <= 6; i++) {
@@ -897,7 +922,8 @@ class HotspotCoreRulesTest {
         }
         var score = trendSnapshotCalculator.aggregateHeatScore(sources, now);
         assertThat(score.platformCount()).isEqualTo(5);
-        assertThat(score.score()).isEqualByComparingTo("215");
+        assertThat(score.score()).isEqualByComparingTo("230.56");
+        assertThat(score.score()).isGreaterThan(trendSnapshotCalculator.aggregateHeatScore(sources.subList(0, 5), now).score());
         assertThat(trendSnapshotCalculator.aggregateHeatScore(sources.subList(0, 2), now.plusHours(3)).score())
                 .isLessThan(new BigDecimal("50"));
     }

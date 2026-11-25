@@ -30,7 +30,7 @@ public class HotspotTrendSnapshotVO {
     @Schema(description = "来源指标 JSON")
     String metricJson;
 
-    @Schema(description = "统一热度分，全网事件范围 0-215")
+    @Schema(description = "统一热度分，全网事件范围 0-250")
     Double heatScore;
 
     @Schema(description = "热度变化")
@@ -57,6 +57,4 @@ public class HotspotTrendSnapshotVO {
     @Schema(description = "骤升原因")
     String surgeReason;
 
-    @Schema(description = "热度计算版本")
-    String heatVersion;
 }

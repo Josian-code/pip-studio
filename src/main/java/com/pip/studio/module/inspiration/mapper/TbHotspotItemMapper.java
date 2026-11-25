@@ -85,18 +85,19 @@ public interface TbHotspotItemMapper extends BaseMapper<TbHotspotItem> {
      */
     Boolean tryLockGlobalHeatRecalculation();
 
+    /** 将活跃窗口内待回填的热点加入增量重算队列。 */
+    int queueHeatBackfill(@Param("cutoffTime") LocalDateTime cutoffTime);
+
     /**
      * 判断当前重算时间窗是否存在尚未处理的脏热点。
      *
      * @param cutoffTime 活跃热点时间下限
      * @param windowStart 兼容旧路径保留的重算窗口开始时间
-     * @param heatVersion 兼容旧路径保留的热度算法版本
      * @return 是否需要执行全局重算
      */
     Boolean hasGlobalHeatRecalculationDue(
             @Param("cutoffTime") LocalDateTime cutoffTime,
-            @Param("windowStart") LocalDateTime windowStart,
-            @Param("heatVersion") String heatVersion
+            @Param("windowStart") LocalDateTime windowStart
     );
 
     /** 按扫描游标选取下一批脏热点，避免反复变动的小 ID 长期占据队首。 */
@@ -172,13 +173,11 @@ public interface TbHotspotItemMapper extends BaseMapper<TbHotspotItem> {
      *
      * @param cutoffTime 活跃热点时间下限
      * @param calculatedAt 本轮计算时间
-     * @param heatVersion 热度算法版本
      * @return 更新热点数量
      */
     int recalculateGlobalHeat(
             @Param("cutoffTime") LocalDateTime cutoffTime,
-            @Param("calculatedAt") LocalDateTime calculatedAt,
-            @Param("heatVersion") String heatVersion
+            @Param("calculatedAt") LocalDateTime calculatedAt
     );
 
     /**

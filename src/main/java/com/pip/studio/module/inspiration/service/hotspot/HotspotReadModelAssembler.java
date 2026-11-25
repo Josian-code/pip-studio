@@ -32,8 +32,6 @@ import java.util.Map;
 public class HotspotReadModelAssembler {
 
     private static final String DEFAULT_KEY_VERSION = "v1.2.1";
-    private static final String DEFAULT_HEAT_VERSION =
-            HotspotTrendSnapshotCalculator.HEAT_ALGORITHM_VERSION;
 
     private final InspirationMediaCodec mediaCodec;
     private final InspirationAssetUrlService assetUrlService;
@@ -125,7 +123,6 @@ public class HotspotReadModelAssembler {
                         .sourceWeight(1D)
                         .heatConfidence(1D)
                         .heatReason(hotspot == null ? "" : "global_heat_score")
-                        .heatVersion(DEFAULT_HEAT_VERSION)
                         .build())
                 .channelCoverageCount(row.getChannelCount())
                 .timeLabel(publishedAt)
@@ -177,7 +174,6 @@ public class HotspotReadModelAssembler {
                 .sourceWeight(1D)
                 .heatConfidence(1D)
                 .heatReason("latest_authoritative_channel_snapshot")
-                .heatVersion(DEFAULT_HEAT_VERSION)
                 .platformChannels(platformChannels(
                         channelItem,
                         channel,
@@ -249,7 +245,6 @@ public class HotspotReadModelAssembler {
                 .sourceWeight(1D)
                 .heatConfidence(1D)
                 .heatReason("observation")
-                .heatVersion(DEFAULT_HEAT_VERSION)
                 .platformChannels(platformChannels(
                         channelItem,
                         channel,
@@ -313,6 +308,8 @@ public class HotspotReadModelAssembler {
                             .channelId(row.getChannelId())
                             .channelKey(channelKey)
                             .channelName(channelName)
+                            .title(clean(row.getTitle()))
+                            .summary(clean(row.getSummary()))
                             .platformKey(platformKey)
                             .platformName(platformName)
                             .platformLogoUrl(platformLogoUrl(platform))
@@ -447,7 +444,6 @@ public class HotspotReadModelAssembler {
                 .sourceWeight(1D)
                 .heatConfidence(1D)
                 .heatReason("channel_item")
-                .heatVersion(DEFAULT_HEAT_VERSION)
                 .build();
     }
 

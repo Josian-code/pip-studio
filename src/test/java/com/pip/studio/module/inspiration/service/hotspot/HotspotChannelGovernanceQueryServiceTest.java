@@ -103,7 +103,6 @@ class HotspotChannelGovernanceQueryServiceTest {
         assertThat(first.getCollectModes()).containsExactly("adapter", "json");
         assertThat(first.getActiveHotspotCount()).isEqualTo(3);
         assertThat(first.getCoverCoverageRate()).isEqualTo(67);
-        assertThat(first.getHeatVersion()).isEqualTo("heat-v9");
     }
 
     @Test

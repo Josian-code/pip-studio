@@ -648,6 +648,13 @@ public class InspirationNewsAdminController {
         return BaseResultFactory.creatSuccessResult(industryService.preview(form));
     }
 
+    @Operation(summary = "将最近七天的全网热点加入热度回填队列")
+    @PostMapping("/settings/heat/backfill")
+    public BaseResult<Integer> queueHeatBackfill(HttpSession session) {
+        requireAdmin(session);
+        return BaseResultFactory.creatSuccessResult(inspirationAdminCommandFacade.queueHeatBackfill());
+    }
+
     /** 管理员直接保存当前策略，无草稿、版本选择和发布任务。 */
     @Operation(summary = "保存当前灵感系统配置")
     @PostMapping("/settings/profile/save")

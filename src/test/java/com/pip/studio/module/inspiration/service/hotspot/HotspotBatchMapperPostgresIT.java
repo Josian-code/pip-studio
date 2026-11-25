@@ -403,8 +403,7 @@ class HotspotBatchMapperPostgresIT {
                 assertThat(mapper.tryLockGlobalHeatRecalculation()).isTrue();
                 assertThat(mapper.recalculateGlobalHeat(
                         initialTime.minusDays(1),
-                        firstCalculationTime,
-                        HotspotTrendSnapshotCalculator.HEAT_ALGORITHM_VERSION
+                        firstCalculationTime
                 )).isZero();
                 assertThat(hotspotHeatScoreTime(recalculation, hotspotId)).isEqualTo(initialTime);
                 recalculation.rollback();
@@ -416,8 +415,7 @@ class HotspotBatchMapperPostgresIT {
                 assertThat(mapper.tryLockGlobalHeatRecalculation()).isTrue();
                 assertThat(mapper.recalculateGlobalHeat(
                         initialTime.minusDays(1),
-                        retryCalculationTime,
-                        HotspotTrendSnapshotCalculator.HEAT_ALGORITHM_VERSION
+                        retryCalculationTime
                 )).isEqualTo(1);
                 assertThat(hotspotHeatScoreTime(retry, hotspotId)).isEqualTo(retryCalculationTime);
                 retry.rollback();
@@ -1052,8 +1050,7 @@ class HotspotBatchMapperPostgresIT {
         assertThat(hotspotMapper.tryLockGlobalHeatRecalculation()).isTrue();
         int recalculated = hotspotMapper.recalculateGlobalHeat(
                 startedTime.minusDays(7),
-                startedTime.plusMinutes(2),
-                HotspotTrendSnapshotCalculator.HEAT_ALGORITHM_VERSION
+                startedTime.plusMinutes(2)
         );
         assertThat(recalculated).isPositive();
         try (PreparedStatement statement = session.getConnection().prepareStatement("""
@@ -1073,7 +1070,7 @@ class HotspotBatchMapperPostgresIT {
             try (ResultSet result = statement.executeQuery()) {
                 assertThat(result.next()).isTrue();
                 assertThat(result.getString(1))
-                        .contains("\"heatVersion\": \"heat-v9\"")
+                        .doesNotContain("heatVersion")
                         .contains("\"platformContributions\": [");
             }
         }
@@ -1113,7 +1110,7 @@ class HotspotBatchMapperPostgresIT {
                 assertThat(result.getBigDecimal("first_score"))
                         .isGreaterThan(result.getBigDecimal("second_score"));
                 assertThat(result.getBigDecimal("first_score"))
-                        .isLessThan(new BigDecimal("100"));
+                        .isEqualByComparingTo("100");
                 assertThat(result.getString("first_rank")).isEqualTo("1");
                 assertThat(result.getString("second_rank")).isEqualTo("2");
             }

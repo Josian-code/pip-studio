@@ -27,7 +27,6 @@ public class InspirationNewsPlatformItemDTO {
     BigDecimal heatScore;
     String metricType;
     String metricUnit;
-    String heatVersion;
     String heatReason;
     String publishedAt;
     LocalDateTime publishedTime;

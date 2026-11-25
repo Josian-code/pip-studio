@@ -115,7 +115,7 @@ public class InspirationAdminChannelUpdateForm {
     private String manualRequiredReason;
 
     @NotNull
-    @DecimalMin("0.1000")
+    @DecimalMin("0")
     @DecimalMax("1.0000")
     private BigDecimal heatWeight;
 

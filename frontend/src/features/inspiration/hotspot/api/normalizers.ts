@@ -193,6 +193,8 @@ export function normalizeHotspotDetailChannelOccurrence(
     channelId: channel?.["channelId"] as HotspotId | undefined,
     channelKey: String(channel?.["channelKey"] ?? ""),
     channelName: String(channel?.["channelName"] ?? ""),
+    title: String(channel?.["title"] ?? ""),
+    summary: String(channel?.["summary"] ?? ""),
     platformKey: String(channel?.["platformKey"] ?? ""),
     platformLogoUrl: resolvePlatformLogoUrl(channel?.["platformLogoUrl"]),
     platformName: String(channel?.["platformName"] ?? ""),
@@ -232,7 +234,6 @@ export function normalizeHotspotTrendSnapshot(snapshot: HotspotApiRecord | null 
     missCount: Number(snapshot?.["missCount"] ?? 0),
     surge: Boolean(snapshot?.["surge"] ?? false),
     surgeReason: String(snapshot?.["surgeReason"] ?? ""),
-    heatVersion: String(snapshot?.["heatVersion"] ?? ""),
   };
 }
 
@@ -252,7 +253,6 @@ export function normalizeHotspotTrend(trend: HotspotApiRecord | null | undefined
     cacheStatus: String(trend?.["cacheStatus"] ?? ""),
     empty: Boolean(trend?.["empty"] ?? points.length === 0),
     fetchedAt: String(trend?.["fetchedAt"] ?? ""),
-    heatVersion: String(trend?.["heatVersion"] ?? latestPoint?.heatVersion ?? ""),
     hotspotKey: String(trend?.["hotspotKey"] ?? ""),
     latestPoint,
     points,

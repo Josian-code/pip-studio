@@ -33,6 +33,7 @@ export {
   listAdminIssues,
   listAdminPlatforms,
   listAdminProfiles,
+  queueHeatBackfill,
   saveAdminConfig,
   listAdminRunItems,
   listAdminRuns,

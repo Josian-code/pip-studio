@@ -256,7 +256,7 @@ public class InspirationAdminPlatformManagementService {
                 || !ACCESS_REGIONS.contains(normalizeAccessRegion(accessRegion))
                 || nsfw == null
                 || heatWeight == null
-                || heatWeight.compareTo(new BigDecimal("0.1000")) < 0
+                || heatWeight.signum() < 0
                 || heatWeight.compareTo(new BigDecimal("1.0000")) > 0) {
             throw new BusinessException(Code.INSP_INVALID_ARGUMENT);
         }

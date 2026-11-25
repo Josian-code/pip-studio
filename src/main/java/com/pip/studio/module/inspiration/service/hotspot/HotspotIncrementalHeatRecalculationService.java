@@ -430,8 +430,7 @@ public class HotspotIncrementalHeatRecalculationService {
                     ? clean(hotspot.getTrendStatus()).isBlank() ? "stable" : hotspot.getTrendStatus()
                     : trend.trendStatus();
             String mergeEvidence = mergeEvidence(hotspot, aggregate);
-            String previousVersion = JsonPayloads.parseJson(hotspot.getMergeEvidenceJson()).path("heatVersion").asText();
-            if (!previousVersion.isEmpty() && !HotspotTrendSnapshotCalculator.HEAT_ALGORITHM_VERSION.equals(previousVersion)) {
+            if (JsonPayloads.parseJson(hotspot.getMergeEvidenceJson()).has("heatVersion")) {
                 heatChange = BigDecimal.ZERO;
                 trendStatus = "stable";
             }
@@ -752,7 +751,8 @@ public class HotspotIncrementalHeatRecalculationService {
                 ));
         for (Map.Entry<Long, List<TbInspirationChannelItem>> entry : byChannel.entrySet()) {
             TbInspirationChannel channel = channels.get(entry.getKey());
-            if (!isExecutableHotlistChannel(channel)) {
+            if (!isExecutableHotlistChannel(channel) || !JsonPayloads.parseJson(channel.getMetaJson())
+                    .path("globalHeatEligible").asBoolean(true)) {
                 continue;
             }
             TbInspirationPlatform platform = platforms.get(channel.getPlatformId());
@@ -799,8 +799,8 @@ public class HotspotIncrementalHeatRecalculationService {
                 if (rankScore.compareTo(BigDecimal.ZERO) <= 0) {
                     rankScore = nonNegative(item.getHeatScore());
                 }
-                BigDecimal platformWeight = positiveWeight(platform.getHeatWeight());
-                BigDecimal channelWeight = positiveWeight(channel.getHeatWeight());
+                BigDecimal platformWeight = HotspotTrendSnapshotCalculator.heatWeight(platform.getHeatWeight());
+                BigDecimal channelWeight = HotspotTrendSnapshotCalculator.heatWeight(channel.getHeatWeight());
                 BigDecimal credibility = channelCredibility(channel);
                 HotspotTrendSnapshotCalculator.HeatScoreCalculation score =
                         calculator.calculateHeatScoreFromRankScore(
@@ -1033,7 +1033,7 @@ public class HotspotIncrementalHeatRecalculationService {
         evidence.put("metricPercentile", scale(aggregate.metricPercentile()));
         evidence.put("momentum", scale(aggregate.momentum()));
         evidence.set("platformContributions", platformContributions(aggregate.platformContributions()));
-        evidence.put("heatVersion", HotspotTrendSnapshotCalculator.HEAT_ALGORITHM_VERSION);
+        evidence.remove("heatVersion");
         return JsonPayloads.toJsonString(evidence);
     }
 
@@ -1127,10 +1127,6 @@ public class HotspotIncrementalHeatRecalculationService {
         return value == null || value <= 0 ? 1800 : value;
     }
 
-    private BigDecimal positiveWeight(BigDecimal value) {
-        return value == null || value.compareTo(BigDecimal.ZERO) <= 0 ? BigDecimal.ONE : value;
-    }
-
     private BigDecimal nonNegative(BigDecimal value) {
         return value == null ? BigDecimal.ZERO : value.max(BigDecimal.ZERO).min(BigDecimal.valueOf(100));
     }
@@ -1157,6 +1153,10 @@ public class HotspotIncrementalHeatRecalculationService {
 
     private String clean(String value) {
         return value == null ? "" : value.trim().toLowerCase();
+    }
+
+    public int queueHeatBackfill() {
+        return hotspotItemMapper.queueHeatBackfill(currentTime().minusDays(ACTIVE_WINDOW_DAYS));
     }
 
     private LocalDateTime currentTime() {

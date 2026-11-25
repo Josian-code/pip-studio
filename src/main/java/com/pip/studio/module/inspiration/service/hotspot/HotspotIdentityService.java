@@ -110,17 +110,83 @@ public class HotspotIdentityService {
             "夺冠|获胜|当选|辞任|辞职|退役|宣布|发布|回应|开通|停运|暂停运营|恢复|发生|启动|通报|完成|发射|取消|打破纪录|获批|遇袭|逝世");
 
     public boolean isEventTitle(String title) {
-        String normalized = normalizeTitle(title);
-        return normalized.codePointCount(0, normalized.length()) >= 8 && EVENT_ACTION.matcher(normalized).find();
+        if (title == null || title.contains("?") || title.contains("？")) return false;
+        String normalized = normalizeEventTitle(title);
+        var action = EVENT_ACTION.matcher(normalized);
+        if (!action.find()) return false;
+        if (normalized.codePointCount(0, normalized.length()) >= 8) return true;
+        String subject = normalized.substring(0, action.start());
+        return subject.codePointCount(0, subject.length()) >= 2
+                && !GENERIC_SUBJECTS.contains(subject);
     }
 
+    private static final Set<String> GENERIC_SUBJECTS = Set.of(
+            "官方", "网友", "本人", "记者", "专家", "警方", "最新", "当事人", "工作室", "有关部门");
+
     public String eventTitleFingerprint(String title) {
-        if (!isEventTitle(title)) return titleFingerprint(title);
-        String normalized = java.text.Normalizer.normalize(title, java.text.Normalizer.Form.NFKC)
+        return isEventTitle(title) ? titleFingerprint(normalizeEventTitle(title)) : titleFingerprint(title);
+    }
+
+    private String normalizeEventTitle(String title) {
+        return java.text.Normalizer.normalize(title, java.text.Normalizer.Form.NFKC)
                 .replaceAll("[\\p{P}\\p{Z}]+", "")
                 .replace("今晨", "今早").replace("暂停运营", "停运")
-                .replace("宣布退役", "退役").replace("宣布辞职", "辞职");
-        return titleFingerprint(normalized);
+                .replace("宣布退役", "退役").replace("宣布辞职", "辞职")
+                .replaceAll("最新回应(了)?$", "回应").replaceAll("回应了$", "回应");
+    }
+
+    /**
+     * 判断两个标题是否描述同一事件，用于跨平台热点合并。
+     * 使用字符二元组 Dice 系数 ≥ 0.62，或包含度 ≥ 0.85 且较短标题足够长。
+     *
+     * @param a 标题 A
+     * @param b 标题 B
+     * @return 是否为同一事件
+     */
+    public boolean isSameEvent(String a, String b) {
+        if (a == null || b == null || a.isBlank() || b.isBlank()) return false;
+        String na = normalizeTitleForSimilarity(a);
+        String nb = normalizeTitleForSimilarity(b);
+        if (na.equals(nb)) return true;
+
+        Set<String> ga = bigrams(na);
+        Set<String> gb = bigrams(nb);
+        if (ga.size() < 4 || gb.size() < 4) return false;
+
+        if (hasNumberConflict(na, nb)) return false;
+
+        int intersection = (int) ga.stream().filter(gb::contains).count();
+        double dice = 2.0 * intersection / (ga.size() + gb.size());
+        if (dice >= 0.62) return true;
+
+        int minSize = Math.min(ga.size(), gb.size());
+        double containment = (double) intersection / minSize;
+        return containment >= 0.85 && minSize >= 6 && dice >= 0.45;
+    }
+
+    private String normalizeTitleForSimilarity(String title) {
+        String s = java.text.Normalizer.normalize(title, java.text.Normalizer.Form.NFKC).toLowerCase(Locale.ROOT);
+        s = s.replaceAll("^(独家视频|视频|现场直击|快讯|突发|最新|热议|直播|重磅)[丨|｜:：]?", "");
+        return s.replaceAll("[\\p{Punct}\\p{Z}]+", "");
+    }
+
+    private Set<String> bigrams(String text) {
+        Set<String> result = new java.util.HashSet<>();
+        if (text.length() < 2) return result;
+        for (int i = 0; i < text.length() - 1; i++) {
+            result.add(text.substring(i, i + 2));
+        }
+        return result;
+    }
+
+    private boolean hasNumberConflict(String a, String b) {
+        Set<String> na = new java.util.HashSet<>();
+        Set<String> nb = new java.util.HashSet<>();
+        java.util.regex.Matcher ma = java.util.regex.Pattern.compile("\\d+(?:\\.\\d+)?").matcher(a);
+        java.util.regex.Matcher mb = java.util.regex.Pattern.compile("\\d+(?:\\.\\d+)?").matcher(b);
+        while (ma.find()) na.add(ma.group());
+        while (mb.find()) nb.add(mb.group());
+        return !na.isEmpty() && !nb.isEmpty() && java.util.Collections.disjoint(na, nb);
     }
 
     /**
@@ -351,5 +417,19 @@ public class HotspotIdentityService {
         } catch (Exception ex) {
             throw new IllegalStateException("热点指纹生成失败", ex);
         }
+    }
+
+    /**
+     * 生成聚类标识，用于折叠展示时分组相似热点。
+     * 取标题归一化后的前 8 个字符。
+     *
+     * @param title 标题
+     * @return 聚类标识，如 "神舟24发射"
+     */
+    public String clusterKey(String title) {
+        if (title == null || title.isBlank()) return null;
+        String normalized = normalizeTitleForSimilarity(title);
+        int length = Math.min(8, normalized.length());
+        return normalized.substring(0, length);
     }
 }

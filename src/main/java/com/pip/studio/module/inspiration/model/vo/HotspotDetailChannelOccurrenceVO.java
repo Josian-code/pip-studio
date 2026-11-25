@@ -24,6 +24,12 @@ public class HotspotDetailChannelOccurrenceVO {
     @Schema(description = "渠道名称")
     String channelName;
 
+    @Schema(description = "该来源上的热点标题")
+    String title;
+
+    @Schema(description = "该来源上的热点摘要")
+    String summary;
+
     @Schema(description = "平台 key")
     String platformKey;
 

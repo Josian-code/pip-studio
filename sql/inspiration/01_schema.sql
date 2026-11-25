@@ -473,7 +473,7 @@ COMMENT ON COLUMN tb_inspiration_channel_item.f_current_rank_no IS '当前渠道
 COMMENT ON COLUMN tb_inspiration_channel_item.f_heat_available IS '来源是否提供可计算热度';
 COMMENT ON COLUMN tb_inspiration_channel_item.f_current_raw_heat_text IS '当前原始热度文本';
 COMMENT ON COLUMN tb_inspiration_channel_item.f_current_raw_heat_value IS '当前原始热度数值';
-COMMENT ON COLUMN tb_inspiration_channel_item.f_heat_score IS '当前来源热度分，范围 0-80；Heat V8 按原始排名、平台/渠道权重和渠道级可信度计算，在榜期间不做时间衰减';
+COMMENT ON COLUMN tb_inspiration_channel_item.f_heat_score IS '当前来源热度分，范围 0-80；按固定名次曲线和平台、渠道权重计算，在榜期间不做时间衰减';
 COMMENT ON COLUMN tb_inspiration_channel_item.f_metric_json IS '当前点赞、评论、转发等来源指标';
 COMMENT ON COLUMN tb_inspiration_channel_item.f_compliance_status IS '内容合规状态';
 COMMENT ON COLUMN tb_inspiration_channel_item.f_compliance_reason IS '内容合规原因';
@@ -566,7 +566,7 @@ COMMENT ON COLUMN tb_hotspot_item.f_title IS '归一化展示标题';
 COMMENT ON COLUMN tb_hotspot_item.f_summary IS '归一化展示摘要';
 COMMENT ON COLUMN tb_hotspot_item.f_primary_channel_item_id IS '主渠道事实 ID';
 COMMENT ON COLUMN tb_hotspot_item.f_source_channel_item_ids_json IS '所有来源渠道事实 ID 数组';
-COMMENT ON COLUMN tb_hotspot_item.f_heat_score IS '全网事件热度分，范围 0-215，取四个独立平台递减加权';
+COMMENT ON COLUMN tb_hotspot_item.f_heat_score IS '全网事件热度分，范围 0-250，按全部独立平台递减加权';
 COMMENT ON COLUMN tb_hotspot_item.f_heat_change IS '最近一次观测相对上一次统一热度分的变化';
 COMMENT ON COLUMN tb_hotspot_item.f_heat_score_time IS '当前统一热度分计算时间';
 COMMENT ON COLUMN tb_hotspot_item.f_channel_coverage_count IS '当前不同渠道覆盖数，由来源条目关联渠道后去重计算';

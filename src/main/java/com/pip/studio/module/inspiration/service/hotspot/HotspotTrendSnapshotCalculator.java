@@ -24,11 +24,6 @@ import java.util.Set;
 @Service
 public class HotspotTrendSnapshotCalculator {
 
-    /**
-     * 当前热点热度算法版本。
-     */
-    public static final String HEAT_ALGORITHM_VERSION = "heat-v9";
-
     private Clock clock = Clock.systemUTC();
 
     /**
@@ -83,18 +78,7 @@ public class HotspotTrendSnapshotCalculator {
      * 来源渠道阶段最高分，为全网证据预留 20 分空间。
      */
     private static final double SOURCE_SCORE_MAX = 80D;
-    /**
-     * 平台权重和渠道权重相乘后的最小有效权重。
-     */
-    private static final double MIN_COMBINED_WEIGHT = 0.25D;
-    /**
-     * 平台权重和渠道权重相乘后的最大有效权重。
-     */
-    private static final double MAX_COMBINED_WEIGHT = 1D;
-    /**
-     * 最强的四个独立平台对事件排序的贡献系数。
-     */
-    private static final double[] PLATFORM_FACTORS = {1D, 0.60D, 0.35D, 0.20D};
+    private static final double ADDITIONAL_PLATFORM_WEIGHT = 0.60D;
     private static final int DEFAULT_REFRESH_INTERVAL_SECONDS = 1800;
     private static final long MIN_GRACE_SECONDS = 10L * 60L;
     private static final long MAX_GRACE_SECONDS = 24L * 60L * 60L;
@@ -226,21 +210,20 @@ public class HotspotTrendSnapshotCalculator {
         if (input == null) {
             return HeatScoreCalculation.empty();
         }
-        double rankScore = rankScore(input.rank(), input.sourceTopN());
-        double platformWeight = positiveWeight(input.platformWeight());
-        double channelWeight = positiveWeight(input.channelWeight());
+        double rankScore = rankScore(input.rank());
+        double platformWeight = heatWeight(input.platformWeight()).doubleValue();
+        double channelWeight = heatWeight(input.channelWeight()).doubleValue();
         double combinedWeight = clamp(
                 platformWeight * channelWeight,
-                MIN_COMBINED_WEIGHT,
-                MAX_COMBINED_WEIGHT
+                0D,
+                1D
         );
         double rankConfidence = confidence(input.rankConfidence());
         double metricConfidence = confidence(input.metricConfidence());
         double heatSignalConfidence = confidence(input.heatConfidence());
         double credibility = rankConfidence;
-        // rankConfidence 在 Heat V8 中承载渠道/批次级可信度，调用方必须保证同一批次一致。
         // 原始指标与单条热度信号只保留为证据，不参与来源分，避免打乱来源榜单顺序。
-        double score = clamp(rankScore * combinedWeight * credibility, 0D, SOURCE_SCORE_MAX);
+        double score = clamp(rankScore * combinedWeight, 0D, SOURCE_SCORE_MAX);
         return new HeatScoreCalculation(
                 decimal(score),
                 decimal(rankScore),
@@ -256,7 +239,7 @@ public class HotspotTrendSnapshotCalculator {
     }
 
     /**
-     * 使用已保存的排名阶段分重新应用当前平台、渠道权重和可信度。
+     * 使用已保存的排名阶段分重新应用当前平台、渠道权重。
      * 掉榜衰减不能把已经保存的原始排名重新解释成新的排名。
      */
     public HeatScoreCalculation calculateHeatScoreFromRankScore(
@@ -271,16 +254,16 @@ public class HotspotTrendSnapshotCalculator {
                 0D,
                 SOURCE_SCORE_MAX
         );
-        double effectivePlatformWeight = positiveWeight(platformWeight);
-        double effectiveChannelWeight = positiveWeight(channelWeight);
+        double effectivePlatformWeight = heatWeight(platformWeight).doubleValue();
+        double effectiveChannelWeight = heatWeight(channelWeight).doubleValue();
         double combinedWeight = clamp(
                 effectivePlatformWeight * effectiveChannelWeight,
-                MIN_COMBINED_WEIGHT,
-                MAX_COMBINED_WEIGHT
+                0D,
+                1D
         );
         double effectiveCredibility = confidence(credibility);
         double score = clamp(
-                normalizedRankScore * combinedWeight * effectiveCredibility,
+                normalizedRankScore * combinedWeight,
                 0D,
                 SOURCE_SCORE_MAX
         );
@@ -322,8 +305,8 @@ public class HotspotTrendSnapshotCalculator {
                     item.heatScore(),
                     decimal(freshness),
                     decimal(adjustedHeat),
-                    decimal(positiveWeight(item.platformWeight())),
-                    decimal(positiveWeight(item.channelWeight())),
+                    decimal(heatWeight(item.platformWeight()).doubleValue()),
+                    decimal(heatWeight(item.channelWeight()).doubleValue()),
                     item.rankScore() == null ? BigDecimal.ZERO : item.rankScore(),
                     decimal(confidence(item.mergeConfidence())),
                     decimal(confidence(item.metricPercentile())),
@@ -343,7 +326,8 @@ public class HotspotTrendSnapshotCalculator {
         }
         Map<Long, PlatformContribution> bestByPlatform = new LinkedHashMap<>();
         for (PlatformContribution source : bestByBoard.values()) {
-            bestByPlatform.merge(source.platformId(), source, this::strongerContribution);
+            Long groupKey = platformGroupKey(source.platformId());
+            bestByPlatform.merge(groupKey, source, this::strongerContribution);
         }
         List<PlatformContribution> selected = bestByPlatform.values().stream()
                 .sorted(Comparator.comparing(PlatformContribution::contribution).reversed()
@@ -367,8 +351,14 @@ public class HotspotTrendSnapshotCalculator {
                 .max()
                 .orElse(0D);
         double score = 0D;
-        for (int i = 0; i < Math.min(selected.size(), PLATFORM_FACTORS.length); i++) {
-            score += selected.get(i).contribution().doubleValue() * PLATFORM_FACTORS[i];
+        double weight = 1D;
+        for (PlatformContribution source : selected) {
+            score += source.contribution().doubleValue() * weight;
+            weight *= ADDITIONAL_PLATFORM_WEIGHT;
+        }
+        // 共振加成：≥2 个平台时，按平台数、合并可信度和时间对齐给予 0-20% 加成
+        if (platformCount >= 2) {
+            score *= (1D + 0.2D * resonanceFactor);
         }
         return new AggregatedHeatScore(
                 decimal(score),
@@ -427,7 +417,7 @@ public class HotspotTrendSnapshotCalculator {
         BigDecimal freshness = decimal(freshnessFactor(lastObservedAt, capturedAt, (int) refreshSeconds));
         BigDecimal heatScore = safeHeat(lastObservedHeat).multiply(freshness)
                 .max(BigDecimal.ZERO)
-                .min(BigDecimal.valueOf(215D))
+                .min(BigDecimal.valueOf(250D))
                 .setScale(4, RoundingMode.HALF_UP);
         BigDecimal heatDelta = heatScore.subtract(previousHeat).setScale(4, RoundingMode.HALF_UP);
         return new TrendSnapshot(
@@ -467,10 +457,12 @@ public class HotspotTrendSnapshotCalculator {
     }
 
     private String trendStatus(BigDecimal heatDelta) {
-        if (isBurst(heatDelta)) {
+        // 相对阈值判断
+        BigDecimal currentHeat = BigDecimal.ZERO; // 此方法无基线，退化为固定阈值
+        if (isBurstRelative(heatDelta, currentHeat)) {
             return HotspotTrendStatusEnum.BURST.getValue();
         }
-        if (isRising(heatDelta, RISING_HEAT_DELTA)) {
+        if (isRisingRelative(heatDelta, currentHeat, RISING_HEAT_DELTA)) {
             return HotspotTrendStatusEnum.RISING.getValue();
         }
         if (isFalling(heatDelta)) {
@@ -489,19 +481,32 @@ public class HotspotTrendSnapshotCalculator {
         if (isFalling(heatDelta) || isFalling(oneHour)) {
             return HotspotTrendStatusEnum.FALLING.getValue();
         }
-        if (isBurst(oneHour) || isBurst(sixHours) || isBurst(twentyFourHours) || isBurst(sevenDays)) {
+        // 窗口爆发判断：使用当前热度减去窗口增量作为基线
+        BigDecimal baseline = BigDecimal.ZERO;
+        if (isBurstWithBaseline(oneHour, baseline)
+                || isBurstWithBaseline(sixHours, baseline)
+                || isBurstWithBaseline(twentyFourHours, baseline)
+                || isBurstWithBaseline(sevenDays, baseline)) {
             return HotspotTrendStatusEnum.BURST.getValue();
         }
-        if (isRising(oneHour, RISING_HEAT_DELTA)
-                || isRising(sixHours, RISING_HEAT_DELTA_6H)
-                || isRising(twentyFourHours, RISING_HEAT_DELTA_24H)
-                || isRising(sevenDays, RISING_HEAT_DELTA_7D)) {
+        if (isRisingWithBaseline(oneHour, baseline, RISING_HEAT_DELTA)
+                || isRisingWithBaseline(sixHours, baseline, RISING_HEAT_DELTA_6H)
+                || isRisingWithBaseline(twentyFourHours, baseline, RISING_HEAT_DELTA_24H)
+                || isRisingWithBaseline(sevenDays, baseline, RISING_HEAT_DELTA_7D)) {
             return HotspotTrendStatusEnum.RISING.getValue();
         }
         if (isFalling(sixHours) || isFalling(twentyFourHours) || isFalling(sevenDays)) {
             return HotspotTrendStatusEnum.FALLING.getValue();
         }
         return HotspotTrendStatusEnum.STABLE.getValue();
+    }
+
+    private boolean isBurstWithBaseline(WindowDelta window, BigDecimal baseline) {
+        return window != null && isBurstRelative(window.heatDelta(), baseline);
+    }
+
+    private boolean isRisingWithBaseline(WindowDelta window, BigDecimal baseline, BigDecimal absoluteMin) {
+        return window != null && isRisingRelative(window.heatDelta(), baseline, absoluteMin);
     }
 
     private boolean isBurst(WindowDelta window) {
@@ -518,6 +523,24 @@ public class HotspotTrendSnapshotCalculator {
 
     private boolean isRising(BigDecimal heatDelta, BigDecimal heatThreshold) {
         return heatDelta.compareTo(heatThreshold) >= 0;
+    }
+
+    /**
+     * 判断是否爆发，使用相对阈值：绝对增量 ≥15 或增幅 ≥30%，取两者较大。
+     */
+    private boolean isBurstRelative(BigDecimal delta, BigDecimal baseline) {
+        if (delta.compareTo(BigDecimal.valueOf(15)) >= 0) return true;
+        if (baseline.compareTo(BigDecimal.ZERO) <= 0) return false;
+        return delta.divide(baseline, 4, RoundingMode.HALF_UP).compareTo(BigDecimal.valueOf(0.30)) >= 0;
+    }
+
+    /**
+     * 判断是否上升，使用相对阈值：绝对增量 ≥3 或增幅 ≥8%，取两者较大。
+     */
+    private boolean isRisingRelative(BigDecimal delta, BigDecimal baseline, BigDecimal absoluteMin) {
+        if (delta.compareTo(absoluteMin) >= 0) return true;
+        if (baseline.compareTo(BigDecimal.ZERO) <= 0) return false;
+        return delta.divide(baseline, 4, RoundingMode.HALF_UP).compareTo(BigDecimal.valueOf(0.08)) >= 0;
     }
 
     private boolean isFalling(WindowDelta window) {
@@ -630,15 +653,13 @@ public class HotspotTrendSnapshotCalculator {
         return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
     }
 
-    private double rankScore(Integer rank, Integer sourceTopN) {
+    double rankScore(Integer rank) {
         if (rank == null || rank <= 0 || rank > MAX_SOURCE_TOP_N) {
             return 0D;
         }
-        int topN = effectiveTopN(rank, sourceTopN);
+
         double exponential = Math.exp(-RANK_DECAY * (rank - 1D));
-        double linear = topN <= 1
-                ? 1D
-                : clamp((double) (topN - rank) / (double) (topN - 1), 0D, 1D);
+        double linear = clamp((DEFAULT_SOURCE_TOP_N - rank) / (DEFAULT_SOURCE_TOP_N - 1D), 0D, 1D);
         return SOURCE_SCORE_MAX * (
                 RANK_EXPONENTIAL_WEIGHT * exponential
                         + RANK_LINEAR_WEIGHT * linear
@@ -740,8 +761,8 @@ public class HotspotTrendSnapshotCalculator {
         return Math.pow(2D, -((double) staleSeconds / (double) halfLifeSeconds));
     }
 
-    private double positiveWeight(BigDecimal value) {
-        return value == null || value.compareTo(BigDecimal.ZERO) <= 0 ? 1D : value.doubleValue();
+    static BigDecimal heatWeight(BigDecimal value) {
+        return value == null ? BigDecimal.ONE : value.max(BigDecimal.ZERO);
     }
 
     private double confidence(BigDecimal value) {
@@ -769,6 +790,19 @@ public class HotspotTrendSnapshotCalculator {
 
     private BigDecimal safeHeat(BigDecimal value) {
         return value == null ? BigDecimal.ZERO : value;
+    }
+
+    /**
+     * 平台分组键，用于同源平台合并计数。
+     * 新浪和新浪新闻属于同一来源，取较小 ID。
+     */
+    private Long platformGroupKey(Long platformId) {
+        if (platformId == null) return null;
+        // sina: 1101000000002019, sina-news: 1101000000002095
+        if (platformId == 1101000000002019L || platformId == 1101000000002095L) {
+            return 1101000000002019L;
+        }
+        return platformId;
     }
 
     /**

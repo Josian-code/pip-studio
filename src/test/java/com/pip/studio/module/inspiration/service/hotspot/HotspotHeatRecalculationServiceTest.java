@@ -38,7 +38,6 @@ class HotspotHeatRecalculationServiceTest {
         assertThat(result.skipReason()).isEqualTo("lock_busy");
         verify(hotspotItemMapper, never()).hasGlobalHeatRecalculationDue(
                 org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.any()
         );
         verifyNoInteractions(hotspotCacheService);
@@ -49,8 +48,7 @@ class HotspotHeatRecalculationServiceTest {
         when(hotspotItemMapper.tryLockGlobalHeatRecalculation()).thenReturn(true);
         when(hotspotItemMapper.hasGlobalHeatRecalculationDue(
                 LocalDateTime.of(2026, 7, 12, 8, 3, 47),
-                LocalDateTime.of(2026, 7, 19, 8, 0),
-                HotspotTrendSnapshotCalculator.HEAT_ALGORITHM_VERSION
+                LocalDateTime.of(2026, 7, 19, 8, 0)
         )).thenReturn(false);
 
         HotspotHeatRecalculationService.RecalculationResult result =
@@ -59,7 +57,6 @@ class HotspotHeatRecalculationServiceTest {
         assertThat(result.skipped()).isTrue();
         assertThat(result.skipReason()).isEqualTo("window_completed");
         verify(hotspotItemMapper, never()).recalculateGlobalHeat(
-                org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.any()
         );
@@ -73,13 +70,11 @@ class HotspotHeatRecalculationServiceTest {
         when(hotspotItemMapper.tryLockGlobalHeatRecalculation()).thenReturn(true);
         when(hotspotItemMapper.hasGlobalHeatRecalculationDue(
                 cutoffTime,
-                LocalDateTime.of(2026, 7, 19, 8, 0),
-                HotspotTrendSnapshotCalculator.HEAT_ALGORITHM_VERSION
+                LocalDateTime.of(2026, 7, 19, 8, 0)
         )).thenReturn(true);
         when(hotspotItemMapper.recalculateGlobalHeat(
                 cutoffTime,
-                calculatedAt,
-                HotspotTrendSnapshotCalculator.HEAT_ALGORITHM_VERSION
+                calculatedAt
         )).thenReturn(2384);
 
         HotspotHeatRecalculationService.RecalculationResult result =
@@ -95,15 +90,13 @@ class HotspotHeatRecalculationServiceTest {
         when(hotspotItemMapper.tryLockGlobalHeatRecalculation()).thenReturn(true);
         when(hotspotItemMapper.recalculateGlobalHeat(
                 LocalDateTime.of(2026, 7, 12, 8, 0),
-                LocalDateTime.of(2026, 7, 19, 8, 0),
-                HotspotTrendSnapshotCalculator.HEAT_ALGORITHM_VERSION
+                LocalDateTime.of(2026, 7, 19, 8, 0)
         )).thenReturn(5);
 
         HotspotHeatRecalculationService.RecalculationResult result = service().forceRecalculate();
 
         assertThat(result.updatedCount()).isEqualTo(5);
         verify(hotspotItemMapper, never()).hasGlobalHeatRecalculationDue(
-                org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.any()
         );

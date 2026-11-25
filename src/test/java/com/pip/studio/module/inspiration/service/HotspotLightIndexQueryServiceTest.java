@@ -154,7 +154,6 @@ class HotspotLightIndexQueryServiceTest {
         assertThat(row.getPlatformChannels().getFirst().getMetricJson()).isEqualTo("{\"points\":128}");
         assertThat(row.getHeatEvidence().getMetricJson()).isEqualTo("{\"points\":128}");
         assertThat(row.getHeatScore()).isEqualTo(91.25D);
-        assertThat(row.getHeatVersion()).isEqualTo("heat-v9");
         assertThat(row.getPublishedAt()).isEqualTo("2026-07-01T08:00:00Z");
         assertThat(row.getFirstSeenAt()).isEqualTo("2026-07-01T08:00:00Z");
         assertThat(row.getLastSeenAt()).isEqualTo("2026-07-01T08:30:00Z");

@@ -94,7 +94,7 @@ class HotspotTrendServiceTest {
     void appendPointTrimsSixHourWindowToSeventyTwoPointsAndUsesTtl() {
         List<HotspotTrendService.TrendCachePoint> existing = new ArrayList<>();
         for (int i = 0; i < 72; i++) {
-            existing.add(new HotspotTrendService.TrendCachePoint("2026-07-05T00:" + i, "hn", i, 10D + i, 10D + i, 0D, 0, "stable", false, "", "heat-v1"));
+            existing.add(new HotspotTrendService.TrendCachePoint("2026-07-05T00:" + i, "hn", i, 10D + i, 10D + i, 0D, 0, "stable", false, ""));
         }
         when(cacheService.getJson(RedisConstant.HOTSPOT_TREND_6H + "hotspot:ai", HotspotTrendService.TrendCachePayload.class))
                 .thenReturn(Optional.of(new HotspotTrendService.TrendCachePayload(existing)));
@@ -112,8 +112,7 @@ class HotspotTrendServiceTest {
                 120D,
                 null,
                 -3,
-                "",
-                "heat-v1"
+                ""
         ));
 
         ArgumentCaptor<HotspotTrendService.TrendCachePayload> payloadCaptor = ArgumentCaptor.forClass(HotspotTrendService.TrendCachePayload.class);
@@ -128,7 +127,7 @@ class HotspotTrendServiceTest {
     void appendPointDetectsSurgeWhenHeatRisesQuickly() {
         when(cacheService.getJson(RedisConstant.HOTSPOT_TREND_6H + "hotspot:ai", HotspotTrendService.TrendCachePayload.class))
                 .thenReturn(Optional.of(new HotspotTrendService.TrendCachePayload(List.of(
-                        new HotspotTrendService.TrendCachePoint("2026-07-05T01:00", "hn", 8, 10D, 10D, 0D, 0, "stable", false, "", "heat-v1")
+                        new HotspotTrendService.TrendCachePoint("2026-07-05T01:00", "hn", 8, 10D, 10D, 0D, 0, "stable", false, "")
                 ))));
         when(cacheService.getJson(RedisConstant.HOTSPOT_TREND_24H + "hotspot:ai", HotspotTrendService.TrendCachePayload.class))
                 .thenReturn(Optional.empty());
@@ -144,8 +143,7 @@ class HotspotTrendServiceTest {
                 95D,
                 null,
                 -6,
-                "",
-                "heat-v1"
+                ""
         ));
 
         ArgumentCaptor<HotspotTrendService.TrendCachePayload> payloadCaptor = ArgumentCaptor.forClass(HotspotTrendService.TrendCachePayload.class);
@@ -155,33 +153,6 @@ class HotspotTrendServiceTest {
         assertThat(latest.trendStatus()).isEqualTo("burst");
         assertThat(latest.surge()).isTrue();
         assertThat(latest.surgeReason()).contains("85");
-    }
-
-    @Test
-    void appendPointDefaultsMissingHeatVersionToHeatV7() {
-        when(cacheService.getJson(RedisConstant.HOTSPOT_TREND_6H + "hotspot:v3", HotspotTrendService.TrendCachePayload.class))
-                .thenReturn(Optional.empty());
-        when(cacheService.getJson(RedisConstant.HOTSPOT_TREND_24H + "hotspot:v3", HotspotTrendService.TrendCachePayload.class))
-                .thenReturn(Optional.empty());
-        when(cacheService.getJson(RedisConstant.HOTSPOT_TREND_7D + "hotspot:v3", HotspotTrendService.TrendCachePayload.class))
-                .thenReturn(Optional.empty());
-
-        service().appendPoint(new HotspotTrendService.TrendPointInput(
-                "hotspot:v3",
-                "weibo-hot",
-                "2026-07-05T01:05",
-                1,
-                1000000D,
-                980D,
-                null,
-                0,
-                "",
-                ""
-        ));
-
-        ArgumentCaptor<HotspotTrendService.TrendCachePayload> payloadCaptor = ArgumentCaptor.forClass(HotspotTrendService.TrendCachePayload.class);
-        verify(cacheService).setJson(eq(RedisConstant.HOTSPOT_TREND_6H + "hotspot:v3"), payloadCaptor.capture(), eq(Duration.ofHours(12)));
-        assertThat(payloadCaptor.getValue().points().getLast().heatVersion()).isEqualTo("heat-v9");
     }
 
     @Test
@@ -204,7 +175,6 @@ class HotspotTrendServiceTest {
                 95D,
                 null,
                 0,
-                "",
                 ""
         ));
 
@@ -238,7 +208,6 @@ class HotspotTrendServiceTest {
                 -32.5D,
                 0,
                 "falling",
-                "heat-v8",
                 "off_board",
                 "missing_from_successful_fetch",
                 1
@@ -284,7 +253,6 @@ class HotspotTrendServiceTest {
 
         assertThat(result.getTimeRange()).isEqualTo("24h");
         assertThat(result.getCacheStatus()).isEqualTo("empty");
-        assertThat(result.getHeatVersion()).isEqualTo("heat-v9");
         verify(cacheService).getJson(RedisConstant.HOTSPOT_TREND_24H + "hotspot:custom", HotspotTrendService.TrendCachePayload.class);
     }
 
@@ -415,8 +383,7 @@ class HotspotTrendServiceTest {
                                 0,
                                 "stable",
                                 false,
-                                "",
-                                "heat-v1"
+                                ""
                         ),
                         new HotspotTrendService.TrendCachePoint(
                                 "2026-07-06T12:05",
@@ -428,8 +395,7 @@ class HotspotTrendServiceTest {
                                 -5,
                                 "burst",
                                 true,
-                                "heat delta 60 in short trend window",
-                                "heat-v1"
+                                "heat delta 60 in short trend window"
                         )
                 ))));
 
@@ -456,8 +422,7 @@ class HotspotTrendServiceTest {
                                 -4,
                                 "burst",
                                 false,
-                                "",
-                                "heat-v1"
+                                ""
                         )
                 ))));
         HotspotTrendForm form = new HotspotTrendForm();
@@ -490,8 +455,7 @@ class HotspotTrendServiceTest {
                                 -5,
                                 "burst",
                                 true,
-                                "heat delta 60 in short trend window",
-                                "heat-v1"
+                                "heat delta 60 in short trend window"
                         )
                 ))));
         HotspotTrendForm form = new HotspotTrendForm();

@@ -23,6 +23,12 @@ public class InspirationAdminCommandFacade {
     private final com.pip.studio.module.inspiration.service.ops.InspirationNewsConfigService configService;
     private final com.pip.studio.module.inspiration.service.admin.InspirationAdminSystemQueryService systemQueryService;
 
+    private final com.pip.studio.module.inspiration.service.hotspot.HotspotIncrementalHeatRecalculationService heatService;
+
+    public int queueHeatBackfill() {
+        return heatService.queueHeatBackfill();
+    }
+
     /** 保存当前灵感系统策略，返回已校验的完整运营视图。 */
     public InspirationAdminConfigProfileVO saveConfig(InspirationAdminConfigSaveForm form, Long operatorUserId) {
         return systemQueryService.toProfile(configService.saveCurrent(form, operatorUserId));

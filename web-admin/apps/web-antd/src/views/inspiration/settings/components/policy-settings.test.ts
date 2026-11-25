@@ -3,6 +3,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AdminProfile } from '#/features/inspiration/api';
 import PolicySettings from './policy-settings.vue';
 
+const queueHeatBackfill = vi.hoisted(() => vi.fn().mockResolvedValue(3));
+vi.mock('#/features/inspiration/api', () => ({ queueHeatBackfill }));
+
 const field = {
   path: 'scheduledEnabled',
   group: '自动采集',
@@ -94,6 +97,8 @@ describe('policy settings navigation', () => {
     await nextTick();
     expect(root.textContent).toContain('每轮更新热点上限');
     expect(root.textContent).not.toContain('单次渠道上限');
+    [...root.querySelectorAll('button')].find((button) => button.textContent === '重算近七天热度')!.click();
+    await vi.waitFor(() => expect(queueHeatBackfill).toHaveBeenCalledOnce());
     root
       .querySelector<HTMLButtonElement>('[aria-label="编辑热榜更新"]')!
       .click();
