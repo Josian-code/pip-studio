@@ -294,8 +294,8 @@ describe("IdeasPageView hotspot detail actions", () => {
         },
         industries: [],
         channelOccurrences: [
-          { id: 601, channelName: "实时热搜", platformKey: "weibo", platformName: "微博", title: "神舟二十四号发射成功", latestRank: 1 },
-          { id: 602, channelName: "热榜", platformKey: "douyin", platformName: "抖音", title: "神24发射圆满成功", latestRank: 3 },
+          { id: 601, channelName: "实时热搜", platformKey: "weibo", platformName: "微博", title: "神舟二十四号发射成功", latestRank: 1, latestRawHotText: " Unavailable " },
+          { id: 602, channelName: "热榜", platformKey: "douyin", platformName: "抖音", title: "神24发射圆满成功", latestRank: 3, latestRawHotText: "unavaliable" },
         ],
       },
       hotspotSourceItemId: 602,
@@ -306,9 +306,14 @@ describe("IdeasPageView hotspot detail actions", () => {
     const header = document.body.querySelector(".ideas-detail-header-context")?.textContent || "";
     expect(header).toBe("热点榜");
     expect(document.body.querySelector(".ideas-detail-heading h3")?.textContent).toBe("神24发射圆满成功");
+    expect(Array.from(document.body.querySelectorAll(".ideas-source-tab-meta > span:nth-child(2) strong"), el => el.textContent))
+      .toEqual(["暂无", "暂无"]);
     expect(document.body.textContent).toContain("2 个来源 · 2 个平台共振");
     expect(document.body.querySelector(".ideas-news-rank-number")?.textContent).toBe("1");
-    expect(document.body.querySelector(".ideas-news-rank-resonance")?.textContent).toContain("2 源共振");
+    expect(document.body.querySelector(".ideas-news-rank-tile")?.textContent).not.toContain("共振");
+    const detailTile = document.body.querySelector(".ideas-detail-rank-tile");
+    expect(detailTile).toBeTruthy();
+    expect(detailTile?.textContent).not.toContain("共振");
   });
 
   it("renders backend hotspot detail facts in the detail modal", async () => {
@@ -431,10 +436,12 @@ describe("IdeasPageView hotspot detail actions", () => {
     expect(document.body.querySelectorAll(".ideas-source-tab")).toHaveLength(1);
     expect(document.body.querySelector(".ideas-source-tab")?.textContent).toContain("可阅读");
     expect(document.body.querySelector(".ideas-source-tab-meta")?.textContent).toContain("来源排名#1");
-    expect(document.body.querySelector(".ideas-source-tab-meta")?.textContent).toContain("原始热度128 积分");
-    const topRawHeat = document.body.querySelector(".ideas-detail-signal-raw")?.textContent?.replace(/\s+/g, "");
-    const sourceRawHeat = document.body.querySelector(".ideas-source-tab-meta .is-heat")?.textContent?.replace(/\s+/g, "");
-    expect(topRawHeat).toBe(sourceRawHeat);
+    const rows = document.body.querySelectorAll(".ideas-source-tab-meta > span");
+    expect(Array.from(rows, row => row.querySelector("small")?.textContent))
+      .toEqual(["来源排名", "原始热度", "发布时间"]);
+    expect(rows[1]?.querySelector("strong")?.textContent).toBe("128 points");
+    expect(document.body.querySelector(".ideas-detail-signal")?.textContent).not.toContain("原始热度");
+    expect(document.body.querySelectorAll(".ideas-detail-signal > div")).toHaveLength(3);
     expect(document.body.querySelector(".ideas-source-toolbar")).toBeNull();
     expect(document.body.querySelector(".ideas-source-meta")).toBeNull();
     expect(document.body.querySelector(".ideas-source-identity")).toBeNull();
@@ -739,6 +746,7 @@ describe("IdeasPageView hotspot detail actions", () => {
         coverConfidence: 0.95,
       },
       heatScore: 92.6,
+      firstSeenAt: "2026-06-30T08:00:00Z",
       lastSeenAt: "2026-07-02T09:15:00",
       rankDelta1h: 6,
       trendStatus: "rising",
@@ -764,138 +772,45 @@ describe("IdeasPageView hotspot detail actions", () => {
     expect(document.body.textContent).toContain("平台");
     expect(document.body.textContent).toContain("Hacker News");
     expect(document.body.textContent).toContain("热榜");
-    expect(document.body.textContent).toContain("Top");
-    expect(document.body.textContent).toContain("发布时间");
-    expect(document.body.textContent).toContain("更新时间");
-    expect(document.body.querySelector(".ideas-card-facts .is-updated dd")?.textContent)
-      .toContain("2026-07-02");
-    expect(document.body.textContent).toContain("原始热度");
-    expect(document.body.textContent).toContain("积分");
-    expect(document.body.textContent).toContain("128");
-    expect(document.body.textContent).toContain("浏览");
-    expect(document.body.textContent).toContain("2,048");
+    const facts = document.body.querySelector(".ideas-card-facts");
+    expect(facts?.querySelector(".ideas-platform-fact")?.textContent).toBe("Hacker News · Top");
+    expect(facts?.querySelector(".is-time dt")?.textContent).toBe("热点时间");
+    expect(facts?.querySelector(".is-time dd")?.textContent).toContain("2026-06-30");
+    expect(facts?.textContent).not.toMatch(/发布时间|更新时间/);
+    expect(document.body.textContent).not.toContain("原始热度");
     expect(document.body.textContent).toContain("2026-07-01");
-    expect(document.body.textContent).toContain("全网热度 92.6");
+    expect(document.body.querySelector(".ideas-news-primary-signal strong")?.textContent).toBe("92.6");
     expect(document.body.textContent).not.toContain("平台热度");
-    expect(document.body.querySelector(".ideas-platform-fact .platform-avatar")).toBeNull();
+    expect(document.body.querySelector(".ideas-platform-fact .platform-avatar.is-tiny")).toBeTruthy();
     expect(
       document.body.querySelector(".ideas-detail-header-context .platform-avatar")
     ).toBeNull();
     expect(document.body.textContent).toContain("近 1 小时上升 6 位");
-    const rawSignalText = document.body
-      .querySelector(".ideas-detail-signal-raw")
-      ?.textContent?.replace(/\s+/g, "");
-    expect(rawSignalText).not.toContain("原始热度原始热度");
     expect(document.body.querySelector(".ideas-news-rank-tile .ideas-news-rank-number")).toBeTruthy();
     expect(document.body.querySelector(".ideas-news-row .hotspot-cover")).toBeNull();
     expect(document.body.textContent).not.toContain("封面覆盖");
     expect(document.body.textContent).not.toContain("缓存 fallback");
   });
 
-  it("qualifies a generic heat metric with the platform name", async () => {
-    mountView(
-      {
-        id: 101,
-        title: "微博实时热搜",
-        summary: "微博平台热点。",
-        source: "微博",
-        platformChannels: [
-          {
-            platformName: "微博",
-            channelName: "实时热搜",
-            metricJson: "{\"hot\":1380000}",
-          },
-        ],
-      },
-      () => {}
-    );
-
+  it.each([
+    { metricJson: '{"hot":1380000}' },
+    { metricType: "points", rawHeatText: "128 points" },
+    { rawHeatValue: 128 },
+    {},
+  ])("shows the hotlist channel and omits the raw heat row for %o", async (metrics) => {
+    const { host } = mountView({
+      id: 101,
+      title: "热点标题",
+      platformChannels: [{ platformName: "微博", channelName: "实时热搜", ...metrics }],
+    }, () => {}, {}, undefined, undefined, undefined, { activePlatform: "platform:1011" });
     await nextTick();
 
-    const rawMetrics = document.body.querySelector(".ideas-raw-metrics");
-    const text = rawMetrics?.textContent?.replace(/\s+/g, "") || "";
-    expect(text).toContain("原始热度微博热度138万");
-    expect(text).not.toContain("hot");
-    expect(text.match(/原始热度/g)).toHaveLength(1);
-  });
-
-  it("renders raw heat metric names and units in Chinese", async () => {
-    mountView(
-      {
-        id: 101,
-        title: "Hacker News 热点",
-        summary: "英文来源指标。",
-        source: "Hacker News",
-        platformChannels: [
-          {
-            platformName: "Hacker News",
-            channelName: "Top",
-            metricType: "points",
-            rawHeatText: "128 points",
-          },
-        ],
-      },
-      () => {}
-    );
-
-    await nextTick();
-
-    const rawMetricsText = document.body.querySelector(".ideas-raw-metrics")?.textContent || "";
-    expect(rawMetricsText).toContain("积分");
-    expect(rawMetricsText).toContain("128");
-    expect(rawMetricsText).not.toContain("points");
-  });
-
-  it("labels a raw numeric fallback instead of rendering a bare number", async () => {
-    mountView(
-      {
-        id: 101,
-        title: "未声明指标的热点",
-        summary: "来源只返回了原始数值。",
-        source: "测试平台",
-        platformChannels: [
-          {
-            platformName: "测试平台",
-            channelName: "热榜",
-            rawHeatValue: 128,
-          },
-        ],
-      },
-      () => {}
-    );
-
-    await nextTick();
-
-    const rawMetricsText = document.body.querySelector(".ideas-raw-metrics")?.textContent || "";
-    expect(rawMetricsText).toContain("测试平台热度");
-    expect(rawMetricsText).toContain("128");
-  });
-
-  it("does not expose custom fallback metric labels", async () => {
-    mountView(
-      {
-        id: 101,
-        title: "自定义热度指标",
-        summary: "未知指标也使用中文兜底。",
-        source: "测试平台",
-        platformChannels: [
-          {
-            platformName: "测试平台",
-            channelName: "热榜",
-            metricJson: "{\"custom_score\":256}",
-          },
-        ],
-      },
-      () => {}
-    );
-
-    await nextTick();
-
-    const rawMetricsText = document.body.querySelector(".ideas-raw-metrics")?.textContent || "";
-    expect(rawMetricsText).toContain("暂无原始指标");
-    expect(rawMetricsText).not.toContain("自定义");
-    expect(rawMetricsText).not.toContain("256");
-    expect(rawMetricsText).not.toContain("custom_score");
+    const card = host.querySelector(".ideas-news-row");
+    expect(card?.querySelector(".is-platform dt")?.textContent).toBe("来源");
+    expect(card?.querySelector(".ideas-source-name")?.textContent).toBe("微博 · 实时热搜");
+    expect(card?.querySelector(".ideas-source-name .platform-avatar.is-tiny")).toBeTruthy();
+    expect(card?.textContent).not.toContain("热榜渠道");
+    expect(card?.textContent).not.toMatch(/原始热度|暂无原始指标|138万|128/);
   });
 
   it("keeps original and topic actions separate from the card detail click", async () => {
@@ -962,8 +877,8 @@ describe("IdeasPageView hotspot detail actions", () => {
     expect(document.body.textContent).toContain("观察");
     expect(document.body.textContent).toContain("暂未形成趋势");
     expect(document.body.textContent).toContain("全网排名");
-    expect(document.body.querySelector(".ideas-news-signal .is-rank")?.textContent).toContain("未记录");
-    expect(document.body.querySelector(".ideas-news-signal .is-rank")?.textContent).not.toContain("#3");
+    expect(document.body.querySelector(".ideas-news-primary-signal strong")?.textContent).toBe("65.31");
+    expect(document.body.querySelector(".ideas-news-primary-signal")?.textContent).not.toContain("#3");
     expect(document.body.textContent).not.toContain("+5%");
     expect(document.body.textContent).not.toContain("+9%");
     expect(document.body.textContent).not.toContain("排名信号");
@@ -979,20 +894,38 @@ describe("IdeasPageView hotspot detail actions", () => {
         summary: "跨平台归一化后的热点。",
         source: "Hacker News",
         heatRankNo: 17,
+        heatScore: 136.42,
+        sourceLabels: ["Hacker News · Top", "微博 · 热搜", "微博 · 要闻"],
         rankNo: 3,
         platformChannels: [{ platformName: "Hacker News", channelName: "Top", rankNo: 3 }],
       },
-      (_item, rankScope) => detailScopes.push(rankScope)
+      (_item, rankScope) => detailScopes.push(rankScope),
+      { channels: [
+        { label: "Hacker News · Top", platformLogoUrl: "/logos/hn.png" },
+        { label: "微博 · 热搜", platformLogoUrl: "/logos/weibo.png" },
+        { label: "微博 · 要闻", platformLogoUrl: "/logos/weibo.png" },
+      ] }
     );
 
     await nextTick();
 
-    const rankSignal = document.body.querySelector(".ideas-news-signal .is-rank");
-    expect(rankSignal?.textContent).toContain("全网排名");
-    expect(rankSignal?.textContent).toContain("#17");
-    expect(rankSignal?.textContent).not.toContain("#3");
+    const rankSignal = document.body.querySelector(".ideas-news-primary-signal");
+    const sources = [...document.body.querySelectorAll(".ideas-platform-fact .ideas-source-name")];
+    expect(sources.map((source) => source.textContent)).toEqual(["Hacker News · Top", "微博 · 热搜", "微博 · 要闻"]);
+    expect(sources.map((source) => source.querySelector("img")?.getAttribute("src")))
+      .toEqual(["/logos/hn.png", "/logos/weibo.png", "/logos/weibo.png"]);
+    expect(document.body.querySelector(".ideas-card-facts .is-channel")).toBeNull();
+    expect(document.body.querySelector(".ideas-news-rank-number")?.textContent).toBe("17");
+    expect(rankSignal?.querySelector("span")?.textContent).toBe("全网热度");
+    expect(rankSignal?.querySelector("strong")?.textContent).toBe("136.42");
     document.body.querySelector<HTMLElement>(".ideas-news-row")?.click();
     expect(detailScopes).toEqual(["global"]);
+  });
+
+  it.each([[undefined, "未记录"], [0, "0"]] as const)("renders global heat %s as %s", async (heatScore, expected) => {
+    mountView({ id: 101, title: "热点", heatRankNo: 17, heatScore }, () => {});
+    await nextTick();
+    expect(document.body.querySelector(".ideas-news-primary-signal strong")?.textContent).toBe(expected);
   });
 
   it("uses the selected platform rank instead of the global heat rank", async () => {
@@ -1019,7 +952,7 @@ describe("IdeasPageView hotspot detail actions", () => {
 
     await nextTick();
 
-    const rankSignal = document.body.querySelector(".ideas-news-signal .is-rank");
+    const rankSignal = document.body.querySelector(".ideas-news-primary-signal");
     expect(rankSignal?.textContent).toContain("平台排名");
     expect(rankSignal?.textContent).toContain("#3");
     expect(rankSignal?.textContent).not.toContain("#17");

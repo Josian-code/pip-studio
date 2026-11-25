@@ -37,6 +37,7 @@ export interface InspirationIdea extends InspirationRecord {
   platformLogoUrl?: string | undefined;
   platformName?: string | undefined;
   platformChannels?: InspirationRecord[] | undefined;
+  sourceLabels?: string[] | undefined;
   rankDelta?: number | undefined;
   rankDelta1h?: number | undefined;
   rankNo?: number | undefined;
@@ -60,6 +61,7 @@ export interface InspirationIdea extends InspirationRecord {
 }
 
 export interface InspirationChannel extends InspirationRecord {
+  platformLogoUrl?: string | undefined;
   count?: number | undefined;
   key?: string | undefined;
   label?: string | undefined;

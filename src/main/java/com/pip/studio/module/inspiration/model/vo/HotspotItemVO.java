@@ -127,6 +127,10 @@ public class HotspotItemVO {
 
 
     @Builder.Default
+    @Schema(description = "收录该热点的各渠道来源（平台和渠道名称）")
+    List<String> sourceLabels = List.of();
+
+    @Builder.Default
     @Schema(description = "平台渠道展开列表")
     List<PlatformChannel> platformChannels = List.of();
 

@@ -349,7 +349,7 @@ describe("useIdeasPageRuntime hotspot query contract", () => {
         {
           channelId: 501,
           key: "weibo-hot",
-          label: "实时热搜",
+          label: "微博 · 实时热搜",
           platformId: 301,
           platformKey: "weibo",
           platformName: "微博",
@@ -596,13 +596,13 @@ describe("useIdeasPageRuntime hotspot query contract", () => {
     expect(runtime.state.hotspotSourceDetail?.contentBody).toContain("正文");
   });
 
-  it("selects the channel item that opened the detail before another readable source", async () => {
+  it("opens the first source even when a different channel item was clicked", async () => {
     apiMocks.getHotspotDetail.mockResolvedValue({
       item: { id: 101, channelItemId: 501, title: "平台渠道热点" },
       industries: [],
       channelOccurrences: [
-        { id: 501, channelKey: "other", channelName: "其他热榜", contentAvailable: true },
-        { id: 502, channelKey: "github-trending", channelName: "GitHub Trending", contentAvailable: false },
+        { id: 501, channelKey: "other", channelName: "其他热榜", contentAvailable: false },
+        { id: 502, channelKey: "github-trending", channelName: "GitHub Trending", contentAvailable: true },
       ],
     });
     const { app, runtime } = mountRuntime({ initialChannelId: 11, initialPlatformId: 1011 });
@@ -617,16 +617,16 @@ describe("useIdeasPageRuntime hotspot query contract", () => {
       await flushRuntimePromises();
 
       expect(apiMocks.getHotspotSourceDetail).toHaveBeenCalledWith({
-        channelItemId: 502,
+        channelItemId: 501,
         hotspotItemId: 101,
       });
-      expect(runtime.state.hotspotSourceItemId).toBe(502);
+      expect(runtime.state.hotspotSourceItemId).toBe(501);
     } finally {
       app.unmount();
     }
   });
 
-  it("uses the active hotlist channel before the representative source key", async () => {
+  it("opens the first source even when another source matches the active channel", async () => {
     apiMocks.getHotspotFilters.mockResolvedValueOnce({
       channels: [{
         channelId: 11,
@@ -645,7 +645,7 @@ describe("useIdeasPageRuntime hotspot query contract", () => {
       industries: [],
       channelOccurrences: [
         { id: 501, channelId: 99, channelKey: "hacker-news", channelName: "Hacker News", contentAvailable: true },
-        { id: 502, channelId: 11, channelKey: "github-trending", channelName: "GitHub Trending", contentAvailable: false },
+        { id: 502, channelId: 11, channelKey: "github-trending", channelName: "GitHub Trending", contentAvailable: true },
       ],
     });
     const { app, runtime } = mountRuntime({ initialChannelId: 11, initialPlatformId: 1011 });
@@ -660,10 +660,10 @@ describe("useIdeasPageRuntime hotspot query contract", () => {
       await flushRuntimePromises();
 
       expect(apiMocks.getHotspotSourceDetail).toHaveBeenCalledWith({
-        channelItemId: 502,
+        channelItemId: 501,
         hotspotItemId: 101,
       });
-      expect(runtime.state.hotspotSourceItemId).toBe(502);
+      expect(runtime.state.hotspotSourceItemId).toBe(501);
     } finally {
       app.unmount();
     }

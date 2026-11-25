@@ -6,7 +6,6 @@ import {
   ChevronDown,
   ChevronUp,
   ExternalLink,
-  Flame,
   Heart,
   HelpCircle,
   Newspaper,
@@ -55,10 +54,7 @@ import {
   formatDetailRank,
   formatDetailTime,
   formatFullDateTime,
-  formatRawMetricValue,
   HOTSPOT_DETAIL_SUMMARY_EXPAND_THRESHOLD,
-  localizeRawMetricText,
-  rawMetricUsesSectionLabel,
   trendStatusLabel,
   type HotspotDisplayItem,
 } from "../model/hotspot-display";
@@ -354,9 +350,6 @@ const hotspotSourceCountText = computed(() => {
     ? `${sourceCount} 个来源 · ${platformCount} 个平台共振`
     : `${sourceCount} 个来源`;
 });
-const selectedHotspotSourceRawHeat = computed(() =>
-  selectedHotspotSource.value ? hotspotSourceRawHeatText(selectedHotspotSource.value) : "未记录"
-);
 const hotspotSourceAuthor = computed(() => {
   const author = String(props.state.hotspotSourceDetail?.author || "").trim();
   return ["", "unknown", "未知"].includes(author.toLowerCase()) ? "" : author;
@@ -428,6 +421,23 @@ function toHotspotDisplayItem(item: InspirationIdea, index: number): HotspotDisp
 const newsItems = computed<HotspotDisplayItem[]>(() =>
   (props.ideaColumns[0] || []).map(({ item, index }) => toHotspotDisplayItem(item, index))
 );
+
+const sourceLogos = computed(() => {
+  const logos = new Map<string, string>();
+  for (const channel of props.state.channels) {
+    if (channel.label && channel.platformLogoUrl) logos.set(channel.label, channel.platformLogoUrl);
+  }
+  return logos;
+});
+
+function sourceLogo(item: HotspotDisplayItem, label: string) {
+  const catalogLogo = sourceLogos.value.get(label);
+  if (catalogLogo) return catalogLogo;
+  const platform = label.split(" · ")[0];
+  return platform === item.platformLabel ? item.platformLogoUrl : props.platformOptions.find(
+    (option) => option.platformName === platform
+  )?.platformLogoUrl;
+}
 
 const currentItems = computed<HotspotDisplayItem[]>(() => newsItems.value);
 
@@ -613,22 +623,6 @@ function hotspotSourceStatusText(source: HotspotDetailChannelOccurrence) {
   return labels[hotspotSourceStatus(source)] || "无法获取";
 }
 
-function hotspotSourceRawHeatText(source: HotspotDetailChannelOccurrence) {
-  if (hasHotspotSourceDetail(source)) {
-    const detailText = displayableRawHeatText(props.state.hotspotSourceDetail?.rawHeatText);
-    if (detailText) return detailText;
-  }
-  const sourceText = displayableRawHeatText(source.latestRawHotText);
-  if (sourceText) return sourceText;
-  const value = Number(source.latestRawHotValue || 0);
-  return value > 0 ? formatRawMetricValue(value) : "未记录";
-}
-
-function displayableRawHeatText(value: unknown) {
-  const text = localizeRawMetricText(value);
-  return text && !["unavailable", "unknown", "未记录"].includes(text.toLowerCase()) ? text : "";
-}
-
 function hotspotSourceAuthorText(source: HotspotDetailChannelOccurrence) {
   return hasHotspotSourceDetail(source) ? hotspotSourceAuthor.value : "";
 }
@@ -643,6 +637,14 @@ function hotspotSourcePublishedText(source: HotspotDetailChannelOccurrence) {
   return hasHotspotSourceDetail(source)
     ? hotspotSourcePublishedAt.value
     : formatFullDateTime(source.firstSeenAt);
+}
+
+function hotspotSourceRawHeat(source: HotspotDetailChannelOccurrence): string {
+  const detailText = hasHotspotSourceDetail(source) ? props.state.hotspotSourceDetail?.rawHeatText : "";
+  const rawText = source.latestRawHotText?.trim() || detailText?.trim();
+  if (rawText) return /^(unavailable|unavaliable)$/i.test(rawText) ? "暂无" : rawText;
+  const value = source.latestRawHotValue;
+  return typeof value === "number" && Number.isFinite(value) ? String(value) : "暂无";
 }
 
 function hotspotSourceOriginalUrl(source: HotspotDetailChannelOccurrence) {
@@ -879,21 +881,16 @@ function adoptHotspot(useCandidate: boolean) {
             >
               <span class="ideas-news-rank-context">{{ item.rankContextLabel }}</span>
               <strong class="ideas-news-rank-number">{{ item.rankNumber ?? "—" }}</strong>
-              <span v-if="item.sourceCount > 1" class="ideas-news-rank-resonance">
-                <Flame aria-hidden="true" />
-                {{ item.sourceCount }} 源共振
-              </span>
             </div>
             <div class="ideas-news-main">
               <div class="ideas-news-copy">
                 <h2>{{ item.title }}</h2>
                 <p>{{ item.summary }}</p>
               </div>
-              <div class="ideas-news-signal" aria-label="热点排名与趋势">
-                <div class="is-rank">
-                  <span>{{ item.rankContextLabel }}</span>
-                  <strong>{{ item.rankLabel }}</strong>
-                  <small v-if="item.showGlobalHeat">{{ item.globalHeatLabel }}</small>
+              <div class="ideas-news-signal" :aria-label="item.showGlobalHeat ? '全网热度与趋势' : '平台排名与趋势'">
+                <div class="ideas-news-primary-signal">
+                  <span>{{ item.showGlobalHeat ? "全网热度" : item.rankContextLabel }}</span>
+                  <strong>{{ item.showGlobalHeat ? item.globalHeatValue : item.rankLabel }}</strong>
                 </div>
                 <div :class="`is-${String(item.original.trendStatus || 'unknown')}`">
                   <span>热度趋势</span>
@@ -905,41 +902,21 @@ function adoptHotspot(useCandidate: boolean) {
                 <div class="is-platform">
                   <dt>来源</dt>
                   <dd class="ideas-platform-fact">
-                    <span>{{ item.sourceCount > 1 ? `${item.platformLabel} 等 ${item.sourceCount} 个来源` : item.platformLabel }}</span>
+                    <span v-for="(label, index) in item.sourceLabels" :key="index" class="ideas-source-name">
+                      <PlatformAvatar :name="label" :src="sourceLogo(item, label)" size="tiny" />
+                      <span>{{ label }}</span>
+                    </span>
                   </dd>
-                </div>
-                <div class="is-channel">
-                  <dt>热榜</dt>
-                  <dd>{{ item.channelLabel }}</dd>
                 </div>
                 <div class="is-industry">
                   <dt>行业</dt>
                   <dd>{{ item.industryLabels.join("、") || "未分类" }}</dd>
                 </div>
                 <div class="is-time">
-                  <dt>发布时间</dt>
-                  <dd>{{ item.publishedLabel }}</dd>
-                </div>
-                <div class="is-updated">
-                  <dt>更新时间</dt>
-                  <dd>{{ item.updatedLabel }}</dd>
+                  <dt>热点时间</dt>
+                  <dd>{{ item.firstSeenLabel }}</dd>
                 </div>
               </dl>
-              <div class="ideas-raw-metrics">
-                <span class="ideas-raw-metrics-label">
-                  <Flame aria-hidden="true" />
-                  原始热度
-                </span>
-                <span
-                  v-for="metric in item.rawMetrics"
-                  :key="`${item.id}-${metric.key}`"
-                  class="ideas-raw-metric"
-                >
-                  <strong v-if="!rawMetricUsesSectionLabel(metric)">{{ metric.label }}</strong>
-                  {{ metric.value }}
-                </span>
-                <span v-if="!item.rawMetrics.length" class="ideas-raw-metric is-empty">暂无原始指标</span>
-              </div>
             </div>
             <div class="ideas-news-actions" @click.stop @keydown.stop>
               <AppButton :disabled="!item.url" @click="openOriginal(item)">
@@ -1007,10 +984,6 @@ function adoptHotspot(useCandidate: boolean) {
               >
                 <span class="ideas-detail-rank-context">{{ hotspotDetailDisplayItem?.rankContextLabel || "全网排名" }}</span>
                 <strong class="ideas-detail-rank-number">{{ hotspotDetailDisplayItem?.rankNumber ?? "—" }}</strong>
-                <span v-if="hotspotSources.length > 1" class="ideas-detail-rank-resonance">
-                  <Flame aria-hidden="true" />
-                  {{ hotspotSources.length }} 源共振
-                </span>
               </div>
               <div class="ideas-detail-heading">
                 <div class="ideas-detail-kicker">
@@ -1024,6 +997,7 @@ function adoptHotspot(useCandidate: boolean) {
                   v-if="hotspotDetailDisplayItem?.original.id"
                   type="primary"
                   size="small"
+                  class="ideas-detail-create"
                   @click="openTopicModal(hotspotDetailDisplayItem)"
                 >
                   <template #icon><Sparkles aria-hidden="true" /></template>
@@ -1062,21 +1036,6 @@ function adoptHotspot(useCandidate: boolean) {
               <div :class="`is-${String(hotspotDetail.item.trendStatus || 'unknown')}`">
                 <span>热度趋势</span>
                 <strong>{{ hotspotDetailDisplayItem?.trendLabel || trendStatusLabel(hotspotDetail.item.trendStatus) }}</strong>
-              </div>
-              <div class="ideas-detail-signal-raw">
-                <span>原始热度</span>
-                <div v-if="selectedHotspotSource" class="ideas-detail-raw-values">
-                  <strong>{{ selectedHotspotSourceRawHeat }}</strong>
-                </div>
-                <div v-else-if="hotspotDetailDisplayItem?.rawMetrics.length" class="ideas-detail-raw-values">
-                  <strong
-                    v-for="metric in hotspotDetailDisplayItem.rawMetrics"
-                    :key="`detail-${metric.key}`"
-                  >
-                    {{ rawMetricUsesSectionLabel(metric) ? metric.value : `${metric.label} ${metric.value}` }}
-                  </strong>
-                </div>
-                <strong v-else>未记录</strong>
               </div>
             </div>
           </section>
@@ -1219,13 +1178,10 @@ function adoptHotspot(useCandidate: boolean) {
                     <span class="is-rank">
                       <small>来源排名</small><strong>{{ formatDetailRank(source.latestRank) }}</strong>
                     </span>
-                    <span class="is-heat">
-                      <small>原始热度</small>
-                      <strong :title="hotspotSourceRawHeatText(source)">{{ hotspotSourceRawHeatText(source) }}</strong>
+                    <span><small>原始热度</small><strong>{{ hotspotSourceRawHeat(source) }}</strong></span>
+                    <span :title="hotspotSourcePublishedText(source)">
+                      <small>发布时间</small><strong>{{ hotspotSourcePublishedText(source) }}</strong>
                     </span>
-                  </span>
-                  <span class="ideas-source-published" :title="hotspotSourcePublishedText(source)">
-                    <small>发布时间</small><strong>{{ hotspotSourcePublishedText(source) }}</strong>
                   </span>
                 </button>
               </article>

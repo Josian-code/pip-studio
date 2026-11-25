@@ -96,7 +96,7 @@ export function normalizeHotspotItem(item: HotspotApiRecord | null | undefined):
     channelName: String(item?.["channelName"] ?? ""),
     contentType: String(item?.["contentType"] ?? ""),
     coverEvidence: evidenceRecord<HotspotCoverEvidence>(item?.["coverEvidence"]),
-    heatScore: Number(item?.["heatScore"] ?? 0),
+    heatScore: item?.["heatScore"] == null ? undefined : Number(item["heatScore"]),
     displayTitle: String(item?.["displayTitle"] ?? item?.["title"] ?? ""),
     fieldCoverage: evidenceRecord<HotspotFieldCoverage>(item?.["fieldCoverage"]),
     firstSeenAt: String(item?.["firstSeenAt"] ?? ""),
@@ -114,6 +114,9 @@ export function normalizeHotspotItem(item: HotspotApiRecord | null | undefined):
     platformKey: String(item?.["platformKey"] ?? ""),
     platformLogoUrl: resolvePlatformLogoUrl(item?.["platformLogoUrl"]),
     platformName: String(item?.["platformName"] ?? ""),
+    sourceLabels: Array.isArray(item?.["sourceLabels"])
+      ? item["sourceLabels"].filter((name): name is string => typeof name === "string" && !!name.trim())
+      : [],
     platformChannels: recordArrayField(item?.["platformChannels"]).map((channel) => ({
       ...channel,
       channelKey: String(channel["channelKey"] ?? ""),
@@ -205,8 +208,8 @@ export function normalizeHotspotDetailChannelOccurrence(
     contentStatus: normalizeInspirationContentStatus(channel?.["contentStatus"]),
     latestRank: Number(channel?.["latestRank"] ?? 0),
     latestRawHotText: String(channel?.["latestRawHotText"] ?? ""),
-    latestRawHotValue: Number(channel?.["latestRawHotValue"] ?? 0),
-    heatScore: Number(channel?.["heatScore"] ?? 0),
+    latestRawHotValue: channel?.["latestRawHotValue"] == null ? undefined : Number(channel["latestRawHotValue"]),
+    heatScore: channel?.["heatScore"] == null ? undefined : Number(channel["heatScore"]),
     firstSeenAt: String(channel?.["firstSeenAt"] ?? ""),
     lastSeenAt: String(channel?.["lastSeenAt"] ?? ""),
   };

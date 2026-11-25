@@ -216,6 +216,7 @@ public class HotspotLightIndexQueryService {
                             sourceContext.channelContext()
                     )
                     .toBuilder()
+                    .sourceLabels(sourceContext.sourceLabels().getOrDefault(item.getId(), List.of()))
                     .heatRankNo(pageOrderIsGlobalHeatRank || globalHeat == null
                             ? offset + index + 1
                             : globalHeat.getHeatRankNo())
@@ -540,14 +541,14 @@ public class HotspotLightIndexQueryService {
 
     private GlobalSourceContext globalSourceContext(List<TbHotspotItem> rows) {
         if (channelItemMapper == null || rows == null || rows.isEmpty()) {
-            return new GlobalSourceContext(Map.of(), HotspotReadContext.empty());
+            return new GlobalSourceContext(Map.of(), Map.of(), HotspotReadContext.empty());
         }
         List<Long> ids = rows.stream()
                 .flatMap(item -> sourceChannelItemIds(item).stream())
                 .distinct()
                 .toList();
         if (ids.isEmpty()) {
-            return new GlobalSourceContext(Map.of(), HotspotReadContext.empty());
+            return new GlobalSourceContext(Map.of(), Map.of(), HotspotReadContext.empty());
         }
         List<TbInspirationChannelItem> sourceItems = safeList(channelItemMapper.selectList(
                 new LambdaQueryWrapper<TbInspirationChannelItem>()
@@ -559,17 +560,29 @@ public class HotspotLightIndexQueryService {
                 .filter(item -> isHotlistChannel(item, context))
                 .forEach(row -> sourceItemsById.put(row.getId(), row));
         Map<Long, TbInspirationChannelItem> result = new LinkedHashMap<>();
+        Map<Long, List<String>> sourceLabels = new HashMap<>();
         rows.forEach(item -> {
             List<TbInspirationChannelItem> candidates = sourceChannelItemIds(item).stream()
                     .map(sourceItemsById::get)
                     .filter(candidate -> candidate != null)
                     .toList();
             TbInspirationChannelItem representative = representativeChannelItem(item, candidates);
+            sourceLabels.put(item.getId(), candidates.stream()
+                    .map(TbInspirationChannelItem::getChannelId)
+                    .distinct()
+                    .map(context.channels()::get)
+                    .map(channel -> {
+                        TbInspirationPlatform platform = context.platforms().get(channel.getPlatformId());
+                        return readModelAssembler.sourceLabel(channel, platform == null ? "" :
+                                JsonPayloads.blankDefault(platform.getPlatformName(), platform.getPlatformKey()));
+                    })
+                    .filter(label -> !label.isBlank())
+                    .toList());
             if (representative != null) {
                 result.put(item.getId(), representative);
             }
         });
-        return new GlobalSourceContext(result, context);
+        return new GlobalSourceContext(result, sourceLabels, context);
     }
 
     private List<TbInspirationChannelItem> channelItemsForItem(TbHotspotItem item) {
@@ -915,6 +928,7 @@ public class HotspotLightIndexQueryService {
 
     private record GlobalSourceContext(
             Map<Long, TbInspirationChannelItem> representatives,
+            Map<Long, List<String>> sourceLabels,
             HotspotReadContext channelContext
     ) {
     }

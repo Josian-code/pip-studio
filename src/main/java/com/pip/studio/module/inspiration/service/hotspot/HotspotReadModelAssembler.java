@@ -127,7 +127,6 @@ public class HotspotReadModelAssembler {
                 .channelCoverageCount(row.getChannelCount())
                 .timeLabel(publishedAt)
                 .publishedAt(publishedAt)
-                .firstSeenAt(formatTime(channelItem.getFirstSeenTime()))
                 .lastSeenAt(formatTime(row.getSnapshotTime()))
                 .build();
     }

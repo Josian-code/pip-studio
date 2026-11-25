@@ -95,6 +95,7 @@ export interface HotspotItem extends HotspotApiRecord {
   platformLogoUrl?: string | undefined;
   platformName?: string | undefined;
   platformChannels?: HotspotPlatformChannel[] | undefined;
+  sourceLabels?: string[] | undefined;
   publishedAt?: string | undefined;
   heatDelta1h?: number | undefined;
   heatDelta6h?: number | undefined;

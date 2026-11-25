@@ -241,11 +241,15 @@ export function useHotspotListRuntime({
       .filter(
         (item) => item.key !== "all" && idMatches(item.platformId, activePlatformId.value)
       )
-      .map((item) => ({
-        ...item,
-        key: `channel:${String(item.channelId || item.key)}`,
-        scope: "channel" as const,
-      }));
+      .map((item) => {
+        const prefix = `${item.platformName} · `;
+        return {
+          ...item,
+          label: item.label.startsWith(prefix) ? item.label.slice(prefix.length) : item.label,
+          key: `channel:${String(item.channelId || item.key)}`,
+          scope: "channel" as const,
+        };
+      });
     if (activePlatformId.value !== undefined) return channels;
     return [{ count: 0, key: "all", label: "全部热榜", scope: "all" }];
   });

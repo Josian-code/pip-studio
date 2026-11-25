@@ -165,6 +165,29 @@ class HotspotLightIndexQueryServiceTest {
     }
 
     @Test
+    void globalHotlistListsEachSourceChannelOnce() {
+        var hot = channel(11L, "weibo-hot", "weibo", "热搜", "adapter");
+        var news = channel(12L, "weibo-news", "weibo", "要闻", "adapter");
+        news.setPlatformId(hot.getPlatformId());
+        var baidu = channel(13L, "baidu-hot", "baidu", "热搜", "adapter");
+        when(channelMapper.selectList(any())).thenReturn(List.of(), List.of(hot, news, baidu));
+        when(itemMapper.countGlobalHotspots(anyString(), any(), any(), any())).thenReturn(1L);
+        when(itemMapper.listGlobalHotspots(anyString(), any(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(List.of(item(101L, 201L, "[201,202,203,204]")));
+        when(channelItemMapper.selectList(any())).thenReturn(List.of(
+                channelItem(201L, 11L, "weibo-hot", "weibo", 1),
+                channelItem(202L, 12L, "weibo-news", "weibo", 2),
+                channelItem(203L, 13L, "baidu-hot", "baidu", 3),
+                channelItem(204L, 11L, "weibo-hot", "weibo", 4)));
+        when(platformMapper.selectList(any())).thenReturn(List.of(
+                platform(1011L, "weibo", "微博"), platform(1013L, "baidu", "百度")));
+
+        var row = service().listHotspotsFromPostgres(new HotspotListForm()).getItems().getFirst();
+
+        assertThat(row.getSourceLabels()).containsExactly("微博 · 热搜", "微博 · 要闻", "百度 · 热搜");
+    }
+
+    @Test
     void keywordSearchNormalizesInputAndUsesDatabaseRelevancePagination() {
         HotspotListForm form = new HotspotListForm();
         form.setKeyword("  ＡＩ   热点  ");
@@ -525,7 +548,9 @@ class HotspotLightIndexQueryServiceTest {
                 any(), any(), anyString(), anyString(), anyString(), anyString(),
                 any(), any(), any(), anyBoolean(), any(), any(), anyInt(), anyInt()
         )).thenReturn(List.of(channelRow()));
-        when(itemMapper.selectByIds(any())).thenReturn(List.of(item(101L, 201L, "[201]")));
+        TbHotspotItem hotspot = item(101L, 201L, "[201]");
+        hotspot.setFirstSeenTime(LocalDateTime.of(2026, 6, 30, 8, 0));
+        when(itemMapper.selectByIds(any())).thenReturn(List.of(hotspot));
         when(channelItemMapper.selectByIds(any())).thenReturn(List.of(
                 channelItem(201L, 11L, "hacker-news-top", "hacker-news", 9)
         ));
@@ -544,6 +569,7 @@ class HotspotLightIndexQueryServiceTest {
         assertThat(result.getTitle()).isEqualTo("AI 模型发布新版本");
         assertThat(result.getSummary()).isEqualTo("模型能力升级");
         assertThat(result.getUrl()).isEqualTo("https://news.ycombinator.com/item?id=201");
+        assertThat(result.getFirstSeenAt()).isEqualTo("2026-06-30T08:00:00Z");
         assertThat(result.getPublishedAt()).isEqualTo("2026-07-01T08:00:00Z");
         assertThat(result.getRankNo()).isEqualTo(1);
         assertThat(result.getPlatformChannels().getFirst().getRankNo()).isEqualTo(9);
@@ -585,6 +611,7 @@ class HotspotLightIndexQueryServiceTest {
 
         HotspotItemVO result = service().listHotspotsFromPostgres(form).getItems().getFirst();
 
+        assertThat(result.getFirstSeenAt()).isEqualTo("2026-07-01T08:00:00Z");
         assertThat(result.getId()).isNull();
         assertThat(result.getHotspotKey()).isEqualTo("channel-item:201");
         assertThat(result.getTitle()).isEqualTo("AI 模型发布新版本");

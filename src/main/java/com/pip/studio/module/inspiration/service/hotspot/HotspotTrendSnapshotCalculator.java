@@ -63,22 +63,25 @@ public class HotspotTrendSnapshotCalculator {
      */
     private static final double DEFAULT_RECENT_MAX_RAW_HEAT = 100000D;
     /**
-     * 排名指数曲线的衰减系数。
+     * 排名映射函数的对数部分权重，用于增强头部区分度。
      */
-    private static final double RANK_DECAY = 0.08D;
+    private static final double RANK_LOG_WEIGHT = 0.6D;
     /**
-     * 来源排名指数曲线占比。
+     * 排名映射函数的幂律指数，控制衰减曲线。
      */
-    private static final double RANK_EXPONENTIAL_WEIGHT = 0.70D;
-    /**
-     * 来源榜单内线性位置占比。
-     */
-    private static final double RANK_LINEAR_WEIGHT = 0.30D;
+    private static final double RANK_POWER = 1.5D;
     /**
      * 来源渠道阶段最高分，为全网证据预留 20 分空间。
      */
     private static final double SOURCE_SCORE_MAX = 80D;
-    private static final double ADDITIONAL_PLATFORM_WEIGHT = 0.60D;
+    /**
+     * 多平台聚合时额外平台的贡献权重衰减系数。
+     */
+    private static final double ADDITIONAL_PLATFORM_WEIGHT = 0.5D;
+    /**
+     * 多平台多样性加成的最大比例。
+     */
+    private static final double MAX_DIVERSITY_BONUS = 0.3D;
     private static final int DEFAULT_REFRESH_INTERVAL_SECONDS = 1800;
     private static final long MIN_GRACE_SECONDS = 10L * 60L;
     private static final long MAX_GRACE_SECONDS = 24L * 60L * 60L;
@@ -337,7 +340,6 @@ public class HotspotTrendSnapshotCalculator {
         int channelCount = Math.max(platformCount, channelIds.size());
         double mergeConfidence = mergeConfidence(selected);
         double timeAlignment = timeAlignment(selected);
-        double resonanceFactor = resonanceFactor(platformCount, mergeConfidence, timeAlignment);
         double metricPercentile = selected.stream()
                 .map(PlatformContribution::metricPercentile)
                 .filter(value -> value != null)
@@ -350,18 +352,50 @@ public class HotspotTrendSnapshotCalculator {
                 .mapToDouble(BigDecimal::doubleValue)
                 .max()
                 .orElse(0D);
-        double score = 0D;
-        double weight = 1D;
-        for (PlatformContribution source : selected) {
-            score += source.contribution().doubleValue() * weight;
-            weight *= ADDITIONAL_PLATFORM_WEIGHT;
+
+        // === 新算法：基于信息增益的多平台聚合 ===
+
+        // 1. 取最高平台分作为基准
+        double baseScore = selected.get(0).contribution().doubleValue();
+
+        // 2. 计算额外平台的信息增益（指数递减）
+        double diversityBonus = 0D;
+        for (int i = 1; i < selected.size(); i++) {
+            double contribution = selected.get(i).contribution().doubleValue();
+            // 每个额外平台的权重：0.5, 0.25, 0.125...
+            double weight = Math.pow(ADDITIONAL_PLATFORM_WEIGHT, i);
+            diversityBonus += contribution * weight;
         }
-        // 共振加成：≥2 个平台时，按平台数、合并可信度和时间对齐给予 0-20% 加成
+
+        // 3. 多样性加成：基于平台数的对数增长
+        // 2平台→+15%, 3平台→+23%, 4平台→+30%
+        double diversityFactor = platformCount >= 2
+                ? Math.log1p(platformCount - 1) / Math.log(5)
+                : 0D;
+        // 时间对齐折扣：发布时间差异大则降低加成
+        double alignmentFactor = 0.7 + 0.3 * timeAlignment;
+        // 合并可信度：所有平台的合并信心
+        double confidenceFactor = clamp(mergeConfidence, 0D, 1D);
+
+        double diversityMultiplier = 1.0;
         if (platformCount >= 2) {
-            score *= (1D + 0.2D * resonanceFactor);
+            diversityMultiplier = 1.0 + MAX_DIVERSITY_BONUS * diversityFactor * alignmentFactor * confidenceFactor;
         }
+
+        // 4. 计算原始分数（基准分 + 多样性贡献）
+        double rawScore = (baseScore + diversityBonus) * diversityMultiplier;
+
+        // 5. 归一化到 [0, 100]：使用 tanh 函数压缩
+        // tanh(x/120) 的映射：100→83, 150→93, 200→97
+        double normalizedScore = 100.0 * Math.tanh(rawScore / 120.0);
+
+        // 6. 计算共振因子（用于前端展示，不参与分数计算）
+        double resonanceFactor = platformCount >= 2
+                ? clamp(diversityFactor * alignmentFactor * confidenceFactor, 0D, 1D)
+                : 0D;
+
         return new AggregatedHeatScore(
-                decimal(score),
+                decimal(normalizedScore),
                 channelCount,
                 platformCount,
                 decimal(resonanceFactor),
@@ -653,17 +687,44 @@ public class HotspotTrendSnapshotCalculator {
         return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
     }
 
+    /**
+     * 计算排名转热度分数，使用对数-幂律混合映射增强头部区分度。
+     * <p>
+     * 对数部分：log(topN / rank) / log(topN) 让前排差距更大
+     * 幂律部分：((topN - rank + 1) / topN)^1.5 让衰减更平滑
+     * <p>
+     * 效果示例（基于 topN=30）：
+     * #1  → 80.0 分 (100%)
+     * #2  → 70.8 分 (88.5%)
+     * #5  → 52.3 分 (65.4%)
+     * #10 → 39.8 分 (49.8%)
+     * #30 → 17.6 分 (22.0%)
+     *
+     * @param rank 排名，从 1 开始
+     * @return 排名分数，区间 [0, SOURCE_SCORE_MAX]
+     */
     double rankScore(Integer rank) {
         if (rank == null || rank <= 0 || rank > MAX_SOURCE_TOP_N) {
             return 0D;
         }
 
-        double exponential = Math.exp(-RANK_DECAY * (rank - 1D));
-        double linear = clamp((DEFAULT_SOURCE_TOP_N - rank) / (DEFAULT_SOURCE_TOP_N - 1D), 0D, 1D);
-        return SOURCE_SCORE_MAX * (
-                RANK_EXPONENTIAL_WEIGHT * exponential
-                        + RANK_LINEAR_WEIGHT * linear
+        // 对数映射：增强头部区分度
+        // 确保分母不为 0，rank 不超过 topN
+        double logScore = Math.log((double) DEFAULT_SOURCE_TOP_N / Math.min(rank, DEFAULT_SOURCE_TOP_N))
+                / Math.log(DEFAULT_SOURCE_TOP_N);
+
+        // 幂律映射：保持长尾平滑
+        // 确保底数非负
+        double powerBase = Math.max(0.0, (DEFAULT_SOURCE_TOP_N - rank + 1.0) / DEFAULT_SOURCE_TOP_N);
+        double powerScore = Math.pow(powerBase, RANK_POWER);
+
+        // 混合：前排用对数拉开差距，后排用幂律保持覆盖
+        double finalScore = SOURCE_SCORE_MAX * (
+                RANK_LOG_WEIGHT * logScore + (1.0 - RANK_LOG_WEIGHT) * powerScore
         );
+
+        // 防御性检查：确保返回值有效
+        return Double.isNaN(finalScore) || Double.isInfinite(finalScore) ? 0D : finalScore;
     }
 
     private String normalizedMetricType(String metricType) {

@@ -86,7 +86,7 @@ public class HotspotCacheService {
         }
     }
 
-    private static final String LIST_RANKING_CONTRACT_VERSION = "search-relevance-v7";
+    private static final String LIST_RANKING_CONTRACT_VERSION = "source-labels-v8";
 
     private final ObjectMapper objectMapper;
     private final ObjectProvider<RedissonClient> redissonClientProvider;
