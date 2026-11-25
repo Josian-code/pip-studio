@@ -938,10 +938,15 @@ describe("IdeasPageView hotspot detail actions", () => {
         source: "Hacker News",
         heatRankNo: 17,
         rankNo: 3,
+        platformLogoUrl: "/logos/hn.png",
+        imageUrl: "https://img.example.com/hn-cover.png",
         platformChannels: [{ platformName: "Hacker News", channelName: "Top", rankNo: 3 }],
       },
       (_item, rankScope) => detailScopes.push(rankScope),
-      {},
+      {
+        hotspotDetailOpen: true,
+        hotspotDetail: { item: { id: 101, title: "平台热点" }, industries: [], channelOccurrences: [] },
+      },
       () => {},
       () => {},
       () => {},
@@ -956,6 +961,15 @@ describe("IdeasPageView hotspot detail actions", () => {
     expect(rankSignal?.textContent).toContain("平台排名");
     expect(rankSignal?.textContent).toContain("#3");
     expect(rankSignal?.textContent).not.toContain("#17");
+    expect(document.body.querySelector(".ideas-news-rank-tile, .ideas-detail-rank-tile")).toBeNull();
+    for (const selector of [".ideas-news-cover", ".ideas-detail-cover"]) {
+      const image = document.body.querySelector(`${selector} > img`);
+      expect(image?.getAttribute("src")).toBe("https://img.example.com/hn-cover.png");
+      image?.dispatchEvent(new Event("error"));
+      await nextTick();
+      expect(document.body.querySelector(`${selector} .hotspot-cover__platform-logo`)?.getAttribute("src"))
+        .toContain("/logos/hn.png");
+    }
     document.body.querySelector<HTMLElement>(".ideas-news-row")?.click();
     expect(detailScopes).toEqual(["channel"]);
   });

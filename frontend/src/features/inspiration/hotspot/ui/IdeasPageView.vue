@@ -875,6 +875,7 @@ function adoptHotspot(useCandidate: boolean) {
             @keydown.space.prevent="openHotspotDetail(item)"
           >
             <div
+              v-if="item.showGlobalHeat"
               class="ideas-news-rank-tile"
               :class="{ 'is-top': item.rankNumber !== null && item.rankNumber <= 3 }"
               :aria-label="item.rankNumber === null ? '暂无排名' : `${item.rankContextLabel}第 ${item.rankNumber} 名`"
@@ -882,6 +883,14 @@ function adoptHotspot(useCandidate: boolean) {
               <span class="ideas-news-rank-context">{{ item.rankContextLabel }}</span>
               <strong class="ideas-news-rank-number">{{ item.rankNumber ?? "—" }}</strong>
             </div>
+            <HotspotCover
+              v-else
+              class="ideas-news-cover"
+              :cover-url="item.coverUrl"
+              :platform-logo-url="item.platformLogoUrl"
+              :platform-name="item.platformLabel"
+              :title="item.title"
+            />
             <div class="ideas-news-main">
               <div class="ideas-news-copy">
                 <h2>{{ item.title }}</h2>
@@ -979,12 +988,21 @@ function adoptHotspot(useCandidate: boolean) {
           <section class="ideas-detail-overview" aria-label="热点基本信息">
             <div class="ideas-detail-overview-head">
               <div
+                v-if="hotspotDetailDisplayItem?.showGlobalHeat"
                 class="ideas-detail-rank-tile"
                 :class="{ 'is-top': (hotspotDetailDisplayItem?.rankNumber ?? 0) > 0 && (hotspotDetailDisplayItem?.rankNumber ?? 0) <= 3 }"
               >
                 <span class="ideas-detail-rank-context">{{ hotspotDetailDisplayItem?.rankContextLabel || "全网排名" }}</span>
                 <strong class="ideas-detail-rank-number">{{ hotspotDetailDisplayItem?.rankNumber ?? "—" }}</strong>
               </div>
+              <HotspotCover
+                v-else
+                class="ideas-detail-cover"
+                :cover-url="hotspotDetailActiveCoverUrl"
+                :platform-logo-url="hotspotDetailActivePlatformLogoUrl"
+                :platform-name="hotspotDetailActivePlatformLabel"
+                :title="hotspotDetailTitle"
+              />
               <div class="ideas-detail-heading">
                 <div class="ideas-detail-kicker">
                   <span class="ideas-detail-industry">
