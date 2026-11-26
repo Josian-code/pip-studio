@@ -377,6 +377,7 @@ export interface InspirationDiscoveryPlatformQuery {
 }
 
 export interface InspirationDiscoveryChannelQuery {
+  subscriptionTypeKey?: string | undefined;
   inspirationType?: InspirationContentType | undefined;
   keyword?: string | undefined;
   pageNo?: number | undefined;

@@ -41,7 +41,10 @@ export function useSubscriptionDiscoveryCatalogRuntime(
     )
   );
   const showCategoryDirectory = computed(
-    () => discoveryMode.value === "category" && !routeState.value.subscriptionTypeKey
+    () => discoveryMode.value === "category" && (
+      !routeState.value.subscriptionTypeKey ||
+      discoveryStore.platformsCategoryKey !== routeState.value.subscriptionTypeKey
+    )
   );
   const showPlatforms = computed(
     () => discoveryMode.value !== "platform" && discoveryMode.value !== "popular" && !showCategoryDirectory.value
@@ -66,7 +69,7 @@ export function useSubscriptionDiscoveryCatalogRuntime(
     if (discoveryMode.value === "popular" && routeState.value.keyword) {
       return `搜索频道：${routeState.value.keyword}`;
     }
-    if (routeState.value.subscriptionTypeKey) {
+    if (!showCategoryDirectory.value && routeState.value.subscriptionTypeKey) {
       return (
         discoveryStore.categories.find((item) => item.key === routeState.value.subscriptionTypeKey)?.label ||
         "分类平台"
@@ -78,6 +81,7 @@ export function useSubscriptionDiscoveryCatalogRuntime(
     const label = subscriptionTypeLabel(activeDiscoveryType.value);
     if (discoveryMode.value === "popular") return "搜索全部 RSS 频道";
     if (discoveryMode.value === "platform") {
+      if (routeState.value.subscriptionTypeKey) return "搜索该平台在本分类下的频道";
       return platformFiltersByType.value ? `搜索当前平台的${label}频道` : "搜索当前平台的全部频道";
     }
     return "搜索全部 RSS 平台";
@@ -91,7 +95,19 @@ export function useSubscriptionDiscoveryCatalogRuntime(
     if (refreshCategories || !discoveryStore.categories.length) {
       await discoveryStore.loadCategories().catch(() => undefined);
     }
-    if (showCategoryDirectory.value) {
+    const { subscriptionTypeKey, platformId, type, keyword } = routeState.value;
+    if (
+      (discoveryMode.value === "category" || discoveryMode.value === "platform") &&
+      subscriptionTypeKey && discoveryStore.categories.length &&
+      !discoveryStore.categories.some((category) => category.key === subscriptionTypeKey)
+    ) {
+      // 旧书签中的分类已经合并时，仍可浏览原平台或重新选择分类。
+      await router.replace(inspirationDiscoverPath(type, discoveryMode.value === "platform" && platformId
+        ? { mode: "platform", platformId, allChannels: true, keyword }
+        : { mode: "category" }));
+      return;
+    }
+    if (discoveryMode.value === "category" && !subscriptionTypeKey) {
       await refreshDiscoveryObserver();
       return;
     }
@@ -100,7 +116,7 @@ export function useSubscriptionDiscoveryCatalogRuntime(
       await discoveryStore
         .loadPopularChannels(
           {
-            ...(!keyword ? { inspirationType: activeDiscoveryType.value } : {}),
+            ...(!keyword && subscriptionType.value ? { inspirationType: subscriptionType.value } : {}),
             keyword,
             pageNo: append ? discoveryStore.channelsPageNo + 1 : 1,
             pageSize: 20,
@@ -116,6 +132,7 @@ export function useSubscriptionDiscoveryCatalogRuntime(
       await discoveryStore
         .loadChannels(
           {
+            ...(routeState.value.subscriptionTypeKey ? { subscriptionTypeKey: routeState.value.subscriptionTypeKey } : {}),
             ...(platformFiltersByType.value ? { inspirationType: activeDiscoveryType.value } : {}),
             keyword: searchKeyword.value.trim(),
             pageNo: append ? discoveryStore.channelsPageNo + 1 : 1,
@@ -170,9 +187,9 @@ export function useSubscriptionDiscoveryCatalogRuntime(
   }
 
   function switchPopularType(value: unknown) {
-    const type = normalizeSubscriptionType(value);
+    const type = value === "all" ? "hotlist" : routeTypeForSubscription(normalizeSubscriptionType(value));
     void router.push(
-      inspirationDiscoverPath(routeTypeForSubscription(type), {
+      inspirationDiscoverPath(type, {
         keyword: searchKeyword.value.trim(),
         mode: "popular",
       })
@@ -276,7 +293,7 @@ export function useSubscriptionDiscoveryCatalogRuntime(
   );
 
   return {
-    activeDiscoveryType,
+    popularType: computed(() => subscriptionType.value || "all"),
     backToPlatforms,
     defaultContentType,
     discoveryHasItems,

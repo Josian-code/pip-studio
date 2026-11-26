@@ -54,6 +54,7 @@ const router = useRouter();
 const discoveryStore = useInspirationDiscoveryStore();
 const followStore = useInspirationFollowStore();
 const TYPE_OPTIONS = SUBSCRIPTION_TYPE_OPTIONS;
+const POPULAR_TYPE_OPTIONS = [{ label: "全部", value: "all" }, ...TYPE_OPTIONS];
 const DISCOVERY_MODE_OPTIONS = [
   { label: "高热", value: "popular" },
   { label: "分类", value: "category" },
@@ -65,7 +66,7 @@ const catalogRuntime = useSubscriptionDiscoveryCatalogRuntime({
   router,
 });
 const {
-  activeDiscoveryType,
+  popularType,
   backToPlatforms,
   defaultContentType,
   discoveryHasItems,
@@ -268,14 +269,14 @@ onMounted(async () => {
       v-if="discoveryMode === 'popular' && !routeState.keyword"
       class="inspiration-discovery-type-tabs"
       aria-label="高热 RSS 灵感类型"
-      :options="TYPE_OPTIONS"
-      :value="activeDiscoveryType"
+      :options="POPULAR_TYPE_OPTIONS"
+      :value="popularType"
       @update:value="switchPopularType"
     />
 
     <AppAlert v-if="discoveryStore.error" type="error" show-icon :message="discoveryStore.error" />
     <div
-      v-if="showCategoryDirectory && discoveryStore.categories.length"
+      v-if="showCategoryDirectory"
       class="inspiration-category-directory"
       :aria-busy="discoveryStore.loading"
     >
@@ -288,7 +289,8 @@ onMounted(async () => {
       >
         <span>
           <strong>{{ category.label }}</strong>
-          <small>{{ category.platformCount }} 个平台</small>
+          <small v-if="routeState.subscriptionTypeKey === category.key" role="status">正在加载平台…</small>
+          <small v-else>{{ category.platformCount }} 个平台</small>
         </span>
         <ChevronRight aria-hidden="true" />
       </button>
@@ -328,8 +330,9 @@ onMounted(async () => {
       <div v-if="discoveryStore.channels.length" class="inspiration-discovery-list">
         <article v-for="item in discoveryStore.channels" :key="item.channelId" class="inspiration-discovery-item">
           <PlatformAvatar
-            :name="item.platformName || item.channelName"
-            :src="item.iconSourceUrl || item.logoSourceUrl"
+            :name="item.channelName || item.platformName"
+            :src="item.iconSourceUrl"
+            :fallback-src="item.logoSourceUrl"
             size="large"
           />
           <div class="inspiration-discovery-copy">
@@ -408,7 +411,8 @@ onMounted(async () => {
       :ok-text="subscribeChannel && discoveryFollow(subscribeChannel) ? '保存设置' : '确认订阅'"
       :channel-name="subscribeChannel?.channelName"
       :platform-name="subscribeChannel?.platformName"
-      :icon-source-url="subscribeChannel?.iconSourceUrl || subscribeChannel?.logoSourceUrl"
+      :icon-source-url="subscribeChannel?.iconSourceUrl"
+      :platform-logo-url="subscribeChannel?.logoSourceUrl"
       :channel-meta="`${subscribeChannel?.platformName || 'RSS 频道'} · ${subscribeChannel?.subscriberCount || 0} 个工作区订阅`"
       :recommended-type="subscribeChannel?.recommendedType"
       :recommendation-reason="subscribeChannel?.recommendationReason"

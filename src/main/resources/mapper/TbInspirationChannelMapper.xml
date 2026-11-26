@@ -544,106 +544,59 @@
         AND c.f_deleted = 0
     </sql>
 
+    <sql id="discoveryPlatformChannels">
+        FROM tb_inspiration_channel c
+        JOIN tb_inspiration_platform p ON p.f_id = c.f_platform_id AND p.f_deleted = 0 AND p.f_catalog_visible
+        JOIN v_inspiration_discovery_channel_topic directory ON directory.channel_id = c.f_id
+    </sql>
+
+    <sql id="discoveryTopicFilter">
+        <if test="subscriptionTypeKey != null and subscriptionTypeKey != ''">
+            AND directory.topic_key = #{subscriptionTypeKey}
+        </if>
+    </sql>
+
     <select id="listDiscoveryCategories"
             resultType="com.pip.studio.module.inspiration.model.dto.InspirationDiscoveryCategoryRow">
-        SELECT
-            industry.f_industry_key AS type_key,
-            industry.f_industry_name AS type_label,
-            COUNT(DISTINCT p.f_id) AS platform_count
-        FROM tb_inspiration_industry_relation relation
-        JOIN tb_inspiration_industry industry
-          ON industry.f_id = relation.f_industry_id
-         AND industry.f_classification_scope = 'source'
-         AND industry.f_lifecycle_status = 'active'
-         AND industry.f_visible = true
-         AND industry.f_deleted = 0
-        JOIN tb_inspiration_platform p
-          ON relation.f_target_type = 'platform'
-         AND relation.f_target_id = p.f_id
-         AND relation.f_deleted = 0
-        WHERE p.f_deleted = 0
-          AND EXISTS (
-              SELECT 1
-              FROM tb_inspiration_channel c
-              WHERE c.f_platform_id = p.f_id
-                AND <include refid="discoverableSubscriptionChannel"/>
-          )
-        GROUP BY industry.f_id
-        ORDER BY platform_count DESC, type_key ASC
+        SELECT topic.topic_key AS type_key, topic.label AS type_label, COUNT(DISTINCT p.f_id) AS platform_count
+        <include refid="discoveryPlatformChannels"/>
+        JOIN v_inspiration_discovery_topic topic ON topic.topic_key = directory.topic_key
+        WHERE <include refid="discoverableSubscriptionChannel"/>
+        GROUP BY topic.sort_order, topic.topic_key, topic.label
+        ORDER BY topic.sort_order
     </select>
+
+    <sql id="discoveryPlatformFilters">
+        WHERE <include refid="discoverableSubscriptionChannel"/>
+        <include refid="discoveryTopicFilter"/>
+        <if test="inspirationType != null and inspirationType != ''">
+            AND c.f_recommended_inspiration_type = #{inspirationType}
+        </if>
+        <if test="keyword != null and keyword != ''">
+            AND (p.f_platform_name ILIKE CONCAT('%', #{keyword}, '%')
+                 OR p.f_platform_key ILIKE CONCAT('%', #{keyword}, '%')
+                 OR c.f_channel_name ILIKE CONCAT('%', #{keyword}, '%'))
+        </if>
+    </sql>
 
     <select id="listDiscoveryPlatforms"
             resultType="com.pip.studio.module.inspiration.model.dto.InspirationDiscoveryPlatformRow">
-        SELECT
-            p.f_id AS platform_id,
-            p.f_platform_key AS platform_key,
-            p.f_platform_name AS platform_name,
-            p.f_platform_type AS platform_type,
-            CAST(COALESCE(category.category_keys, '[]'::jsonb) AS text)
-                AS subscription_type_keys,
-            p.f_home_url AS home_url,
-            p.f_logo_source_url AS logo_source_url,
-            p.f_logo_storage_key AS logo_storage_key,
+        SELECT p.f_id AS platform_id, p.f_platform_key AS platform_key,
+            p.f_platform_name AS platform_name, p.f_platform_type AS platform_type,
+            CAST(COALESCE(jsonb_agg(DISTINCT directory.topic_key ORDER BY directory.topic_key)
+                FILTER (WHERE directory.topic_key IS NOT NULL), '[]'::jsonb) AS text) AS subscription_type_keys,
+            p.f_home_url AS home_url, p.f_logo_source_url AS logo_source_url, p.f_logo_storage_key AS logo_storage_key,
             COUNT(DISTINCT c.f_id) AS channel_count,
-            COUNT(DISTINCT CASE
-                WHEN f.f_follow_status = 'active' THEN f.f_workspace_id
-                ELSE NULL
-            END) AS subscriber_count
-        FROM tb_inspiration_platform p
-        JOIN tb_inspiration_channel c
-          ON c.f_platform_id = p.f_id
-         AND <include refid="discoverableSubscriptionChannel"/>
-        <if test="inspirationType != null and inspirationType != ''">
-         AND c.f_recommended_inspiration_type = #{inspirationType}
-        </if>
+            COUNT(DISTINCT f.f_workspace_id) AS subscriber_count
+        <include refid="discoveryPlatformChannels"/>
         LEFT JOIN tb_inspiration_user_follow f
-          ON f.f_target_type = 'channel'
-         AND f.f_target_id = c.f_id
-         AND f.f_follow_scene = 'subscription'
-         AND f.f_deleted = 0
-        LEFT JOIN LATERAL (
-            SELECT jsonb_agg(source_category.f_industry_key ORDER BY source_category.f_industry_key)
-                AS category_keys
-            FROM (
-                SELECT DISTINCT industry.f_industry_key
-                FROM tb_inspiration_industry_relation relation
-                JOIN tb_inspiration_industry industry
-                  ON industry.f_id = relation.f_industry_id
-                 AND industry.f_classification_scope = 'source'
-                 AND industry.f_lifecycle_status = 'active'
-                 AND industry.f_deleted = 0
-                WHERE relation.f_target_type = 'platform'
-                  AND relation.f_target_id = p.f_id
-                  AND relation.f_deleted = 0
-            ) source_category
-        ) category ON true
-        WHERE p.f_deleted = 0
-        <if test="subscriptionTypeKey != null and subscriptionTypeKey != ''">
-            AND EXISTS (
-                SELECT 1
-                FROM tb_inspiration_industry_relation relation
-                JOIN tb_inspiration_industry industry
-                  ON industry.f_id = relation.f_industry_id
-                 AND industry.f_classification_scope = 'source'
-                 AND industry.f_industry_key = #{subscriptionTypeKey}
-                 AND industry.f_lifecycle_status = 'active'
-                 AND industry.f_deleted = 0
-                WHERE relation.f_target_type = 'platform'
-                  AND relation.f_target_id = p.f_id
-                  AND relation.f_deleted = 0
-            )
-        </if>
-        <if test="keyword != null and keyword != ''">
-            AND (
-                p.f_platform_name ILIKE CONCAT('%', #{keyword}, '%')
-                OR p.f_platform_key ILIKE CONCAT('%', #{keyword}, '%')
-                OR c.f_channel_name ILIKE CONCAT('%', #{keyword}, '%')
-            )
-        </if>
-        GROUP BY p.f_id, category.category_keys
+          ON f.f_target_type = 'channel' AND f.f_target_id = c.f_id AND f.f_follow_scene = 'subscription'
+         AND f.f_follow_status = 'active' AND f.f_deleted = 0
+        <include refid="discoveryPlatformFilters"/>
+        GROUP BY p.f_id
         <choose>
             <when test="sort == 'catalog'">
-                ORDER BY p.f_sort_weight ASC, p.f_platform_name ASC, p.f_id ASC
+                ORDER BY p.f_sort_weight ASC, subscriber_count DESC, channel_count DESC, p.f_platform_name ASC, p.f_id ASC
             </when>
             <otherwise>
                 ORDER BY subscriber_count DESC, channel_count DESC, p.f_sort_weight ASC, p.f_id ASC
@@ -654,40 +607,251 @@
 
     <select id="countDiscoveryPlatforms" resultType="java.lang.Long">
         SELECT COUNT(DISTINCT p.f_id)
-        FROM tb_inspiration_platform p
-        JOIN tb_inspiration_channel c
-          ON c.f_platform_id = p.f_id
-         AND <include refid="discoverableSubscriptionChannel"/>
-        <if test="inspirationType != null and inspirationType != ''">
-         AND c.f_recommended_inspiration_type = #{inspirationType}
-        </if>
-        WHERE p.f_deleted = 0
-        <if test="subscriptionTypeKey != null and subscriptionTypeKey != ''">
-            AND EXISTS (
-                SELECT 1
-                FROM tb_inspiration_industry_relation relation
-                JOIN tb_inspiration_industry industry
-                  ON industry.f_id = relation.f_industry_id
-                 AND industry.f_classification_scope = 'source'
-                 AND industry.f_industry_key = #{subscriptionTypeKey}
-                 AND industry.f_lifecycle_status = 'active'
-                 AND industry.f_deleted = 0
-                WHERE relation.f_target_type = 'platform'
-                  AND relation.f_target_id = p.f_id
-                  AND relation.f_deleted = 0
-            )
-        </if>
-        <if test="keyword != null and keyword != ''">
-            AND (
-                p.f_platform_name ILIKE CONCAT('%', #{keyword}, '%')
-                OR p.f_platform_key ILIKE CONCAT('%', #{keyword}, '%')
-                OR c.f_channel_name ILIKE CONCAT('%', #{keyword}, '%')
-            )
-        </if>
+        <include refid="discoveryPlatformChannels"/>
+        <include refid="discoveryPlatformFilters"/>
     </select>
+
+    <sql id="discoveryChannelTopicFilter">
+        <if test="subscriptionTypeKey != null and subscriptionTypeKey != ''">
+            AND EXISTS (SELECT 1 FROM v_inspiration_discovery_channel_topic directory
+                        WHERE directory.channel_id = c.f_id AND directory.platform_id = #{platformId}
+                        <include refid="discoveryTopicFilter"/>)
+        </if>
+    </sql>
+
+    <!-- 机构直属的 RSS 域名。共享托管和代理域名不能证明频道归属。 -->
+    <sql id="publicDiscoveryFeed">
+        c.f_source_url ~* '^https?://'
+        AND lower(regexp_replace(split_part(c.f_source_url, '/', 3), '^www[.]', '', 'i')) IN (
+            '199it.com', '36kr.com', '404media.co', '4hou.com', '9to5mac.com', 'abuse.ch', 'adventure.com',
+            'alistapart.com', 'amarujala.com', 'amazon.science', 'ansa.it', 'api.anquanke.com', 'api.axios.com',
+            'apnews.com', 'appleinsider.com', 'architecturaldigest.com', 'asec.ahnlab.com', 'atlasobscura.com',
+            'autoblog.com', 'autocar.co.uk', 'aws.amazon.com', 'bandcampdaily.com', 'bellingcat.com',
+            'billboard.com', 'bitdefender.com', 'bleedingcool.com', 'blog.apnic.net', 'blog.chromium.org',
+            'blog.cloudflare.com', 'blog.getbootstrap.com', 'blog.google', 'blog.jetbrains.com',
+            'blog.rust-lang.org', 'bookriot.com', 'bostonglobe.com', 'brisbanetimes.com.au', 'caixin.com',
+            'canberratimes.com.au', 'caranddriver.com', 'carscoops.com', 'cbc.ca', 'cctv.com', 'cea.gov.cn',
+            'cert.at', 'cert.pl', 'changelog.com', 'chess.com', 'china.com.cn', 'china.kyodonews.net',
+            'cisa.gov', 'cisecurity.org', 'cloud.google.com', 'cloudblog.withgoogle.com', 'cloudflare.com',
+            'cn.nytimes.com', 'cnbc.com', 'codeascraft.com', 'comingsoon.net', 'computerweekly.com',
+            'csdl-api.computer.org', 'css-tricks.com', 'cyberscoop.com', 'cybersecuritynews.com',
+            'dailypost.ng', 'darkreading.com', 'data.gmanews.tv', 'databricks.com', 'deadline.com',
+            'decoist.com', 'deno.com', 'design-milk.com', 'designboom.com', 'developer.nvidia.com',
+            'developers.googleblog.com', 'dl.acm.org', 'docker.com', 'dropbox.tech', 'dw.com',
+            'economictimes.indiatimes.com', 'economist.com', 'eff.org', 'electronjs.org', 'elle.com',
+            'elpais.com', 'en.chessbase.com', 'eng.lyft.com', 'engineering.atspotify.com', 'engineering.fb.com',
+            'engineering.khanacademy.org', 'engineering.linkedin.com', 'engineering.squarespace.com',
+            'engineeringblog.yelp.com', 'esa.int', 'espncricinfo.com', 'eurogamer.net', 'europol.europa.eu',
+            'fashionista.com', 'fastcompany.com', 'feed.infoq.com', 'feeds.a.dj.com', 'feeds.arstechnica.com',
+            'feeds.baymard.com', 'feeds.bbci.co.uk', 'feeds.breakingnews.ie', 'feeds.elpais.com',
+            'feeds.foxnews.com', 'feeds.macrumors.com', 'feeds.nasa.gov', 'feeds.nature.com', 'feeds.npr.org',
+            'feeds.propublica.org', 'feeds.skynews.com', 'feeds.thelocal.com', 'feeds.washingtonpost.com',
+            'filestore.fortinet.com', 'finance.yahoo.com', 'first.org', 'food52.com', 'football365.com',
+            'forbes.com', 'fortune.com', 'france24.com', 'francetvinfo.fr', 'freecodecamp.org',
+            'frontendmasters.com', 'ft.com', 'gamedeveloper.com', 'gameinformer.com', 'gameres.com',
+            'gamespot.com', 'gcores.com', 'ghost.org', 'github.blog', 'gizmodo.com', 'globalnews.ca', 'gov.uk',
+            'gsmarena.com', 'hbr.org', 'hd.stheadline.com', 'health.harvard.edu', 'heise.de', 'hellogithub.com',
+            'hkcert.org', 'hongkongfp.com', 'howtogeek.com', 'huffpost.com', 'huxiu.com', 'icij.org',
+            'idealhome.co.uk', 'ieeexplore.ieee.org', 'ietf.org', 'ifanr.com', 'ign.com', 'independent.co.uk',
+            'indiatoday.in', 'indiewire.com', 'infosecurity-magazine.com', 'interaction-design.org',
+            'interestingengineering.com', 'ithome.com', 'itpro.com', 'japantimes.co.jp', 'kb.cert.org',
+            'kernel.org', 'kirkusreviews.com', 'kitchn.com', 'kotaku.com', 'kubernetes.io', 'latimes.com',
+            'lemonde.fr', 'letsencrypt.org', 'lifehacker.com', 'macworld.com', 'magazine.raspberrypi.com',
+            'makeuseof.com', 'manilatimes.net', 'mexiconewsdaily.com', 'moneyweb.co.za', 'motorsport.com',
+            'musicbusinessworldwide.com', 'nasa.gov', 'nationalacademies.org', 'nationalgeographic.com',
+            'nature.com', 'naturecanada.ca', 'nerdwallet.com', 'netblocks.org', 'netflixtechblog.com',
+            'neurosciencenews.com', 'news.crunchbase.com', 'news.google.com', 'news.mit.edu',
+            'news.stanford.edu', 'news.vuejs.org', 'news.ycombinator.com', 'newsfeed.zeit.de', 'newsweek.pl',
+            'newyorker.com', 'nih.gov', 'nintendolife.com', 'nist.gov', 'nmc.cn', 'nngroup.com', 'nodejs.org',
+            'npr.org', 'nytimes.com', 'openai.com', 'oreilly.com', 'pbs.org', 'pcgamer.com', 'people.com.cn',
+            'petapixel.com', 'phys.org', 'pitchfork.com', 'podcasts.files.bbci.co.uk', 'polygon.com',
+            'popsci.com', 'premiumtimesng.com', 'privacyinternational.org', 'proceedings.mlr.press',
+            'python.org', 'qbitai.com', 'quantamagazine.org', 'redhat.com', 'research.google',
+            'restofworld.org', 'reuters.com', 'rockpapershotgun.com', 'rss.acm.org', 'rss.arxiv.org',
+            'rss.asahi.com', 'rss.cbc.ca', 'rss.dw.com', 'rss.nytimes.com', 'rss.politico.com',
+            'rss.slashdot.org', 'science.nasa.gov', 'science.org', 'sciencealert.com',
+            'sciencebasedmedicine.org', 'sciencedaily.com', 'scmp.com', 'securitylabs.datadoghq.com',
+            'seriouseats.com', 'shoppingdesign.com.tw', 'si.edu', 'siliconangle.com', 'siliconrepublic.com',
+            'slack.engineering', 'soccernews.com', 'solidot.org', 'spectrum.ieee.org', 'sports.yahoo.com',
+            'stripe.com', 'tagesschau.de', 'tailscale.com', 'tech.instacart.com', 'tech.meituan.com',
+            'tech.trivago.com', 'techblog.netflix.com', 'techblog.wikimedia.org', 'techcentral.co.za',
+            'techcrunch.com', 'techmeme.com', 'technologyreview.com', 'techrepublic.com', 'techxplore.com',
+            'theconversation.com', 'thedailystar.net', 'thedesignfiles.net', 'theguardian.com', 'thehindu.com',
+            'thehindubusinessline.com', 'thekitchn.com', 'themoscowtimes.com', 'thepaper.cn', 'theregister.com',
+            'thesouthafrican.com', 'theverge.com', 'timesofindia.indiatimes.com', 'tmtpost.com',
+            'topgear.com.ph', 'traveldudes.com', 'un.org', 'variety.com', 'vox.com', 'w3.org', 'web.dev',
+            'webdesignerdepot.com', 'who.int', 'wired.co.uk', 'wired.com', 'xinhuanet.com', 'zaobao.com.sg',
+            'zdnet.com'
+        )
+        AND c.f_source_url !~* '(/(@|~)|/(authors?|users?|people|profiles?|contributors?|columnists?|members?)([/?#]|$)|[?&amp;](user|author|uid|screen_name)=)'
+    </sql>
+
+    <!-- 使用来源目录标明的机构栏目。固定路由须与模板一致，账号实例和带参数的搜索不自动入选。 -->
+    <sql id="publicDiscoveryRoute">
+        c.f_config_json ->> 'providerType' = 'rsshub'
+        AND c.f_config_json ->> 'route' = c.f_config_json ->> 'routeTemplate'
+        AND c.f_config_json ->> 'route' ~ '^/[^:@?#]+$'
+        AND c.f_config_json ->> 'route' !~* '/(users?|people|authors?|search|accounts?|favorites?)(/|$)'
+        AND (
+            jsonb_exists_any(c.f_meta_json -> 'routeCategories',
+                             ARRAY['traditional-media','government','journal'])
+            OR (
+                jsonb_exists(c.f_meta_json -> 'routeCategories', 'university')
+                AND c.f_channel_name ~* '(新闻网|新闻|要闻|科研|科普|科技进展|学术|公开课|讲座|展览|news|research|seminar|lecture|opencourseware)'
+            )
+            OR c.f_meta_json ->> 'namespace' IN (
+                '3gmuseum', 'ahm', 'aicaijing', 'airchina', 'anthropic', 'apple', 'baai', 'bandcamp',
+                'bjp', 'caareviews', 'caixin', 'cgtn', 'china', 'chinasilkmuseum', 'chnmuseum',
+                'chongdiantou', 'chromium', 'cloudflare', 'cls', 'cncf', 'codeforces', 'cognition',
+                'collabo-cafe', 'deepmind', 'deepseek', 'designboom', 'dgtle', 'digitalcameraworld',
+                'dongqiudi', 'eeo', 'elpais', 'engadget', 'foodtalks', 'fx678', 'gamer', 'gameres',
+                'gcores', 'gdmuseum', 'gelonghui', 'gmcmonline', 'google', 'gov/pbc', 'govopendata',
+                'grandcanalmuseum', 'grist', 'guancha', 'guangdiu', 'guangzhoumetro', 'guokr', 'hk01',
+                'hnmuseum', 'hongkong01', 'hpoi', 'huawei', 'huggingface', 'huxiu', 'hypergryph',
+                'ifanr', 'ikea', 'infoq', 'jewishmuseum', 'kaiyanapp', 'leetcode', 'leiphone',
+                'lnmuseum', 'magnumphotos', 'maoyan', 'meta', 'microsoft', 'minecraft', 'missevan',
+                'miyoushe', 'modelscope', 'mplus', 'namoc', 'nasa', 'natgeo', 'nationalgeographic',
+                'newmuseum', 'newslaundry', 'newswav', 'nhk', 'nintendo', 'nvidia', 'ofweek',
+                'okayafrica', 'ollama', 'openai', 'penguin-random-house', 'pingwest', 'python',
+                'qianzhan', 'quantamagazine', 'raspberrypi', 'rockstargames', 'samsung', 'sdmuseum',
+                'sega', 'shcstheatre', 'shmeea', 'shoac', 'shoppingdesign', 'snowpeak', 'socialbeta',
+                'sse', 'stcn', 'storyfm', 'sxhm', 'szmuseum', 'sznews', 'szse', 'taobao', 'techcrunch',
+                'thepaper', 'thoughtworks', 'tjbwg', 'tmtpost', 'trendforce', 'twreporter',
+                'visualstudio', 'vllm', 'wfdf', 'xiaomiev', 'xueqiu', 'xyzrank', 'yicai', 'yilinzazhi',
+                'yinxubwg', 'zdnet', 'zhishifenzi'
+            )
+        )
+    </sql>
+
+    <!-- 公共榜单的固定路径可含周期、榜型等参数；账号、仓库和用户收藏在不同路径。 -->
+    <sql id="publicCommunityRanking">
+        c.f_config_json ->> 'providerType' = 'rsshub'
+        AND c.f_config_json ->> 'route' ~ '^/(github/trending(/[[:alnum:].+-]+)?|weibo/search/hot|zhihu/(hot(list)?|pin/hotlist)|v2ex/topics/hot|bilibili/(ranking(/[0-9]+)?|popular(/weekly)?)|douban/(book/rank(/(fiction|nonfiction))?|movie/(ustop|weekly)|list/movie_real_time_hotest)|juejin/trending/[a-z]+/(daily|weekly|monthly)|dev[.]to/top(/(day|week|month|year))?|1point3acres/thread/hot|woshipm/popular(/(daily|weekly|monthly))?)$'
+    </sql>
+
+    <!-- 已核对的公共栏目。代理订阅只匹配具体地址，编辑优先级仅用于排序。 -->
+    <sql id="reviewedPublicChannel">
+        (c.f_config_json ->> 'providerType' = 'rsshub' AND c.f_config_json ->> 'route' IN (
+            '/163/exclusive/sd', '/163/renjian', '/163/today', '/acfun/article/74/createTime/all',
+            '/bilibili/hot-search', '/sina/rollnews', '/sina/finance/china', '/sina/discovery/kjqy',
+            '/v2ex/topics/latest', '/zhihu/bookstore/newest', '/zhihu/weekly',
+            '/12306/zxdt', '/36kr/hot-list', '/3dmgame/news', '/3dmgame/news/game', '/ajmide/10602753',
+            '/apple/security-releases/zh-cn', '/archdaily', '/baidu/top', '/bangumi.tv/anime/followrank',
+            '/bangumi.tv/calendar/today', '/bangumi.tv/game/followrank',
+            '/bbc/learningenglish/authentic-real-english', '/bbc/learningenglish/take-away-english',
+            '/bestofjs/rankings/monthly', '/bilibili/weekly', '/bing', '/caixin/weekly/coverstory',
+            '/cbndata/information/all', '/cctv/china', '/cctv/lm/jdft', '/cctv/lm/xwzk', '/cctv/tv/lm/xwlb',
+            '/chinawriter/404015/416204/418925', '/cls/depth/1000', '/cls/subject/1151', '/cls/subject/7527',
+            '/cls/telegraph', '/cma/channel/380', '/cn-healthcare/index', '/cntv/TOPC1451528971114112',
+            '/cnu.cc/selected', '/coolapk/hot', '/coolapk/hot/scb/weekly', '/coolapk/tuwen',
+            '/coolapk/tuwen/latest', '/dongqiudi/special/41', '/dongqiudi/special/48', '/dongqiudi/top_news/55',
+            '/douban/book/latest', '/douban/movie/later', '/douban/movie/playing',
+            '/douban/movie/weekly/tv_chinese_best_weekly', '/douban/music/latest', '/geekpark', '/geekpark/179',
+            '/gov/cn/news/gwy', '/gov/ndrc/xwdt', '/harvard/health/blog', '/hupu/bbs/topic-daily',
+            '/hupu/dept/nba', '/ifanr/category/%E6%97%A9%E6%8A%A5', '/indienova/article',
+            '/indienova/column/29', '/indienova/development', '/infoq/presentations',
+            '/infoq/topic/architecture', '/infzm/156', '/infzm/2', '/ithome/it', '/ithome/ranking/24h',
+            '/ithome/ranking/7days', '/ithome/tw/feeds/news', '/ithome/tw/feeds/security', '/ithome/zt',
+            '/jiemian/lists/4', '/jiemian/lists/65', '/jiemian/special/1192', '/jiemian/video/lists/258_1',
+            '/jisilu/explore/sort_type-hot____day-1', '/kepu/live', '/keylol/f161-1', '/lifeweek/tag/6',
+            '/lifeweek/tag/7', '/misskey/notes/featured/misskey.io', '/mittrchina/hot', '/nature/highlight',
+            '/nature/research/nature', '/news/xhsxw', '/nhk/news/zh', '/nytimes', '/plurk/hotlinks',
+            '/plurk/news', '/pubmed/trending', '/qq/ac/rank', '/qq/weread/hot_search',
+            '/radio/album/15682090498666', '/radio/zhibo/1395528', '/radio/zhibo/1432818', '/readhub',
+            '/readhub/daily', '/reuters/world', '/shanghaimuseum/information/news/all', '/smzdm/haowen/1',
+            '/smzdm/haowen/7', '/smzdm/ranking/pinlei/11/24', '/sspai/index', '/sspai/matrix',
+            '/sspai/topic/360', '/sspai/topic/409', '/sspai/topics', '/telegram/blog',
+            '/themoviedb/trending/tv/day/en-US', '/thepaper/factpaper', '/thepaper/list/25483',
+            '/thepaper/list/26878', '/thepaper/sidebar', '/tingtingfm/program/EOAonLJy7G',
+            '/tingtingfm/program/q0boxOndrg', '/toodaylab/hot', '/toodaylab/posts', '/tophub/WnBe01o371',
+            '/topys', '/topys/%E8%AE%BE%E8%AE%A1', '/wallstreetcn/calendar/macrodatas', '/wallstreetcn/hot',
+            '/who/news', '/who/news-room/commentaries/zh', '/who/news-room/feature-stories', '/yicai/news',
+            '/yxrb', '/zaobao/other/forum/views', '/zaobao/other/special/cnpol', '/zaobao/znews/china',
+            '/zaobao/znews/world', '/zhibo8/luxiang/nba'
+        )) OR c.f_source_url IN (
+            'https://aihot.virxact.com/feed/all.xml', 'https://androidauthority.com/feed',
+            'https://blog.mozilla.org/accessibility/feed/', 'https://blog.mozilla.org/data/feed/',
+            'https://blog.mozilla.org/feed/', 'https://blog.mozilla.org/opendesign/feed/',
+            'https://blog.mozilla.org/privacy/feed/', 'https://blog.mozilla.org/security/feed/',
+            'https://blog.mozilla.org/services/feed/', 'https://blog.mozilla.org/ux/feed/',
+            'https://blog.mozilla.org/webrtc/feed/', 'https://cnet.com/rss/news/',
+            'https://devblogs.microsoft.com/dotnet/feed/', 'https://devblogs.microsoft.com/python/feed/',
+            'https://devblogs.microsoft.com/typescript/feed/', 'https://douban.com/feed/review/book',
+            'https://feeds.feedburner.com/AndroidCentralPodcast', 'https://feeds.feedburner.com/Archdaily',
+            'https://feeds.feedburner.com/DigitalPhotographySchool', 'https://feeds.feedburner.com/OneBigPhoto',
+            'https://feeds.feedburner.com/cnbbc', 'https://feeds.feedburner.com/food52-TheAandMBlog',
+            'https://feeds.feedburner.com/ndtvsports-cricket',
+            'https://feeds.feedburner.com/seriouseats/recipes', 'https://feeds.feedburner.com/sspai/paizaobao',
+            'https://feeds.feedburner.com/yankodesign', 'https://feeds.simplecast.com/JGE3yC0V',
+            'https://feedx.net/rss/photoworld.xml', 'https://linuxdorss.longpink.com/top.xml',
+            'https://plink.anyfeeder.com/infoq/recommend', 'https://plink.anyfeeder.com/jiemian/business',
+            'https://plink.anyfeeder.com/jiemian/finance', 'https://plink.anyfeeder.com/jiemian/news',
+            'https://plink.anyfeeder.com/sspai', 'https://plink.anyfeeder.com/thepaper',
+            'https://plink.anyfeeder.com/tmtpost', 'https://plink.anyfeeder.com/weixin/lifeweek',
+            'https://plink.anyfeeder.com/zaobao/realtime/china',
+            'https://plink.anyfeeder.com/zaobao/realtime/world', 'https://plink.anyfeeder.com/zhihu/daily',
+            'https://rss.huxiu.com/', 'https://sspai.com/feed', 'https://www.pixivision.net/zh-tw/rss',
+            'https://www.toodaylab.com/feed', 'https://xueqiu.com/hots/topic/rss'
+        )
+    </sql>
+
+    <!-- 先选各平台的代表栏目再分页，列表和总数共享同一批候选。 -->
+    <sql id="popularDiscoveryPool">
+        WITH candidates AS (
+            SELECT c.f_id AS channel_id, c.f_platform_id AS platform_id, topic.topic_key,
+                   c.f_sort_weight,
+                   CASE WHEN jsonb_typeof(c.f_meta_json -> 'popularDiscoveryPriority') = 'number'
+                        THEN c.f_meta_json -> 'popularDiscoveryPriority' END AS priority,
+                   COALESCE(NULLIF(c.f_config_json ->> 'route', ''), c.f_source_url) AS source,
+                   (SELECT COUNT(DISTINCT f.f_workspace_id) FROM tb_inspiration_user_follow f
+                    WHERE f.f_target_type = 'channel' AND f.f_target_id = c.f_id
+                      AND f.f_follow_scene = 'subscription' AND f.f_follow_status = 'active'
+                      AND f.f_deleted = 0) AS subscriber_count
+            FROM tb_inspiration_channel c
+            JOIN tb_inspiration_platform p ON p.f_id = c.f_platform_id AND p.f_deleted = 0 AND p.f_catalog_visible
+            JOIN v_inspiration_discovery_channel_topic topic ON topic.channel_id = c.f_id AND topic.topic_key IS NOT NULL
+            WHERE <include refid="discoverableSubscriptionChannel"/>
+              AND c.f_entry_type = 'executable_channel' AND c.f_followable AND NOT c.f_manual_required
+              AND c.f_lifecycle_status = 'active' AND c.f_config_status = 'ready' AND NOT p.f_nsfw
+              AND lower(trim(c.f_channel_name)) NOT IN ('unknown', 'undefined', '')
+              AND p.f_platform_key NOT IN ('rss', 'rss-proxy')
+              AND COALESCE(c.f_config_json ->> 'route', '') !~* '/(@|~|(users?|authors?|profiles?|accounts?|members?|activity|curator|search/users)(/|$))'
+              AND ((<include refid="publicDiscoveryFeed"/>) OR (<include refid="publicDiscoveryRoute"/>)
+                   OR (<include refid="publicCommunityRanking"/>) OR (<include refid="reviewedPublicChannel"/>))
+              <if test="inspirationType != null and inspirationType != ''">
+                  AND c.f_recommended_inspiration_type = #{inspirationType}
+              </if>
+        ), distinct_feeds AS (
+            SELECT DISTINCT ON (source) * FROM candidates
+            ORDER BY source, subscriber_count DESC, priority NULLS LAST, f_sort_weight, channel_id
+        ), ranked_platform_channels AS (
+            SELECT distinct_feeds.*, ROW_NUMBER() OVER (
+                PARTITION BY platform_id ORDER BY subscriber_count DESC, priority NULLS LAST, f_sort_weight, channel_id
+            ) AS platform_slot
+            FROM distinct_feeds
+        ), representatives AS (
+            SELECT * FROM ranked_platform_channels WHERE platform_slot &lt;= 3
+        )
+    </sql>
 
     <select id="listDiscoveryChannels"
             resultType="com.pip.studio.module.inspiration.model.dto.InspirationDiscoveryChannelRow">
+        <if test="platformId == null and (keyword == null or keyword == '')">
+            <include refid="popularDiscoveryPool"/>,
+            page AS (
+                SELECT channel_id, subscriber_count, ROW_NUMBER() OVER (
+                    ORDER BY platform_slot, subscriber_count DESC, topic_slot, priority NULLS LAST, f_sort_weight, channel_id
+                ) AS position
+                FROM (
+                    SELECT representatives.*, ROW_NUMBER() OVER (
+                        PARTITION BY platform_slot, subscriber_count, topic_key
+                        ORDER BY priority NULLS LAST, f_sort_weight, channel_id
+                    ) AS topic_slot
+                    FROM representatives
+                ) by_topic
+                ORDER BY position LIMIT #{limit} OFFSET #{offset}
+            )
+        </if>
         SELECT
             c.f_id AS channel_id,
             c.f_platform_id AS platform_id,
@@ -742,10 +906,17 @@
             p.f_logo_source_url AS logo_source_url,
             p.f_logo_storage_key AS logo_storage_key,
             c.f_recommended_inspiration_type AS recommended_type,
-            COUNT(DISTINCT CASE
-                WHEN f.f_follow_status = 'active' THEN f.f_workspace_id
-                ELSE NULL
-            END) AS subscriber_count,
+        <choose>
+            <when test="platformId == null and (keyword == null or keyword == '')">
+                page.subscriber_count,
+            </when>
+            <otherwise>
+                COUNT(DISTINCT CASE
+                    WHEN f.f_follow_status = 'active' THEN f.f_workspace_id
+                    ELSE NULL
+                END) AS subscriber_count,
+            </otherwise>
+        </choose>
             EXISTS (
                 SELECT 1
                 FROM tb_inspiration_user_follow mine
@@ -761,78 +932,97 @@
         JOIN tb_inspiration_platform p
           ON p.f_id = c.f_platform_id
          AND p.f_deleted = 0
-        LEFT JOIN tb_inspiration_user_follow f
-          ON f.f_target_type = 'channel'
-         AND f.f_target_id = c.f_id
-         AND f.f_follow_scene = 'subscription'
-         AND f.f_deleted = 0
-        WHERE <include refid="discoverableSubscriptionChannel"/>
-        <if test="platformId != null">
-            AND c.f_platform_id = #{platformId}
-        </if>
-        <if test="inspirationType != null and inspirationType != ''">
-            AND c.f_recommended_inspiration_type = #{inspirationType}
-        </if>
-        <if test="keyword != null and keyword != ''">
-            AND (
-                c.f_channel_name ILIKE CONCAT('%', #{keyword}, '%')
-                OR c.f_channel_description ILIKE CONCAT('%', #{keyword}, '%')
-            )
-        </if>
-        GROUP BY c.f_id, p.f_id
-        ORDER BY
-            CASE
-                WHEN c.f_entry_type = 'executable_channel'
-                     AND c.f_followable = true
-                     AND c.f_lifecycle_status IN ('active', 'paused')
-                     AND c.f_config_status = 'ready'
-                     AND c.f_compliance_status = 'allowed'
-                     AND c.f_manual_required = false
-                    THEN 0
-                WHEN c.f_entry_type IN ('route_template', 'account_template', 'bridge_template')
-                     AND c.f_config_status = 'ready'
-                     AND c.f_compliance_status = 'allowed'
-                     AND c.f_manual_required = false
-                     AND c.f_lifecycle_status != 'disabled'
-                     AND COALESCE(c.f_template_schema_json -> 'properties', '{}'::jsonb) = '{}'::jsonb
-                    THEN 0
-                WHEN c.f_entry_type IN ('route_template', 'account_template', 'bridge_template')
-                     AND c.f_config_status = 'ready'
-                     AND c.f_compliance_status = 'allowed'
-                     AND c.f_manual_required = false
-                     AND c.f_lifecycle_status != 'disabled'
-                    THEN 1
-                ELSE 2
-            END ASC,
         <choose>
-            <when test="sort == 'catalog'">
-                c.f_sort_weight ASC, c.f_channel_name ASC, c.f_id ASC
+            <when test="platformId == null and (keyword == null or keyword == '')">
+                JOIN page ON page.channel_id = c.f_id
+                ORDER BY page.position
             </when>
             <otherwise>
-                subscriber_count DESC, c.f_sort_weight ASC, c.f_channel_name ASC, c.f_id ASC
+                LEFT JOIN tb_inspiration_user_follow f
+                  ON f.f_target_type = 'channel'
+                 AND f.f_target_id = c.f_id
+                 AND f.f_follow_scene = 'subscription'
+                 AND f.f_deleted = 0
+                WHERE <include refid="discoverableSubscriptionChannel"/>
+                <include refid="discoveryChannelTopicFilter"/>
+                <if test="platformId != null">
+                    AND c.f_platform_id = #{platformId}
+                </if>
+                <if test="inspirationType != null and inspirationType != ''">
+                    AND c.f_recommended_inspiration_type = #{inspirationType}
+                </if>
+                <if test="keyword != null and keyword != ''">
+                    AND (
+                        c.f_channel_name ILIKE CONCAT('%', #{keyword}, '%')
+                        OR c.f_channel_description ILIKE CONCAT('%', #{keyword}, '%')
+                    )
+                </if>
+                GROUP BY c.f_id, p.f_id
+                ORDER BY
+                    CASE
+                        WHEN c.f_entry_type = 'executable_channel'
+                             AND c.f_followable = true
+                             AND c.f_lifecycle_status IN ('active', 'paused')
+                             AND c.f_config_status = 'ready'
+                             AND c.f_compliance_status = 'allowed'
+                             AND c.f_manual_required = false
+                            THEN 0
+                        WHEN c.f_entry_type IN ('route_template', 'account_template', 'bridge_template')
+                             AND c.f_config_status = 'ready'
+                             AND c.f_compliance_status = 'allowed'
+                             AND c.f_manual_required = false
+                             AND c.f_lifecycle_status != 'disabled'
+                             AND COALESCE(c.f_template_schema_json -> 'properties', '{}'::jsonb) = '{}'::jsonb
+                            THEN 0
+                        WHEN c.f_entry_type IN ('route_template', 'account_template', 'bridge_template')
+                             AND c.f_config_status = 'ready'
+                             AND c.f_compliance_status = 'allowed'
+                             AND c.f_manual_required = false
+                             AND c.f_lifecycle_status != 'disabled'
+                            THEN 1
+                        ELSE 2
+                    END ASC,
+                <choose>
+                    <when test="sort == 'catalog'">
+                        c.f_sort_weight ASC, c.f_channel_name ASC, c.f_id ASC
+                    </when>
+                    <otherwise>
+                        subscriber_count DESC,
+                        c.f_sort_weight ASC, c.f_channel_name ASC, c.f_id ASC
+                    </otherwise>
+                </choose>
+                LIMIT #{limit} OFFSET #{offset}
             </otherwise>
         </choose>
-        LIMIT #{limit} OFFSET #{offset}
     </select>
 
     <select id="countDiscoveryChannels" resultType="java.lang.Long">
-        SELECT COUNT(*)
-        FROM tb_inspiration_channel c
-        JOIN tb_inspiration_platform p
-          ON p.f_id = c.f_platform_id
-         AND p.f_deleted = 0
-        WHERE <include refid="discoverableSubscriptionChannel"/>
-        <if test="platformId != null">
-            AND c.f_platform_id = #{platformId}
-        </if>
-        <if test="inspirationType != null and inspirationType != ''">
-            AND c.f_recommended_inspiration_type = #{inspirationType}
-        </if>
-        <if test="keyword != null and keyword != ''">
-            AND (
-                c.f_channel_name ILIKE CONCAT('%', #{keyword}, '%')
-                OR c.f_channel_description ILIKE CONCAT('%', #{keyword}, '%')
-            )
-        </if>
+        <choose>
+            <when test="platformId == null and (keyword == null or keyword == '')">
+                <include refid="popularDiscoveryPool"/>
+                SELECT COUNT(*) FROM representatives
+            </when>
+            <otherwise>
+                SELECT COUNT(*)
+                FROM tb_inspiration_channel c
+                JOIN tb_inspiration_platform p
+                  ON p.f_id = c.f_platform_id
+                 AND p.f_deleted = 0
+                WHERE <include refid="discoverableSubscriptionChannel"/>
+                <include refid="discoveryChannelTopicFilter"/>
+                <if test="platformId != null">
+                    AND c.f_platform_id = #{platformId}
+                </if>
+                <if test="inspirationType != null and inspirationType != ''">
+                    AND c.f_recommended_inspiration_type = #{inspirationType}
+                </if>
+                <if test="keyword != null and keyword != ''">
+                    AND (
+                        c.f_channel_name ILIKE CONCAT('%', #{keyword}, '%')
+                        OR c.f_channel_description ILIKE CONCAT('%', #{keyword}, '%')
+                    )
+                </if>
+            </otherwise>
+        </choose>
     </select>
 </mapper>

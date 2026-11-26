@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { platformDefaultLogoUrl, resolvePlatformLogoUrl } from "../config/platformLogoAssets";
+import { Rss } from "lucide-vue-next";
+import { resolveAvatarLogoUrl } from "../config/platformLogoAssets";
 
 const props = withDefaults(
   defineProps<{
@@ -16,29 +17,13 @@ const props = withDefaults(
   }
 );
 
-const imageFailed = ref(false);
-const defaultLogoFailed = ref(false);
-const logoUrl = computed(() => resolvePlatformLogoUrl(props.src));
-const fallbackLogoUrl = computed(() => resolvePlatformLogoUrl(props.fallbackSrc) || platformDefaultLogoUrl());
-const displayLogoUrl = computed(() => {
-  if (defaultLogoFailed.value) return "";
-  if (imageFailed.value || !logoUrl.value) return fallbackLogoUrl.value;
-  return logoUrl.value;
-});
-const initial = computed(() => String(props.name || "平").trim().slice(0, 1) || "平");
+const candidates = computed(() => [...new Set(
+  [props.src, props.fallbackSrc].map(resolveAvatarLogoUrl).filter(Boolean)
+)]);
+const imageIndex = ref(0);
+const displayLogoUrl = computed(() => candidates.value[imageIndex.value]);
+watch(candidates, () => { imageIndex.value = 0; });
 
-watch([logoUrl, fallbackLogoUrl], () => {
-  imageFailed.value = false;
-  defaultLogoFailed.value = false;
-});
-
-function handleImageError() {
-  if (displayLogoUrl.value === fallbackLogoUrl.value) {
-    defaultLogoFailed.value = true;
-    return;
-  }
-  imageFailed.value = true;
-}
 </script>
 
 <template>
@@ -50,13 +35,14 @@ function handleImageError() {
   >
     <img
       v-if="displayLogoUrl"
+      :key="displayLogoUrl"
       :src="displayLogoUrl"
       alt=""
       draggable="false"
       referrerpolicy="no-referrer"
-      @error="handleImageError"
+      @error="imageIndex++"
     />
-    <span v-else>{{ initial }}</span>
+    <Rss v-else class="subscription-icon" />
   </span>
 </template>
 
@@ -71,7 +57,7 @@ function handleImageError() {
   place-items: center;
   overflow: hidden;
   color: rgb(29 29 31 / 72%);
-  background: rgb(29 29 31 / 5%);
+  background: color-mix(in srgb, currentColor 12%, white);
   font-size: 13px;
   font-weight: 700;
   line-height: 1;
@@ -101,6 +87,11 @@ function handleImageError() {
 .platform-avatar.has-image {
   border-color: rgb(29 29 31 / 7%);
   background: #fff;
+}
+
+.subscription-icon {
+  width: 55%;
+  height: 55%;
 }
 
 .platform-avatar img {

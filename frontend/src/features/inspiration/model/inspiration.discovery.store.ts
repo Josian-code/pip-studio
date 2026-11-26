@@ -40,6 +40,7 @@ interface InspirationDiscoveryState {
   error: string;
   loading: boolean;
   platforms: InspirationDiscoveryPlatform[];
+  platformsCategoryKey: string;
   platformsHasMore: boolean;
   platformsPageNo: number;
   platformsPageSize: number;
@@ -92,6 +93,7 @@ export const useInspirationDiscoveryStore = defineStore("inspiration-discovery",
     error: "",
     loading: false,
     platforms: [],
+    platformsCategoryKey: "",
     platformsHasMore: false,
     platformsPageNo: 1,
     platformsPageSize: 20,
@@ -136,6 +138,7 @@ export const useInspirationDiscoveryStore = defineStore("inspiration-discovery",
       query: InspirationDiscoveryPlatformQuery = {},
       options: DiscoveryLoadOptions = {}
     ) {
+      const categoryKey = mode === "category" ? query.subscriptionTypeKey || "" : "";
       const append = options.append === true;
       const requestVersion = nextRequestVersion(this, "platforms");
       this.loading = true;
@@ -145,6 +148,7 @@ export const useInspirationDiscoveryStore = defineStore("inspiration-discovery",
         const page = await request(query);
         if (isCurrentRequest(this, "platforms", requestVersion)) {
           const items = Array.isArray(page.items) ? page.items : [];
+          this.platformsCategoryKey = categoryKey;
           this.platforms = append ? mergeItems(this.platforms, items, (item) => String(item.platformId)) : items;
           this.platformsHasMore = Boolean(page.hasMore);
           this.platformsPageNo = Number(page.pageNo || 1);
@@ -155,6 +159,7 @@ export const useInspirationDiscoveryStore = defineStore("inspiration-discovery",
       } catch (error) {
         if (isCurrentRequest(this, "platforms", requestVersion)) {
           if (!append) {
+            this.platformsCategoryKey = categoryKey;
             this.platforms = [];
             this.platformsHasMore = false;
           }

@@ -25,6 +25,7 @@ const props = withDefaults(
     description?: string | undefined;
     emptyText?: string | undefined;
     iconSourceUrl?: string | undefined;
+    platformLogoUrl?: string | undefined;
     okText?: string | undefined;
     open?: boolean | undefined;
     platformName?: string | undefined;
@@ -83,7 +84,7 @@ function previewContentCoverUrl(item: InspirationSubscriptionItem) {
 }
 
 function previewPlatformLogoUrl(item: InspirationSubscriptionItem) {
-  return item.platformLogoSourceUrl || props.iconSourceUrl || "";
+  return item.platformLogoSourceUrl || props.platformLogoUrl || props.iconSourceUrl || "";
 }
 
 function previewTime(item: InspirationSubscriptionItem) {
@@ -98,7 +99,7 @@ function previewItemKey(item: InspirationSubscriptionItem, index: number) {
 <template>
   <div class="inspiration-subscribe-preview">
     <header class="inspiration-subscribe-channel-head">
-      <PlatformAvatar :name="platformName || channelName || 'RSS'" :src="iconSourceUrl" size="large" />
+      <PlatformAvatar :name="channelName || platformName || 'RSS'" :src="iconSourceUrl" :fallback-src="platformLogoUrl" size="large" />
       <div>
         <strong>{{ channelName }}</strong>
         <span>{{ resolvedChannelMeta }}</span>
@@ -148,7 +149,7 @@ function previewItemKey(item: InspirationSubscriptionItem, index: number) {
         <article v-for="(item, index) in visiblePreviewItems" :key="previewItemKey(item, index)">
           <SocialAccountAvatar
             :name="socialAuthor(item)"
-            :source="item.sourceUrl || item.canonicalUrl" :platform="item.platformLogoSourceUrl || iconSourceUrl"
+            :source="item.sourceUrl || item.canonicalUrl" :platform="item.platformLogoSourceUrl || platformLogoUrl || iconSourceUrl"
           />
           <div>
             <header>
@@ -172,7 +173,7 @@ function previewItemKey(item: InspirationSubscriptionItem, index: number) {
         :class="`is-${selectedType}`"
       >
         <article v-for="(item, index) in visiblePreviewItems" :key="previewItemKey(item, index)">
-          <SubscriptionVideoPoster v-if="selectedType === 'video'" :item="item" :logo="iconSourceUrl"
+          <SubscriptionVideoPoster v-if="selectedType === 'video'" :item="item" :logo="iconSourceUrl || platformLogoUrl"
             click-to-play />
           <div v-else>
             <HotspotCover

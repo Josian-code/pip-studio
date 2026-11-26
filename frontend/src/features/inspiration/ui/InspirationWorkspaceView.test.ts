@@ -143,6 +143,28 @@ describe("InspirationWorkspaceView subscription layout", () => {
     }
   });
 
+  it("opens high heat across all formats and restores the mixed list after filtering", async () => {
+    const { app, host } = await mountWorkspace("/ideas/discover?mode=popular");
+    const query = { keyword: "", pageNo: 1, pageSize: 20, sort: "hot" };
+    const selectType = (label: string) => {
+      const buttons = host.querySelectorAll<HTMLButtonElement>('[aria-label="高热 RSS 灵感类型"] button');
+      const button = Array.from(buttons).find((item) => item.textContent?.trim() === label);
+      expect(button).toBeDefined();
+      button!.click();
+    };
+    try {
+      await vi.waitFor(() => expect(listPopularChannelsMock).toHaveBeenLastCalledWith(query));
+      selectType("视频");
+      await vi.waitFor(() => expect(listPopularChannelsMock).toHaveBeenLastCalledWith({
+        ...query, inspirationType: "video",
+      }));
+      selectType("全部");
+      await vi.waitFor(() => expect(listPopularChannelsMock).toHaveBeenLastCalledWith(query));
+    } finally {
+      app.unmount();
+    }
+  });
+
   it("searches every RSS channel from high heat without the current inspiration type", async () => {
     const { app, host } = await mountWorkspace("/ideas/discover?type=image&mode=popular&keyword=Twitter");
 
@@ -214,10 +236,10 @@ describe("InspirationWorkspaceView subscription layout", () => {
 
       host.querySelector<HTMLButtonElement>(".inspiration-platform-card")?.click();
       await vi.waitFor(() => expect(listDiscoveryChannelsMock).toHaveBeenLastCalledWith({
-        keyword: "", pageNo: 1, pageSize: 20, platformId: "301", sort: "hot",
+        keyword: "", pageNo: 1, pageSize: 20, platformId: "301", sort: "hot", subscriptionTypeKey: "technology",
       }));
       expect(host.querySelector<HTMLInputElement>('[aria-label="搜索订阅目录"]')?.placeholder)
-        .toBe("搜索当前平台的全部频道");
+        .toBe("搜索该平台在本分类下的频道");
 
       const input = host.querySelector<HTMLInputElement>('[aria-label="搜索订阅目录"]')!;
       input.value = "新闻";
@@ -225,7 +247,7 @@ describe("InspirationWorkspaceView subscription layout", () => {
       await flushUi();
       clickButton("button", "搜索");
       await vi.waitFor(() => expect(listDiscoveryChannelsMock).toHaveBeenLastCalledWith({
-        keyword: "新闻", pageNo: 1, pageSize: 20, platformId: "301", sort: "hot",
+        keyword: "新闻", pageNo: 1, pageSize: 20, platformId: "301", sort: "hot", subscriptionTypeKey: "technology",
       }));
 
       listDiscoveryPlatformsMock.mockClear();
@@ -238,14 +260,62 @@ describe("InspirationWorkspaceView subscription layout", () => {
     }
   });
 
-  it("loads all channels when refreshing a category platform URL with a previous image type", async () => {
+  it("keeps the topic filter when refreshing a category platform URL with a previous image type", async () => {
     const { app } = await mountWorkspace(
       "/ideas/discover?type=image&mode=platform&platformId=301&subscriptionTypeKey=technology"
     );
     try {
       await vi.waitFor(() => expect(listDiscoveryChannelsMock).toHaveBeenCalledWith({
+        keyword: "", pageNo: 1, pageSize: 20, platformId: "301", sort: "hot", subscriptionTypeKey: "technology",
+      }));
+    } finally {
+      app.unmount();
+    }
+  });
+
+  it("keeps category cards visible until the selected category's platforms arrive", async () => {
+    listDiscoveryCategoriesMock.mockResolvedValue([
+      { key: "sport", label: "体育", platformCount: 1 },
+      { key: "music", label: "音乐", platformCount: 1 },
+    ]);
+    const platformPage = (name: string) => ({
+      hasMore: false, pageNo: 1, pageSize: 20, total: 1,
+      items: [{ channelCount: 1, platformId: 1, platformKey: name, platformName: name,
+        platformType: "media", subscriberCount: 0, subscriptionTypeKeys: [] }],
+    });
+    let finishMusic!: (page: ReturnType<typeof platformPage>) => void;
+    listDiscoveryPlatformsMock.mockResolvedValueOnce(platformPage("体育平台"))
+      .mockReturnValueOnce(new Promise((resolve) => { finishMusic = resolve; }));
+    const index = "/ideas/discover?mode=category&type=article";
+    const { app, host, router } = await mountWorkspace(index);
+    try {
+      host.querySelector<HTMLButtonElement>(".inspiration-category-card")?.click();
+      await vi.waitFor(() => expect(host.textContent).toContain("体育平台"));
+      await router.push(index);
+      await flushUi();
+      const cards = host.querySelectorAll<HTMLButtonElement>(".inspiration-category-card");
+      cards[1]!.click();
+      await vi.waitFor(() => expect(listDiscoveryPlatformsMock).toHaveBeenCalledTimes(2));
+      expect(host.querySelector(".inspiration-platform-card")).toBeNull();
+      expect(host.querySelector(".inspiration-category-card")).toBe(cards[0]);
+      finishMusic(platformPage("音乐平台"));
+      await vi.waitFor(() => expect(host.textContent).toContain("音乐平台"));
+      expect(host.querySelector(".inspiration-category-card")).toBeNull();
+    } finally {
+      app.unmount();
+    }
+  });
+
+  it("opens the same platform when its bookmarked category has been retired", async () => {
+    listDiscoveryCategoriesMock.mockResolvedValue([{ key: "sport", label: "体育", platformCount: 1 }]);
+    const { app, router } = await mountWorkspace(
+      "/ideas/discover?type=image&mode=platform&platformId=301&subscriptionTypeKey=football"
+    );
+    try {
+      await vi.waitFor(() => expect(listDiscoveryChannelsMock).toHaveBeenCalledWith({
         keyword: "", pageNo: 1, pageSize: 20, platformId: "301", sort: "hot",
       }));
+      expect(router.currentRoute.value.query["subscriptionTypeKey"]).toBeUndefined();
     } finally {
       app.unmount();
     }

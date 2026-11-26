@@ -32,3 +32,9 @@ export function resolvePlatformLogoUrl(value: unknown): string {
   }
   return platformLogoUrl(raw);
 }
+
+/** 旧目录将默认占位图存作 Logo，头像应继续查找频道或平台的真实图片。 */
+export function resolveAvatarLogoUrl(value: unknown): string {
+  const url = resolvePlatformLogoUrl(value);
+  return /(?:^|\/)platform-default\.svg(?:[?#]|$)/i.test(url) ? "" : url;
+}

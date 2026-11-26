@@ -137,12 +137,14 @@ public class InspirationDiscoveryService {
         String keyword = clean(form.getKeyword());
         String inspirationType = normalizeInspirationType(form.getInspirationType());
         String sort = normalizeSort(form.getSort());
-        long total = value(channelMapper.countDiscoveryChannels(platformId, keyword, inspirationType));
+        String typeKey = normalizeSubscriptionType(form.getSubscriptionTypeKey());
+        long total = value(channelMapper.countDiscoveryChannels(platformId, keyword, typeKey, inspirationType));
         List<InspirationDiscoveryVO> items = channelMapper.listDiscoveryChannels(
                         safeContext.getWorkspaceId(),
                         safeContext.getOperatorUserId(),
                         platformId,
                         keyword,
+                        typeKey,
                         inspirationType,
                         sort,
                         page.pageSize(),
@@ -175,12 +177,13 @@ public class InspirationDiscoveryService {
         String inspirationType = keyword.isBlank()
                 ? normalizeInspirationType(form == null ? "" : form.getInspirationType())
                 : "";
-        long total = value(channelMapper.countDiscoveryChannels(null, keyword, inspirationType));
+        long total = value(channelMapper.countDiscoveryChannels(null, keyword, "", inspirationType));
         List<InspirationDiscoveryVO> items = channelMapper.listDiscoveryChannels(
                         safeContext.getWorkspaceId(),
                         safeContext.getOperatorUserId(),
                         null,
                         keyword,
+                        "",
                         inspirationType,
                         "hot",
                         page.pageSize(),

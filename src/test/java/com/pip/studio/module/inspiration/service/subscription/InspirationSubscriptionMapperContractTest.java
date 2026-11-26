@@ -59,8 +59,13 @@ class InspirationSubscriptionMapperContractTest {
         assertThat(fragment).contains("c.f_subscription_catalog_visible = true", "c.f_compliance_status = 'allowed'",
                 "c.f_lifecycle_status IN ('active', 'paused')", "c.f_config_status = 'ready'", "c.f_manual_required = false");
         String list = xml.substring(xml.indexOf("<select id=\"listDiscoveryChannels\""), xml.indexOf("<select id=\"countDiscoveryChannels\""));
-        assertThat(list).contains("c.f_lifecycle_status IN ('active', 'paused')")
-                .contains("subscriber_count DESC, c.f_sort_weight ASC");
+        assertThat(list).contains("c.f_lifecycle_status IN ('active', 'paused')", "refid=\"popularDiscoveryPool\"",
+                "ORDER BY platform_slot, subscriber_count DESC, topic_slot");
+        String count = xml.substring(xml.indexOf("<select id=\"countDiscoveryChannels\""));
+        assertThat(count).contains("refid=\"popularDiscoveryPool\"", "SELECT COUNT(*) FROM representatives");
+        String pool = xml.substring(xml.indexOf("<sql id=\"popularDiscoveryPool\""), xml.indexOf("<select id=\"listDiscoveryChannels\""));
+        assertThat(pool).contains("COUNT(DISTINCT f.f_workspace_id)", "PARTITION BY platform_id", "platform_slot &lt;= 3");
+        assertThat(pool.substring(pool.indexOf("WHERE <include"))).doesNotContain("popularDiscoveryPriority");
     }
 
     @Test

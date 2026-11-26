@@ -186,6 +186,7 @@ public interface TbInspirationChannelMapper extends BaseMapper<TbInspirationChan
             @Param("userId") Long userId,
             @Param("platformId") Long platformId,
             @Param("keyword") String keyword,
+            @Param("subscriptionTypeKey") String subscriptionTypeKey,
             @Param("inspirationType") String inspirationType,
             @Param("sort") String sort,
             @Param("limit") Integer limit,
@@ -200,6 +201,7 @@ public interface TbInspirationChannelMapper extends BaseMapper<TbInspirationChan
     Long countDiscoveryChannels(
             @Param("platformId") Long platformId,
             @Param("keyword") String keyword,
+            @Param("subscriptionTypeKey") String subscriptionTypeKey,
             @Param("inspirationType") String inspirationType
     );
 }

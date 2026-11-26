@@ -86,12 +86,27 @@ class HotspotSchemaScriptTest {
     }
 
     @Test
-    void existingDatabaseUpgradeOnlyAddsPersonalSubscriptionFields() throws Exception {
+    void newAndExistingDatabasesInstallTheSameDiscoveryDirectory() throws Exception {
+        String migration = Files.readString(Path.of("sql/inspiration/08_incremental.sql"));
+        String schema = schemaSql();
+        String initData = Files.readString(Path.of("sql/inspiration/07_init_data.sql"));
+        for (String view : Set.of("v_inspiration_discovery_topic", "v_inspiration_discovery_channel_topic")) {
+            int start = schema.indexOf("CREATE OR REPLACE VIEW " + view + " AS");
+            assertThat(start).isNotNegative();
+            assertThat(migration).contains(schema.substring(start, schema.indexOf(';', start) + 1));
+        }
+        int assignments = initData.indexOf("WITH reviewed(topic_key, channel_ids) AS");
+        assertThat(assignments).isNotNegative();
+        assertThat(migration).contains(initData.substring(assignments, initData.indexOf(';', assignments) + 1));
+    }
+
+    @Test
+    void personalSubscriptionUpgradePreservesExistingFollows() throws Exception {
         String migration = Files.readString(Path.of("sql/inspiration/08_incremental.sql"));
         assertThat(migration).contains("ALTER TABLE tb_inspiration_user_follow",
                 "ADD COLUMN IF NOT EXISTS f_custom_title", "ADD COLUMN IF NOT EXISTS f_category",
                 "ADD COLUMN IF NOT EXISTS f_is_private", "ADD COLUMN IF NOT EXISTS f_hide_from_timeline");
-        assertThat(migration.toUpperCase(java.util.Locale.ROOT))
+        assertThat(migration.substring(0, migration.indexOf("COMMIT;")).toUpperCase(java.util.Locale.ROOT))
                 .doesNotContain("DROP TABLE", "DELETE FROM", "TRUNCATE", "INSERT INTO", "UPDATE TB_");
     }
 

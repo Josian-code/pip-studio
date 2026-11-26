@@ -24,26 +24,27 @@ describe("PlatformAvatar", () => {
     app.unmount();
   });
 
-  it("uses the bundled default logo when no platform logo is available", () => {
+  it("uses the subscription icon when the catalog provides a placeholder", () => {
     const host = document.createElement("div");
     const app = createApp({
-      render: () => h(PlatformAvatar, { name: "微博" }),
+      render: () => h(PlatformAvatar, { name: "微博", src: "assets/images/platform-logos/platform-default.svg" }),
     });
     document.body.appendChild(host);
     app.mount(host);
 
-    expect(host.querySelector("img")?.getAttribute("src"))
-      .toBe("/assets/images/platform-logos/platform-default.svg");
+    expect(host.querySelector("img")).toBeNull();
+    expect(host.querySelector("svg")).not.toBeNull();
     expect(host.textContent).toBe("");
     app.unmount();
   });
 
-  it("uses the bundled default logo instead of initials when the primary logo fails", async () => {
+  it("tries the platform after the channel icon fails, then uses the subscription icon", async () => {
     const host = document.createElement("div");
     const app = createApp({
       render: () => h(PlatformAvatar, {
         name: "微博",
         src: "assets/images/platform-logos/missing.png",
+        fallbackSrc: "platform-logos/weibo.png",
       }),
     });
     document.body.appendChild(host);
@@ -55,8 +56,11 @@ describe("PlatformAvatar", () => {
     primaryImage?.dispatchEvent(new Event("error"));
     await Promise.resolve();
 
-    expect(host.querySelector("img")?.getAttribute("src"))
-      .toBe("/assets/images/platform-logos/platform-default.svg");
+    expect(host.querySelector("img")?.getAttribute("src")).toBe("/assets/images/platform-logos/weibo.png");
+    host.querySelector("img")?.dispatchEvent(new Event("error"));
+    await Promise.resolve();
+    expect(host.querySelector("img")).toBeNull();
+    expect(host.querySelector("svg")).not.toBeNull();
     expect(host.textContent).toBe("");
     app.unmount();
   });

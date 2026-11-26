@@ -593,7 +593,7 @@ watch(
       v-if="!selectionOnly"
       class="studio-inspiration-add"
       type="primary"
-      @click="emit('nav-click', `/ideas/discover?type=${encodeURIComponent(inspirationRoute.type)}&mode=popular`)"
+      @click="emit('nav-click', '/ideas/discover?mode=popular')"
     >
       <CirclePlus aria-hidden="true" />
       新增订阅

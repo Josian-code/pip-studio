@@ -39,7 +39,7 @@ class InspirationDiscoveryServiceTest {
     private ObjectStorageService objectStorageService;
 
     @Test
-    void categoriesReturnStoredSourceCategoriesWithoutLegacyAliases() {
+    void categoriesPreserveDirectoryOrderAndCounts() {
         when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
         when(channelMapper.listDiscoveryCategories()).thenReturn(List.of(
                 categoryRow("social", "社交社区", 8L),
@@ -64,41 +64,51 @@ class InspirationDiscoveryServiceTest {
     void categoriesUseChineseLabelsForEverySupportedType() {
         when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
         Map<String, String> expectedLabels = Map.ofEntries(
-                Map.entry("news", "新闻资讯"),
+                Map.entry("news", "新闻时事"),
+                Map.entry("world", "国际观察"),
+                Map.entry("public", "政务与政策"),
+                Map.entry("society", "社会议题"),
+                Map.entry("weather", "气象与灾害"),
+                Map.entry("technology", "科技资讯"),
                 Map.entry("ai", "人工智能"),
-                Map.entry("technology", "科技互联网"),
-                Map.entry("programming", "编程开发"),
+                Map.entry("hardware", "数码硬件"),
+                Map.entry("development", "编程开发"),
+                Map.entry("frontend", "前端开发"),
+                Map.entry("infra", "云计算与运维"),
+                Map.entry("opensource", "开源与软件更新"),
                 Map.entry("security", "网络安全"),
-                Map.entry("finance", "财经投资"),
-                Map.entry("business", "创业商业"),
-                Map.entry("education", "教育学术"),
-                Map.entry("science", "科学研究"),
-                Map.entry("public", "政府公共"),
-                Map.entry("society", "社会公共议题"),
-                Map.entry("international", "国际关系"),
-                Map.entry("history", "历史文化"),
-                Map.entry("reading", "阅读写作"),
-                Map.entry("comic", "漫画"),
-                Map.entry("anime", "动漫"),
-                Map.entry("game", "游戏"),
-                Map.entry("film_tv", "影视剧集"),
+                Map.entry("finance", "财经与投资"),
+                Map.entry("business", "商业与创业"),
+                Map.entry("culture", "图书与写作"),
+                Map.entry("history", "历史人文"),
+                Map.entry("entertainment", "电影与剧集"),
                 Map.entry("music", "音乐"),
-                Map.entry("podcast", "播客"),
-                Map.entry("video", "视频创作"),
-                Map.entry("photo", "摄影图片"),
-                Map.entry("design", "设计创意"),
-                Map.entry("fashion", "时尚美妆"),
-                Map.entry("mobility", "交通出行"),
-                Map.entry("travel", "旅游户外"),
-                Map.entry("food", "美食烹饪"),
+                Map.entry("game", "电子游戏"),
+                Map.entry("anime", "动画与番剧"),
+                Map.entry("comic", "漫画"),
+                Map.entry("sport", "综合体育"),
+                Map.entry("football", "足球"),
+                Map.entry("basketball", "篮球"),
+                Map.entry("lifestyle", "购物与优惠"),
+                Map.entry("food", "美食与烹饪"),
+                Map.entry("travel", "旅行与户外"),
                 Map.entry("home", "家居生活"),
-                Map.entry("health", "健康医疗"),
-                Map.entry("parenting", "育儿家庭"),
-                Map.entry("consumer", "电商消费"),
-                Map.entry("sport", "体育赛事"),
-                Map.entry("social", "社交社区"),
+                Map.entry("family", "育儿与家庭"),
+                Map.entry("fashion", "时尚与美妆"),
+                Map.entry("design", "艺术与设计"),
+                Map.entry("photo", "摄影与影像"),
+                Map.entry("mobility", "汽车与出行"),
+                Map.entry("rail", "公共交通与铁路"),
+                Map.entry("education", "教育与学习"),
+                Map.entry("campus", "高校动态"),
+                Map.entry("science", "自然科学"),
+                Map.entry("papers", "学术论文"),
+                Map.entry("health", "医疗健康"),
+                Map.entry("community", "社交与论坛"),
                 Map.entry("blog", "个人博客"),
-                Map.entry("general", "综合资讯")
+                Map.entry("audio", "播客与访谈"),
+                Map.entry("radio", "广播电台"),
+                Map.entry("more", "更多来源")
         );
         when(channelMapper.listDiscoveryCategories()).thenReturn(expectedLabels.keySet().stream()
                 .map(typeKey -> categoryRow(typeKey, expectedLabels.get(typeKey), 1L))
@@ -159,12 +169,13 @@ class InspirationDiscoveryServiceTest {
     void channelsReturnOnePlatformCatalogPageForCurrentWorkspace() {
         when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
         when(platformMapper.selectById(101L)).thenReturn(platform());
-        when(channelMapper.countDiscoveryChannels(101L, "UP主", "video")).thenReturn(1L);
-        when(channelMapper.listDiscoveryChannels(10L, 20L, 101L, "UP主", "video", "catalog", 30, 0))
+        when(channelMapper.countDiscoveryChannels(101L, "UP主", "technology", "video")).thenReturn(1L);
+        when(channelMapper.listDiscoveryChannels(10L, 20L, 101L, "UP主", "technology", "video", "catalog", 30, 0))
                 .thenReturn(List.of(channelRow()));
         InspirationDiscoveryForm form = new InspirationDiscoveryForm();
         form.setPlatformId(101L);
         form.setKeyword("UP主");
+        form.setSubscriptionTypeKey("technology");
         form.setSort("catalog");
         form.setInspirationType("video");
 
@@ -199,14 +210,14 @@ class InspirationDiscoveryServiceTest {
                 );
         assertThat(result.getPlatformId()).isEqualTo(101L);
         assertThat(result.getPlatformName()).isEqualTo("哔哩哔哩");
-        verify(channelMapper).listDiscoveryChannels(10L, 20L, 101L, "UP主", "video", "catalog", 30, 0);
+        verify(channelMapper).listDiscoveryChannels(10L, 20L, 101L, "UP主", "technology", "video", "catalog", 30, 0);
     }
 
     @Test
     void popularChannelsReturnRssChannelsInsteadOfPlatformCards() {
         when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
-        when(channelMapper.countDiscoveryChannels(null, "", "article")).thenReturn(1L);
-        when(channelMapper.listDiscoveryChannels(10L, 20L, null, "", "article", "hot", 20, 0))
+        when(channelMapper.countDiscoveryChannels(null, "", "", "article")).thenReturn(1L);
+        when(channelMapper.listDiscoveryChannels(10L, 20L, null, "", "", "article", "hot", 20, 0))
                 .thenReturn(List.of(channelRow()));
         InspirationDiscoveryForm form = new InspirationDiscoveryForm();
         form.setPageSize(20);
@@ -219,14 +230,14 @@ class InspirationDiscoveryServiceTest {
                 .containsExactly(501L, "UP主投稿", "哔哩哔哩");
         assertThat(result.getPlatformId()).isNull();
         assertThat(result.getTotal()).isEqualTo(1L);
-        verify(channelMapper).listDiscoveryChannels(10L, 20L, null, "", "article", "hot", 20, 0);
+        verify(channelMapper).listDiscoveryChannels(10L, 20L, null, "", "", "article", "hot", 20, 0);
     }
 
     @Test
     void popularChannelSearchIgnoresCurrentInspirationType() {
         when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
-        when(channelMapper.countDiscoveryChannels(null, "Twitter", "")).thenReturn(0L);
-        when(channelMapper.listDiscoveryChannels(10L, 20L, null, "Twitter", "", "hot", 20, 0))
+        when(channelMapper.countDiscoveryChannels(null, "Twitter", "", "")).thenReturn(0L);
+        when(channelMapper.listDiscoveryChannels(10L, 20L, null, "Twitter", "", "", "hot", 20, 0))
                 .thenReturn(List.of());
         InspirationDiscoveryForm form = new InspirationDiscoveryForm();
         form.setKeyword("Twitter");
@@ -236,18 +247,18 @@ class InspirationDiscoveryServiceTest {
         InspirationDiscoveryChannelPageVO result = service().popularChannels(context(), form);
 
         assertThat(result.getItems()).isEmpty();
-        verify(channelMapper).countDiscoveryChannels(null, "Twitter", "");
-        verify(channelMapper).listDiscoveryChannels(10L, 20L, null, "Twitter", "", "hot", 20, 0);
+        verify(channelMapper).countDiscoveryChannels(null, "Twitter", "", "");
+        verify(channelMapper).listDiscoveryChannels(10L, 20L, null, "Twitter", "", "", "hot", 20, 0);
     }
 
     @Test
     void channelsKeepUnavailableCatalogEntriesVisibleAsMaintenance() {
         when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
         when(platformMapper.selectById(101L)).thenReturn(platform());
-        when(channelMapper.countDiscoveryChannels(101L, "", "video")).thenReturn(1L);
+        when(channelMapper.countDiscoveryChannels(101L, "", "", "video")).thenReturn(1L);
         InspirationDiscoveryChannelRow row = channelRow();
         row.setManualRequired(true);
-        when(channelMapper.listDiscoveryChannels(10L, 20L, 101L, "", "video", "hot", 30, 0))
+        when(channelMapper.listDiscoveryChannels(10L, 20L, 101L, "", "", "video", "hot", 30, 0))
                 .thenReturn(List.of(row));
         InspirationDiscoveryForm form = new InspirationDiscoveryForm();
         form.setPlatformId(101L);

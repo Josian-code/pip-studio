@@ -21,6 +21,8 @@ DROP TABLE IF EXISTS tb_inspiration_user_source_state CASCADE;
 DROP TABLE IF EXISTS tb_inspiration_content_item CASCADE;
 DROP TABLE IF EXISTS tb_inspiration_ingest_record CASCADE;
 
+DROP VIEW IF EXISTS v_inspiration_discovery_channel_topic;
+DROP VIEW IF EXISTS v_inspiration_discovery_topic;
 DROP TABLE IF EXISTS tb_inspiration_platform;
 CREATE TABLE tb_inspiration_platform (
     f_id bigint PRIMARY KEY,
@@ -1211,5 +1213,63 @@ COMMENT ON COLUMN tb_inspiration_websub_subscription.f_version IS '乐观锁版�
 COMMENT ON COLUMN tb_inspiration_websub_subscription.f_deleted IS '逻辑删除标记：0 有效，非 0 已删除';
 COMMENT ON COLUMN tb_inspiration_websub_subscription.f_create_time IS '创建时间';
 COMMENT ON COLUMN tb_inspiration_websub_subscription.f_update_time IS '更新时间';
+
+-- 订阅发现目录。平台从当前可发现的频道聚合，同一频道只计入一个公开分类。
+CREATE OR REPLACE VIEW v_inspiration_discovery_topic AS
+SELECT * FROM (VALUES
+    (1, 'news', '新闻', ARRAY['news','traditional-media','world','international','society','military']),
+    (2, 'social', '社交', ARRAY['social','social-media']),
+    (3, 'forum', '论坛', ARRAY['bbs','forum']),
+    (4, 'blog', '博客', ARRAY['blog']),
+    (5, 'technology', '科技', ARRAY['technology','ai','hardware','internet']),
+    (6, 'development', '编程', ARRAY['development','programming','frontend','infra']),
+    (7, 'security', '网络安全', ARRAY['security']),
+    (8, 'software-update', '软件更新', ARRAY['program-update']),
+    (9, 'finance', '财经', ARRAY['finance','business','branding','market']),
+    (10, 'public', '政务', ARRAY['government','public','law']),
+    (11, 'education', '教育', ARRAY['education','study','university','campus']),
+    (12, 'science', '科学', ARRAY['science','journal','papers','environment']),
+    (13, 'culture', '阅读', ARRAY['reading','culture','history','fiction']),
+    (14, 'design', '设计', ARRAY['design']),
+    (15, 'photo', '图片', ARRAY['photo','picture']),
+    (16, 'entertainment', '影视', ARRAY['film_tv','entertainment','film']),
+    (17, 'video', '视频', ARRAY['video','live']),
+    (18, 'music', '音乐', ARRAY['music']),
+    (19, 'audio', '播客', ARRAY['podcast','radio','audio']),
+    (20, 'anime', '动漫', ARRAY['anime','comic']),
+    (21, 'game', '游戏', ARRAY['game']),
+    (22, 'sport', '体育', ARRAY['sport','sports','football','basketball']),
+    (23, 'lifestyle', '购物', ARRAY['shopping','consumer','lifestyle']),
+    (24, 'travel', '出行', ARRAY['travel','mobility','rail']),
+    (25, 'life', '生活', ARRAY['food','home','parenting','family','health','fashion','weather','forecast','housing'])
+) AS topics(sort_order, topic_key, label, source_keys);
+
+CREATE OR REPLACE VIEW v_inspiration_discovery_channel_topic AS
+SELECT c.f_id AS channel_id, c.f_platform_id AS platform_id, topic.topic_key
+FROM tb_inspiration_channel c
+JOIN tb_inspiration_platform p ON p.f_id = c.f_platform_id AND p.f_deleted = 0 AND p.f_catalog_visible
+-- LEFT JOIN 保留仅可在全局搜索找到的频道；内部标记不会成为分类名称。
+LEFT JOIN v_inspiration_discovery_topic topic ON NOT p.f_nsfw
+    AND topic.topic_key = COALESCE(c.f_meta_json->>'discoveryTopic',
+        (SELECT candidate.topic_key
+         FROM v_inspiration_discovery_topic candidate
+         CROSS JOIN LATERAL (
+             SELECT c.f_meta_json->>'discoveryReferenceTopic' = ANY(candidate.source_keys) AS has_reference,
+                    (c.f_meta_json->'routeCategories') ?| candidate.source_keys AS has_route,
+                    EXISTS (
+                        SELECT 1 FROM tb_inspiration_industry_relation r
+                        JOIN tb_inspiration_industry i ON i.f_id = r.f_industry_id
+                        WHERE r.f_target_id = c.f_id AND r.f_target_type = 'channel'
+                          AND r.f_workspace_id IS NULL AND r.f_deleted = 0
+                          AND i.f_classification_scope = 'source' AND i.f_visible
+                          AND i.f_lifecycle_status = 'active' AND i.f_deleted = 0
+                          AND i.f_industry_key = ANY(candidate.source_keys)
+                    ) AS has_source
+         ) evidence
+         WHERE evidence.has_reference OR evidence.has_route OR evidence.has_source
+         ORDER BY evidence.has_reference DESC NULLS LAST, evidence.has_route DESC NULLS LAST,
+                  candidate.sort_order
+         LIMIT 1))
+WHERE c.f_source_scope = 'system' AND c.f_workspace_id IS NULL AND c.f_deleted = 0;
 
 COMMIT;
