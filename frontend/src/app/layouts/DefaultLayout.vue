@@ -87,7 +87,13 @@ function openCreationPath(path: string) {
 </script>
 
 <template>
-  <AppLayout class="studio-shell" :class="{ 'studio-shell-menu-open': menuPanelOpen }">
+  <AppLayout
+    class="studio-shell"
+    :class="{
+      'studio-shell-menu-open': menuPanelOpen,
+      'studio-shell-assistant-open': assistantPanelOpen,
+    }"
+  >
     <AppSidebar
       :nav-groups="navGroups"
       :active-nav-key="activeNavKey"

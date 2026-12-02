@@ -1,5 +1,6 @@
 package com.pip.studio.module.inspiration.service.subscription;
 
+import com.pip.studio.module.inspiration.service.ops.RssHubHtmlTransform;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -61,6 +62,13 @@ public class InspirationCustomSubscriptionPersistenceService {
     /** 用户新增的统一门禁，预览入口和最终持久化均复查；不影响管理员目录工具。 */
     public void requireSourceCreation(boolean opml) {
         if (configService != null) configService.requireUserSourceCreation(opml);
+    }
+
+    void requireTransformEnabled(String sourceUrl) {
+        if (sourceUrl.startsWith(RssHubHtmlTransform.PREFIX)
+                && configService != null && !configService.effectiveConfig("subscription").path("workspaceHtmlToRssEnabled").asBoolean()) {
+            throw new BusinessException(Code.INSPIRATION_HTML_RECIPE_INVALID, "网页转 RSS 已由管理员关闭");
+        }
     }
 
     private int defaultRefreshIntervalSeconds() {
@@ -290,6 +298,7 @@ public class InspirationCustomSubscriptionPersistenceService {
             JsonNode metadata
     ) {
         requireSourceCreation(false);
+        requireTransformEnabled(normalizedUrl);
         String sourceUrlHash = identityService.sha256(normalizedUrl);
         TbInspirationChannel channel = existingCustomChannel(context, normalizedUrl, sourceUrlHash);
         if (channel == null) {

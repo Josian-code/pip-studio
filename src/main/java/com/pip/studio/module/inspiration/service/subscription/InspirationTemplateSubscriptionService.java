@@ -123,7 +123,8 @@ public class InspirationTemplateSubscriptionService {
         JsonNode config = requireObject(template.getConfigJson());
         RenderedFeed renderedFeed = renderFeedUrl(template, config, parameters);
         String requestedUrl = renderedFeed.url();
-        String channelName = channelName(template, config, parameters);
+        String subject = subscriptionSubject(template, parameters);
+        String channelName = channelName(template, config, subject, parameters);
         String normalizedRequestedUrl = identityService.canonicalSourceUrl(requestedUrl);
         ObjectNode instanceParameters = instanceParameters(renderedFeed, parameters);
         String instanceParametersJson = JsonPayloads.toJsonString(instanceParameters);
@@ -166,7 +167,7 @@ public class InspirationTemplateSubscriptionService {
                         ? normalizedRequestedUrl : finalRequestUrl);
         JsonNode metadata = JsonPayloads.parseJson(validation.diagnosticJson()).path("feedMetadata");
         return new PreparedTemplate(template, normalizedUrl,
-                firstNotBlank(metadata.path("title").asText(""), channelName),
+                subject.isBlank() ? firstNotBlank(metadata.path("title").asText(""), channelName) : channelName,
                 firstNotBlank(metadata.path("homeUrl").asText(""), renderedHomeUrl(template, config, parameters)),
                 instanceParameterHash, instanceParametersJson, validation);
     }
@@ -471,21 +472,37 @@ public class InspirationTemplateSubscriptionService {
         return route.startsWith("http://") || route.startsWith("https://");
     }
 
-    private String channelName(
-            TbInspirationChannel template,
-            JsonNode config,
-            Map<String, String> parameters
-    ) {
-        List<String> parts = new ArrayList<>(parameters.values());
-        String name = firstNotBlank(
-                JsonPayloads.textField(config, "sourceName"),
-                template.getChannelName(),
-                "RSS 订阅"
-        );
-        if (!parts.isEmpty()) {
-            name = name + " · " + String.join("/", parts);
+    private static final Set<String> SUBJECT_KEYS = Set.of(
+            "id", "owner", "repo", "repository", "keyword", "query", "topic", "tag", "slug",
+            "channel", "channelId", "channel_id", "artist", "author", "name"
+    );
+
+    private String subscriptionSubject(TbInspirationChannel template, Map<String, String> parameters) {
+        // 账号模板有时还要求选择显示模式，优先使用能标识账号的字段。
+        for (String key : List.of("username", "screen_name", "screenName", "handle", "user", "uid", "userId")) {
+            if (parameters.containsKey(key)) return parameters.get(key);
         }
-        return name.length() <= MAX_NAME_LENGTH ? name : name.substring(0, MAX_NAME_LENGTH);
+        List<String> parts = new ArrayList<>();
+        JsonNode schema = requireObject(template.getTemplateSchemaJson());
+        for (JsonNode field : schema.path("required")) {
+            String key = field.asText();
+            if (SUBJECT_KEYS.contains(key) && parameters.containsKey(key)
+                    && !"routeParams".equals(schema.path("properties").path(key).path("transport").asText())) {
+                parts.add(parameters.get(key));
+            }
+        }
+        return String.join("/", parts);
+    }
+
+    private String channelName(TbInspirationChannel template, JsonNode config, String subject, Map<String, String> parameters) {
+        String name = firstNotBlank(JsonPayloads.textField(config, "sourceName"), template.getChannelName(), "RSS 订阅");
+        if (!subject.isBlank()) {
+            name = subject + " · " + name;
+        } else if (!parameters.isEmpty()) {
+            name += " · " + String.join("/", parameters.values());
+        }
+        int length = name.codePointCount(0, name.length());
+        return length <= MAX_NAME_LENGTH ? name : name.substring(0, name.offsetByCodePoints(0, MAX_NAME_LENGTH));
     }
 
     private String renderedHomeUrl(

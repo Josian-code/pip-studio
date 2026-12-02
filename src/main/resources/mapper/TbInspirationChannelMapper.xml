@@ -694,10 +694,11 @@
         AND c.f_config_json ->> 'route' !~* '/(users?|people|authors?|search|accounts?|favorites?)(/|$)'
         AND (
             jsonb_exists_any(c.f_meta_json -> 'routeCategories',
-                             ARRAY['traditional-media','government','journal'])
+                             ARRAY['traditional-media','government','journal','university','forecast','travel','shopping','reading','design'])
             OR (
-                jsonb_exists(c.f_meta_json -> 'routeCategories', 'university')
-                AND c.f_channel_name ~* '(新闻网|新闻|要闻|科研|科普|科技进展|学术|公开课|讲座|展览|news|research|seminar|lecture|opencourseware)'
+                jsonb_exists_any(c.f_meta_json -> 'routeCategories',
+                                 ARRAY['new-media','finance','game','programming','program-update','study','bbs','social-media','sport'])
+                AND c.f_config_json ->> 'route' ~* '/(news|daily|latest|weekly|headline|newsflash|research|changelog|release-notes|updates|notice|announcements?|contests|recommend|rankings?|hottest|newthread|press|publications|insights|reports|patch-notes|events|newproducts)(/|$)'
             )
             OR c.f_meta_json ->> 'namespace' IN (
                 '3gmuseum', 'ahm', 'aicaijing', 'airchina', 'anthropic', 'apple', 'baai', 'bandcamp',
@@ -795,11 +796,11 @@
         )
     </sql>
 
-    <!-- 先选各平台的代表栏目再分页，列表和总数共享同一批候选。 -->
+    <!-- 各平台的公共栏目轮流展示，按来源去重后筛选内容形式，列表和总数共享同一批候选。 -->
     <sql id="popularDiscoveryPool">
         WITH candidates AS (
             SELECT c.f_id AS channel_id, c.f_platform_id AS platform_id, topic.topic_key,
-                   c.f_sort_weight,
+                   c.f_recommended_inspiration_type, c.f_sort_weight,
                    CASE WHEN jsonb_typeof(c.f_meta_json -> 'popularDiscoveryPriority') = 'number'
                         THEN c.f_meta_json -> 'popularDiscoveryPriority' END AS priority,
                    COALESCE(NULLIF(c.f_config_json ->> 'route', ''), c.f_source_url) AS source,
@@ -814,23 +815,41 @@
               AND c.f_entry_type = 'executable_channel' AND c.f_followable AND NOT c.f_manual_required
               AND c.f_lifecycle_status = 'active' AND c.f_config_status = 'ready' AND NOT p.f_nsfw
               AND lower(trim(c.f_channel_name)) NOT IN ('unknown', 'undefined', '')
-              AND p.f_platform_key NOT IN ('rss', 'rss-proxy')
+              AND (p.f_platform_key NOT IN ('rss', 'rss-proxy')
+                   OR c.f_meta_json ->> 'publicDiscoverySource' = c.f_source_url)
               AND COALESCE(c.f_config_json ->> 'route', '') !~* '/(@|~|(users?|authors?|profiles?|accounts?|members?|activity|curator|search/users)(/|$))'
-              AND ((<include refid="publicDiscoveryFeed"/>) OR (<include refid="publicDiscoveryRoute"/>)
+              AND (c.f_meta_json ->> 'publicDiscoverySource' = COALESCE(NULLIF(c.f_config_json ->> 'route',''), c.f_source_url)
+                   OR (<include refid="publicDiscoveryFeed"/>) OR (<include refid="publicDiscoveryRoute"/>)
                    OR (<include refid="publicCommunityRanking"/>) OR (<include refid="reviewedPublicChannel"/>))
-              <if test="inspirationType != null and inspirationType != ''">
-                  AND c.f_recommended_inspiration_type = #{inspirationType}
-              </if>
         ), distinct_feeds AS (
             SELECT DISTINCT ON (source) * FROM candidates
             ORDER BY source, subscriber_count DESC, priority NULLS LAST, f_sort_weight, channel_id
         ), ranked_platform_channels AS (
             SELECT distinct_feeds.*, ROW_NUMBER() OVER (
-                PARTITION BY platform_id ORDER BY subscriber_count DESC, priority NULLS LAST, f_sort_weight, channel_id
+                PARTITION BY f_recommended_inspiration_type, platform_id
+                ORDER BY subscriber_count DESC, (f_recommended_inspiration_type = 'audio' AND topic_key = 'music') DESC,
+                         priority NULLS LAST, f_sort_weight, channel_id
             ) AS platform_slot
             FROM distinct_feeds
-        ), representatives AS (
-            SELECT * FROM ranked_platform_channels WHERE platform_slot &lt;= 3
+            WHERE f_recommended_inspiration_type IN ('article', 'social', 'image', 'audio', 'video')
+            <if test="inspirationType != null and inspirationType != ''">
+                AND f_recommended_inspiration_type = #{inspirationType}
+            </if>
+        ), ranked_topics AS (
+            SELECT ranked_platform_channels.*, ROW_NUMBER() OVER (
+                PARTITION BY f_recommended_inspiration_type, platform_slot, subscriber_count, topic_key
+                ORDER BY priority NULLS LAST, f_sort_weight, channel_id
+            ) AS topic_slot
+            FROM ranked_platform_channels
+        ), ranked_formats AS (
+            SELECT ranked_topics.*, ROW_NUMBER() OVER (
+                PARTITION BY f_recommended_inspiration_type
+                ORDER BY subscriber_count DESC, (f_recommended_inspiration_type = 'audio' AND topic_key = 'music') DESC,
+                         platform_slot, topic_slot, priority NULLS LAST, f_sort_weight, channel_id
+            ) AS format_position
+            FROM ranked_topics
+        ), popular_channels AS (
+            SELECT * FROM ranked_formats WHERE format_position &lt;= 100
         )
     </sql>
 
@@ -840,15 +859,9 @@
             <include refid="popularDiscoveryPool"/>,
             page AS (
                 SELECT channel_id, subscriber_count, ROW_NUMBER() OVER (
-                    ORDER BY platform_slot, subscriber_count DESC, topic_slot, priority NULLS LAST, f_sort_weight, channel_id
+                    ORDER BY format_position, subscriber_count DESC, priority NULLS LAST, channel_id
                 ) AS position
-                FROM (
-                    SELECT representatives.*, ROW_NUMBER() OVER (
-                        PARTITION BY platform_slot, subscriber_count, topic_key
-                        ORDER BY priority NULLS LAST, f_sort_weight, channel_id
-                    ) AS topic_slot
-                    FROM representatives
-                ) by_topic
+                FROM popular_channels
                 ORDER BY position LIMIT #{limit} OFFSET #{offset}
             )
         </if>
@@ -1000,7 +1013,7 @@
         <choose>
             <when test="platformId == null and (keyword == null or keyword == '')">
                 <include refid="popularDiscoveryPool"/>
-                SELECT COUNT(*) FROM representatives
+                SELECT COUNT(*) FROM popular_channels
             </when>
             <otherwise>
                 SELECT COUNT(*)

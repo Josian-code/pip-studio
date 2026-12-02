@@ -1217,7 +1217,7 @@ svg {
 .studio-inspiration-menu-panel {
   display: grid;
   min-height: 0;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr);
   gap: 10px;
   color: var(--studio-ui-text);
 }
@@ -1354,7 +1354,7 @@ svg {
 .studio-inspiration-subscription-section {
   display: grid;
   min-height: 0;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
 }
 
 .studio-inspiration-subscription-section .studio-inspiration-follow-list {
@@ -3073,8 +3073,8 @@ svg {
 
 .studio-ai-assistant-entry {
   position: fixed;
-  right: 24px;
-  bottom: 24px;
+  right: 10px;
+  bottom: 16px;
   z-index: 40;
   display: inline-grid;
   width: 52px;

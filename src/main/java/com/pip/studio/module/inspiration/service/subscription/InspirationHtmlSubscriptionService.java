@@ -19,6 +19,9 @@ import com.pip.studio.module.workspace.service.WorkspaceService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import com.pip.studio.module.inspiration.service.ops.RssHubHtmlTransform;
+import com.pip.studio.module.inspiration.service.ops.HotspotSubscriptionProviderProperties;
+
 import java.net.URI;
 import java.util.List;
 import java.util.Set;
@@ -62,19 +65,28 @@ public class InspirationHtmlSubscriptionService {
     ) {
         requireContext(context);
         requireHtmlEnabled();
-        return previewRecipe(form, context);
+        HtmlRecipe recipe = normalize(form);
+        String feedUrl = RssHubHtmlTransform.address(recipe.normalizedUrl(), form);
+        var config = HotspotSubscriptionProviderProperties.sourceConfig(feedUrl, recipe.name());
+        var request = new HotspotFetchChannelDTO("html-transform-preview", recipe.name(), "rss", recipe.homeUrl(), config.toString());
+        HotspotFetchResult result = sourceFetchService.previewResult(context, request, PREVIEW_LIMIT);
+        if (result == null || result.items().isEmpty()) {
+            throw new BusinessException(Code.INSPIRATION_HTML_RECIPE_INVALID, "没有识别到条目，请检查转换规则");
+        }
+        JsonNode diagnostic = JsonPayloads.parseJson(result.diagnosticJson());
+        return InspirationHtmlSubscriptionPreviewVO.builder().normalizedUrl(recipe.normalizedUrl()).feedUrl(feedUrl)
+                .suggestedName(firstNotBlank(clean(form.getName()), diagnostic.path("feedMetadata").path("title").asText(""),
+                        diagnostic.path("pageTitle").asText(""), recipe.name()))
+                .samples(InspirationSourceSampleVO.from(result.items(), PREVIEW_LIMIT)).sampleCount(result.items().size()).build();
     }
 
     /** 不写入渠道或关注关系，供已鉴权的前后台入口共用。 */
     public InspirationHtmlSubscriptionPreviewVO previewRecipe(InspirationHtmlSubscriptionForm form) {
-        return previewRecipe(form, null);
-    }
 
-    private InspirationHtmlSubscriptionPreviewVO previewRecipe(InspirationHtmlSubscriptionForm form, WorkspaceRequestContext context) {
         HtmlRecipe recipe = normalize(form);
         HotspotFetchResult result;
         try {
-            result = sourceFetchService.previewResult(context, fetchChannel(recipe), PREVIEW_LIMIT);
+            result = sourceFetchService.previewResult(null, fetchChannel(recipe), PREVIEW_LIMIT);
         } catch (RuntimeException ex) {
             throw new BusinessException(
                     Code.INSPIRATION_HTML_RECIPE_INVALID,
@@ -138,35 +150,9 @@ public class InspirationHtmlSubscriptionService {
         form.validateSettings();
         HtmlRecipe requestRecipe = normalize(form);
         InspirationHtmlSubscriptionPreviewVO preview = preview(safeContext, form);
-        ObjectNode config = config(
-                requestRecipe,
-                preview.getItemSelector(),
-                preview.getTitleSelector(),
-                preview.getLinkSelector(),
-                preview.getLinkAttribute(),
-                preview.getSummarySelector(),
-                preview.getPublishedTimeSelector(),
-                preview.getPublishedTimeAttribute(),
-                preview.getImageSelector(),
-                preview.getImageAttribute(),
-                false
-        );
-        ObjectNode identityConfig = config.deepCopy();
-        identityConfig.remove("sourceName");
-        String recipeHash = identityService.sha256(
-                requestRecipe.normalizedUrl() + "\n" + JsonPayloads.toJsonString(identityConfig)
-        );
         requireHtmlEnabled();
-        return persistenceService.createOrReuseHtmlRecipe(
-                safeContext,
-                requestRecipe.normalizedUrl(),
-                preview.getSuggestedName(),
-                requestRecipe.inspirationType(),
-                requestRecipe.homeUrl(),
-                recipeHash,
-                JsonPayloads.toJsonString(config),
-                form
-        );
+        return persistenceService.createOrReuse(safeContext, preview.getFeedUrl(), preview.getSuggestedName(),
+                requestRecipe.inspirationType(), requestRecipe.homeUrl(), form, JsonPayloads.objectNode());
     }
 
     private HotspotFetchChannelDTO fetchChannel(HtmlRecipe recipe) {

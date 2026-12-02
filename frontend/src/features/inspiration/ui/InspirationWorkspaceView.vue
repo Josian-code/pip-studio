@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { Check, FolderInput, Trash2 } from "lucide-vue-next";
+import { ArrowUp, Check, FolderInput, Trash2 } from "lucide-vue-next";
 
-import { AppButton, AppConfirmModal, AppModal, AppSelect } from "@/shared/ui";
+import { AppButton, AppConfirmModal, AppModal, AppSelect, AppTooltip } from "@/shared/ui";
 import { appMessage as message } from "@/shared/lib/notification";
 import IdeasRouteView from "../hotspot/ui/IdeasRouteView.vue";
 import { inspirationMenuPath, normalizeInspirationRoute } from "../model/route-state";
@@ -29,6 +29,8 @@ const moveLoading = ref(false);
 const readAllLoading = ref(false);
 const cancelConfirmOpen = ref(false);
 const cancelLoading = ref(false);
+const showBackToTop = ref(false);
+let inspirationScrollHost: HTMLElement | null = null;
 
 const TYPE_OPTIONS = [
   { label: "文章", value: "article" },
@@ -172,7 +174,24 @@ async function confirmCancelSubscription() {
   }
 }
 
-onMounted(() => followStore.loadFollows().catch(() => undefined));
+function updateBackToTopVisibility() {
+  showBackToTop.value = Boolean(inspirationScrollHost && inspirationScrollHost.scrollTop > 320);
+}
+
+function scrollToTop() {
+  inspirationScrollHost?.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+onMounted(() => {
+  void followStore.loadFollows().catch(() => undefined);
+  inspirationScrollHost = document.querySelector<HTMLElement>(".studio-content");
+  inspirationScrollHost?.addEventListener("scroll", updateBackToTopVisibility, { passive: true });
+  updateBackToTopVisibility();
+});
+
+onBeforeUnmount(() => {
+  inspirationScrollHost?.removeEventListener("scroll", updateBackToTopVisibility);
+});
 </script>
 
 <template>
@@ -251,6 +270,18 @@ onMounted(() => followStore.loadFollows().catch(() => undefined));
       @confirm="confirmCancelSubscription"
     />
   </main>
+
+  <AppTooltip v-if="showBackToTop" title="回到顶部" placement="left">
+    <AppButton
+      class="inspiration-back-to-top"
+      type="primary"
+      size="icon"
+      aria-label="回到顶部"
+      @click="scrollToTop"
+    >
+      <ArrowUp aria-hidden="true" />
+    </AppButton>
+  </AppTooltip>
 </template>
 
 <style src="./InspirationWorkspaceView.css"></style>

@@ -113,7 +113,7 @@ class InspirationTemplateSubscriptionServiceTest {
                 context,
                 template,
                 feedUrl,
-                "GitHub Releases · openai/openai-python",
+                "openai/openai-python · GitHub Releases",
                 "article",
                 "https://github.com/",
                 parameterHash,
@@ -129,7 +129,7 @@ class InspirationTemplateSubscriptionServiceTest {
         verify(fetchService).previewResult(any(), channelCaptor.capture(), eq(30));
         assertThat(channelCaptor.getValue().rawConfigJson())
                 .contains("\"feedUrl\":\"" + feedUrl + "\"")
-                .contains("\"sourceName\":\"GitHub Releases · openai/openai-python\"");
+                .contains("\"sourceName\":\"openai/openai-python · GitHub Releases\"");
         assertThat(actual).isSameAs(expected);
     }
 
@@ -298,7 +298,7 @@ class InspirationTemplateSubscriptionServiceTest {
                 context,
                 template,
                 feedUrl,
-                "Bilibili 用户动态 · 123456",
+                "123456 · Bilibili 用户动态",
                 "video",
                 "https://github.com/",
                 parameterHash,
@@ -437,7 +437,7 @@ class InspirationTemplateSubscriptionServiceTest {
                         "",
                         "",
                         "",
-                        "{\"finalRequestUrl\":\"" + feedUrl + "\"}"
+                        "{\"feedMetadata\":{\"title\":\"Twitter\"},\"finalRequestUrl\":\"" + feedUrl + "\"}"
                 )
         );
         when(identityService.sha256(any())).thenReturn("c".repeat(64));
@@ -445,7 +445,7 @@ class InspirationTemplateSubscriptionServiceTest {
                 eq(context),
                 eq(template),
                 eq(feedUrl),
-                any(),
+                eq("durov · Twitter 用户"),
                 eq("social"),
                 any(),
                 eq("c".repeat(64)),
@@ -454,7 +454,7 @@ class InspirationTemplateSubscriptionServiceTest {
                 any()
         )).thenReturn(expected);
 
-        if (!customOptions) assertThat(service.preview(context, form).getStatus()).isEqualTo("feed_ready");
+        if (!customOptions) assertThat(service.preview(context, form).getSuggestedName()).isEqualTo("durov · Twitter 用户");
         InspirationFollowVO actual = service.createSubscription(context, form);
 
         ArgumentCaptor<HotspotFetchChannelDTO> channelCaptor =

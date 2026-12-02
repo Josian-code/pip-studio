@@ -3,7 +3,7 @@ import { ref } from "vue";
 import VideoLoadingCancel from "./VideoLoadingCancel.vue";
 
 const props = defineProps<{ src: string }>();
-defineEmits<{ cancel: [] }>();
+const emit = defineEmits<{ cancel: []; dimensions: [video: HTMLVideoElement] }>();
 const loading = ref(true);
 const failed = ref(false);
 // A video element has no referrerPolicy. Scope the policy to its own document.
@@ -12,6 +12,7 @@ const player = '<!doctype html><meta name="referrer" content="no-referrer"><styl
 function start(event: Event) {
   const video = (event.currentTarget as HTMLIFrameElement).contentDocument?.querySelector("video");
   if (!video) return;
+  video.onresize = () => emit("dimensions", video);
   video.oncanplay = () => { loading.value = false; };
   video.onerror = () => { failed.value = true; };
   video.src = props.src;

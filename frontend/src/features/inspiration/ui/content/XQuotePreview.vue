@@ -104,15 +104,15 @@ const { stop } = useIntersectionObserver(card, async entries => {
         </div>
         <div class="nested-quote-summary mt-1 flex items-center gap-2">
           <SocialMediaGallery v-if="nested.media.length" :media="nested.media">
-            <template #active-video="{ item, cancel }"><XQuoteVideo :src="item.playbackUrl!" @cancel="cancel" /></template>
+            <template #active-video="{ item, cancel, onDimensions }"><XQuoteVideo :src="item.playbackUrl!" @dimensions="onDimensions" @cancel="cancel" /></template>
           </SocialMediaGallery>
           <span class="line-clamp-2 break-words">{{ nested.text }}</span>
         </div>
       </blockquote>
     </div>
     <SocialMediaGallery v-if="media.length" :media="media">
-      <template #active-video="{ item, cancel }">
-        <XQuoteVideo :src="item.playbackUrl!" @cancel="cancel" />
+      <template #active-video="{ item, cancel, onDimensions }">
+        <XQuoteVideo :src="item.playbackUrl!" @dimensions="onDimensions" @cancel="cancel" />
       </template>
     </SocialMediaGallery>
   </div>

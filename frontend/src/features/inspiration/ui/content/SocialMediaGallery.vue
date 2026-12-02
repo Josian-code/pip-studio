@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, useId, watch } from "vue";
+import { computed, onBeforeUnmount, reactive, ref, useId, watch } from "vue";
 import { Image as ImageIcon, Play } from "lucide-vue-next";
 
 import { AppImagePreviewModal } from "@/shared/ui";
@@ -97,16 +97,22 @@ function directAudioUrl(media: InspirationMedia): string {
   return String(media.playbackUrl || media.sourceUrl || "").trim();
 }
 
-function mediaStyle(media: InspirationMedia) {
-  const width = Number(media.width || 0);
-  const height = Number(media.height || 0);
-  const ratio = width > 0 && height > 0 ? width / height : media.type === "video" ? 16 / 9 : 0;
-  if (ratio <= 0) return {};
-  return {
-    aspectRatio: `${ratio}`,
-    maxWidth: props.mode === "preview" ? "100%" : undefined,
-    width: props.mode === "preview" ? `${Math.min(640, Math.round(360 * ratio))}px` : undefined,
-  };
+const measuredVideoRatios = reactive(new WeakMap<InspirationMedia, number>());
+
+function updateVideoRatio(media: InspirationMedia, width: number, height: number) {
+  if (width > 0 && height > 0) measuredVideoRatios.set(media, width / height);
+}
+
+function posterLoaded(media: InspirationMedia, event: Event) {
+  if ((media.width && media.height) || measuredVideoRatios.has(media)) return;
+  const poster = event.currentTarget as HTMLImageElement;
+  updateVideoRatio(media, poster.naturalWidth, poster.naturalHeight);
+}
+
+function videoStyle(media: InspirationMedia) {
+  const ratio = measuredVideoRatios.get(media) ||
+    (media.width && media.height && media.width > 0 && media.height > 0 ? media.width / media.height : 16 / 9);
+  return { aspectRatio: String(ratio), "--video-ratio": ratio };
 }
 
 function videoKey(media: InspirationMedia): string {
@@ -126,7 +132,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <SocialImageStrip v-if="strip" :images="imageUrls" :more="!!hasMoreMedia && !completeMedia" :load="loadCompleteMedia" @open="openImage" />
+  <SocialImageStrip v-if="strip" class="inspiration-social-images" :class="{ 'is-detail': mode === 'detail' }"
+    :images="imageUrls" :more="!!hasMoreMedia && !completeMedia" :load="loadCompleteMedia" @open="openImage" />
   <div
     v-if="visible.some(item => !strip || item.type !== 'image')"
     class="inspiration-social-gallery"
@@ -137,7 +144,6 @@ onBeforeUnmount(() => {
         v-if="mediaItem.type === 'image'"
         type="button"
         class="inspiration-social-gallery-image"
-        :style="mediaStyle(mediaItem)"
         aria-label="查看图片详情"
         :disabled="!mediaItem.sourceUrl"
         @click.stop="openImage(mediaItem.sourceUrl || '')"
@@ -169,15 +175,18 @@ onBeforeUnmount(() => {
       <div
         v-else
         class="inspiration-social-gallery-media is-video"
-        :style="mediaStyle(mediaItem)"
+        :style="videoStyle(mediaItem)"
         @click.stop
         @keydown.stop
       >
         <slot v-if="(mode === 'detail' || activeVideoKey === videoKey(mediaItem)) && directVideoUrl(mediaItem)"
-          name="active-video" :item="mediaItem" :cancel="() => deactivateVideo(videoKey(mediaItem))">
+          name="active-video" :item="mediaItem"
+          :on-dimensions="(video: HTMLVideoElement) => updateVideoRatio(mediaItem, video.videoWidth, video.videoHeight)"
+          :cancel="() => deactivateVideo(videoKey(mediaItem))">
         <SubscriptionVideo
           :item-id="itemId"
           :media="mediaItem"
+          @dimensions="video => updateVideoRatio(mediaItem, video.videoWidth, video.videoHeight)"
           :poster="mediaItem.posterUrl"
           :aria-label="mediaItem.title || '订阅视频'"
           controls
@@ -202,13 +211,14 @@ onBeforeUnmount(() => {
           type="button" class="inspiration-social-gallery-media-fallback" aria-label="播放视频"
           @click="playVideo(mediaItem)"
         >
-          <img v-if="mediaItem.posterUrl" :src="mediaItem.posterUrl" alt="" referrerpolicy="no-referrer" />
+          <img v-if="mediaItem.posterUrl" :src="mediaItem.posterUrl" @load="posterLoaded(mediaItem, $event)" alt="" referrerpolicy="no-referrer" />
           <span class="inset-0 m-auto"><Play aria-hidden="true" /></span>
         </button>
         <div v-else class="inspiration-social-gallery-media-fallback">
           <img
             v-if="mediaItem.posterUrl"
             :src="mediaItem.posterUrl"
+            @load="posterLoaded(mediaItem, $event)"
             :alt="mediaItem.title || '订阅视频'"
             referrerpolicy="no-referrer"
           />
@@ -217,6 +227,9 @@ onBeforeUnmount(() => {
             该视频暂不支持站内播放，可通过查看原文访问来源页面。
           </p>
         </div>
+        <img v-if="mode === 'detail' && mediaItem.playbackAvailable && mediaItem.posterUrl
+          && !(mediaItem.width && mediaItem.height) && !measuredVideoRatios.has(mediaItem)"
+          style="display: none" :src="mediaItem.posterUrl" alt="" referrerpolicy="no-referrer" @load="posterLoaded(mediaItem, $event)" />
         <VideoLoadingCancel v-if="mode === 'preview' && activeVideoKey === videoKey(mediaItem) && embedVideoUrl(mediaItem) && !embedReady"
           @cancel="deactivateVideo(videoKey(mediaItem))" />
       </div>

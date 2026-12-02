@@ -316,6 +316,7 @@ export interface InspirationHtmlSubscriptionInput extends InspirationSubscriptio
 }
 
 export interface InspirationHtmlSubscriptionPreview extends InspirationHtmlSubscriptionInput {
+  feedUrl: string;
   normalizedUrl: string;
   sampleCount: number;
   samples: InspirationSourceSample[];

@@ -16,7 +16,7 @@ const props = defineProps<{
 }>();
 const source = ref("");
 const video = ref<HTMLVideoElement>();
-const emit = defineEmits<{ cancel: [] }>();
+const emit = defineEmits<{ cancel: []; dimensions: [video: HTMLVideoElement] }>();
 function cancelLoad() {
   if (video.value?.hasAttribute("src")) {
     video.value.removeAttribute("src");
@@ -75,6 +75,7 @@ function playbackFailed() {
     :controls="controls && Boolean(source) && !(cancellable && buffering)"
     :preload="autoplay ? 'auto' : 'none'"
     playsinline
+    @resize="video && emit('dimensions', video)"
     @playing="buffering = false"
     @canplay="cancellable && (buffering = false)"
     @waiting="buffering = true"

@@ -60,11 +60,13 @@ class InspirationSubscriptionMapperContractTest {
                 "c.f_lifecycle_status IN ('active', 'paused')", "c.f_config_status = 'ready'", "c.f_manual_required = false");
         String list = xml.substring(xml.indexOf("<select id=\"listDiscoveryChannels\""), xml.indexOf("<select id=\"countDiscoveryChannels\""));
         assertThat(list).contains("c.f_lifecycle_status IN ('active', 'paused')", "refid=\"popularDiscoveryPool\"",
-                "ORDER BY platform_slot, subscriber_count DESC, topic_slot");
+                "FROM popular_channels", "ORDER BY format_position, subscriber_count DESC");
         String count = xml.substring(xml.indexOf("<select id=\"countDiscoveryChannels\""));
-        assertThat(count).contains("refid=\"popularDiscoveryPool\"", "SELECT COUNT(*) FROM representatives");
+        assertThat(count).contains("refid=\"popularDiscoveryPool\"", "SELECT COUNT(*) FROM popular_channels");
         String pool = xml.substring(xml.indexOf("<sql id=\"popularDiscoveryPool\""), xml.indexOf("<select id=\"listDiscoveryChannels\""));
-        assertThat(pool).contains("COUNT(DISTINCT f.f_workspace_id)", "PARTITION BY platform_id", "platform_slot &lt;= 3");
+        assertThat(pool).contains("COUNT(DISTINCT f.f_workspace_id)", "PARTITION BY f_recommended_inspiration_type, platform_id")
+                .containsSubsequence("DISTINCT ON (source)", "FROM distinct_feeds", "PARTITION BY f_recommended_inspiration_type",
+                        "AS format_position", "WHERE format_position &lt;= 100");
         assertThat(pool.substring(pool.indexOf("WHERE <include"))).doesNotContain("popularDiscoveryPriority");
     }
 

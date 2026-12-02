@@ -22,6 +22,7 @@ import com.pip.studio.module.inspiration.model.dto.HotspotFetchResult;
 import com.pip.studio.module.inspiration.model.dto.HotspotFetchedItem;
 import com.pip.studio.module.inspiration.model.dto.HotspotFetchChannelDTO;
 import com.pip.studio.module.inspiration.service.ops.HotspotSubscriptionProviderProperties;
+import com.pip.studio.module.inspiration.service.ops.RssHubHtmlTransform;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -113,7 +114,7 @@ public class HotspotSourceFetchService {
         }
         com.pip.studio.module.external.hotspot.model.dto.HotspotFetchChannelDTO externalRequest =
                 externalRequest(safeChannel, collectMode);
-        HotspotCollectionModeHandler handler = collectionModeRegistry.require(collectMode);
+        HotspotCollectionModeHandler handler = collectionModeRegistry.require(externalRequest.collectMode());
         if (!handler.hasExecutableEndpoint(externalRequest)) {
             throw new BusinessException(
                     Code.HOTSPOT_SOURCE_REQUEST_FAILED,
@@ -192,6 +193,15 @@ public class HotspotSourceFetchService {
             HotspotFetchChannelDTO channel,
             String collectMode
     ) {
+        JsonNode stored = JsonPayloads.parseJson(channel.rawConfigJson());
+        String route = stored.path("route").asText("");
+        if (!providerProperties.isNativeHtmlTransform() && "rss".equals(collectMode)
+                && "rsshub".equals(stored.path("providerType").asText()) && route.startsWith(RssHubHtmlTransform.ROUTE)) {
+            ObjectNode html = RssHubHtmlTransform.htmlConfig(route, channel.sourceName());
+            return new com.pip.studio.module.external.hotspot.model.dto.HotspotFetchChannelDTO(
+                    channel.sourceKey(), html.path("sourceName").asText(), "html", html.path("pageUrl").asText(),
+                    html.toString(), channel.sourceTimezone());
+        }
         HotspotSubscriptionProviderProperties.ResolvedProviderConfig runtimeProviderConfig =
                 providerProperties.resolveRuntimeProviderConfig(channel.rawConfigJson());
         String runtimeConfigJson = runtimeProviderConfig.configJson();
@@ -221,8 +231,8 @@ public class HotspotSourceFetchService {
                 || !collectionModeRegistry.supports(collectMode)) {
             return false;
         }
-        return collectionModeRegistry.require(collectMode)
-                .hasExecutableEndpoint(externalRequest(safeChannel, collectMode));
+        var request = externalRequest(safeChannel, collectMode);
+        return collectionModeRegistry.require(request.collectMode()).hasExecutableEndpoint(request);
     }
 
     private HotspotFetchResult attachBusinessContext(

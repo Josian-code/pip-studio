@@ -485,6 +485,15 @@ watch(
         <small v-if="totalSubscriptionUnread">{{ totalSubscriptionUnread }} 未读</small>
         <small v-else>{{ subscriptionPlatformGroups.length }}</small>
       </div>
+      <AppButton
+        v-if="!selectionOnly"
+        class="studio-inspiration-add mb-2"
+        type="primary"
+        @click="emit('nav-click', '/ideas/discover?mode=popular')"
+      >
+        <CirclePlus aria-hidden="true" />
+        新增订阅
+      </AppButton>
       <AppMenuItem v-if="selectionOnly" class="studio-inspiration-follow-item"
         :active="inspirationRoute.view === 'subscription' && !inspirationRoute.channelId && !inspirationRoute.platformId"
         @click="emit('nav-click', inspirationMenuPath(inspirationRoute.type, { view: 'subscription' }))">全部订阅</AppMenuItem>
@@ -588,16 +597,6 @@ watch(
       </AppMenu>
       <p v-else class="studio-inspiration-menu-empty">当前类型还没有订阅频道。</p>
     </section>
-
-    <AppButton
-      v-if="!selectionOnly"
-      class="studio-inspiration-add"
-      type="primary"
-      @click="emit('nav-click', '/ideas/discover?mode=popular')"
-    >
-      <CirclePlus aria-hidden="true" />
-      新增订阅
-    </AppButton>
 
     <SubscriptionTypePreviewModal
       :open="moveModalOpen"

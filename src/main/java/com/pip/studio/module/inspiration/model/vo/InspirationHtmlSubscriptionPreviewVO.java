@@ -15,6 +15,7 @@ import java.util.List;
 public class InspirationHtmlSubscriptionPreviewVO {
 
     String normalizedUrl;
+    String feedUrl;
     String suggestedName;
     String itemSelector;
     String titleSelector;

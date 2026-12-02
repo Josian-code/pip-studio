@@ -143,6 +143,26 @@ describe("InspirationWorkspaceView subscription layout", () => {
     }
   });
 
+  it("shows a back-to-top action after scrolling and returns the workspace to the top", async () => {
+    const scrollHost = document.createElement("div");
+    scrollHost.className = "studio-content";
+    Object.defineProperty(scrollHost, "scrollTop", { configurable: true, writable: true, value: 400 });
+    scrollHost.scrollTo = vi.fn();
+    document.body.appendChild(scrollHost);
+    const { app, host } = await mountWorkspace("/ideas?type=social&view=subscription");
+
+    try {
+      scrollHost.dispatchEvent(new Event("scroll"));
+      await flushUi();
+      const button = host.querySelector<HTMLButtonElement>('[aria-label="回到顶部"]');
+      expect(button).not.toBeNull();
+      button?.click();
+      expect(scrollHost.scrollTo).toHaveBeenCalledWith({ top: 0, behavior: "smooth" });
+    } finally {
+      app.unmount();
+    }
+  });
+
   it("opens high heat across all formats and restores the mixed list after filtering", async () => {
     const { app, host } = await mountWorkspace("/ideas/discover?mode=popular");
     const query = { keyword: "", pageNo: 1, pageSize: 20, sort: "hot" };

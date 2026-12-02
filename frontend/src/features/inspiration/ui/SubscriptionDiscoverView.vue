@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import { onMounted } from "vue";
+import { computed, onMounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
   ArrowLeft,
   Check,
   ChevronRight,
   CirclePlus,
+  Download,
   Eye,
   FileUp,
-  Download,
   Globe2,
   HelpCircle,
   LoaderCircle,
@@ -38,11 +38,11 @@ import { useSubscriptionDiscoveryCatalogRuntime } from "../model/runtime/useSubs
 import { useSubscriptionPreviewRuntime } from "../model/runtime/useSubscriptionPreviewRuntime";
 import { useSubscriptionSourceRuntime } from "../model/runtime/useSubscriptionSourceRuntime";
 import { subscriptionChannelDescription } from "../lib/subscription-channel-description";
+import { subscriptionOpml } from "../lib/subscription-opml";
 import type { InspirationContentType } from "../api";
 import SubscriptionTypePreviewModal from "./SubscriptionTypePreviewModal.vue";
 import SubscriptionTypePreview from "./SubscriptionTypePreview.vue";
 import SubscriptionSettingsFields from "./SubscriptionSettingsFields.vue";
-import { subscriptionOpml } from "../lib/subscription-opml";
 import {
   SUBSCRIPTION_TYPE_OPTIONS,
   normalizeSubscriptionType,
@@ -53,6 +53,9 @@ const route = useRoute();
 const router = useRouter();
 const discoveryStore = useInspirationDiscoveryStore();
 const followStore = useInspirationFollowStore();
+const canExportSubscriptions = computed(() =>
+  followStore.follows.some((item) => item.followScene === "subscription" && item.sourceKind !== "html" && item.sourceUrl)
+);
 const TYPE_OPTIONS = SUBSCRIPTION_TYPE_OPTIONS;
 const POPULAR_TYPE_OPTIONS = [{ label: "全部", value: "all" }, ...TYPE_OPTIONS];
 const DISCOVERY_MODE_OPTIONS = [
@@ -111,6 +114,7 @@ const {
   htmlContentSelector,
   htmlEncoding,
   allFilteredOpmlSelected,
+  opmlFallbackCount,
   selectFilteredOpml,
   opmlFailures,
   opmlFailuresTruncated,
@@ -122,8 +126,6 @@ const {
   createHtmlFeed,
   createTemplateFeed,
   hiddenOpmlItemCount,
-  htmlImageAttribute,
-  htmlImageSelector,
   htmlItemSelector,
   htmlLinkAttribute,
   htmlLinkSelector,
@@ -236,10 +238,16 @@ onMounted(async () => {
           搜索
         </AppButton>
       </div>
-      <AppButton class="inspiration-discovery-add-action" @click="openCustomModal">
-        <Rss aria-hidden="true" />
-        添加 RSS
-      </AppButton>
+      <div class="inspiration-discovery-actions flex items-center gap-2">
+        <AppButton @click="openCustomModal">
+          <Rss aria-hidden="true" />
+          添加 RSS
+        </AppButton>
+        <AppButton :disabled="!canExportSubscriptions" @click="exportOpml">
+          <Download aria-hidden="true" />
+          导出 OPML
+        </AppButton>
+      </div>
     </div>
 
     <div class="inspiration-discovery-controls">
@@ -468,16 +476,6 @@ onMounted(async () => {
               </div>
             </label>
             <div class="inspiration-add-rss-alternatives">
-              <AppButton
-                :disabled="
-                  !followStore.follows.some(
-                    (item) => item.followScene === 'subscription' && item.sourceKind !== 'html' && item.sourceUrl
-                  )
-                "
-                @click="exportOpml"
-              >
-                <Download aria-hidden="true" />导出 RSS 订阅
-              </AppButton>
               <span>其他添加方式</span>
               <div>
                 <button v-if="sourceOptions.opmlImportEnabled" type="button" @click="openOpmlStep">
@@ -609,7 +607,7 @@ onMounted(async () => {
           <div v-else-if="addRssStep === 'opml'" class="inspiration-add-rss-opml">
             <div class="inspiration-add-rss-step-heading">
               <strong>导入 OPML</strong>
-              <span>支持 .opml 和 .xml。系统会先预览和去重，确认后再分批采集。</span>
+              <span>导入时保留文件中每个订阅的灵感类型，可在预览中逐项调整。</span>
             </div>
             <details class="inspiration-opml-export-help">
               <summary>还没有 OPML 文件？</summary>
@@ -688,7 +686,7 @@ onMounted(async () => {
                   <AppSelect
                     v-if="['ready', 'existing'].includes(item.status)"
                     class="inspiration-opml-type"
-                    :value="opmlTypeOverrides[item.itemKey] || addRssType"
+                    :value="opmlTypeOverrides[item.itemKey] || item.inspirationType || addRssType"
                     :options="TYPE_OPTIONS"
                     :aria-label="`${item.title}的灵感类型`"
                     @update:value="opmlTypeOverrides[item.itemKey] = contentType($event)"
@@ -704,8 +702,8 @@ onMounted(async () => {
                 再显示 {{ Math.min(200, hiddenOpmlItemCount) }} 条
               </button>
             </div>
-            <label class="inspiration-add-rss-type">
-              <span>导入到灵感类型</span>
+            <label v-if="opmlFallbackCount" class="inspiration-add-rss-type">
+              <span>为 {{ opmlFallbackCount }} 个未标注类型的订阅选择默认类型</span>
               <AppSelect
                 :value="addRssType"
                 :options="TYPE_OPTIONS"
@@ -718,18 +716,22 @@ onMounted(async () => {
           <div v-else-if="addRssStep === 'html'" class="inspiration-custom-form">
             <div class="inspiration-add-rss-step-heading">
               <strong>HTML 转 RSS</strong>
-              <span>优先自动识别列表结构；识别不准时再展开高级 selector。</span>
+              <span>填写网页地址和条目选择器，预览后即可订阅。</span>
             </div>
             <label>
               <span>网页地址</span>
               <AppInput v-model:value="addRssUrl" type="url" placeholder="https://example.com/news" />
             </label>
-            <details class="inspiration-html-advanced">
-              <summary>高级 selector</summary>
+            <details open class="inspiration-html-advanced">
+              <summary>转换规则</summary>
               <div>
                 <label>
+                  <span>订阅源标题</span>
+                  <AppInput v-model:value="addRssName" placeholder="默认使用网页标题" />
+                </label>
+                <label>
                   <span>条目容器</span>
-                  <AppInput v-model:value="htmlItemSelector" placeholder="例如 article 或 .post-item" />
+                  <AppInput v-model:value="htmlItemSelector" placeholder="例如 article，默认 html" />
                 </label>
                 <label>
                   <span>标题</span>
@@ -770,16 +772,12 @@ onMounted(async () => {
                   <span>时间属性</span>
                   <AppInput v-model:value="htmlPublishedTimeAttribute" placeholder="例如 datetime" />
                 </label>
-                <label>
-                  <span>图片</span>
-                  <AppInput v-model:value="htmlImageSelector" placeholder="例如 img" />
-                </label>
-                <label>
-                  <span>图片属性</span>
-                  <AppInput v-model:value="htmlImageAttribute" placeholder="例如 src 或 data-src" />
-                </label>
               </div>
             </details>
+            <label v-if="htmlPreview?.feedUrl">
+              <span>RSSHub 订阅地址</span>
+              <AppInput :value="htmlPreview.feedUrl" readonly />
+            </label>
             <SubscriptionTypePreview
               v-if="htmlPreview"
               :selected-type="addRssType"
@@ -841,15 +839,6 @@ onMounted(async () => {
             message="管理员已暂停新增渠道，已有订阅仍可正常使用"
           />
           <AppButton v-else @click="reloadSourceOptions">重新加载</AppButton>
-          <AppButton
-            :disabled="
-              !followStore.follows.some(
-                (item) => item.followScene === 'subscription' && item.sourceKind !== 'html' && item.sourceUrl
-              )
-            "
-            @click="exportOpml"
-            ><Download aria-hidden="true" />导出 RSS 订阅</AppButton
-          >
         </div>
         <AppAlert v-if="addRssError" type="error" show-icon :message="addRssError" />
       </div>

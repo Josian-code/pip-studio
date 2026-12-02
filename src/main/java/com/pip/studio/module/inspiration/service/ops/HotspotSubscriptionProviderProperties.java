@@ -27,6 +27,9 @@ public class HotspotSubscriptionProviderProperties {
      */
     private String rsshubBaseUrl = "";
 
+    /** 使用启用了 HTML transform 的 RSSHub 实例执行网页转换。默认复用站内受控采集。 */
+    private boolean nativeHtmlTransform;
+
     /**
      * RSS-Bridge 服务基址；用户只填写 Bridge 参数，不接触该地址。
      */
@@ -173,7 +176,7 @@ public class HotspotSubscriptionProviderProperties {
                 JsonPayloads.textField(config, "route"),
                 JsonPayloads.textField(config, "routeTemplate")
         );
-        if (route.isBlank() || containsTemplatePlaceholder(route)) {
+        if (route.isBlank() || (!route.startsWith(RssHubHtmlTransform.ROUTE) && containsTemplatePlaceholder(route))) {
             return "";
         }
         return trimTrailingSeparators(providerBaseUrl) + "/" + route.replaceAll("^/+", "");

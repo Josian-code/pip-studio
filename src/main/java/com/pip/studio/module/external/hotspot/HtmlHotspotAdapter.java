@@ -285,6 +285,8 @@ class HtmlHotspotAdapter {
             return List.of();
         }
         List<Element> candidates = HotspotSelectorCache.select(document, itemSelector);
+        boolean transform = config.rawConfig().path("rsshubHtmlTransform").asBoolean();
+        if (transform && candidates.size() > 20) candidates = candidates.subList(0, 20);
         ArrayList<HotspotFetchedItem> result = new ArrayList<>();
         long detailDeadline = System.nanoTime() + java.time.Duration.ofSeconds(45).toNanos();
         for (Element element : candidates) {
@@ -315,6 +317,7 @@ class HtmlHotspotAdapter {
                     selectedOptionalValue(element, config.hotSelector(), "")
             );
             String url = configuredHtmlUrl(element, config);
+            if (transform && url.isBlank()) continue;
             String imageUrl = configuredHtmlImageUrl(element, config);
             HotspotImageCandidateExtractor.CoverEvidence coverEvidence = HotspotImageCandidateExtractor.coverEvidence(imageUrl, "platform_cover");
             String fetchedAt = Instant.now().toString();
@@ -461,8 +464,13 @@ class HtmlHotspotAdapter {
     }
 
     private String configuredHtmlUrl(Element element, HtmlConfig config) {
+        String selector = config.urlSelector();
+        if (config.rawConfig().path("rsshubHtmlTransform").asBoolean() && config.urlAttribute().isBlank()) {
+            Element link = selectedElement(element, selector);
+            if (link != null && !link.is("a")) return selectedAttribute(link, "a[href]", "href");
+        }
         return HotspotUrlNormalizer.normalize(
-                selectedAttribute(element, config.urlSelector(), JsonPayloads.blankDefault(config.urlAttribute(), "href")),
+                selectedAttribute(element, selector, JsonPayloads.blankDefault(config.urlAttribute(), "href")),
                 config.referer(),
                 config.endpointUrl()
         );

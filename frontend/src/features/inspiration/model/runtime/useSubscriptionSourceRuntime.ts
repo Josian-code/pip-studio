@@ -144,12 +144,10 @@ export function useSubscriptionSourceRuntime(options: SubscriptionSourceRuntimeO
   const htmlContentSelector = ref("");
   const htmlEncoding = ref("");
   const htmlLinkSelector = ref("");
-  const htmlLinkAttribute = ref("href");
+  const htmlLinkAttribute = ref("");
   const htmlSummarySelector = ref("");
   const htmlPublishedTimeSelector = ref("");
   const htmlPublishedTimeAttribute = ref("");
-  const htmlImageSelector = ref("");
-  const htmlImageAttribute = ref("");
   const completionMessage = ref("");
   const opmlImportStatus = ref("");
   const opmlFailures = ref<{ title: string; reason: string }[]>([]);
@@ -160,6 +158,12 @@ export function useSubscriptionSourceRuntime(options: SubscriptionSourceRuntimeO
   let opmlImportPollTimer = 0;
   let opmlImportPollSequence = 0;
 
+  const opmlFallbackCount = computed(() => {
+    const selected = new Set(opmlSelectedKeys.value);
+    return (opmlPreview.value?.items || []).filter(item =>
+      selected.has(item.itemKey) && !item.inspirationType && !opmlTypeOverrides.value[item.itemKey]
+    ).length;
+  });
   const filteredOpmlItems = computed(() => {
     const items = opmlPreview.value?.items || [];
     const keyword = opmlKeyword.value.trim().toLowerCase();
@@ -305,12 +309,10 @@ export function useSubscriptionSourceRuntime(options: SubscriptionSourceRuntimeO
     htmlContentSelector.value = "";
     htmlEncoding.value = "";
     htmlLinkSelector.value = "";
-    htmlLinkAttribute.value = "href";
+    htmlLinkAttribute.value = "";
     htmlSummarySelector.value = "";
     htmlPublishedTimeSelector.value = "";
     htmlPublishedTimeAttribute.value = "";
-    htmlImageSelector.value = "";
-    htmlImageAttribute.value = "";
     completionMessage.value = "";
     opmlImportStatus.value = "";
     opmlFailures.value = [];
@@ -349,7 +351,7 @@ export function useSubscriptionSourceRuntime(options: SubscriptionSourceRuntimeO
       if (sequence !== requestSequence) return;
       applyingPreview = true;
       addRssUrl.value = result.normalizedUrl || addRssUrl.value;
-      if (!addRssName.value.trim() && result.suggestedName) {
+      if (result.status !== "html_convertible" && !addRssName.value.trim() && result.suggestedName) {
         addRssName.value = result.suggestedName;
       }
       applyingPreview = false;
@@ -474,9 +476,7 @@ export function useSubscriptionSourceRuntime(options: SubscriptionSourceRuntimeO
       opmlSelectedKeys.value = result.items
         .filter((item) => item.status === "ready" || item.status === "existing")
         .map((item) => item.itemKey);
-      opmlTypeOverrides.value = Object.fromEntries(
-        result.items.filter((item) => item.inspirationType).map((item) => [item.itemKey, item.inspirationType!])
-      );
+      opmlTypeOverrides.value = {};
     } catch (error) {
       if (sequence === requestSequence) addRssError.value = error instanceof Error ? error.message : "OPML 预览失败";
     } finally {
@@ -635,11 +635,9 @@ export function useSubscriptionSourceRuntime(options: SubscriptionSourceRuntimeO
       summaryAttribute: htmlSummaryAttribute.value.trim(),
       contentSelector: htmlContentSelector.value.trim(),
       encoding: htmlEncoding.value.trim(),
-      imageAttribute: htmlImageAttribute.value.trim(),
-      imageSelector: htmlImageSelector.value.trim(),
       inspirationType: addRssType.value,
       itemSelector: htmlItemSelector.value.trim(),
-      linkAttribute: htmlLinkAttribute.value.trim() || "href",
+      linkAttribute: htmlLinkAttribute.value.trim(),
       linkSelector: htmlLinkSelector.value.trim(),
       name: addRssName.value.trim(),
       publishedTimeAttribute: htmlPublishedTimeAttribute.value.trim(),
@@ -664,16 +662,6 @@ export function useSubscriptionSourceRuntime(options: SubscriptionSourceRuntimeO
       if (sequence !== requestSequence) return;
       applyingPreview = true;
       addRssUrl.value = result.normalizedUrl || addRssUrl.value;
-      if (!addRssName.value.trim()) addRssName.value = result.suggestedName;
-      htmlItemSelector.value = result.itemSelector || "";
-      htmlTitleSelector.value = result.titleSelector || "";
-      htmlLinkSelector.value = result.linkSelector || "";
-      htmlLinkAttribute.value = result.linkAttribute || "href";
-      htmlSummarySelector.value = result.summarySelector || "";
-      htmlPublishedTimeSelector.value = result.publishedTimeSelector || "";
-      htmlPublishedTimeAttribute.value = result.publishedTimeAttribute || "";
-      htmlImageSelector.value = result.imageSelector || "";
-      htmlImageAttribute.value = result.imageAttribute || "";
       applyingPreview = false;
       htmlPreview.value = result;
       if (!Object.keys(subscriptionSettings.value).length) {
@@ -722,6 +710,7 @@ export function useSubscriptionSourceRuntime(options: SubscriptionSourceRuntimeO
   watch(
     [
       addRssUrl,
+      () => addRssStep.value === "html" ? addRssName.value : "",
       htmlItemSelector,
       htmlTitleSelector,
       htmlTitleAttribute,
@@ -731,8 +720,6 @@ export function useSubscriptionSourceRuntime(options: SubscriptionSourceRuntimeO
       htmlSummaryAttribute,
       htmlPublishedTimeSelector,
       htmlPublishedTimeAttribute,
-      htmlImageSelector,
-      htmlImageAttribute,
       htmlContentSelector,
       htmlEncoding,
       opmlFile,
@@ -797,6 +784,7 @@ export function useSubscriptionSourceRuntime(options: SubscriptionSourceRuntimeO
     htmlContentSelector,
     htmlEncoding,
     allFilteredOpmlSelected,
+    opmlFallbackCount,
     selectFilteredOpml,
     opmlFailures,
     opmlFailuresTruncated,
@@ -809,8 +797,6 @@ export function useSubscriptionSourceRuntime(options: SubscriptionSourceRuntimeO
     createTemplateFeed,
     filteredOpmlItems,
     hiddenOpmlItemCount,
-    htmlImageAttribute,
-    htmlImageSelector,
     htmlItemSelector,
     htmlLinkAttribute,
     htmlLinkSelector,

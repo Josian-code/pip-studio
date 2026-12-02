@@ -1,5 +1,6 @@
 package com.pip.studio.module.inspiration.service.subscription;
 
+import com.pip.studio.module.inspiration.service.ops.RssHubHtmlTransform;
 import org.springframework.stereotype.Component;
 
 import java.net.URI;
@@ -60,6 +61,7 @@ public class InspirationSubscriptionSourceScopePolicy {
      * @return 是否禁止创建全局共享 system 频道
      */
     public boolean requiresWorkspaceScope(String sourceUrl) {
+        if (clean(sourceUrl).startsWith(RssHubHtmlTransform.PREFIX)) return true;
         URI uri;
         try {
             uri = URI.create(clean(sourceUrl));

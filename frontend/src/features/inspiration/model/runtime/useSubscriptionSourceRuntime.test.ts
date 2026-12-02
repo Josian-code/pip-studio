@@ -3,6 +3,7 @@ import { createApp, h, nextTick, type App } from "vue";
 import type { Router } from "vue-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  importInspirationOpml,
   previewInspirationOpml,
   previewTemplateInspirationSubscription,
   recognizeInspirationSubscriptionSource,
@@ -255,6 +256,18 @@ describe("subscription source confirmation", () => {
     });
     await runtime.previewOpmlFile();
     expect(runtime.opmlSelectedKeys.value).toEqual(["a", "b"]);
+    expect(runtime.opmlFallbackCount.value).toBe(1);
+    runtime.toggleOpmlItem("b");
+    expect(runtime.opmlFallbackCount.value).toBe(0);
+    runtime.toggleOpmlItem("b");
+    runtime.addRssType.value = "video";
+    runtime.opmlTypeOverrides.value["b"] = "image";
+    expect(runtime.opmlFallbackCount.value).toBe(0);
+    vi.mocked(importInspirationOpml).mockRejectedValueOnce(new Error("offline"));
+    await runtime.submitOpmlImport();
+    expect(importInspirationOpml).toHaveBeenCalledWith({
+      inspirationType: "video", previewToken: "token", selectedKeys: ["a", "b"], typeOverrides: { b: "image" },
+    });
     runtime.opmlKeyword.value = "Alpha";
     runtime.selectFilteredOpml(false);
     expect(runtime.opmlSelectedKeys.value).toEqual(["b"]);

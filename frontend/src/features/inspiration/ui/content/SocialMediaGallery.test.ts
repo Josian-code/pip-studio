@@ -153,9 +153,8 @@ describe("SocialMediaGallery", () => {
     await nextTick();
 
     const mediaButton = host.querySelector<HTMLButtonElement>(".inspiration-social-gallery-image");
-    expect(mediaButton?.style.aspectRatio).toBe("0.75 / 1");
-    expect(mediaButton?.style.maxWidth).toBe("100%");
-    expect(mediaButton?.style.width).toBe("270px");
+    expect(mediaButton?.style.aspectRatio).toBe("");
+    expect(mediaButton?.querySelector("img")?.src).toBe("https://example.com/portrait.jpg");
     mediaButton!.click();
     await vi.waitFor(() => expect(document.querySelector<HTMLImageElement>(".app-image-preview-img")?.src)
       .toBe("https://example.com/portrait.jpg"));
@@ -343,6 +342,26 @@ describe("SocialMediaGallery", () => {
     expect(video?.autoplay).toBe(false);
     expect(host.querySelectorAll(".inspiration-social-gallery > button")).toHaveLength(0);
     expect(host.querySelectorAll(".inspiration-social-gallery-media")).toHaveLength(1);
+  });
+
+  it("uses the poster ratio before playback and corrects it when the video reports its dimensions", async () => {
+    const media = { ...embeddedVideoMedia(), playbackMode: "direct" as const };
+    const host = document.createElement("div");
+    app = createApp({ render: () => h(SocialMediaGallery, { media: [media] }) });
+    app.mount(host);
+    const frame = host.querySelector<HTMLElement>(".is-video")!;
+    const poster = frame.querySelector("img")!;
+    Object.defineProperties(poster, { naturalWidth: { value: 640 }, naturalHeight: { value: 320 } });
+    poster.dispatchEvent(new Event("load"));
+    await nextTick();
+    expect(parseFloat(frame.style.aspectRatio)).toBe(2);
+    frame.querySelector("button")!.click();
+    await nextTick();
+    const video = frame.querySelector("video")!;
+    Object.defineProperties(video, { videoWidth: { value: 540 }, videoHeight: { value: 960 } });
+    video.dispatchEvent(new Event("resize"));
+    await nextTick();
+    expect(parseFloat(frame.style.aspectRatio)).toBe(9 / 16);
   });
 
   it("disables autoplay for an embedded video in the social detail", async () => {

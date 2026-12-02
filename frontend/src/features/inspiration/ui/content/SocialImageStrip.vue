@@ -30,8 +30,8 @@ async function step(direction: number) {
 </template>
 <style scoped>
 .image-track { display: flex; gap: 4px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
-.image-track > button { flex: 0 0 82%; height: clamp(160px, 30vw, 360px); padding: 0; background: transparent; scroll-snap-align: start; overflow: hidden; border-radius: 6px; }
-.image-track img { width: 100%; height: 100%; object-fit: cover; }
+.image-track > button { flex: 0 0 100%; container-type: inline-size; min-width: 0; display: grid; place-items: center; border: 0; padding: 0; background: transparent; scroll-snap-align: start; }
+.image-track img { display: block; width: auto; height: auto; max-width: 100%; max-height: 100cqi; object-fit: contain; }
 .strip-arrow { position: absolute; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: rgb(0 0 0 / 60%); color: white; }
 .strip-arrow svg { width: 20px; }
 </style>

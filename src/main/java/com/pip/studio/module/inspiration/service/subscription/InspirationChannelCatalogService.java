@@ -1,5 +1,6 @@
 package com.pip.studio.module.inspiration.service.subscription;
 
+import com.pip.studio.module.inspiration.service.ops.RssHubHtmlTransform;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.pip.studio.common.code.Code;
 import com.pip.studio.common.exception.BusinessException;
@@ -221,6 +222,9 @@ public class InspirationChannelCatalogService {
         if (!Set.of("http", "https", "rsshub").contains(scheme) || clean(uri.getHost()).isBlank()) {
             throw new BusinessException(Code.PARAM_VERIFY_FAILED);
         }
+        if (url.startsWith(RssHubHtmlTransform.PREFIX)) {
+            persistenceService.requireTransformEnabled(url);
+        }
         String normalizedUrl = url;
         String type = clean(form == null ? "" : form.getInspirationType()).toLowerCase();
         if (!TYPES.contains(type)) {
@@ -248,6 +252,12 @@ public class InspirationChannelCatalogService {
 
     private String feedName(CustomFeed feed, HotspotFetchResult result) {
         String title = metadata(result, "title");
+        if (title.isBlank() && feed.normalizedUrl().startsWith(RssHubHtmlTransform.PREFIX)) {
+            var config = HotspotSubscriptionProviderProperties.sourceConfig(feed.normalizedUrl(), feed.name());
+            title = RssHubHtmlTransform.htmlConfig(config.path("route").asText(), "")
+                    .path("sourceName").asText("");
+            if (title.isBlank()) title = JsonPayloads.parseJson(result.diagnosticJson()).path("pageTitle").asText("");
+        }
         return title.isBlank() ? feed.name() : title.substring(0, Math.min(255, title.length()));
     }
 
