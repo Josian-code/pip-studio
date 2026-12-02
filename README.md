@@ -452,6 +452,4 @@ npm run build
 
 ## 开源许可
 
-**当前仓库根目录没有 Pip Studio 项目的 `LICENSE` 文件。** 仅凭仓库对外可见，不能假定使用者已经获得复制、修改或再分发项目代码的许可。公开仓库前请确定与依赖、媒体资产和品牌素材兼容的许可证，并添加到根目录。
-
-`web-admin/LICENSE` 是 Vue Vben Admin 保留的 MIT 许可证，不自动成为 Pip Studio 的项目许可证。第三方代码、平台 Logo、模板和图片还应按各自来源和许可证核对。
+根目录已包含 Apache License 2.0 文本，但版权声明仍为 `[yyyy] [name of copyright owner]` 占位符。公开发布前请确认该许可证确实适用于 Pip Studio，并将占位符替换为正确的版权声明。`web-admin/LICENSE` 是 Vue Vben Admin 保留的 MIT 许可证，不自动成为 Pip Studio 的项目许可证。第三方代码、平台 Logo、模板和图片还应按各自来源和许可证核对。
