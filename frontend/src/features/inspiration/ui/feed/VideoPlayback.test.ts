@@ -1,4 +1,4 @@
-import { createApp, h, nextTick, type App, type Component } from "vue";
+import { createApp, h, nextTick, ref, type App, type Component } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
@@ -8,6 +8,7 @@ import type {
 import VideoContentDetail from "../content/VideoContentDetail.vue";
 import VideoSubscriptionFeed from "./VideoSubscriptionFeed.vue";
 import SubscriptionTypePreview from "../SubscriptionTypePreview.vue";
+import { useActiveMediaController } from "../../model/useActiveMediaController";
 
 let app: App | undefined;
 
@@ -33,8 +34,63 @@ describe("video subscription playback", () => {
   afterEach(() => {
     app?.unmount();
     app = undefined;
+    localStorage.clear();
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
     document.body.innerHTML = "";
+  });
+
+  it("opens the native player in the list and resumes the same video in detail", async () => {
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+    vi.stubGlobal("IntersectionObserver", class {
+      observe() {}
+      disconnect() {}
+    });
+    const rendition = (key: string, size: string, asset = 73) => ({
+      mediaKey: key, type: "video", playbackMode: "direct", playbackAvailable: true,
+      sourceUrl: `https://video.twimg.com/ext_tw_video/${asset}/pu/vid/${size}/${key}.mp4`,
+    } as const);
+    const high = rendition("high", "1280x720");
+    const low = rendition("low", "640x360");
+    const other = rendition("other", "960x540", 74);
+    const item = { ...videoItem(), mediaPreview: [high] };
+    const detail = { ...videoDetail(), media: [high, other, low] };
+    const response = (data: unknown) => new Response(JSON.stringify({ code: 200, message: "success", data }));
+    let finishLookup!: () => void;
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url.includes("/item/detail")) {
+        await new Promise<void>(resolve => { finishLookup = resolve; });
+        return response(detail);
+      }
+      return response({ playbackUrl: "/stream/" + new URL(url, location.href).searchParams.get("mediaKey") });
+    }));
+    const opened = ref(false);
+    const original = vi.fn();
+    const host = document.body.appendChild(document.createElement("div"));
+    app = createApp({ render: () => opened.value ? h(VideoContentDetail, { detail }) :
+      h(VideoSubscriptionFeed, { items: [item], onOriginal: original, onOpen: () => {
+        useActiveMediaController().deactivateVideo();
+        opened.value = true;
+      } }) });
+    app.provide("shellSession", ref({ authenticated: true, activeWorkspaceId: "1", user: { id: "2" } }));
+    app.mount(host);
+    await vi.waitFor(() => expect(host.querySelector("article")).toBeTruthy());
+    const card = host.querySelector("article")!;
+    card.dispatchEvent(new MouseEvent("mouseenter"));
+    await vi.waitFor(() => expect(card.querySelector("video")?.src).toContain("/stream/high"));
+    finishLookup();
+    await nextTick();
+    expect(card.querySelector('[aria-label="更多播放设置"]')).toBeNull();
+    card.querySelector("video")!.currentTime = 17;
+    card.dispatchEvent(new MouseEvent("mouseleave"));
+    card.querySelector<HTMLButtonElement>('[aria-label="查看原文"]')!.click();
+    expect(original).toHaveBeenCalledOnce();
+    expect(opened.value).toBe(false);
+    card.querySelector("h2")!.click();
+    await vi.waitFor(() => expect(host.querySelector("video")?.src).toContain("/stream/high"));
+    expect(host.querySelectorAll("video")).toHaveLength(2);
+    host.querySelector("video")!.dispatchEvent(new Event("loadedmetadata"));
+    expect(host.querySelector("video")!.currentTime).toBe(17);
   });
 
   it("replaces the poster with a non-interactive embedded preview after hover", async () => {
@@ -61,7 +117,7 @@ describe("video subscription playback", () => {
     expect(iframe?.src).toContain("muted=true");
     expect(iframe?.tabIndex).toBe(-1);
     expect(iframe?.hasAttribute("sandbox")).toBe(false);
-    expect(host.querySelector('[aria-label="视频加载中"]')).not.toBeNull();
+    expect(host.querySelector('[aria-label="视频加载中"]')).toBeNull();
     iframe?.dispatchEvent(new Event("load"));
     await nextTick();
     expect(host.querySelector('[aria-label="视频加载中"]')).toBeNull();
@@ -91,10 +147,14 @@ describe("video subscription playback", () => {
       const video = card?.querySelector("video");
       expect(video?.autoplay).toBe(true);
       expect(video?.controls).toBe(true);
+      expect(card?.querySelector("media-control-bar")).toBeNull();
       video?.dispatchEvent(new Event("waiting"));
       card?.dispatchEvent(new MouseEvent("mouseleave"));
       await nextTick();
       expect(card?.querySelector("video")).toBe(video);
+      expect(card?.querySelector('[aria-label="视频加载中"]')).toBeNull();
+      video?.dispatchEvent(new Event("playing"));
+      await nextTick();
       expect(card?.querySelector('[aria-label="视频加载中"]')).toBeNull();
       embedded?.querySelector("button")?.click();
       await nextTick();

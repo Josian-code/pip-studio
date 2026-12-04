@@ -10,6 +10,7 @@ import {
   subscriptionTypeForRoute,
 } from "../route-state";
 import { useInfiniteScrollLoader } from "../useInfiniteScrollLoader";
+import { useActiveMediaController } from "../useActiveMediaController";
 import { socialFeedKey } from "../feed-presentation";
 import { useVisibleAutoRefresh } from "../useVisibleAutoRefresh";
 
@@ -19,6 +20,7 @@ const SUBSCRIPTION_AUTO_REFRESH_TOP_THRESHOLD_PX = 96;
 export function useSubscriptionWorkspaceRuntime() {
   const route = useRoute();
   const router = useRouter();
+  const { deactivateVideo } = useActiveMediaController();
   const followStore = useInspirationFollowStore();
   const subscriptionStore = useInspirationSubscriptionStore();
   const keyword = ref("");
@@ -177,6 +179,7 @@ export function useSubscriptionWorkspaceRuntime() {
   });
 
   async function openFeedItem(item: InspirationSubscriptionItem | InspirationImageMediaItem) {
+    deactivateVideo();
     await router.push(
       inspirationPath(
         routeState.value.type,

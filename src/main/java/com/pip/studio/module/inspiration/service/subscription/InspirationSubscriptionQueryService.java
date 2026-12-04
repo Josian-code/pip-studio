@@ -412,7 +412,7 @@ public class InspirationSubscriptionQueryService {
                 .canonicalUrl(clean(row.getCanonicalUrl()))
                 .coverSourceUrl(coverUrl)
                 .coverStorageKey(clean(row.getCoverStorageKey()))
-                .media(playbackResolver.resolveAll(mediaFacts))
+                .media(playbackResolver.resolveAll(withVideoFormats(mediaFacts, pageUrl)))
                 .socialContext(socialContext(row, mediaFacts))
                 .industryJson(cleanJson(row.getIndustryJson(), "[]"))
                 .heatAvailable(Boolean.TRUE.equals(row.getHeatAvailable()))
@@ -548,11 +548,15 @@ public class InspirationSubscriptionQueryService {
         }
         String pageUrl = firstNotBlank(row.getCanonicalUrl(), row.getSourceUrl());
         String coverUrl = mediaUrl(safeContext, row);
-        List<InspirationMediaVO> candidates = new ArrayList<>(playbackResolver.resolveAll(enrichMedia(mediaCodec.withEntryPlaybackCandidate(mediaCodec.decode(
+        var mediaFacts = enrichMedia(mediaCodec.withEntryPlaybackCandidate(mediaCodec.decode(
                         row.getMediaJson(),
                         pageUrl,
                         coverUrl
-                ), row.getInspirationType(), pageUrl, coverUrl))));
+                ), row.getInspirationType(), pageUrl, coverUrl));
+        if (mediaMetadataEnrichmentService != null && mediaMetadataEnrichmentService.isDiscoveredVariant(mediaKey)) {
+            mediaFacts = withVideoFormats(mediaFacts, pageUrl);
+        }
+        List<InspirationMediaVO> candidates = new ArrayList<>(playbackResolver.resolveAll(mediaFacts));
         InspirationSocialContextVO social = socialContext(row, List.of());
         if (social != null && social.getQuotedPost() != null) candidates.addAll(social.getQuotedPost().getMedia());
         return candidates.stream()
@@ -565,6 +569,10 @@ public class InspirationSubscriptionQueryService {
         return mediaMetadataEnrichmentService == null
                 ? media
                 : mediaMetadataEnrichmentService.enrich(media);
+    }
+
+    private List<InspirationMediaDTO> withVideoFormats(List<InspirationMediaDTO> media, String pageUrl) {
+        return mediaMetadataEnrichmentService == null ? media : mediaMetadataEnrichmentService.withVideoFormats(media, pageUrl);
     }
 
     private String mediaUrl(WorkspaceRequestContext context, InspirationSubscriptionDetailRow row) {

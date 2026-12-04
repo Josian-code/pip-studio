@@ -2,10 +2,12 @@ import { createApp, h, nextTick, ref, type App, type Component } from "vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { InspirationMedia } from "../../api";
+import { saveAuthToken } from "@/shared/api/auth-token";
 import SubscriptionVideo from "./SubscriptionVideo.vue";
 
 let app: App | undefined;
 const media: InspirationMedia = {
+  durationSeconds: 64,
   mediaKey: "video-key",
   type: "video",
   playbackMode: "direct",
@@ -16,20 +18,25 @@ const media: InspirationMedia = {
 afterEach(() => {
   app?.unmount();
   app = undefined;
+  localStorage.clear();
   document.body.innerHTML = "";
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
-function mount(value = media) {
+function mount(value = media, renditions?: InspirationMedia[], itemId = "123456789012345678", autoplay = false, muted = false) {
   const host = document.createElement("div");
-  document.body.appendChild(host);
   app = createApp({ render: () => h(SubscriptionVideo as unknown as Component, {
-    itemId: "123456789012345678",
+    itemId,
     media: value,
+    renditions,
+    autoplay,
+    muted,
     controls: true,
     poster: "https://pbs.twimg.com/poster.jpg",
   }) });
+  app.provide("shellSession", ref({ authenticated: true, activeWorkspaceId: "workspace", user: { id: "user" } }));
+  document.body.appendChild(host);
   app.mount(host);
   return host;
 }
@@ -42,19 +49,22 @@ function playbackResponse(ticket = "scoped-ticket") {
 }
 
 describe("SubscriptionVideo", () => {
-  it("shows the native player once the stream is available", async () => {
+  it("keeps player controls and the loading state stable after the stream is ready", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(playbackResponse()));
     const host = document.createElement("div");
     app = createApp({ render: () => h(SubscriptionVideo, { itemId: 123, media, autoplay: true, controls: true }) });
     app.mount(host);
-    const spinner = () => host.querySelector('[aria-label="视频加载中"]');
-    expect(spinner()).not.toBeNull();
     const video = host.querySelector("video")!;
-    expect(video.controls).toBe(false);
-    await vi.waitFor(() => expect(video.controls).toBe(true));
+    expect(video.controls).toBe(true);
+    expect(host.querySelector('[aria-label="视频进度"]')).toBeNull();
+    expect(host.querySelector('[aria-label="更多播放设置"]')).toBeNull();
+    await vi.waitFor(() => expect(video.src).toContain("ticket=scoped-ticket"));
+    expect(video.controls).toBe(true);
+    expect(host.querySelector('[aria-label="更多播放设置"]')).toBeNull();
     video.dispatchEvent(new Event("waiting"));
     await nextTick();
-    expect(spinner()).toBeNull();
+    video.dispatchEvent(new Event("canplay"));
+    await nextTick();
   });
   it("keeps the hovered stream across feed refreshes and shows loading only until playback resumes", async () => {
     const value = ref({ ...media });
@@ -63,24 +73,18 @@ describe("SubscriptionVideo", () => {
     const host = document.createElement("div");
     app = createApp({ render: () => h(SubscriptionVideo, { itemId: 123, media: value.value, autoplay: true }) });
     app.mount(host);
-    const spinner = () => host.querySelector('[aria-label="视频加载中"]');
-    expect(spinner()).not.toBeNull();
     const video = host.querySelector("video")!;
     await vi.waitFor(() => expect(video.src).toContain("ticket=scoped-ticket"));
     expect(video.preload).toBe("auto");
     video.dispatchEvent(new Event("playing"));
     await nextTick();
-    expect(spinner()).toBeNull();
     value.value = { ...value.value, title: "更新后的帖子" };
     await nextTick();
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(spinner()).toBeNull();
     video.dispatchEvent(new Event("waiting"));
     await nextTick();
-    expect(spinner()).not.toBeNull();
     video.dispatchEvent(new Event("playing"));
     await nextTick();
-    expect(spinner()).toBeNull();
   });
 
   it("requests only playback metadata and lets native video stream from the scoped URL", async () => {
@@ -92,13 +96,125 @@ describe("SubscriptionVideo", () => {
     await vi.waitFor(() => expect(host.querySelector<HTMLVideoElement>("video")?.src).toContain("stream?ticket=scoped-ticket"));
     const video = host.querySelector<HTMLVideoElement>("video");
     expect(video?.src).not.toContain("video.twimg.com");
-    expect(video?.preload).toBe("none");
+    expect(video?.preload).toBe("metadata");
     expect(video?.controls).toBe(true);
+    expect(host.querySelector("media-control-bar")).toBeNull();
     expect(host.querySelector('[aria-label="视频设置"], [aria-label="画中画"]')).toBeNull();
+    expect(host.querySelector('[aria-label="更多播放设置"]')).toBeNull();
     expect(video?.poster).toContain("pbs.twimg.com/poster.jpg");
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(String(fetchMock.mock.calls[0]?.[0])).toContain("itemId=123456789012345678&mediaKey=video-key");
     expect(blob).not.toHaveBeenCalled();
+  });
+
+  it("keeps player controls available while buffering", async () => {
+    let resolvePlayback: ((response: Response) => void) | undefined;
+    const fetchMock = vi.fn().mockImplementation(() => new Promise<Response>(resolve => { resolvePlayback = resolve; }));
+    vi.stubGlobal("fetch", fetchMock);
+    const host = mount({ ...media, durationSeconds: 64 }, [
+      { ...media, mediaKey: "high" },
+      { ...media, mediaKey: "low" },
+    ]);
+
+    expect(host.querySelector("video")?.controls).toBe(true);
+    expect(host.querySelector("input[type=range]")).toBeNull();
+    resolvePlayback?.(playbackResponse());
+    await vi.waitFor(() => expect(host.querySelector<HTMLVideoElement>("video")?.src).toContain("ticket=scoped-ticket"));
+    const video = host.querySelector<HTMLVideoElement>("video")!;
+    expect(video.controls).toBe(true);
+    video.dispatchEvent(new Event("waiting"));
+    await nextTick();
+    expect(video.controls).toBe(true);
+    expect(host.querySelector('[aria-label="视频加载中"]')).toBeNull();
+  });
+
+  it("restores the saved position when the feed player is replaced by the detail player", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(() => Promise.resolve(playbackResponse())));
+    const feedHost = mount(media, undefined, "456");
+    await vi.waitFor(() => expect(feedHost.querySelector<HTMLVideoElement>("video")?.src).toContain("ticket=scoped-ticket"));
+    const feedVideo = feedHost.querySelector<HTMLVideoElement>("video")!;
+    let savedTime = 32;
+    Object.defineProperty(feedVideo, "currentTime", { configurable: true, get: () => savedTime, set: value => { savedTime = value; } });
+    Object.defineProperty(feedVideo, "paused", { configurable: true, value: true });
+    app?.unmount();
+    app = undefined;
+
+    const detailHost = mount(media, undefined, "456");
+    await vi.waitFor(() => expect(detailHost.querySelector<HTMLVideoElement>("video")?.src).toContain("ticket=scoped-ticket"));
+    const detailVideo = detailHost.querySelector<HTMLVideoElement>("video")!;
+    let restoredTime = 0;
+    Object.defineProperty(detailVideo, "currentTime", { configurable: true, get: () => restoredTime, set: value => { restoredTime = value; } });
+    Object.defineProperty(detailVideo, "duration", { configurable: true, value: 100 });
+    detailVideo.dispatchEvent(new Event("loadedmetadata"));
+
+    expect(detailVideo.currentTime).toBe(32);
+    expect(detailVideo.paused).toBe(true);
+  });
+
+  it("continues a playing preview in the detail player, including its muted state", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(() => Promise.resolve(playbackResponse())));
+    const feedHost = mount(media, undefined, "456", true, true);
+    await vi.waitFor(() => expect(feedHost.querySelector<HTMLVideoElement>("video")?.src).toContain("ticket=scoped-ticket"));
+    const feedVideo = feedHost.querySelector<HTMLVideoElement>("video")!;
+    let savedTime = 32;
+    Object.defineProperty(feedVideo, "currentTime", { configurable: true, get: () => savedTime, set: value => { savedTime = value; } });
+    Object.defineProperty(feedVideo, "paused", { configurable: true, value: false });
+    feedVideo.dispatchEvent(new Event("playing"));
+    app?.unmount();
+    app = undefined;
+
+    const detailHost = mount(media, undefined, "456");
+    await vi.waitFor(() => expect(detailHost.querySelector<HTMLVideoElement>("video")?.src).toContain("ticket=scoped-ticket"));
+    const detailVideo = detailHost.querySelector<HTMLVideoElement>("video")!;
+    let restoredTime = 0;
+    Object.defineProperty(detailVideo, "currentTime", { configurable: true, get: () => restoredTime, set: value => { restoredTime = value; } });
+    Object.defineProperty(detailVideo, "duration", { configurable: true, value: 100 });
+    const play = vi.spyOn(detailVideo, "play").mockResolvedValue(undefined);
+    expect(detailVideo.autoplay).toBe(false);
+    expect(detailVideo.preload).toBe("auto");
+    detailVideo.dispatchEvent(new Event("loadedmetadata"));
+
+    expect(detailVideo.currentTime).toBe(32);
+    expect(detailVideo.muted).toBe(true);
+    expect(play).toHaveBeenCalledOnce();
+  });
+
+  it("carries the native player stream, time and volume into detail", async () => {
+    saveAuthToken("test-header", "test-session");
+    const variants = ["720", "360"].map(size => ({
+      ...media, mediaKey: size, height: Number(size),
+      sourceUrl: "https://video.twimg.com/ext_tw_video/42/pu/vid/1280x" + size + "/test.mp4",
+    }));
+    const fetch = vi.fn(async (url: string) => new Response(JSON.stringify({
+      code: 200, message: "success", data: {
+        playbackUrl: "/stream/" + new URL(url, location.href).searchParams.get("mediaKey"),
+        playbackExpiresAt: new Date(Date.now() + 600000).toISOString().slice(0, -1),
+      },
+    })));
+    vi.stubGlobal("fetch", fetch);
+    function openCard() {
+      const host = document.body.appendChild(document.createElement("div"));
+      app = createApp({ render: () => h(SubscriptionVideo, {
+        media: variants[0]!, renditions: variants, itemId: "card-test", controls: true,
+      }) });
+      app.provide("shellSession", ref({ authenticated: true, activeWorkspaceId: "space", user: { id: "user" } }));
+      app.mount(host);
+      return host;
+    }
+    const host = openCard();
+    const video = host.querySelector("video")!;
+    await vi.waitFor(() => expect(video.src).toContain("/stream/720"));
+    video.currentTime = 17;
+    expect(video.controls).toBe(true);
+    expect(host.querySelector('[aria-label="视频音量"], [aria-label="视频全屏"]')).toBeNull();
+    video.volume = 0.35;
+    app!.unmount();
+    const detail = openCard().querySelector("video")!;
+    await vi.waitFor(() => expect(detail.src).toContain("/stream/720#t=17"));
+    detail.dispatchEvent(new Event("loadedmetadata"));
+    expect(detail.currentTime).toBe(17);
+    expect(detail.volume).toBe(0.35);
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it("renews a failed stream once and then explains the failure instead of leaving an empty player", async () => {

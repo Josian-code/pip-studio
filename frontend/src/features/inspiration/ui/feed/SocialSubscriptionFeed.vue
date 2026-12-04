@@ -9,6 +9,7 @@ import {
   inspirationMetricDisplays,
   socialFeedKey,
 } from "../../model/feed-presentation";
+import { useDelayedSubscriptionRead } from "../../model/useDelayedSubscriptionRead";
 import SocialMediaGallery from "../content/SocialMediaGallery.vue";
 import { socialAuthor } from "../../lib/social-post";
 import SocialPostText from "../content/SocialPostText.vue";
@@ -22,7 +23,12 @@ const emit = defineEmits<{
   open: [item: InspirationSubscriptionItem];
   original: [item: InspirationSubscriptionItem];
 }>();
+const { cancelRead, scheduleRead } = useDelayedSubscriptionRead<InspirationSubscriptionItem>((item) => emit("read", item));
 
+function markReadNow(item: InspirationSubscriptionItem) {
+  cancelRead();
+  if (item.unread) emit("read", item);
+}
 </script>
 
 <template>
@@ -39,7 +45,9 @@ const emit = defineEmits<{
     <template #default="{ item }">
     <article
       :class="{ unread: item.unread }"
-      @click.capture="item.unread && emit('read', item)"
+      @mouseenter="scheduleRead(item)"
+      @mouseleave="cancelRead"
+      @click.capture="markReadNow(item)"
       @click="emit('open', item)"
     >
       <i v-if="item.unread" aria-label="未读"></i>

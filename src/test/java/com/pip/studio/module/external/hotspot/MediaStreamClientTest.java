@@ -1,6 +1,7 @@
 package com.pip.studio.module.external.hotspot;
 
 import com.pip.studio.common.exception.BusinessException;
+import com.pip.studio.module.external.hotspot.config.HotspotFetchProperties;
 import okhttp3.Call;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
@@ -26,6 +27,31 @@ class MediaStreamClientTest {
     private static final String URL = "https://video.twimg.com/ext_tw_video/demo.mp4?tag=14";
     private final OkHttpClient http = mock(OkHttpClient.class);
     private final MediaStreamClient client = new MediaStreamClient(http);
+
+    @Test
+    void discoversOnlyOriginalMp4FormatsOfTheRegisteredAssetAndCachesByPost() {
+        String first = "https://video.twimg.com/ext_tw_video/32/pu/vid/avc1/1280x720/a.mp4";
+        String low = first.replace("1280x720", "640x360");
+        String second = first.replace("/32/", "/33/");
+        var lookups = new java.util.concurrent.atomic.AtomicInteger();
+        var transport = new OkHttpClient.Builder().addInterceptor(chain -> {
+            lookups.incrementAndGet();
+            assertThat(chain.request().url().toString()).isEqualTo("https://api.fxtwitter.com/i/status/123");
+            String json = """
+                    {"tweet":{"id":"123","media":{"all":[{"formats":[{"url":"%s"},{"url":"%s"},{"url":"%s"},
+                    {"url":"https://other.example/video.mp4"},{"url":"https://video.twimg.com/playlist.m3u8"}]}]}}}
+                    """.formatted(first, low, second);
+            return new Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200)
+                    .message("ok").body(ResponseBody.create(json, MediaType.get("application/json"))).build();
+        }).build();
+        var streams = new MediaStreamClient(transport);
+        assertThat(streams.videoFormats("https://x.com.example/status/123", first)).isEmpty();
+        assertThat(streams.videoFormats("https://x.com/user/status/123", first))
+                .extracting(MediaStreamClient.VideoFormat::url).containsExactly(first, low);
+        assertThat(streams.videoFormats("https://x.com/i/web/status/123", second))
+                .extracting(MediaStreamClient.VideoFormat::url).containsExactly(second);
+        assertThat(lookups).hasValue(1);
+    }
 
     @Test
     void warmsOnlyTheFixedOriginOnceWithoutFetchingAnyMedia() throws Exception {
@@ -70,6 +96,56 @@ class MediaStreamClientTest {
             assertThat(result.body().readAllBytes()).containsExactly(1, 2, 3);
         }
         verify(input).close();
+    }
+
+    @Test
+    void reusesReadBlocksAndPartialTailAfterClosingWithoutReadingTheWholeVideo() throws Exception {
+        int block = 1024 * 1024;
+        byte[] bytes = new byte[block * 2 + 50];
+        new java.util.Random(42).nextBytes(bytes);
+        respond(206, ResponseBody.create(bytes, MediaType.get("video/mp4")), "Content-Type", "video/mp4",
+                "Content-Range", "bytes 0-" + (bytes.length - 1) + "/" + bytes.length);
+        try (var first = client.open(URL, "bytes=0-", false)) {
+            assertThat(first.body().readNBytes(block + 100)).hasSize(block + 100);
+        }
+        try (var replay = client.open(URL, "bytes=50-", false)) {
+            assertThat(replay.headers()).containsEntry("Content-Range", "bytes 50-" + (block - 1) + "/" + bytes.length);
+            assertThat(replay.body().readAllBytes()).isEqualTo(java.util.Arrays.copyOfRange(bytes, 50, block));
+        }
+        try (var seek = client.open(URL, "bytes=" + (block + 2) + "-" + (block + 99), false)) {
+            assertThat(seek.body().readAllBytes()).isEqualTo(java.util.Arrays.copyOfRange(bytes, block + 2, block + 100));
+        }
+        verify(http).newCall(any());
+    }
+
+    @Test
+    void cachesCompleteSmallDownloadsAndEvictsAfterConfiguredTtl() throws Exception {
+        var config = new HotspotFetchProperties();
+        config.setMediaCacheTtl(java.time.Duration.ofMillis(75));
+        var player = new MediaStreamClient(http, config);
+        byte[] bytes = {1, 2, 3};
+        respond(200, ResponseBody.create(bytes, null), "Content-Type", "video/mp4");
+        try (var first = player.open(URL, null, false)) { first.body().readAllBytes(); }
+        try (var replay = player.open(URL, null, false)) {
+            assertThat(replay.status()).isEqualTo(200);
+            assertThat(replay.cacheHit()).isTrue();
+            assertThat(replay.body().readAllBytes()).containsExactly(1, 2, 3);
+        }
+        verify(http).newCall(any());
+        Thread.sleep(100);
+        respond(200, ResponseBody.create(new byte[]{4}, null), "Content-Type", "video/mp4");
+        try (var next = player.open(URL, null, false)) { assertThat(next.body().readAllBytes()).containsExactly(4); }
+        verify(http, times(2)).newCall(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"private", "no-store", "no-cache", "max-age=0"})
+    void honorsOriginCacheRestrictions(String directive) throws Exception {
+        for (int i = 0; i < 2; i++) {
+            respond(200, ResponseBody.create(new byte[]{1}, null), "Content-Type", "video/mp4", "Cache-Control", directive);
+            try (var result = client.open(URL, null, false)) { result.body().readAllBytes(); }
+        }
+        verify(http, times(2)).newCall(any());
     }
 
     @Test

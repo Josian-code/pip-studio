@@ -1505,6 +1505,8 @@
 }
 
 .inspiration-video-poster {
+  width: 100%;
+  align-self: start;
   aspect-ratio: 16 / 9;
 }
 
@@ -2198,21 +2200,21 @@
   display: grid;
 }
 
-@media (hover: hover) and (pointer: fine) {
-  :is(.inspiration-social-gallery-media, .inspiration-detail-video-player):not(:hover)
-    > .subscription-video-controls:not(.is-settings-open, :has(:focus-visible)) {
-    opacity: 0;
-    pointer-events: none;
-  }
-}
-
 .inspiration-detail-video-player > :is(video, iframe, .inspiration-detail-media-fallback),
 .inspiration-detail-video > .inspiration-detail-media-fallback {
   width: 100%;
-  aspect-ratio: 16 / 9;
+  aspect-ratio: var(--video-ratio, 16 / 9);
   border: 0;
   border-radius: 8px;
   background: #111;
+}
+
+.inspiration-detail-video-player > video {
+  aspect-ratio: auto var(--video-ratio, 16 / 9);
+}
+
+.inspiration-video-poster video {
+  object-fit: contain;
 }
 
 .inspiration-detail-video-player > iframe {

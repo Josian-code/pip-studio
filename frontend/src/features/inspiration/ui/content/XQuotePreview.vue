@@ -4,6 +4,7 @@ import { useIntersectionObserver } from "@vueuse/core";
 import { quotedStatusUrl } from "../../lib/social-post";
 import { fetchQuotePreview } from "../../lib/x-quote-preview";
 import type { InspirationMedia } from "../../api";
+import { videoRenditionGroupKey } from "../../lib/x-video-renditions";
 import SocialMediaGallery from "./SocialMediaGallery.vue";
 import XQuoteVideo from "./XQuoteVideo.vue";
 import { BadgeCheck } from "lucide-vue-next";
@@ -18,7 +19,7 @@ const date = ref("");
 const article = ref<{ title: string; cover: string; preview: string }>();
 const excerpt = ref("");
 const media = ref<InspirationMedia[]>([]);
-const nested = ref<{ handle: string; name: string; avatar: string; date: string; verified: boolean; text: string; media: InspirationMedia[] }>();
+const nested = ref<{ id: string; handle: string; name: string; avatar: string; date: string; verified: boolean; text: string; media: InspirationMedia[] }>();
 const nestedTail = ref("");
 const body = computed(() => {
   const text = (excerpt.value || props.text).trimEnd();
@@ -29,6 +30,36 @@ onBeforeUnmount(() => { disposed = true; });
 
 function cdn(value: unknown, host: string) {
   return typeof value === "string" && value.startsWith("https://" + host + "/") ? value : "";
+}
+
+interface QuoteMedium {
+  type?: string;
+  url?: string;
+  width?: number;
+  height?: number;
+  thumbnail_url?: string;
+  formats?: { url?: string }[];
+}
+
+function quoteMedia(entry?: QuoteMedium): InspirationMedia[] {
+  if (!entry) return [];
+  const video = entry.type === "video" || entry.type === "gif";
+  if (!video && entry.type !== "photo") return [];
+  const url = cdn(entry.url, video ? "video.twimg.com" : "pbs.twimg.com");
+  if (!url) return [];
+  const original: InspirationMedia = { mediaKey: url, type: video ? "video" : "image",
+    sourceUrl: url, playbackUrl: url, playbackAvailable: true, playbackMode: "direct",
+    posterUrl: cdn(entry.thumbnail_url, "pbs.twimg.com"), width: entry.width, height: entry.height };
+  const media = [original];
+  if (video && Array.isArray(entry.formats)) {
+    for (const format of entry.formats) {
+      const source = cdn(format?.url, "video.twimg.com");
+      if (!source || source === url) continue;
+      const variant = { ...original, mediaKey: source, sourceUrl: source, playbackUrl: source };
+      if (videoRenditionGroupKey(original) === videoRenditionGroupKey(variant)) media.push(variant);
+    }
+  }
+  return media;
 }
 
 const { stop } = useIntersectionObserver(card, async entries => {
@@ -53,26 +84,17 @@ const { stop } = useIntersectionObserver(card, async entries => {
       excerpt.value = chars.length > 280 ? chars.slice(0, 280).join("") + "…" : tweet.text;
     }
     for (const entry of (Array.isArray(tweet.media?.all) ? tweet.media.all.slice(0, 4) : [])) {
-      const video = entry?.type === "video" || entry?.type === "gif";
-      if (!video && entry?.type !== "photo") continue;
-      const url = cdn(entry.url, video ? "video.twimg.com" : "pbs.twimg.com");
-      if (url) media.value.push({ mediaKey: url, type: video ? "video" : "image",
-        sourceUrl: url, playbackUrl: url, playbackAvailable: true, playbackMode: "direct",
-        posterUrl: cdn(entry.thumbnail_url, "pbs.twimg.com"), width: Number(entry.width), height: Number(entry.height) });
+      media.value.push(...quoteMedia(entry));
     }
     const tail = /(?:^|\s)(https?:\/\/\S+)$/.exec(body.value)?.[1] || "";
     const target = quotedStatusUrl.exec(tail);
     const q = tweet.quote?.id && tweet.quote.id !== id ? tweet.quote :
       target && target[2] !== id ? await fetchQuotePreview(target[1]!, target[2]!) : undefined;
     if (!q?.author?.screen_name || disposed) return;
-    const entry = q.media?.all?.[0];
-    const video = entry?.type === "gif" || entry?.type === "video";
-    const url = cdn(entry?.url, video ? "video.twimg.com" : "pbs.twimg.com");
-    nested.value = { handle: q.author.screen_name, name: q.author.name, avatar: cdn(q.author.avatar_url, "pbs.twimg.com"),
+    nested.value = { id: q.id, handle: q.author.screen_name, name: q.author.name, avatar: cdn(q.author.avatar_url, "pbs.twimg.com"),
       date: Number.isFinite(q.created_timestamp) ? new Date(q.created_timestamp * 1000).toLocaleDateString("zh-CN", { month: "long", day: "numeric" }) : "",
       verified: q.author.verification?.verified === true, text: String(q.article?.title || q.text || "").split("\n")[0] || "",
-      media: url ? [{ mediaKey: url, type: video ? "video" : "image", sourceUrl: url, playbackUrl: url, playbackAvailable: true,
-        playbackMode: "direct", posterUrl: cdn(entry.thumbnail_url, "pbs.twimg.com"), width: entry.width, height: entry.height }] : [] };
+      media: quoteMedia(q.media?.all?.[0]) };
     if (target?.[2] === q.id) nestedTail.value = tail;
   } catch { /* Keep the feed excerpt when the public preview is unavailable. */ }
 }, { root: computed(() => card.value?.closest<HTMLElement>("[data-feed-scroll]") || card.value?.closest<HTMLElement>(".studio-content")),
@@ -104,15 +126,15 @@ const { stop } = useIntersectionObserver(card, async entries => {
         </div>
         <div class="nested-quote-summary mt-1 flex items-center gap-2">
           <SocialMediaGallery v-if="nested.media.length" :media="nested.media">
-            <template #active-video="{ item, cancel, onDimensions }"><XQuoteVideo :src="item.playbackUrl!" @dimensions="onDimensions" @cancel="cancel" /></template>
+            <template #active-video="{ item, renditions, cancel, onDimensions }"><XQuoteVideo :quote-id="'quote-' + nested.id" :media="item" :renditions="renditions" @dimensions="onDimensions" @cancel="cancel" /></template>
           </SocialMediaGallery>
           <span class="line-clamp-2 break-words">{{ nested.text }}</span>
         </div>
       </blockquote>
     </div>
     <SocialMediaGallery v-if="media.length" :media="media">
-      <template #active-video="{ item, cancel, onDimensions }">
-        <XQuoteVideo :src="item.playbackUrl!" @dimensions="onDimensions" @cancel="cancel" />
+      <template #active-video="{ item, renditions, cancel, onDimensions }">
+        <XQuoteVideo :quote-id="'quote-' + post[2]" :media="item" :renditions="renditions" @dimensions="onDimensions" @cancel="cancel" />
       </template>
     </SocialMediaGallery>
   </div>

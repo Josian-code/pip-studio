@@ -2,6 +2,7 @@ package com.pip.studio.module.inspiration.service.content;
 
 import com.pip.studio.module.external.hotspot.HotspotMediaProviderRegistry;
 import com.pip.studio.module.external.hotspot.OfficialOEmbedClient;
+import com.pip.studio.module.external.hotspot.MediaStreamClient;
 import com.pip.studio.module.inspiration.model.dto.InspirationMediaDTO;
 import org.junit.jupiter.api.Test;
 
@@ -27,7 +28,7 @@ class MediaMetadataEnrichmentServiceTest {
                 0L, 0L, 0, 0, "youtube", "dQw4w9WgXcQ"
         );
 
-        InspirationMediaDTO result = new MediaMetadataEnrichmentService(client).enrich(source);
+        InspirationMediaDTO result = new MediaMetadataEnrichmentService(client, mock(MediaStreamClient.class)).enrich(source);
 
         assertThat(result.mediaKey()).isEqualTo("m_stable");
         assertThat(result.posterUrl()).isEqualTo("https://i.ytimg.com/poster.jpg");

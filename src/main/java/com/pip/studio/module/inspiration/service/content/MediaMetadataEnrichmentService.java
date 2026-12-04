@@ -4,13 +4,19 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.pip.studio.module.external.hotspot.HotspotMediaProviderRegistry;
 import com.pip.studio.module.external.hotspot.OfficialOEmbedClient;
+import com.pip.studio.module.external.hotspot.MediaStreamClient;
 import com.pip.studio.module.inspiration.model.dto.InspirationMediaDTO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * 按需补齐媒体标题、海报和尺寸；失败时保留原始媒体事实。
@@ -26,6 +32,32 @@ public class MediaMetadataEnrichmentService {
             .build();
 
     private final OfficialOEmbedClient oEmbedClient;
+    private final MediaStreamClient streamClient;
+    private static final String VARIANT_PREFIX = "x_variant_";
+
+    public boolean isDiscoveredVariant(String key) {
+        return key != null && key.startsWith(VARIANT_PREFIX);
+    }
+
+    public List<InspirationMediaDTO> withVideoFormats(List<InspirationMediaDTO> media, String pageUrl) {
+        var result = new ArrayList<>(media);
+        var paths = new HashSet<String>();
+        for (var item : media) {
+            if (MediaStreamClient.supports(item.sourceUrl())) paths.add(URI.create(item.sourceUrl()).getRawPath());
+        }
+        for (var item : media) {
+            if (!"video".equals(item.type()) || !MediaStreamClient.supports(item.sourceUrl())) continue;
+            for (var format : streamClient.videoFormats(pageUrl, item.sourceUrl())) {
+                String path = URI.create(format.url()).getRawPath();
+                if (!paths.add(path)) continue;
+                String key = VARIANT_PREFIX + UUID.nameUUIDFromBytes(path.getBytes(StandardCharsets.UTF_8));
+                result.add(new InspirationMediaDTO(key, "video", format.url(), item.posterUrl(), pageUrl,
+                        item.source(), "video/mp4", item.title(), 0, item.durationSeconds(), format.width(),
+                        format.height(), "direct", ""));
+            }
+        }
+        return List.copyOf(result);
+    }
 
     /**
      * 仅为已登记的官方提供方按需补齐元数据。

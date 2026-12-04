@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, ref, watch, type Ref } from "vue";
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch, type Ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
   RefreshCw,
@@ -15,6 +15,7 @@ import { recommendCreationAccounts } from "../api/creation-subscription.api";
 import type { CreationAccountSuggestion } from "../api/creation-subscription.api";
 import type { InspirationImageMediaItem, InspirationSubscriptionItem } from "../api";
 import { useSubscriptionWorkspaceRuntime } from "../model/runtime/useSubscriptionWorkspaceRuntime";
+import { pruneSubscriptionVideoProgress } from "../model/subscriptionVideoProgress";
 import { socialQuote } from "../lib/social-post";
 import { useSubscriptionExpansionRuntime } from "../model/runtime/useSubscriptionExpansionRuntime";
 import { clearPendingAdoption, readPendingAdoption, savePendingAdoption } from "../model/pendingInspirationAdoption";
@@ -47,6 +48,13 @@ const {
   openFeedItem,
   openOriginal,
 } = useSubscriptionWorkspaceRuntime();
+let progressCleanup: number;
+onMounted(() => {
+  pruneSubscriptionVideoProgress();
+  progressCleanup = window.setInterval(pruneSubscriptionVideoProgress, 60_000);
+});
+onBeforeUnmount(() => window.clearInterval(progressCleanup));
+
 const visibleCount = computed(() => imageWorkspace.value ? imageItems.value.length : feedItems.value.length);
 const readerDetail = computed(() => {
   const detail = subscriptionStore.subscriptionDetail;
@@ -409,6 +417,7 @@ async function adoptSubscription() {
       <ImageSubscriptionFeed
         v-if="imageWorkspace && imageItems.length"
         :items="imageItems"
+        @read="(item: InspirationImageMediaItem) => !String(item.itemId).startsWith('preview-') && item.unread !== false && subscriptionStore.markItemRead(item.channelId, item.itemId).catch(() => undefined)"
         @create="openCreation"
         @window-change="onFeedWindowChange"
         @open="openFeedItem"
@@ -419,7 +428,7 @@ async function adoptSubscription() {
         :is="activeFeedComponent"
         v-else-if="!imageWorkspace && feedItems.length"
         :items="feedItems"
-        @read="(item: InspirationSubscriptionItem) => !String(item.itemId).startsWith('preview-') && subscriptionStore.markItemRead(item.channelId, item.itemId).catch(() => undefined)"
+        @read="(item: InspirationSubscriptionItem) => !String(item.itemId).startsWith('preview-') && item.unread !== false && subscriptionStore.markItemRead(item.channelId, item.itemId).catch(() => undefined)"
         @create="openCreation"
         @window-change="onFeedWindowChange"
         @open="openFeedItem"

@@ -9,6 +9,7 @@ import {
   inspirationIndustryLabels,
   inspirationMetricDisplays,
 } from "../../model/feed-presentation";
+import { useDelayedSubscriptionRead } from "../../model/useDelayedSubscriptionRead";
 import HotspotCover from "../../hotspot/ui/HotspotCover.vue";
 import BoundedVirtualFeed from "./BoundedVirtualFeed.vue";
 
@@ -19,9 +20,16 @@ defineProps<{
 const emit = defineEmits<{
   windowChange: [keys: Array<string | number>];
   create: [item: InspirationSubscriptionItem];
+  read: [item: InspirationSubscriptionItem];
   open: [item: InspirationSubscriptionItem];
   original: [item: InspirationSubscriptionItem];
 }>();
+const { cancelRead, scheduleRead } = useDelayedSubscriptionRead<InspirationSubscriptionItem>((item) => emit("read", item));
+
+function openItem(item: InspirationSubscriptionItem) {
+  cancelRead();
+  emit("open", item);
+}
 
 function sourceUrl(item: InspirationSubscriptionItem) {
   return String(item.sourceUrl || item.canonicalUrl || "").trim();
@@ -56,9 +64,11 @@ function industryLabel(item: InspirationSubscriptionItem) {
       :class="{ unread: item.unread }"
       role="button"
       tabindex="0"
-      @click="emit('open', item)"
-      @keydown.enter.prevent="emit('open', item)"
-      @keydown.space.prevent="emit('open', item)"
+      @mouseenter="scheduleRead(item)"
+      @mouseleave="cancelRead"
+      @click="openItem(item)"
+      @keydown.enter.prevent="openItem(item)"
+      @keydown.space.prevent="openItem(item)"
     >
       <HotspotCover
         class="inspiration-news-cover"

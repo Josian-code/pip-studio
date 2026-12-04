@@ -4,6 +4,7 @@ import com.pip.studio.common.code.Code;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.result.BaseResult;
 import com.pip.studio.common.result.BaseResultFactory;
+import com.pip.studio.module.external.hotspot.model.dto.MediaStreamDTO;
 import com.pip.studio.module.inspiration.model.form.InspirationCustomSubscriptionForm;
 import com.pip.studio.module.inspiration.model.form.InspirationDiscoveryForm;
 import com.pip.studio.module.inspiration.model.form.InspirationHtmlSubscriptionForm;
@@ -53,11 +54,13 @@ import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
 import com.pip.studio.module.workspace.service.WorkspaceContextService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import io.undertow.servlet.spec.HttpServletRequestImpl;
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
@@ -70,7 +73,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.util.WebUtils;
+import org.xnio.IoUtils;
 
+import java.io.EOFException;
+import java.io.OutputStream;
 import java.util.List;
 import java.io.IOException;
 
@@ -81,7 +88,10 @@ import java.io.IOException;
 @RestController
 @RequestMapping("/inspiration")
 @RequiredArgsConstructor
+@Slf4j
 public class InspirationSubscriptionController {
+
+    private record MediaTransfer(long bytes, long firstByteMillis, boolean clientDisconnected) {}
 
     private final UserService userService;
     private final WorkspaceContextService workspaceContextService;
@@ -387,30 +397,132 @@ public class InspirationSubscriptionController {
             @RequestHeader(value = HttpHeaders.RANGE, required = false) String range,
             HttpServletRequest request,
             HttpServletResponse response
-    ) throws IOException {
+    ) {
+        long requestStarted = System.nanoTime();
+        String rangeLabel = logRange(range);
         response.setHeader(HttpHeaders.CACHE_CONTROL, "private, no-store");
         response.setHeader("X-Accel-Buffering", "no");
         response.setHeader("X-Content-Type-Options", "nosniff");
         boolean head = "HEAD".equals(request.getMethod());
-        try (var stream = subscriptionQueryFacade.openMediaStream(ticket, range, head)) {
-            response.setStatus(stream.status());
-            stream.headers().forEach(response::setHeader);
-            if ("true".equals(request.getParameter("download")) && stream.status() < 300) {
-                response.setHeader(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"video.mp4\"");
+        var originalHeaders = new HttpHeaders();
+        response.getHeaderNames().forEach(name -> originalHeaders.addAll(name, List.copyOf(response.getHeaders(name))));
+        for (int attempt = 1; attempt <= 2; attempt++) {
+            boolean abortResponse = false;
+            long openStarted = System.nanoTime();
+            try (var stream = subscriptionQueryFacade.openMediaStream(ticket, range, head)) {
+                long openMillis = elapsedMillis(openStarted);
+                response.setStatus(stream.status());
+                stream.headers().forEach(response::setHeader);
+                if ("true".equals(request.getParameter("download")) && stream.status() < 300) {
+                    response.setHeader(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"video.mp4\"");
+                }
+                if (stream.status() == HttpServletResponse.SC_REQUESTED_RANGE_NOT_SATISFIABLE) {
+                    response.setContentLength(0);
+                } else if (!head) {
+                    try {
+                        MediaTransfer transfer = writeMediaBody(stream, response);
+                        long totalMillis = elapsedMillis(requestStarted);
+                        String outcome = transfer.clientDisconnected() ? "client_disconnected" : "complete";
+                        if (totalMillis >= 1000 || transfer.clientDisconnected()) {
+                            log.info("视频流传输 range={} cacheHit={} status={} openMs={} firstByteMs={} totalMs={} bytes={} outcome={}",
+                                    rangeLabel, stream.cacheHit(), stream.status(), openMillis, transfer.firstByteMillis(),
+                                    totalMillis, transfer.bytes(), outcome);
+                        } else {
+                            log.debug("视频流传输 range={} cacheHit={} status={} openMs={} firstByteMs={} totalMs={} bytes={} outcome={}",
+                                    rangeLabel, stream.cacheHit(), stream.status(), openMillis, transfer.firstByteMillis(),
+                                    totalMillis, transfer.bytes(), outcome);
+                        }
+                    } catch (IOException upstream) {
+                        if (response.isCommitted()) {
+                            log.warn("视频流在响应提交后中断 range={} cacheHit={} status={} openMs={} totalMs={} error={}",
+                                    rangeLabel, stream.cacheHit(), stream.status(), openMillis, elapsedMillis(requestStarted),
+                                    upstream.getClass().getSimpleName());
+                            abortResponse = true;
+                            return;
+                        }
+                        response.reset();
+                        originalHeaders.forEach((name, values) -> values.forEach(value -> response.addHeader(name, value)));
+                        if (attempt == 1 && !Thread.currentThread().isInterrupted()) {
+                            log.debug("视频流读取中断，重试一次 range={} error={}", rangeLabel, upstream.getClass().getSimpleName());
+                            continue;
+                        }
+                        log.warn("视频来源读取失败 range={} totalMs={} error={}", rangeLabel,
+                                elapsedMillis(requestStarted), upstream.getClass().getSimpleName());
+                        response.setStatus(HttpServletResponse.SC_BAD_GATEWAY);
+                        response.setContentLength(0);
+                    }
+                }
+            } catch (BusinessException exception) {
+                int code = exception.getCodeInt();
+                int status = code == Code.PARAM_VERIFY_FAILED.getCode() ? HttpServletResponse.SC_BAD_REQUEST
+                        : code == Code.ACCESS_DENIED.getCode() || code == Code.WORKSPACE_FORBIDDEN.getCode()
+                                ? HttpServletResponse.SC_FORBIDDEN
+                        : code == Code.RESOURCE_NOT_FOUND.getCode() ? HttpServletResponse.SC_NOT_FOUND
+                        : HttpServletResponse.SC_BAD_GATEWAY;
+                response.setStatus(status);
+                log.warn("视频流打开失败 range={} totalMs={} status={}", rangeLabel, elapsedMillis(requestStarted), status);
+            } catch (IOException closeFailure) {
+                log.debug("关闭视频来源流时连接已中断 ({})", closeFailure.getClass().getSimpleName());
+            } finally {
+                if (abortResponse) {
+                    // Servlet 没有中止已提交响应的 API。正常结束会把无长度的残缺视频标记为完整。
+                    var nativeRequest = WebUtils.getNativeRequest(request, HttpServletRequestImpl.class);
+                    if (nativeRequest != null) IoUtils.safeClose(nativeRequest.getExchange().getConnection());
+                }
             }
-            if (stream.status() == HttpServletResponse.SC_REQUESTED_RANGE_NOT_SATISFIABLE) {
-                response.setContentLength(0);
-            } else if (!head) {
-                stream.body().transferTo(response.getOutputStream());
-            }
-        } catch (BusinessException exception) {
-            int code = exception.getCodeInt();
-            response.setStatus(code == Code.PARAM_VERIFY_FAILED.getCode() ? HttpServletResponse.SC_BAD_REQUEST
-                    : code == Code.ACCESS_DENIED.getCode() || code == Code.WORKSPACE_FORBIDDEN.getCode()
-                            ? HttpServletResponse.SC_FORBIDDEN
-                    : code == Code.RESOURCE_NOT_FOUND.getCode() ? HttpServletResponse.SC_NOT_FOUND
-                    : HttpServletResponse.SC_BAD_GATEWAY);
+            return;
         }
+    }
+
+    /** 浏览器停止读取时立即返回并关闭来源。只有来源读取失败才允许重试。 */
+    private MediaTransfer writeMediaBody(MediaStreamDTO stream, HttpServletResponse response) throws IOException {
+        long bodyStarted = System.nanoTime();
+        OutputStream output;
+        try {
+            output = response.getOutputStream();
+        } catch (IOException disconnected) {
+            log.debug("视频响应已不可写 ({})", disconnected.getClass().getSimpleName());
+            return new MediaTransfer(0, -1, true);
+        }
+        String length = stream.headers().get(HttpHeaders.CONTENT_LENGTH);
+        long expected;
+        try {
+            expected = length == null ? -1 : Long.parseLong(length);
+        } catch (NumberFormatException invalidLength) {
+            throw new IOException("Invalid media Content-Length", invalidLength);
+        }
+        long copied = 0;
+        long firstByteMillis = -1;
+        boolean headersFlushed = false;
+        byte[] buffer = new byte[64 * 1024];
+        for (int count; (count = stream.body().read(buffer)) != -1;) {
+            if (firstByteMillis < 0) firstByteMillis = elapsedMillis(bodyStarted);
+            copied += count;
+            if (expected >= 0 && copied > expected) throw new IOException("Media exceeds Content-Length");
+            try {
+                output.write(buffer, 0, count);
+                if (!headersFlushed) {
+                    response.flushBuffer();
+                    headersFlushed = true;
+                }
+            } catch (IOException disconnected) {
+                log.debug("播放器已停止读取视频 ({})", disconnected.getClass().getSimpleName());
+                return new MediaTransfer(copied, firstByteMillis, true);
+            }
+        }
+        if (expected >= 0 && copied < expected) {
+            throw new EOFException("Received " + copied + " of " + expected + " media bytes");
+        }
+        return new MediaTransfer(copied, firstByteMillis, false);
+    }
+
+    private static long elapsedMillis(long started) {
+        return java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
+    }
+
+    private static String logRange(String range) {
+        if (range == null || range.isBlank()) return "-";
+        return range.length() <= 100 && range.matches("bytes=(?:[0-9]+-[0-9]*|-[0-9]+)") ? range : "invalid";
     }
 
     @Operation(summary = "查询一次采集记录真实命中的条目")

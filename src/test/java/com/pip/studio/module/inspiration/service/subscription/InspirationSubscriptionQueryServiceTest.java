@@ -14,6 +14,9 @@ import com.pip.studio.module.material.service.ObjectStorageService;
 import com.pip.studio.module.inspiration.service.hotspot.HotspotViewedSourcePriorityService;
 import com.pip.studio.module.inspiration.service.content.InspirationMediaCodec;
 import com.pip.studio.module.inspiration.service.content.MediaPlaybackResolver;
+import com.pip.studio.module.inspiration.service.content.MediaMetadataEnrichmentService;
+import com.pip.studio.module.external.hotspot.MediaStreamClient;
+import com.pip.studio.module.external.hotspot.OfficialOEmbedClient;
 import com.pip.studio.module.inspiration.service.ops.InspirationExpiredItemMarkerService;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
 import com.pip.studio.module.workspace.service.WorkspaceService;
@@ -34,6 +37,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -652,7 +657,39 @@ class InspirationSubscriptionQueryServiceTest {
         assertThatThrownBy(() -> service().playback(context(), 9003L, key)).isInstanceOf(BusinessException.class);
     }
 
+    @Test
+    void detailAndAuthorizedPlaybackResolveTheSameDiscoveredVideoFormat() {
+        var row = detailRow();
+        String page = "https://x.com/account/status/55";
+        String high = "https://video.twimg.com/amplify_video/32/vid/avc1/1280x720/high.mp4";
+        String low = high.replace("1280x720/high", "640x360/low");
+        row.setInspirationType("video");
+        row.setCanonicalUrl(page);
+        row.setMediaJson("[{\"type\":\"video\",\"mediaKey\":\"registered\",\"sourceUrl\":\"" + high + "\"}]");
+        when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
+        when(channelItemMapper.selectReadableSubscriptionDetail(10L, 20L, 9003L)).thenReturn(row);
+        var client = mock(MediaStreamClient.class);
+        when(client.videoFormats(page, high)).thenReturn(List.of(
+                new MediaStreamClient.VideoFormat("amplify_video/32", high, 1280, 720),
+                new MediaStreamClient.VideoFormat("amplify_video/32", low, 640, 360)));
+        var queries = service(new MediaMetadataEnrichmentService(mock(OfficialOEmbedClient.class), client));
+        assertThat(queries.playback(context(), 9003L, "registered").getSourceUrl()).isEqualTo(high);
+        verifyNoInteractions(client);
+        var media = queries.detail(context(), 9003L).getMedia();
+        assertThat(media).hasSize(2);
+        var selected = media.getLast();
+        assertThat(selected.getPlaybackMode()).isEqualTo("direct");
+        assertThat(queries.playback(context(), 9003L, selected.getMediaKey()).getSourceUrl()).isEqualTo(low);
+        when(workspaceService.isActiveMember(10L, 20L)).thenReturn(false);
+        assertThatThrownBy(() -> queries.playback(context(), 9003L, selected.getMediaKey()))
+                .isInstanceOf(BusinessException.class);
+    }
+
     private InspirationSubscriptionQueryService service() {
+        return service(null);
+    }
+
+    private InspirationSubscriptionQueryService service(MediaMetadataEnrichmentService enrichment) {
         InspirationMediaCodec mediaCodec = new InspirationMediaCodec();
         MediaPlaybackResolver playbackResolver = new MediaPlaybackResolver();
         return new InspirationSubscriptionQueryService(
@@ -667,7 +704,7 @@ class InspirationSubscriptionQueryServiceTest {
                 viewedSourcePriorityService,
                 mediaCodec,
                 playbackResolver,
-                null,
+                enrichment,
                 expiredItemMarkerService
         );
     }

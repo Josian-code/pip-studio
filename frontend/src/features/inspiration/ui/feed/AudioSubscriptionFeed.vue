@@ -8,6 +8,7 @@ import {
   formatInspirationFeedTime,
   inspirationPlayableMediaUrl,
 } from "../../model/feed-presentation";
+import { useDelayedSubscriptionRead } from "../../model/useDelayedSubscriptionRead";
 import { useActiveMediaController } from "../../model/useActiveMediaController";
 import HotspotCover from "../../hotspot/ui/HotspotCover.vue";
 import BoundedVirtualFeed from "./BoundedVirtualFeed.vue";
@@ -16,9 +17,16 @@ defineProps<{ items: InspirationSubscriptionItem[] }>();
 const emit = defineEmits<{
   windowChange: [keys: Array<string | number>];
   create: [item: InspirationSubscriptionItem];
+  read: [item: InspirationSubscriptionItem];
   open: [item: InspirationSubscriptionItem];
   original: [item: InspirationSubscriptionItem];
 }>();
+const { cancelRead, scheduleRead } = useDelayedSubscriptionRead<InspirationSubscriptionItem>((item) => emit("read", item));
+
+function openItem(item: InspirationSubscriptionItem) {
+  cancelRead();
+  emit("open", item);
+}
 
 function coverUrl(item: InspirationSubscriptionItem) {
   return item.coverSourceUrl || "";
@@ -76,8 +84,10 @@ onBeforeUnmount(() => {
       :class="{ unread: item.unread }"
       role="button"
       tabindex="0"
-      @click="emit('open', item)"
-      @keydown.enter.prevent="emit('open', item)"
+      @mouseenter="scheduleRead(item)"
+      @mouseleave="cancelRead"
+      @click="openItem(item)"
+      @keydown.enter.prevent="openItem(item)"
     >
       <div class="inspiration-audio-cover">
         <HotspotCover

@@ -136,9 +136,10 @@ export function listInspirationImageMedia(query: InspirationImageMediaQuery = {}
 /**
  * 按条目 ID 单独加载订阅正文详情，避免列表请求携带大正文。
  */
-export function getInspirationSubscriptionDetail(itemId: InspirationTargetId) {
+export function getInspirationSubscriptionDetail(itemId: InspirationTargetId, signal?: AbortSignal) {
   return apiGet<InspirationSubscriptionDetail>("/inspiration/subscription/item/detail", {
     query: { itemId },
+    signal,
   }).then((detail) => ({
     ...detail,
     contentStatus: normalizeInspirationContentStatus(detail.contentStatus),

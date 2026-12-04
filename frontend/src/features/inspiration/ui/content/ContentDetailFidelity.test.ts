@@ -76,6 +76,7 @@ describe("subscription content detail fidelity", () => {
     expect(videos).toHaveLength(1);
     expect(videos[0]?.src).toBe(sourceUrl);
     expect(videos[0]?.controls).toBe(true);
+    expect(host.querySelector("media-control-bar")).toBeNull();
   });
 
   it("renders structured video media in hotspot body-only mode", async () => {
@@ -95,6 +96,7 @@ describe("subscription content detail fidelity", () => {
     const renderedVideo = host.querySelector<HTMLVideoElement>("video");
     expect(renderedVideo?.src).toBe(sourceUrl);
     expect(renderedVideo?.controls).toBe(true);
+    expect(host.querySelector("media-control-bar")).toBeNull();
   });
 
   it("shows an explicit unavailable state for an unplayable hotspot video", async () => {
@@ -201,6 +203,7 @@ describe("subscription content detail fidelity", () => {
     expect(videos).toHaveLength(1);
     await vi.waitFor(() => expect(videos[0]?.src).toContain("/inspiration/subscription/item/media/stream?ticket=test-ticket"));
     expect(videos[0]?.controls).toBe(true);
+    expect(host.querySelector("media-control-bar")).toBeNull();
     expect(host.querySelectorAll('[aria-label="视频设置"]')).toHaveLength(0);
   });
 
@@ -292,6 +295,7 @@ describe("subscription content detail fidelity", () => {
     expect(host.querySelector('video[src="https://cdn.example.com/other.mp4"]')).not.toBeNull();
     expect(host.querySelector('source[src*="video.twimg.com"]')).toBeNull();
   });
+
 });
 
 async function mount(

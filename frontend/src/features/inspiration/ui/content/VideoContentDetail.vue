@@ -11,7 +11,7 @@ import {
 import SubscriptionContentBody from "./SubscriptionContentBody.vue";
 import SubscriptionContentStatus from "./SubscriptionContentStatus.vue";
 import SubscriptionVideo from "./SubscriptionVideo.vue";
-import { distinctVideoAssets } from "../../lib/x-video-renditions";
+import { distinctVideoAssets, videoAspectRatio, xVideoRenditions } from "../../lib/x-video-renditions";
 
 const props = withDefaults(defineProps<{
   bodyOnly?: boolean | undefined;
@@ -38,11 +38,15 @@ const videoItems = computed(() =>
           .some((value) => value && embeddedMediaUrls.value.has(value))
     )
 );
-const playableVideoItems = computed(() =>
-  distinctVideoAssets(videoItems.value.filter((video) => Boolean(playableVideoUrl(video))))
-);
+const playableVideoGroups = computed(() => {
+  const playable = videoItems.value.filter((video) => Boolean(playableVideoUrl(video)));
+  return distinctVideoAssets(playable).map((video) => {
+    const renditions = xVideoRenditions(video, playable).map((option) => option.media);
+    return { media: renditions[0] || video, renditions };
+  });
+});
 const showStandaloneVideoFallback = computed(() =>
-  playableVideoItems.value.length === 0 && !contentHasVideo.value
+  playableVideoGroups.value.length === 0 && !contentHasVideo.value
 );
 
 function embeddedVideoUrl(video: InspirationSubscriptionDetail["media"][number]): string {
@@ -74,19 +78,21 @@ function playableVideoUrl(video: InspirationSubscriptionDetail["media"][number])
       :format="detail.contentFormat"
       :hide-inline-video-urls="streamedMediaUrls"
     />
-    <div v-for="video in playableVideoItems" :key="video.mediaKey" class="inspiration-detail-video-player">
+    <div v-for="group in playableVideoGroups" :key="group.media.mediaKey" class="inspiration-detail-video-player"
+      :style="{ '--video-ratio': videoAspectRatio(group.media) }">
       <SubscriptionVideo
-        v-if="video.playbackMode === 'direct'"
+        v-if="group.media.playbackMode === 'direct'"
         :item-id="detail.itemId"
-        :media="video"
-        :poster="video.posterUrl || detail.coverSourceUrl"
+        :media="group.media"
+        :renditions="group.renditions"
+        :poster="group.media.posterUrl || detail.coverSourceUrl"
         controls
         playsinline
       />
       <iframe
-        v-else-if="embeddedVideoUrl(video)"
-        :src="embeddedVideoUrl(video)"
-        :title="video.title || detail.title"
+        v-else-if="embeddedVideoUrl(group.media)"
+        :src="embeddedVideoUrl(group.media)"
+        :title="group.media.title || detail.title"
         allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; web-share"
         allowfullscreen
         loading="eager"

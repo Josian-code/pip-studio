@@ -37,6 +37,12 @@ public class HotspotFetchProperties {
      */
     private boolean allowFakeIpNetwork = true;
 
+    /** 单实例公开视频片段缓存的字节上限，设为零可关闭。 */
+    private long mediaCacheMaxBytes = 64L * 1024 * 1024;
+
+    /** 视频片段最长保留时间。 */
+    private java.time.Duration mediaCacheTtl = java.time.Duration.ofMinutes(30);
+
     /**
      * 单实例热点抓取 HTTP 连接池最大连接数。
      */

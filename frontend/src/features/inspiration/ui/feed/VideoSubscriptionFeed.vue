@@ -5,6 +5,7 @@ import { ExternalLink, Sparkles } from "lucide-vue-next";
 import { AppButton } from "@/shared/ui";
 import type { InspirationSubscriptionItem } from "../../api";
 import { formatInspirationFeedTime } from "../../model/feed-presentation";
+import { useDelayedSubscriptionRead } from "../../model/useDelayedSubscriptionRead";
 import BoundedVirtualFeed from "./BoundedVirtualFeed.vue";
 import SubscriptionVideoPoster from "./SubscriptionVideoPoster.vue";
 
@@ -12,11 +13,28 @@ defineProps<{ items: InspirationSubscriptionItem[] }>();
 const emit = defineEmits<{
   windowChange: [keys: Array<string | number>];
   create: [item: InspirationSubscriptionItem];
+  read: [item: InspirationSubscriptionItem];
   open: [item: InspirationSubscriptionItem];
   original: [item: InspirationSubscriptionItem];
 }>();
 
 const hovered = ref("");
+const { cancelRead, scheduleRead } = useDelayedSubscriptionRead<InspirationSubscriptionItem>((item) => emit("read", item));
+
+function enterItem(item: InspirationSubscriptionItem) {
+  hovered.value = String(item.itemId);
+  scheduleRead(item);
+}
+
+function leaveItem() {
+  hovered.value = "";
+  cancelRead();
+}
+
+function openItem(item: InspirationSubscriptionItem) {
+  cancelRead();
+  emit("open", item);
+}
 </script>
 
 <template>
@@ -37,10 +55,10 @@ const hovered = ref("");
       :class="{ unread: item.unread }"
       role="button"
       tabindex="0"
-      @mouseenter="hovered = String(item.itemId)"
-      @mouseleave="hovered = ''"
-      @click="emit('open', item)"
-      @keydown.enter.prevent="emit('open', item)"
+      @mouseenter="enterItem(item)"
+      @mouseleave="leaveItem"
+      @click="openItem(item)"
+      @keydown.enter.self.prevent="openItem(item)"
     >
       <SubscriptionVideoPoster :item="item" :hovered="hovered === String(item.itemId)">
         <i v-if="item.unread" aria-label="未读"></i>

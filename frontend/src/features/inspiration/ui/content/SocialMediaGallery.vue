@@ -4,11 +4,11 @@ import { Image as ImageIcon, Play } from "lucide-vue-next";
 
 import { AppImagePreviewModal } from "@/shared/ui";
 import type { InspirationMedia, InspirationTargetId } from "../../api";
-import { getInspirationSubscriptionDetail, requiresInspirationMediaStream } from "../../api/subscription.api";
+import { requiresInspirationMediaStream } from "../../api/subscription.api";
+import { useSubscriptionPreviewMedia } from "../../model/useSubscriptionPreviewMedia";
 import SubscriptionVideo from "./SubscriptionVideo.vue";
 import SocialImageStrip from "./SocialImageStrip.vue";
-import { distinctVideoAssets } from "../../lib/x-video-renditions";
-import VideoLoadingCancel from "./VideoLoadingCancel.vue";
+import { canDiscoverXVideoRenditions, distinctVideoAssets, videoAspectRatio, xVideoRenditions } from "../../lib/x-video-renditions";
 import { disableEmbeddedMediaAutoplay } from "../../lib/subscription-content-sanitizer";
 import { useActiveMediaController } from "../../model/useActiveMediaController";
 
@@ -32,7 +32,6 @@ const props = withDefaults(
 const previewUrl = ref("");
 const galleryId = useId();
 const ownedVideoKey = ref("");
-const embedReady = ref(false);
 const { activeVideoKey, activateVideo, deactivateVideo } = useActiveMediaController();
 const previewOpen = computed({
   get: () => Boolean(previewUrl.value),
@@ -62,27 +61,29 @@ const visible = computed(() => {
   const media = distinctVideoAssets(galleryMedia(props.media));
   return props.limit > 0 ? media.slice(0, props.limit) : media;
 });
-const completeMedia = ref<InspirationMedia[]>();
+const { completeMedia, load } = useSubscriptionPreviewMedia(() => props.itemId);
 const imageUrls = computed(() => [...new Set(galleryMedia(completeMedia.value || props.media)
   .flatMap(item => item.type === "image" && item.sourceUrl ? [item.sourceUrl] : []))]);
 const strip = computed(() => imageUrls.value.length > 1 ||
   (imageUrls.value.length === 1 && props.hasMoreMedia && !completeMedia.value));
-watch(() => props.itemId, () => { completeMedia.value = undefined; previewUrl.value = ""; });
+watch(() => props.itemId, () => { previewUrl.value = ""; });
 async function openImage(url: string) {
   previewUrl.value = url;
   await loadCompleteMedia();
 }
 async function loadCompleteMedia() {
-  const id = props.itemId;
-  if (!props.hasMoreMedia || !id || String(id).startsWith("preview-") || completeMedia.value) return;
-  const detail = await getInspirationSubscriptionDetail(id).catch(() => null);
-  if (detail && props.itemId === id) completeMedia.value = detail.media;
+  if (props.hasMoreMedia) await load();
 }
 
 function directVideoUrl(media: InspirationMedia): string {
   if (!media.playbackAvailable || media.playbackMode !== "direct") return "";
   if (String(props.itemId).startsWith("preview-") && requiresInspirationMediaStream(media)) return "";
   return String(media.playbackUrl || media.sourceUrl || "").trim();
+}
+
+function videoRenditions(media: InspirationMedia) {
+  const videos = galleryMedia(completeMedia.value || props.media).filter((item) => item.type === "video");
+  return xVideoRenditions(media, videos).map((option) => option.media);
 }
 
 function embedVideoUrl(media: InspirationMedia): string {
@@ -111,7 +112,7 @@ function posterLoaded(media: InspirationMedia, event: Event) {
 
 function videoStyle(media: InspirationMedia) {
   const ratio = measuredVideoRatios.get(media) ||
-    (media.width && media.height && media.width > 0 && media.height > 0 ? media.width / media.height : 16 / 9);
+    videoAspectRatio(media) || 16 / 9;
   return { aspectRatio: String(ratio), "--video-ratio": ratio };
 }
 
@@ -120,7 +121,7 @@ function videoKey(media: InspirationMedia): string {
 }
 
 function playVideo(media: InspirationMedia) {
-  embedReady.value = false;
+  if (canDiscoverXVideoRenditions(media) || (props.hasMoreMedia && requiresInspirationMediaStream(media))) void load();
   const key = videoKey(media);
   activateVideo(key, () => { ownedVideoKey.value = ""; });
   ownedVideoKey.value = key;
@@ -180,18 +181,17 @@ onBeforeUnmount(() => {
         @keydown.stop
       >
         <slot v-if="(mode === 'detail' || activeVideoKey === videoKey(mediaItem)) && directVideoUrl(mediaItem)"
-          name="active-video" :item="mediaItem"
+          name="active-video" :item="mediaItem" :renditions="videoRenditions(mediaItem)"
           :on-dimensions="(video: HTMLVideoElement) => updateVideoRatio(mediaItem, video.videoWidth, video.videoHeight)"
           :cancel="() => deactivateVideo(videoKey(mediaItem))">
         <SubscriptionVideo
           :item-id="itemId"
           :media="mediaItem"
+          :renditions="videoRenditions(mediaItem)"
           @dimensions="video => updateVideoRatio(mediaItem, video.videoWidth, video.videoHeight)"
           :poster="mediaItem.posterUrl"
           :aria-label="mediaItem.title || '订阅视频'"
           controls
-          :cancellable="mode === 'preview'"
-          @cancel="deactivateVideo(videoKey(mediaItem))"
           :autoplay="mode === 'preview'"
           playsinline
         />
@@ -204,7 +204,6 @@ onBeforeUnmount(() => {
           allowfullscreen
           :loading="mode === 'preview' ? 'eager' : 'lazy'"
           referrerpolicy="strict-origin-when-cross-origin"
-          @load="embedReady = true"
         ></iframe>
         <button
           v-else-if="mode === 'preview' && (directVideoUrl(mediaItem) || embedVideoUrl(mediaItem))"
@@ -230,8 +229,6 @@ onBeforeUnmount(() => {
         <img v-if="mode === 'detail' && mediaItem.playbackAvailable && mediaItem.posterUrl
           && !(mediaItem.width && mediaItem.height) && !measuredVideoRatios.has(mediaItem)"
           style="display: none" :src="mediaItem.posterUrl" alt="" referrerpolicy="no-referrer" @load="posterLoaded(mediaItem, $event)" />
-        <VideoLoadingCancel v-if="mode === 'preview' && activeVideoKey === videoKey(mediaItem) && embedVideoUrl(mediaItem) && !embedReady"
-          @cancel="deactivateVideo(videoKey(mediaItem))" />
       </div>
     </template>
   </div>

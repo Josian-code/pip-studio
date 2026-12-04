@@ -9,8 +9,13 @@ import java.util.Map;
  * @param status HTTP 状态，支持 200、206 和 416
  * @param headers 播放所需的类型、长度和字节范围响应头
  * @param body 按需读取的媒体输入流
+ * @param cacheHit 是否由本实例的短期内存缓存提供
  */
-public record MediaStreamDTO(int status, Map<String, String> headers, InputStream body) implements AutoCloseable {
+public record MediaStreamDTO(int status, Map<String, String> headers, InputStream body, boolean cacheHit) implements AutoCloseable {
+    public MediaStreamDTO(int status, Map<String, String> headers, InputStream body) {
+        this(status, headers, body, false);
+    }
+
     @Override
     public void close() throws IOException {
         body.close();
