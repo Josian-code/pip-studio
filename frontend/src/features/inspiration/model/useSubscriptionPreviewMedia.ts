@@ -7,9 +7,13 @@ export function useSubscriptionPreviewMedia(itemId: () => InspirationTargetId | 
   const completeMedia = ref<InspirationMedia[]>();
   let pending: Promise<void> | undefined;
   let request: AbortController | undefined;
-  function reset() {
+  function cancel() {
     request?.abort();
+    request = undefined;
     pending = undefined;
+  }
+  function reset() {
+    cancel();
     completeMedia.value = undefined;
   }
   watch(itemId, reset, { flush: "sync" });
@@ -27,5 +31,5 @@ export function useSubscriptionPreviewMedia(itemId: () => InspirationTargetId | 
     });
     return pending;
   }
-  return { completeMedia, load };
+  return { completeMedia, load, cancel };
 }

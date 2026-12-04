@@ -87,14 +87,14 @@ describe("SocialMediaGallery", () => {
       await nextTick();
       const frame = host.querySelector<HTMLIFrameElement>('iframe[title="引用视频"]')!;
       expect(frame.classList.contains("invisible")).toBe(false);
-      expect(host.querySelector('[aria-label="取消加载视频"]')).toBeNull();
-      expect(host.querySelector(".lucide-loader-circle")).toBeNull();
+      expect(host.querySelector('[aria-label="取消加载视频"]')).toBeTruthy();
       const doc = new DOMParser().parseFromString(frame.srcdoc, "text/html");
       expect(doc.querySelector('meta[name="referrer"]')?.getAttribute("content")).toBe("no-referrer");
       frame.dispatchEvent(new Event("load"));
       await nextTick();
       const video = frame.contentDocument!.querySelector("video[playsinline]")!;
       expect(video.getAttribute("src")).toContain("video.twimg.com");
+      expect(host.querySelector('[aria-label="取消加载视频"]')).toBeTruthy();
       video.dispatchEvent(new Event("canplay"));
       await nextTick();
       expect(frame.classList.contains("invisible")).toBe(false);
@@ -298,19 +298,30 @@ describe("SocialMediaGallery", () => {
     expect(open).toHaveBeenCalledWith(expect.objectContaining({ itemId: 501 }));
   });
 
-  it("aborts a pending X playback request when the gallery unmounts", async () => {
+  it("cancels both X lookups and requests them again only after pressing play", async () => {
     const fetch = vi.fn().mockImplementation(() => new Promise(() => {}));
     vi.stubGlobal("fetch", fetch);
     const host = document.createElement("div");
-    app = createApp({ render: () => h(SocialMediaGallery, { itemId: 123, media: twitterVideoMedia() }) });
+    app = createApp({ render: () => h(SocialMediaGallery, { itemId: 123, media: twitterVideoMedia(), hasMoreMedia: true }) });
     app.mount(host);
     const play = () => host.querySelector<HTMLButtonElement>('[aria-label="播放视频"]')!.click();
     play();
     await nextTick();
-    const signal = fetch.mock.calls[0]![1].signal;
+    const signals = fetch.mock.calls.map(([url, init]) => [url, init.signal] as const);
+    expect(signals).toHaveLength(2);
+    expect(signals.map(([url]) => String(url))).toEqual(expect.arrayContaining([
+      expect.stringContaining("/item/detail?"), expect.stringContaining("/item/media/playback?"),
+    ]));
+    host.querySelector<HTMLButtonElement>('[aria-label="取消加载视频"]')!.click();
+    await nextTick();
+    expect(signals.every(([, signal]) => signal.aborted)).toBe(true);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    play();
+    await nextTick();
+    expect(fetch).toHaveBeenCalledTimes(4);
     app.unmount();
     app = undefined;
-    expect(signal.aborted).toBe(true);
+    expect(fetch.mock.calls.every(([, init]) => init.signal.aborted)).toBe(true);
   });
 
   it("plays direct twitter video in the social detail without duplicating its poster", async () => {

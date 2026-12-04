@@ -61,7 +61,7 @@ const visible = computed(() => {
   const media = distinctVideoAssets(galleryMedia(props.media));
   return props.limit > 0 ? media.slice(0, props.limit) : media;
 });
-const { completeMedia, load } = useSubscriptionPreviewMedia(() => props.itemId);
+const { completeMedia, load, cancel } = useSubscriptionPreviewMedia(() => props.itemId);
 const imageUrls = computed(() => [...new Set(galleryMedia(completeMedia.value || props.media)
   .flatMap(item => item.type === "image" && item.sourceUrl ? [item.sourceUrl] : []))]);
 const strip = computed(() => imageUrls.value.length > 1 ||
@@ -120,8 +120,12 @@ function videoKey(media: InspirationMedia): string {
   return `social:${galleryId}:${props.itemId}:${media.mediaKey}`;
 }
 
-function playVideo(media: InspirationMedia) {
+function loadVideoRenditions(media: InspirationMedia) {
   if (canDiscoverXVideoRenditions(media) || (props.hasMoreMedia && requiresInspirationMediaStream(media))) void load();
+}
+
+function playVideo(media: InspirationMedia) {
+  loadVideoRenditions(media);
   const key = videoKey(media);
   activateVideo(key, () => { ownedVideoKey.value = ""; });
   ownedVideoKey.value = key;
@@ -188,11 +192,14 @@ onBeforeUnmount(() => {
           :item-id="itemId"
           :media="mediaItem"
           :renditions="videoRenditions(mediaItem)"
+          @cancel-load="mode === 'preview' && cancel()"
+          @restart-load="mode === 'preview' && loadVideoRenditions(mediaItem)"
           @dimensions="video => updateVideoRatio(mediaItem, video.videoWidth, video.videoHeight)"
           :poster="mediaItem.posterUrl"
           :aria-label="mediaItem.title || '订阅视频'"
           controls
           :autoplay="mode === 'preview'"
+          :play-on-open="mode === 'preview'"
           playsinline
         />
         </slot>

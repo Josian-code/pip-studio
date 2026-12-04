@@ -12,7 +12,7 @@ import SubscriptionVideo from "../content/SubscriptionVideo.vue";
 import { canDiscoverXVideoRenditions, videoAspectRatio, xVideoRenditions } from "../../lib/x-video-renditions";
 
 const props = defineProps<{ item: InspirationSubscriptionItem; hovered?: boolean; clickToPlay?: boolean; logo?: string | undefined }>();
-const { completeMedia, load } = useSubscriptionPreviewMedia(() => props.item.itemId);
+const { completeMedia, load, cancel } = useSubscriptionPreviewMedia(() => props.item.itemId);
 const media = computed(() => (props.item.mediaPreview || []).find(m => m.type === "video" && m.playbackAvailable &&
     (!requiresInspirationMediaStream(m) || /^[1-9]\d*$/.test(String(props.item.itemId))) &&
     (m.playbackMode === "direct" ? (m.playbackUrl || m.sourceUrl) : m.playbackMode === "embed" && m.playbackUrl)));
@@ -33,12 +33,29 @@ function setPosterSize(event: Event) {
 const key = useId();
 const { activeVideoKey, activateVideo, deactivateVideo } = useActiveMediaController();
 const interactive = ref(false);
-function play(clicked = false) {
-  interactive.value = clicked;
+const hoverCancelled = ref(false);
+function loadVideoRenditions() {
   if (media.value && (canDiscoverXVideoRenditions(media.value) || (props.item.hasMoreMedia && requiresInspirationMediaStream(media.value)))) void load();
+}
+function play(clicked = false) {
+  if (!clicked && hoverCancelled.value) return;
+  hoverCancelled.value = false;
+  interactive.value = clicked;
+  loadVideoRenditions();
   activateVideo(key, () => { interactive.value = false; });
 }
-watch([() => props.item.itemId, () => media.value?.mediaKey], () => deactivateVideo(key));
+function cancelVideoLoad() {
+  hoverCancelled.value = true;
+  cancel();
+}
+function restartVideoLoad() {
+  hoverCancelled.value = false;
+  loadVideoRenditions();
+}
+watch([() => props.item.itemId, () => media.value?.mediaKey], () => {
+  hoverCancelled.value = false;
+  deactivateVideo(key);
+});
 onBeforeUnmount(() => deactivateVideo(key));
 watch([() => props.hovered, () => props.item.itemId, () => media.value?.mediaKey], ([hovered], _, onCleanup) => {
   if (!hovered || !media.value) return;
@@ -55,6 +72,8 @@ watch([() => props.hovered, () => props.item.itemId, () => media.value?.mediaKey
     <div v-if="activeVideoKey === key && media?.playbackMode === 'direct'" class="absolute inset-0"
       @pointerdown.capture="interactive = true" @keydown.capture="interactive = true" @click.stop @keydown.stop>
       <SubscriptionVideo :item-id="item.itemId" :media="media" :renditions="renditions" :poster="poster"
+        :play-on-open="interactive" @pause="interactive = true"
+        @cancel-load="cancelVideoLoad" @restart-load="restartVideoLoad"
         autoplay muted controls playsinline @dimensions="setVideoSize" />
     </div>
     <template v-else-if="activeVideoKey === key && media?.playbackMode === 'embed'">

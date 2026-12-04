@@ -63,8 +63,10 @@ describe("SubscriptionVideo", () => {
     expect(host.querySelector('[aria-label="更多播放设置"]')).toBeNull();
     video.dispatchEvent(new Event("waiting"));
     await nextTick();
+    expect(video.classList.contains("subscription-video-loading")).toBe(true);
     video.dispatchEvent(new Event("canplay"));
     await nextTick();
+    expect(video.classList.contains("subscription-video-loading")).toBe(false);
   });
   it("keeps the hovered stream across feed refreshes and shows loading only until playback resumes", async () => {
     const value = ref({ ...media });
@@ -107,25 +109,54 @@ describe("SubscriptionVideo", () => {
     expect(blob).not.toHaveBeenCalled();
   });
 
-  it("keeps player controls available while buffering", async () => {
-    let resolvePlayback: ((response: Response) => void) | undefined;
-    const fetchMock = vi.fn().mockImplementation(() => new Promise<Response>(resolve => { resolvePlayback = resolve; }));
+  it("cancels a pending playback lookup, ignores its late result and allows another play", async () => {
+    let resolvePlayback!: (response: Response) => void;
+    const fetchMock = vi.fn().mockImplementationOnce(() => new Promise<Response>(resolve => { resolvePlayback = resolve; }))
+      .mockResolvedValueOnce(playbackResponse("retry"));
     vi.stubGlobal("fetch", fetchMock);
-    const host = mount({ ...media, durationSeconds: 64 }, [
-      { ...media, mediaKey: "high" },
-      { ...media, mediaKey: "low" },
-    ]);
+    const host = mount(media, undefined, "123", true);
+    host.querySelector<HTMLButtonElement>('[aria-label="取消加载视频"]')!.click();
+    await nextTick();
+    expect(fetchMock.mock.calls[0]![1].signal.aborted).toBe(true);
+    resolvePlayback(playbackResponse("cancelled"));
+    await nextTick();
+    expect(host.querySelector("video")!.hasAttribute("src")).toBe(false);
+    host.querySelector<HTMLButtonElement>('[aria-label="播放视频"]')!.click();
+    await vi.waitFor(() => expect(host.querySelector("video")!.src).toContain("ticket=retry"));
+  });
 
-    expect(host.querySelector("video")?.controls).toBe(true);
-    expect(host.querySelector("input[type=range]")).toBeNull();
-    resolvePlayback?.(playbackResponse());
-    await vi.waitFor(() => expect(host.querySelector<HTMLVideoElement>("video")?.src).toContain("ticket=scoped-ticket"));
+  it("keeps buffering on ordinary pause and releases the native stream on explicit cancel", async () => {
+    const fetchMock = vi.fn(() => Promise.resolve(playbackResponse()));
+    vi.stubGlobal("fetch", fetchMock);
+    const host = mount();
     const video = host.querySelector<HTMLVideoElement>("video")!;
-    expect(video.controls).toBe(true);
-    video.dispatchEvent(new Event("waiting"));
+    await vi.waitFor(() => expect(video.src).toContain("ticket=scoped-ticket"));
+    const load = vi.spyOn(video, "load").mockImplementation(() => {});
+    const network = vi.spyOn(video, "networkState", "get").mockReturnValue(HTMLMediaElement.NETWORK_LOADING);
+    video.dispatchEvent(new Event("play"));
+    video.dispatchEvent(new Event("playing"));
+    video.currentTime = 12;
+    video.dispatchEvent(new Event("pause"));
+    await nextTick();
+    expect(video.preload).toBe("auto");
+    expect(video.src).toContain("ticket=scoped-ticket");
+    expect(load).not.toHaveBeenCalled();
+    expect(host.querySelector('[aria-label="取消加载视频"]')).toBeTruthy();
+    network.mockReturnValue(HTMLMediaElement.NETWORK_IDLE);
+    video.dispatchEvent(new Event("suspend"));
+    await nextTick();
+    expect(host.querySelector('[aria-label="取消加载视频"]')).toBeNull();
+    network.mockReturnValue(HTMLMediaElement.NETWORK_LOADING);
+    video.dispatchEvent(new Event("progress"));
     await nextTick();
     expect(video.controls).toBe(true);
-    expect(host.querySelector('[aria-label="视频加载中"]')).toBeNull();
+    host.querySelector<HTMLButtonElement>('[aria-label="取消加载视频"]')!.click();
+    expect(video.hasAttribute("src")).toBe(false);
+    expect(load).toHaveBeenCalledOnce();
+    await nextTick();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    host.querySelector<HTMLButtonElement>('[aria-label="播放视频"]')!.click();
+    await vi.waitFor(() => expect(host.querySelector("video")!.src).toContain("ticket=scoped-ticket#t=12"));
   });
 
   it("restores the saved position when the feed player is replaced by the detail player", async () => {
@@ -208,13 +239,23 @@ describe("SubscriptionVideo", () => {
     expect(video.controls).toBe(true);
     expect(host.querySelector('[aria-label="视频音量"], [aria-label="视频全屏"]')).toBeNull();
     video.volume = 0.35;
+    const select = host.querySelector<HTMLSelectElement>('[aria-label="视频清晰度"]')!;
+    expect([...select.options].map(option => option.text)).toEqual(["720p", "360p"]);
+    select.value = "360";
+    select.dispatchEvent(new Event("change"));
+    await vi.waitFor(() => expect(video.src).toContain("/stream/360#t=17"));
+    video.dispatchEvent(new Event("loadedmetadata"));
+    expect(video.currentTime).toBe(17);
+    expect(video.paused).toBe(true);
     app!.unmount();
-    const detail = openCard().querySelector("video")!;
-    await vi.waitFor(() => expect(detail.src).toContain("/stream/720#t=17"));
+    const detailHost = openCard();
+    const detail = detailHost.querySelector("video")!;
+    await vi.waitFor(() => expect(detail.src).toContain("/stream/360#t=17"));
+    expect(detailHost.querySelector("select")?.value).toBe("360");
     detail.dispatchEvent(new Event("loadedmetadata"));
     expect(detail.currentTime).toBe(17);
     expect(detail.volume).toBe(0.35);
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 
   it("renews a failed stream once and then explains the failure instead of leaving an empty player", async () => {

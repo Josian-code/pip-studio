@@ -7,6 +7,7 @@ import type {
 } from "../../api";
 import VideoContentDetail from "../content/VideoContentDetail.vue";
 import VideoSubscriptionFeed from "./VideoSubscriptionFeed.vue";
+import SubscriptionVideoPoster from "./SubscriptionVideoPoster.vue";
 import SubscriptionTypePreview from "../SubscriptionTypePreview.vue";
 import { useActiveMediaController } from "../../model/useActiveMediaController";
 
@@ -91,6 +92,42 @@ describe("video subscription playback", () => {
     expect(host.querySelectorAll("video")).toHaveLength(2);
     host.querySelector("video")!.dispatchEvent(new Event("loadedmetadata"));
     expect(host.querySelector("video")!.currentTime).toBe(17);
+  });
+
+  it("keeps a paused X preview on mouseleave and requires a click to reload after cancel", async () => {
+    const hovered = ref(true);
+    const item = { ...videoItem(), mediaPreview: [{
+      mediaKey: "x", type: "video", playbackMode: "direct", playbackAvailable: true,
+      sourceUrl: "https://video.twimg.com/demo.mp4",
+    } as const] };
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ code: 200, message: "success", data: { playbackUrl: "/stream/x" } })));
+    vi.stubGlobal("fetch", fetch);
+    const host = document.body.appendChild(document.createElement("div"));
+    app = createApp({ render: () => h(SubscriptionVideoPoster, { item, hovered: hovered.value }) });
+    app.provide("shellSession", ref({ authenticated: true, activeWorkspaceId: "1", user: { id: "2" } }));
+    app.mount(host);
+    await vi.waitFor(() => expect(host.querySelector("video")?.src).toContain("/stream/x"));
+    const video = host.querySelector("video")!;
+    vi.spyOn(video, "load").mockImplementation(() => {});
+    vi.spyOn(video, "networkState", "get").mockReturnValue(HTMLMediaElement.NETWORK_LOADING);
+    video.dispatchEvent(new Event("playing"));
+    video.currentTime = 7;
+    video.dispatchEvent(new Event("pause"));
+    hovered.value = false;
+    await nextTick();
+    expect(host.querySelector("video")).toBe(video);
+    host.querySelector<HTMLButtonElement>('[aria-label="取消加载视频"]')!.click();
+    useActiveMediaController().deactivateVideo();
+    hovered.value = true;
+    await new Promise(resolve => setTimeout(resolve, 220));
+    expect(host.querySelector("video")).toBeNull();
+    expect(fetch).toHaveBeenCalledOnce();
+    host.querySelector("button")!.click();
+    await vi.waitFor(() => expect(host.querySelector("video")?.src).toContain("/stream/x#t=7"));
+    const resumed = host.querySelector("video")!;
+    const play = vi.spyOn(resumed, "play").mockResolvedValue();
+    resumed.dispatchEvent(new Event("loadedmetadata"));
+    expect(play).toHaveBeenCalledOnce();
   });
 
   it("replaces the poster with a non-interactive embedded preview after hover", async () => {
