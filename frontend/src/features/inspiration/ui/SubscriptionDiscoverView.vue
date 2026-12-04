@@ -349,7 +349,12 @@ onMounted(async () => {
               <span>{{ typeLabel(item.recommendedType) }}</span>
             </div>
             <p>{{ subscriptionChannelDescription(item) }}</p>
-            <small v-if="templateParameters(item).length"> 需要参数：{{ templateParameters(item).join("、") }} </small>
+            <small v-if="templateParameters(item).length">
+              <template v-if="discoveryMode === 'popular' && !routeState.keyword">
+                {{ item.platformName }} · {{ item.subscriberCount }} 个工作区订阅 ·
+              </template>
+              需要参数：{{ templateParameters(item).join("、") }}
+            </small>
             <small v-else> {{ item.platformName || "自定义 RSS" }} · {{ item.subscriberCount }} 个工作区订阅 </small>
           </div>
           <div class="inspiration-discovery-actions">

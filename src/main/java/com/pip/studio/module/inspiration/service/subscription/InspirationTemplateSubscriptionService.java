@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.pip.studio.common.code.Code;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.util.JsonPayloads;
+import com.pip.studio.module.external.hotspot.HotspotConfiguredEndpointResolver;
 import com.pip.studio.module.external.hotspot.HotspotFetchEvidenceException;
 import com.pip.studio.module.external.hotspot.HotspotUpstreamRateLimitException;
 import com.pip.studio.module.inspiration.model.dto.HotspotFetchChannelDTO;
@@ -130,11 +131,14 @@ public class InspirationTemplateSubscriptionService {
         String instanceParametersJson = JsonPayloads.toJsonString(instanceParameters);
         String instanceParameterHash = identityService.sha256(instanceParametersJson);
         PreparedTemplate pending = null;
-        if ("rsshub".equals(renderedFeed.providerType()) && requestedUrl.matches("rsshub://twitter/user/[a-zA-Z0-9_]{1,15}/?")) {
+        if (requestedUrl.startsWith("rsshub://") && !HotspotConfiguredEndpointResolver.publicXTimelineFeedUrl(
+                renderedFeed.providerType(), "/" + requestedUrl.substring("rsshub://".length())).isEmpty()) {
             pending = new PreparedTemplate(template, normalizedRequestedUrl, channelName,
                     renderedHomeUrl(template, config, parameters), instanceParameterHash, instanceParametersJson, null);
             // 关注的是固定账号路由；保存时不再次请求刚预览过、可能正在限流的时间线。
             if (!preview) return pending;
+        } else if ("rsshub".equals(renderedFeed.providerType())) {
+            providerBaseUrl("rsshub");
         }
         HotspotFetchResult validation;
         try {
@@ -151,6 +155,10 @@ public class InspirationTemplateSubscriptionService {
             }
             if (ex.codeInt() == Code.HOTSPOT_SOURCE_PARSE_FAILED.getCode()) {
                 throw new BusinessException(Code.HOTSPOT_SOURCE_PARSE_FAILED, ex);
+            }
+            if ("fxtwitter".equals(config.path("providerType").asText()) && ex.statusCode() >= 400) {
+                throw new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED,
+                        template.getChannelName() + "暂时无法读取（HTTP " + ex.statusCode() + "）。请确认填写的参数，稍后重试。", ex);
             }
             throw new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED, ex);
         }
@@ -289,10 +297,16 @@ public class InspirationTemplateSubscriptionService {
                 JsonPayloads.textField(config, "urlTemplate")
         );
         if (!urlTemplate.isBlank()) {
-            return new RenderedFeed(
-                    renderTemplate(urlTemplate, renderedParameters),
-                    "direct"
-            );
+            String url = renderTemplate(urlTemplate, renderedParameters);
+            JsonNode fields = requireObject(template.getTemplateSchemaJson()).path("properties");
+            List<String> query = new ArrayList<>();
+            parameters.forEach((key, value) -> {
+                if ("query".equals(fields.path(key).path("transport").asText())) {
+                    query.add(urlEncode(key) + "=" + urlEncode(value));
+                }
+            });
+            if (!query.isEmpty()) url += (url.contains("?") ? "&" : "?") + String.join("&", query);
+            return new RenderedFeed(url, "direct");
         }
         String routeTemplate = firstNotBlank(
                 JsonPayloads.textField(config, "routeTemplate"),
@@ -308,8 +322,8 @@ public class InspirationTemplateSubscriptionService {
             );
         }
         String providerType = providerType(template, config, routeTemplate);
-        providerBaseUrl(providerType);
         if ("rss-bridge".equals(providerType)) {
+            providerBaseUrl(providerType);
             ObjectNode bridgeParameters = JsonPayloads.objectNode();
             parameters.forEach(bridgeParameters::put);
             bridgeParameters.put("providerType", providerType);

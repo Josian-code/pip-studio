@@ -798,7 +798,16 @@
 
     <!-- 各平台的公共栏目轮流展示，按来源去重后筛选内容形式，列表和总数共享同一批候选。 -->
     <sql id="popularDiscoveryPool">
-        WITH candidates AS (
+        WITH template_usage AS (
+            SELECT instance.f_template_channel_id AS template_id, COUNT(DISTINCT f.f_workspace_id) AS subscriber_count
+            FROM tb_inspiration_user_follow f
+            JOIN tb_inspiration_channel instance ON instance.f_id = f.f_target_id
+            WHERE f.f_target_type = 'channel' AND f.f_follow_scene = 'subscription'
+              AND f.f_follow_status = 'active' AND f.f_deleted = 0
+              AND instance.f_template_channel_id IS NOT NULL AND instance.f_entry_type = 'executable_channel'
+              AND instance.f_source_scope = 'system' AND instance.f_workspace_id IS NULL AND instance.f_deleted = 0
+            GROUP BY instance.f_template_channel_id
+        ), candidates AS (
             SELECT c.f_id AS channel_id, c.f_platform_id AS platform_id, topic.topic_key,
                    c.f_recommended_inspiration_type, c.f_sort_weight,
                    CASE WHEN jsonb_typeof(c.f_meta_json -> 'popularDiscoveryPriority') = 'number'
@@ -821,6 +830,19 @@
               AND (c.f_meta_json ->> 'publicDiscoverySource' = COALESCE(NULLIF(c.f_config_json ->> 'route',''), c.f_source_url)
                    OR (<include refid="publicDiscoveryFeed"/>) OR (<include refid="publicDiscoveryRoute"/>)
                    OR (<include refid="publicCommunityRanking"/>) OR (<include refid="reviewedPublicChannel"/>))
+
+            UNION ALL
+
+            SELECT c.f_id, c.f_platform_id, COALESCE(topic.topic_key, ''), c.f_recommended_inspiration_type,
+                   c.f_sort_weight, NULL::jsonb, CONCAT('template:', c.f_id), usage.subscriber_count
+            FROM template_usage usage
+            JOIN tb_inspiration_channel c ON c.f_id = usage.template_id
+            JOIN tb_inspiration_platform p ON p.f_id = c.f_platform_id AND p.f_deleted = 0 AND p.f_catalog_visible
+            JOIN v_inspiration_discovery_channel_topic topic ON topic.channel_id = c.f_id
+            WHERE <include refid="discoverableSubscriptionChannel"/>
+              AND c.f_entry_type IN ('route_template', 'account_template', 'bridge_template')
+              AND NOT c.f_followable AND c.f_collect_policy = 'manual' AND c.f_collect_mode = 'rss'
+              AND NOT p.f_nsfw
         ), distinct_feeds AS (
             SELECT DISTINCT ON (source) * FROM candidates
             ORDER BY source, subscriber_count DESC, priority NULLS LAST, f_sort_weight, channel_id

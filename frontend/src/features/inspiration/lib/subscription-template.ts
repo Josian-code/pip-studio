@@ -13,7 +13,7 @@ export interface SubscriptionTemplateField {
   required: boolean;
   sensitive: boolean;
   title: string;
-  transport: "path" | "routeParams";
+  transport: "path" | "routeParams" | "query";
 }
 
 const PARAMETER_LABELS: Record<string, string> = {
@@ -424,7 +424,8 @@ export function buildSubscriptionTemplateFields(
           property["sensitive"] === true ||
           SENSITIVE_PARAMETER_PATTERN.test(normalizedParameterKey(key)),
         title,
-        transport: property["transport"] === "routeParams" ? "routeParams" : "path",
+        transport: property["transport"] === "query" ? "query"
+          : property["transport"] === "routeParams" ? "routeParams" : "path",
       };
     });
   } catch {
@@ -549,7 +550,15 @@ export function subscriptionTemplateAddress(
     renderedValues,
     preserveMissing
   );
-  if (/^https?:\/\//i.test(renderedRoute)) return renderedRoute;
+  if (/^https?:\/\//i.test(renderedRoute)) {
+    const query = buildSubscriptionTemplateFields(item)
+      .filter((field) => field.transport === "query")
+      .sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0)
+      .map((field) => [field.key, String(values[field.key] || field.defaultValue).trim()] as const)
+      .filter(([, value]) => value)
+      .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`);
+    return query.length ? renderedRoute + (renderedRoute.includes("?") ? "&" : "?") + query.join("&") : renderedRoute;
+  }
   if (providerType === "rss-bridge") {
     const query = Object.entries(values)
       .filter(([, value]) => String(value || "").trim())

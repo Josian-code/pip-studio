@@ -145,11 +145,26 @@ class FeedHotspotAdapter {
                 )
                 .withMaxResponseBytes(config.maxResponseBytes())
                 .withRuntimeHeaders(conditionalHeaders(config.fetchCheckpoint()));
-        HotspotConfiguredRequest.Response response = requestLoader.apply(request);
+        HotspotConfiguredRequest.Response response;
+        boolean basicProfile = false;
+        try {
+            response = requestLoader.apply(request);
+        } catch (HotspotFetchEvidenceException ex) {
+            // FxTwitter can briefly return 404 for an existing public profile or its followers.
+            if (ex.statusCode() != 404 || !List.of("profile", "followers").contains(config.fxTwitterFeed())) {
+                throw ex;
+            }
+            basicProfile = "profile".equals(config.fxTwitterFeed()) && request.url().endsWith("?about_account=1");
+            HotspotConfiguredRequest retry = basicProfile
+                    ? HotspotConfiguredRequest.get(request.url().substring(0, request.url().indexOf('?')),
+                            request.referer(), request.headers()).withMaxResponseBytes(request.maxResponseBytes())
+                    : request;
+            response = requestLoader.apply(retry);
+        }
         if (response == null) {
             throw new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED);
         }
-        if (!response.notModified() && looksLikeHtml(response)) {
+        if (config.fxTwitterFeed().isEmpty() && !response.notModified() && looksLikeHtml(response)) {
             List<String> feedCandidates = discoverFeedUrls(response, config);
             if (feedCandidates.isEmpty()) {
                 throw unavailableFeed("页面未发现 RSS、Atom 或 JSON Feed");
@@ -174,18 +189,19 @@ class FeedHotspotAdapter {
                     if (!candidate.notModified() && looksLikeHtml(candidate)) {
                         throw unavailableFeed("自动发现地址仍返回 HTML");
                     }
-                    return parseResponse(safeChannel, config, candidate, discoveredFeedUrl, feedCandidates, limit);
+                    return parseResponse(safeChannel, config, candidate, discoveredFeedUrl, feedCandidates, limit, false);
                 } catch (RuntimeException ex) {
                     lastFailure = ex;
                 }
             }
             throw lastFailure;
         }
-        return parseResponse(safeChannel, config, response, "", List.of(), limit);
+        return parseResponse(safeChannel, config, response, "", List.of(), limit, basicProfile);
     }
 
     private HotspotFetchResult parseResponse(HotspotFetchChannelDTO safeChannel, FeedConfig config,
-            HotspotConfiguredRequest.Response response, String discoveredFeedUrl, List<String> feedCandidates, int limit) {
+            HotspotConfiguredRequest.Response response, String discoveredFeedUrl, List<String> feedCandidates, int limit,
+            boolean basicProfile) {
         if (response.notModified()) {
             return HotspotFetchResult.httpSuccess(
                     safeChannel,
@@ -198,6 +214,24 @@ class FeedHotspotAdapter {
         }
         if (response.payloadBytes() == 0L) {
             throw new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED);
+        }
+        if (config.fxTwitterCount() > 0) {
+            limit = limit > 0 ? Math.min(limit, config.fxTwitterCount()) : config.fxTwitterCount();
+        }
+        if (!config.fxTwitterFeed().isEmpty() && !"rss".equals(config.fxTwitterFeed())) {
+            var items = FxTwitterFeedParser.parse(config.fxTwitterFeed(), response.body(), config.sourceName(),
+                    config.referer(), config.endpointUrl(), limit);
+            ObjectNode diagnostic = (ObjectNode) JsonPayloads.parseJson(diagnosticJson(response, config, "", false));
+            if (basicProfile) {
+                // Basic-profile validators and redirects do not describe the full profile.
+                diagnostic.put("resolvedFeedUrl", config.configuredEndpointUrl());
+                ObjectNode checkpoint = (ObjectNode) diagnostic.get("outputCheckpoint");
+                checkpoint.put("resolvedFeedUrl", config.configuredEndpointUrl());
+                checkpoint.remove(List.of("etag", "lastModified"));
+            }
+            diagnostic.put("feedParsed", true);
+            diagnostic.putObject("feedParser").put("selectedEngine", "fxtwitter");
+            return HotspotFetchResult.httpSuccess(safeChannel, items, "", false, diagnostic.toString(), response);
         }
         boolean jsonFeed = looksLikeJsonFeed(response);
         if (!jsonFeed) {
@@ -246,11 +280,12 @@ class FeedHotspotAdapter {
                 effectiveEndpointUrl(config, response, discoveredFeedUrl)));
         diagnostic.put("feedParsed", true);
         diagnosticJson = diagnostic.toString();
+        boolean partial = items.isEmpty() && config.fxTwitterFeed().isEmpty();
         return HotspotFetchResult.httpSuccess(
                 safeChannel,
                 items,
-                items.isEmpty() ? HotspotChannelBlockedStageEnum.PARSE.getValue() : "",
-                items.isEmpty(),
+                partial ? HotspotChannelBlockedStageEnum.PARSE.getValue() : "",
+                partial,
                 diagnosticJson,
                 response
         );
@@ -639,6 +674,8 @@ class FeedHotspotAdapter {
                 sourceContext.referer(),
                 HotspotConfiguredPayloadReader.stringMapField(config, "headers"),
                 Math.max(0, config.path("maxResponseBytes").asInt(0)),
+                config.path("fxTwitterFeed").asText(""),
+                config.path("fxTwitterCount").asInt(0),
                 checkpoint
         );
     }
@@ -650,6 +687,8 @@ class FeedHotspotAdapter {
             String referer,
             Map<String, String> headers,
             int maxResponseBytes,
+            String fxTwitterFeed,
+            int fxTwitterCount,
             JsonNode fetchCheckpoint
     ) {
     }

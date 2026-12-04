@@ -4,6 +4,7 @@ import { createMemoryHistory, createRouter } from "vue-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { listInspirationFollows } from "../api/subscription.api";
+import { useInspirationFollowStore } from "../model/inspiration.follow.store";
 import InspirationMenuPanel from "./InspirationMenuPanel.vue";
 
 vi.mock("../api/subscription.api", async (importOriginal) => ({
@@ -58,6 +59,33 @@ describe("InspirationMenuPanel subscription groups", () => {
 
   afterEach(() => {
     document.body.innerHTML = "";
+  });
+
+  it("orders groups and their channels by the most recent subscription", async () => {
+    const [anthropic, comments] = await listInspirationFollows();
+    const oldest = { ...anthropic!, followedTime: "2026-12-01T09:00:00" };
+    const newest = { ...comments!, followedTime: "2026-12-03T09:00:00" };
+    const folderChannel = {
+      ...oldest, category: "Research", channelId: 703, targetId: 703, followId: 803,
+      pinned: true, followedTime: "2026-12-02T09:00:00",
+    };
+    listFollowsMock.mockResolvedValue([folderChannel, oldest, newest]);
+
+    const { app, host } = await mountMenu();
+    const titles = (selector: string) => Array.from(host.querySelectorAll(selector), item => item.textContent);
+    try {
+      const groupTitles = ".studio-inspiration-platform-item strong";
+      expect(titles(groupTitles)).toEqual(["X (Twitter)", "Research"]);
+      host.querySelector<HTMLButtonElement>(".studio-inspiration-subscription-toggle")?.click();
+      await flushUi();
+      expect(titles(".studio-inspiration-channel-item strong")).toEqual([newest.name, oldest.name]);
+
+      useInspirationFollowStore().upsertFollow({ ...folderChannel, followedTime: "2026-12-04T09:00:00" });
+      await flushUi();
+      expect(titles(groupTitles)).toEqual(["Research", "X (Twitter)"]);
+    } finally {
+      app.unmount();
+    }
   });
 
   it("uses the platform name and logo for a multi-channel parent", async () => {

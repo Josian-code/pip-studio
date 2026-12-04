@@ -11,14 +11,11 @@ import java.time.Instant;
 import java.util.List;
 import java.util.function.BiFunction;
 import java.util.function.Function;
-import java.util.regex.Pattern;
 
 /**
  * RSSHub / rss-bridge 桥接 Feed 热点 adapter。
  */
 class BridgeFeedHotspotAdapter {
-
-    private static final Pattern X_USER_ROUTE = Pattern.compile("/twitter/user/([A-Za-z0-9_]{1,15})/?");
 
     private final FeedHotspotAdapter feedAdapter;
 
@@ -117,9 +114,8 @@ class BridgeFeedHotspotAdapter {
                 safeChannel.trustedProviderResponseTimeoutMillis(),
                 safeChannel.trustedProviderRequestTimeoutMillis()
         );
-        var username = X_USER_ROUTE.matcher(bridgeConfig.route());
-        boolean publicTimeline = "rsshub".equals(bridgeConfig.bridgeType())
-                && !JsonPayloads.text(safeChannel.trustedPrivateNetworkOrigin()).isEmpty() && username.matches();
+        String publicFeed = HotspotConfiguredEndpointResolver.publicXTimelineFeedUrl(bridgeConfig.bridgeType(), bridgeConfig.route());
+        boolean publicTimeline = !publicFeed.isEmpty() && !JsonPayloads.text(safeChannel.trustedPrivateNetworkOrigin()).isEmpty();
         String usedEndpoint = bridgeConfig.endpointUrl();
         HotspotFetchResult feedResult;
         try {
@@ -129,7 +125,7 @@ class BridgeFeedHotspotAdapter {
             feedResult = null;
         }
         if (publicTimeline && (feedResult == null || (!feedResult.notModified() && feedResult.items().isEmpty()))) {
-            usedEndpoint = "https://fxtwitter.com/" + username.group(1) + "/feed.xml";
+            usedEndpoint = publicFeed;
             // 镜像使用独立的 RSS 阅读器请求，不转发主源的凭据、缓存校验头或内网信任。
             var mirrorConfig = JsonPayloads.objectNode().put("feedUrl", usedEndpoint);
             mirrorConfig.putObject("headers").put("User-Agent", "Pip-Studio/1.0 (RSS reader)");

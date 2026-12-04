@@ -64,6 +64,9 @@ class InspirationSubscriptionMapperContractTest {
         String count = xml.substring(xml.indexOf("<select id=\"countDiscoveryChannels\""));
         assertThat(count).contains("refid=\"popularDiscoveryPool\"", "SELECT COUNT(*) FROM popular_channels");
         String pool = xml.substring(xml.indexOf("<sql id=\"popularDiscoveryPool\""), xml.indexOf("<select id=\"listDiscoveryChannels\""));
+        assertThat(pool).contains("GROUP BY instance.f_template_channel_id", "COUNT(DISTINCT f.f_workspace_id)",
+                "f.f_follow_status = 'active'", "JOIN tb_inspiration_channel c ON c.f_id = usage.template_id",
+                "CONCAT('template:', c.f_id)", "usage.subscriber_count");
         assertThat(pool).contains("COUNT(DISTINCT f.f_workspace_id)", "PARTITION BY f_recommended_inspiration_type, platform_id")
                 .containsSubsequence("DISTINCT ON (source)", "FROM distinct_feeds", "PARTITION BY f_recommended_inspiration_type",
                         "AS format_position", "WHERE format_position &lt;= 100");

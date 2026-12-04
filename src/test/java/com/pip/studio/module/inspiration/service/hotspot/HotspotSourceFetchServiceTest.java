@@ -1,12 +1,16 @@
 package com.pip.studio.module.inspiration.service.hotspot;
 
 import com.pip.studio.common.exception.BusinessException;
+import com.pip.studio.common.util.JsonPayloads;
 import com.pip.studio.module.external.hotspot.HotspotFetchClient;
 import com.pip.studio.module.inspiration.model.dto.HotspotFetchResult;
 import com.pip.studio.module.inspiration.model.dto.HotspotFetchedItem;
 import com.pip.studio.module.inspiration.model.dto.HotspotFetchChannelDTO;
 import com.pip.studio.module.inspiration.service.ops.HotspotSubscriptionProviderProperties;
+import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
 
@@ -204,6 +208,32 @@ class HotspotSourceFetchServiceTest {
                 eq(5)
         );
         verify(client, never()).fetchFeed(any(), eq(5));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"https://rsshub.example/twitter/user/example", "https://fxtwitter.com/example/feed.xml"})
+    void previewsAndRefreshesPlainXTimelinesDirectlyWithOnlyMatchingFeedCheckpoints(String previousFeed) {
+        var client = mock(HotspotFetchClient.class);
+        var service = new HotspotSourceFetchService(client);
+        String publicFeed = "https://fxtwitter.com/example/feed.xml";
+        var channel = channel("rss", """
+                {"providerType":"rsshub","route":"/twitter/user/example","sourceName":"X account",
+                 "headers":{"X-Provider":"private"},
+                 "fetchCheckpoint":{"resolvedFeedUrl":"%s","etag":"previous"}}
+                """.formatted(previousFeed));
+        var context = WorkspaceRequestContext.builder().workspaceId(10L).operatorUserId(20L).build();
+        when(client.fetchFeed(any(), eq(5))).thenAnswer(call -> {
+            com.pip.studio.module.external.hotspot.model.dto.HotspotFetchChannelDTO request = call.getArgument(0);
+            var config = JsonPayloads.parseJson(request.rawConfigJson());
+            assertThat(config.path("feedUrl").asText()).isEqualTo(publicFeed);
+            assertThat(config.path("headers").has("X-Provider")).isFalse();
+            assertThat(request.trustedPrivateNetworkOrigin()).isEmpty();
+            assertThat(config.has("fetchCheckpoint")).isEqualTo(publicFeed.equals(previousFeed));
+            return com.pip.studio.module.external.hotspot.HotspotFetchResult.success(request, List.of(externalItem()), "", false);
+        });
+        assertThat(service.previewResult(context, channel, 5).items()).hasSize(1);
+        assertThat(service.fetchResult(channel, 5).items()).hasSize(1);
+        verify(client, never()).fetchBridgeFeed(any(), eq(5));
     }
 
     @Test

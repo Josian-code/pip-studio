@@ -3,6 +3,7 @@ package com.pip.studio.module.inspiration.service.ops;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.pip.studio.common.util.JsonPayloads;
+import com.pip.studio.module.external.hotspot.HotspotConfiguredEndpointResolver;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
@@ -66,6 +67,13 @@ public class HotspotSubscriptionProviderProperties {
     }
 
     public static ObjectNode templateSourceConfig(String url, String name, JsonNode template, JsonNode parameters) {
+        if ("fxtwitter".equals(template.path("providerType").asText())) {
+            ObjectNode config = sourceConfig(url, name);
+            config.putObject("headers").put("User-Agent", "Pip-Studio/1.0 (RSS reader)");
+            config.put("fxTwitterFeed", template.path("fxTwitterFeed").asText());
+            if (parameters.has("count")) config.put("fxTwitterCount", parameters.path("count").asInt());
+            return config;
+        }
         if (!"rss-bridge".equals(parameters.path("providerType").asText())) return sourceConfig(url, name);
         ObjectNode config = JsonPayloads.objectNode();
         config.put("providerType", "rss-bridge");
@@ -110,11 +118,24 @@ public class HotspotSubscriptionProviderProperties {
                 JsonPayloads.textField(config, "providerType")
         )
                 .toLowerCase(Locale.ROOT);
-        String providerBaseUrl = firstNotBlank(
+        String explicitBaseUrl = firstNotBlank(
                 JsonPayloads.textField(config, "providerBaseUrl"),
-                JsonPayloads.textField(config, "bridgeBaseUrl"),
-                baseUrl(providerType)
+                JsonPayloads.textField(config, "bridgeBaseUrl")
         );
+        String route = firstNotBlank(JsonPayloads.textField(config, "route"), JsonPayloads.textField(config, "routeTemplate"));
+        String publicFeed = HotspotConfiguredEndpointResolver.publicXTimelineFeedUrl(providerType, route);
+        if (!publicFeed.isEmpty() && explicitBaseUrl.isBlank() && !config.has("bridge")
+                && HotspotConfiguredEndpointResolver.bridgeRouteAllowed(config, route)) {
+            // 旧 RSSHub 检查点包含请求地址和缓存标记，只能复用当前 Feed 的检查点。
+            ObjectNode direct = config.deepCopy().retain("sourceName", "sourceTimezone", "maxResponseBytes", "feedParserPolicy");
+            direct.put("feedUrl", publicFeed);
+            direct.put("referer", publicFeed);
+            direct.putObject("headers").put("User-Agent", "Pip-Studio/1.0 (RSS reader)");
+            JsonNode checkpoint = config.path("fetchCheckpoint");
+            if (publicFeed.equals(checkpoint.path("resolvedFeedUrl").asText())) direct.set("fetchCheckpoint", checkpoint);
+            return new ResolvedProviderConfig(JsonPayloads.toJsonString(direct), "", 0, 0);
+        }
+        String providerBaseUrl = firstNotBlank(explicitBaseUrl, baseUrl(providerType));
         if (providerBaseUrl.isBlank()) {
             return new ResolvedProviderConfig(JsonPayloads.toJsonString(config), "", 0, 0);
         }
@@ -131,10 +152,7 @@ public class HotspotSubscriptionProviderProperties {
         runtimeConfig.put("bridgeType", providerType);
         runtimeConfig.put("bridgeBaseUrl", trimTrailingSeparators(providerBaseUrl));
         if ("rsshub".equals(providerType)) {
-            runtimeConfig.put("route", firstNotBlank(
-                    JsonPayloads.textField(config, "route"),
-                    JsonPayloads.textField(config, "routeTemplate")
-            ));
+            runtimeConfig.put("route", route);
         }
         String trustedOrigin = trustedProviderOrigin(providerType, providerBaseUrl);
         return new ResolvedProviderConfig(

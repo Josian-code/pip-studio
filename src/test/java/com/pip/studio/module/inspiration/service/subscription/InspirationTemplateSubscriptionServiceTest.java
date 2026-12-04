@@ -170,9 +170,46 @@ class InspirationTemplateSubscriptionServiceTest {
     }
 
     @Test
+    void previewsAndSavesAnEmptyFxTwitterArticleListWithTheSameParameters() {
+        var service = service(new HotspotSubscriptionProviderProperties());
+        var template = template();
+        template.setConfigJson("""
+                {"providerType":"fxtwitter","feedUrlTemplate":"https://api.fxtwitter.com/2/profile/{handle}/articles",
+                 "fxTwitterFeed":"articles","sourceName":"账号长文"}
+                """);
+        template.setTemplateSchemaJson("""
+                {"type":"object","required":["handle"],"properties":{
+                "handle":{"pattern":"[A-Za-z0-9_]{1,15}"},"count":{"default":"20","transport":"query","pattern":"[1-9][0-9]?|100"},
+                "lang":{"transport":"query"}}}
+                """);
+        when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
+        when(channelMapper.selectById(3202L)).thenReturn(template);
+        when(identityService.canonicalSourceUrl(any())).thenAnswer(call -> call.getArgument(0));
+        when(fetchService.previewResult(any(), any(), eq(30))).thenReturn(new HotspotFetchResult(
+                "fx", "账号长文", "", List.of(), false, false, "", "", "", "", "{\"feedParsed\":true}"));
+        var form = form(3202L, "article", Map.of("handle", "NASA"));
+        String url = "https://api.fxtwitter.com/2/profile/NASA/articles?count=20";
+        var preview = service.preview(context(), form);
+        assertThat(preview.getNormalizedUrl()).isEqualTo(url);
+        assertThat(preview.getStatus()).isEqualTo("feed_ready");
+        assertThat(preview.getSampleCount()).isZero();
+        String parameters = "{\"count\":\"20\",\"handle\":\"NASA\"}";
+        when(identityService.sha256(parameters)).thenReturn("hash");
+        service.createSubscription(context(), form);
+        verify(persistenceService).createOrReuseTemplateInstance(any(), eq(template), eq(url), eq("NASA · 账号长文"),
+                eq("article"), any(), eq("hash"), eq(parameters), eq(form), any());
+        var channel = ArgumentCaptor.forClass(HotspotFetchChannelDTO.class);
+        verify(fetchService, org.mockito.Mockito.times(2)).previewResult(any(), channel.capture(), eq(30));
+        assertThat(channel.getValue().rawConfigJson()).contains("\"fxTwitterFeed\":\"articles\"", "RSS reader", url);
+        assertThatThrownBy(() -> service.preview(context(), form(3202L, "article", Map.of("handle", "n/a"))))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.preview(context(), form(3202L, "article", Map.of("handle", "NASA", "count", "101"))))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
     void canFollowAPlainUsernameWhenPreviewIsTemporarilyUnavailable() {
         var properties = new HotspotSubscriptionProviderProperties();
-        properties.setRsshubBaseUrl("https://rsshub.example.com/");
         var service = service(properties);
         var template = template();
         template.setConfigJson("""
@@ -353,8 +390,6 @@ class InspirationTemplateSubscriptionServiceTest {
 
         when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
         when(channelMapper.selectById(3204L)).thenReturn(template);
-        when(identityService.canonicalSourceUrl("https://rsshub.example.com/"))
-                .thenReturn("https://rsshub.example.com/");
 
         assertThatThrownBy(() -> service.createSubscription(context, form))
                 .isInstanceOf(com.pip.studio.common.exception.BusinessException.class);
@@ -406,8 +441,10 @@ class InspirationTemplateSubscriptionServiceTest {
 
         when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
         when(channelMapper.selectById(3205L)).thenReturn(template);
-        when(identityService.canonicalSourceUrl("https://rsshub.example.com/"))
-                .thenReturn("https://rsshub.example.com/");
+        if (customOptions) {
+            when(identityService.canonicalSourceUrl("https://rsshub.example.com/"))
+                    .thenReturn("https://rsshub.example.com/");
+        }
         when(identityService.canonicalSourceUrl(feedUrl)).thenReturn(feedUrl);
         when(fetchService.previewResult(any(), any(), eq(30))).thenReturn(
                 new HotspotFetchResult(

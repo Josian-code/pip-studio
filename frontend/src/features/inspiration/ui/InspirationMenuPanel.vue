@@ -147,14 +147,7 @@ function buildSubscriptionPlatformGroups(follows: InspirationFollow[]): Subscrip
       unreadCount: Number(item.unreadCount || 0),
     });
   });
-  return [...groups.values()].map((group) => ({
-    ...group,
-    channels: [...group.channels].sort((left, right) => {
-      if (left.pinned !== right.pinned) return left.pinned ? -1 : 1;
-      if (left.sortWeight !== right.sortWeight) return left.sortWeight - right.sortWeight;
-      return String(left.name).localeCompare(String(right.name), "zh-CN");
-    }),
-  }));
+  return [...groups.values()];
 }
 
 const subscriptionPlatformGroups = computed(() => buildSubscriptionPlatformGroups(visibleSubscriptionFollows.value));
@@ -176,9 +169,7 @@ const activeSubscriptionGroupKey = computed(() => {
 
 function inspirationTypePath(type: InspirationRouteType) {
   if (type !== "hotlist" && !props.selectionOnly) {
-    const firstChannel = buildSubscriptionPlatformGroups(
-      followStore.follows.filter((item) => item.followScene === "subscription" && item.inspirationType === type)
-    )[0]?.channels[0];
+    const firstChannel = followStore.subscriptionsByType(type)[0];
     if (firstChannel) return subscriptionChannelPathForType(firstChannel, type);
   }
   return inspirationMenuPath(type, {

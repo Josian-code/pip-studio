@@ -44,6 +44,11 @@ function errorMessage(error: unknown, fallback: string) {
 
 function sortFollows(follows: InspirationFollow[]) {
   follows.sort((left, right) => {
+    if (left.followScene !== right.followScene) return left.followScene === "hotlist" ? -1 : 1;
+    if (left.followScene === "subscription") {
+      const byFollowedTime = (right.followedTime ?? "").localeCompare(left.followedTime ?? "");
+      if (byFollowedTime) return byFollowedTime;
+    }
     if (left.pinned !== right.pinned) return left.pinned ? -1 : 1;
     if (left.sortWeight !== right.sortWeight) return left.sortWeight - right.sortWeight;
     return String(left.followId).localeCompare(String(right.followId));

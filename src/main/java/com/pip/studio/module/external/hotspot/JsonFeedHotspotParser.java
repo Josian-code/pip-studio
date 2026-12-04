@@ -39,6 +39,11 @@ final class JsonFeedHotspotParser {
                 || !items.isArray()) {
             throw new BusinessException(Code.HOTSPOT_SOURCE_PARSE_FAILED);
         }
+        return parseItems(items, source, referer, endpointUrl, limit);
+    }
+
+    static List<HotspotFetchedItem> parseItems(JsonNode items, String source, String referer, String endpointUrl,
+                                               int limit) {
         ArrayList<HotspotFetchedItem> result = new ArrayList<>();
         for (JsonNode item : items) {
             if (item == null || !item.isObject()

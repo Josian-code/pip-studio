@@ -1214233,7 +1214233,979 @@
       "f_refresh_interval_seconds": 3600,
       "f_recommended_inspiration_type": "article",
       "f_subscription_catalog_visible": true
+    },
+    {
+      "f_id": 1109600000000101,
+      "f_home_url": "https://x.com/",
+      "f_priority": 600,
+      "f_auth_mode": "none",
+      "f_meta_json": {
+        "discoveryTopic": "social"
+      },
+      "f_entry_type": "route_template",
+      "f_followable": false,
+      "f_source_url": null,
+      "f_channel_key": "fxtwitter-timeline",
+      "f_config_hash": "e6413d30a0c50a9005a4b8661309a4de67c27d52a7f01d987b39f40bf0e5032a",
+      "f_config_json": {
+        "providerType": "fxtwitter",
+        "sourceName": "FxTwitter · 账号动态",
+        "requiresInstantiation": true,
+        "feedUrlTemplate": "https://fxtwitter.com/{handle}/feed.xml",
+        "fxTwitterFeed": "rss",
+        "homeUrlTemplate": "https://x.com/{handle}"
+      },
+      "f_heat_weight": 1,
+      "f_platform_id": 1102337722156660,
+      "f_sort_weight": 20000,
+      "f_source_kind": "rss",
+      "f_adapter_code": "generic_rss",
+      "f_channel_name": "FxTwitter · 账号动态",
+      "f_collect_mode": "rss",
+      "f_source_scope": "system",
+      "f_config_status": "ready",
+      "f_collect_policy": "manual",
+      "f_compliance_json": {
+        "reasonCode": "template_instance_parameters_required"
+      },
+      "f_hotlist_enabled": false,
+      "f_icon_source_url": null,
+      "f_manual_required": false,
+      "f_region_override": null,
+      "f_source_url_hash": null,
+      "f_icon_storage_key": null,
+      "f_lifecycle_status": "paused",
+      "f_template_version": "v1",
+      "f_compliance_status": "allowed",
+      "f_language_override": null,
+      "f_timezone_override": null,
+      "f_is_primary_hotlist": false,
+      "f_channel_description": "读取公开账号最近发布和转发的帖子。",
+      "f_template_channel_id": null,
+      "f_subscription_enabled": true,
+      "f_template_schema_json": {
+        "type": "object",
+        "required": [
+          "handle"
+        ],
+        "properties": {
+          "handle": {
+            "type": "string",
+            "title": "X 账号名",
+            "pattern": "[A-Za-z0-9_]{1,15}",
+            "example": "NASA",
+            "description": "填写 x.com/ 后的账号名，例如 NASA，省略 @。"
+          },
+          "count": {
+            "type": "string",
+            "transport": "query",
+            "title": "每次最多读取条数",
+            "default": "20",
+            "pattern": "(?:[1-9][0-9]?|100)",
+            "description": "填写 1 至 100，可留空使用 20。"
+          },
+          "with_replies": {
+            "type": "string",
+            "transport": "query",
+            "default": "0",
+            "pattern": "[01]",
+            "options": [
+              {
+                "label": "否",
+                "value": "0"
+              },
+              {
+                "label": "是",
+                "value": "1"
+              }
+            ],
+            "title": "包含回复"
+          },
+          "safe": {
+            "type": "string",
+            "transport": "query",
+            "default": "0",
+            "pattern": "[01]",
+            "options": [
+              {
+                "label": "否",
+                "value": "0"
+              },
+              {
+                "label": "是",
+                "value": "1"
+              }
+            ],
+            "title": "隐藏敏感内容"
+          },
+          "lang": {
+            "type": "string",
+            "transport": "query",
+            "title": "翻译目标语言",
+            "pattern": "[A-Za-z]{2,3}(?:-[A-Za-z]{2,8})?",
+            "example": "zh",
+            "description": "留空保留原文。填写语言代码，例如 zh 或 en，有译文时展示。"
+          }
+        }
+      },
+      "f_config_schema_version": "inspiration-channel-v1",
+      "f_credential_profile_key": "none",
+      "f_manual_required_reason": "none",
+      "f_instance_parameter_hash": null,
+      "f_refresh_interval_seconds": 3600,
+      "f_recommended_inspiration_type": "social",
+      "f_subscription_catalog_visible": true
+    },
+    {
+      "f_id": 1109600000000102,
+      "f_home_url": "https://x.com/",
+      "f_priority": 600,
+      "f_auth_mode": "none",
+      "f_meta_json": {
+        "discoveryTopic": "social"
+      },
+      "f_entry_type": "route_template",
+      "f_followable": false,
+      "f_source_url": null,
+      "f_channel_key": "fxtwitter-media",
+      "f_config_hash": "902c4deda456f545aa7d9233b3a9de5d924ad9114bd05e29c6b1606bbbe68679",
+      "f_config_json": {
+        "providerType": "fxtwitter",
+        "sourceName": "FxTwitter · 账号媒体",
+        "requiresInstantiation": true,
+        "feedUrlTemplate": "https://fxtwitter.com/{handle}/media.xml",
+        "fxTwitterFeed": "rss",
+        "homeUrlTemplate": "https://x.com/{handle}"
+      },
+      "f_heat_weight": 1,
+      "f_platform_id": 1102337722156660,
+      "f_sort_weight": 20001,
+      "f_source_kind": "rss",
+      "f_adapter_code": "generic_rss",
+      "f_channel_name": "FxTwitter · 账号媒体",
+      "f_collect_mode": "rss",
+      "f_source_scope": "system",
+      "f_config_status": "ready",
+      "f_collect_policy": "manual",
+      "f_compliance_json": {
+        "reasonCode": "template_instance_parameters_required"
+      },
+      "f_hotlist_enabled": false,
+      "f_icon_source_url": null,
+      "f_manual_required": false,
+      "f_region_override": null,
+      "f_source_url_hash": null,
+      "f_icon_storage_key": null,
+      "f_lifecycle_status": "paused",
+      "f_template_version": "v1",
+      "f_compliance_status": "allowed",
+      "f_language_override": null,
+      "f_timezone_override": null,
+      "f_is_primary_hotlist": false,
+      "f_channel_description": "只读取含图片或视频的账号动态。",
+      "f_template_channel_id": null,
+      "f_subscription_enabled": true,
+      "f_template_schema_json": {
+        "type": "object",
+        "required": [
+          "handle"
+        ],
+        "properties": {
+          "handle": {
+            "type": "string",
+            "title": "X 账号名",
+            "pattern": "[A-Za-z0-9_]{1,15}",
+            "example": "NASA",
+            "description": "填写 x.com/ 后的账号名，例如 NASA，省略 @。"
+          },
+          "count": {
+            "type": "string",
+            "transport": "query",
+            "title": "每次最多读取条数",
+            "default": "20",
+            "pattern": "(?:[1-9][0-9]?|100)",
+            "description": "填写 1 至 100，可留空使用 20。"
+          },
+          "with_replies": {
+            "type": "string",
+            "transport": "query",
+            "default": "0",
+            "pattern": "[01]",
+            "options": [
+              {
+                "label": "否",
+                "value": "0"
+              },
+              {
+                "label": "是",
+                "value": "1"
+              }
+            ],
+            "title": "包含回复"
+          },
+          "safe": {
+            "type": "string",
+            "transport": "query",
+            "default": "0",
+            "pattern": "[01]",
+            "options": [
+              {
+                "label": "否",
+                "value": "0"
+              },
+              {
+                "label": "是",
+                "value": "1"
+              }
+            ],
+            "title": "隐藏敏感内容"
+          },
+          "lang": {
+            "type": "string",
+            "transport": "query",
+            "title": "翻译目标语言",
+            "pattern": "[A-Za-z]{2,3}(?:-[A-Za-z]{2,8})?",
+            "example": "zh",
+            "description": "留空保留原文。填写语言代码，例如 zh 或 en，有译文时展示。"
+          }
+        }
+      },
+      "f_config_schema_version": "inspiration-channel-v1",
+      "f_credential_profile_key": "none",
+      "f_manual_required_reason": "none",
+      "f_instance_parameter_hash": null,
+      "f_refresh_interval_seconds": 3600,
+      "f_recommended_inspiration_type": "social",
+      "f_subscription_catalog_visible": true
+    },
+    {
+      "f_id": 1109600000000103,
+      "f_home_url": "https://x.com/",
+      "f_priority": 600,
+      "f_auth_mode": "none",
+      "f_meta_json": {
+        "discoveryTopic": "social"
+      },
+      "f_entry_type": "route_template",
+      "f_followable": false,
+      "f_source_url": null,
+      "f_channel_key": "fxtwitter-articles",
+      "f_config_hash": "463dbc807e6fae7ee5bda787388b800945bb995725208605253753d8888cb362",
+      "f_config_json": {
+        "providerType": "fxtwitter",
+        "sourceName": "FxTwitter · 账号长文",
+        "requiresInstantiation": true,
+        "feedUrlTemplate": "https://api.fxtwitter.com/2/profile/{handle}/articles",
+        "fxTwitterFeed": "articles",
+        "homeUrlTemplate": "https://x.com/{handle}"
+      },
+      "f_heat_weight": 1,
+      "f_platform_id": 1102337722156660,
+      "f_sort_weight": 20002,
+      "f_source_kind": "rss",
+      "f_adapter_code": "generic_rss",
+      "f_channel_name": "FxTwitter · 账号长文",
+      "f_collect_mode": "rss",
+      "f_source_scope": "system",
+      "f_config_status": "ready",
+      "f_collect_policy": "manual",
+      "f_compliance_json": {
+        "reasonCode": "template_instance_parameters_required"
+      },
+      "f_hotlist_enabled": false,
+      "f_icon_source_url": null,
+      "f_manual_required": false,
+      "f_region_override": null,
+      "f_source_url_hash": null,
+      "f_icon_storage_key": null,
+      "f_lifecycle_status": "paused",
+      "f_template_version": "v1",
+      "f_compliance_status": "allowed",
+      "f_language_override": null,
+      "f_timezone_override": null,
+      "f_is_primary_hotlist": false,
+      "f_channel_description": "读取指定账号发布的 X 长文。",
+      "f_template_channel_id": null,
+      "f_subscription_enabled": true,
+      "f_template_schema_json": {
+        "type": "object",
+        "required": [
+          "handle"
+        ],
+        "properties": {
+          "handle": {
+            "type": "string",
+            "title": "X 账号名",
+            "pattern": "[A-Za-z0-9_]{1,15}",
+            "example": "NASA",
+            "description": "填写 x.com/ 后的账号名，例如 NASA，省略 @。"
+          },
+          "count": {
+            "type": "string",
+            "transport": "query",
+            "title": "每次最多读取条数",
+            "default": "20",
+            "pattern": "(?:[1-9][0-9]?|100)",
+            "description": "填写 1 至 100，可留空使用 20。"
+          },
+          "lang": {
+            "type": "string",
+            "transport": "query",
+            "title": "翻译目标语言",
+            "pattern": "[A-Za-z]{2,3}(?:-[A-Za-z]{2,8})?",
+            "example": "zh",
+            "description": "留空保留原文。填写语言代码，例如 zh 或 en，有译文时展示。"
+          }
+        }
+      },
+      "f_config_schema_version": "inspiration-channel-v1",
+      "f_credential_profile_key": "none",
+      "f_manual_required_reason": "none",
+      "f_instance_parameter_hash": null,
+      "f_refresh_interval_seconds": 3600,
+      "f_recommended_inspiration_type": "article",
+      "f_subscription_catalog_visible": true
+    },
+    {
+      "f_id": 1109600000000104,
+      "f_home_url": "https://x.com/",
+      "f_priority": 600,
+      "f_auth_mode": "none",
+      "f_meta_json": {
+        "discoveryTopic": "social"
+      },
+      "f_entry_type": "route_template",
+      "f_followable": false,
+      "f_source_url": null,
+      "f_channel_key": "fxtwitter-profile",
+      "f_config_hash": "1afa5da94bdf7fb438843f58ab84a397ccb2336b57f6849e445850d5ba1e9e1d",
+      "f_config_json": {
+        "providerType": "fxtwitter",
+        "sourceName": "FxTwitter · 账号资料",
+        "requiresInstantiation": true,
+        "feedUrlTemplate": "https://api.fxtwitter.com/2/profile/{handle}?about_account=1",
+        "fxTwitterFeed": "profile",
+        "homeUrlTemplate": "https://x.com/{handle}"
+      },
+      "f_heat_weight": 1,
+      "f_platform_id": 1102337722156660,
+      "f_sort_weight": 20003,
+      "f_source_kind": "rss",
+      "f_adapter_code": "generic_rss",
+      "f_channel_name": "FxTwitter · 账号资料",
+      "f_collect_mode": "rss",
+      "f_source_scope": "system",
+      "f_config_status": "ready",
+      "f_collect_policy": "manual",
+      "f_compliance_json": {
+        "reasonCode": "template_instance_parameters_required"
+      },
+      "f_hotlist_enabled": false,
+      "f_icon_source_url": null,
+      "f_manual_required": false,
+      "f_region_override": null,
+      "f_source_url_hash": null,
+      "f_icon_storage_key": null,
+      "f_lifecycle_status": "paused",
+      "f_template_version": "v1",
+      "f_compliance_status": "allowed",
+      "f_language_override": null,
+      "f_timezone_override": null,
+      "f_is_primary_hotlist": false,
+      "f_channel_description": "查看账号简介、关注和粉丝数，以及公开的账号所在地和改名信息。每次采集更新同一条资料。",
+      "f_template_channel_id": null,
+      "f_subscription_enabled": true,
+      "f_template_schema_json": {
+        "type": "object",
+        "required": [
+          "handle"
+        ],
+        "properties": {
+          "handle": {
+            "type": "string",
+            "title": "X 账号名",
+            "pattern": "[A-Za-z0-9_]{1,15}",
+            "example": "NASA",
+            "description": "填写 x.com/ 后的账号名，例如 NASA，省略 @。"
+          }
+        }
+      },
+      "f_config_schema_version": "inspiration-channel-v1",
+      "f_credential_profile_key": "none",
+      "f_manual_required_reason": "none",
+      "f_instance_parameter_hash": null,
+      "f_refresh_interval_seconds": 3600,
+      "f_recommended_inspiration_type": "social",
+      "f_subscription_catalog_visible": true
+    },
+    {
+      "f_id": 1109600000000105,
+      "f_home_url": "https://x.com/",
+      "f_priority": 600,
+      "f_auth_mode": "none",
+      "f_meta_json": {
+        "discoveryTopic": "social"
+      },
+      "f_entry_type": "route_template",
+      "f_followable": false,
+      "f_source_url": null,
+      "f_channel_key": "fxtwitter-following",
+      "f_config_hash": "14aff0891b79126e093d87f7277d288b98099679e1f4a7d4bc3a6fbf79a08788",
+      "f_config_json": {
+        "providerType": "fxtwitter",
+        "sourceName": "FxTwitter · 正在关注",
+        "requiresInstantiation": true,
+        "feedUrlTemplate": "https://api.fxtwitter.com/2/profile/{handle}/following",
+        "fxTwitterFeed": "following",
+        "homeUrlTemplate": "https://x.com/{handle}"
+      },
+      "f_heat_weight": 1,
+      "f_platform_id": 1102337722156660,
+      "f_sort_weight": 20004,
+      "f_source_kind": "rss",
+      "f_adapter_code": "generic_rss",
+      "f_channel_name": "FxTwitter · 正在关注",
+      "f_collect_mode": "rss",
+      "f_source_scope": "system",
+      "f_config_status": "ready",
+      "f_collect_policy": "manual",
+      "f_compliance_json": {
+        "reasonCode": "template_instance_parameters_required"
+      },
+      "f_hotlist_enabled": false,
+      "f_icon_source_url": null,
+      "f_manual_required": false,
+      "f_region_override": null,
+      "f_source_url_hash": null,
+      "f_icon_storage_key": null,
+      "f_lifecycle_status": "paused",
+      "f_template_version": "v1",
+      "f_compliance_status": "allowed",
+      "f_language_override": null,
+      "f_timezone_override": null,
+      "f_is_primary_hotlist": false,
+      "f_channel_description": "读取该账号当前公开关注名单的第一页。",
+      "f_template_channel_id": null,
+      "f_subscription_enabled": true,
+      "f_template_schema_json": {
+        "type": "object",
+        "required": [
+          "handle"
+        ],
+        "properties": {
+          "handle": {
+            "type": "string",
+            "title": "X 账号名",
+            "pattern": "[A-Za-z0-9_]{1,15}",
+            "example": "NASA",
+            "description": "填写 x.com/ 后的账号名，例如 NASA，省略 @。"
+          },
+          "count": {
+            "type": "string",
+            "transport": "query",
+            "title": "每次最多读取条数",
+            "default": "20",
+            "pattern": "(?:[1-9][0-9]?|100)",
+            "description": "填写 1 至 100，可留空使用 20。"
+          }
+        }
+      },
+      "f_config_schema_version": "inspiration-channel-v1",
+      "f_credential_profile_key": "none",
+      "f_manual_required_reason": "none",
+      "f_instance_parameter_hash": null,
+      "f_refresh_interval_seconds": 3600,
+      "f_recommended_inspiration_type": "social",
+      "f_subscription_catalog_visible": true
+    },
+    {
+      "f_id": 1109600000000106,
+      "f_home_url": "https://x.com/",
+      "f_priority": 600,
+      "f_auth_mode": "none",
+      "f_meta_json": {
+        "discoveryTopic": "social"
+      },
+      "f_entry_type": "route_template",
+      "f_followable": false,
+      "f_source_url": null,
+      "f_channel_key": "fxtwitter-followers",
+      "f_config_hash": "c4070589c2ae5940d14c7603200a354c7f181262f5d1f4b6ba639603573cb1d1",
+      "f_config_json": {
+        "providerType": "fxtwitter",
+        "sourceName": "FxTwitter · 粉丝名单",
+        "requiresInstantiation": true,
+        "feedUrlTemplate": "https://api.fxtwitter.com/2/profile/{handle}/followers",
+        "fxTwitterFeed": "followers",
+        "homeUrlTemplate": "https://x.com/{handle}"
+      },
+      "f_heat_weight": 1,
+      "f_platform_id": 1102337722156660,
+      "f_sort_weight": 20005,
+      "f_source_kind": "rss",
+      "f_adapter_code": "generic_rss",
+      "f_channel_name": "FxTwitter · 粉丝名单",
+      "f_collect_mode": "rss",
+      "f_source_scope": "system",
+      "f_config_status": "ready",
+      "f_collect_policy": "manual",
+      "f_compliance_json": {
+        "reasonCode": "template_instance_parameters_required"
+      },
+      "f_hotlist_enabled": false,
+      "f_icon_source_url": null,
+      "f_manual_required": false,
+      "f_region_override": null,
+      "f_source_url_hash": null,
+      "f_icon_storage_key": null,
+      "f_lifecycle_status": "paused",
+      "f_template_version": "v1",
+      "f_compliance_status": "allowed",
+      "f_language_override": null,
+      "f_timezone_override": null,
+      "f_is_primary_hotlist": false,
+      "f_channel_description": "读取该账号当前公开粉丝名单的第一页。",
+      "f_template_channel_id": null,
+      "f_subscription_enabled": true,
+      "f_template_schema_json": {
+        "type": "object",
+        "required": [
+          "handle"
+        ],
+        "properties": {
+          "handle": {
+            "type": "string",
+            "title": "X 账号名",
+            "pattern": "[A-Za-z0-9_]{1,15}",
+            "example": "NASA",
+            "description": "填写 x.com/ 后的账号名，例如 NASA，省略 @。"
+          },
+          "count": {
+            "type": "string",
+            "transport": "query",
+            "title": "每次最多读取条数",
+            "default": "20",
+            "pattern": "(?:[1-9][0-9]?|100)",
+            "description": "填写 1 至 100，可留空使用 20。"
+          }
+        }
+      },
+      "f_config_schema_version": "inspiration-channel-v1",
+      "f_credential_profile_key": "none",
+      "f_manual_required_reason": "none",
+      "f_instance_parameter_hash": null,
+      "f_refresh_interval_seconds": 3600,
+      "f_recommended_inspiration_type": "social",
+      "f_subscription_catalog_visible": true
+    },
+    {
+      "f_id": 1109600000000107,
+      "f_home_url": "https://x.com/",
+      "f_priority": 600,
+      "f_auth_mode": "none",
+      "f_meta_json": {
+        "discoveryTopic": "social"
+      },
+      "f_entry_type": "route_template",
+      "f_followable": false,
+      "f_source_url": null,
+      "f_channel_key": "fxtwitter-status",
+      "f_config_hash": "0ad9c3b6fe1c4e213244d3a655235e3ea2a66077a11ea908c2ae4c8be7dbcfaf",
+      "f_config_json": {
+        "providerType": "fxtwitter",
+        "sourceName": "FxTwitter · 单条帖子",
+        "requiresInstantiation": true,
+        "feedUrlTemplate": "https://api.fxtwitter.com/2/status/{id}",
+        "fxTwitterFeed": "status",
+        "homeUrlTemplate": "https://x.com/i/status/{id}"
+      },
+      "f_heat_weight": 1,
+      "f_platform_id": 1102337722156660,
+      "f_sort_weight": 20006,
+      "f_source_kind": "rss",
+      "f_adapter_code": "generic_rss",
+      "f_channel_name": "FxTwitter · 单条帖子",
+      "f_collect_mode": "rss",
+      "f_source_scope": "system",
+      "f_config_status": "ready",
+      "f_collect_policy": "manual",
+      "f_compliance_json": {
+        "reasonCode": "template_instance_parameters_required"
+      },
+      "f_hotlist_enabled": false,
+      "f_icon_source_url": null,
+      "f_manual_required": false,
+      "f_region_override": null,
+      "f_source_url_hash": null,
+      "f_icon_storage_key": null,
+      "f_lifecycle_status": "paused",
+      "f_template_version": "v1",
+      "f_compliance_status": "allowed",
+      "f_language_override": null,
+      "f_timezone_override": null,
+      "f_is_primary_hotlist": false,
+      "f_channel_description": "读取指定帖子及其图文、视频，后续采集更新同一条帖子。",
+      "f_template_channel_id": null,
+      "f_subscription_enabled": true,
+      "f_template_schema_json": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "帖子 ID",
+            "pattern": "[0-9]{2,20}",
+            "example": "2128670872802406780",
+            "description": "填写帖子链接中 status/ 后面的数字。"
+          },
+          "lang": {
+            "type": "string",
+            "transport": "query",
+            "title": "翻译目标语言",
+            "pattern": "[A-Za-z]{2,3}(?:-[A-Za-z]{2,8})?",
+            "example": "zh",
+            "description": "留空保留原文。填写语言代码，例如 zh 或 en，有译文时展示。"
+          }
+        }
+      },
+      "f_config_schema_version": "inspiration-channel-v1",
+      "f_credential_profile_key": "none",
+      "f_manual_required_reason": "none",
+      "f_instance_parameter_hash": null,
+      "f_refresh_interval_seconds": 3600,
+      "f_recommended_inspiration_type": "social",
+      "f_subscription_catalog_visible": true
+    },
+    {
+      "f_id": 1109600000000108,
+      "f_home_url": "https://x.com/",
+      "f_priority": 600,
+      "f_auth_mode": "none",
+      "f_meta_json": {
+        "discoveryTopic": "social"
+      },
+      "f_entry_type": "route_template",
+      "f_followable": false,
+      "f_source_url": null,
+      "f_channel_key": "fxtwitter-thread",
+      "f_config_hash": "5cf23fdac21c0206053d2c5c833ed4dfdd936e07d1efd64c75606e2a3f0a3c38",
+      "f_config_json": {
+        "providerType": "fxtwitter",
+        "sourceName": "FxTwitter · 连续帖",
+        "requiresInstantiation": true,
+        "feedUrlTemplate": "https://api.fxtwitter.com/2/thread/{id}",
+        "fxTwitterFeed": "thread",
+        "homeUrlTemplate": "https://x.com/i/status/{id}"
+      },
+      "f_heat_weight": 1,
+      "f_platform_id": 1102337722156660,
+      "f_sort_weight": 20007,
+      "f_source_kind": "rss",
+      "f_adapter_code": "generic_rss",
+      "f_channel_name": "FxTwitter · 连续帖",
+      "f_collect_mode": "rss",
+      "f_source_scope": "system",
+      "f_config_status": "ready",
+      "f_collect_policy": "manual",
+      "f_compliance_json": {
+        "reasonCode": "template_instance_parameters_required"
+      },
+      "f_hotlist_enabled": false,
+      "f_icon_source_url": null,
+      "f_manual_required": false,
+      "f_region_override": null,
+      "f_source_url_hash": null,
+      "f_icon_storage_key": null,
+      "f_lifecycle_status": "paused",
+      "f_template_version": "v1",
+      "f_compliance_status": "allowed",
+      "f_language_override": null,
+      "f_timezone_override": null,
+      "f_is_primary_hotlist": false,
+      "f_channel_description": "展开指定帖子所在的连续帖。",
+      "f_template_channel_id": null,
+      "f_subscription_enabled": true,
+      "f_template_schema_json": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "帖子 ID",
+            "pattern": "[0-9]{2,20}",
+            "example": "2128670872802406780",
+            "description": "填写帖子链接中 status/ 后面的数字。"
+          },
+          "lang": {
+            "type": "string",
+            "transport": "query",
+            "title": "翻译目标语言",
+            "pattern": "[A-Za-z]{2,3}(?:-[A-Za-z]{2,8})?",
+            "example": "zh",
+            "description": "留空保留原文。填写语言代码，例如 zh 或 en，有译文时展示。"
+          }
+        }
+      },
+      "f_config_schema_version": "inspiration-channel-v1",
+      "f_credential_profile_key": "none",
+      "f_manual_required_reason": "none",
+      "f_instance_parameter_hash": null,
+      "f_refresh_interval_seconds": 3600,
+      "f_recommended_inspiration_type": "social",
+      "f_subscription_catalog_visible": true
+    },
+    {
+      "f_id": 1109600000000109,
+      "f_home_url": "https://x.com/",
+      "f_priority": 600,
+      "f_auth_mode": "none",
+      "f_meta_json": {
+        "discoveryTopic": "social"
+      },
+      "f_entry_type": "route_template",
+      "f_followable": false,
+      "f_source_url": null,
+      "f_channel_key": "fxtwitter-conversation",
+      "f_config_hash": "0b795ea85bdaaaa1c70d8e00ef042c4eb77c2b854cfc71371bb79b30dac7ccc5",
+      "f_config_json": {
+        "providerType": "fxtwitter",
+        "sourceName": "FxTwitter · 帖子讨论",
+        "requiresInstantiation": true,
+        "feedUrlTemplate": "https://api.fxtwitter.com/2/conversation/{id}",
+        "fxTwitterFeed": "conversation",
+        "homeUrlTemplate": "https://x.com/i/status/{id}"
+      },
+      "f_heat_weight": 1,
+      "f_platform_id": 1102337722156660,
+      "f_sort_weight": 20008,
+      "f_source_kind": "rss",
+      "f_adapter_code": "generic_rss",
+      "f_channel_name": "FxTwitter · 帖子讨论",
+      "f_collect_mode": "rss",
+      "f_source_scope": "system",
+      "f_config_status": "ready",
+      "f_collect_policy": "manual",
+      "f_compliance_json": {
+        "reasonCode": "template_instance_parameters_required"
+      },
+      "f_hotlist_enabled": false,
+      "f_icon_source_url": null,
+      "f_manual_required": false,
+      "f_region_override": null,
+      "f_source_url_hash": null,
+      "f_icon_storage_key": null,
+      "f_lifecycle_status": "paused",
+      "f_template_version": "v1",
+      "f_compliance_status": "allowed",
+      "f_language_override": null,
+      "f_timezone_override": null,
+      "f_is_primary_hotlist": false,
+      "f_channel_description": "读取原帖、连续帖及当前一页回复。",
+      "f_template_channel_id": null,
+      "f_subscription_enabled": true,
+      "f_template_schema_json": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "帖子 ID",
+            "pattern": "[0-9]{2,20}",
+            "example": "2128670872802406780",
+            "description": "填写帖子链接中 status/ 后面的数字。"
+          },
+          "lang": {
+            "type": "string",
+            "transport": "query",
+            "title": "翻译目标语言",
+            "pattern": "[A-Za-z]{2,3}(?:-[A-Za-z]{2,8})?",
+            "example": "zh",
+            "description": "留空保留原文。填写语言代码，例如 zh 或 en，有译文时展示。"
+          },
+          "ranking_mode": {
+            "type": "string",
+            "transport": "query",
+            "title": "回复排序",
+            "default": "likes",
+            "pattern": "likes|recency",
+            "options": [
+              {
+                "label": "点赞优先",
+                "value": "likes"
+              },
+              {
+                "label": "最新优先",
+                "value": "recency"
+              }
+            ]
+          }
+        }
+      },
+      "f_config_schema_version": "inspiration-channel-v1",
+      "f_credential_profile_key": "none",
+      "f_manual_required_reason": "none",
+      "f_instance_parameter_hash": null,
+      "f_refresh_interval_seconds": 3600,
+      "f_recommended_inspiration_type": "social",
+      "f_subscription_catalog_visible": true
+    },
+    {
+      "f_id": 1109600000000110,
+      "f_home_url": "https://x.com/",
+      "f_priority": 600,
+      "f_auth_mode": "none",
+      "f_meta_json": {
+        "discoveryTopic": "social"
+      },
+      "f_entry_type": "route_template",
+      "f_followable": false,
+      "f_source_url": null,
+      "f_channel_key": "fxtwitter-reposts",
+      "f_config_hash": "0ef37bc8c70818a2ec75c638267155bfa837c71fdd5a0ca390d48b6417a8f529",
+      "f_config_json": {
+        "providerType": "fxtwitter",
+        "sourceName": "FxTwitter · 转发账号",
+        "requiresInstantiation": true,
+        "feedUrlTemplate": "https://api.fxtwitter.com/2/status/{id}/reposts",
+        "fxTwitterFeed": "reposts",
+        "homeUrlTemplate": "https://x.com/i/status/{id}"
+      },
+      "f_heat_weight": 1,
+      "f_platform_id": 1102337722156660,
+      "f_sort_weight": 20009,
+      "f_source_kind": "rss",
+      "f_adapter_code": "generic_rss",
+      "f_channel_name": "FxTwitter · 转发账号",
+      "f_collect_mode": "rss",
+      "f_source_scope": "system",
+      "f_config_status": "ready",
+      "f_collect_policy": "manual",
+      "f_compliance_json": {
+        "reasonCode": "template_instance_parameters_required"
+      },
+      "f_hotlist_enabled": false,
+      "f_icon_source_url": null,
+      "f_manual_required": false,
+      "f_region_override": null,
+      "f_source_url_hash": null,
+      "f_icon_storage_key": null,
+      "f_lifecycle_status": "paused",
+      "f_template_version": "v1",
+      "f_compliance_status": "allowed",
+      "f_language_override": null,
+      "f_timezone_override": null,
+      "f_is_primary_hotlist": false,
+      "f_channel_description": "读取转发指定帖子的公开账号名单第一页。",
+      "f_template_channel_id": null,
+      "f_subscription_enabled": true,
+      "f_template_schema_json": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "帖子 ID",
+            "pattern": "[0-9]{2,20}",
+            "example": "2128670872802406780",
+            "description": "填写帖子链接中 status/ 后面的数字。"
+          },
+          "count": {
+            "type": "string",
+            "transport": "query",
+            "title": "每次最多读取条数",
+            "default": "20",
+            "pattern": "(?:[1-9][0-9]?|100)",
+            "description": "填写 1 至 100，可留空使用 20。"
+          }
+        }
+      },
+      "f_config_schema_version": "inspiration-channel-v1",
+      "f_credential_profile_key": "none",
+      "f_manual_required_reason": "none",
+      "f_instance_parameter_hash": null,
+      "f_refresh_interval_seconds": 3600,
+      "f_recommended_inspiration_type": "social",
+      "f_subscription_catalog_visible": true
+    },
+    {
+      "f_id": 1109600000000111,
+      "f_home_url": "https://x.com/",
+      "f_priority": 600,
+      "f_auth_mode": "none",
+      "f_meta_json": {
+        "discoveryTopic": "social"
+      },
+      "f_entry_type": "route_template",
+      "f_followable": false,
+      "f_source_url": null,
+      "f_channel_key": "fxtwitter-trends",
+      "f_config_hash": "358b386cb9901a8e4f40f43b8e2031b8559671976124654f4ebd6f17b8f82427",
+      "f_config_json": {
+        "providerType": "fxtwitter",
+        "sourceName": "FxTwitter · 热门话题",
+        "requiresInstantiation": true,
+        "feedUrlTemplate": "https://api.fxtwitter.com/2/trends",
+        "fxTwitterFeed": "trends",
+        "homeUrlTemplate": "https://x.com/explore/tabs/trending"
+      },
+      "f_heat_weight": 1,
+      "f_platform_id": 1102337722156660,
+      "f_sort_weight": 20010,
+      "f_source_kind": "rss",
+      "f_adapter_code": "generic_rss",
+      "f_channel_name": "FxTwitter · 热门话题",
+      "f_collect_mode": "rss",
+      "f_source_scope": "system",
+      "f_config_status": "ready",
+      "f_collect_policy": "manual",
+      "f_compliance_json": {
+        "reasonCode": "template_instance_parameters_required"
+      },
+      "f_hotlist_enabled": false,
+      "f_icon_source_url": null,
+      "f_manual_required": false,
+      "f_region_override": null,
+      "f_source_url_hash": null,
+      "f_icon_storage_key": null,
+      "f_lifecycle_status": "paused",
+      "f_template_version": "v1",
+      "f_compliance_status": "allowed",
+      "f_language_override": null,
+      "f_timezone_override": null,
+      "f_is_primary_hotlist": false,
+      "f_channel_description": "读取 X 当前热门话题及其排名。",
+      "f_template_channel_id": null,
+      "f_subscription_enabled": true,
+      "f_template_schema_json": {
+        "type": "object",
+        "required": [],
+        "properties": {
+          "count": {
+            "type": "string",
+            "transport": "query",
+            "title": "每次最多读取条数",
+            "default": "20",
+            "pattern": "(?:[1-9]|[1-4][0-9]|50)",
+            "description": "填写 1 至 50，可留空使用 20。"
+          }
+        }
+      },
+      "f_config_schema_version": "inspiration-channel-v1",
+      "f_credential_profile_key": "none",
+      "f_manual_required_reason": "none",
+      "f_instance_parameter_hash": null,
+      "f_refresh_interval_seconds": 3600,
+      "f_recommended_inspiration_type": "social",
+      "f_subscription_catalog_visible": true
     }
   ],
-  "catalogHash": "de66e0fd36fc8ff83e3982f096ecb6438c31a061452f9049cbe1010b821e4fd7"
+  "catalogHash": "22bc226fc92b92e374edefaa11c39434f11809e4a9abbc325966474b665a1cde"
 }

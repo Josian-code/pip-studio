@@ -10,6 +10,7 @@ import {
   readAllInspirationChannels,
 } from "../api/subscription.api";
 import {
+  getInspirationSubscriptionOptions,
   listInspirationDiscoveryCategories,
   listInspirationDiscoveryChannels,
   listInspirationDiscoveryPlatforms,
@@ -27,6 +28,7 @@ vi.mock("../api/subscription.api", async (importOriginal) => ({
 }));
 vi.mock("../api/discovery.api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/discovery.api")>()),
+  getInspirationSubscriptionOptions: vi.fn(),
   listInspirationDiscoveryCategories: vi.fn(),
   listInspirationDiscoveryChannels: vi.fn(),
   listInspirationDiscoveryPlatforms: vi.fn(),
@@ -180,6 +182,33 @@ describe("InspirationWorkspaceView subscription layout", () => {
       }));
       selectType("全部");
       await vi.waitFor(() => expect(listPopularChannelsMock).toHaveBeenLastCalledWith(query));
+    } finally {
+      app.unmount();
+    }
+  });
+
+  it("opens an account template from high heat and shows its subscribing workspace count", async () => {
+    listPopularChannelsMock.mockResolvedValueOnce({
+      hasMore: false, pageNo: 1, pageSize: 20, total: 1, platformKey: "", platformName: "",
+      items: [{
+        channelId: 301, channelKey: "x-user", channelName: "User timeline", entryType: "route_template",
+        followed: false, followable: false, platformId: 91, platformKey: "twitter", platformName: "X (Twitter)",
+        subscriberCount: 3, subscriptionAvailable: true, subscriptionStatus: "available",
+        templateSchemaJson: JSON.stringify({
+          type: "object", required: ["id"], properties: { id: { type: "string", title: "账号名" } },
+        }),
+      }],
+    });
+    vi.mocked(getInspirationSubscriptionOptions).mockResolvedValueOnce({
+      sourceCreationEnabled: true, opmlImportEnabled: false, htmlToRssEnabled: false, opmlMaxFeeds: 10,
+    });
+    const { app, host } = await mountWorkspace("/ideas/discover?mode=popular");
+    try {
+      await vi.waitFor(() => expect(host.textContent).toContain("3 个工作区订阅"));
+      const button = Array.from(host.querySelectorAll("button")).find(item => item.textContent?.trim() === "填写参数");
+      expect(button).toBeDefined();
+      button!.click();
+      await vi.waitFor(() => expect(document.querySelector("input#inspiration-template-id")).not.toBeNull());
     } finally {
       app.unmount();
     }

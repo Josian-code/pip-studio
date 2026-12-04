@@ -87,6 +87,20 @@ describe("subscription template helpers", () => {
     );
   });
 
+  it("renders optional query fields independently of path order and preserves fixed query fields", () => {
+    const item = channel({
+      templateRoute: "https://api.fxtwitter.com/2/profile/{handle}?about_account=1",
+      templateProviderType: "fxtwitter",
+      templateSchemaJson: JSON.stringify({ required: ["handle"], properties: {
+        lang: { transport: "query" }, handle: {}, count: { transport: "query", default: "20" },
+      } }),
+    });
+    expect(subscriptionTemplateParameterError(item, { handle: "NASA" })).toBe("");
+    expect(subscriptionTemplateAddress(item, { handle: "NASA" }, false)).toBe(
+      "https://api.fxtwitter.com/2/profile/NASA?about_account=1&count=20"
+    );
+  });
+
   it("uses RSSHub parameter context and source links for CareerEngine", () => {
     const item = channel({
       channelName: "公众号（CareerEngine 来源）",

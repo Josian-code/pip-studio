@@ -1,6 +1,6 @@
 -- Pip Studio canonical hotlist channels, including dual-capability ranking RSS.
 -- Generated from one unified channel catalog; every channel key belongs to exactly one shard.
--- Catalog SHA-256: 654844d330e8d40e797a50536686c88aedcf835ee510c304d61c3d868d90a760
+-- Catalog SHA-256: af0a17207466e037a6a00852ab3f36e570af4bba631aec1fe4aabea6d9805a94
 BEGIN;
 
 CREATE TEMP TABLE tmp_canonical_hotlist_channel_seed (
