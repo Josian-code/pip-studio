@@ -50,7 +50,7 @@ describe('channel creation drawer', () => {
   it('requires verified content before settings and creates the verified channel only', async () => {
     vi.mocked(previewAdminSource).mockResolvedValue({
       status: 'feed_ready',
-      normalizedUrl: 'https://example.com/feed.xml',
+      normalizedUrl: 'rsshub://example/feed.xml',
       suggestedName: 'Example Feed',
       configJson: '{}',
       samples: [],
@@ -59,7 +59,7 @@ describe('channel creation drawer', () => {
     expect(document.querySelector('.ant-modal')).toBeNull();
     expect(button('下一步').disabled).toBe(true);
     expect(button('创建')).toBeUndefined();
-    await inputUrl('https://example.com/feed.xml');
+    await inputUrl('rsshub://example/feed.xml');
     button('下一步').click();
     await vi.waitFor(() => expect(button('创建')).toBeTruthy());
     expect(createAdminChannel).not.toHaveBeenCalled();
@@ -69,7 +69,7 @@ describe('channel creation drawer', () => {
         expect.objectContaining({
           platformId: 10,
           channelName: 'Example Feed',
-          sourceUrl: 'https://example.com/feed.xml',
+          sourceUrl: 'rsshub://example/feed.xml',
           sourceKind: 'rss',
           hotlistEnabled: false,
           subscriptionEnabled: true,
@@ -83,7 +83,7 @@ describe('channel creation drawer', () => {
       new Error('来源不可用'),
     );
     await mount();
-    await inputUrl('https://example.com/failed');
+    await inputUrl('rsshub://example/failed');
     button('下一步').click();
     await vi.waitFor(() =>
       expect(document.body.textContent).toContain('来源不可用'),
@@ -92,7 +92,7 @@ describe('channel creation drawer', () => {
     expect(createAdminChannel).not.toHaveBeenCalled();
     vi.mocked(previewAdminSource).mockResolvedValue({
       status: 'feed_ready',
-      normalizedUrl: 'https://example.com/feed.xml',
+      normalizedUrl: 'rsshub://example/feed.xml',
       suggestedName: 'Feed',
       configJson: '{}',
       samples: [],
@@ -101,7 +101,7 @@ describe('channel creation drawer', () => {
     await vi.waitFor(() => expect(button('创建')).toBeTruthy());
     button('修改来源').click();
     await nextTick();
-    await inputUrl('https://example.com/another.xml');
+    await inputUrl('rsshub://example/another.xml');
     button('下一步').click();
     await vi.waitFor(() => expect(previewAdminSource).toHaveBeenCalledTimes(3));
     expect(createAdminChannel).not.toHaveBeenCalled();
@@ -117,13 +117,13 @@ describe('channel creation drawer', () => {
       }),
     );
     await mount();
-    await inputUrl('https://example.com/old.xml');
+    await inputUrl('rsshub://example/old.xml');
     button('下一步').click();
     await vi.waitFor(() => expect(previewAdminSource).toHaveBeenCalledOnce());
-    await inputUrl('https://example.com/new.xml');
+    await inputUrl('rsshub://example/new.xml');
     resolve({
       status: 'feed_ready',
-      normalizedUrl: 'https://example.com/old.xml',
+      normalizedUrl: 'rsshub://example/old.xml',
       suggestedName: 'Old',
       configJson: '{}',
       samples: [],
@@ -133,7 +133,7 @@ describe('channel creation drawer', () => {
     expect(
       document.querySelector<HTMLInputElement>('#admin-channel-source-url')
         ?.value,
-    ).toBe('https://example.com/new.xml');
+    ).toBe('rsshub://example/new.xml');
     expect(button('创建')).toBeUndefined();
   });
 });

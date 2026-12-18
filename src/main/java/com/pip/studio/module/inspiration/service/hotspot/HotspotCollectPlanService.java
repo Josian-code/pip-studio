@@ -43,20 +43,17 @@ public class HotspotCollectPlanService {
     private final TbInspirationChannelMapper channelMapper;
     private final TbInspirationCollectRecordMapper collectRecordMapper;
     private final HotspotSourceFetchService sourceFetchService;
-    private final HotspotBuiltinAdapterService builtinAdapterService;
     private final TbInspirationUserFollowMapper followMapper;
 
     public HotspotCollectPlanService(
             TbInspirationChannelMapper channelMapper,
             TbInspirationCollectRecordMapper collectRecordMapper,
             HotspotSourceFetchService sourceFetchService,
-            HotspotBuiltinAdapterService builtinAdapterService,
             TbInspirationUserFollowMapper followMapper
     ) {
         this.channelMapper = channelMapper;
         this.collectRecordMapper = collectRecordMapper;
         this.sourceFetchService = sourceFetchService;
-        this.builtinAdapterService = builtinAdapterService;
         this.followMapper = followMapper;
     }
 
@@ -229,10 +226,7 @@ public class HotspotCollectPlanService {
             return false;
         }
         String collectMode = HotspotCollectModeEnum.normalize(channel.getCollectMode());
-        if (HotspotCollectModeEnum.isAdapterValue(collectMode)) {
-            return hasDedicatedAdapter(channel) && hasExecutableChannelConfig(channel);
-        }
-        if (!List.of("rss", "json", "html").contains(collectMode)) {
+        if (!"rss".equals(collectMode)) {
             return false;
         }
         return hasExecutableChannelConfig(channel);
@@ -252,10 +246,7 @@ public class HotspotCollectPlanService {
             return false;
         }
         String collectMode = HotspotCollectModeEnum.normalize(channel.getCollectMode());
-        if (HotspotCollectModeEnum.isAdapterValue(collectMode)) {
-            return hasDedicatedAdapter(channel) && hasExecutableChannelConfig(channel);
-        }
-        return List.of("rss", "json", "html").contains(collectMode)
+        return "rss".equals(collectMode)
                 && hasExecutableChannelConfig(channel);
     }
 
@@ -292,20 +283,7 @@ public class HotspotCollectPlanService {
             return "渠道合规状态为 " + defaultText(complianceStatus, "review");
         }
         String collectMode = HotspotCollectModeEnum.normalize(channel.getCollectMode());
-        if (HotspotCollectModeEnum.isAdapterValue(collectMode)) {
-            String adapterCode = clean(channel.getAdapterCode());
-            if (adapterCode.isBlank()) {
-                return "adapter 模式缺少 adapterCode，不能进入采集队列";
-            }
-            if (!hasDedicatedAdapter(channel)) {
-                return "adapter 模式 " + adapterCode + " 尚未接入内置适配器，当前不走通用 HTTP 抓取";
-            }
-            if (!hasExecutableChannelConfig(channel)) {
-                return "adapter 模式 " + adapterCode + " 缺少可执行采集配置";
-            }
-            return "adapter 模式 " + adapterCode + " 当前不能进入采集队列";
-        }
-        if (!List.of("rss", "json", "html").contains(collectMode)) {
+        if (!"rss".equals(collectMode)) {
             return collectMode.isBlank() ? "渠道未配置采集模式" : "渠道采集模式不支持：" + collectMode;
         }
         if (!hasExecutableChannelConfig(channel)) {
@@ -319,17 +297,7 @@ public class HotspotCollectPlanService {
             return false;
         }
         HotspotFetchChannelDTO fetchChannel = fetchChannel(channel);
-        if (HotspotCollectModeEnum.isAdapterValue(channel.getCollectMode())) {
-            return builtinAdapterService != null
-                    && builtinAdapterService.hasExecutableConfig(channel.getAdapterCode(), fetchChannel);
-        }
         return sourceFetchService != null && sourceFetchService.hasExecutableConfig(fetchChannel);
-    }
-
-    boolean hasDedicatedAdapter(TbInspirationChannel channel) {
-        return channel != null
-                && builtinAdapterService != null
-                && builtinAdapterService.supports(channel.getAdapterCode());
     }
 
     HotspotFetchChannelDTO fetchChannel(TbInspirationChannel channel) {

@@ -34,8 +34,8 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class HotspotLiveQueryServiceTest {
 
-    @Mock
-    private HotspotCacheService cacheService;
+    private final HotspotCacheService cacheService = org.mockito.Mockito.mock(HotspotCacheService.class,
+            org.mockito.Mockito.withSettings().useConstructor(null, null, null));
 
     @Mock
     private HotspotLightIndexQueryService lightIndexQueryService;

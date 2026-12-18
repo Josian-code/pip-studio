@@ -4,14 +4,12 @@ import { apiGet, apiPostForm, apiPostJson } from "@/shared/api/request";
 
 import { createInspirationFollow, getInspirationSubscriptionDetail } from "./subscription.api";
 import {
-  createHtmlInspirationSubscription,
   createTemplateInspirationSubscription,
   importInspirationOpml,
   listInspirationDiscoveryChannels,
   listInspirationDiscoveryPlatforms,
   listPopularInspirationDiscoveryChannels,
   previewInspirationDiscoveryChannel,
-  previewHtmlInspirationSubscription,
   previewInspirationOpml,
   recognizeInspirationSubscriptionSource,
 } from "./discovery.api";
@@ -143,53 +141,18 @@ describe("inspiration subscription api", () => {
     });
   });
 
-  it("uses the unified source recognition and HTML recipe endpoints", async () => {
+  it("recognizes an RSSHub channel", async () => {
     postMock.mockResolvedValue({});
     const payload = {
       inspirationType: "article" as const,
       name: "Example",
-      url: "https://example.com/news",
+      url: "rsshub://example/news",
     };
 
     await recognizeInspirationSubscriptionSource(payload);
-    await previewHtmlInspirationSubscription({
-      ...payload,
-      itemSelector: "article",
-      linkSelector: "a",
-      titleSelector: "h2",
-    });
-    await createHtmlInspirationSubscription({
-      ...payload,
-      itemSelector: "article",
-      linkSelector: "a",
-      titleSelector: "h2",
-    });
-
     expect(postMock).toHaveBeenNthCalledWith(1, "/inspiration/subscription/source/recognize", payload, {
       timeoutMs: 120_000,
     });
-    expect(postMock).toHaveBeenNthCalledWith(
-      2,
-      "/inspiration/subscription/html/preview",
-      {
-        ...payload,
-        itemSelector: "article",
-        linkSelector: "a",
-        titleSelector: "h2",
-      },
-      { timeoutMs: 120_000 }
-    );
-    expect(postMock).toHaveBeenNthCalledWith(
-      3,
-      "/inspiration/subscription/html/create",
-      {
-        ...payload,
-        itemSelector: "article",
-        linkSelector: "a",
-        titleSelector: "h2",
-      },
-      { timeoutMs: 120_000 }
-    );
   });
 
   it("uploads OPML as multipart and submits the selected import entries", async () => {

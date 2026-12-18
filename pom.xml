@@ -208,12 +208,7 @@
             <artifactId>dnsjava</artifactId>
             <version>${dnsjava.version}</version>
         </dependency>
-        <!-- 配置化 JSON 渠道的标准 JSONPath 引擎。 -->
-        <dependency>
-            <groupId>com.jayway.jsonpath</groupId>
-            <artifactId>json-path</artifactId>
-        </dependency>
-        <!-- 编译后渠道计划和 JSONPath 的有界本地缓存。 -->
+        <!-- 依赖健康探测与媒体流的有界本地缓存。 -->
         <dependency>
             <groupId>com.github.ben-manes.caffeine</groupId>
             <artifactId>caffeine</artifactId>

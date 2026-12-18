@@ -10,19 +10,13 @@ import com.pip.studio.common.code.Code;
 import com.pip.studio.common.enums.HotspotCollectModeEnum;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.util.JsonPayloads;
-import com.pip.studio.module.external.hotspot.HotspotCollectionModeHandler;
-import com.pip.studio.module.external.hotspot.HotspotCollectionModeRegistry;
 import com.pip.studio.module.external.hotspot.HotspotFailureEvidencePayload;
 import com.pip.studio.module.external.hotspot.HotspotFetchClient;
-import com.pip.studio.module.external.hotspot.HtmlHotspotCollectionModeHandler;
-import com.pip.studio.module.external.hotspot.JsonHotspotCollectionModeHandler;
-import com.pip.studio.module.external.hotspot.RssHotspotCollectionModeHandler;
 import com.pip.studio.module.inspiration.model.dto.HotspotFailureEvidenceCandidateDTO;
 import com.pip.studio.module.inspiration.model.dto.HotspotFetchResult;
 import com.pip.studio.module.inspiration.model.dto.HotspotFetchedItem;
 import com.pip.studio.module.inspiration.model.dto.HotspotFetchChannelDTO;
 import com.pip.studio.module.inspiration.service.ops.HotspotSubscriptionProviderProperties;
-import com.pip.studio.module.inspiration.service.ops.RssHubHtmlTransform;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -48,17 +42,14 @@ public class HotspotSourceFetchService {
     }
 
     private final HotspotFetchClient hotspotFetchClient;
-    private final HotspotCollectionModeRegistry collectionModeRegistry;
     private final HotspotSubscriptionProviderProperties providerProperties;
 
     @Autowired
     public HotspotSourceFetchService(
             HotspotFetchClient hotspotFetchClient,
-            List<HotspotCollectionModeHandler> collectionModeHandlers,
             HotspotSubscriptionProviderProperties providerProperties
     ) {
         this.hotspotFetchClient = hotspotFetchClient;
-        this.collectionModeRegistry = new HotspotCollectionModeRegistry(collectionModeHandlers);
         this.providerProperties = providerProperties == null
                 ? new HotspotSubscriptionProviderProperties()
                 : providerProperties;
@@ -69,24 +60,6 @@ public class HotspotSourceFetchService {
      */
     public HotspotSourceFetchService(HotspotFetchClient hotspotFetchClient) {
         this(hotspotFetchClient, new HotspotSubscriptionProviderProperties());
-    }
-
-    /**
-     * Provider 路由测试和离线验证使用的自包含构造器。
-     */
-    public HotspotSourceFetchService(
-            HotspotFetchClient hotspotFetchClient,
-            HotspotSubscriptionProviderProperties providerProperties
-    ) {
-        this(
-                hotspotFetchClient,
-                List.of(
-                        new RssHotspotCollectionModeHandler(hotspotFetchClient),
-                        new JsonHotspotCollectionModeHandler(hotspotFetchClient),
-                        new HtmlHotspotCollectionModeHandler(hotspotFetchClient)
-                ),
-                providerProperties
-        );
     }
 
     public HotspotFetchResult fetchResult(HotspotFetchChannelDTO channel, int limit) {
@@ -106,28 +79,17 @@ public class HotspotSourceFetchService {
                                              Long userId, boolean preview) {
         HotspotFetchChannelDTO safeChannel = channel == null ? new HotspotFetchChannelDTO("") : channel;
         String collectMode = normalizedCollectMode(safeChannel.collectMode());
-        if (HotspotCollectModeEnum.isAdapterValue(collectMode)) {
-            throw new BusinessException(
-                    Code.HOTSPOT_SOURCE_REQUEST_FAILED,
-                    "adapter 模式渠道必须先由灵感模块的内置适配器完成业务路由。"
-            );
+        if (!"rss".equals(collectMode)) {
+            throw new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED, "仅支持 RSSHub 渠道");
         }
-        com.pip.studio.module.external.hotspot.model.dto.HotspotFetchChannelDTO externalRequest =
-                externalRequest(safeChannel, collectMode);
-        HotspotCollectionModeHandler handler = collectionModeRegistry.require(externalRequest.collectMode());
-        if (!handler.hasExecutableEndpoint(externalRequest)) {
-            throw new BusinessException(
-                    Code.HOTSPOT_SOURCE_REQUEST_FAILED,
-                    "热点渠道缺少可执行 rawConfigJson，sourceKey=" + JsonPayloads.text(safeChannel.sourceKey())
-            );
-        }
+        var externalRequest = externalRequest(safeChannel, collectMode);
         String batchKey = previewBatchKey(externalRequest, workspaceId, userId);
         if (!batchKey.isEmpty()) {
             var cached = previewCache.getJson(batchKey, com.pip.studio.module.external.hotspot.HotspotFetchResult.class);
             if (cached.isPresent()) return attachBusinessContext(safeChannel, cached.get(), null, !preview);
         }
         com.pip.studio.module.external.hotspot.HotspotFetchResult fetched =
-                handler.fetch(externalRequest, limit);
+                hotspotFetchClient.fetchFeed(externalRequest, limit);
         HotspotFailureEvidencePayload evidencePayload = null;
         if (fetched != null && fetched.partial()) {
             evidencePayload = hotspotFetchClient.takeFailureEvidencePayload();
@@ -146,24 +108,6 @@ public class HotspotSourceFetchService {
                 && fetched.errorCode().isBlank() && !fetched.items().isEmpty()
                 && fetched.items().size() <= limit && fetched.payloadBytes() <= 4 * 1024 * 1024) {
             previewCache.setJson(batchKey, fetched, Duration.ofMinutes(10));
-            // HTML auto-detection returns resolved selectors; confirmation submits those exact selectors.
-            var config = (ObjectNode) JsonPayloads.parseJson(externalRequest.rawConfigJson()).deepCopy();
-            JsonNode diagnostic = JsonPayloads.parseJson(fetched.diagnosticJson());
-            if ("html".equals(collectMode)) {
-                for (String field : List.of("itemSelector", "titleSelector", "urlSelector", "urlAttribute",
-                        "summarySelector", "publishedAtSelector", "publishedAtAttribute", "imageSelector", "imageAttribute")) {
-                    String resolved = diagnostic.path("resolved" + Character.toUpperCase(field.charAt(0)) + field.substring(1)).asText("");
-                    if (!resolved.isBlank()) config.put(field, resolved);
-                }
-                config.put("autoSuggestSelectors", false);
-            } else if (config.has("feedUrl") && !config.has("providerType")) {
-                String resolved = diagnostic.path("resolvedFeedUrl").asText("");
-                if (!resolved.isBlank()) config.put("feedUrl", resolved);
-            }
-            String resolvedKey = previewBatchKey(config, externalRequest, workspaceId, userId);
-            if (!resolvedKey.isBlank() && !resolvedKey.equals(batchKey)) {
-                previewCache.setJson(resolvedKey, fetched, Duration.ofMinutes(10));
-            }
         }
         return attachBusinessContext(safeChannel, fetched, evidenceCandidate, false);
     }
@@ -193,15 +137,6 @@ public class HotspotSourceFetchService {
             HotspotFetchChannelDTO channel,
             String collectMode
     ) {
-        JsonNode stored = JsonPayloads.parseJson(channel.rawConfigJson());
-        String route = stored.path("route").asText("");
-        if (!providerProperties.isNativeHtmlTransform() && "rss".equals(collectMode)
-                && "rsshub".equals(stored.path("providerType").asText()) && route.startsWith(RssHubHtmlTransform.ROUTE)) {
-            ObjectNode html = RssHubHtmlTransform.htmlConfig(route, channel.sourceName());
-            return new com.pip.studio.module.external.hotspot.model.dto.HotspotFetchChannelDTO(
-                    channel.sourceKey(), html.path("sourceName").asText(), "html", html.path("pageUrl").asText(),
-                    html.toString(), channel.sourceTimezone());
-        }
         HotspotSubscriptionProviderProperties.ResolvedProviderConfig runtimeProviderConfig =
                 providerProperties.resolveRuntimeProviderConfig(channel.rawConfigJson());
         String runtimeConfigJson = runtimeProviderConfig.configJson();
@@ -227,12 +162,13 @@ public class HotspotSourceFetchService {
     boolean hasExecutableConfig(HotspotFetchChannelDTO channel) {
         HotspotFetchChannelDTO safeChannel = channel == null ? new HotspotFetchChannelDTO("") : channel;
         String collectMode = normalizedCollectMode(safeChannel.collectMode());
-        if (HotspotCollectModeEnum.isAdapterValue(collectMode)
-                || !collectionModeRegistry.supports(collectMode)) {
+        if (!"rss".equals(collectMode)) return false;
+        try {
+            externalRequest(safeChannel, collectMode);
+            return true;
+        } catch (BusinessException ex) {
             return false;
         }
-        var request = externalRequest(safeChannel, collectMode);
-        return collectionModeRegistry.require(request.collectMode()).hasExecutableEndpoint(request);
     }
 
     private HotspotFetchResult attachBusinessContext(
@@ -250,9 +186,11 @@ public class HotspotSourceFetchService {
         )
                 : fetched;
         ChannelBusinessContext context = businessContext(channel);
-        List<HotspotFetchedItem> items = safeResult.items().stream()
-                .map(item -> attachBusinessContext(item, context, safeResult.fetchedAt()))
-                .toList();
+        boolean ranking = "feed_order".equals(JsonPayloads.parseJson(channel.rawConfigJson()).path("rankingOrder").asText());
+        List<HotspotFetchedItem> items = new java.util.ArrayList<>(safeResult.items().size());
+        for (var item : safeResult.items()) {
+            items.add(attachBusinessContext(item, context, safeResult.fetchedAt(), ranking ? items.size() + 1 : 0));
+        }
         String diagnosticJson = safeResult.diagnosticJson();
         if (fromPreview && JsonPayloads.parseJson(diagnosticJson) instanceof ObjectNode diagnostic) {
             // A bounded first page is not proof the whole feed was consumed.
@@ -314,7 +252,7 @@ public class HotspotSourceFetchService {
     private HotspotFetchedItem attachBusinessContext(
             com.pip.studio.module.external.hotspot.HotspotFetchedItem item,
             ChannelBusinessContext context,
-            String fetchedAt
+            String fetchedAt, int feedRank
     ) {
         if (item == null) {
             return null;
@@ -354,8 +292,8 @@ public class HotspotSourceFetchService {
                 context.sourceTimezone(),
                 context.queryMatched(),
                 item.externalId(),
-                item.rankNo(),
-                item.rankConfidence(),
+                feedRank > 0 ? feedRank : item.rankNo(),
+                feedRank > 0 ? 1D : item.rankConfidence(),
                 context.sourceTopN(),
                 item.rawHeatText(),
                 item.metricType(),

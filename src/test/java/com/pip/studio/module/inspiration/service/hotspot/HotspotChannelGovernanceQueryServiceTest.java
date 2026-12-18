@@ -100,7 +100,7 @@ class HotspotChannelGovernanceQueryServiceTest {
                 .containsExactly("daily", "bbc");
         InspirationNewsPlatformDTO first = result.getItems().getFirst();
         assertThat(first.getChannelKeys()).containsExactly("daily-news", "daily-video");
-        assertThat(first.getCollectModes()).containsExactly("adapter", "json");
+        assertThat(first.getCollectModes()).containsExactly("rss");
         assertThat(first.getActiveHotspotCount()).isEqualTo(3);
         assertThat(first.getCoverCoverageRate()).isEqualTo(67);
     }
@@ -196,7 +196,7 @@ class HotspotChannelGovernanceQueryServiceTest {
         row.setLanguageOverride("zh-Hans");
         row.setTimezoneOverride("Asia/Shanghai");
         row.setContentType("media");
-        row.setCollectMode("json");
+        row.setCollectMode("rss");
         row.setAuthMode("none");
         row.setEntryType("executable_channel");
         row.setCollectPolicy("on_follow");
@@ -241,10 +241,10 @@ class HotspotChannelGovernanceQueryServiceTest {
                 """);
         row.setLastStatus("succeeded");
         when(channelMapper.listGovernanceChannels(
-                null, null, "daily", "active", "global", "json", "", "", "", "", "", "", "", "", "", "", "news", 25, 50
+                null, null, "daily", "active", "global", "rss", "", "", "", "", "", "", "", "", "", "", "news", 25, 50
         )).thenReturn(List.of(row));
         when(channelMapper.countGovernanceChannels(
-                null, null, "daily", "active", "global", "json", "", "", "", "", "", "", "", "", "", "", "news"
+                null, null, "daily", "active", "global", "rss", "", "", "", "", "", "", "", "", "", "", "news"
         )).thenReturn(501L);
 
         HotspotChannelGovernanceQueryService service = service();
@@ -253,7 +253,7 @@ class HotspotChannelGovernanceQueryServiceTest {
                 .platformKey("daily")
                 .status("active")
                 .region("global")
-                .collectMode("json")
+                .collectMode("rss")
                 .keyword("news")
                 .limit(25)
                 .offset(50)
@@ -280,7 +280,7 @@ class HotspotChannelGovernanceQueryServiceTest {
         assertThat(item.getFailureEvidenceSizeBytes()).isEqualTo(4096L);
         assertThat(item.getRecoveryAvailable()).isTrue();
         verify(channelMapper).listGovernanceChannels(
-                null, null, "daily", "active", "global", "json", "", "", "", "", "", "", "", "", "", "", "news", 25, 50
+                null, null, "daily", "active", "global", "rss", "", "", "", "", "", "", "", "", "", "", "news", 25, 50
         );
     }
 
@@ -296,7 +296,7 @@ class HotspotChannelGovernanceQueryServiceTest {
         row.setCatalogVisible(true);
         row.setVersion(1L);
         row.setChannelKeysJson("[\"daily-news\",\"daily-video\"]");
-        row.setCollectModesJson("[\"adapter\",\"json\"]");
+        row.setCollectModesJson("[\"rss\"]");
         row.setChannelTypesJson("[\"media\"]");
         row.setChannelCount(2);
         row.setExecutableChannelCount(2);

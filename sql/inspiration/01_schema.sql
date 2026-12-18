@@ -88,7 +88,7 @@ CREATE TABLE tb_inspiration_channel (
     f_channel_description text NOT NULL DEFAULT '',
     f_icon_source_url text,
     f_icon_storage_key text,
-    f_source_kind varchar(32) NOT NULL DEFAULT 'custom',
+    f_source_kind varchar(32) NOT NULL DEFAULT 'rss',
     f_hotlist_enabled boolean NOT NULL DEFAULT false,
     f_subscription_enabled boolean NOT NULL DEFAULT false,
     f_recommended_inspiration_type varchar(32) NOT NULL DEFAULT 'article',
@@ -146,7 +146,7 @@ CREATE TABLE tb_inspiration_channel (
     f_update_time timestamp without time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-COMMENT ON TABLE tb_inspiration_channel IS '统一灵感渠道表，保存热榜渠道、系统 RSS、用户自定义 RSS、Workspace 网页转 RSS 和参数模板';
+COMMENT ON TABLE tb_inspiration_channel IS '统一灵感渠道表，保存热榜渠道、系统 RSS、用户自定义 RSS 和参数模板';
 COMMENT ON COLUMN tb_inspiration_channel.f_source_scope IS '来源归属：system 或 workspace';
 COMMENT ON COLUMN tb_inspiration_channel.f_workspace_id IS 'Workspace 自定义渠道所属 Workspace ID';
 COMMENT ON COLUMN tb_inspiration_channel.f_creator_user_id IS 'Workspace 自定义渠道创建用户 ID';
@@ -156,15 +156,15 @@ COMMENT ON COLUMN tb_inspiration_channel.f_channel_name IS '渠道展示名称';
 COMMENT ON COLUMN tb_inspiration_channel.f_channel_description IS '渠道简介、订阅发现说明或模板说明';
 COMMENT ON COLUMN tb_inspiration_channel.f_icon_source_url IS '渠道或 Feed 图标原始地址';
 COMMENT ON COLUMN tb_inspiration_channel.f_icon_storage_key IS '已归档渠道图标对象存储 key';
-COMMENT ON COLUMN tb_inspiration_channel.f_source_kind IS '真实来源类型：rss、json、html、custom；与执行模式分离';
+COMMENT ON COLUMN tb_inspiration_channel.f_source_kind IS '真实来源类型：rss；与执行模式分离';
 COMMENT ON COLUMN tb_inspiration_channel.f_hotlist_enabled IS '是否进入热榜发现链路；热榜型 RSS 与其他热榜来源都使用该能力标记';
-COMMENT ON COLUMN tb_inspiration_channel.f_subscription_enabled IS '是否进入订阅链路；source_kind=rss 可用，受控 Workspace 网页转 RSS 使用 source_kind=html 且 meta.htmlToRss=true';
+COMMENT ON COLUMN tb_inspiration_channel.f_subscription_enabled IS '是否进入订阅链路，仅支持 RSS 渠道';
 COMMENT ON COLUMN tb_inspiration_channel.f_recommended_inspiration_type IS '频道推荐灵感类型：article、social、image、video、audio；仅用于系统目录分类和订阅默认值，用户最终选择保存在关注表';
-COMMENT ON COLUMN tb_inspiration_channel.f_entry_type IS '目录类型：executable_channel、route_template、bridge_template、account_template';
+COMMENT ON COLUMN tb_inspiration_channel.f_entry_type IS '目录类型：executable_channel、route_template、account_template';
 COMMENT ON COLUMN tb_inspiration_channel.f_is_primary_hotlist IS '是否为平台主榜，每个平台最多一个';
 COMMENT ON COLUMN tb_inspiration_channel.f_template_channel_id IS '参数实例来源模板渠道 ID';
-COMMENT ON COLUMN tb_inspiration_channel.f_template_version IS '模板或不可变网页转 RSS 配方版本，普通频道使用 none';
-COMMENT ON COLUMN tb_inspiration_channel.f_instance_parameter_hash IS '模板实例参数或网页转 RSS 配方身份 SHA-256';
+COMMENT ON COLUMN tb_inspiration_channel.f_template_version IS '模板版本，普通频道使用 none';
+COMMENT ON COLUMN tb_inspiration_channel.f_instance_parameter_hash IS '模板实例参数身份 SHA-256';
 COMMENT ON COLUMN tb_inspiration_channel.f_region_override IS '渠道区域标记；按渠道自身来源填写，不依赖平台默认值';
 COMMENT ON COLUMN tb_inspiration_channel.f_language_override IS '渠道语言标记；按渠道自身内容填写，不依赖平台默认值';
 COMMENT ON COLUMN tb_inspiration_channel.f_timezone_override IS '渠道 IANA 时区标记；按渠道自身时间语义填写，不依赖平台默认值';
@@ -172,17 +172,17 @@ COMMENT ON COLUMN tb_inspiration_channel.f_hotlist_catalog_visible IS '是否在
 COMMENT ON COLUMN tb_inspiration_channel.f_subscription_catalog_visible IS '是否在订阅目录和订阅发现页可见';
 COMMENT ON COLUMN tb_inspiration_channel.f_followable IS '是否允许用户关注或订阅';
 COMMENT ON COLUMN tb_inspiration_channel.f_collect_policy IS '采集策略：always、on_follow、manual';
-COMMENT ON COLUMN tb_inspiration_channel.f_collect_mode IS '采集模式：rss、json、html、adapter';
+COMMENT ON COLUMN tb_inspiration_channel.f_collect_mode IS '采集模式：rss';
 COMMENT ON COLUMN tb_inspiration_channel.f_adapter_code IS '采集 adapter code';
 COMMENT ON COLUMN tb_inspiration_channel.f_auth_mode IS '认证模式：none、api_key、bearer_token、basic、cookie、preflight_cookie、manual_cookie、oauth2、custom';
 COMMENT ON COLUMN tb_inspiration_channel.f_source_url IS '最终规范采集地址';
-COMMENT ON COLUMN tb_inspiration_channel.f_source_url_hash IS '来源稳定身份 SHA-256；RSS 和网页转 RSS 都使用规范来源 URL';
+COMMENT ON COLUMN tb_inspiration_channel.f_source_url_hash IS '来源稳定身份 SHA-256；使用规范 RSSHub 来源地址';
 COMMENT ON COLUMN tb_inspiration_channel.f_home_url IS '用户打开的渠道主页';
 COMMENT ON COLUMN tb_inspiration_channel.f_template_schema_json IS '参数模板 JSON schema';
 COMMENT ON COLUMN tb_inspiration_channel.f_config_schema_version IS '采集配置结构版本';
 COMMENT ON COLUMN tb_inspiration_channel.f_config_status IS '配置状态：ready、incomplete、invalid';
 COMMENT ON COLUMN tb_inspiration_channel.f_config_hash IS '影响采集结果的规范配置 SHA-256';
-COMMENT ON COLUMN tb_inspiration_channel.f_config_json IS '请求、解析、分页和字段映射配置';
+COMMENT ON COLUMN tb_inspiration_channel.f_config_json IS 'RSSHub 路由和采集配置';
 COMMENT ON COLUMN tb_inspiration_channel.f_credential_profile_key IS '凭据引用 key，不保存明文凭据';
 COMMENT ON COLUMN tb_inspiration_channel.f_fetch_checkpoint_json IS 'ETag、Last-Modified、cursor 和 commit SHA 等增量游标';
 COMMENT ON COLUMN tb_inspiration_channel.f_refresh_interval_seconds IS '渠道采集间隔秒';
@@ -207,7 +207,7 @@ CREATE INDEX idx_tb_inspiration_channel_recovery
     WHERE f_deleted = 0;
 COMMENT ON COLUMN tb_inspiration_channel.f_heat_weight IS '渠道热度权重，承载榜单类型和渠道质量差异；默认 1，不得复用目录排序权重';
 COMMENT ON COLUMN tb_inspiration_channel.f_sort_weight IS '目录展示排序';
-COMMENT ON COLUMN tb_inspiration_channel.f_meta_json IS '参考项目、机构标签、customRss、htmlToRss 和配方版本等低频扩展信息';
+COMMENT ON COLUMN tb_inspiration_channel.f_meta_json IS '参考项目、机构标签、customRss等低频扩展信息';
 COMMENT ON COLUMN tb_inspiration_channel.f_operator_user_id IS '最近操作用户 ID';
 
 CREATE UNIQUE INDEX ux_tb_inspiration_channel_system_key
@@ -444,7 +444,7 @@ CREATE TABLE tb_inspiration_channel_item (
     f_update_time timestamp without time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-COMMENT ON TABLE tb_inspiration_channel_item IS '渠道内容事实表，保存热榜、RSS、JSON、HTML、adapter 和导入渠道内去重后的当前事实';
+COMMENT ON TABLE tb_inspiration_channel_item IS '渠道内容事实表，保存热榜、订阅和导入渠道内去重后的当前事实';
 COMMENT ON COLUMN tb_inspiration_channel_item.f_channel_id IS '所属渠道 ID';
 COMMENT ON COLUMN tb_inspiration_channel_item.f_workspace_id IS 'Workspace 私有渠道事实所属 Workspace ID，系统渠道事实为空';
 COMMENT ON COLUMN tb_inspiration_channel_item.f_channel_item_key IS '渠道内稳定条目 key';
@@ -1038,7 +1038,7 @@ CREATE TABLE tb_inspiration_config_profile (
 );
 
 COMMENT ON TABLE tb_inspiration_config_profile IS '灵感采集、归一化、热度、行业、质量、保留和订阅规则不可变版本表';
-COMMENT ON COLUMN tb_inspiration_config_profile.f_config_type IS '配置类型：collection、dedup、heat、industry、quality、retention、subscription、html_recipe';
+COMMENT ON COLUMN tb_inspiration_config_profile.f_config_type IS '配置类型：collection、dedup、heat、industry、quality、retention、subscription';
 COMMENT ON COLUMN tb_inspiration_config_profile.f_scope_type IS '作用域类型：global、platform、channel、inspiration_type';
 COMMENT ON COLUMN tb_inspiration_config_profile.f_scope_key IS '作用域稳定 key';
 COMMENT ON COLUMN tb_inspiration_config_profile.f_config_version IS '不可变配置版本号';

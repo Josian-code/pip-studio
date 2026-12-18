@@ -195,32 +195,21 @@ const capability = computed({
 const sourceLabel = computed(() => {
   if (!executable.value) return labelOf(form.entryType);
   if (templateInstance.value) return '模板实例';
-  if (configSchema.value?.htmlToRss) return 'HTML 转 RSS';
-  if (form.adapterCode === 'json_multi_source_adapter') return '多来源聚合';
-  if (form.adapterCode === 'rss_hotlist_adapter') return 'RSS 热榜';
-  return `${labelOf(form.collectMode)}${form.hotlistEnabled ? '热榜' : '订阅'}`;
+  return form.hotlistEnabled ? 'RSSHub 热榜' : 'RSSHub 订阅';
 });
-const sourceAddressLabel = computed(() =>
-  form.collectMode === 'html'
-    ? '网页地址'
-    : form.collectMode === 'rss' || form.adapterCode === 'rss_hotlist_adapter'
-      ? 'Feed 地址'
-      : '请求地址',
-);
+const sourceAddressLabel = 'RSSHub 地址';
 const configGroups = computed(() => {
   const fields = configSchema.value?.fields || [];
   const primary = fields.filter(
     (field) =>
       !executable.value ||
       field.required ||
-      (field.configured && !field.writeOnly) ||
-      (form.adapterCode === 'json_multi_source_adapter' &&
-        field.fieldKey === 'sources'),
+      (field.configured && !field.writeOnly),
   );
   return [
     {
       key: 'main',
-      title: executable.value ? '当前解析规则' : '模板来源',
+      title: executable.value ? '当前采集配置' : '模板来源',
       fields: primary,
     },
     {
@@ -998,14 +987,11 @@ onBeforeUnmount(() => {
                   /></template>
                   <Input
                     v-model:value="form.sourceUrl"
-                    :disabled="
-                      templateInstance ||
-                      form.adapterCode === 'json_multi_source_adapter'
-                    "
+                    :disabled="templateInstance"
                     :placeholder="
                       configSchema?.sourceUrlConfigured
                         ? '已配置，留空保持原地址'
-                        : 'https://...'
+                        : 'rsshub://...'
                     "
                   />
                   <div

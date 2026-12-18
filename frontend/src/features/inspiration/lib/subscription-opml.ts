@@ -11,7 +11,7 @@ export function subscriptionOpml(follows: InspirationFollow[]) {
   const body = root.appendChild(document.createElement("body"));
   const folders = new Map<string, Element>();
   for (const follow of follows) {
-    if (follow.followScene !== "subscription" || follow.sourceKind === "html" || !follow.sourceUrl) continue;
+    if (follow.followScene !== "subscription" || !follow.sourceUrl?.startsWith("rsshub://")) continue;
     let parent: Element = body;
     let path = "";
     for (const name of (follow.category || "").split(" / ").filter(Boolean)) {

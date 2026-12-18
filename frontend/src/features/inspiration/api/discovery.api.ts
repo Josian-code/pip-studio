@@ -11,8 +11,6 @@ import type {
   InspirationDiscoveryPlatform,
   InspirationDiscoveryPlatformQuery,
   InspirationFollow,
-  InspirationHtmlSubscriptionInput,
-  InspirationHtmlSubscriptionPreview,
   InspirationOpmlImportInput,
   InspirationOpmlImportResult,
   InspirationOpmlPreview,
@@ -91,7 +89,7 @@ export function validateCustomInspirationSubscription(payload: InspirationCustom
 }
 
 /**
- * 智能识别 Feed 地址或普通网站，未发现 Feed 时返回 HTML 转 RSS 建议。
+ * 预览 RSSHub 订阅来源。
  */
 export function recognizeInspirationSubscriptionSource(payload: InspirationCustomSubscriptionInput) {
   return apiPostJson<InspirationSourceRecognition>(
@@ -106,24 +104,6 @@ export function recognizeInspirationSubscriptionSource(payload: InspirationCusto
  */
 export function createCustomInspirationSubscription(payload: InspirationCustomSubscriptionInput) {
   return apiPostJson<InspirationFollow>("/inspiration/subscription/custom/create", payload, SOURCE_REQUEST_OPTIONS);
-}
-
-/**
- * 预览网页转 RSS 配方，selector 为空时由后端自动建议。
- */
-export function previewHtmlInspirationSubscription(payload: InspirationHtmlSubscriptionInput) {
-  return apiPostJson<InspirationHtmlSubscriptionPreview>(
-    "/inspiration/subscription/html/preview",
-    payload,
-    SOURCE_REQUEST_OPTIONS
-  );
-}
-
-/**
- * 创建 Workspace 私有网页转 RSS 频道。
- */
-export function createHtmlInspirationSubscription(payload: InspirationHtmlSubscriptionInput) {
-  return apiPostJson<InspirationFollow>("/inspiration/subscription/html/create", payload, SOURCE_REQUEST_OPTIONS);
 }
 
 /**

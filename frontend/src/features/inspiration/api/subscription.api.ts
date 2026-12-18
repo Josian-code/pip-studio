@@ -33,8 +33,6 @@ export type {
   InspirationDiscoveryPlatform,
   InspirationDiscoveryPlatformQuery,
   InspirationFollow,
-  InspirationHtmlSubscriptionInput,
-  InspirationHtmlSubscriptionPreview,
   InspirationImageMediaItem,
   InspirationImageMediaPage,
   InspirationImageMediaQuery,

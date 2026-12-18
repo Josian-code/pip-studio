@@ -1,7 +1,6 @@
 package com.pip.studio.module.inspiration.service.hotspot;
 
 import com.pip.studio.common.exception.BusinessException;
-import com.pip.studio.common.util.JsonPayloads;
 import com.pip.studio.module.external.hotspot.HotspotFetchClient;
 import com.pip.studio.module.inspiration.model.dto.HotspotFetchResult;
 import com.pip.studio.module.inspiration.model.dto.HotspotFetchedItem;
@@ -11,6 +10,7 @@ import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import com.pip.studio.common.util.JsonPayloads;
 
 import java.util.List;
 
@@ -25,10 +25,35 @@ import static org.mockito.Mockito.when;
 
 class HotspotSourceFetchServiceTest {
 
+    @ParameterizedTest
+    @ValueSource(strings = {"https://rsshub.example/twitter/user/example", "https://fxtwitter.com/example/feed.xml"})
+    void previewsAndRefreshesPlainXTimelinesDirectlyWithOnlyMatchingFeedCheckpoints(String previousFeed) {
+        var client = mock(HotspotFetchClient.class);
+        var service = new HotspotSourceFetchService(client);
+        String publicFeed = "https://fxtwitter.com/example/feed.xml";
+        var channel = channel("rss", """
+                {"providerType":"rsshub","route":"/twitter/user/example","sourceName":"X account",
+                 "headers":{"X-Provider":"private"},
+                 "fetchCheckpoint":{"resolvedFeedUrl":"%s","etag":"previous"}}
+                """.formatted(previousFeed));
+        var context = WorkspaceRequestContext.builder().workspaceId(10L).operatorUserId(20L).build();
+        when(client.fetchFeed(any(), eq(5))).thenAnswer(call -> {
+            com.pip.studio.module.external.hotspot.model.dto.HotspotFetchChannelDTO request = call.getArgument(0);
+            var config = JsonPayloads.parseJson(request.rawConfigJson());
+            assertThat(config.path("feedUrl").asText()).isEqualTo(publicFeed);
+            assertThat(config.path("headers").has("X-Provider")).isFalse();
+            assertThat(request.trustedPrivateNetworkOrigin()).isEmpty();
+            assertThat(config.has("fetchCheckpoint")).isEqualTo(publicFeed.equals(previousFeed));
+            return com.pip.studio.module.external.hotspot.HotspotFetchResult.success(request, List.of(externalItem()), "", false);
+        });
+        assertThat(service.previewResult(context, channel, 5).items()).hasSize(1);
+        assertThat(service.fetchResult(channel, 5).items()).hasSize(1);
+    }
+
     @Test
     void firstFollowReusesPreviewButOrdinaryRefreshFetchesAgain() {
         var client = mock(HotspotFetchClient.class);
-        var service = new HotspotSourceFetchService(client);
+        var service = rssHubService(client);
         var cache = mock(com.pip.studio.module.inspiration.service.ops.HotspotCacheService.class);
         service.setPreviewCache(cache);
         var stored = new java.util.HashMap<String, com.pip.studio.module.external.hotspot.HotspotFetchResult>();
@@ -39,7 +64,7 @@ class HotspotSourceFetchServiceTest {
             stored.put(call.getArgument(0), call.getArgument(1));
             return null;
         }).when(cache).setJson(any(), any(), any());
-        var channel = channel("rss", "{\"feedUrl\":\"https://example.com/feed\"}");
+        var channel = channel("rss", "{\"providerType\":\"rsshub\",\"route\":\"/test/feed\"}");
         var response = com.pip.studio.module.external.hotspot.HotspotFetchResult.success(
                 externalRequest(channel), List.of(externalItem()), "", false);
         when(client.fetchFeed(any(), eq(30))).thenReturn(response);
@@ -69,11 +94,8 @@ class HotspotSourceFetchServiceTest {
 
         assertThatThrownBy(() -> service.fetchResult(channel, 10))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("adapter 模式渠道");
+                .hasMessageContaining("仅支持 RSSHub 渠道");
         verify(client, never()).fetchFeed(any(), eq(10));
-        verify(client, never()).fetchJsonApi(any(), eq(10));
-        verify(client, never()).fetchHtml(any(), eq(10));
-        verify(client, never()).fetchBridgeFeed(any(), eq(10));
     }
 
     @Test
@@ -91,149 +113,26 @@ class HotspotSourceFetchServiceTest {
         assertThat(service.hasExecutableConfig(channel)).isFalse();
         assertThatThrownBy(() -> service.fetchResult(channel, 10))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("缺少可执行 rawConfigJson");
-        verify(client, never()).fetchJsonApi(any(), eq(10));
+                .hasMessageContaining("仅支持 RSSHub 渠道");
+        verify(client, never()).fetchFeed(any(), eq(10));
     }
 
     @Test
     void partialSuccessStillPreservesResponseEvidence() {
         HotspotFetchClient client = mock(HotspotFetchClient.class);
-        var request = channel("json", "{\"apiUrl\":\"https://example.com/api/hot\"}");
-        when(client.fetchJsonApi(any(), eq(12))).thenReturn(
+        var request = channel("rss", "{\"providerType\":\"rsshub\",\"route\":\"/test/feed\"}");
+        when(client.fetchFeed(any(), eq(12))).thenReturn(
                 com.pip.studio.module.external.hotspot.HotspotFetchResult.success(
                         externalRequest(request), List.of(externalItem()), "parse", true));
         byte[] bytes = "partial response".getBytes(java.nio.charset.StandardCharsets.UTF_8);
         when(client.takeFailureEvidencePayload()).thenReturn(
                 new com.pip.studio.module.external.hotspot.HotspotFailureEvidencePayload(bytes, "application/json"));
 
-        var result = new HotspotSourceFetchService(client).fetchResult(request, 12);
+        var result = rssHubService(client).fetchResult(request, 12);
 
         assertThat(result.failureEvidenceCandidate().payloadBytes()).isEqualTo(bytes);
         verify(client).takeFailureEvidencePayload();
         verify(client, never()).clearResponseEvidence();
-    }
-
-    @Test
-    void routesJsonAndAttachesBusinessContextOutsideExternal() {
-        HotspotFetchClient client = mock(HotspotFetchClient.class);
-        HotspotSourceFetchService service = new HotspotSourceFetchService(client);
-        HotspotFetchChannelDTO channel = channel(
-                "json",
-                """
-                        {
-                          "apiUrl":"https://example.com/api/hot",
-                          "platformKey":"example",
-                          "boardKey":"daily",
-                          "collectionMode":"hot_list",
-                          "timeWindow":"24h",
-                          "region":"global",
-                          "language":"en",
-                          "mediaType":"article",
-                          "sourceTopN":30,
-                          "sourceTimezone":"UTC",
-                          "queryMatched":true
-                        }
-                        """
-        );
-        com.pip.studio.module.external.hotspot.HotspotFetchedItem externalItem = externalItem();
-        when(client.fetchJsonApi(any(), eq(12))).thenReturn(
-                com.pip.studio.module.external.hotspot.HotspotFetchResult.success(
-                        externalRequest(channel),
-                        List.of(externalItem),
-                        "",
-                        false
-                )
-        );
-
-        HotspotFetchResult result = service.fetchResult(channel, 12);
-
-        verify(client).clearResponseEvidence();
-        verify(client, never()).takeFailureEvidencePayload();
-        assertThat(result.channelId()).isEqualTo(901L);
-        assertThat(result.sourceKind()).isEqualTo("json");
-        assertThat(result.hotlistEnabled()).isFalse();
-        assertThat(result.subscriptionEnabled()).isTrue();
-        assertThat(result.inspirationType()).isEqualTo("article");
-        HotspotFetchedItem item = result.items().getFirst();
-        assertThat(item.platformKey()).isEqualTo("example");
-        assertThat(item.sourceKey()).isEqualTo("example-source");
-        assertThat(item.boardKey()).isEqualTo("daily");
-        assertThat(item.timeWindow()).isEqualTo("24h");
-        assertThat(item.region()).isEqualTo("global");
-        assertThat(item.language()).isEqualTo("en");
-        assertThat(item.mediaType()).isEqualTo("article");
-        assertThat(item.sourceTopN()).isEqualTo(30);
-        assertThat(item.sourceTimezone()).isEqualTo("UTC");
-        assertThat(item.queryMatched()).isTrue();
-        assertThat(item.sourceItemKey()).startsWith("example-source:external:");
-        verify(client).fetchJsonApi(
-                org.mockito.ArgumentMatchers.argThat(request ->
-                        "example-source".equals(request.sourceKey())
-                                && "json".equals(request.collectMode())
-                                && "UTC".equals(request.sourceTimezone())
-                ),
-                eq(12)
-        );
-    }
-
-    @Test
-    void routesBridgeFeedInBusinessService() {
-        HotspotFetchClient client = mock(HotspotFetchClient.class);
-        HotspotSourceFetchService service = new HotspotSourceFetchService(client);
-        HotspotFetchChannelDTO channel = channel(
-                "rss",
-                """
-                        {
-                          "bridgeBaseUrl":"https://rsshub.example.com",
-                          "route":"/example/hot"
-                        }
-                        """
-        );
-        when(client.fetchBridgeFeed(any(), eq(5))).thenReturn(
-                com.pip.studio.module.external.hotspot.HotspotFetchResult.success(
-                        externalRequest(channel),
-                        List.of(),
-                        "",
-                        false
-                )
-        );
-
-        service.fetchResult(channel, 5);
-
-        verify(client).fetchBridgeFeed(
-                org.mockito.ArgumentMatchers.argThat(request ->
-                        "example-source".equals(request.sourceKey())
-                                && "rss".equals(request.collectMode())
-                ),
-                eq(5)
-        );
-        verify(client, never()).fetchFeed(any(), eq(5));
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"https://rsshub.example/twitter/user/example", "https://fxtwitter.com/example/feed.xml"})
-    void previewsAndRefreshesPlainXTimelinesDirectlyWithOnlyMatchingFeedCheckpoints(String previousFeed) {
-        var client = mock(HotspotFetchClient.class);
-        var service = new HotspotSourceFetchService(client);
-        String publicFeed = "https://fxtwitter.com/example/feed.xml";
-        var channel = channel("rss", """
-                {"providerType":"rsshub","route":"/twitter/user/example","sourceName":"X account",
-                 "headers":{"X-Provider":"private"},
-                 "fetchCheckpoint":{"resolvedFeedUrl":"%s","etag":"previous"}}
-                """.formatted(previousFeed));
-        var context = WorkspaceRequestContext.builder().workspaceId(10L).operatorUserId(20L).build();
-        when(client.fetchFeed(any(), eq(5))).thenAnswer(call -> {
-            com.pip.studio.module.external.hotspot.model.dto.HotspotFetchChannelDTO request = call.getArgument(0);
-            var config = JsonPayloads.parseJson(request.rawConfigJson());
-            assertThat(config.path("feedUrl").asText()).isEqualTo(publicFeed);
-            assertThat(config.path("headers").has("X-Provider")).isFalse();
-            assertThat(request.trustedPrivateNetworkOrigin()).isEmpty();
-            assertThat(config.has("fetchCheckpoint")).isEqualTo(publicFeed.equals(previousFeed));
-            return com.pip.studio.module.external.hotspot.HotspotFetchResult.success(request, List.of(externalItem()), "", false);
-        });
-        assertThat(service.previewResult(context, channel, 5).items()).hasSize(1);
-        assertThat(service.fetchResult(channel, 5).items()).hasSize(1);
-        verify(client, never()).fetchBridgeFeed(any(), eq(5));
     }
 
     @Test
@@ -248,12 +147,11 @@ class HotspotSourceFetchServiceTest {
                         {
                           "providerType":"rsshub",
                           "route":"/github/trending/daily",
-                          "feedKind":"hotlist",
-                          "bridgeType":"rsshub"
+                          "feedKind":"hotlist"
                         }
                         """
         );
-        when(client.fetchBridgeFeed(any(), eq(5))).thenReturn(
+        when(client.fetchFeed(any(), eq(5))).thenReturn(
                 com.pip.studio.module.external.hotspot.HotspotFetchResult.success(
                         externalRequest(channel),
                         List.of(),
@@ -264,7 +162,7 @@ class HotspotSourceFetchServiceTest {
 
         service.fetchResult(channel, 5);
 
-        verify(client).fetchBridgeFeed(
+        verify(client).fetchFeed(
                 org.mockito.ArgumentMatchers.argThat(request ->
                         request.rawConfigJson().contains(
                                 "\"feedUrl\":\"https://rsshub.example.com/github/trending/daily\""
@@ -278,41 +176,10 @@ class HotspotSourceFetchServiceTest {
         );
     }
 
-    @Test
-    void doesNotTrustUserSuppliedDirectFeedEvenWhenBridgeTypeIsSpoofed() {
-        HotspotFetchClient client = mock(HotspotFetchClient.class);
-        HotspotSubscriptionProviderProperties properties = new HotspotSubscriptionProviderProperties();
-        properties.setRsshubBaseUrl("http://127.0.0.1:1200");
-        HotspotSourceFetchService service = new HotspotSourceFetchService(client, properties);
-        HotspotFetchChannelDTO channel = channel(
-                "rss",
-                """
-                        {
-                          "providerType":"rsshub",
-                          "bridgeType":"rsshub",
-                          "feedUrl":"http://127.0.0.1:1200/github/trending/daily"
-                        }
-                        """
-        );
-        when(client.fetchBridgeFeed(any(), eq(5))).thenReturn(
-                com.pip.studio.module.external.hotspot.HotspotFetchResult.success(
-                        externalRequest(channel),
-                        List.of(),
-                        "",
-                        false
-                )
-        );
-
-        service.fetchResult(channel, 5);
-
-        verify(client).fetchBridgeFeed(
-                org.mockito.ArgumentMatchers.argThat(request ->
-                        request.trustedPrivateNetworkOrigin().isBlank()
-                                && request.trustedProviderResponseTimeoutMillis() == 0
-                                && request.trustedProviderRequestTimeoutMillis() == 0
-                ),
-                eq(5)
-        );
+    private HotspotSourceFetchService rssHubService(HotspotFetchClient client) {
+        var properties = new HotspotSubscriptionProviderProperties();
+        properties.setRsshubBaseUrl("http://rsshub:1200");
+        return new HotspotSourceFetchService(client, properties);
     }
 
     private HotspotFetchChannelDTO channel(String collectMode, String config) {

@@ -177,7 +177,6 @@ export function createIdeasState(): IdeasState {
     hotspotDetailLoading: false,
     hotspotDetailError: "",
     hotspotDetail: null,
-    hotspotSourceContentLoading: false,
     hotspotSourceDetail: null,
     hotspotSourceError: "",
     hotspotSourceItemId: undefined,

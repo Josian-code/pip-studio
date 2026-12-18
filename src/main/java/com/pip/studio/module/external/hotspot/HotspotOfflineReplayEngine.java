@@ -3,12 +3,12 @@ package com.pip.studio.module.external.hotspot;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.pip.studio.common.code.Code;
+import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.exception.BaseException;
 import com.pip.studio.common.util.JsonPayloads;
 import com.pip.studio.module.external.hotspot.model.dto.HotspotFetchChannelDTO;
 import org.springframework.stereotype.Component;
 
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -28,15 +28,6 @@ public class HotspotOfflineReplayEngine {
      */
     public static final String PARSER_CURRENT = "current";
     /**
-     * Feed 旧 DOM 解析器版本名称，只用于差分测试。
-     */
-    public static final String PARSER_LEGACY = "legacy";
-    /**
-     * Adapter 标准条目证据格式。
-     */
-    public static final String STANDARD_ADAPTER_REPLAY = "standard-items-v1";
-
-    /**
      * 对固定字节执行完全离线回放。
      *
      * @param request 回放请求
@@ -45,15 +36,10 @@ public class HotspotOfflineReplayEngine {
     public ReplayResult replay(ReplayRequest request) {
         ReplayRequest safeRequest = request == null ? ReplayRequest.empty() : request;
         try {
-            List<HotspotFetchedItem> items = switch (safeRequest.collectMode()) {
-                case "rss" -> replayFeed(safeRequest);
-                case "json" -> replayJson(safeRequest);
-                case "html" -> replayHtml(safeRequest);
-                case "adapter" -> replayAdapter(safeRequest);
-                default -> throw new IllegalArgumentException(
-                        "不支持的离线回放模式：" + safeRequest.collectMode()
-                );
-            };
+            if (!"rss".equals(safeRequest.collectMode())) {
+                throw new BusinessException(Code.HOTSPOT_SOURCE_PARSE_FAILED, "只能回放 RSSHub Feed");
+            }
+            List<HotspotFetchedItem> items = replayFeed(safeRequest);
             ObjectNode diagnostic = JsonPayloads.objectNode();
             diagnostic.put("offline", true);
             diagnostic.put("networkAccessed", false);
@@ -130,16 +116,6 @@ public class HotspotOfflineReplayEngine {
     }
 
     private List<HotspotFetchedItem> replayFeed(ReplayRequest request) {
-        if (PARSER_LEGACY.equals(request.parserVersion())) {
-            String xml = HotspotHttpBodyDecoder.decode(request.payloadBytes(), request.contentType());
-            return HotspotFeedParser.parseLegacy(
-                    xml,
-                    request.sourceName(),
-                    request.homeUrl(),
-                    request.endpointUrl(),
-                    request.limit()
-            );
-        }
         HotspotFetchChannelDTO channel = channel(request, "rss");
         HotspotConfiguredRequest.Response response = response(request);
         return FeedHotspotAdapter.withRequestLoader(ignored -> response)
@@ -147,69 +123,8 @@ public class HotspotOfflineReplayEngine {
                 .items();
     }
 
-    private List<HotspotFetchedItem> replayJson(ReplayRequest request) {
-        HotspotFetchChannelDTO channel = channel(request, "json");
-        HotspotConfiguredRequest.Response response = response(request);
-        return JsonApiHotspotAdapter.withResponseLoader(ignored -> response)
-                .fetch(channel, request.limit())
-                .items();
-    }
-
-    private List<HotspotFetchedItem> replayHtml(ReplayRequest request) {
-        HotspotFetchChannelDTO channel = channel(request, "html");
-        String body = HotspotHttpBodyDecoder.decode(request.payloadBytes(), request.contentType());
-        return HtmlHotspotAdapter.withBodyLoader((ignoredUrl, ignoredReferer) -> body)
-                .fetch(channel, request.limit())
-                .items();
-    }
-
-    private List<HotspotFetchedItem> replayAdapter(ReplayRequest request) {
-        if (!STANDARD_ADAPTER_REPLAY.equals(request.adapterCode())) {
-            throw new IllegalArgumentException("adapter 离线回放需要已登记解析器，当前仅支持 standard-items-v1");
-        }
-        JsonNode root = JsonPayloads.parseJson(new String(request.payloadBytes(), StandardCharsets.UTF_8));
-        JsonNode rows = root == null ? null : root.path("items");
-        if (rows == null || !rows.isArray()) {
-            throw new IllegalArgumentException("adapter 标准证据必须包含 items 数组");
-        }
-        ArrayList<HotspotFetchedItem> items = new ArrayList<>();
-        for (JsonNode row : rows) {
-            if (row == null || !row.isObject() || items.size() >= request.limit()) {
-                break;
-            }
-            String title = text(row, "title");
-            if (title.isBlank()) {
-                continue;
-            }
-            HotspotFetchedItem item = HotspotFetchedItem.sourceItem(
-                    title,
-                    request.sourceName(),
-                    text(row, "url"),
-                    text(row, "imageUrl"),
-                    row.path("hot").asDouble(0D),
-                    firstNotBlank(text(row, "description"), title),
-                    text(row, "publishedAt"),
-                    firstNotBlank(text(row, "externalId"), text(row, "url")),
-                    row.path("rankNo").asInt(0),
-                    text(row, "rawHeatText"),
-                    row.path("metricJson").isObject()
-                            ? JsonPayloads.toJsonString(row.path("metricJson"))
-                            : "{}",
-                    text(row, "author"),
-                    text(row, "mobileUrl"),
-                    HotspotPayloadDigest.shortSha256(JsonPayloads.toJsonString(row))
-            );
-            items.add(item.withContent(
-                    text(row, "contentFormat"),
-                    text(row, "contentBody"),
-                    text(row, "sourceUpdatedAt")
-            ));
-        }
-        return items;
-    }
-
     private HotspotFetchChannelDTO channel(ReplayRequest request, String collectMode) {
-        String rawConfigJson = replayConfig(request, collectMode);
+        String rawConfigJson = replayConfig(request);
         return new HotspotFetchChannelDTO(
                 request.sourceKey(),
                 request.sourceName(),
@@ -220,19 +135,13 @@ public class HotspotOfflineReplayEngine {
         );
     }
 
-    private String replayConfig(ReplayRequest request, String collectMode) {
+    private String replayConfig(ReplayRequest request) {
         JsonNode parsed = JsonPayloads.parseJson(request.rawConfigJson());
         ObjectNode config = parsed instanceof ObjectNode objectNode
                 ? objectNode.deepCopy()
                 : JsonPayloads.objectNode();
         putIfBlank(config, "sourceName", request.sourceName());
-        switch (collectMode) {
-            case "rss" -> putIfBlank(config, "feedUrl", request.endpointUrl());
-            case "json" -> putIfBlank(config, "apiUrl", request.endpointUrl());
-            case "html" -> putIfBlank(config, "pageUrl", request.endpointUrl());
-            default -> {
-            }
-        }
+        putIfBlank(config, "feedUrl", request.endpointUrl());
         return JsonPayloads.toJsonString(config);
     }
 
@@ -291,7 +200,7 @@ public class HotspotOfflineReplayEngine {
     /**
      * 离线回放请求。
      *
-     * @param collectMode   采集模式：rss、json、html、adapter
+     * @param collectMode   采集模式：rss
      * @param parserVersion 解析器版本：current 或 legacy
      * @param adapterCode   adapter 回放解析器 code
      * @param sourceKey     来源稳定 key

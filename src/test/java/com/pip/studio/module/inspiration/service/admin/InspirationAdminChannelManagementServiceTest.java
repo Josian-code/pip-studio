@@ -63,8 +63,14 @@ class InspirationAdminChannelManagementServiceTest {
     private HotspotIdentityService identityService;
     @Mock
     private AuditLogService auditLogService;
-    @Mock
-    private com.pip.studio.module.inspiration.service.subscription.InspirationCustomSubscriptionPersistenceService subscriptionPersistenceService;
+
+    @org.junit.jupiter.api.BeforeEach
+    void canonicalizeSourceIdentity() {
+        org.mockito.Mockito.lenient().when(identityService.canonicalSourceUrl(any()))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        org.mockito.Mockito.lenient().when(configSchemaService.mergePatch(any(), any(), any(), any()))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {"system", "workspace", "failed", "partial", "empty", "cached", "wrong-job",
@@ -148,42 +154,6 @@ class InspirationAdminChannelManagementServiceTest {
     }
 
     @Test
-    void htmlCreationPublishesThePersistedChannelRecipeVersionWithoutUserFollows() {
-        var form = new com.pip.studio.module.inspiration.model.form.admin.InspirationAdminChannelCreateForm();
-        form.setPlatformId(1L);
-        form.setChannelKey("admin.html.news");
-        form.setChannelName("News");
-        form.setSourceMode("html");
-        form.setSourceKind("html");
-        form.setCollectMode("html");
-        form.setAdapterCode("generic_html");
-        form.setSourceUrl("https://example.com/news");
-        form.setConfigJson("{\"pageUrl\":\"https://example.com/news\",\"itemSelector\":\"article\"}");
-        var platform = new com.pip.studio.module.inspiration.entity.TbInspirationPlatform();
-        platform.setId(1L);
-        when(platformMapper.selectById(1L)).thenReturn(platform);
-        when(identityService.canonicalSourceUrl(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        when(identityService.sha256(any())).thenReturn("a".repeat(64));
-        when(configSchemaService.validateConfig(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        org.mockito.Mockito.doAnswer(invocation -> {
-            ((TbInspirationChannel) invocation.getArgument(0)).setId(10L);
-            return 1;
-        }).when(channelMapper).insert(any(TbInspirationChannel.class));
-
-        service().create(form, 9L);
-
-        var channel = ArgumentCaptor.forClass(TbInspirationChannel.class);
-        var order = org.mockito.Mockito.inOrder(channelMapper, subscriptionPersistenceService);
-        order.verify(channelMapper).insert(channel.capture());
-        order.verify(subscriptionPersistenceService).publishHtmlRecipeProfile(
-                org.mockito.ArgumentMatchers.same(channel.getValue()), org.mockito.ArgumentMatchers.eq(9L), any());
-        assertThat(channel.getValue().getSourceScope()).isEqualTo("system");
-        assertThat(channel.getValue().getConfigSchemaVersion()).isEqualTo("inspiration-html-rss-v1");
-        assertThat(channel.getValue().getTemplateVersion()).isEqualTo("html-rss-aaaaaaaaaaaa-1");
-        assertThat(channel.getValue().getMetaJson()).contains("\"recipeVersion\":\"html-rss-aaaaaaaaaaaa-1\"");
-    }
-
-    @Test
     void previewKeepsProtectedSourceAndConfigFieldsWhenTheyAreOmitted() {
         TbInspirationChannel current = channel();
         InspirationAdminChannelUpdateForm form = updateForm();
@@ -198,13 +168,13 @@ class InspirationAdminChannelManagementServiceTest {
         when(hotspotCacheService.queryHash(any())).thenReturn("payload-hash");
         when(previewCacheService.save(any())).thenReturn("preview-token");
         when(configSchemaService.mergePatch(any(), any(), any(), any()))
-                .thenReturn("{\"route\":\"/rss\"}");
+                .thenReturn("{\"providerType\":\"rsshub\",\"route\":\"/example/rss\"}");
 
         var preview = service().preview(form);
 
-        assertThat(form.getSourceUrl()).isEqualTo("https://feed.example/rss.xml");
+        assertThat(form.getSourceUrl()).isEqualTo("rsshub://example/rss");
         assertThat(form.getTemplateSchemaJson()).isEqualTo("{\"type\":\"object\"}");
-        assertThat(form.getConfigJson()).isEqualTo("{\"route\":\"/rss\"}");
+        assertThat(form.getConfigJson()).isEqualTo("{\"providerType\":\"rsshub\",\"route\":\"/example/rss\"}");
         assertThat(preview.getPreviewToken()).isEqualTo("preview-token");
         ArgumentCaptor<InspirationAdminChangePreviewSnapshot> captor =
                 ArgumentCaptor.forClass(InspirationAdminChangePreviewSnapshot.class);
@@ -256,11 +226,9 @@ class InspirationAdminChannelManagementServiceTest {
 
     @ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({
-            "rss,true,false", "rss,false,true", "rss,true,true",
-            "json,true,false", "json,false,true", "json,true,true",
-            "html,true,false", "html,false,true", "html,true,true"
+            "rss,true,false", "rss,false,true", "rss,true,true"
     })
-    void updatesPurposeIndependentlyOfSourceFormat(String sourceKind, boolean hotlist, boolean subscription) {
+    void updatesRssHotlistAndSubscriptionCapabilities(String sourceKind, boolean hotlist, boolean subscription) {
         initTableInfo(TbInspirationChannel.class);
         var current = channel();
         current.setSourceKind(sourceKind);
@@ -331,13 +299,13 @@ class InspirationAdminChannelManagementServiceTest {
     void sourceChangeUpdatesCollectorUrlAndRedactsImpactValues() {
         TbInspirationChannel current = channel();
         InspirationAdminChannelUpdateForm form = updateForm();
-        form.setSourceUrl("https://feed.example/new.xml");
+        form.setSourceUrl("rsshub://example/new");
         stubPreview(current);
         when(identityService.canonicalSourceUrl(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(configSchemaService.validateConfig(any())).thenAnswer(invocation -> invocation.getArgument(0));
         var preview = service().preview(form);
-        assertThat(form.getConfigJson()).contains("\"feedUrl\":\"https://feed.example/new.xml\"");
-        assertThat(preview.toString()).doesNotContain("https://feed.example/new.xml");
+        assertThat(form.getConfigJson()).contains("\"route\":\"/example/new\"");
+        assertThat(preview.toString()).doesNotContain("rsshub://example/new");
         assertThat(preview.getCursorReset()).isTrue();
         assertThat(preview.getReschedule()).isTrue();
         assertThat(preview.getHistoryPreserved()).isTrue();
@@ -366,17 +334,17 @@ class InspirationAdminChannelManagementServiceTest {
         TbInspirationChannel current = channel();
         current.setConfigStatus("incomplete");
         InspirationAdminChannelUpdateForm form = updateForm();
-        form.setConfigPatchJson("{\"timeoutSeconds\":20}");
+        form.setConfigPatchJson("{\"maxResponseBytes\":20000}");
         form.setSubscriptionCatalogVisible(true);
         stubPreview(current);
         when(configSchemaService.mergePatch(any(), any(), any(), any()))
-                .thenReturn("{\"route\":\"/rss\",\"timeoutSeconds\":20}");
+                .thenReturn("{\"providerType\":\"rsshub\",\"route\":\"/example/rss\",\"maxResponseBytes\":20000}");
         when(configSchemaService.validateConfig(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         TbInspirationChannel draft = service().sourceDraft(form, true);
         assertThat(draft).isNotSameAs(current);
-        assertThat(draft.getConfigJson()).contains("\"timeoutSeconds\":20");
-        assertThat(current.getConfigJson()).isEqualTo("{\"route\":\"/rss\"}");
+        assertThat(draft.getConfigJson()).contains("\"maxResponseBytes\":20000");
+        assertThat(current.getConfigJson()).isEqualTo("{\"providerType\":\"rsshub\",\"route\":\"/example/rss\"}");
         assertThat(form.getConfigPatchJson()).isNull();
         assertThat(service().preview(form).getPreviewToken()).isEqualTo("preview-token");
     }
@@ -504,8 +472,7 @@ class InspirationAdminChannelManagementServiceTest {
                 configSchemaService,
                 hotspotCacheService,
                 identityService,
-                auditLogService,
-                subscriptionPersistenceService
+                auditLogService
         );
     }
 
@@ -534,14 +501,14 @@ class InspirationAdminChannelManagementServiceTest {
         channel.setFollowable(false);
         channel.setCollectPolicy("always");
         channel.setCollectMode("rss");
-        channel.setAdapterCode("rss");
+        channel.setAdapterCode("generic_rss");
         channel.setAuthMode("none");
-        channel.setSourceUrl("https://feed.example/rss.xml");
+        channel.setSourceUrl("rsshub://example/rss");
         channel.setSourceUrlHash("source-hash");
         channel.setHomeUrl("https://feed.example");
         channel.setTemplateSchemaJson("{\"type\":\"object\"}");
         channel.setConfigSchemaVersion("inspiration-channel-v1");
-        channel.setConfigJson("{\"route\":\"/rss\"}");
+        channel.setConfigJson("{\"providerType\":\"rsshub\",\"route\":\"/example/rss\"}");
         channel.setConfigHash("config-hash");
         channel.setConfigStatus("ready");
         channel.setCredentialProfileKey("none");
@@ -575,7 +542,7 @@ class InspirationAdminChannelManagementServiceTest {
         form.setFollowable(false);
         form.setCollectPolicy("always");
         form.setCollectMode("rss");
-        form.setAdapterCode("rss");
+        form.setAdapterCode("generic_rss");
         form.setHomeUrl("https://feed.example");
         form.setRefreshIntervalSeconds(300);
         form.setPriority(100);

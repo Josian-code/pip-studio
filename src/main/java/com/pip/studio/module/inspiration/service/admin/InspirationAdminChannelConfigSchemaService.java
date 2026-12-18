@@ -55,12 +55,9 @@ public class InspirationAdminChannelConfigSchemaService {
 
         List<FieldDefinition> definitions = definitions(safeCollectMode, safeEntryType, channel == null ? "" : channel.getAdapterCode());
         if (channel != null && "executable_channel".equals(safeEntryType)
-                && !Boolean.TRUE.equals(channel.getHotlistEnabled())
-                && !"rss_hotlist_adapter".equals(channel.getAdapterCode())) {
+                && !Boolean.TRUE.equals(channel.getHotlistEnabled())) {
             definitions = definitions.stream().filter(field -> !Set.of(
-                    "feedKind", "rankingOrder", "snapshotMode", "minimumSnapshotItemCount", "allowEmptySnapshot",
-                    "rankPath", "rankSelector", "rawHeatTextPath", "rawHeatTextSelector", "hotPath",
-                    "hotSelector", "metricPaths", "metricSelectors").contains(field.key())).toList();
+                    "rankingOrder", "snapshotMode", "minimumSnapshotItemCount", "allowEmptySnapshot").contains(field.key())).toList();
         }
         Set<String> visibleKeys = new LinkedHashSet<>();
         List<InspirationAdminChannelConfigFieldVO> fields = new ArrayList<>();
@@ -105,7 +102,6 @@ public class InspirationAdminChannelConfigSchemaService {
                 .templateChannelId(channel == null ? null : channel.getTemplateChannelId())
                 .templateVersion(channel == null ? null : channel.getTemplateVersion())
                 .creatorUserId(channel == null ? null : channel.getCreatorUserId())
-                .htmlToRss(channel != null && JsonPayloads.parseJson(channel.getMetaJson()).path("htmlToRss").asBoolean(false))
                 .asOfTime(LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC))
                 .build();
     }
@@ -199,100 +195,18 @@ public class InspirationAdminChannelConfigSchemaService {
     private List<FieldDefinition> definitions(String collectMode, String entryType, String adapterCode) {
         Map<String, FieldDefinition> fields = new LinkedHashMap<>();
         if (!"executable_channel".equals(clean(entryType))) {
-            add(fields, "providerType", "来源服务", "select", true, "由系统管理，不能切换 Provider", "", List.of("rsshub", "rss-bridge", "direct"));
             add(fields, "requiresInstantiation", "需要填写参数", "boolean", false, "模板本身不采集内容", "");
             add(fields, "route", "路由", "text", false, "", "");
             add(fields, "routeTemplate", "路由模板", "text", false, "只影响新实例，已有实例保持原参数和版本", "");
-            add(fields, "feedUrlTemplate", "Feed 地址模板", "text", false, "只影响新实例，已有实例保持原参数和版本", "");
-            if ("bridge_template".equals(entryType)) {
-                add(fields, "bridgeName", "Bridge 名称", "text", true, "", "");
-                add(fields, "bridgeContext", "Bridge 上下文", "text", false, "", "");
-            }
             return List.copyOf(fields.values());
         }
         add(fields, "sourceName", "来源名称", "text", false, "用于采集证据和来源展示", "例如：微博热搜");
         add(fields, "sourceTimezone", "来源时区", "text", false, "解析上游时间时使用的 IANA 时区", "例如：Asia/Shanghai");
-        add(fields, "sourceTopN", "单次条目上限", "number", false, "限制单次采集进入解析链路的条目数", "例如：50");
-
-        String mode = clean(collectMode).toLowerCase();
-        if ("adapter".equals(mode)) {
-            mode = "rss_hotlist_adapter".equals(adapterCode) ? "rss" : "json";
-        }
-        if ("json".equals(mode)) {
-            boolean multiSource = "json_multi_source_adapter".equals(adapterCode);
-            add(fields, "method", "请求方式", "select", false, "JSON API 的 HTTP 请求方式", "", List.of("GET", "POST"));
-            add(fields, "itemsPath", "条目路径", "text", !multiSource, "响应 JSON 中的条目数组路径", "例如：data.list");
-            add(fields, "titlePath", "标题路径", "text", !multiSource, "单条记录中的标题字段路径", "例如：title");
-            add(fields, "urlPath", "原文路径", "text", false, "单条记录中的原文地址字段路径", "例如：url");
-            add(fields, "rankPath", "排名路径", "text", false, "单条记录中的原始排名字段路径", "例如：rank");
-            add(fields, "rawHeatTextPath", "原始热度路径", "text", false, "阅读、点赞或热度文本字段路径", "例如：hot");
-            add(fields, "summaryPath", "摘要路径", "text", false, "摘要字段路径", "例如：summary");
-            add(fields, "imagePath", "封面路径", "text", false, "图片或封面字段路径", "例如：cover");
-            add(fields, "publishedAtPath", "发布时间路径", "text", false, "发布时间字段路径", "例如：publishedAt");
-            add(fields, "authorPath", "作者路径", "text", false, "作者字段路径", "例如：author");
-            add(fields, "externalIdPath", "条目标识路径", "text", false, "", "");
-            add(fields, "contentPath", "正文路径", "text", false, "", "");
-            add(fields, "contentFormat", "正文格式", "select", false, "", "", List.of("html", "text", "markdown"));
-            add(fields, "urlTemplate", "原文地址模板", "text", false, "", "");
-            add(fields, "mobileUrlPath", "移动端链接路径", "text", false, "", "");
-            add(fields, "imageUrlTemplate", "图片地址模板", "text", false, "", "");
-            add(fields, "hotPath", "热度数值路径", "text", false, "", "");
-            add(fields, "contentTemplate", "正文模板", "text", false, "", "");
-            add(fields, "bodyPrefixRegex", "响应前缀规则", "text", false, "", "");
-            add(fields, "bodySuffixRegex", "响应后缀规则", "text", false, "", "");
-            add(fields, "titleRegex", "标题提取规则", "text", false, "", "");
-            add(fields, "summaryRegex", "摘要提取规则", "text", false, "", "");
-            add(fields, "excludePath", "排除字段路径", "text", false, "", "");
-            add(fields, "excludeContains", "排除匹配文本", "text", false, "", "");
-            add(fields, "itemRefPath", "条目引用路径", "text", false, "", "");
-            add(fields, "itemPathTemplate", "条目路径模板", "text", false, "", "");
-            add(fields, "jsonScriptSelector", "JSON 脚本节点", "text", false, "", "");
-            for (String key : List.of("metricPaths", "queryParams", "body", "formBody", "sources",
-                    "httpSequence", "preflight", "itemDetailRequest", "excludeRules", "contentJoinPaths")) {
-                add(fields, key, switch (key) {
-                    case "metricPaths" -> "热度指标映射";
-                    case "queryParams" -> "请求参数";
-                    case "body", "formBody" -> "请求体 · " + key;
-                    case "sources" -> "多来源配置";
-                    case "httpSequence", "preflight", "itemDetailRequest" -> "请求流程 · " + key;
-                    case "contentJoinPaths" -> "正文拼接路径";
-                    default -> "条目过滤 · " + key;
-                }, "json", false, "JSON 对象或数组；未修改的配置保持原值", "");
-            }
-        } else if ("html".equals(mode)) {
-            add(fields, "itemSelector", "条目选择器", "text", true, "定位每条榜单或内容记录的 CSS 选择器", "例如：.ranking-list > li");
-            add(fields, "titleSelector", "标题选择器", "text", true, "相对条目节点提取标题", "例如：.title");
-            add(fields, "titleAttribute", "标题属性", "text", false, "", "");
-            add(fields, "summaryAttribute", "摘要属性", "text", false, "", "");
-            add(fields, "detailContentSelector", "详情正文选择器", "text", false, "", "");
-            add(fields, "encoding", "网页编码", "text", false, "", "自动识别");
-            add(fields, "urlSelector", "链接选择器", "text", false, "相对条目节点定位链接", "例如：a");
-            add(fields, "urlAttribute", "链接属性", "text", false, "链接所在属性名", "默认 href");
-            add(fields, "summarySelector", "摘要选择器", "text", false, "摘要节点选择器", "例如：.summary");
-            add(fields, "imageSelector", "封面选择器", "text", false, "图片节点选择器", "例如：img");
-            add(fields, "rankSelector", "排名选择器", "text", false, "原始排名节点选择器", "例如：.rank");
-            add(fields, "rawHeatTextSelector", "原始热度选择器", "text", false, "阅读、点赞或热度节点选择器", "例如：.hot");
-            add(fields, "publishedAtSelector", "发布时间选择器", "text", false, "发布时间节点选择器", "例如：time");
-            add(fields, "authorSelector", "作者选择器", "text", false, "作者节点选择器", "例如：.author");
-            add(fields, "publishedAtAttribute", "时间属性", "text", false, "", "datetime");
-            add(fields, "imageAttribute", "图片属性", "text", false, "", "src");
-            add(fields, "externalIdSelector", "条目标识选择器", "text", false, "", "");
-            add(fields, "externalIdAttribute", "条目标识属性", "text", false, "", "");
-            add(fields, "contentSelector", "正文选择器", "text", false, "", "");
-            add(fields, "hotSelector", "热度数值选择器", "text", false, "", "");
-            add(fields, "contentFormat", "正文格式", "select", false, "", "", List.of("html", "text", "markdown"));
-            add(fields, "metricSelectors", "热度指标选择器", "json", false, "指标名称与 CSS 选择器的 JSON 映射", "");
-        } else {
-            add(fields, "feedKind", "内容语义", "select", false, "普通订阅或有序榜单", "", List.of("subscription", "hotlist", "ranking"));
-            add(fields, "rankingOrder", "排名依据", "select", false, "按 Feed 条目顺序形成排名", "", List.of("feed_order"));
-            add(fields, "snapshotMode", "快照模式", "select", false, "完整榜单快照", "", List.of("full"));
-            add(fields, "minimumSnapshotItemCount", "最小快照条目数", "number", false, "避免不完整响应造成误下榜", "");
-            add(fields, "allowEmptySnapshot", "允许空快照", "boolean", false, "上游明确返回合法空榜时允许保存空快照", "");
-            add(fields, "maxResponseBytes", "响应大小上限", "number", false, "单次 Feed 响应允许的最大字节数", "例如：5242880");
-        }
-        add(fields, "headers", "公开请求头", "json", false, "仅支持无认证请求头；留空保持原值", "");
-        add(fields, "referer", "来源页面 Referer", "text", false, "留空保持原值", "");
-
+        add(fields, "rankingOrder", "排名依据", "select", false, "按 Feed 条目顺序形成排名", "", List.of("feed_order"));
+        add(fields, "snapshotMode", "快照模式", "select", false, "完整榜单快照", "", List.of("full"));
+        add(fields, "minimumSnapshotItemCount", "最小快照条目数", "number", false, "避免不完整响应造成误下榜", "");
+        add(fields, "allowEmptySnapshot", "允许空快照", "boolean", false, "上游明确返回合法空榜时允许保存空快照", "");
+        add(fields, "maxResponseBytes", "响应大小上限", "number", false, "单次 Feed 响应允许的最大字节数", "例如：5242880");
         return List.copyOf(fields.values());
     }
 

@@ -174,7 +174,7 @@ WITH inspiration_config_profile_seed(
         (
             1101000000003607::bigint, 'subscription', 'subscription-v3', '订阅规则',
             '原生 Feed 和受控 Workspace 网页转 RSS 只在存在有效关注时采集，单个新增立即抓取，OPML 导入分批激活。',
-            '{"collectOnActiveFollowOnly":true,"firstFollowImmediate":true,"opmlBatchActivation":true,"stopAfterLastUnfollow":true,"unreadCacheSeconds":300,"publicFeedSharedGlobally":true,"workspaceHtmlToRssEnabled":true,"htmlToRssRequiresWorkspaceScope":true,"allowedInspirationTypes":["article","social","image","video","audio"]}'::jsonb
+            '{"collectOnActiveFollowOnly":true,"firstFollowImmediate":true,"opmlBatchActivation":true,"stopAfterLastUnfollow":true,"unreadCacheSeconds":300,"publicFeedSharedGlobally":true,"allowedInspirationTypes":["article","social","image","video","audio"]}'::jsonb
         )
 )
 INSERT INTO tb_inspiration_config_profile (

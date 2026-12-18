@@ -76,17 +76,6 @@ describe("subscription template helpers", () => {
     );
   });
 
-  it("keeps direct feed templates as HTTP addresses", () => {
-    const item = channel({
-      templateProviderType: "direct",
-      templateRoute: "https://example.com/feed/{keyword}.xml",
-    });
-
-    expect(subscriptionTemplateAddress(item, { keyword: "人工智能" }, false)).toBe(
-      "https://example.com/feed/%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD.xml"
-    );
-  });
-
   it("renders optional query fields independently of path order and preserves fixed query fields", () => {
     const item = channel({
       templateRoute: "https://api.fxtwitter.com/2/profile/{handle}?about_account=1",

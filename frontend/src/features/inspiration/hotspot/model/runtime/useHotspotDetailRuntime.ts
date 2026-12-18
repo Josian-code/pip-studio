@@ -2,9 +2,7 @@ import type { Ref } from "vue";
 
 import type { InspirationIdea } from "@/entities/inspiration";
 import {
-  fetchHotspotSourceContent,
   getHotspotDetail,
-  getHotspotSourceContentStatus,
   getHotspotSourceDetail,
   getHotspotTrend,
   normalizeHotspotArticlePreview,
@@ -65,9 +63,7 @@ export function useHotspotDetailRuntime({
   notify,
   state,
 }: HotspotDetailRuntimeOptions) {
-  let sourceContentVersion = 0;
   let sourceDetailVersion = 0;
-  const autoFetchedSources = new Set<string>();
 
   function clearArticlePreview() {
     state.hotspotArticlePreviewLoading = false;
@@ -76,10 +72,7 @@ export function useHotspotDetailRuntime({
   }
 
   function clearSource() {
-    sourceContentVersion += 1;
     sourceDetailVersion += 1;
-    autoFetchedSources.clear();
-    state.hotspotSourceContentLoading = false;
     state.hotspotSourceDetail = null;
     state.hotspotSourceError = "";
     state.hotspotSourceItemId = undefined;
@@ -93,85 +86,24 @@ export function useHotspotDetailRuntime({
     return { channelItemId: sourceItemId, hotspotItemId };
   }
 
-  async function loadHotspotSource(channelItemId: HotspotId, autoFetch = true) {
+  async function loadHotspotSource(channelItemId: HotspotId) {
     const query = sourceQuery(channelItemId);
     if (!query) return null;
     const version = ++sourceDetailVersion;
-    sourceContentVersion += 1;
     state.hotspotSourceItemId = query.channelItemId;
     state.hotspotSourceLoading = true;
     state.hotspotSourceError = "";
-    state.hotspotSourceContentLoading = false;
     state.hotspotSourceDetail = null;
     try {
       const detail = await getHotspotSourceDetail(query);
       if (version !== sourceDetailVersion) return detail;
       state.hotspotSourceDetail = detail;
-      const sourceUrl = String(detail.canonicalUrl || detail.sourceUrl || "").trim();
-      const sourceKey = `${query.hotspotItemId}:${query.channelItemId}`;
-      if (
-        autoFetch
-        && ["article", "social"].includes(detail.inspirationType)
-        && detail.contentStatus === "unavailable"
-        && sourceUrl
-        && !autoFetchedSources.has(sourceKey)
-      ) {
-        autoFetchedSources.add(sourceKey);
-        void ensureHotspotSourceContent(query.channelItemId);
-      }
       return detail;
     } catch {
       if (version === sourceDetailVersion) state.hotspotSourceError = "该来源暂时无法查看";
       return null;
     } finally {
       if (version === sourceDetailVersion) state.hotspotSourceLoading = false;
-    }
-  }
-
-  async function ensureHotspotSourceContent(channelItemId: HotspotId) {
-    const query = sourceQuery(channelItemId);
-    if (!query || String(state.hotspotSourceItemId) !== String(query.channelItemId)) return null;
-    const version = ++sourceContentVersion;
-    state.hotspotSourceContentLoading = true;
-    try {
-      const submitted = await fetchHotspotSourceContent(query);
-      if (version !== sourceContentVersion) return submitted;
-      if (state.hotspotSourceDetail) state.hotspotSourceDetail.contentStatus = submitted.contentStatus;
-      if (submitted.contentStatus === "ready") {
-        await loadHotspotSource(query.channelItemId, false);
-        return submitted;
-      }
-      for (let attempt = 0; attempt < 12; attempt += 1) {
-        const delaySeconds = Math.max(1, Math.min(3, submitted.retryAfterSeconds || 2));
-        await new Promise((resolve) => window.setTimeout(resolve, delaySeconds * 1000));
-        if (
-          version !== sourceContentVersion
-          || String(state.hotspotSourceItemId) !== String(query.channelItemId)
-        ) {
-          return submitted;
-        }
-        const status = await getHotspotSourceContentStatus(query);
-        if (version !== sourceContentVersion) return submitted;
-        if (state.hotspotSourceDetail) {
-          state.hotspotSourceDetail.contentStatus = status.contentStatus;
-          state.hotspotSourceDetail.contentSource = status.contentSource;
-          state.hotspotSourceDetail.contentQuality = status.contentQuality;
-          state.hotspotSourceDetail.contentFetchedTime = status.contentFetchedTime;
-        }
-        if (status.contentStatus !== "fetching") {
-          await loadHotspotSource(query.channelItemId, false);
-          return status;
-        }
-      }
-      if (state.hotspotSourceDetail) state.hotspotSourceDetail.contentStatus = "unavailable";
-      return submitted;
-    } catch {
-      if (version === sourceContentVersion && state.hotspotSourceDetail) {
-        state.hotspotSourceDetail.contentStatus = "unavailable";
-      }
-      return null;
-    } finally {
-      if (version === sourceContentVersion) state.hotspotSourceContentLoading = false;
     }
   }
 
@@ -296,7 +228,6 @@ export function useHotspotDetailRuntime({
   return {
     closeHotspotDetail,
     dispose: clearSource,
-    ensureHotspotSourceContent,
     loadHotspotSource,
     openHotspotDetail,
     previewHotspotArticle,

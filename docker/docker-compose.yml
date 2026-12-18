@@ -178,8 +178,8 @@ services:
       CACHE_TYPE: redis
       # RSSHub 使用 Redis DB 2，与主应用缓存隔离；密码必须与 redis 服务一致。
       REDIS_URL: redis://:pip_studio_redis_change_me@redis:6379/2
-      # RSSHub 与读取标准代理变量的工具共用一个出口。
-      PROXY_URI: &rsshub_proxy http://host.docker.internal:7890
+      # 默认直连。按需设置 RSSHUB_PROXY_URI，地址须能从容器访问。
+      PROXY_URI: &rsshub_proxy "${RSSHUB_PROXY_URI:-}"
       HTTP_PROXY: *rsshub_proxy
       HTTPS_PROXY: *rsshub_proxy
       NO_PROXY: localhost,127.0.0.1,redis,pip-studio
@@ -195,154 +195,6 @@ services:
       start_period: 30s
     extra_hosts: &host_gateway
       - "host.docker.internal:host-gateway"
-    networks:
-      - pip-studio-bridge
-
-  rss-bridge:
-    image: rssbridge/rss-bridge@sha256:ca00e6d11fe0dc3a466c741cc8906163a2461d7deb1ae46bc2fabbdcb21c1b7b
-    container_name: pip-studio-rss-bridge
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:3000:80"
-    environment:
-      # RSS-Bridge 上游代理；容器通过宿主机当前系统代理访问受限来源。
-      RSSBRIDGE_PROXY_URL: http://host.docker.internal:7890
-      # RSS-Bridge 单次上游请求超时，单位秒。
-      RSSBRIDGE_HTTP_TIMEOUT: "15"
-      RSSBRIDGE_SYSTEM_ENABLED_BRIDGES: "*"
-      RSSBRIDGE_SYSTEM_TIMEZONE: Asia/Shanghai
-      RSSBRIDGE_ERROR_OUTPUT: http
-    healthcheck:
-      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1/') === false ? 1 : 0);"]
-      interval: 30s
-      timeout: 10s
-      retries: 10
-      start_period: 20s
-    extra_hosts: *host_gateway
-    networks:
-      - pip-studio-bridge
-
-  feedparser-worker:
-    build:
-      context: ../workers/hotspot-feedparser
-    image: pip/studio-feedparser-worker:1.0.1
-    container_name: pip-studio-feedparser-worker
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:19092:8090"
-    environment:
-      # 内部令牌；必须与 pip-studio 服务保持一致。
-      PIP_FEEDPARSER_AUTH_TOKEN: pip-studio-feedparser-internal-change-me
-      # 单实例允许并行解析的最大请求数。
-      PIP_FEEDPARSER_MAX_CONCURRENCY: "8"
-      # 等待并发槽位的最长时间，单位毫秒。
-      PIP_FEEDPARSER_ACQUIRE_TIMEOUT_MILLIS: "100"
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=2)"]
-      interval: 10s
-      timeout: 3s
-      retries: 10
-      start_period: 10s
-    networks:
-      - pip-studio-bridge
-
-  readability-worker:
-    build:
-      context: ../workers/hotspot-readability
-    image: pip/studio-readability-worker:1.0.0
-    container_name: pip-studio-readability-worker
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:19093:8090"
-    environment:
-      # 内部令牌；必须与 pip-studio 服务保持一致。
-      PIP_READABILITY_AUTH_TOKEN: pip-studio-readability-internal-change-me
-      # 单实例允许并行提取正文的最大请求数。
-      PIP_READABILITY_MAX_CONCURRENCY: "4"
-      # 单次请求体上限，单位字节，当前为 2 MiB。
-      PIP_READABILITY_MAX_REQUEST_BYTES: "2097152"
-      # 单次正文提取超时，单位毫秒。
-      PIP_READABILITY_REQUEST_TIMEOUT_MILLIS: "8000"
-    healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8090/health"]
-      interval: 10s
-      timeout: 3s
-      retries: 10
-      start_period: 10s
-    networks:
-      - pip-studio-bridge
-
-  trafilatura-worker:
-    build:
-      context: ../workers/hotspot-trafilatura
-    image: pip/studio-trafilatura-worker:1.0.0
-    container_name: pip-studio-trafilatura-worker
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:19094:8090"
-    environment:
-      # 内部令牌；必须与 pip-studio 服务保持一致。
-      PIP_TRAFILATURA_AUTH_TOKEN: pip-studio-trafilatura-internal-change-me
-      # 单实例允许并行提取正文的最大请求数。
-      PIP_TRAFILATURA_MAX_CONCURRENCY: "3"
-      # 单次请求体上限，单位字节，当前为 2 MiB。
-      PIP_TRAFILATURA_MAX_REQUEST_BYTES: "2097152"
-      # 等待并发槽位的最长时间，单位毫秒。
-      PIP_TRAFILATURA_ACQUIRE_TIMEOUT_MILLIS: "100"
-    healthcheck:
-      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8090/health"]
-      interval: 10s
-      timeout: 3s
-      retries: 10
-      start_period: 10s
-    networks:
-      - pip-studio-bridge
-
-  browser-worker:
-    build:
-      context: ../workers/hotspot-browser
-      args:
-        # 当前部署网络使用微软容器仓库镜像代理；可直接改回 mcr.microsoft.com/playwright:v1.61.1-noble。
-        PLAYWRIGHT_BASE_IMAGE: m.daocloud.io/mcr.microsoft.com/playwright:v1.61.1-noble
-    image: pip/studio-browser-worker:1.0.0
-    container_name: pip-studio-browser-worker
-    restart: unless-stopped
-    mem_limit: 1g
-    cpus: 2.0
-    pids_limit: 256
-    ports:
-      - "127.0.0.1:19095:8090"
-    environment:
-      # 内部令牌；必须与 pip-studio 服务保持一致。
-      PIP_BROWSER_AUTH_TOKEN: pip-studio-browser-internal-change-me
-      # 单实例允许并行渲染页面的最大请求数。
-      PIP_BROWSER_MAX_CONCURRENCY: "2"
-      # 单次控制请求体上限，单位字节。
-      PIP_BROWSER_MAX_REQUEST_BYTES: "32768"
-      # 页面渲染与正文提取总超时，单位毫秒。
-      PIP_BROWSER_REQUEST_TIMEOUT_MILLIS: "30000"
-      # DOMContentLoaded 后至少等待该时长，给动态正文首屏完成渲染。
-      PIP_BROWSER_MINIMUM_SETTLE_MILLIS: "1400"
-      # 页面内容持续变化时允许等待的最长时长，避免动态站点无限挂起。
-      PIP_BROWSER_MAXIMUM_SETTLE_MILLIS: "3500"
-      # 渲染后 DOM 上限，单位字节，当前为 2 MiB。
-      PIP_BROWSER_MAX_RENDERED_BYTES: "2097152"
-      # 单次页面渲染允许发出的最大子请求数。
-      PIP_BROWSER_MAX_SUBREQUESTS: "180"
-      # Chromium 上游代理；只影响页面出网，不代理 Worker 内部健康接口。
-      PIP_BROWSER_PROXY_SERVER: http://host.docker.internal:7890
-      # fake-IP 域名经固定公网 DoH 重新解析；代理必须支持向数值 IP CONNECT，不直接放行 fake-IP。
-      PIP_BROWSER_ALLOW_FAKE_IP_NETWORK: "true"
-    healthcheck:
-      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8090/health"]
-      interval: 10s
-      timeout: 3s
-      retries: 10
-      start_period: 15s
-    shm_size: 512mb
-    security_opt:
-      - no-new-privileges:true
-    extra_hosts: *host_gateway
     networks:
       - pip-studio-bridge
 
@@ -407,42 +259,10 @@ services:
       MINIO_BUCKET: pip-studio
       # RSSHub Docker 内网基址。
       HOTSPOT_RSSHUB_BASE_URL: http://rsshub:1200
-      # RSS-Bridge Docker 内网基址。
-      HOTSPOT_RSS_BRIDGE_BASE_URL: http://rss-bridge:80
-      # 启用 Feedparser Worker 兼容异常 Feed。
-      HOTSPOT_FEEDPARSER_WORKER_ENABLED: "true"
-      # Feedparser Worker Docker 内网基址。
-      HOTSPOT_FEEDPARSER_WORKER_BASE_URL: http://feedparser-worker:8090
-      # Feedparser Worker 鉴权令牌，必须与对应服务一致。
-      HOTSPOT_FEEDPARSER_WORKER_AUTH_TOKEN: pip-studio-feedparser-internal-change-me
-      # 启用 Mozilla Readability 正文抽取 Worker。
-      HOTSPOT_READABILITY_WORKER_ENABLED: "true"
-      # Readability Worker Docker 内网基址。
-      HOTSPOT_READABILITY_WORKER_BASE_URL: http://readability-worker:8090
-      # Readability Worker 鉴权令牌，必须与对应服务一致。
-      HOTSPOT_READABILITY_WORKER_AUTH_TOKEN: pip-studio-readability-internal-change-me
-      # 启用 Trafilatura 正文抽取降级 Worker。
-      HOTSPOT_TRAFILATURA_WORKER_ENABLED: "true"
-      # Trafilatura Worker Docker 内网基址。
-      HOTSPOT_TRAFILATURA_WORKER_BASE_URL: http://trafilatura-worker:8090
-      # Trafilatura Worker 鉴权令牌，必须与对应服务一致。
-      HOTSPOT_TRAFILATURA_WORKER_AUTH_TOKEN: pip-studio-trafilatura-internal-change-me
-      # 启用 Playwright 动态页面渲染 Worker。
-      HOTSPOT_BROWSER_WORKER_ENABLED: "true"
-      # Browser Worker Docker 内网基址。
-      HOTSPOT_BROWSER_WORKER_BASE_URL: http://browser-worker:8090
-      # Browser Worker 鉴权令牌，必须与对应服务一致。
-      HOTSPOT_BROWSER_WORKER_AUTH_TOKEN: pip-studio-browser-internal-change-me
-      # 等待 Browser Worker 并发许可的最长时间，单位毫秒。
-      HOTSPOT_BROWSER_WORKER_ACQUIRE_TIMEOUT_MILLIS: "5000"
-      # Browser Worker 动态渲染请求总超时，单位毫秒。
-      HOTSPOT_BROWSER_WORKER_RESPONSE_TIMEOUT_MILLIS: "35000"
-      # 抓取代理主机；容器访问宿主机代理必须使用 host.docker.internal。
-      HOTSPOT_FETCH_PROXY_HOST: host.docker.internal
-      # 抓取代理端口；与宿主机当前系统代理保持一致。
-      HOTSPOT_FETCH_PROXY_PORT: "7890"
-      # 当前代理使用 198.18.0.0/15 fake-ip；关闭代理时必须同步关闭该选项。
-      HOTSPOT_FETCH_ALLOW_FAKE_IP_NETWORK: "true"
+      # 可选出口代理。仅在可信代理使用 fake-IP 时开启对应选项。
+      HOTSPOT_FETCH_PROXY_HOST: "${HOTSPOT_FETCH_PROXY_HOST:-}"
+      HOTSPOT_FETCH_PROXY_PORT: "${HOTSPOT_FETCH_PROXY_PORT:-0}"
+      HOTSPOT_FETCH_ALLOW_FAKE_IP_NETWORK: "${HOTSPOT_FETCH_ALLOW_FAKE_IP_NETWORK:-false}"
       # 是否启用 WebSub 推送；没有公网 HTTPS 回调时保持关闭。
       HOTSPOT_WEBSUB_ENABLED: "false"
       # WebSub 公网 HTTPS 回调基址。

@@ -76,8 +76,8 @@ class InspirationOpmlServiceTest {
         stubIdentity();
         var file = file("""
                 <opml><body>
-                  <outline xmlUrl="https://example.com/a.xml"/>
-                  <outline xmlUrl="https://example.com/b.xml"/>
+                  <outline xmlUrl="rsshub://example/a.xml"/>
+                  <outline xmlUrl="rsshub://example/b.xml"/>
                 </body></opml>
                 """);
         assertThatThrownBy(() -> service.preview(context(), file)).hasMessageContaining("最多允许 1");
@@ -90,7 +90,7 @@ class InspirationOpmlServiceTest {
         MockMultipartFile dtd = file("""
                 <?xml version="1.0"?>
                 <!DOCTYPE opml [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>
-                <opml version="2.0"><body><outline text="x" xmlUrl="https://example.com/feed.xml"/></body></opml>
+                <opml version="2.0"><body><outline text="x" xmlUrl="rsshub://example/feed.xml"/></body></opml>
                 """);
 
         assertThatThrownBy(() -> service.preview(context(), malformed))
@@ -106,13 +106,14 @@ class InspirationOpmlServiceTest {
     @Test
     void preservesFoldersAndSeparatesPublicAndPrivateExistingChannels() {
         stubIdentity();
-        String publicUrl = "https://example.com/feed.xml";
-        String privateUrl = "https://example.com/private.xml?access_token=secret";
+        String publicUrl = "rsshub://example/feed.xml";
+        String privateUrl = "rsshub://example/private.xml?access_token=secret";
         String publicHash = hash(publicUrl);
         String privateHash = hash(privateUrl);
         TbInspirationChannel publicChannel = channel(101L, publicHash);
         TbInspirationChannel privateChannel = channel(102L, privateHash);
         when(channelMapper.selectList(any())).thenReturn(
+                List.of(),
                 List.of(publicChannel),
                 List.of(privateChannel)
         );
@@ -120,10 +121,10 @@ class InspirationOpmlServiceTest {
                 <opml version="2.0">
                   <body>
                     <outline text="技术">
-                      <outline text="公开源" xmlUrl="https://example.com/feed.xml" htmlUrl="https://example.com"/>
-                      <outline text="重复源" xmlUrl="https://example.com/feed.xml"/>
+                      <outline text="公开源" xmlUrl="rsshub://example/feed.xml" htmlUrl="https://example.com"/>
+                      <outline text="重复源" xmlUrl="rsshub://example/feed.xml"/>
                     </outline>
-                    <outline text="私有源" xmlUrl="https://example.com/private.xml?access_token=secret"/>
+                    <outline text="私有源" xmlUrl="rsshub://example/private.xml?access_token=secret"/>
                   </body>
                 </opml>
                 """);
@@ -139,7 +140,7 @@ class InspirationOpmlServiceTest {
                 .containsExactly("技术:existing", "技术:duplicate", ":existing");
         assertThat(result.getItems().get(0).getExistingChannelId()).isEqualTo(101L);
         assertThat(result.getItems().get(2).getExistingChannelId()).isEqualTo(102L);
-        verify(channelMapper, times(2)).selectList(any());
+        verify(channelMapper, times(3)).selectList(any());
         ArgumentCaptor<InspirationOpmlPreviewSnapshot> snapshotCaptor =
                 ArgumentCaptor.forClass(InspirationOpmlPreviewSnapshot.class);
         verify(cacheService).save(snapshotCaptor.capture());
@@ -153,19 +154,20 @@ class InspirationOpmlServiceTest {
         if (TableInfoHelper.getTableInfo(TbInspirationChannel.class) == null) {
             TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new Configuration(), ""), TbInspirationChannel.class);
         }
-        String systemHash = hash("https://example.com/system.xml");
-        String workspaceHash = hash("https://example.com/workspace.xml");
-        String privateHash = hash("https://example.com/private.xml?token=secret");
+        String systemHash = hash("rsshub://example/system.xml");
+        String workspaceHash = hash("rsshub://example/workspace.xml");
+        String privateHash = hash("rsshub://example/private.xml?token=secret");
         when(channelMapper.selectList(any())).thenReturn(
+                List.of(),
                 List.of(channel(101L, systemHash)),
                 List.of(channel(201L, systemHash), channel(202L, workspaceHash), channel(203L, privateHash))
         );
 
         var result = service.preview(context(), file("""
                 <opml><body>
-                  <outline xmlUrl="https://example.com/system.xml"/>
-                  <outline xmlUrl="https://example.com/workspace.xml"/>
-                  <outline xmlUrl="https://example.com/private.xml?token=secret"/>
+                  <outline xmlUrl="rsshub://example/system.xml"/>
+                  <outline xmlUrl="rsshub://example/workspace.xml"/>
+                  <outline xmlUrl="rsshub://example/private.xml?token=secret"/>
                 </body></opml>
                 """));
 
@@ -194,7 +196,7 @@ class InspirationOpmlServiceTest {
         for (int index = 0; index <= 5_000; index++) {
             xml.append("<outline text=\"")
                     .append(index)
-                    .append("\" xmlUrl=\"https://example.com/")
+                    .append("\" xmlUrl=\"rsshub://example/")
                     .append(index)
                     .append(".xml\"/>");
         }
@@ -217,7 +219,7 @@ class InspirationOpmlServiceTest {
                                 "item-1",
                                 "技术",
                                 "One",
-                                "https://example.com/1.xml",
+                                "rsshub://example/1.xml",
                                 "https://example.com",
                                 "ready",
                                 null
@@ -226,7 +228,7 @@ class InspirationOpmlServiceTest {
                                 "item-2",
                                 "技术",
                                 "Two",
-                                "https://example.com/2.xml",
+                                "rsshub://example/2.xml",
                                 "https://example.com",
                                 "duplicate",
                                 null

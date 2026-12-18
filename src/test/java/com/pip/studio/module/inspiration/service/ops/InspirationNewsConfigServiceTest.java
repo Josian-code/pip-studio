@@ -62,15 +62,13 @@ class InspirationNewsConfigServiceTest {
         profile.setConfigType("subscription");
         when(mapper.selectOne(any())).thenReturn(profile);
         var facade = new com.pip.studio.module.inspiration.service.application.SubscriptionDiscoveryFacade(
-                null, null, null, null, null, null, service());
+                null, null, null, null, null, service());
         profile.setConfigJson("{\"userSourceCreationEnabled\":false}");
         assertThat(facade.options().sourceCreationEnabled()).isFalse();
         assertThat(facade.options().opmlImportEnabled()).isFalse();
-        assertThat(facade.options().htmlToRssEnabled()).isFalse();
         profile.setConfigJson("{\"userSourceCreationEnabled\":true,\"opmlImportEnabled\":false}");
         assertThat(facade.options().sourceCreationEnabled()).isTrue();
         assertThat(facade.options().opmlImportEnabled()).isFalse();
-        assertThat(facade.options().htmlToRssEnabled()).isTrue();
     }
 
     @Test

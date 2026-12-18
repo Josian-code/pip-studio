@@ -184,7 +184,7 @@ function loadInventory() {
   if (!fs.existsSync(inventoryPath)) {
     throw new Error(
       `Platform logo inventory not found: ${inventoryPath}. `
-      + "Run node tools/hotspot-folo-rsshub-seed-generator.mjs first.",
+      + "Supply a platform logo inventory.",
     );
   }
   const inventory = readJson(inventoryPath);

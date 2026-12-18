@@ -73,7 +73,7 @@
                     AND c.f_config_status = 'ready'
                     AND c.f_compliance_status = 'allowed'
                     AND c.f_manual_required = false
-                    AND c.f_entry_type IN ('route_template', 'bridge_template', 'account_template')
+                    AND c.f_entry_type IN ('route_template', 'account_template')
                 ) AS parameter_template,
                 CASE
                     WHEN c.f_manual_required = true THEN 'manual_required'
@@ -1182,7 +1182,7 @@
                 AS dual_capability_channel_count,
             COUNT(*) FILTER (WHERE f_entry_type = 'executable_channel') AS executable_channel_count,
             COUNT(*) FILTER (
-                WHERE f_entry_type IN ('route_template', 'bridge_template', 'account_template')
+                WHERE f_entry_type IN ('route_template', 'account_template')
             ) AS template_channel_count,
             COUNT(*) FILTER (WHERE f_source_scope = 'workspace') AS workspace_channel_count,
             (SELECT MAX(f_update_time) FROM tb_inspiration_platform WHERE f_deleted = 0)

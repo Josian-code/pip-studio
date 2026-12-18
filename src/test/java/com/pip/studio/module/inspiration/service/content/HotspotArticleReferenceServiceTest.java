@@ -1,57 +1,51 @@
 package com.pip.studio.module.inspiration.service.content;
 
-import com.pip.studio.module.external.hotspot.WebArticleClient;
+import com.pip.studio.common.enums.CreativeSourceScopeEnum;
+import com.pip.studio.common.exception.BusinessException;
+import com.pip.studio.module.inspiration.entity.TbHotspotItem;
+import com.pip.studio.module.inspiration.model.dto.HotspotSourceContext;
+import com.pip.studio.module.inspiration.model.dto.InspirationCreationRefDTO;
+import com.pip.studio.module.inspiration.model.dto.InspirationSourceContentDTO;
+import com.pip.studio.module.inspiration.model.form.HotspotArticlePreviewForm;
+import com.pip.studio.module.inspiration.service.hotspot.HotspotItemIdentityService;
+import com.pip.studio.module.inspiration.service.hotspot.HotspotSourceContextQueryService;
+import com.pip.studio.module.inspiration.service.ops.HotspotRateLimitService;
+import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
 import org.junit.jupiter.api.Test;
 
+import java.util.Optional;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.*;
 
 class HotspotArticleReferenceServiceTest {
-
-    private final HotspotArticleReferenceService service = new HotspotArticleReferenceService(
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null
-    );
+    private final HotspotItemIdentityService identity = mock(HotspotItemIdentityService.class);
+    private final HotspotSourceContextQueryService sources = mock(HotspotSourceContextQueryService.class);
+    private final HotspotRateLimitService limits = mock(HotspotRateLimitService.class);
+    private final OriginalContentFetchService content = mock(OriginalContentFetchService.class);
+    private final HotspotArticleReferenceService service = new HotspotArticleReferenceService(sources, content, limits, identity);
 
     @Test
-    void extractsReferenceMetadataSummaryAndExcerptsInBusinessModule() {
-        String html = """
-                <html>
-                  <head>
-                    <title>Fallback title</title>
-                    <link rel="canonical" href="https://example.com/canonical/news-1" />
-                    <meta property="og:title" content="OpenAI 发布新产品" />
-                    <meta name="author" content="Pip Reporter" />
-                    <meta property="article:published_time" content="2026-07-06T10:15:00+08:00" />
-                    <meta name="description" content="这是面向创作者的热点摘要。" />
-                  </head>
-                  <body>
-                    <article>
-                      <p>第一段正文足够长，用来验证引用摘录会被抽取，但不会把完整正文作为数据库资产保存。</p>
-                      <p>第二段正文继续提供背景信息，方便 AI 发散时引用事实和背景。</p>
-                    </article>
-                  </body>
-                </html>
-                """;
-
-        HotspotArticleReferenceService.ArticleExtraction result = service.extractArticle(
-                new WebArticleClient.ArticleResponse(
-                        "https://example.com/news-1",
-                        "https://example.com/news-1",
-                        html
-                )
-        );
-
-        assertThat(result.title()).isEqualTo("OpenAI 发布新产品");
-        assertThat(result.author()).isEqualTo("Pip Reporter");
-        assertThat(result.canonicalUrl()).isEqualTo("https://example.com/canonical/news-1");
-        assertThat(result.summary()).isEqualTo("这是面向创作者的热点摘要。");
-        assertThat(result.excerpts()).hasSize(2);
-        assertThat(result.contentHash()).hasSize(64);
-        assertThat(result.extractStatus()).isEqualTo("success");
+    void previewsOnlyAuthorizedStoredFeedText() {
+        var context = WorkspaceRequestContext.builder().workspaceId(1L).operatorUserId(2L).build();
+        var request = new HotspotArticlePreviewForm();
+        request.setUrl("https://other.example/");
+        assertThatThrownBy(() -> service.previewArticle(context, null, request)).isInstanceOf(BusinessException.class);
+        verifyNoInteractions(content);
+        var item = new TbHotspotItem();
+        item.setId(3L);
+        when(identity.resolveOptional(any(), any(), any(), any())).thenReturn(Optional.of(item));
+        when(limits.acquireArticlePreview(1L, 2L)).thenReturn(new HotspotRateLimitService.RateLimitResult(true, 0, ""));
+        var source = new HotspotSourceContext(4L, "entry", null, null, null, null, null, null, null, null,
+                null, 5L, "channel", "Channel", null, null, 6L, "platform", "Platform", "media");
+        when(sources.findPrimarySource(item)).thenReturn(source);
+        var ref = new InspirationCreationRefDTO(3L, 4L, "Title", "article");
+        when(content.creationContent(context, 3L, 4L)).thenReturn(new InspirationSourceContentDTO(
+                ref, "https://feed.example/item", CreativeSourceScopeEnum.SUMMARY, "Summary", false, false));
+        var preview = service.previewArticle(context, null, request);
+        assertThat(preview.getUrl()).isEqualTo("https://feed.example/item");
+        assertThat(preview.getSummary()).isEqualTo("Summary");
+        assertThat(preview.getExcerpts()).isEmpty();
     }
 }

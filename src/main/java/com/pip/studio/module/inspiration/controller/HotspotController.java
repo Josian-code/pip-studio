@@ -106,7 +106,7 @@ public class HotspotController {
         ));
     }
 
-    @Operation(summary = "提交热点来源原文补齐任务")
+    @Operation(summary = "读取热点来源 Feed 内容状态")
     @PostMapping("/hotspot/source/content/fetch")
     public BaseResult<InspirationContentFetchVO> hotspotSourceContentFetch(
             @RequestParam Long hotspotItemId,
@@ -121,7 +121,7 @@ public class HotspotController {
         ));
     }
 
-    @Operation(summary = "查询热点来源原文补齐状态")
+    @Operation(summary = "查询热点来源Feed 内容状态")
     @GetMapping("/hotspot/source/content/status")
     public BaseResult<InspirationContentStatusVO> hotspotSourceContentStatus(
             @RequestParam Long hotspotItemId,

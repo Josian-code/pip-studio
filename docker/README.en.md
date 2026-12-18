@@ -2,7 +2,7 @@
 
 [简体中文](./README.md)
 
-This guide covers first-time deployment, updates, operations, and local development. Use `docker/docker-compose.yml` for a complete deployment. The other Compose files under `docker/` are intended for isolated dependency or worker debugging.
+This guide covers first-time deployment, updates, operations, and local development. Use `docker/docker-compose.yml` for a complete deployment. The other Compose files under `docker/` are intended for isolated dependency debugging.
 
 ## Topology
 
@@ -10,10 +10,11 @@ This guide covers first-time deployment, updates, operations, and local developm
 Browser
   -> pip-studio (Spring Boot: frontend static assets + API)
       -> PostgreSQL / Redis / MinIO
-      -> RSSHub / RSS-Bridge
-      -> Feedparser / Readability / Trafilatura / Browser workers
+      -> RSSHub
       -> Model providers and WeChat Official Account API
 ```
+
+The five long-running services are Pip Studio, RSSHub, PostgreSQL, Redis and MinIO. The database and bucket initialization containers exit after setup. Pip Studio reads RSSHub feeds directly. X uses its existing FxTwitter integration.
 
 `pip-studio` is a modular monolith. During the Docker multi-stage build, the Vue creator app is copied into `src/main/resources/static`. Spring Boot serves the app and API under `/pip/`. PostgreSQL stores business facts, Redis stores sessions, caches, locks, and queue state, and MinIO stores images, attachments, publishing-package files, and execution artifacts.
 
@@ -26,7 +27,7 @@ Browser
 
 The host does not need JDK, Maven, Node.js, PostgreSQL, Redis, or MinIO. The Compose stack and image builds provide them.
 
-The first build downloads frontend and backend dependencies and the Chromium image used by Browser Worker. Reserve disk space for build caches and media objects. Runtime requirements depend on concurrent fetches, browser rendering, and asset volume. Size production hosts for the workload you expect.
+The first build downloads frontend and backend dependencies. Allow space for build caches and media.
 
 ## First-run configuration
 
@@ -42,34 +43,33 @@ cd pip-studio-java
 The complete deployment configuration is in [`docker-compose.yml`](./docker-compose.yml). It does not use an `.env` file. Find placeholders first:
 
 ```bash
-rg -n "change[_-]me|MINIO_PUBLIC_ENDPOINT|HOTSPOT_FETCH_PROXY|RSSBRIDGE_PROXY" docker/docker-compose.yml
+rg -n "change[_-]me|MINIO_PUBLIC_ENDPOINT" docker/docker-compose.yml
 ```
 
-Replace every sample credential containing `change_me` or `change-me` and keep the same secret aligned between the initializer, worker, and application services:
+Replace every sample credential containing `change_me` or `change-me` and keep the same secret aligned between the initializer and application services:
 
 | Secret | Services that must match |
 | --- | --- |
 | PostgreSQL password | `postgres`, `database-init`, `pip-studio` |
 | Redis password | `redis`, `rsshub`, `pip-studio` |
 | MinIO password | `minio`, `minio-init`, `pip-studio` |
-| Worker token | The worker and `pip-studio` |
 
 Review these environment-specific values as well:
 
 - `MINIO_PUBLIC_ENDPOINT` must be reachable by the browser. It is not the Docker network address.
-- `HOTSPOT_FETCH_PROXY_HOST` and `HOTSPOT_FETCH_PROXY_PORT` control outbound source fetching. For direct access, clear the host, set the port to `0`, and disable `HOTSPOT_FETCH_ALLOW_FAKE_IP_NETWORK`.
-- The proxy values for RSSHub, RSS-Bridge, and Browser Worker must be reachable from their containers. The template's `host.docker.internal:7890` only works when the host has a proxy listening there.
+- RSSHub uses a direct connection by default. Set `RSSHUB_PROXY_URI` only if your network needs a proxy reachable from the container.
+- For application requests such as X, set `HOTSPOT_FETCH_PROXY_HOST` and `HOTSPOT_FETCH_PROXY_PORT` if needed. Enable `HOTSPOT_FETCH_ALLOW_FAKE_IP_NETWORK` only with a trusted fake-IP proxy.
 - Keep `HOTSPOT_WEBSUB_ENABLED=false` unless you have a public HTTPS callback endpoint.
 - For multiple application instances, set a unique `PIP_STUDIO_ID_WORKER_ID` per instance and inject stable `PIP_STUDIO_PUBLISH_INSTANCE_ID` and `PIP_STUDIO_PUBLISH_ADAPTER_DEPLOY_VERSION` values.
 
-Use an external secret manager or controlled deployment secrets in production. Never commit model keys, platform credentials, cookies, MinIO secrets, or worker tokens.
+Use an external secret manager or controlled deployment secrets in production. Never commit model keys, platform credentials, cookies, MinIO secrets,.
 
 ### First deployment checklist
 
 Before making the application available to other users:
 
-1. Replace all sample database, middleware, and worker credentials and update every consumer consistently.
-2. Review host port bindings. The application on port 19091 and MinIO API on 19000 listen on all host interfaces by default. PostgreSQL, Redis, and worker debug ports bind to loopback.
+1. Replace all sample database, and middleware credentials and update every consumer consistently.
+2. Review host port bindings. The application on port 19091 and MinIO API on 19000 listen on all host interfaces by default. PostgreSQL, Redis, and RSSHub debug ports bind to loopback.
 3. Put HTTPS, a domain, access logs, request timeouts, and upload limits in a gateway in front of the application. Use an HTTPS object-storage address reachable by the browser.
 4. Review the bucket policy in the MinIO initializer. The anonymous download setting is for local demonstration, not a private media access policy.
 5. Configure a stable AES-256-GCM key for account credentials, record its key ID, and store the key in a secret manager or a restricted configuration file.
@@ -99,8 +99,7 @@ The build does the following:
 
 1. Builds the `frontend/` creator app with Node.js.
 2. Compiles Spring Boot with Maven and Java 21, embedding the creator assets in the JAR.
-3. Builds the four parser worker images.
-4. Pulls RSSHub and RSS-Bridge images.
+3. Pulls the RSSHub image.
 
 On the first start, the stack waits for PostgreSQL, Redis, and MinIO to become healthy, then initializes the database and bucket. The database initializer applies `sql/*/01_schema.sql` and seed data in module order. It writes a completion marker to the `database_init_state` volume, so later restarts do not rebuild the database.
 
@@ -121,13 +120,8 @@ docker compose -f docker/docker-compose.yml logs -f database-init minio-init
 | MinIO API | `http://localhost:19000` | Object access |
 | MinIO Console | `http://localhost:19001` | Object administration |
 | RSSHub | `http://127.0.0.1:1200` | Local debugging |
-| RSS-Bridge | `http://127.0.0.1:3000` | Local debugging |
-| Feedparser Worker | `http://127.0.0.1:19092` | Local debugging |
-| Readability Worker | `http://127.0.0.1:19093` | Local debugging |
-| Trafilatura Worker | `http://127.0.0.1:19094` | Local debugging |
-| Browser Worker | `http://127.0.0.1:19095` | Local debugging |
 
-PostgreSQL, Redis, workers, RSSHub, and RSS-Bridge are bound to localhost by default. The MinIO API currently binds to all host interfaces for browser previews. In production, put it behind a gateway and apply HTTPS and least-privilege object policies.
+PostgreSQL, Redis, and RSSHub are bound to localhost by default. The MinIO API currently binds to all host interfaces for browser previews. In production, put it behind a gateway and apply HTTPS and least-privilege object policies.
 
 ### Building the admin console
 
@@ -245,14 +239,14 @@ mc mirror --preserve ./backups/pip-studio-objects local/pip-studio
 cat backups/pip_studio.dump | docker exec -i pip-studio-postgres pg_restore -U pip_studio -d pip_studio --no-owner --clean --if-exists
 ```
 
-These commands use the current single-host Compose container names and default database name. Test production recovery in isolation first, including PostgreSQL versions, extensions, bucket policies, object URLs, and the credential-encryption key. Stop the application and workers before restoring so they cannot write during recovery.
+These commands use the current single-host Compose container names and default database name. Test production recovery in isolation first, including PostgreSQL versions, extensions, bucket policies, object URLs, and the credential-encryption key. Stop the application before restoring so they cannot write during recovery.
 
 View logs:
 
 ```bash
 docker compose -f docker/docker-compose.yml --profile app logs -f pip-studio
 docker compose -f docker/docker-compose.yml logs -f database-init minio-init
-docker compose -f docker/docker-compose.yml logs -f rsshub rss-bridge feedparser-worker readability-worker trafilatura-worker browser-worker
+docker compose -f docker/docker-compose.yml logs -f rsshub
 ```
 
 Update and rebuild:
@@ -313,7 +307,7 @@ docker compose -f docker/docker-compose.yml --profile app ps -a
 docker compose -f docker/docker-compose.yml logs --tail=200 database-init minio-init pip-studio
 ```
 
-Common causes are mismatched passwords, a placeholder `MINIO_PUBLIC_ENDPOINT`, or a Browser Worker image that cannot be pulled.
+Common causes are mismatched passwords, a placeholder `MINIO_PUBLIC_ENDPOINT`, or an RSSHub image that cannot be pulled.
 
 ### The page loads but image previews fail
 
@@ -321,7 +315,7 @@ Check that `MINIO_PUBLIC_ENDPOINT` is reachable from the browser and that the Mi
 
 ### Feeds or hot topics fail to fetch
 
-Check RSSHub, RSS-Bridge, and the relevant worker health first. Then verify the proxy host, port, and `NO_PROXY`. A direct-connection deployment must disable fake-IP resolution as well as clear the proxy address.
+Check RSSHub health and the specific route. If you enabled a proxy, check connectivity from the container.
 
 ### Local credentials cannot be decrypted after login
 
@@ -329,8 +323,8 @@ Confirm that `.local/credential-encryption.properties` still contains the config
 
 ## Security boundaries
 
-- Inject production passwords, model keys, platform authorization, and worker tokens through deployment secrets.
+- Inject production passwords, model keys, platform authorization through deployment secrets.
 - Expose only the gateway-protected Pip Studio and required object-storage endpoints to the public network.
-- Browser Worker, proxy, and WebSub access external networks. Enable them with network isolation, authentication, rate limits, and audit logging.
+- RSSHub, proxy, and WebSub access external networks. Enable them with network isolation, authentication, rate limits, and audit logging.
 - The current WeChat adapter creates drafts. It does not bypass platform review or publish publicly on behalf of the operator.
 - The root contains Apache License 2.0 text, but its copyright notice is still a template placeholder. Confirm the license scope and fill in the correct copyright notice before publishing.

@@ -14,7 +14,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class HotspotProviderImageTest {
     @Test
     void standaloneAndFullComposePullTheSameOfficialImagesWithoutBuilding() throws Exception {
-        for (var provider : Map.of("rsshub", "diygod/rsshub", "rss-bridge", "rssbridge/rss-bridge").entrySet()) {
+        for (var provider : Map.of("rsshub", "diygod/rsshub").entrySet()) {
             String service = provider.getKey();
             JsonNode full = serviceIn("docker/docker-compose.yml", service);
             JsonNode standalone = serviceIn("docker/" + service + "/docker-compose.yml", service);

@@ -78,7 +78,7 @@ class HotspotRefreshOrchestrationServiceTest {
                 {
                   "schemaVersion": "hotspot-channel-config-v1",
                   "requestConfig": {
-                    "feedUrl": "https://techcrunch.com/feed/",
+                    "providerType":"rsshub", "route":"/techcrunch",
                     "sourceName": "TechCrunch"
                   },
                   "channelOverrides": {
@@ -90,7 +90,7 @@ class HotspotRefreshOrchestrationServiceTest {
 
         HotspotFetchChannelDTO fetchChannel = fetchChannel(channel);
 
-        assertThat(fetchChannel.rawConfigJson()).contains("feedUrl").doesNotContain("requestConfig");
+        assertThat(fetchChannel.rawConfigJson()).contains("route").doesNotContain("requestConfig");
         assertThat(fetchChannel.region()).isEqualTo("international");
         assertThat(fetchChannel.language()).isEqualTo("en-US");
         assertThat(fetchChannel.channelId()).isEqualTo(71L);
@@ -99,7 +99,7 @@ class HotspotRefreshOrchestrationServiceTest {
         assertThat(fetchChannel.subscriptionEnabled()).isTrue();
         assertThat(fetchChannel.inspirationType()).isEmpty();
         assertThat(fetchChannel.sourceTopN()).isEqualTo(30);
-        assertThat(new HotspotSourceFetchService(mock(HotspotFetchClient.class))
+        assertThat(sourceFetchService()
                 .hasExecutableConfig(fetchChannel)).isTrue();
     }
 
@@ -257,7 +257,6 @@ class HotspotRefreshOrchestrationServiceTest {
                 null,
                 null,
                 null,
-                null,
                 null
         );
         Method method = HotspotRefreshOrchestrationService.class.getDeclaredMethod("globalRefreshPlanChannels");
@@ -285,7 +284,6 @@ class HotspotRefreshOrchestrationServiceTest {
                 .thenReturn(List.of(first, second));
         HotspotRefreshOrchestrationService service = new HotspotRefreshOrchestrationService(
                 channelMapper,
-                null,
                 null,
                 null,
                 null,
@@ -396,7 +394,6 @@ class HotspotRefreshOrchestrationServiceTest {
                 cacheWriter,
                 null,
                 null,
-                null,
                 null
         );
         HotspotRefreshVO result = service.submitDueSourceRefreshJobs(
@@ -474,7 +471,6 @@ class HotspotRefreshOrchestrationServiceTest {
                 cacheWriter,
                 null,
                 null,
-                null,
                 null
         );
         HotspotRefreshVO result = service.submitDueSourceRefreshJobs(
@@ -545,7 +541,6 @@ class HotspotRefreshOrchestrationServiceTest {
                 null,
                 null,
                 null,
-                null,
                 null
         );
         Method method = HotspotRefreshOrchestrationService.class.getDeclaredMethod(
@@ -600,7 +595,6 @@ class HotspotRefreshOrchestrationServiceTest {
                 null,
                 null,
                 rateLimitService,
-                null,
                 null,
                 null
         );
@@ -660,7 +654,7 @@ class HotspotRefreshOrchestrationServiceTest {
         var sourceFetchService = mock(HotspotSourceFetchService.class);
         var executor = mock(HotspotChannelCollectionExecutor.class);
         var service = new HotspotRefreshOrchestrationService(
-                channelMapper, null, sourceFetchService, null, null, mock(JobService.class), null, null, null, null, null, null
+                channelMapper, null, sourceFetchService, null, null, mock(JobService.class), null, null, null, null, null
         );
         service.setChannelCollectionExecutor(executor);
         when(sourceFetchService.hasExecutableConfig(any())).thenReturn(true);
@@ -717,7 +711,6 @@ class HotspotRefreshOrchestrationServiceTest {
                 null,
                 null,
                 rateLimitService,
-                null,
                 null,
                 null
         );
@@ -814,7 +807,6 @@ class HotspotRefreshOrchestrationServiceTest {
                 cacheWriter,
                 null,
                 configGuard,
-                null,
                 null
         );
         var result = service.refreshSource(
@@ -890,7 +882,6 @@ class HotspotRefreshOrchestrationServiceTest {
                 cacheWriter,
                 null,
                 configGuard,
-                null,
                 null
         );
         service.setFailureEvidenceService(evidenceService);
@@ -987,7 +978,6 @@ class HotspotRefreshOrchestrationServiceTest {
                 cacheWriter,
                 null,
                 configGuard,
-                null,
                 null
         );
 
@@ -1076,7 +1066,6 @@ class HotspotRefreshOrchestrationServiceTest {
                 cacheWriter,
                 null,
                 configGuard,
-                null,
                 null
         );
 
@@ -1112,7 +1101,7 @@ class HotspotRefreshOrchestrationServiceTest {
         channel.setConfigStatus("ready");
         channel.setComplianceStatus("allowed");
         channel.setManualRequired(false);
-        channel.setCollectMode("json");
+        channel.setCollectMode("rss");
         channel.setConfigJson("""
                 {
                   "schemaVersion": "hotspot-channel-config-v1",
@@ -1141,7 +1130,6 @@ class HotspotRefreshOrchestrationServiceTest {
                 cacheWriter,
                 null,
                 null,
-                null,
                 null
         );
 
@@ -1165,42 +1153,6 @@ class HotspotRefreshOrchestrationServiceTest {
         Method method = HotspotRefreshOrchestrationService.class.getDeclaredMethod("isCollectableChannel", TbInspirationChannel.class);
         method.setAccessible(true);
         return (Boolean) method.invoke(service(), channel);
-    }
-
-    @Test
-    void registeredAdapterIsCollectableOnlyWithExecutableConfiguration() throws Exception {
-        HotspotBuiltinAdapterService builtinAdapterService =
-                new HotspotBuiltinAdapterService(sourceFetchService());
-        HotspotRefreshOrchestrationService service = service(builtinAdapterService, null);
-        Method method = HotspotRefreshOrchestrationService.class.getDeclaredMethod("isCollectableChannel", TbInspirationChannel.class);
-        method.setAccessible(true);
-
-        TbInspirationChannel channel = new TbInspirationChannel();
-        channel.setLifecycleStatus("active");
-        channel.setEntryType("executable_channel");
-        channel.setConfigStatus("ready");
-        channel.setComplianceStatus("allowed");
-        channel.setManualRequired(false);
-        channel.setCollectMode("adapter");
-        channel.setAdapterCode("kuaishou_hot");
-        channel.setConfigJson("""
-                {
-                  "schemaVersion": "hotspot-channel-config-v1",
-                  "requestConfig": {
-                    "apiUrl": "https://www.kuaishou.com/?isHome=1"
-                  }
-                }
-                """);
-
-        assertThat((Boolean) method.invoke(service, channel)).isTrue();
-
-        channel.setConfigJson("""
-                {
-                  "schemaVersion": "hotspot-channel-config-v1",
-                  "requestConfig": {}
-                }
-                """);
-        assertThat((Boolean) method.invoke(service, channel)).isFalse();
     }
 
     @Test
@@ -1229,7 +1181,7 @@ class HotspotRefreshOrchestrationServiceTest {
         var jobs = mock(JobService.class);
         var executor = mock(HotspotChannelCollectionExecutor.class);
         var rateLimit = mock(HotspotRateLimitService.class);
-        var plan = new HotspotCollectPlanService(channels, null, fetch, null, follows);
+        var plan = new HotspotCollectPlanService(channels, null, fetch, follows);
         when(channels.selectById(channel.getId())).thenReturn(channel);
         when(fetch.hasExecutableConfig(any())).thenReturn(true);
         when(follows.countActiveSubscriptionWorkspaces(channel.getId())).thenReturn(0L);
@@ -1237,7 +1189,7 @@ class HotspotRefreshOrchestrationServiceTest {
         when(jobs.createJobRef(any(), any())).thenAnswer(invocation ->
                 jobRef(201L, invocation.getArgument(0), invocation.getArgument(1)));
         var service = new HotspotRefreshOrchestrationService(channels, null, fetch, null, commands,
-                jobs, null, null, rateLimit, null, null, null);
+                jobs, null, null, rateLimit, null, null);
         service.setCollectPlanService(plan);
         service.setChannelCollectionExecutor(executor);
         var context = WorkspaceRequestContext.builder().workspaceId(100L).operatorUserId(200L)
@@ -1389,7 +1341,7 @@ class HotspotRefreshOrchestrationServiceTest {
     }
 
     private HotspotRefreshOrchestrationService service() {
-        return service(null, null);
+        return service(null);
     }
 
     private boolean isCollectableChannel(
@@ -1401,7 +1353,7 @@ class HotspotRefreshOrchestrationServiceTest {
                 TbInspirationChannel.class
         );
         method.setAccessible(true);
-        return (Boolean) method.invoke(service(null, followMapper), channel);
+        return (Boolean) method.invoke(service(followMapper), channel);
     }
 
     private TbInspirationChannel onFollowSubscriptionChannel() {
@@ -1418,7 +1370,7 @@ class HotspotRefreshOrchestrationServiceTest {
         channel.setConfigJson("""
                 {
                   "requestConfig": {
-                    "feedUrl": "https://openai.com/news/rss.xml"
+                    "providerType":"rsshub", "route":"/openai/news"
                   }
                 }
                 """);
@@ -1438,7 +1390,7 @@ class HotspotRefreshOrchestrationServiceTest {
         channel.setConfigJson("""
                 {
                   "requestConfig": {
-                    "feedUrl": "https://example.com/feed.xml"
+                    "providerType":"rsshub", "route":"/example/feed"
                   }
                 }
                 """);
@@ -1446,7 +1398,6 @@ class HotspotRefreshOrchestrationServiceTest {
     }
 
     private HotspotRefreshOrchestrationService service(
-            HotspotBuiltinAdapterService builtinAdapterService,
             TbInspirationUserFollowMapper followMapper
     ) {
         HotspotSourceFetchService sourceFetchService = sourceFetchService();
@@ -1461,12 +1412,13 @@ class HotspotRefreshOrchestrationServiceTest {
                 null,
                 null,
                 null,
-                builtinAdapterService,
                 followMapper
         );
     }
 
     private HotspotSourceFetchService sourceFetchService() {
-        return new HotspotSourceFetchService(mock(HotspotFetchClient.class));
+        var properties = new com.pip.studio.module.inspiration.service.ops.HotspotSubscriptionProviderProperties();
+        properties.setRsshubBaseUrl("http://rsshub:1200");
+        return new HotspotSourceFetchService(mock(HotspotFetchClient.class), properties);
     }
 }

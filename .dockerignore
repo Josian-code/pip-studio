@@ -13,8 +13,7 @@ frontend/node_modules
 frontend/dist
 frontend/target
 
-workers/**/node_modules
-workers/**/__pycache__
+workers/
 tools/__pycache__
 
 *.log

@@ -10,10 +10,11 @@
 浏览器
   -> pip-studio（Spring Boot：前端 static + API）
       -> PostgreSQL / Redis / MinIO
-      -> RSSHub / RSS-Bridge
-      -> Feedparser / Readability / Trafilatura / Browser Worker
+      -> RSSHub
       -> 模型服务与微信公众号接口
 ```
+
+常驻服务只有 Pip Studio、RSSHub、PostgreSQL、Redis 和 MinIO。数据库和存储桶初始化容器执行完即退出。应用直接读取 RSSHub 返回的订阅内容，X 沿用 FxTwitter 专用处理。
 
 `pip-studio` 是模块化单体应用。前端构建产物会在 Docker 多阶段构建时复制到 `src/main/resources/static`，Spring Boot 在 `/pip/` 下提供页面和 API。PostgreSQL 保存业务事实，Redis 保存会话、缓存、锁和队列状态，MinIO 保存图片、附件、发布包附件和执行产物。
 
@@ -26,7 +27,7 @@
 
 宿主机不需要安装 JDK、Maven、Node.js、PostgreSQL、Redis 或 MinIO。它们都在 Compose 或镜像构建阶段提供。
 
-首次构建会下载前端与后端依赖和 Browser Worker 所需的 Chromium 镜像，请为构建缓存与媒体对象预留磁盘。运行资源取决于同时采集任务、浏览器渲染并发和素材数量，生产环境应按实际负载评估。
+首次构建会下载前端与后端依赖，请为构建缓存与媒体对象预留磁盘。
 
 ## 首次配置
 
@@ -42,34 +43,33 @@ cd pip-studio-java
 完整部署配置集中在 [`docker-compose.yml`](./docker-compose.yml)，不依赖 `.env` 文件。先检查模板中的占位符：
 
 ```bash
-rg -n "change[_-]me|MINIO_PUBLIC_ENDPOINT|HOTSPOT_FETCH_PROXY|RSSBRIDGE_PROXY" docker/docker-compose.yml
+rg -n "change[_-]me|MINIO_PUBLIC_ENDPOINT" docker/docker-compose.yml
 ```
 
-至少修改检查命令列出的所有 `change_me` 和 `change-me` 示例凭据，并同步修改同一凭据在初始化容器、Worker 和应用容器中的配置：
+至少修改检查命令列出的所有 `change_me` 和 `change-me` 示例凭据，并同步修改同一凭据在初始化容器和应用容器中的配置：
 
 | 凭据 | 需要保持一致的服务 |
 | --- | --- |
 | PostgreSQL 密码 | `postgres`、`database-init`、`pip-studio` |
 | Redis 密码 | `redis`、`rsshub`、`pip-studio` |
 | MinIO 密码 | `minio`、`minio-init`、`pip-studio` |
-| Worker Token | 对应 Worker 和 `pip-studio` |
 
 再按部署环境确认以下值：
 
 - `MINIO_PUBLIC_ENDPOINT` 必须是浏览器能访问的 MinIO API 或网关地址。它不是 Docker 内网地址。
-- `HOTSPOT_FETCH_PROXY_HOST` 和 `HOTSPOT_FETCH_PROXY_PORT` 是应用抓取外部来源时使用的代理。直连时将主机清空、端口设为 `0`，并关闭 `HOTSPOT_FETCH_ALLOW_FAKE_IP_NETWORK`。
-- `RSSHUB`、`RSS-Bridge` 和 `Browser Worker` 的代理变量必须使用容器能够访问的地址。模板中的 `host.docker.internal:7890` 只适用于宿主机有该代理监听端口的环境。
+- RSSHub 默认直连。需要代理时，将 `RSSHUB_PROXY_URI` 设为容器能访问的代理地址。
+- 应用访问 X 等外部资源时默认直连。需要代理时设置 `HOTSPOT_FETCH_PROXY_HOST` 和 `HOTSPOT_FETCH_PROXY_PORT`。仅在可信代理使用 fake-IP 时启用 `HOTSPOT_FETCH_ALLOW_FAKE_IP_NETWORK`。
 - 没有公网 HTTPS 回调地址时保持 `HOTSPOT_WEBSUB_ENABLED=false`。
 - 多实例部署时，为每个应用实例设置唯一的 `PIP_STUDIO_ID_WORKER_ID`，并注入稳定的 `PIP_STUDIO_PUBLISH_INSTANCE_ID` 和 `PIP_STUDIO_PUBLISH_ADAPTER_DEPLOY_VERSION`。
 
-生产环境使用外置密钥管理系统或受控的部署机密注入凭据。不要把真实模型密钥、平台密钥、Cookie、MinIO 密钥或 Worker Token 提交到仓库。
+生产环境使用外置密钥管理系统或受控的部署机密注入凭据。不要把真实模型密钥、平台密钥、Cookie、MinIO 密钥 提交到仓库。
 
 ### 管理员首次部署清单
 
 部署到可被其他用户访问的服务器前，请按以下顺序检查：
 
-1. 替换全部数据库、中间件和 Worker 演示凭据，确认所有消费者同步更新。
-2. 检查宿主机端口映射。产品服务 19091 和 MinIO API 19000 默认监听所有网卡，PostgreSQL、Redis 和 Worker 调试端口只绑定本机回环地址。
+1. 替换全部数据库、中间件和 RSSHub 演示凭据，确认所有消费者同步更新。
+2. 检查宿主机端口映射。产品服务 19091 和 MinIO API 19000 默认监听所有网卡，PostgreSQL、Redis 和 RSSHub 调试端口只绑定本机回环地址。
 3. 在应用前配置 HTTPS 网关、域名、访问日志、请求超时和文件上传限制。对象存储地址必须能从浏览器通过 HTTPS 访问。
 4. 检查 MinIO 初始化服务的 Bucket 策略。当前匿名下载设置供本机演示使用，不等于私有素材权限方案。
 5. 为账号平台凭据配置长期稳定的 AES-256-GCM 加密密钥，保存 key ID，并将密钥放入秘密管理系统或权限受控的配置文件。
@@ -99,8 +99,7 @@ docker compose -f docker/docker-compose.yml --profile app ps -a
 
 1. 使用 Node.js 构建 `frontend/` 创作者前台。
 2. 使用 Maven 和 Java 21 编译 Spring Boot，并将前台静态资源放入 JAR。
-3. 构建四个解析 Worker 镜像。
-4. 拉取 RSSHub 和 RSS-Bridge 镜像。
+3. 拉取 RSSHub 镜像。
 
 首次启动会先等待 PostgreSQL、Redis 和 MinIO 健康，再执行数据库和 Bucket 初始化。数据库初始化容器按模块顺序执行 `sql/*/01_schema.sql` 和初始化数据。它使用 `database_init_state` Volume 保存完成标记，后续重启不会重复初始化。
 
@@ -121,13 +120,8 @@ docker compose -f docker/docker-compose.yml logs -f database-init minio-init
 | MinIO API | `http://localhost:19000` | 对象访问 |
 | MinIO Console | `http://localhost:19001` | 对象管理 |
 | RSSHub | `http://127.0.0.1:1200` | 本机调试 |
-| RSS-Bridge | `http://127.0.0.1:3000` | 本机调试 |
-| Feedparser Worker | `http://127.0.0.1:19092` | 本机调试 |
-| Readability Worker | `http://127.0.0.1:19093` | 本机调试 |
-| Trafilatura Worker | `http://127.0.0.1:19094` | 本机调试 |
-| Browser Worker | `http://127.0.0.1:19095` | 本机调试 |
 
-PostgreSQL、Redis、Worker、RSSHub 和 RSS-Bridge 的端口默认仅绑定本机。MinIO API 当前绑定所有宿主机网卡，以支持浏览器直连预览。生产部署应通过网关限制访问，并为对象访问配置 HTTPS 和最小权限策略。
+PostgreSQL、Redis、RSSHub 的端口默认仅绑定本机。MinIO API 当前绑定所有宿主机网卡，以支持浏览器直连预览。生产部署应通过网关限制访问，并为对象访问配置 HTTPS 和最小权限策略。
 
 ### 管理后台打包
 
@@ -234,14 +228,14 @@ mc mirror --preserve ./backups/pip-studio-objects local/pip-studio
 cat backups/pip_studio.dump | docker exec -i pip-studio-postgres pg_restore -U pip_studio -d pip_studio --no-owner --clean --if-exists
 ```
 
-以上命令使用当前单机 Compose 的容器名称和默认数据库名。生产恢复前请在隔离环境验证 PostgreSQL 版本、扩展、Bucket 策略、对象访问地址以及账号凭据解密密钥。正式恢复前停止应用和 Worker，避免恢复期间继续产生写入。
+以上命令使用当前单机 Compose 的容器名称和默认数据库名。生产恢复前请在隔离环境验证 PostgreSQL 版本、扩展、Bucket 策略、对象访问地址以及账号凭据解密密钥。正式恢复前停止应用和 RSSHub，避免恢复期间继续产生写入。
 
 查看日志：
 
 ```bash
 docker compose -f docker/docker-compose.yml --profile app logs -f pip-studio
 docker compose -f docker/docker-compose.yml logs -f database-init minio-init
-docker compose -f docker/docker-compose.yml logs -f rsshub rss-bridge feedparser-worker readability-worker trafilatura-worker browser-worker
+docker compose -f docker/docker-compose.yml logs -f rsshub
 ```
 
 更新代码并重新构建：
@@ -302,7 +296,7 @@ docker compose -f docker/docker-compose.yml --profile app ps -a
 docker compose -f docker/docker-compose.yml logs --tail=200 database-init minio-init pip-studio
 ```
 
-常见原因是密码没有在服务之间同步、MinIO 公网地址仍是占位值，或 Browser Worker 的镜像无法拉取。
+常见原因是密码没有在服务之间同步、MinIO 公网地址仍是占位值，或 RSSHub 镜像无法拉取。
 
 ### 能打开页面但图片预览失败
 
@@ -310,7 +304,7 @@ docker compose -f docker/docker-compose.yml logs --tail=200 database-init minio-
 
 ### 热点或订阅抓取失败
 
-先确认 RSSHub、RSS-Bridge 和对应 Worker 健康，再检查代理主机、端口和 `NO_PROXY`。没有代理的环境应同时关闭 fake-IP 解析选项，不能只清空代理地址。
+先检查 RSSHub 健康状态和具体路由。若启用了代理，再检查容器能否访问代理。
 
 ### 本地登录后凭据无法解密
 
@@ -318,8 +312,8 @@ docker compose -f docker/docker-compose.yml logs --tail=200 database-init minio-
 
 ## 安全边界
 
-- 所有生产密码、模型密钥、平台授权和 Worker Token 都从部署机密注入。
+- 所有生产密码、模型密钥、平台授权 都从部署机密注入。
 - 生产环境只向公网开放网关后的 Pip Studio 和必要的对象存储访问地址。
-- Browser Worker、代理和 WebSub 会访问外部网络，应在内网隔离、鉴权、限流和审计条件下启用。
+- RSSHub、代理和 WebSub 会访问外部网络，应在内网隔离、鉴权、限流和审计条件下启用。
 - 公众号适配器当前创建草稿，不绕过平台审核或代替运营者公开发布。
 - 根目录已有 Apache License 2.0 文本，但版权声明仍是模板占位符。公开部署前请确认许可证适用范围并填写正确的版权声明。

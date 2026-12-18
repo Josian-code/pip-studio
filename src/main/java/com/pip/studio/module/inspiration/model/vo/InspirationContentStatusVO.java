@@ -7,7 +7,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 /**
- * 订阅原文补齐状态。
+ * 订阅Feed 内容状态。
  */
 @Value
 @Builder

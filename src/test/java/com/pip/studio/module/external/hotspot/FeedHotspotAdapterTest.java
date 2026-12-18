@@ -10,7 +10,6 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -29,32 +28,6 @@ class FeedHotspotAdapterTest {
         assertThat(HotspotFeedContentPolicy.displaySummary(url, summary, html)).isEqualTo(text + " " + quote);
         assertThat(HotspotFeedContentPolicy.displaySummary(url, "原文 Media", html)).isEqualTo("原文 Media");
         assertThat(HotspotFeedContentPolicy.displaySummary("https://example.org", summary, html)).isEqualTo(summary);
-    }
-
-    @Test
-    void discoversAlternateAfterBrokenCandidateAndExtractsEmptyFeedMetadata() {
-        var adapter = FeedHotspotAdapter.withBodyLoader((url, referer) -> {
-            if (url.endsWith("/broken")) return "<rss>not a valid feed";
-            if (url.endsWith("/empty")) return """
-                    <rss version="2.0"><channel><title>Actual feed</title><description>Feed description</description>
-                    <link>https://example.com/home</link><image><url>https://example.com/icon.png</url></image></channel></rss>
-                    """;
-            return """
-                    <html><head>
-                    <link rel="alternate" type="application/rss+xml" href="/broken">
-                    <link rel="alternate" type="application/rss+xml" href="/empty">
-                    </head></html>
-                    """;
-        });
-        var result = adapter.fetch(new HotspotFetchChannelDTO("test", "Fallback", "rss", "https://example.com",
-                "{\"feedUrl\":\"https://example.com\"}"), 5);
-        assertThat(result.items()).isEmpty();
-        var diagnostic = com.pip.studio.common.util.JsonPayloads.parseJson(result.diagnosticJson());
-        assertThat(diagnostic.path("feedParsed").asBoolean()).isTrue();
-        assertThat(diagnostic.path("feedCandidates")).hasSize(2);
-        assertThat(diagnostic.path("resolvedFeedUrl").asText()).isEqualTo("https://example.com/empty");
-        assertThat(diagnostic.path("feedMetadata").path("title").asText()).isEqualTo("Actual feed");
-        assertThat(diagnostic.path("feedMetadata").path("iconUrl").asText()).isEqualTo("https://example.com/icon.png");
     }
 
     @Test
@@ -399,7 +372,7 @@ class FeedHotspotAdapterTest {
     }
 
     @Test
-    void keepsPermanentRedirectAsStableResolvedFeedUrl() {
+    void keepsChannelIdentityAcrossPermanentRedirect() {
         String body = """
                 <?xml version="1.0" encoding="UTF-8"?>
                 <rss version="2.0">
@@ -440,7 +413,7 @@ class FeedHotspotAdapterTest {
         assertThat(result.diagnosticJson())
                 .contains("\"finalRequestUrl\":\"https://feeds.example.com/main.xml\"")
                 .contains("\"permanentRedirectUrl\":\"https://feeds.example.com/main.xml\"")
-                .contains("\"resolvedFeedUrl\":\"https://feeds.example.com/main.xml\"");
+                .contains("\"resolvedFeedUrl\":\"https://example.com/redirect\"");
     }
 
     @Test
@@ -515,6 +488,7 @@ class FeedHotspotAdapterTest {
                                 {
                                   "feedUrl": "https://example.com/feed.xml",
                                   "fetchCheckpoint": {
+                                    "resolvedFeedUrl": "https://example.com/feed.xml",
                                     "parserRevision": "%s",
                                     "etag": "\\"feed-v1\\"",
                                     "lastModified": "Mon, 13 Jul 2026 01:00:00 GMT"
@@ -585,184 +559,6 @@ class FeedHotspotAdapterTest {
     }
 
     @Test
-    void parsesJsonFeedThroughRssCollectionMode() {
-        FeedHotspotAdapter adapter = FeedHotspotAdapter.withRequestLoader(request ->
-                new HotspotConfiguredRequest.Response(
-                        """
-                                {
-                                  "version": "https://jsonfeed.org/version/1.1",
-                                  "title": "Example JSON Feed",
-                                  "items": [
-                                    {
-                                      "id": "json-feed-1",
-                                      "url": "https://example.com/posts/json-feed-1",
-                                      "title": "JSON Feed enters the unified discovery pipeline",
-                                      "content_html": "<p>JSON Feed content with <strong>safe HTML</strong>.</p>",
-                                      "summary": "JSON Feed summary",
-                                      "image": "https://example.com/images/json-feed.jpg",
-                                      "date_published": "2026-07-14T01:30:00Z",
-                                      "authors": [
-                                        {
-                                          "name": "Example Author",
-                                          "url": "https://example.com/authors/example",
-                                          "avatar": "https://example.com/authors/example.png"
-                                        },
-                                        {"name": "Second Author"}
-                                      ],
-                                      "attachments": [
-                                        {
-                                          "url": "https://example.com/media/demo.mp3",
-                                          "mime_type": "audio/mpeg",
-                                          "title": "Audio edition",
-                                          "size_in_bytes": 1024,
-                                          "duration_in_seconds": 30
-                                        },
-                                        {
-                                          "url": "https://example.com/media/demo.mp4",
-                                          "mime_type": "video/mp4",
-                                          "title": "Video edition"
-                                        }
-                                      ]
-                                    }
-                                  ]
-                                }
-                                """.getBytes(StandardCharsets.UTF_8),
-                        200,
-                        Map.of("Content-Type", List.of("application/feed+json; charset=utf-8")),
-                        request.url(),
-                        9L
-                )
-        );
-
-        HotspotFetchResult result = adapter.fetch(
-                new HotspotFetchChannelDTO(
-                        "json-feed",
-                        "JSON Feed",
-                        "rss",
-                        "https://example.com/",
-                        "{\"feedUrl\":\"https://example.com/feed.json\"}"
-                ),
-                10
-        );
-
-        assertThat(result.items()).hasSize(1);
-        HotspotFetchedItem item = result.items().getFirst();
-        assertThat(item.externalId()).isEqualTo("json-feed-1");
-        assertThat(item.title()).isEqualTo("JSON Feed enters the unified discovery pipeline");
-        assertThat(item.author()).isEqualTo("Example Author");
-        assertThat(item.imageUrl()).isEqualTo("https://example.com/images/json-feed.jpg");
-        assertThat(item.authors())
-                .extracting(author -> author.name())
-                .containsExactly("Example Author", "Second Author");
-        assertThat(item.authors().getFirst().url())
-                .isEqualTo("https://example.com/authors/example");
-        assertThat(item.media())
-                .extracting(media -> media.type())
-                .contains("image", "audio", "video");
-        assertThat(item.media())
-                .filteredOn(media -> "audio".equals(media.type()))
-                .singleElement()
-                .satisfies(media -> {
-                    assertThat(media.sizeBytes()).isEqualTo(1024L);
-                    assertThat(media.durationSeconds()).isEqualTo(30L);
-                });
-        assertThat(item.contentFormat()).isEqualTo("html");
-        assertThat(result.diagnosticJson()).contains("\"feedFormat\":\"json-feed\"");
-    }
-
-    @Test
-    void rejectsNonFeedJsonAsUpstreamEmptyInsteadOfParserDefect() {
-        FeedHotspotAdapter adapter = FeedHotspotAdapter.withRequestLoader(request ->
-                new HotspotConfiguredRequest.Response(
-                        "{\"code\":404,\"msg\":\"404 Not Found\"}".getBytes(StandardCharsets.UTF_8),
-                        200,
-                        Map.of("Content-Type", List.of("application/json")),
-                        request.url(),
-                        5L
-                )
-        );
-
-        assertThatThrownBy(() -> adapter.fetch(
-                new HotspotFetchChannelDTO(
-                        "obsolete-json",
-                        "Obsolete JSON endpoint",
-                        "rss",
-                        "https://example.com/",
-                        "{\"feedUrl\":\"https://example.com/atom.xml\"}"
-                ),
-                10
-        )).isInstanceOf(BusinessException.class)
-                .satisfies(error -> {
-                    BusinessException exception = (BusinessException) error;
-                    assertThat(exception.getCodeInt()).isEqualTo(Code.HOTSPOT_SOURCE_EMPTY_RESULT.getCode());
-                    assertThat(exception.getMessage())
-                            .contains("非 Feed JSON")
-                            .contains("business_status=404");
-                });
-    }
-
-    @Test
-    void discoversFeedFromHtmlLandingPageBeforeParsing() {
-        AtomicInteger requests = new AtomicInteger();
-        FeedHotspotAdapter adapter = FeedHotspotAdapter.withRequestLoader(request -> {
-            if (requests.getAndIncrement() == 0) {
-                return new HotspotConfiguredRequest.Response(
-                        """
-                                <!doctype html>
-                                <html>
-                                  <head>
-                                    <link rel="alternate" type="application/rss+xml" href="/feed.xml">
-                                  </head>
-                                  <body>Example site</body>
-                                </html>
-                                """.getBytes(StandardCharsets.UTF_8),
-                        200,
-                        Map.of("Content-Type", List.of("text/html; charset=utf-8")),
-                        "https://example.com/news",
-                        5L
-                );
-            }
-            assertThat(request.url()).isEqualTo("https://example.com/feed.xml");
-            return new HotspotConfiguredRequest.Response(
-                    """
-                            <?xml version="1.0" encoding="UTF-8"?>
-                            <rss version="2.0">
-                              <channel>
-                                <item>
-                                  <title>HTML feed discovery works</title>
-                                  <link>https://example.com/posts/discovered</link>
-                                  <guid>discovered-1</guid>
-                                </item>
-                              </channel>
-                            </rss>
-                            """.getBytes(StandardCharsets.UTF_8),
-                    200,
-                    Map.of("Content-Type", List.of("application/rss+xml; charset=utf-8")),
-                    request.url(),
-                    7L
-            );
-        });
-
-        HotspotFetchResult result = adapter.fetch(
-                new HotspotFetchChannelDTO(
-                        "html-discovery",
-                        "HTML Discovery",
-                        "rss",
-                        "https://example.com/",
-                        "{\"feedUrl\":\"https://example.com/news\"}"
-                ),
-                10
-        );
-
-        assertThat(requests.get()).isEqualTo(2);
-        assertThat(result.items()).extracting(HotspotFetchedItem::title)
-                .containsExactly("HTML feed discovery works");
-        assertThat(result.diagnosticJson())
-                .contains("\"htmlDiscovered\":true")
-                .contains("\"resolvedFeedUrl\":\"https://example.com/feed.xml\"");
-    }
-
-    @Test
     void parsesAtomFeedEvenWhenTheServerMislabelsItAsHtml() {
         FeedHotspotAdapter adapter = FeedHotspotAdapter.withRequestLoader(request ->
                 new HotspotConfiguredRequest.Response(
@@ -828,58 +624,8 @@ class FeedHotspotAdapterTest {
                     assertThat(exception.getCodeInt()).isEqualTo(Code.HOTSPOT_SOURCE_EMPTY_RESULT.getCode());
                     assertThat(exception.getMessage())
                             .contains("RSS 来源未提供可用 Feed")
-                            .contains("页面未发现");
+                            .contains("RSS、Atom 或 RDF Feed");
                 });
-    }
-
-    @Test
-    void reportsDiscoveredFeedThatStillReturnsHtmlAsUnavailableSource() {
-        AtomicInteger requests = new AtomicInteger();
-        FeedHotspotAdapter adapter = FeedHotspotAdapter.withRequestLoader(request -> {
-            if (requests.getAndIncrement() == 0) {
-                return new HotspotConfiguredRequest.Response(
-                        """
-                                <!doctype html>
-                                <html>
-                                  <head>
-                                    <link rel="alternate" type="application/rss+xml" href="/feed/">
-                                  </head>
-                                </html>
-                                """.getBytes(StandardCharsets.UTF_8),
-                        200,
-                        Map.of("Content-Type", List.of("text/html; charset=utf-8")),
-                        request.url(),
-                        5L
-                );
-            }
-            return new HotspotConfiguredRequest.Response(
-                    "<!doctype html><html><head><title>Broken feed route</title></head></html>"
-                            .getBytes(StandardCharsets.UTF_8),
-                    200,
-                    Map.of("Content-Type", List.of("text/html; charset=utf-8")),
-                    request.url(),
-                    5L
-            );
-        });
-
-        assertThatThrownBy(() -> adapter.fetch(
-                new HotspotFetchChannelDTO(
-                        "discovery-loop",
-                        "Discovery loop",
-                        "rss",
-                        "https://example.com/",
-                        "{\"feedUrl\":\"https://example.com/feed\"}"
-                ),
-                10
-        )).isInstanceOf(BusinessException.class)
-                .satisfies(error -> {
-                    BusinessException exception = (BusinessException) error;
-                    assertThat(exception.getCodeInt()).isEqualTo(Code.HOTSPOT_SOURCE_EMPTY_RESULT.getCode());
-                    assertThat(exception.getMessage())
-                            .contains("RSS 来源未提供可用 Feed")
-                            .contains("自动发现地址仍返回 HTML");
-                });
-        assertThat(requests.get()).isEqualTo(2);
     }
 
     @Test

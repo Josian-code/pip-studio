@@ -13,8 +13,8 @@ services:
       CACHE_TYPE: redis
       # RSSHub 使用独立 Redis DB，避免与 Pip Studio 业务缓存混用 key。
       REDIS_URL: redis://:pip_studio_redis_change_me@pip-studio-redis:6379/2
-      # RSSHub 与读取标准代理变量的工具共用一个出口。
-      PROXY_URI: &rsshub_proxy http://host.docker.internal:7890
+      # 默认直连。按需设置 RSSHUB_PROXY_URI，地址须能从容器访问。
+      PROXY_URI: &rsshub_proxy "${RSSHUB_PROXY_URI:-}"
       HTTP_PROXY: *rsshub_proxy
       HTTPS_PROXY: *rsshub_proxy
       NO_PROXY: localhost,127.0.0.1,pip-studio-redis

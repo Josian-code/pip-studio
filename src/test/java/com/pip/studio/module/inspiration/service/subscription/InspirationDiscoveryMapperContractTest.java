@@ -69,7 +69,7 @@ class InspirationDiscoveryMapperContractTest {
         assertThat(query)
                 .contains("c.f_entry_type = 'executable_channel'")
                 .contains("c.f_followable = true")
-                .contains("c.f_entry_type IN ('route_template', 'account_template', 'bridge_template')")
+                .contains("c.f_entry_type IN ('route_template', 'account_template')")
                 .contains("COALESCE(c.f_template_schema_json -> 'properties', '{}'::jsonb) = '{}'::jsonb")
                 .contains("THEN 0")
                 .contains("THEN 1")

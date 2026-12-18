@@ -258,7 +258,6 @@ class HotspotSchedulerCapacityTest {
                 cacheWriter,
                 rateLimitService,
                 null,
-                null,
                 null
         );
         service.setChannelSubmissionTransactionManager(transactionManager);
@@ -284,8 +283,8 @@ class HotspotSchedulerCapacityTest {
                     channel.setSubscriptionEnabled(false);
                     channel.setSourceScope("system");
                     channel.setCollectPolicy("always");
-                    channel.setCollectMode("json");
-                    channel.setAdapterCode("generic_json");
+                    channel.setCollectMode("rss");
+                    channel.setAdapterCode("generic_rss");
                     channel.setLifecycleStatus("active");
                     channel.setEntryType("executable_channel");
                     channel.setConfigStatus("ready");
@@ -297,7 +296,7 @@ class HotspotSchedulerCapacityTest {
                             {
                               "schemaVersion": "hotspot-channel-config-v1",
                               "requestConfig": {
-                                "apiUrl": "https://example.com/hotlist/%d"
+                                "providerType":"rsshub", "route":"/hotlist/%d"
                               }
                             }
                             """.formatted(index));
@@ -325,7 +324,7 @@ class HotspotSchedulerCapacityTest {
                             {
                               "schemaVersion": "hotspot-channel-config-v1",
                               "requestConfig": {
-                                "feedUrl": "https://example.com/feed/%d.xml"
+                                "providerType":"rsshub", "route":"/feed/%d"
                               }
                             }
                             """.formatted(channel.getId()));

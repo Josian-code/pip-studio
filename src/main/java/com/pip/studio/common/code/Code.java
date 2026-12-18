@@ -154,7 +154,6 @@ public enum Code implements BaseCode {
     HOTSPOT_SUBSCRIPTION_PROVIDER_UNAVAILABLE(14017, "RSS 模板服务暂未配置，请联系管理员"),
     INSPIRATION_OPML_INVALID(14018, "OPML 文件不可用"),
     INSPIRATION_OPML_PREVIEW_EXPIRED(14019, "OPML 预览已过期，请重新上传"),
-    INSPIRATION_HTML_RECIPE_INVALID(14020, "网页转 RSS 配置不可用"),
     INSP_ADMIN_FORBIDDEN(14021, "无权访问灵感资讯选题后台"),
     INSP_RESOURCE_NOT_FOUND(14022, "灵感平台或渠道不存在"),
     INSP_INVALID_ARGUMENT(14023, "灵感后台请求参数不合法"),

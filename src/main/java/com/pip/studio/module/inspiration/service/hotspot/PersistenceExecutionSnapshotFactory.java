@@ -164,7 +164,7 @@ public class PersistenceExecutionSnapshotFactory {
         String mode = HotspotCollectModeEnum.normalize(channel == null ? "" : channel.getCollectMode());
         return HotspotCollectModeEnum.isAllowedValue(mode)
                 ? mode
-                : HotspotCollectModeEnum.JSON.getValue();
+                : HotspotCollectModeEnum.RSS.getValue();
     }
 
     private String adapterCode(TbInspirationChannel channel) {
@@ -172,12 +172,7 @@ public class PersistenceExecutionSnapshotFactory {
         if (!code.isBlank()) {
             return code;
         }
-        return switch (collectMode(channel)) {
-            case "rss" -> "generic_rss";
-            case "html" -> "generic_html";
-            case "adapter" -> "generic_adapter";
-            default -> "generic_json";
-        };
+        return "generic_rss";
     }
 
     private String configHash(TbInspirationChannel channel) {

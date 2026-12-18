@@ -53,7 +53,6 @@ const {
   industryOptions,
   loaderRef,
   closeHotspotDetail,
-  ensureHotspotSourceContent,
   loadHotspotSource,
   openIdea,
   onHotspotWindowChange,
@@ -389,7 +388,6 @@ function closeDetail() {
     @open-hotspot-detail="openHotspotDetail"
     @preview-hotspot-article="previewHotspotArticle"
     @select-hotspot-source="loadHotspotSource"
-    @fetch-hotspot-source-content="ensureHotspotSourceContent"
     @refresh-hotspots="refreshHotspots"
     @select-hotspot-expansion-item="selectHotspotExpansionItem"
     @adopt-hotspot="adoptHotspot"

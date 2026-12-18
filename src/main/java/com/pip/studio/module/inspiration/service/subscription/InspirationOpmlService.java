@@ -328,14 +328,17 @@ public class InspirationOpmlService {
         URI uri = URI.create(normalizedFeedUrl);
         String safeTitle = clean(title);
         if (safeTitle.isBlank()) {
-            safeTitle = uri.getHost();
+            safeTitle = uri.getRawAuthority();
         }
         if (safeTitle.length() > 255) {
             safeTitle = safeTitle.substring(0, 255);
         }
-        String normalizedHomeUrl = publicUrl(homeUrl);
-        if (normalizedHomeUrl.isBlank()) {
-            normalizedHomeUrl = "rsshub".equals(uri.getScheme()) ? "" : uri.getScheme() + "://" + uri.getAuthority();
+        String normalizedHomeUrl = "";
+        try {
+            String home = identityService.canonicalSourceUrl(homeUrl);
+            if (home.startsWith("https://") || home.startsWith("http://")) normalizedHomeUrl = home;
+        } catch (BusinessException ignored) {
+            // OPML 的网页链接可省略。
         }
         return new ParsedEntry(
                 clean(folderPath),
@@ -375,7 +378,7 @@ public class InspirationOpmlService {
             channelMapper.selectList(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<TbInspirationChannel>()
                     .eq("f_source_scope", "system").isNull("f_workspace_id")
                     .eq("f_entry_type", "executable_channel").eq("f_source_kind", "rss")
-                    .eq("COALESCE(f_config_json ->> 'runtimeProviderType', f_config_json ->> 'providerType')", "rsshub")
+                    .eq("f_config_json ->> 'providerType'", "rsshub")
                     .in("COALESCE(f_config_json ->> 'route', f_config_json ->> 'routeTemplate')", routes)
                     .orderByAsc("f_id"))
                     .forEach(channel -> {
@@ -433,11 +436,7 @@ public class InspirationOpmlService {
                 .orderByAsc(TbInspirationChannel::getId);
         if ("system".equals(sourceScope)) {
             query.eq(TbInspirationChannel::getEntryType, "executable_channel")
-                    .and(source -> source.eq(TbInspirationChannel::getSourceKind, "rss")
-                            .or(html -> html.eq(TbInspirationChannel::getSourceKind, "html")
-                                    .eq(TbInspirationChannel::getCollectMode, "html")
-                                    .eq(TbInspirationChannel::getAdapterCode, "generic_html")
-                                    .apply("COALESCE(f_meta_json ->> 'htmlToRss', 'false') = 'true'")));
+                    .eq(TbInspirationChannel::getSourceKind, "rss");
         }
         return query;
     }
@@ -458,7 +457,7 @@ public class InspirationOpmlService {
 
     public static String statusReason(String status) {
         return switch (status) {
-            case "invalid" -> "无效地址：仅支持 HTTP/HTTPS、rsshub:// 或包含原始 url 的 Folo 链接";
+            case "invalid" -> "仅支持有效的 rsshub:// 地址";
             case "blocked" -> "地址含私有凭据，不能导入系统公共目录";
             case "duplicate" -> "文件内重复来源";
             case "existing" -> "已存在渠道，将复用已有来源";
@@ -483,7 +482,10 @@ public class InspirationOpmlService {
             return "";
         }
         try {
-            return identityService.canonicalSourceUrl(text);
+            String url = identityService.canonicalSourceUrl(text);
+            if (!url.startsWith("rsshub://")) return "";
+            com.pip.studio.module.inspiration.service.ops.HotspotSubscriptionProviderProperties.sourceConfig(url, "");
+            return url;
         } catch (Exception ignored) {
             return "";
         }

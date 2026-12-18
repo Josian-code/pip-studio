@@ -4,9 +4,7 @@ import type { Router } from "vue-router";
 import { getJobDetail } from "@/features/execution";
 import { appMessage as message } from "@/shared/lib/notification";
 import {
-  createHtmlInspirationSubscription,
   importInspirationOpml,
-  previewHtmlInspirationSubscription,
   previewInspirationOpml,
   recognizeInspirationSubscriptionSource,
   previewTemplateInspirationSubscription,
@@ -14,7 +12,6 @@ import {
 import type {
   InspirationContentType,
   InspirationDiscoveryChannel,
-  InspirationHtmlSubscriptionPreview,
   InspirationOpmlPreview,
   InspirationSourceRecognition,
   InspirationSubscriptionSettings,
@@ -33,7 +30,7 @@ import type { InspirationSubscriptionOptions } from "../../api/types";
 import { useInspirationFollowStore } from "../inspiration.follow.store";
 import { inspirationPath, routeTypeForSubscription } from "../route-state";
 
-type AddRssStep = "source" | "feed" | "template" | "opml" | "html" | "complete";
+type AddRssStep = "source" | "feed" | "template" | "opml" | "complete";
 
 interface SubscriptionSourceRuntimeOptions {
   defaultContentType: () => InspirationContentType;
@@ -42,7 +39,7 @@ interface SubscriptionSourceRuntimeOptions {
   router: Router;
 }
 
-/** 自定义 RSS、参数模板、OPML 和 HTML 转 RSS 的统一新增来源流程。 */
+/** RSSHub 路由、参数模板和 OPML 的统一新增来源流程。 */
 export function useSubscriptionSourceRuntime(options: SubscriptionSourceRuntimeOptions) {
   const { defaultContentType, discoveryStore, followStore, router } = options;
   const addRssModalOpen = ref(false);
@@ -71,7 +68,7 @@ export function useSubscriptionSourceRuntime(options: SubscriptionSourceRuntimeO
     addRssError.value = "";
     sourceOptionsRequest = loadSourceOptions();
   }
-  async function requireCreation(kind: "source" | "opml" | "html" = "source") {
+  async function requireCreation(kind: "source" | "opml" = "source") {
     const sequence = requestSequence;
     await sourceOptionsRequest;
     if (sequence !== requestSequence || !addRssModalOpen.value) return false;
@@ -80,8 +77,8 @@ export function useSubscriptionSourceRuntime(options: SubscriptionSourceRuntimeO
       addRssError.value = policy ? "管理员已暂停新增渠道，已有订阅仍可正常使用" : "新增来源配置尚未加载，请重试";
       return false;
     }
-    if ((kind === "opml" && !policy.opmlImportEnabled) || (kind === "html" && !policy.htmlToRssEnabled)) {
-      addRssError.value = kind === "opml" ? "管理员已暂停 OPML 导入" : "网页转 RSS 当前不可用";
+    if (kind === "opml" && !policy.opmlImportEnabled) {
+      addRssError.value = "管理员已暂停 OPML 导入";
       return false;
     }
     return true;
@@ -101,7 +98,7 @@ export function useSubscriptionSourceRuntime(options: SubscriptionSourceRuntimeO
     followStore.follows.find((item) => item.followScene === "subscription" && item.sourceUrl === addRssUrl.value)
   );
   const sourcePreviewItems = computed<InspirationSubscriptionItem[]>(() => {
-    const preview = addRssStep.value === "html" ? htmlPreview.value : sourceRecognition.value;
+    const preview = sourceRecognition.value;
     return (preview?.samples || []).map((sample, index) => ({
       itemId: `preview-${index}`,
       channelId: "preview",
@@ -136,18 +133,6 @@ export function useSubscriptionSourceRuntime(options: SubscriptionSourceRuntimeO
   const opmlTypeOverrides = ref<Record<string, InspirationContentType>>({});
   const opmlKeyword = ref("");
   const opmlVisibleLimit = ref(200);
-  const htmlPreview = ref<InspirationHtmlSubscriptionPreview | null>(null);
-  const htmlItemSelector = ref("");
-  const htmlTitleSelector = ref("");
-  const htmlTitleAttribute = ref("");
-  const htmlSummaryAttribute = ref("");
-  const htmlContentSelector = ref("");
-  const htmlEncoding = ref("");
-  const htmlLinkSelector = ref("");
-  const htmlLinkAttribute = ref("");
-  const htmlSummarySelector = ref("");
-  const htmlPublishedTimeSelector = ref("");
-  const htmlPublishedTimeAttribute = ref("");
   const completionMessage = ref("");
   const opmlImportStatus = ref("");
   const opmlFailures = ref<{ title: string; reason: string }[]>([]);
@@ -301,18 +286,6 @@ export function useSubscriptionSourceRuntime(options: SubscriptionSourceRuntimeO
     opmlTypeOverrides.value = {};
     opmlKeyword.value = "";
     opmlVisibleLimit.value = 200;
-    htmlPreview.value = null;
-    htmlItemSelector.value = "";
-    htmlTitleSelector.value = "";
-    htmlTitleAttribute.value = "";
-    htmlSummaryAttribute.value = "";
-    htmlContentSelector.value = "";
-    htmlEncoding.value = "";
-    htmlLinkSelector.value = "";
-    htmlLinkAttribute.value = "";
-    htmlSummarySelector.value = "";
-    htmlPublishedTimeSelector.value = "";
-    htmlPublishedTimeAttribute.value = "";
     completionMessage.value = "";
     opmlImportStatus.value = "";
     opmlFailures.value = [];
@@ -336,7 +309,7 @@ export function useSubscriptionSourceRuntime(options: SubscriptionSourceRuntimeO
   async function recognizeSource() {
     if (addRssLoading.value || !(await requireCreation()) || addRssLoading.value) return;
     if (!addRssUrl.value.trim()) {
-      addRssError.value = "请输入 RSS、Atom、JSON Feed 或网站地址";
+      addRssError.value = "请输入 rsshub:// 订阅地址";
       return;
     }
     addRssLoading.value = true;
@@ -351,23 +324,13 @@ export function useSubscriptionSourceRuntime(options: SubscriptionSourceRuntimeO
       if (sequence !== requestSequence) return;
       applyingPreview = true;
       addRssUrl.value = result.normalizedUrl || addRssUrl.value;
-      if (result.status !== "html_convertible" && !addRssName.value.trim() && result.suggestedName) {
+      if (!addRssName.value.trim() && result.suggestedName) {
         addRssName.value = result.suggestedName;
       }
       applyingPreview = false;
       sourceRecognition.value = result;
       applySubscriptionDefaults(result);
-      if (result.status === "html_convertible") {
-        await sourceOptionsRequest;
-        if (sequence !== requestSequence) return;
-        if (!sourceOptions.value?.htmlToRssEnabled) {
-          addRssError.value = "网页转 RSS 当前不可用";
-          return;
-        }
-        addRssStep.value = "html";
-        return;
-      }
-      if (result.status === "feed_ready" || result.status === "feed_discovered") {
+      if (result.status === "feed_ready") {
         addRssStep.value = "feed";
         return;
       }
@@ -432,14 +395,6 @@ export function useSubscriptionSourceRuntime(options: SubscriptionSourceRuntimeO
     requestSequence++;
     addRssLoading.value = false;
     addRssStep.value = "opml";
-    addRssError.value = "";
-  }
-
-  function openHtmlStep() {
-    if (!sourceOptions.value?.sourceCreationEnabled || !sourceOptions.value.htmlToRssEnabled) return;
-    requestSequence++;
-    addRssLoading.value = false;
-    addRssStep.value = "html";
     addRssError.value = "";
   }
 
@@ -628,100 +583,12 @@ export function useSubscriptionSourceRuntime(options: SubscriptionSourceRuntimeO
     opmlImportPollTimer = window.setTimeout(poll, 500);
   }
 
-  function htmlPayload() {
-    return {
-      ...subscriptionSettings.value,
-      titleAttribute: htmlTitleAttribute.value.trim(),
-      summaryAttribute: htmlSummaryAttribute.value.trim(),
-      contentSelector: htmlContentSelector.value.trim(),
-      encoding: htmlEncoding.value.trim(),
-      inspirationType: addRssType.value,
-      itemSelector: htmlItemSelector.value.trim(),
-      linkAttribute: htmlLinkAttribute.value.trim(),
-      linkSelector: htmlLinkSelector.value.trim(),
-      name: addRssName.value.trim(),
-      publishedTimeAttribute: htmlPublishedTimeAttribute.value.trim(),
-      publishedTimeSelector: htmlPublishedTimeSelector.value.trim(),
-      summarySelector: htmlSummarySelector.value.trim(),
-      titleSelector: htmlTitleSelector.value.trim(),
-      url: addRssUrl.value.trim(),
-    };
-  }
-
-  async function previewHtmlFeed() {
-    if (addRssLoading.value || !(await requireCreation("html")) || addRssLoading.value) return;
-    if (!addRssUrl.value.trim()) {
-      addRssError.value = "请输入要转换的网页地址";
-      return;
-    }
-    addRssLoading.value = true;
-    const sequence = ++requestSequence;
-    addRssError.value = "";
-    try {
-      const result = await previewHtmlInspirationSubscription(htmlPayload());
-      if (sequence !== requestSequence) return;
-      applyingPreview = true;
-      addRssUrl.value = result.normalizedUrl || addRssUrl.value;
-      applyingPreview = false;
-      htmlPreview.value = result;
-      if (!Object.keys(subscriptionSettings.value).length) {
-        applySubscriptionDefaults({ normalizedUrl: result.normalizedUrl, recommendedType: addRssType.value });
-      }
-    } catch (error) {
-      if (sequence === requestSequence)
-        addRssError.value = error instanceof Error ? error.message : "网页转 RSS 预览失败";
-    } finally {
-      if (sequence === requestSequence) addRssLoading.value = false;
-    }
-  }
-
-  async function createHtmlFeed() {
-    if (addRssLoading.value || !(await requireCreation("html")) || addRssLoading.value) return;
-    if (!htmlPreview.value) {
-      await previewHtmlFeed();
-      if (!htmlPreview.value) return;
-    }
-    addRssLoading.value = true;
-    const sequence = ++requestSequence;
-    addRssError.value = "";
-    try {
-      const createdType = addRssType.value;
-      const follow = await createHtmlInspirationSubscription(htmlPayload());
-      if (sequence !== requestSequence) return;
-      followStore.upsertFollow(follow);
-      await followStore.prepareFirstPage(follow.channelId || follow.targetId, createdType, !!sourcePreviewItems.value.length,
-        () => sequence === requestSequence);
-      if (sequence !== requestSequence) return;
-      addRssModalOpen.value = false;
-      message.success("网页订阅已保存");
-      await router.push(
-        inspirationPath(routeTypeForSubscription(createdType), "subscription", follow.channelId || follow.targetId)
-      );
-    } catch (error) {
-      if (sequence === requestSequence) addRssError.value = error instanceof Error ? error.message : "网页订阅创建失败";
-    } finally {
-      if (sequence === requestSequence) addRssLoading.value = false;
-    }
-  }
-
   watch(opmlKeyword, () => {
     opmlVisibleLimit.value = 200;
   });
   watch(
     [
       addRssUrl,
-      () => addRssStep.value === "html" ? addRssName.value : "",
-      htmlItemSelector,
-      htmlTitleSelector,
-      htmlTitleAttribute,
-      htmlLinkSelector,
-      htmlLinkAttribute,
-      htmlSummarySelector,
-      htmlSummaryAttribute,
-      htmlPublishedTimeSelector,
-      htmlPublishedTimeAttribute,
-      htmlContentSelector,
-      htmlEncoding,
       opmlFile,
       () => JSON.stringify(templateValues.value),
     ],
@@ -730,7 +597,6 @@ export function useSubscriptionSourceRuntime(options: SubscriptionSourceRuntimeO
       requestSequence++;
       addRssLoading.value = false;
       templateCreating.value = false;
-      htmlPreview.value = null;
       sourceRecognition.value = null;
     },
     { flush: "sync" }
@@ -779,10 +645,6 @@ export function useSubscriptionSourceRuntime(options: SubscriptionSourceRuntimeO
     subscriptionCategories,
     existingSubscription,
     sourcePreviewItems,
-    htmlTitleAttribute,
-    htmlSummaryAttribute,
-    htmlContentSelector,
-    htmlEncoding,
     allFilteredOpmlSelected,
     opmlFallbackCount,
     selectFilteredOpml,
@@ -793,21 +655,11 @@ export function useSubscriptionSourceRuntime(options: SubscriptionSourceRuntimeO
     chooseOpmlFile,
     completionMessage,
     createCustomFeed,
-    createHtmlFeed,
     createTemplateFeed,
     filteredOpmlItems,
     hiddenOpmlItemCount,
-    htmlItemSelector,
-    htmlLinkAttribute,
-    htmlLinkSelector,
-    htmlPreview,
-    htmlPublishedTimeAttribute,
-    htmlPublishedTimeSelector,
-    htmlSummarySelector,
-    htmlTitleSelector,
     onOpmlFileChange,
     openCustomModal,
-    openHtmlStep,
     openOpmlStep,
     openTemplateModal,
     opmlFile,
@@ -816,7 +668,6 @@ export function useSubscriptionSourceRuntime(options: SubscriptionSourceRuntimeO
     opmlKeyword,
     opmlPreview,
     opmlSelectedKeys,
-    previewHtmlFeed,
     previewOpmlFile,
     recognizeSource,
     resetAddRss,

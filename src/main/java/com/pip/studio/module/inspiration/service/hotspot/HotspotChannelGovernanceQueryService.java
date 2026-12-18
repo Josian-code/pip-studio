@@ -425,10 +425,7 @@ public class HotspotChannelGovernanceQueryService {
         LocalDateTime freshnessTime = row.getLastSuccessTime();
         long stalenessSeconds = elapsedSeconds(freshnessTime, currentTime());
         JsonNode failureEvidence = JsonPayloads.parseJson(row.getLastDiagnosticJson()).path("failureEvidence");
-        JsonNode parserPolicy = parserPolicy(row.getConfigJson());
         JsonNode parserDiagnostic = parserDiagnostic(row.getLastDiagnosticJson());
-        JsonNode parserShadow = parserDiagnostic.path("shadow");
-        JsonNode parserDifference = parserShadow.path("difference");
         LocalDateTime failureEvidenceExpiresTime = instantTime(failureEvidence.path("expiresAt").asText(""));
         boolean failureEvidenceAvailable = !clean(failureEvidence.path("storageKey").asText("")).isBlank()
                 && failureEvidenceExpiresTime != null
@@ -499,7 +496,7 @@ public class HotspotChannelGovernanceQueryService {
                 .termsRisk(complianceStatus)
                 .commercialUseAllowed(!"blocked".equals(complianceStatus))
                 .legalBlocked("blocked".equals(complianceStatus))
-                .allowedCollectionModesJson("[\"rss\",\"json\",\"html\",\"adapter\"]")
+                .allowedCollectionModesJson("[\"rss\"]")
                 .runtimeBudgetJson("{}")
                 .refreshIntervalSeconds(row.getRefreshIntervalSeconds())
                 .adaptiveRefreshAlgorithmVersion(clean(runtime.path("algorithmVersion").asText("")))
@@ -555,25 +552,9 @@ public class HotspotChannelGovernanceQueryService {
                 .healthStatus(healthStatus)
                 .homeUrl(row.getHomeUrl())
                 .rawConfigJson(JsonPayloads.blankDefault(row.getConfigJson(), "{}"))
-                .parserPrimaryEngine(firstNotBlank(
-                        clean(parserPolicy.path("primary").asText("")),
-                        "rome"
-                ))
-                .parserFallbackEngine(parserFallbackEngine(parserPolicy))
-                .parserShadowEngine(firstNotBlank(
-                        clean(parserPolicy.path("shadow").asText("")),
-                        "none"
-                ))
+                .parserPrimaryEngine("rome")
                 .parserSelectedEngine(clean(parserDiagnostic.path("selectedEngine").asText("")))
                 .parserSelectedEngineVersion(clean(parserDiagnostic.path("selectedEngineVersion").asText("")))
-                .parserFallbackAttempted(nullableBoolean(parserDiagnostic, "fallbackAttempted"))
-                .parserFallbackSucceeded(nullableBoolean(parserDiagnostic, "fallbackSucceeded"))
-                .parserShadowAttempted(nullableBoolean(parserShadow, "attempted"))
-                .parserShadowSucceeded(nullableBoolean(parserShadow, "succeeded"))
-                .parserShadowDifferenceCount(nullableInteger(parserDifference, "differenceCount"))
-                .parserShadowSevereDifferenceCount(nullableInteger(parserDifference, "severeDifferenceCount"))
-                .parserCandidateReady(nullableBoolean(parserShadow, "candidateReady"))
-                .parserRollbackRecommended(nullableBoolean(parserShadow, "rollbackRecommended"))
                 .parserDiagnosticJson(parserDiagnostic.isObject()
                         ? JsonPayloads.toJsonString(parserDiagnostic)
                         : "{}")
@@ -609,32 +590,12 @@ public class HotspotChannelGovernanceQueryService {
                 .build();
     }
 
-    private JsonNode parserPolicy(String configJson) {
-        JsonNode config = JsonPayloads.parseJson(configJson);
-        JsonNode policy = config == null ? null : config.path("feedParserPolicy");
-        return policy != null && policy.isObject() ? policy : JsonPayloads.objectNode();
-    }
-
-    private String parserFallbackEngine(JsonNode policy) {
-        String primary = firstNotBlank(clean(policy.path("primary").asText("")), "rome");
-        String fallback = clean(policy.path("fallback").asText(""));
-        if (fallback.isBlank()) {
-            fallback = "feedparser".equals(primary) ? "rome" : "feedparser";
-        }
-        return primary.equals(fallback) ? "none" : fallback;
-    }
-
     private JsonNode parserDiagnostic(String diagnosticJson) {
         JsonNode root = JsonPayloads.parseJson(diagnosticJson);
         if (root == null || !root.isObject()) {
             return JsonPayloads.objectNode();
         }
-        JsonNode adapterDiagnostic = root.path("adapterDiagnostic");
-        JsonNode parser = adapterDiagnostic.path("feedParser");
-        if (parser.isObject()) {
-            return parser;
-        }
-        parser = root.path("feedParser");
+        JsonNode parser = root.path("feedParser");
         return parser.isObject() ? parser : JsonPayloads.objectNode();
     }
 
@@ -905,7 +866,7 @@ public class HotspotChannelGovernanceQueryService {
                 || !"allowed".equals(clean(row.getComplianceStatus()))) {
             return false;
         }
-        return List.of("rss", "json", "html", "adapter").contains(clean(row.getCollectMode()));
+        return "rss".equals(clean(row.getCollectMode()));
     }
 
     private String collectBlockReason(HotspotChannelGovernanceRow row) {

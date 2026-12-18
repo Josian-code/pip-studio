@@ -1,6 +1,6 @@
 name: pip-studio-app
 
-# 应用独立部署入口。使用前需先启动 PostgreSQL、Redis、MinIO、RSS 扩展和四个 Worker，
+# 应用独立部署入口。使用前需先启动 PostgreSQL、Redis、MinIO、RSSHub，
 # 并确保它们都加入名为 pip-studio-bridge 的 Docker 网络。
 services:
   pip-studio:
@@ -56,42 +56,10 @@ services:
       MINIO_BUCKET: pip-studio
       # RSSHub Docker 内网基址。
       HOTSPOT_RSSHUB_BASE_URL: http://pip-studio-rsshub:1200
-      # RSS-Bridge Docker 内网基址。
-      HOTSPOT_RSS_BRIDGE_BASE_URL: http://pip-studio-rss-bridge:80
-      # 启用 Feedparser Worker 兼容异常 Feed。
-      HOTSPOT_FEEDPARSER_WORKER_ENABLED: "true"
-      # Feedparser Worker Docker 内网基址。
-      HOTSPOT_FEEDPARSER_WORKER_BASE_URL: http://pip-studio-feedparser-worker:8090
-      # Feedparser Worker 鉴权令牌，必须与 Worker Compose 保持一致。
-      HOTSPOT_FEEDPARSER_WORKER_AUTH_TOKEN: pip-studio-feedparser-internal-change-me
-      # 启用 Mozilla Readability 正文抽取 Worker。
-      HOTSPOT_READABILITY_WORKER_ENABLED: "true"
-      # Readability Worker Docker 内网基址。
-      HOTSPOT_READABILITY_WORKER_BASE_URL: http://pip-studio-readability-worker:8090
-      # Readability Worker 鉴权令牌，必须与 Worker Compose 保持一致。
-      HOTSPOT_READABILITY_WORKER_AUTH_TOKEN: pip-studio-readability-internal-change-me
-      # 启用 Trafilatura 正文抽取降级 Worker。
-      HOTSPOT_TRAFILATURA_WORKER_ENABLED: "true"
-      # Trafilatura Worker Docker 内网基址。
-      HOTSPOT_TRAFILATURA_WORKER_BASE_URL: http://pip-studio-trafilatura-worker:8090
-      # Trafilatura Worker 鉴权令牌，必须与 Worker Compose 保持一致。
-      HOTSPOT_TRAFILATURA_WORKER_AUTH_TOKEN: pip-studio-trafilatura-internal-change-me
-      # 启用 Playwright 动态页面渲染 Worker。
-      HOTSPOT_BROWSER_WORKER_ENABLED: "true"
-      # Browser Worker Docker 内网基址。
-      HOTSPOT_BROWSER_WORKER_BASE_URL: http://pip-studio-browser-worker:8090
-      # Browser Worker 鉴权令牌，必须与 Worker Compose 保持一致。
-      HOTSPOT_BROWSER_WORKER_AUTH_TOKEN: pip-studio-browser-internal-change-me
-      # 等待 Browser Worker 并发许可的最长时间，单位毫秒。
-      HOTSPOT_BROWSER_WORKER_ACQUIRE_TIMEOUT_MILLIS: "5000"
-      # Browser Worker 动态渲染请求总超时，单位毫秒。
-      HOTSPOT_BROWSER_WORKER_RESPONSE_TIMEOUT_MILLIS: "35000"
-      # 抓取代理主机；容器访问宿主机代理必须使用 host.docker.internal。
-      HOTSPOT_FETCH_PROXY_HOST: host.docker.internal
-      # 抓取代理端口；与宿主机当前系统代理保持一致。
-      HOTSPOT_FETCH_PROXY_PORT: "7890"
-      # 当前代理使用 198.18.0.0/15 fake-ip；关闭代理时必须同步关闭该选项。
-      HOTSPOT_FETCH_ALLOW_FAKE_IP_NETWORK: "true"
+      # 可选出口代理。仅在可信代理使用 fake-IP 时开启对应选项。
+      HOTSPOT_FETCH_PROXY_HOST: "${HOTSPOT_FETCH_PROXY_HOST:-}"
+      HOTSPOT_FETCH_PROXY_PORT: "${HOTSPOT_FETCH_PROXY_PORT:-0}"
+      HOTSPOT_FETCH_ALLOW_FAKE_IP_NETWORK: "${HOTSPOT_FETCH_ALLOW_FAKE_IP_NETWORK:-false}"
       # 是否启用 WebSub 推送；没有公网 HTTPS 回调时保持关闭。
       HOTSPOT_WEBSUB_ENABLED: "false"
       # WebSub 公网 HTTPS 回调基址。

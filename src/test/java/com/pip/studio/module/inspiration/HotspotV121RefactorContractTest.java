@@ -77,19 +77,15 @@ class HotspotV121RefactorContractTest {
     void systemHotlistShouldNotWaitForAUserSubscriptionBeforeCollection() throws IOException {
         String mapper = read("src/main/resources/mapper/TbInspirationChannelMapper.xml");
         String hotlistSeed = read("sql/inspiration/04_channel_hotlist.sql");
-        String availabilityOverrides = read("tools/hotspot-channel-availability-overrides.mjs");
         String canonicalGenerator = read("tools/hotspot-canonical-catalog-generator.mjs");
 
         assertThat(mapper)
                 .contains("channel.f_hotlist_enabled = true\n                  OR channel.f_collect_policy != 'on_follow'")
                 .contains("WHEN channel.f_last_collect_record_id IS NULL THEN 0")
                 .contains("eligible.first_collect_priority ASC");
-        assertThat(hotlistSeed)
-                .doesNotContain("true, true, 'on_follow', 'adapter', 'rss_hotlist_adapter'")
-                .doesNotContain("DELETE FROM tb_inspiration_channel target");
-        assertThat(availabilityOverrides)
-                .contains("channel.f_hotlist_enabled ? \"always\" : \"on_follow\"")
-                .contains("enforceHotlistCollectionPolicy");
+        assertThat(hotlistSeed).doesNotContain("DELETE FROM tb_inspiration_channel target");
+        assertThat(hotlistSeed.lines().filter(row -> row.contains("'generic_rss'")).toList())
+                .isNotEmpty().allSatisfy(row -> assertThat(row).contains("'always'", "rsshub").doesNotContain("'on_follow'"));
         assertThat(canonicalGenerator)
                 .contains("channel.f_hotlist_enabled && channel.f_collect_policy === \"on_follow\"")
                 .contains("function channelGroup(channel)")
@@ -97,24 +93,12 @@ class HotspotV121RefactorContractTest {
     }
 
     @Test
-    void trustedListContentMappingsShouldRemainInCanonicalCatalogAndHotlistSeed() throws IOException {
-        String catalog = read(
-                "docs/product-planning/data/hotspot-reference-coverage/canonical-channel-catalog.json"
-        );
+    void migratedRankingsUseRssHubRoutes() throws IOException {
         String hotlistSeed = read("sql/inspiration/04_channel_hotlist.sql");
-
-        assertThat(catalog)
-                .contains("\"f_channel_key\": \"zhihu-hot\"")
-                .contains("\"contentPath\": \"target.excerpt\"")
-                .contains("\"f_channel_key\": \"catalog-hot-baidu-tv-ranking-a9564fa95294\"")
-                .contains("\"contentSelector\": \"[class*='desc_']\"");
-        // PostgreSQL jsonb can serialize keys in a different order. Check each mapping on its own row.
-        assertThat(hotlistSeed.lines().filter(row -> row.contains("'zhihu-hot'")).toList())
-                .singleElement().asString()
-                .contains("\"contentPath\":\"target.excerpt\"", "\"contentFormat\":\"text\"");
-        assertThat(hotlistSeed.lines().filter(row -> row.contains("'catalog-hot-baidu-tv-ranking-a9564fa95294'")).toList())
-                .singleElement().asString()
-                .contains("\"contentSelector\":\"[class*=''desc_'']\"", "\"contentFormat\":\"text\"");
+        for (String route : java.util.List.of("/zhihu/hot", "/baidu/top/teleplay", "/weibo/search/hot")) {
+            assertThat(hotlistSeed.lines().filter(row -> row.contains(route)).toList())
+                    .singleElement().asString().contains("rsshub", "feed_order").doesNotContain("contentPath", "contentSelector");
+        }
     }
 
     @Test

@@ -99,7 +99,7 @@ hotspot:
     # 多实例共享同一代理出口时的集群总并发上限，应按代理服务容量设置。
     proxy-max-concurrency: ${HOTSPOT_FETCH_PROXY_MAX_CONCURRENCY:4}
     # 是否允许可信代理返回fake-ip网段地址；只有使用受控TUN/fake-ip代理时才应开启。
-    allow-fake-ip-network: ${HOTSPOT_FETCH_ALLOW_FAKE_IP_NETWORK:true}
+    allow-fake-ip-network: ${HOTSPOT_FETCH_ALLOW_FAKE_IP_NETWORK:false}
     # 单实例热点抓取连接池最大连接数；多实例部署时需结合出口和文件描述符预算调整。
     max-connections: ${HOTSPOT_FETCH_MAX_CONNECTIONS:256}
     # 单个上游路由最大连接数，防止单平台故障耗尽全局连接池。
@@ -125,76 +125,10 @@ hotspot:
   subscription-provider:
     # 生产 RSSHub Provider 基址；建议配置自建或受控实例，终端用户不会接触该地址。
     rsshub-base-url: ${HOTSPOT_RSSHUB_BASE_URL:}
-    # 生产 RSS-Bridge 服务基址；必须指向已启用所需 Bridge 白名单的受控实例。
-    rss-bridge-base-url: ${HOTSPOT_RSS_BRIDGE_BASE_URL:}
-    # 可信 RSSHub/RSS-Bridge 冷路由等待响应的最大时间，普通外网抓取仍使用 hotspot.fetch 的短超时。
+    # 可信 RSSHub 冷路由等待响应的最大时间，普通外网抓取仍使用 hotspot.fetch 的短超时。
     response-timeout-millis: ${HOTSPOT_SUBSCRIPTION_PROVIDER_RESPONSE_TIMEOUT_MILLIS:75000}
-    # 可信 RSSHub/RSS-Bridge 单次请求总截止时间；多实例共享 Provider 时仍受 Bridge 并发限制。
+    # 可信 RSSHub 单次请求总截止时间；多实例共享 Provider 时仍受 RSSHub 并发限制。
     request-timeout-millis: ${HOTSPOT_SUBSCRIPTION_PROVIDER_REQUEST_TIMEOUT_MILLIS:90000}
-  feedparser-worker:
-    # 是否启用独立Feedparser兼容Worker；生产启用前必须部署受控Worker并完成健康检查。
-    enabled: ${HOTSPOT_FEEDPARSER_WORKER_ENABLED:false}
-    # Feedparser Worker内网服务基址；不得配置为用户可控地址或公开来源地址。
-    base-url: ${HOTSPOT_FEEDPARSER_WORKER_BASE_URL:}
-    # Worker内部鉴权令牌；生产必须通过密钥系统注入并与Worker端保持一致。
-    auth-token: ${HOTSPOT_FEEDPARSER_WORKER_AUTH_TOKEN:}
-    # 单个应用实例同时调用Worker的最大请求数，需结合Worker副本数和CPU预算配置。
-    max-concurrent-requests: ${HOTSPOT_FEEDPARSER_WORKER_MAX_CONCURRENT_REQUESTS:8}
-    # 等待Worker并发许可的最长时间，单位毫秒；超时后立即降级，避免来源间相互阻塞。
-    acquire-timeout-millis: ${HOTSPOT_FEEDPARSER_WORKER_ACQUIRE_TIMEOUT_MILLIS:100}
-    # 建立Worker内网HTTP连接的超时时间，单位毫秒。
-    connect-timeout-millis: ${HOTSPOT_FEEDPARSER_WORKER_CONNECT_TIMEOUT_MILLIS:1000}
-    # Worker单次解析请求的总超时时间，单位毫秒。
-    response-timeout-millis: ${HOTSPOT_FEEDPARSER_WORKER_RESPONSE_TIMEOUT_MILLIS:5000}
-    # 单实例每天最多调用Worker的次数；多实例总预算为各实例预算之和。
-    daily-request-budget: ${HOTSPOT_FEEDPARSER_WORKER_DAILY_REQUEST_BUDGET:10000}
-    # ROME和Worker都失败时是否允许旧DOM做最后应急；生产关闭前必须完成真实渠道回归。
-    legacy-emergency-fallback-enabled: ${HOTSPOT_FEEDPARSER_LEGACY_EMERGENCY_FALLBACK_ENABLED:true}
-  readability-worker:
-    # 是否启用独立Mozilla Readability正文抽取Worker；生产启用前必须部署受控Worker。
-    enabled: ${HOTSPOT_READABILITY_WORKER_ENABLED:false}
-    # Readability Worker内网服务基址；不得配置为用户可控地址或公开来源地址。
-    base-url: ${HOTSPOT_READABILITY_WORKER_BASE_URL:}
-    # Worker内部鉴权令牌；生产必须通过密钥系统注入并与Worker端保持一致。
-    auth-token: ${HOTSPOT_READABILITY_WORKER_AUTH_TOKEN:}
-    # 单个应用实例同时调用正文Worker的最大请求数，需结合Worker副本数和CPU预算设置。
-    max-concurrent-requests: ${HOTSPOT_READABILITY_WORKER_MAX_CONCURRENT_REQUESTS:4}
-    # 等待Worker并发许可的最长时间，单位毫秒；超时后直接使用Jsoup降级。
-    acquire-timeout-millis: ${HOTSPOT_READABILITY_WORKER_ACQUIRE_TIMEOUT_MILLIS:100}
-    # 建立Worker内网HTTP连接的超时时间，单位毫秒。
-    connect-timeout-millis: ${HOTSPOT_READABILITY_WORKER_CONNECT_TIMEOUT_MILLIS:1000}
-    # Worker单次正文抽取请求的总超时时间，单位毫秒。
-    response-timeout-millis: ${HOTSPOT_READABILITY_WORKER_RESPONSE_TIMEOUT_MILLIS:8000}
-  trafilatura-worker:
-    # 是否启用独立Trafilatura正文降级Worker；生产启用前必须部署受控Worker。
-    enabled: ${HOTSPOT_TRAFILATURA_WORKER_ENABLED:false}
-    # Trafilatura Worker内网服务基址；不得配置为用户可控地址或公开来源地址。
-    base-url: ${HOTSPOT_TRAFILATURA_WORKER_BASE_URL:}
-    # Worker内部鉴权令牌；生产必须通过密钥系统注入并与Worker端保持一致。
-    auth-token: ${HOTSPOT_TRAFILATURA_WORKER_AUTH_TOKEN:}
-    # 单个应用实例同时调用Trafilatura Worker的最大请求数。
-    max-concurrent-requests: ${HOTSPOT_TRAFILATURA_WORKER_MAX_CONCURRENT_REQUESTS:3}
-    # 等待Worker并发许可的最长时间，单位毫秒；超时后继续进入下一层受控降级。
-    acquire-timeout-millis: ${HOTSPOT_TRAFILATURA_WORKER_ACQUIRE_TIMEOUT_MILLIS:100}
-    # 建立Worker内网HTTP连接的超时时间，单位毫秒。
-    connect-timeout-millis: ${HOTSPOT_TRAFILATURA_WORKER_CONNECT_TIMEOUT_MILLIS:1000}
-    # Worker单次正文抽取请求的总超时时间，单位毫秒。
-    response-timeout-millis: ${HOTSPOT_TRAFILATURA_WORKER_RESPONSE_TIMEOUT_MILLIS:10000}
-  browser-worker:
-    # 是否启用隔离Playwright动态网页Worker；生产必须配置独立资源和出网策略。
-    enabled: ${HOTSPOT_BROWSER_WORKER_ENABLED:false}
-    # 浏览器Worker内网服务基址；不得配置为用户可控地址或公开来源地址。
-    base-url: ${HOTSPOT_BROWSER_WORKER_BASE_URL:}
-    # Worker内部鉴权令牌；生产必须通过密钥系统注入并与Worker端保持一致。
-    auth-token: ${HOTSPOT_BROWSER_WORKER_AUTH_TOKEN:}
-    # 单个应用实例同时调用浏览器Worker的最大请求数，按Worker副本CPU和内存预算设置。
-    max-concurrent-requests: ${HOTSPOT_BROWSER_WORKER_MAX_CONCURRENT_REQUESTS:2}
-    # 等待浏览器Worker并发许可的最长时间，单位毫秒；超时后保留当前最佳正文。
-    acquire-timeout-millis: ${HOTSPOT_BROWSER_WORKER_ACQUIRE_TIMEOUT_MILLIS:100}
-    # 建立浏览器Worker内网HTTP连接的超时时间，单位毫秒。
-    connect-timeout-millis: ${HOTSPOT_BROWSER_WORKER_CONNECT_TIMEOUT_MILLIS:1000}
-    # 单次动态网页渲染和正文抽取总超时时间，单位毫秒。
-    response-timeout-millis: ${HOTSPOT_BROWSER_WORKER_RESPONSE_TIMEOUT_MILLIS:20000}
   websub:
     # 是否启用 WebSub hub 订阅、续期和匿名回调；启用前必须配置公网 HTTPS 回调和签名主密钥。
     enabled: ${HOTSPOT_WEBSUB_ENABLED:false}

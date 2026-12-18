@@ -11,8 +11,7 @@
       "contentType": "application/rss+xml; charset=UTF-8",
       "endpointUrl": "https://fixture.example/rss.xml",
       "expectedCount": 1,
-      "expectedTitle": "RSS 2.0 discovery item",
-      "legacyExpectation": "equivalent"
+      "expectedTitle": "RSS 2.0 discovery item"
     },
     {
       "id": "rdf-1.0",
@@ -21,8 +20,7 @@
       "contentType": "application/rdf+xml; charset=UTF-8",
       "endpointUrl": "https://fixture.example/rdf.xml",
       "expectedCount": 1,
-      "expectedTitle": "RDF discovery item",
-      "legacyExpectation": "equivalent"
+      "expectedTitle": "RDF discovery item"
     },
     {
       "id": "atom-0.3",
@@ -31,8 +29,7 @@
       "contentType": "application/atom+xml; charset=UTF-8",
       "endpointUrl": "https://fixture.example/atom03.xml",
       "expectedCount": 1,
-      "expectedTitle": "Atom 0.3 discovery item",
-      "legacyExpectation": "equivalent"
+      "expectedTitle": "Atom 0.3 discovery item"
     },
     {
       "id": "atom-1.0",
@@ -41,28 +38,7 @@
       "contentType": "application/atom+xml; charset=UTF-8",
       "endpointUrl": "https://fixture.example/atom10.xml",
       "expectedCount": 1,
-      "expectedTitle": "Atom 1.0 discovery item",
-      "legacyExpectation": "equivalent"
-    },
-    {
-      "id": "json-feed-1.0",
-      "file": "json-feed-1.0.json",
-      "mode": "rss",
-      "contentType": "application/feed+json; charset=UTF-8",
-      "endpointUrl": "https://fixture.example/json10/feed.json",
-      "expectedCount": 1,
-      "expectedTitle": "JSON Feed 1.0 discovery item",
-      "legacyExpectation": "not-applicable"
-    },
-    {
-      "id": "json-feed-1.1",
-      "file": "json-feed-1.1.json",
-      "mode": "rss",
-      "contentType": "application/feed+json; charset=UTF-8",
-      "endpointUrl": "https://fixture.example/json11/feed.json",
-      "expectedCount": 1,
-      "expectedTitle": "JSON Feed 1.1 discovery item",
-      "legacyExpectation": "not-applicable"
+      "expectedTitle": "Atom 1.0 discovery item"
     },
     {
       "id": "media-rss",
@@ -71,8 +47,7 @@
       "contentType": "application/rss+xml; charset=UTF-8",
       "endpointUrl": "https://fixture.example/media-rss.xml",
       "expectedCount": 1,
-      "expectedTitle": "Media RSS discovery item",
-      "legacyExpectation": "legacy-extension-enrichment"
+      "expectedTitle": "Media RSS discovery item"
     },
     {
       "id": "podcast-rss",
@@ -81,8 +56,7 @@
       "contentType": "application/rss+xml; charset=UTF-8",
       "endpointUrl": "https://fixture.example/podcast.xml",
       "expectedCount": 1,
-      "expectedTitle": "Podcast discovery item",
-      "legacyExpectation": "equivalent"
+      "expectedTitle": "Podcast discovery item"
     },
     {
       "id": "youtube-atom",
@@ -91,8 +65,7 @@
       "contentType": "application/atom+xml; charset=UTF-8",
       "endpointUrl": "https://fixture.example/youtube.xml",
       "expectedCount": 1,
-      "expectedTitle": "YouTube discovery item",
-      "legacyExpectation": "legacy-extension-enrichment"
+      "expectedTitle": "YouTube discovery item"
     },
     {
       "id": "relative-url",
@@ -101,8 +74,7 @@
       "contentType": "application/rss+xml; charset=UTF-8",
       "endpointUrl": "https://fixture.example/base/feed.xml",
       "expectedCount": 1,
-      "expectedTitle": "Relative URL discovery item",
-      "legacyExpectation": "equivalent"
+      "expectedTitle": "Relative URL discovery item"
     },
     {
       "id": "invalid-entity",
@@ -111,8 +83,7 @@
       "contentType": "application/rss+xml; charset=UTF-8",
       "endpointUrl": "https://fixture.example/invalid-entity.xml",
       "expectedCount": 1,
-      "expectedTitle": "Research & Development discovery item",
-      "legacyExpectation": "legacy-fallback"
+      "expectedTitle": "Research & Development discovery item"
     },
     {
       "id": "rss-debug-envelope",
@@ -121,8 +92,7 @@
       "contentType": "application/rss+xml; charset=UTF-8",
       "endpointUrl": "https://fixture.example/debug-envelope.xml",
       "expectedCount": 1,
-      "expectedTitle": "Debug envelope Feed discovery item",
-      "legacyExpectation": "not-applicable"
+      "expectedTitle": "Debug envelope Feed discovery item"
     },
     {
       "id": "rss-malformed-trailing-comment",
@@ -131,8 +101,7 @@
       "contentType": "application/rss+xml; charset=UTF-8",
       "endpointUrl": "https://fixture.example/malformed-trailing-comment.xml",
       "expectedCount": 1,
-      "expectedTitle": "Malformed trailing cache comment is ignored",
-      "legacyExpectation": "not-applicable"
+      "expectedTitle": "Malformed trailing cache comment is ignored"
     },
     {
       "id": "rss-repeated-item-opening",
@@ -141,8 +110,7 @@
       "contentType": "application/rss+xml; charset=UTF-8",
       "endpointUrl": "https://fixture.example/repeated-item-opening.xml",
       "expectedCount": 3,
-      "expectedTitle": "First malformed item is recovered",
-      "legacyExpectation": "not-applicable"
+      "expectedTitle": "First malformed item is recovered"
     },
     {
       "id": "atom-raw-less-than",
@@ -151,8 +119,7 @@
       "contentType": "application/atom+xml; charset=UTF-8",
       "endpointUrl": "https://fixture.example/raw-less-than.xml",
       "expectedCount": 1,
-      "expectedTitle": "<<A raw title marker>> is recovered",
-      "legacyExpectation": "not-applicable"
+      "expectedTitle": "<<A raw title marker>> is recovered"
     },
     {
       "id": "sitemap-not-feed",
@@ -162,8 +129,7 @@
       "endpointUrl": "https://fixture.example/sitemap.xml",
       "expectedCount": 0,
       "expectedTitle": "",
-      "expectedFailure": true,
-      "legacyExpectation": "not-applicable"
+      "expectedFailure": true
     },
     {
       "id": "php-warning-not-feed",
@@ -173,8 +139,7 @@
       "endpointUrl": "https://fixture.example/warning-feed",
       "expectedCount": 0,
       "expectedTitle": "",
-      "expectedFailure": true,
-      "legacyExpectation": "not-applicable"
+      "expectedFailure": true
     },
     {
       "id": "bad-date",
@@ -183,8 +148,7 @@
       "contentType": "application/rss+xml; charset=UTF-8",
       "endpointUrl": "https://fixture.example/bad-date.xml",
       "expectedCount": 1,
-      "expectedTitle": "Bad date discovery item",
-      "legacyExpectation": "equivalent"
+      "expectedTitle": "Bad date discovery item"
     },
     {
       "id": "iso-8859-1",
@@ -194,8 +158,7 @@
       "contentType": "application/rss+xml; charset=ISO-8859-1",
       "endpointUrl": "https://fixture.example/encoding.xml",
       "expectedCount": 1,
-      "expectedTitle": "Caf\u00e9 discovery item",
-      "legacyExpectation": "equivalent"
+      "expectedTitle": "Café discovery item"
     },
     {
       "id": "html-error",
@@ -205,8 +168,7 @@
       "endpointUrl": "https://fixture.example/error",
       "expectedCount": 0,
       "expectedTitle": "",
-      "expectedFailure": true,
-      "legacyExpectation": "not-applicable"
+      "expectedFailure": true
     }
   ]
 }

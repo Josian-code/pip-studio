@@ -36,7 +36,7 @@ public class InspirationCollectRecordItemVO {
     @Schema(description = "渠道名称")
     String channelName;
 
-    @Schema(description = "真实来源类型：rss/json/html/custom")
+    @Schema(description = "真实来源类型：rss")
     String sourceKind;
 
     @Schema(description = "是否具备热榜能力")

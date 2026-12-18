@@ -140,7 +140,6 @@ const emit = defineEmits<{
   (event: "open-hotspot-expansion", item: InspirationIdea): void;
   (event: "open-hotspot-detail", item: InspirationIdea, rankScope: "global" | "channel"): void;
   (event: "select-hotspot-source", channelItemId: string | number): void;
-  (event: "fetch-hotspot-source-content", channelItemId: string | number): void;
   (event: "preview-hotspot-article", payload?: HotspotArticleReferenceAction): void;
   (event: "refresh-hotspots"): void;
   (event: "select-hotspot-expansion-item", payload: HotspotExpansionSelectAction): void;
@@ -657,12 +656,6 @@ function hotspotSourceOriginalUrl(source: HotspotDetailChannelOccurrence) {
     ).trim();
   }
   return String(source.channelUrl || "").trim();
-}
-
-function retryHotspotSourceContent() {
-  if (selectedHotspotSource.value?.id !== undefined) {
-    emit("fetch-hotspot-source-content", selectedHotspotSource.value.id);
-  }
 }
 
 function openHotspotSourceOriginal(source: HotspotDetailChannelOccurrence) {
@@ -1233,9 +1226,8 @@ function adoptHotspot(useCandidate: boolean) {
               <div v-else-if="state.hotspotSourceDetail" class="ideas-source-content">
                 <SubscriptionContentStatus
                   :status="state.hotspotSourceDetail.contentStatus"
-                  :loading="state.hotspotSourceContentLoading"
+                  :loading="false"
                   :retryable="false"
-                  @retry="retryHotspotSourceContent"
                 />
                 <InspirationContentRenderer
                   v-if="state.hotspotSourceDetail.contentStatus === 'ready'"

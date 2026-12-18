@@ -7,7 +7,6 @@ import com.pip.studio.common.result.BaseResultFactory;
 import com.pip.studio.module.external.hotspot.model.dto.MediaStreamDTO;
 import com.pip.studio.module.inspiration.model.form.InspirationCustomSubscriptionForm;
 import com.pip.studio.module.inspiration.model.form.InspirationDiscoveryForm;
-import com.pip.studio.module.inspiration.model.form.InspirationHtmlSubscriptionForm;
 import com.pip.studio.module.inspiration.model.form.InspirationOpmlImportForm;
 import com.pip.studio.module.inspiration.model.form.InspirationSourceRecognitionForm;
 import com.pip.studio.module.inspiration.model.form.InspirationActivationBatchForm;
@@ -30,7 +29,6 @@ import com.pip.studio.module.inspiration.model.vo.InspirationDiscoveryCategoryVO
 import com.pip.studio.module.inspiration.model.vo.InspirationDiscoveryChannelPageVO;
 import com.pip.studio.module.inspiration.model.vo.InspirationDiscoveryPlatformPageVO;
 import com.pip.studio.module.inspiration.model.vo.InspirationFollowVO;
-import com.pip.studio.module.inspiration.model.vo.InspirationHtmlSubscriptionPreviewVO;
 import com.pip.studio.module.inspiration.model.vo.InspirationImageMediaPageVO;
 import com.pip.studio.module.inspiration.model.vo.InspirationMediaVO;
 import com.pip.studio.module.inspiration.model.vo.InspirationOpmlImportVO;
@@ -344,7 +342,7 @@ public class InspirationSubscriptionController {
         );
     }
 
-    @Operation(summary = "提交订阅条目原文补齐任务")
+    @Operation(summary = "读取订阅条目 Feed 内容状态")
     @PostMapping("/subscription/item/content/fetch")
     public BaseResult<InspirationContentFetchVO> subscriptionItemContentFetch(
             @RequestParam Long itemId,
@@ -358,7 +356,7 @@ public class InspirationSubscriptionController {
         );
     }
 
-    @Operation(summary = "查询订阅条目原文补齐状态")
+    @Operation(summary = "查询订阅条目Feed 内容状态")
     @GetMapping("/subscription/item/content/status")
     public BaseResult<InspirationContentStatusVO> subscriptionItemContentStatus(
             @RequestParam Long itemId,
@@ -657,35 +655,7 @@ public class InspirationSubscriptionController {
         );
     }
 
-    @Operation(summary = "预览网页转 RSS")
-    @PostMapping("/subscription/html/preview")
-    public BaseResult<InspirationHtmlSubscriptionPreviewVO> htmlSubscriptionPreview(
-            @RequestBody(required = false) InspirationHtmlSubscriptionForm form,
-            HttpSession session
-    ) {
-        return BaseResultFactory.creatSuccessResult(
-                subscriptionDiscoveryFacade.previewHtmlSubscription(
-                        context(session, "inspiration.subscription.html.preview"),
-                        form
-                )
-        );
-    }
-
-    @Operation(summary = "创建并关注网页转 RSS 频道")
-    @PostMapping("/subscription/html/create")
-    public BaseResult<InspirationFollowVO> htmlSubscriptionCreate(
-            @RequestBody(required = false) InspirationHtmlSubscriptionForm form,
-            HttpSession session
-    ) {
-        return BaseResultFactory.creatSuccessResult(
-                subscriptionActionFacade.createHtmlSubscription(
-                        context(session, "inspiration.subscription.html.create"),
-                        form
-                )
-        );
-    }
-
-    @Operation(summary = "预览 OPML 订阅")
+    @Operation(summary = "预览 RSSHub OPML 导入")
     @PostMapping(
             value = "/subscription/opml/preview",
             consumes = MediaType.MULTIPART_FORM_DATA_VALUE

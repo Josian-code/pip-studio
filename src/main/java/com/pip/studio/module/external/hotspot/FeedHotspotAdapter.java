@@ -16,9 +16,6 @@ import java.util.function.Function;
 import java.nio.charset.StandardCharsets;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import org.jsoup.Jsoup;
-import org.jsoup.nodes.Document;
-import org.jsoup.nodes.Element;
 
 /**
  * RSS / Atom 公开 Feed 热点 adapter。
@@ -52,16 +49,11 @@ class FeedHotspotAdapter {
             "(?is)<([A-Za-z_][\\w.-]*(?::[A-Za-z_][\\w.-]*)?)(?=[\\s>/])"
     );
     private final Function<HotspotConfiguredRequest, HotspotConfiguredRequest.Response> requestLoader;
-    private final HotspotFeedParsingClient feedParsingClient;
 
     private FeedHotspotAdapter(
-            Function<HotspotConfiguredRequest, HotspotConfiguredRequest.Response> requestLoader,
-            HotspotFeedParsingClient feedParsingClient
+            Function<HotspotConfiguredRequest, HotspotConfiguredRequest.Response> requestLoader
     ) {
         this.requestLoader = requestLoader;
-        this.feedParsingClient = feedParsingClient == null
-                ? HotspotFeedParsingClient.localDefault()
-                : feedParsingClient;
     }
 
     /**
@@ -71,25 +63,11 @@ class FeedHotspotAdapter {
      * @return Feed adapter
      */
     public static FeedHotspotAdapter withBodyLoader(BiFunction<String, String, String> bodyLoader) {
-        return withBodyLoader(bodyLoader, HotspotFeedParsingClient.localDefault());
-    }
-
-    /**
-     * 创建带指定双引擎解析编排的自包含 Feed adapter。
-     *
-     * @param bodyLoader         响应体加载函数
-     * @param feedParsingClient Feed 解析编排
-     * @return Feed adapter
-     */
-    static FeedHotspotAdapter withBodyLoader(
-            BiFunction<String, String, String> bodyLoader,
-            HotspotFeedParsingClient feedParsingClient
-    ) {
         return withRequestLoader(request -> new HotspotConfiguredRequest.Response(
                 bodyLoader.apply(request.url(), request.referer()),
                 java.util.Map.of(),
                 request.url()
-        ), feedParsingClient);
+        ));
     }
 
     /**
@@ -113,25 +91,66 @@ class FeedHotspotAdapter {
     public static FeedHotspotAdapter withRequestLoader(
             Function<HotspotConfiguredRequest, HotspotConfiguredRequest.Response> requestLoader
     ) {
-        return withRequestLoader(requestLoader, HotspotFeedParsingClient.localDefault());
-    }
-
-    /**
-     * 创建带双引擎 Feed 解析编排的 adapter。
-     *
-     * @param requestLoader      完整请求加载函数
-     * @param feedParsingClient Feed 解析编排
-     * @return Feed adapter
-     */
-    static FeedHotspotAdapter withRequestLoader(
-            Function<HotspotConfiguredRequest, HotspotConfiguredRequest.Response> requestLoader,
-            HotspotFeedParsingClient feedParsingClient
-    ) {
-        return new FeedHotspotAdapter(requestLoader, feedParsingClient);
+        return new FeedHotspotAdapter(requestLoader);
     }
 
     public HotspotFetchResult fetch(HotspotFetchChannelDTO channel, int limit) {
         HotspotFetchChannelDTO safeChannel = channel == null ? new HotspotFetchChannelDTO("") : channel;
+        JsonNode raw = JsonPayloads.parseJson(safeChannel.rawConfigJson());
+        if (raw instanceof ObjectNode config && !JsonPayloads.text(safeChannel.trustedPrivateNetworkOrigin()).isEmpty()) {
+            String route = config.path("route").asText("");
+            XFeedRoute x = XFeedRoute.fromFx(config.path("fxTwitterFeed").asText(""), config.path("fxTwitterPrimaryUrl").asText(""));
+            if (x == null) x = XFeedRoute.fromRssHub(route);
+            if (x != null && x.rssHubRoute().equals(route)) return fetchX(safeChannel, config, x, limit);
+        }
+        return fetchFeed(safeChannel, limit);
+    }
+
+    /** 每次从 FxTwitter 开始，只有本次请求失败或为空才尝试一次受信 RSSHub。 */
+    private HotspotFetchResult fetchX(HotspotFetchChannelDTO channel, ObjectNode config,
+                                     XFeedRoute x, int limit) {
+        ObjectNode common = config.deepCopy().retain("sourceName", "sourceTimezone", "maxResponseBytes");
+        ObjectNode fx = common.deepCopy().put("feedUrl", x.fxUrl()).put("referer", x.fxUrl());
+        fx.put("fxTwitterFeed", x.rssHubRoute().startsWith("/twitter/trends") ? "trends" : "rss");
+        fx.putObject("headers").put("User-Agent", "Pip-Studio/1.0 (RSS reader)");
+        JsonNode checkpoint = config.path("fetchCheckpoint");
+        if (x.fxUrl().equals(checkpoint.path("resolvedFeedUrl").asText())) fx.set("fetchCheckpoint", checkpoint);
+        int count = config.path("fxTwitterCount").asInt(0);
+        int cap = count > 0 ? (limit > 0 ? Math.min(count, limit) : count) : limit;
+        var primary = new HotspotFetchChannelDTO(channel.sourceKey(), channel.sourceName(), "rss", "",
+                fx.toString(), channel.sourceTimezone());
+        String reason;
+        try {
+            var result = fetchFeed(primary, cap);
+            if (result.notModified() || !result.items().isEmpty()) return result;
+            reason = "empty";
+        } catch (HotspotFetchEvidenceException ex) {
+            int status = ex.statusCode();
+            if (status >= 400 && status < 500 && status != 404 && status != 408 && status != 429) throw ex;
+            reason = "http_" + status;
+        } catch (HotspotUpstreamRateLimitException ex) {
+            reason = "http_429";
+        } catch (BusinessException ex) {
+            if (ex.getCodeInt() != Code.HOTSPOT_SOURCE_REQUEST_FAILED.getCode()
+                    && ex.getCodeInt() != Code.HOTSPOT_SOURCE_PARSE_FAILED.getCode()) throw ex;
+            reason = "fetch_or_parse_failed";
+        }
+        // 不复用 FxTwitter 的条件请求头；备用响应也不能覆盖下次请求的主地址和检查点。
+        common.put("feedUrl", config.path("feedUrl").asText()).put("fxTwitterFeed", "rss");
+        var secondary = new HotspotFetchChannelDTO(channel.sourceKey(), channel.sourceName(), "rss", "",
+                common.toString(), channel.sourceTimezone(), channel.trustedPrivateNetworkOrigin(),
+                channel.trustedProviderResponseTimeoutMillis(), channel.trustedProviderRequestTimeoutMillis());
+        var result = fetchFeed(secondary, cap);
+        if (result.items().isEmpty()) throw new BusinessException(Code.HOTSPOT_SOURCE_EMPTY_RESULT);
+        var diagnostic = (ObjectNode) JsonPayloads.parseJson(result.diagnosticJson());
+        diagnostic.remove(List.of("outputCheckpoint", "webSub", "redirectChain", "permanentRedirectUrl",
+                "configuredRequestUrl", "finalRequestUrl"));
+        diagnostic.put("resolvedFeedUrl", x.fxUrl()).put("failoverUsed", true).put("failoverReason", reason)
+                .put("usedEndpoint", "rsshub:/" + x.rssHubRoute());
+        return result.withDiagnosticJson(diagnostic.toString());
+    }
+
+    private HotspotFetchResult fetchFeed(HotspotFetchChannelDTO safeChannel, int limit) {
         FeedConfig config = feedConfig(safeChannel);
         HotspotConfiguredRequest request = HotspotConfiguredRequest.get(
                         config.endpointUrl(),
@@ -164,51 +183,13 @@ class FeedHotspotAdapter {
         if (response == null) {
             throw new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED);
         }
-        if (config.fxTwitterFeed().isEmpty() && !response.notModified() && looksLikeHtml(response)) {
-            List<String> feedCandidates = discoverFeedUrls(response, config);
-            if (feedCandidates.isEmpty()) {
-                throw unavailableFeed("页面未发现 RSS、Atom 或 JSON Feed");
-            }
-            RuntimeException lastFailure = unavailableFeed("页面声明的 Feed 均不可用");
-            for (String discoveredFeedUrl : feedCandidates) {
-                try {
-                    Map<String, String> discoveredHeaders = discoveredFeedUrl.equals(
-                            config.fetchCheckpoint().path("resolvedFeedUrl").asText(""))
-                            ? conditionalHeaders(config.fetchCheckpoint()) : Map.of();
-                    HotspotConfiguredRequest.Response candidate = requestLoader.apply(
-                            HotspotConfiguredRequest.get(discoveredFeedUrl, config.referer(), config.headers())
-                            .withTrustedProviderRuntime(
-                                    safeChannel.trustedPrivateNetworkOrigin(),
-                                    safeChannel.trustedProviderResponseTimeoutMillis(),
-                                    safeChannel.trustedProviderRequestTimeoutMillis()
-                            )
-                            .withMaxResponseBytes(config.maxResponseBytes())
-                            .withRuntimeHeaders(discoveredHeaders)
-                    );
-                    if (candidate == null) throw new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED);
-                    if (!candidate.notModified() && looksLikeHtml(candidate)) {
-                        throw unavailableFeed("自动发现地址仍返回 HTML");
-                    }
-                    return parseResponse(safeChannel, config, candidate, discoveredFeedUrl, feedCandidates, limit, false);
-                } catch (RuntimeException ex) {
-                    lastFailure = ex;
-                }
-            }
-            throw lastFailure;
-        }
-        return parseResponse(safeChannel, config, response, "", List.of(), limit, basicProfile);
-    }
-
-    private HotspotFetchResult parseResponse(HotspotFetchChannelDTO safeChannel, FeedConfig config,
-            HotspotConfiguredRequest.Response response, String discoveredFeedUrl, List<String> feedCandidates, int limit,
-            boolean basicProfile) {
         if (response.notModified()) {
             return HotspotFetchResult.httpSuccess(
                     safeChannel,
                     List.of(),
                     "",
                     false,
-                    diagnosticJson(response, config, discoveredFeedUrl, false),
+                    diagnosticJson(response, config, false).toString(),
                     response
             );
         }
@@ -221,87 +202,36 @@ class FeedHotspotAdapter {
         if (!config.fxTwitterFeed().isEmpty() && !"rss".equals(config.fxTwitterFeed())) {
             var items = FxTwitterFeedParser.parse(config.fxTwitterFeed(), response.body(), config.sourceName(),
                     config.referer(), config.endpointUrl(), limit);
-            ObjectNode diagnostic = (ObjectNode) JsonPayloads.parseJson(diagnosticJson(response, config, "", false));
+            ObjectNode diagnostic = diagnosticJson(response, config, false);
             if (basicProfile) {
                 // Basic-profile validators and redirects do not describe the full profile.
-                diagnostic.put("resolvedFeedUrl", config.configuredEndpointUrl());
+                diagnostic.put("resolvedFeedUrl", config.endpointUrl());
                 ObjectNode checkpoint = (ObjectNode) diagnostic.get("outputCheckpoint");
-                checkpoint.put("resolvedFeedUrl", config.configuredEndpointUrl());
+                checkpoint.put("resolvedFeedUrl", config.endpointUrl());
                 checkpoint.remove(List.of("etag", "lastModified"));
             }
             diagnostic.put("feedParsed", true);
             diagnostic.putObject("feedParser").put("selectedEngine", "fxtwitter");
             return HotspotFetchResult.httpSuccess(safeChannel, items, "", false, diagnostic.toString(), response);
         }
-        boolean jsonFeed = looksLikeJsonFeed(response);
-        if (!jsonFeed) {
-            rejectNonFeedJson(response);
-        }
-        PreparedFeedPayload preparedPayload = jsonFeed
-                ? PreparedFeedPayload.original(
-                response.bodyBytes(),
-                response.firstHeaderValue("Content-Type")
-        )
-                : prepareXmlFeedPayload(response);
-        HotspotFeedParsingClient.ParseResult parsed = jsonFeed
-                ? new HotspotFeedParsingClient.ParseResult(
-                JsonFeedHotspotParser.parse(
-                preparedPayload.payloadBytes(),
-                preparedPayload.contentType(),
-                config.sourceName(),
-                config.referer(),
-                effectiveEndpointUrl(config, response, discoveredFeedUrl),
-                limit
-                ),
-                "{\"primaryEngine\":\"json-feed\",\"selectedEngine\":\"json-feed\"}"
-        )
-                : feedParsingClient.parse(
-                safeChannel,
-                preparedPayload.payloadBytes(),
-                preparedPayload.contentType(),
-                config.sourceName(),
-                config.referer(),
-                effectiveEndpointUrl(config, response, discoveredFeedUrl),
-                limit
-        );
+        PreparedFeedPayload payload = prepareXmlFeedPayload(response);
+        var parsed = RomeHotspotFeedParser.parsePrimaryDetails(
+                payload.payloadBytes(), payload.contentType(), config.sourceName(), config.referer(),
+                firstNotBlank(response.finalUrl(), config.endpointUrl()), limit);
         List<HotspotFetchedItem> items = parsed.items();
-        String diagnosticJson = withParserDiagnostic(
-                diagnosticJson(
-                        response,
-                        config,
-                        discoveredFeedUrl,
-                        preparedPayload.envelopeRepaired()
-                ),
-                parsed.diagnosticJson()
-        );
-        ObjectNode diagnostic = (ObjectNode) JsonPayloads.parseJson(diagnosticJson);
-        diagnostic.set("feedCandidates", JsonPayloads.toJsonNode(feedCandidates));
-        diagnostic.set("feedMetadata", parsed.metadata() != null ? parsed.metadata() : feedMetadata(preparedPayload, jsonFeed,
-                effectiveEndpointUrl(config, response, discoveredFeedUrl)));
+        ObjectNode diagnostic = diagnosticJson(response, config, payload.envelopeRepaired());
+        diagnostic.putObject("feedParser").put("selectedEngine", "rome");
+        diagnostic.set("feedMetadata", parsed.metadata());
         diagnostic.put("feedParsed", true);
-        diagnosticJson = diagnostic.toString();
         boolean partial = items.isEmpty() && config.fxTwitterFeed().isEmpty();
         return HotspotFetchResult.httpSuccess(
                 safeChannel,
                 items,
                 partial ? HotspotChannelBlockedStageEnum.PARSE.getValue() : "",
                 partial,
-                diagnosticJson,
+                diagnostic.toString(),
                 response
         );
-    }
-
-    private String withParserDiagnostic(String diagnosticJson, String parserDiagnosticJson) {
-        JsonNode source = JsonPayloads.parseJson(diagnosticJson);
-        ObjectNode diagnostic = source instanceof ObjectNode objectNode
-                ? objectNode
-                : JsonPayloads.objectNode();
-        JsonNode parserDiagnostic = JsonPayloads.parseJson(parserDiagnosticJson);
-        diagnostic.set(
-                "feedParser",
-                parserDiagnostic == null ? JsonPayloads.objectNode() : parserDiagnostic
-        );
-        return JsonPayloads.toJsonString(diagnostic);
     }
 
     private Map<String, String> conditionalHeaders(JsonNode checkpoint) {
@@ -324,22 +254,20 @@ class FeedHotspotAdapter {
         }
     }
 
-    private String diagnosticJson(
+    private ObjectNode diagnosticJson(
             HotspotConfiguredRequest.Response response,
             FeedConfig config,
-            String discoveredFeedUrl,
             boolean feedEnvelopeRepaired
     ) {
         var diagnostic = JsonPayloads.objectNode();
-        diagnostic.put("configuredRequestUrl", config.configuredEndpointUrl());
+        diagnostic.put("configuredRequestUrl", config.endpointUrl());
         diagnostic.put(
                 "finalRequestUrl",
                 JsonPayloads.blankDefault(response.finalUrl(), config.endpointUrl())
         );
         diagnostic.put("permanentRedirectUrl", response.permanentRedirectUrl());
-        diagnostic.put("resolvedFeedUrl", stableResolvedFeedUrl(config, response, discoveredFeedUrl));
-        diagnostic.put("htmlDiscovered", !JsonPayloads.valueOrEmpty(discoveredFeedUrl).isBlank());
-        diagnostic.put("feedFormat", looksLikeJsonFeed(response) ? "json-feed" : "xml-feed");
+        diagnostic.put("resolvedFeedUrl", config.endpointUrl());
+        diagnostic.put("feedFormat", "xml-feed");
         diagnostic.put("feedEnvelopeRepaired", feedEnvelopeRepaired);
         diagnostic.put("statusCode", response.statusCode());
         diagnostic.put("notModified", response.notModified());
@@ -351,13 +279,13 @@ class FeedHotspotAdapter {
                 "webSub",
                 HotspotWebSubDiscovery.discover(
                         response,
-                        stableResolvedFeedUrl(config, response, discoveredFeedUrl)
+                        config.endpointUrl()
                 ).toJson()
         );
         ObjectNode checkpoint = outputCheckpoint(response, config.fetchCheckpoint());
-        putCheckpoint(checkpoint, "resolvedFeedUrl", stableResolvedFeedUrl(config, response, discoveredFeedUrl));
+        putCheckpoint(checkpoint, "resolvedFeedUrl", config.endpointUrl());
         diagnostic.set("outputCheckpoint", checkpoint);
-        return JsonPayloads.toJsonString(diagnostic);
+        return diagnostic;
     }
 
     private ObjectNode outputCheckpoint(
@@ -397,69 +325,6 @@ class FeedHotspotAdapter {
         return response.notModified() ? "not-modified" : HotspotPayloadDigest.shortSha256(response.body());
     }
 
-    private boolean looksLikeHtml(HotspotConfiguredRequest.Response response) {
-        String body = JsonPayloads.valueOrEmpty(response.body());
-        Matcher feedRoot = FEED_ROOT_PATTERN.matcher(body);
-        if (feedRoot.find() && isLegalXmlBoundary(body.substring(0, feedRoot.start()))) {
-            return false;
-        }
-        String contentType = JsonPayloads.valueOrEmpty(response.firstHeaderValue("Content-Type"))
-                .toLowerCase();
-        if (contentType.contains("text/html") || contentType.contains("application/xhtml")) {
-            return true;
-        }
-        String lead = body.stripLeading().toLowerCase();
-        return lead.startsWith("<!doctype html") || lead.startsWith("<html");
-    }
-
-    private boolean looksLikeJsonFeed(HotspotConfiguredRequest.Response response) {
-        String contentType = JsonPayloads.valueOrEmpty(response.firstHeaderValue("Content-Type"))
-                .toLowerCase();
-        if (contentType.contains("application/feed+json")) {
-            return true;
-        }
-        String lead = JsonPayloads.valueOrEmpty(response.body()).stripLeading();
-        if (!lead.startsWith("{")) {
-            return false;
-        }
-        JsonNode root = JsonPayloads.parseJson(lead);
-        return root.isObject()
-                && JsonPayloads.valueOrEmpty(root.path("version").asText(""))
-                .startsWith("https://jsonfeed.org/version/");
-    }
-
-    private void rejectNonFeedJson(HotspotConfiguredRequest.Response response) {
-        String lead = JsonPayloads.valueOrEmpty(response == null ? "" : response.body()).stripLeading();
-        if (!lead.startsWith("{") && !lead.startsWith("[")) {
-            return;
-        }
-        JsonNode root = JsonPayloads.parseJson(lead);
-        if (root == null) {
-            return;
-        }
-        int businessStatus = firstPositiveInt(
-                root.path("code").asInt(0),
-                root.path("statusCode").asInt(0),
-                root.path("status").asInt(0)
-        );
-        String message = firstNotBlank(
-                root.path("msg").asText(""),
-                root.path("message").asText(""),
-                root.path("error").asText("")
-        );
-        StringBuilder detail = new StringBuilder("热点来源返回非 Feed JSON");
-        if (businessStatus > 0) {
-            detail.append("，business_status=").append(businessStatus);
-        }
-        if (!message.isBlank()) {
-            detail.append("，message=").append(message);
-        }
-        throw new BusinessException(Code.HOTSPOT_SOURCE_EMPTY_RESULT, detail.toString());
-    }
-
-    /**
-     * 恢复被少量插件调试输出包裹的 Feed 根文档。恢复必须同时满足根节点、完整闭合、边界大小和无包装元素约束。
-     */
     private PreparedFeedPayload prepareXmlFeedPayload(HotspotConfiguredRequest.Response response) {
         byte[] originalBytes = response.bodyBytes();
         String originalContentType = response.firstHeaderValue("Content-Type");
@@ -572,107 +437,23 @@ class FeedHotspotAdapter {
         );
     }
 
-    private List<String> discoverFeedUrls(HotspotConfiguredRequest.Response response, FeedConfig config) {
-        String baseUrl = JsonPayloads.blankDefault(response.finalUrl(), config.endpointUrl());
-        Document document = Jsoup.parse(response.body(), baseUrl);
-        java.util.LinkedHashSet<String> candidates = new java.util.LinkedHashSet<>();
-        for (Element link : document.select("link[rel~=(?i)alternate][href]")) {
-            String type = JsonPayloads.valueOrEmpty(link.attr("type")).strip().toLowerCase();
-            if (!List.of(
-                    "application/rss+xml",
-                    "application/atom+xml",
-                    "application/rdf+xml",
-                    "application/feed+json",
-                    "application/json"
-            ).contains(type)) {
-                continue;
-            }
-            String href = JsonPayloads.valueOrEmpty(link.absUrl("href")).strip();
-            if (HotspotUrlNormalizer.looksAbsoluteUrl(href)) {
-                candidates.add(href);
-                if (candidates.size() >= 8) break;
-            }
-        }
-        return List.copyOf(candidates);
-    }
-
-    private ObjectNode feedMetadata(PreparedFeedPayload payload, boolean jsonFeed, String baseUrl) {
-        ObjectNode metadata = JsonPayloads.objectNode();
-        String body = HotspotHttpBodyDecoder.decode(payload.payloadBytes(), payload.contentType());
-        if (jsonFeed) {
-            JsonNode root = JsonPayloads.parseJson(body);
-            metadata.put("title", HotspotTextSanitizer.cleanHtmlText(root.path("title").asText("")));
-            metadata.put("description", HotspotTextSanitizer.summary(root.path("description").asText(""), 1000));
-            metadata.put("homeUrl", feedMetadataUrl(root.path("home_page_url").asText(""), baseUrl));
-            metadata.put("iconUrl", feedMetadataUrl(
-                    firstNotBlank(root.path("icon").asText(""), root.path("favicon").asText("")), baseUrl));
-        } else {
-            Document document = Jsoup.parse(body, baseUrl, org.jsoup.parser.Parser.xmlParser());
-            Element root = document.selectFirst("channel");
-            if (root == null) root = document.selectFirst("feed");
-            if (root == null) return metadata;
-            metadata.put("title", HotspotTextSanitizer.cleanHtmlText(root.children().select("title").text()));
-            metadata.put("description", HotspotTextSanitizer.summary(root.children().select("description, subtitle").text(), 1000));
-            Element link = root.children().select("link:not([rel]), link[rel=alternate]").first();
-            metadata.put("homeUrl", link == null ? "" : feedMetadataUrl(
-                    firstNotBlank(link.attr("href"), link.text()), baseUrl));
-            metadata.put("iconUrl", feedMetadataUrl(
-                    firstNotBlank(root.children().select("image").select("url").text(),
-                            root.children().select("icon, logo").text()), baseUrl));
-        }
-        return metadata;
-    }
-
-    private String feedMetadataUrl(String value, String baseUrl) {
-        String url = HotspotUrlNormalizer.normalize(value, baseUrl, baseUrl);
-        try {
-            java.net.URI uri = java.net.URI.create(url);
-            return HotspotUrlNormalizer.looksAbsoluteUrl(url) && uri.getHost() != null && uri.getUserInfo() == null ? url : "";
-        } catch (IllegalArgumentException ignored) {
-            return "";
-        }
-    }
-
-    private String effectiveEndpointUrl(
-            FeedConfig config,
-            HotspotConfiguredRequest.Response response,
-            String discoveredFeedUrl
-    ) {
-        return firstNotBlank(
-                discoveredFeedUrl,
-                response == null ? "" : response.finalUrl(),
-                config.endpointUrl()
-        );
-    }
-
-    private String stableResolvedFeedUrl(
-            FeedConfig config,
-            HotspotConfiguredRequest.Response response,
-            String discoveredFeedUrl
-    ) {
-        return firstNotBlank(
-                discoveredFeedUrl,
-                response == null ? "" : response.permanentRedirectUrl(),
-                config.endpointUrl(),
-                config.configuredEndpointUrl()
-        );
-    }
-
     private FeedConfig feedConfig(HotspotFetchChannelDTO channel) {
         JsonNode config = JsonPayloads.parseJson(channel.rawConfigJson());
-        String configuredEndpointUrl = HotspotConfiguredEndpointResolver.resolveFeedEndpointUrl(config, channel.homeUrl());
+        HotspotChannelConfigSecurityPolicy.assertSafePublicSourceConfig(config);
+        String endpointUrl = config.path("feedUrl").asText("");
+        if (endpointUrl.isBlank()) throw new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED);
         JsonNode checkpoint = config.path("fetchCheckpoint");
-        String checkpointFeedUrl = JsonPayloads.valueOrEmpty(checkpoint.path("resolvedFeedUrl").asText("")).strip();
-        String endpointUrl = HotspotUrlNormalizer.looksAbsoluteUrl(checkpointFeedUrl)
-                ? checkpointFeedUrl
-                : configuredEndpointUrl;
-        HotspotSourceConfigContext sourceContext = HotspotSourceConfigContext.from(channel, config, configuredEndpointUrl);
+        if (!endpointUrl.equals(checkpoint.path("resolvedFeedUrl").asText(""))) {
+            checkpoint = JsonPayloads.objectNode();
+        }
+        Map<String, String> headers = new LinkedHashMap<>();
+        config.path("headers").fields().forEachRemaining(field ->
+                headers.put(field.getKey(), JsonPayloads.nodeText(field.getValue())));
         return new FeedConfig(
-                configuredEndpointUrl,
                 endpointUrl,
-                sourceContext.sourceName(),
-                sourceContext.referer(),
-                HotspotConfiguredPayloadReader.stringMapField(config, "headers"),
+                firstNotBlank(config.path("sourceName").asText(""), channel.sourceName(), channel.sourceKey()),
+                firstNotBlank(config.path("referer").asText(""), channel.homeUrl(), endpointUrl),
+                headers,
                 Math.max(0, config.path("maxResponseBytes").asInt(0)),
                 config.path("fxTwitterFeed").asText(""),
                 config.path("fxTwitterCount").asInt(0),
@@ -681,7 +462,6 @@ class FeedHotspotAdapter {
     }
 
     private record FeedConfig(
-            String configuredEndpointUrl,
             String endpointUrl,
             String sourceName,
             String referer,

@@ -3,11 +3,7 @@ package com.pip.studio.module.inspiration.service.admin;
 import com.pip.studio.module.audit.model.dto.AuditLogSummaryDTO;
 import com.pip.studio.module.audit.service.AuditLogQueryService;
 import com.pip.studio.module.external.hotspot.HotspotDependencyHealthClient;
-import com.pip.studio.module.external.hotspot.config.HotspotBrowserWorkerProperties;
-import com.pip.studio.module.external.hotspot.config.HotspotFeedParserWorkerProperties;
 import com.pip.studio.module.external.hotspot.config.HotspotFetchProperties;
-import com.pip.studio.module.external.hotspot.config.HotspotReadabilityWorkerProperties;
-import com.pip.studio.module.external.hotspot.config.HotspotTrafilaturaWorkerProperties;
 import com.pip.studio.module.external.hotspot.model.dto.HotspotDependencyProbeResult;
 import com.pip.studio.module.inspiration.mapper.InspirationNewsAdminMapper;
 import com.pip.studio.module.inspiration.model.dto.InspirationAdminBatchPolicyDTO;
@@ -44,14 +40,6 @@ class InspirationAdminSystemQueryServiceTest {
     @Mock
     private HotspotFetchProperties fetchProperties;
     @Mock
-    private HotspotFeedParserWorkerProperties feedParserWorkerProperties;
-    @Mock
-    private HotspotReadabilityWorkerProperties readabilityWorkerProperties;
-    @Mock
-    private HotspotTrafilaturaWorkerProperties trafilaturaWorkerProperties;
-    @Mock
-    private HotspotBrowserWorkerProperties browserWorkerProperties;
-    @Mock
     private HotspotDependencyHealthClient dependencyHealthClient;
 
     private InspirationAdminSystemQueryService service;
@@ -65,10 +53,6 @@ class InspirationAdminSystemQueryServiceTest {
                 subscriptionProviderProperties,
                 webSubProperties,
                 fetchProperties,
-                feedParserWorkerProperties,
-                readabilityWorkerProperties,
-                trafilaturaWorkerProperties,
-                browserWorkerProperties,
                 dependencyHealthClient,
                 Clock.fixed(Instant.parse("2026-08-03T04:00:00Z"), ZoneOffset.UTC)
         );
@@ -89,17 +73,11 @@ class InspirationAdminSystemQueryServiceTest {
                 .filter(item -> "rsshub".equals(item.getDependencyKey()))
                 .findFirst()
                 .orElseThrow();
-        var rssBridge = dependencies.stream()
-                .filter(item -> "rss_bridge".equals(item.getDependencyKey()))
-                .findFirst()
-                .orElseThrow();
         assertThat(rsshub.getEnabled()).isTrue();
         assertThat(rsshub.getStatus()).isEqualTo("healthy");
         assertThat(rsshub.getResponseTimeMillis()).isEqualTo(12L);
         assertThat(rsshub.getExpiresTime()).isEqualTo(checked.plusSeconds(20));
-        assertThat(rssBridge.getEnabled()).isFalse();
-        assertThat(rssBridge.getStatus()).isEqualTo("disabled");
-        assertThat(rssBridge.getReasonCode()).isEqualTo("dependency_disabled");
+        assertThat(dependencies).hasSize(3);
     }
 
     @Test

@@ -2,18 +2,15 @@ package com.pip.studio.module.inspiration.service.application;
 
 import com.pip.studio.module.inspiration.model.form.InspirationCustomSubscriptionForm;
 import com.pip.studio.module.inspiration.model.form.InspirationDiscoveryForm;
-import com.pip.studio.module.inspiration.model.form.InspirationHtmlSubscriptionForm;
 import com.pip.studio.module.inspiration.model.form.InspirationSourceRecognitionForm;
 import com.pip.studio.module.inspiration.model.vo.InspirationCustomSubscriptionValidationVO;
 import com.pip.studio.module.inspiration.model.vo.InspirationDiscoveryCategoryVO;
 import com.pip.studio.module.inspiration.model.vo.InspirationDiscoveryChannelPageVO;
 import com.pip.studio.module.inspiration.model.vo.InspirationDiscoveryPlatformPageVO;
-import com.pip.studio.module.inspiration.model.vo.InspirationHtmlSubscriptionPreviewVO;
 import com.pip.studio.module.inspiration.model.vo.InspirationOpmlPreviewVO;
 import com.pip.studio.module.inspiration.model.vo.InspirationSourceRecognitionVO;
 import com.pip.studio.module.inspiration.model.vo.InspirationSubscriptionItemVO;
 import com.pip.studio.module.inspiration.service.subscription.InspirationChannelCatalogService;
-import com.pip.studio.module.inspiration.service.subscription.InspirationHtmlSubscriptionService;
 import com.pip.studio.module.inspiration.service.subscription.InspirationOpmlService;
 import com.pip.studio.module.inspiration.service.subscription.InspirationDiscoveryPreviewService;
 import com.pip.studio.module.inspiration.service.subscription.InspirationDiscoveryService;
@@ -32,7 +29,6 @@ public class SubscriptionDiscoveryFacade {
     private final InspirationDiscoveryService discoveryService;
     private final InspirationDiscoveryPreviewService discoveryPreviewService;
     private final InspirationChannelCatalogService channelCatalogService;
-    private final InspirationHtmlSubscriptionService htmlSubscriptionService;
     private final InspirationOpmlService opmlService;
     private final com.pip.studio.module.inspiration.service.subscription.InspirationTemplateSubscriptionService templateSubscriptionService;
     private final com.pip.studio.module.inspiration.service.ops.InspirationNewsConfigService configService;
@@ -43,7 +39,7 @@ public class SubscriptionDiscoveryFacade {
         boolean enabled = policy.path("userSourceCreationEnabled").asBoolean(true);
         return new com.pip.studio.module.inspiration.model.vo.InspirationSubscriptionOptionsVO(
                 enabled, enabled && policy.path("opmlImportEnabled").asBoolean(true),
-                enabled && policy.path("workspaceHtmlToRssEnabled").asBoolean(), policy.path("opmlMaxFeeds").asInt());
+                policy.path("opmlMaxFeeds").asInt());
     }
 
     public InspirationSourceRecognitionVO previewTemplate(WorkspaceRequestContext context,
@@ -103,13 +99,6 @@ public class SubscriptionDiscoveryFacade {
             InspirationSourceRecognitionForm form
     ) {
         return channelCatalogService.recognizeSource(context, form);
-    }
-
-    public InspirationHtmlSubscriptionPreviewVO previewHtmlSubscription(
-            WorkspaceRequestContext context,
-            InspirationHtmlSubscriptionForm form
-    ) {
-        return htmlSubscriptionService.preview(context, form);
     }
 
     public InspirationOpmlPreviewVO previewOpml(WorkspaceRequestContext context, MultipartFile file) {

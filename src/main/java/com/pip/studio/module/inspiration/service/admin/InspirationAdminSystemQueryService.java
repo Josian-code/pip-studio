@@ -7,11 +7,7 @@ import com.pip.studio.common.util.JsonPayloads;
 import com.pip.studio.module.audit.model.dto.AuditLogSummaryDTO;
 import com.pip.studio.module.audit.service.AuditLogQueryService;
 import com.pip.studio.module.external.hotspot.HotspotDependencyHealthClient;
-import com.pip.studio.module.external.hotspot.config.HotspotBrowserWorkerProperties;
-import com.pip.studio.module.external.hotspot.config.HotspotFeedParserWorkerProperties;
 import com.pip.studio.module.external.hotspot.config.HotspotFetchProperties;
-import com.pip.studio.module.external.hotspot.config.HotspotReadabilityWorkerProperties;
-import com.pip.studio.module.external.hotspot.config.HotspotTrafilaturaWorkerProperties;
 import com.pip.studio.module.external.hotspot.model.dto.HotspotDependencyProbeResult;
 import com.pip.studio.module.inspiration.mapper.InspirationNewsAdminMapper;
 import com.pip.studio.module.inspiration.model.dto.InspirationAdminBatchPolicyDTO;
@@ -52,10 +48,6 @@ public class InspirationAdminSystemQueryService {
     private final HotspotSubscriptionProviderProperties subscriptionProviderProperties;
     private final HotspotWebSubProperties webSubProperties;
     private final HotspotFetchProperties fetchProperties;
-    private final HotspotFeedParserWorkerProperties feedParserWorkerProperties;
-    private final HotspotReadabilityWorkerProperties readabilityWorkerProperties;
-    private final HotspotTrafilaturaWorkerProperties trafilaturaWorkerProperties;
-    private final HotspotBrowserWorkerProperties browserWorkerProperties;
     private final HotspotDependencyHealthClient dependencyHealthClient;
     private final Clock clock;
 
@@ -76,18 +68,7 @@ public class InspirationAdminSystemQueryService {
         List<InspirationAdminDependencyVO> result = new ArrayList<>();
         String rsshubBaseUrl = clean(subscriptionProviderProperties.getRsshubBaseUrl());
         result.add(httpDependency("rsshub", "RSSHub", rsshubBaseUrl, "/healthz",
-                "订阅模板路由", "使用固定 RSS 或标记需参数"));
-        String rssBridgeBaseUrl = clean(subscriptionProviderProperties.getRssBridgeBaseUrl());
-        result.add(httpDependency("rss_bridge", "RSS-Bridge", rssBridgeBaseUrl, "/",
-                "订阅模板路由", "使用固定 RSS 或标记需参数"));
-        result.add(httpDependency("feedparser_worker", "Feedparser Worker", feedParserWorkerProperties.isEnabled(),
-                feedParserWorkerProperties.getBaseUrl(), "/health", "Feed/Atom 解析", "使用 ROME 或内置解析"));
-        result.add(httpDependency("readability_worker", "Readability Worker", readabilityWorkerProperties.isEnabled(),
-                readabilityWorkerProperties.getBaseUrl(), "/health", "文章正文抽取", "使用本地 HTML 解析"));
-        result.add(httpDependency("trafilatura_worker", "Trafilatura Worker", trafilaturaWorkerProperties.isEnabled(),
-                trafilaturaWorkerProperties.getBaseUrl(), "/health", "正文质量降级", "使用 Readability 或本地解析"));
-        result.add(httpDependency("browser_worker", "Browser Worker", browserWorkerProperties.isEnabled(),
-                browserWorkerProperties.getBaseUrl(), "/health", "动态网页和媒体", "跳过动态增强"));
+                "热点与订阅采集", "检查 RSSHub 地址和服务状态"));
         result.add(webSubDependency());
         result.add(proxyDependency());
         return result;

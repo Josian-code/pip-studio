@@ -185,7 +185,7 @@ class HotspotBatchMapperPostgresIT {
                 var cache = org.mockito.Mockito.mock(com.pip.studio.module.inspiration.service.ops.HotspotCacheService.class);
                 var service = new com.pip.studio.module.inspiration.service.admin.InspirationAdminChannelManagementService(
                         channels, session.getMapper(TbHotspotItemMapper.class), null, null, null, null,
-                        cache, new HotspotIdentityService(), audit, null);
+                        cache, new HotspotIdentityService(), audit);
                 service.setExecutionServices(jobService, records);
                 var context = new com.pip.studio.module.inspiration.model.dto.HotspotCollectExecutionContext(
                         jobId, "enable-token", job.getWorkspaceId(), 9L, "manual", channelId);

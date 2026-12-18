@@ -1,16 +1,11 @@
 package com.pip.studio.module.inspiration.service.subscription;
 
-import com.pip.studio.module.inspiration.service.ops.RssHubHtmlTransform;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.pip.studio.common.code.Code;
-import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.util.JsonPayloads;
 import com.pip.studio.module.inspiration.entity.TbInspirationChannel;
-import com.pip.studio.module.inspiration.entity.TbInspirationConfigProfile;
 import com.pip.studio.module.inspiration.mapper.TbInspirationChannelMapper;
-import com.pip.studio.module.inspiration.mapper.TbInspirationConfigProfileMapper;
 import com.pip.studio.module.inspiration.model.form.InspirationFollowCreateForm;
 import com.pip.studio.module.inspiration.model.form.InspirationSubscriptionSettingsForm;
 import com.pip.studio.module.inspiration.model.vo.InspirationFollowVO;
@@ -27,8 +22,6 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.Set;
-import java.util.List;
-import java.util.ArrayList;
 
 /**
  * 用户自定义订阅持久化服务。网络校验必须在调用本服务前完成。
@@ -37,17 +30,10 @@ import java.util.ArrayList;
 @RequiredArgsConstructor
 public class InspirationCustomSubscriptionPersistenceService {
 
-    private static final String HTML_RECIPE_CONFIG_TYPE = "html_recipe";
-    private static final String HTML_RECIPE_SCOPE_TYPE = "channel";
-    private static final String PROFILE_STATUS_PUBLISHED = "published";
-    private static final String PROFILE_STATUS_ARCHIVED = "archived";
     private static final Set<String> INSPIRATION_TYPES =
             Set.of("article", "social", "image", "audio", "video");
-    private static final DateTimeFormatter PROFILE_VERSION_FORMATTER =
-            DateTimeFormatter.ofPattern("yyyyMMddHHmmssSSS");
 
     private final TbInspirationChannelMapper channelMapper;
-    private final TbInspirationConfigProfileMapper configProfileMapper;
     private final HotspotIdentityService identityService;
     private final InspirationFollowService followService;
     private final InspirationSubscriptionSourceScopePolicy sourceScopePolicy;
@@ -62,13 +48,6 @@ public class InspirationCustomSubscriptionPersistenceService {
     /** 用户新增的统一门禁，预览入口和最终持久化均复查；不影响管理员目录工具。 */
     public void requireSourceCreation(boolean opml) {
         if (configService != null) configService.requireUserSourceCreation(opml);
-    }
-
-    void requireTransformEnabled(String sourceUrl) {
-        if (sourceUrl.startsWith(RssHubHtmlTransform.PREFIX)
-                && configService != null && !configService.effectiveConfig("subscription").path("workspaceHtmlToRssEnabled").asBoolean()) {
-            throw new BusinessException(Code.INSPIRATION_HTML_RECIPE_INVALID, "网页转 RSS 已由管理员关闭");
-        }
     }
 
     private int defaultRefreshIntervalSeconds() {
@@ -115,74 +94,6 @@ public class InspirationCustomSubscriptionPersistenceService {
             JsonNode metadata) {
         settings.validateSettings();
         return createOrReuseFeed(context, normalizedUrl, name, inspirationType, homeUrl, "none", settings, metadata);
-    }
-
-    /**
-     * 复用 System 或当前 Workspace 网页转 RSS 频道，新增频道只归属当前 Workspace。
-     */
-    @Transactional(rollbackFor = Exception.class)
-    public InspirationFollowVO createOrReuseHtmlRecipe(
-            WorkspaceRequestContext context,
-            String normalizedUrl,
-            String name,
-            String inspirationType,
-            String homeUrl,
-            String recipeHash,
-            String configJson
-    ) {
-        return createOrReuseHtmlRecipe(context, normalizedUrl, name, inspirationType, homeUrl, recipeHash, configJson, null);
-    }
-
-    @Transactional(rollbackFor = Exception.class)
-    public InspirationFollowVO createOrReuseHtmlRecipe(WorkspaceRequestContext context, String normalizedUrl,
-            String name, String inspirationType, String homeUrl, String recipeHash, String configJson,
-            InspirationSubscriptionSettingsForm settings) {
-        requireSourceCreation(false);
-        if (settings != null) settings.validateSettings();
-        String sourceUrlHash = identityService.sha256(normalizedUrl);
-        TbInspirationChannel channel = existingCustomChannel(context, normalizedUrl, sourceUrlHash);
-        if (channel != null && (!"html".equals(channel.getSourceKind())
-                || !sameRecipe(channel.getConfigJson(), configJson))) {
-            throw new BusinessException(Code.INSPIRATION_HTML_RECIPE_INVALID,
-                    "此地址已有不同的订阅配方，未保存本次修改。请从已有订阅进入，或联系管理员核对配方");
-        }
-        if (channel == null) {
-            channel = newHtmlRecipeChannel(
-                    context,
-                    normalizedUrl,
-                    name,
-                    inspirationType,
-                    homeUrl,
-                    sourceUrlHash,
-                    recipeHash,
-                    configJson
-            );
-            channelMapper.insert(channel);
-            publishHtmlRecipeProfile(channel, context.getOperatorUserId(), "创建网页转 RSS 频道");
-        }
-        return follow(context, channel, inspirationType, "none", settings);
-    }
-
-    private boolean sameRecipe(String existing, String requested) {
-        var left = JsonPayloads.parseJson(existing).deepCopy();
-        var right = JsonPayloads.parseJson(requested).deepCopy();
-        if (!(left instanceof ObjectNode a) || !(right instanceof ObjectNode b)) return false;
-        // Display names and acquisition policy do not change selector identity.
-        for (String field : List.of("sourceName", "autoSuggestSelectors", "queryMatched",
-                "respectRobots", "collectionMode", "feedKind")) {
-            a.remove(field);
-            b.remove(field);
-        }
-        List.of(a, b).forEach(node -> {
-            List<String> emptyFields = new ArrayList<>();
-            node.fields().forEachRemaining(entry -> {
-                if (entry.getValue().isNull() || entry.getValue().isTextual() && entry.getValue().asText().isBlank()) {
-                    emptyFields.add(entry.getKey());
-                }
-            });
-            node.remove(emptyFields);
-        });
-        return a.equals(b);
     }
 
     /**
@@ -254,6 +165,8 @@ public class InspirationCustomSubscriptionPersistenceService {
             String instanceParametersJson, InspirationSubscriptionSettingsForm settings, JsonNode metadata) {
         requireSourceCreation(false);
         if (settings != null) settings.validateSettings();
+        HotspotSubscriptionProviderProperties.templateSourceConfig(normalizedUrl, name,
+                JsonPayloads.parseJson(template.getConfigJson()), JsonPayloads.parseJson(instanceParametersJson));
         String sourceUrlHash = identityService.sha256(normalizedUrl);
         boolean workspacePrivate = sourceScopePolicy.requiresWorkspaceScope(normalizedUrl);
         channelMapper.lockCustomSourceUrl(lockKey(context, sourceUrlHash, workspacePrivate));
@@ -298,7 +211,8 @@ public class InspirationCustomSubscriptionPersistenceService {
             JsonNode metadata
     ) {
         requireSourceCreation(false);
-        requireTransformEnabled(normalizedUrl);
+
+        HotspotSubscriptionProviderProperties.sourceConfig(normalizedUrl, "");
         String sourceUrlHash = identityService.sha256(normalizedUrl);
         TbInspirationChannel channel = existingCustomChannel(context, normalizedUrl, sourceUrlHash);
         if (channel == null) {
@@ -329,7 +243,6 @@ public class InspirationCustomSubscriptionPersistenceService {
             String normalizedUrl,
             String sourceUrlHash
     ) {
-        // RSS 与 HTML 共用 Workspace URL 唯一约束；复用时不改写配方或治理状态。
         channelMapper.lockCustomSourceUrl(lockKey(context, sourceUrlHash, true));
         if (!sourceScopePolicy.requiresWorkspaceScope(normalizedUrl)) {
             TbInspirationChannel systemChannel = channelMapper.selectOne(
@@ -341,16 +254,12 @@ public class InspirationCustomSubscriptionPersistenceService {
                                 source.eq(TbInspirationChannel::getSourceUrlHash, sourceUrlHash);
                                 if (normalizedUrl.startsWith("rsshub://")) {
                                     source.or(route -> route
-                                            .apply("COALESCE(f_config_json ->> 'runtimeProviderType', f_config_json ->> 'providerType') = 'rsshub'")
+                                            .apply("f_config_json ->> 'providerType' = 'rsshub'")
                                             .apply("COALESCE(f_config_json ->> 'route', f_config_json ->> 'routeTemplate') = {0}",
                                                     "/" + normalizedUrl.substring("rsshub://".length())));
                                 }
                             })
-                            .and(query -> query.eq(TbInspirationChannel::getSourceKind, "rss")
-                                    .or(html -> html.eq(TbInspirationChannel::getSourceKind, "html")
-                                            .eq(TbInspirationChannel::getCollectMode, "html")
-                                            .eq(TbInspirationChannel::getAdapterCode, "generic_html")
-                                            .apply("COALESCE(f_meta_json ->> 'htmlToRss', 'false') = 'true'")))
+                            .eq(TbInspirationChannel::getSourceKind, "rss")
                             .orderByAsc(TbInspirationChannel::getId)
                             .last("limit 1")
             );
@@ -466,8 +375,8 @@ public class InspirationCustomSubscriptionPersistenceService {
             String instanceParametersJson
     ) {
         boolean hotlistEnabled = Boolean.TRUE.equals(template.getHotlistEnabled());
-        ObjectNode config = HotspotSubscriptionProviderProperties.templateSourceConfig(normalizedUrl, name,
-                JsonPayloads.parseJson(template.getConfigJson()), JsonPayloads.parseJson(instanceParametersJson));
+        ObjectNode config = HotspotSubscriptionProviderProperties.templateSourceConfig(
+                normalizedUrl, name, JsonPayloads.parseJson(template.getConfigJson()), JsonPayloads.parseJson(instanceParametersJson));
         config.put("templateChannelKey", template.getChannelKey());
         config.put("templateVersion", template.getTemplateVersion());
         config.put("feedKind", hotlistEnabled ? "hotlist" : "subscription");
@@ -510,8 +419,8 @@ public class InspirationCustomSubscriptionPersistenceService {
         channel.setSubscriptionCatalogVisible(false);
         channel.setFollowable(true);
         channel.setCollectPolicy(hotlistEnabled ? "always" : "on_follow");
-        channel.setCollectMode(hotlistEnabled ? "adapter" : "rss");
-        channel.setAdapterCode(hotlistEnabled ? "rss_hotlist_adapter" : "generic_rss");
+        channel.setCollectMode("rss");
+        channel.setAdapterCode("generic_rss");
         channel.setAuthMode("none");
         channel.setSourceUrl(normalizedUrl);
         channel.setSourceUrlHash(sourceUrlHash);
@@ -535,131 +444,6 @@ public class InspirationCustomSubscriptionPersistenceService {
         channel.setMetaJson(JsonPayloads.toJsonString(meta));
         channel.setOperatorUserId(context.getOperatorUserId());
         return channel;
-    }
-
-    private TbInspirationChannel newHtmlRecipeChannel(
-            WorkspaceRequestContext context,
-            String normalizedUrl,
-            String name,
-            String inspirationType,
-            String homeUrl,
-            String sourceUrlHash,
-            String recipeHash,
-            String configJson
-    ) {
-        LocalDateTime now = utcNow();
-        String version = htmlRecipeVersion(recipeHash, now);
-        ObjectNode meta = JsonPayloads.objectNode();
-        meta.put("customRss", true);
-        meta.put("htmlToRss", true);
-        meta.put("publicShared", false);
-        meta.put("recipeVersion", version);
-
-        TbInspirationChannel channel = new TbInspirationChannel();
-        channel.setSourceScope("workspace");
-        channel.setWorkspaceId(context.getWorkspaceId());
-        channel.setCreatorUserId(context.getOperatorUserId());
-        channel.setPlatformId(null);
-        channel.setChannelKey("html-rss-" + sourceUrlHash);
-        channel.setChannelName(name);
-        channel.setChannelDescription("用户创建的网页转 RSS 订阅");
-        channel.setSourceKind("html");
-        channel.setHotlistEnabled(false);
-        channel.setSubscriptionEnabled(true);
-        channel.setRecommendedInspirationType(normalizeInspirationType(inspirationType));
-        channel.setEntryType("executable_channel");
-        channel.setPrimaryHotlist(false);
-        channel.setTemplateChannelId(null);
-        channel.setTemplateVersion(version);
-        channel.setInstanceParameterHash(recipeHash);
-        channel.setSubscriptionCatalogVisible(false);
-        channel.setFollowable(true);
-        channel.setCollectPolicy("on_follow");
-        channel.setCollectMode("html");
-        channel.setAdapterCode("generic_html");
-        channel.setAuthMode("none");
-        channel.setSourceUrl(normalizedUrl);
-        channel.setSourceUrlHash(sourceUrlHash);
-        channel.setHomeUrl(homeUrl);
-        channel.setTemplateSchemaJson("{}");
-        channel.setConfigSchemaVersion("inspiration-html-rss-v1");
-        channel.setConfigStatus("ready");
-        channel.setConfigHash(identityService.sha256(configJson));
-        channel.setConfigJson(configJson);
-        channel.setCredentialProfileKey("none");
-        channel.setFetchCheckpointJson("{}");
-        channel.setRefreshIntervalSeconds(defaultRefreshIntervalSeconds());
-        channel.setPriority(120);
-        channel.setLifecycleStatus("active");
-        channel.setComplianceStatus("allowed");
-        channel.setComplianceJson("{\"htmlToRss\":true,\"respectRobots\":true}");
-        channel.setNextCollectTime(now);
-        channel.setManualRequired(false);
-        channel.setManualRequiredReason("none");
-        channel.setSortWeight(0);
-        channel.setMetaJson(JsonPayloads.toJsonString(meta));
-        channel.setOperatorUserId(context.getOperatorUserId());
-        return channel;
-    }
-
-    /**
-     * 发布渠道当前 HTML 配方快照；调用方须在同一渠道写入事务内完成版本和元数据更新。
-     * 不创建关注关系，不修改治理状态；System 与 Workspace 使用各自的配置作用域。
-     */
-    public void publishHtmlRecipeProfile(TbInspirationChannel channel, Long operatorUserId, String reason) {
-        String configJson = channel.getConfigJson();
-        String configHash = identityService.sha256(configJson);
-        String scopeKey = "workspace".equals(channel.getSourceScope())
-                ? "workspace:%d:channel:%d".formatted(channel.getWorkspaceId(), channel.getId())
-                : "system:channel:" + channel.getId();
-        TbInspirationConfigProfile current = configProfileMapper.selectOne(
-                new LambdaQueryWrapper<TbInspirationConfigProfile>()
-                        .eq(TbInspirationConfigProfile::getConfigType, HTML_RECIPE_CONFIG_TYPE)
-                        .eq(TbInspirationConfigProfile::getScopeType, HTML_RECIPE_SCOPE_TYPE)
-                        .eq(TbInspirationConfigProfile::getScopeKey, scopeKey)
-                        .eq(TbInspirationConfigProfile::getStatus, PROFILE_STATUS_PUBLISHED)
-                        .last("limit 1")
-        );
-        if (current != null && configHash.equals(current.getConfigHash())
-                && java.util.Objects.equals(channel.getTemplateVersion(), current.getConfigVersion())) {
-            return;
-        }
-        LocalDateTime now = utcNow();
-        if (current != null) {
-            current.setStatus(PROFILE_STATUS_ARCHIVED);
-            current.setArchivedTime(now);
-            current.setOperatorUserId(operatorUserId);
-            current.setUpdateTime(now);
-            configProfileMapper.updateById(current);
-        }
-        TbInspirationConfigProfile profile = new TbInspirationConfigProfile();
-        profile.setConfigType(HTML_RECIPE_CONFIG_TYPE);
-        profile.setScopeType(HTML_RECIPE_SCOPE_TYPE);
-        profile.setScopeKey(scopeKey);
-        profile.setConfigVersion(channel.getTemplateVersion());
-        profile.setSchemaVersion("inspiration-html-rss-v1");
-        profile.setConfigHash(configHash);
-        profile.setStatus(PROFILE_STATUS_PUBLISHED);
-        profile.setTitle(channel.getChannelName() + " 网页转 RSS 配方");
-        profile.setSummary("网页转 RSS 当前生效配方");
-        profile.setConfigJson(configJson);
-        profile.setImpactPreviewJson("{}");
-        profile.setBaseConfigId(current == null ? null : current.getId());
-        profile.setPreviousConfigId(current == null ? null : current.getId());
-        profile.setChangeReason(reason);
-        profile.setPublishedTime(now);
-        profile.setArchivedTime(null);
-        profile.setOperatorUserId(operatorUserId);
-        profile.setCreateTime(now);
-        profile.setUpdateTime(now);
-        configProfileMapper.insert(profile);
-    }
-
-    private String htmlRecipeVersion(String recipeHash, LocalDateTime now) {
-        return "html-rss-"
-                + PROFILE_VERSION_FORMATTER.format(now)
-                + "-"
-                + recipeHash.substring(0, Math.min(12, recipeHash.length()));
     }
 
     private InspirationFollowVO follow(

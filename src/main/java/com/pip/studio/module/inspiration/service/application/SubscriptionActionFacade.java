@@ -8,7 +8,6 @@ import com.pip.studio.module.inspiration.model.form.InspirationFollowCreateForm;
 import com.pip.studio.module.inspiration.model.form.InspirationFollowReadAllForm;
 import com.pip.studio.module.inspiration.model.form.InspirationFollowReadForm;
 import com.pip.studio.module.inspiration.model.form.InspirationFollowUpdateForm;
-import com.pip.studio.module.inspiration.model.form.InspirationHtmlSubscriptionForm;
 import com.pip.studio.module.inspiration.model.form.InspirationOpmlImportForm;
 import com.pip.studio.module.inspiration.model.form.InspirationTemplateSubscriptionForm;
 import com.pip.studio.module.inspiration.model.vo.InspirationActivationBatchVO;
@@ -17,7 +16,6 @@ import com.pip.studio.module.inspiration.model.vo.InspirationContentFetchVO;
 import com.pip.studio.module.inspiration.model.vo.InspirationFollowVO;
 import com.pip.studio.module.inspiration.model.vo.InspirationOpmlImportVO;
 import com.pip.studio.module.inspiration.service.subscription.InspirationChannelCatalogService;
-import com.pip.studio.module.inspiration.service.subscription.InspirationHtmlSubscriptionService;
 import com.pip.studio.module.inspiration.service.subscription.InspirationOpmlService;
 import com.pip.studio.module.inspiration.service.subscription.InspirationTemplateSubscriptionService;
 import com.pip.studio.module.inspiration.service.content.OriginalContentFetchService;
@@ -37,7 +35,6 @@ public class SubscriptionActionFacade {
     private final InspirationFollowService followService;
     private final InspirationActivationPlanService activationPlanService;
     private final InspirationChannelCatalogService channelCatalogService;
-    private final InspirationHtmlSubscriptionService htmlSubscriptionService;
     private final InspirationOpmlService opmlService;
     private final InspirationTemplateSubscriptionService templateSubscriptionService;
     private final OriginalContentFetchService originalContentFetchService;
@@ -88,13 +85,6 @@ public class SubscriptionActionFacade {
             InspirationCustomSubscriptionForm form
     ) {
         return channelCatalogService.createCustomSubscription(context, form);
-    }
-
-    public InspirationFollowVO createHtmlSubscription(
-            WorkspaceRequestContext context,
-            InspirationHtmlSubscriptionForm form
-    ) {
-        return htmlSubscriptionService.create(context, form);
     }
 
     public InspirationOpmlImportVO importOpml(

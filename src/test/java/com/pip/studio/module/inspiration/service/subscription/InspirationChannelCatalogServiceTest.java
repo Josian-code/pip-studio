@@ -1,14 +1,11 @@
 package com.pip.studio.module.inspiration.service.subscription;
 
-import com.pip.studio.common.code.Code;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.module.inspiration.service.hotspot.HotspotSourceFetchService;
 import com.pip.studio.module.inspiration.model.dto.HotspotFetchResult;
-import com.pip.studio.module.inspiration.model.dto.HotspotFetchedItem;
 import com.pip.studio.module.inspiration.model.form.InspirationCustomSubscriptionForm;
 import com.pip.studio.module.inspiration.model.form.InspirationSourceRecognitionForm;
 import com.pip.studio.module.inspiration.model.vo.InspirationFollowVO;
-import com.pip.studio.module.inspiration.model.vo.InspirationSourceRecognitionVO;
 import com.pip.studio.module.inspiration.service.hotspot.HotspotIdentityService;
 import com.pip.studio.module.inspiration.support.HotspotTestFixtures;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
@@ -52,14 +49,14 @@ class InspirationChannelCatalogServiceTest {
                 .operatorUserId(20L)
                 .build();
         InspirationCustomSubscriptionForm form = new InspirationCustomSubscriptionForm();
-        form.setUrl("https://example.com/feed.xml");
+        form.setUrl("rsshub://example/feed");
         form.setName("Example Feed");
         form.setInspirationType("article");
         InspirationFollowVO expected = InspirationFollowVO.builder().followId(100L).build();
 
         when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
-        when(identityService.canonicalSourceUrl("https://example.com/feed.xml"))
-                .thenReturn("https://example.com/feed.xml");
+        when(identityService.canonicalSourceUrl("rsshub://example/feed"))
+                .thenReturn("rsshub://example/feed");
         when(fetchService.previewResult(any(), any(), eq(30))).thenReturn(
                 new HotspotFetchResult(
                         "custom-rss-validation",
@@ -91,14 +88,12 @@ class InspirationChannelCatalogServiceTest {
                         "{\"finalRequestUrl\":\"https://cdn.example.com/temporary.xml\",\"resolvedFeedUrl\":\"https://feeds.example.com/main.xml\"}"
                 )
         );
-        when(identityService.canonicalSourceUrl("https://feeds.example.com/main.xml"))
-                .thenReturn("https://feeds.example.com/main.xml");
         when(persistenceService.createOrReuse(
                 context,
-                "https://feeds.example.com/main.xml",
+                "rsshub://example/feed",
                 "Example Feed",
                 "article",
-                "https://feeds.example.com",
+                "",
                 form,
                 com.fasterxml.jackson.databind.node.MissingNode.getInstance()
         )).thenReturn(expected);
@@ -109,10 +104,10 @@ class InspirationChannelCatalogServiceTest {
         order.verify(fetchService).previewResult(any(), any(), eq(30));
         order.verify(persistenceService).createOrReuse(
                 context,
-                "https://feeds.example.com/main.xml",
+                "rsshub://example/feed",
                 "Example Feed",
                 "article",
-                "https://feeds.example.com",
+                "",
                 form,
                 com.fasterxml.jackson.databind.node.MissingNode.getInstance()
         );
@@ -120,56 +115,12 @@ class InspirationChannelCatalogServiceTest {
     }
 
     @Test
-    void recognizesDirectAndWebsiteDiscoveredFeeds() {
-        InspirationChannelCatalogService service = service();
-        WorkspaceRequestContext context = context();
-        InspirationSourceRecognitionForm form = recognitionForm();
-
+    void rejectsWebsiteBeforeAnyRequest() {
         when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
-        when(identityService.canonicalSourceUrl("https://example.com"))
-                .thenReturn("https://example.com");
-        when(identityService.canonicalSourceUrl("https://example.com/feed.xml"))
-                .thenReturn("https://example.com/feed.xml");
-        when(fetchService.previewResult(any(), any(), eq(30)))
-                .thenReturn(feedResult("{\"resolvedFeedUrl\":\"https://example.com/feed.xml\"}"))
-                .thenReturn(feedResult("""
-                        {
-                          "resolvedFeedUrl":"https://example.com/feed.xml",
-                          "htmlDiscovered":true
-                        }
-                        """));
-
-        InspirationSourceRecognitionVO direct = service.recognizeSource(context, form);
-        InspirationSourceRecognitionVO discovered = service.recognizeSource(context, form);
-
-        assertThat(direct.getStatus()).isEqualTo("feed_ready");
-        assertThat(direct.getNormalizedUrl()).isEqualTo("https://example.com/feed.xml");
-        assertThat(direct.getSamples()).hasSize(1);
-        assertThat(discovered.getStatus()).isEqualTo("feed_discovered");
-        assertThat(discovered.getHtmlDiscovered()).isTrue();
-    }
-
-    @Test
-    void recommendsHtmlConversionWhenWebsiteHasNoFeed() {
-        InspirationChannelCatalogService service = service();
-        WorkspaceRequestContext context = context();
-        InspirationSourceRecognitionForm form = recognitionForm();
-
-        when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
-        when(identityService.canonicalSourceUrl("https://example.com"))
-                .thenReturn("https://example.com");
-        when(fetchService.previewResult(any(), any(), eq(30))).thenThrow(
-                new BusinessException(
-                        Code.HOTSPOT_SOURCE_EMPTY_RESULT,
-                        "页面没有发现 RSS"
-                )
-        );
-
-        InspirationSourceRecognitionVO result = service.recognizeSource(context, form);
-
-        assertThat(result.getStatus()).isEqualTo("html_convertible");
-        assertThat(result.getNormalizedUrl()).isEqualTo("https://example.com");
-        assertThat(result.getSamples()).isEmpty();
+        when(identityService.canonicalSourceUrl("https://example.com")).thenReturn("https://example.com");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service().recognizeSource(context(), recognitionForm()))
+                .isInstanceOf(BusinessException.class);
+        org.mockito.Mockito.verifyNoInteractions(fetchService);
     }
 
     private InspirationChannelCatalogService service() {

@@ -6,7 +6,7 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * 热点渠道采集模式枚举。采集模式只表达执行方式，具体实现由渠道 adapterCode 决定。
+ * 热点渠道采集模式枚举。仅支持 RSSHub Feed。
  */
 @Getter
 public enum HotspotCollectModeEnum {
@@ -14,19 +14,7 @@ public enum HotspotCollectModeEnum {
     /**
      * RSS / Atom Feed 采集。
      */
-    RSS("rss", "RSS / Atom 采集"),
-    /**
-     * JSON API 采集。
-     */
-    JSON("json", "JSON API 采集"),
-    /**
-     * HTML 页面解析采集。
-     */
-    HTML("html", "HTML 页面采集"),
-    /**
-     * 内置专用适配器采集。
-     */
-    ADAPTER("adapter", "内置适配器采集");
+    RSS("rss", "RSSHub 采集");
 
     /**
      * 采集模式值，写入 tb_inspiration_channel.f_collect_mode。
@@ -74,7 +62,7 @@ public enum HotspotCollectModeEnum {
      * 归一化采集模式。
      *
      * @param value 采集模式
-     * @return rss / json / html / adapter
+     * @return rss
      */
     public static String normalize(String value) {
         String mode = value == null ? "" : value.trim().toLowerCase();
@@ -91,33 +79,4 @@ public enum HotspotCollectModeEnum {
         return RSS.value.equals(normalize(value));
     }
 
-    /**
-     * 判断是否为 JSON 采集模式。
-     *
-     * @param value 采集模式
-     * @return 是否为 JSON
-     */
-    public static boolean isJsonValue(String value) {
-        return JSON.value.equals(normalize(value));
-    }
-
-    /**
-     * 判断是否为 HTML 采集模式。
-     *
-     * @param value 采集模式
-     * @return 是否为 HTML
-     */
-    public static boolean isHtmlValue(String value) {
-        return HTML.value.equals(normalize(value));
-    }
-
-    /**
-     * 判断是否为专用适配器采集模式。
-     *
-     * @param value 采集模式
-     * @return 是否为 adapter
-     */
-    public static boolean isAdapterValue(String value) {
-        return ADAPTER.value.equals(normalize(value));
-    }
 }

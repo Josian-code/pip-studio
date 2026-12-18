@@ -124,7 +124,11 @@ describe("InspirationMenuPanel subscription groups", () => {
       ]);
       channelLogos.forEach(logo => logo.dispatchEvent(new Event("error")));
       await flushUi();
-      channelLogos.forEach((logo) => {
+      const fallbackLogos = host.querySelectorAll<HTMLImageElement>(
+        ".studio-inspiration-channel-list .platform-avatar img"
+      );
+      expect(fallbackLogos).toHaveLength(2);
+      fallbackLogos.forEach((logo) => {
         expect(logo.getAttribute("src")).toContain("assets/images/platform-logos/twitter.svg");
         expect(logo.getAttribute("src")).not.toContain("channel-icons");
       });
@@ -156,7 +160,10 @@ describe("InspirationMenuPanel subscription groups", () => {
       ];
       logos.forEach(logo => logo.dispatchEvent(new Event("error")));
       await flushUi();
-      expect(logos.map((logo) => logo.getAttribute("src"))).toEqual([
+      const fallbackLogos = host.querySelectorAll<HTMLImageElement>(
+        ".studio-inspiration-channel-list .platform-avatar img"
+      );
+      expect(Array.from(fallbackLogos, logo => logo.getAttribute("src"))).toEqual([
         "/assets/images/platform-logos/twitter.svg",
         "/assets/images/platform-logos/github.svg",
       ]);

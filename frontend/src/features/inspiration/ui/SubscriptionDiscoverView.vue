@@ -9,14 +9,12 @@ import {
   Download,
   Eye,
   FileUp,
-  Globe2,
   HelpCircle,
   LoaderCircle,
   Rss,
   Search,
   Settings2,
   Users,
-  WandSparkles,
   Wrench,
 } from "lucide-vue-next";
 
@@ -54,7 +52,7 @@ const router = useRouter();
 const discoveryStore = useInspirationDiscoveryStore();
 const followStore = useInspirationFollowStore();
 const canExportSubscriptions = computed(() =>
-  followStore.follows.some((item) => item.followScene === "subscription" && item.sourceKind !== "html" && item.sourceUrl)
+  followStore.follows.some((item) => item.followScene === "subscription" && item.sourceUrl?.startsWith("rsshub://"))
 );
 const TYPE_OPTIONS = SUBSCRIPTION_TYPE_OPTIONS;
 const POPULAR_TYPE_OPTIONS = [{ label: "全部", value: "all" }, ...TYPE_OPTIONS];
@@ -109,10 +107,6 @@ const {
   subscriptionCategories,
   existingSubscription,
   sourcePreviewItems,
-  htmlTitleAttribute,
-  htmlSummaryAttribute,
-  htmlContentSelector,
-  htmlEncoding,
   allFilteredOpmlSelected,
   opmlFallbackCount,
   selectFilteredOpml,
@@ -123,20 +117,10 @@ const {
   chooseOpmlFile,
   completionMessage,
   createCustomFeed,
-  createHtmlFeed,
   createTemplateFeed,
   hiddenOpmlItemCount,
-  htmlItemSelector,
-  htmlLinkAttribute,
-  htmlLinkSelector,
-  htmlPreview,
-  htmlPublishedTimeAttribute,
-  htmlPublishedTimeSelector,
-  htmlSummarySelector,
-  htmlTitleSelector,
   onOpmlFileChange,
   openCustomModal,
-  openHtmlStep,
   sourceOptions,
   sourceOptionsLoading,
   reloadSourceOptions,
@@ -148,7 +132,6 @@ const {
   opmlKeyword,
   opmlPreview,
   opmlSelectedKeys,
-  previewHtmlFeed,
   previewOpmlFile,
   recognizeSource,
   resetAddRss,
@@ -469,33 +452,25 @@ onMounted(async () => {
 
           <div v-if="addRssStep === 'source'" class="inspiration-add-rss-source">
             <label>
-              <span>RSS 或网站地址</span>
+              <span>RSSHub 地址</span>
               <div class="inspiration-add-rss-url">
                 <AppInput
                   v-model:value="addRssUrl"
                   type="url"
-                  placeholder="https://example.com/feed.xml 或 rsshub://..."
+                  placeholder="rsshub://weibo/search/hot"
                   @keydown.enter.prevent="recognizeSource"
                 />
                 <AppButton type="primary" :loading="addRssLoading" @click="recognizeSource"> 识别来源 </AppButton>
               </div>
             </label>
-            <div class="inspiration-add-rss-alternatives">
+            <div v-if="sourceOptions.opmlImportEnabled" class="inspiration-add-rss-alternatives">
               <span>其他添加方式</span>
               <div>
-                <button v-if="sourceOptions.opmlImportEnabled" type="button" @click="openOpmlStep">
+                <button type="button" @click="openOpmlStep">
                   <FileUp aria-hidden="true" />
                   <span>
                     <strong>导入 OPML</strong>
-                    <small>从 Folo、Feedly、Inoreader 等阅读器迁移</small>
-                  </span>
-                  <ChevronRight aria-hidden="true" />
-                </button>
-                <button v-if="sourceOptions?.htmlToRssEnabled" type="button" @click="openHtmlStep">
-                  <Globe2 aria-hidden="true" />
-                  <span>
-                    <strong>HTML 转 RSS</strong>
-                    <small>把没有 Feed 的公开列表页转换为订阅</small>
+                    <small>仅导入 rsshub:// 订阅地址</small>
                   </span>
                   <ChevronRight aria-hidden="true" />
                 </button>
@@ -510,19 +485,6 @@ onMounted(async () => {
               show-icon
               message="已订阅此来源，本次保存将更新你的订阅设置"
             />
-            <div v-if="(sourceRecognition?.feedCandidates?.length || 0) > 1" class="inspiration-custom-form">
-              <span>此网站的其他订阅源</span>
-              <AppButton
-                v-for="url in sourceRecognition?.feedCandidates"
-                :key="url"
-                :disabled="addRssLoading || url === addRssUrl"
-                @click="
-                  addRssUrl = url;
-                  recognizeSource();
-                "
-                >{{ url }}</AppButton
-              >
-            </div>
             <label>
               <span>订阅地址</span>
               <AppInput v-model:value="addRssUrl" disabled />
@@ -717,89 +679,6 @@ onMounted(async () => {
             </label>
           </div>
 
-          <div v-else-if="addRssStep === 'html'" class="inspiration-custom-form">
-            <div class="inspiration-add-rss-step-heading">
-              <strong>HTML 转 RSS</strong>
-              <span>填写网页地址和条目选择器，预览后即可订阅。</span>
-            </div>
-            <label>
-              <span>网页地址</span>
-              <AppInput v-model:value="addRssUrl" type="url" placeholder="https://example.com/news" />
-            </label>
-            <details open class="inspiration-html-advanced">
-              <summary>转换规则</summary>
-              <div>
-                <label>
-                  <span>订阅源标题</span>
-                  <AppInput v-model:value="addRssName" placeholder="默认使用网页标题" />
-                </label>
-                <label>
-                  <span>条目容器</span>
-                  <AppInput v-model:value="htmlItemSelector" placeholder="例如 article，默认 html" />
-                </label>
-                <label>
-                  <span>标题</span>
-                  <AppInput v-model:value="htmlTitleSelector" placeholder="例如 h2 a" />
-                </label>
-                <label
-                  ><span>标题属性</span
-                  ><AppInput v-model:value="htmlTitleAttribute" placeholder="留空读取文本，例如 title"
-                /></label>
-                <label>
-                  <span>链接</span>
-                  <AppInput v-model:value="htmlLinkSelector" placeholder="例如 a" />
-                </label>
-                <label>
-                  <span>链接属性</span>
-                  <AppInput v-model:value="htmlLinkAttribute" placeholder="href" />
-                </label>
-                <label>
-                  <span>摘要</span>
-                  <AppInput v-model:value="htmlSummarySelector" placeholder="例如 p" />
-                </label>
-                <label
-                  ><span>摘要属性</span><AppInput v-model:value="htmlSummaryAttribute" placeholder="留空保留元素 HTML"
-                /></label>
-                <label
-                  ><span>详情正文选择器</span
-                  ><AppInput v-model:value="htmlContentSelector" placeholder="例如 .article-content"
-                /></label>
-                <label
-                  ><span>网页编码</span
-                  ><AppInput v-model:value="htmlEncoding" placeholder="自动识别，例如 UTF-8、GB18030"
-                /></label>
-                <label>
-                  <span>发布时间</span>
-                  <AppInput v-model:value="htmlPublishedTimeSelector" placeholder="例如 time" />
-                </label>
-                <label>
-                  <span>时间属性</span>
-                  <AppInput v-model:value="htmlPublishedTimeAttribute" placeholder="例如 datetime" />
-                </label>
-              </div>
-            </details>
-            <label v-if="htmlPreview?.feedUrl">
-              <span>RSSHub 订阅地址</span>
-              <AppInput :value="htmlPreview.feedUrl" readonly />
-            </label>
-            <SubscriptionTypePreview
-              v-if="htmlPreview"
-              :selected-type="addRssType"
-              :channel-name="htmlPreview.suggestedName"
-              :preview-items="sourcePreviewItems"
-              recommendation-reason=""
-              @update:selected-type="addRssType = $event"
-            >
-              <template #settings>
-                <SubscriptionSettingsFields
-                  v-model="subscriptionSettings"
-                  :categories="subscriptionCategories"
-                  :suggested-name="htmlPreview.suggestedName"
-                />
-              </template>
-            </SubscriptionTypePreview>
-          </div>
-
           <div v-else class="inspiration-add-rss-complete">
             <span>
               <Check v-if="opmlImportStatus === 'completed'" aria-hidden="true" />
@@ -877,16 +756,6 @@ onMounted(async () => {
             @click="submitOpmlImport"
           >
             导入 {{ opmlSelectedKeys.length }} 个订阅
-          </AppButton>
-        </template>
-        <template v-else-if="addRssStep === 'html'">
-          <AppButton @click="returnToAddRssSource">返回</AppButton>
-          <AppButton :loading="addRssLoading" @click="previewHtmlFeed">
-            <WandSparkles aria-hidden="true" />
-            预览
-          </AppButton>
-          <AppButton v-if="htmlPreview" type="primary" :loading="addRssLoading" @click="createHtmlFeed">
-            添加并订阅
           </AppButton>
         </template>
         <AppButton v-else type="primary" @click="addRssModalOpen = false"> 完成 </AppButton>

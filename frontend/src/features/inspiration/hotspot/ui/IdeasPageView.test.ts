@@ -1144,7 +1144,6 @@ function mountView(
     hotspotDetailLoading: false,
     hotspotDetailError: "",
     hotspotDetail: null,
-    hotspotSourceContentLoading: false,
     hotspotSourceDetail: null,
     hotspotSourceError: "",
     hotspotSourceItemId: undefined,

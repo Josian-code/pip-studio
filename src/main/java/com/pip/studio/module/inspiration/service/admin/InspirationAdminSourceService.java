@@ -18,7 +18,6 @@ import com.pip.studio.module.inspiration.mapper.TbInspirationPlatformMapper;
 import com.pip.studio.module.inspiration.entity.TbInspirationPlatform;
 import com.pip.studio.module.inspiration.model.dto.InspirationOpmlPreviewEntry;
 import com.pip.studio.module.inspiration.model.dto.InspirationOpmlPreviewSnapshot;
-import com.pip.studio.module.inspiration.model.form.InspirationHtmlSubscriptionForm;
 import com.pip.studio.module.inspiration.model.form.InspirationSourceRecognitionForm;
 import com.pip.studio.module.inspiration.model.form.admin.InspirationAdminChannelCreateForm;
 import com.pip.studio.module.inspiration.model.form.admin.InspirationAdminOpmlImportForm;
@@ -27,8 +26,8 @@ import com.pip.studio.module.inspiration.model.vo.InspirationOpmlPreviewVO;
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminBatchJobVO;
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminSourcePreviewVO;
 import com.pip.studio.module.inspiration.service.hotspot.HotspotIdentityService;
+import com.pip.studio.module.inspiration.service.ops.HotspotSubscriptionProviderProperties;
 import com.pip.studio.module.inspiration.service.subscription.InspirationChannelCatalogService;
-import com.pip.studio.module.inspiration.service.subscription.InspirationHtmlSubscriptionService;
 import com.pip.studio.module.inspiration.service.subscription.InspirationOpmlPreviewCacheService;
 import com.pip.studio.module.inspiration.service.subscription.InspirationOpmlService;
 import com.pip.studio.module.inspiration.service.subscription.InspirationSubscriptionSourceScopePolicy;
@@ -52,7 +51,6 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class InspirationAdminSourceService {
     private final InspirationChannelCatalogService catalogService;
-    private final InspirationHtmlSubscriptionService htmlService;
     private final InspirationOpmlService opmlService;
     private final InspirationOpmlPreviewCacheService previewCache;
     private final InspirationSubscriptionSourceScopePolicy scopePolicy;
@@ -67,8 +65,16 @@ public class InspirationAdminSourceService {
         if (!"executable_channel".equals(draft.getEntryType()) || "blocked".equals(draft.getComplianceStatus())) {
             throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED, "模板或合规阻断渠道不能联网预览");
         }
-        if ("system".equals(draft.getSourceScope()) && draft.getSourceUrl() != null && !draft.getSourceUrl().isBlank()) {
-            requirePublicUrl(draft.getSourceUrl());
+        if ("system".equals(draft.getSourceScope())) {
+            JsonNode config = JsonPayloads.parseJson(draft.getConfigJson());
+            if (HotspotSubscriptionProviderProperties.isXFeed(config)) {
+                if (!config.path("feedUrl").asText().equals(draft.getSourceUrl())
+                        || scopePolicy.requiresWorkspaceScope(draft.getSourceUrl())) {
+                    throw new BusinessException(Code.INSP_INVALID_ARGUMENT, "X 订阅地址必须与公开模板实例一致");
+                }
+            } else if (draft.getSourceUrl() != null && !draft.getSourceUrl().isBlank()) {
+                requirePublicUrl(draft.getSourceUrl());
+            }
         }
         var result = validationService.preview(draft);
         if (result == null || result.statusCode() < 200 || result.statusCode() >= 400
@@ -84,31 +90,8 @@ public class InspirationAdminSourceService {
 
     public InspirationAdminSourcePreviewVO preview(InspirationAdminChannelCreateForm form) {
         requirePublicUrl(form.getSourceUrl());
-        if ("html".equals(form.getSourceMode())) {
-            JsonNode config = JsonPayloads.parseJson(form.getConfigJson());
-            InspirationHtmlSubscriptionForm recipe = new InspirationHtmlSubscriptionForm();
-            recipe.setUrl(form.getSourceUrl());
-            recipe.setName(form.getChannelName());
-            recipe.setInspirationType(form.getRecommendedInspirationType());
-            recipe.setItemSelector(config.path("itemSelector").asText(""));
-            recipe.setTitleSelector(config.path("titleSelector").asText(""));
-            recipe.setTitleAttribute(config.path("titleAttribute").asText(""));
-            recipe.setLinkSelector(config.path("urlSelector").asText(""));
-            recipe.setLinkAttribute(config.path("urlAttribute").asText("href"));
-            recipe.setSummarySelector(config.path("summarySelector").asText(""));
-            recipe.setSummaryAttribute(config.path("summaryAttribute").asText(""));
-            recipe.setContentSelector(config.path("detailContentSelector").asText(""));
-            recipe.setEncoding(config.path("encoding").asText(""));
-            recipe.setPublishedTimeSelector(config.path("publishedAtSelector").asText(""));
-            recipe.setPublishedTimeAttribute(config.path("publishedAtAttribute").asText(""));
-            recipe.setImageSelector(config.path("imageSelector").asText(""));
-            recipe.setImageAttribute(config.path("imageAttribute").asText(""));
-            var result = htmlService.previewRecipe(recipe);
-            return new InspirationAdminSourcePreviewVO("feed_ready", result.getNormalizedUrl(),
-                    result.getSuggestedName(), htmlService.configFor(recipe, result), result.getSamples());
-        }
         if (!"rss".equals(form.getSourceMode())) {
-            throw new BusinessException(Code.INSP_INVALID_ARGUMENT, "新增仅支持 RSS 或 HTML 转 RSS");
+            throw new BusinessException(Code.INSP_INVALID_ARGUMENT, "新增仅支持 RSSHub");
         }
         InspirationSourceRecognitionForm request = new InspirationSourceRecognitionForm();
         request.setUrl(form.getSourceUrl());
@@ -116,13 +99,11 @@ public class InspirationAdminSourceService {
         request.setInspirationType(form.getRecommendedInspirationType());
         var result = catalogService.recognizeSource(request);
         requirePublicUrl(result.getNormalizedUrl());
-        var config = com.pip.studio.module.inspiration.service.ops.HotspotSubscriptionProviderProperties
-                .sourceConfig(result.getNormalizedUrl(), result.getSuggestedName());
+        var config = HotspotSubscriptionProviderProperties.sourceConfig(result.getNormalizedUrl(), result.getSuggestedName());
         config.put("feedHomeUrl", result.getHomeUrl());
         config.put("feedDescription", result.getDescription());
         config.put("feedIconUrl", result.getIconUrl());
         config.put("feedRecommendedType", result.getRecommendedType());
-        config.set("feedCandidates", JsonPayloads.toJsonNode(result.getFeedCandidates()));
         config.put("feedKind", "subscription");
         return new InspirationAdminSourcePreviewVO(result.getStatus(), result.getNormalizedUrl(),
                 result.getSuggestedName(), config.toString(), result.getSamples());
@@ -131,27 +112,18 @@ public class InspirationAdminSourceService {
     /** 网络验证必须在渠道写入事务外执行；不能信任浏览器提供的预览结果。 */
     public void prepareCreate(InspirationAdminChannelCreateForm form) {
         var result = preview(form);
-        if ("html_convertible".equals(result.status())) {
-            throw new BusinessException(Code.INSP_INVALID_ARGUMENT, "该网页未声明 RSS，请使用 HTML 转 RSS");
-        }
         form.setSourceUrl(result.normalizedUrl());
         if (form.getChannelDescription() == null || form.getChannelDescription().isBlank()) {
             form.setChannelDescription(JsonPayloads.parseJson(result.configJson()).path("feedDescription").asText(""));
         }
         if (form.getChannelName() == null || form.getChannelName().isBlank()) form.setChannelName(result.suggestedName());
         if (form.getHomeUrl() == null || form.getHomeUrl().isBlank()) {
-            URI uri = URI.create(result.normalizedUrl());
-            String homeUrl = JsonPayloads.parseJson(result.configJson()).path("feedHomeUrl").asText("");
-            form.setHomeUrl(!homeUrl.isBlank() ? homeUrl
-                    : "rsshub".equals(uri.getScheme()) ? "" : uri.getScheme() + "://" + uri.getAuthority());
+            form.setHomeUrl(JsonPayloads.parseJson(result.configJson()).path("feedHomeUrl").asText(""));
         }
-        var identityConfig = (com.fasterxml.jackson.databind.node.ObjectNode) JsonPayloads.parseJson(result.configJson());
-        identityConfig.remove("sourceName");
-        form.setChannelKey("admin." + form.getSourceMode() + "." + identityService.sha256(
-                result.normalizedUrl() + ("html".equals(form.getSourceMode()) ? identityConfig.toString() : "")).substring(0, 32));
-        form.setSourceKind(form.getSourceMode());
-        form.setCollectMode(form.getSourceMode());
-        form.setAdapterCode("html".equals(form.getSourceMode()) ? "generic_html" : "generic_rss");
+        form.setChannelKey("admin.rss." + identityService.sha256(result.normalizedUrl()).substring(0, 32));
+        form.setSourceKind("rss");
+        form.setCollectMode("rss");
+        form.setAdapterCode("generic_rss");
         form.setEntryType("executable_channel");
         form.setHotlistEnabled(false);
         form.setSubscriptionEnabled(true);
@@ -174,7 +146,7 @@ public class InspirationAdminSourceService {
                         .and(query -> {
                             query.in("f_source_url_hash", hashes);
                             if (!routes.isEmpty()) query.or(route -> route
-                                    .eq("COALESCE(f_config_json ->> 'runtimeProviderType', f_config_json ->> 'providerType')", "rsshub")
+                                    .eq("f_config_json ->> 'providerType'", "rsshub")
                                     .in("COALESCE(f_config_json ->> 'route', f_config_json ->> 'routeTemplate')", routes));
                         }))
                 .stream().collect(Collectors.toMap(channel -> {
@@ -269,11 +241,11 @@ public class InspirationAdminSourceService {
         try {
             String normalized = identityService.canonicalSourceUrl(url);
             URI uri = URI.create(normalized);
-            if (!Set.of("http", "https", "rsshub").contains(uri.getScheme()) || uri.getHost() == null || scopePolicy.requiresWorkspaceScope(normalized)) {
+            if (!"rsshub".equals(uri.getScheme()) || uri.getRawAuthority() == null || scopePolicy.requiresWorkspaceScope(normalized)) {
                 throw new IllegalArgumentException();
             }
         } catch (IllegalArgumentException exception) {
-            throw new BusinessException(Code.INSP_INVALID_ARGUMENT, "系统渠道需要公开的 HTTP/HTTPS 或 rsshub:// 地址，不能包含私有凭据");
+            throw new BusinessException(Code.INSP_INVALID_ARGUMENT, "系统渠道需要公开的 rsshub:// 地址");
         }
     }
 }

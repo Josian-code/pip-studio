@@ -1,8 +1,6 @@
 package com.pip.studio.module.external.hotspot;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.pip.studio.common.code.Code;
-import com.pip.studio.common.enums.HotspotChannelBlockedStageEnum;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.telemetry.HotspotCollectionTelemetry;
 import com.pip.studio.common.util.JsonPayloads;
@@ -42,7 +40,6 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ScheduledFuture;
@@ -90,12 +87,7 @@ public class HotspotFetchClient {
     private final boolean allowPrivateNetwork;
     private final boolean allowFakeIpNetwork;
     private final HotspotRawResponseCache rawResponseCache;
-    private final HotspotChannelPlanCompiler channelPlanCompiler;
-    private final HotspotWebCrawlPolicy webCrawlPolicy;
-    private final BridgeFeedHotspotAdapter bridgeFeedAdapter;
     private final FeedHotspotAdapter feedAdapter;
-    private final JsonApiHotspotAdapter jsonApiAdapter;
-    private final HtmlHotspotAdapter htmlAdapter;
     private final ThreadLocal<String> telemetryCollectMode = ThreadLocal.withInitial(() -> "unknown");
     private final ThreadLocal<HotspotConfiguredRequest.Response> lastResponse =
             new ThreadLocal<>();
@@ -105,8 +97,6 @@ public class HotspotFetchClient {
     public HotspotFetchClient(
             HotspotFetchProperties fetchProperties,
             HotspotRawResponseCache rawResponseCache,
-            HotspotChannelPlanCompiler channelPlanCompiler,
-            HotspotFeedParsingClient feedParsingClient,
             @Qualifier("hotspotHttpTimeoutScheduler") TaskScheduler requestTimeoutScheduler,
             @Qualifier("mgrAsyncExecutor") Executor mgrAsyncExecutor
     ) {
@@ -115,9 +105,7 @@ public class HotspotFetchClient {
                 null,
                 false,
                 fetchProperties.isAllowFakeIpNetwork(),
-                rawResponseCache,
-                channelPlanCompiler,
-                feedParsingClient
+                rawResponseCache
         );
     }
 
@@ -127,9 +115,7 @@ public class HotspotFetchClient {
                 null,
                 false,
                 true,
-                null,
-                new HotspotChannelPlanCompiler(),
-                HotspotFeedParsingClient.localDefault()
+                null
         );
     }
 
@@ -139,9 +125,7 @@ public class HotspotFetchClient {
                 bodyLoader,
                 false,
                 true,
-                null,
-                new HotspotChannelPlanCompiler(),
-                HotspotFeedParsingClient.localDefault()
+                null
         );
     }
 
@@ -151,9 +135,7 @@ public class HotspotFetchClient {
                 null,
                 false,
                 fetchProperties == null || fetchProperties.isAllowFakeIpNetwork(),
-                null,
-                new HotspotChannelPlanCompiler(),
-                HotspotFeedParsingClient.localDefault()
+                null
         );
     }
 
@@ -166,24 +148,18 @@ public class HotspotFetchClient {
                 null,
                 allowPrivateNetwork,
                 fetchProperties == null || fetchProperties.isAllowFakeIpNetwork(),
-                null,
-                new HotspotChannelPlanCompiler(),
-                HotspotFeedParsingClient.localDefault()
+                null
         );
     }
 
     HotspotFetchClient(
             HotspotFetchProperties fetchProperties,
             HotspotRawResponseCache rawResponseCache,
-            HotspotChannelPlanCompiler channelPlanCompiler,
-            HotspotFeedParsingClient feedParsingClient,
             TaskScheduler requestTimeoutScheduler
     ) {
         this(
                 fetchProperties,
                 rawResponseCache,
-                channelPlanCompiler,
-                feedParsingClient,
                 requestTimeoutScheduler,
                 Runnable::run
         );
@@ -195,9 +171,7 @@ public class HotspotFetchClient {
                 null,
                 allowPrivateNetwork,
                 true,
-                null,
-                new HotspotChannelPlanCompiler(),
-                HotspotFeedParsingClient.localDefault()
+                null
         );
     }
 
@@ -206,9 +180,7 @@ public class HotspotFetchClient {
             BiFunction<String, String, String> bodyLoader,
             boolean allowPrivateNetwork,
             boolean allowFakeIpNetwork,
-            HotspotRawResponseCache rawResponseCache,
-            HotspotChannelPlanCompiler channelPlanCompiler,
-            HotspotFeedParsingClient feedParsingClient
+            HotspotRawResponseCache rawResponseCache
     ) {
         this.httpClient = httpRuntime.httpClient();
         this.directHttpClient = httpRuntime.directHttpClient();
@@ -222,20 +194,7 @@ public class HotspotFetchClient {
         this.allowPrivateNetwork = allowPrivateNetwork;
         this.allowFakeIpNetwork = allowFakeIpNetwork;
         this.rawResponseCache = rawResponseCache;
-        this.channelPlanCompiler = channelPlanCompiler == null
-                ? new HotspotChannelPlanCompiler()
-                : channelPlanCompiler;
-        this.webCrawlPolicy = new HotspotWebCrawlPolicy();
-        this.bridgeFeedAdapter = BridgeFeedHotspotAdapter.withRequestLoader(
-                this::requestResponse,
-                feedParsingClient
-        );
-        this.feedAdapter = FeedHotspotAdapter.withRequestLoader(
-                this::requestResponse,
-                feedParsingClient
-        );
-        this.jsonApiAdapter = JsonApiHotspotAdapter.withResponseLoader(this::requestResponse);
-        this.htmlAdapter = HtmlHotspotAdapter.withResponseLoader(this::requestResponse);
+        this.feedAdapter = FeedHotspotAdapter.withRequestLoader(this::requestResponse);
     }
 
     @Autowired(required = false)
@@ -375,65 +334,11 @@ public class HotspotFetchClient {
     }
 
     /**
-     * 按 Bridge Feed 协议抓取热点候选。
-     *
-     * @param channel 热点外部抓取渠道参数
-     * @param limit   抓取数量
-     * @return 热点候选和 adapter 诊断结果
-     */
-    public HotspotFetchResult fetchBridgeFeed(HotspotFetchChannelDTO channel, int limit) {
-        HotspotFetchChannelDTO safeChannel = safeChannel(channel);
-        channelPlanCompiler.compile(safeChannel);
-        return observeParse("rss", () -> bridgeFeedAdapter.fetch(safeChannel, safeLimit(limit)));
-    }
-
-    /**
      * 按 RSS / Atom Feed 协议抓取热点候选。
      */
     public HotspotFetchResult fetchFeed(HotspotFetchChannelDTO channel, int limit) {
         HotspotFetchChannelDTO safeChannel = safeChannel(channel);
-        channelPlanCompiler.compile(safeChannel);
         return observeParse("rss", () -> feedAdapter.fetch(safeChannel, safeLimit(limit)));
-    }
-
-    /**
-     * 按 JSON API 协议抓取热点候选。
-     */
-    public HotspotFetchResult fetchJsonApi(HotspotFetchChannelDTO channel, int limit) {
-        HotspotFetchChannelDTO safeChannel = safeChannel(channel);
-        channelPlanCompiler.compile(safeChannel);
-        return observeParse("json", () -> jsonApiAdapter.fetch(safeChannel, safeLimit(limit)));
-    }
-
-    /**
-     * 按 HTML 页面协议抓取热点候选。
-     */
-    public HotspotFetchResult fetchHtml(HotspotFetchChannelDTO channel, int limit) {
-        HotspotFetchChannelDTO safeChannel = safeChannel(channel);
-        channelPlanCompiler.compile(safeChannel);
-        JsonNode config = JsonPayloads.parseJson(safeChannel.rawConfigJson());
-        String endpointUrl = HotspotEndpointUrlRenderer.renderEndpointUrl(
-                HotspotConfiguredEndpointResolver.resolveHtmlEndpointUrl(config),
-                config,
-                Instant.now().toEpochMilli()
-        );
-        boolean respectRobots = config.has("respectRobots")
-                ? config.path("respectRobots").asBoolean(true)
-                : bodyLoader == null;
-        HotspotWebCrawlPolicy.Decision crawlDecision = webCrawlPolicy.evaluate(
-                endpointUrl,
-                respectRobots,
-                config.path("discoverSitemap").asBoolean(false),
-                configuredSitemapUrls(config),
-                url -> requestResponse(HotspotConfiguredRequest.get(url, endpointUrl))
-        );
-        if (!crawlDecision.allowed()) {
-            return robotsBlockedResult(safeChannel, crawlDecision);
-        }
-        return observeParse("html", () -> withWebCrawlDiagnostic(
-                htmlAdapter.fetch(safeChannel, safeLimit(limit)),
-                crawlDecision
-        ));
     }
 
     /** 完整成功时只释放当前线程的响应引用，不复制失败证据。 */
@@ -504,96 +409,6 @@ public class HotspotFetchClient {
 
     private int safeLimit(int limit) {
         return Math.max(0, limit);
-    }
-
-    private List<String> configuredSitemapUrls(JsonNode config) {
-        LinkedHashSet<String> result = new LinkedHashSet<>();
-        String single = JsonPayloads.textField(config, "sitemapUrl");
-        if (!single.isBlank()) {
-            result.add(single);
-        }
-        JsonNode values = config == null ? null : config.get("sitemapUrls");
-        if (values != null && values.isArray()) {
-            values.forEach(value -> {
-                String url = JsonPayloads.nodeText(value).strip();
-                if (!url.isBlank()) {
-                    result.add(url);
-                }
-            });
-        }
-        return List.copyOf(result);
-    }
-
-    private HotspotFetchResult robotsBlockedResult(
-            HotspotFetchChannelDTO channel,
-            HotspotWebCrawlPolicy.Decision decision
-    ) {
-        return new HotspotFetchResult(
-                channel.sourceKey(),
-                channel.sourceName(),
-                Instant.now().toString(),
-                List.of(),
-                true,
-                false,
-                HotspotChannelBlockedStageEnum.LEGAL_BLOCKED.getValue(),
-                "robots_disallowed",
-                "robots.txt 禁止抓取该 HTML 来源",
-                "",
-                webCrawlDiagnostic(decision).toString()
-        );
-    }
-
-    private HotspotFetchResult withWebCrawlDiagnostic(
-            HotspotFetchResult source,
-            HotspotWebCrawlPolicy.Decision decision
-    ) {
-        HotspotFetchResult safeSource = source == null
-                ? HotspotFetchResult.success(new HotspotFetchChannelDTO(""), List.of(), "parse", true)
-                : source;
-        var diagnostic = JsonPayloads.parseJson(safeSource.diagnosticJson()).deepCopy();
-        var root = diagnostic != null && diagnostic.isObject()
-                ? (com.fasterxml.jackson.databind.node.ObjectNode) diagnostic
-                : JsonPayloads.objectNode();
-        root.set("webCrawlPolicy", webCrawlDiagnostic(decision));
-        return new HotspotFetchResult(
-                safeSource.sourceKey(),
-                safeSource.sourceName(),
-                safeSource.fetchedAt(),
-                safeSource.items(),
-                safeSource.adapterVersion(),
-                safeSource.configVersion(),
-                safeSource.requestProfile(),
-                safeSource.runtimeBudgetJson(),
-                safeSource.fieldCoverageJson(),
-                safeSource.partial(),
-                safeSource.retryable(),
-                safeSource.blockedStage(),
-                safeSource.errorCode(),
-                safeSource.errorMessage(),
-                safeSource.rawPayloadDigest(),
-                JsonPayloads.toJsonString(root),
-                safeSource.notModified(),
-                safeSource.statusCode(),
-                safeSource.payloadBytes(),
-                safeSource.durationMillis()
-        );
-    }
-
-    private com.fasterxml.jackson.databind.node.ObjectNode webCrawlDiagnostic(
-            HotspotWebCrawlPolicy.Decision decision
-    ) {
-        HotspotWebCrawlPolicy.Decision safeDecision = decision == null
-                ? HotspotWebCrawlPolicy.Decision.allowed("unavailable_allow", "", 0L, List.of(), 0, "")
-                : decision;
-        var diagnostic = JsonPayloads.objectNode();
-        diagnostic.put("allowed", safeDecision.allowed());
-        diagnostic.put("status", safeDecision.status());
-        diagnostic.put("robotsUrl", safeDecision.robotsUrl());
-        diagnostic.put("crawlDelayMillis", safeDecision.crawlDelayMillis());
-        diagnostic.put("sitemapEntryCount", safeDecision.sitemapEntryCount());
-        diagnostic.put("latestSitemapModified", safeDecision.latestSitemapModified());
-        diagnostic.set("sitemapUrls", JsonPayloads.toJsonNode(safeDecision.sitemapUrls()));
-        return diagnostic;
     }
 
     private String get(String url, String referer) {
@@ -723,6 +538,10 @@ public class HotspotFetchClient {
                             uri.resolve(location).toString(),
                             request.trustedPrivateNetworkOrigin()
                     );
+                    if (!request.trustedPrivateNetworkOrigin().isBlank()
+                            && !matchesTrustedPrivateNetworkOrigin(nextUri, request.trustedPrivateNetworkOrigin())) {
+                        throw new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED, "RSSHub 重定向必须保持同源");
+                    }
                     redirectChain.add(new HotspotConfiguredRequest.RedirectHop(
                             statusCode,
                             uri.toString(),

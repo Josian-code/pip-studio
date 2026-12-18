@@ -93,7 +93,6 @@ export function useIdeasPageRuntime(options: IdeasPageRuntimeOptions = {}) {
     closeHotspotDetail: hotspotDetailRuntime.closeHotspotDetail,
     generateHotspotExpansion: hotspotExpansionRuntime.generateHotspotExpansion,
     loadHotspotSource: hotspotDetailRuntime.loadHotspotSource,
-    ensureHotspotSourceContent: hotspotDetailRuntime.ensureHotspotSourceContent,
     openHotspotDetail: hotspotDetailRuntime.openHotspotDetail,
     openHotspotExpansion: hotspotExpansionRuntime.openHotspotExpansion,
     previewHotspotArticle: hotspotDetailRuntime.previewHotspotArticle,

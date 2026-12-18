@@ -33,28 +33,15 @@ public class ContentEvidenceResolver {
     private final TbInspirationChannelItemMapper channelItemMapper;
     private final HotspotSourceContextQueryService sourceContextQueryService;
     private final ObjectStorageService objectStorageService;
-    private final OriginalContentFetchService originalContentFetchService;
 
     /**
-     * 解析热点主来源证据；正文不足时按需补齐，失败后保留标题和摘要降级。
+     * 读取热点主来源的 Feed 证据，正文不足时使用标题和摘要。
      */
     public EvidenceContext resolve(TbHotspotItem hotspot) {
         HotspotSourceContext sourceContext = sourceContextQueryService.findPrimarySource(hotspot);
         Long channelItemId = sourceContext.channelItemId();
         TbInspirationChannelItem item = channelItemId == null ? null : channelItemMapper.selectById(channelItemId);
         String content = content(item);
-        if (!isUseful(content) && item != null && !sourceUrl(item).isBlank()) {
-            try {
-                originalContentFetchService.fetchNow(item.getId());
-                item = channelItemMapper.selectById(item.getId());
-                content = content(item);
-            } catch (Exception ex) {
-                log.info("热点拓展原文补齐失败，降级为标题和摘要，hotspotId={}, channelItemId={}, reason={}",
-                        hotspot == null ? null : hotspot.getId(),
-                        channelItemId,
-                        clean(ex.getMessage()));
-            }
-        }
         JsonNode evidence = contentEvidence(item == null ? "{}" : item.getMetaJson());
         boolean complete = isUseful(content);
         String summary = firstNotBlank(

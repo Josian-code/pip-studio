@@ -88,16 +88,16 @@ minio:
 # 热点外部请求配置。
 hotspot:
   fetch:
-    # 本机开发代理主机；IDEA 启动的 Spring Boot 直接访问宿主机代理。
-    proxy-host: ${HOTSPOT_FETCH_PROXY_HOST:127.0.0.1}
+    # 可选代理主机，留空时直连。
+    proxy-host: ${HOTSPOT_FETCH_PROXY_HOST:}
     # 本机开发代理端口；必须与当前代理软件监听端口一致。
-    proxy-port: ${HOTSPOT_FETCH_PROXY_PORT:7890}
+    proxy-port: ${HOTSPOT_FETCH_PROXY_PORT:0}
     # 代理出口稳定标识；多实例部署时同一出口应保持一致。
-    proxy-exit-id: ${HOTSPOT_FETCH_PROXY_EXIT_ID:local-system-proxy}
+    proxy-exit-id: ${HOTSPOT_FETCH_PROXY_EXIT_ID:}
     # 多实例共享同一代理出口时的集群总并发上限。
     proxy-max-concurrency: ${HOTSPOT_FETCH_PROXY_MAX_CONCURRENCY:4}
     # 是否允许代理fake-ip网段解析结果；使用可信TUN/fake-ip代理时开启。
-    allow-fake-ip-network: ${HOTSPOT_FETCH_ALLOW_FAKE_IP_NETWORK:true}
+    allow-fake-ip-network: ${HOTSPOT_FETCH_ALLOW_FAKE_IP_NETWORK:false}
     # 开发环境热点抓取连接池最大连接数。
     max-connections: ${HOTSPOT_FETCH_MAX_CONNECTIONS:64}
     # 开发环境单个上游路由最大连接数，避免单个平台占满连接池。
@@ -123,76 +123,10 @@ hotspot:
   subscription-provider:
     # 开发环境自建 RSSHub 基址；系统在运行时拼接 Route，数据库不保存环境地址。
     rsshub-base-url: ${HOTSPOT_RSSHUB_BASE_URL:http://127.0.0.1:1200}
-    # 开发环境自建 RSS-Bridge 基址；未部署时可通过环境变量指向其他开发服务器。
-    rss-bridge-base-url: ${HOTSPOT_RSS_BRIDGE_BASE_URL:http://127.0.0.1:3000}
-    # 可信 RSSHub/RSS-Bridge 冷路由等待响应的最大时间，普通外网抓取仍使用 hotspot.fetch 的短超时。
+    # 可信 RSSHub 冷路由等待响应的最大时间，普通外网抓取仍使用 hotspot.fetch 的短超时。
     response-timeout-millis: ${HOTSPOT_SUBSCRIPTION_PROVIDER_RESPONSE_TIMEOUT_MILLIS:75000}
-    # 可信 RSSHub/RSS-Bridge 单次请求总截止时间；受 Bridge 实例级并发限制保护。
+    # 可信 RSSHub 单次请求总截止时间；受 RSSHub 实例级并发限制保护。
     request-timeout-millis: ${HOTSPOT_SUBSCRIPTION_PROVIDER_REQUEST_TIMEOUT_MILLIS:90000}
-  feedparser-worker:
-    # 是否启用独立Feedparser兼容Worker；本地统一启用，异常Feed由该服务兼容解析。
-    enabled: ${HOTSPOT_FEEDPARSER_WORKER_ENABLED:true}
-    # 本机Feedparser Worker服务基址；Worker只解析核心服务传入的字节，不主动抓取来源URL。
-    base-url: ${HOTSPOT_FEEDPARSER_WORKER_BASE_URL:http://127.0.0.1:19092}
-    # Worker内部鉴权令牌；必须与 docker-compose 中的令牌一致。
-    auth-token: ${HOTSPOT_FEEDPARSER_WORKER_AUTH_TOKEN:pip-studio-feedparser-internal-change-me}
-    # 单个应用实例同时调用Worker的最大请求数，避免异常Feed拖垮核心抓取线程。
-    max-concurrent-requests: ${HOTSPOT_FEEDPARSER_WORKER_MAX_CONCURRENT_REQUESTS:8}
-    # 等待Worker并发许可的最长时间，单位毫秒；超时后立即降级，不阻塞其他渠道。
-    acquire-timeout-millis: ${HOTSPOT_FEEDPARSER_WORKER_ACQUIRE_TIMEOUT_MILLIS:100}
-    # 建立Worker内部HTTP连接的超时时间，单位毫秒。
-    connect-timeout-millis: ${HOTSPOT_FEEDPARSER_WORKER_CONNECT_TIMEOUT_MILLIS:1000}
-    # Worker单次解析请求的总超时时间，单位毫秒。
-    response-timeout-millis: ${HOTSPOT_FEEDPARSER_WORKER_RESPONSE_TIMEOUT_MILLIS:5000}
-    # 单实例每天最多调用Worker的次数，防止长期异常来源无界消耗兼容预算。
-    daily-request-budget: ${HOTSPOT_FEEDPARSER_WORKER_DAILY_REQUEST_BUDGET:10000}
-    # ROME和Worker都失败时是否允许旧DOM做最后应急；关闭前需先完成对应渠道灰度验证。
-    legacy-emergency-fallback-enabled: ${HOTSPOT_FEEDPARSER_LEGACY_EMERGENCY_FALLBACK_ENABLED:true}
-  readability-worker:
-    # 是否启用独立Mozilla Readability正文抽取Worker；本地统一启用。
-    enabled: ${HOTSPOT_READABILITY_WORKER_ENABLED:true}
-    # 本机Readability Worker服务基址；Worker只解析应用传入的HTML，不主动抓取来源URL。
-    base-url: ${HOTSPOT_READABILITY_WORKER_BASE_URL:http://127.0.0.1:19093}
-    # Worker内部鉴权令牌；必须与 docker-compose 中的令牌一致。
-    auth-token: ${HOTSPOT_READABILITY_WORKER_AUTH_TOKEN:pip-studio-readability-internal-change-me}
-    # 单个应用实例同时调用正文Worker的最大请求数，避免原文任务挤占热点采集资源。
-    max-concurrent-requests: ${HOTSPOT_READABILITY_WORKER_MAX_CONCURRENT_REQUESTS:4}
-    # 等待Worker并发许可的最长时间，单位毫秒；超时后直接使用Jsoup降级。
-    acquire-timeout-millis: ${HOTSPOT_READABILITY_WORKER_ACQUIRE_TIMEOUT_MILLIS:100}
-    # 建立Worker内部HTTP连接的超时时间，单位毫秒。
-    connect-timeout-millis: ${HOTSPOT_READABILITY_WORKER_CONNECT_TIMEOUT_MILLIS:1000}
-    # Worker单次正文抽取请求的总超时时间，单位毫秒。
-    response-timeout-millis: ${HOTSPOT_READABILITY_WORKER_RESPONSE_TIMEOUT_MILLIS:8000}
-  trafilatura-worker:
-    # 是否启用独立Trafilatura正文降级Worker；仅在 Readability 质量不足时调用。
-    enabled: ${HOTSPOT_TRAFILATURA_WORKER_ENABLED:true}
-    # 本机Trafilatura Worker服务基址；Worker只解析应用传入的HTML，不主动访问来源URL。
-    base-url: ${HOTSPOT_TRAFILATURA_WORKER_BASE_URL:http://127.0.0.1:19094}
-    # Worker内部鉴权令牌；必须与 docker-compose 中的令牌一致。
-    auth-token: ${HOTSPOT_TRAFILATURA_WORKER_AUTH_TOKEN:pip-studio-trafilatura-internal-change-me}
-    # 单个应用实例同时调用Trafilatura Worker的最大请求数。
-    max-concurrent-requests: ${HOTSPOT_TRAFILATURA_WORKER_MAX_CONCURRENT_REQUESTS:3}
-    # 等待Worker并发许可的最长时间，单位毫秒；超时后继续进入下一层受控降级。
-    acquire-timeout-millis: ${HOTSPOT_TRAFILATURA_WORKER_ACQUIRE_TIMEOUT_MILLIS:100}
-    # 建立Worker内部HTTP连接的超时时间，单位毫秒。
-    connect-timeout-millis: ${HOTSPOT_TRAFILATURA_WORKER_CONNECT_TIMEOUT_MILLIS:1000}
-    # Worker单次正文抽取请求的总超时时间，单位毫秒。
-    response-timeout-millis: ${HOTSPOT_TRAFILATURA_WORKER_RESPONSE_TIMEOUT_MILLIS:10000}
-  browser-worker:
-    # 是否启用独立Playwright动态网页Worker；仅在静态抽取链路均不达标时调用。
-    enabled: ${HOTSPOT_BROWSER_WORKER_ENABLED:true}
-    # 本机浏览器Worker服务基址；该地址必须是受控内网服务，不能由用户输入覆盖。
-    base-url: ${HOTSPOT_BROWSER_WORKER_BASE_URL:http://127.0.0.1:19095}
-    # Worker内部鉴权令牌；必须与 docker-compose 中的令牌一致。
-    auth-token: ${HOTSPOT_BROWSER_WORKER_AUTH_TOKEN:pip-studio-browser-internal-change-me}
-    # 单个应用实例同时调用浏览器Worker的最大请求数，避免浏览器占满CPU和内存。
-    max-concurrent-requests: ${HOTSPOT_BROWSER_WORKER_MAX_CONCURRENT_REQUESTS:2}
-    # 等待浏览器Worker并发许可的最长时间，单位毫秒；超时后保留当前最佳正文。
-    acquire-timeout-millis: ${HOTSPOT_BROWSER_WORKER_ACQUIRE_TIMEOUT_MILLIS:100}
-    # 建立浏览器Worker内部HTTP连接的超时时间，单位毫秒。
-    connect-timeout-millis: ${HOTSPOT_BROWSER_WORKER_CONNECT_TIMEOUT_MILLIS:1000}
-    # 单次动态网页渲染和正文抽取总超时时间，单位毫秒。
-    response-timeout-millis: ${HOTSPOT_BROWSER_WORKER_RESPONSE_TIMEOUT_MILLIS:20000}
   websub:
     # 是否启用 WebSub hub 订阅、续期和匿名回调；本地没有可被 hub 访问的地址时保持关闭。
     enabled: ${HOTSPOT_WEBSUB_ENABLED:false}

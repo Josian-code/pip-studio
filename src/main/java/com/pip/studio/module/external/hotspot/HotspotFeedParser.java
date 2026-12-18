@@ -125,7 +125,7 @@ final class HotspotFeedParser {
             String endpointUrl,
             int limit
     ) {
-        return RomeHotspotFeedParser.parse(
+        return RomeHotspotFeedParser.parsePrimary(
                 payloadBytes,
                 contentType,
                 source,

@@ -9,7 +9,7 @@ class HotspotCollectModeEnumTest {
     @Test
     void allowedValuesShouldOnlyExposeV121CollectModes() {
         assertThat(HotspotCollectModeEnum.allowedValues())
-                .containsExactly("rss", "json", "html", "adapter");
+                .containsExactly("rss");
         assertThat(HotspotCollectModeEnum.defaultValue()).isEqualTo("rss");
     }
 

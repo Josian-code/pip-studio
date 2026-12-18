@@ -40,7 +40,7 @@ function channelOperationKey(channel: AdminChannel): string {
   if (executable && channel.lifecycleStatus === 'paused') return 'paused';
   if (
     (!executable &&
-      !['route_template', 'account_template', 'bridge_template'].includes(
+      !['route_template', 'account_template'].includes(
         channel.entryType || '',
       )) ||
     !['active', 'paused'].includes(channel.lifecycleStatus || '') ||

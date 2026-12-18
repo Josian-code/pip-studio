@@ -3,10 +3,13 @@ package com.pip.studio.module.inspiration.service.admin;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.module.execution.service.CommandService;
 import com.pip.studio.module.execution.service.JobService;
+import com.pip.studio.module.inspiration.entity.TbInspirationChannel;
 import com.pip.studio.module.inspiration.mapper.TbInspirationChannelMapper;
+import com.pip.studio.module.inspiration.model.dto.HotspotFetchResult;
+import com.pip.studio.module.inspiration.model.dto.HotspotFetchedItem;
 import com.pip.studio.module.inspiration.model.form.admin.InspirationAdminChannelCreateForm;
-import com.pip.studio.module.inspiration.model.vo.InspirationHtmlSubscriptionPreviewVO;
 import com.pip.studio.module.inspiration.model.vo.InspirationSourceRecognitionVO;
+import com.pip.studio.module.inspiration.service.hotspot.HotspotChannelValidationService;
 import com.pip.studio.module.inspiration.service.hotspot.HotspotIdentityService;
 import com.pip.studio.module.inspiration.service.subscription.*;
 import org.junit.jupiter.api.Test;
@@ -17,7 +20,6 @@ import static org.mockito.Mockito.*;
 
 class InspirationAdminSourceServiceTest {
     private final InspirationChannelCatalogService catalog = mock(InspirationChannelCatalogService.class);
-    private final InspirationHtmlSubscriptionService html = mock(InspirationHtmlSubscriptionService.class);
     private final TbInspirationChannelMapper channels = mock(TbInspirationChannelMapper.class);
     private final InspirationOpmlPreviewCacheService cache = mock(InspirationOpmlPreviewCacheService.class);
     private final com.pip.studio.module.inspiration.mapper.TbInspirationPlatformMapper platforms =
@@ -25,10 +27,30 @@ class InspirationAdminSourceServiceTest {
     private final CommandService commands = mock(CommandService.class);
     private final JobService jobs = mock(JobService.class);
     private final HotspotIdentityService identity = new HotspotIdentityService();
-    private final InspirationAdminSourceService service = new InspirationAdminSourceService(catalog, html,
+    private final HotspotChannelValidationService validation = mock(HotspotChannelValidationService.class);
+    private final InspirationAdminSourceService service = new InspirationAdminSourceService(catalog,
             mock(InspirationOpmlService.class), cache, new InspirationSubscriptionSourceScopePolicy(),
-            identity, channels, platforms, commands, jobs,
-            mock(com.pip.studio.module.inspiration.service.hotspot.HotspotChannelValidationService.class));
+            identity, channels, platforms, commands, jobs, validation);
+
+    @Test
+    void systemXPreviewOnlyAcceptsTheConfiguredPublicFeed() {
+        var draft = new TbInspirationChannel();
+        draft.setEntryType("executable_channel");
+        draft.setSourceScope("system");
+        draft.setTemplateChannelId(1L);
+        draft.setConfigJson("""
+                {"fxTwitterFeed":"rss","feedUrl":"https://fxtwitter.com/example/feed.xml"}
+                """);
+        draft.setSourceUrl("https://fxtwitter.com/another/feed.xml");
+        assertThatThrownBy(() -> service.previewDraft(draft)).isInstanceOf(BusinessException.class);
+        verifyNoInteractions(validation);
+
+        draft.setSourceUrl("https://fxtwitter.com/example/feed.xml");
+        var item = new com.fasterxml.jackson.databind.ObjectMapper().convertValue(
+                java.util.Map.of("title", "X post", "url", "https://x.com/example/status/1"), HotspotFetchedItem.class);
+        when(validation.preview(draft)).thenReturn(HotspotFetchResult.success(null, java.util.List.of(item), "", false));
+        assertThat(service.previewDraft(draft).status()).isEqualTo("feed_ready");
+    }
 
     @Test
     void opmlValidatesSelectedPlatformOverridesBeforeCreatingJobs() {
@@ -62,11 +84,11 @@ class InspirationAdminSourceServiceTest {
     @Test
     void rssCreationUsesRecognizedSourceWithoutPersistingUserFollows() {
         when(catalog.recognizeSource(any())).thenReturn(InspirationSourceRecognitionVO.builder()
-                .status("feed_ready").normalizedUrl("https://example.com/feed.xml").suggestedName("Feed").build());
+                .status("feed_ready").normalizedUrl("rsshub://example/feed").suggestedName("Feed").build());
         var form = new InspirationAdminChannelCreateForm();
-        form.setSourceUrl("https://example.com");
+        form.setSourceUrl("rsshub://example/feed");
         service.prepareCreate(form);
-        assertThat(form.getSourceUrl()).isEqualTo("https://example.com/feed.xml");
+        assertThat(form.getSourceUrl()).isEqualTo("rsshub://example/feed");
         assertThat(form.getChannelName()).isEqualTo("Feed");
         assertThat(form.getCollectMode()).isEqualTo("rss");
         assertThat(form.getConfigJson()).contains("\"feedKind\":\"subscription\"");
@@ -78,36 +100,19 @@ class InspirationAdminSourceServiceTest {
     }
 
     @Test
-    void htmlCreationKeepsResolvedRecipeAndRejectsImplicitModeSwitch() {
-        when(html.previewRecipe(any())).thenReturn(InspirationHtmlSubscriptionPreviewVO.builder()
-                .normalizedUrl("https://example.com/news").suggestedName("News").build());
-        when(html.configFor(any(), any())).thenReturn("{\"pageUrl\":\"https://example.com/news\",\"itemSelector\":\"article\"}");
-        var form = new InspirationAdminChannelCreateForm();
-        form.setSourceMode("html");
-        form.setSourceUrl("https://example.com/news");
-        service.prepareCreate(form);
-        assertThat(form.getCollectMode()).isEqualTo("html");
-        assertThat(form.getAdapterCode()).isEqualTo("generic_html");
-        assertThat(form.getConfigJson()).contains("\"itemSelector\":\"article\"");
-        verifyNoInteractions(catalog, channels);
-    }
-
-    @Test
     void privateUrlsAndUserImportTokensCannotEnterSystemPipeline() {
         var form = new InspirationAdminChannelCreateForm();
         form.setSourceUrl("https://example.com/feed?access_token=private");
         assertThatThrownBy(() -> service.prepareCreate(form)).isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> service.requireImport("user-preview-token", 9L)).isInstanceOf(BusinessException.class);
-        verifyNoInteractions(catalog, html, channels, cache);
+        verifyNoInteractions(catalog, channels, cache);
     }
 
     @Test
-    void rssPageWithoutFeedRequiresExplicitHtmlChoice() {
-        when(catalog.recognizeSource(any())).thenReturn(InspirationSourceRecognitionVO.builder()
-                .status("html_convertible").normalizedUrl("https://example.com/news").suggestedName("News").build());
+    void directFeedsAreRejectedBeforePreview() {
         var form = new InspirationAdminChannelCreateForm();
-        form.setSourceUrl("https://example.com/news");
-        assertThatThrownBy(() -> service.prepareCreate(form)).isInstanceOf(BusinessException.class).hasMessageContaining("HTML 转 RSS");
-        verifyNoInteractions(html, channels);
+        form.setSourceUrl("https://example.com/feed");
+        assertThatThrownBy(() -> service.prepareCreate(form)).isInstanceOf(BusinessException.class);
+        verifyNoInteractions(catalog, channels);
     }
 }

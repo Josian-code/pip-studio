@@ -308,33 +308,6 @@ class HotspotSchemaScriptTest {
     }
 
     @Test
-    void xueqiuKeepsOnlyItsVerifiedPostFeedAsHotlist() throws Exception {
-        String initDataSql = Files.readString(
-                Path.of("tools/data/hotspot-channel-reference-compiler.sql")
-        ).toLowerCase(Locale.ROOT);
-        String generator = Files.readString(Path.of("tools/hotspot-reference-seed-generator.mjs"))
-                .toLowerCase(Locale.ROOT);
-
-        assertThat(initDataSql)
-                .contains("xueqiu-curated-hotlists-v2")
-                .contains("platform.f_platform_key = 'xueqiu'")
-                .contains("channel.f_channel_key <> 'xueqiu-hot-posts'")
-                .contains("channel.f_channel_key = 'xueqiu-hot-posts'")
-                .contains("'custom', false, false, 'executable_channel'")
-                .contains("'manual', 'adapter', 'xueqiu_hotstock'")
-                .contains("xueqiu_hotlist_count <> 1")
-                .contains("xueqiu_hotlist_keys <> 'xueqiu-hot-posts'")
-                .doesNotContain("source_channel_not_hotlist");
-        assertThat(generator)
-                .contains("const xueqiu_hotlist_inventory_keys = new set([\n"
-                        + "  \"hotlist:xueqiu:hot-posts\",\n"
-                        + "]);")
-                .contains("hotlistenabledfor(grouprecords)")
-                .contains("xueqiu-curated-hotlists-v2")
-                .contains("channel.f_channel_key <> 'xueqiu-hot-posts'");
-    }
-
-    @Test
     void collectRecordUsesJobAsExecutionIdentityAndCombinesQualityAndRisk() throws Exception {
         String schemaSql = schemaSql();
         String record = tableDefinition(schemaSql, "tb_inspiration_collect_record");
@@ -509,11 +482,11 @@ class HotspotSchemaScriptTest {
         );
         assertThat(catalogSql)
                 .contains("BEGIN GENERATED PLATFORM LOGO CATALOG")
-                .contains("'weibo-hot'")
+                .contains("/weibo/search/hot")
                 .contains("f_hotlist_catalog_visible")
                 .doesNotContain("'weibo-news'")
                 .contains("'rsshub-")
-                .contains("'direct-")
+                .doesNotContain("'direct-")
                 .doesNotContain("tb_inspiration_industry_relation")
                 .doesNotContain("tb_inspiration_user_follow")
                 .doesNotContain("tb_inspiration_channel_item")

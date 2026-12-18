@@ -4,7 +4,7 @@ import lombok.Builder;
 import lombok.Value;
 
 /**
- * 订阅原文补齐提交结果。
+ * 订阅Feed 内容状态。
  */
 @Value
 @Builder

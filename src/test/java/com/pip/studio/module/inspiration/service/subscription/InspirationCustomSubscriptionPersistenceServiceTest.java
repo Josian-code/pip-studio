@@ -6,9 +6,7 @@ import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.pip.studio.common.code.Code;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.module.inspiration.entity.TbInspirationChannel;
-import com.pip.studio.module.inspiration.entity.TbInspirationConfigProfile;
 import com.pip.studio.module.inspiration.mapper.TbInspirationChannelMapper;
-import com.pip.studio.module.inspiration.mapper.TbInspirationConfigProfileMapper;
 import com.pip.studio.module.inspiration.model.form.InspirationFollowCreateForm;
 import com.pip.studio.module.inspiration.model.vo.InspirationFollowVO;
 import com.pip.studio.module.inspiration.service.hotspot.HotspotIdentityService;
@@ -42,8 +40,6 @@ class InspirationCustomSubscriptionPersistenceServiceTest {
     @Mock
     private TbInspirationChannelMapper channelMapper;
     @Mock
-    private TbInspirationConfigProfileMapper configProfileMapper;
-    @Mock
     private HotspotIdentityService identityService;
     @Mock
     private InspirationFollowService followService;
@@ -58,28 +54,26 @@ class InspirationCustomSubscriptionPersistenceServiceTest {
     @Test
     void finalPersistenceRechecksTheMasterAndOpmlSwitchBeforeAnyWrite() {
         var service = new InspirationCustomSubscriptionPersistenceService(
-                channelMapper, configProfileMapper, identityService, followService,
+                channelMapper, identityService, followService,
                 new InspirationSubscriptionSourceScopePolicy());
         var config = org.mockito.Mockito.mock(com.pip.studio.module.inspiration.service.ops.InspirationNewsConfigService.class);
         service.setConfigService(config);
         org.mockito.Mockito.doThrow(new BusinessException(Code.INSPIRATION_SOURCE_CREATION_DISABLED))
                 .when(config).requireUserSourceCreation(any(Boolean.class));
         var context = WorkspaceRequestContext.builder().workspaceId(10L).operatorUserId(20L).build();
-        assertThatThrownBy(() -> service.createOrReuse(context, "https://example.com/feed", "Feed", "article", ""))
-                .isInstanceOf(BusinessException.class);
-        assertThatThrownBy(() -> service.createOrReuseHtmlRecipe(context, "https://example.com/feed", "Feed", "article", "", "", "{}"))
+        assertThatThrownBy(() -> service.createOrReuse(context, "rsshub://example/feed", "Feed", "article", ""))
                 .isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> service.createOrReuseTemplateInstance(context, new TbInspirationChannel(),
-                "https://example.com/feed", "Feed", "article", "", "", "{}"))
+                "rsshub://example/feed", "Feed", "article", "", "", "{}"))
                 .isInstanceOf(BusinessException.class);
-        assertThatThrownBy(() -> service.createOrReuseImportedFeed(context, "https://example.com/feed", "Feed", "article", "", "import"))
+        assertThatThrownBy(() -> service.createOrReuseImportedFeed(context, "rsshub://example/feed", "Feed", "article", "", "import"))
                 .isInstanceOf(BusinessException.class);
-        assertThatThrownBy(() -> service.createOrReuseImportedSubscription(context, "https://example.com/feed",
+        assertThatThrownBy(() -> service.createOrReuseImportedSubscription(context, "rsshub://example/feed",
                 "Feed", "article", "", "import", new com.pip.studio.module.inspiration.model.form.InspirationSubscriptionSettingsForm()))
                 .isInstanceOf(BusinessException.class);
-        verify(config, times(3)).requireUserSourceCreation(false);
+        verify(config, times(2)).requireUserSourceCreation(false);
         verify(config, times(2)).requireUserSourceCreation(true);
-        verifyNoInteractions(channelMapper, configProfileMapper, identityService, followService);
+        verifyNoInteractions(channelMapper, identityService, followService);
     }
 
     @Test
@@ -87,7 +81,6 @@ class InspirationCustomSubscriptionPersistenceServiceTest {
         InspirationCustomSubscriptionPersistenceService service =
                 new InspirationCustomSubscriptionPersistenceService(
                         channelMapper,
-                        configProfileMapper,
                         identityService,
                         followService,
                         new InspirationSubscriptionSourceScopePolicy()
@@ -103,7 +96,7 @@ class InspirationCustomSubscriptionPersistenceServiceTest {
                 .workspaceId(11L)
                 .operatorUserId(21L)
                 .build();
-        String feedUrl = "https://example.com/feed.xml";
+        String feedUrl = "rsshub://example/feed.xml";
         String sourceUrlHash = "a".repeat(64);
         InspirationFollowVO firstFollow = InspirationFollowVO.builder().followId(101L).build();
         InspirationFollowVO secondFollow = InspirationFollowVO.builder().followId(102L).build();
@@ -179,7 +172,6 @@ class InspirationCustomSubscriptionPersistenceServiceTest {
         InspirationCustomSubscriptionPersistenceService service =
                 new InspirationCustomSubscriptionPersistenceService(
                         channelMapper,
-                        configProfileMapper,
                         identityService,
                         followService,
                         new InspirationSubscriptionSourceScopePolicy()
@@ -188,7 +180,7 @@ class InspirationCustomSubscriptionPersistenceServiceTest {
                 .workspaceId(10L)
                 .operatorUserId(20L)
                 .build();
-        String feedUrl = "https://example.com/private.xml?access_token=secret";
+        String feedUrl = "rsshub://example/private.xml?access_token=secret";
         String sourceUrlHash = "d".repeat(64);
         InspirationFollowVO expected = InspirationFollowVO.builder().followId(103L).build();
 
@@ -232,30 +224,27 @@ class InspirationCustomSubscriptionPersistenceServiceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"rss", "html", "opml"})
+    @ValueSource(strings = {"rss", "opml"})
     void reusesSystemSourceWithoutChangingIt(String entry) {
         var service = new InspirationCustomSubscriptionPersistenceService(
-                channelMapper, configProfileMapper, identityService, followService,
+                channelMapper, identityService, followService,
                 new InspirationSubscriptionSourceScopePolicy());
         var context = WorkspaceRequestContext.builder().workspaceId(10L).operatorUserId(20L).build();
         TbInspirationChannel system = new TbInspirationChannel();
         system.setId(3301L);
         system.setSourceScope("system");
         system.setChannelName("Managed source");
-        system.setSourceKind("html".equals(entry) ? "html" : "rss");
+        system.setSourceKind("rss");
         system.setConfigJson("{\"itemSelector\":\"article\"}");
-        when(identityService.sha256("https://example.com/feed")).thenReturn("a".repeat(64));
+        when(identityService.sha256("rsshub://example/feed")).thenReturn("a".repeat(64));
         when(channelMapper.selectOne(any(Wrapper.class))).thenReturn(system);
         when(followService.create(eq(context), any())).thenReturn(InspirationFollowVO.builder().followId(100L).build());
 
-        if ("html".equals(entry)) {
-            service.createOrReuseHtmlRecipe(context, "https://example.com/feed", "User name", "article",
-                    "https://example.com", "recipe-hash", "{\"itemSelector\":\"article\"}");
-        } else if ("opml".equals(entry)) {
-            service.createOrReuseImportedFeed(context, "https://example.com/feed", "User name", "article",
+        if ("opml".equals(entry)) {
+            service.createOrReuseImportedFeed(context, "rsshub://example/feed", "User name", "article",
                     "https://example.com", "activation_batch");
         } else {
-            service.createOrReuse(context, "https://example.com/feed", "User name", "article", "https://example.com");
+            service.createOrReuse(context, "rsshub://example/feed", "User name", "article", "https://example.com");
         }
 
         ArgumentCaptor<InspirationFollowCreateForm> followCaptor = ArgumentCaptor.forClass(InspirationFollowCreateForm.class);
@@ -264,13 +253,12 @@ class InspirationCustomSubscriptionPersistenceServiceTest {
         assertThat(system.getChannelName()).isEqualTo("Managed source");
         verify(channelMapper, never()).insert(any(TbInspirationChannel.class));
         verify(channelMapper, never()).updateById(any(TbInspirationChannel.class));
-        verifyNoInteractions(configProfileMapper);
     }
 
     @Test
     void importedFeedUsesWorkspaceOwnershipAndKeepsActivationPlan() {
         var service = new InspirationCustomSubscriptionPersistenceService(
-                channelMapper, configProfileMapper, identityService, followService,
+                channelMapper, identityService, followService,
                 new InspirationSubscriptionSourceScopePolicy());
         var context = WorkspaceRequestContext.builder().workspaceId(10L).operatorUserId(20L).build();
         when(identityService.sha256(anyString())).thenReturn("a".repeat(64));
@@ -279,7 +267,7 @@ class InspirationCustomSubscriptionPersistenceServiceTest {
             return 1;
         }).when(channelMapper).insert(any(TbInspirationChannel.class));
 
-        service.createOrReuseImportedFeed(context, "https://example.com/feed", "Feed", "article",
+        service.createOrReuseImportedFeed(context, "rsshub://example/feed", "Feed", "article",
                 "https://example.com", "activation_batch");
 
         ArgumentCaptor<TbInspirationChannel> channelCaptor = ArgumentCaptor.forClass(TbInspirationChannel.class);
@@ -296,7 +284,6 @@ class InspirationCustomSubscriptionPersistenceServiceTest {
         InspirationCustomSubscriptionPersistenceService service =
                 new InspirationCustomSubscriptionPersistenceService(
                         channelMapper,
-                        configProfileMapper,
                         identityService,
                         followService,
                         new InspirationSubscriptionSourceScopePolicy()
@@ -315,7 +302,7 @@ class InspirationCustomSubscriptionPersistenceServiceTest {
         template.setRecommendedInspirationType("video");
         template.setRefreshIntervalSeconds(1800);
         template.setPriority(210);
-        String feedUrl = "https://github.com/openai/openai-java/releases.atom";
+        String feedUrl = "rsshub://github/release/openai/openai-java";
         String parameterHash = "b".repeat(64);
         InspirationFollowVO expected = InspirationFollowVO.builder().followId(101L).build();
 
@@ -364,221 +351,4 @@ class InspirationCustomSubscriptionPersistenceServiceTest {
         assertThat(actual).isSameAs(expected);
     }
 
-    @Test
-    void reusingHtmlRecipeDoesNotOverwriteSharedConfigurationOrGovernance() {
-        InspirationCustomSubscriptionPersistenceService service =
-                new InspirationCustomSubscriptionPersistenceService(
-                        channelMapper,
-                        configProfileMapper,
-                        identityService,
-                        followService,
-                        new InspirationSubscriptionSourceScopePolicy()
-                );
-        WorkspaceRequestContext context = WorkspaceRequestContext.builder()
-                .workspaceId(10L)
-                .operatorUserId(20L)
-                .build();
-        String sourceUrl = "https://example.com/news";
-        String sourceUrlHash = "f".repeat(64);
-        String recipeHash = "a".repeat(64);
-        String configJson = "{\"itemSelector\":\"article\"}";
-        String configHash = "b".repeat(64);
-        TbInspirationChannel existing = new TbInspirationChannel();
-        existing.setId(4401L);
-        existing.setWorkspaceId(10L);
-        existing.setChannelKey("html-rss-" + sourceUrlHash);
-        existing.setSourceKind("html");
-        existing.setChannelName("Old Name");
-        existing.setSourceUrlHash(sourceUrlHash);
-        existing.setMetaJson("{\"htmlToRss\":true}");
-        existing.setConfigHash("original-config");
-        existing.setConfigJson("{\"itemSelector\":\".original\"}");
-        existing.setLifecycleStatus("restricted");
-        existing.setComplianceStatus("blocked");
-        existing.setComplianceJson("{\"reason\":\"admin_block\"}");
-        existing.setManualRequired(true);
-        existing.setManualRequiredReason("admin_review");
-        InspirationFollowVO expected = InspirationFollowVO.builder().followId(104L).build();
-
-        when(identityService.sha256(anyString())).thenAnswer(invocation -> {
-            String input = invocation.getArgument(0);
-            if (sourceUrl.equals(input)) {
-                return sourceUrlHash;
-            }
-            if (configJson.equals(input)) {
-                return configHash;
-            }
-            return "d".repeat(64);
-        });
-        when(channelMapper.selectOne(any(Wrapper.class))).thenReturn(null, existing);
-        assertThatThrownBy(() -> service.createOrReuseHtmlRecipe(
-                context,
-                sourceUrl,
-                "Updated Name",
-                "article",
-                "https://example.com",
-                recipeHash,
-                configJson
-        )).isInstanceOf(BusinessException.class).hasMessageContaining("不同的订阅配方");
-
-        verify(channelMapper).lockCustomSourceUrl(
-                "inspiration-workspace-source:10:" + sourceUrlHash
-        );
-        verify(channelMapper, never()).insert(any(TbInspirationChannel.class));
-        verify(channelMapper, never()).updateById(any(TbInspirationChannel.class));
-        assertThat(existing.getChannelKey()).isEqualTo("html-rss-" + sourceUrlHash);
-        assertThat(existing.getSourceUrlHash()).isEqualTo(sourceUrlHash);
-        assertThat(existing.getChannelName()).isEqualTo("Old Name");
-        assertThat(existing.getConfigHash()).isEqualTo("original-config");
-        assertThat(existing.getConfigJson()).isEqualTo("{\"itemSelector\":\".original\"}");
-        assertThat(existing.getLifecycleStatus()).isEqualTo("restricted");
-        assertThat(existing.getComplianceStatus()).isEqualTo("blocked");
-        assertThat(existing.getComplianceJson()).contains("admin_block");
-        assertThat(existing.getManualRequired()).isTrue();
-        assertThat(existing.getManualRequiredReason()).isEqualTo("admin_review");
-        verifyNoInteractions(configProfileMapper);
-        verifyNoInteractions(followService);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"system", "workspace"})
-    void rejectedExistingSourceDoesNotFallBackToAnUngovernedCopy(String scope) {
-        var service = new InspirationCustomSubscriptionPersistenceService(
-                channelMapper, configProfileMapper, identityService, followService,
-                new InspirationSubscriptionSourceScopePolicy());
-        var context = WorkspaceRequestContext.builder().workspaceId(10L).operatorUserId(20L).build();
-        TbInspirationChannel blocked = htmlChannel(4401L, "workspace".equals(scope) ? 10L : null, "a".repeat(64));
-        blocked.setSourceScope(scope);
-        blocked.setComplianceStatus("blocked");
-        when(identityService.sha256(anyString())).thenReturn("a".repeat(64));
-        if ("system".equals(scope)) {
-            when(channelMapper.selectOne(any(Wrapper.class))).thenReturn(blocked);
-        } else {
-            when(channelMapper.selectOne(any(Wrapper.class))).thenReturn(null, blocked);
-        }
-        assertThatThrownBy(() -> service.createOrReuseHtmlRecipe(context, "https://example.com/news", "Feed",
-                "article", "https://example.com", "recipe", "{}")).isInstanceOf(BusinessException.class);
-
-        verify(channelMapper, never()).insert(any(TbInspirationChannel.class));
-        verify(channelMapper, never()).updateById(any(TbInspirationChannel.class));
-        verifyNoInteractions(configProfileMapper);
-        assertThat(blocked.getComplianceStatus()).isEqualTo("blocked");
-    }
-
-    @Test
-    void publishesExactChannelRecipeVersionAndRepairsSameHashVersionDrift() {
-        var service = new InspirationCustomSubscriptionPersistenceService(channelMapper, configProfileMapper,
-                identityService, followService, new InspirationSubscriptionSourceScopePolicy());
-        var channel = htmlChannel(4401L, null, "source-hash");
-        channel.setSourceScope("system");
-        channel.setConfigJson("{\"itemSelector\":\"article\"}");
-        channel.setTemplateVersion("html-rss-current-8");
-        var previous = new TbInspirationConfigProfile();
-        previous.setId(7L);
-        previous.setConfigHash("same-hash");
-        previous.setConfigVersion("old-version");
-        when(identityService.sha256(channel.getConfigJson())).thenReturn("same-hash");
-        when(configProfileMapper.selectOne(any(Wrapper.class))).thenReturn(previous);
-
-        service.publishHtmlRecipeProfile(channel, 9L, "repair");
-
-        assertThat(previous.getStatus()).isEqualTo("archived");
-        verify(configProfileMapper).updateById(previous);
-        var profile = ArgumentCaptor.forClass(TbInspirationConfigProfile.class);
-        verify(configProfileMapper).insert(profile.capture());
-        assertThat(profile.getValue().getConfigVersion()).isEqualTo(channel.getTemplateVersion());
-        assertThat(profile.getValue().getScopeKey()).isEqualTo("system:channel:4401");
-        assertThat(profile.getValue().getPreviousConfigId()).isEqualTo(7L);
-        when(configProfileMapper.selectOne(any(Wrapper.class))).thenReturn(profile.getValue());
-        service.publishHtmlRecipeProfile(channel, 9L, "same");
-        verify(configProfileMapper, times(1)).insert(any(TbInspirationConfigProfile.class));
-        verifyNoInteractions(followService);
-    }
-
-    @Test
-    void isolatesHtmlRecipeProfilesForSameUrlAcrossWorkspaces() {
-        InspirationCustomSubscriptionPersistenceService service =
-                new InspirationCustomSubscriptionPersistenceService(
-                        channelMapper,
-                        configProfileMapper,
-                        identityService,
-                        followService,
-                        new InspirationSubscriptionSourceScopePolicy()
-                );
-        WorkspaceRequestContext firstContext = WorkspaceRequestContext.builder()
-                .workspaceId(10L)
-                .operatorUserId(20L)
-                .build();
-        WorkspaceRequestContext secondContext = WorkspaceRequestContext.builder()
-                .workspaceId(11L)
-                .operatorUserId(21L)
-                .build();
-        String sourceUrl = "https://example.com/news";
-        String sourceUrlHash = "f".repeat(64);
-        String recipeHash = "a".repeat(64);
-        String configJson = "{\"itemSelector\":\"article\"}";
-
-        when(identityService.sha256(anyString())).thenAnswer(invocation -> {
-            String input = invocation.getArgument(0);
-            if (sourceUrl.equals(input)) {
-                return sourceUrlHash;
-            }
-            return "b".repeat(64);
-        });
-        when(channelMapper.selectOne(any(Wrapper.class))).thenReturn(null);
-        doAnswer(invocation -> {
-            TbInspirationChannel channel = invocation.getArgument(0);
-            channel.setId(channel.getWorkspaceId() == 10L ? 4401L : 4402L);
-            return 1;
-        }).when(channelMapper).insert(any(TbInspirationChannel.class));
-        when(configProfileMapper.selectOne(any(Wrapper.class))).thenReturn(null);
-        when(followService.create(eq(firstContext), any()))
-                .thenReturn(InspirationFollowVO.builder().followId(105L).build());
-        when(followService.create(eq(secondContext), any()))
-                .thenReturn(InspirationFollowVO.builder().followId(106L).build());
-
-        service.createOrReuseHtmlRecipe(
-                firstContext,
-                sourceUrl,
-                "First Workspace Feed",
-                "article",
-                "https://example.com",
-                recipeHash,
-                configJson
-        );
-        service.createOrReuseHtmlRecipe(
-                secondContext,
-                sourceUrl,
-                "Second Workspace Feed",
-                "article",
-                "https://example.com",
-                recipeHash,
-                configJson
-        );
-
-        ArgumentCaptor<TbInspirationConfigProfile> profileCaptor =
-                ArgumentCaptor.forClass(TbInspirationConfigProfile.class);
-        verify(configProfileMapper, times(2)).insert(profileCaptor.capture());
-        assertThat(profileCaptor.getAllValues())
-                .extracting(TbInspirationConfigProfile::getScopeKey)
-                .containsExactly(
-                        "workspace:10:channel:4401",
-                        "workspace:11:channel:4402"
-                );
-    }
-
-    private TbInspirationChannel htmlChannel(
-            Long channelId,
-            Long workspaceId,
-            String sourceUrlHash
-    ) {
-        TbInspirationChannel channel = new TbInspirationChannel();
-        channel.setId(channelId);
-        channel.setWorkspaceId(workspaceId);
-        channel.setChannelKey("html-rss-" + sourceUrlHash);
-        channel.setChannelName("Existing Feed");
-        channel.setSourceUrlHash(sourceUrlHash);
-        channel.setMetaJson("{\"htmlToRss\":true}");
-        return channel;
-    }
 }

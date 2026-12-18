@@ -67,16 +67,12 @@ export const adminStatusLabel: Record<string, string> = {
   awaitingConfirmation: '待确认',
   executable_channel: '可执行渠道',
   route_template: '路由模板',
-  bridge_template: '桥接模板',
   account_template: '账号模板',
   system: '系统',
   workspace: '工作区',
   hot_list: '热榜',
   feed: '信息流',
   rss: 'RSS',
-  json: 'JSON',
-  html: 'HTML',
-  adapter: 'Adapter',
   social: '社交媒体',
   media: '媒体',
   search: '搜索',
@@ -211,22 +207,15 @@ export const inspirationTypeOptions = [
 
 export const sourceKindOptions = [
   { label: 'RSS', value: 'rss' },
-  { label: 'JSON', value: 'json' },
-  { label: 'HTML', value: 'html' },
-  { label: '自定义', value: 'custom' },
 ];
 
 export const collectModeOptions = [
   { label: 'RSS', value: 'rss' },
-  { label: 'JSON', value: 'json' },
-  { label: 'HTML', value: 'html' },
-  { label: 'Adapter', value: 'adapter' },
 ];
 
 export const entryTypeOptions = [
   { label: '可执行渠道', value: 'executable_channel' },
   { label: '路由模板', value: 'route_template' },
-  { label: '桥接模板', value: 'bridge_template' },
   { label: '账号模板', value: 'account_template' },
 ];
 
@@ -245,7 +234,6 @@ export const authModeOptions = [
   { label: '预检 Cookie', value: 'preflight_cookie' },
   { label: '手动 Cookie', value: 'manual_cookie' },
   { label: 'OAuth 2', value: 'oauth2' },
-  { label: '自定义', value: 'custom' },
 ];
 
 export const complianceStatusOptions = [

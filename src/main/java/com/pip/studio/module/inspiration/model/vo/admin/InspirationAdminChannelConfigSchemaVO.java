@@ -28,6 +28,5 @@ public class InspirationAdminChannelConfigSchemaVO {
     Long templateChannelId;
     String templateVersion;
     Long creatorUserId;
-    Boolean htmlToRss;
     LocalDateTime asOfTime;
 }

@@ -4,7 +4,6 @@ import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.util.JsonPayloads;
 import com.pip.studio.module.inspiration.entity.TbInspirationChannel;
 import com.pip.studio.module.inspiration.mapper.TbInspirationChannelMapper;
-import com.pip.studio.module.inspiration.mapper.TbInspirationConfigProfileMapper;
 import com.pip.studio.module.inspiration.model.dto.HotspotFetchChannelDTO;
 import com.pip.studio.module.inspiration.model.dto.HotspotFetchResult;
 import com.pip.studio.module.inspiration.model.form.InspirationSourceRecognitionForm;
@@ -26,35 +25,6 @@ import static org.mockito.ArgumentMatchers.*;
 
 class InspirationSourceAlignmentTest {
     private final HotspotIdentityService identity = new HotspotIdentityService();
-
-    @Test
-    void disabledWorkspaceHtmlConversionStopsPreviewAndCreateBeforeNetworkOrWrites() {
-        var fetch = mock(HotspotSourceFetchService.class);
-        var persistence = mock(InspirationCustomSubscriptionPersistenceService.class);
-        var workspace = mock(com.pip.studio.module.workspace.service.WorkspaceService.class);
-        var config = mock(com.pip.studio.module.inspiration.service.ops.InspirationNewsConfigService.class);
-        var context = WorkspaceRequestContext.builder().workspaceId(10L).operatorUserId(20L).build();
-        when(workspace.isActiveMember(10L, 20L)).thenReturn(true);
-        when(config.effectiveConfig("subscription")).thenReturn(JsonPayloads.objectNode()
-                .put("workspaceHtmlToRssEnabled", false));
-        var service = new InspirationHtmlSubscriptionService(fetch, identity, persistence, workspace);
-        service.setConfigService(config);
-        var form = new com.pip.studio.module.inspiration.model.form.InspirationHtmlSubscriptionForm();
-        form.setUrl("https://example.com");
-        form.setInspirationType("article");
-        assertThatThrownBy(() -> service.preview(context, form)).hasMessageContaining("管理员关闭");
-        assertThatThrownBy(() -> service.create(context, form)).hasMessageContaining("管理员关闭");
-        verifyNoInteractions(fetch);
-        verify(persistence, times(2)).requireSourceCreation(false);
-        verifyNoMoreInteractions(persistence);
-        var preview = com.pip.studio.module.inspiration.model.vo.InspirationHtmlSubscriptionPreviewVO.builder()
-                .suggestedName("Example").build();
-        var afterNetwork = spy(service);
-        doReturn(preview).when(afterNetwork).preview(context, form);
-        assertThatThrownBy(() -> afterNetwork.create(context, form)).hasMessageContaining("管理员关闭");
-        verify(persistence, times(3)).requireSourceCreation(false);
-        verifyNoMoreInteractions(persistence);
-    }
 
     @Test
     void preservesExecutablePortsSignedQueriesTrailingSlashesAndIpv6() {
@@ -116,7 +86,7 @@ class InspirationSourceAlignmentTest {
         var mapper = mock(TbInspirationChannelMapper.class);
         var followService = mock(InspirationFollowService.class);
         var service = new InspirationCustomSubscriptionPersistenceService(mapper,
-                mock(TbInspirationConfigProfileMapper.class), identity, followService,
+                identity, followService,
                 new InspirationSubscriptionSourceScopePolicy());
         var context = WorkspaceRequestContext.builder().workspaceId(10L).operatorUserId(20L).build();
         var metadata = JsonPayloads.parseJson("""
@@ -136,25 +106,12 @@ class InspirationSourceAlignmentTest {
     }
 
     @Test
-    void bridgeTemplatesRetainParametersWithoutPersistingAnEnvironmentAddress() {
-        var config = HotspotSubscriptionProviderProperties.templateSourceConfig("http://localhost:3000/?ignored",
-                "Bridge feed", JsonPayloads.parseJson("{\"bridgeName\":\"ExampleBridge\",\"bridgeContext\":\"default\"}"),
-                JsonPayloads.parseJson("{\"providerType\":\"rss-bridge\",\"user\":\"abc\"}"));
-        assertThat(config.toString()).doesNotContain("localhost", "feedUrl", "providerBaseUrl");
-        var provider = new HotspotSubscriptionProviderProperties();
-        provider.setRssBridgeBaseUrl("http://localhost:3000");
-        var runtime = provider.resolveRuntimeProviderConfig(config.toString());
-        assertThat(runtime.trustedPrivateNetworkOrigin()).isEqualTo("http://localhost:3000");
-        assertThat(runtime.configJson()).contains("bridge=ExampleBridge&user=abc&format=Atom");
-    }
-
-    @Test
     void retainsEveryOpmlSourceAndPersonalFolderSettings() {
         var service = new InspirationOpmlService(mock(TbInspirationChannelMapper.class), identity, null,
                 null, null, new InspirationSubscriptionSourceScopePolicy());
         var file = new MockMultipartFile("file", "sources.opml", "text/xml", """
                 <opml version="2.0" xmlns:pip="urn:pip-studio:subscription"><body><outline text="Technology">
-                <outline text="One" xmlUrl="https://example.com:8443/rss/" pip:view="audio"
+                <outline text="One" xmlUrl="rsshub://example/rss/" pip:view="audio"
                     pip:isPrivate="true" pip:hideFromTimeline="true"/>
                 <outline text="Two" xmlUrl="rsshub://bilibili/user/video/2267573"/>
                 <outline text="Invalid" xmlUrl="ftp://example.com/rss"/>
@@ -176,12 +133,12 @@ class InspirationSourceAlignmentTest {
                 null, null, new InspirationSubscriptionSourceScopePolicy());
         var file = new MockMultipartFile("file", "folo.opml", "text/xml", """
                 <opml version="2.0"><body>
-                <outline xmlUrl="https://example.com/a" view="0"/>
-                <outline xmlUrl="https://example.com/b" view="1"/>
-                <outline xmlUrl="https://example.com/c" view="2"/>
-                <outline xmlUrl="https://example.com/d" view="3"/>
-                <outline xmlUrl="https://example.com/e" view="4"/>
-                <outline xmlUrl="https://example.com/f" view="5"/>
+                <outline xmlUrl="rsshub://example/a" view="0"/>
+                <outline xmlUrl="rsshub://example/b" view="1"/>
+                <outline xmlUrl="rsshub://example/c" view="2"/>
+                <outline xmlUrl="rsshub://example/d" view="3"/>
+                <outline xmlUrl="rsshub://example/e" view="4"/>
+                <outline xmlUrl="rsshub://example/f" view="5"/>
                 </body></opml>
                 """.getBytes(StandardCharsets.UTF_8));
         assertThat(service.parse(file)).extracting(InspirationOpmlService.ParsedEntry::inspirationType)

@@ -49,46 +49,6 @@ final class RomeHotspotFeedParser {
         return JsonPayloads.blankDefault(version, "unknown");
     }
 
-    static List<HotspotFetchedItem> parse(
-            byte[] payloadBytes,
-            String contentType,
-            String source,
-            String referer,
-            String endpointUrl,
-            int limit
-    ) {
-        try {
-            return parsePrimary(
-                    payloadBytes,
-                    contentType,
-                    source,
-                    referer,
-                    endpointUrl,
-                    limit
-            );
-        } catch (Exception ex) {
-            String xml = HotspotHttpBodyDecoder.decode(payloadBytes, contentType);
-            List<HotspotFetchedItem> legacyItems = legacyItems(
-                    xml,
-                    source,
-                    referer,
-                    endpointUrl,
-                    limit
-            );
-            if (!legacyItems.isEmpty()) {
-                return legacyItems;
-            }
-            if (ex instanceof BusinessException businessException) {
-                throw businessException;
-            }
-            throw new BusinessException(Code.HOTSPOT_SOURCE_PARSE_FAILED, ex);
-        }
-    }
-
-    /**
-     * 只执行 ROME 主解析并使用旧 DOM 补齐扩展字段。ROME 失败时必须抛出异常，
-     * 由外层编排决定是否进入 feedparser Worker，不能在这里吞掉主解析失败证据。
-     */
     static List<HotspotFetchedItem> parsePrimary(
             byte[] payloadBytes,
             String contentType,
@@ -145,6 +105,8 @@ final class RomeHotspotFeedParser {
                     ? legacyItems : enrichWithLegacy(romeItems, legacyItems);
             return new ParsedFeed(mergeTombstones(tombstones, items, limit), metadata);
         } catch (Exception ex) {
+            // RSSHub 个别 RDF 或扩展标签未声明命名空间，复用已读取的 Feed XML 条目。
+            if (!legacyItems.isEmpty()) return new ParsedFeed(legacyItems, metadata);
             throw new BusinessException(Code.HOTSPOT_SOURCE_PARSE_FAILED, ex);
         }
     }
@@ -351,20 +313,6 @@ final class RomeHotspotFeedParser {
             result.add(item);
         }
         return result;
-    }
-
-    private static List<HotspotFetchedItem> legacyItems(
-            String xml,
-            String source,
-            String referer,
-            String endpointUrl,
-            int limit
-    ) {
-        try {
-            return HotspotFeedParser.parseLegacy(xml, source, referer, endpointUrl, limit);
-        } catch (Exception ignored) {
-            return List.of();
-        }
     }
 
     private static List<HotspotFetchedItem> enrichWithLegacy(

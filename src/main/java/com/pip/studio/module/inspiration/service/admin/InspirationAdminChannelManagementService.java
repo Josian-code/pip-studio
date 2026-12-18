@@ -27,7 +27,6 @@ import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminSubscrip
 import com.pip.studio.module.inspiration.service.ops.HotspotCacheService;
 import com.pip.studio.module.inspiration.service.hotspot.HotspotIdentityService;
 import com.pip.studio.module.inspiration.service.hotspot.HotspotChannelRecoveryPolicy;
-import com.pip.studio.module.inspiration.service.subscription.InspirationCustomSubscriptionPersistenceService;
 import com.pip.studio.module.inspiration.service.subscription.InspirationChannelStatePolicy;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -55,10 +54,10 @@ public class InspirationAdminChannelManagementService {
     private static final String SYSTEM_SCOPE = "system";
     private static final String DEFAULT_CONFIG_SCHEMA_VERSION = "inspiration-channel-v1";
     private static final String EXECUTABLE_ENTRY = "executable_channel";
-    private static final Set<String> SOURCE_KINDS = Set.of("rss", "json", "html", "custom");
-    private static final Set<String> COLLECT_MODES = Set.of("rss", "json", "html", "adapter");
+    private static final Set<String> SOURCE_KINDS = Set.of("rss");
+    private static final Set<String> COLLECT_MODES = Set.of("rss");
     private static final Set<String> ENTRY_TYPES = Set.of(
-            EXECUTABLE_ENTRY, "route_template", "bridge_template", "account_template"
+            EXECUTABLE_ENTRY, "route_template", "account_template"
     );
     private static final Set<String> INSPIRATION_TYPES = Set.of("article", "social", "image", "audio", "video");
     private static final Set<String> COLLECT_POLICIES = Set.of("always", "on_follow", "manual");
@@ -77,7 +76,6 @@ public class InspirationAdminChannelManagementService {
     private final HotspotCacheService hotspotCacheService;
     private final HotspotIdentityService identityService;
     private final AuditLogService auditLogService;
-    private final InspirationCustomSubscriptionPersistenceService subscriptionPersistenceService;
     private JobService jobService;
     private TbInspirationCollectRecordMapper collectRecordMapper;
 
@@ -172,6 +170,13 @@ public class InspirationAdminChannelManagementService {
             requirePrimaryHotlistAvailable(form.getPlatformId(), form.getPrimaryHotlist(), form.getHotlistEnabled(), null);
 
             String configJson = configSchemaService.validateConfig(form.getConfigJson());
+            JsonNode sourceConfig = JsonPayloads.parseJson(configJson);
+            if (!sourceUrl.startsWith("rsshub://")
+                    || !"rsshub".equals(sourceConfig.path("providerType").asText())
+                    || !sourceUrl.equals("rsshub:/" + sourceConfig.path("route").asText())
+                    || sourceConfig.path("requiresInstantiation").asBoolean()) {
+                throw new BusinessException(Code.INSP_INVALID_ARGUMENT, "订阅地址和 RSSHub 路由不一致");
+            }
             String templateSchemaJson = requireJsonObject(form.getTemplateSchemaJson(), "参数 Schema");
             boolean executable = EXECUTABLE_ENTRY.equals(normalizeEnum(form.getEntryType()));
 
@@ -224,19 +229,9 @@ public class InspirationAdminChannelManagementService {
             channel.setManualRequiredReason("none");
             channel.setHeatWeight(form.getHeatWeight());
             channel.setSortWeight(form.getSortWeight());
-            channel.setMetaJson("html".equals(form.getSourceMode()) ? "{\"htmlToRss\":true,\"createdFrom\":\"admin\"}" : "{\"createdFrom\":\"admin\"}");
-            if ("html".equals(form.getSourceMode())) {
-                channel.setConfigSchemaVersion("inspiration-html-rss-v1");
-                channel.setTemplateVersion("html-rss-" + channel.getConfigHash().substring(0, 12) + "-1");
-                ObjectNode meta = (ObjectNode) JsonPayloads.parseJson(channel.getMetaJson());
-                meta.put("recipeVersion", channel.getTemplateVersion());
-                channel.setMetaJson(meta.toString());
-            }
+            channel.setMetaJson("{\"createdFrom\":\"admin\"}");
             channel.setOperatorUserId(operatorUserId);
             channelMapper.insert(channel);
-            if ("html".equals(form.getSourceMode())) {
-                subscriptionPersistenceService.publishHtmlRecipeProfile(channel, operatorUserId, "管理员创建网页转 RSS 渠道");
-            }
 
             auditLogService.recordSystemAction(
                     operatorUserId,
@@ -409,13 +404,6 @@ public class InspirationAdminChannelManagementService {
             String configJson = requireJsonObject(form.getConfigJson(), "采集配置");
             String templateSchemaJson = requireJsonObject(form.getTemplateSchemaJson(), "参数 Schema");
             boolean sourceIdentityChanged = sourceConfigurationChanged(current, form);
-            boolean htmlRecipe = "html".equals(current.getCollectMode())
-                    && JsonPayloads.parseJson(current.getMetaJson()).path("htmlToRss").asBoolean(false);
-            String recipeVersion = sourceIdentityChanged || "none".equals(current.getTemplateVersion())
-                    ? "html-rss-" + identityService.sha256(configJson).substring(0, 12) + "-" + (form.getVersion() + 1)
-                    : current.getTemplateVersion();
-            ObjectNode meta = (ObjectNode) JsonPayloads.parseJson(requireJsonObject(current.getMetaJson(), "渠道元数据"));
-            if (htmlRecipe) meta.put("recipeVersion", recipeVersion);
 
             int updated = channelMapper.update(null, Wrappers.<TbInspirationChannel>lambdaUpdate()
                     .eq(TbInspirationChannel::getId, current.getId())
@@ -444,9 +432,6 @@ public class InspirationAdminChannelManagementService {
                             TbInspirationChannel::getTemplateVersion, "admin-" + (form.getVersion() + 1))
                     .set(TbInspirationChannel::getConfigHash, identityService.sha256(configJson))
                     .set(TbInspirationChannel::getConfigJson, configJson)
-                    .set(htmlRecipe, TbInspirationChannel::getConfigSchemaVersion, "inspiration-html-rss-v1")
-                    .set(htmlRecipe, TbInspirationChannel::getTemplateVersion, recipeVersion)
-                    .set(htmlRecipe, TbInspirationChannel::getMetaJson, meta.toString())
                     .set(EXECUTABLE_ENTRY.equals(current.getEntryType()) && sourceConfigurationChanged(current, form),
                             TbInspirationChannel::getConfigStatus, "ready")
                     .set(TbInspirationChannel::getRefreshIntervalSeconds, form.getRefreshIntervalSeconds())
@@ -469,10 +454,6 @@ public class InspirationAdminChannelManagementService {
             hotspotItemMapper.markHotspotsDirtyByChannelIds(List.of(current.getId()));
 
             TbInspirationChannel after = requireChannel(current.getId());
-            if (htmlRecipe) {
-                subscriptionPersistenceService.publishHtmlRecipeProfile(after, operatorUserId,
-                        clean(form.getReason()).isBlank() ? "同步网页转 RSS 配方快照" : clean(form.getReason()));
-            }
             auditLogService.recordSystemAction(
                     operatorUserId,
                     "inspiration_channel",
@@ -500,7 +481,7 @@ public class InspirationAdminChannelManagementService {
     }
 
     private void validateCreateFields(InspirationAdminChannelCreateForm form) {
-        if (clean(form.getChannelName()).isBlank() || !Set.of("rss", "html").contains(form.getSourceMode())
+        if (clean(form.getChannelName()).isBlank() || !"rss".equals(form.getSourceMode())
                 || !"executable_channel".equals(form.getEntryType())
                 || !Boolean.TRUE.equals(form.getSubscriptionEnabled())
                 || Boolean.TRUE.equals(form.getHotlistEnabled())) {
@@ -544,6 +525,12 @@ public class InspirationAdminChannelManagementService {
                 || Boolean.TRUE.equals(form.getHotlistCatalogVisible())
                 || Boolean.TRUE.equals(form.getSubscriptionCatalogVisible()))) {
             throw new BusinessException(Code.INSP_SCOPE_PROTECTED, "Workspace 渠道不能进入公共目录或公共热榜");
+        }
+        if (changed(current.getEntryType(), form.getEntryType())
+                || changed(current.getSourceKind(), form.getSourceKind())
+                || changed(current.getCollectMode(), form.getCollectMode())
+                || changed(current.getAdapterCode(), form.getAdapterCode())) {
+            throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED, "渠道技术类型和适配器不可在编辑中切换");
         }
         validateCommonFields(
                 form.getSourceKind(),
@@ -594,12 +581,7 @@ public class InspirationAdminChannelManagementService {
             form.setTemplateSchemaJson(current.getTemplateSchemaJson());
         }
         if (form.getConfigJson() == null) {
-            form.setConfigJson("adapter".equals(firstNotBlank(form.getCollectMode(), current.getCollectMode()))
-                    ? configSchemaService.mergePatch(
-                    current.getConfigJson(), form.getConfigPatchJson(),
-                    firstNotBlank(form.getCollectMode(), current.getCollectMode()),
-                    firstNotBlank(form.getEntryType(), current.getEntryType()), current.getAdapterCode())
-                    : configSchemaService.mergePatch(
+            form.setConfigJson(configSchemaService.mergePatch(
                     current.getConfigJson(), form.getConfigPatchJson(),
                     firstNotBlank(form.getCollectMode(), current.getCollectMode()),
                     firstNotBlank(form.getEntryType(), current.getEntryType())));
@@ -609,21 +591,10 @@ public class InspirationAdminChannelManagementService {
         }
         if (sourceChanged) {
             ObjectNode config = (ObjectNode) JsonPayloads.parseJson(requireJsonObject(form.getConfigJson(), "采集配置"));
-            String urlKey = switch (current.getCollectMode()) {
-                case "rss" -> "feedUrl";
-                case "html" -> "pageUrl";
-                case "json" -> "apiUrl";
-                default -> "rss_hotlist_adapter".equals(current.getAdapterCode()) ? "feedUrl" : "apiUrl";
-            };
             String normalizedSourceUrl = normalizeSourceUrl(form.getSourceUrl());
-            if ("feedUrl".equals(urlKey)) {
-                config.remove(java.util.List.of("feedUrl", "rssUrl", "feed_url", "providerType",
-                        "runtimeProviderType", "route", "routeTemplate", "providerBaseUrl", "bridgeBaseUrl"));
-                config.setAll(com.pip.studio.module.inspiration.service.ops.HotspotSubscriptionProviderProperties
-                        .sourceConfig(normalizedSourceUrl, form.getChannelName()));
-            } else {
-                config.put(urlKey, normalizedSourceUrl);
-            }
+            config.remove("routeTemplate");
+            config.setAll(com.pip.studio.module.inspiration.service.ops.HotspotSubscriptionProviderProperties
+                    .sourceConfig(normalizedSourceUrl, form.getChannelName()));
             form.setConfigJson(configSchemaService.validateConfig(config.toString()));
         } else if (changed(current.getConfigJson(), form.getConfigJson())) {
             form.setConfigJson(configSchemaService.validateConfig(form.getConfigJson()));
@@ -661,7 +632,7 @@ public class InspirationAdminChannelManagementService {
                 || !COLLECT_POLICIES.contains(normalizeEnum(collectPolicy))
                 || !LIFECYCLE_STATUSES.contains(normalizeEnum(lifecycleStatus))
                 || !COMPLIANCE_STATUSES.contains(normalizeEnum(complianceStatus))
-                || clean(adapterCode).isBlank()
+                || !"generic_rss".equals(clean(adapterCode))
                 || refreshIntervalSeconds == null
                 || refreshIntervalSeconds < 60
                 || priority == null
@@ -693,14 +664,24 @@ public class InspirationAdminChannelManagementService {
             throw new BusinessException(Code.INSP_INVALID_ARGUMENT, "需要人工介入时必须填写稳定原因码");
         }
         validateOptionalHttpUrl(homeUrl, "渠道主页");
-        if (!clean(sourceUrl).isBlank() && "rss".equals(normalizeEnum(sourceKind))) {
-            identityService.canonicalSourceUrl(sourceUrl);
-        } else {
-            validateOptionalHttpUrl(sourceUrl, "来源地址");
+        if (!clean(sourceUrl).isBlank() && !clean(sourceUrl).matches("https://(api[.])?fxtwitter[.]com/.*")) {
+            com.pip.studio.module.inspiration.service.ops.HotspotSubscriptionProviderProperties
+                    .sourceConfig(normalizeSourceUrl(sourceUrl), "");
         }
     }
 
     private void validateChannelIdentityBoundary(TbInspirationChannel current, InspirationAdminChannelUpdateForm form) {
+        JsonNode nextConfig = JsonPayloads.parseJson(form.getConfigJson());
+        if (EXECUTABLE_ENTRY.equals(current.getEntryType())) {
+            JsonNode original = JsonPayloads.parseJson(current.getConfigJson());
+            if (!Objects.equals(original.path("providerType"), nextConfig.path("providerType"))
+                    || !Objects.equals(original.path("fxTwitterFeed"), nextConfig.path("fxTwitterFeed"))
+                    || !Objects.equals(original.path("feedUrl"), nextConfig.path("feedUrl"))
+                    || (!Objects.equals(original.path("route"), nextConfig.path("route"))
+                        && !changed(current.getSourceUrl(), form.getSourceUrl()))) {
+                throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED, "请通过来源地址修改渠道路由");
+            }
+        }
         boolean templateInstance = current.getTemplateChannelId() != null;
         if (!EXECUTABLE_ENTRY.equals(current.getEntryType())) {
             if (Boolean.TRUE.equals(form.getHotlistEnabled()) || Boolean.TRUE.equals(form.getFollowable())
@@ -728,12 +709,6 @@ public class InspirationAdminChannelManagementService {
                 || Boolean.TRUE.equals(current.getManualRequired())
                 || !"ready".equals(current.getConfigStatus()) && !sourceConfigurationChanged(current, form))) {
             throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED, "启用前必须完成配置、合规审核和故障修复");
-        }
-        if (changed(current.getEntryType(), form.getEntryType())
-                || changed(current.getSourceKind(), form.getSourceKind())
-                || changed(current.getCollectMode(), form.getCollectMode())
-                || changed(current.getAdapterCode(), form.getAdapterCode())) {
-            throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED, "渠道技术类型和适配器不可在编辑中切换");
         }
         if (templateInstance) {
             JsonNode before = JsonPayloads.parseJson(current.getConfigJson());
@@ -838,7 +813,7 @@ public class InspirationAdminChannelManagementService {
                     identity.eq(TbInspirationChannel::getSourceUrlHash, sourceUrlHash);
                     if (sourceUrl.startsWith("rsshub://")) {
                         identity.or(route -> route
-                                .apply("COALESCE(f_config_json ->> 'runtimeProviderType', f_config_json ->> 'providerType') = 'rsshub'")
+                                .apply("f_config_json ->> 'providerType' = 'rsshub'")
                                 .apply("COALESCE(f_config_json ->> 'route', f_config_json ->> 'routeTemplate') = {0}",
                                         "/" + sourceUrl.substring("rsshub://".length())));
                     }
@@ -1055,9 +1030,6 @@ public class InspirationAdminChannelManagementService {
     private boolean configReady(InspirationAdminChannelCreateForm form, String sourceUrl) {
         if (!EXECUTABLE_ENTRY.equals(normalizeEnum(form.getEntryType()))) {
             return true;
-        }
-        if ("adapter".equals(normalizeEnum(form.getCollectMode()))) {
-            return !clean(form.getAdapterCode()).isBlank();
         }
         return !sourceUrl.isBlank();
     }

@@ -3,10 +3,8 @@ package com.pip.studio.module.inspiration.service.subscription;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.pip.studio.common.code.Code;
-import com.pip.studio.common.enums.HotspotCollectModeEnum;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.util.JsonPayloads;
-import com.pip.studio.config.redis.RedisConstant;
 import com.pip.studio.module.external.hotspot.HotspotFetchEvidenceException;
 import com.pip.studio.module.external.hotspot.HotspotUpstreamRateLimitException;
 import com.pip.studio.module.external.hotspot.HotspotTextSanitizer;
@@ -23,8 +21,6 @@ import com.pip.studio.module.inspiration.model.dto.InspirationDiscoveryPreviewSn
 import com.pip.studio.module.inspiration.model.dto.SocialPostLink;
 import com.pip.studio.module.inspiration.model.dto.InspirationSubscriptionItemRow;
 import com.pip.studio.module.inspiration.model.vo.InspirationSubscriptionItemVO;
-import com.pip.studio.module.inspiration.service.ops.HotspotCacheService;
-import com.pip.studio.module.inspiration.service.hotspot.HotspotBuiltinAdapterService;
 import com.pip.studio.module.inspiration.service.hotspot.HotspotSourceFetchService;
 import com.pip.studio.module.inspiration.service.content.InspirationMediaCodec;
 import com.pip.studio.module.inspiration.service.content.OriginalContentReadabilityPolicy;
@@ -34,15 +30,12 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 
 /**
@@ -59,7 +52,6 @@ public class InspirationDiscoveryPreviewService {
     /** 单条预览最多缓存的媒体数量。 */
     private static final int MAX_PREVIEW_MEDIA = 32;
     /** 订阅发现临时预览缓存时长。 */
-    private static final Duration PREVIEW_CACHE_TTL = Duration.ofMinutes(30);
     /** 热榜缺少显式 TopN 时使用的默认榜单容量。 */
     private static final int DEFAULT_SOURCE_TOP_N = 30;
     /** 可以直接预览的目录入口类型。 */
@@ -77,8 +69,6 @@ public class InspirationDiscoveryPreviewService {
     private final TbInspirationChannelMapper channelMapper;
     private final TbInspirationPlatformMapper platformMapper;
     private final HotspotSourceFetchService sourceFetchService;
-    private final HotspotBuiltinAdapterService builtinAdapterService;
-    private final HotspotCacheService cacheService;
     private final InspirationMediaCodec mediaCodec;
     private final WorkspaceService workspaceService;
 
@@ -109,17 +99,7 @@ public class InspirationDiscoveryPreviewService {
             return persisted;
         }
 
-        boolean adapter = HotspotCollectModeEnum.isAdapterValue(channel.getCollectMode());
-        String cacheKey = adapter ? cacheKey(channel) : null;
-        InspirationDiscoveryPreviewSnapshot snapshot = !adapter ? null : cacheService.getJson(
-                cacheKey,
-                InspirationDiscoveryPreviewSnapshot.class
-        ).orElse(null);
-        if (snapshot == null || snapshot.items() == null || snapshot.items().isEmpty()) {
-            snapshot = liveSnapshot(safeContext, channel, platform);
-            if (adapter) cacheService.setJson(cacheKey, snapshot, PREVIEW_CACHE_TTL);
-        }
-        InspirationDiscoveryPreviewSnapshot resolvedSnapshot = snapshot;
+        InspirationDiscoveryPreviewSnapshot resolvedSnapshot = liveSnapshot(safeContext, channel, platform);
         return resolvedSnapshot.items().stream()
                 .limit(safeLimit)
                 .map(item -> subscriptionQueryService.toPreviewVO(
@@ -137,14 +117,7 @@ public class InspirationDiscoveryPreviewService {
         HotspotFetchChannelDTO fetchChannel = fetchChannel(channel, platform);
         HotspotFetchResult result;
         try {
-            if (HotspotCollectModeEnum.isAdapterValue(channel.getCollectMode())) {
-                if (!builtinAdapterService.supports(channel.getAdapterCode())) {
-                    throw new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED, "订阅频道采集适配器正在维护中");
-                }
-                result = builtinAdapterService.fetchResult(channel.getAdapterCode(), fetchChannel, MAX_PREVIEW_LIMIT);
-            } else {
-                result = sourceFetchService.previewResult(context, fetchChannel, MAX_PREVIEW_LIMIT);
-            }
+            result = sourceFetchService.previewResult(context, fetchChannel, MAX_PREVIEW_LIMIT);
         } catch (HotspotUpstreamRateLimitException ex) {
             throw new BusinessException(
                     Code.HOTSPOT_SOURCE_REQUEST_FAILED,
@@ -351,22 +324,6 @@ public class InspirationDiscoveryPreviewService {
             throw new BusinessException(Code.ACCESS_DENIED);
         }
         return context;
-    }
-
-    private String cacheKey(TbInspirationChannel channel) {
-        Map<String, Object> identity = new LinkedHashMap<>();
-        identity.put("limit", MAX_PREVIEW_LIMIT);
-        identity.put("channelId", channel.getId());
-        identity.put("configHash", clean(channel.getConfigHash()));
-        identity.put("configJson", validJson(channel.getConfigJson(), "{}"));
-        identity.put("collectMode", clean(channel.getCollectMode()));
-        identity.put("adapterCode", clean(channel.getAdapterCode()));
-        identity.put("recommendedType", inspirationType(channel));
-        String hash = cacheService.queryHash(identity);
-        return RedisConstant.INSPIRATION_DISCOVERY_PREVIEW
-                + channel.getId()
-                + ":"
-                + (hash.isBlank() ? "default" : hash);
     }
 
     private boolean isPreviewable(HotspotFetchedItem item) {

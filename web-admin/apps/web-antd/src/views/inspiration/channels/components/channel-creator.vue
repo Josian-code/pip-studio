@@ -4,8 +4,6 @@ import {
   Button,
   Checkbox,
   Col,
-  Collapse,
-  CollapsePanel,
   Form,
   FormItem,
   Input,
@@ -81,29 +79,13 @@ const form = reactive({
   lifecycle: 'active',
   compliance: 'allowed',
 });
-const selectors = reactive<Record<string, string>>({});
-const selectorFields = [
-  ['itemSelector', '条目容器'],
-  ['titleSelector', '标题'],
-  ['titleAttribute', '标题属性'],
-  ['urlSelector', '链接'],
-  ['urlAttribute', '链接属性'],
-  ['summarySelector', '摘要'],
-  ['summaryAttribute', '摘要属性'],
-  ['detailContentSelector', '详情正文选择器'],
-  ['encoding', '网页编码'],
-  ['publishedAtSelector', '发布时间'],
-  ['publishedAtAttribute', '时间属性'],
-  ['imageSelector', '图片'],
-  ['imageAttribute', '图片属性'],
-];
-const preview = ref<AdminSourcePreview | null>(null);
 const opml = ref<AdminOpmlPreview | null>(null);
 const selected = ref<string[]>([]);
 const platforms = ref<Record<string, number | null>>({});
 const platformNames = ref<Record<string, string>>({});
 const busy = ref(false);
 const error = ref('');
+const preview = ref<AdminSourcePreview | null>(null);
 const fileInput = ref<HTMLInputElement>();
 const fileName = ref('');
 const job = ref<AdminExecutionTask | null>(null);
@@ -112,18 +94,6 @@ const opmlKeyword = ref('');
 let poll: ReturnType<typeof setTimeout> | undefined;
 let requestId = 0;
 let applyingPreview = false;
-const feedCandidates = computed<string[]>(() => {
-  try {
-    const candidates = JSON.parse(
-      preview.value?.configJson || '{}',
-    ).feedCandidates;
-    return Array.isArray(candidates)
-      ? candidates.filter((url) => typeof url === 'string')
-      : [];
-  } catch {
-    return [];
-  }
-});
 const activeJob = computed(() =>
   ['queued', 'running'].includes(job.value?.status || ''),
 );
@@ -173,7 +143,7 @@ const sourceReady = computed(() =>
     ? Boolean(opml.value && selected.value.length)
     : Boolean(
         preview.value &&
-        ['feed_ready', 'feed_discovered'].includes(preview.value.status),
+        preview.value.status === 'feed_ready',
       ),
 );
 const opmlColumns = [
@@ -198,13 +168,13 @@ function payload(): AdminChannelCreatePayload {
     channelKey: '',
     channelName: form.name.trim(),
     channelDescription: form.description.trim(),
-    sourceMode: mode.value === 'html' ? 'html' : 'rss',
-    sourceKind: mode.value === 'html' ? 'html' : 'rss',
-    collectMode: mode.value === 'html' ? 'html' : 'rss',
-    adapterCode: mode.value === 'html' ? 'generic_html' : 'generic_rss',
+    sourceMode: 'rss',
+    sourceKind: 'rss',
+    collectMode: 'rss',
+    adapterCode: 'generic_rss',
     sourceUrl: form.url.trim(),
     homeUrl: form.homeUrl.trim(),
-    configJson: JSON.stringify(selectors),
+    configJson: '{}',
     templateSchemaJson: '{}',
     entryType: 'executable_channel',
     subscriptionEnabled: true,
@@ -261,7 +231,6 @@ watch(
     job.value = null;
     jobId.value = null;
     fileName.value = '';
-    Object.keys(selectors).forEach((key) => delete selectors[key]);
   },
   { immediate: true },
 );
@@ -269,7 +238,7 @@ watch(busy, (submitting) => drawerApi.setState({ submitting }), {
   immediate: true,
 });
 watch(
-  [mode, () => form.url, () => JSON.stringify(selectors)],
+  [mode, () => form.url],
   () => {
     if (applyingPreview) return;
     requestId++;
@@ -294,7 +263,6 @@ async function previewSource() {
     if (current !== requestId) return;
     const metadata = JSON.parse(response.configJson);
     applyingPreview = true;
-    if (mode.value === 'html') Object.assign(selectors, metadata);
     form.url = response.normalizedUrl;
     applyingPreview = false;
     if (!form.name) form.name = response.suggestedName;
@@ -541,7 +509,6 @@ onBeforeUnmount(() => {
             :options="[
               { label: 'RSS 地址', value: 'rss' },
               { label: 'OPML 导入', value: 'opml' },
-              { label: 'HTML 转 RSS', value: 'html' },
             ]"
           />
         </div>
@@ -615,74 +582,23 @@ onBeforeUnmount(() => {
           <FormItem html-for="admin-channel-source-url" required>
             <template #label
               ><ChannelFieldLabel
-                :label="mode === 'html' ? '网页地址' : 'RSS 地址'"
-                :help="
-                  mode === 'html'
-                    ? '从网页列表提取内容生成订阅源。先识别并预览；只有无法自动识别时才需要修改网页解析规则。'
-                    : '填写公开 RSS、Atom、RSSHub 地址，也可填写网站地址查找订阅源。验证通过后才能创建，不会自动替管理员订阅。'
-                "
+                label="RSSHub 地址"
+                help="填写公开的 rsshub:// 订阅地址，验证来源后即可创建渠道。"
             /></template>
             <Input
               id="admin-channel-source-url"
               v-model:value="form.url"
-              placeholder="https:// 或 rsshub://"
+              placeholder="rsshub://weibo/search/hot"
           /></FormItem>
-          <Collapse v-if="mode === 'html'" class="mb-4" ghost
-            ><CollapsePanel key="selectors" header="网页解析规则">
-              <Row :gutter="24"
-                ><Col
-                  v-for="[key, label] in selectorFields"
-                  :key="key"
-                  :xs="24"
-                  :sm="12"
-                  ><FormItem
-                    :label="label"
-                    :html-for="`admin-html-${key}`"
-                    :tooltip="
-                      key?.includes('Attribute')
-                        ? '读取匹配元素的属性，例如 href 或 src；留空使用该字段的默认规则。'
-                        : key === 'encoding'
-                          ? '网页字符编码，通常无需填写；中文乱码时由技术人员确认编码。'
-                          : '使用 CSS 选择器定位网页中的对应内容；留空使用自动识别或默认规则，修改后必须重新预览。'
-                    "
-                    ><Input
-                      v-if="key"
-                      :id="`admin-html-${key}`"
-                      v-model:value="selectors[key]"
-                      :maxlength="512" /></FormItem></Col
-              ></Row> </CollapsePanel
-          ></Collapse>
           <Button
             class="mb-4"
             :loading="busy"
             :disabled="!form.url"
             @click="previewSource"
-            >{{ mode === 'html' ? '识别并预览网页' : '验证来源' }}</Button
+            >验证来源</Button
           >
           <template v-if="preview">
-            <FormItem
-              v-if="feedCandidates.length > 1"
-              label="发现的订阅源"
-              tooltip="同一网站可能提供多个订阅地址。选择需要的内容源后会重新验证。"
-            >
-              <Select
-                :value="form.url"
-                :options="
-                  feedCandidates.map((url) => ({ label: url, value: url }))
-                "
-                @change="
-                  form.url = String($event);
-                  previewSource();
-                "
-              />
-            </FormItem>
-            <p v-if="preview.status === 'html_convertible'" class="mb-4">
-              未发现 RSS 地址。<Button type="link" @click="mode = 'html'"
-                >转为 HTML 解析</Button
-              >
-            </p>
             <ChannelSourcePreview
-              v-else
               :preview="preview"
               v-model:type="form.inspirationType"
             />

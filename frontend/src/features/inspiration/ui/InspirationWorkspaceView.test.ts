@@ -200,7 +200,7 @@ describe("InspirationWorkspaceView subscription layout", () => {
       }],
     });
     vi.mocked(getInspirationSubscriptionOptions).mockResolvedValueOnce({
-      sourceCreationEnabled: true, opmlImportEnabled: false, htmlToRssEnabled: false, opmlMaxFeeds: 10,
+      sourceCreationEnabled: true, opmlImportEnabled: false, opmlMaxFeeds: 10,
     });
     const { app, host } = await mountWorkspace("/ideas/discover?mode=popular");
     try {

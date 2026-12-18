@@ -51,7 +51,7 @@ final class FxTwitterFeedParser {
             }
             default -> throw invalid();
         }
-        return JsonFeedHotspotParser.parseItems(items, source, referer, url, limit);
+        return FxTwitterItemMapper.parseItems(items, source, referer, url, limit);
     }
 
     private static ObjectNode profile(JsonNode user) {

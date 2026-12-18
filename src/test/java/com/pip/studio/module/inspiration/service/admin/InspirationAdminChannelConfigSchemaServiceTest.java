@@ -45,9 +45,9 @@ class InspirationAdminChannelConfigSchemaServiceTest {
         Map<String, Object> values = schema.getFields().stream()
                 .filter(field -> field.getValue() != null)
                 .collect(Collectors.toMap(field -> field.getFieldKey(), field -> field.getValue()));
-        assertThat(values).containsEntry("itemsPath", "data.list");
-        assertThat(values).containsEntry("titlePath", "title");
-        assertThat(schema.getAdvancedFieldKeys()).containsExactly("privateExtension");
+        assertThat(values).containsEntry("sourceTimezone", "data.list");
+        assertThat(values).containsEntry("sourceName", "title");
+        assertThat(schema.getAdvancedFieldKeys()).containsExactly("headers", "privateExtension");
         assertThat(schema.getFields()).noneMatch(field -> "private-value".equals(field.getValue()));
         assertThat(schema.getSourceUrlConfigured()).isTrue();
         assertThat(schema.getCredentialStatus()).isEqualTo("configured_redacted");
@@ -59,25 +59,25 @@ class InspirationAdminChannelConfigSchemaServiceTest {
         when(configGuard.validateRawConfigJson(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         String merged = service.mergePatch(
-                "{\"itemsPath\":\"data\",\"titlePath\":\"title\",\"privateExtension\":true}",
-                "{\"itemsPath\":null,\"titlePath\":\"headline\"}",
-                "json",
+                "{\"sourceTimezone\":\"data\",\"sourceName\":\"title\",\"privateExtension\":true}",
+                "{\"sourceTimezone\":null,\"sourceName\":\"headline\"}",
+                "rss",
                 "executable_channel"
         );
 
         JsonNode root = JsonPayloads.parseJson(merged);
-        assertThat(root.has("itemsPath")).isFalse();
-        assertThat(root.path("titlePath").asText()).isEqualTo("headline");
+        assertThat(root.has("sourceTimezone")).isFalse();
+        assertThat(root.path("sourceName").asText()).isEqualTo("headline");
         assertThat(root.path("privateExtension").asBoolean()).isTrue();
     }
 
     @Test
     void mergePatchRejectsUnknownAndObjectValues() {
-        assertThatThrownBy(() -> service.mergePatch("{}", "{\"authorization\":\"secret\"}", "json", "executable_channel"))
+        assertThatThrownBy(() -> service.mergePatch("{}", "{\"authorization\":\"secret\"}", "rss", "executable_channel"))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("不允许修改采集配置字段");
 
-        assertThatThrownBy(() -> service.mergePatch("{}", "{\"itemsPath\":{\"nested\":true}}", "json", "executable_channel"))
+        assertThatThrownBy(() -> service.mergePatch("{}", "{\"sourceTimezone\":{\"nested\":true}}", "rss", "executable_channel"))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("采集配置字段必须是字符串、数字或布尔值");
     }
@@ -87,7 +87,7 @@ class InspirationAdminChannelConfigSchemaServiceTest {
         var schema = service.schema(null, "rss", "rss", "route_template");
 
         assertThat(schema.getFields()).extracting("fieldKey")
-                .contains("route", "providerType", "requiresInstantiation");
+                .contains("route", "routeTemplate", "requiresInstantiation");
         assertThat(schema.getSourceUrlConfigured()).isFalse();
         assertThat(schema.getCredentialStatus()).isEqualTo("not_required");
     }
@@ -95,41 +95,26 @@ class InspirationAdminChannelConfigSchemaServiceTest {
     @Test
     void configDiffShowsParserFieldsButRedactsSecretsAndUnknownExtensions() {
         var changes = service.configChanges(
-                "{\"titlePath\":\"title\",\"headers\":{\"Authorization\":\"before-secret\"},\"privateExtension\":\"old-secret\"}",
-                "{\"titlePath\":\"headline\",\"headers\":{\"Authorization\":\"after-secret\"},\"privateExtension\":\"new-secret\"}",
-                "json", "executable_channel", "json");
+                "{\"sourceName\":\"title\",\"headers\":{\"Authorization\":\"before-secret\"},\"privateExtension\":\"old-secret\"}",
+                "{\"sourceName\":\"headline\",\"headers\":{\"Authorization\":\"after-secret\"},\"privateExtension\":\"new-secret\"}",
+                "rss", "executable_channel", "rss");
         assertThat(changes).hasSize(3);
         assertThat(changes.toString()).contains("headline", "title").doesNotContain("before-secret", "after-secret", "old-secret", "new-secret");
         assertThat(changes).allMatch(change -> change.getHighRisk());
-    }
-
-    @Test
-    void adapterKeepsItsRealSchemaAndSensitiveContainersAreWriteOnly() {
-        TbInspirationChannel channel = channel();
-        channel.setCollectMode("adapter");
-        channel.setAdapterCode("rss_hotlist_adapter");
-        when(channelMapper.selectOne(any())).thenReturn(channel);
-        var schema = service.schema(10L, "json", "json", "executable_channel");
-        assertThat(schema.getCollectMode()).isEqualTo("adapter");
-        assertThat(schema.getFields()).extracting("fieldKey").contains("feedKind", "rankingOrder").doesNotContain("itemsPath");
-        var headers = schema.getFields().stream().filter(field -> field.getFieldKey().equals("headers")).findFirst().orElseThrow();
-        assertThat(headers.getConfigured()).isTrue();
-        assertThat(headers.getWriteOnly()).isTrue();
-        assertThat(headers.getValue()).isNull();
     }
 
     private TbInspirationChannel channel() {
         TbInspirationChannel channel = new TbInspirationChannel();
         channel.setId(10L);
         channel.setDeleted(0);
-        channel.setSourceKind("json");
-        channel.setCollectMode("json");
+        channel.setSourceKind("rss");
+        channel.setCollectMode("rss");
         channel.setEntryType("executable_channel");
         channel.setConfigSchemaVersion("channel-json-v2");
         channel.setConfigJson("""
                 {
-                  "itemsPath": "data.list",
-                  "titlePath": "title",
+                  "sourceTimezone": "data.list",
+                  "sourceName": "title",
                   "privateExtension": "private-value",
                   "headers": {"X-Internal": "redacted"}
                 }

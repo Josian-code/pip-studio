@@ -2,7 +2,6 @@ package com.pip.studio.module.inspiration.service.subscription;
 
 import com.pip.studio.common.code.Code;
 import com.pip.studio.common.exception.BusinessException;
-import com.pip.studio.config.redis.RedisConstant;
 import com.pip.studio.module.external.hotspot.HotspotFailureEvidencePayload;
 import com.pip.studio.module.external.hotspot.HotspotFetchEvidenceException;
 import com.pip.studio.module.external.hotspot.model.dto.HotspotSourceAuthorDTO;
@@ -18,7 +17,6 @@ import com.pip.studio.module.inspiration.model.dto.InspirationDiscoveryPreviewSn
 import com.pip.studio.module.inspiration.model.dto.InspirationSubscriptionItemRow;
 import com.pip.studio.module.inspiration.model.vo.InspirationSubscriptionItemVO;
 import com.pip.studio.module.inspiration.service.ops.HotspotCacheService;
-import com.pip.studio.module.inspiration.service.hotspot.HotspotBuiltinAdapterService;
 import com.pip.studio.module.inspiration.service.hotspot.HotspotSourceFetchService;
 import com.pip.studio.module.inspiration.service.content.InspirationMediaCodec;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
@@ -31,12 +29,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -56,8 +52,6 @@ class InspirationDiscoveryPreviewServiceTest {
     @Mock
     private HotspotSourceFetchService sourceFetchService;
     @Mock
-    private HotspotBuiltinAdapterService builtinAdapterService;
-    @Mock
     private HotspotCacheService cacheService;
     @Mock
     private WorkspaceService workspaceService;
@@ -72,27 +66,7 @@ class InspirationDiscoveryPreviewServiceTest {
         List<InspirationSubscriptionItemVO> result = service().preview(context, 501L, 6);
 
         assertThat(result).containsExactly(persisted);
-        verifyNoInteractions(cacheService, sourceFetchService, builtinAdapterService);
-    }
-
-    @Test
-    void cacheHitSkipsLiveFetch() {
-        WorkspaceRequestContext context = context();
-        TbInspirationChannel channel = channel("adapter");
-        prepareCatalog(context, channel);
-        when(subscriptionQueryService.previewChannel(context, 501L, 6)).thenReturn(List.of());
-        when(cacheService.queryHash(any())).thenReturn("cfg");
-        when(cacheService.getJson(
-                RedisConstant.INSPIRATION_DISCOVERY_PREVIEW + "501:cfg",
-                InspirationDiscoveryPreviewSnapshot.class
-        )).thenReturn(Optional.of(snapshot()));
-        InspirationSubscriptionItemVO cached = previewVO("缓存样本");
-        when(subscriptionQueryService.toPreviewVO(eq(context), any())).thenReturn(cached);
-
-        List<InspirationSubscriptionItemVO> result = service().preview(context, 501L, 6);
-
-        assertThat(result).containsExactly(cached);
-        verifyNoInteractions(sourceFetchService, builtinAdapterService);
+        verifyNoInteractions(cacheService, sourceFetchService);
     }
 
     @Test
@@ -150,27 +124,6 @@ class InspirationDiscoveryPreviewServiceTest {
     }
 
     @Test
-    void adapterChannelUsesBuiltinAdapter() {
-        WorkspaceRequestContext context = context();
-        TbInspirationChannel channel = channel("adapter");
-        channel.setAdapterCode("rss_hotlist_adapter");
-        prepareCatalog(context, channel);
-        when(subscriptionQueryService.previewChannel(context, 501L, 6)).thenReturn(List.of());
-        when(cacheService.queryHash(any())).thenReturn("cfg");
-        when(cacheService.getJson(anyString(), eq(InspirationDiscoveryPreviewSnapshot.class)))
-                .thenReturn(Optional.empty());
-        when(builtinAdapterService.supports("rss_hotlist_adapter")).thenReturn(true);
-        when(builtinAdapterService.fetchResult(eq("rss_hotlist_adapter"), any(), eq(30)))
-                .thenReturn(fetchResult(List.of(fetchedItem())));
-        when(subscriptionQueryService.toPreviewVO(eq(context), any())).thenReturn(previewVO("adapter"));
-
-        service().preview(context, 501L, 6);
-
-        verify(builtinAdapterService).fetchResult(eq("rss_hotlist_adapter"), any(), eq(30));
-        verify(sourceFetchService, never()).previewResult(any(), any(), anyInt());
-    }
-
-    @Test
     void emptyLiveFetchReturnsExplicitBusinessError() {
         WorkspaceRequestContext context = context();
         prepareCatalog(context, channel("rss"));
@@ -211,7 +164,7 @@ class InspirationDiscoveryPreviewServiceTest {
         assertThatThrownBy(() -> service().preview(context, 501L, 6))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("维护中");
-        verifyNoInteractions(sourceFetchService, builtinAdapterService);
+        verifyNoInteractions(sourceFetchService);
     }
 
     private InspirationDiscoveryPreviewService service() {
@@ -220,8 +173,6 @@ class InspirationDiscoveryPreviewServiceTest {
                 channelMapper,
                 platformMapper,
                 sourceFetchService,
-                builtinAdapterService,
-                cacheService,
                 new InspirationMediaCodec(),
                 workspaceService
         );

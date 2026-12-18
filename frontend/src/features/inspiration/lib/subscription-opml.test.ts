@@ -16,18 +16,16 @@ describe("subscription OPML export", () => {
       sortWeight: 0,
       unreadCount: 0,
       category: "Work / Research",
-      sourceUrl: "https://example.com:8443/rss/?signature=a%2Bb&x=1",
+      sourceUrl: "rsshub://example/news?tag=a%2Bb&x=1",
       isPrivate: true,
       hideFromTimeline: true,
       sourceKind: "rss",
     };
-    const transform = "rsshub://rsshub/transform/html/https%3A%2F%2Fexample.com/item%3Darticle%26itemTitle%3Dh2";
-    const xml = subscriptionOpml([follow, { ...follow, sourceKind: "html" }, { ...follow, sourceUrl: transform }]);
+    const xml = subscriptionOpml([follow, { ...follow, sourceUrl: "https://example.com/feed" }]);
     const document = new DOMParser().parseFromString(xml, "text/xml");
     expect(document.querySelector("parsererror")).toBeNull();
     const entries = document.querySelectorAll('outline[type="rss"]');
-    expect(entries).toHaveLength(2);
-    expect(entries[1]?.getAttribute("xmlUrl")).toBe(transform);
+    expect(entries).toHaveLength(1);
     expect(entries[0]?.getAttribute("xmlUrl")).toBe(follow.sourceUrl);
     expect(entries[0]?.getAttribute("title")).toBe(follow.name);
     expect(entries[0]?.parentElement?.getAttribute("text")).toBe("Research");

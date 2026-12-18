@@ -1,6 +1,5 @@
 package com.pip.studio.module.inspiration.service.subscription;
 
-import com.pip.studio.module.inspiration.service.ops.RssHubHtmlTransform;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.pip.studio.common.code.Code;
 import com.pip.studio.common.exception.BusinessException;
@@ -70,7 +69,7 @@ public class InspirationChannelCatalogService {
     }
 
     /**
-     * 识别用户输入的 Feed 或普通网站地址。普通网站未声明 Feed 时返回网页转 RSS 建议。
+     * 识别 RSSHub 路由并返回 Feed 样本。
      */
     public InspirationSourceRecognitionVO recognizeSource(
             WorkspaceRequestContext context,
@@ -91,50 +90,27 @@ public class InspirationChannelCatalogService {
         request.setName(form == null ? "" : form.getName());
         request.setInspirationType(form == null ? "article" : form.getInspirationType());
         CustomFeed feed = normalizeForm(request);
-        try {
-            HotspotFetchResult result = sourceFetchService.previewResult(context,
-                    fetchChannel(feed),
-                    VALIDATION_SAMPLE_LIMIT
-            );
-            int sampleCount = result == null || result.items() == null ? 0 : result.items().size();
-            if (sampleCount <= 0 && !parsedFeed(result)) {
-                throw new BusinessException(Code.HOTSPOT_SOURCE_EMPTY_RESULT);
-            }
-            ValidatedFeed validatedFeed = validatedFeed(feed, result);
-            boolean htmlDiscovered = JsonPayloads.parseJson(result.diagnosticJson())
-                    .path("htmlDiscovered")
-                    .asBoolean(false);
-            return InspirationSourceRecognitionVO.builder()
-                    .status(htmlDiscovered ? "feed_discovered" : "feed_ready")
-                    .normalizedUrl(validatedFeed.normalizedUrl())
-                    .suggestedName(feedName(feed, result))
-                    .description(metadata(result, "description"))
-                    .homeUrl(validatedFeed.homeUrl())
-                    .iconUrl(metadata(result, "iconUrl"))
-                    .recommendedType(recommendedType(result.items()))
-                    .feedCandidates(java.util.stream.StreamSupport.stream(
-                            JsonPayloads.parseJson(result.diagnosticJson()).path("feedCandidates").spliterator(), false)
-                            .map(com.fasterxml.jackson.databind.JsonNode::asText).toList())
-                    .sampleCount(sampleCount)
-                    .htmlDiscovered(htmlDiscovered)
-                    .message(htmlDiscovered ? "已从网站发现可订阅 Feed" : "订阅源识别成功")
-                    .samples(InspirationSourceSampleVO.from(result.items(), VALIDATION_SAMPLE_LIMIT))
-                    .build();
-        } catch (BusinessException ex) {
-            if (Integer.valueOf(Code.HOTSPOT_SOURCE_EMPTY_RESULT.getCode()).equals(ex.getCodeInt())
-                    && isMissingFeedMessage(ex.getMessage())) {
-                return InspirationSourceRecognitionVO.builder()
-                        .status("html_convertible")
-                        .normalizedUrl(feed.normalizedUrl())
-                        .suggestedName(feed.name())
-                        .sampleCount(0)
-                        .htmlDiscovered(false)
-                        .message("页面没有声明 Feed，可以使用 HTML 转 RSS")
-                        .samples(List.of())
-                        .build();
-            }
-            throw ex;
+        HotspotFetchResult result = sourceFetchService.previewResult(context,
+                fetchChannel(feed),
+                VALIDATION_SAMPLE_LIMIT
+        );
+        int sampleCount = result == null || result.items() == null ? 0 : result.items().size();
+        if (sampleCount <= 0 && !parsedFeed(result)) {
+            throw new BusinessException(Code.HOTSPOT_SOURCE_EMPTY_RESULT);
         }
+        ValidatedFeed validatedFeed = validatedFeed(feed, result);
+        return InspirationSourceRecognitionVO.builder()
+                .status("feed_ready")
+                .normalizedUrl(validatedFeed.normalizedUrl())
+                .suggestedName(feedName(feed, result))
+                .description(metadata(result, "description"))
+                .homeUrl(validatedFeed.homeUrl())
+                .iconUrl(metadata(result, "iconUrl"))
+                .recommendedType(recommendedType(result.items()))
+                .sampleCount(sampleCount)
+                .message("RSSHub 订阅源识别成功")
+                .samples(InspirationSourceSampleVO.from(result.items(), VALIDATION_SAMPLE_LIMIT))
+                .build();
     }
 
     /**
@@ -168,26 +144,7 @@ public class InspirationChannelCatalogService {
     }
 
     private ValidatedFeed validatedFeed(CustomFeed feed, HotspotFetchResult result) {
-        String resolvedFeedUrl = JsonPayloads.textField(
-                JsonPayloads.parseJson(result == null ? "" : result.diagnosticJson()),
-                "resolvedFeedUrl"
-        );
-        String normalizedUrl = identityService.canonicalSourceUrl(
-                feed.normalizedUrl().startsWith("rsshub://") || resolvedFeedUrl.isBlank() ? feed.normalizedUrl() : resolvedFeedUrl
-        );
-        URI uri;
-        try {
-            uri = URI.create(normalizedUrl);
-        } catch (Exception ex) {
-            throw new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED);
-        }
-        String scheme = clean(uri.getScheme()).toLowerCase();
-        if (!Set.of("http", "https", "rsshub").contains(scheme) || clean(uri.getHost()).isBlank()) {
-            throw new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED);
-        }
-        String homeUrl = metadata(result, "homeUrl");
-        if (homeUrl.isBlank()) homeUrl = "rsshub".equals(scheme) ? "" : scheme + "://" + uri.getAuthority();
-        return new ValidatedFeed(normalizedUrl, homeUrl);
+        return new ValidatedFeed(feed.normalizedUrl(), metadata(result, "homeUrl"));
     }
 
     private HotspotFetchChannelDTO fetchChannel(CustomFeed feed) {
@@ -219,12 +176,7 @@ public class InspirationChannelCatalogService {
             throw new BusinessException(Code.PARAM_VERIFY_FAILED);
         }
         String scheme = clean(uri.getScheme()).toLowerCase();
-        if (!Set.of("http", "https", "rsshub").contains(scheme) || clean(uri.getHost()).isBlank()) {
-            throw new BusinessException(Code.PARAM_VERIFY_FAILED);
-        }
-        if (url.startsWith(RssHubHtmlTransform.PREFIX)) {
-            persistenceService.requireTransformEnabled(url);
-        }
+        HotspotSubscriptionProviderProperties.sourceConfig(url, "");
         String normalizedUrl = url;
         String type = clean(form == null ? "" : form.getInspirationType()).toLowerCase();
         if (!TYPES.contains(type)) {
@@ -232,12 +184,12 @@ public class InspirationChannelCatalogService {
         }
         String name = clean(form == null ? "" : form.getName());
         if (name.isBlank()) {
-            name = uri.getHost();
+            name = uri.getRawAuthority();
         }
         if (name.length() > 255) {
             name = name.substring(0, 255);
         }
-        String homeUrl = "rsshub".equals(scheme) ? "" : scheme + "://" + uri.getAuthority();
+        String homeUrl = "";
         return new CustomFeed(normalizedUrl, name, type, homeUrl);
     }
 
@@ -252,12 +204,6 @@ public class InspirationChannelCatalogService {
 
     private String feedName(CustomFeed feed, HotspotFetchResult result) {
         String title = metadata(result, "title");
-        if (title.isBlank() && feed.normalizedUrl().startsWith(RssHubHtmlTransform.PREFIX)) {
-            var config = HotspotSubscriptionProviderProperties.sourceConfig(feed.normalizedUrl(), feed.name());
-            title = RssHubHtmlTransform.htmlConfig(config.path("route").asText(), "")
-                    .path("sourceName").asText("");
-            if (title.isBlank()) title = JsonPayloads.parseJson(result.diagnosticJson()).path("pageTitle").asText("");
-        }
         return title.isBlank() ? feed.name() : title.substring(0, Math.min(255, title.length()));
     }
 
@@ -279,13 +225,6 @@ public class InspirationChannelCatalogService {
         }
         persistenceService.requireSourceCreation(false);
         return context;
-    }
-
-    private boolean isMissingFeedMessage(String message) {
-        String text = clean(message);
-        return text.contains("未发现 RSS")
-                || text.contains("仍返回 HTML")
-                || text.contains("没有发现 RSS");
     }
 
     private String clean(String value) {

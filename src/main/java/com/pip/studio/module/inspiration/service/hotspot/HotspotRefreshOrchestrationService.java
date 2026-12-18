@@ -4,7 +4,6 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.pip.studio.common.code.Code;
 import com.pip.studio.common.constant.BasicConstant;
-import com.pip.studio.common.enums.HotspotCollectModeEnum;
 import com.pip.studio.common.enums.HotspotCollectRecordStatusEnum;
 import com.pip.studio.common.enums.HotspotCollectTriggerTypeEnum;
 import com.pip.studio.common.enums.HotspotJobTypeEnum;
@@ -20,7 +19,6 @@ import com.pip.studio.module.execution.model.form.JobCreateForm;
 import com.pip.studio.module.execution.service.CommandService;
 import com.pip.studio.module.execution.service.JobService;
 import com.pip.studio.module.inspiration.model.dto.HotspotFetchChannelDTO;
-import com.pip.studio.module.external.hotspot.HotspotConfiguredEndpointResolver;
 import com.pip.studio.module.inspiration.entity.TbInspirationChannel;
 import com.pip.studio.module.inspiration.entity.TbInspirationCollectRecord;
 import com.pip.studio.module.inspiration.mapper.TbInspirationChannelMapper;
@@ -56,7 +54,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -140,7 +137,6 @@ public class HotspotRefreshOrchestrationService {
     private final HotspotRealtimeCacheWriter realtimeCacheWriter;
     private final HotspotRateLimitService rateLimitService;
     private final HotspotChannelConfigGuard channelConfigGuard;
-    private final HotspotBuiltinAdapterService builtinAdapterService;
     private final TbInspirationUserFollowMapper followMapper;
     private TransactionTemplate channelSubmissionTransaction;
     private HotspotCollectionTelemetry telemetry;
@@ -1496,7 +1492,6 @@ public class HotspotRefreshOrchestrationService {
                 channelMapper,
                 collectRecordMapper,
                 sourceFetchService,
-                builtinAdapterService,
                 followMapper
         );
     }
@@ -1520,7 +1515,6 @@ public class HotspotRefreshOrchestrationService {
         }
         return new HotspotChannelFetchService(
                 sourceFetchService,
-                builtinAdapterService,
                 collectPlan()
         );
     }
@@ -1740,10 +1734,6 @@ public class HotspotRefreshOrchestrationService {
         return collectPlan().hasExecutableChannelConfig(channel);
     }
 
-    private boolean hasDedicatedAdapter(TbInspirationChannel channel) {
-        return collectPlan().hasDedicatedAdapter(channel);
-    }
-
     private boolean requiresFailedChannelRetry(TbInspirationChannel channel) {
         TbInspirationCollectRecord latest = latestCollectRecord(channel);
         if (latest == null) {
@@ -1759,8 +1749,8 @@ public class HotspotRefreshOrchestrationService {
     private String channelRequestDomain(TbInspirationChannel channel) {
         HotspotFetchChannelDTO requestChannel = fetchChannel(channel);
         JsonNode requestConfig = JsonPayloads.parseJson(requestChannel.rawConfigJson());
-        String endpointUrl = HotspotConfiguredEndpointResolver.resolveAnyConfiguredEndpointUrl(requestConfig);
-        return uriHost(firstNotBlank(endpointUrl, requestChannel.homeUrl(), channel == null ? "" : channel.getHomeUrl()));
+        return firstNotBlank(uriHost(requestChannel.homeUrl()), requestConfig.path("route").asText("").split("/", 3).length > 1
+                ? requestConfig.path("route").asText("").split("/", 3)[1] : "rsshub");
     }
 
     private String uriHost(String value) {
@@ -1788,15 +1778,7 @@ public class HotspotRefreshOrchestrationService {
     }
 
     private String channelBridgeInstanceKey(TbInspirationChannel channel) {
-        HotspotFetchChannelDTO requestChannel = fetchChannel(channel);
-        JsonNode requestConfig = JsonPayloads.parseJson(requestChannel.rawConfigJson());
-        String instanceUrl = HotspotConfiguredEndpointResolver.resolveBridgeInstanceUrl(requestConfig);
-        String instanceHost = uriHost(instanceUrl);
-        return firstNotBlank(
-                instanceHost,
-                HotspotConfiguredEndpointResolver.resolveBridgeKey(requestConfig),
-                instanceUrl
-        );
+        return "rsshub";
     }
 
     private String channelAdapterProfileKey(TbInspirationChannel channel) {
@@ -1815,9 +1797,7 @@ public class HotspotRefreshOrchestrationService {
         if (!configuredProfileKey.isBlank()) {
             return configuredProfileKey;
         }
-        return HotspotCollectModeEnum.isAdapterValue(channel.getCollectMode())
-                ? clean(channel.getAdapterCode())
-                : "";
+        return "";
     }
 
     private HotspotFetchChannelDTO fetchChannel(TbInspirationChannel channel) {

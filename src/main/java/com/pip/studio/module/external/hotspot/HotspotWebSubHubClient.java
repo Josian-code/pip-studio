@@ -6,8 +6,11 @@ import com.pip.studio.common.util.JsonPayloads;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.stream.Collectors;
 
 /**
  * WebSub hub 协议客户端，复用热点统一 HTTP 连接池、代理、SSRF 和硬超时能力。
@@ -58,7 +61,9 @@ public class HotspotWebSubHubClient {
         }
         HotspotConfiguredRequest.Response response = hotspotFetchClient.submitWebSubHubForm(
                 clean(hubUrl),
-                HotspotEndpointUrlRenderer.queryString(form)
+                form.entrySet().stream()
+                        .map(field -> field.getKey() + "=" + URLEncoder.encode(field.getValue(), StandardCharsets.UTF_8))
+                        .collect(Collectors.joining("&"))
         );
         return new HubRequestResult(
                 response.statusCode(),

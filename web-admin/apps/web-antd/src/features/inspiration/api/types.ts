@@ -321,7 +321,6 @@ export interface AdminChannelConfigSchema {
   templateChannelId?: number | null;
   templateVersion?: string | null;
   creatorUserId?: number | null;
-  htmlToRss?: boolean;
   asOfTime?: string | null;
 }
 

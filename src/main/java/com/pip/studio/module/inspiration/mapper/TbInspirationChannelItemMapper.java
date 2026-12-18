@@ -122,14 +122,6 @@ public interface TbInspirationChannelItemMapper extends BaseMapper<TbInspiration
     );
 
     /**
-     * 判断渠道内容事实是否来自 Feed，Feed 正文不得进入网页原文抽取链路。
-     *
-     * @param itemId 渠道内容事实 ID
-     * @return 是否使用 Feed 正文
-     */
-    Boolean usesFeedContentByItemId(@Param("itemId") Long itemId);
-
-    /**
      * 查询每个 active 订阅频道的最新稳定游标。
      *
      * @return 频道最新游标

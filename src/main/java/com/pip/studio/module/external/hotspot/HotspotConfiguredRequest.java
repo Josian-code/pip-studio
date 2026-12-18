@@ -1,9 +1,7 @@
 package com.pip.studio.module.external.hotspot;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.pip.studio.common.util.JsonPayloads;
 
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -132,64 +130,6 @@ record HotspotConfiguredRequest(
     }
 
     /**
-     * 从 JSON API 渠道配置构造请求，统一处理 method、body、formBody 和 contentType。
-     *
-     * @param config      渠道配置
-     * @param endpointUrl 请求地址
-     * @param referer     来源页
-     * @param headers     公开请求头
-     * @return 请求描述
-     */
-    public static HotspotConfiguredRequest fromJsonConfig(
-            JsonNode config,
-            String endpointUrl,
-            String referer,
-            Map<String, String> headers
-    ) {
-        String requestMethod = requestMethod(config);
-        long nowMillis = Instant.now().toEpochMilli();
-        String requestBody = requestBody(config, nowMillis, null);
-        String requestContentType = requestContentType(config, requestMethod);
-        return new HotspotConfiguredRequest(
-                endpointUrl,
-                referer,
-                headers,
-                Map.of(),
-                requestMethod,
-                requestBody,
-                requestContentType,
-                "",
-                0,
-                0
-        );
-    }
-
-    static HotspotConfiguredRequest fromJsonConfig(
-            JsonNode config,
-            String endpointUrl,
-            String referer,
-            Map<String, String> headers,
-            long nowMillis,
-            HotspotEndpointUrlRenderer.HotspotRuntimeContext context
-    ) {
-        String requestMethod = requestMethod(config);
-        String requestBody = requestBody(config, nowMillis, context);
-        String requestContentType = requestContentType(config, requestMethod);
-        return new HotspotConfiguredRequest(
-                endpointUrl,
-                referer,
-                headers,
-                Map.of(),
-                requestMethod,
-                requestBody,
-                requestContentType,
-                "",
-                0,
-                0
-        );
-    }
-
-    /**
      * 追加运行时派生请求头。运行时请求头只由受控 adapter 能力生成，不能从静态 rawConfigJson 直接传入。
      *
      * @param extraRuntimeHeaders 运行时请求头
@@ -291,69 +231,6 @@ record HotspotConfiguredRequest(
                 : Math.min(timeoutMillis, MAX_TRUSTED_PROVIDER_TIMEOUT_MILLIS);
     }
 
-    private static String requestMethod(JsonNode config) {
-        String method = firstNotBlank(
-                JsonPayloads.textField(config, "method"),
-                JsonPayloads.textField(config, "requestMethod"),
-                JsonPayloads.textField(config, "request_method"),
-                JsonPayloads.textField(config, "httpMethod"),
-                JsonPayloads.textField(config, "http_method")
-        ).strip().toUpperCase(Locale.ROOT);
-        return "POST".equals(method) ? "POST" : "GET";
-    }
-
-    private static String requestBody(
-            JsonNode config,
-            long nowMillis,
-            HotspotEndpointUrlRenderer.HotspotRuntimeContext context
-    ) {
-        JsonNode formBody = HotspotConfiguredPayloadReader.firstObjectField(config, "formBody", "form_body");
-        if (formBody != null) {
-            return formBody(formBody, nowMillis, context);
-        }
-        JsonNode body = HotspotConfiguredPayloadReader.firstExistingField(config, "body", "requestBody", "request_body", "jsonBody", "json_body");
-        if (body == null || body.isMissingNode() || body.isNull()) {
-            return "";
-        }
-        String text = body.isTextual() ? body.asText() : JsonPayloads.toJsonString(body);
-        return HotspotEndpointUrlRenderer.renderRuntimeText(text, nowMillis, context);
-    }
-
-    private static String requestContentType(JsonNode config, String requestMethod) {
-        String contentType = firstNotBlank(
-                JsonPayloads.textField(config, "contentType"),
-                JsonPayloads.textField(config, "content_type"),
-                JsonPayloads.textField(config, "requestContentType"),
-                JsonPayloads.textField(config, "request_content_type")
-        );
-        if (!contentType.isBlank()) {
-            return contentType;
-        }
-        if (HotspotConfiguredPayloadReader.firstObjectField(config, "formBody", "form_body") != null) {
-            return "application/x-www-form-urlencoded; charset=utf-8";
-        }
-        return "POST".equals(requestMethod) ? "application/json; charset=utf-8" : "";
-    }
-
-    private static String formBody(
-            JsonNode formBody,
-            long nowMillis,
-            HotspotEndpointUrlRenderer.HotspotRuntimeContext context
-    ) {
-        if (formBody == null || !formBody.isObject()) {
-            return "";
-        }
-        LinkedHashMap<String, String> params = new LinkedHashMap<>();
-        formBody.fields().forEachRemaining(entry -> {
-            String name = JsonPayloads.valueOrEmpty(entry.getKey()).strip();
-            String value = HotspotEndpointUrlRenderer.renderRuntimeText(JsonPayloads.nodeText(entry.getValue()), nowMillis, context).strip();
-            if (!name.isBlank()) {
-                params.put(name, value);
-            }
-        });
-        return HotspotEndpointUrlRenderer.queryString(params);
-    }
-
     private static Map<String, String> immutableHeaders(Map<String, String> headers) {
         if (headers == null || headers.isEmpty()) {
             return Map.of();
@@ -367,19 +244,6 @@ record HotspotConfiguredRequest(
             }
         });
         return result.isEmpty() ? Map.of() : Collections.unmodifiableMap(result);
-    }
-
-    private static String firstNotBlank(String... values) {
-        if (values == null) {
-            return "";
-        }
-        for (String value : values) {
-            String text = JsonPayloads.valueOrEmpty(value).strip();
-            if (!text.isBlank()) {
-                return text;
-            }
-        }
-        return "";
     }
 
     /**

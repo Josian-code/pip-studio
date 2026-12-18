@@ -18,10 +18,6 @@ public final class HotspotChannelConfigSecurityPolicy {
      * 普通渠道配置中需要递归检查的请求体字段。
      */
     private static final Set<String> SOURCE_CONFIG_BODY_FIELDS = Set.of("body", "jsonbody", "formbody");
-    /**
-     * 普通 JSON API 来源运行时需要额外检查的查询参数字段。
-     */
-    private static final Set<String> JSON_RUNTIME_QUERY_FIELDS = Set.of("queryparams");
     private HotspotChannelConfigSecurityPolicy() {
     }
 
@@ -33,16 +29,6 @@ public final class HotspotChannelConfigSecurityPolicy {
     public static void assertSafePublicSourceConfig(JsonNode config) {
         assertNoSensitiveHeaders(config);
         assertNoSensitiveRequestBodies(config);
-    }
-
-    /**
-     * 校验 JSON API adapter 运行时配置，在公开渠道护栏基础上额外拦截 queryParams 中的敏感字段。
-     *
-     * @param config 渠道配置
-     */
-    static void assertSafeJsonApiRuntimeConfig(JsonNode config) {
-        assertSafePublicSourceConfig(config);
-        assertNoSensitiveQueryParams(config);
     }
 
     private static void assertNoSensitiveHeaders(JsonNode node) {
@@ -96,28 +82,6 @@ public final class HotspotChannelConfigSecurityPolicy {
                 assertNoSensitiveRequestBodyPayload(fieldValue);
             }
             assertNoSensitiveRequestBodies(fieldValue);
-        }
-    }
-
-    private static void assertNoSensitiveQueryParams(JsonNode node) {
-        if (node == null || node.isNull()) {
-            return;
-        }
-        if (node.isArray()) {
-            node.forEach(HotspotChannelConfigSecurityPolicy::assertNoSensitiveQueryParams);
-            return;
-        }
-        if (!node.isObject()) {
-            return;
-        }
-        Iterator<Map.Entry<String, JsonNode>> fields = node.fields();
-        while (fields.hasNext()) {
-            Map.Entry<String, JsonNode> field = fields.next();
-            JsonNode fieldValue = field.getValue();
-            if (JSON_RUNTIME_QUERY_FIELDS.contains(normalizedSourceConfigKey(field.getKey()))) {
-                assertNoSensitiveRequestBodyPayload(fieldValue);
-            }
-            assertNoSensitiveQueryParams(fieldValue);
         }
     }
 

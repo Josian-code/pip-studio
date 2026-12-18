@@ -17,9 +17,7 @@ import { getInspirationSubscriptionOptions } from "../../api/discovery.api";
 vi.mock("../../api/discovery.api", () => ({ getInspirationSubscriptionOptions: vi.fn() }));
 
 vi.mock("../../api", () => ({
-  createHtmlInspirationSubscription: vi.fn(),
   importInspirationOpml: vi.fn(),
-  previewHtmlInspirationSubscription: vi.fn(),
   previewInspirationOpml: vi.fn(),
   previewTemplateInspirationSubscription: vi.fn(),
   recognizeInspirationSubscriptionSource: vi.fn(),
@@ -36,7 +34,6 @@ const preview: InspirationSourceRecognition = {
   recommendedType: "audio",
   sampleCount: 0,
   samples: [],
-  htmlDiscovered: false,
   message: "",
 };
 
@@ -49,7 +46,6 @@ describe("subscription source confirmation", () => {
     vi.mocked(getInspirationSubscriptionOptions).mockResolvedValue({
       sourceCreationEnabled: true,
       opmlImportEnabled: true,
-      htmlToRssEnabled: true,
       opmlMaxFeeds: 100,
     });
     setActivePinia(createPinia());
@@ -94,7 +90,7 @@ describe("subscription source confirmation", () => {
     runtime.addRssUrl.value = "https://example.com/feed.xml";
     const pending = runtime.recognizeSource();
     runtime.addRssModalOpen.value = false;
-    resolve({ sourceCreationEnabled: true, opmlImportEnabled: true, htmlToRssEnabled: true, opmlMaxFeeds: 100 });
+    resolve({ sourceCreationEnabled: true, opmlImportEnabled: true, opmlMaxFeeds: 100 });
     await pending;
     expect(recognizeInspirationSubscriptionSource).not.toHaveBeenCalled();
     expect(runtime.sourceOptions.value).toBeNull();
@@ -104,14 +100,12 @@ describe("subscription source confirmation", () => {
     runtime.sourceOptions.value = {
       sourceCreationEnabled: false,
       opmlImportEnabled: false,
-      htmlToRssEnabled: false,
       opmlMaxFeeds: 100,
     };
     await nextTick();
     runtime.sourceOptions.value = {
       sourceCreationEnabled: false,
       opmlImportEnabled: false,
-      htmlToRssEnabled: false,
       opmlMaxFeeds: 100,
     };
     runtime.addRssUrl.value = "https://example.com/feed.xml";
@@ -119,10 +113,7 @@ describe("subscription source confirmation", () => {
     await runtime.createTemplateFeed();
     await runtime.previewOpmlFile();
     await runtime.submitOpmlImport();
-    await runtime.previewHtmlFeed();
-    await runtime.createHtmlFeed();
     runtime.openOpmlStep();
-    runtime.openHtmlStep();
     expect(runtime.addRssStep.value).toBe("source");
     expect(runtime.addRssError.value).toContain("暂停新增渠道");
     expect(recognizeInspirationSubscriptionSource).not.toHaveBeenCalled();
@@ -135,7 +126,6 @@ describe("subscription source confirmation", () => {
     runtime.sourceOptions.value = {
       sourceCreationEnabled: true,
       opmlImportEnabled: false,
-      htmlToRssEnabled: true,
       opmlMaxFeeds: 100,
     };
     runtime.openOpmlStep();
@@ -149,7 +139,6 @@ describe("subscription source confirmation", () => {
     vi.mocked(getInspirationSubscriptionOptions).mockResolvedValue({
       sourceCreationEnabled: true,
       opmlImportEnabled: true,
-      htmlToRssEnabled: false,
       opmlMaxFeeds: 25,
     });
     runtime.addRssModalOpen.value = false;
@@ -160,10 +149,8 @@ describe("subscription source confirmation", () => {
     expect(runtime.sourceOptions.value).toEqual({
       sourceCreationEnabled: true,
       opmlImportEnabled: true,
-      htmlToRssEnabled: false,
       opmlMaxFeeds: 25,
     });
-    runtime.openHtmlStep();
     expect(runtime.addRssStep.value).toBe("source");
   });
 

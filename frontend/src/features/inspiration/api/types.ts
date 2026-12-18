@@ -286,40 +286,11 @@ export interface InspirationSourceRecognition {
   homeUrl?: string | undefined;
   iconUrl?: string | undefined;
   recommendedType?: InspirationContentType | undefined;
-  feedCandidates?: string[] | undefined;
-  htmlDiscovered: boolean;
   message: string;
   normalizedUrl: string;
   sampleCount: number;
   samples: InspirationSourceSample[];
-  status: "feed_ready" | "feed_pending" | "feed_discovered" | "template_matched" | "html_convertible" | "unsupported";
-  suggestedName: string;
-}
-
-export interface InspirationHtmlSubscriptionInput extends InspirationSubscriptionSettings {
-  titleAttribute?: string | undefined;
-  summaryAttribute?: string | undefined;
-  contentSelector?: string | undefined;
-  encoding?: string | undefined;
-  imageAttribute?: string | undefined;
-  imageSelector?: string | undefined;
-  inspirationType: InspirationContentType;
-  itemSelector?: string | undefined;
-  linkAttribute?: string | undefined;
-  linkSelector?: string | undefined;
-  name?: string | undefined;
-  publishedTimeAttribute?: string | undefined;
-  publishedTimeSelector?: string | undefined;
-  summarySelector?: string | undefined;
-  titleSelector?: string | undefined;
-  url: string;
-}
-
-export interface InspirationHtmlSubscriptionPreview extends InspirationHtmlSubscriptionInput {
-  feedUrl: string;
-  normalizedUrl: string;
-  sampleCount: number;
-  samples: InspirationSourceSample[];
+  status: "feed_ready" | "feed_pending" | "unsupported";
   suggestedName: string;
 }
 
@@ -409,6 +380,5 @@ export interface InspirationOpmlImportInput {
 export interface InspirationSubscriptionOptions {
   sourceCreationEnabled: boolean;
   opmlImportEnabled: boolean;
-  htmlToRssEnabled: boolean;
   opmlMaxFeeds: number;
 }

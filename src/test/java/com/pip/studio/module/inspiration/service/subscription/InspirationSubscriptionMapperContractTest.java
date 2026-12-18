@@ -134,16 +134,6 @@ class InspirationSubscriptionMapperContractTest {
     }
 
     @Test
-    void historicalContentJobRecognizesEveryFeedCollectionShape() throws Exception {
-        String query = selectQuery("usesFeedContentByItemId");
-
-        assertThat(query)
-                .contains("c.f_source_kind = 'rss'")
-                .contains("c.f_collect_mode = 'rss'")
-                .contains("'htmlToRss'");
-    }
-
-    @Test
     void subscriptionQueriesUseCapabilityWithoutRemovingWorkspaceIsolation() throws Exception {
         for (String statement : java.util.List.of("listSubscriptionTimeline", "selectReadableSubscriptionDetail", "listLatestSubscriptionCursors")) {
             assertThat(selectQuery(statement))

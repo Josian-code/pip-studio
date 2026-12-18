@@ -139,7 +139,7 @@ The complete bilingual instructions are in the [Deployment Guide](./docker/READM
 - Docker Engine or Docker Desktop
 - Docker Compose v2, available as docker compose
 - Network access to container images and npm and Maven dependencies
-- Enough CPU, memory, and disk for your usage. Browser Worker runs Chromium. Estimate production resources for feed volume, concurrency, and media storage.
+- Enough CPU, memory and storage for incoming feeds, media files and concurrent requests.
 
 The bundled Compose targets a single host. You do not need Java, Maven, Node.js, PostgreSQL, Redis, or MinIO installed on the host.
 
@@ -157,10 +157,10 @@ For a published build, use the release branch or tag announced by the project. B
 Deployment settings live in docker/docker-compose.yml. Compose does not read an .env file. Find placeholders first:
 
 ```bash
-rg -n "change[_-]me|host.docker.internal|MINIO_PUBLIC_ENDPOINT" docker/docker-compose.yml
+rg -n "change[_-]me|MINIO_PUBLIC_ENDPOINT" docker/docker-compose.yml
 ```
 
-Set unique strong passwords or tokens for PostgreSQL, Redis, MinIO, and the four workers. Update every consumer consistently. Generate a random value with:
+Set unique strong passwords or tokens for PostgreSQL, Redis, and MinIO. Update every consumer consistently. Generate a random value with:
 
 ```bash
 openssl rand -hex 32
@@ -171,32 +171,26 @@ openssl rand -hex 32
 | PostgreSQL | postgres, database-init, pip-studio |
 | Redis | redis, rsshub, pip-studio |
 | MinIO | minio, minio-init, pip-studio |
-| Feedparser Worker | feedparser-worker and pip-studio |
-| Readability Worker | readability-worker and pip-studio |
-| Trafilatura Worker | trafilatura-worker and pip-studio |
-| Browser Worker | browser-worker and pip-studio |
 
 Review network settings too:
 
 | Setting | What to configure |
 | --- | --- |
 | MINIO_PUBLIC_ENDPOINT | URL the browser uses to reach object storage. For local development, http://localhost:19000 works. On a server, use a browser-reachable domain or address, ideally behind an HTTPS gateway. |
-| HOTSPOT_FETCH_PROXY_HOST / HOTSPOT_FETCH_PROXY_PORT | Outbound proxy used by Spring Boot for external trends and feeds. The template expects a proxy on Docker host port 7890. |
-| RSSHub PROXY_URI | Proxy used by RSSHub for upstream sources. |
-| RSSBRIDGE_PROXY_URL | Proxy used by RSS-Bridge when fetching pages. |
-| PIP_BROWSER_PROXY_SERVER | Proxy used by Chromium in Browser Worker for dynamic pages. |
-| Fake-IP settings | Enable only for a trusted proxy that intentionally uses a fake-IP or TUN address range. Disable these settings for direct outbound access. |
+| `HOTSPOT_FETCH_PROXY_HOST` / `HOTSPOT_FETCH_PROXY_PORT` | Optional application proxy for external requests, including X. |
+| `RSSHUB_PROXY_URI` | Optional proxy for upstream requests from RSSHub. |
+| `HOTSPOT_FETCH_ALLOW_FAKE_IP_NETWORK` | Enable only for a trusted proxy using fake IPs. |
 | HOTSPOT_WEBSUB_ENABLED | Enable only with a public HTTPS callback domain, signing secret, and correct gateway forwarding. Disabled by default. |
 
-If the host has no proxy, clear the relevant proxy settings and disable the related fake-IP settings. Clearing only the proxy URL while leaving an incompatible fake-IP option can break some fetches.
+By default the application and RSSHub connect directly. Set proxy variables only if your network requires them.
 
 ### 3. Protect server ports
 
-The bundled Compose maps the pip-studio host port 19091 and MinIO API port 19000 to all host interfaces. PostgreSQL, Redis, the MinIO Console, RSSHub, RSS-Bridge, and worker ports bind to loopback.
+The bundled Compose maps the pip-studio host port 19091 and MinIO API port 19000 to all host interfaces. PostgreSQL, Redis, the MinIO Console, and RSSHub ports bind to loopback.
 
 - For local testing, open http://localhost:19091/pip/.
 - On an internet-facing server, do not expose ports 19091 or 19000 without reviewing the access design.
-- Put a public deployment behind a gateway with TLS, access controls, request timeouts, and upload limits. Keep database, Redis, worker, and MinIO administration ports in a trusted network.
+- Put a public deployment behind a gateway with TLS, access controls, request timeouts, and upload limits. Keep database, Redis, and MinIO administration ports in a trusted network.
 - The MinIO initializer grants anonymous download access by default. Review and change the object policy for production.
 
 See the [Deployment Guide](./docker/README.en.md) for network and persistence details.
@@ -221,7 +215,7 @@ PostgreSQL / Redis / MinIO become healthy
                   ↓
 Database schema and seed data, MinIO bucket initialization
                   ↓
-RSSHub / RSS-Bridge / four parser workers
+RSSHub
                   ↓
 Pip Studio application starts
 ```
@@ -288,7 +282,7 @@ Provider templates and a custom OpenAI-compatible option are included. Preset mo
 5. Generate or edit in the creation workspace.
 6. Review and save the final work.
 
-Some sources require RSSHub, RSS-Bridge, a proxy, or a parser worker. A healthy container does not guarantee every upstream website remains reachable. Follow source-site terms and respect copyright and personal information.
+RSSHub supplies feeds. X also uses its existing FxTwitter integration. Upstream availability varies by route.
 
 ### 5. Connect WeChat and create a draft
 
@@ -330,7 +324,7 @@ Navigation also includes GEO and AI tools. A catalog entry or link to an externa
 
 ## Architecture
 
-Pip Studio keeps product rules and data ownership in a modular monolith. Collection and parsing capabilities run as separate workers. In the single-host Compose deployment, the creator frontend is built into the Spring Boot JAR. The same web service serves static assets and APIs under the configured context path.
+Pip Studio keeps product rules and data ownership in a modular monolith. RSSHub supplies feeds and X keeps its dedicated integration. In the single-host Compose deployment, the creator frontend is built into the Spring Boot JAR. The same web service serves static assets and APIs under the configured context path.
 
 ```mermaid
 flowchart TB
@@ -346,8 +340,7 @@ flowchart TB
   AI --> PG
   Web --> Redis[("Redis · sessions, cache, locks, queue")]
   Web --> MinIO[("MinIO · images, files, job artifacts")]
-  Web --> Sources["RSSHub / RSS-Bridge"]
-  Web --> Workers["Feedparser / Readability / Trafilatura / Browser"]
+  Web --> Sources["RSSHub / X"]
   Web --> Models["Workspace-configured model APIs"]
   Web --> WeChat["WeChat draft API"]
 ```
@@ -392,7 +385,7 @@ Redis is not the sole source of truth for business data. A MinIO key does not re
 - **Default:** Docker Compose runs PostgreSQL, Redis, MinIO, collection dependencies, and Pip Studio on one host.
 - **Local development:** Compose runs dependencies. IDEA starts Spring Boot with the dev profile, and Vite serves the frontend with hot reload.
 - **Admin console:** web-admin has a separate pnpm workspace. The default application image does not build or include its static assets.
-- **Multiple instances:** Redis, database leases, and instance identifiers support shared-resource designs, but the included Compose is single-host. Multi-instance deployments need separately designed database, Redis, object storage, gateway, worker capacity, unique instance IDs, and backups. Copying single-host containers is not a high-availability deployment.
+- **Multiple instances:** Redis, database leases, and instance identifiers support shared-resource designs, but the included Compose is single-host. Multi-instance deployments need separately designed database, Redis, object storage, gateway, RSSHub capacity, unique instance IDs, and backups. Copying single-host containers is not a high-availability deployment.
 
 See the [Deployment Guide](./docker/README.en.md) for configuration and operations. See the [system architecture document (Chinese)](./docs/product-planning/02-系统架构设计.md) for detailed business boundaries.
 
@@ -400,14 +393,14 @@ See the [Deployment Guide](./docker/README.en.md) for configuration and operatio
 
 ### Before exposing a deployment
 
-- Replace all example passwords and worker tokens and update every service that uses each value.
+- Replace all example passwords and update every service that uses each value.
 - Configure HTTPS, access logs, and access controls for the site, MinIO, the admin console, and model settings.
 - Review port bindings. Pip Studio and the MinIO API currently bind to all host interfaces by default.
 - The Compose MinIO initializer grants anonymous object downloads. Review the bucket policy against the sensitivity of stored media.
 - Configure ACCOUNT_CREDENTIAL_ACTIVE_KEY_ID and ACCOUNT_CREDENTIAL_KEY_V1 with an AES-256-GCM key. Saved account secrets require the original key to decrypt. Preserve it through upgrades and recovery.
 - Back up PostgreSQL, MinIO objects, and credential-encryption keys separately. A database backup alone does not restore images or files.
 - Do not enable WebSub without public HTTPS callback and signing-key configuration.
-- Isolate and rate-limit Browser Worker, proxy, and other components that access external networks.
+- Isolate and rate-limit RSSHub, proxy, and other components that access external networks.
 
 ### Backups and upgrades
 
@@ -425,7 +418,6 @@ Do not use docker compose down -v to update a production deployment. It removes 
 | src/main/java/com/pip/studio/module/ | Java backend business modules and controllers. |
 | src/main/resources/ | Spring configuration, mappers, prompts, templates, and static assets. |
 | sql/ | PostgreSQL schemas and seed data organized by module. |
-| workers/ | Feed parsing, article extraction, and dynamic page-rendering workers. |
 | docker/ | Full Compose file, app Dockerfile, and dependency debugging configs. |
 | web-admin/ | Vben admin console in a pnpm workspace. |
 | docs/product-planning/ | Product plan, system architecture, and engineering standards. |

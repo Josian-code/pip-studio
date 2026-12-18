@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.pip.studio.common.code.Code;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.util.JsonPayloads;
-import com.pip.studio.module.external.hotspot.HotspotConfiguredEndpointResolver;
 import com.pip.studio.module.external.hotspot.HotspotOfflineReplayEngine;
 import com.pip.studio.module.inspiration.entity.TbInspirationChannel;
 import com.pip.studio.module.inspiration.entity.TbInspirationCollectRecord;
@@ -151,21 +150,7 @@ public class HotspotFailureReplayService {
             TbInspirationChannel channel
     ) {
         String fallback = firstNotBlank(channel.getSourceUrl(), channel.getHomeUrl());
-        return switch (JsonPayloads.text(collectMode).toLowerCase(Locale.ROOT)) {
-            case "rss" -> HotspotConfiguredEndpointResolver.resolveFeedEndpointUrl(config, fallback);
-            case "json" -> firstNotBlank(
-                    HotspotConfiguredEndpointResolver.resolveJsonEndpointUrl(config),
-                    fallback
-            );
-            case "html" -> firstNotBlank(
-                    HotspotConfiguredEndpointResolver.resolveHtmlEndpointUrl(config),
-                    fallback
-            );
-            default -> firstNotBlank(
-                    HotspotConfiguredEndpointResolver.resolveAnyConfiguredEndpointUrl(config),
-                    fallback
-            );
-        };
+        return fallback;
     }
 
     private String sourceTimezone(JsonNode config, TbInspirationChannel channel) {

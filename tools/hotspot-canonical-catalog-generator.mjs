@@ -183,10 +183,31 @@ function validateCatalog(catalog) {
     platformKeys.add(platform.f_platform_key);
   }
   const channelIds = new Set();
+  const routes = new Set();
   const channelKeys = new Set();
   const executableSubscriptionSourceHashes = new Map();
   const templateInstances = new Map();
   for (const channel of catalog.channels) {
+    const config = channel.f_config_json;
+    const executable = channel.f_entry_type === "executable_channel";
+    const fx = channel.f_platform_id === 1102337722156660 && config?.providerType === "fxtwitter"
+      && channel.f_channel_key.startsWith("fxtwitter-") && !executable
+      && /^https:\/\/(?:api\.)?fxtwitter\.com\//.test(config.feedUrlTemplate);
+    const route = fx ? config.feedUrlTemplate : config?.route;
+    const key = channel.f_entry_type + ":" + route;
+    if (channel.f_collect_mode !== "rss" || channel.f_source_kind !== "rss"
+        || channel.f_adapter_code !== "generic_rss" || (!fx && config?.providerType !== "rsshub")
+        || !["route_template", "account_template", "executable_channel"].includes(channel.f_entry_type)
+        || typeof route !== "string" || (!fx && !/^\/[\w.-]+(?:[/?]|$)/.test(route))
+        || (executable && /[{}#\s]|\/:\w/.test(route))
+        || Boolean(config.requiresInstantiation) === executable
+        || (!fx && "feedUrlTemplate" in config)
+        || ["runtimeProviderType", "feedUrl", "providerBaseUrl", "bridgeBaseUrl"].some(field => field in config)
+        || (channel.f_source_url && channel.f_source_url !== "rsshub:/" + route)
+        || routes.has(key)) {
+      throw new Error("Invalid or duplicate RSSHub route: " + channel.f_channel_key);
+    }
+    routes.add(key);
     if (channel.f_source_scope !== "system" || channel.f_meta_json?.templateInstance
         || channel.f_meta_json?.workspacePrivate || channel.f_meta_json?.collectionRuntime) {
       throw new Error("Runtime channel data cannot be seeded");
@@ -339,7 +360,7 @@ function buildChannelSql(catalog, group) {
   const labels = {
     hotlist: "hotlist channels, including dual-capability ranking RSS",
     subscription: "executable subscription-only RSS channels",
-    template: "RSS route, bridge, account templates, and catalog-only channels",
+    template: "RSSHub and X subscription templates",
   };
   const tempName = `tmp_canonical_${group}_channel_seed`;
   return `-- Pip Studio canonical ${labels[group]}.\n`

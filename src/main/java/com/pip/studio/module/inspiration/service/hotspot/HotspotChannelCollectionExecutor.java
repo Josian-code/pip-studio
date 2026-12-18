@@ -449,7 +449,7 @@ public class HotspotChannelCollectionExecutor {
 
     private String normalizedTelemetryMode(TbInspirationChannel channel) {
         String mode = HotspotCollectModeEnum.normalize(channel == null ? "" : channel.getCollectMode());
-        return HotspotCollectModeEnum.isAdapterValue(mode) ? "adapter" : mode;
+        return mode;
     }
 
     private boolean isAuthoritativeSnapshotCandidate(

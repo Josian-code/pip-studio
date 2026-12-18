@@ -14,14 +14,12 @@ export {
 } from "./subscription.api";
 export {
   createCustomInspirationSubscription,
-  createHtmlInspirationSubscription,
   createTemplateInspirationSubscription,
   importInspirationOpml,
   listInspirationDiscoveryCategories,
   listInspirationDiscoveryChannels,
   listInspirationDiscoveryPlatforms,
   listPopularInspirationDiscoveryChannels,
-  previewHtmlInspirationSubscription,
   previewInspirationDiscoveryChannel,
   previewInspirationOpml,
   previewTemplateInspirationSubscription,
@@ -46,8 +44,6 @@ export type {
   InspirationDiscoveryPlatform,
   InspirationDiscoveryPlatformQuery,
   InspirationFollow,
-  InspirationHtmlSubscriptionInput,
-  InspirationHtmlSubscriptionPreview,
   InspirationImageMediaItem,
   InspirationImageMediaPage,
   InspirationImageMediaQuery,

@@ -786,7 +786,7 @@ public class InspirationFollowService {
         String direct = firstNotBlank(config.path("feedUrl").asText(""), config.path("rssUrl").asText(""),
                 config.path("feed_url").asText(""));
         if (!direct.isBlank()) return direct;
-        String provider = firstNotBlank(config.path("runtimeProviderType").asText(""), config.path("providerType").asText(""));
+        String provider = config.path("providerType").asText("");
         String route = firstNotBlank(config.path("route").asText(""), config.path("routeTemplate").asText(""));
         return "rsshub".equals(provider) && !route.isBlank() ? "rsshub://" + route.replaceAll("^/+", "") : "";
     }

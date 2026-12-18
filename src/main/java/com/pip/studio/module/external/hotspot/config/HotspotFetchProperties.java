@@ -35,7 +35,7 @@ public class HotspotFetchProperties {
     /**
      * 是否允许可信代理使用 fake-ip 网段解析结果。
      */
-    private boolean allowFakeIpNetwork = true;
+    private boolean allowFakeIpNetwork;
 
     /** 单实例公开视频片段缓存的字节上限，设为零可关闭。 */
     private long mediaCacheMaxBytes = 64L * 1024 * 1024;

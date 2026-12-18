@@ -11,22 +11,18 @@ import java.util.List;
  */
 @Value
 @Builder
-@Schema(name = "InspirationSourceRecognitionVO", description = "RSS 或网站地址识别结果")
+@Schema(name = "InspirationSourceRecognitionVO", description = "RSSHub 路由识别结果")
 public class InspirationSourceRecognitionVO {
 
     String status;
     String normalizedUrl;
     String suggestedName;
     Integer sampleCount;
-    Boolean htmlDiscovered;
     String message;
     String description;
     String homeUrl;
     String iconUrl;
     String recommendedType;
-    @Builder.Default
-    List<String> feedCandidates = List.of();
-
     @Builder.Default
     List<InspirationSourceSampleVO> samples = List.of();
 }

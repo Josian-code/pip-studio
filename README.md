@@ -139,7 +139,7 @@ Pip Studio 提供创作流程、内容上下文和可追踪的业务记录。用
 - Docker Engine，或已运行的 Docker Desktop
 - Docker Compose v2 插件，可执行 `docker compose`
 - 可拉取 Docker 镜像、npm 和 Maven 依赖的网络
-- 足够的磁盘、内存和 CPU。Browser Worker 会运行 Chromium，生产资源应按并发量和媒体存储增长情况自行评估
+- 根据采集并发和媒体存储量预留 CPU、内存和磁盘。
 
 仓库默认 Compose 面向单机部署。宿主机不需要安装 Java、Maven、Node.js、PostgreSQL、Redis 或 MinIO。
 
@@ -157,10 +157,10 @@ cd pip-studio-java
 Compose 使用仓库内的 [`docker/docker-compose.yml`](./docker/docker-compose.yml)，不从 `.env` 文件读取配置。先列出必须处理的值：
 
 ```bash
-rg -n "change[_-]me|host.docker.internal|MINIO_PUBLIC_ENDPOINT" docker/docker-compose.yml
+rg -n "change[_-]me|MINIO_PUBLIC_ENDPOINT" docker/docker-compose.yml
 ```
 
-为 PostgreSQL、Redis、MinIO 和四个 Worker 设置独立的随机强密码或 Token。相同凭据在所有相关服务中必须完全一致。可用下列命令生成随机值，再分别放入 Compose 对应项：
+为 PostgreSQL、Redis 和 MinIO 设置独立的随机强密码或 Token。相同凭据在所有相关服务中必须完全一致。可用下列命令生成随机值，再分别放入 Compose 对应项：
 
 ```bash
 openssl rand -hex 32
@@ -171,32 +171,26 @@ openssl rand -hex 32
 | PostgreSQL | `postgres.POSTGRES_PASSWORD`、`database-init.PGPASSWORD`、`pip-studio.DB_PASSWORD` |
 | Redis | `redis.command`、`rsshub.REDIS_URL`、`pip-studio.REDIS_PASSWORD`、`pip-studio.SPRING_DATA_REDIS_PASSWORD` |
 | MinIO | `minio.MINIO_ROOT_PASSWORD`、`minio-init.MINIO_ROOT_PASSWORD`、`pip-studio.MINIO_SECRET_KEY` |
-| Feedparser Worker | `feedparser-worker.PIP_FEEDPARSER_AUTH_TOKEN`、`pip-studio.HOTSPOT_FEEDPARSER_WORKER_AUTH_TOKEN` |
-| Readability Worker | `readability-worker.PIP_READABILITY_AUTH_TOKEN`、`pip-studio.HOTSPOT_READABILITY_WORKER_AUTH_TOKEN` |
-| Trafilatura Worker | `trafilatura-worker.PIP_TRAFILATURA_AUTH_TOKEN`、`pip-studio.HOTSPOT_TRAFILATURA_WORKER_AUTH_TOKEN` |
-| Browser Worker | `browser-worker.PIP_BROWSER_AUTH_TOKEN`、`pip-studio.HOTSPOT_BROWSER_WORKER_AUTH_TOKEN` |
 
 再核对外部地址和网络环境：
 
 | 配置 | 如何设置 |
 | --- | --- |
 | `MINIO_PUBLIC_ENDPOINT` | 浏览器访问对象存储的 URL。本机开发可用 `http://localhost:19000`。服务器部署要换成浏览器可访问的域名或服务器地址，最好通过 HTTPS 网关提供。 |
-| `HOTSPOT_FETCH_PROXY_HOST` / `HOTSPOT_FETCH_PROXY_PORT` | Spring Boot 服务访问外部热点和订阅源的出口代理。当前模板默认访问 Docker 宿主机 `7890` 端口。 |
-| `RSSHub.PROXY_URI` | RSSHub 容器访问上游平台的代理。 |
-| `RSSBRIDGE_PROXY_URL` | RSS-Bridge 容器访问上游页面的代理。 |
-| `PIP_BROWSER_PROXY_SERVER` | Browser Worker 中 Chromium 加载动态页面时使用的代理。 |
-| `HOTSPOT_FETCH_ALLOW_FAKE_IP_NETWORK` / `PIP_BROWSER_ALLOW_FAKE_IP_NETWORK` | 只有可信代理明确采用 fake-IP/TUN 网段时才启用。改为直连时应关闭。 |
+| `HOTSPOT_FETCH_PROXY_HOST` / `HOTSPOT_FETCH_PROXY_PORT` | 应用访问 X 等外部资源时使用的可选代理。 |
+| `RSSHUB_PROXY_URI` | RSSHub 访问上游平台的可选代理。 |
+| `HOTSPOT_FETCH_ALLOW_FAKE_IP_NETWORK` | 仅在可信代理使用 fake-IP 时启用。 |
 | `HOTSPOT_WEBSUB_ENABLED` | 只有已有公网 HTTPS 回调域名、回调密钥和正确网关转发时才开启。默认关闭。 |
 
-没有本机或容器可达的代理服务时，按部署指南清空对应代理地址、关闭相关 fake-IP 设置。只把代理地址留空而保留错误的 fake-IP 选项，可能导致部分外部抓取失败。
+应用和 RSSHub 默认直连。需要代理时，再按网络环境设置对应的环境变量。
 
 ### 3. 保护服务器上的服务端口
 
-完整 Compose 中，`pip-studio` 的宿主机端口 `19091` 和 MinIO API 的 `19000` 默认映射到所有宿主机网卡。PostgreSQL、Redis、MinIO Console、RSSHub、RSS-Bridge 和 Worker 端口只绑定本机回环地址。
+完整 Compose 中，`pip-studio` 的宿主机端口 `19091` 和 MinIO API 的 `19000` 默认映射到所有宿主机网卡。PostgreSQL、Redis、MinIO Console、RSSHub 端口只绑定本机回环地址。
 
 - 在个人电脑上本机测试时，打开 `http://localhost:19091/pip/`。
 - 在有公网 IP 的服务器上，不要未经审查就开放 `19091` 或 `19000` 到公网。
-- 服务器部署应在网关后配置 TLS、域名、访问限制、代理超时和上传大小，并将数据库、Redis、Worker 和 MinIO 管理端口留在可信网络内。
+- 服务器部署应在网关后配置 TLS、域名、访问限制、代理超时和上传大小，并将数据库、Redis 和 MinIO 管理端口留在可信网络内。
 - MinIO 初始化服务默认设置了匿名下载策略。生产部署前应检查并改成符合业务权限要求的对象访问策略。
 
 公网和持久化的详细部署步骤见[部署指南](./docker/README.md)。
@@ -221,7 +215,7 @@ PostgreSQL / Redis / MinIO 健康
           ↓
 数据库 Schema 与种子数据初始化、MinIO Bucket 初始化
           ↓
-RSSHub / RSS-Bridge / 四个采集 Worker
+RSSHub
           ↓
 Pip Studio 应用启动
 ```
@@ -288,7 +282,7 @@ curl http://localhost:19091/pip/actuator/health
 5. 进入创作工作区，生成或手工编辑。
 6. 检查和保存最终作品。
 
-部分来源需要通过 RSSHub、RSS-Bridge、代理或解析 Worker 获取。服务健康只说明采集容器能运行，不代表每个上游平台都始终可访问。遵守来源网站条款、版权和个人信息要求。
+渠道由 RSSHub 提供，X 保留 FxTwitter 专用处理。路由的实际可用性取决于上游服务和凭据。遵守来源网站条款、版权和个人信息要求。
 
 ### 5. 添加公众号账号并创建草稿
 
@@ -330,7 +324,7 @@ curl http://localhost:19091/pip/actuator/health
 
 ## 系统架构
 
-Pip Studio 以模块化单体维护业务规则和数据边界，外部采集与解析能力以独立 Worker 部署。单机 Compose 将创作者前端静态产物打入 Spring Boot JAR，同一个 Web 服务在配置的 context path 下提供静态资源和 API。
+Pip Studio 以模块化单体维护业务规则和数据边界，渠道采集接入 RSSHub，X 保留专用处理。单机 Compose 将创作者前端静态产物打入 Spring Boot JAR，同一个 Web 服务在配置的 context path 下提供静态资源和 API。
 
 ```mermaid
 flowchart TB
@@ -346,8 +340,7 @@ flowchart TB
   AI --> PG
   Web --> Redis[("Redis · 会话、缓存、锁、队列")]
   Web --> MinIO[("MinIO · 图片、文件、任务产物")]
-  Web --> Sources["RSSHub / RSS-Bridge"]
-  Web --> Workers["Feedparser / Readability / Trafilatura / Browser"]
+  Web --> Sources["RSSHub / X"]
   Web --> Models["用户配置的模型 API"]
   Web --> WeChat["微信公众号草稿 API"]
 ```
@@ -392,7 +385,7 @@ Redis 不是业务数据的唯一事实源，MinIO 对象 key 不能替代数据
 - **默认部署**　Docker Compose 单机运行 PostgreSQL、Redis、MinIO、采集服务和 Pip Studio。
 - **本地开发**　Compose 启动依赖，由 IDEA 以 `dev` profile 运行 Spring Boot，并用 Vite 提供前端热更新。
 - **管理后台**　`web-admin/` 使用独立 pnpm 工作区构建，默认应用镜像不会自动构建或包含其静态文件。
-- **多实例**　架构使用 Redis、数据库租约和实例标识支持共享资源场景，但当前 Compose 是单机模板。多实例需要独立规划数据库、Redis、对象存储、网关、Worker 容量、唯一实例 ID 和备份。直接复制单机容器不构成高可用部署。
+- **多实例**　架构使用 Redis、数据库租约和实例标识支持共享资源场景，但当前 Compose 是单机模板。多实例需要独立规划数据库、Redis、对象存储、网关 、唯一实例 ID 和备份。直接复制单机容器不构成高可用部署。
 
 部署配置见[部署指南](./docker/README.md)。业务对象和模块边界见[系统架构设计](./docs/product-planning/02-系统架构设计.md)。
 
@@ -400,14 +393,14 @@ Redis 不是业务数据的唯一事实源，MinIO 对象 key 不能替代数据
 
 ### 开始开放访问前
 
-- 替换 Compose 中所有演示密码和 Worker Token，并同步修改所有对应服务。
+- 替换 Compose 中所有演示密码，并同步修改所有对应服务。
 - 为站点配置 HTTPS、访问日志和访问限制。检查应用、MinIO、管理端及模型配置的网络访问。
 - 检查 Compose 端口绑定。Pip Studio 和 MinIO API 当前默认映射到所有宿主机网卡。
 - Compose 的 MinIO 初始化服务默认授予匿名对象下载权限。生产环境应根据素材权限要求调整 Bucket 策略。
 - 为 `ACCOUNT_CREDENTIAL_ACTIVE_KEY_ID` 和对应 `ACCOUNT_CREDENTIAL_KEY_V1` 配置 AES-256-GCM 加密密钥。数据库中的账号 Secret 依赖原密钥解密。升级与恢复时须保留密钥。
 - 分别为 PostgreSQL、MinIO 对象和数据库凭据密钥建立备份与恢复流程。只备份数据库不足以恢复图片和文件。
 - 没有公网 HTTPS 回调和密钥配置时，不要启用 WebSub。
-- 隔离并限流 Browser Worker、代理及其他会访问外部网络的组件。
+- 隔离并限流 RSSHub、代理及其他会访问外部网络的组件。
 
 ### 备份和升级
 
@@ -425,7 +418,6 @@ Compose 将数据库、Redis、MinIO 和日志放入具名 Volume。更新容器
 | `src/main/java/com/pip/studio/module/` | Java 后端业务模块和 Controller。 |
 | `src/main/resources/` | Spring 配置、Mapper、提示词、模板和静态资源目录。 |
 | `sql/` | 按模块维护的 PostgreSQL Schema 与种子数据。 |
-| `workers/` | 热点 Feed 解析、正文提取与动态网页渲染 Worker。 |
 | `docker/` | 完整 Compose、应用 Dockerfile 和依赖调试配置。 |
 | `web-admin/` | 使用 pnpm 工作区的 Vben 管理后台。 |
 | `docs/product-planning/` | 产品规划、系统架构和前后端研发规范。 |

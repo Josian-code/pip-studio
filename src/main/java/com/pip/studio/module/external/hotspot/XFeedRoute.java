@@ -30,6 +30,13 @@ public record XFeedRoute(String fxUrl, String rssHubRoute) {
                 + (replies ? "/includeReplies=true" : ""));
     }
 
+    /** 普通 X 账号时间线的公开 Feed。带筛选参数的路由仍由 RSSHub 解释。 */
+    public static String publicXTimelineFeedUrl(String providerType, String route) {
+        if (!"rsshub".equals(providerType) || !route.startsWith("/twitter/user/")) return "";
+        XFeedRoute x = fromRssHub(route);
+        return x != null && !x.fxUrl().contains("?") ? x.fxUrl() : "";
+    }
+
     static XFeedRoute fromRssHub(String route) {
         if ("/twitter/trends".equals(route) || "/twitter/trends/1".equals(route)) {
             return new XFeedRoute("https://api.fxtwitter.com/2/trends", route);

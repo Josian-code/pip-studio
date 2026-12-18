@@ -56,7 +56,7 @@ public class TbInspirationChannel extends BaseEntity {
     @TableField("f_icon_storage_key")
     private String iconStorageKey;
 
-    @Schema(description = "真实来源类型：rss、json、html、custom；与执行模式分离")
+    @Schema(description = "真实来源类型：rss；与执行模式分离")
     @TableField("f_source_kind")
     private String sourceKind;
 
@@ -64,7 +64,7 @@ public class TbInspirationChannel extends BaseEntity {
     @TableField("f_hotlist_enabled")
     private Boolean hotlistEnabled;
 
-    @Schema(description = "是否进入订阅链路；source_kind=rss 可用，受控 Workspace 网页转 RSS 使用 source_kind=html 且 meta.htmlToRss=true")
+    @Schema(description = "是否进入订阅链路")
     @TableField("f_subscription_enabled")
     private Boolean subscriptionEnabled;
 
@@ -72,7 +72,7 @@ public class TbInspirationChannel extends BaseEntity {
     @TableField("f_recommended_inspiration_type")
     private String recommendedInspirationType;
 
-    @Schema(description = "目录类型：executable_channel、route_template、bridge_template、account_template")
+    @Schema(description = "目录类型：executable_channel、route_template、account_template")
     @TableField("f_entry_type")
     private String entryType;
 
@@ -84,11 +84,11 @@ public class TbInspirationChannel extends BaseEntity {
     @TableField("f_template_channel_id")
     private Long templateChannelId;
 
-    @Schema(description = "模板或不可变网页转 RSS 配方版本，普通频道使用 none")
+    @Schema(description = "模板版本，普通频道使用 none")
     @TableField("f_template_version")
     private String templateVersion;
 
-    @Schema(description = "模板实例参数或网页转 RSS 配方身份 SHA-256")
+    @Schema(description = "模板实例参数身份 SHA-256")
     @TableField("f_instance_parameter_hash")
     private String instanceParameterHash;
 
@@ -120,7 +120,7 @@ public class TbInspirationChannel extends BaseEntity {
     @TableField("f_collect_policy")
     private String collectPolicy;
 
-    @Schema(description = "采集模式：rss、json、html、adapter")
+    @Schema(description = "采集模式：rss")
     @TableField("f_collect_mode")
     private String collectMode;
 
@@ -136,7 +136,7 @@ public class TbInspirationChannel extends BaseEntity {
     @TableField("f_source_url")
     private String sourceUrl;
 
-    @Schema(description = "来源稳定身份 SHA-256；RSS 和网页转 RSS 都使用规范来源 URL")
+    @Schema(description = "来源稳定身份 SHA-256；使用规范 RSSHub 来源地址")
     @TableField("f_source_url_hash")
     private String sourceUrlHash;
 
@@ -160,7 +160,7 @@ public class TbInspirationChannel extends BaseEntity {
     @TableField("f_config_hash")
     private String configHash;
 
-    @Schema(description = "请求、解析、分页和字段映射配置")
+    @Schema(description = "RSSHub 路由和采集配置")
     @TableField(value = "f_config_json", typeHandler = PostgresJsonbTypeHandler.class)
     private String configJson;
 
@@ -248,7 +248,7 @@ public class TbInspirationChannel extends BaseEntity {
     @TableField("f_sort_weight")
     private Integer sortWeight;
 
-    @Schema(description = "参考项目、机构标签、customRss、htmlToRss 和配方版本等低频扩展信息")
+    @Schema(description = "参考项目、机构标签、customRss等低频扩展信息")
     @TableField(value = "f_meta_json", typeHandler = PostgresJsonbTypeHandler.class)
     private String metaJson;
 

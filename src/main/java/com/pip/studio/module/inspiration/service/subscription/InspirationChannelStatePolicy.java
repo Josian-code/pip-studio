@@ -10,8 +10,8 @@ import java.util.Set;
 public final class InspirationChannelStatePolicy {
 
     private static final String EXECUTABLE = "executable_channel";
-    private static final Set<String> TEMPLATES = Set.of("route_template", "account_template", "bridge_template");
-    private static final Set<String> COLLECT_MODES = Set.of("rss", "json", "html", "adapter");
+    private static final Set<String> TEMPLATES = Set.of("route_template", "account_template");
+    private static final Set<String> COLLECT_MODES = Set.of("rss");
 
     private InspirationChannelStatePolicy() {
     }

@@ -528,7 +528,6 @@ export function subscriptionTemplateAddress(
   preserveMissing: boolean
 ) {
   if (!item?.templateRoute) return "订阅地址由系统自动生成";
-  const providerType = String(item.templateProviderType || "").toLowerCase();
   const renderedValues = { ...values };
   try {
     const schema = JSON.parse(item.templateSchemaJson || "{}") as Record<string, unknown>;
@@ -550,7 +549,7 @@ export function subscriptionTemplateAddress(
     renderedValues,
     preserveMissing
   );
-  if (/^https?:\/\//i.test(renderedRoute)) {
+  if (item.templateProviderType === "fxtwitter" && /^https:\/\/(?:api\.)?fxtwitter\.com\//.test(renderedRoute)) {
     const query = buildSubscriptionTemplateFields(item)
       .filter((field) => field.transport === "query")
       .sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0)
@@ -559,13 +558,7 @@ export function subscriptionTemplateAddress(
       .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`);
     return query.length ? renderedRoute + (renderedRoute.includes("?") ? "&" : "?") + query.join("&") : renderedRoute;
   }
-  if (providerType === "rss-bridge") {
-    const query = Object.entries(values)
-      .filter(([, value]) => String(value || "").trim())
-      .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value.trim())}`)
-      .join("&");
-    return `rss-bridge://${renderedRoute.replace(/^\/+/, "")}${query ? `?${query}` : ""}`;
-  }
+  if (!renderedRoute.startsWith("/") || renderedRoute.startsWith("//")) return "订阅参数配置无效";
   return `rsshub://${renderedRoute.replace(/^\/+/, "")}`;
 }
 

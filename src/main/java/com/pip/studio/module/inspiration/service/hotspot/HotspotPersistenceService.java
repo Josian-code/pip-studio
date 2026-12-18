@@ -12,7 +12,6 @@ import com.pip.studio.common.enums.HotspotCollectModeEnum;
 import com.pip.studio.common.enums.HotspotCollectRecordStatusEnum;
 import com.pip.studio.common.util.JsonPayloads;
 import com.pip.studio.module.external.hotspot.HotspotFeedContentPolicy;
-import com.pip.studio.module.external.hotspot.HotspotMetricTextParser;
 import com.pip.studio.module.external.hotspot.HotspotTextSanitizer;
 import com.pip.studio.module.inspiration.model.dto.HotspotFetchedItem;
 import com.pip.studio.module.inspiration.model.dto.HotspotFetchResult;
@@ -3017,13 +3016,7 @@ public class HotspotPersistenceService {
                     .min(BigDecimal.ONE)
                     .setScale(4, RoundingMode.HALF_UP);
         }
-        return switch (collectMode(channel)) {
-            case "adapter" -> new BigDecimal("1.0000");
-            case "json" -> new BigDecimal("0.9700");
-            case "html" -> new BigDecimal("0.9000");
-            case "rss" -> new BigDecimal("0.8500");
-            default -> new BigDecimal("0.8000");
-        };
+        return new BigDecimal("0.8500");
     }
 
     private String mediaJson(HotspotFetchedItem row) {
@@ -3681,7 +3674,7 @@ public class HotspotPersistenceService {
 
     private String collectMode(TbInspirationChannel channel) {
         String mode = HotspotCollectModeEnum.normalize(channel == null ? "" : channel.getCollectMode());
-        return HotspotCollectModeEnum.isAllowedValue(mode) ? mode : HotspotCollectModeEnum.JSON.getValue();
+        return HotspotCollectModeEnum.isAllowedValue(mode) ? mode : HotspotCollectModeEnum.RSS.getValue();
     }
 
     private String adapterCode(TbInspirationChannel channel) {
@@ -3689,12 +3682,7 @@ public class HotspotPersistenceService {
         if (!code.isBlank()) {
             return code;
         }
-        return switch (collectMode(channel)) {
-            case "rss" -> "generic_rss";
-            case "html" -> "generic_html";
-            case "adapter" -> "generic_adapter";
-            default -> "generic_json";
-        };
+        return "generic_rss";
     }
 
     private String configHash(TbInspirationChannel channel) {

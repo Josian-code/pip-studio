@@ -147,7 +147,7 @@
                 COUNT(channel_id)::integer AS channel_count,
                 COUNT(channel_id) FILTER (WHERE entry_type = 'executable_channel')::integer AS executable_channel_count,
                 COUNT(channel_id) FILTER (
-                    WHERE entry_type IN ('route_template', 'bridge_template', 'account_template')
+                    WHERE entry_type IN ('route_template', 'account_template')
                 )::integer AS template_channel_count,
                 COUNT(channel_id) FILTER (WHERE hotlist_enabled = true)::integer AS configured_hotlist_channel_count,
                 COUNT(channel_id) FILTER (
@@ -169,7 +169,7 @@
                       AND compliance_status = 'allowed'
                       AND manual_required = false
                       AND (
-                          entry_type IN ('route_template', 'bridge_template', 'account_template')
+                          entry_type IN ('route_template', 'account_template')
                           OR (entry_type = 'executable_channel' AND followable = true)
                       )
                 )::integer AS available_subscription_channel_count,

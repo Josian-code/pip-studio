@@ -33,10 +33,9 @@ public final class InspirationConfigPolicy {
                     field("adminBatchGovernance.jobTimeoutSeconds", "后台批量操作", "整批处理时限（秒）", "一次批量操作允许运行的最长时间。到期停止继续处理，不撤销已经成功的渠道操作。", 3600, 300, 86400),
                     field("adminBatchGovernance.maxRetries", "后台批量操作", "最大尝试次数", "批量任务最多允许尝试执行多少次，包含第一次执行。与渠道故障后的定时自愈次数不同。", 2, 1, 5)),
             "subscription", List.of(
-                    field("userSourceCreationEnabled", "新增来源", "允许用户新增渠道", "前台新增总开关。关闭后不能通过 RSS 地址、参数模板、网页转换或 OPML 新增来源；已有订阅的阅读、更新、个人设置，以及订阅目录中已有的渠道和管理员工具不受影响。", true, 0, 0),
+                    field("userSourceCreationEnabled", "新增来源", "允许用户新增渠道", "前台新增总开关。关闭后不能通过 RSS 地址、参数模板或 OPML 新增来源；已有订阅的阅读、更新、个人设置，以及订阅目录中已有的渠道和管理员工具不受影响。", true, 0, 0),
                     field("opmlImportEnabled", "批量导入", "允许用户 OPML 导入", "允许前台批量导入订阅。仍受新增总开关约束；关闭后拒绝新预览和提交，排队及执行中的导入在下一项停止新增，已导入内容保留。OPML 导出不受影响。", true, 0, 0),
                     field("defaultRefreshIntervalSeconds", "新增来源", "新来源采集间隔（秒）", "新建 RSS 和网页来源默认多久更新一次，例如 1800 秒为 30 分钟。已有渠道及模板专属频率不会被修改。", 1800, 60, 86400),
-                    field("workspaceHtmlToRssEnabled", "新增来源", "允许用户网页转 RSS", "允许前台用户把普通网页转换为订阅源。关闭后禁止新增和预览，已有订阅与管理员工具不受影响。", true, 0, 0),
                     field("viewedSourcePriorityEnabled", "订阅更新", "优先更新正在阅读的订阅", "用户打开已订阅渠道时，短时间内优先安排它更新。关闭后不再新增阅读提速安排，已有安排自然到期；普通定时采集、手动刷新和已保存内容不受影响。", true, 0, 0),
                     field("opmlMaxFeeds", "批量导入", "单次 OPML 来源上限", "一次 OPML 文件导入最多包含多少个来源。预览和提交都会检查，调小可控制单次导入规模。", 5000, 1, 5000)),
             "reading", List.of(

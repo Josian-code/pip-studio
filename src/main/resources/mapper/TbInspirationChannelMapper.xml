@@ -266,7 +266,7 @@
             WHEN c.f_lifecycle_status = 'disabled' THEN 'disabled'
             WHEN c.f_lifecycle_status = 'candidate' THEN 'candidate'
             WHEN c.f_entry_type = 'executable_channel' AND c.f_lifecycle_status = 'paused' THEN 'paused'
-            WHEN COALESCE(c.f_entry_type, '') NOT IN ('executable_channel', 'route_template', 'account_template', 'bridge_template')
+            WHEN COALESCE(c.f_entry_type, '') NOT IN ('executable_channel', 'route_template', 'account_template')
                  OR COALESCE(c.f_lifecycle_status, '') NOT IN ('active', 'paused')
                  OR c.f_compliance_status IS DISTINCT FROM 'allowed'
                  OR c.f_config_status IS DISTINCT FROM 'ready'
@@ -536,7 +536,7 @@
         AND (
             c.f_entry_type = 'executable_channel'
             OR (
-                c.f_entry_type IN ('route_template', 'account_template', 'bridge_template')
+                c.f_entry_type IN ('route_template', 'account_template')
                 AND c.f_config_status = 'ready'
                 AND c.f_manual_required = false
             )
@@ -840,7 +840,7 @@
             JOIN tb_inspiration_platform p ON p.f_id = c.f_platform_id AND p.f_deleted = 0 AND p.f_catalog_visible
             JOIN v_inspiration_discovery_channel_topic topic ON topic.channel_id = c.f_id
             WHERE <include refid="discoverableSubscriptionChannel"/>
-              AND c.f_entry_type IN ('route_template', 'account_template', 'bridge_template')
+              AND c.f_entry_type IN ('route_template', 'account_template')
               AND NOT c.f_followable AND c.f_collect_policy = 'manual' AND c.f_collect_mode = 'rss'
               AND NOT p.f_nsfw
         ), distinct_feeds AS (
@@ -905,19 +905,12 @@
             CAST(c.f_template_schema_json AS text) AS template_schema_json,
             c.f_template_version AS template_version,
             COALESCE(
-                NULLIF(c.f_config_json::jsonb ->> 'feedUrlTemplate', ''),
-                NULLIF(c.f_config_json::jsonb ->> 'urlTemplate', ''),
+                CASE WHEN c.f_config_json ->> 'providerType' = 'fxtwitter' THEN c.f_config_json ->> 'feedUrlTemplate' END,
                 NULLIF(c.f_config_json::jsonb ->> 'routeTemplate', ''),
                 NULLIF(c.f_config_json::jsonb ->> 'route', ''),
                 ''
             ) AS template_route,
-            COALESCE(
-                NULLIF(c.f_config_json::jsonb ->> 'providerType', ''),
-                CASE
-                    WHEN c.f_entry_type = 'bridge_template' THEN 'rss-bridge'
-                    ELSE 'direct'
-                END
-            ) AS template_provider_type,
+            c.f_config_json ->> 'providerType' AS template_provider_type,
             COALESCE(
                 NULLIF(c.f_config_json::jsonb -> 'rsshubMetadata' ->> 'description', ''),
                 c.f_channel_description,
@@ -1002,14 +995,14 @@
                              AND c.f_compliance_status = 'allowed'
                              AND c.f_manual_required = false
                             THEN 0
-                        WHEN c.f_entry_type IN ('route_template', 'account_template', 'bridge_template')
+                        WHEN c.f_entry_type IN ('route_template', 'account_template')
                              AND c.f_config_status = 'ready'
                              AND c.f_compliance_status = 'allowed'
                              AND c.f_manual_required = false
                              AND c.f_lifecycle_status != 'disabled'
                              AND COALESCE(c.f_template_schema_json -> 'properties', '{}'::jsonb) = '{}'::jsonb
                             THEN 0
-                        WHEN c.f_entry_type IN ('route_template', 'account_template', 'bridge_template')
+                        WHEN c.f_entry_type IN ('route_template', 'account_template')
                              AND c.f_config_status = 'ready'
                              AND c.f_compliance_status = 'allowed'
                              AND c.f_manual_required = false

@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.pip.studio.common.code.Code;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.util.JsonPayloads;
-import com.pip.studio.module.external.hotspot.HotspotConfiguredEndpointResolver;
+import com.pip.studio.module.external.hotspot.XFeedRoute;
 import com.pip.studio.module.external.hotspot.HotspotFetchEvidenceException;
 import com.pip.studio.module.external.hotspot.HotspotUpstreamRateLimitException;
 import com.pip.studio.module.inspiration.model.dto.HotspotFetchChannelDTO;
@@ -47,8 +47,7 @@ public class InspirationTemplateSubscriptionService {
     // 可以被实例化的系统订阅模板类型。
     private static final Set<String> TEMPLATE_ENTRY_TYPES = Set.of(
             "route_template",
-            "account_template",
-            "bridge_template"
+            "account_template"
     );
     // 大括号和可选 URL 编码模板参数的匹配规则。
     private static final Pattern CURLY_PLACEHOLDER = Pattern.compile(
@@ -72,7 +71,6 @@ public class InspirationTemplateSubscriptionService {
     private final HotspotIdentityService identityService;
     private final InspirationCustomSubscriptionPersistenceService persistenceService;
     private final WorkspaceService workspaceService;
-    private final HotspotSubscriptionProviderProperties providerProperties;
 
     /**
      * 将系统 RSS 参数模板实例化为隐藏的共享频道，创建或复用用户关注，并触发首次采集。
@@ -97,14 +95,14 @@ public class InspirationTemplateSubscriptionService {
         PreparedTemplate prepared = prepare(context, form, true);
         if (prepared.result() == null) {
             return InspirationSourceRecognitionVO.builder().status("feed_pending").normalizedUrl(prepared.url())
-                    .suggestedName(prepared.name()).homeUrl(prepared.homeUrl()).sampleCount(0).htmlDiscovered(false)
+                    .suggestedName(prepared.name()).homeUrl(prepared.homeUrl()).sampleCount(0)
                     .message("上游暂时无法提供帖子。可以先订阅，后台会按采集计划重试。").build();
         }
         JsonNode metadata = prepared.metadata();
         return InspirationSourceRecognitionVO.builder()
                 .status("feed_ready").normalizedUrl(prepared.url()).suggestedName(prepared.name())
                 .description(metadata.path("description").asText("")).iconUrl(metadata.path("iconUrl").asText(""))
-                .homeUrl(prepared.homeUrl()).htmlDiscovered(false)
+                .homeUrl(prepared.homeUrl())
                 .recommendedType(InspirationChannelCatalogService.recommendedType(prepared.result().items()))
                 .sampleCount(prepared.result().items().size()).message("模板来源预览成功")
                 .samples(InspirationSourceSampleVO.from(prepared.result().items(), VALIDATION_SAMPLE_LIMIT)).build();
@@ -131,14 +129,12 @@ public class InspirationTemplateSubscriptionService {
         String instanceParametersJson = JsonPayloads.toJsonString(instanceParameters);
         String instanceParameterHash = identityService.sha256(instanceParametersJson);
         PreparedTemplate pending = null;
-        if (requestedUrl.startsWith("rsshub://") && !HotspotConfiguredEndpointResolver.publicXTimelineFeedUrl(
+        if (requestedUrl.startsWith("rsshub://") && !XFeedRoute.publicXTimelineFeedUrl(
                 renderedFeed.providerType(), "/" + requestedUrl.substring("rsshub://".length())).isEmpty()) {
             pending = new PreparedTemplate(template, normalizedRequestedUrl, channelName,
                     renderedHomeUrl(template, config, parameters), instanceParameterHash, instanceParametersJson, null);
             // 关注的是固定账号路由；保存时不再次请求刚预览过、可能正在限流的时间线。
             if (!preview) return pending;
-        } else if ("rsshub".equals(renderedFeed.providerType())) {
-            providerBaseUrl("rsshub");
         }
         HotspotFetchResult validation;
         try {
@@ -166,13 +162,7 @@ public class InspirationTemplateSubscriptionService {
                 && !JsonPayloads.parseJson(validation.diagnosticJson()).path("feedParsed").asBoolean(false)) {
             throw new BusinessException(Code.HOTSPOT_SOURCE_EMPTY_RESULT);
         }
-        String finalRequestUrl = JsonPayloads.textField(
-                JsonPayloads.parseJson(validation.diagnosticJson()),
-                "resolvedFeedUrl"
-        );
-        String normalizedUrl = identityService.canonicalSourceUrl(
-                !"direct".equals(renderedFeed.providerType()) || finalRequestUrl.isBlank()
-                        ? normalizedRequestedUrl : finalRequestUrl);
+        String normalizedUrl = normalizedRequestedUrl;
         JsonNode metadata = JsonPayloads.parseJson(validation.diagnosticJson()).path("feedMetadata");
         return new PreparedTemplate(template, normalizedUrl,
                 subject.isBlank() ? firstNotBlank(metadata.path("title").asText(""), channelName) : channelName,
@@ -292,11 +282,8 @@ public class InspirationTemplateSubscriptionService {
                 template.getTemplateSchemaJson(),
                 parameters, "/twitter/user/:id/:routeParams?".equals(config.path("routeTemplate").asText())
         );
-        String urlTemplate = firstNotBlank(
-                JsonPayloads.textField(config, "feedUrlTemplate"),
-                JsonPayloads.textField(config, "urlTemplate")
-        );
-        if (!urlTemplate.isBlank()) {
+        if ("fxtwitter".equals(config.path("providerType").asText())) {
+            String urlTemplate = JsonPayloads.textField(config, "feedUrlTemplate");
             String url = renderTemplate(urlTemplate, renderedParameters);
             JsonNode fields = requireObject(template.getTemplateSchemaJson()).path("properties");
             List<String> query = new ArrayList<>();
@@ -315,30 +302,13 @@ public class InspirationTemplateSubscriptionService {
         if (routeTemplate.isBlank()) {
             throw new BusinessException(Code.PARAM_VERIFY_FAILED);
         }
-        if (isHttpUrl(routeTemplate)) {
-            return new RenderedFeed(
-                    renderTemplate(routeTemplate, renderedParameters),
-                    "direct"
-            );
-        }
-        String providerType = providerType(template, config, routeTemplate);
-        if ("rss-bridge".equals(providerType)) {
-            providerBaseUrl(providerType);
-            ObjectNode bridgeParameters = JsonPayloads.objectNode();
-            parameters.forEach(bridgeParameters::put);
-            bridgeParameters.put("providerType", providerType);
-            ObjectNode bridgeConfig = HotspotSubscriptionProviderProperties.templateSourceConfig(
-                    "", "", config, bridgeParameters);
-            return new RenderedFeed(
-                    JsonPayloads.parseJson(providerProperties.resolveRuntimeConfig(
-                            JsonPayloads.toJsonString(bridgeConfig))).path("feedUrl").asText(""),
-                    providerType
-            );
+        if (!"rsshub".equals(config.path("providerType").asText()) || !routeTemplate.startsWith("/")) {
+            throw new BusinessException(Code.PARAM_VERIFY_FAILED);
         }
         String route = renderTemplate(routeTemplate, renderedParameters);
         return new RenderedFeed(
                 "rsshub://" + route.replaceAll("^/+", ""),
-                providerType
+                "rsshub"
         );
     }
 
@@ -369,29 +339,6 @@ public class InspirationTemplateSubscriptionService {
         Map<String, String> result = new TreeMap<>(parameters);
         result.put("routeParams", String.join("&", encoded));
         return result;
-    }
-
-    private String providerType(TbInspirationChannel template, JsonNode config, String routeTemplate) {
-        String configured = firstNotBlank(
-                JsonPayloads.textField(config, "runtimeProviderType"),
-                JsonPayloads.textField(config, "providerType")
-        ).toLowerCase();
-        if (Set.of("rsshub", "rss-bridge").contains(configured)) {
-            return configured;
-        }
-        if ("bridge_template".equals(clean(template.getEntryType()))
-                || !routeTemplate.startsWith("/")) {
-            return "rss-bridge";
-        }
-        return "rsshub";
-    }
-
-    private String providerBaseUrl(String providerType) {
-        String configured = clean(providerProperties.baseUrl(providerType));
-        if (configured.isBlank()) {
-            throw new BusinessException(Code.HOTSPOT_SUBSCRIPTION_PROVIDER_UNAVAILABLE);
-        }
-        return requirePublicUrl(identityService.canonicalSourceUrl(configured));
     }
 
     private String renderTemplate(String template, Map<String, String> parameters) {
