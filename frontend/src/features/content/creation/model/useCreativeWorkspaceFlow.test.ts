@@ -1133,6 +1133,37 @@ describe("real creative Runtime flow through typed API boundaries", () => {
     expect(mocks.create).toHaveBeenCalledOnce();
   });
 
+  it("shows one temporary message when hotspot AI preparation is rejected and reuses the work on retry", async () => {
+    useWorkspaceGeneration();
+    await mountSocialLaunch();
+    await adopted(input("social", "inspiration", "article"));
+    await settlePage();
+    await vi.waitFor(() => expect(runtime.modelLoading.value).toBe(false));
+    const { appMessage } = await vi.importActual<typeof import("@/shared/lib/notification")>("@/shared/lib/notification");
+    mocks.error.mockImplementationOnce(appMessage.error);
+    mocks.generationPrepare.mockRejectedValueOnce(Object.assign(new Error("Command 状态不正确"), { code: 22002 }));
+    vi.useFakeTimers();
+    primaryButton().click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mocks.generationPrepare).toHaveBeenCalledOnce();
+    expect(mocks.generationStart).not.toHaveBeenCalled();
+    expect(mocks.warning).not.toHaveBeenCalled();
+    expect(mocks.error).toHaveBeenCalledOnce();
+    expect(document.querySelectorAll("[data-pip-message-host] [role=alert]")).toHaveLength(1);
+    expect(document.body.textContent).toContain("AI 创作未能启动，工作稿已保留，请重试");
+    expect(document.body.textContent).not.toContain("Command 状态不正确");
+    expect(document.body.textContent).not.toContain("操作未完成，请核对当前条件");
+    expect(runtime.preparationError.value).toBe("");
+    expect(mocks.route.query["generationRequestId"]).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(document.querySelector("[data-pip-message-host] [role=alert]")).toBeNull();
+    expect(store.input.sources?.[0]?.hotspotItemId).toBe("73");
+    expect((await runtime.prepareGeneration()).kind).toBe("waiting");
+    await runtime.startGeneration();
+    expect(mocks.create).toHaveBeenCalledOnce();
+    expect(mocks.generationStart).toHaveBeenCalledOnce();
+  });
+
   async function startSourceCreation() {
     useWorkspaceGeneration();
     await mountSocialLaunch();

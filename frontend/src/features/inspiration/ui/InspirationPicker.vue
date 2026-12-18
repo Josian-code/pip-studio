@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import "./InspirationPicker.css";
+import "./InspirationWorkspaceView.css";
 import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useInfiniteScroll } from "@vueuse/core";
@@ -150,6 +152,3 @@ function itemId(item: CreationHotspotItem | InspirationCreationSubscriptionItem)
     </template>
   </InspirationSourceDetail>
 </template>
-
-<style src="./InspirationPicker.css"></style>
-<style src="./InspirationWorkspaceView.css"></style>

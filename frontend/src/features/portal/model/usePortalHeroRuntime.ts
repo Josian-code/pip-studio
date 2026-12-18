@@ -33,6 +33,7 @@ const HERO_DETAIL_ASPECT_RATIO = 1.6;
 const HERO_STICKY_MIN_HEIGHT_DESKTOP = 760;
 const HERO_STICKY_MIN_HEIGHT_MOBILE = 700;
 const HERO_ENTRANCE_DURATION = 1.38;
+const HERO_IMAGE_WAIT_MS = 1000;
 const HERO_ENTRANCE_CENTER_DURATION = 0.36;
 const HERO_ENTRANCE_SIDE_STEP = 0.15;
 const HERO_ENTRANCE_SIDE_WINDOW = 0.58;
@@ -307,6 +308,7 @@ export function mountPortalHeroRuntime(
     const metrics = readHeroLayoutMetrics();
     const centerPose = getHeroPose(0, metrics);
     const frame = expandedHeroFrame(metrics);
+    heroStageEl.style.setProperty("--stage-y", metrics.stageY);
     // 两层画布只在测量时定尺寸，滚动时仅改变 transform。
     cards.forEach((card) => {
       card.style.setProperty("--card-w", `${centerPose.width}vw`);
@@ -601,7 +603,6 @@ export function mountPortalHeroRuntime(
 
     heroEl.classList.toggle("is-scroll-driven", realtimeLayout && expand > 0.001 && !dragging);
     heroEl.style.setProperty("--hero-bottom-corner-opacity", String(smooth(clamp((expand - 0.84) / 0.16, 0, 1))));
-    heroStageEl.style.setProperty("--stage-y", metrics.stageY);
     heroCardsEl.classList.toggle("is-drag-disabled", !canNavigate);
     heroCopyEl.style.setProperty("--hero-copy-opacity", String(1 - copyFade));
     heroCopyEl.style.setProperty("--hero-copy-y", backgroundY + "px");
@@ -611,9 +612,7 @@ export function mountPortalHeroRuntime(
     cards.forEach((card, index) => {
       const baseOffset = cardOffset(index);
       const rawOffset = dragging ? circularCardOffset(index, virtualCenterIndex) : baseOffset;
-      const pose = getHeroPose(rawOffset, metrics);
-      const lockedPose = getHeroPose(baseOffset, metrics);
-      const interactivePose = dragging ? pose : lockedPose;
+      const interactivePose = getHeroPose(rawOffset, metrics);
       const committedActive = Math.abs(baseOffset) < 0.42;
       const visibleActive = Math.abs(rawOffset) < 0.42;
       const x = interactivePose.x;
@@ -675,37 +674,42 @@ export function mountPortalHeroRuntime(
         ? lerp(scaleY * (committedActive ? 0.96 : 0.88), scaleY, entranceReveal)
         : scaleY;
       const entranceOpacity = canPlayEntrance ? opacity * entranceReveal : opacity;
+      const wasActive = card.classList.contains("is-active-card");
       card.classList.toggle("is-active-card", committedActive);
-      const visualDepthOffset = dragging ? baseOffset : rawOffset;
-      card.dataset["depth"] = String(Math.min(3, Math.round(Math.abs(visualDepthOffset))));
-      card.style.setProperty("--detail-opacity", String(detailOpacity));
-      card.style.setProperty("--detail-media-opacity", String(detailMediaProgress));
-      card.style.setProperty("--detail-media-scale", String(lerp(1.018, 1, detailMediaProgress)));
-      card.style.setProperty("--detail-scrim-opacity", String(detailMediaProgress));
-      card.style.setProperty("--detail-copy-opacity", String(detailContentProgress));
-      card.style.setProperty("--detail-copy-y", lerp(24, 0, detailContentProgress) + "px");
-      card.style.setProperty("--detail-board-opacity", String(detailContentProgress));
-      card.style.setProperty("--detail-board-y", lerp(28, 0, detailContentProgress) + "px");
-      card.style.setProperty("--detail-board-scale", String(lerp(0.985, 1, detailContentProgress)));
-      card.style.setProperty("--detail-content-scale", String(activeContentScale));
-      card.style.setProperty("--shell-opacity", String(shellOpacity));
-      const shellScaleX = committedActive && !dragging ? activeScaleX : 1;
-      const shellScaleY = committedActive && !dragging ? activeScaleY : 1;
-      const sceneScale = Math.max(shellScaleX, shellScaleY);
-      card.style.setProperty("--shell-inverse-scale-x", String(1 / shellScaleX));
-      card.style.setProperty("--shell-inverse-scale-y", String(1 / shellScaleY));
-      card.style.setProperty("--scene-scale-x", String(sceneScale / shellScaleX));
-      card.style.setProperty("--scene-scale-y", String(sceneScale / shellScaleY));
+      card.classList.toggle("is-expanding", committedActive && expand > 0 && !dragging);
+      const depth = String(Math.min(3, Math.round(Math.abs(baseOffset))));
+      if (card.dataset["depth"] !== depth) card.dataset["depth"] = depth;
+      // 切换时重置上一张中心卡，其他侧卡只更新位置和透明度。
+      if (committedActive || wasActive) {
+        card.style.setProperty("--detail-opacity", String(detailOpacity));
+        card.style.setProperty("--detail-media-opacity", String(detailMediaProgress));
+        card.style.setProperty("--detail-media-scale", String(lerp(1.018, 1, detailMediaProgress)));
+        card.style.setProperty("--detail-scrim-opacity", String(detailMediaProgress));
+        card.style.setProperty("--detail-copy-opacity", String(detailContentProgress));
+        card.style.setProperty("--detail-copy-y", lerp(24, 0, detailContentProgress) + "px");
+        card.style.setProperty("--detail-board-opacity", String(detailContentProgress));
+        card.style.setProperty("--detail-board-y", lerp(28, 0, detailContentProgress) + "px");
+        card.style.setProperty("--detail-board-scale", String(lerp(0.985, 1, detailContentProgress)));
+        card.style.setProperty("--detail-content-scale", String(activeContentScale));
+        card.style.setProperty("--shell-opacity", String(shellOpacity));
+        const shellScaleX = committedActive && !dragging ? activeScaleX : 1;
+        const shellScaleY = committedActive && !dragging ? activeScaleY : 1;
+        const sceneScale = Math.max(shellScaleX, shellScaleY);
+        card.style.setProperty("--shell-inverse-scale-x", String(1 / shellScaleX));
+        card.style.setProperty("--shell-inverse-scale-y", String(1 / shellScaleY));
+        card.style.setProperty("--scene-scale-x", String(sceneScale / shellScaleX));
+        card.style.setProperty("--scene-scale-y", String(sceneScale / shellScaleY));
+      }
       card.style.zIndex = String(Math.round(interactivePose.z + (!dragging && committedActive ? 24 : 0)));
       card.style.opacity = String(entranceOpacity);
       card.style.pointerEvents =
         Math.abs(dragging ? rawOffset : baseOffset) < 1.25 && expand < 0.5 ? "auto" : committedActive ? "auto" : "none";
       card.style.transform =
-        "translate3d(calc(-50% + " +
+        "translate(calc(-50% + " +
         entranceX +
         "px), calc(-50% + " +
         entranceY +
-        "px), 0) scale(" +
+        "px)) scale(" +
         entranceScaleX +
         ", " +
         entranceScaleY +
@@ -937,12 +941,30 @@ export function mountPortalHeroRuntime(
   heroScrollState.progress = renderedHeroProgress;
   updateAll();
   if (heroEntranceState.progress < 1) {
+    const images = Array.from(heroCardsEl.querySelectorAll<HTMLImageElement>(".scene-art"));
     heroEntranceTween = gsap.to(heroEntranceState, {
+      paused: images.length > 0,
       progress: 1,
       duration: HERO_ENTRANCE_DURATION,
       ease: "power1.inOut",
       onUpdate: renderHeroScrollProgress,
     });
+    if (images.length) {
+      // 直接等待卡面元素解码，慢图不阻塞导航和交互。
+      let waiting = true;
+      const startEntrance = () => {
+        if (!waiting) return;
+        waiting = false;
+        window.clearTimeout(timer);
+        if (heroEntranceState.progress < 1) heroEntranceTween?.play();
+      };
+      const timer = window.setTimeout(startEntrance, HERO_IMAGE_WAIT_MS);
+      cleanupCallbacks.push(() => {
+        waiting = false;
+        window.clearTimeout(timer);
+      });
+      void Promise.allSettled(images.map((image) => image.decode())).then(startEntrance);
+    }
   }
 
   return () => {

@@ -3,6 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <style>
+      html.portal-starting, html.portal-starting body, html.portal-starting #app { background: #000; }
+    </style>
+    <script>
+      if (!location.hash || /^#\/(?:[?#]|$)/.test(location.hash)) {
+        document.documentElement.classList.add("portal-starting");
+      }
+    </script>
     <link rel="icon" type="image/png" href="%BASE_URL%assets/images/brand-assets/pip-brand-icon.png" />
     <title>Pip Studio</title>
   </head>

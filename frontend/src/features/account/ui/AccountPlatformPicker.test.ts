@@ -59,7 +59,7 @@ describe("平台入口搜索和悬浮动效", () => {
     expect(host.querySelectorAll(".account-platform-choice")).toHaveLength(3);
     expect(host.querySelector(".account-platform-group-label")).toBeNull();
     expect(host.querySelector('button[type="submit"]')?.classList.contains("app-button-primary-gradient")).toBe(true);
-    expect(pageWorkspacePlatforms).toHaveBeenCalledWith(expect.objectContaining({ onlyMine: false, size: 20, page: 1 }), expect.any(AbortSignal));
+    expect(pageWorkspacePlatforms).toHaveBeenCalledWith(expect.objectContaining({ onlyMine: false, size: 100, page: 1 }), expect.any(AbortSignal));
     vi.mocked(pageWorkspacePlatforms).mockResolvedValue({ records: [], totalCount: 0 });
     const input = host.querySelector<HTMLInputElement>("input")!;
     input.value = "公众号";

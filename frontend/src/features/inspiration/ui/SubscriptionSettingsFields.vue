@@ -30,22 +30,6 @@ const categoryId = useId();
       />
       <datalist :id="categoryId"><option v-for="category in categories" :key="category" :value="category" /></datalist>
     </label>
-    <label class="inspiration-subscription-setting-toggle">
-      <input
-        type="checkbox"
-        :checked="settings.isPrivate"
-        @change="settings = { ...settings, isPrivate: ($event.target as HTMLInputElement).checked }"
-      />
-      <span>私密订阅</span>
-    </label>
-    <label class="inspiration-subscription-setting-toggle">
-      <input
-        type="checkbox"
-        :checked="settings.hideFromTimeline"
-        @change="settings = { ...settings, hideFromTimeline: ($event.target as HTMLInputElement).checked }"
-      />
-      <span>从聚合时间线隐藏</span>
-    </label>
   </div>
 </template>
 
@@ -61,10 +45,6 @@ const categoryId = useId();
   min-width: 0;
   gap: 8px;
   font-size: 13px;
-}
-.inspiration-subscription-settings > .inspiration-subscription-setting-toggle {
-  display: flex;
-  align-items: center;
 }
 @media (width <= 540px) {
   .inspiration-subscription-settings {

@@ -461,7 +461,12 @@ export function useCreativeWorkspaceRuntime(options: { flushDocument?: () => boo
     return internalNavigation?.fullPath === fullPath && internalNavigation.epoch === epoch;
   }
   function notify(error: unknown) {
-    appMessage.error(error instanceof Error ? error.message : "操作未完成，请稍后重试");
+    const reason = error instanceof Error && "code" in error && Number(error.code) === 22002
+      && error.message === "Command 状态不正确"
+      ? "系统未能确认本次创作请求，请刷新页面后重试。"
+      : error instanceof Error ? error.message : "操作未完成，请稍后重试";
+    appMessage.error(reason);
+    return reason;
   }
   function applyCreationLaunchPreset() {
     if (route.query["briefId"] || route.query["itemId"] || route.query["inputVersionId"]
@@ -548,7 +553,9 @@ export function useCreativeWorkspaceRuntime(options: { flushDocument?: () => boo
       },
     });
   }
-  async function perform<T>(label: string, action: () => Promise<T>): Promise<T | undefined> {
+  async function perform<T>(
+    label: string, action: () => Promise<T>, onError: (error: unknown) => void = notify,
+  ): Promise<T | undefined> {
     if (navigationBusy.value || !available.value) return undefined;
     const original = epoch;
     busy.value = label;
@@ -558,11 +565,7 @@ export function useCreativeWorkspaceRuntime(options: { flushDocument?: () => boo
     try {
       return await action();
     } catch (error) {
-      if (epoch === original) {
-        if (store.input.creationMode === "social" && store.panel === "conditions")
-          preparationError.value = error instanceof Error ? error.message : "创作准备未完成，请核对后重试";
-        notify(error);
-      }
+      if (epoch === original) onError(error);
       return undefined;
     } finally {
       if (epoch === original) {
@@ -658,6 +661,7 @@ export function useCreativeWorkspaceRuntime(options: { flushDocument?: () => boo
       return { kind: "done", value: store.brief };
     });
     if (saved.kind !== "done" || store.dirty) {
+      if (saved.kind === "blocked" && saved.notified) return false;
       preparationError.value ||= saved.kind === "blocked" ? saved.reason : "保存尚未确认，已保留当前内容，请重试";
       return false;
     }
@@ -2006,7 +2010,16 @@ export function useCreativeWorkspaceRuntime(options: { flushDocument?: () => boo
     };
     const value = await mutate(
         "准备生成费用",
-        () => prepareCreativeGeneration(payload),
+        async () => {
+          try {
+            return await prepareCreativeGeneration(payload);
+          } catch (error) {
+            if (error instanceof Error && "code" in error && Number(error.code) === 22002) {
+              throw Object.assign(new Error("AI 创作未能启动，工作稿已保留，请重试。"), { code: error.code });
+            }
+            throw error;
+          }
+        },
         async (value) => {
           store.generation = value;
           await locate({ commandId: value.commandId });
@@ -2546,12 +2559,16 @@ export function useCreativeWorkspaceRuntime(options: { flushDocument?: () => boo
       return { kind: "blocked", reason: "当前操作尚不可执行，请核对权限和工作稿" };
     const ctx = context();
     const ticket = { current: ctx.current };
+    let failure = "";
     const result = await perform(label, async () => {
       activeFlow = ticket;
       try {
         const value = await action();
         ctx.check();
-        if (value.kind === "blocked") appMessage.warning(value.reason);
+        if (value.kind === "blocked" && !value.notified) {
+          appMessage.warning(value.reason);
+          return { ...value, notified: true };
+        }
         return value;
       } finally {
         if (activeFlow === ticket) {
@@ -2559,11 +2576,11 @@ export function useCreativeWorkspaceRuntime(options: { flushDocument?: () => boo
           documentFlowScope = null;
         }
       }
-    });
+    }, (error) => { failure = notify(error); });
     if (result) return result;
-    return pendingLabel.value || documentPersistence.pending.value
-      ? { kind: "waiting", reason: "recovery" }
-      : { kind: "blocked", reason: ctx.current() ? "操作未完成，请核对当前条件" : "创作上下文已变化" };
+    if (pendingLabel.value || documentPersistence.pending.value) return { kind: "waiting", reason: "recovery" };
+    if (failure) return { kind: "blocked", reason: failure, notified: true };
+    return { kind: "blocked", reason: ctx.current() ? "正在处理当前操作" : "创作上下文已变化" };
   }
   async function saveWorkForFlow(head: ContentRevisionWorkspace): Promise<FlowStepResult<ContentRevisionWorkspace>> {
     const ticket = activeFlow;
@@ -2631,7 +2648,7 @@ export function useCreativeWorkspaceRuntime(options: { flushDocument?: () => boo
     preparingEditor.value = true;
     store.panel = "conditions";
     const result = await flowActions.prepareEditor();
-    if (result.kind === "blocked") preparationError.value ||= result.reason;
+    if (result.kind === "blocked" && !result.notified) preparationError.value ||= result.reason;
     return result;
   }
   async function enterPreparedWork(reviewed: CreativeBriefSnapshot): Promise<FlowStepResult<ContentRevisionWorkspace>> {

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import "./InspirationPicker.css";
+import "./InspirationWorkspaceView.css";
 import { ref, watch } from "vue";
 import { AppButton, AppModal } from "@/shared/ui";
 import { formatInspirationFeedTime } from "../model/feed-presentation";
@@ -41,6 +43,3 @@ const { preview, title, sourceLabel, error } = useInspirationSourceDetail(props)
     </AppModal>
   </article>
 </template>
-
-<style src="./InspirationPicker.css"></style>
-<style src="./InspirationWorkspaceView.css"></style>

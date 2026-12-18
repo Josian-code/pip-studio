@@ -466,17 +466,15 @@ watch(() => props.workspaceId, () => {
           <div v-else-if="workspaceHasAccounts === false" class="settings-account-hub" aria-label="添加账号">
             <h2 v-if="!canManage">当前工作空间暂无账号</h2>
             <p v-if="!canManage">请联系工作空间管理员添加账号。</p>
-            <AccountPlatformPicker :title="canManage ? '选择平台，添加账号' : undefined" :workspace-id="workspaceId" :visible="!accountPickerOpen" :readonly="!canManage" @select="selectPlatformAccount" />
+            <AccountPlatformPicker class="account-platform-workspace" :title="canManage ? '选择平台，添加账号' : undefined" :workspace-id="workspaceId" :visible="!accountPickerOpen" :readonly="!canManage" @select="selectPlatformAccount" />
           </div>
         </template>
       </section>
 
       <AppModal v-model:open="accountPickerOpen" title="添加账号" width="min(1400px, calc(100vw - 32px))" centered :footer="null"
-        body-class="flex flex-col overflow-hidden">
+        class="flex flex-col" body-class="p-3 sm:px-9 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <template #header-content><span class="sr-only">添加账号</span></template>
-        <div class="settings-platform-picker">
-          <AccountPlatformPicker title="选择平台，添加账号" :workspace-id="workspaceId" :visible="accountPickerOpen" @select="selectPlatformAccount" />
-        </div>
+        <AccountPlatformPicker title="选择平台，添加账号" :workspace-id="workspaceId" :visible="accountPickerOpen" @select="selectPlatformAccount" />
       </AppModal>
 
       <AppModal :open="Boolean(pendingDelete)" title="删除账号" size="md" description="账号将从空间目录移除；已有作品、发送记录和已提交任务继续按原记录保留。"

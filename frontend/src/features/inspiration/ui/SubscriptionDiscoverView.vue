@@ -527,7 +527,6 @@ onMounted(async () => {
               <span>订阅地址</span>
               <AppInput v-model:value="addRssUrl" disabled />
             </label>
-            <p v-if="sourceRecognition?.description">{{ sourceRecognition.description }}</p>
             <SubscriptionTypePreview
               :selected-type="addRssType"
               :channel-name="sourceRecognition?.suggestedName"

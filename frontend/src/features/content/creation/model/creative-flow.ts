@@ -2,7 +2,7 @@
 export type FlowStepResult<T> =
   | { kind: "done"; value: T }
   | { kind: "waiting"; reason: "job" | "review" | "confirmation" | "recovery" }
-  | { kind: "blocked"; reason: string };
+  | { kind: "blocked"; reason: string; notified?: boolean };
 
 /** 仅为页面阶段，不创建第二套业务状态或数据库字段。 */
 export type CreativeFlowStage = "input" | "work" | "delivery";

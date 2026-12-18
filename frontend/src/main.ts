@@ -12,4 +12,7 @@ const app = createApp(App);
 
 setupStore(app);
 const router = setupRouter(app);
-void router.isReady().then(() => app.mount("#app"));
+void router.isReady().then(() => {
+  app.mount("#app");
+  document.documentElement.classList.remove("portal-starting");
+});

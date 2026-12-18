@@ -11,10 +11,6 @@ defineProps<{
 const ideaWaveBars = ["24px", "38px", "18px", "48px", "30px", "54px"] as const;
 const multimodalWaveBars = ["42px", "21px", "58px", "36px", "48px"] as const;
 
-function sceneStyle(asset: string): StyleValue {
-  return { "--scene-image": `url('${asset}')` };
-}
-
 function detailStyle(asset: string): StyleValue {
   return { "--detail-image": `url('${asset}')` };
 }
@@ -55,8 +51,8 @@ function getWaveBars(accent: PortalHeroCard["sceneAccent"]): readonly string[] {
           'has-asset',
           { 'is-full-card-scene': card.assetMode === 'full-card' },
         ]"
-        :style="sceneStyle(card.asset)"
       >
+        <img class="scene-art" :src="card.asset" alt="" draggable="false" />
         <div class="scene-grid"></div>
         <div class="ui-panel main"></div>
         <div class="ui-panel side-a"></div>

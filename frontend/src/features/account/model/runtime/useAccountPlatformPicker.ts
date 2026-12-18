@@ -17,7 +17,7 @@ interface PlatformDirectoryTarget {
 }
 
 /** 按统一目录分页；停用/缺失的已有平台由 onlyMine 查询保留。 */
-export function useAccountPlatformPicker(target: () => PlatformDirectoryTarget) {
+export function useAccountPlatformPicker(target: () => PlatformDirectoryTarget, pageSize = ACCOUNT_PLATFORM_PAGE_SIZE) {
   const records = ref<WorkspacePlatformSummary[]>([]);
   const query = ref("");
   const page = ref(1);
@@ -30,7 +30,7 @@ export function useAccountPlatformPicker(target: () => PlatformDirectoryTarget) 
   let timer: ReturnType<typeof setTimeout> | null = null;
   let disposed = false;
 
-  const hasMore = computed(() => page.value * ACCOUNT_PLATFORM_PAGE_SIZE < totalCount.value);
+  const hasMore = computed(() => page.value * pageSize < totalCount.value);
 
   async function fetchPage(nextPage: number, append = false) {
     const current = target();
@@ -54,12 +54,12 @@ export function useAccountPlatformPicker(target: () => PlatformDirectoryTarget) 
     try {
       const result = await pageWorkspacePlatforms({
         workspaceId: String(current.workspaceId), onlyMine: current.onlyMine,
-        page: nextPage, size: ACCOUNT_PLATFORM_PAGE_SIZE, query: query.value.trim(),
+        page: nextPage, size: pageSize, query: query.value.trim(),
         ...(current.status ? { status: current.status } : {}),
       }, signal);
       if (active !== revision || disposed) return;
       if (!append && !result.records.length && result.totalCount > 0 && nextPage > 1) {
-        page.value = Math.max(1, Math.ceil(result.totalCount / ACCOUNT_PLATFORM_PAGE_SIZE));
+        page.value = Math.max(1, Math.ceil(result.totalCount / pageSize));
         void load(); return;
       }
       records.value = append
@@ -85,7 +85,7 @@ export function useAccountPlatformPicker(target: () => PlatformDirectoryTarget) 
   function clearTimer() { if (timer) clearTimeout(timer); timer = null; }
   function search() { clearTimer(); page.value = 1; void load(); }
   function goTo(next: number) {
-    if (loading.value || next < 1 || next > Math.max(1, Math.ceil(totalCount.value / ACCOUNT_PLATFORM_PAGE_SIZE))) return;
+    if (loading.value || next < 1 || next > Math.max(1, Math.ceil(totalCount.value / pageSize))) return;
     clearTimer(); page.value = next; void load();
   }
   const targetKey = computed(() => {

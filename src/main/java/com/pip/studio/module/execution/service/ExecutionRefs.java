@@ -32,7 +32,8 @@ final class ExecutionRefs {
                 command.getRequestJson(),
                 command.getOperatingBriefSnapshotId(),
                 command.getPolicySnapshotJson(),
-                command.getQuotaReservationId(),
+                // 存储层的 0 与 NULL 均表示未预占；创作确认和任务执行只认实际预占 ID。
+                Long.valueOf(0L).equals(command.getQuotaReservationId()) ? null : command.getQuotaReservationId(),
                 command.getResultJson(),
                 command.getErrorCode(),
                 command.getErrorMessage(),

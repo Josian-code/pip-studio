@@ -93,7 +93,7 @@ describe("前台账号工作区", () => {
     creation.record.mockResolvedValue({ id: "2", workspaceId: "10", platformKey: "linkedin", name: "新账号", version: "1", identityVersion: 1 });
     creation.profile.mockRejectedValueOnce(new Error("画像读取暂时失败")).mockResolvedValue({
       workspaceId: "10", accountId: "2", identityVersion: 1, profileVersion: 1, schemaVersion: 3,
-      profile: {}, platformDeclaredContentTypes: [], platformContentDefaults: {},
+      profile: { constraints: { mustPreserve: [], avoidTerms: [] } }, platformDeclaredContentTypes: [], platformContentDefaults: {},
     });
     const { host, props, onCancel, onEdit, router, directory } = await mountView();
     const search = host.querySelector<HTMLInputElement>('.settings-account-search input')!;

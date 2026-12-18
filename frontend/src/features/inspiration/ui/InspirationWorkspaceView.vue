@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import "./InspirationWorkspaceView.css";
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ArrowUp, Check, FolderInput, Trash2 } from "lucide-vue-next";
@@ -283,5 +284,3 @@ onBeforeUnmount(() => {
     </AppButton>
   </AppTooltip>
 </template>
-
-<style src="./InspirationWorkspaceView.css"></style>

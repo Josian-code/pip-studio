@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue";
+import { appMessage } from "@/shared/lib/notification";
 import type { CreativeArticleWorkbenchActions } from "../model/creative-article-workbench";
 import {
   FileText,
@@ -219,7 +220,7 @@ async function enterEditor() {
         jobId: store.sourceJob.jobId, briefId: store.brief.briefId };
     }
     if (result.kind === "blocked") {
-      preparationError.value = result.reason;
+      if (!result.notified) appMessage.warning(result.reason);
       return;
     }
     if (result.kind === "waiting" && result.reason === "confirmation"

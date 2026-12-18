@@ -19,7 +19,7 @@ import java.time.LocalDateTime;
  * @param requestJson              请求 JSON
  * @param operatingBriefSnapshotId 运营上下文快照 ID
  * @param policySnapshotJson       策略快照 JSON
- * @param quotaReservationId       额度预占 ID
+ * @param quotaReservationId       额度预占 ID，未预占时统一为 null
  * @param resultJson               结果 JSON
  * @param errorCode                错误码
  * @param errorMessage             错误说明

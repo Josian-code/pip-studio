@@ -29,7 +29,6 @@
   gap: 16px;
   background: transparent;
   overflow: visible;
-  padding: 0 0 24px;
 }
 
 .settings-account-hub > h2 {
@@ -243,19 +242,6 @@
   color: rgb(15 23 42 / 56%);
   font-size: 14px;
   line-height: 20px;
-}
-
-.settings-platform-picker {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  max-height: min(72dvh, 720px);
-  padding: 0 12px 24px;
-}
-
-.settings-platform-picker .account-platform-picker,
-.settings-platform-picker .account-platform-stage {
-  min-height: 0;
 }
 
 .platform-directory-search,

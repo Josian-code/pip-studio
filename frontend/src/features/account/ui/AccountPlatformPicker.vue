@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
-import { useInfiniteScroll, usePreferredReducedMotion } from "@vueuse/core";
+import { useIntersectionObserver, usePreferredReducedMotion } from "@vueuse/core";
 import { gsap } from "gsap";
 import { Search } from "lucide-vue-next";
 import { PlatformLogo } from "@/entities/platform";
@@ -16,9 +16,10 @@ const props = defineProps<{ workspaceId: string | number | null | undefined; vis
 const emit = defineEmits<{ select: [platform: WorkspacePlatformSummary, configTab?: AccountConfigTab] }>();
 const directory = useAccountDirectoryStore();
 const selectedKey = ref("");
+// 按接口单页上限展示目录，超出时在页面或弹窗底部继续追加。
 const catalog = useAccountPlatformPicker(() => ({
   workspaceId: props.workspaceId, visible: props.visible, onlyMine: false, revision: directory.revision,
-}));
+}), 100);
 const { query } = catalog;
 const records = computed(() => catalog.records.value.map(platformDirectoryEntry));
 const selectedEntry = computed(() => records.value.find((entry) => entry.key === selectedKey.value));
@@ -39,11 +40,10 @@ watch(loading, (pending) => {
 });
 watch(() => [props.workspaceId, props.visible], () => { selectedKey.value = ""; query.value = ""; });
 const grid = ref<HTMLElement | null>(null);
-const viewport = ref<HTMLElement | null>(null);
-useInfiniteScroll(viewport, () => catalog.loadMore(), {
-  distance: 120,
-  canLoadMore: () => props.visible && !catalog.loading.value && !catalog.error.value && catalog.hasMore.value,
-});
+const more = ref<HTMLElement | null>(null);
+useIntersectionObserver(more, ([entry]) => {
+  if (entry?.isIntersecting && props.visible && !catalog.error.value) void catalog.loadMore();
+}, { rootMargin: "120px" });
 const reducedMotion = usePreferredReducedMotion();
 
 function resetLogos() {
@@ -82,8 +82,8 @@ function choose(key: string) {
       </label>
       <AppButton type="primary" html-type="submit" class="account-platform-search-button">搜索</AppButton>
     </form>
-    <div ref="viewport" class="account-platform-stage">
-      <h2 v-if="title" class="account-platform-title">{{ title }}</h2>
+    <h2 v-if="title" class="account-platform-title">{{ title }}</h2>
+    <div class="account-platform-stage">
       <div v-if="records.length" ref="grid" class="account-platform-picker-grid">
         <AppButton v-for="platform in records" :key="platform.key" type="text"
           class="account-platform-choice" :disabled="readonly || loading || !workspaceId"
@@ -98,6 +98,9 @@ function choose(key: string) {
         <p>{{ catalog.error.value }}</p>
         <AppButton @click="records.length ? catalog.loadMore() : catalog.load()">重新读取</AppButton>
       </div>
+      <div v-else-if="catalog.hasMore.value" ref="more">
+        <AppButton type="text" @click="catalog.loadMore">加载更多平台</AppButton>
+      </div>
       <p v-else-if="!records.length" class="account-platform-empty">{{ query.trim() ? "没有匹配的平台" : "暂无开放的平台" }}</p>
     </div>
     <p v-if="loading" class="account-platform-empty" role="status">正在读取平台配置</p>
@@ -109,24 +112,62 @@ function choose(key: string) {
 </template>
 
 <style scoped>
-.account-platform-picker { display: flex; flex: 1; flex-direction: column; gap: 24px; width: 100%; min-width: 0; }
-.account-platform-search { --studio-workspace-search-input-width: 288px; }
+.account-platform-picker {
+  --platform-title-gap: clamp(36px, 5dvh, 56px);
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+}
+.account-platform-workspace {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr auto 1fr;
+  container-type: inline-size;
+}
+.account-platform-workspace .account-platform-search,
+.account-platform-workspace .account-platform-title {
+  grid-area: 1 / 1;
+}
+.account-platform-workspace .account-platform-search { align-self: start; max-width: calc(50% - 124px); }
+.account-platform-workspace .account-platform-title { align-self: end; justify-self: center; margin-top: 0; }
+.account-platform-workspace .account-platform-stage { grid-row: 2; }
+.account-platform-search { --studio-workspace-search-input-width: 288px; margin: 0; }
 .account-platform-search-button { height: 42px; border-radius: var(--studio-ui-radius-pill); }
-.account-platform-stage { display: grid; max-height: min(62dvh, 640px); min-height: 240px; overflow-y: auto; align-content: start; justify-items: center; gap: 32px; padding: 24px 8px; }
-.account-platform-title { margin: 0; font-size: 22px; font-weight: 600; line-height: 30px; text-align: center; }
-.account-platform-picker-grid { display: grid; width: min(100%, 1400px); grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 32px 20px; }
-.account-platform-choice.app-button { display: flex; width: 100%; height: auto; min-height: 96px; min-width: 0; flex-direction: column; gap: 8px; padding: 8px 4px; border: 0; background: transparent; box-shadow: none; }
+.account-platform-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 16px;
+  padding: 0 8px;
+  container-type: inline-size;
+}
+.account-platform-title { margin: 24px 0 var(--platform-title-gap); font-size: 22px; font-weight: 600; line-height: 30px; text-align: center; }
+@container (width < 860px) {
+  .account-platform-workspace .account-platform-search { max-width: 100%; }
+  .account-platform-workspace .account-platform-title { margin-top: 58px; }
+}
+.account-platform-picker-grid {
+  --platform-logo-size: clamp(40px, 6dvh, 64px);
+  display: grid;
+  width: min(100%, 1400px);
+  grid-template-columns: repeat(auto-fill, minmax(min(86px, 100%), 1fr));
+  gap: clamp(16px, calc(8dvh - 42px), 40px) 12px;
+}
+@container (width >= 844px) {
+  .account-platform-picker-grid { grid-template-columns: repeat(9, minmax(0, 1fr)); }
+}
+.account-platform-choice.app-button { display: flex; width: 100%; height: auto; min-width: 0; flex-direction: column; gap: 6px; padding: 4px 0; border: 0; background: transparent; box-shadow: none; }
 .account-platform-choice.app-button:hover { background: transparent; box-shadow: none; }
 .account-platform-choice:focus-visible { outline: 2px solid var(--studio-ui-primary, #6755e8); outline-offset: 4px; }
 .account-platform-choice :deep(.platform-logo-vue),
-.account-platform-choice :deep(.platform-logo-vue.has-image[data-tone]) { width: 64px; height: 64px; border-radius: 0; background: transparent; box-shadow: none; transition: none; }
+.account-platform-choice :deep(.platform-logo-vue.has-image[data-tone]) { width: var(--platform-logo-size); height: var(--platform-logo-size); border-radius: 0; background: transparent; box-shadow: none; transition: none; }
 .account-platform-choice :deep(.platform-logo-vue.has-image img) { border-radius: 0; background: transparent; clip-path: none; object-fit: contain; }
 .account-platform-choice strong { max-width: 100%; overflow: hidden; font-size: 14px; font-weight: 500; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
 .account-platform-empty { margin: 0; padding: 24px 0; color: #68737d; font-size: 14px; line-height: 20px; text-align: center; }
-@media (width <= 1200px) {
-  .account-platform-picker-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-}
 @media (width <= 640px) {
-  .account-platform-picker-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px 8px; }
+  .account-platform-picker-grid { column-gap: 8px; }
 }
 </style>

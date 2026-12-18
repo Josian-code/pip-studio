@@ -94,8 +94,7 @@
   z-index: 18;
   width: 100%;
   height: min(70svh, 840px);
-  transform: translate3d(-50%, calc(-50% + var(--stage-y, 10svh)), 0);
-  will-change: transform;
+  transform: translate(-50%, calc(-50% + var(--stage-y, 10svh)));
 }
 
 .portal-home .hero-cards {
@@ -135,15 +134,13 @@
   box-shadow:
     0 52px 110px -38px rgb(0 0 0 / 58%),
     0 22px 62px -34px rgb(0 0 0 / 36%);
-  transform: translate3d(-50%, -50%, 0);
+  transform: translate(-50%, -50%);
   transform-origin: center center;
   transition:
     transform 680ms var(--ease),
     opacity 520ms var(--ease),
     box-shadow 520ms var(--ease);
-  backface-visibility: hidden;
   contain: layout paint;
-  will-change: transform, opacity;
 }
 
 .portal-home .hero-card[data-depth="2"] .card-head h2,
@@ -226,6 +223,14 @@
 .portal-home:not(.is-dragging) .hero.is-scroll-driven .hero-card,
 .portal-home:not(.is-dragging) .hero.is-scroll-driven .card-shell {
   transition-duration: 0ms;
+}
+
+/* 放大时让卡面和反向缩放的文字独立合成，避免每帧重绘整张大图。 */
+.portal-home .hero.is-scroll-driven .hero-card,
+.portal-home .hero-card.is-active-card .scene-art,
+.portal-home .hero-card.is-active-card .card-head,
+.portal-home .hero-card.is-active-card .scene-story {
+  will-change: transform, opacity;
 }
 
 .portal-home .hero-card::before {
@@ -353,37 +358,39 @@
     inset 0 -40px 80px rgb(0 0 0 / 26%);
 }
 
-.portal-home .product-scene.has-asset {
-  background: none;
+.portal-home .scene-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  transform: scale(var(--scene-scale-x, 1), var(--scene-scale-y, 1));
 }
 
 .portal-home .product-scene.has-asset::before {
   position: absolute;
   inset: 0;
+  z-index: 1;
   content: "";
+  pointer-events: none;
   background:
     radial-gradient(ellipse at 24% 18%, rgb(0 0 0 / 42%), transparent 34%),
     radial-gradient(ellipse at 80% 14%, rgb(0 0 0 / 42%), transparent 24%),
-    linear-gradient(0deg, rgb(0 0 0 / 30%) 0%, rgb(0 0 0 / 0%) 32%), var(--scene-image),
-    radial-gradient(circle at 18% 20%, rgb(236 70 255 / 16%), transparent 28%),
-    radial-gradient(circle at 84% 72%, rgb(74 163 255 / 16%), transparent 26%), #000;
-  background-position: center;
-  background-size: cover;
+    linear-gradient(0deg, rgb(0 0 0 / 30%) 0%, rgb(0 0 0 / 0%) 32%);
   box-shadow: inherit;
   transform: scale(var(--scene-scale-x, 1), var(--scene-scale-y, 1));
 }
 
 .portal-home .product-scene.is-full-card-scene::before {
-  background: var(--scene-image) center / cover no-repeat;
-  box-shadow: none;
+  display: none;
 }
 
 .portal-home .product-scene.has-asset .scene-grid,
 .portal-home .product-scene.has-asset .ui-panel,
 .portal-home .product-scene.has-asset .node-web,
 .portal-home .product-scene.has-asset .wave {
-  opacity: 0;
-  pointer-events: none;
+  display: none;
 }
 
 .portal-home .hero-card.is-full-card-asset .card-head,
@@ -735,11 +742,16 @@
   box-shadow: 0 8px 18px rgb(0 0 0 / 28%);
 }
 
+/* 只在展开期间绘制当前卡片的全尺寸详情。 */
+.portal-home .hero-card.is-expanding .detail-layer {
+  display: grid;
+}
+
 .portal-home .detail-layer {
   position: absolute;
   inset: clamp(22px, 3vw, 46px);
   z-index: 5;
-  display: grid;
+  display: none;
   grid-template-columns: minmax(260px, 0.85fr) minmax(360px, 1.15fr);
   gap: clamp(20px, 3vw, 44px);
   align-items: end;
@@ -757,7 +769,6 @@
   left: 50%;
   width: var(--detail-w, 100%);
   height: var(--detail-h, 100%);
-  display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: clamp(28px, 3vw, 56px);
   align-items: end;

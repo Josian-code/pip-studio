@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { LoaderCircle, Music2, Rss, Users } from "lucide-vue-next";
+import { LoaderCircle, Music2, Rss } from "lucide-vue-next";
 
 import { PlatformAvatar } from "@/entities/platform";
 import { AppAlert } from "@/shared/ui";
@@ -132,7 +132,6 @@ function previewItemKey(item: InspirationSubscriptionItem, index: number) {
         <div>
           <strong>{{ selectedTypeMeta?.label }}预览</strong>
         </div>
-        <Users aria-hidden="true" />
       </header>
 
       <div v-if="previewLoading" class="inspiration-channel-preview-state">

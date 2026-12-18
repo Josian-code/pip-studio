@@ -2,6 +2,7 @@ package com.pip.studio.module.execution.service;
 
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.pip.studio.common.code.Code;
+import com.pip.studio.common.enums.CreationModelSourceEnum;
 import com.pip.studio.common.enums.WorkspacePermissionEnum;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.module.execution.entity.TbJob;
@@ -10,6 +11,7 @@ import com.pip.studio.module.audit.service.AuditLogService;
 import com.pip.studio.module.billing.service.BillingService;
 import com.pip.studio.module.billing.model.dto.QuotaReservationRefDTO;
 import com.pip.studio.module.execution.model.dto.CommandRefDTO;
+import com.pip.studio.module.execution.model.dto.WorkspaceCreationPolicyDTO;
 import com.pip.studio.module.execution.model.form.CommandCreateForm;
 import com.pip.studio.module.execution.entity.TbCommandConfirmation;
 import com.pip.studio.module.execution.mapper.TbCommandConfirmationMapper;
@@ -28,6 +30,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -67,6 +71,34 @@ class CommandApplicationServiceTest {
     static void initMybatisPlusTableInfo() {
         initTableInfo(TbCommandRequest.class);
         initTableInfo(TbJob.class);
+    }
+
+    @Test
+    void workspaceCreationCanAwaitConfirmationWithoutReservingPlatformQuota() {
+        var context = context();
+        var policy = new WorkspaceCreationPolicyDTO(1, CreationModelSourceEnum.WORKSPACE, "a".repeat(64));
+        var stored = new AtomicReference<TbCommandRequest>();
+        when(workspaceApplicationService.isActiveMember(context.getWorkspaceId(), context.getOperatorUserId())).thenReturn(true);
+        when(commandRequestMapper.selectOne(any())).thenAnswer(invocation -> stored.get());
+        when(commandRequestMapper.insert(any(TbCommandRequest.class))).thenAnswer(invocation -> {
+            TbCommandRequest command = invocation.getArgument(0);
+            command.setId(701L);
+            stored.set(command);
+            return 1;
+        });
+
+        var service = service();
+        var command = service.createConfirmedWorkspaceCreationRef(context, 20L, "workspace-123", "{\"briefVersionId\":42}", policy);
+
+        assertThat(command.status()).isEqualTo(CommandService.STATUS_AWAITING_CONFIRMATION);
+        assertThat(command.activePlatformAccountId()).isEqualTo(20L);
+        assertThat(command.quotaReservationId()).isNull();
+        assertThat(service.workspaceCreationPolicy(command)).isEqualTo(policy);
+        verifyNoInteractions(billingApplicationService);
+        stored.get().setQuotaReservationId(123L);
+        assertThatThrownBy(() -> service.createConfirmedWorkspaceCreationRef(context, 20L, "workspace-123",
+                "{\"briefVersionId\":42}", policy)).isInstanceOf(BusinessException.class)
+                .extracting("codeInt").isEqualTo(Code.COMMAND_STATUS_INVALID.getCode());
     }
 
     @Test
