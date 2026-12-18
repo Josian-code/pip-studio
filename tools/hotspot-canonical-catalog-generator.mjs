@@ -4,11 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import {
-  INSPIRATION_TYPES,
-  classifyRecommendedInspirationType,
-} from "./hotspot-inspiration-type-classifier.mjs";
-import { applyChannelAvailabilityOverrides } from "./hotspot-channel-availability-overrides.mjs";
+import { INSPIRATION_TYPES } from "./hotspot-inspiration-type-classifier.mjs";
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const catalogPath = path.join(
@@ -27,41 +23,6 @@ const snapshotFromDevDatabase = process.argv.includes("--snapshot-from-dev-db");
 const SEED_INSERT_MAX_ROWS = 200;
 // 每条 INSERT 的 UTF-8 文本目标上限为 256 KiB；超限单行独立成批。
 const SEED_INSERT_MAX_BYTES = 256 * 1024;
-
-// 平台级安全标记只维护明确的成人内容平台，不能用“国外平台”推断 NSFW。
-const NSFW_PLATFORM_KEYS = new Set([
-  "0xxx",
-  "141jav",
-  "91porn",
-  "abskoop",
-  "dlsite",
-  "e-hentai",
-  "ehentai",
-  "fanbox",
-  "fansly",
-  "fantube",
-  "furaffinity",
-  "imxxz-cn",
-  "javbus",
-  "javdb",
-  "javis-me",
-  "javlibrary",
-  "javtiful",
-  "javtrailers",
-  "literotica",
-  "manyvids",
-  "missav",
-  "mox",
-  "nhentai",
-  "pornhub",
-  "projectjav",
-  "rule34",
-  "rule34paheal",
-  "rule34video",
-  "spankbang",
-  "xhamster",
-  "xvideos",
-]);
 
 const PLATFORM_COLUMNS = [
   ["f_id", "bigint"],
@@ -99,6 +60,7 @@ const CHANNEL_COLUMNS = [
   ["f_region_override", "varchar(32)"],
   ["f_language_override", "varchar(32)"],
   ["f_timezone_override", "varchar(64)"],
+  ["f_hotlist_catalog_visible", "boolean"],
   ["f_subscription_catalog_visible", "boolean"],
   ["f_followable", "boolean"],
   ["f_collect_policy", "varchar(32)"],
@@ -126,282 +88,8 @@ const CHANNEL_COLUMNS = [
   ["f_meta_json", "jsonb"],
 ];
 
-const BUILD_PROVENANCE_KEYS = new Set([
-  "referenceProject",
-  "referenceProjects",
-  "dailyHotRoutes",
-  "newsNowCoverage",
-  "foloCoverage",
-  "dailyHotCoverage",
-  "providerManaged",
-  "suggestedAction",
-  "validationStatus",
-  "validatedAt",
-  "validationReasonCode",
-  "validationEnvironment",
-  "validationInventoryKey",
-  "validationInventoryKeys",
-  "inventoryKey",
-  "inventoryKeys",
-  "sourceCandidates",
-  "originalChannelKey",
-  "foldedInstanceCount",
-  "mergedInventoryCount",
-  "capabilityNormalization",
-  "channelKind",
-  "directoryType",
-  "workbookHash",
-  "workbookSheet",
-  "workbookRowNumber",
-  "workbookLifecycle",
-  "generatedCatalog",
-  "foloCatalog",
-  "foloUrl",
-  "foloFeedIds",
-  "generatedFoloChannelCatalog",
-  "generatedFoloRsshubCatalog",
-  "rsshubMetadata",
-  "hotlistCapability",
-  "sourceKeys",
-  "catalogType",
-  "matchedRoute",
-  "concreteRoute",
-  "replacementFor",
-  "snapshotVersion",
-  "normalizedRouteTemplate",
-  "optionalProviderConfigKeys",
-  "requiredProviderConfigKeys",
-  "routeCount",
-  "rssChannelCount",
-  "hotlistChannelCount",
-  "inventoryChannelCount",
-  "sourcePlatformKeys",
-  "sourceCategoryKeys",
-  "categoryNames",
-  "categoryWeights",
-  "heatWeightBootstrapSource",
-  "heatWeightBootstrapVersion",
-  "heatCredibilitySource",
-  "runtimeImplementation",
-  "canonicalSourceUrl",
-  "mergedInventoryEvidence",
-  "runtimeEvidence",
-  "dataLevel",
-  "sourceStatus",
-  "sourceValidationStatus",
-  "diagnosticLabels",
-]);
-
 function sha256(value) {
   return crypto.createHash("sha256").update(value).digest("hex");
-}
-
-function cleanBuildProvenance(value) {
-  if (Array.isArray(value)) return value.map(cleanBuildProvenance);
-  if (value === null || typeof value !== "object") return value;
-  return Object.fromEntries(
-    Object.entries(value)
-      .filter(([key]) => !BUILD_PROVENANCE_KEYS.has(key))
-      .map(([key, child]) => [key, cleanBuildProvenance(child)]),
-  );
-}
-
-function canonicalChannelKey(value) {
-  return String(value ?? "")
-    .replace(/^folo-rsshub-/u, "rsshub-")
-    .replace(/^folo-direct-/u, "direct-")
-    .replace(/^folo-feed-/u, "direct-");
-}
-
-function text(value) {
-  return String(value ?? "").trim();
-}
-
-function booleanValue(value) {
-  if (typeof value === "boolean") return value;
-  const normalized = text(value).toLowerCase();
-  return normalized === "true" || normalized === "1" || normalized === "yes";
-}
-
-function values(value) {
-  return Array.isArray(value) ? value.map(text).filter(Boolean) : [];
-}
-
-function resolvedRoute(value) {
-  let route = text(value);
-  for (let index = 0; index < 2; index += 1) {
-    try {
-      const decoded = decodeURIComponent(route);
-      if (decoded === route) break;
-      route = decoded;
-    } catch {
-      break;
-    }
-  }
-  return route;
-}
-
-function containsRoutePlaceholder(value) {
-  const route = resolvedRoute(value);
-  return route.includes("*")
-    || /:[A-Za-z][A-Za-z0-9_-]*(?:[{][^}]*[}])?(?:[?])?/u.test(route)
-    || /[{][^}]+[}]/u.test(route)
-    || /[$][{][^}]+[}]/u.test(route);
-}
-
-function requiredProviderConfigKeys(compliance) {
-  return [...new Set([
-    ...values(compliance?.requiredConfigKeys),
-    ...values(compliance?.runtimeRequirements?.requiredConfigKeys),
-  ])].sort();
-}
-
-function channelProviderType(channel) {
-  return text(channel?.f_config_json?.providerType).toLowerCase();
-}
-
-function isTwitterEmbeddedTimeline(channel) {
-  const config = channel?.f_config_json || {};
-  return channelProviderType(channel) === "rsshub"
-    && text(config.route).startsWith("/twitter/user/")
-    && config.requiresInstantiation !== true;
-}
-
-function normalizeTwitterEmbeddedTimelineRequirements(compliance) {
-  const normalized = { ...(compliance || {}) };
-  const moveRequiredToOptional = (target) => {
-    if (!target || typeof target !== "object") return;
-    const required = values(target.requiredConfigKeys);
-    if (required.length === 0) return;
-    target.requiredConfigKeys = [];
-    target.optionalConfigKeys = [...new Set([
-      ...values(target.optionalConfigKeys),
-      ...required,
-    ])].sort();
-  };
-  moveRequiredToOptional(normalized);
-  if (normalized.runtimeRequirements && typeof normalized.runtimeRequirements === "object") {
-    normalized.runtimeRequirements = { ...normalized.runtimeRequirements };
-    moveRequiredToOptional(normalized.runtimeRequirements);
-  }
-  const validationStatus = text(normalized.validationStatus).toUpperCase();
-  if (!validationStatus || validationStatus.startsWith("PASS")) {
-    normalized.reasonCode = "rsshub_public_timeline_fallback";
-  }
-  return normalized;
-}
-
-function providerReadinessReason(channel, requiredConfigKeys) {
-  if (channelProviderType(channel) === "rss-bridge") return "rss_bridge_provider_not_provisioned";
-  if (requiredConfigKeys.length > 0) return "rsshub_provider_configuration_required";
-  return "";
-}
-
-function normalizeChannelAvailability(channel) {
-  const normalized = {
-    ...channel,
-    f_config_json: { ...(channel.f_config_json || {}) },
-    f_compliance_json: { ...(channel.f_compliance_json || {}) },
-    f_template_schema_json: { ...(channel.f_template_schema_json || {}) },
-  };
-  const route = text(normalized.f_config_json.route || normalized.f_config_json.routeTemplate);
-  const hasRoutePlaceholder = channelProviderType(normalized) === "rsshub"
-    && containsRoutePlaceholder(route);
-  const invalidConcreteRoute = normalized.f_entry_type === "executable_channel"
-    && channelProviderType(normalized) === "rsshub"
-    && hasRoutePlaceholder;
-
-  if (normalized.f_hotlist_enabled && normalized.f_collect_policy === "on_follow") {
-    normalized.f_collect_policy = "always";
-  }
-
-  // RSSHub top-feed snapshots occasionally contain unresolved route tokens. The matching
-  // route template remains in the catalog, so do not materialize a second invalid channel.
-  if (invalidConcreteRoute && text(normalized.f_channel_key).startsWith("rsshub-top-")) {
-    return null;
-  }
-  if (hasRoutePlaceholder) {
-    normalized.f_followable = false;
-    normalized.f_collect_policy = "manual";
-    normalized.f_lifecycle_status = "paused";
-    if (invalidConcreteRoute) {
-      normalized.f_entry_type = "route_template";
-      normalized.f_config_json.requiresInstantiation = true;
-    }
-  }
-
-  if (isTwitterEmbeddedTimeline(normalized)) {
-    normalized.f_compliance_json = normalizeTwitterEmbeddedTimelineRequirements(
-      normalized.f_compliance_json,
-    );
-  }
-  const requiredConfigKeys = requiredProviderConfigKeys(normalized.f_compliance_json);
-  const readinessReason = providerReadinessReason(normalized, requiredConfigKeys);
-  if (normalized.f_entry_type === "executable_channel" && readinessReason) {
-    normalized.f_followable = false;
-    normalized.f_collect_policy = "manual";
-    normalized.f_lifecycle_status = "paused";
-    normalized.f_manual_required = true;
-    normalized.f_manual_required_reason = readinessReason;
-    normalized.f_compliance_json = {
-      ...normalized.f_compliance_json,
-      validationStatus: "REQUIRES_SERVER_CONFIGURATION",
-      reasonCode: readinessReason,
-      providerType: channelProviderType(normalized),
-      requiredConfigKeys,
-    };
-  }
-  return normalized;
-}
-
-function enrichCatalog(catalog) {
-  const platformsById = new Map(
-    catalog.platforms.map((platform) => {
-      const currentPlatform = { ...platform };
-      const legacyDefaultRegion = currentPlatform.f_default_region;
-      delete currentPlatform.f_default_region;
-      delete currentPlatform.f_default_language;
-      delete currentPlatform.f_default_timezone;
-      delete currentPlatform.f_lifecycle_status;
-      return [String(platform.f_id), {
-        ...currentPlatform,
-        f_access_region: text(platform.f_access_region)
-          || (text(legacyDefaultRegion) === "domestic" ? "domestic" : "foreign"),
-        f_nsfw: platform.f_nsfw == null
-          ? NSFW_PLATFORM_KEYS.has(text(platform.f_platform_key))
-          : booleanValue(platform.f_nsfw),
-        f_catalog_visible: platform.f_catalog_visible == null
-          ? true
-          : booleanValue(platform.f_catalog_visible),
-      }];
-    }),
-  );
-  const platforms = [...platformsById.values()];
-  const channels = catalog.channels
-    .map(normalizeChannelAvailability)
-    .filter(Boolean);
-  const payload = {
-    schemaVersion: catalog.schemaVersion,
-    platforms,
-    channels: channels.map((channel) => ({
-      ...channel,
-      f_recommended_inspiration_type: classifyRecommendedInspirationType(
-        channel,
-        platformsById.get(String(channel.f_platform_id)),
-      ).type,
-    })),
-  };
-  return { ...payload, catalogHash: sha256(JSON.stringify(payload)) };
-}
-
-function cleanReferenceCopy(value) {
-  return String(value ?? "")
-    .replace(/\bFolo\b/giu, "")
-    .replace(/\bDailyHotApi\b/giu, "")
-    .replace(/\bNewsNow\b/giu, "")
-    .replace(/\s{2,}/gu, " ")
-    .replace(/\s+([，。；：、])/gu, "$1")
-    .trim();
 }
 
 function queryJson(sql) {
@@ -415,7 +103,7 @@ function queryJson(sql) {
       "pip_studio",
       "-d",
       "pip_studio",
-      "-At",
+      "-XqAt",
       "-v",
       "ON_ERROR_STOP=1",
       "-c",
@@ -427,54 +115,36 @@ function queryJson(sql) {
 }
 
 function snapshotCatalog() {
-  const capabilityCondition = "c.f_deleted = 0 AND c.f_source_scope = 'system' "
-    + "AND (c.f_hotlist_enabled = true OR c.f_subscription_enabled = true "
-    + "OR COALESCE(c.f_meta_json ->> 'catalogOnly', 'false') = 'true')";
+  // Read both sets in one statement. Platform membership is independent of channel count.
+  // Only project seed fields, excluding user-created instances and collection state.
   const platformColumns = PLATFORM_COLUMNS.map(([column]) => `p.${column}`).join(", ");
-  const channelColumns = CHANNEL_COLUMNS.map(([column]) => `c.${column}`).join(", ");
-  const platforms = queryJson(`
-    SELECT COALESCE(jsonb_agg(to_jsonb(seed) ORDER BY seed.f_platform_key), '[]'::jsonb)::text
-    FROM (
-      SELECT ${platformColumns}
-      FROM tb_inspiration_platform p
-      WHERE p.f_deleted = 0
-        AND EXISTS (
-          SELECT 1
+  const channelColumns = CHANNEL_COLUMNS.map(([column]) => (
+    column === "f_meta_json" ? "c.f_meta_json - 'collectionRuntime' AS f_meta_json" : `c.${column}`
+  )).join(", ");
+  const { platforms, channels } = queryJson(`
+    SELECT json_build_object(
+      'platforms', (
+        SELECT json_agg(to_jsonb(seed) ORDER BY seed.f_platform_key)
+        FROM (
+          SELECT ${platformColumns}, p.f_logo_source_url
+          FROM tb_inspiration_platform p
+          WHERE p.f_deleted = 0
+        ) seed
+      ),
+      'channels', (
+        SELECT json_agg(to_jsonb(seed) ORDER BY seed.f_channel_key)
+        FROM (
+          SELECT ${channelColumns}
           FROM tb_inspiration_channel c
-          WHERE c.f_platform_id = p.f_id
-            AND ${capabilityCondition}
-        )
-    ) seed
-  `).map((row) => ({ ...row, f_meta_json: cleanBuildProvenance(row.f_meta_json) }));
-  const channels = queryJson(`
-    SELECT COALESCE(jsonb_agg(to_jsonb(seed) ORDER BY seed.f_channel_key), '[]'::jsonb)::text
-    FROM (
-      SELECT ${channelColumns}
-      FROM tb_inspiration_channel c
-      WHERE ${capabilityCondition}
-    ) seed
-  `).map((row) => {
-    const duplicateUpsertFailure = String(row.f_manual_required_reason || "")
-      .includes("ON CONFLICT DO UPDATE command cannot affect row a second time");
-    return {
-      ...row,
-      f_channel_key: canonicalChannelKey(row.f_channel_key),
-      f_channel_name: cleanReferenceCopy(row.f_channel_name),
-      f_channel_description: cleanReferenceCopy(row.f_channel_description),
-      f_lifecycle_status: duplicateUpsertFailure ? "active" : row.f_lifecycle_status,
-      f_manual_required: duplicateUpsertFailure ? false : row.f_manual_required,
-      f_manual_required_reason: duplicateUpsertFailure ? "none" : row.f_manual_required_reason,
-      f_template_schema_json: cleanBuildProvenance(row.f_template_schema_json),
-      f_config_json: cleanBuildProvenance(row.f_config_json),
-      f_compliance_json: cleanBuildProvenance(row.f_compliance_json),
-      f_meta_json: cleanBuildProvenance(row.f_meta_json),
-    };
-  });
-  const payload = {
-    schemaVersion: "canonical-inspiration-channel-catalog-v1",
-    platforms,
-    channels,
-  };
+          WHERE c.f_deleted = 0 AND c.f_source_scope = 'system'
+            AND c.f_workspace_id IS NULL AND c.f_creator_user_id IS NULL
+            AND COALESCE(c.f_meta_json ->> 'templateInstance', 'false') <> 'true'
+        ) seed
+      )
+    )::text
+  `);
+  const payload = { schemaVersion: "canonical-inspiration-channel-catalog-v1", platforms, channels };
+  validateCatalog(payload);
   return { ...payload, catalogHash: sha256(JSON.stringify(payload)) };
 }
 
@@ -494,12 +164,15 @@ function loadCatalog() {
   if (catalog.catalogHash !== sha256(JSON.stringify(payload))) {
     throw new Error("Canonical channel catalog hash mismatch");
   }
-  const enrichedCatalog = enrichCatalog(applyChannelAvailabilityOverrides(catalog));
-  validateCatalog(enrichedCatalog);
-  return enrichedCatalog;
+  // Availability, classification and repaired URLs are already materialized in the snapshot.
+  validateCatalog(catalog);
+  return catalog;
 }
 
 function validateCatalog(catalog) {
+  if (!catalog.platforms?.length || !catalog.channels?.length) {
+    throw new Error("Empty inspiration catalog");
+  }
   const platformIds = new Set();
   const platformKeys = new Set();
   for (const platform of catalog.platforms) {
@@ -514,6 +187,13 @@ function validateCatalog(catalog) {
   const executableSubscriptionSourceHashes = new Map();
   const templateInstances = new Map();
   for (const channel of catalog.channels) {
+    if (channel.f_source_scope !== "system" || channel.f_meta_json?.templateInstance
+        || channel.f_meta_json?.workspacePrivate || channel.f_meta_json?.collectionRuntime) {
+      throw new Error("Runtime channel data cannot be seeded");
+    }
+    if (channel.f_hotlist_enabled && channel.f_collect_policy === "on_follow") {
+      throw new Error(`Hotlist cannot require a follow: ${channel.f_channel_key}`);
+    }
     if (channelIds.has(channel.f_id) || channelKeys.has(channel.f_channel_key)) {
       throw new Error(`Duplicate channel seed: ${channel.f_channel_key}`);
     }
@@ -524,9 +204,10 @@ function validateCatalog(catalog) {
       const catalogOnly = channel.f_meta_json?.catalogOnly === true;
       if (!catalogOnly
           || channel.f_followable
+          || channel.f_hotlist_catalog_visible
           || channel.f_subscription_catalog_visible
           || channel.f_collect_policy !== "manual"
-          || !["paused", "restricted", "disabled"].includes(channel.f_lifecycle_status)) {
+          || !["active", "paused", "restricted", "disabled"].includes(channel.f_lifecycle_status)) {
         throw new Error(`Invalid catalog-only channel: ${channel.f_channel_key}`);
       }
     }

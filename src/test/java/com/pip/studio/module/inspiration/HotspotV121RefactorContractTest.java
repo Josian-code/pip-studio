@@ -91,7 +91,7 @@ class HotspotV121RefactorContractTest {
                 .contains("channel.f_hotlist_enabled ? \"always\" : \"on_follow\"")
                 .contains("enforceHotlistCollectionPolicy");
         assertThat(canonicalGenerator)
-                .contains("normalized.f_hotlist_enabled && normalized.f_collect_policy === \"on_follow\"")
+                .contains("channel.f_hotlist_enabled && channel.f_collect_policy === \"on_follow\"")
                 .contains("function channelGroup(channel)")
                 .contains("if (channel.f_hotlist_enabled) return \"hotlist\";");
     }
@@ -108,11 +108,13 @@ class HotspotV121RefactorContractTest {
                 .contains("\"contentPath\": \"target.excerpt\"")
                 .contains("\"f_channel_key\": \"catalog-hot-baidu-tv-ranking-a9564fa95294\"")
                 .contains("\"contentSelector\": \"[class*='desc_']\"");
-        assertThat(hotlistSeed)
-                .contains("'zhihu-hot'")
-                .contains("\"contentPath\":\"target.excerpt\",\"contentFormat\":\"text\"")
-                .contains("'catalog-hot-baidu-tv-ranking-a9564fa95294'")
-                .contains("\"contentSelector\":\"[class*=''desc_'']\",\"contentFormat\":\"text\"");
+        // PostgreSQL jsonb can serialize keys in a different order. Check each mapping on its own row.
+        assertThat(hotlistSeed.lines().filter(row -> row.contains("'zhihu-hot'")).toList())
+                .singleElement().asString()
+                .contains("\"contentPath\":\"target.excerpt\"", "\"contentFormat\":\"text\"");
+        assertThat(hotlistSeed.lines().filter(row -> row.contains("'catalog-hot-baidu-tv-ranking-a9564fa95294'")).toList())
+                .singleElement().asString()
+                .contains("\"contentSelector\":\"[class*=''desc_'']\"", "\"contentFormat\":\"text\"");
     }
 
     @Test

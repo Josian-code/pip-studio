@@ -74,7 +74,7 @@
 
 - `direct-summary.json`、`direct-failures.csv`：首轮直连 Feed 审计基线。
 - `rsshub-summary.json`、`rsshub-failures.csv`：首轮 RSSHub 审计基线。
-- `verification/channel-availability-overrides.json`：当前可用性、来源修复和失败状态的权威覆盖清单。
+- [`channel-availability-overrides.json`](./channel-availability-overrides.json) 保存当时的可用性、来源修复和失败状态，现库快照已取代该批覆盖数据。
 - `canonical-channel-catalog.json`：统一平台和渠道目录；目录生成器将可用性覆盖投影到渠道 SQL。
 - `sql/inspiration/04_channel_hotlist.sql`、`05_channel_subscription.sql`、`06_channel_template.sql`：数据库最终渠道投影。
 

@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const catalogPath = path.join(
   rootDir,
-  "docs/product-planning/data/hotspot-reference-coverage/platform-logo-catalog.json",
+  "docs/product-planning/data/hotspot-reference-coverage/canonical-channel-catalog.json",
 );
 const platformLogoSqlPath = path.join(
   rootDir,
@@ -29,10 +29,13 @@ function loadCatalog() {
     throw new Error(`Platform logo catalog not found: ${catalogPath}`);
   }
   const catalog = JSON.parse(fs.readFileSync(catalogPath, "utf8"));
-  if (catalog.schemaVersion !== "hotspot-platform-logo-catalog-v2") {
+  if (catalog.schemaVersion !== "canonical-inspiration-channel-catalog-v1") {
     throw new Error(`Unsupported platform logo catalog: ${catalog.schemaVersion}`);
   }
-  const platforms = Array.isArray(catalog.platforms) ? catalog.platforms : [];
+  const platforms = catalog.platforms.map((row) => ({
+    platformKey: row.f_platform_key,
+    assetUrl: row.f_logo_source_url || defaultAssetUrl,
+  }));
   const keys = new Set();
   for (const platform of platforms) {
     const platformKey = text(platform.platformKey);
@@ -45,13 +48,13 @@ function loadCatalog() {
     }
     keys.add(platformKey);
   }
-  if (catalog.platformCount !== platforms.length || platforms.length === 0) {
-    throw new Error(
-      `Invalid platform logo catalog count: ${catalog.platformCount}/${platforms.length}`,
-    );
+  if (platforms.length === 0) {
+    throw new Error("Empty platform logo catalog");
   }
   return {
-    ...catalog,
+    platformCount: platforms.length,
+    localAssetCount: new Set(platforms.map((platform) => platform.assetUrl)).size,
+    defaultFallbackPlatformCount: platforms.filter((row) => row.assetUrl === defaultAssetUrl).length,
     platforms: platforms.sort(
       (left, right) => text(left.platformKey).localeCompare(text(right.platformKey)),
     ),
@@ -60,11 +63,7 @@ function loadCatalog() {
 
 function logoRows(platforms) {
   return platforms.map((platform) => (
-    `    (${sqlText(platform.platformKey)}, ${sqlText(platform.assetUrl)}, `
-    + `${sqlText(platform.homeUrl || "")}, ${sqlText(platform.resolvedHost || "")}, `
-    + `${sqlText(platform.qualityTier || "unknown")}, `
-    + `${Number(platform.width || 0)}, ${Number(platform.height || 0)}, `
-    + `${platform.hotspotReady ? "true" : "false"})`
+    `    (${sqlText(platform.platformKey)}, ${sqlText(platform.assetUrl)})`
   )).join(",\n");
 }
 
@@ -76,13 +75,7 @@ BEGIN;
 
 CREATE TEMP TABLE tmp_platform_logo_catalog_seed (
     f_platform_key varchar(128),
-    f_logo_source_url text,
-    f_home_url text,
-    f_resolved_host text,
-    f_quality_tier varchar(32),
-    f_logo_width integer,
-    f_logo_height integer,
-    f_hotspot_ready boolean
+    f_logo_source_url text
 ) ON COMMIT DROP;
 
 INSERT INTO tmp_platform_logo_catalog_seed VALUES
@@ -91,28 +84,12 @@ ${logoRows(catalog.platforms)};
 UPDATE tb_inspiration_platform target
 SET f_logo_source_url = seed.f_logo_source_url,
     f_logo_storage_key = NULL,
-    f_home_url = CASE
-        WHEN COALESCE(NULLIF(BTRIM(seed.f_home_url), ''), '') <> ''
-            THEN seed.f_home_url
-        ELSE target.f_home_url
-    END,
-    f_meta_json = COALESCE(target.f_meta_json, '{}'::jsonb)
-        || jsonb_build_object(
-            'platformLogo',
-            jsonb_build_object(
-                'version', 'hotspot-platform-logo-catalog-v2',
-                'sourceKind', 'local_catalog',
-                'resolvedHost', seed.f_resolved_host,
-                'qualityTier', seed.f_quality_tier,
-                'width', seed.f_logo_width,
-                'height', seed.f_logo_height,
-                'hotspotReady', seed.f_hotspot_ready
-            )
-        ),
     f_update_time = CURRENT_TIMESTAMP
 FROM tmp_platform_logo_catalog_seed seed
 WHERE target.f_platform_key = seed.f_platform_key
-  AND target.f_deleted = 0;
+  AND target.f_deleted = 0
+  AND COALESCE(NULLIF(BTRIM(target.f_logo_source_url), ''), '') = ''
+  AND COALESCE(NULLIF(BTRIM(target.f_logo_storage_key), ''), '') = '';
 
 UPDATE tb_inspiration_platform target
 SET f_logo_source_url = ${sqlText(defaultAssetUrl)},
@@ -128,15 +105,8 @@ SET f_logo_source_url = ${sqlText(defaultAssetUrl)},
         ),
     f_update_time = CURRENT_TIMESTAMP
 WHERE target.f_deleted = 0
-  AND (
-      COALESCE(NULLIF(BTRIM(target.f_logo_source_url), ''), '')
-          NOT LIKE 'assets/images/platform-logos/%'
-      OR NOT EXISTS (
-          SELECT 1
-          FROM tmp_platform_logo_catalog_seed seed
-          WHERE seed.f_platform_key = target.f_platform_key
-      )
-  );
+  AND COALESCE(NULLIF(BTRIM(target.f_logo_source_url), ''), '') = ''
+  AND COALESCE(NULLIF(BTRIM(target.f_logo_storage_key), ''), '') = '';
 
 DO $$
 DECLARE
@@ -147,12 +117,18 @@ BEGIN
     INTO missing_logo_count
     FROM tb_inspiration_platform platform
     WHERE platform.f_deleted = 0
+      AND EXISTS (SELECT 1 FROM tmp_platform_logo_catalog_seed seed
+                  WHERE seed.f_platform_key = platform.f_platform_key)
+      AND COALESCE(BTRIM(platform.f_logo_storage_key), '') = ''
       AND COALESCE(NULLIF(BTRIM(platform.f_logo_source_url), ''), '') = '';
 
     SELECT count(*)
     INTO remote_logo_count
     FROM tb_inspiration_platform platform
     WHERE platform.f_deleted = 0
+      AND EXISTS (SELECT 1 FROM tmp_platform_logo_catalog_seed seed
+                  WHERE seed.f_platform_key = platform.f_platform_key)
+      AND COALESCE(BTRIM(platform.f_logo_storage_key), '') = ''
       AND COALESCE(NULLIF(BTRIM(platform.f_logo_source_url), ''), '')
           NOT LIKE 'assets/images/platform-logos/%';
 
@@ -188,6 +164,6 @@ console.log(JSON.stringify({
   checkOnly,
   platformCount: catalog.platformCount,
   localAssetCount: catalog.localAssetCount,
-  defaultFallbackPlatformCount: catalog.acquisitionSummary?.defaultFallbackPlatformCount || 0,
+  defaultFallbackPlatformCount: catalog.defaultFallbackPlatformCount,
   platformLogoSqlPath,
 }, null, 2));

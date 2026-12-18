@@ -95,9 +95,16 @@ class HotspotSchemaScriptTest {
             assertThat(start).isNotNegative();
             assertThat(migration).contains(schema.substring(start, schema.indexOf(';', start) + 1));
         }
-        int assignments = initData.indexOf("WITH reviewed(topic_key, channel_ids) AS");
-        assertThat(assignments).isNotNegative();
-        assertThat(migration).contains(initData.substring(assignments, initData.indexOf(';', assignments) + 1));
+        // Existing databases still need the backfill. Fresh databases load the reviewed
+        // topics directly from the catalog without replaying an older list of channel IDs.
+        assertThat(migration).contains("WITH reviewed(topic_key, channel_ids) AS",
+                "jsonb_build_object('discoveryTopic', a.topic_key)");
+        assertThat(initData).doesNotContain("WITH reviewed(topic_key, channel_ids) AS");
+        for (String file : Set.of("05_channel_subscription.sql", "06_channel_template.sql")) {
+            assertThat(Files.readString(Path.of("sql/inspiration", file)))
+                    .contains("\"discoveryTopic\":")
+                    .doesNotContain("\"templateInstance\":true", "\"workspacePrivate\":true", "\"collectionRuntime\":");
+        }
     }
 
     @Test
@@ -502,7 +509,9 @@ class HotspotSchemaScriptTest {
         );
         assertThat(catalogSql)
                 .contains("BEGIN GENERATED PLATFORM LOGO CATALOG")
-                .contains("'weibo-news'")
+                .contains("'weibo-hot'")
+                .contains("f_hotlist_catalog_visible")
+                .doesNotContain("'weibo-news'")
                 .contains("'rsshub-")
                 .contains("'direct-")
                 .doesNotContain("tb_inspiration_industry_relation")
