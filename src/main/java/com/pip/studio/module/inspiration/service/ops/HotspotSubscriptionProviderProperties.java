@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.pip.studio.common.util.JsonPayloads;
 import com.pip.studio.module.external.hotspot.HotspotConfiguredEndpointResolver;
+import com.pip.studio.module.external.hotspot.XFeedRoute;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
@@ -103,15 +104,24 @@ public class HotspotSubscriptionProviderProperties {
      */
     public ResolvedProviderConfig resolveRuntimeProviderConfig(String rawConfigJson) {
         JsonNode parsed = JsonPayloads.parseJson(rawConfigJson);
-        if (!(parsed instanceof ObjectNode config)
-                || config.path("requiresInstantiation").asBoolean(false)
-                || hasDirectFeedUrl(config)) {
+        if (!(parsed instanceof ObjectNode config) || config.path("requiresInstantiation").asBoolean(false)) {
             return new ResolvedProviderConfig(
                     JsonPayloads.blankDefault(rawConfigJson, "{}"),
                     "",
                     0,
                     0
             );
+        }
+        if (hasDirectFeedUrl(config)) {
+            XFeedRoute x = XFeedRoute.fromFx(config.path("fxTwitterFeed").asText(""), config.path("feedUrl").asText(""));
+            if (x == null || normalizedOrigin(baseUrl("rsshub")).isBlank()
+                    || !HotspotConfiguredEndpointResolver.bridgeRouteAllowed(config, x.rssHubRoute())) {
+                return new ResolvedProviderConfig(rawConfigJson, "", 0, 0);
+            }
+            // 仅运行时组合两个请求，模板实例的原始地址与订阅身份保持不变。
+            config = config.deepCopy().retain("sourceName", "sourceTimezone", "maxResponseBytes", "feedParserPolicy",
+                    "fetchCheckpoint", "fxTwitterFeed", "fxTwitterCount");
+            config.put("providerType", "rsshub").put("route", x.rssHubRoute()).put("fxTwitterPrimaryUrl", x.fxUrl());
         }
         String providerType = firstNotBlank(
                 JsonPayloads.textField(config, "runtimeProviderType"),
@@ -124,7 +134,8 @@ public class HotspotSubscriptionProviderProperties {
         );
         String route = firstNotBlank(JsonPayloads.textField(config, "route"), JsonPayloads.textField(config, "routeTemplate"));
         String publicFeed = HotspotConfiguredEndpointResolver.publicXTimelineFeedUrl(providerType, route);
-        if (!publicFeed.isEmpty() && explicitBaseUrl.isBlank() && !config.has("bridge")
+        if (!publicFeed.isEmpty() && normalizedOrigin(baseUrl(providerType)).isBlank()
+                && explicitBaseUrl.isBlank() && !config.has("bridge")
                 && HotspotConfiguredEndpointResolver.bridgeRouteAllowed(config, route)) {
             // 旧 RSSHub 检查点包含请求地址和缓存标记，只能复用当前 Feed 的检查点。
             ObjectNode direct = config.deepCopy().retain("sourceName", "sourceTimezone", "maxResponseBytes", "feedParserPolicy");

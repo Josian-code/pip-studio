@@ -47,6 +47,7 @@ import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminBatchJob
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminBatchPreviewVO;
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminBatchPolicyVO;
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminBatchResultPageVO;
+import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminRecoveryProgressVO;
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminConfigProfileVO;
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminDependencyVO;
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminIssueVO;
@@ -430,6 +431,13 @@ public class InspirationNewsAdminController {
     ) {
         CurrentUserIdentity user = requireAdmin(session);
         return BaseResultFactory.creatSuccessResult(inspirationAdminJobFacade.submitBatch(form, user.userId()));
+    }
+
+    @Operation(summary = "查询最近一次渠道批量恢复进度")
+    @GetMapping("/batch/recovery/latest")
+    public BaseResult<InspirationAdminRecoveryProgressVO> latestRecovery(HttpSession session) {
+        requireAdmin(session);
+        return BaseResultFactory.creatSuccessResult(inspirationAdminQueryFacade.latestRecovery());
     }
 
     /**

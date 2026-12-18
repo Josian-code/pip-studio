@@ -20,6 +20,7 @@ public class InspirationAdminBatchResultPageVO {
     String jobMessage;
     String traceId;
     String action;
+    InspirationAdminRecoveryProgressVO recoveryProgress;
     String artifactStatus;
     String paginationMode;
     Integer total;

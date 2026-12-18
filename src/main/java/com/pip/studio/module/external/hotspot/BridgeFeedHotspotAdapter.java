@@ -2,6 +2,8 @@ package com.pip.studio.module.external.hotspot;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.pip.studio.common.code.Code;
+import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.enums.HotspotCollectModeEnum;
 import com.pip.studio.common.enums.HotspotChannelBlockedStageEnum;
 import com.pip.studio.common.util.JsonPayloads;
@@ -101,6 +103,13 @@ class BridgeFeedHotspotAdapter {
                     bridgeDiagnostic(bridgeConfig, "missing_endpoint")
             );
         }
+        if ("rsshub".equals(bridgeConfig.bridgeType()) && !JsonPayloads.text(safeChannel.trustedPrivateNetworkOrigin()).isEmpty()) {
+            XFeedRoute x = XFeedRoute.fromFx(config.path("fxTwitterFeed").asText(""), config.path("fxTwitterPrimaryUrl").asText(""));
+            if (x == null) x = XFeedRoute.fromRssHub(bridgeConfig.route());
+            if (x != null && x.rssHubRoute().equals(bridgeConfig.route())) {
+                return fetchX(safeChannel, (ObjectNode) config, bridgeConfig, x, limit);
+            }
+        }
         HotspotSourceConfigContext sourceContext = HotspotSourceConfigContext.from(safeChannel, config, bridgeConfig.endpointUrl());
         String feedRawConfig = delegatedFeedConfig(sourceContext, bridgeConfig.endpointUrl(), config);
         var primary = new HotspotFetchChannelDTO(
@@ -114,25 +123,7 @@ class BridgeFeedHotspotAdapter {
                 safeChannel.trustedProviderResponseTimeoutMillis(),
                 safeChannel.trustedProviderRequestTimeoutMillis()
         );
-        String publicFeed = HotspotConfiguredEndpointResolver.publicXTimelineFeedUrl(bridgeConfig.bridgeType(), bridgeConfig.route());
-        boolean publicTimeline = !publicFeed.isEmpty() && !JsonPayloads.text(safeChannel.trustedPrivateNetworkOrigin()).isEmpty();
-        String usedEndpoint = bridgeConfig.endpointUrl();
-        HotspotFetchResult feedResult;
-        try {
-            feedResult = feedAdapter.fetch(primary, limit);
-        } catch (HotspotFetchEvidenceException ex) {
-            if (!publicTimeline || ex.statusCode() != 503) throw ex;
-            feedResult = null;
-        }
-        if (publicTimeline && (feedResult == null || (!feedResult.notModified() && feedResult.items().isEmpty()))) {
-            usedEndpoint = publicFeed;
-            // 镜像使用独立的 RSS 阅读器请求，不转发主源的凭据、缓存校验头或内网信任。
-            var mirrorConfig = JsonPayloads.objectNode().put("feedUrl", usedEndpoint);
-            mirrorConfig.putObject("headers").put("User-Agent", "Pip-Studio/1.0 (RSS reader)");
-            feedResult = feedAdapter.fetch(new HotspotFetchChannelDTO(primary.sourceKey(), primary.sourceName(),
-                    primary.collectMode(), "", mirrorConfig.toString(),
-                    primary.sourceTimezone()), limit);
-        }
+        HotspotFetchResult feedResult = feedAdapter.fetch(primary, limit);
         return bridgeResult(
                 safeChannel,
                 feedResult.items(),
@@ -145,9 +136,53 @@ class BridgeFeedHotspotAdapter {
                 bridgeDiagnostic(
                         bridgeConfig,
                         feedResult.partial() ? "route_failed" : "allowed",
-                        feedResult.diagnosticJson(), usedEndpoint
+                        feedResult.diagnosticJson()
                 )
         );
+    }
+
+    /** 每次从 FxTwitter 开始，只有本次请求失败或为空才尝试一次受信 RSSHub。 */
+    private HotspotFetchResult fetchX(HotspotFetchChannelDTO channel, ObjectNode config, BridgeConfig bridge,
+                                     XFeedRoute x, int limit) {
+        ObjectNode common = config.deepCopy().retain("sourceName", "sourceTimezone", "maxResponseBytes", "feedParserPolicy");
+        ObjectNode fx = common.deepCopy().put("feedUrl", x.fxUrl()).put("referer", x.fxUrl());
+        fx.put("fxTwitterFeed", x.rssHubRoute().startsWith("/twitter/trends") ? "trends" : "rss");
+        fx.putObject("headers").put("User-Agent", "Pip-Studio/1.0 (RSS reader)");
+        JsonNode checkpoint = config.path("fetchCheckpoint");
+        if (x.fxUrl().equals(checkpoint.path("resolvedFeedUrl").asText())) fx.set("fetchCheckpoint", checkpoint);
+        int count = config.path("fxTwitterCount").asInt(0);
+        int cap = count > 0 ? (limit > 0 ? Math.min(count, limit) : count) : limit;
+        var primary = new HotspotFetchChannelDTO(channel.sourceKey(), channel.sourceName(), "rss", "",
+                fx.toString(), channel.sourceTimezone());
+        String reason;
+        try {
+            var result = feedAdapter.fetch(primary, cap);
+            if (result.notModified() || !result.items().isEmpty()) return result;
+            reason = "empty";
+        } catch (HotspotFetchEvidenceException ex) {
+            int status = ex.statusCode();
+            if (status >= 400 && status < 500 && status != 404 && status != 408 && status != 429) throw ex;
+            reason = "http_" + status;
+        } catch (HotspotUpstreamRateLimitException ex) {
+            reason = "http_429";
+        } catch (BusinessException ex) {
+            if (ex.getCodeInt() != Code.HOTSPOT_SOURCE_REQUEST_FAILED.getCode()
+                    && ex.getCodeInt() != Code.HOTSPOT_SOURCE_PARSE_FAILED.getCode()) throw ex;
+            reason = "fetch_or_parse_failed";
+        }
+        // 不复用 FxTwitter 的条件请求头；备用响应也不能覆盖下次请求的主地址和检查点。
+        common.put("feedUrl", bridge.endpointUrl()).put("fxTwitterFeed", "rss");
+        var secondary = new HotspotFetchChannelDTO(channel.sourceKey(), channel.sourceName(), "rss", "",
+                common.toString(), channel.sourceTimezone(), channel.trustedPrivateNetworkOrigin(),
+                channel.trustedProviderResponseTimeoutMillis(), channel.trustedProviderRequestTimeoutMillis());
+        var result = feedAdapter.fetch(secondary, cap);
+        if (result.items().isEmpty()) throw new BusinessException(Code.HOTSPOT_SOURCE_EMPTY_RESULT);
+        var diagnostic = (ObjectNode) JsonPayloads.parseJson(result.diagnosticJson());
+        diagnostic.remove(List.of("outputCheckpoint", "webSub", "redirectChain", "permanentRedirectUrl",
+                "configuredRequestUrl", "finalRequestUrl"));
+        diagnostic.put("resolvedFeedUrl", x.fxUrl()).put("failoverUsed", true).put("failoverReason", reason)
+                .put("usedEndpoint", "rsshub:/" + x.rssHubRoute());
+        return result.withDiagnosticJson(diagnostic.toString());
     }
 
     private BridgeConfig bridgeConfig(JsonNode config) {
@@ -205,22 +240,22 @@ class BridgeFeedHotspotAdapter {
     }
 
     private ObjectNode bridgeDiagnostic(BridgeConfig config, String routeStatus) {
-        return bridgeDiagnostic(config, routeStatus, "{}", config.endpointUrl());
+        return bridgeDiagnostic(config, routeStatus, "{}");
     }
 
     private ObjectNode bridgeDiagnostic(
             BridgeConfig config,
             String routeStatus,
-            String feedDiagnosticJson, String usedEndpoint
+            String feedDiagnosticJson
     ) {
         ObjectNode diagnostic = JsonPayloads.objectNode();
         diagnostic.put("bridgeKey", config.bridgeKey());
         diagnostic.put("bridgeType", config.bridgeType());
         diagnostic.put("bridgeRoute", config.route());
         diagnostic.put("bridgeInstanceUrl", config.instanceUrl());
-        diagnostic.put("usedEndpoint", usedEndpoint);
+        diagnostic.put("usedEndpoint", config.endpointUrl());
         diagnostic.put("routeStatus", JsonPayloads.blankDefault(routeStatus, "unknown"));
-        diagnostic.put("failoverUsed", !config.endpointUrl().equals(usedEndpoint));
+        diagnostic.put("failoverUsed", false);
         JsonNode feedDiagnostic = JsonPayloads.parseJson(feedDiagnosticJson);
         if (feedDiagnostic != null && feedDiagnostic.isObject()) {
             diagnostic.set("feedDiagnostic", feedDiagnostic);

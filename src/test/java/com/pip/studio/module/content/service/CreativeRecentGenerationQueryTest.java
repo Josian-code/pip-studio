@@ -46,11 +46,14 @@ class CreativeRecentGenerationQueryTest {
     void onlyLoadsWorksReferencedByRealGenerationAndPreservesExecutionOrder() {
         var first = row(40L); var second = row(41L);
         when(jobs.listCreativeGenerationRecords(context, null, null, 3)).thenReturn(List.of(
-                new CreativeGenerationRecordRefDTO(41L, time), new CreativeGenerationRecordRefDTO(40L, time.minusSeconds(1)),
-                new CreativeGenerationRecordRefDTO(39L, time.minusSeconds(2))));
+                new CreativeGenerationRecordRefDTO(41L, 9007199254740993L, time),
+                new CreativeGenerationRecordRefDTO(40L, null, time.minusSeconds(1)),
+                new CreativeGenerationRecordRefDTO(39L, 499L, time.minusSeconds(2))));
         when(items.listCreativeRecordsByIds(20L, 1, List.of(41L, 40L), 120)).thenReturn(List.of(first, second));
         var page = service.list(context, CreativeRecordKindEnum.WORK, 2, null, null, true);
         assertThat(page.records()).extracting(CreativeRecordSummaryDTO::getRecordId).containsExactly(41L, 40L);
+        var view = com.pip.studio.module.content.model.vo.CreativeRecordPageVO.from(page);
+        assertThat(view.records()).extracting(record -> record.commandId()).containsExactly("9007199254740993", null);
         assertThat(page.hasMore()).isTrue();
         assertThat(page.nextUpdatedAt()).isEqualTo(time.minusSeconds(1));
         assertThat(page.nextRecordId()).isEqualTo(40L);
@@ -62,7 +65,7 @@ class CreativeRecentGenerationQueryTest {
     @Test
     void deletedOnlyPageStillAdvancesAndEmptyHistoryNeverQueriesAllWorks() {
         when(jobs.listCreativeGenerationRecords(context, null, null, 2)).thenReturn(List.of(
-                new CreativeGenerationRecordRefDTO(40L, time), new CreativeGenerationRecordRefDTO(39L, time.minusSeconds(1))));
+                new CreativeGenerationRecordRefDTO(40L, 500L, time), new CreativeGenerationRecordRefDTO(39L, 499L, time.minusSeconds(1))));
         when(items.listCreativeRecordsByIds(20L, 1, List.of(40L), 120)).thenReturn(List.of());
         var page = service.list(context, CreativeRecordKindEnum.WORK, 1, null, null, true);
         assertThat(page.records()).isEmpty();
@@ -95,12 +98,14 @@ class CreativeRecentGenerationQueryTest {
                 new XMLMapperBuilder(input, config, path.toString(), config.getSqlFragments()).parse();
             }
         }
-        var params = new HashMap<String, Object>(Map.of("workspaceId", 20L, "jobTypes",
+        var params = new HashMap<String, Object>(Map.of("workspaceId", 20L, "operatorId", 9L, "jobTypes",
                 List.of("content.article.generate", "content.image.generate"), "limit", 9));
         var statement = config.getMappedStatement(TbJobMapper.class.getName() + ".listCreativeGenerationRecords");
         var sql = statement.getBoundSql(params).getSql();
         assertThat(sql).contains("INNER JOIN tb_command_request", "job.f_workspace_id = ?", "job.f_deleted = 0",
-                "command.f_workspace_id = job.f_workspace_id", "content.creation.generate", "GROUP BY item_id", "LIMIT ?")
+                "command.f_workspace_id = job.f_workspace_id", "content.creation.generate", "command_id",
+                "DISTINCT ON (item_id)", "created_at DESC, command_id DESC",
+                "CASE WHEN operator_id = ? THEN command_id END", "LIMIT ?")
                 .doesNotContain("tb_content_item", "job.f_status", "tb_creative_brief");
         params.put("beforeCreatedAt", time); params.put("beforeRecordId", 40L);
         assertThat(statement.getBoundSql(params).getSql()).contains("(created_at, item_id) < (?, ?)");

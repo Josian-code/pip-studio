@@ -19,6 +19,7 @@ public class InspirationAdminBatchPreviewVO {
     Integer matchedCount;
     Integer eligibleCount;
     Integer blockedCount;
+    Integer pendingItCount;
     Long affectedSubscriptionCount;
     Long affectedWorkspaceCount;
     String riskLevel;

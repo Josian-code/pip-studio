@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.pip.studio.common.code.Code;
 import com.pip.studio.common.enums.ContentCommandTypeEnum;
 import com.pip.studio.common.enums.JobCompletionStatusEnum;
@@ -317,11 +318,13 @@ public class CreativeGenerationService {
                 throw new BusinessException(Code.CREATIVE_GENERATION_INVALID);
             }
             if (JobCompletionStatusEnum.COMPLETED.getValue().equals(job.status())) {
-                outcome = parse(job.outputJson(), CreativeGenerationOutcomeDTO.class);
+                boolean workspaceModel = input.preparation().input().usesWorkspaceModel();
+                outcome = parse(workspaceModel ? workspaceOutcome(job.outputJson()) : job.outputJson(),
+                        CreativeGenerationOutcomeDTO.class);
                 if (!Objects.equals(outcome.contentItemId(), request.contentItemId())) {
                     throw new BusinessException(Code.CREATIVE_GENERATION_INVALID);
                 }
-                if (input.preparation().input().usesWorkspaceModel() != (outcome.meteringStatus() == null))
+                if (workspaceModel != (outcome.meteringStatus() == null))
                     throw new BusinessException(Code.CREATIVE_GENERATION_INVALID);
             }
         }
@@ -391,6 +394,25 @@ public class CreativeGenerationService {
         var job = jobService.findJobRef(jobId);
         var command = commandService.requireCommandRef(workspaceId, job.commandId());
         if (commandService.workspaceCreationPolicy(command) == null) quotaService.finishGenerationBudget(workspaceId, jobId);
+    }
+
+    /** Job 终态保留模型调用记录。只分离这份证据，候选索引仍按原有大小和字段严格校验。 */
+    private String workspaceOutcome(String json) {
+        if (json == null || json.length() > MAX_REQUEST_CHARS) {
+            throw new BusinessException(Code.CREATIVE_GENERATION_INVALID);
+        }
+        try {
+            ObjectNode output = objectMapper.readerFor(ObjectNode.class)
+                    .with(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
+                    .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readValue(json);
+            if (output == null || output.has("workspaceCalls") && !output.get("workspaceCalls").isObject()) {
+                throw new BusinessException(Code.CREATIVE_GENERATION_INVALID);
+            }
+            output.remove("workspaceCalls");
+            return objectMapper.writeValueAsString(output);
+        } catch (JsonProcessingException exception) {
+            throw new BusinessException(Code.CREATIVE_GENERATION_INVALID);
+        }
     }
 
     private <T> T parse(String json, Class<T> type) {

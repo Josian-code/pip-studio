@@ -8,16 +8,23 @@ import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.util.JsonPayloads;
 import com.pip.studio.module.execution.model.dto.JobArtifactBatchResultPageDTO;
 import com.pip.studio.module.execution.model.dto.JobArtifactBatchResultQuery;
+import com.pip.studio.module.execution.model.dto.JobRefDTO;
 import com.pip.studio.module.execution.service.JobArtifactQueryService;
+import com.pip.studio.module.execution.service.JobService;
 import com.pip.studio.module.inspiration.model.form.admin.InspirationAdminBatchResultListForm;
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminBatchResultItemVO;
 import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminBatchResultPageVO;
+import com.pip.studio.module.inspiration.model.vo.admin.InspirationAdminRecoveryProgressVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.Set;
 
 /**
@@ -35,6 +42,11 @@ public class InspirationAdminBatchResultQueryService {
     private static final Set<String> TERMINAL_JOB_STATUSES = Set.of("completed", "failed", "canceled", "cancelled", "timeout");
 
     private final JobArtifactQueryService artifactQueryService;
+    private final JobService jobService;
+
+    public InspirationAdminRecoveryProgressVO latestRecovery() {
+        return InspirationAdminRecoveryProgressVO.from(artifactQueryService.recoveryProgress(null));
+    }
 
     public InspirationAdminBatchResultPageVO list(InspirationAdminBatchResultListForm form) {
         if (form == null || form.getJobId() == null || form.getJobId() <= 0) {
@@ -59,11 +71,13 @@ public class InspirationAdminBatchResultQueryService {
         JsonNode summaryPayload = JsonPayloads.parseJson(
                 page.getSummaryPayloadJson().isBlank() ? page.getJobOutputJson() : page.getSummaryPayloadJson()
         );
+        String action = text(summaryPayload, "action");
+        var progress = action.isBlank() || InspirationAdminBatchGovernanceService.ACTION_RECOVER_CHANNELS.equals(action)
+                ? artifactQueryService.recoveryProgress(page.getJobId()) : null;
+        if (progress != null) action = InspirationAdminBatchGovernanceService.ACTION_RECOVER_CHANNELS;
         boolean artifactMode = page.getItemArtifactCount() > 0;
         List<InspirationAdminBatchResultItemVO> records = artifactMode
-                ? page.getRows().stream()
-                        .map(row -> readRow(JsonPayloads.parseJson(row.getPayloadJson())))
-                        .toList()
+                ? readArtifactRows(page, action)
                 : filterLegacyRows(readRows(summaryPayload == null ? null : summaryPayload.get("results")), form)
                         .stream().skip(offset).limit(limit).toList();
         long filteredTotal = artifactMode
@@ -80,7 +94,8 @@ public class InspirationAdminBatchResultQueryService {
                 .jobStatus(clean(page.getJobStatus()))
                 .jobMessage(clean(page.getJobMessage()))
                 .traceId(clean(page.getTraceId()))
-                .action(text(summaryPayload, "action"))
+                .action(action)
+                .recoveryProgress(progress == null ? null : InspirationAdminRecoveryProgressVO.from(progress))
                 .artifactStatus(artifactStatus(page, summaryPayload))
                 .paginationMode(paginationMode)
                 .total(intValue(summaryPayload, "total", Math.toIntExact(Math.min(Integer.MAX_VALUE, page.getItemArtifactCount()))))
@@ -93,6 +108,19 @@ public class InspirationAdminBatchResultQueryService {
                 .totalCount(filteredTotal)
                 .artifactTime(page.getSummaryCreateTime())
                 .build();
+    }
+
+    /** 在当前页一次读取关联任务。批量结果只统计派发，恢复状态来自对应渠道的真实执行。 */
+    private List<InspirationAdminBatchResultItemVO> readArtifactRows(JobArtifactBatchResultPageDTO page, String action) {
+        var items = page.getRows().stream().map(row -> JsonPayloads.parseJson(row.getPayloadJson())).toList();
+        if (!InspirationAdminBatchGovernanceService.ACTION_RECOVER_CHANNELS.equals(action)) {
+            return items.stream().map(this::readRow).toList();
+        }
+        var ids = items.stream().map(item -> item.path("recoveryJobId").asLong())
+                .filter(id -> id > 0).distinct().toList();
+        Map<Long, JobRefDTO> jobs = jobService.findJobRefs(ids).stream()
+                .collect(Collectors.toMap(JobRefDTO::jobId, Function.identity()));
+        return items.stream().map(item -> readRow(item, jobs.get(item.path("recoveryJobId").asLong()))).toList();
     }
 
     private String artifactStatus(JobArtifactBatchResultPageDTO page, JsonNode summaryPayload) {
@@ -115,16 +143,30 @@ public class InspirationAdminBatchResultQueryService {
     }
 
     private InspirationAdminBatchResultItemVO readRow(JsonNode item) {
+        return readRow(item, null);
+    }
+
+    private InspirationAdminBatchResultItemVO readRow(JsonNode item, JobRefDTO job) {
         if (item == null || item.isMissingNode() || item.isNull()) {
             return InspirationAdminBatchResultItemVO.builder().build();
         }
         long channelId = item.path("channelId").isNumber() ? item.path("channelId").asLong() : 0L;
+        String recoveryStatus = null;
+        String message = text(item, "message");
+        if (job != null && Objects.equals(job.workspaceId(), BasicConstant.SYSTEM_WORKSPACE_ID) && channelId > 0) {
+            JsonNode input = JsonPayloads.parseJson(job.inputJson());
+            if (channelId == input.path("channel_id").asLong() && Set.of("recoverHotspotChannel", "adminCollectHotspotChannel").contains(text(input, "action"))) {
+                recoveryStatus = job.status();
+                message = job.message();
+            }
+        }
         return InspirationAdminBatchResultItemVO.builder()
+                .recoveryStatus(recoveryStatus)
                 .channelId(channelId > 0 ? channelId : null)
                 .channelKey(text(item, "channelKey"))
                 .status(text(item, "status"))
                 .reasonCode(text(item, "reasonCode"))
-                .message(text(item, "message"))
+                .message(message)
                 .build();
     }
 

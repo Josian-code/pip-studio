@@ -76,7 +76,7 @@ describe("creative flow action assembly", () => {
     expect(await asset.flow.beginGeneration()).toEqual({ kind: "waiting", reason: "confirmation" });
     expect(asset.calls).toEqual(sequence);
     expect(asset.performCalls).toHaveBeenCalledOnce();
-    expect(asset.ports.prepareGeneration).toHaveBeenCalledWith(asset.head, asset.input);
+    expect(asset.ports.prepareGeneration).toHaveBeenCalledWith(asset.head, asset.input, false);
     expect(asset.ports.startGeneration).not.toHaveBeenCalled();
     expect(asset.ports.freezeWork).not.toHaveBeenCalled();
   });

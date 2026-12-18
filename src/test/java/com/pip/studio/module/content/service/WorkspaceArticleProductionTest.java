@@ -43,8 +43,21 @@ class WorkspaceArticleProductionTest {
             strategy.validateFrozen(legacy);
             assertThat(legacy.textSteps().getFirst().userPrompt()).isEqualTo(legacyPrompt);
             assertThat(legacy.textSteps().get(1).promptVersion()).isEqualTo("article-content-plan-v1");
-            assertThat(steps.textSteps().getFirst().promptVersion()).isEqualTo("neutral-article-prompt-v13");
-            assertThat(steps.textSteps().get(1).promptVersion()).isEqualTo("article-content-plan-v2");
+            strategy.validateFrozen(frozen);
+            assertThat(steps.textSteps().getFirst().promptVersion()).isEqualTo("neutral-article-prompt-v15");
+            assertThat(steps.textSteps().get(1).promptVersion()).isEqualTo("article-content-plan-v4");
+            assertThat(steps.textSteps().getFirst().workspaceInvocation().systemPrompt())
+                    .contains("读者读完能多理解", "假悬念", "成稿前静默检查",
+                            "不按固定禁词表机械替换", "不编造亲历");
+            assertThat(steps.textSteps().get(1).workspaceInvocation().systemPrompt())
+                    .contains("目标读者当前关心的问题", "中心判断", "不为吸引注意力强造对立",
+                            "不列通用禁词清单", "不规划语气词配额");
+            ((com.fasterxml.jackson.databind.node.ObjectNode) tree.path("textSteps").get(0)).put("promptVersion", "neutral-article-prompt-v13");
+            ((com.fasterxml.jackson.databind.node.ObjectNode) tree.path("textSteps").get(1)).put("promptVersion", "article-content-plan-v2");
+            strategy.validateFrozen(f.mapper.treeToValue(tree, CreativeFrozenInputDTO.class));
+            ((com.fasterxml.jackson.databind.node.ObjectNode) tree.path("textSteps").get(0)).put("promptVersion", "neutral-article-prompt-v14");
+            ((com.fasterxml.jackson.databind.node.ObjectNode) tree.path("textSteps").get(1)).put("promptVersion", "article-content-plan-v3");
+            strategy.validateFrozen(f.mapper.treeToValue(tree, CreativeFrozenInputDTO.class));
         }
     }
 

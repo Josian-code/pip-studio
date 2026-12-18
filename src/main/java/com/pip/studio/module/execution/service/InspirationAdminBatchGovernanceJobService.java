@@ -10,6 +10,7 @@ import com.pip.studio.module.execution.entity.TbJob;
 import com.pip.studio.module.inspiration.model.dto.InspirationAdminBatchPolicyDTO;
 import com.pip.studio.module.inspiration.model.dto.InspirationAdminBatchTarget;
 import com.pip.studio.module.inspiration.service.admin.InspirationAdminBatchGovernanceMutationService;
+import com.pip.studio.module.inspiration.service.admin.InspirationAdminBatchGovernanceService;
 import com.pip.studio.module.inspiration.service.ops.InspirationNewsConfigService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -218,6 +219,13 @@ public class InspirationAdminBatchGovernanceJobService implements JobQueueTaskHa
             InspirationAdminBatchPolicyDTO policy
     ) {
         try {
+            if (InspirationAdminBatchGovernanceService.ACTION_RECOVER_CHANNELS.equals(action)) {
+                Long recoveryJobId = mutationService.submitRecovery(target, operatorUserId, task.getId(),
+                        task.getExecutionToken(), reason, policy.objectTimeoutSeconds());
+                ObjectNode row = result(target, "succeeded", Code.SUCCESS, "已提交恢复任务，采集结果见渠道详情");
+                row.put("recoveryJobId", recoveryJobId);
+                return new TargetExecutionResult(row);
+            }
             mutationService.apply(
                     target,
                     action,
@@ -340,7 +348,8 @@ public class InspirationAdminBatchGovernanceJobService implements JobQueueTaskHa
         node.forEach(item -> targets.add(new InspirationAdminBatchTarget(
                 item.path("channelId").isNumber() ? item.path("channelId").asLong() : null,
                 item.path("channelKey").asText(""),
-                item.path("version").isNumber() ? item.path("version").asLong() : null
+                item.path("version").isNumber() ? item.path("version").asLong() : null,
+                item.path("recoveryAction").asText("recover")
         )));
         return List.copyOf(targets);
     }

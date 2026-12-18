@@ -70,6 +70,12 @@ class CreativeLocatedSourceEvidenceTest {
 
     @Test void newProtocolRequiresAReferenceArrayButAllowsExplicitlyNoSupportedFacts() throws Exception {
         var input = input(null);
+        String prompt = input.textSteps().getFirst().invocation().systemPrompt();
+        String example = prompt.lines().filter(line -> line.startsWith("{\"schemaVersion\"") && line.contains("\"factReferences\""))
+                .findFirst().orElseThrow();
+        var sample = fixtures.mapper.readValue(example, CreativeArticleOutputDTO.class);
+        assertThat(fixtures.validation.getValidator().validate(sample)).isEmpty();
+        assertThat(sample.factReferences()).isEmpty();
         assertThat(outputs.validate(input, result(List.of())).factReferences()).isEmpty();
         assertThatThrownBy(() -> outputs.validate(input, result(null))).isInstanceOf(BusinessException.class);
     }
@@ -89,6 +95,25 @@ class CreativeLocatedSourceEvidenceTest {
                 step.outputContract(), step.policy(), step.invocation(), step.quote());
         var output = outputs.validate(replaceTextStep(frozen, overrideStep, replica), result(List.of()));
         assertThat(output.sourceThinking()).isEmpty();
+    }
+
+    @Test void locatesOnlyUniqueExcerptsAndPreservesTheDraftWhenAnExcerptIsUnverified() throws Exception {
+        var frozen = input(CreativeSourceRoleEnum.REQUIRED_FACT);
+        var step = frozen.textSteps().getFirst();
+        var current = replaceTextStep(frozen, new CreativeFrozenInputDTO.TextStep(step.stepKey(),
+                ArticleProductionStrategy.WRITING_ARTICLE_PROMPT_VERSION, ArticleProductionStrategy.EXCERPT_OUTPUT_CONTRACT,
+                step.policy(), step.invocation(), step.quote()));
+        var invocation = ArticleContentPlanServiceTest.invocation("""
+                {"schemaVersion":1,"contentType":"article","title":"作品","markdown":"收入为100万元。",
+                 "sourceThinking":[],"verificationNotes":[],"factReferences":[
+                 {"sourceOrdinal":0,"excerpt":"收入100万元。","claim":"收入为100万元。"},
+                 {"sourceOrdinal":0,"excerpt":"收入999万元。","claim":"收入为100万元。"},
+                 {"sourceOrdinal":0,"excerpt":"0","claim":"收入为100万元。"}]}
+                """, "stop");
+        var output = outputs.validateWorkspace(current, invocation);
+        assertThat(output.factReferences()).containsExactly(reference(4, 12, "收入100万元。", "收入为100万元。"));
+        assertThat(output.markdown()).isEqualTo("收入为100万元。");
+        assertThat(output.verificationNotes()).singleElement().asString().contains("核实");
     }
 
     @Test void articlePromptAndOutputContractsCannotBeMixed() throws Exception {

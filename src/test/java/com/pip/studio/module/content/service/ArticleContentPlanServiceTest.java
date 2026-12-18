@@ -21,6 +21,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class ArticleContentPlanServiceTest {
     private final ObjectMapper mapper = new ObjectMapper();
 
+    @Test void publishedPlanExamplePassesTheSameChecksAsARealModelResponse() {
+        var plan = ArticleContentPlanService.read(mapper, invocation(ArticleContentPlanService.htmlSlotPlanOutputSchema(), "stop"));
+        assertThat(plan.path("sections")).hasSize(1);
+        assertThat(plan.path("visual_plan").path("images")).hasSize(1);
+    }
+
     @Test void keepsObservedSearchSourcesThroughPlanningPersistenceAndComposition() throws Exception {
         var original = invocation(reply(), "stop");
         var search = new com.pip.studio.module.external.ai.model.dto.TextModelWebSearchDTO(true, List.of(
@@ -43,6 +49,9 @@ class ArticleContentPlanServiceTest {
         String prompt = ArticleContentPlanService.systemPrompt();
         assertThat(prompt).contains(ArticleContentPlanService.htmlSlotPlannerSystemContract(),
                 ArticleContentPlanService.htmlSlotPlanComponentRules(), ArticleContentPlanService.htmlSlotPlanOutputSchema());
+        assertThat(prompt).contains("目标读者当前关心的问题", "有证据、有适用边界的中心判断",
+                "不套固定模板", "evidence_contract.evidence_card", "不推断作者经历",
+                "不列通用禁词清单", "不规划语气词配额");
     }
 
     @Test void secondStageReceivesPlanAlongsideUnchangedFrozenSourceAndRequirements() throws Exception {

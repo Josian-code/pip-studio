@@ -4,6 +4,38 @@
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.pip.studio.module.execution.mapper.TbJobArtifactMapper">
 
+    <!-- 同一时间只受理一个恢复批次。派发完成后继续统计全部渠道的实际执行状态。 -->
+    <select id="selectRecoveryProgress"
+            resultType="com.pip.studio.module.execution.model.dto.JobBatchRecoveryProgressDTO">
+        WITH batch AS (
+            SELECT f_id, f_status, json_array_length(f_input_json::json -> 'targets') AS total
+            FROM tb_job
+            WHERE f_workspace_id = #{workspaceId} AND f_type = #{batchType} AND f_deleted = 0
+              AND f_input_json::json ->> 'action' = 'recover_channels'
+            <if test="jobId != null">
+              AND f_id = #{jobId}
+            </if>
+            ORDER BY f_id DESC LIMIT 1
+        )
+        SELECT b.f_id AS job_id, b.total,
+               (b.f_status IN ('queued', 'running', 'pending')
+                OR COUNT(*) FILTER (WHERE child.f_status IN ('queued', 'running', 'pending')) > 0) AS active,
+               COUNT(*) FILTER (WHERE child.f_status IN ('queued', 'pending')) AS queued,
+               COUNT(*) FILTER (WHERE child.f_status = 'running') AS running,
+               COUNT(*) FILTER (WHERE child.f_status = 'completed') AS recovered,
+               COUNT(*) FILTER (WHERE item.f_status = 'failed' OR child.f_status IN ('failed', 'timeout')) AS failed,
+               COUNT(*) FILTER (WHERE item.f_status IN ('conflict', 'skipped', 'cancelled')
+                                  OR child.f_status IN ('canceled', 'cancelled')) AS skipped
+        FROM batch b
+        LEFT JOIN tb_job_artifact item ON item.f_job_id = b.f_id AND item.f_workspace_id = #{workspaceId}
+            AND item.f_artifact_type = 'inspiration_admin_batch_result_item' AND item.f_deleted = 0
+        LEFT JOIN tb_job child ON child.f_id = (item.f_payload_json::json ->> 'recoveryJobId')::bigint
+            AND child.f_workspace_id = #{workspaceId} AND child.f_type = #{childType} AND child.f_deleted = 0
+            AND child.f_input_json::json ->> 'channel_id' = item.f_payload_json::json ->> 'channelId'
+            AND child.f_input_json::json ->> 'action' IN ('recoverHotspotChannel', 'adminCollectHotspotChannel')
+        GROUP BY b.f_id, b.f_status, b.total
+    </select>
+
     <select id="selectHandoffArtifacts" resultType="com.pip.studio.module.execution.entity.TbJobArtifact">
         SELECT f_id AS id, f_workspace_id AS workspaceId, f_command_id AS commandId,
                f_job_id AS jobId, f_artifact_type AS artifactType, f_storage_kind AS storageKind,

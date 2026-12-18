@@ -51,6 +51,7 @@ const {
   pendingLabel,
   pendingReadOnly,
   recoveryPending,
+  pollPaused,
   conditionSaveState,
   conditionSaveError,
   preparationError,
@@ -154,6 +155,8 @@ const accountName = ref("");
 const platformKey = ref("");
 const mainActionLabel = computed(() => {
   if (!store.head) return store.input.creationMode === "social" && !manualCreation.value ? "AI创作" : "进入编辑器";
+  if (flow.value.mainAction === "adoptCandidate"
+      && store.selectedRevision?.contentBodyId !== store.generation?.outcome?.candidateBodyId) return "查看候选稿";
   return articleWorkbench.value && flow.value.mainAction === "freezeWork" ? "下一步" : flow.value.label;
 });
 async function handleMainAction() {
@@ -200,7 +203,26 @@ async function restoreRevision() {
   await runtime.saveDocument();
   if (!store.documentDirty) store.selectedRevision = null;
 }
+const failureOpen = ref(false);
 const pendingSourceCreation = ref<{ identity: string; input: string; jobId: string; briefId: string } | null>(null);
+async function prepareAiCreation() {
+  preparationError.value = "";
+  store.generationIntent = true;
+  const direct = store.input.creationMode === "social";
+  const result = await runtime.flowActions.beginGeneration(direct);
+  if (result.kind === "waiting" && result.reason === "job" && store.sourceJob
+      && ["queued", "running"].includes(store.sourceJob.status) && store.brief) {
+    pendingSourceCreation.value = { identity: identity.value, input: JSON.stringify(store.input),
+      jobId: store.sourceJob.jobId, briefId: store.brief.briefId };
+  }
+  if (result.kind === "blocked") {
+    if (!result.notified) appMessage.warning(result.reason);
+    return;
+  }
+  if (direct && result.kind === "waiting" && result.reason === "confirmation"
+      && store.generation?.modelSource === "workspace" && currentQuote.value)
+    await runtime.startGeneration();
+}
 async function enterEditor() {
   if (navigationBusy.value || inputBusy.value || documentInteracting.value) return;
   if (store.input.creationMode === "social" && !manualCreation.value) {
@@ -208,25 +230,10 @@ async function enterEditor() {
       store.panel = "conditions";
       preparationError.value = modelLoading.value ? "正在读取模型配置，请稍候再试。"
         : modelError.value || !creationModels.value.length ? "模型配置尚未读取成功，请重新读取配置。"
-          : "请先到设置中配置本次创作需要的模型。";
+          : modelIssue.value;
       return;
     }
-    preparationError.value = "";
-    store.generationIntent = true;
-    const result = await runtime.prepareGeneration();
-    if (result.kind === "waiting" && result.reason === "job" && store.sourceJob
-        && ["queued", "running"].includes(store.sourceJob.status) && store.brief) {
-      pendingSourceCreation.value = { identity: identity.value, input: JSON.stringify(store.input),
-        jobId: store.sourceJob.jobId, briefId: store.brief.briefId };
-    }
-    if (result.kind === "blocked") {
-      if (!result.notified) appMessage.warning(result.reason);
-      return;
-    }
-    if (result.kind === "waiting" && result.reason === "confirmation"
-        && store.generation?.modelSource === "workspace" && currentQuote.value)
-      await runtime.startGeneration();
-    return;
+    return prepareAiCreation();
   }
   preparationError.value = "";
   const saved = await runtime.saveConditions();
@@ -249,6 +256,7 @@ watch([pendingSourceCreation, () => store.sourceJob?.status, () => store.sourceS
   }
   if (navigationBusy.value || recoveryPending.value || loading.value) return;
   if (store.sourceJob?.status === "failed" || store.sourceJob?.status === "canceled") {
+    if (store.sourceJob.status === "failed" && store.panel === "document") failureOpen.value = true;
     pendingSourceCreation.value = null;
     return;
   }
@@ -283,6 +291,9 @@ const missingModels = computed(() => {
     return !model.configurationReady || !model.generationReady;
   });
 });
+const modelIssue = computed(() => missingModels.value.some((model) => model.reason === "endpointUnavailable")
+  ? "模型服务地址无效"
+  : "请先配置创作模型");
 const modelSettingsPath = computed(() => `/settings?section=models&modelType=${missingModels.value.some((model) => model.role === "image") ? "image" : "llm"}`);
 const selected = computed(() => store.selectedRevision);
 const sourceNeeded = computed(() => Boolean(store.input.sources?.length && !store.brief?.sourceSnapshotId));
@@ -401,6 +412,55 @@ const analyzedMethodAdopted = computed(() => Boolean(
 ));
 const candidateAvailable = computed(() => store.generation?.outcome?.candidateBodyId);
 const currentJob = computed(() => store.generation?.job);
+const showRecreate = computed(() => articleWorkbench.value && !manualCreation.value
+  && store.generation?.request.contentItemId === store.head?.contentItemId
+  && ["failed", "completed", "canceled"].includes(currentJob.value?.status ?? ""));
+const recreateDisabled = computed(() => controlsLocked.value || documentReadOnly.value || documentInteracting.value
+  || store.conflict || generationUnresolved.value || analysisUnresolved.value || editUnresolved.value
+  || imageEditUnresolved.value || workbenchReviewRunning.value || flow.value.state === "running"
+  || store.generation?.quota?.status === "reconciliationRequired");
+async function recreateArticle() {
+  const commandId = store.generation?.commandId;
+  if (!showRecreate.value || recreateDisabled.value || !(await flushEditor())) return;
+  if (!showRecreate.value || recreateDisabled.value || store.generation?.commandId !== commandId) return;
+  await prepareAiCreation();
+}
+const generationFailure = computed(() => {
+  const generation = store.generation;
+  if (generation?.job?.status !== "failed" || generation.request.contentItemId !== store.head?.contentItemId) return null;
+  const reason = generation.errorMessage?.trim() || generation.job.message?.trim();
+  if (["15067", "CREATIVE_GENERATION_OUTPUT_INVALID"].includes(generation.errorCode))
+    return { reason: "AI 返回的内容格式有误，请重新创作。", settings: "" };
+  const textFailure = ["20008", "TEXT_MODEL_REQUEST_FAILED"].includes(generation.errorCode) || reason === "文本模型请求失败";
+  if (textFailure && generation.modelSource === "workspace") {
+    const steps = generation.inputVersion.preparation.textSteps;
+    const invalid = creationModels.value.find((model) => model.reason === "endpointUnavailable"
+      && steps.some((step) => step.model.configurationId === model.configurationId && step.model.role === model.role));
+    return {
+      reason: invalid ? "模型服务地址无效" : "文本模型请求失败，请检查模型配置。",
+      settings: "/settings?section=models&modelType=llm",
+    };
+  }
+  return {
+    reason: reason || "未收到具体失败原因。请稍后重试，若仍失败，请联系管理员查看任务记录。",
+    settings: "",
+  };
+});
+const creationFailure = computed(() => sourceFailed.value && store.sourceJob?.status === "failed"
+  ? { reason: "创作资料读取失败，请重试。", settings: "" } : generationFailure.value);
+// 只提醒当前任务进入失败状态的那一次。恢复历史记录、取消和查询中断均不弹窗。
+watch([() => store.generation?.commandId, () => currentJob.value?.status], ([id, status], [previousId]) => {
+  if (id && id === previousId && status === "failed" && generationFailure.value
+      && !loading.value && store.panel === "document") failureOpen.value = true;
+});
+watch([identity, () => store.head?.contentItemId, () => store.panel, loading], () => {
+  failureOpen.value = false;
+});
+async function retryFailedCreation() {
+  failureOpen.value = false;
+  if (sourceFailed.value) await enterEditor();
+  else await recreateArticle();
+}
 /** 图片步骤反映持久账本，不把部分候选解释为全量成功。 */
 const imageStepLabel = (status: string) =>
   ({
@@ -537,14 +597,6 @@ function applyFactNote(conflictKey: string, value: string | null) {
         </AppButton>
       </section>
       <p v-if="copiedRoute"><RouterLink :to="copiedRoute">打开已保存副本</RouterLink></p>
-      <div v-if="store.panel === 'document'" aria-live="polite">
-        <p v-if="pendingSourceCreation" role="status">正在准备创作资料，完成后自动继续…</p>
-        <AppAlert v-if="preparationError" type="error" show-icon :message="preparationError" />
-        <div v-if="sourceFailed && !pendingSourceCreation" class="creative-row" role="alert">
-          <span>资料准备未完成，已保留本次创作。</span>
-          <AppButton type="link" :disabled="navigationBusy" @click="enterEditor">重试创作</AppButton>
-        </div>
-      </div>
       <div v-show="store.panel === 'conditions'" class="creative-launcher">
         <CreativeInputPanel
           ref="inputPanel"
@@ -563,11 +615,14 @@ function applyFactNote(conflictKey: string, value: string | null) {
           @save="runtime.saveConditions"
         >
           <template #review>
-            <AppAlert v-if="preparationError" type="error" show-icon :message="preparationError" />
             <p v-if="pendingSourceCreation" role="status">正在准备创作资料，完成后自动继续…</p>
             <p v-else-if="preparationNotice" role="status">{{ preparationNotice }}</p>
-            <p v-if="!manualCreation && !modelLoading && missingModels.length" class="creative-factor-help" role="status">
-              使用 AI 创作前，请先配置{{ missingModels.some((model) => model.role === 'image') ? '图片' : '文本' }}模型。
+            <AppAlert v-if="preparationError" type="error" show-icon :message="preparationError">
+              <RouterLink v-if="!manualCreation && missingModels.length" :to="modelSettingsPath">去设置</RouterLink>
+              <AppButton v-else-if="modelError" type="link" @click="runtime.refreshModels">重新读取配置</AppButton>
+            </AppAlert>
+            <p v-else-if="!manualCreation && !modelLoading && missingModels.length" class="creative-factor-help" role="status">
+              {{ modelIssue }}
               <RouterLink :to="modelSettingsPath">去设置</RouterLink>
             </p>
             <p v-else-if="!manualCreation && modelError" role="status">{{ modelError }}
@@ -748,7 +803,12 @@ function applyFactNote(conflictKey: string, value: string | null) {
           >
             <template #actions>
               <AppButton :icon="History" @click="openHistory">创作记录</AppButton>
-              <AppButton type="primary" data-testid="workspace-main-action"
+              <AppButton v-if="sourceFailed && !pendingSourceCreation" :icon="RefreshCw"
+                :disabled="controlsLocked" @click="enterEditor">重试创作</AppButton>
+              <AppButton v-else-if="showRecreate" :icon="RefreshCw"
+                :disabled="recreateDisabled" @click="recreateArticle">重新创作</AppButton>
+              <AppButton v-if="!showRecreate || flow.mainAction !== 'prepareGeneration'"
+                type="primary" data-testid="workspace-main-action"
                 :icon="flow.mainAction === 'freezeWork' ? undefined : mainActionIcon"
                 :disabled="mainActionDisabled" @click="handleMainAction">{{ mainActionLabel }}</AppButton>
             </template>
@@ -779,7 +839,11 @@ function applyFactNote(conflictKey: string, value: string | null) {
 
         </section>
         <AppDrawer v-model:open="historyOpen" title="创作记录" width="min(460px, 100vw)">
-          <p v-if="!navigationBusy && !store.revisions.records.length">暂无修改记录</p>
+          <div v-if="creationFailure" class="creative-row">
+            <span>AI 创作失败 · {{ creationFailure.reason }}</span>
+            <RouterLink v-if="creationFailure.settings" :to="creationFailure.settings">去模型设置</RouterLink>
+          </div>
+          <p v-if="!navigationBusy && !creationFailure && !store.revisions.records.length">暂无修改记录</p>
           <ul class="creative-choice-list"><li v-for="entry in store.revisions.records" :key="entry.contentBodyId">
             <button :disabled="navigationBusy" @click="async () => { await runtime.viewRevision(entry.contentBodyId); if (store.selectedRevision?.contentBodyId === entry.contentBodyId) historyOpen = false }">
               <strong>{{ entry.title || '未命名文章' }}</strong><span>{{ entry.updatedAt?.replace('T', ' ').slice(0, 19) }} · 版本 {{ entry.versionNo }}</span>
@@ -789,6 +853,9 @@ function applyFactNote(conflictKey: string, value: string | null) {
         <AppButton v-if="!articleWorkbench" :icon="History" @click="toolsOpen = true">创作记录与检查</AppButton>
         <AppDrawer v-model:open="toolsOpen" title="创作记录与检查" class="sm:max-w-none" width="min(560px, 100vw)">
         <aside class="creative-record-drawer">
+          <AppButton v-if="pollPaused" :disabled="navigationBusy" :icon="RefreshCw"
+            @click="runtime.resumeProgress">重新查询进度</AppButton>
+          <p v-if="creationFailure">{{ creationFailure.reason }}</p>
           <section v-if="store.head.contentType === 'article' && store.head.working" class="creative-input-section">
             <h2>文字体检</h2>
             <div class="creative-row">
@@ -872,10 +939,10 @@ function applyFactNote(conflictKey: string, value: string | null) {
               >
             </div>
             <template v-if="store.generation">
-              <p v-if="currentJob" role="status">
+              <p v-if="currentJob && currentJob.status !== 'failed'" role="status">
                 {{ CREATIVE_JOB_LABELS[currentJob.status] }} · {{ currentJob.message }}
               </p>
-              <p v-if="store.generation.errorMessage">{{ store.generation.errorMessage }}</p>
+              <p v-if="store.generation.errorMessage && currentJob?.status !== 'failed'">{{ store.generation.errorMessage }}</p>
               <dl v-if="store.generation.quota" class="creative-metrics">
                 <dt>已消耗额度</dt>
                 <dd>{{ store.generation.quota.consumedUnits }}</dd>
@@ -1033,6 +1100,17 @@ function applyFactNote(conflictKey: string, value: string | null) {
       @copy-local="runtime.copyLocalDocument"
     />
 
+    <AppModal v-if="creationFailure" v-model:open="failureOpen" title="AI 创作失败" size="sm">
+      <p>{{ creationFailure.reason }}</p>
+      <template #footer>
+        <RouterLink v-if="creationFailure.settings" :to="creationFailure.settings">去模型设置</RouterLink>
+        <AppButton @click="failureOpen = false">关闭</AppButton>
+        <AppButton v-if="sourceFailed || showRecreate" type="primary"
+          :disabled="sourceFailed ? controlsLocked : recreateDisabled" @click="retryFailedCreation">
+          {{ sourceFailed ? "重试创作" : "重新创作" }}
+        </AppButton>
+      </template>
+    </AppModal>
     <AppModal v-model:open="generationOpen" title="开始创作" size="lg" :closable="!busy" :mask-closable="!busy">
       <template v-if="store.generation">
         <p v-if="store.generation.maximumQuotaUnits !== null" class="creative-amount">最高 {{ store.generation.maximumQuotaUnits }} 额度</p>

@@ -550,6 +550,7 @@ export function useCreativeWorkspaceRuntime(options: { flushDocument?: () => boo
         workspaceId: workspaceId.value,
         briefId: record.briefId,
         ...(record.contentItemId ? { itemId: record.contentItemId } : {}),
+        ...(record.commandId ? { commandId: record.commandId } : {}),
       },
     });
   }
@@ -817,6 +818,14 @@ export function useCreativeWorkspaceRuntime(options: { flushDocument?: () => boo
     await readEdit(ctx);
     await readImageEdit(ctx);
   }
+  const pollDelay = ref(CREATIVE_REFRESH_MS);
+  const pollPaused = ref(false);
+  function resumeProgress() {
+    if (navigationBusy.value || pendingLabel.value || recoveryPending.value || !available.value) return;
+    pollDelay.value = CREATIVE_REFRESH_MS;
+    pollPaused.value = false;
+    poll.resume();
+  }
   const poll = useTimeoutPoll(
     async () => {
       if (
@@ -832,26 +841,39 @@ export function useCreativeWorkspaceRuntime(options: { flushDocument?: () => boo
       const signal = readController.signal;
       try {
         const ctx = context(signal);
-        await readSources(ctx);
+        const source = store.sourceJob;
+        if (source && (["queued", "running"].includes(source.status)
+            || (source.snapshotId && store.sourceSnapshot?.snapshotId !== source.snapshotId))) await readSources(ctx);
         await readGeneration(ctx);
         await readReplicaAnalysis(ctx);
         await readEdit(ctx);
         await readImageEdit(ctx);
         await readWorkbenchReview(ctx);
+        pollDelay.value = CREATIVE_REFRESH_MS;
+        pollPaused.value = false;
         if (!hasRunningJob.value) poll.pause();
       } catch (error) {
         if (epoch === original && !signal.aborted) {
-          poll.pause();
-          notify(error);
+          // 查询异常只影响读取频率，不能把任务标为失败或重新提交生成。
+          const status = error && typeof error === "object" && "status" in error ? Number(error.status) : 0;
+          const code = error && typeof error === "object" && "code" in error ? Number(error.code) : 0;
+          if ([401, 403, 404].includes(status) || code === 15066) {
+            pollPaused.value = true;
+            poll.pause();
+          } else {
+            pollDelay.value = Math.min(30000, pollDelay.value * 2);
+          }
         }
       }
     },
-    CREATIVE_REFRESH_MS,
+    pollDelay,
     { immediate: false }
   );
 
   async function restore() {
     if (!ownsRuntime()) return;
+    pollDelay.value = CREATIVE_REFRESH_MS;
+    pollPaused.value = false;
     epoch++;
     activeFlow = null;
     documentFlowScope = null;
@@ -1092,8 +1114,8 @@ export function useCreativeWorkspaceRuntime(options: { flushDocument?: () => boo
           && !locator("commandId") && !locator("analysisCommandId") && !locator("imageEditCommandId") && !recoveryPending.value) {
         applyCreationLaunchPreset();
       }
-      store.generationIntent = !store.head || Boolean(store.generation && generationBelongsHere.value
-        && generationBaseCurrent.value
+      store.generationIntent = !store.head || Boolean(store.generation
+        && (store.generation.outcome ? generationWorkingCurrent.value : generationBaseCurrent.value)
         && (store.generation.commandStatus === CREATIVE_AWAITING_CONFIRMATION || store.generation.job));
       if (hasRunningJob.value && !recoveryPending.value) poll.resume();
       if (store.replicaAnalysis?.commandStatus === CREATIVE_AWAITING_CONFIRMATION
@@ -1913,16 +1935,23 @@ export function useCreativeWorkspaceRuntime(options: { flushDocument?: () => boo
     if (!store.brief || store.inputDirty || generationUnresolved.value ||
         (!store.input.contentType || !contentWorkspaceRegistry.supports(store.input.contentType, store.input.presentationSubtype)))
       return { kind: "blocked", reason: "请核对创作条件和原生成任务" };
-    if (store.inputVersion) return { kind: "done", value: store.inputVersion };
+    // 已执行过的文章输入包含当时的模型配置。重新创作时需要按当前配置重新检查并冻结。
+    const usedArticleInput = store.input.contentType === "article" && store.generation?.job
+      && store.generation.request.briefVersionId === store.inputVersion?.versionId;
+    if (store.inputVersion && !usedArticleInput) return { kind: "done", value: store.inputVersion };
     const ctx = context();
     const model = await ctx.wait(getDefaultCreationModel({ workspaceId: ctx.id,
       role: store.input.contentType === "image" ? "image" : "executor" }, readController.signal));
+    if (model.reason === "endpointUnavailable")
+      return { kind: "blocked", reason: "模型服务地址无效，请检查模型设置。" };
     if (!model.configurationReady || !model.configurationId)
       return { kind: "blocked", reason: "请先到设置中配置本次创作需要的模型。" };
     if (!model.generationReady)
       return { kind: "blocked", reason: "当前模型配置不支持这次创作，请到设置中检查模型类型与配置。" };
     if (store.input.contentType === "article" && model.source === "workspace") {
       const planner = await ctx.wait(getDefaultCreationModel({ workspaceId: ctx.id, role: "strategy" }, readController.signal));
+      if (planner.reason === "endpointUnavailable")
+        return { kind: "blocked", reason: "策略模型服务地址无效，请检查模型设置。" };
       if (planner.source !== "workspace" || !planner.configurationReady || !planner.configurationId || !planner.generationReady)
         return { kind: "blocked", reason: "请先到设置中配置本次文章规划需要的策略模型。" };
     }
@@ -1986,7 +2015,7 @@ export function useCreativeWorkspaceRuntime(options: { flushDocument?: () => boo
     });
   }
   async function prepareGenerationCore(
-    head: ContentRevisionWorkspace, input: CreativeBriefVersion
+    head: ContentRevisionWorkspace, input: CreativeBriefVersion, direct = false
   ): Promise<FlowStepResult<CreativeGeneration>> {
     if (
       !store.head || !sameCreativeHead(store.head, head) || !contentWorkspaceRegistry.resolve(store.document) ||
@@ -2023,7 +2052,8 @@ export function useCreativeWorkspaceRuntime(options: { flushDocument?: () => boo
         async (value) => {
           store.generation = value;
           await locate({ commandId: value.commandId });
-          generationOpen.value = true;
+          // 本次点击可直接启动时，整个请求期间都不挂载确认弹窗。
+          generationOpen.value = !(direct && value.modelSource === "workspace" && currentQuote.value);
         },
         { generationRequestId: payload.requestId, commandId: null }
       );
@@ -2479,13 +2509,16 @@ export function useCreativeWorkspaceRuntime(options: { flushDocument?: () => boo
       && value.inputVersion.preparation.briefId === store.brief.briefId
       && value.request.contentItemId === store.head.contentItemId);
   });
-  const generationBaseCurrent = computed(() => {
+  // 保存候选会推进作品版本，恢复候选只比较原工作稿。启动生成仍须核对作品版本。
+  const generationWorkingCurrent = computed(() => {
     const request = store.generation?.request;
     const head = store.head;
     return Boolean(generationBelongsHere.value && request && head?.working
-      && request.baseItemVersion === head.version && request.baseBodyId === head.working.contentBodyId
+      && request.baseBodyId === head.working.contentBodyId
       && request.baseBodyVersion === head.working.bodyVersion && request.baseBodyHash === head.working.bodyHash);
   });
+  const generationBaseCurrent = computed(() => generationWorkingCurrent.value
+    && store.generation?.request.baseItemVersion === store.head?.version);
   const selectedCandidateCurrent = computed(() => {
     const selected = store.selectedRevision;
     const head = store.head;
@@ -2783,6 +2816,8 @@ export function useCreativeWorkspaceRuntime(options: { flushDocument?: () => boo
     store,
     flow,
     flowActions,
+    pollPaused,
+    resumeProgress,
     prepareEditor,
     conditionSaveState,
     conditionSaveError,

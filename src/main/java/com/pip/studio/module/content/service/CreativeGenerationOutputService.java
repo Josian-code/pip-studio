@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.cfg.CoercionAction;
 import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
 import com.fasterxml.jackson.databind.type.LogicalType;
@@ -41,6 +42,7 @@ import java.util.stream.Stream;
 
 /** 校验生成结构和已读来源引用；不渲染、不联网、不声称事实或版权审查完成。 */
 @Service
+@lombok.extern.slf4j.Slf4j
 public class CreativeGenerationOutputService {
     /** 输出 JSON 字符上限，包含转义开销。 */
     private static final int MAX_OUTPUT_CHARS = 1_500_000;
@@ -96,7 +98,11 @@ public class CreativeGenerationOutputService {
                 || !COMPLETE_STOP.equals(evidence.finishReason()) || reply == null || reply.length() > MAX_OUTPUT_CHARS) {
             throw new BusinessException(Code.CREATIVE_GENERATION_OUTPUT_INVALID);
         }
+        String check = "json";
         try {
+            var step = composeStep(input);
+            boolean excerptProtocol = step != null && ArticleProductionStrategy.EXCERPT_OUTPUT_CONTRACT.equals(step.outputContract());
+            if (excerptProtocol) reply = locateExcerpts(step, reply);
             CreativeArticleOutputDTO output = mapper.readerFor(CreativeArticleOutputDTO.class)
                     .with(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
                     .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
@@ -104,11 +110,15 @@ public class CreativeGenerationOutputService {
                     .with(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
                     .with(DeserializationFeature.FAIL_ON_NUMBERS_FOR_ENUMS)
                     .without(DeserializationFeature.ACCEPT_FLOAT_AS_INT).readValue(reply);
+            check = "fields";
             if (output == null || !validator.validate(output).isEmpty() || output.contentType() != CreationContentTypeEnum.ARTICLE) {
                 throw new BusinessException(Code.CREATIVE_GENERATION_OUTPUT_INVALID);
             }
+            check = output.factReferences() == null ? "factReferences.missing" : "factReferences.invalid";
             validateFactReferences(input, output);
+            check = "document";
             documentService.validate(document(input, output), true);
+            check = "sourceThinking";
             var ordinals = new HashSet<Integer>();
             for (var thinking : output.sourceThinking()) {
                 if (thinking.sourceOrdinal() >= input.input().sources().size() || !ordinals.add(thinking.sourceOrdinal())
@@ -119,10 +129,12 @@ public class CreativeGenerationOutputService {
                     throw new BusinessException(Code.CREATIVE_GENERATION_OUTPUT_INVALID);
                 }
             }
+            check = "notes.encoding";
             if (Stream.concat(output.verificationNotes().stream(), output.sourceThinking().stream().map(thinking -> thinking.structure()))
                     .anyMatch(text -> text.indexOf('\0') >= 0 || !StandardCharsets.UTF_8.newEncoder().canEncode(text))) {
                 throw new BusinessException(Code.CREATIVE_GENERATION_OUTPUT_INVALID);
             }
+            check = "replica.sources";
             if (input.input().creationMethod() == CreationMethodEnum.REPLICA) {
                 boolean confirmedMethod = input.input().replicaMethod() != null
                         && composeStep(input) != null
@@ -144,25 +156,83 @@ public class CreativeGenerationOutputService {
                                 composeStep(input).promptVersion())
                             || ArticleProductionStrategy.PLANNED_ARTICLE_PROMPT_VERSION.equals(composeStep(input).promptVersion())
                             || ArticleProductionStrategy.RESEARCH_ARTICLE_PROMPT_VERSION.equals(composeStep(input).promptVersion())
-                            || ArticleProductionStrategy.FOCUSED_ARTICLE_PROMPT_VERSION.equals(composeStep(input).promptVersion()));
+                            || ArticleProductionStrategy.FOCUSED_ARTICLE_PROMPT_VERSION.equals(composeStep(input).promptVersion())
+                            || ArticleProductionStrategy.WRITING_ARTICLE_PROMPT_VERSION.equals(composeStep(input).promptVersion())
+                            || ArticleProductionStrategy.EDITORIAL_ARTICLE_PROMPT_VERSION.equals(composeStep(input).promptVersion()));
                 if (confirmedMethod ? !ordinals.isEmpty()
                         : ordinals.stream().noneMatch(ordinal ->
                             input.input().sources().get(ordinal).kind() == CreationSourceKindEnum.LINK)) {
                     throw new BusinessException(Code.CREATIVE_GENERATION_OUTPUT_INVALID);
                 }
             }
+            check = "markdown";
             validateMarkdown(output.markdown());
             return output;
         } catch (JsonProcessingException | IllegalArgumentException | BusinessException exception) {
+            // 异常消息可能包含供应商返回的原文，只记录内部定位和固定检查项。
+            log.warn("Article output rejected: briefId={}, check={}, errorType={}",
+                    input.briefId(), check, exception.getClass().getSimpleName());
             throw new BusinessException(Code.CREATIVE_GENERATION_OUTPUT_INVALID);
         }
+    }
+
+    /** v3 只让模型抄录原文。唯一匹配后才建立定位，其余留给用户核实。 */
+    private String locateExcerpts(CreativeFrozenInputDTO.TextStep step, String reply) throws JsonProcessingException {
+        JsonNode raw = mapper.readerFor(JsonNode.class)
+                .with(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
+                .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readValue(reply);
+        if (!(raw instanceof ObjectNode body)) throw new BusinessException(Code.CREATIVE_GENERATION_OUTPUT_INVALID);
+        var sources = mapper.readTree(step.userPrompt()).path("sources");
+        var requested = body.remove("factReferences");
+        var resolved = body.putArray("factReferences");
+        var seen = new HashSet<JsonNode>();
+        boolean review = requested == null || !requested.isArray() || requested.size() > 40;
+        if (!review) {
+            for (var ref : requested) {
+                var match = locateExcerpt(sources, body.path("markdown").asText(""), ref);
+                if (match == null) review = true;
+                else if (seen.add(match)) resolved.add(match);
+            }
+        }
+        if (review && body.path("verificationNotes") instanceof com.fasterxml.jackson.databind.node.ArrayNode notes) {
+            String warning = "部分引用未能在原文中准确定位，请核实后再发布。";
+            if (notes.size() < 20) notes.add(warning);
+            else if (notes.size() == 20 && notes.get(19).isTextual() && notes.get(19).textValue().length() + warning.length() <= 2000)
+                notes.set(19, mapper.getNodeFactory().textNode(notes.get(19).textValue() + warning));
+        }
+        return mapper.writeValueAsString(body);
+    }
+
+    private ObjectNode locateExcerpt(JsonNode sources, String markdown, JsonNode ref) {
+        var ordinal = ref.path("sourceOrdinal");
+        if (!ordinal.isIntegralNumber() || !ordinal.canConvertToInt() || ordinal.intValue() < 0
+                || ordinal.intValue() > 19 || !ref.path("excerpt").isTextual() || !ref.path("claim").isTextual()) return null;
+        var source = sources.path(ordinal.intValue());
+        String excerpt = ref.path("excerpt").textValue();
+        String claim = ref.path("claim").textValue();
+        if (source.path("ordinal").asInt(-1) != ordinal.intValue() || "visualReference".equals(source.path("role").asText())
+                || excerpt.isBlank() || claim.isBlank() || excerpt.length() > 1000 || claim.length() > 1000
+                || !markdown.contains(claim)) return null;
+        int start = -1;
+        for (var fragment : source.path("locatedFragments")) {
+            String text = fragment.path("text").asText("");
+            int offset = text.indexOf(excerpt);
+            if (offset < 0) continue;
+            if (start >= 0 || text.indexOf(excerpt, offset + 1) >= 0) return null;
+            int base = fragment.path("start").asInt(-1);
+            if (base < 0 || base + text.length() != fragment.path("end").asInt(-1)) return null;
+            start = base + offset;
+        }
+        if (start < 0) return null;
+        return mapper.createObjectNode().put("sourceOrdinal", ordinal.intValue()).put("start", start)
+                .put("end", start + excerpt.length()).put("excerpt", excerpt).put("claim", claim);
     }
 
     /** 所有定位只在原冻结 Prompt 的证据上验证，不拿后来变化的来源给模型输出补证明。 */
     private void validateFactReferences(CreativeFrozenInputDTO input, CreativeArticleOutputDTO output) throws JsonProcessingException {
         var step = composeStep(input);
-        boolean located = step != null && ArticleProductionStrategy.LOCATED_ARTICLE_OUTPUT_CONTRACT
-                .equals(step.outputContract());
+        boolean located = step != null && (ArticleProductionStrategy.LOCATED_ARTICLE_OUTPUT_CONTRACT.equals(step.outputContract())
+                || ArticleProductionStrategy.EXCERPT_OUTPUT_CONTRACT.equals(step.outputContract()));
         if (!located) {
             if (output.factReferences() != null) throw new BusinessException(Code.CREATIVE_GENERATION_OUTPUT_INVALID);
             return;

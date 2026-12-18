@@ -29,14 +29,18 @@ export function useAdminBatchDetailRuntime() {
   let requestsInFlight = 0;
   let pollFailures = 0;
 
-  const statusOptions = [
+  const isRecovery = computed(() => detail.value?.action === 'recover_channels');
+  const recovering = computed(() => isRecovery.value && (detail.value?.recoveryProgress?.active || rows.value.some(
+    (row) => ['queued', 'running', 'pending'].includes(row.recoveryStatus || ''),
+  )));
+  const statusOptions = computed(() => [
     { label: '全部结果', value: '' },
-    { label: '成功', value: 'succeeded' },
+    { label: isRecovery.value ? '已提交' : '成功', value: 'succeeded' },
     { label: '失败', value: 'failed' },
     { label: '跳过', value: 'skipped' },
     { label: '冲突', value: 'conflict' },
     { label: '已取消', value: 'cancelled' },
-  ];
+  ]);
 
   const active = computed(
     () =>
@@ -46,7 +50,7 @@ export function useAdminBatchDetailRuntime() {
   );
   const canRetry = computed(
     () =>
-      !active.value &&
+      !isRecovery.value && !active.value &&
       Number(detail.value?.failed || 0) +
         Number(detail.value?.conflicted || 0) >
         0,
@@ -156,7 +160,7 @@ export function useAdminBatchDetailRuntime() {
     async () => {
       if (
         document.visibilityState === 'visible' &&
-        active.value &&
+        (active.value || recovering.value) &&
         requestsInFlight === 0
       ) {
         await load(true);
@@ -190,6 +194,7 @@ export function useAdminBatchDetailRuntime() {
     error,
     actionLoading,
     statusOptions,
+    isRecovery,
     active,
     canRetry,
     statusColor,

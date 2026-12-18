@@ -667,7 +667,19 @@ export interface AdminChannelCollectJob {
   message?: string | null;
 }
 
+export interface AdminRecoveryProgress {
+  jobId: string;
+  active: boolean;
+  total: number;
+  queued: number;
+  running: number;
+  recovered: number;
+  failed: number;
+  skipped: number;
+}
+
 export interface AdminBatchPreview {
+  pendingItCount?: number | null;
   previewToken: string;
   action: string;
   snapshotHash?: string | null;
@@ -699,6 +711,7 @@ export interface AdminBatchJob {
 }
 
 export interface AdminBatchResultItem {
+  recoveryStatus?: string | null;
   channelId?: number | null;
   channelKey?: string | null;
   status?: string | null;
@@ -707,6 +720,7 @@ export interface AdminBatchResultItem {
 }
 
 export interface AdminBatchResultPage {
+  recoveryProgress?: AdminRecoveryProgress | null;
   jobId: number;
   commandId?: number | null;
   commandStatus?: string | null;
@@ -895,10 +909,12 @@ export type AdminBatchAction =
   | 'set_followable'
   | 'pause_collect'
   | 'resume_collect'
+  | 'recover_channels'
   | 'change_platform'
   | 'change_capability';
 
 export interface AdminBatchPreviewPayload {
+  verifyIt?: boolean;
   action: AdminBatchAction;
   filter?: {
     platformKey?: string;

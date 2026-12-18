@@ -738,6 +738,8 @@ public class JobService {
         var calls = value.withObject("workspaceCalls");
         if (calls.has(stepKey)) throw new BusinessException(Code.CREATIVE_GENERATION_INTERRUPTED);
         calls.putObject(stepKey).put("inputHash", inputHash).put("status", "dispatched");
+        if ("article.plan".equals(stepKey)) job.setMessage("正在规划文章…");
+        if ("article.compose".equals(stepKey)) job.setMessage("正在撰写正文…");
         job.setOutputJson(value.toString());
         requireJobUpdate(job);
         appendJobEvent(job, "job.model.dispatched", EXECUTION_STAGE, "正在调用用户配置的模型",
@@ -769,6 +771,7 @@ public class JobService {
                 || !"dispatched".equals(call.path("status").asText()))
             throw new BusinessException(Code.CREATIVE_GENERATION_INTERRUPTED);
         ((com.fasterxml.jackson.databind.node.ObjectNode) call).put("status", "returned").set("evidence", evidence);
+        if ("article.compose".equals(stepKey)) job.setMessage("正在检查正文…");
         job.setOutputJson(output.toString());
         requireJobUpdate(job);
         var event = OBJECT_MAPPER.createObjectNode().put("stepKey", stepKey).put("inputHash", inputHash);

@@ -1,6 +1,8 @@
 package com.pip.studio.module.content.service;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.pip.studio.common.enums.*;
+import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.util.JsonPayloads;
 import com.pip.studio.module.ai.model.dto.*;
 import com.pip.studio.module.billing.service.CreationQuotaService;
@@ -81,10 +83,30 @@ class WorkspaceGenerationFlowTest {
             var start = new CreativeGenerationStartForm(11L, 61L, prepared.workspacePolicy().scopeHash());
             assertThat(owner.start(context, start).job().jobId()).isEqualTo(71L);
             assertThat(owner.start(context, start).job().jobId()).isEqualTo(71L);
+            var outcome = new CreativeGenerationOutcomeDTO(81L, 92L, "d".repeat(64), null);
+            ObjectNode completed = f.mapper.valueToTree(outcome);
+            completed.putObject("workspaceCalls").putObject("article.compose").put("status", "returned");
+            String type = savedJob.get().type();
+            savedJob.set(completedJob(type, completed.toString()));
+            assertThat(owner.detail(context, 61L).outcome()).isEqualTo(outcome);
+            assertThat(owner.detail(context, 61L).job().outputJson()).isEqualTo(completed.toString());
+            for (String invalid : List.of(completed.deepCopy().put("unknown", 1).toString(),
+                    completed.deepCopy().put("contentItemId", 82).toString(),
+                    completed.deepCopy().put("workspaceCalls", false).toString(),
+                    completed.toString().replaceFirst("\\{", "{\"candidateBodyId\":93,"),
+                    completed + " {}")) {
+                savedJob.set(completedJob(type, invalid));
+                assertThatThrownBy(() -> owner.detail(context, 61L)).isInstanceOf(BusinessException.class);
+            }
             verify(jobs, times(1)).createConfirmedJobRef(eq(context), any());
             verify(commands, never()).attachCreationBudget(any(), any(), any());
             verifyNoInteractions(quota);
         }
+    }
+
+    private JobRefDTO completedJob(String type, String output) {
+        return new JobRefDTO(71L, 11L, 61L, null, "confirmed:61", "trace", 12L, null, null,
+                type, "completed", "{}", output, "候选已保存", 1, 2, 900, false, null, null, null);
     }
 
     private CommandRefDTO command(String request, String policy, String status) {

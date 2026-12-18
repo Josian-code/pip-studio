@@ -31,7 +31,7 @@ public class CreativeGenerationRecordQueryService {
         workspaceApplicationService.requirePermission(context.getWorkspaceId(), context.getOperatorUserId(), WorkspacePermissionEnum.CONTENT_READ);
         if (limit < 1 || limit > 51 || (beforeCreatedAt == null) != (beforeRecordId == null)
                 || beforeRecordId != null && beforeRecordId <= 0) throw new BusinessException(Code.PARAM_VERIFY_FAILED);
-        return jobMapper.listCreativeGenerationRecords(context.getWorkspaceId(),
+        return jobMapper.listCreativeGenerationRecords(context.getWorkspaceId(), context.getOperatorUserId(),
                 List.of(ContentJobTypeEnum.ARTICLE_GENERATE.getValue(), ContentJobTypeEnum.IMAGE_GENERATE.getValue()),
                 beforeCreatedAt, beforeRecordId, limit);
     }

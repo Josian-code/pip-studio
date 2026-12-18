@@ -22,6 +22,7 @@ import com.pip.studio.module.workspace.service.WorkspaceService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.net.URI;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
@@ -145,6 +146,7 @@ public class CreationModelSelectionService {
                 && present(row.model()) && row.keyConfigured()
                 && protocol != null && (!protocol.isSecretRequired() || row.secretConfigured());
         var reason = protocol == null ? ModelSelectionReasonEnum.PROTOCOL_UNSUPPORTED
+                : configured && placeholderEndpoint(row.baseUrl()) ? ModelSelectionReasonEnum.ENDPOINT_UNAVAILABLE
                 : configured ? ModelSelectionReasonEnum.CONFIGURED : ModelSelectionReasonEnum.WORKSPACE_PROFILE_UNAVAILABLE;
         String hash = configurationHash(workspaceId, role, row, protocol);
         return new ModelSelectionPreviewDTO(role, CreationModelSourceEnum.WORKSPACE, row.id(), row.version(), hash,
@@ -221,6 +223,21 @@ public class CreationModelSelectionService {
 
     private boolean present(String value) {
         return value != null && !value.isBlank();
+    }
+
+    /** 拒绝明显的文档保留域名，避免把示例地址当成可执行模型配置。 */
+    private boolean placeholderEndpoint(String baseUrl) {
+        try {
+            var host = URI.create(baseUrl).getHost();
+            if (host == null) return true;
+            var normalizedHost = host.toLowerCase(java.util.Locale.ROOT).replaceFirst("\\.$", "");
+            return normalizedHost.equals("invalid") || normalizedHost.endsWith(".invalid")
+                    || normalizedHost.equals("example.com") || normalizedHost.endsWith(".example.com")
+                    || normalizedHost.equals("example.org") || normalizedHost.endsWith(".example.org")
+                    || normalizedHost.equals("example.net") || normalizedHost.endsWith(".example.net");
+        } catch (IllegalArgumentException exception) {
+            return true;
+        }
     }
 
     /** 自带配置摘要不包含凭据；后续执行需复核 Profile ID/版本及凭据授权。 */

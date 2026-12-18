@@ -102,6 +102,10 @@ public class InspirationAdminQueryFacade {
         return catalogQueryService.getSubscriptionSummary(channelId);
     }
 
+    public InspirationAdminRecoveryProgressVO latestRecovery() {
+        return batchResultQueryService.latestRecovery();
+    }
+
     public InspirationAdminBatchResultPageVO listBatchResults(InspirationAdminBatchResultListForm form) {
         return batchResultQueryService.list(form);
     }

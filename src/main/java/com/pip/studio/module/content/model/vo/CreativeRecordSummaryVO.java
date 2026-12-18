@@ -9,6 +9,7 @@ public record CreativeRecordSummaryVO(
         @Schema(description = "当前目录内记录 ID，十进制字符串") String recordId,
         @Schema(description = "创作条件 ID，十进制字符串") String briefId,
         @Schema(description = "作品 ID，十进制字符串；条件目录为空") String contentItemId,
+        @Schema(description = "最近一次已提交生成任务的 Command ID；普通目录为空") String commandId,
         @Schema(description = "标题或意图摘要，最多 120 字符，可能为空") String label,
         @Schema(description = "article/image/video/audio；未选择时为空") String contentType,
         @Schema(description = "当前条件模式 social/general；作品目录为空") String creationMode,
@@ -22,6 +23,7 @@ public record CreativeRecordSummaryVO(
         return new CreativeRecordSummaryVO(String.valueOf(row.getRecordId()),
                 row.getBriefId() == null ? null : row.getBriefId().toString(),
                 row.getContentItemId() == null ? null : row.getContentItemId().toString(),
+                row.getCommandId() == null ? null : row.getCommandId().toString(),
                 row.getLabel(), row.getContentType(), row.getCreationMode(), row.getCreationMethod(), row.getBriefStatus(),
                 row.isHasWorkingBody(), row.isHasFrozenBody(),
                 row.getUpdatedAt() == null ? null : row.getUpdatedAt().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME));

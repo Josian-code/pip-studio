@@ -54,4 +54,15 @@ class CreationWorkspaceDefaultModelTest {
         assertThatThrownBy(() -> service.workspaceDefault(context, CreationModelRoleEnum.IMAGE)).hasMessage("denied");
         verifyNoInteractions(profiles, managed);
     }
+
+    @Test
+    void rejectsReservedPlaceholderModelEndpointBeforeStartingCreation() {
+        when(profiles.selectConfigurationReadiness(11L, "llm", "executor", "active"))
+                .thenReturn(new ModelConfigurationReadinessDTO(99L, 2L, true));
+        when(profiles.selectForCreation(11L, 99L)).thenReturn(new WorkspaceModelSelectionRefDTO(99L, 2L, "llm",
+                "示例模型", "openai", "https://api.example.invalid/v1", "gpt-placeholder", "{}", true, false));
+        var result = service.workspaceDefault(context, CreationModelRoleEnum.EXECUTOR);
+        assertThat(result.reason()).isEqualTo(ModelSelectionReasonEnum.ENDPOINT_UNAVAILABLE);
+        verifyNoInteractions(managed);
+    }
 }

@@ -61,7 +61,7 @@ class ContentProductionInputDispatchTest {
             assertThat(prepared.input().presentationSubtype()).isNull();
             if (type.equals("article")) {
                 var step = prepared.textSteps().getFirst();
-                assertThat(step.promptVersion()).isEqualTo(ArticleProductionStrategy.FOCUSED_ARTICLE_PROMPT_VERSION);
+                assertThat(step.promptVersion()).isEqualTo(ArticleProductionStrategy.EDITORIAL_ARTICLE_PROMPT_VERSION);
                 assertThat(step.quote().inputHash()).isEqualTo(text.frozenInputHash(step.invocation()));
                 assertThat(step.userPrompt()).contains(old.input().intent());
                 registry.resolveFrozen(old).validateFrozen(old);

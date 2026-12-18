@@ -31,6 +31,15 @@ public final class ArticleContentPlanService {
                 按实际内容规划 1-20 个主体节；开篇由 opening_move 承担，主体节不重复开篇职责。
                 section_plan 的 heading 是简短中文便签，goal 是该节任务，不能写成成稿段落。
                 target_chars 依据本次 targetWords 合理分配，不为凑字数新增事实。
+                先从 audience_lens 明确目标读者当前关心的问题，再用 reader_payoff 说明读者读完能多理解、判断或完成什么。
+                core_thesis 写成一个有证据、有适用边界的中心判断；只有素材支持时才规划争议、反常识或冲突，不为吸引注意力强造对立。
+                根据素材和读者问题选择合适的文章组织方式，可采用说明、分析、对比、步骤或经验复盘；不套固定模板，也不要求每篇讲故事、先抛结论或提供行动清单。
+                opening_move 只描述开篇入口，不写成稿句子；优先进入真实问题、已知场景或最重要的信息，不规划假悬念和空泛背景。
+                每个主体节都要推进读者理解，写清该节回答什么、依据什么、解释到什么范围；相邻节不重复同一信息，节数和篇幅服从任务与素材，不为凑结构拆分内容。
+                evidence_contract.evidence_card 只列可追溯的材料或已观察到的联网来源；把事实、解释和待验证内容区分清楚。材料缺少支持时写入 do_not_infer，不把常识推演包装成来源结论。
+                account_contract 中的画像只用于确定读者视角和表达偏好，不推断作者经历、身份或资历。规划结尾回应 reader_payoff，不追加无依据的建议或通用号召。
+                avoid_pattern 应指出本篇具体要避开的重复、误读、过度推断或模板化表达风险，可写空泛开场、机械转折和重复总结等模式，不列通用禁词清单。
+                不规划语气词配额、随机短句、自嘲、错别字或未经材料支持的第一人称经历来营造所谓真人感；表达偏好遵从本次要求与已提供画像。
                 未提供模板与组件数据时，不编造 template_component_type 或 template_component_name，使用空字符串。
                 结构组件仅在对照、判断或信息关系需要时规划，普通文字不强行组件化。
                 component_plan.items 最多 12 项；若指定 imagePlanning.articleImageCount，visual_plan.images 按指定数量规划（0 至 20），0 表示不配图。未指定时按内容规划，最多 8 项。没有需要时使用空数组，enabled 为 false、count 为 0。
@@ -235,27 +244,27 @@ public final class ArticleContentPlanService {
                     "summary_points": [],
                     "cta_goal": "",
                     "component_plan": {
-                      "enabled": false,
-                      "count": 0,
+                      "enabled": true,
+                      "count": 1,
                       "decision_reason": "为什么需要或不需要独立结构组件",
                       "items": [
                         {
                           "component_id": "cmp_1",
-                          "component_type": "key_judgment|table|cards",
+                          "component_type": "key_judgment",
                           "title": "组件标题或短标签",
                           "content_goal": "这个组件承接什么判断、对比或要点",
                           "insert_after_section_index": 1,
                           "insert_after_paragraph_index": 1,
-                          "template_component_type": "从当前模板可用正文组件中选择的 component_type；没有合适组件则为空",
-                          "template_component_name": "从当前模板可用正文组件中选择的 component_name；没有合适组件则为空",
+                          "template_component_type": "",
+                          "template_component_name": "",
                           "component_match_reason": "为什么这个模板组件适合这个插入点"
                         }
                       ],
-                      "skip_reason": "不加结构组件理由"
+                      "skip_reason": ""
                     },
                     "visual_plan": {
-                      "enabled": false,
-                      "count": 0,
+                      "enabled": true,
+                      "count": 1,
                       "decision_reason": "为什么需要或不需要文中插图",
                       "images": [
                         {
@@ -266,7 +275,7 @@ public final class ArticleContentPlanService {
                           "prompt": "生图提示词"
                         }
                       ],
-                      "skip_reason": "不加图理由"
+                      "skip_reason": ""
                     }
                   }
                 }
@@ -275,6 +284,7 @@ public final class ArticleContentPlanService {
 
     public static String htmlSlotPlanComponentRules() {
         return """
+                - 示例仅展示字段格式。组件类型只选 key_judgment、table、cards 中的一种。无需组件或图片时，对应 enabled 设为 false，count 设为 0，items 或 images 设为空数组。
                 - 模板组件是动态的：只能从本次“模板与组件数据”列出的当前模板可用正文组件里选择，不得发明组件类型，也不得跨模板借组件。
                 - 文章内核先行，组件后置；section_plan 只负责正文大纲，表格、核心判断、引用、卡片这类结构组件必须放进 component_plan.items。
                 - component_plan.items 里的每个组件都要绑定 plan_section_id 或 insert_after_section_index，并写清 insert_after_paragraph_index；落笔时组件跟随对应正文规划节，不得抢正文锚点。

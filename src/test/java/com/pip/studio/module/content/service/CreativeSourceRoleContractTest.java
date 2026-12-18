@@ -105,7 +105,7 @@ class CreativeSourceRoleContractTest {
                 var steps = article.prepareSteps(new ContentProductionInputContextDTO(context, brief, snapshot, null,
                         previous.textSteps().getFirst().policy()));
                 var step = steps.textSteps().getFirst();
-                assertThat(step.promptVersion()).isEqualTo(ArticleProductionStrategy.FOCUSED_ARTICLE_PROMPT_VERSION);
+                assertThat(step.promptVersion()).isEqualTo(ArticleProductionStrategy.EDITORIAL_ARTICLE_PROMPT_VERSION);
                 assertThat(step.invocation().systemPrompt()).contains("sources.role", "visualReference", "verificationNotes");
                 assertThat(step.invocation().userPrompt()).contains("\"role\":\"requiredFact\"");
             } else {

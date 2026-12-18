@@ -13,6 +13,8 @@ public class CreativeRecordSummaryDTO {
     private Long briefId;
     @Schema(description = "作品 ID；创作条件目录为空，不猜测最近作品")
     private Long contentItemId;
+    @Schema(description = "最近一次已提交生成任务的 Command ID；普通目录为空")
+    private Long commandId;
     @Schema(description = "作品标题或用户意图的前 120 个字符；不是完整正文")
     private String label;
     @Schema(description = "目标内容形式；尚未选择可空，与来源类型无关")

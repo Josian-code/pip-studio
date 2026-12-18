@@ -12,6 +12,7 @@ import com.pip.studio.module.execution.model.form.CommandCreateForm;
 import com.pip.studio.module.execution.model.form.JobCreateForm;
 import com.pip.studio.module.execution.service.CommandService;
 import com.pip.studio.module.execution.service.JobService;
+import com.pip.studio.module.execution.service.JobArtifactQueryService;
 import com.pip.studio.module.inspiration.mapper.TbInspirationChannelMapper;
 import com.pip.studio.module.inspiration.mapper.TbInspirationPlatformMapper;
 import com.pip.studio.module.inspiration.mapper.InspirationNewsAdminMapper;
@@ -57,6 +58,7 @@ public class InspirationAdminBatchGovernanceService {
     public static final String ACTION_SET_FOLLOWABLE = "set_followable";
     public static final String ACTION_PAUSE_COLLECT = "pause_collect";
     public static final String ACTION_RESUME_COLLECT = "resume_collect";
+    public static final String ACTION_RECOVER_CHANNELS = "recover_channels";
     public static final String ACTION_CHANGE_PLATFORM = "change_platform";
     public static final String ACTION_CHANGE_CAPABILITY = "change_capability";
 
@@ -65,6 +67,7 @@ public class InspirationAdminBatchGovernanceService {
             ACTION_SET_FOLLOWABLE,
             ACTION_PAUSE_COLLECT,
             ACTION_RESUME_COLLECT,
+            ACTION_RECOVER_CHANNELS,
             ACTION_CHANGE_PLATFORM,
             ACTION_CHANGE_CAPABILITY
     );
@@ -78,6 +81,7 @@ public class InspirationAdminBatchGovernanceService {
     private final JobService jobService;
     private final AuditLogService auditLogService;
     private final InspirationNewsConfigService configService;
+    private final JobArtifactQueryService artifactQueryService;
 
     /**
      * 生成批量治理影响预览。
@@ -92,6 +96,16 @@ public class InspirationAdminBatchGovernanceService {
         }
         String action = clean(form.getAction());
         validateActionInput(action, form);
+        boolean recovery = ACTION_RECOVER_CHANNELS.equals(action);
+        if (recovery) {
+            // 恢复是全局入口，不沿用列表分页、平台、用途或搜索条件。
+            var filter = new InspirationAdminChannelListForm();
+            filter.setEntryType("executable_channel");
+            filter.setStatus("active");
+            filter.setIssueStatus("display_abnormal");
+            form.setFilter(filter);
+            form.setChannelIds(List.of());
+        }
         InspirationAdminBatchPolicyDTO policy = configService.currentAdminBatchPolicy();
         int maxTargets = policy.maxTargets();
         List<HotspotChannelGovernanceRow> rows = selectRows(form.getFilter(), form.getChannelIds(), maxTargets + 1);
@@ -103,7 +117,8 @@ public class InspirationAdminBatchGovernanceService {
                 .filter(row -> targetBlockReason(action, form, row).isBlank())
                 .toList();
         List<InspirationAdminBatchTarget> targets = executableRows.stream()
-                .map(row -> new InspirationAdminBatchTarget(row.getChannelId(), row.getChannelKey(), row.getVersion()))
+                .map(row -> new InspirationAdminBatchTarget(row.getChannelId(), row.getChannelKey(), row.getVersion(),
+                        recovery ? recoveryAction(row.getRecoveryStatus(), row.getManualRequired()) : null))
                 .toList();
         int blockedCount = 0;
         LinkedHashSet<String> blockingReasons = new LinkedHashSet<>();
@@ -158,6 +173,7 @@ public class InspirationAdminBatchGovernanceService {
                 .snapshotHash(snapshotHash)
                 .matchedCount(rows.size())
                 .eligibleCount(executableRows.size())
+                .pendingItCount(recovery ? (int) rows.stream().filter(row -> "pending_it".equals(row.getRecoveryStatus())).count() : null)
                 .blockedCount(blockedCount)
                 .affectedSubscriptionCount(affectedSubscriptionCount)
                 .affectedWorkspaceCount(affectedWorkspaceCount)
@@ -187,8 +203,22 @@ public class InspirationAdminBatchGovernanceService {
         if (!ACTIONS.contains(action) || snapshot.getBatchTargetJson() == null) {
             throw new BusinessException(Code.INSP_PREVIEW_EXPIRED);
         }
+        var targets = JsonPayloads.parseJson(snapshot.getBatchTargetJson());
+        if (ACTION_RECOVER_CHANNELS.equals(action) && (targets == null || !targets.isArray() || targets.isEmpty())) {
+            throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED, "当前没有可恢复的渠道");
+        }
         if (Boolean.TRUE.equals(snapshot.getReasonRequired()) && clean(form.getReason()).isBlank()) {
             throw new BusinessException(Code.INSP_INVALID_ARGUMENT, "批量治理必须填写处理原因");
+        }
+
+        if (ACTION_RECOVER_CHANNELS.equals(action)) {
+            // 串行受理，直到最后一个已派发的渠道任务结束都复用原批次。
+            jobService.lockJobCreation("inspiration-admin-batch", action);
+            var existing = artifactQueryService.recoveryProgress(null);
+            if (existing != null && Boolean.TRUE.equals(existing.getActive())) {
+                return InspirationAdminBatchJobVO.builder().action(action).accepted(true).alreadyActive(true)
+                        .jobId(existing.getJobId()).matchedCount(existing.getTotal()).message("正在恢复渠道").build();
+            }
         }
 
         WorkspaceRequestContext context = WorkspaceRequestContext.builder()
@@ -207,7 +237,7 @@ public class InspirationAdminBatchGovernanceService {
         input.put("operator_user_id", operatorUserId);
         input.put("reason", clean(form.getReason()));
         input.put("snapshot_hash", clean(snapshot.getSnapshotHash()));
-        input.set("targets", JsonPayloads.parseJson(snapshot.getBatchTargetJson()));
+        input.set("targets", targets);
         input.set("parameters", JsonPayloads.parseJson(snapshot.getChangesJson()));
         input.put("config_version", clean(snapshot.getBatchConfigVersion()));
         input.set("governance_policy", JsonPayloads.parseJson(snapshot.getBatchPolicyJson()));
@@ -301,6 +331,17 @@ public class InspirationAdminBatchGovernanceService {
         }
         String entryType = clean(row.getEntryType());
         String sourceScope = clean(row.getSourceScope());
+        if (ACTION_RECOVER_CHANNELS.equals(action)) {
+            if (!validRecoveryScope(sourceScope, row.getWorkspaceId())) return "scope_protected";
+            if (!"executable_channel".equals(entryType)) return "entry_not_executable";
+            if (!"active".equals(row.getLifecycleStatus())) return "lifecycle_not_active";
+            if (!"ready".equals(row.getConfigStatus())) return "config_not_ready";
+            if (!"allowed".equals(row.getComplianceStatus())) return "compliance_blocked";
+            String repair = recoveryAction(row.getRecoveryStatus(), row.getManualRequired());
+            if (repair.isEmpty()) return "not_recoverable";
+            if ("verify_recovery".equals(repair) && (form == null || !form.isVerifyIt())) return "it_record_required";
+            if (missingCredential(row.getAuthMode(), row.getCredentialProfileKey())) return "credential_missing";
+        }
         if (ACTION_CHANGE_PLATFORM.equals(action) && !"system".equals(sourceScope)) {
             return "scope_protected";
         }
@@ -354,6 +395,25 @@ public class InspirationAdminBatchGovernanceService {
         return "";
     }
 
+    static boolean validRecoveryScope(String scope, Long workspaceId) {
+        return "system".equals(scope) || "workspace".equals(scope) && workspaceId != null && workspaceId > 0;
+    }
+
+    static String recoveryAction(String status, Boolean manualRequired) {
+        if (Boolean.TRUE.equals(manualRequired)) {
+            if ("pending_operator".equals(status)) return "recover";
+            if ("pending_it".equals(status)) return "verify_recovery";
+        } else if ("self_healing".equals(status)) {
+            return "check";
+        }
+        return "";
+    }
+
+    static boolean missingCredential(String mode, String profile) {
+        return mode != null && !mode.isBlank() && !"none".equalsIgnoreCase(mode.trim())
+                && (profile == null || profile.isBlank() || "none".equalsIgnoreCase(profile.trim()));
+    }
+
     private List<HotspotChannelGovernanceRow> selectRows(
             InspirationAdminChannelListForm filter,
             List<Long> channelIds,
@@ -386,6 +446,7 @@ public class InspirationAdminBatchGovernanceService {
     private Map<String, Object> requestHashPayload(InspirationAdminBatchPreviewForm form, String action) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("action", action);
+        if (ACTION_RECOVER_CHANNELS.equals(action)) payload.put("verifyIt", form.isVerifyIt());
         payload.put("filter", form.getFilter() == null ? new InspirationAdminChannelListForm() : form.getFilter());
         payload.put("channelIds", form.getChannelIds() == null ? List.of() : form.getChannelIds());
         payload.put("catalog", normalizeCatalog(form.getCatalog()));

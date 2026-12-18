@@ -17,6 +17,7 @@ import {
   Empty,
   Input,
   Pagination,
+  Progress,
   Row,
   Select,
   Skeleton,
@@ -47,6 +48,7 @@ const {
   detail,
   error,
   goBack,
+  isRecovery,
   jobId,
   limit,
   load,
@@ -75,6 +77,12 @@ const tableColumns: TableColumnsType<AdminBatchResultItem> = [
   { dataIndex: 'message', key: 'message', title: '结果说明' },
   { fixed: 'right', key: 'action', title: '操作', width: 96 },
 ];
+
+const progress = computed(() => detail.value?.recoveryProgress);
+const finished = computed(() => {
+  const value = progress.value;
+  return value ? value.recovered + value.failed + value.skipped : 0;
+});
 
 const currentPage = computed(() =>
   Math.floor(offset.value / Math.max(limit.value, 1)) + 1,
@@ -164,9 +172,25 @@ function showTotal(value: number) {
     </Card>
 
     <template v-else-if="detail">
+      <Card v-if="progress" :title="progress.active ? '正在恢复渠道' : '渠道恢复结果'">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <strong>已处理 {{ finished }} / {{ progress.total }} 个渠道</strong>
+          <Space wrap>
+            <span>已恢复 {{ progress.recovered }}</span>
+            <span>失败 {{ progress.failed }}</span>
+            <span>跳过或取消 {{ progress.skipped }}</span>
+            <span>运行中 {{ progress.running }}</span>
+            <span>排队中 {{ progress.queued }}</span>
+          </Space>
+        </div>
+        <Progress
+          :percent="progress.total ? Math.floor(100 * finished / progress.total) : 0"
+          :status="progress.active ? 'active' : progress.failed ? 'exception' : 'normal'"
+        />
+      </Card>
       <Row :gutter="[16, 16]">
         <Col :xs="24" :xl="12">
-          <Card title="执行状态">
+          <Card :title="isRecovery ? '批量提交状态' : '执行状态'">
             <Descriptions bordered :column="1" size="small">
               <DescriptionsItem label="治理动作">
                 {{ labelOf(detail.action) }}
@@ -200,14 +224,14 @@ function showTotal(value: number) {
         </Col>
 
         <Col :xs="24" :xl="12">
-          <Card title="结果统计">
+          <Card :title="isRecovery ? '任务提交统计' : '结果统计'">
             <Row :gutter="[12, 12]">
               <Col :sm="8" :xs="12">
                 <Statistic title="总数" :value="formatCount(detail.total)" />
               </Col>
               <Col :sm="8" :xs="12">
                 <Statistic
-                  title="成功"
+                  :title="isRecovery ? '已提交' : '成功'"
                   :value="formatCount(detail.succeeded)"
                 />
               </Col>
@@ -293,7 +317,7 @@ function showTotal(value: number) {
               </template>
               <template v-else-if="column.key === 'status'">
                 <Tag :color="statusColor(record.status)">
-                  {{ labelOf(record.status) }}
+                  {{ isRecovery && record.status === 'succeeded' ? '已提交' : labelOf(record.status) }}
                 </Tag>
               </template>
               <template v-else-if="column.key === 'reasonCode'">
@@ -302,6 +326,9 @@ function showTotal(value: number) {
                 </TypographyText>
               </template>
               <template v-else-if="column.key === 'message'">
+                <Tag v-if="record.recoveryStatus" :color="statusColor(record.recoveryStatus)">
+                  {{ record.recoveryStatus === 'completed' ? '已恢复' : labelOf(record.recoveryStatus) }}
+                </Tag>
                 {{ formatAdminReason(record.message, '-') }}
               </template>
               <template v-else-if="column.key === 'action'">

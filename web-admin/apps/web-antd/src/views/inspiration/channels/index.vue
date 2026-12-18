@@ -3,13 +3,14 @@ import type {
   AdminChannel,
   AdminChannelUpdatePayload,
 } from '#/features/inspiration/api';
-import { ref } from 'vue';
+import { reactive, ref } from 'vue';
 import { Page } from '@vben/common-ui';
 import { useDebounceFn } from '@vueuse/core';
-import { Alert, Avatar, Button, Dropdown, Input, Menu, MenuItem, Modal, Space, Tag, Tooltip, message } from 'ant-design-vue';
-import { ChevronDown, Pencil, Plus } from 'lucide-vue-next';
+import { Alert, Avatar, Button, Checkbox, Dropdown, Input, Menu, MenuItem, Modal, Space, Tag, Tooltip, message } from 'ant-design-vue';
+import { ChevronDown, Pencil, Plus, RotateCcw } from 'lucide-vue-next';
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import { listAdminPlatforms, submitAdminChannelTask } from '#/features/inspiration/api';
+import { useAdminChannelRecovery } from '#/features/inspiration/model/runtime/useAdminChannelRecovery';
 import { channelRepairAction } from '#/features/inspiration/model/channel-repair-action';
 import {
   collectModeOptions,
@@ -54,6 +55,7 @@ const {
   total,
   updateUrl,
 } = useAdminChannelListRuntime();
+const recovery = reactive(useAdminChannelRecovery());
 const platformSearch = ref('');
 const disableOnOpen = ref(false);
 function openEdit(row: AdminChannel) {
@@ -293,6 +295,20 @@ async function submitTask() {
       />
       <Grid table-title="渠道列表">
         <template #toolbar-tools>
+          <Button
+            v-if="recovery.progress?.jobId && !recovery.progress.active"
+            type="link"
+            @click="recovery.viewProgress"
+          >上次恢复结果</Button>
+          <Button
+            class="mr-2"
+            :loading="recovery.checking"
+            :disabled="recovery.submitting"
+            @click="recovery.start"
+          >
+            <template #icon><RotateCcw :size="16" /></template>
+            {{ recovery.progress?.active ? '查看恢复进度' : recovery.statusError ? '重试查询恢复状态' : '一键恢复' }}
+          </Button>
           <Button type="primary" @click="openCreate"
             ><template #icon><Plus :size="16" /></template>新增渠道</Button
           >
@@ -386,6 +402,54 @@ async function submitTask() {
       ok-text="确认检查" @ok="submitTask" @cancel="!submitting && (pending = undefined)">
       <p v-if="pending?.action === 'validate_enable'">完整采集通过后启用渠道，并解除原有运营限制。</p>
       <Input.TextArea v-else v-model:value="reason" placeholder="请填写 IT 检查与处理记录" />
+    </Modal>
+    <Modal
+      :open="recovery.open"
+      title="一键恢复渠道"
+      :confirm-loading="recovery.submitting"
+      :closable="!recovery.submitting"
+      :cancel-button-props="{ disabled: recovery.submitting }"
+      :ok-button-props="{ disabled: !recovery.canSubmit }"
+      :ok-text="recovery.preview?.eligibleCount ? `恢复 ${recovery.preview.eligibleCount} 个渠道` : '确认恢复'"
+      @cancel="recovery.close"
+      @ok="recovery.submit"
+    >
+      <Space class="w-full" direction="vertical" :size="14">
+        <div>检查所有平台的异常渠道，包含热榜、订阅和双能力渠道，不受当前列表筛选或分页限制。暂停、停用和受限渠道保持原状。</div>
+        <Checkbox
+          v-if="recovery.preview?.pendingItCount"
+          v-model:checked="recovery.verifyIt"
+          :disabled="recovery.submitting"
+          @change="recovery.refresh"
+        >一并验证已完成 IT 处理的 {{ recovery.preview.pendingItCount }} 个渠道</Checkbox>
+        <Input.TextArea
+          v-if="recovery.verifyIt"
+          v-model:value="recovery.reason"
+          placeholder="请填写本次 IT 检查与处理记录"
+          :maxlength="500"
+          :disabled="recovery.submitting"
+        />
+        <div v-if="recovery.loading">正在核对渠道…</div>
+        <Alert
+          v-if="recovery.error"
+          show-icon
+          type="error"
+          :message="recovery.error"
+        >
+          <template #action><Button size="small" @click="recovery.refresh">重新预览</Button></template>
+        </Alert>
+        <Alert
+          v-else-if="recovery.preview"
+          show-icon
+          :type="recovery.preview.eligibleCount ? 'warning' : 'info'"
+          :message="recovery.preview.eligibleCount
+            ? `可恢复 ${recovery.preview.eligibleCount} 个渠道，跳过 ${recovery.preview.blockedCount || 0} 个`
+            : '当前范围没有可恢复的渠道'"
+          :description="recovery.preview.eligibleCount
+            ? '系统将逐个重新采集，通过后恢复调度。请先确认代理和来源已恢复。'
+            : '待 IT 处理的渠道需要填写处理记录，配置或凭据异常的渠道请先修正设置。'"
+        />
+      </Space>
     </Modal>
     <ChannelCreator
       :open="editorOpen && !editorChannel"

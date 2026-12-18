@@ -24,6 +24,7 @@ export interface CreativeRecord {
   recordId: string;
   briefId: string;
   contentItemId: string | null;
+  commandId?: string | null;
   label: string;
   contentType: string | null;
   creationMode: "social" | "general" | null;

@@ -2,6 +2,9 @@ package com.pip.studio.module.execution.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.pip.studio.common.code.Code;
+import com.pip.studio.common.constant.BasicConstant;
+import com.pip.studio.common.enums.HotspotJobTypeEnum;
+import com.pip.studio.module.execution.model.dto.JobBatchRecoveryProgressDTO;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.module.execution.entity.TbCommandRequest;
 import com.pip.studio.module.execution.entity.TbJob;
@@ -24,6 +27,12 @@ import java.util.Locale;
 @Service
 @RequiredArgsConstructor
 public class JobArtifactQueryService {
+
+    /** 仅系统工作空间的渠道恢复任务，空 ID 读取最近一批。 */
+    public JobBatchRecoveryProgressDTO recoveryProgress(Long jobId) {
+        return jobArtifactMapper.selectRecoveryProgress(BasicConstant.SYSTEM_WORKSPACE_ID, jobId,
+                HotspotJobTypeEnum.ADMIN_BATCH_GOVERNANCE.getValue(), HotspotJobTypeEnum.GLOBAL_REFRESH.getValue());
+    }
 
     /**
      * 按数据库分页查询 Job 对象级结果产物。

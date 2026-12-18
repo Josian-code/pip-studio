@@ -35,7 +35,7 @@ class CreativeGenerationRecordQueryTest {
         when(workspaces.isActiveMember(20L, 9L)).thenReturn(true);
         service.listCreativeGenerationRecords(context, null, null, 9);
         verify(workspaces).requirePermission(20L, 9L, WorkspacePermissionEnum.CONTENT_READ);
-        verify(mapper).listCreativeGenerationRecords(20L,
+        verify(mapper).listCreativeGenerationRecords(20L, 9L,
                 List.of("content.article.generate", "content.image.generate"), null, null, 9);
     }
 

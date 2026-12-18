@@ -184,6 +184,12 @@ public record HotspotFetchResult(
         );
     }
 
+    HotspotFetchResult withDiagnosticJson(String diagnostic) {
+        return new HotspotFetchResult(sourceKey, sourceName, fetchedAt, items, adapterVersion, configVersion,
+                requestProfile, runtimeBudgetJson, fieldCoverageJson, partial, retryable, blockedStage,
+                errorCode, errorMessage, rawPayloadDigest, diagnostic, notModified, statusCode, payloadBytes, durationMillis);
+    }
+
     public static HotspotFetchResult httpSuccess(
             HotspotFetchChannelDTO channel,
             List<HotspotFetchedItem> items,

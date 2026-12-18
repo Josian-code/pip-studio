@@ -17,7 +17,8 @@ import java.util.List;
 public interface TbJobMapper extends BaseMapper<TbJob> {
     /** 按每份作品最近一次生成任务分页，包含失败/取消任务，不包含只准备了报价的命令。 */
     List<CreativeGenerationRecordRefDTO> listCreativeGenerationRecords(
-            @Param("workspaceId") Long workspaceId, @Param("jobTypes") List<String> jobTypes,
+            @Param("workspaceId") Long workspaceId, @Param("operatorId") Long operatorId,
+            @Param("jobTypes") List<String> jobTypes,
             @Param("beforeCreatedAt") LocalDateTime beforeCreatedAt,
             @Param("beforeRecordId") Long beforeRecordId, @Param("limit") int limit);
     /** 只查执行模块自有的任务/命令引用，供内容删除前阻止活动生成、编辑和来源读取。 */

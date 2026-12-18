@@ -194,11 +194,13 @@ class AccountMediaProductionContractTest {
             var steps = strategy.prepareSteps(new ContentProductionInputContextDTO(context, brief(input, merge), null, platform,
                     template.textSteps().getFirst().policy()));
             var step = steps.textSteps().getFirst();
-            assertThat(step.promptVersion()).isEqualTo(ArticleProductionStrategy.FOCUSED_ARTICLE_PROMPT_VERSION);
+            assertThat(step.promptVersion()).isEqualTo(ArticleProductionStrategy.EDITORIAL_ARTICLE_PROMPT_VERSION);
             assertThat(step.invocation().userPrompt()).contains("先结论后案例", "对话式",
                     "\"targetWords\":900", "\"paragraphCount\":7")
                     .doesNotContain("先例子后解释", "具体来源", "本次未采用的图片偏好");
-            assertThat(step.invocation().systemPrompt()).contains("唯一正文要求", "未提供 paragraphCount");
+            assertThat(step.invocation().systemPrompt()).contains("唯一正文要求", "未提供 paragraphCount",
+                    "读者读完能多理解", "根据题材和证据选择", "成稿前静默检查",
+                    "不按固定禁词表机械替换", "不编造亲历");
             var frozen = frozen(input, merge, platform, steps, strategy.descriptor().ref());
             var recovered = recover(frozen, registry);
             assertThat(recovered.requirements()).isEqualTo(merge);
@@ -263,7 +265,7 @@ class AccountMediaProductionContractTest {
         var brief = brief(input, merge);
         var steps = strategy.prepareSteps(new ContentProductionInputContextDTO(context, brief, null, platform,
                 template.textSteps().getFirst().policy()));
-        assertThat(steps.textSteps().getFirst().promptVersion()).isEqualTo(ArticleProductionStrategy.FOCUSED_ARTICLE_PROMPT_VERSION);
+        assertThat(steps.textSteps().getFirst().promptVersion()).isEqualTo(ArticleProductionStrategy.EDITORIAL_ARTICLE_PROMPT_VERSION);
         assertThat(steps.textSteps().getFirst().invocation().userPrompt()).contains("accountBackground", "先例子后解释", "具体来源")
                 .contains("教育账号", "教育", "科学", "家长", "zh-CN", "讲解者", "平实", "温和", "共同要求")
                 .doesNotContain("实拍", "亲切", "Java", "清晰插画");
@@ -443,7 +445,7 @@ class AccountMediaProductionContractTest {
                 new CreativeBriefPreviewDTO(input, adopted, merge, List.of(), true, false));
         var steps = strategy.prepareSteps(new ContentProductionInputContextDTO(context, brief, null, platform(input),
                 fixtures.input("article").textSteps().getFirst().policy()));
-        assertThat(steps.textSteps().getFirst().promptVersion()).isEqualTo(ArticleProductionStrategy.FOCUSED_ARTICLE_PROMPT_VERSION);
+        assertThat(steps.textSteps().getFirst().promptVersion()).isEqualTo(ArticleProductionStrategy.EDITORIAL_ARTICLE_PROMPT_VERSION);
         assertThat(steps.textSteps().getFirst().invocation().userPrompt()).contains("\"targetWords\":800", "\"paragraphCount\":6", "先例子后解释");
     }
 

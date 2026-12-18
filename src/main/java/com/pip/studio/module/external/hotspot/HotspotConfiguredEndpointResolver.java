@@ -5,23 +5,20 @@ import com.pip.studio.common.util.JsonPayloads;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.Pattern;
 
 /**
  * 配置化热点渠道 endpoint 解析策略。
  */
 public final class HotspotConfiguredEndpointResolver {
 
-    private static final Pattern X_USER_ROUTE = Pattern.compile("/twitter/user/([A-Za-z0-9_]{1,15})/?");
-
     private HotspotConfiguredEndpointResolver() {
     }
 
     /** 普通 X 账号时间线的公开 Feed。带筛选参数的路由仍由 RSSHub 解释。 */
     public static String publicXTimelineFeedUrl(String providerType, String route) {
-        if (!"rsshub".equals(providerType)) return "";
-        var username = X_USER_ROUTE.matcher(route);
-        return username.matches() ? "https://fxtwitter.com/" + username.group(1) + "/feed.xml" : "";
+        if (!"rsshub".equals(providerType) || !route.startsWith("/twitter/user/")) return "";
+        XFeedRoute x = XFeedRoute.fromRssHub(route);
+        return x != null && !x.fxUrl().contains("?") ? x.fxUrl() : "";
     }
 
     /**

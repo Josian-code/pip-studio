@@ -38,6 +38,7 @@ const mocks = vi.hoisted(() => ({
   accountIdentity: vi.fn(), accountProfile: vi.fn(), saveAccountProfile: vi.fn(),
   pagePlatforms: vi.fn(), pageAccounts: vi.fn(), capability: vi.fn(), imageCanvases: vi.fn(),
   modelPreview: vi.fn(), routeLeave: vi.fn(), liveRouter: false,
+  pollTask: vi.fn<() => Promise<void>>(),
   workbenchReviewStart: vi.fn(), workbenchReviewDetail: vi.fn(),
 }));
 function routeTarget(target: { path: string; query?: Record<string, unknown> }) {
@@ -69,7 +70,9 @@ vi.mock("@vueuse/core", async (importOriginal) => {
   return {
     ...original,
     useEventListener: vi.fn(), useOnline: () => makeRef(true), useDocumentVisibility: () => makeRef("visible"),
-    useTimeoutPoll: () => ({ pause: vi.fn(), resume: vi.fn() }),
+    useTimeoutPoll: (run: () => Promise<void>) => ({
+      pause: vi.fn(), resume: () => { mocks.pollTask.mockImplementation(run); },
+    }),
     useTimeoutFn: () => ({ start: vi.fn(), stop: vi.fn(), isPending: makeRef(false) }),
   };
 });
@@ -1113,6 +1116,13 @@ describe("real creative Runtime flow through typed API boundaries", () => {
 
   it("starts real social AI creation from the visible button using the exact Workspace command", async () => {
     useWorkspaceGeneration();
+    let releaseStart!: () => void;
+    const started = new Promise<void>((resolve) => { releaseStart = resolve; });
+    const start = mocks.generationStart.getMockImplementation()!;
+    mocks.generationStart.mockImplementationOnce(async () => {
+      await started;
+      return start();
+    });
     await mountSocialLaunch();
     await adopted({ ...input("social", "material", "article"),
       requirements: { audience: "此次内容面向新手", targetWords: 1200 } });
@@ -1121,6 +1131,12 @@ describe("real creative Runtime flow through typed API boundaries", () => {
     expect(runtime.creationModels.value).toHaveLength(2);
     primaryButton().click();
     await vi.waitFor(() => expect(mocks.generationStart).toHaveBeenCalledOnce());
+    await settlePage();
+    expect(document.querySelector("[role='dialog']")).toBeNull();
+    expect(runtime.generationOpen.value).toBe(false);
+    expect(host.textContent).not.toContain("正在启动创作");
+    releaseStart();
+    await vi.waitFor(() => expect(store.generation?.job?.status).toBe("queued"));
     expect(mocks.generationStart).toHaveBeenCalledWith({
       workspaceId: "11", commandId: "91", expectedScopeHash: "g".repeat(64),
     });
@@ -1131,6 +1147,186 @@ describe("real creative Runtime flow through typed API boundaries", () => {
     expect(runtime.generationOpen.value).toBe(false);
     expect(document.querySelector("[role='dialog']")).toBeNull();
     expect(mocks.create).toHaveBeenCalledOnce();
+  });
+
+  it("recovers progress after a failed read without resubmitting the model request", async () => {
+    useWorkspaceGeneration();
+    await mountSocialLaunch();
+    await adopted(input("social", "inspiration", "article"));
+    await settlePage();
+    primaryButton().click();
+    await vi.waitFor(() => expect(store.generation?.job?.status).toBe("queued"));
+    for (let i = 0; i < 4; i++) {
+      mocks.generationDetail.mockRejectedValueOnce(new Error("网络中断"));
+      await mocks.pollTask();
+      await settlePage();
+      expect(host.textContent).not.toMatch(/正在重连|暂时无法获取进度|重新查询进度/);
+      expect(document.querySelector("[role='dialog']")).toBeNull();
+      expect(runtime.pollPaused.value).toBe(false);
+    }
+    generated = { ...generated, job: { ...generated.job!, status: "running", message: "正在撰写正文" } };
+    await mocks.pollTask();
+    await settlePage();
+    expect(store.generation?.job?.status).toBe("running");
+    expect(host.textContent).not.toContain("正在撰写正文");
+    expect(host.textContent).not.toContain("正在重连");
+    expect(mocks.generationStart).toHaveBeenCalledOnce();
+    expect(mocks.error).not.toHaveBeenCalled();
+  });
+
+  it("opens the completed hotspot candidate after polling and reloading without starting again or replacing the draft", async () => {
+    useWorkspaceGeneration();
+    await mountSocialLaunch();
+    await adopted(input("social", "inspiration", "article"));
+    await settlePage();
+    primaryButton().click();
+    await vi.waitFor(() => expect(store.generation?.job?.status).toBe("queued"));
+    mocks.generationDetail.mockRejectedValueOnce(Object.assign(new Error("任务详情不可用"), { code: 15066 }));
+    await mocks.pollTask();
+    expect(runtime.pollPaused.value).toBe(true);
+    expect(store.generation?.job?.status).toBe("queued");
+    expect(document.querySelector("[role='dialog']")).toBeNull();
+    runtime.resumeProgress();
+    const candidate = completeCandidate();
+    await mocks.pollTask();
+    await settlePage();
+    expect(runtime.flow.value.state).toBe("candidate");
+    expect(host.textContent).toContain("查看候选稿");
+    expect(document.querySelector("[role='dialog']")).toBeNull();
+    mocks.snapshot.mockResolvedValue(snapshot(savedBrief));
+    mocks.route.query = reactive({ workspaceId: "11", briefId: savedBrief.briefId,
+      itemId: savedHead.contentItemId, commandId: generated.commandId });
+    await runtime.restore();
+    await settlePage();
+    expect(runtime.generationBaseCurrent.value).toBe(false);
+    expect(runtime.flow.value.state).toBe("candidate");
+    expect(document.querySelector("[role='dialog']")).toBeNull();
+    const preview = [...host.querySelectorAll("button")].find((button) => button.textContent?.trim() === "查看候选稿");
+    preview!.click();
+    await vi.waitFor(() => expect(store.selectedRevision?.contentBodyId).toBe(candidate.contentBodyId));
+    expect(runtime.selectedCandidateCurrent.value).toBe(true);
+    expect(store.head?.working?.contentBodyId).toBe("41");
+    expect(mocks.adopt).not.toHaveBeenCalled();
+    expect(mocks.generationStart).toHaveBeenCalledOnce();
+  });
+
+  async function failHotspotCreation() {
+    useWorkspaceGeneration();
+    await mountSocialLaunch();
+    await adopted(input("social", "inspiration", "article"));
+    await settlePage();
+    await vi.waitFor(() => expect(runtime.modelLoading.value).toBe(false));
+    primaryButton().click();
+    await vi.waitFor(() => expect(store.generation?.job?.status).toBe("queued"));
+    generated = { ...generated, commandStatus: "failed", errorCode: "TEXT_MODEL_REQUEST_FAILED",
+      errorMessage: "文本模型请求失败", job: { ...generated.job!, status: "failed", message: "文本模型请求失败" } };
+    await runtime.refresh();
+    await settlePage();
+  }
+
+  function recreateButton() {
+    return [...host.querySelectorAll("button")].find((button) => button.textContent?.trim() === "重新创作");
+  }
+
+  it("shows a failure once, keeps retry available and restores history silently", async () => {
+    await failHotspotCreation();
+    const failure = () => document.querySelector<HTMLElement>('[role="dialog"]');
+    expect(failure()?.textContent).toContain("AI 创作失败");
+    expect(failure()?.textContent).toContain("去模型设置");
+    expect(failure()?.textContent?.match(/文本模型请求失败/g)).toHaveLength(1);
+    expect(host.textContent).not.toContain("文本模型请求失败");
+    failure()!.querySelector<HTMLButtonElement>('[aria-label="关闭弹窗"]')!.click();
+    await settlePage();
+    await runtime.refresh();
+    await settlePage();
+    expect(failure()).toBeNull();
+    expect(recreateButton()?.disabled).toBe(false);
+    mocks.snapshot.mockResolvedValue(snapshot(savedBrief));
+    mocks.route.query = reactive({ workspaceId: "11", briefId: savedBrief.briefId,
+      itemId: savedHead.contentItemId, commandId: generated.commandId });
+    await runtime.restore();
+    await settlePage();
+    expect(failure()).toBeNull();
+    expect(host.textContent).not.toContain("文本模型请求失败");
+    expect(recreateButton()?.disabled).toBe(false);
+    expect(mocks.generationStart).toHaveBeenCalledOnce();
+    expect(mocks.error).not.toHaveBeenCalled();
+  });
+
+  it("rechecks the current model after failure and submits one new command for the same hotspot and work", async () => {
+    await failHotspotCreation();
+    mocks.modelPreview.mockResolvedValueOnce({ reason: "endpointUnavailable", configurationReady: false });
+    recreateButton()!.click();
+    await vi.waitFor(() => expect(mocks.warning).toHaveBeenCalledWith(expect.stringContaining("服务地址")));
+    expect(mocks.freezeInput).toHaveBeenCalledOnce();
+    expect(store.generation?.commandId).toBe("91");
+    expect(mocks.route.query["commandId"]).toBe("91");
+    mocks.modelPreview.mockImplementation(async ({ role }: { role: string }) => ({
+      role, source: "workspace", configurationId: role === "strategy" ? "98" : "100",
+      configurationReady: true, generationReady: true,
+    }));
+    const prepared = { ...preparation(savedBrief), maximumQuotaUnits: null, textSteps: [
+      { stepKey: "article.plan", model: { role: "strategy", source: "workspace", configurationId: "98" }, maximumQuotaUnits: null },
+      { stepKey: "article.compose", model: { role: "executor", source: "workspace", configurationId: "100" }, maximumQuotaUnits: null },
+    ] } as CreativeBriefPreparation;
+    mocks.prepareInput.mockResolvedValueOnce(prepared);
+    mocks.freezeInput.mockImplementationOnce(async () => {
+      version = { versionId: "82", versionNo: "2", headVersionAfterFreeze: "3", preparation: prepared };
+      savedBrief = { ...savedBrief, version: "3" };
+      return creativeClone(version);
+    });
+    const prepare = mocks.generationPrepare.getMockImplementation()!;
+    mocks.generationPrepare.mockImplementationOnce(async (payload: CreativeGenerationPreparePayload) => {
+      generated = { ...await prepare(payload), commandId: "93" };
+      return creativeClone(generated);
+    });
+    const retry = recreateButton()!;
+    retry.click();
+    retry.click();
+    await vi.waitFor(() => expect(mocks.generationStart).toHaveBeenCalledTimes(2));
+    expect(mocks.create).toHaveBeenCalledOnce();
+    expect(mocks.resolveSources).not.toHaveBeenCalled();
+    expect(mocks.freezeInput).toHaveBeenCalledTimes(2);
+    expect(mocks.prepareInput).toHaveBeenLastCalledWith(expect.objectContaining({ workspaceProfileId: "100" }), expect.anything());
+    expect(mocks.generationPrepare).toHaveBeenCalledTimes(2);
+    expect(mocks.generationPrepare).toHaveBeenLastCalledWith(expect.objectContaining({
+      briefVersionId: "82", contentItemId: "21", contentBodyId: "41",
+    }));
+    expect(mocks.generationStart).toHaveBeenLastCalledWith(expect.objectContaining({ commandId: "93" }));
+    expect(store.input.sources?.[0]?.hotspotItemId).toBe("73");
+    expect(recreateButton()).toBeUndefined();
+    expect(host.textContent).not.toContain("AI 创作失败");
+  });
+
+  it("waits for fee confirmation when recreating with a managed model after cancellation", async () => {
+    await mountSocialLaunch();
+    await adopted(input("social", "inspiration", "article"));
+    await quoted();
+    await runtime.startGeneration();
+    generated = { ...generated, commandStatus: "canceled", job: { ...generated.job!, status: "canceled" } };
+    await runtime.refresh();
+    await settlePage();
+    recreateButton()!.click();
+    await vi.waitFor(() => expect(runtime.generationOpen.value).toBe(true));
+    expect(mocks.generationPrepare).toHaveBeenCalledTimes(2);
+    expect(mocks.generationStart).toHaveBeenCalledOnce();
+  });
+
+  it("blocks a placeholder model at the visible hotspot entry with a single actionable reason", async () => {
+    mocks.modelPreview.mockImplementation(async ({ role }: { role: string }) => ({
+      role, source: "workspace", configurationId: "99", reason: "endpointUnavailable",
+      configurationReady: false, generationReady: false,
+    }));
+    await mountSocialLaunch();
+    await adopted(input("social", "inspiration", "article"));
+    await settlePage();
+    await vi.waitFor(() => expect(runtime.creationModels.value).toHaveLength(2));
+    primaryButton().click();
+    await settlePage();
+    expect(host.textContent?.match(/服务地址无效/g)).toHaveLength(1);
+    expect(host.textContent).toContain("去设置");
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.generationStart).not.toHaveBeenCalled();
   });
 
   it("shows one temporary message when hotspot AI preparation is rejected and reuses the work on retry", async () => {
@@ -1177,7 +1373,9 @@ describe("real creative Runtime flow through typed API boundaries", () => {
     await settlePage();
     await vi.waitFor(() => expect(runtime.modelLoading.value).toBe(false));
     primaryButton().click();
-    await vi.waitFor(() => expect(host.textContent).toContain("正在准备创作资料，完成后自动继续"));
+    await vi.waitFor(() => expect(store.sourceJob?.status).toBe("queued"));
+    await settlePage();
+    expect(host.querySelector(".creative-main-column")?.textContent).not.toContain("正在准备创作资料");
     expect(mocks.generationStart).not.toHaveBeenCalled();
     expect(store.panel).toBe("document");
     expect(mocks.create).toHaveBeenCalledOnce();
@@ -1208,7 +1406,9 @@ describe("real creative Runtime flow through typed API boundaries", () => {
     expect(store.panel).toBe("document");
     expect(mocks.generationStart).not.toHaveBeenCalled();
     mocks.resolveSources.mockResolvedValue({ ...store.sourceJob, jobId: "73", status: "queued", message: "读取中" });
-    const retry = [...host.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "重试创作");
+    const failure = document.querySelector('[role="dialog"]');
+    expect(failure?.textContent).toContain("创作资料读取失败");
+    const retry = [...failure!.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "重试创作");
     expect(retry).toBeDefined();
     retry!.click();
     await vi.waitFor(() => expect(mocks.resolveSources).toHaveBeenCalledTimes(2));
@@ -1284,7 +1484,7 @@ describe("real creative Runtime flow through typed API boundaries", () => {
     });
     primaryButton().click();
     await settlePage();
-    expect(runtime.preparationError.value).toContain("设置中配置");
+    expect(runtime.preparationError.value).toContain("配置创作模型");
     expect(store.panel).toBe("conditions");
     expect(host.textContent).toContain("去设置");
     expect(mocks.saveBrief).not.toHaveBeenCalled();

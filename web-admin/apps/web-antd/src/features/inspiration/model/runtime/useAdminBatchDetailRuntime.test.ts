@@ -32,6 +32,39 @@ function mount() {
 }
 
 describe('batch progress polling', () => {
+  it('当前页已经完成时仍按全批次的状态轮询', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const page = { action: 'recover_channels', jobStatus: 'completed', records: [{ recoveryStatus: 'completed' }] };
+    api.listAdminBatchResults
+      .mockResolvedValueOnce({ ...page, recoveryProgress: { active: true, queued: 12 } })
+      .mockResolvedValueOnce({ ...page, recoveryProgress: { active: false, queued: 0 } });
+    const app = mount();
+    try {
+      await vi.advanceTimersByTimeAsync(12_000);
+      expect(api.listAdminBatchResults).toHaveBeenCalledTimes(2);
+    } finally {
+      app.unmount();
+    }
+  });
+
+  it('派发结束后继续更新本页恢复任务，直到采集结束', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const batch = { action: 'recover_channels', jobStatus: 'completed' };
+    api.listAdminBatchResults
+      .mockResolvedValueOnce({ ...batch, records: [{ recoveryStatus: 'queued' }] })
+      .mockResolvedValueOnce({ ...batch, records: [{ recoveryStatus: 'running' }] })
+      .mockResolvedValueOnce({ ...batch, records: [{ recoveryStatus: 'failed' }] });
+    const app = mount();
+    try {
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(api.listAdminBatchResults).toHaveBeenCalledTimes(3);
+    } finally {
+      app.unmount();
+    }
+  });
+
   it('waits for a slow response and does not resume after unmount', async () => {
     vi.useFakeTimers();
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');

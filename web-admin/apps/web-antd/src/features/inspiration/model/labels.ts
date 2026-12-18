@@ -58,6 +58,7 @@ export const adminStatusLabel: Record<string, string> = {
   set_followable: '调整订阅与收藏',
   pause_collect: '暂停自动采集',
   resume_collect: '恢复自动采集',
+  recover_channels: '批量恢复渠道',
   change_platform: '调整所属平台',
   change_capability: '调整渠道用途',
   conflict: '版本冲突',

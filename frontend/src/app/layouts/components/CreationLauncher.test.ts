@@ -286,6 +286,15 @@ describe("CreationLauncher", () => {
     expect(mocks.remove).not.toHaveBeenCalled();
   });
 
+  it.each(["9007199254740993", null])("opens the recent work with its accessible command %s", async (commandId) => {
+    records[0]!.commandId = commandId;
+    await mount();
+    await click("最近创作");
+    document.querySelector<HTMLButtonElement>(".studio-creation-launcher-recent-open")!.click();
+    const path = "/creation?workspaceId=20&briefId=30&itemId=40";
+    expect(navigate).toHaveBeenCalledWith(commandId ? path + "&commandId=" + commandId : path);
+  });
+
   it("loads only started generations instead of auto-saved briefs", async () => {
     await mount();
     expect(mocks.records).toHaveBeenCalledWith({ workspaceId: "20", kind: "work", generatedOnly: true, limit: 8 }, expect.any(AbortSignal));

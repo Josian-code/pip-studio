@@ -104,6 +104,24 @@ class InspirationAdminBatchGovernanceJobServiceTest {
     }
 
     @Test
+    void recoveryRecordsChildTaskAndContinuesAfterOneChannelConflicts() {
+        TbJob job = job(410L, false);
+        job.setExecutionToken("lease");
+        job.setInputJson(job.getInputJson().replace("pause_collect", "recover_channels"));
+        when(mutationService.submitRecovery(any(), eq(9L), eq(410L), eq("lease"), anyString(), eq(30)))
+                .thenThrow(new BusinessException(Code.INSP_VERSION_CONFLICT)).thenReturn(501L);
+        service.executeClaimedJob(job);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<ObjectNode>> results = ArgumentCaptor.forClass(List.class);
+        verify(jobService).addJobArtifactRows(eq(job), anyString(), anyString(), results.capture());
+        assertThat(results.getValue().getFirst().path("status").asText()).isEqualTo("conflict");
+        assertThat(results.getValue().getLast().path("recoveryJobId").asLong()).isEqualTo(501L);
+        assertThat(results.getValue().getLast().path("message").asText()).contains("已提交恢复任务");
+        verify(mutationService, never()).apply(any(), anyString(), anyMap(), anyLong(), anyLong(), anyLong(), anyString(), anyInt());
+    }
+
+    @Test
     void cancellationKeepsEveryUnprocessedObjectVisible() {
         TbJob job = job(402L, true);
         when(jobService.isCancellationRequested(job)).thenReturn(true);

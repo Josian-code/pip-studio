@@ -2,15 +2,18 @@ package com.pip.studio.module.inspiration.service.admin;
 
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.pip.studio.common.code.Code;
+import com.pip.studio.common.constant.BasicConstant;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.util.JsonPayloads;
 import com.pip.studio.module.audit.service.AuditLogService;
+import com.pip.studio.module.execution.service.JobService;
 import com.pip.studio.module.inspiration.entity.TbInspirationChannel;
 import com.pip.studio.module.inspiration.entity.TbInspirationPlatform;
 import com.pip.studio.module.inspiration.mapper.TbHotspotItemMapper;
 import com.pip.studio.module.inspiration.mapper.TbInspirationChannelMapper;
 import com.pip.studio.module.inspiration.mapper.TbInspirationPlatformMapper;
 import com.pip.studio.module.inspiration.model.dto.InspirationAdminBatchTarget;
+import com.pip.studio.module.inspiration.model.form.admin.InspirationAdminChannelCollectJobForm;
 import com.pip.studio.module.inspiration.service.ops.HotspotCacheService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -38,6 +41,44 @@ public class InspirationAdminBatchGovernanceMutationService {
     private final TbInspirationPlatformMapper platformMapper;
     private final HotspotCacheService hotspotCacheService;
     private final AuditLogService auditLogService;
+    private final JobService jobService;
+    private final InspirationAdminChannelTaskService channelTaskService;
+
+    /** 只派发恢复任务。渠道是否恢复由单渠道采集结果决定。 */
+    @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
+    public Long submitRecovery(InspirationAdminBatchTarget target, Long operatorUserId, Long jobId,
+                               String executionToken, String reason, int objectTimeoutSeconds) {
+        channelMapper.setLocalStatementTimeout(Math.max(5, Math.min(300, objectTimeoutSeconds)) * 1000);
+        jobService.lockRunningAdminJob(jobId, executionToken, BasicConstant.SYSTEM_WORKSPACE_ID, operatorUserId);
+        if (target == null || target.getChannelId() == null || clean(target.getChannelKey()).isBlank()) {
+            throw new BusinessException(Code.INSP_RESOURCE_NOT_FOUND);
+        }
+        // 与单渠道任务保持相同加锁顺序，直到子任务及审计提交前都不允许更换预览版本。
+        jobService.lockHotspotChannelJobCreation(target.getChannelKey());
+        channelMapper.lockChannelForUpdate(target.getChannelId());
+        TbInspirationChannel current = requireTarget(target);
+        requireExecutable(current);
+        String repair = InspirationAdminBatchGovernanceService.recoveryAction(current.getRecoveryStatus(), current.getManualRequired());
+        if (repair.isEmpty() || !repair.equals(target.getRecoveryAction())
+                || !InspirationAdminBatchGovernanceService.validRecoveryScope(current.getSourceScope(), current.getWorkspaceId())
+                || !target.getChannelKey().equals(current.getChannelKey())
+                || !"active".equals(current.getLifecycleStatus())
+                || !"allowed".equals(current.getComplianceStatus())
+                || !"ready".equals(current.getConfigStatus())
+                || InspirationAdminBatchGovernanceService.missingCredential(current.getAuthMode(), current.getCredentialProfileKey())) {
+            throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED, "渠道已不符合批量恢复条件");
+        }
+        InspirationAdminChannelCollectJobForm form = new InspirationAdminChannelCollectJobForm();
+        form.setAction(repair);
+        form.setChannelId(current.getId());
+        form.setIdempotencyKey("batch-recover-" + jobId + "-" + current.getId());
+        form.setReason(reason);
+        var result = channelTaskService.submit(form, operatorUserId);
+        if (Boolean.TRUE.equals(result.getAlreadyActive())) {
+            throw new BusinessException(Code.INSP_STATE_NOT_ALLOWED, "渠道已有任务，未重复派发恢复任务");
+        }
+        return result.getJobId();
+    }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
     public void apply(
@@ -77,17 +118,7 @@ public class InspirationAdminBatchGovernanceMutationService {
     ) {
         int timeoutMillis = Math.max(5, Math.min(300, objectTimeoutSeconds)) * 1000;
         channelMapper.setLocalStatementTimeout(timeoutMillis);
-        if (target == null || target.getChannelId() == null) {
-            throw new BusinessException(Code.INSP_RESOURCE_NOT_FOUND);
-        }
-        TbInspirationChannel current = channelMapper.selectById(target.getChannelId());
-        if (current == null || current.getDeleted() != null && current.getDeleted() != 0) {
-            throw new BusinessException(Code.INSP_RESOURCE_NOT_FOUND);
-        }
-        if (target.getVersion() == null || current.getVersion() == null
-                || !target.getVersion().equals(current.getVersion())) {
-            throw new BusinessException(Code.INSP_VERSION_CONFLICT);
-        }
+        TbInspirationChannel current = requireTarget(target);
 
         LambdaUpdateWrapper<TbInspirationChannel> update = new LambdaUpdateWrapper<TbInspirationChannel>()
                 .eq(TbInspirationChannel::getId, current.getId())
@@ -195,6 +226,21 @@ public class InspirationAdminBatchGovernanceMutationService {
             }
             update.set(TbInspirationChannel::getSubscriptionCatalogVisible, visible);
         }
+    }
+
+    private TbInspirationChannel requireTarget(InspirationAdminBatchTarget target) {
+        if (target == null || target.getChannelId() == null) {
+            throw new BusinessException(Code.INSP_RESOURCE_NOT_FOUND);
+        }
+        TbInspirationChannel current = channelMapper.selectById(target.getChannelId());
+        if (current == null || current.getDeleted() != null && current.getDeleted() != 0) {
+            throw new BusinessException(Code.INSP_RESOURCE_NOT_FOUND);
+        }
+        if (target.getVersion() == null || current.getVersion() == null
+                || !target.getVersion().equals(current.getVersion())) {
+            throw new BusinessException(Code.INSP_VERSION_CONFLICT);
+        }
+        return current;
     }
 
     private void requireExecutable(TbInspirationChannel channel) {

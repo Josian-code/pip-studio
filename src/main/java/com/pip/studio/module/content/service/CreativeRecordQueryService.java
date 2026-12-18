@@ -103,7 +103,11 @@ public class CreativeRecordQueryService {
                     : itemMapper.listCreativeRecordsByIds(context.getWorkspaceId(), HEAD_SCHEMA_VERSION,
                         page.stream().map(ref -> ref.contentItemId()).toList(), LABEL_LIMIT);
             var byId = rows.stream().collect(Collectors.toMap(row -> row.getRecordId(), row -> row));
-            var records = page.stream().map(ref -> byId.get(ref.contentItemId())).filter(Objects::nonNull).toList();
+            var records = page.stream().map(ref -> {
+                var row = byId.get(ref.contentItemId());
+                if (row != null) row.setCommandId(ref.commandId());
+                return row;
+            }).filter(Objects::nonNull).toList();
             var last = hasMore ? page.getLast() : null;
             // 已删除的作品不回显；游标仍推进执行引用，允许稀疏页而不会循环读取已删条目。
             return new CreativeRecordPageDTO(kind, records, hasMore,

@@ -11,6 +11,7 @@ import type {
   AdminBatchPreview,
   AdminBatchPreviewPayload,
   AdminBatchResultPage,
+  AdminRecoveryProgress,
   AdminCatalogStatus,
   AdminChangePreview,
   AdminChannel,
@@ -484,6 +485,10 @@ function adminRequestError(error: unknown, fallback: string) {
       ? message : error instanceof Error ? error.message : fallback,
     { cause: error },
   );
+}
+
+export function getLatestAdminRecovery() {
+  return requestClient.get<AdminRecoveryProgress>('/admin/inspiration/news/batch/recovery/latest');
 }
 
 export async function previewAdminBatch(payload: AdminBatchPreviewPayload) {

@@ -65,6 +65,7 @@ export function useCreationLauncherRuntime(options: {
   const pathForRecord = (record: CreativeRecord) => {
     const query = new URLSearchParams({ workspaceId: options.workspaceId.value, briefId: record.briefId });
     if (record.contentItemId) query.set("itemId", record.contentItemId);
+    if (record.commandId) query.set("commandId", record.commandId);
     return `/creation?${query}`;
   };
 

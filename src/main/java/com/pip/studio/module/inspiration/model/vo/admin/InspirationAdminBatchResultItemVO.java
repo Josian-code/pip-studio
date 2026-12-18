@@ -13,6 +13,8 @@ public class InspirationAdminBatchResultItemVO {
     Long channelId;
     String channelKey;
     String status;
+    /** 仅批量恢复返回，区别于批量派发状态。 */
+    String recoveryStatus;
     String reasonCode;
     String message;
 }

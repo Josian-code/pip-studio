@@ -32,6 +32,9 @@ public class InspirationAdminBatchPreviewForm {
     @Size(max = 16)
     private String catalog = "both";
 
+    /** 一并验证已由 IT 完成处理的渠道，提交时需要填写实际处理记录。 */
+    private boolean verifyIt;
+
     private Boolean visible;
 
     private Boolean followable;

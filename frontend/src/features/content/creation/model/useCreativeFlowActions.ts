@@ -14,7 +14,7 @@ export interface CreativeFlowPorts {
   enterPreparedWork: (brief: CreativeBriefSnapshot) => Promise<FlowStepResult<ContentRevisionWorkspace>>;
   ensureSavedForFlow: (head: ContentRevisionWorkspace) => Promise<FlowStepResult<ContentRevisionWorkspace>>;
   ensureFrozenInput: (brief: CreativeBriefSnapshot) => Promise<FlowStepResult<CreativeBriefVersion>>;
-  prepareGeneration: (head: ContentRevisionWorkspace, input: CreativeBriefVersion) => Promise<FlowStepResult<CreativeGeneration>>;
+  prepareGeneration: (head: ContentRevisionWorkspace, input: CreativeBriefVersion, direct: boolean) => Promise<FlowStepResult<CreativeGeneration>>;
   startGeneration: () => Promise<FlowStepResult<CreativeGeneration>>;
   currentWork: () => ContentRevisionWorkspace | null;
   freezeWork: (head: ContentRevisionWorkspace) => Promise<FlowStepResult<ContentRevision>>;
@@ -48,7 +48,7 @@ export function useCreativeFlowActions(ports: CreativeFlowPorts) {
   }
 
   /** 保存条件/来源/工作稿并准备原报价，到费用确认即停止，不调用start。 */
-  async function beginGeneration(): Promise<FlowStepResult<CreativeGeneration>> {
+  async function beginGeneration(direct = false): Promise<FlowStepResult<CreativeGeneration>> {
     const stop = blocked();
     if (stop) return stop;
     if (!ports.context().generationIntent) return { kind: "blocked", reason: "请明确选择生成另一版" };
@@ -65,7 +65,7 @@ export function useCreativeFlowActions(ports: CreativeFlowPorts) {
       if (saved.kind !== "done") return saved;
       const input = await ports.ensureFrozenInput(method.value);
       if (input.kind !== "done") return input;
-      const quote = await ports.prepareGeneration(saved.value, input.value);
+      const quote = await ports.prepareGeneration(saved.value, input.value, direct);
       if (quote.kind !== "done") return quote;
       return { kind: "waiting", reason: "confirmation" };
     });

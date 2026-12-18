@@ -7,7 +7,7 @@
         WITH started AS (
             SELECT CASE WHEN command.f_request_json IS JSON OBJECT
                         THEN command.f_request_json::json -&gt;&gt; 'contentItemId' END AS item_id,
-                   job.f_create_time AS created_at
+                   job.f_create_time AS created_at, command.f_id AS command_id, command.f_operator_user_id AS operator_id
             FROM tb_job job
             INNER JOIN tb_command_request command ON command.f_id = job.f_command_id
                 AND command.f_workspace_id = job.f_workspace_id
@@ -18,11 +18,16 @@
         ), typed AS (
             SELECT CASE WHEN item_id ~ '^[1-9][0-9]{0,18}$'
                         THEN CASE WHEN item_id::numeric &lt;= 9223372036854775807 THEN item_id::bigint END
-                   END AS item_id, created_at FROM started
+                   END AS item_id, command_id, operator_id, created_at FROM started
         ), recent AS (
-            SELECT item_id, MAX(created_at) AS created_at FROM typed WHERE item_id IS NOT NULL GROUP BY item_id
+            SELECT DISTINCT ON (item_id) item_id, command_id, operator_id, created_at
+            FROM typed WHERE item_id IS NOT NULL
+            ORDER BY item_id, created_at DESC, command_id DESC
         )
-        SELECT item_id AS contentItemId, created_at AS createdAt FROM recent
+        SELECT item_id AS contentItemId,
+               CASE WHEN operator_id = #{operatorId} THEN command_id END AS commandId,
+               created_at AS createdAt
+        FROM recent
         <if test="beforeCreatedAt != null">
             WHERE (created_at, item_id) &lt; (#{beforeCreatedAt}, #{beforeRecordId})
         </if>

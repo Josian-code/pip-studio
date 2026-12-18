@@ -15,4 +15,5 @@ public class InspirationAdminBatchTarget {
     private Long channelId;
     private String channelKey;
     private Long version;
+    private String recoveryAction;
 }
