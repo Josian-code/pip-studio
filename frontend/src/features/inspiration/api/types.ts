@@ -221,7 +221,6 @@ export interface InspirationDiscoveryPlatform {
   platformKey: string;
   platformName: string;
   platformType: string;
-  subscriberCount: number;
   subscriptionTypeKeys: string[];
 }
 
@@ -243,7 +242,6 @@ export interface InspirationDiscoveryChannel {
   platformName: string;
   recommendedType?: InspirationContentType | undefined;
   recommendationReason?: string | undefined;
-  subscriberCount: number;
   subscriptionAvailable: boolean;
   hasSnapshot?: boolean;
   subscriptionStatus: "available" | "maintenance";

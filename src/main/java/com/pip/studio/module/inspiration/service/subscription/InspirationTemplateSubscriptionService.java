@@ -96,14 +96,17 @@ public class InspirationTemplateSubscriptionService {
         if (prepared.result() == null) {
             return InspirationSourceRecognitionVO.builder().status("feed_pending").normalizedUrl(prepared.url())
                     .suggestedName(prepared.name()).homeUrl(prepared.homeUrl()).sampleCount(0)
-                    .message("上游暂时无法提供帖子。可以先订阅，后台会按采集计划重试。").build();
+                    .recommendedType(prepared.template().getRecommendedInspirationType())
+                    .message(prepared.pendingMessage()).build();
         }
         JsonNode metadata = prepared.metadata();
         return InspirationSourceRecognitionVO.builder()
                 .status("feed_ready").normalizedUrl(prepared.url()).suggestedName(prepared.name())
                 .description(metadata.path("description").asText("")).iconUrl(metadata.path("iconUrl").asText(""))
                 .homeUrl(prepared.homeUrl())
-                .recommendedType(InspirationChannelCatalogService.recommendedType(prepared.result().items()))
+                .recommendedType(isPlainXTimeline(JsonPayloads.parseJson(prepared.template().getConfigJson()), prepared.url())
+                        ? prepared.template().getRecommendedInspirationType()
+                        : InspirationChannelCatalogService.recommendedType(prepared.result().items()))
                 .sampleCount(prepared.result().items().size()).message("模板来源预览成功")
                 .samples(InspirationSourceSampleVO.from(prepared.result().items(), VALIDATION_SAMPLE_LIMIT)).build();
     }
@@ -131,7 +134,8 @@ public class InspirationTemplateSubscriptionService {
         PreparedTemplate pending = null;
         if (isPlainXTimeline(config, normalizedRequestedUrl)) {
             pending = new PreparedTemplate(template, normalizedRequestedUrl, channelName,
-                    renderedHomeUrl(template, config, parameters), instanceParameterHash, instanceParametersJson, null);
+                    renderedHomeUrl(template, config, parameters), instanceParameterHash, instanceParametersJson, null,
+                    "上游暂时无法提供帖子。可以先订阅，后台会按采集计划重试。");
             // 关注的是固定账号路由；保存时不再次请求刚预览过、可能正在限流的时间线。
             if (!preview) return pending;
         }
@@ -143,7 +147,14 @@ public class InspirationTemplateSubscriptionService {
             if (pending != null) return pending;
             throw new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED, "上游请求过于频繁，请稍后重试", ex);
         } catch (HotspotFetchEvidenceException ex) {
-            if (pending != null && (ex.statusCode() >= 500 || ex.statusCode() == 408)) return pending;
+            if (pending != null && (ex.statusCode() >= 500 || ex.statusCode() == 408)) {
+                return switch (XFeedRoute.accessIssue(ex)) {
+                    case GUEST_UNAVAILABLE -> pending.withMessage("未登录时无法查看这个 X 账号。请核对账号名和账号状态。");
+                    case ACCESS_DENIED -> pending.withMessage("X 拒绝了这次访问。请核对账号状态，确认未登录时能否查看帖子。");
+                    case AUTH_REQUIRED -> pending.withMessage("当前采集服务缺少有效的 X 授权，请联系管理员检查配置。");
+                    case UNKNOWN -> pending;
+                };
+            }
             if (ex.statusCode() >= 500 && (requestedUrl.startsWith("rsshub://twitter/user/")
                     || "fxtwitter".equals(config.path("providerType").asText()))) {
                 throw new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED,
@@ -175,7 +186,7 @@ public class InspirationTemplateSubscriptionService {
         return new PreparedTemplate(template, normalizedUrl,
                 subject.isBlank() ? firstNotBlank(metadata.path("title").asText(""), channelName) : channelName,
                 firstNotBlank(metadata.path("homeUrl").asText(""), renderedHomeUrl(template, config, parameters)),
-                instanceParameterHash, instanceParametersJson, validation);
+                instanceParameterHash, instanceParametersJson, validation, "");
     }
 
     private boolean isPlainXTimeline(JsonNode config, String url) {
@@ -595,7 +606,12 @@ public class InspirationTemplateSubscriptionService {
     }
 
     private record PreparedTemplate(TbInspirationChannel template, String url, String name, String homeUrl,
-                                    String parameterHash, String parametersJson, HotspotFetchResult result) {
+                                    String parameterHash, String parametersJson, HotspotFetchResult result,
+                                    String pendingMessage) {
+        private PreparedTemplate withMessage(String message) {
+            return new PreparedTemplate(template, url, name, homeUrl, parameterHash, parametersJson, result, message);
+        }
+
         private JsonNode metadata() {
             return result == null ? JsonPayloads.objectNode() : JsonPayloads.parseJson(result.diagnosticJson()).path("feedMetadata");
         }

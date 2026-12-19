@@ -41,6 +41,5 @@ public class InspirationDiscoveryVO {
     String logoStorageKey;
     String recommendedType;
     String recommendationReason;
-    Long subscriberCount;
     Boolean followed;
 }

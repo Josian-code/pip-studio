@@ -23,5 +23,4 @@ public class InspirationDiscoveryPlatformVO {
     String logoSourceUrl;
     String logoStorageKey;
     Long channelCount;
-    Long subscriberCount;
 }

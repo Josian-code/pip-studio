@@ -2,7 +2,7 @@ name: pip-studio-rsshub
 
 services:
   rsshub:
-    image: diygod/rsshub@sha256:76d05570c6e20bdf947ccae623293459ae69c6d32ff84c05f09e6b1240a73766
+    image: diygod/rsshub@sha256:460ae7b8ec66aa06c90ab29fd4840b22efc92690cc7571dc68d30d01ca9c88b4
     container_name: pip-studio-rsshub
     restart: unless-stopped
     ports:

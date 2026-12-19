@@ -216,7 +216,6 @@ public class InspirationDiscoveryService {
                 .logoSourceUrl(mediaUrl(row.getLogoSourceUrl(), row.getLogoStorageKey()))
                 .logoStorageKey(clean(row.getLogoStorageKey()))
                 .channelCount(value(row.getChannelCount()))
-                .subscriberCount(value(row.getSubscriberCount()))
                 .build();
     }
 
@@ -261,7 +260,6 @@ public class InspirationDiscoveryService {
                 .logoStorageKey(clean(row.getLogoStorageKey()))
                 .recommendedType(normalizeRecommendedType(row.getRecommendedType()))
                 .recommendationReason(recommendationReason(row.getRecommendedType()))
-                .subscriberCount(value(row.getSubscriberCount()))
                 .followed(Boolean.TRUE.equals(row.getFollowed()))
                 .build();
     }

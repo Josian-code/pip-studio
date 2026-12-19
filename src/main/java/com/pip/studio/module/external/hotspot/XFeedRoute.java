@@ -1,5 +1,6 @@
 package com.pip.studio.module.external.hotspot;
 
+import java.nio.charset.StandardCharsets;
 import java.util.regex.Pattern;
 
 /** 仅映射两个服务都能表达的公开 X 订阅。不能丢掉翻译、敏感内容过滤等参数。 */
@@ -10,6 +11,18 @@ public record XFeedRoute(String fxUrl, String rssHubRoute) {
             "https://api\\.fxtwitter\\.com/2/trends(?:\\?count=(?:[1-9]|[1-4][0-9]|50))?");
     private static final Pattern USER = Pattern.compile(
             "/twitter/(user|media)/([A-Za-z0-9_]{1,15})(?:/(includeReplies=true|include_replies)?)?");
+
+    public enum AccessIssue { GUEST_UNAVAILABLE, ACCESS_DENIED, AUTH_REQUIRED, UNKNOWN }
+
+    /** RSSHub 将多种上游错误包装成 503。只识别已知提示，不向调用方返回响应正文。 */
+    public static AccessIssue accessIssue(HotspotFetchEvidenceException failure) {
+        if (failure.statusCode() != 503) return AccessIssue.UNKNOWN;
+        String body = new String(failure.evidencePayload().payloadBytes(), StandardCharsets.UTF_8);
+        if (body.contains("x.com shows guests no account")) return AccessIssue.GUEST_UNAVAILABLE;
+        if (body.contains("Twitter API error: 403")) return AccessIssue.ACCESS_DENIED;
+        if (body.contains("No valid Twitter token found")) return AccessIssue.AUTH_REQUIRED;
+        return AccessIssue.UNKNOWN;
+    }
 
     public static XFeedRoute fromFx(String kind, String url) {
         if ("trends".equals(kind) && TRENDS.matcher(url).matches()) {

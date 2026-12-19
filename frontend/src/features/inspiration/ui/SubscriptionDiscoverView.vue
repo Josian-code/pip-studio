@@ -302,7 +302,7 @@ onMounted(async () => {
           <PlatformAvatar :name="platform.platformName" :src="platform.logoSourceUrl" size="large" />
           <span class="inspiration-platform-copy">
             <strong>{{ platform.platformKey === "rss" ? "独立站点 RSS" : platform.platformName }}</strong>
-            <small>{{ platform.channelCount }} 个频道 · {{ platform.subscriberCount }} 个工作区订阅</small>
+            <small>{{ platform.channelCount }} 个频道</small>
             <span>
               {{
                 platform.subscriptionTypeKeys
@@ -338,12 +338,8 @@ onMounted(async () => {
             </div>
             <p>{{ subscriptionChannelDescription(item) }}</p>
             <small v-if="templateParameters(item).length">
-              <template v-if="discoveryMode === 'popular' && !routeState.keyword">
-                {{ item.platformName }} · {{ item.subscriberCount }} 个工作区订阅 ·
-              </template>
               需要参数：{{ templateParameters(item).join("、") }}
             </small>
-            <small v-else> {{ item.platformKey === "rss" ? (item.homeUrl || "独立站点") : item.platformName || "自定义 RSS" }} · {{ item.subscriberCount }} 个工作区订阅 </small>
           </div>
           <div class="inspiration-discovery-actions">
             <AppButton
@@ -414,7 +410,7 @@ onMounted(async () => {
       :platform-name="subscribeChannel?.platformName"
       :icon-source-url="subscribeChannel?.iconSourceUrl"
       :platform-logo-url="subscribeChannel?.logoSourceUrl"
-      :channel-meta="`${subscribeChannel?.platformName || 'RSS 频道'} · ${subscribeChannel?.subscriberCount || 0} 个工作区订阅`"
+      :channel-meta="subscribeChannel?.platformName || 'RSS 频道'"
       :recommended-type="subscribeChannel?.recommendedType"
       :recommendation-reason="subscribeChannel?.recommendationReason"
       :selected-type="subscribeType"
