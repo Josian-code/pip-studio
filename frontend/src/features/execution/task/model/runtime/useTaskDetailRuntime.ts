@@ -259,7 +259,6 @@ export function useTaskDetailRuntime({
     taskStore.setDetailPendingAction("retry");
     try {
       const result = await taskStore.retryTask(task.value.id as TaskId);
-      const payload = asRecord(result);
       notify.success(getMessage(result, "重试任务已提交"));
       await router?.replace?.("/tasks");
     } catch (error) {

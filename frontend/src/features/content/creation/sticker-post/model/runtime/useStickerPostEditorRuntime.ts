@@ -6,7 +6,6 @@ import { switchAccount as switchActiveAccount } from "@/features/account";
 import {
   buildCommandIdempotencyKey,
   commandJson,
-  confirmCommandForExecution,
   createCommand,
   resolveCommandContext,
 } from "@/features/execution/command";
@@ -43,10 +42,8 @@ import {
 import type {
   AccountId,
   StickerDraftPayload,
-  StickerEditorContext,
   StickerImage,
   StickerPlan,
-  StickerRecord,
 } from "../../types";
 
 const noopRefreshSession = async () => {};

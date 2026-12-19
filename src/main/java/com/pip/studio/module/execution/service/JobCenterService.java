@@ -728,18 +728,6 @@ public class JobCenterService {
         return new OperationResult(code, payload);
     }
 
-    private String actionMessage(OperationResult result) {
-        if (result == null) {
-            return "";
-        }
-        String message = JobPayloads.valueOrEmpty(result.message());
-        if (!message.isBlank()) {
-            return message;
-        }
-        JsonNode payload = result.payload();
-        return JobPayloads.valueOrEmpty(payload == null ? null : payload.path("message"));
-    }
-
     /**
      * 转换任务详情响应。
      *

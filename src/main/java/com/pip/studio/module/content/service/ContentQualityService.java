@@ -164,10 +164,6 @@ public class ContentQualityService {
             9. 合并是为了让模型看到完整语义链，拆分是为了避免注意力稀疏；两者都不能改变事实边界、标题层级和原文核心立场。
             """.strip();
     /**
-     * 长文深度检测最小字符阈值。
-     */
-    private static final int LONG_FORM_DEEP_DETECTION_CHAR_THRESHOLD = 1200;
-    /**
      * 长文深度检测最大分块数量。
      */
     private static final int LONG_FORM_DEEP_DETECTION_MAX_BLOCKS = 8;
@@ -329,16 +325,6 @@ public class ContentQualityService {
         if (doubleValue(review.get("change_ratio"), 0.0) <= 0.0001 && failures != null && !failures.isEmpty())
             throw new BusinessException(Code.AIGC_REWRITE_FAILED);
         return rewritten;
-    }
-
-    /**
-     * 压缩静态文本中的空白字符。
-     *
-     * @param value 原始文本
-     * @return 压缩后的文本
-     */
-    private static String compactStaticText(String value) {
-        return ContentPayloads.text(value).replaceAll("\\s+", "");
     }
 
     /**
@@ -651,10 +637,6 @@ public class ContentQualityService {
 
     private JsonNode payload(OperationResult result) {
         return result == null ? OBJECT_MAPPER.createObjectNode() : result.payload();
-    }
-
-    private PayloadObject jsonPayload(OperationResult result) {
-        return toJsonObject(payload(result));
     }
 
     private String actionMessage(OperationResult result) {
@@ -1499,89 +1481,6 @@ public class ContentQualityService {
      * @return 系统提示词
      */
 
-
-    /**
-     * 构造大模型 AI 味检测用户提示词。
-     *
-     * @param article       文章实体
-     * @param content       正文内容
-     * @param seedQuality   本地种子质量结果
-     * @param detectionMode 检测模式
-     * @return 用户提示词
-     */
-    private String llmDetectionUserPrompt(TbArticle article, ContentBundle content, PayloadObject seedQuality, String detectionMode) {
-        String text = reviewText(content.body(), content.contentFormat());
-        return """
-                检测任务：对这篇公众号正文做客观 AI 味检测，只输出 JSON 诊断报告。
-
-                文章信息：
-                - 标题：%s
-                - 正文格式：%s
-                - 检测模式：%s
-
-                本地种子信号只供参考，不能替代你的主观判断：
-                %s
-
-                AI 味案例库参照：
-                %s
-
-                请严格返回下面 JSON 结构：
-                {
-                  "profile": "structured_ai_taste_diagnosis_for_rewrite_v2",
-                  "diagnosis_source": "llm_primary",
-                  "detection_mode": "%s",
-                    "llm_diagnosis": {
-                      "overall_ai_risk": 0到100的数字,
-                      "risk_summary": "120字内全文AI味总结",
-                      "risk_labels": ["风险标签"],
-                      "distribution": {"human": 0到100, "suspect": 0到100, "ai": 0到100},
-                      "casebook_risk_basis": [{"case_id":"案例ID可为空","label":"风险点","why_relevant":"为什么本篇相关","rewrite_direction":"对应修改方向"}],
-                      "global_rewrite_guide": ["全局修改指导"],
-                      "do_not": ["不能做的事"]
-                    },
-                  "blocks": [
-                    {
-                      "block_id": "block_001",
-                      "heading": "块标题或位置",
-                      "excerpt": "原文短摘录",
-                      "llm_diagnosis": {
-                        "risk_level": "high/medium/low/protect",
-                        "risk_labels": ["风险标签"],
-                        "why_ai_like": "为什么像AI或为什么应保护"
-                      },
-                      "revision_directive": "可执行修改指导书"
-                    }
-                  ],
-                  "high_risk_block_ids": ["block_001"]
-                }
-
-                待检测正文：
-                %s
-                """.formatted(
-                ContentPayloads.valueOrEmpty(article.getTitle()),
-                content.contentFormat(),
-                detectionMode,
-                PayloadObject.toJSONString(seedQuality == null ? new PayloadObject() : seedQuality),
-                PayloadObject.toJSONString(aigcCasebookReferencePayload(seedQuality == null ? null : seedQuality.array("casebook_cases"), 12, true)),
-                detectionMode,
-                clipPreserveEdges(text, detectionPromptBodyLimit(detectionMode))
-        ).strip();
-    }
-
-    /**
-     * 判断是否使用长文深度诊断链路。
-     *
-     * @param content       正文内容
-     * @param detectionMode 检测模式
-     * @return 需要使用长文深度诊断时返回 true
-     */
-    private boolean shouldUseLongFormDeepDetection(ContentBundle content, String detectionMode) {
-        if (!"deep".equals(ContentPayloads.text(detectionMode))) {
-            return false;
-        }
-        String text = reviewText(content.body(), content.contentFormat());
-        return compactText(text).length() >= LONG_FORM_DEEP_DETECTION_CHAR_THRESHOLD;
-    }
 
     /**
      * 构造长文深度诊断报告。
@@ -9801,16 +9700,6 @@ public class ContentQualityService {
             return 22000;
         }
         return 18000;
-    }
-
-    /**
-     * 返回检测提示词正文片段保留长度。
-     *
-     * @param detectionMode 检测模式
-     * @return 最大长度
-     */
-    private int detectionPromptBodyLimit(String detectionMode) {
-        return "fast".equals(ContentPayloads.text(detectionMode)) ? 18000 : 26000;
     }
 
     /**

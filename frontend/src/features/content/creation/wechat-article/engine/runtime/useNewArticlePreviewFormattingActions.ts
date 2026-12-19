@@ -13,7 +13,7 @@ import { type PreviewQuoteFormattingOptions, usePreviewQuoteFormattingActions } 
 import { type PreviewTableFormattingOptions, usePreviewTableFormattingActions } from "./usePreviewTableRuntime";
 import type { ArticleStreamState } from "./articleCreationRuntimeTypes";
 import type { PreviewActionBridge } from "./useNewArticlePreviewActionBridge";
-import type { RefLike, ToolbarInteractionState } from "./previewInlineTypes";
+import type { ToolbarInteractionState } from "./previewInlineTypes";
 import { isDomElement } from "../../lib/dom";
 
 type PreviewFormattingAction = (node: Element) => unknown;

@@ -919,15 +919,6 @@ public class PublishService {
         return null;
     }
 
-    private Object firstNotBlank(Object... values) {
-        for (Object value : values) {
-            if (!blank(value).isBlank()) {
-                return value;
-            }
-        }
-        return "";
-    }
-
     private Long longValue(Object value) {
         String text = blank(value);
         if (text.isBlank()) {

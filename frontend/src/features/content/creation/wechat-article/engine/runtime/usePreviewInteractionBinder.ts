@@ -298,11 +298,6 @@ export function usePreviewInteractionBinder(options: PreviewInteractionBinderOpt
     state.hoverNode = target;
   }
 
-  function isTemplateComponentPreviewNode(node: unknown): node is Element {
-    if (!isDomElement(node)) return false;
-    return Boolean(node.closest?.(PREVIEW_TEMPLATE_COMPONENT_ROOT_SELECTOR));
-  }
-
   function lastEditablePreviewNode(root: Element): Element | null {
     const selector = getInlineEditableSelector();
     if (!selector) return isDomElement(root) ? root : null;

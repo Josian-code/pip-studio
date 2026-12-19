@@ -535,19 +535,6 @@ public class UserService {
         return result;
     }
 
-    private JsonNode voFirstObject(JsonNode source, String... keys) {
-        if (source == null || !source.isObject()) {
-            return objectNode();
-        }
-        for (String key : keys) {
-            JsonNode value = source.get(key);
-            if (value != null && value.isObject()) {
-                return value;
-            }
-        }
-        return objectNode();
-    }
-
     private JsonNode voFirstArray(JsonNode source, String... keys) {
         if (source == null || !source.isObject()) {
             return arrayNode();
@@ -673,14 +660,6 @@ public class UserService {
         } catch (Exception ignored) {
             return NullNode.getInstance();
         }
-    }
-
-    private ObjectNode objectValue(JsonNode value) {
-        return value instanceof ObjectNode object ? object : objectNode();
-    }
-
-    private ArrayNode arrayValue(JsonNode value) {
-        return value instanceof ArrayNode array ? array : arrayNode();
     }
 
     /**

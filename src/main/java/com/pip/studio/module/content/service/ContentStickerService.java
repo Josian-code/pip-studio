@@ -104,18 +104,6 @@ public class ContentStickerService {
      */
     private static final Pattern TAG_PATTERN = Pattern.compile("(?<!\\w)#[\\w\\u4e00-\\u9fff][\\w\\u4e00-\\u9fff-]{0,31}");
     /**
-     * HTML 中脚本和样式块匹配规则。
-     */
-    private static final Pattern HTML_SCRIPT_STYLE_PATTERN = Pattern.compile("(?is)<(script|style)[^>]*>.*?</\\1>");
-    /**
-     * HTML 标签清理匹配规则。
-     */
-    private static final Pattern HTML_TAG_PATTERN = Pattern.compile("(?is)<[^>]+>");
-    /**
-     * HTML 标题提取匹配规则。
-     */
-    private static final Pattern HTML_TITLE_PATTERN = Pattern.compile("(?is)<title[^>]*>(.*?)</title>");
-    /**
      * 贴图创建页热点上下文数量。
      */
     private static final int HOTSPOT_CONTEXT_LIMIT = 10;
@@ -1818,46 +1806,6 @@ public class ContentStickerService {
             return text;
         }
         return text.substring(0, limit).replaceAll("[，,。；; \\n]+$", "") + "。";
-    }
-
-    /**
-     * 提取 HTML 标题。
-     *
-     * @param html HTML 文本
-     * @return 标题
-     */
-    private String extractHtmlTitle(String html) {
-        java.util.regex.Matcher matcher = HTML_TITLE_PATTERN.matcher(ContentPayloads.valueOrEmpty(html));
-        return matcher.find() ? decodeBasicHtml(matcher.group(1)).strip() : "";
-    }
-
-    /**
-     * 将 HTML 转成可读文本。
-     *
-     * @param html HTML 文本
-     * @return 文本内容
-     */
-    private String htmlToText(String html) {
-        String clean = HTML_SCRIPT_STYLE_PATTERN.matcher(ContentPayloads.valueOrEmpty(html)).replaceAll(" ");
-        clean = clean.replaceAll("(?i)<br\\s*/?>", "\n").replaceAll("(?i)</p>", "\n");
-        clean = HTML_TAG_PATTERN.matcher(clean).replaceAll(" ");
-        return decodeBasicHtml(clean).replaceAll("[ \\t]+", " ").replaceAll("\\n{3,}", "\n\n").strip();
-    }
-
-    /**
-     * 解码基础 HTML 实体。
-     *
-     * @param value 原始文本
-     * @return 解码后文本
-     */
-    private String decodeBasicHtml(String value) {
-        return ContentPayloads.valueOrEmpty(value)
-                .replace("&nbsp;", " ")
-                .replace("&amp;", "&")
-                .replace("&lt;", "<")
-                .replace("&gt;", ">")
-                .replace("&quot;", "\"")
-                .replace("&#39;", "'");
     }
 
     /**

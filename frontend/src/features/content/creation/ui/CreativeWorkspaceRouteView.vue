@@ -16,7 +16,6 @@ import {
   Download,
 } from "lucide-vue-next";
 import { AppAlert, AppButton, AppConfirmModal, AppModal, AppTextarea, AppInputNumber, AppSelect, AppDrawer } from "@/shared/ui";
-import { contentDocumentHasBody } from "../model/content-workspace-registry";
 import type { CreativeInputPanelNavigation } from "../model/creative-input-steps";
 import type { NeutralTextSelection } from "@/features/content/rich-editor";
 import type { ImageEditTarget } from "../api/content-image-edit.api";
@@ -26,7 +25,6 @@ import {
   CREATIVE_AWAITING_CONFIRMATION,
   CREATIVE_JOB_LABELS,
   CREATIVE_PAGE_SIZE,
-  CREATIVE_SCOPE_LABELS,
 } from "../model/creative-workspace.store";
 import CreativeInputPanel from "./CreativeInputPanel.vue";
 import CreativeDocumentWorkspace from "./CreativeDocumentWorkspace.vue";
@@ -472,7 +470,6 @@ const imageStepLabel = (status: string) =>
     released: "未调用，额度已释放",
     reconciliationRequired: "费用待核对",
   })[status] ?? "状态待核对";
-const bodyHasText = computed(() => contentDocumentHasBody(store.document));
 const revisionLabels = { working: "工作稿", candidate: "候选稿", frozen: "定稿", superseded: "历史工作稿" };
 
 watch(

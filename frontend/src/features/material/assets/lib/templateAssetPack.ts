@@ -206,13 +206,6 @@ function stringifyInlineStyle(styleMap: TemplateAssetRecord | null | undefined):
     .join(";");
 }
 
-function extractBorderColor(value: unknown): string {
-  const text = String(value || "").trim();
-  if (!text) return "";
-  const match = text.match(/(#[0-9a-f]{3,8}|rgba?\([^)]+\)|hsla?\([^)]+\))/i);
-  return match?.[1] || "";
-}
-
 function pxNumber(value: unknown): number | null {
   const match = String(value || "").match(/(-?\d+(?:\.\d+)?)\s*px\b/i);
   return match?.[1] ? Number(match[1]) : null;

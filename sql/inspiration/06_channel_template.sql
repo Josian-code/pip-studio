@@ -1,6 +1,6 @@
 -- Pip Studio canonical RSSHub and X subscription templates.
 -- Generated from one unified channel catalog; every channel key belongs to exactly one shard.
--- Catalog SHA-256: a9dc609cd1f467042e817dc11d90e272568a62101deda8ec5f8d9d149c2ad6a5
+-- Catalog SHA-256: 7eb21b82717f87e571bdbd4be7149a01a849f492d5afa942deb5cba653c17e9a
 BEGIN;
 
 CREATE TEMP TABLE tmp_canonical_template_channel_seed (

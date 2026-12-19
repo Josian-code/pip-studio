@@ -32,9 +32,10 @@ function loadCatalog() {
   if (catalog.schemaVersion !== "canonical-inspiration-channel-catalog-v1") {
     throw new Error(`Unsupported platform logo catalog: ${catalog.schemaVersion}`);
   }
-  const platforms = catalog.platforms.map((row) => ({
+  // 保留数据库中的空 Logo，由展示层使用默认图标。
+  const platforms = catalog.platforms.filter((row) => row.f_logo_source_url != null).map((row) => ({
     platformKey: row.f_platform_key,
-    assetUrl: row.f_logo_source_url || defaultAssetUrl,
+    assetUrl: row.f_logo_source_url,
   }));
   const keys = new Set();
   for (const platform of platforms) {
@@ -52,7 +53,8 @@ function loadCatalog() {
     throw new Error("Empty platform logo catalog");
   }
   return {
-    platformCount: platforms.length,
+    platformCount: catalog.platforms.length,
+    mappedPlatformCount: platforms.length,
     localAssetCount: new Set(platforms.map((platform) => platform.assetUrl)).size,
     defaultFallbackPlatformCount: platforms.filter((row) => row.assetUrl === defaultAssetUrl).length,
     platforms: platforms.sort(
@@ -88,23 +90,6 @@ SET f_logo_source_url = seed.f_logo_source_url,
 FROM tmp_platform_logo_catalog_seed seed
 WHERE target.f_platform_key = seed.f_platform_key
   AND target.f_deleted = 0
-  AND COALESCE(NULLIF(BTRIM(target.f_logo_source_url), ''), '') = ''
-  AND COALESCE(NULLIF(BTRIM(target.f_logo_storage_key), ''), '') = '';
-
-UPDATE tb_inspiration_platform target
-SET f_logo_source_url = ${sqlText(defaultAssetUrl)},
-    f_logo_storage_key = NULL,
-    f_meta_json = COALESCE(target.f_meta_json, '{}'::jsonb)
-        || jsonb_build_object(
-            'platformLogo',
-            jsonb_build_object(
-                'version', 'platform-logo-local-fallback-v4',
-                'sourceKind', 'local_default',
-                'resolvedHost', ''
-            )
-        ),
-    f_update_time = CURRENT_TIMESTAMP
-WHERE target.f_deleted = 0
   AND COALESCE(NULLIF(BTRIM(target.f_logo_source_url), ''), '') = ''
   AND COALESCE(NULLIF(BTRIM(target.f_logo_storage_key), ''), '') = '';
 
@@ -163,6 +148,7 @@ if (checkOnly) {
 console.log(JSON.stringify({
   checkOnly,
   platformCount: catalog.platformCount,
+  mappedPlatformCount: catalog.mappedPlatformCount,
   localAssetCount: catalog.localAssetCount,
   defaultFallbackPlatformCount: catalog.defaultFallbackPlatformCount,
   platformLogoSqlPath,

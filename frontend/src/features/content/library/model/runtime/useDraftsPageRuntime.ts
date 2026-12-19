@@ -861,13 +861,6 @@ export function useDraftsPageRuntime(options: DraftsPageRuntimeOptions = {}) {
     try {
       await switchAccount(picker.accountId);
       await refreshShellSession();
-      const targetItem = allWorkItems.value.find((item) => String(item.key || item.id || "") === picker.workKey);
-      const query = {
-        contentItemId: picker.contentItemId,
-        platformAccountId: picker.accountId,
-        platformKey: picker.platformKey,
-        creationType: picker.creationType,
-      };
       const targetRoute = { path: "/creation", query: { itemId: picker.contentItemId } };
       closePublishTargetPicker(true);
       await router.push(targetRoute);

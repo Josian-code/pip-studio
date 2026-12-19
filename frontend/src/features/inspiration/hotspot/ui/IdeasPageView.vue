@@ -323,14 +323,6 @@ const hotspotDetailActivePlatformLogoUrl = computed(() =>
     ? selectedHotspotSource.value.platformLogoUrl || ""
     : hotspotDetailContextItem.value?.platformLogoUrl || ""
 );
-const hotspotDetailActiveChannelLabel = computed(() =>
-  String(
-    selectedHotspotSource.value?.channelName
-      || hotspotDetailContextItem.value?.channelLabel
-      || hotspotDetailItem.value?.channelName
-      || "热榜"
-  )
-);
 // 封面属于热点的代表来源；切到其他平台来源时改用该平台 logo，避免图文错位。
 const hotspotDetailActiveCoverUrl = computed(() => {
   const source = selectedHotspotSource.value;
@@ -397,13 +389,6 @@ const hotspotTrendMeta = computed(() => {
 const hotspotArticlePreview = computed(() => props.state.hotspotArticlePreview);
 const hotspotArticlePreviewSummary = computed(() => String(hotspotArticlePreview.value?.summary || "暂无原文摘要"));
 const hotspotArticlePreviewExcerpts = computed(() => (hotspotArticlePreview.value?.excerpts || []).slice(0, 3));
-const hotspotArticlePreviewRisks = computed(() => (hotspotArticlePreview.value?.riskTips || []).slice(0, 3));
-const hotspotArticlePreviewMeta = computed(() => {
-  if (props.state.hotspotArticlePreviewLoading) return "正在读取来源内容";
-  if (props.state.hotspotArticlePreviewError) return "来源内容暂不可用";
-  return "来源内容摘要与可引用片段";
-});
-
 function toHotspotDisplayItem(item: InspirationIdea, index: number): HotspotDisplayItem {
   return createHotspotDisplayItem(item, index, {
     activeChannel: props.activeChannel,

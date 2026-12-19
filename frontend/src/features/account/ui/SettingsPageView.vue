@@ -307,10 +307,6 @@ function switchAccountView(view: "accounts" | "matrix") {
   emit("change-account-view", view);
 }
 
-function forwardAccountField(field: AccountFormField, value: unknown) {
-  emit("update-account-form-field", field, value);
-}
-
 watch(
   () => accountOptions.value.map(accountItemKey).join("|"),
   () => {

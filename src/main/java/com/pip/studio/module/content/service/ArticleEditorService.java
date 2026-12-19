@@ -1635,27 +1635,6 @@ public class ArticleEditorService {
     }
 
     /**
-     * 解析人格选项标签。
-     *
-     * @param name        人格标识
-     * @param description 人格描述
-     * @return 可匹配标签
-     */
-    private String personaOptionLabel(String name, String description) {
-        String text = text(description);
-        if (text.isBlank()) {
-            return name;
-        }
-        for (String sep : List.of("——", "—", "：", "，")) {
-            if (text.contains(sep)) {
-                text = text.split(Pattern.quote(sep), 2)[0].strip();
-                break;
-            }
-        }
-        return text.isBlank() ? name : text;
-    }
-
-    /**
      * 将模板容器语法转换为普通 Markdown。
      *
      * @param markdownText 原始 Markdown
@@ -3950,16 +3929,6 @@ public class ArticleEditorService {
 
     private ObjectNode hotspotPaginationPayload(HotspotListVO payload) {
         return toObjectNode(payload == null || payload.getPagination() == null ? objectNode() : payload.getPagination());
-    }
-
-    /**
-     * 返回非空 JSON 数组。
-     *
-     * @param array 原数组
-     * @return JSON 数组
-     */
-    private ArrayNode nullToArray(ArrayNode array) {
-        return array == null ? arrayNode() : array;
     }
 
     private ArrayNode templateSnapshotArray(JsonNode node) {

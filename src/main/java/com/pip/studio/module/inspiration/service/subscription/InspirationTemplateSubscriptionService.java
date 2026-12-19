@@ -446,11 +446,6 @@ public class InspirationTemplateSubscriptionService {
         return prefix + path + suffix;
     }
 
-    private boolean isHttpUrl(String value) {
-        String route = clean(value).toLowerCase();
-        return route.startsWith("http://") || route.startsWith("https://");
-    }
-
     private static final Set<String> SUBJECT_KEYS = Set.of(
             "id", "owner", "repo", "repository", "keyword", "query", "topic", "tag", "slug",
             "channel", "channelId", "channel_id", "artist", "author", "name"

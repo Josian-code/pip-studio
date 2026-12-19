@@ -13,7 +13,6 @@ import {
   type HotspotPagination,
 } from "@/features/inspiration/hotspot";
 
-type ContentItemId = string | number;
 
 interface WechatArticleApiRecord {
   [key: string]: unknown;

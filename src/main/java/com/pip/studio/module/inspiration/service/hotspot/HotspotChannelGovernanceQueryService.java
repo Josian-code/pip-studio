@@ -599,16 +599,6 @@ public class HotspotChannelGovernanceQueryService {
         return parser.isObject() ? parser : JsonPayloads.objectNode();
     }
 
-    private Boolean nullableBoolean(JsonNode node, String field) {
-        JsonNode value = node == null ? null : node.get(field);
-        return value == null || value.isNull() || !value.isBoolean() ? null : value.asBoolean();
-    }
-
-    private Integer nullableInteger(JsonNode node, String field) {
-        JsonNode value = node == null ? null : node.get(field);
-        return value == null || value.isNull() || !value.isNumber() ? null : value.asInt();
-    }
-
     private HotspotChannelStatusVO toChannelStatusVO(HotspotChannelAdminDTO row) {
         return HotspotChannelStatusVO.builder()
                 .channelId(row.getChannelId())
@@ -842,10 +832,6 @@ public class HotspotChannelGovernanceQueryService {
                         .orderByDesc(TbInspirationItemObservation::getId)))
                 .forEach(row -> result.putIfAbsent(row.getChannelItemId(), row.getHotspotItemId()));
         return result;
-    }
-
-    private boolean isCollectable(HotspotChannelGovernanceRow row) {
-        return channelState(row).collectable();
     }
 
     private boolean isRecoveryAvailable(HotspotChannelGovernanceRow row) {

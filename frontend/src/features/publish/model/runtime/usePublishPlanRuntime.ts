@@ -197,7 +197,6 @@ export function usePublishPlanRuntime() {
   const canReviewCurrent = computed(() => {
     const target = activeTarget.value;
     const value = review.value;
-    const shown = preview.value;
     if (!target || !value || !canWrite.value || busy.value || loading.value || pendingFieldChange.value
         || plan.value?.status !== "preparing"
         || value.planTargetId !== target.targetId || value.accountId !== target.accountId

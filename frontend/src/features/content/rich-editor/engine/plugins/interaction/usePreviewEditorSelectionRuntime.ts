@@ -1,6 +1,6 @@
 import { nextTick, ref } from "vue";
 
-import type { RichEditorCommandOptions, RichEditorNodeAttrs } from "../../../types";
+import type { RichEditorNodeAttrs } from "../../../types";
 
 type PreviewEditorSelectionRange = {
   from: number;

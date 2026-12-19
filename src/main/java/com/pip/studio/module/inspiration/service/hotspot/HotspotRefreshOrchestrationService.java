@@ -123,10 +123,6 @@ public class HotspotRefreshOrchestrationService {
      * 可正常参与调度的渠道状态。
      */
     private static final String STATUS_ACTIVE = "active";
-    /**
-     * 受限但仍可保留调度语义的渠道状态。
-     */
-    private static final String STATUS_RESTRICTED = "restricted";
     private final TbInspirationChannelMapper channelMapper;
     private final TbInspirationCollectRecordMapper collectRecordMapper;
     private final HotspotSourceFetchService sourceFetchService;
@@ -1855,11 +1851,6 @@ public class HotspotRefreshOrchestrationService {
 
     private String clean(String value) {
         return JsonPayloads.valueOrEmpty(value).trim();
-    }
-
-    private String defaultText(String value, String fallback) {
-        String text = clean(value);
-        return text.isBlank() ? clean(fallback) : text;
     }
 
     private String firstNotBlank(String... values) {

@@ -347,17 +347,6 @@ public class MediaAssetService {
         return mediaAssetMapper.selectOne(wrapper.last("limit 1"));
     }
 
-    private TbMediaAsset findWorkspaceAsset(Long workspaceId, Long materialAssetId) {
-        if (materialAssetId == null) {
-            return null;
-        }
-        LambdaQueryWrapper<TbMediaAsset> wrapper = new LambdaQueryWrapper<TbMediaAsset>()
-                .eq(TbMediaAsset::getWorkspaceId, workspaceId)
-                .eq(TbMediaAsset::getStatus, STATUS_ACTIVE)
-                .eq(TbMediaAsset::getId, materialAssetId);
-        return mediaAssetMapper.selectOne(wrapper.last("limit 1"));
-    }
-
     private MaterialAssetVO toMaterialAssetVO(TbMediaAsset asset) {
         if (asset == null) {
             return null;

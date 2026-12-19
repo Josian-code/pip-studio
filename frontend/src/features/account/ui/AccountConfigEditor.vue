@@ -66,7 +66,7 @@ const factOptions = ["默认核验关键事实", "引用外部资料时保留来
 const fallbackPersonaOptions = ["行业观察者", "知识讲解者", "经验分享者", "品牌主理人", "生活记录者"].map((value) => ({ label: value, value }));
 const fallbackToneOptions = ["清晰专业", "轻松自然", "温暖陪伴", "理性克制", "观点鲜明"].map((value) => ({ label: value, value }));
 
-const accountConfigTab = defineModel<AccountConfigTab>("accountConfigTab", { default: "wechat" });
+defineModel<AccountConfigTab>("accountConfigTab", { default: "wechat" });
 
 interface AccountConfigEditorProps {
   workspaceId?: string | number | null | undefined;

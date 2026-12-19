@@ -1,4 +1,4 @@
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, type Ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, type Ref } from "vue";
 
 import {
   ideaCardClass,
@@ -9,10 +9,9 @@ import {
   ideaTags,
   ideaTime,
   ideaTitle,
-  inspirationIdeaKey,
   normalizePagination,
 } from "@/entities/inspiration";
-import type { InspirationChannel, InspirationIdea } from "@/entities/inspiration";
+import type { InspirationIdea } from "@/entities/inspiration";
 import { resolvePlatformLogoUrl } from "@/entities/platform/config/platformLogoAssets";
 import { getHotspotFilters, getHotspots } from "../../api";
 import { HotspotPageWindow } from "../hotspot-page-window";
@@ -21,7 +20,6 @@ import type { IdeasPayload, IdeasState } from "../types";
 import {
   heatLabel,
   heatLevel,
-  heatScore,
   heatSourceLabel,
   sourceLabel,
   typeLabel,
@@ -32,8 +30,6 @@ import type {
   IdeasFilterOption,
   IdeasPageRuntimeOptions,
   IdeasRouteFilters,
-  NotifyLike,
-  RouterLike,
   RuntimeHotspotId,
 } from "./hotspot-runtime-support";
 import {

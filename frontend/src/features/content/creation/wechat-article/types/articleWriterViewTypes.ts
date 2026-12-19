@@ -1,7 +1,6 @@
 import type { Component, ComponentPublicInstance, Ref } from "vue";
 
 import type {
-  AccountLike,
   ArticleFormState,
   ArticleId,
   ArticleRuntimeRecord,

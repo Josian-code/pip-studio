@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { storeToRefs } from "pinia";
 import { computed, ref, watch } from "vue";
-import { useRoute } from "vue-router";
 import {
   Bot,
   CirclePlus,
@@ -46,7 +45,6 @@ const props = withDefaults(defineProps<AppMenuPanelProps>(), {
   routeQuery: () => ({}),
   session: () => ({ authenticated: false, user: null }),
 });
-const route = useRoute();
 
 const emit = defineEmits<{
   close: [];

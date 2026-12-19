@@ -3,7 +3,6 @@ import { contentPlanImagePositionLabel } from "../../lib/contentPlan";
 import { WECHAT_WRITING_TIPS } from "../../lib/manualOutline";
 import { planImageTitle } from "../../lib/previewImages";
 import type {
-  ArticleWriterViewActionGroups,
   ArticleWriterViewActionMap,
   ArticleWriterViewBindingOptions,
   ArticleWriterViewDerivedState,

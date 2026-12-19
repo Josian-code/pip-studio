@@ -3,14 +3,6 @@ import { onBeforeUnmount, reactive } from "vue";
 import { useHotspotDetailRuntime } from "./useHotspotDetailRuntime";
 import { useHotspotExpansionRuntime } from "./useHotspotExpansionRuntime";
 import { useHotspotListRuntime } from "./useHotspotListRuntime";
-import type {
-  HotspotArticleReferenceAction,
-  HotspotTrendRankScope,
-} from "./useHotspotDetailRuntime";
-import type {
-  HotspotExpansionGenerateAction,
-  HotspotExpansionSelectAction,
-} from "./useHotspotExpansionRuntime";
 import type { IdeasState } from "../types";
 import {
   cleanId,
@@ -23,14 +15,8 @@ import {
   idMatches,
 } from "./hotspot-runtime-support";
 import type {
-  IdeasChannelOption,
-  IdeasDashboardStat,
-  IdeasFilterOption,
   IdeasPageRuntimeOptions,
-  IdeasRouteFilters,
   NotifyLike,
-  RouterLike,
-  RuntimeHotspotId,
 } from "./hotspot-runtime-support";
 
 export type {

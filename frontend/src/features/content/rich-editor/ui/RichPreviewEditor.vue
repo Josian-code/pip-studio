@@ -241,7 +241,6 @@ const { tableCols, tableHeaderColor, tableOpen, tableRows, insertPickedTable, op
     resolveHeaderTextColor: (background) => resolveTableHeaderTextColor(background),
   });
 const {
-  imageAlt,
   imageLoading,
   imageOpen,
   imagePreviewName,

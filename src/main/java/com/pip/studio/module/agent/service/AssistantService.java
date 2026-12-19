@@ -615,10 +615,6 @@ public class AssistantService {
         object.set(key, value == null ? NullNode.getInstance() : OBJECT_MAPPER.valueToTree(value));
     }
 
-    private void putValue(ObjectNode object, String key, Object value) {
-        object.set(key, value == null ? NullNode.getInstance() : OBJECT_MAPPER.valueToTree(value));
-    }
-
     private ArrayNode arrayNodeFromStrings(List<String> values) {
         ArrayNode result = arrayNode();
         if (values == null) {
@@ -1271,13 +1267,6 @@ public class AssistantService {
         card.put("commandRiskLevel", command.riskLevel());
         card.put("traceId", command.traceId());
         card.put("jobStatus", "");
-    }
-
-    private String appendCommandQuery(String path, AssistantCommand command) {
-        if (command == null || command.commandId() == null || AgentPayloads.text(path).isBlank()) {
-            return path;
-        }
-        return path + (path.contains("?") ? "&" : "?") + "commandId=" + command.commandId();
     }
 
     private String memberRole(Long workspaceId, Long userId) {
@@ -2189,16 +2178,6 @@ public class AssistantService {
      */
     private int limit(ObjectNode arguments, int defaultValue, int maximum) {
         return clamp(intValue(arguments == null ? null : arguments.get("limit"), defaultValue), 1, maximum);
-    }
-
-    /**
-     * 编码查询参数。
-     *
-     * @param value 原始值
-     * @return 编码值
-     */
-    private String encodeQuery(String value) {
-        return java.net.URLEncoder.encode(value, StandardCharsets.UTF_8);
     }
 
     /**

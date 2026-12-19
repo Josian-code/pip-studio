@@ -180,19 +180,6 @@ public class HotspotOfflineReplayEngine {
         return node == null ? "" : JsonPayloads.nodeText(node.get(field));
     }
 
-    private String firstNotBlank(String... values) {
-        if (values == null) {
-            return "";
-        }
-        for (String value : values) {
-            String text = value(value);
-            if (!text.isBlank()) {
-                return text;
-            }
-        }
-        return "";
-    }
-
     private String value(String value) {
         return JsonPayloads.valueOrEmpty(value).strip();
     }

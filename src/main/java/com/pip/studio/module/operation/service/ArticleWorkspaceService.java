@@ -42,10 +42,6 @@ public class ArticleWorkspaceService {
      * 文章工作区 payload 转换器。
      */
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
-    /**
-     * 已发布文章状态。
-     */
-    private static final String STATUS_PUBLISHED = "published";
     private static final String COMMAND_DELETE_DRAFT = "content.delete_draft";
     private static final String COMMAND_DELETE_ALL_DRAFTS = "content.delete_all_drafts";
     private static final String COMMAND_DELETE_RECORD = "publish.delete_record";
@@ -770,17 +766,6 @@ public class ArticleWorkspaceService {
             return new WorkspaceArticleResult(null, Code.NOT_OPERATE_OTHERS);
         }
         return new WorkspaceArticleResult(article, Code.SUCCESS);
-    }
-
-    private PlatformAccountShellDTO platformAccount(Long platformAccountId, Long userId) {
-        if (platformAccountId == null) {
-            return null;
-        }
-        try {
-            return platformAccountService.shellById(userId, platformAccountId);
-        } catch (BusinessException ignored) {
-            return null;
-        }
     }
 
     private WorkspaceOperationResult operationFailure(Code code) {

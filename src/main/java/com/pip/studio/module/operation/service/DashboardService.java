@@ -1010,21 +1010,6 @@ public class DashboardService {
     }
 
     /**
-     * 将对象转为整数。
-     *
-     * @param value        原始值
-     * @param defaultValue 默认值
-     * @return 整数
-     */
-    private int intValue(Object value, int defaultValue) {
-        try {
-            return value == null ? defaultValue : Integer.parseInt(OperationPayloads.text(value));
-        } catch (Exception ignored) {
-            return defaultValue;
-        }
-    }
-
-    /**
      * 限制整数范围。
      *
      * @param value 原始值

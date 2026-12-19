@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 
 import { INSPIRATION_TYPES } from "./hotspot-inspiration-type-classifier.mjs";
 
@@ -114,8 +115,21 @@ function queryJson(sql) {
   return JSON.parse(output || "[]");
 }
 
+// PostgreSQL 的排序规则和 jsonb 键序可能与文件不同。只保留相同内容的排版，成员仍由查询决定。
+function stableRows(rows, previous) {
+  const byId = new Map(rows.map(row => [row.f_id, row]));
+  const ordered = [];
+  for (const old of previous) {
+    const current = byId.get(old.f_id);
+    if (!current) continue;
+    byId.delete(old.f_id);
+    ordered.push(isDeepStrictEqual(current, old) ? old : current);
+  }
+  return ordered.concat([...byId.values()]);
+}
+
 function snapshotCatalog() {
-  // Only export platforms used by system seeds. Retired platforms remain in the DB for history.
+  // 平台独立维护可见性。没有固定渠道的平台也要保留原 ID，供后台和后续接入使用。
   const platformColumns = PLATFORM_COLUMNS.map(([column]) => `p.${column}`).join(", ");
   const channelColumns = CHANNEL_COLUMNS.map(([column]) => (
     column === "f_meta_json" ? "c.f_meta_json - 'collectionRuntime' AS f_meta_json" : `c.${column}`
@@ -135,7 +149,6 @@ function snapshotCatalog() {
           SELECT ${platformColumns}, p.f_logo_source_url
           FROM tb_inspiration_platform p
           WHERE p.f_deleted = 0
-            AND EXISTS (SELECT 1 FROM seed_channels s WHERE s.f_platform_id = p.f_id)
         ) seed
       ),
       'channels', (
@@ -144,7 +157,12 @@ function snapshotCatalog() {
       )
     )::text
   `);
-  const payload = { schemaVersion: "canonical-inspiration-channel-catalog-v1", platforms, channels };
+  const previous = fs.existsSync(catalogPath) ? JSON.parse(fs.readFileSync(catalogPath, "utf8")) : {};
+  const payload = {
+    schemaVersion: "canonical-inspiration-channel-catalog-v1",
+    platforms: stableRows(platforms, previous.platforms ?? []),
+    channels: stableRows(channels, previous.channels ?? []),
+  };
   validateCatalog(payload);
   return { ...payload, catalogHash: sha256(JSON.stringify(payload)) };
 }
@@ -184,7 +202,6 @@ function validateCatalog(catalog) {
     platformKeys.add(platform.f_platform_key);
   }
   const channelIds = new Set();
-  const usedPlatformIds = new Set();
   const routes = new Set();
   const channelKeys = new Set();
   const executableSubscriptionSourceHashes = new Map();
@@ -224,7 +241,6 @@ function validateCatalog(catalog) {
     if (!platformIds.has(channel.f_platform_id)) {
       throw new Error(`Channel platform missing: ${channel.f_channel_key}`);
     }
-    usedPlatformIds.add(channel.f_platform_id);
     if (!channel.f_hotlist_enabled && !channel.f_subscription_enabled) {
       const catalogOnly = channel.f_meta_json?.catalogOnly === true;
       if (!catalogOnly
@@ -273,9 +289,6 @@ function validateCatalog(catalog) {
     }
     channelIds.add(channel.f_id);
     channelKeys.add(channel.f_channel_key);
-  }
-  if (usedPlatformIds.size !== platformIds.size) {
-    throw new Error("Catalog contains platforms without system channels");
   }
   for (const channel of catalog.channels) {
     if (channel.f_template_channel_id != null

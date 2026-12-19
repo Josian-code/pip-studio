@@ -12,7 +12,7 @@ import {
 import type { PlatformId } from "@/features/execution/command";
 import { deletePublishRecord, deletePublishRecordsByKind, getPublishRecords } from "../../api";
 import { usePublishConfirmationStore } from "../state";
-import type { PublishRecordItem, PublishRecordsPayload } from "../state";
+import type { PublishRecordItem } from "../state";
 import type { PublishRecord } from "../../types";
 
 type RecordsRuntimeRecord = PublishRecord;

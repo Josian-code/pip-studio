@@ -43,7 +43,7 @@ import {
   BASE_TONE_OPTIONS as baseToneOptions,
 } from "../../config";
 import { parseTailConfigFromNotes } from "../../lib/accountTail";
-import type { AccountConfigTab, AccountRecord } from "../../types";
+import type { AccountConfigTab } from "../../types";
 
 const noopRefreshSession = async () => {};
 const noopNotify = {

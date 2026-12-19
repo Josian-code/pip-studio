@@ -35,22 +35,6 @@ type RefLike<T = unknown> = {
   value: T;
 };
 
-type StreamVisualPlanLike = {
-  enabled?: unknown | undefined;
-  images?: unknown[] | undefined;
-};
-
-type StreamContentPlanLike = {
-  editorBrief?: {
-    visualPlan?: StreamVisualPlanLike | null | undefined;
-  } | null;
-  editor_brief?: {
-    visual_plan?: StreamVisualPlanLike | null | undefined;
-  } | null;
-  visualPlan?: StreamVisualPlanLike | null | undefined;
-  visual_plan?: StreamVisualPlanLike | null | undefined;
-};
-
 type StreamLike = {
   active?: unknown | undefined;
   articleId?: unknown | undefined;

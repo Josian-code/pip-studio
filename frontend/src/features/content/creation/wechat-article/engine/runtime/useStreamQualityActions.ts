@@ -13,7 +13,6 @@ import type {
   CancelQualityOptions,
   EditorPayload,
   PollQualityOptions,
-  QualityCheckResult,
   RefreshQualityOptions,
   StreamQualityActionsOptions,
 } from "./streamQualityTypes";

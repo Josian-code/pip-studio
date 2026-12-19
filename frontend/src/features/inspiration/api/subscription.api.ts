@@ -10,7 +10,6 @@ import type {
   InspirationImageMediaQuery,
   InspirationMedia,
   InspirationSubscriptionDetail,
-  InspirationSubscriptionItem,
   InspirationSubscriptionPage,
   InspirationSubscriptionQuery,
   InspirationTargetId,

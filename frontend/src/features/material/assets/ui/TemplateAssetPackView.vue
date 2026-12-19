@@ -344,26 +344,6 @@ const displayTemplateSummary = computed(() => {
   return summary;
 });
 
-const componentMap = computed(() => {
-  const map = new Map<unknown, TemplateComponent>();
-  const items = Array.isArray(props.pack?.components) ? props.pack.components : [];
-  items.forEach((item) => {
-    if (item?.component_id) map.set(item.component_id, item);
-  });
-  return map;
-});
-
-function parentComponent(component: TemplateComponent) {
-  if (!component?.parent_component_id) return null;
-  return componentMap.value.get(component.parent_component_id) || null;
-}
-
-function childTypeText(component: TemplateComponent) {
-  const types = Array.isArray(component?.contains_component_types) ? component.contains_component_types : [];
-  if (!types.length) return "";
-  return types.map((type) => componentTypeLabel(type)).join(" / ");
-}
-
 function handleDragStart(event: DragEvent, component: TemplateComponent) {
   if (!props.interactive || !isInsertableComponent(component)) return;
   const payload = {

@@ -1,6 +1,5 @@
 import { apiGet, apiPostForm, apiPostJson } from "@/shared/api/request";
 import type {
-  InspirationContentType,
   InspirationSubscriptionOptions,
   InspirationCustomSubscriptionInput,
   InspirationCustomValidation,

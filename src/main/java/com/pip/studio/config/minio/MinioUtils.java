@@ -553,10 +553,6 @@ public class MinioUtils {
         }
     }
 
-    private String trimRightSlash(String value) {
-        return text(value).replaceAll("/+$", "");
-    }
-
     private String bucket() {
         return text(minioConfig.getBucket());
     }

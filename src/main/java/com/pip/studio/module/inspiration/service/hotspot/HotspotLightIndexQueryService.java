@@ -768,22 +768,6 @@ public class HotspotLightIndexQueryService {
         return result;
     }
 
-    private HotspotListVO emptyList(int limit, int offset, HotspotListForm form, List<HotspotChannelVO> channels) {
-        return HotspotListVO.builder()
-                .ok(true)
-                .items(List.of())
-                .channels(channels)
-                .hotspotInventory(HotspotInventoryVO.builder().currentCount(0L).filling(false).source(sourceFilter(form)).targetCount(limit).build())
-                .pagination(HotspotPaginationVO.builder().limit(limit).offset(offset).total(0).nextOffset(offset).hasMore(false).build())
-                .cacheStatus(HotspotCacheStatusEnum.EMPTY.getValue())
-                .partial(false)
-                .failedChannels(List.of())
-                .refreshRecommended(true)
-                .rateLimited(false)
-                .channelHealthSummary(Map.of("channelCount", channels == null ? 0 : channels.size(), "itemCount", 0))
-                .build();
-    }
-
     /**
      * 统一搜索关键词的全角半角、兼容字符和空白，保证缓存、SQL 和前端展示使用同一语义。
      */

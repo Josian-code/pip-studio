@@ -1,5 +1,4 @@
 import {
-  type PreviewGeneratedImageSourceActionsOptions,
   type PreviewImageInsertionActionsOptions,
   type PreviewImageResizeActionsOptions,
   usePreviewGeneratedImageSourceActions,

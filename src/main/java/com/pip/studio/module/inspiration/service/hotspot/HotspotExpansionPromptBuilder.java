@@ -332,8 +332,4 @@ public class HotspotExpansionPromptBuilder {
         }
         return "";
     }
-
-    private <T> List<T> safeList(List<T> values) {
-        return values == null ? List.of() : values;
-    }
 }

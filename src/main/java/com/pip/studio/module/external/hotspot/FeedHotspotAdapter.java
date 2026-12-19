@@ -433,18 +433,6 @@ class FeedHotspotAdapter {
         return XML_ELEMENT_PATTERN.matcher(JsonPayloads.valueOrEmpty(value)).find();
     }
 
-    private int firstPositiveInt(int... values) {
-        if (values == null) {
-            return 0;
-        }
-        for (int value : values) {
-            if (value > 0) {
-                return value;
-            }
-        }
-        return 0;
-    }
-
     private BusinessException unavailableFeed(String detail) {
         return new BusinessException(
                 Code.HOTSPOT_SOURCE_EMPTY_RESULT,

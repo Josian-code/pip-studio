@@ -85,6 +85,7 @@
   margin-inline: auto;
   height: auto;
   max-height: none;
+
   --phone-preview-shadow: 0 6px 12px rgb(29 29 31 / 12%);
 }
 

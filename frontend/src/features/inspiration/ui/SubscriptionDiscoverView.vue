@@ -15,7 +15,6 @@ import {
   Rss,
   Search,
   Settings2,
-  Users,
   Wrench,
 } from "lucide-vue-next";
 
@@ -82,7 +81,6 @@ const {
   routeState,
   searchKeyword,
   selectCategory,
-  selectedPlatform,
   showCategoryDirectory,
   showPlatforms,
   submitSearch,
@@ -100,7 +98,6 @@ const {
   addRssError,
   addRssLoading,
   addRssModalOpen,
-  addRssName,
   addRssStep,
   addRssType,
   addRssUrl,
