@@ -21,7 +21,7 @@ const props = withDefaults(defineProps<{
   loading: false,
   creating: false,
   showCreate: true,
-  createText: "去创作",
+    createText: "去创作",
 });
 
 const emit = defineEmits<{
@@ -55,7 +55,7 @@ function openOriginal() {
     v-model:open="drawerOpen"
     placement="right"
     title="内容详情"
-    width="min(960px, 100vw)"
+    width="min(720px, 100vw)"
     class="inspiration-content-detail-drawer"
   >
     <InspirationContentDetailBody :detail="detail" :loading="loading" :error="error">
@@ -70,7 +70,7 @@ function openOriginal() {
         <div class="inspiration-reader-commands ms-auto">
           <AppButton :disabled="!originalUrl" @click="openOriginal">
             <ExternalLink aria-hidden="true" />
-            {{ detail.inspirationType === 'social' ? '查看原帖' : '查看原文' }}
+            查看原文
           </AppButton>
           <AppButton v-if="showCreate" type="primary" :disabled="creating" @click="emit('create')">
             <Sparkles aria-hidden="true" />

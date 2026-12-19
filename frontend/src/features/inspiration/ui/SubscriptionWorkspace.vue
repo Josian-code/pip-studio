@@ -22,7 +22,6 @@ import { clearPendingAdoption, readPendingAdoption, savePendingAdoption } from "
 import type { PendingInspirationAdoption } from "../model/pendingInspirationAdoption";
 import SubscriptionExpansionPanel from "./SubscriptionExpansionPanel.vue";
 import ArticleSubscriptionFeed from "./feed/ArticleSubscriptionFeed.vue";
-import AudioSubscriptionFeed from "./feed/AudioSubscriptionFeed.vue";
 import ImageSubscriptionFeed from "./feed/ImageSubscriptionFeed.vue";
 import SocialSubscriptionFeed from "./feed/SocialSubscriptionFeed.vue";
 import VideoSubscriptionFeed from "./feed/VideoSubscriptionFeed.vue";
@@ -83,7 +82,7 @@ const readerDetail = computed(() => {
 
 const activeFeedComponent = computed(() => ({
   article: ArticleSubscriptionFeed,
-  audio: AudioSubscriptionFeed,
+  audio: ArticleSubscriptionFeed,
   image: ArticleSubscriptionFeed,
   social: SocialSubscriptionFeed,
   video: VideoSubscriptionFeed,
@@ -451,6 +450,8 @@ async function adoptSubscription() {
 
       <component
         :is="activeFeedComponent"
+        :key="subscriptionType || 'article'"
+        v-bind="subscriptionType === 'audio' ? { audio: true } : {}"
         v-else-if="!imageWorkspace && feedItems.length"
         :items="feedItems"
         @create="openCreation"

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.pip.studio.common.code.Code;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.util.JsonPayloads;
+import com.pip.studio.config.redis.RedisConstant;
 import com.pip.studio.module.external.hotspot.XFeedRoute;
 import com.pip.studio.module.external.hotspot.HotspotFetchEvidenceException;
 import com.pip.studio.module.external.hotspot.HotspotUpstreamRateLimitException;
@@ -18,6 +19,7 @@ import com.pip.studio.module.inspiration.model.vo.InspirationSourceRecognitionVO
 import com.pip.studio.module.inspiration.model.vo.InspirationSourceSampleVO;
 import com.pip.studio.module.inspiration.service.hotspot.HotspotIdentityService;
 import com.pip.studio.module.inspiration.service.hotspot.HotspotSourceFetchService;
+import com.pip.studio.module.inspiration.service.ops.HotspotCacheService;
 import com.pip.studio.module.inspiration.service.ops.HotspotSubscriptionProviderProperties;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
 import com.pip.studio.module.workspace.service.WorkspaceService;
@@ -27,6 +29,9 @@ import org.springframework.stereotype.Service;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -59,6 +64,9 @@ public class InspirationTemplateSubscriptionService {
     );
     // 模板实例验证时最多读取的样例条数。
     private static final int VALIDATION_SAMPLE_LIMIT = InspirationSubscriptionQueryService.DEFAULT_LIMIT;
+    // 仅保存预览区可见的五条，历史预览不参与首次关注或后台采集。
+    private static final int TIMELINE_SAMPLE_LIMIT = 5;
+    private static final Duration TIMELINE_SAMPLE_TTL = Duration.ofHours(1);
     // 单个模板允许提交的最大参数数量。
     private static final int MAX_PARAMETER_COUNT = 32;
     // 单个模板参数允许的最大字符数。
@@ -71,6 +79,7 @@ public class InspirationTemplateSubscriptionService {
     private final HotspotIdentityService identityService;
     private final InspirationCustomSubscriptionPersistenceService persistenceService;
     private final WorkspaceService workspaceService;
+    private final HotspotCacheService previewCache;
 
     /**
      * 将系统 RSS 参数模板实例化为隐藏的共享频道，创建或复用用户关注，并触发首次采集。
@@ -93,22 +102,62 @@ public class InspirationTemplateSubscriptionService {
     public InspirationSourceRecognitionVO preview(
             WorkspaceRequestContext context, InspirationTemplateSubscriptionForm form) {
         PreparedTemplate prepared = prepare(context, form, true);
-        if (prepared.result() == null) {
-            return InspirationSourceRecognitionVO.builder().status("feed_pending").normalizedUrl(prepared.url())
-                    .suggestedName(prepared.name()).homeUrl(prepared.homeUrl()).sampleCount(0)
-                    .recommendedType(prepared.template().getRecommendedInspirationType())
-                    .message(prepared.pendingMessage()).build();
-        }
+        boolean timeline = isPlainXTimeline(JsonPayloads.parseJson(prepared.template().getConfigJson()), prepared.url());
+        String sampleKey = timeline ? timelineSampleKey(context, prepared) : "";
+        if (prepared.result() == null) return pendingPreview(prepared, sampleKey);
         JsonNode metadata = prepared.metadata();
+        var samples = InspirationSourceSampleVO.from(prepared.result().items(), VALIDATION_SAMPLE_LIMIT);
+        if (!sampleKey.isEmpty()) rememberTimelineSamples(sampleKey, prepared.result(), samples);
         return InspirationSourceRecognitionVO.builder()
                 .status("feed_ready").normalizedUrl(prepared.url()).suggestedName(prepared.name())
                 .description(metadata.path("description").asText("")).iconUrl(metadata.path("iconUrl").asText(""))
                 .homeUrl(prepared.homeUrl())
-                .recommendedType(isPlainXTimeline(JsonPayloads.parseJson(prepared.template().getConfigJson()), prepared.url())
+                .recommendedType(timeline
                         ? prepared.template().getRecommendedInspirationType()
                         : InspirationChannelCatalogService.recommendedType(prepared.result().items()))
                 .sampleCount(prepared.result().items().size()).message("模板来源预览成功")
-                .samples(InspirationSourceSampleVO.from(prepared.result().items(), VALIDATION_SAMPLE_LIMIT)).build();
+                .samples(samples).build();
+    }
+
+    private InspirationSourceRecognitionVO pendingPreview(PreparedTemplate prepared, String sampleKey) {
+        String message = prepared.pendingMessage();
+        List<InspirationSourceSampleVO> previous = List.of();
+        if (message.isEmpty()) {
+            if (!sampleKey.isEmpty()) {
+                previous = previewCache.getJson(sampleKey, InspirationSourceSampleVO[].class)
+                        .map(java.util.Arrays::asList).orElseGet(List::of);
+            }
+            message = previous.isEmpty()
+                    ? "暂时读不到这个 X 账号的帖子。可以先订阅，后台会自动重试。"
+                    : "暂时无法刷新，以下是过去一小时内的预览。";
+        }
+        return InspirationSourceRecognitionVO.builder().status("feed_pending").normalizedUrl(prepared.url())
+                .suggestedName(prepared.name()).homeUrl(prepared.homeUrl()).sampleCount(previous.size()).samples(previous)
+                .recommendedType(prepared.template().getRecommendedInspirationType()).message(message).build();
+    }
+
+    private void rememberTimelineSamples(String key, HotspotFetchResult result, List<InspirationSourceSampleVO> samples) {
+        if (samples.isEmpty() || result.partial() || !result.errorCode().isBlank() || result.notModified()) return;
+        // 同一次抓取可能多次命中预览批次缓存，按原抓取时间到期。
+        Instant fetchedAt;
+        try {
+            fetchedAt = Instant.parse(result.fetchedAt());
+        } catch (DateTimeParseException ignored) {
+            return;
+        }
+        Duration age = Duration.between(fetchedAt, Instant.now());
+        Duration remaining = TIMELINE_SAMPLE_TTL.minus(age);
+        if (!age.isNegative() && remaining.toSeconds() > 0) {
+            previewCache.setJson(key, samples.stream().limit(TIMELINE_SAMPLE_LIMIT).toList(), remaining);
+        }
+    }
+
+    private String timelineSampleKey(WorkspaceRequestContext context, PreparedTemplate prepared) {
+        var template = prepared.template();
+        String hash = previewCache.queryHash(List.of(template.getId(), template.getConfigJson(),
+                prepared.url(), prepared.parameterHash(), clean(template.getTimezoneOverride())));
+        return clean(hash).isEmpty() ? "" : RedisConstant.INSPIRATION_DISCOVERY_PREVIEW + "x-samples:"
+                + context.getWorkspaceId() + ":" + context.getOperatorUserId() + ":" + hash;
     }
 
     private PreparedTemplate prepare(WorkspaceRequestContext context, InspirationTemplateSubscriptionForm form, boolean preview) {
@@ -134,8 +183,7 @@ public class InspirationTemplateSubscriptionService {
         PreparedTemplate pending = null;
         if (isPlainXTimeline(config, normalizedRequestedUrl)) {
             pending = new PreparedTemplate(template, normalizedRequestedUrl, channelName,
-                    renderedHomeUrl(template, config, parameters), instanceParameterHash, instanceParametersJson, null,
-                    "上游暂时无法提供帖子。可以先订阅，后台会按采集计划重试。");
+                    renderedHomeUrl(template, config, parameters), instanceParameterHash, instanceParametersJson, null, "");
             // 关注的是固定账号路由；保存时不再次请求刚预览过、可能正在限流的时间线。
             if (!preview) return pending;
         }
@@ -147,12 +195,11 @@ public class InspirationTemplateSubscriptionService {
             if (pending != null) return pending;
             throw new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED, "上游请求过于频繁，请稍后重试", ex);
         } catch (HotspotFetchEvidenceException ex) {
-            if (pending != null && (ex.statusCode() >= 500 || ex.statusCode() == 408)) {
+            if (pending != null && (ex.statusCode() >= 500 || ex.statusCode() == 408 || ex.statusCode() == 404)) {
                 return switch (XFeedRoute.accessIssue(ex)) {
                     case GUEST_UNAVAILABLE -> pending.withMessage("未登录时无法查看这个 X 账号。请核对账号名和账号状态。");
-                    case ACCESS_DENIED -> pending.withMessage("X 拒绝了这次访问。请核对账号状态，确认未登录时能否查看帖子。");
                     case AUTH_REQUIRED -> pending.withMessage("当前采集服务缺少有效的 X 授权，请联系管理员检查配置。");
-                    case UNKNOWN -> pending;
+                    case ACCESS_DENIED, UNKNOWN -> pending;
                 };
             }
             if (ex.statusCode() >= 500 && (requestedUrl.startsWith("rsshub://twitter/user/")
@@ -169,7 +216,9 @@ public class InspirationTemplateSubscriptionService {
             }
             throw new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED, ex);
         } catch (BusinessException ex) {
-            if (pending != null && ex.getCodeInt() == Code.HOTSPOT_SOURCE_EMPTY_RESULT.getCode()) return pending;
+            if (pending != null && (ex.getCodeInt() == Code.HOTSPOT_SOURCE_EMPTY_RESULT.getCode()
+                    || (ex.getCodeInt() == Code.HOTSPOT_SOURCE_REQUEST_FAILED.getCode()
+                    && ex.getCause() instanceof java.io.IOException))) return pending;
             throw ex;
         }
         if (validation == null || validation.items() == null) {

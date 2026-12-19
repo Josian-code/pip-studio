@@ -118,6 +118,6 @@ onBeforeUnmount(() => {
       :retryable="false"
       status="unavailable"
     />
-    <span v-if="!audioItems.length && !contentHasAudio">该来源暂未提供可直接播放的音频地址。</span>
+    <span v-if="!audioItems.length && !contentHasAudio && !hasVisibleBody">该来源暂未提供可直接播放的音频地址。</span>
   </section>
 </template>

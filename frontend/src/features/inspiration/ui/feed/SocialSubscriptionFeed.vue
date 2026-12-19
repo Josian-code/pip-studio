@@ -6,7 +6,6 @@ import { AppButton } from "@/shared/ui";
 import type { InspirationSubscriptionItem } from "../../api";
 import {
   formatInspirationFeedTime,
-  inspirationMetricDisplays,
   socialFeedKey,
 } from "../../model/feed-presentation";
 import SocialMediaGallery from "../content/SocialMediaGallery.vue";
@@ -60,12 +59,7 @@ const emit = defineEmits<{
           <SocialMediaGallery :item-id="item.itemId" :media="item.mediaPreview" :has-more-media="item.hasMoreMedia" />
         </SocialPostText>
         <footer @click.stop>
-          <div>
-            <span v-for="metric in inspirationMetricDisplays(item).slice(0, 3)" :key="metric.key">
-              {{ metric.label }} {{ metric.value }}
-            </span>
-          </div>
-          <div>
+          <div class="ml-auto">
             <AppButton type="text" size="small" @click="emit('original', item)">
               <ExternalLink aria-hidden="true" />查看原文
             </AppButton>

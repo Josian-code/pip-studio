@@ -7,6 +7,7 @@ import com.pip.studio.common.enums.HotspotChannelBlockedStageEnum;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.util.JsonPayloads;
 import com.pip.studio.module.external.hotspot.model.dto.HotspotFetchChannelDTO;
+import lombok.extern.slf4j.Slf4j;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,6 +21,7 @@ import java.util.regex.Pattern;
 /**
  * RSS / Atom 公开 Feed 热点 adapter。
  */
+@Slf4j
 class FeedHotspotAdapter {
 
     /**
@@ -140,8 +142,18 @@ class FeedHotspotAdapter {
         var secondary = new HotspotFetchChannelDTO(channel.sourceKey(), channel.sourceName(), "rss", "",
                 common.toString(), channel.sourceTimezone(), channel.trustedPrivateNetworkOrigin(),
                 channel.trustedProviderResponseTimeoutMillis(), channel.trustedProviderRequestTimeoutMillis());
-        var result = fetchFeed(secondary, cap);
-        if (result.items().isEmpty()) throw new BusinessException(Code.HOTSPOT_SOURCE_EMPTY_RESULT);
+        HotspotFetchResult result;
+        try {
+            result = fetchFeed(secondary, cap);
+            if (result.items().isEmpty()) throw new BusinessException(Code.HOTSPOT_SOURCE_EMPTY_RESULT);
+        } catch (HotspotFetchEvidenceException | HotspotUpstreamRateLimitException | BusinessException ex) {
+            // 只记录两端的失败分类，不记录订阅账号、URL 或响应正文。
+            String secondaryReason = ex instanceof HotspotFetchEvidenceException failure
+                    ? "http_" + failure.statusCode() + "/" + XFeedRoute.accessIssue(failure)
+                    : ex instanceof HotspotUpstreamRateLimitException ? "http_429" : "fetch_or_parse_failed";
+            log.warn("X 订阅抓取失败，FxTwitter={}，RSSHub={}", reason, secondaryReason);
+            throw ex;
+        }
         var diagnostic = (ObjectNode) JsonPayloads.parseJson(result.diagnosticJson());
         diagnostic.remove(List.of("outputCheckpoint", "webSub", "redirectChain", "permanentRedirectUrl",
                 "configuredRequestUrl", "finalRequestUrl"));
@@ -167,7 +179,7 @@ class FeedHotspotAdapter {
         HotspotConfiguredRequest.Response response;
         boolean basicProfile = false;
         try {
-            response = requestLoader.apply(request);
+            response = loadFeedResponse(request, config.fxTwitterFeed());
         } catch (HotspotFetchEvidenceException ex) {
             // FxTwitter can briefly return 404 for an existing public profile or its followers.
             if (ex.statusCode() != 404 || !List.of("profile", "followers").contains(config.fxTwitterFeed())) {
@@ -247,6 +259,18 @@ class FeedHotspotAdapter {
                 diagnostic.toString(),
                 response
         );
+    }
+
+    /** 公开时间线偶发空响应 HTTP 500。只对原请求补试一次，保留条件头和所有筛选条件。 */
+    private HotspotConfiguredRequest.Response loadFeedResponse(HotspotConfiguredRequest request, String kind) {
+        try {
+            return requestLoader.apply(request);
+        } catch (HotspotFetchEvidenceException ex) {
+            if (ex.statusCode() != 500 || ex.evidencePayload().available()) throw ex;
+            XFeedRoute route = XFeedRoute.fromFx(kind, request.url());
+            if (route == null || !route.rssHubRoute().startsWith("/twitter/user/")) throw ex;
+            return requestLoader.apply(request);
+        }
     }
 
     private Map<String, String> conditionalHeaders(JsonNode checkpoint) {

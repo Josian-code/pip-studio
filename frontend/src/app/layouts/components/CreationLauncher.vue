@@ -94,7 +94,6 @@ function manageAccounts() {
     centered
     :closable="false"
     :footer="null"
-    :body-class="isSocialPanel ? 'pb-0' : undefined"
     :width="'min(1440px, calc(100vw - 112px))'"
     class="studio-creation-launcher-modal"
   >

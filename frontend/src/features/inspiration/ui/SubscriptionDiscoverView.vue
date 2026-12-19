@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   Check,
   ChevronRight,
+  CircleMinus,
   CirclePlus,
   Download,
   Eye,
@@ -21,6 +22,7 @@ import {
 import {
   AppAlert,
   AppButton,
+  AppConfirmModal,
   AppEmpty,
   AppInput,
   AppInputPassword,
@@ -44,7 +46,6 @@ import SubscriptionSettingsFields from "./SubscriptionSettingsFields.vue";
 import {
   SUBSCRIPTION_TYPE_OPTIONS,
   normalizeSubscriptionType,
-  subscriptionTypeLabel,
 } from "./subscription-type-options";
 
 const route = useRoute();
@@ -164,6 +165,8 @@ const previewRuntime = useSubscriptionPreviewRuntime({
   router,
 });
 const {
+  cancelChannel,
+  confirmCancelSubscription,
   confirmSubscribe,
   discoveryFollow,
   followOperatingChannelId,
@@ -180,10 +183,6 @@ const {
 
 function contentType(value: unknown) {
   return normalizeSubscriptionType(value);
-}
-
-function typeLabel(value: InspirationContentType | undefined) {
-  return subscriptionTypeLabel(value);
 }
 
 function exportOpml() {
@@ -332,9 +331,6 @@ onMounted(async () => {
           <div class="inspiration-discovery-copy">
             <div>
               <h2>{{ item.channelName }}</h2>
-              <span>{{ !item.subscriptionAvailable ? "暂不可用" : templateParameters(item).length ? "需填参数" : "可直接订阅" }}</span>
-              <span v-if="item.subscriptionAvailable && item.followable && !item.hasSnapshot">尚未验证</span>
-              <span>{{ typeLabel(item.recommendedType) }}</span>
             </div>
             <p>{{ subscriptionChannelDescription(item) }}</p>
             <small v-if="templateParameters(item).length">
@@ -351,33 +347,30 @@ onMounted(async () => {
               预览
             </AppButton>
             <AppButton
-              :type="
-                !item.subscriptionAvailable
-                  ? 'default'
-                  : item.followed
-                    ? 'default'
-                    : item.followable || templateFields(item).length === 0
-                      ? 'primary'
-                      : 'default'
-              "
-              :disabled="!item.subscriptionAvailable && !discoveryFollow(item)"
+              v-if="discoveryFollow(item) || item.followed"
+              class="inspiration-unsubscribe"
+              :loading="followOperatingChannelId === String(item.channelId)"
+              @click="requestSubscribe(item)"
+            >
+              <CircleMinus aria-hidden="true" />
+              取消订阅
+            </AppButton>
+            <AppButton
+              v-else
+              :type="item.subscriptionAvailable && (item.followable || !templateFields(item).length) ? 'primary' : 'default'"
+              :disabled="!item.subscriptionAvailable"
               :loading="followOperatingChannelId === String(item.channelId)"
               @click="requestSubscribe(item)"
             >
               <Wrench v-if="!item.subscriptionAvailable" aria-hidden="true" />
-              <Check v-else-if="item.followed" aria-hidden="true" />
               <CirclePlus v-else-if="item.followable || templateFields(item).length === 0" aria-hidden="true" />
               <Settings2 v-else aria-hidden="true" />
               {{
-                discoveryFollow(item)
-                  ? "订阅设置"
-                  : !item.subscriptionAvailable
-                    ? "维护中"
-                    : item.followed
-                      ? "已订阅"
-                      : item.followable || templateFields(item).length === 0
-                        ? "订阅"
-                        : "填写参数"
+                !item.subscriptionAvailable
+                  ? "维护中"
+                  : item.followable || templateFields(item).length === 0
+                    ? "订阅"
+                    : "填写参数"
               }}
             </AppButton>
           </div>
@@ -399,6 +392,19 @@ onMounted(async () => {
     >
       <span v-if="discoveryStore.loading">正在加载更多订阅</span>
     </div>
+
+    <AppConfirmModal
+      :open="Boolean(cancelChannel)"
+      title="取消订阅吗？"
+      description="取消后，该频道将从你的订阅列表中移除。"
+      target-label="订阅频道"
+      :target="cancelChannel?.channelName || ''"
+      ok-text="取消订阅"
+      cancel-text="保留订阅"
+      :confirm-loading="Boolean(followOperatingChannelId)"
+      @update:open="!$event && (cancelChannel = null)"
+      @confirm="confirmCancelSubscription"
+    />
 
     <SubscriptionTypePreviewModal
       :open="subscribeModalOpen"

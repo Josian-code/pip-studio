@@ -2,10 +2,20 @@
 // Only retain the last resolved URL for an immediate transition within the same signed-in session.
 interface PlaybackGrant { key: string; url: string; until: number }
 let recentStream: PlaybackGrant | undefined;
+// 从订阅列表打开详情时，短暂保留一个已暂停的原生播放器，连同浏览器已解码的画面和缓冲。
+let previewPlayer: { element: HTMLVideoElement; playing: boolean } | undefined;
+let releaseTimer: number | undefined;
+
+function releasePreview() {
+  window.clearTimeout(releaseTimer);
+  previewPlayer?.element.removeAttribute("src");
+  previewPlayer?.element.load();
+  previewPlayer = undefined;
+}
 </script>
 
 <script setup lang="ts">
-import { computed, inject, onBeforeUnmount, onMounted, ref, watch, type Ref } from "vue";
+import { computed, inject, onBeforeUnmount, onMounted, ref, shallowRef, watch, watchPostEffect, type Ref } from "vue";
 import { Play } from "lucide-vue-next";
 import { readAuthToken } from "@/shared/api/auth-token";
 
@@ -26,6 +36,9 @@ const props = defineProps<{
   autoplay?: boolean;
   playOnOpen?: boolean;
   controls?: boolean;
+  muted?: boolean;
+  poster?: string | undefined;
+  ariaLabel?: string | undefined;
   itemId?: InspirationTargetId | undefined;
   quoteId?: string | undefined;
   videoTarget?: HTMLElement | undefined;
@@ -38,8 +51,9 @@ const activeMedia = computed(() => availableRenditions.value.find(
   media => media.mediaKey === preferredMediaKey.value
 ) || availableRenditions.value[0] || props.media);
 const source = ref("");
-const video = ref<HTMLVideoElement>();
-const emit = defineEmits<{ dimensions: [video: HTMLVideoElement]; cancelLoad: []; restartLoad: []; pause: [] }>();
+const host = shallowRef<HTMLElement>();
+const video = shallowRef<HTMLVideoElement>();
+const emit = defineEmits<{ dimensions: [video: HTMLVideoElement]; cancelLoad: []; restartLoad: []; pause: []; error: [] }>();
 const failed = ref(false);
 const refreshAttempt = ref(0);
 const pendingResume = ref<{ currentTime: number; wasPlaying: boolean; muted: boolean; volume?: number | undefined }>();
@@ -50,13 +64,24 @@ const cancelled = ref(false);
 const bufferWhilePaused = ref(false);
 const downloading = ref(false);
 const pausedDownload = computed(() => bufferWhilePaused.value && !startAutomatically.value && downloading.value);
-const showLoadingCancel = computed(() => isXVideo.value && !failed.value && !cancelled.value
+const loading = computed(() => isXVideo.value && !failed.value && !cancelled.value
   && (buffering.value || !source.value || pausedDownload.value));
+// 续播和 Range 切换会短暂触发 waiting，避免反复隐藏原生控件、闪现取消按钮。
+const showLoadingCancel = ref(false);
+watch(loading, (pending, _, onCleanup) => {
+  if (!pending) {
+    showLoadingCancel.value = false;
+    return;
+  }
+  const timer = window.setTimeout(() => { showLoadingCancel.value = true; }, 250);
+  onCleanup(() => window.clearTimeout(timer));
+}, { immediate: true });
 const session = inject<Ref<UserSessionPayload | null> | null>("shellSession", null);
 const progressKey = computed(() => subscriptionVideoProgressKey(session?.value?.activeWorkspaceId,
   session?.value?.authenticated ? session.value.user?.id : undefined, props.itemId ?? props.quoteId, props.media));
 const asset = computed(() => videoRenditionGroupKey(props.media));
 let grant: PlaybackGrant | undefined;
+let transferred: HTMLVideoElement | undefined;
 let boundKey = "";
 let boundMediaKey = "";
 let lastCheckpoint = 0;
@@ -116,6 +141,15 @@ watch([
   if (!refreshAttempt.value && streamKey && recentStream?.key === streamKey && recentStream.until > Date.now()) {
     grant = recentStream;
     recentStream = undefined;
+    if (!props.autoplay && !player && previewPlayer && !previewPlayer.element.error && !previewPlayer.element.ended) {
+      transferred = previewPlayer.element;
+      startAutomatically.value = previewPlayer.playing;
+      previewPlayer = undefined;
+      window.clearTimeout(releaseTimer);
+      source.value = transferred.getAttribute("src") || grant.url;
+      return;
+    }
+    releasePreview();
     source.value = resumeSource(grant.url);
     return;
   }
@@ -135,6 +169,43 @@ watch([
   }
 }, { immediate: true });
 
+// 浏览器只在原生节点不变、src 不重写时保留已读取的媒体分片。
+watchPostEffect(() => {
+  const container = host.value;
+  if (!container) return;
+  const resumed = transferred;
+  const player = resumed ?? video.value ?? container.ownerDocument.createElement("video");
+  if (player.parentElement !== container) {
+    if (!resumed) player.muted = !!props.muted;
+    player.playsInline = true;
+    container.appendChild(player);
+    video.value = player;
+  }
+  const controls = !!props.controls && !cancelled.value;
+  const autoplay = startAutomatically.value && !pendingResume.value;
+  const preload = startAutomatically.value || (isXVideo.value && bufferWhilePaused.value) ? "auto" : props.controls ? "metadata" : "none";
+  if (player.controls !== controls) player.controls = controls;
+  if (player.autoplay !== autoplay) player.autoplay = autoplay;
+  if (player.preload !== preload) player.preload = preload;
+  player.classList.toggle("subscription-video-loading", showLoadingCancel.value);
+  if (props.ariaLabel) player.setAttribute("aria-label", props.ariaLabel);
+  else player.removeAttribute("aria-label");
+  if (props.poster && player.getAttribute("poster") !== props.poster) player.poster = props.poster;
+  if (!props.poster) player.removeAttribute("poster");
+  if (source.value && player.getAttribute("src") !== source.value) player.src = source.value;
+  if (!source.value && player.hasAttribute("src")) {
+    player.removeAttribute("src");
+    player.load();
+  }
+  if (resumed) {
+    transferred = undefined;
+    pendingResume.value = undefined;
+    buffering.value = startAutomatically.value && player.readyState < HTMLMediaElement.HAVE_FUTURE_DATA;
+    if (player.videoWidth) emit("dimensions", player);
+    if (startAutomatically.value) resumePlayback(player);
+  }
+});
+
 function cancelLoading() {
   const player = video.value;
   if (!player) return;
@@ -147,10 +218,6 @@ function cancelLoading() {
   startAutomatically.value = false;
   refreshAttempt.value = 0;
   source.value = "";
-  if (player.hasAttribute("src")) {
-    player.removeAttribute("src");
-    player.load();
-  }
   emit("cancelLoad");
 }
 
@@ -198,16 +265,18 @@ function restorePlaybackPosition() {
     player.muted = progress.muted;
     if (progress.volume !== undefined && progress.volume >= 0 && progress.volume <= 1) player.volume = progress.volume;
   }
-  if (progress?.wasPlaying) {
-    void player.play().catch((error: unknown) => {
-      if (!player.isConnected || !(error instanceof DOMException) || error.name !== "NotAllowedError") return;
-      player.muted = true;
-      rememberSubscriptionVideoProgress(boundKey, player.currentTime, boundMediaKey, {
-        wasPlaying: true, muted: true,
-      });
-      void player.play().catch(() => { startAutomatically.value = false; });
+  if (progress?.wasPlaying) resumePlayback(player);
+}
+
+function resumePlayback(player: HTMLVideoElement) {
+  void player.play().catch((error: unknown) => {
+    if (player.parentElement !== host.value || !player.isConnected || !(error instanceof DOMException) || error.name !== "NotAllowedError") return;
+    player.muted = true;
+    rememberSubscriptionVideoProgress(boundKey, player.currentTime, boundMediaKey, {
+      wasPlaying: true, muted: true,
     });
-  }
+    void player.play().catch(() => { startAutomatically.value = false; });
+  });
 }
 
 function savePlaybackState(time?: number, wasPlaying?: boolean, mediaKey = boundMediaKey) {
@@ -259,8 +328,19 @@ onMounted(() => {
   document.addEventListener("visibilitychange", onVisibilityChange);
 });
 onBeforeUnmount(() => {
-  if (grant && !failed.value && grant.until > Date.now()) recentStream = grant;
   rememberProgress();
+  if (grant && !failed.value && !cancelled.value && grant.until > Date.now()) {
+    releasePreview();
+    recentStream = grant;
+    const player = video.value;
+    if (props.autoplay && player && !pendingResume.value && !player.ended && !player.error
+        && player.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+      previewPlayer = { element: player, playing: !player.paused };
+      player.remove();
+      player.pause();
+      releaseTimer = window.setTimeout(releasePreview, 3000);
+    }
+  }
   window.removeEventListener("pagehide", rememberProgress);
   document.removeEventListener("visibilitychange", onVisibilityChange);
 });
@@ -271,39 +351,33 @@ function playbackFailed() {
     refreshAttempt.value++;
   } else {
     failed.value = true;
+    emit("error");
   }
 }
 </script>
 
 <template>
   <Teleport v-if="!failed" :to="videoTarget || 'body'" :disabled="!videoTarget">
-    <video
-      :key="cancelled ? 'poster' : 'player'"
-      ref="video"
-      v-bind="$attrs"
-      :class="{ 'subscription-video-loading': showLoadingCancel }"
-      :src="source || undefined"
-      :autoplay="startAutomatically && !pendingResume"
-      :controls="controls && !cancelled"
-      :preload="startAutomatically || (isXVideo && bufferWhilePaused) ? 'auto' : controls ? 'metadata' : 'none'"
-      playsinline
-      @play="playbackStarted"
-      @loadstart="updateDownloadState"
-      @progress="updateDownloadState"
-      @stalled="updateDownloadState"
-      @suspend="updateDownloadState"
-      @waiting="buffering = startAutomatically"
-      @timeupdate="checkpoint"
-      @pause="playbackPaused"
-      @seeked="rememberProgress()"
-      @ended="downloading = false; buffering = false; startAutomatically = false; clearSubscriptionVideoProgress(boundKey)"
-      @loadedmetadata="metadataLoaded"
-      @volumechange="keepVolumeChoice"
-      @resize="video && emit('dimensions', video)"
-      @playing="startAutomatically = true; bufferWhilePaused = true; buffering = false"
-      @canplay="buffering = false; pendingResume && restorePlaybackPosition()"
-      @error="playbackFailed"
-    ></video>
+    <span
+      ref="host"
+      class="subscription-video-host"
+      @play.capture="playbackStarted"
+      @loadstart.capture="updateDownloadState"
+      @progress.capture="updateDownloadState"
+      @stalled.capture="updateDownloadState"
+      @suspend.capture="updateDownloadState"
+      @waiting.capture="buffering = startAutomatically"
+      @timeupdate.capture="checkpoint"
+      @pause.capture="playbackPaused"
+      @seeked.capture="rememberProgress()"
+      @ended.capture="downloading = false; buffering = false; startAutomatically = false; clearSubscriptionVideoProgress(boundKey)"
+      @loadedmetadata.capture="metadataLoaded"
+      @volumechange.capture="keepVolumeChoice"
+      @resize.capture="video && emit('dimensions', video)"
+      @playing.capture="startAutomatically = true; bufferWhilePaused = true; buffering = false"
+      @canplay.capture="buffering = false; pendingResume && restorePlaybackPosition()"
+      @error.capture="playbackFailed"
+    ></span>
   </Teleport>
   <div v-else class="inspiration-detail-media-fallback inspiration-social-gallery-media-fallback" role="status">
     <p class="inspiration-social-gallery-media-status">视频加载失败，可通过查看原文访问来源页面。</p>

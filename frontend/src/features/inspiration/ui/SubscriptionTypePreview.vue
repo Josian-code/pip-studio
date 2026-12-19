@@ -134,15 +134,17 @@ function previewItemKey(item: InspirationSubscriptionItem, index: number) {
         </div>
       </header>
 
+      <AppAlert v-if="!previewLoading && previewError" type="warning" show-icon :message="previewError" />
       <div v-if="previewLoading" class="inspiration-channel-preview-state">
         <LoaderCircle class="animate-spin" aria-hidden="true" />
         <span>正在加载频道样本</span>
       </div>
-      <AppAlert v-else-if="previewError" type="warning" show-icon :message="previewError" />
-      <div v-else-if="!previewItems.length" class="inspiration-channel-preview-state">
-        <Rss aria-hidden="true" />
-        <span>{{ emptyText }}</span>
-      </div>
+      <template v-else-if="!previewItems.length">
+        <div v-if="!previewError" class="inspiration-channel-preview-state">
+          <Rss aria-hidden="true" />
+          <span>{{ emptyText }}</span>
+        </div>
+      </template>
 
       <div v-else-if="selectedType === 'social'" class="inspiration-preview-social-list">
         <article v-for="(item, index) in visiblePreviewItems" :key="previewItemKey(item, index)">

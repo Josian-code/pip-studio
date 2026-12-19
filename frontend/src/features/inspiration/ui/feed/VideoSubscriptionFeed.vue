@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
-import { ExternalLink, Sparkles } from "lucide-vue-next";
 
-import { AppButton } from "@/shared/ui";
+import MediaCardActions from "./MediaCardActions.vue";
 import type { InspirationSubscriptionItem } from "../../api";
 import { formatInspirationFeedTime } from "../../model/feed-presentation";
 import BoundedVirtualFeed from "./BoundedVirtualFeed.vue";
@@ -56,14 +55,7 @@ function openItem(item: InspirationSubscriptionItem) {
     >
       <SubscriptionVideoPoster :item="item" :hovered="hovered === String(item.itemId)">
         <i v-if="item.unread" aria-label="未读"></i>
-        <div class="inspiration-media-card-actions" @click.stop>
-          <AppButton type="text" size="small" aria-label="查看原文" title="查看原文" @click="emit('original', item)">
-            <ExternalLink aria-hidden="true" />
-          </AppButton>
-          <AppButton type="text" size="small" aria-label="去创作" title="去创作" @click="emit('create', item)">
-            <Sparkles aria-hidden="true" />
-          </AppButton>
-        </div>
+        <MediaCardActions @original="emit('original', item)" @create="emit('create', item)" />
       </SubscriptionVideoPoster>
       <h2>{{ item.title }}</h2>
       <p>{{ item.channelName }} · {{ formatInspirationFeedTime(item.publishedTime || item.feedTime) }}</p>

@@ -5,14 +5,20 @@ import com.pip.studio.module.external.hotspot.HotspotFeedContentPolicy;
 import com.pip.studio.module.inspiration.model.dto.SocialPostLink;
 import lombok.Builder;
 import lombok.Value;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import com.fasterxml.jackson.databind.annotation.JsonPOJOBuilder;
 
 /**
  * 新增来源识别样例。
  */
 @Value
 @Builder
+@JsonDeserialize(builder = InspirationSourceSampleVO.InspirationSourceSampleVOBuilder.class)
 @Schema(name = "InspirationSourceSampleVO", description = "新增来源识别样例")
 public class InspirationSourceSampleVO {
+
+    @JsonPOJOBuilder(withPrefix = "")
+    public static class InspirationSourceSampleVOBuilder {}
 
     String title;
     String url;

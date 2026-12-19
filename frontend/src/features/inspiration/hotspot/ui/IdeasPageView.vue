@@ -21,6 +21,7 @@ import {
   AppDateTimePicker,
   AppInput,
   AppInputNumber,
+  AppDrawer,
   AppModal,
   AppSkeleton,
   AppTextarea,
@@ -602,7 +603,6 @@ function hotspotSourceStatusText(source: HotspotDetailChannelOccurrence) {
   const labels: Record<string, string> = {
     unavailable: "无法获取",
     fetching: "正在获取",
-    ready: "可阅读",
   };
   return labels[hotspotSourceStatus(source)] || "无法获取";
 }
@@ -911,7 +911,7 @@ function adoptHotspot(useCandidate: boolean) {
               </AppButton>
               <AppButton type="primary" @click="openTopicModal(item)">
                 <template #icon><Sparkles aria-hidden="true" /></template>
-                话题拓展
+                去创作
               </AppButton>
             </div>
           </article>
@@ -942,22 +942,14 @@ function adoptHotspot(useCandidate: boolean) {
       继续下滑加载更多热点
     </div>
 
-    <AppModal
+    <AppDrawer
       :open="state.hotspotDetailOpen"
       title="热点详情"
-      size="xl"
-      width="1040px"
-      class="ideas-detail-modal"
-      overlay-class="ideas-detail-modal-overlay"
-      body-class="ideas-detail-modal-body !pt-0"
-      :footer="null"
+    placement="right"
+    width="min(720px, 100vw)"
+    class="inspiration-content-detail-drawer"
       @update:open="handleHotspotDetailOpenChange"
     >
-      <template #header-content>
-        <div class="ideas-detail-header-context">
-          <strong>热点榜</strong>
-        </div>
-      </template>
       <AppSkeleton v-if="state.hotspotDetailLoading" active :paragraph="{ rows: 6 }" />
       <AppAlert v-else-if="state.hotspotDetailError" type="error" show-icon :message="state.hotspotDetailError" />
       <div v-else-if="hotspotDetail" class="ideas-detail-layout">
@@ -988,16 +980,6 @@ function adoptHotspot(useCandidate: boolean) {
                   <span v-if="hotspotDetailPublishedLabel">{{ hotspotDetailPublishedLabel }} 发布</span>
                 </div>
                 <h3>{{ hotspotDetailTitle }}</h3>
-                <AppButton
-                  v-if="hotspotDetailDisplayItem?.original.id"
-                  type="primary"
-                  size="small"
-                  class="ideas-detail-create"
-                  @click="openTopicModal(hotspotDetailDisplayItem)"
-                >
-                  <template #icon><Sparkles aria-hidden="true" /></template>
-                  用这个热点创作
-                </AppButton>
                 <div v-if="hotspotDetailSummary" class="ideas-detail-summary">
                   <p :class="{ 'is-expanded': hotspotDetailSummaryExpanded }">{{ hotspotDetailSummary }}</p>
                   <AppButton
@@ -1165,7 +1147,7 @@ function adoptHotspot(useCandidate: boolean) {
                         <small :title="hotspotSourceSubtitle(source)">{{ hotspotSourceSubtitle(source) }}</small>
                       </span>
                     </span>
-                    <em :class="`is-${hotspotSourceStatus(source)}`">
+                    <em v-if="hotspotSourceStatus(source) !== 'ready'" :class="`is-${hotspotSourceStatus(source)}`">
                       {{ hotspotSourceStatusText(source) }}
                     </em>
                   </span>
@@ -1187,17 +1169,6 @@ function adoptHotspot(useCandidate: boolean) {
           <section class="ideas-detail-section ideas-source-original-section" aria-label="热点原文">
             <div class="ideas-modal-section-title">
               <strong>原文</strong>
-              <AppButton
-                v-if="selectedHotspotSource"
-                type="text"
-                size="small"
-                class="ideas-source-original"
-                :disabled="!hotspotSourceOriginalUrl(selectedHotspotSource)"
-                @click="openHotspotSourceOriginal(selectedHotspotSource)"
-              >
-                <template #icon><ExternalLink aria-hidden="true" /></template>
-                打开平台原文
-              </AppButton>
             </div>
 
             <div v-if="selectedHotspotSource" class="ideas-source-reader">
@@ -1226,7 +1197,21 @@ function adoptHotspot(useCandidate: boolean) {
         </main>
       </div>
       <p v-else class="ideas-detail-empty">暂无热点详情</p>
-    </AppModal>
+      <template v-if="hotspotDetail && !state.hotspotDetailLoading && !state.hotspotDetailError && hotspotDetailDisplayItem?.original.id" #footer>
+        <div class="flex flex-wrap justify-end gap-3">
+          <AppButton
+            :disabled="!selectedHotspotSource || !hotspotSourceOriginalUrl(selectedHotspotSource)"
+            @click="selectedHotspotSource && openHotspotSourceOriginal(selectedHotspotSource)"
+          >
+            查看原文
+          </AppButton>
+          <AppButton type="primary" @click="openTopicModal(hotspotDetailDisplayItem)">
+            <template #icon><Sparkles aria-hidden="true" /></template>
+            去创作
+          </AppButton>
+        </div>
+      </template>
+    </AppDrawer>
 
     <AppModal
       v-model:open="topicModalOpen"

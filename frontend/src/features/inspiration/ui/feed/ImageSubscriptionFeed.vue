@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { ExternalLink, Sparkles } from "lucide-vue-next";
 
-import { AppButton } from "@/shared/ui";
+import MediaCardActions from "./MediaCardActions.vue";
 import type { InspirationImageMediaItem } from "../../api";
 import HotspotCover from "../../hotspot/ui/HotspotCover.vue";
 import { formatInspirationFeedTime } from "../../model/feed-presentation";
@@ -54,14 +53,7 @@ function imageUrl(item: InspirationImageMediaItem) {
           :title="item.media.title || item.title"
         />
         <i v-if="item.unread" aria-label="未读"></i>
-        <div class="inspiration-media-card-actions" @click.stop>
-          <AppButton type="text" size="small" aria-label="查看原文" title="查看原文" @click="emit('original', item)">
-            <ExternalLink aria-hidden="true" />
-          </AppButton>
-          <AppButton type="text" size="small" aria-label="去创作" title="去创作" @click="emit('create', item)">
-            <Sparkles aria-hidden="true" />
-          </AppButton>
-        </div>
+        <MediaCardActions @original="emit('original', item)" @create="emit('create', item)" />
       </div>
       <h2>{{ item.title }}</h2>
       <p>

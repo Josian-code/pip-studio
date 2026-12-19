@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Clock3, ExternalLink, Flame, Rss, Sparkles } from "lucide-vue-next";
+import { ExternalLink, Sparkles } from "lucide-vue-next";
 
 import { PlatformAvatar } from "@/entities/platform";
 import { AppButton } from "@/shared/ui";
@@ -7,13 +7,15 @@ import type { InspirationSubscriptionItem } from "../../api";
 import {
   formatInspirationFeedTime,
   inspirationIndustryLabels,
-  inspirationMetricDisplays,
+  inspirationPlayableMediaUrl,
 } from "../../model/feed-presentation";
 import HotspotCover from "../../hotspot/ui/HotspotCover.vue";
+import SubscriptionAudio from "./SubscriptionAudio.vue";
 import BoundedVirtualFeed from "./BoundedVirtualFeed.vue";
 
 defineProps<{
   items: InspirationSubscriptionItem[];
+  audio?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -22,6 +24,12 @@ const emit = defineEmits<{
   open: [item: InspirationSubscriptionItem];
   original: [item: InspirationSubscriptionItem];
 }>();
+
+function cardSummary(item: InspirationSubscriptionItem) {
+  const summary = item.summary?.trim();
+  if (!summary || /^unknown?$/i.test(summary)) return "";
+  return summary.replace(/\s+/g, " ") === item.title.trim().replace(/\s+/g, " ") ? "" : summary;
+}
 
 function openItem(item: InspirationSubscriptionItem) {
   emit("open", item);
@@ -33,10 +41,6 @@ function sourceUrl(item: InspirationSubscriptionItem) {
 
 function publishedLabel(item: InspirationSubscriptionItem) {
   return formatInspirationFeedTime(item.publishedTime || item.feedTime);
-}
-
-function updatedLabel(item: InspirationSubscriptionItem) {
-  return formatInspirationFeedTime(item.lastSeenTime || item.feedTime);
 }
 
 function industryLabel(item: InspirationSubscriptionItem) {
@@ -72,24 +76,11 @@ function industryLabel(item: InspirationSubscriptionItem) {
         :title="item.title"
       />
 
-      <div class="inspiration-news-main">
+      <div class="inspiration-news-main" :class="{ 'is-audio': audio }">
         <i v-if="item.unread" class="inspiration-unread-dot" aria-label="未读"></i>
         <div class="inspiration-news-copy">
           <h2>{{ item.title }}</h2>
-          <p>{{ item.summary || "暂无摘要" }}</p>
-        </div>
-
-        <div class="inspiration-news-signal" aria-label="RSS 频道与发布时间">
-          <div>
-            <Rss aria-hidden="true" />
-            <span>RSS 频道</span>
-            <strong>{{ item.channelName }}</strong>
-          </div>
-          <div>
-            <Clock3 aria-hidden="true" />
-            <span>{{ item.publishedTimeReliable === false ? "收录时间" : "发布时间" }}</span>
-            <strong>{{ publishedLabel(item) }}</strong>
-          </div>
+          <p v-if="cardSummary(item)">{{ cardSummary(item) }}</p>
         </div>
 
         <dl class="inspiration-card-facts">
@@ -106,24 +97,14 @@ function industryLabel(item: InspirationSubscriptionItem) {
           </div>
           <div class="is-channel"><dt>频道</dt><dd>{{ item.channelName }}</dd></div>
           <div class="is-industry"><dt>行业</dt><dd>{{ industryLabel(item) }}</dd></div>
-          <div class="is-time"><dt>发布时间</dt><dd>{{ publishedLabel(item) }}</dd></div>
-          <div class="is-updated"><dt>更新时间</dt><dd>{{ updatedLabel(item) }}</dd></div>
+          <div class="is-time"><dt>{{ item.publishedTimeReliable === false ? "收录时间" : "发布时间" }}</dt><dd>{{ publishedLabel(item) }}</dd></div>
         </dl>
 
-        <div class="inspiration-raw-metrics">
-          <span class="inspiration-raw-metrics-label"><Flame aria-hidden="true" />原始热度</span>
-          <span
-            v-for="metric in inspirationMetricDisplays(item)"
-            :key="`${item.itemId}-${metric.key}`"
-            class="inspiration-raw-metric"
-          >
-            <strong v-if="metric.label !== '热度'">{{ metric.label }}</strong>
-            {{ metric.value }}
-          </span>
-          <span v-if="!inspirationMetricDisplays(item).length" class="inspiration-raw-metric is-empty">
-            暂无原始指标
-          </span>
-        </div>
+        <SubscriptionAudio
+          v-if="audio && inspirationPlayableMediaUrl(item, 'audio')"
+          :src="inspirationPlayableMediaUrl(item, 'audio')"
+          :title="item.title"
+        />
       </div>
 
       <div class="inspiration-row-actions" @click.stop @keydown.stop>

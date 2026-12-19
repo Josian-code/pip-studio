@@ -1,6 +1,6 @@
 -- Pip Studio canonical executable subscription-only RSS channels.
 -- Generated from one unified channel catalog; every channel key belongs to exactly one shard.
--- Catalog SHA-256: 2a5a9de19a5e814584f03786676caeab9a674474a945d3d163a3b813de7cabce
+-- Catalog SHA-256: ba1544686462421d10b9d66d9df283072d1106fd911123eed5a58238e480ec2f
 BEGIN;
 
 CREATE TEMP TABLE tmp_canonical_subscription_channel_seed (

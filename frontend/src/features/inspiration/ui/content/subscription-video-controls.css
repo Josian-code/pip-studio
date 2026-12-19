@@ -1,3 +1,7 @@
+.subscription-video-host {
+  display: contents;
+}
+
 /* 取消按钮提供缓冲动画，底部原生控制栏仍可操作。 */
 .subscription-video-loading:not(:fullscreen)::-webkit-media-controls {
   visibility: hidden;

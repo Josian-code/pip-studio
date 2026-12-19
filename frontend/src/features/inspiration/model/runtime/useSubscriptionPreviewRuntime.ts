@@ -34,6 +34,7 @@ export function useSubscriptionPreviewRuntime(options: SubscriptionPreviewRuntim
   const subscribePreviewLoading = ref(false);
   const subscribePreviewError = ref("");
   const followOperatingChannelId = ref("");
+  const cancelChannel = ref<InspirationDiscoveryChannel | null>(null);
 
   function discoveryFollow(item: InspirationDiscoveryChannel) {
     return followStore.follows.find(
@@ -74,9 +75,9 @@ export function useSubscriptionPreviewRuntime(options: SubscriptionPreviewRuntim
   }
 
   function requestSubscribe(item: InspirationDiscoveryChannel) {
-    const follow = discoveryFollow(item);
-    if (follow) {
-      void openSubscribePreview(item);
+    if (followOperatingChannelId.value) return;
+    if (discoveryFollow(item) || item.followed) {
+      cancelChannel.value = item;
       return;
     }
     if (!item.subscriptionAvailable) return;
@@ -85,6 +86,26 @@ export function useSubscriptionPreviewRuntime(options: SubscriptionPreviewRuntim
       return;
     }
     void openSubscribePreview(item);
+  }
+
+  async function confirmCancelSubscription() {
+    const item = cancelChannel.value;
+    if (!item || followOperatingChannelId.value) return;
+    followOperatingChannelId.value = String(item.channelId);
+    try {
+      if (!discoveryFollow(item)) await followStore.loadFollows(true);
+      if (cancelChannel.value !== item) return;
+      const follow = discoveryFollow(item);
+      if (follow) await followStore.cancelFollow(follow.followId);
+      if (cancelChannel.value !== item) return;
+      discoveryStore.setChannelFollowed(item.channelId, false);
+      cancelChannel.value = null;
+      message.success("已取消订阅");
+    } catch (error) {
+      if (cancelChannel.value === item) message.error(error instanceof Error ? error.message : "取消订阅失败");
+    } finally {
+      followOperatingChannelId.value = "";
+    }
   }
 
   async function confirmSubscribe() {
@@ -137,6 +158,7 @@ export function useSubscriptionPreviewRuntime(options: SubscriptionPreviewRuntim
   watch(
     () => followStore.workspaceKey,
     () => {
+      cancelChannel.value = null;
       subscribeModalOpen.value = false;
     }
   );
@@ -145,6 +167,8 @@ export function useSubscriptionPreviewRuntime(options: SubscriptionPreviewRuntim
   });
 
   return {
+    cancelChannel,
+    confirmCancelSubscription,
     confirmSubscribe,
     discoveryFollow,
     followOperatingChannelId,

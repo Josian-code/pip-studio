@@ -6381,3 +6381,270 @@ WHERE p.f_id = 1101000000002011 AND p.f_platform_key = 'tieba' AND p.f_deleted =
   );
 
 COMMIT;
+
+-- 2026-12-19 系统热榜权重分档
+-- 完成可订阅渠道热榜补齐后独立执行。仅匹配指定系统目录及原权重，保留自定义权重与维护状态。
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+SELECT pg_advisory_xact_lock(hashtext('pip-studio:inspiration:global-heat-recalculation'));
+
+WITH platform_weights(id, platform_key, old_weight, new_weight) AS (
+    VALUES
+    (1102640118368370, '1point3acres', 0.5, 0.65),
+    (1101000000002007, '36kr', 0.68, 0.82),
+    (1101000000002033, '51cto', 0.54, 0.71),
+    (1102682281063592, 'afdian', 0.92, 0.56),
+    (1102219520526323, 'aisixiang', 0.5, 0.65),
+    (1105629007881087, 'bangumi.tv', 0.95, 0.5),
+    (1105597666271520, 'bc3ts', 0.98, 0.6),
+    (1105611905248245, 'bestofjs', 0.54, 0.7),
+    (1102339830373844, 'chsi', 0.58, 0.72),
+    (1101000000002029, 'cls', 0.72, 0.84),
+    (1102442753431673, 'cnbc', 0.76, 0.83),
+    (1102058604803415, 'cnblogs', 0.54, 0.65),
+    (1101000000002022, 'coolapk', 0.62, 0.65),
+    (1105394924966458, 'daily', 0.54, 0.73),
+    (1105815468481712, 'dev.to', 0.54, 0.7),
+    (1102627544301423, 'dongqiudi', 0.68, 0.7),
+    (1101000000002025, 'douban', 0.72, 0.7),
+    (1102050344203310, 'gelonghui', 0.65, 0.77),
+    (1101000000002005, 'github', 0.68, 0.81),
+    (1105358351052456, 'guangdiu', 0.46, 0.56),
+    (1101000000002004, 'hackernews', 0.65, 0.79),
+    (1105531617163408, 'hatelabo', 1, 0.55),
+    (1101000000002048, 'hellogithub', 0.54, 0.6),
+    (1105227930454742, 'hk01', 0.76, 0.69),
+    (1102455603932540, 'hotukdeals', 0.5, 0.56),
+    (1102335661825449, 'huxiu', 0.65, 0.8),
+    (1105676981282107, 'hyperdash', 0.92, 0.58),
+    (1105712709304629, 'iehou', 0.46, 0.55),
+    (1102292203283795, 'ifanr', 0.62, 0.76),
+    (1102389286421873, 'infzm', 0.8, 0.86),
+    (1101000000002023, 'ithome', 0.65, 0.8),
+    (1101000000002044, 'jianshu', 0.5, 0.6),
+    (1102621761029544, 'jisilu', 0.92, 0.7),
+    (1105513635300815, 'joshwcomeau', 0.46, 0.56),
+    (1101000000002014, 'juejin', 0.62, 0.74),
+    (1101000000002057, 'kaopu', 0.58, 0.7),
+    (1102451037441097, 'mit', 0.92, 0.78),
+    (1102757581807897, 'mittrchina', 0.5, 0.78),
+    (1105746211251766, 'mydrivers', 0.62, 0.75),
+    (1101000000002045, 'netease-music', 0.68, 0.55),
+    (1105764038752560, 'nltimes', 0.5, 0.61),
+    (1101000000002012, 'nowcoder', 0.5, 0.65),
+    (1102028257069147, 'nytimes', 0.8, 0.87),
+    (1102233038922328, 'plurk', 0.54, 0.58),
+    (1105764576849381, 'pubmed', 0.58, 0.74),
+    (1105340442834441, 'qianzhan', 0.5, 0.72),
+    (1105772867537226, 'qq', 0.97, 0.9),
+    (1102898799908082, 'quicker', 0.92, 0.55),
+    (1105055499021083, 'readhub', 0.54, 0.78),
+    (1102297202829573, 'reuters', 0.86, 0.9),
+    (1101000000002036, 'smzdm', 0.58, 0.65),
+    (1105709398675067, 'stcn', 0.65, 0.81),
+    (1105158031601539, 'sznews', 1, 0.65),
+    (1102285181559214, 'tfc-taiwan', 0.46, 0.65),
+    (1102459152865536, 'themoviedb', 0.54, 0.49),
+    (1102527048978898, 'toodaylab', 0.94, 0.6),
+    (1102835625901088, 'v2ex', 0.58, 0.68),
+    (1105072045448516, 'wabei', 0.5, 0.71),
+    (1101000000002015, 'wallstreetcn', 0.72, 0.83),
+    (1102518065424149, 'wechat', 0.96, 0.93),
+    (1101000000002038, 'weread', 0.58, 0.6),
+    (1101000000002035, 'woshipm', 0.5, 0.7),
+    (1101000000002032, 'xueqiu', 0.68, 0.78),
+    (1105312843889563, 'xyzrank', 0.95, 0.52),
+    (1102258975688959, 'yxdzqb', 0.46, 0.5),
+    (1105709176136096, 'zread', 1, 0.6)
+), channel_weights(id, channel_key, platform_id, old_weight, new_weight) AS (
+    VALUES
+    (1112538169133891, 'rsshub-top-rsshub-1point3acres-thread-hot-904886ab72ab', 1102640118368370, 0.82, 1),
+    (1112072605361740, 'rsshub-top-rsshub-1point3acres-section-400-3ba2cb26bbdb', 1102640118368370, 1, 0.9),
+    (1112093156431362, 'rsshub-top-h1b-2e6c90da4d42', 1102640118368370, 1, 0.9),
+    (1112134491838938, 'rsshub-top-rsshub-1point3acres-category-e5-88-9b-e4-b8-9a-8ace2e807fb0', 1102640118368370, 1, 0.9),
+    (1112686294145109, 'rsshub-top-rsshub-1point3acres-section-345-39f45326d3c9', 1102640118368370, 1, 0.9),
+    (1112820968936316, 'rsshub-top-rsshub-aisixiang-ranking-1-7-195cf3bb83e7', 1102219520526323, 0.65, 0.5),
+    (1103039316278955, 'catalog-hot-baidu-tv-ranking-a9564fa95294', 1101000000002019, 0.52, 0.45),
+    (1112098936973175, 'rsshub-top-rsshub-baidu-top-homepage-eca5a9e9292d', 1101000000002019, 1, 0.92),
+    (1112580704113671, 'rsshub-top-bangumitv-50a0e0fbc5ad', 1105629007881087, 1, 0.92),
+    (1106165970175603, 'rsshub-bestofjs-bestofjs-rankings-monthly-84c8c2acbdc8', 1105611905248245, 0.55, 0.4),
+    (1101000000003002, 'bilibili-hot', 1101000000002002, 0.9, 1),
+    (1101000000003003, 'bilibili-ranking', 1101000000002002, 0.82, 0.98),
+    (1106701963773833, 'rsshub-bilibili-bilibili-hot-search-ca24925ef8b7', 1101000000002002, 1, 0.96),
+    (1108342536451868, 'rsshub-b-f3e976a709a0', 1101000000002002, 0.62, 0.4),
+    (1112219215005831, 'rsshub-top-rsshub-bilibili-live-area-646-online-20b71c89a40c', 1101000000002002, 1, 0.45),
+    (1112836603775060, 'rsshub-top-bilibili-b7a8ed739257', 1101000000002002, 1, 0.58),
+    (1226214974427713, 'public-bilibili-e3b72786232c', 1101000000002002, 1, 0.5),
+    (1238857127945912, 'public-bilibili-7136779eca4e', 1101000000002002, 1, 0.5),
+    (1282554643249230, 'public-bilibili-c24ea3d28218', 1101000000002002, 1, 0.5),
+    (1304156796849498, 'public-bilibili-1639d8c13347', 1101000000002002, 1, 0.5),
+    (1306657486041219, 'public-bilibili-2509663dbc00', 1101000000002002, 1, 0.5),
+    (1320247773843275, 'public-bilibili-d93eb4f9b740', 1101000000002002, 1, 0.5),
+    (1431753736107140, 'public-bilibili-3509f13db9e3', 1101000000002002, 1, 0.5),
+    (1106214332910310, 'rsshub-chsi-chsi-hotnews-32fabe6ed663', 1102339830373844, 0.82, 1),
+    (1103447918480676, 'catalog-rss-cnbc-url-cnbc-com-id-100003114-device-rss-rss-html-aa79d6bd3166', 1102442753431673, 0.79, 1),
+    (1103757049116158, 'catalog-rss-cnbc-url-cnbc-com-id-100727362-device-rss-rss-html-0ee40f30a2d6', 1102442753431673, 0.79, 0.97),
+    (1106215973909432, 'rsshub-cnblogs-cnblogs-aggsite-topdiggs-410dac520dde', 1102058604803415, 0.65, 0.55),
+    (1112146687491895, 'rsshub-top-rsshub-coolapk-hot-e54b790b3635', 1101000000002022, 0.82, 1),
+    (1112096404382607, 'rsshub-top-rsshub-coolapk-hot-scb-weekly-c066c9c30c60', 1101000000002022, 0.65, 0.55),
+    (1112857839572764, 'rsshub-top-popular-posts-on-daily-dev-74debf26878b', 1105394924966458, 0.82, 1),
+    (1112102091547564, 'rsshub-top-most-upvoted-posts-for-developers-daily-dev-06b8967f4e86', 1105394924966458, 1, 0.9),
+    (1112727197472970, 'rsshub-top-real-time-discussions-in-the-developer-community-daily-dev-cee86904a9cc', 1105394924966458, 1, 0.84),
+    (1106496319655986, 'rsshub-dev.to-dev-to-guides-d2d7d2577a5c', 1105815468481712, 0.82, 1),
+    (1112049631600926, 'rsshub-top-dev-to-top-week-a56c2817425d', 1105815468481712, 0.65, 0.5),
+    (1101000000003115, 'dongqiudi-headline', 1102627544301423, 0.82, 1),
+    (1112734998117457, 'rsshub-top-rsshub-douban-book-rank-fe868b5c0c24', 1101000000002025, 0.57, 0.78),
+    (1106079950252862, 'rsshub-douban-douban-explore-e7895f1e81eb', 1101000000002025, 1, 0.92),
+    (1106595885967566, 'rsshub-douban-douban-movie-ustop-b91424afd5c9', 1101000000002025, 1, 0.5),
+    (1112158109212853, 'rsshub-top-rsshub-douban-tv-coming-hot-10-411fba9f381e', 1101000000002025, 1, 0.55),
+    (1112167557632343, 'rsshub-top-rsshub-douban-list-movie-real-time-hotest-1e658f98f6af', 1101000000002025, 1, 0.78),
+    (1112567524113520, 'rsshub-top-108296-4121b2415636', 1101000000002025, 0.49, 0.62),
+    (1112582989768742, 'rsshub-top-rsshub-douban-movie-classification-28b8df29cbb7', 1101000000002025, 1, 0.65),
+    (1112704674032274, 'rsshub-top-rsshub-douban-movie-weekly-tv-chinese-best-weekly-6288d76cc95f', 1101000000002025, 0.65, 0.55),
+    (1112832799026383, 'rsshub-top-rsshub-douban-book-rank-fiction-20a331be864f', 1101000000002025, 0.5, 0.65),
+    (1112886312476152, 'rsshub-top-rsshub-douban-movie-weekly-043605f67657', 1101000000002025, 0.65, 0.5),
+    (1413532718094015, 'github-feed-336866836bf95f7a5eee', 1101000000002025, 1, 0.62),
+    (1415110623383335, 'github-feed-4a5e8e42f27534614a42', 1101000000002025, 1, 0.7),
+    (1418513524889784, 'github-feed-7be35a078b8041e3c0f6', 1101000000002025, 1, 0.7),
+    (1112046807674422, 'rsshub-top-rsshub-gelonghui-hot-article-176c27479f1d', 1102050344203310, 0.82, 1),
+    (1101000000003006, 'github-trending', 1101000000002005, 0.82, 1),
+    (1106694347585486, 'rsshub-guangdiu-guangdiu-rank-4d1df81ae051', 1105358351052456, 0.62, 1),
+    (1411724769603081, 'github-feed-19194478e09cc4bf6ee8', 1101000000002004, 1, 0.9),
+    (1112430778189599, 'rsshub-top-hellogithub-9dffecee9457', 1101000000002048, 0.82, 0.55),
+    (1106440989557637, 'rsshub-hk01-hk01-hot-40c4d5dc419b', 1105227930454742, 0.82, 1),
+    (1106736269186734, 'rsshub-hotukdeals-hotukdeals-hottest-80471ac1e6f3', 1102455603932540, 0.62, 1),
+    (1106698678123551, 'rsshub-hyperdash-hyperdash-top-traders-4e124e1ed3e2', 1105676981282107, 1, 0.6),
+    (1112391223502223, 'rsshub-top-rsshub-iehou-weekhot-8e015afa54f3', 1105712709304629, 0.65, 0.56),
+    (1106402585414275, 'rsshub-infzm-infzm-hot-c8fb44f3f7e4', 1102389286421873, 0.82, 1),
+    (1112649731389743, 'rsshub-top-it-24-a1d52b476030', 1101000000002023, 0.82, 1),
+    (1112153756203445, 'rsshub-top-it-7-613ad7fee570', 1101000000002023, 0.65, 0.45),
+    (1112431473664117, 'rsshub-top-it-b84aab6579c9', 1101000000002023, 1, 0.6),
+    (1106401797856032, 'rsshub-joshwcomeau-joshwcomeau-popular-64cceac48280', 1105513635300815, 0.62, 1),
+    (1101000000003013, 'juejin-hot', 1101000000002014, 0.82, 1),
+    (1108019372254539, 'rsshub-rsshub-juejin-trending-all-weekly-5252c739ba7b', 1101000000002014, 0.66, 0.5),
+    (1112039626741656, 'rsshub-top-rsshub-juejin-trending-frontend-weekly-0933020f196b', 1101000000002014, 0.56, 0.45),
+    (1101000000003123, 'kaopu-news', 1101000000002057, 0.82, 1),
+    (1106725120979454, 'rsshub-mit-mit-ocw-top-1c69953ea6ce', 1102451037441097, 1, 0.38),
+    (1112700673981263, 'rsshub-top-mit-d0a72e5203af', 1102757581807897, 0.65, 0.46),
+    (1101000000003808, 'miyoushe-honkai3', 1101000000002065, 0.52, 0.9),
+    (1101000000003809, 'miyoushe-genshin', 1101000000002065, 0.52, 0.9),
+    (1101000000003810, 'miyoushe-starrail', 1101000000002065, 0.52, 0.9),
+    (1112461234318078, 'rsshub-top-24-60fdc6fb6302', 1105746211251766, 0.82, 1),
+    (1200101572203706, 'public-netease-music-73b7c51802b4', 1101000000002045, 1, 0.62),
+    (1203212082052045, 'public-netease-music-e05e3a7998fb', 1101000000002045, 1, 0.7),
+    (1204992892619842, 'public-netease-music-1c3908a9be78', 1101000000002045, 1, 0.7),
+    (1207031255486450, 'public-netease-music-9aa5c0c13f1e', 1101000000002045, 1, 0.7),
+    (1208345810242043, 'public-netease-music-d9ba8a5f75c3', 1101000000002045, 1, 0.86),
+    (1211597738733431, 'public-netease-music-73f5d7b1e6a6', 1101000000002045, 1, 0.68),
+    (1237922643703312, 'public-netease-music-708ddf66bb1a', 1101000000002045, 1, 0.7),
+    (1247717275185009, 'public-netease-music-50f7dad8fbb6', 1101000000002045, 1, 0.6),
+    (1255661365461657, 'public-netease-music-d8c368685e80', 1101000000002045, 1, 0.68),
+    (1266731457868947, 'public-netease-music-11d594e5d80e', 1101000000002045, 1, 0.62),
+    (1268258937939036, 'public-netease-music-93026d08a152', 1101000000002045, 1, 0.74),
+    (1275168381188852, 'public-netease-music-5e000fcef43b', 1101000000002045, 1, 0.66),
+    (1292327879208715, 'public-netease-music-abbe26c08b48', 1101000000002045, 1, 0.7),
+    (1294709598818973, 'public-netease-music-1d946a9bb294', 1101000000002045, 1, 0.86),
+    (1296708292340300, 'public-netease-music-4985902b69d9', 1101000000002045, 1, 0.88),
+    (1297017337529242, 'public-netease-music-9018a2070cbb', 1101000000002045, 1, 0.6),
+    (1299018111012651, 'public-netease-music-0baadc1b2720', 1101000000002045, 1, 0.74),
+    (1308923050224902, 'public-netease-music-4c56a411c78a', 1101000000002045, 1, 0.74),
+    (1337676736602722, 'public-netease-music-2fa0a8a7fdde', 1101000000002045, 1, 0.84),
+    (1340312605700142, 'public-netease-music-165e9df76b60', 1101000000002045, 1, 0.84),
+    (1341285938047091, 'public-netease-music-cf86ca2074ba', 1101000000002045, 1, 0.7),
+    (1350863110663500, 'public-netease-music-8aea69305a34', 1101000000002045, 1, 0.7),
+    (1364502545261531, 'public-netease-music-9a87d16c82e7', 1101000000002045, 1, 0.8),
+    (1367167837088647, 'public-netease-music-d3bdc1b26b76', 1101000000002045, 1, 0.78),
+    (1368965543980218, 'public-netease-music-8375bffbc847', 1101000000002045, 1, 0.7),
+    (1392216992666963, 'public-netease-music-7cdad0ae33f9', 1101000000002045, 1, 0.96),
+    (1396124761428245, 'public-netease-music-79e32558a8ad', 1101000000002045, 1, 0.68),
+    (1405666576623025, 'public-netease-music-d2b88abe36bc', 1101000000002045, 1, 0.7),
+    (1408084981961449, 'public-netease-music-610037808774', 1101000000002045, 1, 0.7),
+    (1409111810180778, 'public-netease-music-83ce5b39dbc6', 1101000000002045, 1, 0.68),
+    (1420637252588151, 'public-netease-music-98147e4c42c8', 1101000000002045, 1, 0.8),
+    (1432522325320551, 'public-netease-music-fd54da40c2dd', 1101000000002045, 1, 0.72),
+    (1433488582779806, 'public-netease-music-6916a51bc8b1', 1101000000002045, 1, 0.7),
+    (1435699107139819, 'public-netease-music-619bea8ea8aa', 1101000000002045, 1, 0.7),
+    (1436765484813750, 'public-netease-music-a2ab937245d4', 1101000000002045, 1, 0.94),
+    (1449798449415514, 'public-netease-music-962d7f74ebf8', 1101000000002045, 1, 0.7),
+    (1467912438859716, 'public-netease-music-7807d70b6498', 1101000000002045, 1, 0.7),
+    (1470300270640431, 'public-netease-music-0166a2bd6d69', 1101000000002045, 1, 0.74),
+    (1478190314804858, 'public-netease-music-08665e15b0fc', 1101000000002045, 1, 0.72),
+    (1478419355702589, 'public-netease-music-ee7b69956700', 1101000000002045, 1, 0.7),
+    (1112378744024254, 'rsshub-top-nl-times-top-stories-e732c6b6c5f4', 1105764038752560, 0.79, 1),
+    (1101000000003044, 'nowcoder-hot-subjects', 1101000000002012, 0.82, 1),
+    (1103338241572581, 'catalog-rss-nytimes-url-rss-nytimes-com-services-xml-rss-nyt-homepage-xml-442f3d9117e8', 1102028257069147, 0.79, 1),
+    (1106332996364874, 'rsshub-plurk-plurk-hotlinks-c955de3cef85', 1102233038922328, 0.82, 1),
+    (1112060215932989, 'rsshub-top-trending-page-pubmed-307de82c6f6c', 1105764576849381, 0.82, 1),
+    (1112231867915173, 'rsshub-top-rsshub-qianzhan-analyst-rank-b2962b39309f', 1105340442834441, 0.55, 0.4),
+    (1112741258924826, 'rsshub-top-rsshub-qq-ac-rank-9bd7fce5e21b', 1105772867537226, 1, 0.35),
+    (1112608840361888, 'rsshub-top-readhub-ai-d594c230caa3', 1105055499021083, 0.82, 1),
+    (1108521058096523, 'rsshub-world-news-latest-top-stories-reuters-ec781adf64ec', 1102297202829573, 0.64, 1),
+    (1108099211774705, 'rsshub-pinlei-11-3-364d004e431f', 1101000000002036, 1, 0.86),
+    (1108651822040810, 'rsshub-rsshub-smzdm-haowen-7-7e9510ecb586', 1101000000002036, 1, 0.54),
+    (1112600198982401, 'rsshub-top-24-baf9077f34ce', 1101000000002036, 1, 0.92),
+    (1112378554563035, 'rsshub-top-rsshub-stcn-article-rank-yw-31f19880f49e', 1105709398675067, 0.82, 1),
+    (1112097571620994, 'rsshub-top-popular-tv-shows-tmdb-4768e216a463', 1102459152865536, 0.62, 1),
+    (1101000000003110, 'v2ex-share', 1102835625901088, 0.6, 0.85),
+    (1112874134233994, 'rsshub-top-v2ex-hot-a60cbd9ba1be', 1102835625901088, 1, 0.95),
+    (1106412234503321, 'rsshub-wabei-wabei-hot-recommend-0078597e326d', 1105072045448516, 0.64, 1),
+    (1108305059276146, 'rsshub-24h-23b2f8f7eff5', 1102518065424149, 0.76, 1),
+    (1101000000003038, 'weread-rising', 1101000000002038, 0.55, 0.9),
+    (1112255952890748, 'rsshub-top-top50-878b5fee985e', 1101000000002038, 0.46, 0.76),
+    (1112466068377188, 'rsshub-top-top50-328e3ff1f972', 1101000000002038, 0.6, 0.9),
+    (1101000000003035, 'woshipm-hot', 1101000000002035, 0.82, 1),
+    (1112515580362192, 'rsshub-top-rsshub-woshipm-popular-weekly-3b190c1ed910', 1101000000002035, 0.65, 0.5),
+    (1106404903731878, 'rsshub-xyzrank-xyzrank-hot-podcasts-4b994c154196', 1105312843889563, 1, 0.94),
+    (1106477875152088, 'rsshub-xyzrank-xyzrank-hot-episodes-new-c41b4c920ece', 1105312843889563, 1, 0.82),
+    (1106826585497051, 'rsshub-xyzrank-xyzrank-new-podcasts-2e5df9dcd0ad', 1105312843889563, 1, 0.78),
+    (1112461036457738, 'rsshub-top-steam-fca673b7b74d', 1102258975688959, 0.52, 0.55),
+    (1112550010941217, 'rsshub-top-rsshub-yxdzqb-popular-cn-b51266b58066', 1102258975688959, 0.52, 0.9),
+    (1106063535310028, 'rsshub-zhihu-zhihu-pin-hotlist-040d5b30ee62', 1101000000002003, 1, 0.74),
+    (1106668131590293, 'rsshub-zhihu-zhihu-daily-1a2b1d4e1075', 1101000000002003, 1, 0.8)
+), changed_platforms AS (
+    UPDATE tb_inspiration_platform p
+    SET f_heat_weight = w.new_weight, f_version = p.f_version + 1, f_update_time = CURRENT_TIMESTAMP
+    FROM platform_weights w
+    WHERE p.f_id = w.id AND p.f_platform_key = w.platform_key AND p.f_deleted = 0
+      AND p.f_heat_weight = w.old_weight
+      AND EXISTS (
+          SELECT 1 FROM tb_inspiration_channel c
+          WHERE c.f_platform_id = p.f_id AND c.f_deleted = 0 AND c.f_source_scope = 'system'
+            AND c.f_workspace_id IS NULL AND c.f_creator_user_id IS NULL AND c.f_hotlist_enabled
+      )
+    RETURNING p.f_id
+), changed_channels AS (
+    UPDATE tb_inspiration_channel c
+    SET f_heat_weight = w.new_weight, f_version = c.f_version + 1, f_update_time = CURRENT_TIMESTAMP
+    FROM channel_weights w
+    WHERE c.f_id = w.id AND c.f_channel_key = w.channel_key AND c.f_platform_id = w.platform_id
+      AND c.f_source_scope = 'system' AND c.f_workspace_id IS NULL AND c.f_creator_user_id IS NULL
+      AND c.f_deleted = 0 AND c.f_entry_type = 'executable_channel' AND c.f_hotlist_enabled
+      AND c.f_heat_weight = w.old_weight
+    RETURNING c.f_id
+), affected AS (
+    SELECT f_id FROM changed_channels
+    UNION
+    SELECT c.f_id FROM tb_inspiration_channel c JOIN changed_platforms p ON c.f_platform_id = p.f_id
+    WHERE c.f_deleted = 0 AND c.f_source_scope = 'system' AND c.f_workspace_id IS NULL
+      AND c.f_creator_user_id IS NULL AND c.f_hotlist_enabled
+), affected_hotspots AS (
+    -- 展开全部来源，保留同一热点的非代表渠道。已有脏标记的记录无需重复入队。
+    SELECT DISTINCT h.f_id
+    FROM tb_hotspot_item h
+    CROSS JOIN LATERAL jsonb_array_elements_text(
+        CASE WHEN jsonb_typeof(h.f_source_channel_item_ids_json) = 'array'
+             THEN h.f_source_channel_item_ids_json ELSE '[]'::jsonb END
+    ) source(id)
+    JOIN tb_inspiration_channel_item i
+      ON i.f_id = CASE WHEN source.id ~ '^[0-9]+$' THEN source.id::bigint END AND i.f_deleted = 0
+    JOIN affected a ON a.f_id = i.f_channel_id
+    WHERE h.f_deleted = 0 AND h.f_refresh_time = 0 AND h.f_display_status IN ('active', 'suppressed')
+      AND h.f_last_seen_time >= (CURRENT_TIMESTAMP AT TIME ZONE 'UTC') - INTERVAL '7 days'
+      AND EXISTS (SELECT 1 FROM affected)
+)
+UPDATE tb_hotspot_item h
+SET f_refresh_time = 1, f_version = h.f_version + 1, f_update_time = CURRENT_TIMESTAMP
+FROM affected_hotspots a
+WHERE h.f_id = a.f_id AND h.f_deleted = 0 AND h.f_refresh_time = 0
+  AND h.f_display_status IN ('active', 'suppressed');
+COMMIT;
