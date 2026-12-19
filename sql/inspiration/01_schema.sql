@@ -156,8 +156,8 @@ COMMENT ON COLUMN tb_inspiration_channel.f_channel_name IS '渠道展示名称';
 COMMENT ON COLUMN tb_inspiration_channel.f_channel_description IS '渠道简介、订阅发现说明或模板说明';
 COMMENT ON COLUMN tb_inspiration_channel.f_icon_source_url IS '渠道或 Feed 图标原始地址';
 COMMENT ON COLUMN tb_inspiration_channel.f_icon_storage_key IS '已归档渠道图标对象存储 key';
-COMMENT ON COLUMN tb_inspiration_channel.f_source_kind IS '真实来源类型：rss；与执行模式分离';
-COMMENT ON COLUMN tb_inspiration_channel.f_hotlist_enabled IS '是否进入热榜发现链路；热榜型 RSS 与其他热榜来源都使用该能力标记';
+COMMENT ON COLUMN tb_inspiration_channel.f_source_kind IS '渠道来源类型，固定为 rss';
+COMMENT ON COLUMN tb_inspiration_channel.f_hotlist_enabled IS '是否用于热榜发现';
 COMMENT ON COLUMN tb_inspiration_channel.f_subscription_enabled IS '是否进入订阅链路，仅支持 RSS 渠道';
 COMMENT ON COLUMN tb_inspiration_channel.f_recommended_inspiration_type IS '频道推荐灵感类型：article、social、image、video、audio；仅用于系统目录分类和订阅默认值，用户最终选择保存在关注表';
 COMMENT ON COLUMN tb_inspiration_channel.f_entry_type IS '目录类型：executable_channel、route_template、account_template';
@@ -173,16 +173,16 @@ COMMENT ON COLUMN tb_inspiration_channel.f_subscription_catalog_visible IS '是�
 COMMENT ON COLUMN tb_inspiration_channel.f_followable IS '是否允许用户关注或订阅';
 COMMENT ON COLUMN tb_inspiration_channel.f_collect_policy IS '采集策略：always、on_follow、manual';
 COMMENT ON COLUMN tb_inspiration_channel.f_collect_mode IS '采集模式：rss';
-COMMENT ON COLUMN tb_inspiration_channel.f_adapter_code IS '采集 adapter code';
+COMMENT ON COLUMN tb_inspiration_channel.f_adapter_code IS 'RSS 采集适配器，固定为 generic_rss';
 COMMENT ON COLUMN tb_inspiration_channel.f_auth_mode IS '认证模式：none、api_key、bearer_token、basic、cookie、preflight_cookie、manual_cookie、oauth2、custom';
 COMMENT ON COLUMN tb_inspiration_channel.f_source_url IS '最终规范采集地址';
-COMMENT ON COLUMN tb_inspiration_channel.f_source_url_hash IS '来源稳定身份 SHA-256；使用规范 RSSHub 来源地址';
+COMMENT ON COLUMN tb_inspiration_channel.f_source_url_hash IS '规范来源地址的 SHA-256 值';
 COMMENT ON COLUMN tb_inspiration_channel.f_home_url IS '用户打开的渠道主页';
 COMMENT ON COLUMN tb_inspiration_channel.f_template_schema_json IS '参数模板 JSON schema';
 COMMENT ON COLUMN tb_inspiration_channel.f_config_schema_version IS '采集配置结构版本';
 COMMENT ON COLUMN tb_inspiration_channel.f_config_status IS '配置状态：ready、incomplete、invalid';
 COMMENT ON COLUMN tb_inspiration_channel.f_config_hash IS '影响采集结果的规范配置 SHA-256';
-COMMENT ON COLUMN tb_inspiration_channel.f_config_json IS 'RSSHub 路由和采集配置';
+COMMENT ON COLUMN tb_inspiration_channel.f_config_json IS 'RSSHub 路由或 X 专用采集配置';
 COMMENT ON COLUMN tb_inspiration_channel.f_credential_profile_key IS '凭据引用 key，不保存明文凭据';
 COMMENT ON COLUMN tb_inspiration_channel.f_fetch_checkpoint_json IS 'ETag、Last-Modified、cursor 和 commit SHA 等增量游标';
 COMMENT ON COLUMN tb_inspiration_channel.f_refresh_interval_seconds IS '渠道采集间隔秒';
@@ -1271,5 +1271,30 @@ LEFT JOIN v_inspiration_discovery_topic topic ON NOT p.f_nsfw
                   candidate.sort_order
          LIMIT 1))
 WHERE c.f_source_scope = 'system' AND c.f_workspace_id IS NULL AND c.f_deleted = 0;
+
+
+DROP TABLE IF EXISTS tb_inspiration_user_item_state;
+-- 个人阅读状态。NULL 沿用历史频道游标，仅保存用户实际操作过的条目。
+CREATE TABLE tb_inspiration_user_item_state (
+    f_workspace_id bigint NOT NULL,
+    f_user_id bigint NOT NULL,
+    f_channel_id bigint NOT NULL,
+    f_item_id bigint NOT NULL,
+    f_unread boolean,
+    f_starred boolean NOT NULL DEFAULT false,
+    f_read_later boolean NOT NULL DEFAULT false,
+    f_title text,
+    f_source_url text,
+    f_channel_name text,
+    f_feed_time timestamp without time zone,
+    f_inspiration_type varchar(32),
+    f_note varchar(1000) NOT NULL DEFAULT '',
+    PRIMARY KEY (f_workspace_id, f_user_id, f_channel_id, f_item_id)
+);
+COMMENT ON TABLE tb_inspiration_user_item_state IS '个人逐条阅读状态及星标、稍后读的最小来源快照';
+CREATE INDEX IF NOT EXISTS idx_inspiration_item_state_saved
+    ON tb_inspiration_user_item_state (f_workspace_id, f_user_id, f_feed_time DESC, f_item_id DESC)
+    WHERE f_starred OR f_read_later OR f_note <> '';
+CREATE INDEX IF NOT EXISTS idx_inspiration_item_state_item ON tb_inspiration_user_item_state (f_item_id);
 
 COMMIT;

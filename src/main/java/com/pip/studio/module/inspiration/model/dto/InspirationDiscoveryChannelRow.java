@@ -17,6 +17,7 @@ public class InspirationDiscoveryChannelRow {
     private String iconStorageKey;
     private String entryType;
     private Boolean subscriptionEnabled;
+    private Boolean hasSnapshot;
     private Boolean followable;
     private String lifecycleStatus;
     private String configStatus;

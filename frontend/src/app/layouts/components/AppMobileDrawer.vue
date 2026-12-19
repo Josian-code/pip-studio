@@ -5,6 +5,7 @@ import type { NavGroup } from "@/app/config/navigation";
 import { StudioNavFallbackIcon } from "@/app/config/icons";
 import { InspirationMenuPanel } from "@/features/inspiration";
 import { AppDrawer, AppMenu, AppMenuItem } from "@/shared/ui";
+import WorkspaceSwitch from "./WorkspaceSwitch.vue";
 import AccountMenu from "./AccountMenu.vue";
 import UtilityMenu from "./UtilityMenu.vue";
 import type { ShellLayoutSession } from "../types";
@@ -12,6 +13,8 @@ import type { ShellLayoutSession } from "../types";
 const brandIconSrc = `${import.meta.env.BASE_URL}assets/images/brand-assets/pip-brand-icon.png`;
 
 interface AppMobileDrawerProps {
+  showWorkspaceSwitch?: boolean | undefined;
+  managementConsoleActive?: boolean | undefined;
   activeNavKey?: string | undefined;
   navGroups?: NavGroup[] | undefined;
   open?: boolean | undefined;
@@ -29,6 +32,7 @@ const emit = defineEmits<{
   "update:open": [open: boolean];
   go: [path: string];
   "start-new-chat": [];
+  "switch-workspace-mode": [];
   "nav-click": [path: string];
   "utility-menu": [action: string];
 }>();
@@ -73,6 +77,11 @@ const drawerOpen = computed({
           <span class="studio-nav-note">{{ item.note }}</span>
         </AppMenuItem>
       </template>
+      <WorkspaceSwitch
+        v-if="showWorkspaceSwitch"
+        :management-console-active="managementConsoleActive"
+        @switch-workspace-mode="emit('switch-workspace-mode')"
+      />
     </AppMenu>
     <InspirationMenuPanel
       v-if="activeNavKey === '/ideas'"

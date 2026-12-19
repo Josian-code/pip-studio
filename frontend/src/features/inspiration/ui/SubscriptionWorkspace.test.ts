@@ -8,6 +8,7 @@ import {
   listInspirationImageMedia,
   listInspirationSubscriptions,
   readInspirationChannel,
+  readAllInspirationChannels,
 } from "../api/subscription.api";
 import { recommendCreationAccounts } from "../api/creation-subscription.api";
 import SubscriptionWorkspace from "./SubscriptionWorkspace.vue";
@@ -19,6 +20,7 @@ vi.mock("../api/subscription.api", async (importOriginal) => ({
   listInspirationImageMedia: vi.fn(),
   listInspirationSubscriptions: vi.fn(),
   readInspirationChannel: vi.fn(),
+  readAllInspirationChannels: vi.fn(),
 }));
 vi.mock("../api/creation-subscription.api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/creation-subscription.api")>()),
@@ -133,6 +135,38 @@ describe("SubscriptionWorkspace detail routing", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     document.body.innerHTML = "";
+  });
+
+  it("limits batch reading to unread items in the filtered list without opening a detail", async () => {
+    vi.mocked(readAllInspirationChannels).mockResolvedValue([]);
+    const mounted = await mountWorkspace("/ideas?type=image&view=subscription&platformId=301");
+    try {
+      expect(mounted.host.querySelector('[aria-label="查看原文"]')).toBeTruthy();
+      expect(mounted.host.querySelector('[aria-label="添加星标"], [aria-label="稍后阅读"], [aria-label="标为已读"]')).toBeNull();
+      expect(getDetailMock).not.toHaveBeenCalled();
+      expect(readChannelMock).not.toHaveBeenCalled();
+      const button = (label: string) => Array.from(mounted.host.querySelectorAll("button"))
+        .find(el => el.textContent?.includes(label));
+      button("只看未读")?.click();
+      await vi.waitFor(() => expect(listImageMediaMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ platformId: "301", unreadOnly: true })
+      ));
+      button("全部已读")?.click();
+      await vi.waitFor(() => expect(readAllInspirationChannels).toHaveBeenCalledWith(undefined, ["501"]));
+    } finally {
+      mounted.app.unmount();
+    }
+  });
+
+  it("keeps the library open while navigating to and from a saved item", async () => {
+    const mounted = await mountWorkspace("/ideas?type=hotlist&view=subscription&savedView=starred&itemId=501");
+    try {
+      expect(listSubscriptionsMock).toHaveBeenCalledWith(expect.objectContaining({ savedView: "starred" }));
+      expect(getDetailMock).toHaveBeenCalledWith("501");
+      expect(mounted.router.currentRoute.value.query["savedView"]).toBe("starred");
+    } finally {
+      mounted.app.unmount();
+    }
   });
 
   it("restores channel and item detail from the URL and keeps the channel when closing", async () => {

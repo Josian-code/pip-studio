@@ -6,6 +6,7 @@ import com.pip.studio.common.exception.BusinessException;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.pip.studio.common.util.JsonPayloads;
 import com.pip.studio.module.external.hotspot.XFeedRoute;
+import com.pip.studio.module.external.hotspot.RssHubPublicFeed;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
@@ -42,6 +43,7 @@ public class HotspotSubscriptionProviderProperties {
     public static void requireRoute(String route) {
         try {
             URI uri = URI.create(route);
+            RssHubPublicFeed.target(route);
             if (!route.startsWith("/") || route.startsWith("//") || uri.getRawFragment() != null
                     || uri.getPath().length() < 2 || uri.getPath().contains("\\")
                     || uri.getPath().matches("(?s).*/\\.{1,2}(/.*)?")
@@ -103,6 +105,12 @@ public class HotspotSubscriptionProviderProperties {
                 || config.path("requiresInstantiation").asBoolean(false)) throw invalidRoute();
         String route = config.path("route").asText("");
         requireRoute(route);
+        // /rss/ 只需要已有的 RSS 阅读器，公网地址始终经过逐跳校验，无需打开实例的任意域名代理。
+        if (route.startsWith(RssHubPublicFeed.FEED)) {
+            ObjectNode feed = ((ObjectNode) config).deepCopy().retain("sourceName", "sourceTimezone", "fetchCheckpoint");
+            feed.put("feedUrl", RssHubPublicFeed.target(route)).put("route", route);
+            return new ResolvedProviderConfig(feed.toString(), "", 0, 0);
+        }
         String base = clean(rsshubBaseUrl).replaceAll("/+$", "");
         String origin = normalizedOrigin(base);
         String timeline = XFeedRoute.publicXTimelineFeedUrl("rsshub", route);

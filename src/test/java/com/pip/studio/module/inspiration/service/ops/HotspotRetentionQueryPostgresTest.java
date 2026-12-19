@@ -69,6 +69,8 @@ class HotspotRetentionQueryPostgresTest {
     @Timeout(45)
     void channelCleanupRetainsSharedObjectKeysManualTargetsAndRenewedRows() throws Exception {
         String fixture = commonTables() + """
+                INSERT INTO tb_inspiration_user_item_state VALUES
+                    (1,false,false,''),(5,true,false,''),(5,false,false,'keep');
                 INSERT INTO tb_inspiration_channel_item (f_id,f_expire_time,f_content_storage_key,f_deleted) VALUES
                     (1,'2026-10-01',NULL,0),(2,'2026-10-01','shared-key',0),
                     (3,'2026-10-01',NULL,0),(4,'2026-10-13',NULL,0),
@@ -87,12 +89,13 @@ class HotspotRetentionQueryPostgresTest {
         assertThat(execute(fixture
                 + "SELECT 'candidate',\"id\" FROM (" + candidates + ") c ORDER BY \"id\";\n"
                 + "WITH updated AS (" + mark + ") SELECT 'hidden',f_id FROM updated ORDER BY f_id;\n"
-                + "WITH deleted AS (" + delete + ") SELECT 'deleted',f_id FROM deleted ORDER BY f_id;\n"
+                + delete + " ORDER BY f_id;\n"
+                + "SELECT 'saved',f_item_id,f_note FROM tb_inspiration_user_item_state ORDER BY f_note;\n"
                 + relations + ";\n"
                 + "SELECT 'kept',f_id,f_deleted,coalesce(f_content_storage_key,'-') FROM tb_inspiration_channel_item ORDER BY f_id;\n"
                 + "SELECT 'relation',f_target_id,f_match_type FROM tb_inspiration_industry_relation ORDER BY f_target_id;\n"))
                 .containsExactly("candidate\t1", "candidate\t2", "candidate\t5",
-                        "hidden\t1", "hidden\t2", "deleted\t1", "deleted\t5",
+                        "hidden\t1", "hidden\t2", "1", "5", "saved\t5\t", "saved\t5\tkeep",
                         "kept\t2\t1\tshared-key", "kept\t3\t0\t-", "kept\t4\t0\t-", "kept\t6\t1\tshared-key",
                         "relation\t2\tautomatic", "relation\t3\tmanual");
     }
@@ -137,6 +140,9 @@ class HotspotRetentionQueryPostgresTest {
 
     private String commonTables() {
         return """
+                CREATE TEMP TABLE tb_inspiration_user_item_state (
+                    f_item_id bigint, f_starred boolean, f_read_later boolean, f_note text
+                );
                 CREATE TEMP TABLE tb_inspiration_channel_item (
                     f_id bigint PRIMARY KEY, f_expire_time timestamp, f_deleted integer DEFAULT 0,
                     f_content_storage_key text, f_presence_status text DEFAULT 'active',

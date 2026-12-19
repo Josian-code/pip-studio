@@ -3,7 +3,6 @@ import { ExternalLink, Sparkles } from "lucide-vue-next";
 
 import { AppButton } from "@/shared/ui";
 import type { InspirationImageMediaItem } from "../../api";
-import { useDelayedSubscriptionRead } from "../../model/useDelayedSubscriptionRead";
 import HotspotCover from "../../hotspot/ui/HotspotCover.vue";
 import { formatInspirationFeedTime } from "../../model/feed-presentation";
 import BoundedVirtualFeed from "./BoundedVirtualFeed.vue";
@@ -12,14 +11,11 @@ defineProps<{ items: InspirationImageMediaItem[] }>();
 const emit = defineEmits<{
   windowChange: [keys: Array<string | number>];
   create: [item: InspirationImageMediaItem];
-  read: [item: InspirationImageMediaItem];
   open: [item: InspirationImageMediaItem];
   original: [item: InspirationImageMediaItem];
 }>();
-const { cancelRead, scheduleRead } = useDelayedSubscriptionRead<InspirationImageMediaItem>((item) => emit("read", item));
 
 function openItem(item: InspirationImageMediaItem) {
-  cancelRead();
   emit("open", item);
 }
 
@@ -46,10 +42,8 @@ function imageUrl(item: InspirationImageMediaItem) {
       :class="{ unread: item.unread }"
       role="button"
       tabindex="0"
-      @mouseenter="scheduleRead(item)"
-      @mouseleave="cancelRead"
       @click="openItem(item)"
-      @keydown.enter.prevent="openItem(item)"
+      @keydown.enter.self.prevent="openItem(item)"
     >
       <div class="inspiration-image-media">
         <HotspotCover

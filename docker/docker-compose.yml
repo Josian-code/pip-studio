@@ -178,6 +178,8 @@ services:
       CACHE_TYPE: redis
       # RSSHub 使用 Redis DB 2，与主应用缓存隔离；密码必须与 redis 服务一致。
       REDIS_URL: redis://:pip_studio_redis_change_me@redis:6379/2
+      # 网页转 RSS 需要限制实例出站访问，默认仅启用应用内的公开 Feed 发现。
+      ALLOW_USER_SUPPLY_UNSAFE_DOMAIN: "${RSSHUB_ALLOW_USER_SUPPLY_UNSAFE_DOMAIN:-false}"
       # 默认直连。按需设置 RSSHUB_PROXY_URI，地址须能从容器访问。
       PROXY_URI: &rsshub_proxy "${RSSHUB_PROXY_URI:-}"
       HTTP_PROXY: *rsshub_proxy
@@ -259,6 +261,7 @@ services:
       MINIO_BUCKET: pip-studio
       # RSSHub Docker 内网基址。
       HOTSPOT_RSSHUB_BASE_URL: http://rsshub:1200
+      RSSHUB_ALLOW_USER_SUPPLY_UNSAFE_DOMAIN: "${RSSHUB_ALLOW_USER_SUPPLY_UNSAFE_DOMAIN:-false}"
       # 可选出口代理。仅在可信代理使用 fake-IP 时开启对应选项。
       HOTSPOT_FETCH_PROXY_HOST: "${HOTSPOT_FETCH_PROXY_HOST:-}"
       HOTSPOT_FETCH_PROXY_PORT: "${HOTSPOT_FETCH_PROXY_PORT:-0}"

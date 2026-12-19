@@ -29,6 +29,7 @@ import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamReader;
 import java.io.InputStream;
+import com.pip.studio.module.external.hotspot.RssHubPublicFeed;
 import java.net.URI;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -457,7 +458,7 @@ public class InspirationOpmlService {
 
     public static String statusReason(String status) {
         return switch (status) {
-            case "invalid" -> "仅支持有效的 rsshub:// 地址";
+            case "invalid" -> "请使用公开的 RSS、Atom 或 rsshub:// 地址";
             case "blocked" -> "地址含私有凭据，不能导入系统公共目录";
             case "duplicate" -> "文件内重复来源";
             case "existing" -> "已存在渠道，将复用已有来源";
@@ -482,8 +483,7 @@ public class InspirationOpmlService {
             return "";
         }
         try {
-            String url = identityService.canonicalSourceUrl(text);
-            if (!url.startsWith("rsshub://")) return "";
+            String url = RssHubPublicFeed.subscriptionUrl(identityService.canonicalSourceUrl(text));
             com.pip.studio.module.inspiration.service.ops.HotspotSubscriptionProviderProperties.sourceConfig(url, "");
             return url;
         } catch (Exception ignored) {

@@ -15,6 +15,8 @@ import java.util.List;
 public class InspirationSourceRecognitionVO {
 
     String status;
+    @Builder.Default
+    List<String> feedChoices = List.of();
     String normalizedUrl;
     String suggestedName;
     Integer sampleCount;

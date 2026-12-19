@@ -49,4 +49,8 @@ public class InspirationSubscriptionItemRow {
     private LocalDateTime feedTime;
     private LocalDateTime lastSeenTime;
     private Boolean unread;
+    private Boolean starred;
+    private Boolean readLater;
+    private String note;
+    private Boolean archived;
 }

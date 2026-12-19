@@ -97,8 +97,8 @@ class InspirationSubscriptionMapperContractTest {
 
         assertThat(query)
                 .contains("c.f_hotlist_enabled = true")
-                .contains("h.f_id = #{hotspotItemId}")
-                .contains("h.f_source_channel_item_ids_json @&gt; jsonb_build_array(i.f_id)");
+                .contains("h.f_id = ?")
+                .contains("h.f_source_channel_item_ids_json @> jsonb_build_array(i.f_id)");
     }
 
     @Test
@@ -139,8 +139,8 @@ class InspirationSubscriptionMapperContractTest {
             assertThat(selectQuery(statement))
                     .doesNotContain("c.f_source_kind =", "htmlToRss")
                     .contains("c.f_subscription_enabled = true")
-                    .contains("c.f_workspace_id = #{workspaceId}")
-                    .contains("i.f_workspace_id = #{workspaceId}");
+                    .contains("c.f_workspace_id = ?")
+                    .contains("i.f_workspace_id = ?");
         }
         String directory = Files.readString(Path.of("src/main/resources/mapper/TbInspirationChannelMapper.xml"));
         assertThat(directory).doesNotContain("f_source_kind = 'rss'", "htmlToRss")
@@ -148,12 +148,15 @@ class InspirationSubscriptionMapperContractTest {
     }
 
     private String selectQuery(String statementId) throws Exception {
-        String mapperXml = Files.readString(MAPPER_XML);
-        int start = mapperXml.indexOf("<select id=\"" + statementId + "\"");
-        int end = mapperXml.indexOf("</select>", start);
-        assertThat(start).isGreaterThanOrEqualTo(0);
-        assertThat(end).isGreaterThan(start);
-        return mapperXml.substring(start, end);
+        var configuration = new org.apache.ibatis.session.Configuration();
+        try (var input = Files.newInputStream(MAPPER_XML)) {
+            new org.apache.ibatis.builder.xml.XMLMapperBuilder(input, configuration,
+                    MAPPER_XML.toString(), configuration.getSqlFragments()).parse();
+        }
+        var bound = configuration.getMappedStatement(
+                "com.pip.studio.module.inspiration.mapper.TbInspirationChannelItemMapper." + statementId)
+                .getBoundSql(new java.util.HashMap<>());
+        return bound.getSql();
     }
 
     private String sqlFragment(String fragmentId) throws Exception {

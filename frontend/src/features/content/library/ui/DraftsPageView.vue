@@ -175,12 +175,6 @@ const socialPlatformOptions = computed(() => [allSocialPlatformOption, ...platfo
 const folderEntries = computed(() => props.worksLibraryEntries.filter((entry) => entry.kind === "folder"));
 const workEntries = computed(() => props.worksLibraryEntries.filter((entry) => entry.kind === "work"));
 const showFolderSection = computed(() => props.state.activeCategory === "all");
-const worksTitle = computed(() => "作品");
-const worksHint = computed(() =>
-  props.activeFolder
-    ? "拖动作品到其他作品可创建新文件夹；点击作品进入编辑。"
-    : "拖动作品到文件夹归档，拖到其他作品可创建文件夹。"
-);
 const folderEmptyText = computed(() => (props.state.searchText.trim() ? "没有匹配的文件夹" : "新建文件夹"));
 const activeSortLabel = computed(
   () => sortOptions.find((item) => item.key === props.state.sortBy)?.label || "修改时间"
@@ -565,7 +559,6 @@ onBeforeUnmount(() => {
       <header class="works-library-toolbar">
         <div class="works-title-block">
           <h2>作品</h2>
-          <p>通过创作类型、平台和文件夹进行组合管理。</p>
         </div>
 
         <div class="works-library-actions">
@@ -779,12 +772,7 @@ onBeforeUnmount(() => {
 
       <section v-if="showFolderSection" class="works-library-section works-folder-section" aria-label="文件夹">
         <div class="works-section-head">
-          <div>
-            <strong
-              >文件夹<em>{{ folderEntries.length }}</em></strong
-            >
-            <span>把作品拖入文件夹即可归档。</span>
-          </div>
+          <strong>文件夹<em>{{ folderEntries.length }}</em></strong>
         </div>
 
         <div v-if="folderEntries.length" class="works-folder-grid">
@@ -880,12 +868,7 @@ onBeforeUnmount(() => {
 
       <section class="works-library-section" aria-label="作品">
         <div class="works-section-head">
-          <div>
-            <strong
-              >{{ worksTitle }}<em>{{ workEntries.length }}</em></strong
-            >
-            <span>{{ worksHint }}</span>
-          </div>
+          <strong>作品<em>{{ workEntries.length }}</em></strong>
         </div>
 
         <div

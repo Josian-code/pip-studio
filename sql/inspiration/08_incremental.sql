@@ -5693,8 +5693,9 @@ VALUES
     (1109600000000111, 'system', 1102337722156660, 'fxtwitter-trends', 'FxTwitter · 热门话题', '读取 X 当前热门话题及其排名。', NULL, NULL, 'rss', false, true, 'social', 'route_template', false, NULL, 'v1', NULL, NULL, NULL, NULL, true, false, 'manual', 'rss', 'generic_rss', 'none', NULL, NULL, 'https://x.com/', '{"type":"object","required":[],"properties":{"count":{"type":"string","transport":"query","title":"每次最多读取条数","default":"20","pattern":"(?:[1-9]|[1-4][0-9]|50)","description":"填写 1 至 50，可留空使用 20。"}}}'::jsonb, 'inspiration-channel-v1', 'ready', '358b386cb9901a8e4f40f43b8e2031b8559671976124654f4ebd6f17b8f82427', '{"providerType":"fxtwitter","sourceName":"FxTwitter · 热门话题","requiresInstantiation":true,"feedUrlTemplate":"https://api.fxtwitter.com/2/trends","fxTwitterFeed":"trends","homeUrlTemplate":"https://x.com/explore/tabs/trending"}'::jsonb, 'none', 3600, 600, 'paused', 'allowed', '{"reasonCode":"template_instance_parameters_required"}'::jsonb, false, 'none', 1, 20010, '{"discoveryTopic":"social"}'::jsonb)
 ON CONFLICT (f_channel_key) WHERE f_source_scope = 'system' AND f_deleted = 0 DO NOTHING;
 
--- RSSHub 渠道统一升级（X 保留专用模板与实例）。仅运行本段即可从上一版目录升级。
+-- RSSHub 渠道统一升级（X 保留专用模板与实例）。缺失目录按 02 至 05 补齐，再执行“可订阅渠道热榜补齐”事务。
 BEGIN;
+SET LOCAL lock_timeout = '5s';
 LOCK TABLE tb_inspiration_channel, tb_inspiration_user_follow, tb_inspiration_websub_subscription,
     tb_inspiration_platform IN SHARE ROW EXCLUSIVE MODE;
 
@@ -5997,4 +5998,386 @@ UPDATE tb_inspiration_platform p SET f_catalog_visible = false, f_update_time = 
 WHERE p.f_catalog_visible AND p.f_deleted = 0
   AND EXISTS (SELECT 1 FROM tmp_rsshub_retired c WHERE c.f_platform_id = p.f_id AND c.f_source_scope = 'system')
   AND NOT EXISTS (SELECT 1 FROM tb_inspiration_channel c WHERE c.f_platform_id = p.f_id AND c.f_deleted = 0);
+
+-- 与新装库保持相同的来源默认值和字段说明。
+ALTER TABLE tb_inspiration_channel ALTER COLUMN f_source_kind SET DEFAULT 'rss';
+COMMENT ON TABLE tb_inspiration_channel IS '统一灵感渠道表，保存热榜渠道、系统 RSS、用户自定义 RSS 和参数模板';
+COMMENT ON COLUMN tb_inspiration_channel.f_source_kind IS '渠道来源类型，固定为 rss';
+COMMENT ON COLUMN tb_inspiration_channel.f_hotlist_enabled IS '是否用于热榜发现';
+COMMENT ON COLUMN tb_inspiration_channel.f_subscription_enabled IS '是否进入订阅链路，仅支持 RSS 渠道';
+COMMENT ON COLUMN tb_inspiration_channel.f_entry_type IS '目录类型：executable_channel、route_template、account_template';
+COMMENT ON COLUMN tb_inspiration_channel.f_template_version IS '模板版本，普通频道使用 none';
+COMMENT ON COLUMN tb_inspiration_channel.f_instance_parameter_hash IS '模板实例参数身份 SHA-256';
+COMMENT ON COLUMN tb_inspiration_channel.f_collect_mode IS '采集模式：rss';
+COMMENT ON COLUMN tb_inspiration_channel.f_adapter_code IS 'RSS 采集适配器，固定为 generic_rss';
+COMMENT ON COLUMN tb_inspiration_channel.f_source_url_hash IS '规范来源地址的 SHA-256 值';
+COMMENT ON COLUMN tb_inspiration_channel.f_config_json IS 'RSSHub 路由或 X 专用采集配置';
+COMMENT ON COLUMN tb_inspiration_channel.f_meta_json IS '参考项目、机构标签、customRss等低频扩展信息';
+COMMENT ON TABLE tb_inspiration_channel_item IS '渠道内容事实表，保存热榜、订阅和导入渠道内去重后的当前事实';
+COMMENT ON COLUMN tb_inspiration_config_profile.f_config_type IS '配置类型：collection、dedup、heat、industry、quality、retention、subscription';
+
+-- 只更正已转成 RSSHub 的三条旧标识，关注和历史条目继续按原 ID 关联。
+UPDATE tb_inspiration_channel c
+SET f_channel_key = k.new_key, f_update_time = now(), f_version = f_version + 1
+FROM (VALUES
+    (1238363054421499, 'direct-github-22e4183b35fb0c5c', 'rsshub-medium-pinterest-engineering-22e4183b35fb0c5c'),
+    (1110749184779144, 'direct-lin-7a9992d4da42', 'rsshub-youtube-lin-7a9992d4da42'),
+    (1110305133298837, 'direct-sabine-hossenfelder-6f9142a40965', 'rsshub-youtube-sabine-hossenfelder-6f9142a40965')
+) AS k(id, old_key, new_key)
+WHERE c.f_id = k.id AND c.f_channel_key = k.old_key
+  AND c.f_deleted = 0 AND c.f_source_scope = 'system' AND c.f_workspace_id IS NULL AND c.f_creator_user_id IS NULL
+  AND c.f_platform_id <> 1102337722156660 AND c.f_config_json->>'providerType' = 'rsshub';
+
+-- 仅清理这批系统渠道原有的来源属性，保留运行状态、人工维护的渠道和其他扩展字段。
+WITH obsolete(channel_ids, keys) AS (VALUES
+    (ARRAY[1110305133298837, 1110749184779144],
+     ARRAY['aliasUrls']),
+    (ARRAY[1238363054421499],
+     ARRAY['aliasUrls', 'catalogRepository', 'publicDiscoverySource', 'verifiedItemCount']),
+    (ARRAY[1103288766573211],
+     ARRAY['aliasUrls', 'instanceExample', 'providerType', 'publicDiscoverySource', 'rankingRss', 'sourceClassification']),
+    (ARRAY[1101000000003103],
+     ARRAY['aliasUrls', 'instanceExample', 'providerType', 'rankingRss', 'sourceClassification', 'validationSample']),
+    (ARRAY[1103079052094615, 1103338241572581, 1103406909982304, 1103479659273848, 1103646460989088,
+            1103647686406016, 1103674701581224, 1103687304056222, 1103708664110473, 1103832560102501,
+            1103874771009148],
+     ARRAY['discoveryReferenceTopic', 'instanceExample', 'providerType', 'publicDiscoverySource', 'rankingRss', 'sourceClassification']),
+    (ARRAY[1103147920059655, 1103149860826234, 1103370186331772, 1103447918480676, 1103464085746023,
+            1103487906749980, 1103565758245963, 1103589178591165, 1103757049116158, 1103771870125276,
+            1103784547653707],
+     ARRAY['discoveryReferenceTopic', 'instanceExample', 'providerType', 'rankingRss', 'sourceClassification']),
+    (ARRAY[1112820968936316],
+     ARRAY['generatedRsshubTopFeedCatalog', 'rsshubFeedId', 'rsshubUrl']),
+    (ARRAY[1103085857052146, 1103127533613667, 1103192155187745, 1103220544451689, 1103529011539093,
+            1103678496104866, 1103887431579868],
+     ARRAY['instanceExample', 'providerType', 'publicDiscoverySource', 'rankingRss', 'sourceClassification']),
+    (ARRAY[1103039316278955],
+     ARRAY['instanceExample', 'providerType', 'rankingRss']),
+    (ARRAY[1103404041460541],
+     ARRAY['instanceExample', 'providerType', 'rankingRss', 'sourceClassification']),
+    (ARRAY[1101000000003002, 1101000000003003, 1101000000003006, 1101000000003013, 1101000000003035,
+            1101000000003038, 1101000000003044],
+     ARRAY['instanceExample', 'providerType', 'rankingRss', 'validationSample']),
+    (ARRAY[1114776473678971],
+     ARRAY['providerType', 'rankingRss', 'recommendedInspirationTypeLocked']),
+    (ARRAY[1101000000003112, 1101000000003113, 1101000000003119, 1108206134870383, 1108303568857752,
+            1206208454655635, 1217015233632079, 1219754455469987, 1224437480353975, 1225239357851065,
+            1225549168118669, 1243995614118160, 1246096896953171, 1247411863235839, 1273731591890034,
+            1288688366786606, 1294852380697752, 1294870877754174, 1299579574950872, 1301094967992855,
+            1312743743186723, 1327330590137983, 1328174241736599, 1337343109376621, 1346449484881474,
+            1347951812056381, 1348411438500235, 1369701255765371, 1369748460239532, 1371600994777484,
+            1386512099038120, 1394911115116977, 1395701563079532, 1397378206584192, 1402293544947995,
+            1404877261525761, 1405412371258188, 1411027516723151, 1411152781061270, 1418631083807747,
+            1423781579626252, 1424619402376839, 1430814654701316, 1431582541920753, 1434664033290879,
+            1437576156098320, 1455038669784137, 1458573695034216, 1460078951487319, 1464700833927718,
+            1466726882606320, 1474856666336201, 1479793762701816],
+     ARRAY['publicDiscoverySource'])
+)
+UPDATE tb_inspiration_channel c
+SET f_meta_json = c.f_meta_json - o.keys, f_update_time = now(), f_version = f_version + 1
+FROM obsolete o
+WHERE c.f_id = ANY(o.channel_ids) AND c.f_meta_json ?| o.keys AND c.f_operator_user_id IS NULL
+  AND c.f_deleted = 0 AND c.f_source_scope = 'system' AND c.f_workspace_id IS NULL AND c.f_creator_user_id IS NULL
+  AND c.f_platform_id <> 1102337722156660 AND c.f_config_json->>'providerType' = 'rsshub';
+
+-- 清除旧来源的验证结果，避免把上次直接抓取成功当成当前 RSSHub 路由已验证。
+UPDATE tb_inspiration_channel c
+SET f_compliance_json = c.f_compliance_json
+        - ARRAY['reasonCode', 'validatedAt', 'validationStatus', 'validationMessage',
+                'validationEnvironment', 'previousSourceUrl']
+        - CASE c.f_compliance_json->>'providerType'
+               WHEN 'direct' THEN ARRAY['providerType']
+               WHEN 'rss-bridge' THEN ARRAY['providerType', 'referenceContext', 'sourceRepairReasonCode',
+                                           'sourceRepairProviderType', 'requiredConfigKeys']
+               ELSE ARRAY[]::text[] END,
+    f_update_time = now(), f_version = f_version + 1
+WHERE c.f_deleted = 0 AND c.f_source_scope = 'system' AND c.f_workspace_id IS NULL AND c.f_creator_user_id IS NULL
+  AND c.f_platform_id <> 1102337722156660 AND c.f_config_json->>'providerType' = 'rsshub'
+  AND (
+      (c.f_operator_user_id IS NULL AND (
+          c.f_compliance_json->>'providerType' IN ('direct', 'rss-bridge')
+          OR c.f_compliance_json->>'reasonCode' IN ('native_feed_discovered_and_verified', 'folo_direct_feed_verified')))
+      OR (c.f_compliance_json->>'reasonCode' = 'native_feed_preferred_over_duplicate_rsshub_route'
+          AND c.f_compliance_json->>'validationEnvironment' = 'production-fetch-runtime-v2'
+          AND c.f_compliance_json->>'validationStatus' IN ('SUPERSEDED_BY_CANONICAL_SOURCE', 'UPSTREAM_UNAVAILABLE'))
+  );
+
+-- 只改仍在使用旧分类标记的平台，保留现有分类和手工更名。
+UPDATE tb_inspiration_platform p
+SET f_meta_json = p.f_meta_json #- '{sourceClassification,method}',
+    f_platform_name = CASE p.f_platform_name
+        WHEN 'Craigslist Bridge' THEN 'Craigslist'
+        WHEN 'Facebook Bridge | Main Site' THEN 'Facebook'
+        WHEN 'Formula1 Bridge' THEN 'Formula1'
+        WHEN 'Rumble.com Bridge' THEN 'Rumble.com'
+        WHEN 'Trakt Bridge' THEN 'Trakt'
+        ELSE p.f_platform_name END,
+    f_update_time = now(), f_version = f_version + 1
+WHERE p.f_deleted = 0 AND p.f_id <> 1102337722156660 AND p.f_operator_user_id IS NULL
+  AND p.f_meta_json #>> '{sourceClassification,method}' = 'rss_bridge_catalog'
+  AND EXISTS (SELECT 1 FROM tb_inspiration_channel c WHERE c.f_platform_id = p.f_id
+              AND c.f_deleted = 0 AND c.f_source_scope = 'system');
+
+-- 仅将未经人工维护的系统默认规则升级为新版本，历史版本保留原文及哈希。
+WITH archived AS (
+    UPDATE tb_inspiration_config_profile
+    SET f_status = 'archived', f_archived_time = now(), f_update_time = now(), f_version = f_version + 1
+    WHERE f_id = 1101000000003607 AND f_config_type = 'subscription' AND f_config_version = 'subscription-v3'
+      AND f_scope_type = 'global' AND f_scope_key = 'global' AND f_status = 'published' AND f_deleted = 0
+      AND f_change_reason = 'system_default' AND f_operator_user_id IS NULL
+      AND f_config_hash = '7da748b0352972e36cd7c474ed9e48bee43f9f1fbdedbd59a146a8f7a59cb013'
+      AND f_config_hash = encode(sha256(convert_to(f_config_json::text, 'UTF8')), 'hex')
+    RETURNING f_id, f_title, f_schema_version,
+              f_config_json - 'workspaceHtmlToRssEnabled' - 'htmlToRssRequiresWorkspaceScope' AS config
+)
+INSERT INTO tb_inspiration_config_profile (
+    f_id, f_config_type, f_config_version, f_schema_version, f_status, f_title, f_summary,
+    f_config_json, f_config_hash, f_previous_config_id, f_change_reason, f_published_time
+)
+SELECT 1101000000003609, 'subscription', 'subscription-v4', f_schema_version, 'published', f_title,
+       '按关注采集的 RSS 渠道在最后一位用户取消关注后停止更新。首次关注立即抓取，OPML 导入分批激活。',
+       config, encode(sha256(convert_to(config::text, 'UTF8')), 'hex'), f_id, 'system_default', now()
+FROM archived;
+
+-- 个人阅读状态。NULL 沿用历史频道游标，仅保存用户实际操作过的条目。
+CREATE TABLE IF NOT EXISTS tb_inspiration_user_item_state (
+    f_workspace_id bigint NOT NULL,
+    f_user_id bigint NOT NULL,
+    f_channel_id bigint NOT NULL,
+    f_item_id bigint NOT NULL,
+    f_unread boolean,
+    f_starred boolean NOT NULL DEFAULT false,
+    f_read_later boolean NOT NULL DEFAULT false,
+    f_title text,
+    f_source_url text,
+    f_channel_name text,
+    f_feed_time timestamp without time zone,
+    f_inspiration_type varchar(32),
+    f_note varchar(1000) NOT NULL DEFAULT '',
+    PRIMARY KEY (f_workspace_id, f_user_id, f_channel_id, f_item_id)
+);
+COMMENT ON TABLE tb_inspiration_user_item_state IS '个人逐条阅读状态及星标、稍后读的最小来源快照';
+CREATE INDEX IF NOT EXISTS idx_inspiration_item_state_saved
+    ON tb_inspiration_user_item_state (f_workspace_id, f_user_id, f_feed_time DESC, f_item_id DESC)
+    WHERE f_starred OR f_read_later OR f_note <> '';
+CREATE INDEX IF NOT EXISTS idx_inspiration_item_state_item ON tb_inspiration_user_item_state (f_item_id);
+
+COMMIT;
+
+-- 2026-12-19 可订阅渠道热榜补齐
+-- 已统一 RSSHub 的库单独执行本事务。只匹配上版系统渠道，跳过已改配置、维护和私有来源。
+BEGIN;
+
+WITH reviewed(id, channel_key, old_platform_id, new_platform_id, is_primary, old_policy, old_hash, new_hash) AS (
+    VALUES
+    (1112134491838938, 'rsshub-top-rsshub-1point3acres-category-e5-88-9b-e4-b8-9a-8ace2e807fb0', 1102640118368370, NULL, false, 'on_follow',
+     '4d449f6ae938e77aebb5fa1347490e0f06683b5fb0af56791f031649798e80b7', '46c1008b245703b7b506af5f278e45ac55ed5c73edd2b4acc31e8943550da762'),
+    (1112093156431362, 'rsshub-top-h1b-2e6c90da4d42', 1102640118368370, NULL, false, 'on_follow',
+     '9213e36c00d6faa123e98571ff628851dd4f8a1e18ce4f43418755ce217bd9c0', '03d24f9904466932d010e3deba561aef1798221aa1c74a12d8edcf9f4c280e09'),
+    (1112686294145109, 'rsshub-top-rsshub-1point3acres-section-345-39f45326d3c9', 1102640118368370, NULL, false, 'on_follow',
+     '34ca9cc122c0eff0776ec9a7ef9a3c4f12f785717e9d4d0c83068583fea8536d', 'c6c8537e01b5cef86b6690bd912835cf348fe6d5cfce08bd1f90de2c66900f48'),
+    (1112072605361740, 'rsshub-top-rsshub-1point3acres-section-400-3ba2cb26bbdb', 1102640118368370, NULL, false, 'on_follow',
+     '97887c4d147390d0201b18cba0fcf48f3cf28e968ec3a1a61d3cede03f325a26', 'c68ab419c5b6cc415f5e0b0e8a6ef871f56e018166bcfd7e60ba8c58ca8355ef'),
+    (1112333491911551, 'rsshub-top-rsshub-afdian-explore-hot-e6-89-80-e6-9c-89-efb4907ca3c4', 1102682281063592, NULL, true, 'on_follow',
+     'bdda9ecc29e2bef9500acf2ab28d21775307b1ca83da723ffb68981f75465794', '2cd82f6cada7d2460bcbffed1ea5585224edb2c45dbeb0a6c66b87713bac9f9e'),
+    (1112098936973175, 'rsshub-top-rsshub-baidu-top-homepage-eca5a9e9292d', 1101000000002019, NULL, false, 'on_follow',
+     '3262cc39e0ed2f457d70ecce3c6bd5180f82d937dc75d74f5add34bbbb25cb65', 'ed09d4b121a80a450abb5cd16bd35f1a71b9afbe553953b79b0e9dda03a88e8a'),
+    (1112326079503121, 'rsshub-top-bangumitv-37301bf6ae85', 1105629007881087, NULL, true, 'on_follow',
+     'a485952dfe53a8ceb985fe748694e1b7a64a1c5399e958f0808d1bd8711cd6cd', 'd2c8c66c8ab4281068e1c446e9b1ebcb640df571cf1d365dd230b7c7483fb0cd'),
+    (1112580704113671, 'rsshub-top-bangumitv-50a0e0fbc5ad', 1105629007881087, NULL, false, 'on_follow',
+     'c8e9bf0476549da72089e41be0bc172f7d7c44a0856c00d915e5bb0e2dedb129', '505b296a28de4e94f74d00812d6f61c61ec852b1282ea1306dce618eed983d6c'),
+    (1112534250824360, 'rsshub-top-rsshub-bc3ts-post-list-2-0a2b69d9ad3e', 1105597666271520, NULL, true, 'on_follow',
+     '0ebed0fc9374420b5207327457d1df7324e48ae9c1c85d2a096bef3b402f5db1', 'f30cc8bf2cd82c6c0b41a82aa113fdf6a15344a7ca5ac77e18fa92bd43402852'),
+    (1112219215005831, 'rsshub-top-rsshub-bilibili-live-area-646-online-20b71c89a40c', 1101000000002002, NULL, false, 'on_follow',
+     '8ad0d260bfdc18e8f3f7da9a917f538495266c94967d565ff16e29445d6520eb', '424449eefb1eec9b5d80e3365521b2e9f480974c80bcb17386b84f9caa70d2c9'),
+    (1238857127945912, 'public-bilibili-7136779eca4e', 1101000000002002, NULL, false, 'on_follow',
+     '6b66d8306acf0e326318bd1cbef10640381bb5c6a70c9a826d3b277e465ae55f', '21f3822741fe1958205533f1205f4935edcb781862077070181f3d53fc86d7b6'),
+    (1306657486041219, 'public-bilibili-2509663dbc00', 1101000000002002, NULL, false, 'on_follow',
+     'eb18ee6da45b6b4e74d1099837f61040fc94e5f3d13e34e7198205e63498025b', 'f34910b6ad2f0828035e73f25b13511140b65a3fbdcb843c80e23bd75dcb4c1c'),
+    (1226214974427713, 'public-bilibili-e3b72786232c', 1101000000002002, NULL, false, 'on_follow',
+     '00169fbf104b13f87a40118ce94283fa64ce43633e2ca451dfdd3690ab1b48e3', '99d3f010c1196b1f2d65ba88f1b97737efc9df1023ae3f0985b4b9db30144b54'),
+    (1304156796849498, 'public-bilibili-1639d8c13347', 1101000000002002, NULL, false, 'on_follow',
+     '3acc02b7a2d191700279d2d5659a2c8ef08aea4e9e3c139c89c5ed10ec1ea33f', '2b0dc5a479316619a9732a0f83bd4b1980ca032fe5aba1b888aa7d5bb657217e'),
+    (1431753736107140, 'public-bilibili-3509f13db9e3', 1101000000002002, NULL, false, 'on_follow',
+     'ac419ed4c2225328996be2834b85fa3e81e47151e2ad17426beac50558024975', '2754301b54e1c2f2b6f3ecff37ce1daeffe7e185fce0dd390e3e24b594f71ae7'),
+    (1112836603775060, 'rsshub-top-bilibili-b7a8ed739257', 1101000000002002, NULL, false, 'on_follow',
+     'c211cc976355c1674d30d8b19f219c9f424ce45543d17c973086a21c93b2564c', '0e4fad6fd8d1fe2ab16cb746c2840c63d58264e704a91f54528bb9e79a049b86'),
+    (1282554643249230, 'public-bilibili-c24ea3d28218', 1101000000002002, NULL, false, 'on_follow',
+     '430d32f6934100035b497f694d2ffece81a3fd281647be6b2c668c258ad16072', '15836b7f6fbbebd7fe788cee93affe80608407dd5b60e1f3d3889dd35076f54e'),
+    (1320247773843275, 'public-bilibili-d93eb4f9b740', 1101000000002002, NULL, false, 'on_follow',
+     '620cc3f3c52d6f1ce0424ac4029be1ef27a075d351bb54e97092f3ff69f76d96', 'b52c0f58db6bea4ec5cf85e88ee60f5144d511d11b3b7e4014de2bed11b4d88b'),
+    (1112727197472970, 'rsshub-top-real-time-discussions-in-the-developer-community-daily-dev-cee86904a9cc', 1105394924966458, NULL, false, 'on_follow',
+     '194b1e3245d05ac5875667d60343ca7472ca10539572d3a3b959d080914a74df', '2dc358ab36457f2ddfc6e6396510cd36659f439768ff8837b89dc894223c3da8'),
+    (1112102091547564, 'rsshub-top-most-upvoted-posts-for-developers-daily-dev-06b8967f4e86', 1105394924966458, NULL, false, 'on_follow',
+     '2338331afb97dc3e2dbbec8c4d3ace5baee68d3753d629712bd9acd27df15a06', 'cec8050ba303e37514a6108df5d3539a0d1c080002feda860df5884e4a7638f8'),
+    (1112167557632343, 'rsshub-top-rsshub-douban-list-movie-real-time-hotest-1e658f98f6af', 1101000000002025, NULL, false, 'on_follow',
+     '1bb4ba29c94a9b4d949f2365ffdf8a7a7c8864e4d923196ee9edf22609df7dc4', '0d2025beca4668e03489f0d2acbc1f782e1084421f68b6d99d89dc2d1c98ba12'),
+    (1112582989768742, 'rsshub-top-rsshub-douban-movie-classification-28b8df29cbb7', 1101000000002025, NULL, false, 'on_follow',
+     '98102afbdce43fce87d471ee055c95de26e3424791f9d3502d3b38ceb44fe218', 'e27bbf4f2cb2aee9501e3b76f4c17cea1f64e1d2fa52b2e59f1fb97081c8970a'),
+    (1106595885967566, 'rsshub-douban-douban-movie-ustop-b91424afd5c9', 1101000000002025, NULL, false, 'manual',
+     '589facf6480aef0fdebe5f441d5f62653a21a59df21098af87c7fd9b1600b3c8', 'f37ebb8e72296e266021d0e872485755cfb3c4bb9806ab60867ff7e0ee8e1303'),
+    (1112158109212853, 'rsshub-top-rsshub-douban-tv-coming-hot-10-411fba9f381e', 1101000000002025, NULL, false, 'on_follow',
+     'd575d13858a9d19703d18978a3ce5fa90301afad6f887588b7035a90a6eb7a1e', '23a4ce3ac993fd6295336f8a84bc981072e54720990562a19ef4f99009563914'),
+    (1415110623383335, 'github-feed-4a5e8e42f27534614a42', 1105502955903616, 1101000000002025, false, 'on_follow',
+     '50de84a12a01999e6902837602c4d9b5b2ba98b96f6e0725d7de114efba06acb', 'cff9c01325eea23c0935606648019cf7555285c3f48fe8881252acc643b501ec'),
+    (1418513524889784, 'github-feed-7be35a078b8041e3c0f6', 1105502955903616, 1101000000002025, false, 'on_follow',
+     'f2de7d14f9ea2b8ee17032eae426e690209ee3585b7e7555f401cbcbe152db88', '99827ee1f2fc5652bdc08e3f34500f12579425d789730df4cfec1f4b10b199d8'),
+    (1413532718094015, 'github-feed-336866836bf95f7a5eee', 1105502955903616, 1101000000002025, false, 'on_follow',
+     '22daeb3ed1ee183c37c3bdec90a5514cc81203567f84170ea8972a481ea8579a', '73604ec7279588c6b8adfd42228268fa3c7f732314feb58ccac68fbb5e131df1'),
+    (1411724769603081, 'github-feed-19194478e09cc4bf6ee8', 1105502955903616, 1101000000002004, false, 'on_follow',
+     '2bff1e533557b06080f576a0956a2a3dc7ce997ead580acaf1d0e275b8dddd26', 'daa581c318be33ef2fad8a16bc18bfe603f2afcf783197dd8006b4c0ab77f271'),
+    (1106563340553771, 'rsshub-hatelabo-hatelabo-anonymous-diary-archive-eb714d9e4593', 1105531617163408, NULL, true, 'on_follow',
+     '8448a75e42abce621717795363b26fadea8b3823d0f4ceb83011707383b13eb5', '6335eba26abfc1fc6e120b8dbc648d4c50ee3ab5fb6c723e3b98a8bf799c49b6'),
+    (1106698678123551, 'rsshub-hyperdash-hyperdash-top-traders-4e124e1ed3e2', 1105676981282107, NULL, true, 'manual',
+     '4ee06fe0677fdb6b858d76c337c82bbeae1c697d9637b2281187166bbf66a5fb', '5ce762da660533ac61bab87e0fe672d4739f9d84b8b26cea1e9fb7c0a2b613b1'),
+    (1106725120979454, 'rsshub-mit-mit-ocw-top-1c69953ea6ce', 1102451037441097, NULL, true, 'on_follow',
+     '68eec01879d04c3885c3b942ab1a556a612f05f77063fbd522daafb7a38d5b25', '6c9f8c1f57265230f7f52949a845cb94f6302557430668e6094bee18688c1a97'),
+    (1341285938047091, 'public-netease-music-cf86ca2074ba', 1101000000002045, NULL, false, 'on_follow',
+     '50648fe357a01cff250722510dfd704d587fbf7975df3d68de1f73a26ffdaab5', '6922e465235f1cef68dd01d7b289addb4fef3a002cf00d571d3ff19ee81d05d8'),
+    (1364502545261531, 'public-netease-music-9a87d16c82e7', 1101000000002045, NULL, false, 'on_follow',
+     '0cd53c1679e796cbf7a848e0bdf1c04fac7cc75f56efd2be55e19a460d98fe82', 'becea4e0f9c4d7131a51d499e7b4266875ecdedbb772849744d4dd64fc9296b0'),
+    (1237922643703312, 'public-netease-music-708ddf66bb1a', 1101000000002045, NULL, false, 'on_follow',
+     'd2851004b726d8a0eb45e4f8c8dd8cee7bb887b40218cfc8a69c56d2f8b7ec81', 'e2d31f66905d849a2c00867f53334ecb3eef0a8bb3e91a973d0ad2516e4a4f7d'),
+    (1247717275185009, 'public-netease-music-50f7dad8fbb6', 1101000000002045, NULL, false, 'on_follow',
+     'ef024a9d1e38f147c81a898319a62da7a35f3d5b79c677c92a851170488bf783', 'd8259a735125e01bbddcaa50f7538bf23c1adee9d3ba0c8ab144665dcbf5b601'),
+    (1294709598818973, 'public-netease-music-1d946a9bb294', 1101000000002045, NULL, false, 'on_follow',
+     'e7c56738736392a854b28e4fecf9c6471231d8d52d81d8fe81f6ed66d1612f67', 'c8f9d8e6c4301ef64880a08c36165224ab8b33ca47798c1a59832d191e1cae2a'),
+    (1392216992666963, 'public-netease-music-7cdad0ae33f9', 1101000000002045, NULL, false, 'on_follow',
+     'c6dae0a11a446f0009e59218b9b78406951b985bf3040dfd1b92c2385c17c4ca', '0c6e1755f49f68542fc00cfdbe43dedebf1ab18d90e18c243231f106c3acdb62'),
+    (1408084981961449, 'public-netease-music-610037808774', 1101000000002045, NULL, false, 'on_follow',
+     '130542c22afc12cc7eea18b19c68d3d1c61413ffb8b913f8bbfa50ab0749dfb8', '47860fdd80c3945410b09bde3ab92f4bdcf2131df58ac14adbf7900607986493'),
+    (1432522325320551, 'public-netease-music-fd54da40c2dd', 1101000000002045, NULL, false, 'on_follow',
+     'ae9e9fd9c7562200786fa6cf4020d12d594dd8a840e518a560a256181b4873f5', '08fb229b98be4ca424f519985f1db8d7dac66b74e358860c5956b4bbd2af64ee'),
+    (1297017337529242, 'public-netease-music-9018a2070cbb', 1101000000002045, NULL, false, 'on_follow',
+     '79e876da3d04b6ec7756da17e6254a419ba7cbf9211d11d54c8cd79179ada6fd', 'c5de0a43781f1b99d6015937f061109133ad05c777453bf5cd7065d27db4e305'),
+    (1420637252588151, 'public-netease-music-98147e4c42c8', 1101000000002045, NULL, false, 'on_follow',
+     'c0c57ad3c74f678f712261313151435ce5fdebcaf10b855f47d0e1c482f62bce', '2f951686e64dc43ca38dd531e51b27987b02b78d2d4e1cb6fbcf5e707f971273'),
+    (1367167837088647, 'public-netease-music-d3bdc1b26b76', 1101000000002045, NULL, false, 'on_follow',
+     'd753367204e426ea34dc549e46365bdf6ff272fd1619bafb4b99f85a2a53ff3c', '8dd3a9fa48a0506662f315a26a2d28df99b239a251aaa8be3391bbebc913e342'),
+    (1296708292340300, 'public-netease-music-4985902b69d9', 1101000000002045, NULL, false, 'on_follow',
+     '4e186c79732470d6aea8d311783bffb2281cdec054a482a7cadd147f0a0497e7', '508d573462150e358c61331ed9da61163d344b5c67a19f314f8946544b6d2610'),
+    (1405666576623025, 'public-netease-music-d2b88abe36bc', 1101000000002045, NULL, false, 'on_follow',
+     '210b52fd8e4df43845186a16bcdd91f8a0957012240cae33d4ab01d4a875e994', 'b68b3d3c9cbf280baeca531e6a60d67742358bde93d093272b1b98fa275ae36e'),
+    (1368965543980218, 'public-netease-music-8375bffbc847', 1101000000002045, NULL, false, 'on_follow',
+     '104959ac37f9ecdc08c2742d7d557b0d12d1865c8374da6b04fa1464eea1c3b4', 'f4b6660f052e51e2ccc70d5b7c86129de4d59376b6d05c9c19175ef6074d8683'),
+    (1211597738733431, 'public-netease-music-73f5d7b1e6a6', 1101000000002045, NULL, false, 'on_follow',
+     '408aad4741a2a155a62b22748de8bcf20c904cd00860f895df9a7437b790072f', 'f3c393ae55a5199ceceee5cf14362cd87e90bd9f4a27777a7d5a37b92a9f38b4'),
+    (1436765484813750, 'public-netease-music-a2ab937245d4', 1101000000002045, NULL, false, 'on_follow',
+     'f5a9a8c28c0825e708ddfeb18bfb22ef893893e3318a2f883ddaecad098eb109', 'bc28862e4d690b1ad18cd7977f9fe098c8bc8ea9bc5f8d49768865ebb1e6f456'),
+    (1292327879208715, 'public-netease-music-abbe26c08b48', 1101000000002045, NULL, false, 'on_follow',
+     'e9e7934725a1d82f76ce16b39095bb47cb9ffd6f706f10fb97704fe8a576d219', 'c579328e4f37655cb93128fa4a311d9d06813f905405f677bdba9bfc36b11edf'),
+    (1467912438859716, 'public-netease-music-7807d70b6498', 1101000000002045, NULL, false, 'on_follow',
+     '10bc884ec6ae04d925670eaa13f72e4edd49f6a39dfb487e4ea8191bee1e5398', '4f453d1c9782403e11ee2ea68b07e1ff0b335b3499faf8812bfc43dbad66c9da'),
+    (1308923050224902, 'public-netease-music-4c56a411c78a', 1101000000002045, NULL, false, 'on_follow',
+     '27bd4840ff81cd04815eeeb2998e9a4300656ddc3e1c9226a1be5baed22df885', '76221bb20a615d832a40c7ec5891c4c3562dde68c4e9f7d39709bc761f5094ed'),
+    (1433488582779806, 'public-netease-music-6916a51bc8b1', 1101000000002045, NULL, false, 'on_follow',
+     '457dd5e36a1e8c0698f4443eefb7056e93b8d584dea884fe053a4a04d451e4e7', 'ff116b35a1a224de074641da34cca56a9d4996c7164f9de09a9638c7868cb79d'),
+    (1478419355702589, 'public-netease-music-ee7b69956700', 1101000000002045, NULL, false, 'on_follow',
+     'e5f4fe5918a964c895992d9a4c43029cf1c075386e4183ac2bf8884041d46ea6', '935e2e947d44a2c3feb97d22beeb7480638f2320d634d097ce9a3c9ac6d71667'),
+    (1337676736602722, 'public-netease-music-2fa0a8a7fdde', 1101000000002045, NULL, false, 'on_follow',
+     '19039c715ef10fd780072d1b61c511007eee27741743803a15c9fa7b693cfd49', 'f6c2208c6a987e5157c7c0034bbebd837a84dbb2ee4536144519af7fd3b4679d'),
+    (1266731457868947, 'public-netease-music-11d594e5d80e', 1101000000002045, NULL, false, 'on_follow',
+     'f92de076e4f7754fabe8f4fe7351f954aa97774eab2eae2bd35ea3ee5472afaf', 'de6a2a97c546f515e1e4438f9b93994a0c548aefe878c93f2b9ab34aae13189f'),
+    (1200101572203706, 'public-netease-music-73b7c51802b4', 1101000000002045, NULL, false, 'on_follow',
+     '3a3376f56d23bff025812f4bbf12a3e9366e1716d1a8eb3e304d112a3d2e77cb', 'a1d84250255bb1b53f5b054f016c79cf9d77b6cd7c61c64a8cf51cffaea4d663'),
+    (1340312605700142, 'public-netease-music-165e9df76b60', 1101000000002045, NULL, false, 'on_follow',
+     'fa2b4cf715c13a3af00af4823edb0954a7d8dde3b4e98b6d8e334fa4026a45ec', 'e3bc216210eddd6c7144bed508180617f8ec211baaeda5a4fe092817f961844f'),
+    (1208345810242043, 'public-netease-music-d9ba8a5f75c3', 1101000000002045, NULL, false, 'on_follow',
+     '0dceaa0ed18cc4bb9e33b43bb50220a50646fd9f133f066bd7cb472770b331c6', '41d5df07876959d28f86c11f758c294af625d12d23d3ec9c302cbea91c731f66'),
+    (1449798449415514, 'public-netease-music-962d7f74ebf8', 1101000000002045, NULL, false, 'on_follow',
+     'ea5a87da864442440155b5a972870021aa3c163bce8f38f882b14f9e161d9025', 'fb0aab3427cf6c8138fbcf8f814897eb8f9f2ebaae855d87d320bc071979ac59'),
+    (1207031255486450, 'public-netease-music-9aa5c0c13f1e', 1101000000002045, NULL, false, 'on_follow',
+     '787e50ce10fb12c4e9dc509f8a7703976dda144736334191c87483b19d579d71', '9292ad455a6dfeee92eb7fd1a7b56dc72e83b5f2713a05cb1cd176e0b61ffde8'),
+    (1396124761428245, 'public-netease-music-79e32558a8ad', 1101000000002045, NULL, false, 'on_follow',
+     '2850c26a571314adb56ae01b2850813a646bd78b3dc4010457324ca06675233d', 'b98463f151e213199a806309a4c0a72f8b9f08d9a71652712fe8cc8d09266c16'),
+    (1478190314804858, 'public-netease-music-08665e15b0fc', 1101000000002045, NULL, false, 'on_follow',
+     '4e5416bcf41ae9174c124272b8b1ca8b6c9d3fbe46cccd664be0ec567970c32a', '21d3380ae30d869250d6c9d7231d75091ece959221b99ec84b09d8a33e8477a6'),
+    (1203212082052045, 'public-netease-music-e05e3a7998fb', 1101000000002045, NULL, false, 'on_follow',
+     '429ef0b4f1c78394b41a5f5fb8ab22a0ef3cd9f06b63843206e533e19d8d8719', 'cbdbebaf28969e0b7b74616dd9754344e65be107aa02ceb801640e7f90df38c4'),
+    (1435699107139819, 'public-netease-music-619bea8ea8aa', 1101000000002045, NULL, false, 'on_follow',
+     'd0cc59e44f05d237f05279a2f2053b5e5e4c6d6767f48ddda8cc502aaf046b91', '5533b41d87b48d6637c5cd094fe2420e4b0cafbc79d4fe6889d5b56a7a2c4150'),
+    (1268258937939036, 'public-netease-music-93026d08a152', 1101000000002045, NULL, false, 'on_follow',
+     'c8466a9b6719b93bf217dde6208a63b13b6d3ccb96293dc770c16076930091aa', '0313948118d32cfe07c937d55393e10b734b1aefc38482c5e4239fb85cfaaea2'),
+    (1409111810180778, 'public-netease-music-83ce5b39dbc6', 1101000000002045, NULL, false, 'on_follow',
+     'de381a467f053b819fd325b4fe7c855f6295a23d3b5e6659b39fc5f52c7f2a53', 'f00d07105e2b816481d6324f72352f6e3ffa9cdce6cfc0f77b914d782363e042'),
+    (1350863110663500, 'public-netease-music-8aea69305a34', 1101000000002045, NULL, false, 'on_follow',
+     '5193b8c56e8ddcde35c1b982353a13eebd37cc22bf4dde27ffae51e5c8b60dc7', '3ef975f43a9a971bc14ef577bcff622e59309a95a35823ad2b98f9381e5d7708'),
+    (1255661365461657, 'public-netease-music-d8c368685e80', 1101000000002045, NULL, false, 'on_follow',
+     '937a70a7d98ca3376f86548112dafbb41a7706c42a1d00411c7cba3c18a41fc5', '2a215037f407a555e6055daa57b9539d19a979ec96f34532975368379de01ba0'),
+    (1470300270640431, 'public-netease-music-0166a2bd6d69', 1101000000002045, NULL, false, 'on_follow',
+     'a474bfb06c9fb37b4f51494822697fceb43be945b12b2127318fae2cde6c5e81', '728abfaa871dbbfd288ed694663450e998b53a251a4a00613eed12ad054c0947'),
+    (1275168381188852, 'public-netease-music-5e000fcef43b', 1101000000002045, NULL, false, 'on_follow',
+     '466c3023cb9a4d33ddd82cbfe9671cc5cfd3fb5e71450ea46de827e72f8348b2', 'aa8168aa99d5b6b1735a046909e641e9b0dd2efd77f9f12d0de26ba46cee7ac3'),
+    (1204992892619842, 'public-netease-music-1c3908a9be78', 1101000000002045, NULL, false, 'on_follow',
+     'caee2152fd5db1a94bec2f9387300680bfcaf30fce6afe0bd198bf2613a144e9', '76b4b8ff74896e10ec69a9ca4ec4e24bf9737c0a4a3737d7c08aa5ec2f584d60'),
+    (1299018111012651, 'public-netease-music-0baadc1b2720', 1101000000002045, NULL, false, 'on_follow',
+     'cee7b48aa5750ee2cbff9cf7d92805e612eb8fa5d96c466ea54aab647e49a291', '1c15ad2913833966e6ac0891760a8db97c188e11a1f52eab3bae3ee5113db14c'),
+    (1112684141250055, 'rsshub-top-quicker-ccbc764b8f6f', 1102898799908082, NULL, true, 'on_follow',
+     '439b0ad700058719d2c7d79143d013c94819b04312439df12b41a6216da61f38', '00a820f1190df8d2c2500e6a8f4b509386d368ba9bdcc5486652069a7047cd1f'),
+    (1108651822040810, 'rsshub-rsshub-smzdm-haowen-7-7e9510ecb586', 1101000000002036, NULL, false, 'manual',
+     '29ba2b1aa4e120fc38c44612ead6c41dad34c52bf789470b8822e497e6c6378b', '922b22d24227aae43469b33ba71843bb01f77bf0b14aaf101053b6ef739beb5b'),
+    (1112600198982401, 'rsshub-top-24-baf9077f34ce', 1101000000002036, NULL, false, 'manual',
+     'b53cd1d22ea8d18598e2cfcc7b16c24d2b970a2da34143ad3f56be3fdc096d5f', 'd7df2d0117c09c663982807f4726f0caec7adc484a3bf3c4a75a65d2a8349cc6'),
+    (1108099211774705, 'rsshub-pinlei-11-3-364d004e431f', 1101000000002036, NULL, false, 'manual',
+     'b613e7a7ceea3d499a7c287053f2353a28c8651ff2245ceb2005d25f99bd3747', 'cf07cee2facb900f4119561d9c7368c08c8dae0b66d6d54c0dff3f8d02941d8f'),
+    (1106652160787520, 'rsshub-sznews-sznews-ranking-a09d4096f8a0', 1105158031601539, NULL, true, 'on_follow',
+     'd66321972511348dd35045dc5fc52d3369679184d1d614ac8fe5380b7180e0c3', '4868a1c879265b026c452c70a22b710221015511997a5b15d5c8e1576f170452'),
+    (1112803808317504, 'rsshub-top-rsshub-tophub-om4ejxvxen-4491a557625c', 1105473783802865, 1101000000002011, true, 'on_follow',
+     '5d8caa9570fa828df7515a81661996075092a126433453f2565aa40fac43c1c4', '3d5691e7f5b78678ecc4f2a6baf13155efeb738148f5c3c3014c15ac3ef1b399'),
+    (1106208688087167, 'rsshub-toodaylab-toodaylab-hot-78fce4caf3ed', 1102527048978898, NULL, true, 'on_follow',
+     'b2d1831985fd1b81c847a35d41864776f4f4e6cfa12fdf30ded335caa5c04e22', '343cec2da04d4c2eedacc9025337eda4ebf4449bb293e223831b76d6f26bdcd8'),
+    (1112874134233994, 'rsshub-top-v2ex-hot-a60cbd9ba1be', 1102835625901088, NULL, false, 'on_follow',
+     '3001a471153be098456479e98513caa5ce0fb8732715e3fa914cc49d8af9fc3b', '4d04b97306f49c8c4f9574a44c92ae34bab81fba0f10f03d229e6b959cf5de67'),
+    (1106279939834445, 'rsshub-xyzrank-xyzrank-235fbc3bc6ad', 1105312843889563, NULL, true, 'on_follow',
+     '604d8078b2ceeb9465a7c765adaeeff15aeb2ad45b6ed6d53842f88589cda701', '56e345bc4cf4070a18062f57195b0f8f03340b3c6474254f32998cfe8c7dc230'),
+    (1106477875152088, 'rsshub-xyzrank-xyzrank-hot-episodes-new-c41b4c920ece', 1105312843889563, NULL, false, 'on_follow',
+     '66825484b7a4a2ca3f0b92454cbe8757477a8779899c9405c93f671ff8e9940f', 'f4c0555ef06287435df36265821005b3ce0801a3fac70da236f767a2a4d74dc2'),
+    (1106404903731878, 'rsshub-xyzrank-xyzrank-hot-podcasts-4b994c154196', 1105312843889563, NULL, false, 'on_follow',
+     '29ea9e482a9bc9a9bf81a702ca57d32c64409274603e28c1cd1e88abafbc5269', '91564a4c0f0b4caedc350f20746bc17321540dedc4f1c0deaf2131d75deb40fe'),
+    (1106826585497051, 'rsshub-xyzrank-xyzrank-new-podcasts-2e5df9dcd0ad', 1105312843889563, NULL, false, 'on_follow',
+     '0c77f928a4ddfb6bf09c8f9a16c9367e44c15702352bdbdfc4bf756ea8835696', 'a4adb236b79a9b83d5f70b0f39a65c022179c9d93cc0c47dd1d41123a9ef7179'),
+    (1106495272682421, 'rsshub-zread-zread-trending-d5db9b801376', 1105709176136096, NULL, true, 'on_follow',
+     '1f55f90d9bf5d41c0b1a3a6df0029366a41ff8cfc542c5553ba42181a2f13f1b', 'bcdf37a5955f0d46793ac088ca2839a5e7127a40795c5c98c378f594e5dd6277')
+), eligible AS (
+    SELECT r.*, COALESCE(r.new_platform_id, r.old_platform_id) AS platform_id
+    FROM reviewed r
+    JOIN tb_inspiration_platform p ON p.f_id = COALESCE(r.new_platform_id, r.old_platform_id)
+    WHERE p.f_deleted = 0 AND NOT p.f_nsfw
+      AND (p.f_catalog_visible OR (p.f_platform_key = 'tieba' AND p.f_operator_user_id IS NULL))
+)
+UPDATE tb_inspiration_channel c
+SET f_platform_id = e.platform_id,
+    f_hotlist_enabled = true, f_hotlist_catalog_visible = true,
+    f_is_primary_hotlist = e.is_primary AND NOT EXISTS (
+        SELECT 1 FROM tb_inspiration_channel other
+        WHERE other.f_platform_id = e.platform_id AND other.f_deleted = 0
+          AND other.f_hotlist_enabled AND other.f_is_primary_hotlist
+    ),
+    f_collect_policy = 'always',
+    f_config_json = c.f_config_json || '{"feedKind":"hotlist","rankingOrder":"feed_order","snapshotMode":"full","minimumSnapshotItemCount":1,"hotlistEnabled":true,"subscriptionEnabled":true,"hotlistPolicyVersion":"public-ranking-feed-v1"}'::jsonb,
+    f_config_hash = e.new_hash,
+    f_fetch_checkpoint_json = '{}'::jsonb,
+    f_version = c.f_version + 1, f_update_time = CURRENT_TIMESTAMP
+FROM eligible e
+WHERE c.f_id = e.id AND c.f_channel_key = e.channel_key AND c.f_platform_id = e.old_platform_id
+  AND c.f_config_hash = e.old_hash AND c.f_collect_policy = e.old_policy
+  AND c.f_source_scope = 'system' AND c.f_workspace_id IS NULL AND c.f_creator_user_id IS NULL
+  AND c.f_deleted = 0 AND c.f_entry_type = 'executable_channel' AND c.f_source_kind = 'rss'
+  AND c.f_subscription_enabled AND c.f_subscription_catalog_visible AND c.f_followable
+  AND NOT c.f_hotlist_enabled AND NOT c.f_manual_required AND c.f_lifecycle_status = 'active'
+  AND c.f_config_status = 'ready' AND c.f_compliance_status = 'allowed'
+  AND c.f_recovery_status IN ('healthy', 'observing')
+  AND (c.f_operator_user_id IS NULL OR (e.old_policy = 'manual' AND c.f_recovery_status = 'observing'));
+
+-- 旧版没有贴吧固定渠道时隐藏过该平台。沿用原 ID 和图标，仅在热议榜已就绪时恢复。
+UPDATE tb_inspiration_platform p
+SET f_catalog_visible = true, f_update_time = CURRENT_TIMESTAMP, f_version = p.f_version + 1
+WHERE p.f_id = 1101000000002011 AND p.f_platform_key = 'tieba' AND p.f_deleted = 0
+  AND NOT p.f_catalog_visible AND p.f_operator_user_id IS NULL AND NOT p.f_nsfw
+  AND EXISTS (
+      SELECT 1 FROM tb_inspiration_channel c
+      WHERE c.f_id = 1112803808317504 AND c.f_platform_id = p.f_id AND c.f_deleted = 0
+        AND c.f_hotlist_enabled AND c.f_hotlist_catalog_visible AND c.f_lifecycle_status = 'active'
+  );
+
 COMMIT;

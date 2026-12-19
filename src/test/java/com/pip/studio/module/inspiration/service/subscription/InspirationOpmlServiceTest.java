@@ -69,6 +69,21 @@ class InspirationOpmlServiceTest {
     }
 
     @Test
+    void importsStandardOpmlAndNormalizesPublicHubLinks() {
+        stubIdentity();
+        var preview = service.preview(context(), file("""
+                <opml><body><outline xmlUrl="https://example.org/feed.xml"/>
+                <outline xmlUrl="rsshub://rss/https%3A%2F%2Fexample.org%2Ffeed.xml"/>
+                <outline xmlUrl="https://rsshub.app/github/trending/daily"/>
+                <outline xmlUrl="http://localhost/feed"/></body></opml>
+                """));
+        assertThat(preview.getDuplicateCount()).isOne();
+        assertThat(preview.getImportableCount()).isEqualTo(2);
+        assertThat(preview.getItems().get(2).getFeedUrl()).isEqualTo("rsshub://github/trending/daily");
+        assertThat(preview.getItems().get(3).getStatus()).isEqualTo("invalid");
+    }
+
+    @Test
     void previewEnforcesTheCurrentOperationalLimitBeforeSavingAPlan() {
         var config = org.mockito.Mockito.mock(com.pip.studio.module.inspiration.service.ops.InspirationNewsConfigService.class);
         when(config.integer("subscription", "opmlMaxFeeds")).thenReturn(1);

@@ -9,6 +9,7 @@ import {
   Download,
   Eye,
   FileUp,
+  Globe,
   HelpCircle,
   LoaderCircle,
   Rss,
@@ -125,6 +126,10 @@ const {
   sourceOptionsLoading,
   reloadSourceOptions,
   openOpmlStep,
+  openTransformStep,
+  transformPage,
+  transformRules,
+  transformFields,
   openTemplateModal,
   opmlFile,
   opmlImportStatus,
@@ -134,6 +139,7 @@ const {
   opmlSelectedKeys,
   previewOpmlFile,
   recognizeSource,
+  chooseFeed,
   resetAddRss,
   returnToAddRssSource,
   showMoreOpmlItems,
@@ -250,7 +256,7 @@ onMounted(async () => {
       </div>
       <div class="inspiration-discovery-heading">
         <strong>{{ pageHeading }}</strong>
-        <span v-if="discoveryMode === 'platform' || discoveryMode === 'popular'">
+        <span v-if="discoveryMode === 'platform'">
           {{ discoveryStore.channelsTotal }} 个 RSS 频道
         </span>
       </div>
@@ -298,7 +304,7 @@ onMounted(async () => {
         >
           <PlatformAvatar :name="platform.platformName" :src="platform.logoSourceUrl" size="large" />
           <span class="inspiration-platform-copy">
-            <strong>{{ platform.platformName }}</strong>
+            <strong>{{ platform.platformKey === "rss" ? "独立站点 RSS" : platform.platformName }}</strong>
             <small>{{ platform.channelCount }} 个频道 · {{ platform.subscriberCount }} 个工作区订阅</small>
             <span>
               {{
@@ -329,6 +335,8 @@ onMounted(async () => {
           <div class="inspiration-discovery-copy">
             <div>
               <h2>{{ item.channelName }}</h2>
+              <span>{{ !item.subscriptionAvailable ? "暂不可用" : templateParameters(item).length ? "需填参数" : "可直接订阅" }}</span>
+              <span v-if="item.subscriptionAvailable && item.followable && !item.hasSnapshot">尚未验证</span>
               <span>{{ typeLabel(item.recommendedType) }}</span>
             </div>
             <p>{{ subscriptionChannelDescription(item) }}</p>
@@ -338,7 +346,7 @@ onMounted(async () => {
               </template>
               需要参数：{{ templateParameters(item).join("、") }}
             </small>
-            <small v-else> {{ item.platformName || "自定义 RSS" }} · {{ item.subscriberCount }} 个工作区订阅 </small>
+            <small v-else> {{ item.platformKey === "rss" ? (item.homeUrl || "独立站点") : item.platformName || "自定义 RSS" }} · {{ item.subscriberCount }} 个工作区订阅 </small>
           </div>
           <div class="inspiration-discovery-actions">
             <AppButton
@@ -452,29 +460,64 @@ onMounted(async () => {
 
           <div v-if="addRssStep === 'source'" class="inspiration-add-rss-source">
             <label>
-              <span>RSSHub 地址</span>
+              <span>网页、RSS 或 RSSHub 地址</span>
               <div class="inspiration-add-rss-url">
                 <AppInput
                   v-model:value="addRssUrl"
                   type="url"
-                  placeholder="rsshub://weibo/search/hot"
+                  placeholder="粘贴网址、RSS / Atom 或 rsshub:// 地址"
                   @keydown.enter.prevent="recognizeSource"
                 />
                 <AppButton type="primary" :loading="addRssLoading" @click="recognizeSource"> 识别来源 </AppButton>
               </div>
             </label>
-            <div v-if="sourceOptions.opmlImportEnabled" class="inspiration-add-rss-alternatives">
+            <div v-if="sourceRecognition?.status === 'choose_feed'" class="grid gap-2">
+              <strong>此网页提供多个订阅源，请选择一个预览</strong>
+              <AppButton v-for="url in sourceRecognition.feedChoices" :key="url" :disabled="addRssLoading"
+                class="overflow-hidden" @click="chooseFeed(url)"><span class="truncate">{{ url }}</span></AppButton>
+            </div>
+            <div class="inspiration-add-rss-alternatives">
               <span>其他添加方式</span>
               <div>
-                <button type="button" @click="openOpmlStep">
+                <button type="button" :disabled="!sourceOptions.webTransformEnabled" @click="openTransformStep">
+                  <Globe aria-hidden="true" />
+                  <span>
+                    <strong>网页转 RSS</strong>
+                    <small>{{ sourceOptions.webTransformEnabled ? "用 CSS 选择器订阅网页列表" : "当前实例未开启，仍可自动识别网页订阅源" }}</small>
+                  </span>
+                  <ChevronRight aria-hidden="true" />
+                </button>
+                <button v-if="sourceOptions.opmlImportEnabled" type="button" @click="openOpmlStep">
                   <FileUp aria-hidden="true" />
                   <span>
                     <strong>导入 OPML</strong>
-                    <small>仅导入 rsshub:// 订阅地址</small>
+                    <small>批量导入 RSS、Atom 和 RSSHub</small>
                   </span>
                   <ChevronRight aria-hidden="true" />
                 </button>
               </div>
+            </div>
+          </div>
+
+          <div v-else-if="addRssStep === 'transform'" class="inspiration-custom-form">
+            <div class="inspiration-add-rss-step-heading">
+              <strong>网页转 RSS</strong>
+              <span>仅需网页地址和列表项。其他选择器在每个列表项内匹配，留空时取列表项文本和首个链接。</span>
+            </div>
+            <label>
+              <span>网页地址</span>
+              <AppInput v-model:value="transformPage" type="url" placeholder="https://example.com/news" />
+            </label>
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label v-for="field in transformFields" :key="field.key">
+                <span>{{ field.label }}{{ field.key === "item" ? "（必填）" : "" }}</span>
+                <AppInput
+                  v-model:value="transformRules[field.key]"
+                  :placeholder="field.example"
+                  :maxlength="200"
+                  @keydown.enter.prevent="recognizeSource"
+                />
+              </label>
             </div>
           </div>
 
@@ -701,6 +744,7 @@ onMounted(async () => {
               }}
             </strong>
             <p>{{ completionMessage }}</p>
+            <small v-if="opmlImportStatus === 'completed'">导入数量指已保存的订阅。首次采集后，频道内会显示实际读取到的内容。</small>
             <small v-if="opmlJobId">任务 {{ opmlJobId }}</small>
             <small v-if="opmlFailuresTruncated"
               >显示前 {{ opmlFailures.length }} 条失败原因，另有 {{ opmlFailuresTruncated }} 条未展开</small
@@ -738,6 +782,10 @@ onMounted(async () => {
           <AppButton type="primary" :loading="addRssLoading" :disabled="!sourceRecognition" @click="createCustomFeed">
             {{ existingSubscription ? "保存订阅" : "添加并订阅" }}
           </AppButton>
+        </template>
+        <template v-else-if="addRssStep === 'transform'">
+          <AppButton @click="returnToAddRssSource">返回</AppButton>
+          <AppButton type="primary" :loading="addRssLoading" @click="recognizeSource">预览转换结果</AppButton>
         </template>
         <template v-else-if="addRssStep === 'template'">
           <AppButton @click="returnToAddRssSource">返回</AppButton>

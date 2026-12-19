@@ -84,6 +84,10 @@ const creationLauncherOpen = computed({
 function openCreationPath(path: string) {
   emit("go", path);
 }
+function switchWorkspaceMode() {
+  drawerOpen.value = false;
+  emit("switch-workspace-mode");
+}
 </script>
 
 <template>
@@ -95,6 +99,9 @@ function openCreationPath(path: string) {
     }"
   >
     <AppSidebar
+      :show-workspace-switch="showWorkspaceSwitch"
+      :management-console-active="managementConsoleActive"
+      @switch-workspace-mode="switchWorkspaceMode"
       :nav-groups="navGroups"
       :active-nav-key="activeNavKey"
       :session="session"
@@ -124,13 +131,7 @@ function openCreationPath(path: string) {
 
     <div class="studio-workspace-frame">
       <AppLayout class="studio-main-layout" :class="{ 'studio-main-layout-home': isHome }">
-        <AppHeader
-          :session="session"
-          :show-workspace-switch="showWorkspaceSwitch"
-          :management-console-active="managementConsoleActive"
-          @open-mobile-nav="drawerOpen = true"
-          @switch-workspace-mode="emit('switch-workspace-mode')"
-        />
+        <AppHeader @open-mobile-nav="drawerOpen = true" />
 
         <AppLayoutContent class="studio-content">
           <router-view v-slot="{ Component, route: viewRoute }">
@@ -148,6 +149,9 @@ function openCreationPath(path: string) {
   </AppLayout>
 
   <AppMobileDrawer
+    :show-workspace-switch="showWorkspaceSwitch"
+    :management-console-active="managementConsoleActive"
+    @switch-workspace-mode="switchWorkspaceMode"
     v-model:open="drawerOpen"
     :nav-groups="navGroups"
     :active-nav-key="activeNavKey"

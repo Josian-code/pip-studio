@@ -184,7 +184,6 @@ const qqBound = computed(() => Boolean(firstText(userRecord.value["qqOpenId"], u
   <section class="account-profile-page" aria-label="我的账户">
     <header class="account-profile-title">
       <h1>我的账户</h1>
-      <p>管理个人资料、订阅、安全、设备和邀请。</p>
     </header>
 
     <div class="account-profile-grid">

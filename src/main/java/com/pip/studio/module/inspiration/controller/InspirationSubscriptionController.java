@@ -5,6 +5,7 @@ import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.result.BaseResult;
 import com.pip.studio.common.result.BaseResultFactory;
 import com.pip.studio.module.external.hotspot.model.dto.MediaStreamDTO;
+import com.pip.studio.module.inspiration.model.form.InspirationSavedItemForm;
 import com.pip.studio.module.inspiration.model.form.InspirationCustomSubscriptionForm;
 import com.pip.studio.module.inspiration.model.form.InspirationDiscoveryForm;
 import com.pip.studio.module.inspiration.model.form.InspirationOpmlImportForm;
@@ -194,7 +195,14 @@ public class InspirationSubscriptionController {
         );
     }
 
-    @Operation(summary = "推进订阅频道已读游标")
+    @Operation(summary = "保存个人星标、稍后读或笔记")
+    @PostMapping("/subscription/item/save")
+    public BaseResult<Boolean> saveItem(@RequestBody InspirationSavedItemForm form, HttpSession session) {
+        subscriptionActionFacade.saveItem(context(session, "inspiration.subscription.item.save"), form);
+        return BaseResultFactory.creatSuccessResult(true);
+    }
+
+    @Operation(summary = "设置单条订阅的阅读状态")
     @PostMapping("/follow/read")
     public BaseResult<InspirationFollowVO> followRead(
             @RequestBody(required = false) InspirationFollowReadForm form,

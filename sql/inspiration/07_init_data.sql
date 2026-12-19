@@ -172,8 +172,8 @@ WITH inspiration_config_profile_seed(
             '{"publishedAtRequired":true,"heatEvidenceRequiredForHotlist":true,"emptyResultAlertThreshold":3,"manualRequiredFailureThreshold":5}'::jsonb
         ),
         (
-            1101000000003607::bigint, 'subscription', 'subscription-v3', '订阅规则',
-            '原生 Feed 和受控 Workspace 网页转 RSS 只在存在有效关注时采集，单个新增立即抓取，OPML 导入分批激活。',
+            1101000000003609::bigint, 'subscription', 'subscription-v4', '订阅规则',
+            '按关注采集的 RSS 渠道在最后一位用户取消关注后停止更新。首次关注立即抓取，OPML 导入分批激活。',
             '{"collectOnActiveFollowOnly":true,"firstFollowImmediate":true,"opmlBatchActivation":true,"stopAfterLastUnfollow":true,"unreadCacheSeconds":300,"publicFeedSharedGlobally":true,"allowedInspirationTypes":["article","social","image","video","audio"]}'::jsonb
         )
 )

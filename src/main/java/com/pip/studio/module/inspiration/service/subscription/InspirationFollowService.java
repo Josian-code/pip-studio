@@ -6,8 +6,8 @@ import com.pip.studio.common.code.Code;
 import com.pip.studio.common.enums.HotspotCollectTriggerTypeEnum;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.util.JsonPayloads;
+import com.pip.studio.module.inspiration.model.form.InspirationSavedItemForm;
 import com.pip.studio.module.inspiration.entity.TbInspirationChannel;
-import com.pip.studio.module.inspiration.entity.TbInspirationChannelItem;
 import com.pip.studio.module.inspiration.entity.TbInspirationPlatform;
 import com.pip.studio.module.inspiration.entity.TbInspirationUserFollow;
 import com.pip.studio.module.inspiration.mapper.TbInspirationChannelItemMapper;
@@ -368,7 +368,7 @@ public class InspirationFollowService {
     }
 
     /**
-     * 单调推进一个订阅频道的已读游标。
+     * 单条阅读只影响本人的指定条目。
      */
     @Transactional(rollbackFor = Exception.class)
     public InspirationFollowVO read(WorkspaceRequestContext context, InspirationFollowReadForm form) {
@@ -379,39 +379,30 @@ public class InspirationFollowService {
             throw new BusinessException(Code.PARAM_VERIFY_FAILED);
         }
         TbInspirationUserFollow follow = requireSubscriptionFollow(safeContext, channelId);
-        TbInspirationChannel channel = requireReadableSubscriptionChannel(safeContext, channelId);
-        Long expectedWorkspaceId = "workspace".equals(clean(channel.getSourceScope()))
-                ? safeContext.getWorkspaceId()
-                : null;
-        LambdaQueryWrapper<TbInspirationChannelItem> itemQuery =
-                new LambdaQueryWrapper<TbInspirationChannelItem>()
-                        .eq(TbInspirationChannelItem::getId, itemId)
-                        .eq(TbInspirationChannelItem::getChannelId, channelId);
-        if (expectedWorkspaceId == null) {
-            itemQuery.isNull(TbInspirationChannelItem::getWorkspaceId);
-        } else {
-            itemQuery.eq(TbInspirationChannelItem::getWorkspaceId, expectedWorkspaceId);
-        }
-        TbInspirationChannelItem item = channelItemMapper.selectOne(
-                itemQuery.last("limit 1")
-        );
-        if (item == null
-                || item.getFeedTime() == null
-                || !Objects.equals(expectedWorkspaceId, item.getWorkspaceId())) {
+        requireReadableSubscriptionChannel(safeContext, channelId);
+        if (channelItemMapper.setReadState(safeContext.getWorkspaceId(), safeContext.getOperatorUserId(),
+                channelId, List.of(itemId), form.isUnread()) != 1) {
             throw new BusinessException(Code.RESOURCE_NOT_FOUND);
         }
-        if (cursorAfter(
-                item.getFeedTime(),
-                item.getId(),
-                follow.getLastReadFeedTime(),
-                follow.getLastReadChannelItemId()
-        )) {
-            follow.setLastReadFeedTime(item.getFeedTime());
-            follow.setLastReadChannelItemId(item.getId());
-            follow.setUpdateTime(utcNow());
-            followMapper.updateById(follow);
+        return resolveVO(follow);
+    }
+
+    /** 已保存的资料在退订后仍可整理，但不能据此读取原来的内容。 */
+    @Transactional(rollbackFor = Exception.class)
+    public void saveItem(WorkspaceRequestContext context, InspirationSavedItemForm form) {
+        WorkspaceRequestContext member = requireContext(context);
+        if (form == null || form.getItemId() == null || form.getChannelId() == null
+                || (form.getStarred() == null && form.getReadLater() == null && form.getNote() == null)
+                || (form.getNote() != null && form.getNote().length() > 1000)) {
+            throw new BusinessException(Code.PARAM_VERIFY_FAILED);
         }
-        return resolveVO(followMapper.selectById(follow.getId()));
+        if (form.getNote() != null) form.setNote(form.getNote().strip());
+        Long workspaceId = member.getWorkspaceId();
+        Long userId = member.getOperatorUserId();
+        if (channelItemMapper.updateSavedItem(workspaceId, userId, form) == 0
+                && channelItemMapper.saveItem(workspaceId, userId, form) == 0) {
+            throw new BusinessException(Code.RESOURCE_NOT_FOUND);
+        }
     }
 
     /**
@@ -427,6 +418,15 @@ public class InspirationFollowService {
         if (channelId != null) {
             requireSubscriptionFollow(safeContext, channelId);
             requireReadableSubscriptionChannel(safeContext, channelId);
+        }
+        if (form != null && form.getItemIds() != null) {
+            List<Long> ids = form.getItemIds();
+            if (ids.isEmpty() || ids.size() > 500 || ids.stream().anyMatch(Objects::isNull)) {
+                throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+            }
+            channelItemMapper.setReadState(safeContext.getWorkspaceId(), safeContext.getOperatorUserId(),
+                    channelId, ids, false);
+            return list(safeContext, SCENE_SUBSCRIPTION, "");
         }
         Map<Long, InspirationLatestCursorRow> latestByChannel = channelItemMapper.listLatestSubscriptionCursors(
                         safeContext.getWorkspaceId(),
@@ -453,6 +453,8 @@ public class InspirationFollowService {
             if (latest == null || latest.getFeedTime() == null || latest.getChannelItemId() == null) {
                 continue;
             }
+            channelItemMapper.clearReadOverrides(safeContext.getWorkspaceId(),
+                    safeContext.getOperatorUserId(), follow.getTargetId());
             if (!cursorAfter(
                     latest.getFeedTime(),
                     latest.getChannelItemId(),

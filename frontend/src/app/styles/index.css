@@ -1217,22 +1217,44 @@ svg {
 .studio-inspiration-menu-panel {
   display: grid;
   min-height: 0;
-  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   gap: 10px;
   color: var(--studio-ui-text);
 }
 
-.studio-inspiration-menu-section {
-  min-height: 0;
+.studio-menu-area .studio-inspiration-menu-panel {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.studio-inspiration-all {
+  margin: -5px -6px;
+  padding: 5px 6px;
+  border-radius: 6px;
+}
+
+.studio-inspiration-all:hover,
+.studio-inspiration-menu-panel .app-menu-item:is(:hover, :focus-visible):not(:disabled) {
+  background: var(--studio-shell-hover-bg);
+  color: var(--studio-ui-text);
+}
+
+.studio-inspiration-all[aria-current],
+.studio-inspiration-menu-panel .app-menu-item:is(.active, :active):not(:disabled) {
+  background: var(--studio-shell-press-bg);
+  color: var(--studio-ui-text);
 }
 
 .studio-inspiration-follow-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
 }
 
 .studio-inspiration-subscription-group {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
 }
 
@@ -1242,10 +1264,6 @@ svg {
   grid-template-columns: 24px minmax(0, 1fr);
   align-items: center;
   border-radius: 8px;
-}
-
-.studio-inspiration-subscription-platform.active {
-  background: var(--studio-shell-hover-bg);
 }
 
 .studio-inspiration-subscription-toggle {
@@ -1281,13 +1299,9 @@ svg {
   padding-left: 2px;
 }
 
-.studio-inspiration-subscription-platform .studio-inspiration-platform-item.active,
-.studio-inspiration-subscription-platform .studio-inspiration-platform-item:hover {
-  background: transparent;
-}
-
 .studio-inspiration-channel-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1px;
   padding-left: 24px;
 }
@@ -1328,12 +1342,6 @@ svg {
   height: 22px;
 }
 
-.studio-inspiration-type-item.active {
-  background: var(--studio-shell-hover-bg);
-  color: var(--studio-ui-text);
-  font-weight: 600;
-}
-
 .studio-inspiration-menu-section-head {
   display: flex;
   align-items: center;
@@ -1345,61 +1353,16 @@ svg {
   line-height: 16px;
 }
 
-.studio-inspiration-menu-section-head small {
-  color: inherit;
-  font-size: 12px;
-  line-height: 16px;
-}
-
-.studio-inspiration-subscription-section {
-  display: grid;
-  min-height: 0;
-  grid-template-rows: auto auto minmax(0, 1fr);
-}
-
-.studio-inspiration-subscription-section .studio-inspiration-follow-list {
-  min-height: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-
 .studio-inspiration-follow-item {
   display: grid;
+  min-width: 0;
+  width: 100%;
   min-height: 48px;
   grid-template-columns: 30px minmax(0, 1fr) auto;
   align-items: center;
   gap: 9px;
   border-radius: 8px;
   padding: 6px 8px;
-}
-
-.studio-inspiration-follow-item.active {
-  background: var(--studio-shell-hover-bg);
-}
-
-.studio-inspiration-follow-avatar {
-  display: grid;
-  width: 30px;
-  height: 30px;
-  place-items: center;
-  overflow: hidden;
-  border: 1px solid var(--studio-ui-line);
-  border-radius: 7px;
-  background: var(--studio-ui-surface);
-  color: var(--studio-ui-text-muted);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.studio-inspiration-follow-avatar img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.studio-inspiration-follow-avatar svg {
-  width: 15px;
-  height: 15px;
 }
 
 .studio-inspiration-follow-copy {
@@ -1451,6 +1414,9 @@ svg {
 }
 
 .studio-inspiration-add {
+  --studio-ui-primary-gradient-shadow: var(--studio-ui-primary-gradient-edge);
+  --studio-ui-primary-gradient-shadow-hover: var(--studio-ui-primary-gradient-edge);
+
   width: 100%;
   min-height: 40px;
   border-radius: 8px;
@@ -2171,29 +2137,6 @@ svg {
   align-items: center;
   gap: 14px;
   pointer-events: auto;
-}
-
-.studio-header-right {
-  display: flex;
-  align-items: center;
-  pointer-events: auto;
-}
-
-.studio-workspace-switch {
-  height: 32px;
-  border-color: var(--studio-ui-line);
-  border-radius: 8px;
-  background: rgb(255 255 255 / 88%);
-  color: var(--studio-ui-text);
-  box-shadow: 0 4px 14px rgb(31 35 42 / 5%);
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 20px;
-}
-
-.studio-workspace-switch:hover {
-  border-color: var(--studio-ui-line-strong);
-  background: #fff;
 }
 
 .studio-command-title {

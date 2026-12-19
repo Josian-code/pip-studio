@@ -419,15 +419,9 @@ class InspirationFollowServiceTest {
         follow.setTargetType("channel");
         follow.setTargetId(99L);
         follow.setFollowStatus("active");
-        TbInspirationChannelItem systemItem = new TbInspirationChannelItem();
-        systemItem.setId(801L);
-        systemItem.setChannelId(99L);
-        systemItem.setWorkspaceId(null);
-        systemItem.setFeedTime(java.time.LocalDateTime.of(2026, 7, 12, 8, 0));
-
         when(followMapper.selectOne(any())).thenReturn(follow);
         when(channelMapper.selectById(99L)).thenReturn(channel);
-        when(channelItemMapper.selectOne(any())).thenReturn(systemItem);
+        when(channelItemMapper.setReadState(10L, 20L, 99L, List.of(801L), false)).thenReturn(0);
         InspirationFollowReadForm form = new InspirationFollowReadForm();
         form.setChannelId(99L);
         form.setChannelItemId(801L);
@@ -461,33 +455,33 @@ class InspirationFollowServiceTest {
         assertThat(follow.getLastReadChannelItemId()).isEqualTo(801L);
         assertThat(follow.getLastReadFeedTime()).isEqualTo(latest.getFeedTime());
         verify(channelItemMapper).listLatestSubscriptionCursors(10L, 20L, 99L);
+        verify(channelItemMapper).clearReadOverrides(10L, 20L, 99L);
         verify(followMapper).updateById(follow);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"active", "paused", "restricted"})
-    void readCanAdvanceHistoricalContentDuringMaintenance(String lifecycle) {
+    void readCanToggleOneItemDuringMaintenance(String lifecycle) {
         TbInspirationChannel channel = subscriptionChannel();
         channel.setLifecycleStatus(lifecycle);
         channel.setConfigStatus("invalid");
         channel.setManualRequired(true);
         TbInspirationUserFollow follow = followRow(501L, "subscription", "article");
-        TbInspirationChannelItem item = new TbInspirationChannelItem();
-        item.setId(801L);
-        item.setChannelId(99L);
-        item.setFeedTime(LocalDateTime.of(2026, 9, 5, 0, 0));
         when(channelMapper.selectById(99L)).thenReturn(channel);
         when(followMapper.selectOne(any())).thenReturn(follow);
-        when(followMapper.selectById(501L)).thenReturn(follow);
-        when(channelItemMapper.selectOne(any())).thenReturn(item);
+        when(channelItemMapper.setReadState(10L, 20L, 99L, List.of(801L), false)).thenReturn(1);
+        when(channelItemMapper.setReadState(10L, 20L, 99L, List.of(801L), true)).thenReturn(1);
         InspirationFollowReadForm form = new InspirationFollowReadForm();
         form.setChannelId(99L);
         form.setChannelItemId(801L);
 
         service.read(context(), form);
 
-        assertThat(follow.getLastReadChannelItemId()).isEqualTo(801L);
-        verify(followMapper).updateById(follow);
+        form.setUnread(true);
+        service.read(context(), form);
+        assertThat(follow.getLastReadChannelItemId()).isNull();
+        verify(followMapper, never()).updateById(any(TbInspirationUserFollow.class));
+        verify(channelItemMapper).setReadState(10L, 20L, 99L, List.of(801L), true);
     }
 
     @ParameterizedTest

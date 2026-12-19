@@ -49,4 +49,8 @@ public class InspirationSubscriptionItemVO {
     LocalDateTime feedTime;
     LocalDateTime lastSeenTime;
     Boolean unread;
+    Boolean starred;
+    Boolean readLater;
+    String note;
+    Boolean archived;
 }

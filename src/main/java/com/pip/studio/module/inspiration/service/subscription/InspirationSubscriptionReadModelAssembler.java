@@ -113,6 +113,10 @@ public class InspirationSubscriptionReadModelAssembler {
                 .feedTime(row.getFeedTime())
                 .lastSeenTime(row.getLastSeenTime())
                 .unread(Boolean.TRUE.equals(row.getUnread()))
+                .starred(Boolean.TRUE.equals(row.getStarred()))
+                .readLater(Boolean.TRUE.equals(row.getReadLater()))
+                .note(row.getNote())
+                .archived(Boolean.TRUE.equals(row.getArchived()))
                 .build();
     }
 
@@ -161,6 +165,9 @@ public class InspirationSubscriptionReadModelAssembler {
                     .publishedTime(row.getPublishedTime())
                     .feedTime(row.getFeedTime())
                     .unread(Boolean.TRUE.equals(row.getUnread()))
+                    .starred(Boolean.TRUE.equals(row.getStarred()))
+                    .readLater(Boolean.TRUE.equals(row.getReadLater()))
+                    .note(row.getNote())
                     .sameItemMediaCount(images.size())
                     .mediaPosition(index + 1)
                     .media(playbackResolver.resolve(media))

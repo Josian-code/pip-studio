@@ -129,8 +129,7 @@ public class InspirationTemplateSubscriptionService {
         String instanceParametersJson = JsonPayloads.toJsonString(instanceParameters);
         String instanceParameterHash = identityService.sha256(instanceParametersJson);
         PreparedTemplate pending = null;
-        if (requestedUrl.startsWith("rsshub://") && !XFeedRoute.publicXTimelineFeedUrl(
-                renderedFeed.providerType(), "/" + requestedUrl.substring("rsshub://".length())).isEmpty()) {
+        if (isPlainXTimeline(config, normalizedRequestedUrl)) {
             pending = new PreparedTemplate(template, normalizedRequestedUrl, channelName,
                     renderedHomeUrl(template, config, parameters), instanceParameterHash, instanceParametersJson, null);
             // 关注的是固定账号路由；保存时不再次请求刚预览过、可能正在限流的时间线。
@@ -144,10 +143,11 @@ public class InspirationTemplateSubscriptionService {
             if (pending != null) return pending;
             throw new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED, "上游请求过于频繁，请稍后重试", ex);
         } catch (HotspotFetchEvidenceException ex) {
-            if (pending != null && ex.statusCode() == 503) return pending;
-            if (ex.statusCode() == 503 && requestedUrl.startsWith("rsshub://twitter/user/")) {
+            if (pending != null && (ex.statusCode() >= 500 || ex.statusCode() == 408)) return pending;
+            if (ex.statusCode() >= 500 && (requestedUrl.startsWith("rsshub://twitter/user/")
+                    || "fxtwitter".equals(config.path("providerType").asText()))) {
                 throw new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED,
-                        "暂时无法读取这个 X 账号的时间线（503）。请确认用户名及账号是否公开，稍后重试。", ex);
+                        "X 上游服务暂时无法返回内容（HTTP " + ex.statusCode() + "），请稍后重试。", ex);
             }
             if (ex.codeInt() == Code.HOTSPOT_SOURCE_PARSE_FAILED.getCode()) {
                 throw new BusinessException(Code.HOTSPOT_SOURCE_PARSE_FAILED, ex);
@@ -157,10 +157,18 @@ public class InspirationTemplateSubscriptionService {
                         template.getChannelName() + "暂时无法读取（HTTP " + ex.statusCode() + "）。请确认填写的参数，稍后重试。", ex);
             }
             throw new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED, ex);
+        } catch (BusinessException ex) {
+            if (pending != null && ex.getCodeInt() == Code.HOTSPOT_SOURCE_EMPTY_RESULT.getCode()) return pending;
+            throw ex;
         }
-        if (validation == null || validation.items() == null || validation.items().isEmpty()
-                && !JsonPayloads.parseJson(validation.diagnosticJson()).path("feedParsed").asBoolean(false)) {
+        if (validation == null || validation.items() == null) {
             throw new BusinessException(Code.HOTSPOT_SOURCE_EMPTY_RESULT);
+        }
+        if (validation.items().isEmpty()) {
+            if (pending != null) return pending;
+            if (!JsonPayloads.parseJson(validation.diagnosticJson()).path("feedParsed").asBoolean(false)) {
+                throw new BusinessException(Code.HOTSPOT_SOURCE_EMPTY_RESULT);
+            }
         }
         String normalizedUrl = normalizedRequestedUrl;
         JsonNode metadata = JsonPayloads.parseJson(validation.diagnosticJson()).path("feedMetadata");
@@ -168,6 +176,16 @@ public class InspirationTemplateSubscriptionService {
                 subject.isBlank() ? firstNotBlank(metadata.path("title").asText(""), channelName) : channelName,
                 firstNotBlank(metadata.path("homeUrl").asText(""), renderedHomeUrl(template, config, parameters)),
                 instanceParameterHash, instanceParametersJson, validation);
+    }
+
+    private boolean isPlainXTimeline(JsonNode config, String url) {
+        String provider = config.path("providerType").asText("");
+        if ("fxtwitter".equals(provider)) {
+            XFeedRoute route = XFeedRoute.fromFx(config.path("fxTwitterFeed").asText(""), url);
+            return route != null && !XFeedRoute.publicXTimelineFeedUrl("rsshub", route.rssHubRoute()).isEmpty();
+        }
+        return url.startsWith("rsshub://") && !XFeedRoute.publicXTimelineFeedUrl(
+                provider, "/" + url.substring("rsshub://".length())).isEmpty();
     }
 
     private TbInspirationChannel requireTemplate(Long templateChannelId) {

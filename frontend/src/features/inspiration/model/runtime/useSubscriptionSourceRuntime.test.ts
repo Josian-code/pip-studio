@@ -44,6 +44,7 @@ describe("subscription source confirmation", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.mocked(getInspirationSubscriptionOptions).mockResolvedValue({
+      webTransformEnabled: true,
       sourceCreationEnabled: true,
       opmlImportEnabled: true,
       opmlMaxFeeds: 100,
@@ -65,6 +66,47 @@ describe("subscription source confirmation", () => {
   });
 
   afterEach(() => app.unmount());
+
+  it("asks for a feed before preview and respects the deployment switch", async () => {
+    await nextTick();
+    runtime.sourceOptions.value = { sourceCreationEnabled: true, opmlImportEnabled: true, opmlMaxFeeds: 100, webTransformEnabled: false };
+    runtime.openTransformStep();
+    expect(runtime.addRssStep.value).toBe("source");
+    const feedChoices = ["https://example.org/news", "https://example.org/music"];
+    vi.mocked(recognizeInspirationSubscriptionSource)
+      .mockResolvedValueOnce({ ...preview, status: "choose_feed", feedChoices })
+      .mockResolvedValueOnce(preview);
+    runtime.addRssUrl.value = "https://example.org";
+    await runtime.recognizeSource();
+    expect(runtime.addRssStep.value).toBe("source");
+    await runtime.chooseFeed(feedChoices[1]!);
+    expect(recognizeInspirationSubscriptionSource).toHaveBeenLastCalledWith(expect.objectContaining({ url: feedChoices[1] }));
+    expect(runtime.addRssStep.value).toBe("feed");
+  });
+
+  it("previews an encoded RSSHub HTML route and preserves the rules on Back", async () => {
+    await nextTick();
+    runtime.addRssUrl.value = "https://example.com/posts?cat=1&sort=new";
+    runtime.openTransformStep();
+    expect(runtime.transformPage.value).toBe(runtime.addRssUrl.value);
+    await runtime.recognizeSource();
+    expect(recognizeInspirationSubscriptionSource).not.toHaveBeenCalled();
+    runtime.transformRules.value = { item: "article > a[href]", title: "A & B" };
+    vi.mocked(recognizeInspirationSubscriptionSource).mockImplementation(async (data) => ({
+      ...preview,
+      normalizedUrl: data.url,
+    }));
+    await runtime.recognizeSource();
+    const parts = runtime.addRssUrl.value.split("/");
+    expect(runtime.addRssStep.value).toBe("feed");
+    expect(decodeURIComponent(parts.at(-2)!)).toBe(runtime.transformPage.value);
+    const rules = new URLSearchParams(decodeURIComponent(parts.at(-1)!));
+    expect(rules.get("item")).toBe("article > a[href]");
+    expect(rules.get("title")).toBe("A & B");
+    runtime.returnToAddRssSource();
+    expect(runtime.addRssStep.value).toBe("transform");
+    expect(runtime.transformRules.value["title"]).toBe("A & B");
+  });
 
   it("fails closed on an options error and allows retry without reopening", async () => {
     vi.mocked(getInspirationSubscriptionOptions).mockRejectedValueOnce(new Error("offline"));

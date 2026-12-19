@@ -19,6 +19,11 @@ public class InspirationSubscriptionListForm {
     @Schema(description = "指定订阅平台 ID，查询该平台下当前用户已订阅频道的混合时间流")
     private Long platformId;
 
+    private boolean unreadOnly;
+
+    @Schema(description = "个人资料库，取值 starred、later 或 notes")
+    private String savedView;
+
     @Schema(description = "关键词")
     private String keyword = "";
 

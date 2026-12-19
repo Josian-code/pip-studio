@@ -61,6 +61,36 @@ describe("InspirationMenuPanel subscription groups", () => {
     document.body.innerHTML = "";
   });
 
+  it("highlights the selected channel and avoids highlighting unrelated views", async () => {
+    const [social, hidden] = await listInspirationFollows();
+    listFollowsMock.mockResolvedValue([
+      { ...social!, unreadCount: 7 },
+      { ...hidden!, unreadCount: 3, hideFromTimeline: true },
+      { ...social!, inspirationType: "image", channelId: 703, targetId: 703, followId: 803, unreadCount: 5 },
+    ]);
+    const { app, host, router } = await mountMenu();
+    const current = () => host.querySelector('[aria-current="page"]');
+    try {
+      expect(host.querySelector('[aria-label="收藏"]')).toBeNull();
+      expect(current()?.textContent).toContain("全部订阅");
+
+      await router.push("/ideas?type=social&view=subscription&channelId=702");
+      expect(current()?.getAttribute("aria-label")).toBe("社交媒体");
+      const active = host.querySelectorAll('[aria-label="订阅"] .studio-inspiration-follow-item.active');
+      expect(active).toHaveLength(1);
+      expect(active[0]?.textContent).toContain("Twitter @Comments");
+
+      await router.push("/ideas?type=hotlist&view=subscription&savedView=starred");
+      expect(current()).toBeNull();
+      await router.push("/ideas/discover?mode=popular");
+      expect(current()).toBeNull();
+      await router.push("/ideas");
+      expect(current()?.getAttribute("aria-label")).toBe("全部热榜");
+    } finally {
+      app.unmount();
+    }
+  });
+
   it("orders groups and their channels by the most recent subscription", async () => {
     const [anthropic, comments] = await listInspirationFollows();
     const oldest = { ...anthropic!, followedTime: "2026-12-01T09:00:00" };
@@ -195,7 +225,7 @@ async function mountMenu() {
   document.body.appendChild(host);
   app.mount(host);
   await flushUi();
-  return { app, host };
+  return { app, host, router };
 }
 
 async function flushUi() {

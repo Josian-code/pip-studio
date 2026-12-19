@@ -33,13 +33,6 @@
   line-height: 30px;
 }
 
-.model-workspace-header p {
-  margin: 0;
-  color: rgb(15 23 42 / 56%);
-  font-size: 14px;
-  line-height: 20px;
-}
-
 .model-config-content {
   min-width: 0;
 }

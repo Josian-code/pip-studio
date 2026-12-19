@@ -33,13 +33,16 @@ public class SubscriptionDiscoveryFacade {
     private final com.pip.studio.module.inspiration.service.subscription.InspirationTemplateSubscriptionService templateSubscriptionService;
     private final com.pip.studio.module.inspiration.service.ops.InspirationNewsConfigService configService;
 
+    @org.springframework.beans.factory.annotation.Value("${RSSHUB_ALLOW_USER_SUPPLY_UNSAFE_DOMAIN:false}")
+    private boolean webTransformEnabled;
+
     /** 读取新增来源的公开能力边界，不返回系统策略原始 JSON。 */
     public com.pip.studio.module.inspiration.model.vo.InspirationSubscriptionOptionsVO options() {
         var policy = configService.effectiveConfig("subscription");
         boolean enabled = policy.path("userSourceCreationEnabled").asBoolean(true);
         return new com.pip.studio.module.inspiration.model.vo.InspirationSubscriptionOptionsVO(
                 enabled, enabled && policy.path("opmlImportEnabled").asBoolean(true),
-                policy.path("opmlMaxFeeds").asInt());
+                policy.path("opmlMaxFeeds").asInt(), enabled && webTransformEnabled);
     }
 
     public InspirationSourceRecognitionVO previewTemplate(WorkspaceRequestContext context,

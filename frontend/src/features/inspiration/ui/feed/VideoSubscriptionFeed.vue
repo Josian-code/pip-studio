@@ -5,7 +5,6 @@ import { ExternalLink, Sparkles } from "lucide-vue-next";
 import { AppButton } from "@/shared/ui";
 import type { InspirationSubscriptionItem } from "../../api";
 import { formatInspirationFeedTime } from "../../model/feed-presentation";
-import { useDelayedSubscriptionRead } from "../../model/useDelayedSubscriptionRead";
 import BoundedVirtualFeed from "./BoundedVirtualFeed.vue";
 import SubscriptionVideoPoster from "./SubscriptionVideoPoster.vue";
 
@@ -13,26 +12,21 @@ defineProps<{ items: InspirationSubscriptionItem[] }>();
 const emit = defineEmits<{
   windowChange: [keys: Array<string | number>];
   create: [item: InspirationSubscriptionItem];
-  read: [item: InspirationSubscriptionItem];
   open: [item: InspirationSubscriptionItem];
   original: [item: InspirationSubscriptionItem];
 }>();
 
 const hovered = ref("");
-const { cancelRead, scheduleRead } = useDelayedSubscriptionRead<InspirationSubscriptionItem>((item) => emit("read", item));
 
 function enterItem(item: InspirationSubscriptionItem) {
   hovered.value = String(item.itemId);
-  scheduleRead(item);
 }
 
 function leaveItem() {
   hovered.value = "";
-  cancelRead();
 }
 
 function openItem(item: InspirationSubscriptionItem) {
-  cancelRead();
   emit("open", item);
 }
 </script>

@@ -109,9 +109,9 @@ class InspirationAdminSourceServiceTest {
     }
 
     @Test
-    void directFeedsAreRejectedBeforePreview() {
+    void localFeedsAreRejectedBeforePreview() {
         var form = new InspirationAdminChannelCreateForm();
-        form.setSourceUrl("https://example.com/feed");
+        form.setSourceUrl("http://127.0.0.1/feed");
         assertThatThrownBy(() -> service.prepareCreate(form)).isInstanceOf(BusinessException.class);
         verifyNoInteractions(catalog, channels);
     }

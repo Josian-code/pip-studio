@@ -137,6 +137,7 @@ WHERE tc.table_schema = 'public'
 
 WITH required_tenant_tables(table_name) AS (
     VALUES
+        ('tb_inspiration_user_item_state'),
         ('tb_platform_account'),
         ('tb_workspace_model_profile'),
         ('tb_content_item'), ('tb_content_body'), ('tb_platform_content_variant'),
@@ -179,7 +180,7 @@ WITH code_tables(table_name) AS (
         ('tb_growth_goal'), ('tb_inspiration_platform'), ('tb_inspiration_channel'),
         ('tb_inspiration_channel_item'), ('tb_hotspot_item'), ('tb_inspiration_collect_record'),
         ('tb_inspiration_item_observation'), ('tb_inspiration_industry'), ('tb_inspiration_industry_relation'),
-        ('tb_inspiration_config_profile'), ('tb_inspiration_user_follow'),
+        ('tb_inspiration_config_profile'), ('tb_inspiration_user_follow'), ('tb_inspiration_user_item_state'),
         ('tb_inspiration_websub_subscription'),
         ('tb_job_artifact'), ('tb_job_event'), ('tb_media_asset'), ('tb_template_asset'), ('tb_metric_source'),
         ('tb_operating_brief_snapshot'), ('tb_persona_preset'), ('tb_platform_account'),

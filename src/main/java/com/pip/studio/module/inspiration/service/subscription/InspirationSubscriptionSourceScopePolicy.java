@@ -2,6 +2,7 @@ package com.pip.studio.module.inspiration.service.subscription;
 
 import org.springframework.stereotype.Component;
 
+import com.pip.studio.module.external.hotspot.RssHubPublicFeed;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
@@ -63,6 +64,10 @@ public class InspirationSubscriptionSourceScopePolicy {
         URI uri;
         try {
             uri = URI.create(clean(sourceUrl));
+            if (sourceUrl.startsWith("rsshub://")) {
+                String nested = RssHubPublicFeed.target("/" + sourceUrl.substring("rsshub://".length()));
+                if (!nested.isEmpty() && requiresWorkspaceScope(nested)) return true;
+            }
         } catch (Exception ignored) {
             return true;
         }

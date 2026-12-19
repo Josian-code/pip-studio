@@ -52,7 +52,8 @@
             resultType="com.pip.studio.module.inspiration.model.dto.InspirationUnreadCountRow">
         SELECT
             f.f_target_id AS channel_id,
-            COUNT(i.f_id) AS unread_count
+            COUNT(i.f_id) FILTER (WHERE COALESCE(st.f_unread, f.f_last_read_feed_time IS NULL
+            OR (i.f_feed_time, i.f_id) &gt; (f.f_last_read_feed_time, f.f_last_read_channel_item_id))) AS unread_count
         FROM tb_inspiration_user_follow f
         JOIN tb_inspiration_channel c
          ON c.f_id = f.f_target_id
@@ -77,11 +78,9 @@
                  AND i.f_workspace_id = #{workspaceId}
              )
          )
-         AND (
-             f.f_last_read_feed_time IS NULL
-             OR (i.f_feed_time, i.f_id) &gt;
-                (f.f_last_read_feed_time, f.f_last_read_channel_item_id)
-         )
+        LEFT JOIN tb_inspiration_user_item_state st
+          ON st.f_workspace_id = f.f_workspace_id AND st.f_user_id = f.f_user_id
+         AND st.f_channel_id = c.f_id AND st.f_item_id = i.f_id
         WHERE f.f_workspace_id = #{workspaceId}
           AND f.f_user_id = #{userId}
           AND f.f_follow_scene = 'subscription'

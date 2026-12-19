@@ -1,6 +1,7 @@
 package com.pip.studio.module.inspiration.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.pip.studio.module.inspiration.model.form.InspirationSavedItemForm;
 import com.pip.studio.module.inspiration.entity.TbInspirationChannelItem;
 import com.pip.studio.module.inspiration.model.dto.HotspotHeatChannelCapacityRow;
 import com.pip.studio.module.inspiration.model.dto.HotspotSourceContext;
@@ -87,8 +88,33 @@ public interface TbInspirationChannelItemMapper extends BaseMapper<TbInspiration
             @Param("keyword") String keyword,
             @Param("cursorFeedTime") LocalDateTime cursorFeedTime,
             @Param("cursorItemId") Long cursorItemId,
-            @Param("limit") Integer limit
+            @Param("limit") Integer limit,
+            @Param("unreadOnly") boolean unreadOnly
     );
+
+    List<InspirationSubscriptionItemRow> listSavedItems(
+            @Param("workspaceId") Long workspaceId,
+            @Param("userId") Long userId,
+            @Param("savedView") String savedView,
+            @Param("keyword") String keyword,
+            @Param("cursorFeedTime") LocalDateTime cursorFeedTime,
+            @Param("cursorItemId") Long cursorItemId,
+            @Param("limit") int limit,
+            @Param("unreadOnly") boolean unreadOnly
+    );
+
+    int setReadState(@Param("workspaceId") Long workspaceId, @Param("userId") Long userId,
+                     @Param("channelId") Long channelId, @Param("itemIds") List<Long> itemIds,
+                     @Param("unread") boolean unread);
+
+    int clearReadOverrides(@Param("workspaceId") Long workspaceId, @Param("userId") Long userId,
+                           @Param("channelId") Long channelId);
+
+    int saveItem(@Param("workspaceId") Long workspaceId, @Param("userId") Long userId,
+                 @Param("form") InspirationSavedItemForm form);
+
+    int updateSavedItem(@Param("workspaceId") Long workspaceId, @Param("userId") Long userId,
+                        @Param("form") InspirationSavedItemForm form);
 
     /**
      * 查询系统订阅目录频道最近的公开内容，用于订阅前预览。

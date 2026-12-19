@@ -729,18 +729,6 @@ function adoptHotspot(useCandidate: boolean) {
     <section class="ideas-page-head" aria-label="全部热榜">
       <div class="ideas-title-block">
         <h1>全部热榜</h1>
-        <p>聚合系统预置平台的实时榜单，可继续选择平台下的具体热榜。</p>
-      </div>
-      <div class="ideas-title-actions">
-        <AppButton
-          v-if="platformFollowAvailable"
-          size="small"
-          :loading="platformFollowLoading"
-          @click="emit('toggle-platform-follow')"
-        >
-          <Heart aria-hidden="true" :fill="platformFollowed ? 'currentColor' : 'none'" />
-          {{ platformFollowed ? "已收藏平台" : `收藏${platformFollowLabel || "平台"}` }}
-        </AppButton>
       </div>
     </section>
 
@@ -834,17 +822,28 @@ function adoptHotspot(useCandidate: boolean) {
     >
       <header class="ideas-result-head">
         <div>
-          <span>全部热榜</span>
           <strong>{{ state.loading && !hasCurrentItems ? " " : hasCurrentItems ? `${currentItems.length} 条` : "暂无结果" }}</strong>
         </div>
-        <AppButton
-          size="small"
-          :loading="state.hotspotRefreshLoading"
-          @click="emit('refresh-hotspots')"
-        >
-          <RefreshCw aria-hidden="true" />
-          刷新列表
-        </AppButton>
+        <div class="ideas-result-actions">
+          <AppButton
+            v-if="platformFollowAvailable"
+            size="small"
+            :aria-pressed="platformFollowed"
+            :loading="platformFollowLoading"
+            @click="emit('toggle-platform-follow')"
+          >
+            <Heart aria-hidden="true" :class="{ 'ideas-heart-active': platformFollowed }" />
+            {{ platformFollowed ? "已收藏平台" : `收藏${platformFollowLabel || "平台"}` }}
+          </AppButton>
+          <AppButton
+            size="small"
+            :loading="state.hotspotRefreshLoading"
+            @click="emit('refresh-hotspots')"
+          >
+            <RefreshCw aria-hidden="true" />
+            刷新列表
+          </AppButton>
+        </div>
       </header>
 
       <BoundedVirtualFeed

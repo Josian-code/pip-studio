@@ -30,7 +30,7 @@ import type { InspirationSubscriptionOptions } from "../../api/types";
 import { useInspirationFollowStore } from "../inspiration.follow.store";
 import { inspirationPath, routeTypeForSubscription } from "../route-state";
 
-type AddRssStep = "source" | "feed" | "template" | "opml" | "complete";
+type AddRssStep = "transform" | "source" | "feed" | "template" | "opml" | "complete";
 
 interface SubscriptionSourceRuntimeOptions {
   defaultContentType: () => InspirationContentType;
@@ -85,6 +85,47 @@ export function useSubscriptionSourceRuntime(options: SubscriptionSourceRuntimeO
   }
   const addRssStep = ref<AddRssStep>("source");
   const addRssUrl = ref("");
+  const transformPage = ref("");
+  const transformRules = ref<Record<string, string>>({});
+  const transformFields = [
+    { key: "item", label: "列表项", example: "article" },
+    { key: "itemTitle", label: "标题", example: "h2" },
+    { key: "itemLink", label: "链接", example: "a" },
+    { key: "itemDesc", label: "摘要", example: "p" },
+    { key: "itemPubDate", label: "发布时间", example: "time" },
+    { key: "itemPubDateAttr", label: "时间属性", example: "datetime" },
+    { key: "title", label: "订阅名称", example: "默认使用网页标题" },
+  ];
+  function openTransformStep() {
+    if (!sourceOptions.value?.sourceCreationEnabled || !sourceOptions.value.webTransformEnabled) return;
+    requestSequence++;
+    addRssLoading.value = false;
+    addRssError.value = "";
+    transformPage.value = /^https?:\/\//i.test(addRssUrl.value) ? addRssUrl.value : "";
+    addRssStep.value = "transform";
+  }
+
+  function transformAddress() {
+    let page: URL;
+    try {
+      page = new URL(transformPage.value.trim());
+      if (!["http:", "https:"].includes(page.protocol) || page.username || page.password) throw new Error();
+    } catch {
+      addRssError.value = "请输入公开的 HTTP 或 HTTPS 网页地址";
+      return "";
+    }
+    if (!transformRules.value["item"]?.trim()) {
+      addRssError.value = "请填写列表项的 CSS 选择器";
+      return "";
+    }
+    page.hash = "";
+    const params = new URLSearchParams();
+    for (const { key } of transformFields) {
+      const value = transformRules.value[key]?.trim();
+      if (value) params.set(key, value);
+    }
+    return "rsshub://rsshub/transform/html/" + encodeURIComponent(page.href) + "/" + encodeURIComponent(params.toString());
+  }
   const addRssName = ref("");
   const addRssType = ref<InspirationContentType>("article");
   const addRssLoading = ref(false);
@@ -270,6 +311,8 @@ export function useSubscriptionSourceRuntime(options: SubscriptionSourceRuntimeO
     clearOpmlImportPolling();
     addRssStep.value = "source";
     addRssUrl.value = "";
+    transformPage.value = "";
+    transformRules.value = {};
     addRssName.value = "";
     addRssType.value = defaultContentType();
     addRssLoading.value = false;
@@ -299,17 +342,32 @@ export function useSubscriptionSourceRuntime(options: SubscriptionSourceRuntimeO
     templateCreating.value = false;
     if (addRssStep.value === "feed" && templateChannel.value) {
       addRssStep.value = "template";
+    } else if (addRssStep.value === "feed" && transformPage.value) {
+      addRssName.value = "";
+      addRssStep.value = "transform";
     } else {
+      if (addRssStep.value === "transform") {
+        addRssUrl.value = transformPage.value;
+        transformPage.value = "";
+      }
+      addRssName.value = "";
       templateChannel.value = null;
       addRssStep.value = "source";
     }
     addRssError.value = "";
   }
 
+  async function chooseFeed(url: string) {
+    if (addRssLoading.value || !sourceRecognition.value?.feedChoices?.includes(url)) return;
+    addRssUrl.value = url;
+    await recognizeSource();
+  }
+
   async function recognizeSource() {
     if (addRssLoading.value || !(await requireCreation()) || addRssLoading.value) return;
-    if (!addRssUrl.value.trim()) {
-      addRssError.value = "请输入 rsshub:// 订阅地址";
+    const url = addRssStep.value === "transform" ? transformAddress() : addRssUrl.value.trim();
+    if (!url) {
+      if (addRssStep.value !== "transform") addRssError.value = "请输入网页、RSS 或 RSSHub 地址";
       return;
     }
     addRssLoading.value = true;
@@ -319,9 +377,13 @@ export function useSubscriptionSourceRuntime(options: SubscriptionSourceRuntimeO
       const result = await recognizeInspirationSubscriptionSource({
         inspirationType: addRssType.value,
         name: addRssName.value.trim(),
-        url: addRssUrl.value.trim(),
+        url,
       });
       if (sequence !== requestSequence) return;
+      if (result.status === "choose_feed") {
+        sourceRecognition.value = result;
+        return;
+      }
       applyingPreview = true;
       addRssUrl.value = result.normalizedUrl || addRssUrl.value;
       if (!addRssName.value.trim() && result.suggestedName) {
@@ -589,6 +651,8 @@ export function useSubscriptionSourceRuntime(options: SubscriptionSourceRuntimeO
   watch(
     [
       addRssUrl,
+      transformPage,
+      () => JSON.stringify(transformRules.value),
       opmlFile,
       () => JSON.stringify(templateValues.value),
     ],
@@ -661,6 +725,10 @@ export function useSubscriptionSourceRuntime(options: SubscriptionSourceRuntimeO
     onOpmlFileChange,
     openCustomModal,
     openOpmlStep,
+    openTransformStep,
+    transformFields,
+    transformPage,
+    transformRules,
     openTemplateModal,
     opmlFile,
     opmlImportStatus,
@@ -670,6 +738,7 @@ export function useSubscriptionSourceRuntime(options: SubscriptionSourceRuntimeO
     opmlSelectedKeys,
     previewOpmlFile,
     recognizeSource,
+    chooseFeed,
     resetAddRss,
     returnToAddRssSource,
     showMoreOpmlItems,

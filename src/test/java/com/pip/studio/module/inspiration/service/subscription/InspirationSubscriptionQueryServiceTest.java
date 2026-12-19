@@ -69,7 +69,7 @@ class InspirationSubscriptionQueryServiceTest {
                 eq("agent"),
                 any(),
                 any(),
-                eq(3)
+                eq(3), eq(false)
         )).thenReturn(List.of(
                 row(9003L, LocalDateTime.of(2026, 7, 11, 12, 3), "A"),
                 row(9002L, LocalDateTime.of(2026, 7, 11, 12, 2), "B"),
@@ -126,7 +126,7 @@ class InspirationSubscriptionQueryServiceTest {
                 "agent",
                 null,
                 null,
-                3
+                3, false
         );
     }
 
@@ -393,7 +393,7 @@ class InspirationSubscriptionQueryServiceTest {
         item.setCoverSourceUrl(coverUrl);
         item.setMediaJson(mediaJson);
         when(channelItemMapper.listSubscriptionTimeline(
-                10L, 20L, null, null, "video", "", null, null, 31
+                10L, 20L, null, null, "video", "", null, null, 31, false
         )).thenReturn(List.of(item));
         InspirationSubscriptionListForm form = new InspirationSubscriptionListForm();
         form.setInspirationType("video");
@@ -497,7 +497,7 @@ class InspirationSubscriptionQueryServiceTest {
                 eq(""),
                 any(),
                 any(),
-                eq(31)
+                eq(31), eq(false)
         )).thenReturn(List.of());
         InspirationSubscriptionListForm form = new InspirationSubscriptionListForm();
         form.setChannelId(301L);
@@ -564,7 +564,7 @@ class InspirationSubscriptionQueryServiceTest {
                 ]}
                 """);
         when(channelItemMapper.listSubscriptionTimeline(
-                10L, 20L, 301L, null, "image", "", null, null, 40
+                10L, 20L, 301L, null, "image", "", null, null, 40, false
         )).thenReturn(List.of(item));
         InspirationImageMediaListForm firstForm = new InspirationImageMediaListForm();
         firstForm.setChannelId(301L);
@@ -584,7 +584,7 @@ class InspirationSubscriptionQueryServiceTest {
         cursorRow.setMediaJson(item.getMediaJson());
         when(channelItemMapper.selectReadableSubscriptionDetail(10L, 20L, 9003L)).thenReturn(cursorRow);
         when(channelItemMapper.listSubscriptionTimeline(
-                10L, 20L, 301L, null, "image", "", feedTime, 9003L, 40
+                10L, 20L, 301L, null, "image", "", feedTime, 9003L, 40, false
         )).thenReturn(List.of());
         InspirationImageMediaListForm secondForm = new InspirationImageMediaListForm();
         secondForm.setChannelId(301L);
@@ -615,7 +615,7 @@ class InspirationSubscriptionQueryServiceTest {
                 eq(""),
                 nullable(LocalDateTime.class),
                 nullable(Long.class),
-                eq(40)
+                eq(40), eq(false)
         )).thenAnswer(invocation -> {
             int batchIndex = batch.getAndIncrement();
             return java.util.stream.IntStream.range(0, 40)

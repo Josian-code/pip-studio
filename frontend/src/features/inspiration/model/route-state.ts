@@ -7,7 +7,11 @@ import type {
   InspirationView,
 } from "../api/subscription.api";
 
+export const savedViews = { starred: "我的星标", later: "稍后阅读", notes: "我的笔记" } as const;
+type SavedView = keyof typeof savedViews;
+
 export interface InspirationRouteState {
+  savedView?: SavedView | undefined;
   allChannels?: boolean | undefined;
   channelId?: string | undefined;
   discoverMode?: InspirationDiscoveryMode | undefined;
@@ -93,6 +97,10 @@ export function normalizeInspirationRoute(
       ...(originKeyword ? { originKeyword } : {}),
     };
   }
+  const savedView = String(query["savedView"] || "");
+  if (view === "subscription" && Object.prototype.hasOwnProperty.call(savedViews, savedView)) {
+    return { type: "hotlist", view, savedView: savedView as SavedView, itemId };
+  }
   return {
     type,
     view,
@@ -112,7 +120,8 @@ export function inspirationPath(
   channelId?: string | number,
   itemId?: string | number,
   platformId?: string | number,
-  subscriptionType?: InspirationContentType
+  subscriptionType?: InspirationContentType,
+  savedView?: SavedView
 ): RouteLocationRaw {
   const query: Record<string, string> = { type };
   if (view && !(type === "hotlist" && view === "hotlist")) {
@@ -130,6 +139,7 @@ export function inspirationPath(
   if (subscriptionType) {
     query["subscriptionType"] = subscriptionType;
   }
+  if (savedView) query["savedView"] = savedView;
   return { path: "/ideas", query };
 }
 
@@ -176,6 +186,7 @@ export function inspirationMenuPath(
     platformId?: string | number | undefined;
     subscriptionType?: InspirationContentType | undefined;
     view?: InspirationView | undefined;
+    savedView?: SavedView | undefined;
   } = {}
 ): string {
   const view = options.view;
@@ -185,6 +196,7 @@ export function inspirationMenuPath(
     channelId: options.channelId,
     platformId: options.platformId,
     subscriptionType: options.subscriptionType,
+    savedView: options.savedView,
   });
 }
 

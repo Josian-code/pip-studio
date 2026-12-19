@@ -68,7 +68,6 @@ const confirmActionLabel = (targets: Array<{ deliveryAction: string }>) => {
     <header class="publish-plan-heading">
       <div>
         <h1>发布准备</h1>
-        <p>平台草稿需要确认最终内容和账号；提交任务不代表内容已公开。</p>
       </div>
       <AppButton :icon="RefreshCw" :disabled="busy || loading" @click="runtime.load()">重新读取</AppButton>
     </header>
@@ -287,6 +286,7 @@ const confirmActionLabel = (targets: Array<{ deliveryAction: string }>) => {
       </section>
       <section v-if="plan.status === 'preparing'" class="publish-plan-section">
         <h2>最终确认</h2>
+        <p>请确认最终内容和账号。提交任务后，内容可能仍在草稿或审核阶段。</p>
         <p>{{ Object.keys(reviewed).length }} / {{ plan.targets.length }} 个目标已审阅；未就绪目标不会自动跳过。</p>
         <AppButton :icon="Send" type="primary" :disabled="busy || loading || !readyToConfirm"
           @click="confirmOpen = true">

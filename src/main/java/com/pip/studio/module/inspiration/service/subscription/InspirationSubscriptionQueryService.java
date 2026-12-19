@@ -138,17 +138,31 @@ public class InspirationSubscriptionQueryService {
                 safeForm.getLimit() == null ? DEFAULT_LIMIT : safeForm.getLimit(),
                 MAX_LIMIT
         ));
-        List<InspirationSubscriptionItemRow> rows = channelItemMapper.listSubscriptionTimeline(
-                safeContext.getWorkspaceId(),
-                safeContext.getOperatorUserId(),
-                safeForm.getChannelId(),
-                safeForm.getPlatformId(),
-                inspirationType,
-                normalizeSearchKeyword(safeForm.getKeyword()),
-                cursor.feedTime(),
-                cursor.itemId(),
-                limit + 1
-        );
+        String savedView = clean(safeForm.getSavedView());
+        List<InspirationSubscriptionItemRow> rows;
+        if (!savedView.isEmpty()) {
+            if (!Set.of("starred", "later", "notes").contains(savedView)) {
+                throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+            }
+            rows = channelItemMapper.listSavedItems(
+                    safeContext.getWorkspaceId(), safeContext.getOperatorUserId(), savedView,
+                    normalizeSearchKeyword(safeForm.getKeyword()), cursor.feedTime(), cursor.itemId(),
+                    limit + 1, safeForm.isUnreadOnly()
+            );
+        } else {
+            rows = channelItemMapper.listSubscriptionTimeline(
+                    safeContext.getWorkspaceId(),
+                    safeContext.getOperatorUserId(),
+                    safeForm.getChannelId(),
+                    safeForm.getPlatformId(),
+                    inspirationType,
+                    normalizeSearchKeyword(safeForm.getKeyword()),
+                    cursor.feedTime(),
+                    cursor.itemId(),
+                    limit + 1,
+                    safeForm.isUnreadOnly()
+            );
+        }
         boolean hasMore = rows.size() > limit;
         List<InspirationSubscriptionItemRow> pageRows = hasMore
                 ? rows.subList(0, limit)
@@ -215,7 +229,9 @@ public class InspirationSubscriptionQueryService {
                     safeContext.getOperatorUserId(),
                     cursor.itemId()
             );
-            if (cursorRow != null && cursor.feedTime().equals(cursorRow.getFeedTime())) {
+            if (cursorRow != null && cursor.feedTime().equals(cursorRow.getFeedTime())
+                    && (!safeForm.isUnreadOnly() || Boolean.TRUE.equals(cursorRow.getUnread()))
+                    && (safeForm.getChannelId() == null || safeForm.getChannelId().equals(cursorRow.getChannelId()))) {
                 for (InspirationImageMediaVO unit : readModelAssembler.imageMediaUnits(
                         safeContext,
                         toItemRow(cursorRow),
@@ -247,7 +263,8 @@ public class InspirationSubscriptionQueryService {
                     normalizeSearchKeyword(safeForm.getKeyword()),
                     candidateCursorTime,
                     candidateCursorItemId,
-                    IMAGE_CANDIDATE_BATCH_SIZE
+                    IMAGE_CANDIDATE_BATCH_SIZE,
+                    safeForm.isUnreadOnly()
             );
             if (rows.isEmpty()) {
                 exhausted = true;
@@ -425,6 +442,9 @@ public class InspirationSubscriptionQueryService {
                 .feedTime(row.getFeedTime())
                 .lastSeenTime(row.getLastSeenTime())
                 .unread(Boolean.TRUE.equals(row.getUnread()))
+                .starred(Boolean.TRUE.equals(row.getStarred()))
+                .readLater(Boolean.TRUE.equals(row.getReadLater()))
+                .note(row.getNote())
                 .build();
     }
 
@@ -721,6 +741,9 @@ public class InspirationSubscriptionQueryService {
         row.setFeedTime(detail.getFeedTime());
         row.setLastSeenTime(detail.getLastSeenTime());
         row.setUnread(detail.getUnread());
+        row.setStarred(detail.getStarred());
+        row.setReadLater(detail.getReadLater());
+        row.setNote(detail.getNote());
         return row;
     }
 

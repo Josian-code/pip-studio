@@ -62,15 +62,6 @@
   line-height: 30px;
 }
 
-.ai-tools-title p {
-  max-width: 720px;
-  margin: 6px 0 0;
-  color: var(--studio-ui-text-muted);
-  font-size: 14px;
-  font-weight: 400;
-  line-height: 20px;
-}
-
 .ai-tools-toolbar {
   display: flex;
   flex: 0 0 auto;

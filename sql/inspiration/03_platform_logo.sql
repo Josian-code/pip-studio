@@ -1763,6 +1763,7 @@ INSERT INTO tmp_platform_logo_catalog_seed VALUES
     ('thzt', 'assets/images/platform-logos/catalog/thzt.github.io-23004c0c71a5.ico'),
     ('tidb', 'assets/images/platform-logos/catalog/tidb.net-c5df51af99f8.png'),
     ('tiddlywiki', 'assets/images/platform-logos/catalog/tiddlywiki.com-982caacf432d.png'),
+    ('tieba', 'assets/images/platform-logos/catalog/https-is1-ssl.mzstatic.com-image-thumb-purple211-v4-96-12-f8-9612f80b-317e-2b91--908df8166e51.jpg'),
     ('tiktok', 'assets/images/platform-logos/catalog/tiktok.com-154cf1b733d0.png'),
     ('timednews', 'assets/images/platform-logos/catalog/timednews.com-96b8e7d7012f.png'),
     ('tingshuitz', 'assets/images/platform-logos/catalog/lswz.gov.cn-c39e557a6c37.ico'),

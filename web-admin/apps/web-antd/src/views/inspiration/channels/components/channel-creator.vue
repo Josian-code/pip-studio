@@ -582,8 +582,8 @@ onBeforeUnmount(() => {
           <FormItem html-for="admin-channel-source-url" required>
             <template #label
               ><ChannelFieldLabel
-                label="RSSHub 地址"
-                help="填写公开的 rsshub:// 订阅地址，验证来源后即可创建渠道。"
+                label="订阅地址"
+                help="填写公开的网页、RSS、Atom 或 rsshub:// 地址，验证来源后即可创建渠道。"
             /></template>
             <Input
               id="admin-channel-source-url"

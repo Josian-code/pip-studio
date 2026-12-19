@@ -24,6 +24,8 @@ export function useSubscriptionWorkspaceRuntime() {
   const followStore = useInspirationFollowStore();
   const subscriptionStore = useInspirationSubscriptionStore();
   const keyword = ref("");
+  const unreadOnly = ref(false);
+  const savedView = computed(() => routeState.value.savedView);
   const workspaceRef = ref<HTMLElement | null>(null);
   let appliedTimelineQueryKey = "";
   let initialReadDeadline = 0;
@@ -42,11 +44,18 @@ export function useSubscriptionWorkspaceRuntime() {
     || subscriptionTypeForRoute(routeState.value.type)
   );
   const imageWorkspace = computed(() => subscriptionType.value === "image");
-  const workspaceItems = computed(() => imageWorkspace.value
-    ? subscriptionStore.imageTimeline
-    : subscriptionStore.timeline);
-  const feedItems = computed(() => subscriptionStore.timeline);
-  const imageItems = computed(() => subscriptionStore.imageTimeline);
+  function matches(item: InspirationSubscriptionItem | InspirationImageMediaItem) {
+    if (unreadOnly.value && !item.unread) return false;
+    if (savedView.value === "starred") return item.starred;
+    if (savedView.value === "later") return item.readLater;
+    if (savedView.value === "notes") return Boolean(item.note);
+    return true;
+  }
+  const feedItems = computed(() => subscriptionStore.timeline.filter(matches));
+  const imageItems = computed(() => subscriptionStore.imageTimeline.filter(matches));
+  const workspaceItems = computed(() => imageWorkspace.value ? imageItems.value : feedItems.value);
+  const unreadIds = computed(() => Array.from(new Set(workspaceItems.value
+    .filter(item => item.unread && !item.archived).map(item => String(item.itemId)))));
   const workspaceLoading = computed(() => imageWorkspace.value
     ? subscriptionStore.imageTimelineLoading
     : subscriptionStore.timelineLoading);
@@ -58,27 +67,13 @@ export function useSubscriptionWorkspaceRuntime() {
     : subscriptionStore.timelineHasMore);
   const timelineRouteKey = computed(
     () =>
-      `${subscriptionStore.workspaceKey}:${routeState.value.type}:${subscriptionType.value}:${routeState.value.view}:${routeState.value.platformId || ""}:${routeState.value.channelId || ""}`
+      `${subscriptionStore.workspaceKey}:${savedView.value || ""}:${routeState.value.type}:${subscriptionType.value}:${routeState.value.view}:${routeState.value.platformId || ""}:${routeState.value.channelId || ""}`
   );
   const detailOpen = computed({
     get: () => Boolean(routeState.value.itemId),
     set: (open: boolean) => {
       if (!open) closeDetail();
     },
-  });
-  const resultLabel = computed(() => {
-    if (selectedChannel.value) return selectedChannel.value.name;
-    if (routeState.value.platformId) {
-      return workspaceItems.value[0]?.platformName || "平台订阅";
-    }
-    const labels = {
-      article: "文章订阅",
-      social: "社交媒体订阅",
-      image: "图片订阅",
-      audio: "音乐订阅",
-      video: "视频订阅",
-    };
-    return labels[subscriptionType.value || "article"];
   });
 
   const {
@@ -97,6 +92,8 @@ export function useSubscriptionWorkspaceRuntime() {
       channelId: routeState.value.channelId,
       platformId: routeState.value.platformId,
       keyword: keyword.value.trim(),
+      ...(unreadOnly.value ? { unreadOnly: true } : {}),
+      ...(savedView.value ? { savedView: savedView.value } : {}),
       limit: SUBSCRIPTION_PAGE_SIZE,
     };
   }
@@ -117,7 +114,7 @@ export function useSubscriptionWorkspaceRuntime() {
     const initial = followStore.firstPage;
     followStore.firstPage = null;
     const batch = initial && initial.channelId === String(query.channelId) && initial.type === query.inspirationType
-      && !query.keyword && !query.platformId ? initial : null;
+      && !query.savedView && !query.unreadOnly && !query.keyword && !query.platformId ? initial : null;
     const page = imageWorkspace.value
       ? await subscriptionStore.loadImageTimeline(query, batch?.type === "image" ? batch.page : undefined).catch(() => undefined)
       : await subscriptionStore.loadTimeline(query, batch && batch.type !== "image" ? batch.page : undefined).catch(() => undefined);
@@ -187,7 +184,8 @@ export function useSubscriptionWorkspaceRuntime() {
         routeState.value.channelId,
         item.itemId,
         routeState.value.platformId,
-        routeState.value.subscriptionType
+        routeState.value.subscriptionType,
+        savedView.value
       )
     );
   }
@@ -201,7 +199,8 @@ export function useSubscriptionWorkspaceRuntime() {
         routeState.value.channelId,
         undefined,
         routeState.value.platformId,
-        routeState.value.subscriptionType
+        routeState.value.subscriptionType,
+        savedView.value
       )
     );
   }
@@ -212,9 +211,17 @@ export function useSubscriptionWorkspaceRuntime() {
 
   function openOriginal(item: InspirationSubscriptionItem | InspirationImageMediaItem) {
     const url = sourceUrl(item);
-    if (url) window.open(url, "_blank", "noopener,noreferrer");
+    if (/^https?:\/\//i.test(url)) window.open(url, "_blank", "noopener,noreferrer");
   }
 
+  watch(unreadOnly, loadTimeline);
+  watch(
+    () => workspaceItems.value.length,
+    async count => {
+      if (!count && workspaceHasMore.value && !workspaceLoading.value) await loadMoreTimeline();
+    },
+    { flush: "post" }
+  );
   watch(
     timelineRouteKey,
     async () => {
@@ -234,7 +241,7 @@ export function useSubscriptionWorkspaceRuntime() {
         return;
       }
       const loaded = await subscriptionStore.loadSubscriptionDetail(itemId).catch(() => null);
-      if (loaded) {
+      if (loaded?.channelId && String(loaded.itemId) === String(routeState.value.itemId)) {
         await subscriptionStore.markItemRead(loaded.channelId, loaded.itemId).catch(() => undefined);
       }
     },
@@ -242,6 +249,10 @@ export function useSubscriptionWorkspaceRuntime() {
   );
 
   return {
+    unreadOnly,
+    savedView,
+    unreadIds,
+    markResultsRead: () => subscriptionStore.markAllRead(routeState.value.channelId, unreadIds.value),
     keyword,
     feedItems,
     imageItems,
@@ -254,7 +265,6 @@ export function useSubscriptionWorkspaceRuntime() {
     workspaceRefreshing,
     workspaceHasMore,
     detailOpen,
-    resultLabel,
     loaderRef,
     loadTimeline,
     refreshTimeline,

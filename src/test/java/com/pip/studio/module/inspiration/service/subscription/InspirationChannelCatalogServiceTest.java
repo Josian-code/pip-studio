@@ -1,6 +1,5 @@
 package com.pip.studio.module.inspiration.service.subscription;
 
-import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.module.inspiration.service.hotspot.HotspotSourceFetchService;
 import com.pip.studio.module.inspiration.model.dto.HotspotFetchResult;
 import com.pip.studio.module.inspiration.model.form.InspirationCustomSubscriptionForm;
@@ -115,12 +114,15 @@ class InspirationChannelCatalogServiceTest {
     }
 
     @Test
-    void rejectsWebsiteBeforeAnyRequest() {
+    void identifiesTheFeedAdvertisedByTheWebpage() {
         when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
         when(identityService.canonicalSourceUrl("https://example.com")).thenReturn("https://example.com");
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service().recognizeSource(context(), recognitionForm()))
-                .isInstanceOf(BusinessException.class);
-        org.mockito.Mockito.verifyNoInteractions(fetchService);
+        when(identityService.canonicalSourceUrl("https://example.com/atom")).thenReturn("https://example.com/atom");
+        when(fetchService.previewResult(any(), any(), eq(30))).thenReturn(
+                feedResult("{\"resolvedFeedUrl\":\"https://example.com/atom\",\"feedParsed\":true}"));
+        var result = service().recognizeSource(context(), recognitionForm());
+        assertThat(result.getNormalizedUrl()).isEqualTo("rsshub://rss/https%3A%2F%2Fexample.com%2Fatom");
+        assertThat(result.getSampleCount()).isOne();
     }
 
     private InspirationChannelCatalogService service() {

@@ -131,7 +131,7 @@ describe("AppMenuPanel", () => {
     }
   });
 
-  it("opens subscriptions from the all-hotlist menu with their own inspiration type", async () => {
+  it("separates hotlists, subscription timelines and individual channel actions", async () => {
     const events: string[] = [];
     const host = document.createElement("div");
     const pinia = createPinia();
@@ -226,35 +226,37 @@ describe("AppMenuPanel", () => {
 
     try {
       const typeButtons = Array.from(host.querySelectorAll<HTMLButtonElement>(".studio-inspiration-type-item"));
-      expect(typeButtons).toHaveLength(6);
       expect(typeButtons.map((button) => button.getAttribute("aria-label"))).toEqual([
-        "全部热榜",
-        "文章",
-        "社交媒体",
-        "图片",
-        "音乐",
-        "视频",
+        "全部热榜", "文章", "社交媒体", "图片", "音乐", "视频",
       ]);
-      expect(typeButtons.every((button) => button.textContent?.trim() === "")).toBe(true);
+      expect(typeButtons.every((button) => !button.textContent?.trim())).toBe(true);
+      expect(typeButtons[0]?.getAttribute("aria-current")).toBe("page");
+      expect(host.textContent).not.toMatch(/我的星标|稍后阅读|我的笔记/);
+      typeButtons[0]?.click();
+      host.querySelector<HTMLButtonElement>(".studio-inspiration-all")!.click();
+      expect(events).toEqual(["/ideas?type=hotlist", "/ideas?type=hotlist&view=subscription"]);
+      host.querySelector<HTMLButtonElement>('[aria-label="收藏"] .app-menu-item')!.click();
+      expect(events).toContain("/ideas?type=hotlist&platformId=101");
       expect(host.textContent).toContain("抖音");
       expect(host.textContent).toContain("设计平台");
       expect(host.textContent).toContain("2 个订阅频道");
       expect(host.textContent).not.toContain("设计灵感");
       expect(host.textContent).not.toContain("设计素材");
-      expect(host.textContent).toContain("视频平台");
+      expect(host.textContent).not.toContain("视频平台");
       expect(host.textContent).toContain("视频观察");
       expect(host.querySelectorAll(".studio-inspiration-platform-item")).toHaveLength(1);
-      expect(host.textContent).toContain("111 未读");
-      expect(host.querySelector(".studio-inspiration-unread")?.textContent).toBe("99+");
-      expect(host.textContent).toContain("新增订阅");
+      expect(host.querySelector(".studio-inspiration-platform-item .studio-inspiration-unread")?.textContent).toBe("99+");
+      host.querySelector<HTMLButtonElement>(".studio-inspiration-add")!.click();
+      expect(events).toContain("/ideas/discover?mode=popular");
 
-      const imageButton = typeButtons.find((button) => button.getAttribute("aria-label") === "图片");
-      imageButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-      expect(events).toContain("/ideas?type=image&view=subscription&channelId=202&platformId=301");
-
-      const videoButton = typeButtons.find((button) => button.getAttribute("aria-label") === "视频");
-      videoButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-      expect(events).toContain("/ideas?type=video&view=subscription&channelId=203&platformId=302");
+      typeButtons.slice(1).forEach((button) => button.click());
+      expect(events.slice(-5)).toEqual([
+        "/ideas?type=article&view=subscription",
+        "/ideas?type=social&view=subscription",
+        "/ideas?type=image&view=subscription",
+        "/ideas?type=audio&view=subscription",
+        "/ideas?type=video&view=subscription",
+      ]);
 
       const expandButton = host.querySelector<HTMLButtonElement>('[aria-label="展开设计平台订阅频道"]');
       expect(expandButton?.getAttribute("aria-expanded")).toBe("false");
@@ -291,7 +293,7 @@ describe("AppMenuPanel", () => {
       );
       await nextTick();
       await new Promise((resolve) => window.setTimeout(resolve, 0));
-      expect(document.body.textContent).toContain("全部已读");
+      expect(document.body.textContent).toContain("本频道 5 条标已读");
       expect(document.body.textContent).toContain("订阅设置");
       expect(document.body.textContent).toContain("取消订阅");
     } finally {

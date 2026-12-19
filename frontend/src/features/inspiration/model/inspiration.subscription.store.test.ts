@@ -29,6 +29,18 @@ function page(start: number) {
 }
 beforeEach(() => { setActivePinia(createPinia()); vi.clearAllMocks(); diskPause.nextGet = undefined; diskPause.nextPut = undefined; });
 describe("subscription store bounded history", () => {
+  it("marks only the requested list while new items arrive and keeps stars independent", async () => {
+    const store = useInspirationSubscriptionStore();
+    const item = (itemId: number) => ({ channelId: 71, itemId, unread: true }) as InspirationSubscriptionItem;
+    store.timeline = [{ ...item(501), starred: true }, item(502)];
+    vi.mocked(readAllInspirationChannels).mockResolvedValue([]);
+    const marking = store.markAllRead(undefined, ["501"]);
+    store.timeline.unshift(item(503));
+    await marking;
+    expect(store.timeline.map(row => row.unread)).toEqual([true, false, true]);
+    expect(store.timeline[1]?.starred).toBe(true);
+    expect(readAllInspirationChannels).toHaveBeenCalledWith(undefined, ["501"]);
+  });
   it("restores both directions from disk and resumes the farthest backend cursor", async () => {
     list.mockImplementation(async (query) => page(query?.cursorItemId ? Number(query.cursorItemId) + 1 : 1));
     const store = useInspirationSubscriptionStore();

@@ -204,33 +204,67 @@ class InspirationTemplateSubscriptionServiceTest {
                 .isInstanceOf(BusinessException.class);
     }
 
-    @Test
-    void canFollowAPlainUsernameWhenPreviewIsTemporarilyUnavailable() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void canFollowAPlainUsernameWhenPreviewIsTemporarilyUnavailable(boolean fx) {
         var properties = new HotspotSubscriptionProviderProperties();
         var service = service(properties);
         var template = template();
-        template.setConfigJson("""
+        template.setConfigJson(fx ? """
+                {"providerType":"fxtwitter","fxTwitterFeed":"rss","feedUrlTemplate":"https://fxtwitter.com/{handle}/feed.xml"}
+                """ : """
                 {"providerType":"rsshub","routeTemplate":"/twitter/user/:id"}
                 """);
-        template.setTemplateSchemaJson("""
+        template.setTemplateSchemaJson(fx ? """
+                {"type":"object","required":["handle"],"properties":{"handle":{"pattern":"[A-Za-z0-9_]{1,15}"},
+                "count":{"default":"20","transport":"query"},"safe":{"default":"0","transport":"query"},
+                "with_replies":{"default":"0","transport":"query"}}}
+                """ : """
                 {"type":"object","required":["id"],"properties":{"id":{"type":"string"}}}
                 """);
-        var form = form(3202L, "social", Map.of("id", "example"));
+        var form = form(3202L, "social", Map.of(fx ? "handle" : "id", "example"));
+        String original = fx ? "https://fxtwitter.com/example/feed.xml?count=20&safe=0&with_replies=0"
+                : "rsshub://twitter/user/example";
         when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
         when(channelMapper.selectById(3202L)).thenReturn(template);
         when(identityService.canonicalSourceUrl(any())).thenAnswer(call -> call.getArgument(0));
         when(fetchService.previewResult(any(), any(), eq(30)))
                 .thenThrow(new HotspotFetchEvidenceException(new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED), null, 503))
-                .thenThrow(new HotspotUpstreamRateLimitException(429, 30, ""));
+                .thenThrow(new HotspotUpstreamRateLimitException(429, 30, ""))
+                .thenThrow(new BusinessException(Code.HOTSPOT_SOURCE_EMPTY_RESULT));
 
-        assertThat(service.preview(context(), form).getStatus()).isEqualTo("feed_pending");
-        assertThat(service.preview(context(), form).getSamples()).isEmpty();
+        for (int i = 0; i < 3; i++) {
+            var preview = service.preview(context(), form);
+            assertThat(preview.getStatus()).isEqualTo("feed_pending");
+            assertThat(preview.getNormalizedUrl()).isEqualTo(original);
+            assertThat(preview.getSamples()).isEmpty();
+        }
         when(identityService.sha256(any())).thenReturn("hash");
         var expected = InspirationFollowVO.builder().followId(123L).build();
-        when(persistenceService.createOrReuseTemplateInstance(any(), eq(template), eq("rsshub://twitter/user/example"),
+        when(persistenceService.createOrReuseTemplateInstance(any(), eq(template), eq(original),
                 any(), eq("social"), any(), eq("hash"), any(), eq(form), any())).thenReturn(expected);
         assertThat(service.createSubscription(context(), form)).isSameAs(expected);
-        verify(fetchService, org.mockito.Mockito.times(2)).previewResult(any(), any(), eq(30));
+        verify(fetchService, org.mockito.Mockito.times(3)).previewResult(any(), any(), eq(30));
+    }
+
+    @Test
+    void doesNotTreatFilteredFxTimelineAsAPlainAccountWhenTheProviderFails() {
+        var service = service(new HotspotSubscriptionProviderProperties());
+        var template = template();
+        template.setConfigJson("""
+                {"providerType":"fxtwitter","fxTwitterFeed":"rss","feedUrlTemplate":"https://fxtwitter.com/{handle}/feed.xml"}
+                """);
+        template.setTemplateSchemaJson("""
+                {"type":"object","required":["handle"],"properties":{"handle":{},"safe":{"transport":"query"}}}
+                """);
+        when(workspaceService.isActiveMember(10L, 20L)).thenReturn(true);
+        when(channelMapper.selectById(3202L)).thenReturn(template);
+        when(identityService.canonicalSourceUrl(any())).thenAnswer(call -> call.getArgument(0));
+        when(fetchService.previewResult(any(), any(), eq(30)))
+                .thenThrow(new HotspotFetchEvidenceException(new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED), null, 503));
+        var form = form(3202L, "social", Map.of("handle", "example", "safe", "1"));
+        assertThatThrownBy(() -> service.preview(context(), form)).isInstanceOf(BusinessException.class)
+                .hasMessageContaining("HTTP 503").hasMessageNotContaining("参数");
     }
 
     @Test

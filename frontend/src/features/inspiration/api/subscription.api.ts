@@ -104,17 +104,17 @@ export function cancelInspirationFollow(followId: InspirationTargetId) {
 }
 
 /**
- * 推进单个订阅频道的已读游标。
+ * 只设置指定条目的已读状态。
  */
-export function readInspirationChannel(channelId: InspirationTargetId, channelItemId: InspirationTargetId) {
-  return apiPostJson<InspirationFollow>("/inspiration/follow/read", { channelId, channelItemId });
+export function readInspirationChannel(channelId: InspirationTargetId, channelItemId: InspirationTargetId, unread = false) {
+  return apiPostJson<InspirationFollow>("/inspiration/follow/read", { channelId, channelItemId, unread });
 }
 
 /**
  * 将单个频道或全部订阅按最新稳定游标标记为已读。
  */
-export function readAllInspirationChannels(channelId?: InspirationTargetId) {
-  return apiPostJson<InspirationFollow[]>("/inspiration/follow/read-all", channelId === undefined ? {} : { channelId });
+export function readAllInspirationChannels(channelId?: InspirationTargetId, itemIds?: InspirationTargetId[]) {
+  return apiPostJson<InspirationFollow[]>("/inspiration/follow/read-all", { channelId, itemIds });
 }
 
 /**

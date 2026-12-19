@@ -89,7 +89,8 @@ public class InspirationAdminSourceService {
     }
 
     public InspirationAdminSourcePreviewVO preview(InspirationAdminChannelCreateForm form) {
-        requirePublicUrl(form.getSourceUrl());
+        requirePublicUrl(com.pip.studio.module.external.hotspot.RssHubPublicFeed.subscriptionUrl(
+                identityService.canonicalSourceUrl(form.getSourceUrl())));
         if (!"rss".equals(form.getSourceMode())) {
             throw new BusinessException(Code.INSP_INVALID_ARGUMENT, "新增仅支持 RSSHub");
         }

@@ -30,6 +30,10 @@ import InspirationContentDetailDrawer from "./content/InspirationContentDetailDr
 
 const {
   keyword,
+  unreadOnly,
+  unreadIds,
+  savedView,
+  markResultsRead,
   feedItems,
   imageItems,
   workspaceRef,
@@ -40,7 +44,6 @@ const {
   workspaceRefreshing,
   workspaceHasMore,
   detailOpen,
-  resultLabel,
   loaderRef,
   loadTimeline,
   refreshTimeline,
@@ -48,6 +51,20 @@ const {
   openFeedItem,
   openOriginal,
 } = useSubscriptionWorkspaceRuntime();
+const marking = ref(false);
+async function markCurrentResults() {
+  if (marking.value || !unreadIds.value.length) return;
+  marking.value = true;
+  try {
+    await markResultsRead();
+    message.success("当前列表已标为已读");
+  } catch (error) {
+    message.error(error instanceof Error ? error.message : "标记已读失败");
+  } finally {
+    marking.value = false;
+  }
+}
+
 let progressCleanup: number;
 onMounted(() => {
   pruneSubscriptionVideoProgress();
@@ -364,7 +381,7 @@ async function adoptSubscription() {
             <AppInput
               v-model:value="keyword"
               type="search"
-              placeholder="搜索订阅标题、作者或摘要"
+              :placeholder="savedView ? '搜索标题、频道或笔记' : '搜索订阅标题、作者或摘要'"
               aria-label="搜索订阅内容"
               @keydown.enter.prevent="loadTimeline"
             />
@@ -392,32 +409,40 @@ async function adoptSubscription() {
       :aria-busy="workspaceLoading || workspaceRefreshing"
     >
       <header class="inspiration-result-head">
-        <div>
-          <span>{{ resultLabel }}</span>
-          <strong>
-            {{
-              workspaceLoading && !visibleCount
-                ? " "
-                : visibleCount
-                  ? `${visibleCount} 条`
-                  : "暂无结果"
-            }}
-          </strong>
+        <strong>
+          {{ visibleCount ? `${visibleCount} 条` : workspaceLoading ? "" : "暂无结果" }}
+        </strong>
+        <div class="flex-wrap">
+          <AppButton size="small" :type="unreadOnly ? 'primary' : 'default'" :aria-pressed="unreadOnly"
+            @click="unreadOnly = !unreadOnly">只看未读</AppButton>
+          <AppButton v-if="!savedView" size="small" :loading="marking"
+            :disabled="workspaceLoading || workspaceRefreshing || !unreadIds.length" @click="markCurrentResults">
+            全部已读
+          </AppButton>
+          <AppButton size="small" :loading="workspaceLoading || workspaceRefreshing" @click="refreshTimeline()">
+            <RefreshCw aria-hidden="true" />刷新列表
+          </AppButton>
         </div>
-        <AppButton
-          size="small"
-          :loading="workspaceLoading || workspaceRefreshing"
-          @click="refreshTimeline()"
-        >
-          <RefreshCw aria-hidden="true" />
-          刷新列表
-        </AppButton>
       </header>
 
+      <div v-if="savedView && feedItems.length" class="grid gap-3">
+        <article v-for="item in feedItems" :key="item.itemId" class="studio-card-base flex flex-wrap items-center gap-3 p-4">
+          <div class="min-w-0 flex-1">
+            <button type="button" :disabled="item.archived" class="text-left font-medium"
+              @click="openFeedItem(item)">{{ item.title }}</button>
+            <p class="text-xs opacity-70">
+              {{ item.channelName }} · {{ item.feedTime?.replace("T", " ").slice(0, 16) }}
+              <span v-if="item.archived"> · 仅保留来源</span>
+              <span v-else-if="item.unread"> · 未读</span>
+            </p>
+            <p v-if="item.note" class="mt-2 whitespace-pre-wrap break-words">{{ item.note }}</p>
+          </div>
+          <AppButton v-if="item.sourceUrl" size="small" @click="openOriginal(item)">查看原文</AppButton>
+        </article>
+      </div>
       <ImageSubscriptionFeed
-        v-if="imageWorkspace && imageItems.length"
+        v-else-if="imageWorkspace && imageItems.length"
         :items="imageItems"
-        @read="(item: InspirationImageMediaItem) => !String(item.itemId).startsWith('preview-') && item.unread !== false && subscriptionStore.markItemRead(item.channelId, item.itemId).catch(() => undefined)"
         @create="openCreation"
         @window-change="onFeedWindowChange"
         @open="openFeedItem"
@@ -428,7 +453,6 @@ async function adoptSubscription() {
         :is="activeFeedComponent"
         v-else-if="!imageWorkspace && feedItems.length"
         :items="feedItems"
-        @read="(item: InspirationSubscriptionItem) => !String(item.itemId).startsWith('preview-') && item.unread !== false && subscriptionStore.markItemRead(item.channelId, item.itemId).catch(() => undefined)"
         @create="openCreation"
         @window-change="onFeedWindowChange"
         @open="openFeedItem"
@@ -439,8 +463,8 @@ async function adoptSubscription() {
         v-else-if="!workspaceLoading && !workspaceRefreshing && !workspaceHasMore"
         class="inspiration-empty"
       >
-        <strong>还没有订阅内容</strong>
-        <p>当前频道尚未采集到内容，可以调整搜索词，或从左侧菜单新增订阅。</p>
+        <strong>{{ unreadOnly ? "没有未读内容" : savedView ? "暂无匹配的资料" : "还没有订阅内容" }}</strong>
+        <p v-if="!savedView && !unreadOnly">当前频道尚未采集到内容，可以调整搜索词，或从左侧菜单新增订阅。</p>
       </section>
 
       <div
@@ -461,7 +485,11 @@ async function adoptSubscription() {
       :show-create="true"
       :creating="adoptionBusy"
       @create="openCreation()"
-    />
+    >
+      <template v-if="readerDetail?.note" #after-heading>
+        <p class="whitespace-pre-wrap break-words">{{ readerDetail.note }}</p>
+      </template>
+    </InspirationContentDetailDrawer>
     <AppModal
       v-model:open="creationOpen"
       title="根据这条灵感创作"

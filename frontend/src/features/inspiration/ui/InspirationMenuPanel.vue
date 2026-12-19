@@ -28,7 +28,12 @@ import {
 } from "@/shared/ui";
 import { appMessage as message } from "@/shared/lib/notification";
 import { PlatformAvatar } from "@/entities/platform";
-import { inspirationMenuPath, normalizeInspirationRoute, type InspirationRouteState } from "../model/route-state";
+import {
+  inspirationMenuPath,
+  normalizeInspirationRoute,
+  subscriptionTypeForRoute,
+  type InspirationRouteState,
+} from "../model/route-state";
 import { useInspirationStore } from "../model/inspiration.store";
 import { useInspirationFollowStore } from "../model/inspiration.follow.store";
 import { useInspirationSubscriptionStore } from "../model/inspiration.subscription.store";
@@ -49,7 +54,6 @@ interface SubscriptionPlatformGroup {
   channelCount: number;
   channelId?: InspirationTargetId | undefined;
   channels: InspirationFollow[];
-  customSource: boolean;
   category?: string | undefined;
   iconSourceUrl?: string | undefined;
   key: string;
@@ -96,20 +100,23 @@ const inspirationTypeItems = [
   { key: "video", label: "视频", icon: Video },
 ] satisfies Array<{ key: InspirationRouteType; label: string; icon: unknown }>;
 
+const activeType = computed(() => {
+  const { type, view, savedView } = inspirationRoute.value;
+  if (view === "discover" || savedView || (view === "subscription" && type === "hotlist")) return;
+  return type;
+});
+const allSubscriptionsActive = computed(() => {
+  const { type, view, channelId, platformId, savedView, subscriptionType } = inspirationRoute.value;
+  return view === "subscription" && type === "hotlist" && !channelId && !platformId && !savedView && !subscriptionType;
+});
+
 const hotlistFollows = computed(() =>
   followStore.follows.filter((item) => item.followScene === "hotlist" && item.targetType === "platform")
 );
-const visibleSubscriptionFollows = computed(() => {
-  const type = inspirationRoute.value.type;
-  return followStore.follows.filter(
-    (item) => item.followScene === "subscription" && (type === "hotlist" || item.inspirationType === type)
-  );
-});
-const totalSubscriptionUnread = computed(() =>
-  visibleSubscriptionFollows.value
-    .filter((item) => !item.hideFromTimeline)
-    .reduce((total, item) => total + Number(item.unreadCount || 0), 0)
+const visibleSubscriptionFollows = computed(() =>
+  followStore.subscriptionsByType(subscriptionTypeForRoute(inspirationRoute.value.type))
 );
+
 function buildSubscriptionPlatformGroups(follows: InspirationFollow[]): SubscriptionPlatformGroup[] {
   const groups = new Map<string, SubscriptionPlatformGroup>();
   follows.forEach((item) => {
@@ -136,7 +143,6 @@ function buildSubscriptionPlatformGroups(follows: InspirationFollow[]): Subscrip
       channelCount: 1,
       channelId: category || platformId ? undefined : channelId,
       channels: [item],
-      customSource: !platformId && Boolean(item.customSource),
       category,
       iconSourceUrl: item.iconSourceUrl,
       key,
@@ -168,39 +174,17 @@ const activeSubscriptionGroupKey = computed(() => {
 });
 
 function inspirationTypePath(type: InspirationRouteType) {
-  if (type !== "hotlist" && !props.selectionOnly) {
-    const firstChannel = followStore.subscriptionsByType(type)[0];
-    if (firstChannel) return subscriptionChannelPathForType(firstChannel, type);
-  }
   return inspirationMenuPath(type, {
     view: type === "hotlist" ? "hotlist" : "subscription",
   });
 }
 
 function hotlistFollowPath(item: InspirationFollow) {
-  return item.targetType === "platform"
-    ? inspirationMenuPath("hotlist", {
-        platformId: item.platformId || item.targetId,
-        view: "hotlist",
-      })
-    : inspirationMenuPath("hotlist", {
-        channelId: item.channelId || item.targetId,
-        view: "hotlist",
-      });
-}
-
-function subscriptionFollowPath(item: SubscriptionPlatformGroup) {
-  const firstChannel = item.channels[0];
-  return firstChannel
-    ? subscriptionChannelPath(firstChannel)
-    : inspirationMenuPath(inspirationRoute.value.type, { view: "subscription" });
+  return inspirationMenuPath("hotlist", { platformId: item.platformId || item.targetId });
 }
 
 function subscriptionChannelPath(item: InspirationFollow) {
-  return subscriptionChannelPathForType(item, inspirationRoute.value.type);
-}
-
-function subscriptionChannelPathForType(item: InspirationFollow, type: InspirationRouteType) {
+  const type = inspirationRoute.value.type;
   const keepHotlistType = type === "hotlist";
   const subscriptionType: InspirationContentType | undefined =
     item.inspirationType === "hotlist" ? undefined : item.inspirationType;
@@ -221,12 +205,8 @@ function isHotlistFollowActive(item: InspirationFollow) {
 }
 
 function isSubscriptionPlatformActive(item: SubscriptionPlatformGroup) {
-  const firstChannel = item.channels[0];
-  return (
-    inspirationRoute.value.view === "subscription" &&
-    Boolean(firstChannel) &&
-    String(inspirationRoute.value.channelId || "") === String(firstChannel?.channelId || firstChannel?.targetId)
-  );
+  return activeSubscriptionGroupKey.value === item.key &&
+    (!inspirationRoute.value.channelId || !isSubscriptionGroupExpanded(item));
 }
 
 function isSubscriptionChannelActive(item: InspirationFollow) {
@@ -255,14 +235,7 @@ function openSubscriptionGroup(item: SubscriptionPlatformGroup) {
   if ((item.channelCount > 1 || item.category) && !expandedSubscriptionGroups.value.has(item.key)) {
     expandedSubscriptionGroups.value = new Set([...expandedSubscriptionGroups.value, item.key]);
   }
-  emit("nav-click", subscriptionFollowPath(item));
-}
-
-function isActiveSubscription(item: InspirationFollow) {
-  return (
-    inspirationRoute.value.view === "subscription" &&
-    String(inspirationRoute.value.channelId || "") === String(item.channelId || item.targetId)
-  );
+  emit("nav-click", subscriptionChannelPath(item.channels[0]!));
 }
 
 function movedSubscriptionPath(item: InspirationFollow, type: InspirationContentType) {
@@ -325,7 +298,7 @@ function subscriptionContextItems(item: InspirationFollow): AppContextMenuOption
   return [
     {
       key: "read-all",
-      label: "全部已读",
+      label: "本频道 " + Number(item.unreadCount || 0) + " 条标已读",
       icon: CheckCheck,
       disabled: Number(item.unreadCount || 0) <= 0,
     },
@@ -371,7 +344,7 @@ async function confirmMoveSubscription() {
     await followStore.updateSubscription(item.followId, moveType.value, moveSettings.value);
     moveModalOpen.value = false;
     message.success("订阅设置已保存");
-    if (isActiveSubscription(item)) {
+    if (isSubscriptionChannelActive(item)) {
       emit("nav-click", movedSubscriptionPath(item, moveType.value));
     }
   } catch (error) {
@@ -384,7 +357,7 @@ async function confirmMoveSubscription() {
 async function confirmCancelSubscription() {
   const item = selectedSubscription.value;
   if (!item || subscriptionActionLoading.value) return;
-  const active = isActiveSubscription(item);
+  const active = isSubscriptionChannelActive(item);
   subscriptionActionLoading.value = true;
   try {
     await followStore.cancelFollow(item.followId);
@@ -436,9 +409,9 @@ watch(
         <AppTooltip v-for="item in inspirationTypeItems" :key="item.key" :title="item.label" placement="bottom">
           <AppMenuItem
             class="studio-inspiration-type-item"
-            :class="{ active: inspirationRoute.type === item.key }"
+            :active="activeType === item.key"
             :aria-label="item.label"
-            :aria-current="inspirationRoute.type === item.key ? 'page' : undefined"
+            :aria-current="activeType === item.key ? 'page' : undefined"
             @click="emit('nav-click', inspirationTypePath(item.key))"
           >
             <component :is="item.icon" aria-hidden="true" />
@@ -447,17 +420,16 @@ watch(
       </AppMenu>
     </section>
 
-    <section class="studio-inspiration-menu-section" aria-label="收藏">
+    <section v-if="hotlistFollows.length" class="studio-inspiration-menu-section" aria-label="收藏">
       <div class="studio-inspiration-menu-section-head">
-        <span>收藏</span>
-        <small>{{ hotlistFollows.length }}</small>
+        <span>热榜收藏</span>
       </div>
-      <AppMenu v-if="hotlistFollows.length" class="studio-inspiration-follow-list">
+      <AppMenu class="studio-inspiration-follow-list">
         <AppMenuItem
           v-for="item in hotlistFollows"
           :key="item.followId"
           class="studio-inspiration-follow-item"
-          :class="{ active: isHotlistFollowActive(item) }"
+          :active="isHotlistFollowActive(item)"
           @click="emit('nav-click', hotlistFollowPath(item))"
         >
           <PlatformAvatar :name="item.name" :src="item.iconSourceUrl" size="small" />
@@ -467,14 +439,20 @@ watch(
           </span>
         </AppMenuItem>
       </AppMenu>
-      <p v-else class="studio-inspiration-menu-empty">收藏的热榜平台会显示在这里。</p>
     </section>
 
-    <section class="studio-inspiration-menu-section studio-inspiration-subscription-section" aria-label="订阅">
+    <section class="studio-inspiration-menu-section" aria-label="订阅">
       <div class="studio-inspiration-menu-section-head">
-        <span>订阅</span>
-        <small v-if="totalSubscriptionUnread">{{ totalSubscriptionUnread }} 未读</small>
-        <small v-else>{{ subscriptionPlatformGroups.length }}</small>
+        <span v-if="selectionOnly">订阅</span>
+        <button
+          v-else
+          type="button"
+          class="studio-inspiration-all"
+          :aria-current="allSubscriptionsActive ? 'page' : undefined"
+          @click="emit('nav-click', inspirationMenuPath('hotlist', { view: 'subscription' }))"
+        >
+          全部订阅
+        </button>
       </div>
       <AppButton
         v-if="!selectionOnly"
@@ -485,15 +463,19 @@ watch(
         <CirclePlus aria-hidden="true" />
         新增订阅
       </AppButton>
-      <AppMenuItem v-if="selectionOnly" class="studio-inspiration-follow-item"
+      <AppMenuItem
+        v-else
+        class="w-full"
         :active="inspirationRoute.view === 'subscription' && !inspirationRoute.channelId && !inspirationRoute.platformId"
-        @click="emit('nav-click', inspirationMenuPath(inspirationRoute.type, { view: 'subscription' }))">全部订阅</AppMenuItem>
+        @click="emit('nav-click', inspirationMenuPath(inspirationRoute.type, { view: 'subscription' }))"
+      >
+        全部订阅
+      </AppMenuItem>
       <AppMenu v-if="subscriptionPlatformGroups.length" class="studio-inspiration-follow-list">
         <div v-for="item in subscriptionPlatformGroups" :key="item.key" class="studio-inspiration-subscription-group">
           <div
             v-if="item.category || (item.platformId && item.channelCount > 1)"
             class="studio-inspiration-subscription-platform"
-            :class="{ active: isSubscriptionPlatformActive(item) }"
           >
             <button
               type="button"
@@ -541,9 +523,6 @@ watch(
               />
               <span class="studio-inspiration-follow-copy">
                 <strong>{{ item.channels[0]?.name || item.name }}</strong>
-                <small>
-                  {{ item.category || (item.platformId ? item.name : item.customSource ? "自定义 RSS" : "RSS 频道") }}
-                </small>
               </span>
               <span v-if="item.unreadCount" class="studio-inspiration-unread">{{ unreadLabel(item.unreadCount) }}</span>
             </AppMenuItem>

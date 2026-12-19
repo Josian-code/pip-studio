@@ -30,10 +30,7 @@ const planningItems = [
     <section class="geo-page" aria-labelledby="geo-page-title">
       <header class="geo-page__header">
         <h1 id="geo-page-title">GEO</h1>
-        <p>
-          账号资源投放模块预留。后续用于把平台自有或授权账号资源、客户投放需求、内容审核、执行记录和数据复盘串起来。
-        </p>
-      </header>
+        </header>
 
       <section class="geo-placeholder-card studio-card-base" aria-label="GEO 模块规划">
         <div class="geo-placeholder-card__main">

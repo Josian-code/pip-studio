@@ -71,20 +71,31 @@ function resetWindow(store: object, scope: FeedWindowScope) {
   else value.imageTimeline = new SubscriptionItemWindow();
 }
 
-async function markWindowItemsRead(store: InspirationSubscriptionState, channelId?: InspirationTargetId, itemId?: InspirationTargetId) {
+type ItemPatch = { unread: boolean };
+
+async function patchWindowItems(
+  store: InspirationSubscriptionState,
+  patch: ItemPatch,
+  channelId?: InspirationTargetId,
+  itemIds?: InspirationTargetId[]
+) {
+  const workspace = store.workspaceKey;
   const active = windows(store);
-  const markRead = <T extends InspirationSubscriptionItem | InspirationImageMediaItem>(item: T): T =>
+  const ids = itemIds && new Set(itemIds.map(String));
+  const apply = <T extends InspirationSubscriptionItem | InspirationImageMediaItem>(item: T): T =>
     (channelId === undefined || String(item.channelId) === String(channelId))
-      && (itemId === undefined || String(item.itemId) === String(itemId))
-      && item.unread !== false ? { ...item, unread: false } : item;
+      && (!ids || ids.has(String(item.itemId))) ? { ...item, ...patch } : item;
+  if (store.subscriptionDetail) store.subscriptionDetail = apply(store.subscriptionDetail);
   await Promise.all([
     active.timeline.run(async () => {
-      store.timeline = store.timeline.map(markRead);
-      await active.timeline.updateArchived(markRead);
+      if (workspace !== store.workspaceKey) return;
+      store.timeline = store.timeline.map(apply);
+      await active.timeline.updateArchived(apply);
     }),
     active.imageTimeline.run(async () => {
-      store.imageTimeline = store.imageTimeline.map(markRead);
-      await active.imageTimeline.updateArchived(markRead);
+      if (workspace !== store.workspaceKey) return;
+      store.imageTimeline = store.imageTimeline.map(apply);
+      await active.imageTimeline.updateArchived(apply);
     }),
   ]);
 }
@@ -503,8 +514,9 @@ export const useInspirationSubscriptionStore = defineStore("inspiration-subscrip
         const detail = await getInspirationSubscriptionDetail(itemId);
         if (isCurrentRequest(this, "detail", requestVersion)) {
           this.subscriptionDetail = detail;
+          return detail;
         }
-        return detail;
+        return null;
       } catch (error) {
         if (isCurrentRequest(this, "detail", requestVersion)) {
           this.subscriptionDetail = null;
@@ -526,29 +538,25 @@ export const useInspirationSubscriptionStore = defineStore("inspiration-subscrip
       this.subscriptionDetailLoading = false;
     },
 
-    /** 推进单频道已读游标，并同步菜单和当前内容视图。 */
-    async markItemRead(channelId: InspirationTargetId, itemId: InspirationTargetId) {
+    async markItemRead(channelId: InspirationTargetId, itemId: InspirationTargetId, unread = false) {
       const workspaceKey = this.workspaceKey;
-      const follow = await readInspirationChannel(channelId, itemId);
+      const follow = unread
+        ? await readInspirationChannel(channelId, itemId, true)
+        : await readInspirationChannel(channelId, itemId);
       if (workspaceKey !== this.workspaceKey) return;
       useInspirationFollowStore().upsertFollow(follow);
-      if (
-        this.subscriptionDetail
-        && String(this.subscriptionDetail.channelId) === String(channelId)
-        && String(this.subscriptionDetail.itemId) === String(itemId)
-      ) {
-        this.subscriptionDetail.unread = false;
-      }
-      await markWindowItemsRead(this, channelId, itemId);
+      await patchWindowItems(this, { unread }, channelId, [itemId]);
     },
 
-    /** 将单个频道或全部订阅按频道标记为已读。 */
-    async markAllRead(channelId?: InspirationTargetId) {
+    async markAllRead(channelId?: InspirationTargetId, itemIds?: InspirationTargetId[]) {
+      if (itemIds && !itemIds.length) return;
       const workspaceKey = this.workspaceKey;
-      const follows = await readAllInspirationChannels(channelId);
+      const follows = itemIds
+        ? await readAllInspirationChannels(channelId, itemIds)
+        : await readAllInspirationChannels(channelId);
       if (workspaceKey !== this.workspaceKey) return;
       useInspirationFollowStore().replaceFollows(follows);
-      await markWindowItemsRead(this, channelId);
+      await patchWindowItems(this, { unread: false }, channelId, itemIds);
     },
   },
 });

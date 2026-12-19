@@ -21,11 +21,13 @@ describe("subscription OPML export", () => {
       hideFromTimeline: true,
       sourceKind: "rss",
     };
-    const xml = subscriptionOpml([follow, { ...follow, sourceUrl: "https://example.com/feed" }]);
+    const native = "https://example.com/atom.xml?lang=zh&tag=a%2Bb";
+    const xml = subscriptionOpml([follow, { ...follow, sourceUrl: "rsshub://rss/" + encodeURIComponent(native) }]);
     const document = new DOMParser().parseFromString(xml, "text/xml");
     expect(document.querySelector("parsererror")).toBeNull();
     const entries = document.querySelectorAll('outline[type="rss"]');
-    expect(entries).toHaveLength(1);
+    expect(entries).toHaveLength(2);
+    expect(entries[1]?.getAttribute("xmlUrl")).toBe(native);
     expect(entries[0]?.getAttribute("xmlUrl")).toBe(follow.sourceUrl);
     expect(entries[0]?.getAttribute("title")).toBe(follow.name);
     expect(entries[0]?.parentElement?.getAttribute("text")).toBe("Research");

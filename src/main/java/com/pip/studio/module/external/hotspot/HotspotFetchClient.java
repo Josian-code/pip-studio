@@ -338,7 +338,21 @@ public class HotspotFetchClient {
      */
     public HotspotFetchResult fetchFeed(HotspotFetchChannelDTO channel, int limit) {
         HotspotFetchChannelDTO safeChannel = safeChannel(channel);
-        return observeParse("rss", () -> feedAdapter.fetch(safeChannel, safeLimit(limit)));
+        String route = JsonPayloads.parseJson(safeChannel.rawConfigJson()).path("route").asText("");
+        if (route.startsWith(RssHubPublicFeed.HTML)) {
+            validateExternalFetchUri(RssHubPublicFeed.target(route), "");
+        }
+        try {
+            return observeParse("rss", () -> feedAdapter.fetch(safeChannel, safeLimit(limit)));
+        } catch (HotspotFetchEvidenceException failure) {
+            if (route.startsWith(RssHubPublicFeed.HTML) && failure.statusCode() == 503
+                    && new String(failure.evidencePayload().payloadBytes(), java.nio.charset.StandardCharsets.UTF_8)
+                        .contains("ALLOW_USER_SUPPLY_UNSAFE_DOMAIN")) {
+                throw new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED,
+                        "当前 RSSHub 实例未开启网页转换。请先在添加来源中自动识别网页，或使用网站提供的 RSS 地址。");
+            }
+            throw failure;
+        }
     }
 
     /** 完整成功时只释放当前线程的响应引用，不复制失败证据。 */
@@ -728,8 +742,8 @@ public class HotspotFetchClient {
             throw new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED, "热点渠道 URL 只允许 http/https");
         }
         String host = JsonPayloads.valueOrEmpty(uri.getHost()).trim();
-        if (host.isBlank()) {
-            throw new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED, "热点渠道 URL 缺少 host");
+        if (host.isBlank() || uri.getRawUserInfo() != null) {
+            throw new BusinessException(Code.HOTSPOT_SOURCE_REQUEST_FAILED, "热点渠道 URL 主机无效或含有凭据");
         }
         if (!allowPrivateNetwork
                 && resolvesToBlockedAddress(host)

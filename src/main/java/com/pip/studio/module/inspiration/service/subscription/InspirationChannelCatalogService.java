@@ -21,6 +21,7 @@ import com.pip.studio.module.workspace.service.WorkspaceService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import com.pip.studio.module.external.hotspot.RssHubPublicFeed;
 import java.net.URI;
 import java.util.List;
 import java.util.Set;
@@ -55,7 +56,7 @@ public class InspirationChannelCatalogService {
                 VALIDATION_SAMPLE_LIMIT
         );
         int sampleCount = result == null || result.items() == null ? 0 : result.items().size();
-        if (sampleCount <= 0 && !parsedFeed(result)) {
+        if (sampleCount <= 0 && (!parsedFeed(result) || feed.normalizedUrl().startsWith("rsshub://rsshub/transform/html/"))) {
             throw new BusinessException(Code.HOTSPOT_SOURCE_EMPTY_RESULT);
         }
         ValidatedFeed validatedFeed = validatedFeed(feed, result);
@@ -94,8 +95,17 @@ public class InspirationChannelCatalogService {
                 fetchChannel(feed),
                 VALIDATION_SAMPLE_LIMIT
         );
+        if (result != null) {
+            var candidates = JsonPayloads.parseJson(result.diagnosticJson()).path("feedChoices");
+            if (candidates.isArray() && candidates.size() > 1) {
+                var choices = new java.util.ArrayList<String>();
+                candidates.forEach(candidate -> choices.add(candidate.asText()));
+                return InspirationSourceRecognitionVO.builder().status("choose_feed")
+                        .feedChoices(choices).message("请选择要预览的订阅源").sampleCount(0).build();
+            }
+        }
         int sampleCount = result == null || result.items() == null ? 0 : result.items().size();
-        if (sampleCount <= 0 && !parsedFeed(result)) {
+        if (sampleCount <= 0 && (!parsedFeed(result) || feed.normalizedUrl().startsWith("rsshub://rsshub/transform/html/"))) {
             throw new BusinessException(Code.HOTSPOT_SOURCE_EMPTY_RESULT);
         }
         ValidatedFeed validatedFeed = validatedFeed(feed, result);
@@ -128,7 +138,8 @@ public class InspirationChannelCatalogService {
         HotspotFetchResult validation = sourceFetchService.previewResult(safeContext, fetchChannel(feed),
                 VALIDATION_SAMPLE_LIMIT
         );
-        if (validation == null || (validation.items().isEmpty() && !parsedFeed(validation))) {
+        if (validation == null || (validation.items().isEmpty() && (!parsedFeed(validation)
+                || feed.normalizedUrl().startsWith("rsshub://rsshub/transform/html/")))) {
             throw new BusinessException(Code.HOTSPOT_SOURCE_EMPTY_RESULT);
         }
         ValidatedFeed validatedFeed = validatedFeed(feed, validation);
@@ -144,7 +155,12 @@ public class InspirationChannelCatalogService {
     }
 
     private ValidatedFeed validatedFeed(CustomFeed feed, HotspotFetchResult result) {
-        return new ValidatedFeed(feed.normalizedUrl(), metadata(result, "homeUrl"));
+        String url = feed.normalizedUrl();
+        if (url.startsWith("rsshub://rss/")) {
+            String target = JsonPayloads.parseJson(result.diagnosticJson()).path("resolvedFeedUrl").asText("");
+            if (!target.isBlank()) url = RssHubPublicFeed.subscriptionUrl(identityService.canonicalSourceUrl(target));
+        }
+        return new ValidatedFeed(url, metadata(result, "homeUrl"));
     }
 
     private HotspotFetchChannelDTO fetchChannel(CustomFeed feed) {
@@ -168,14 +184,13 @@ public class InspirationChannelCatalogService {
     }
 
     private CustomFeed normalizeForm(InspirationCustomSubscriptionForm form) {
-        String url = identityService.canonicalSourceUrl(form == null ? "" : form.getUrl());
+        String url = RssHubPublicFeed.subscriptionUrl(identityService.canonicalSourceUrl(form == null ? "" : form.getUrl()));
         URI uri;
         try {
             uri = URI.create(url);
         } catch (Exception ex) {
             throw new BusinessException(Code.PARAM_VERIFY_FAILED);
         }
-        String scheme = clean(uri.getScheme()).toLowerCase();
         HotspotSubscriptionProviderProperties.sourceConfig(url, "");
         String normalizedUrl = url;
         String type = clean(form == null ? "" : form.getInspirationType()).toLowerCase();

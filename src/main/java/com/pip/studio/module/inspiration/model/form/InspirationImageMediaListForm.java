@@ -12,6 +12,8 @@ public class InspirationImageMediaListForm {
 
     private Long channelId;
     private Long platformId;
+
+    private boolean unreadOnly;
     private String keyword;
     private String cursorFeedTime;
     private Long cursorItemId;

@@ -214,6 +214,21 @@ class FeedHotspotAdapter {
             diagnostic.putObject("feedParser").put("selectedEngine", "fxtwitter");
             return HotspotFetchResult.httpSuccess(safeChannel, items, "", false, diagnostic.toString(), response);
         }
+        if ("custom-rss-validation".equals(safeChannel.sourceKey())
+                && JsonPayloads.parseJson(safeChannel.rawConfigJson()).path("route").asText().startsWith(RssHubPublicFeed.FEED)) {
+            List<String> discovered = RssHubPublicFeed.discover(response);
+            if (discovered.size() > 1) {
+                ObjectNode diagnostic = JsonPayloads.objectNode();
+                var choices = diagnostic.putArray("feedChoices");
+                discovered.forEach(choices::add);
+                return HotspotFetchResult.httpSuccess(safeChannel, List.of(), "", false, diagnostic.toString(), response);
+            }
+            if (!discovered.isEmpty()) {
+                var feed = JsonPayloads.objectNode().put("feedUrl", discovered.getFirst()).put("sourceName", config.sourceName());
+                return fetchFeed(new HotspotFetchChannelDTO(safeChannel.sourceKey(), config.sourceName(), "rss", "",
+                        feed.toString(), safeChannel.sourceTimezone(), "", 0, 0), limit);
+            }
+        }
         PreparedFeedPayload payload = prepareXmlFeedPayload(response);
         var parsed = RomeHotspotFeedParser.parsePrimaryDetails(
                 payload.payloadBytes(), payload.contentType(), config.sourceName(), config.referer(),

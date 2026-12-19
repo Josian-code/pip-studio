@@ -36,14 +36,6 @@
   line-height: 24px;
 }
 
-.works-title-block p {
-  margin: 0;
-  color: var(--studio-ui-muted, #6e6e73);
-  font-size: 14px;
-  font-weight: 400;
-  line-height: 20px;
-}
-
 .works-library-actions {
   display: flex;
   align-items: center;
@@ -444,15 +436,8 @@
 
 .works-section-head {
   display: flex;
-  min-height: 32px;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.works-section-head > div {
-  display: grid;
-  gap: 2px;
+  gap: 6px;
 }
 
 .works-section-head strong {
@@ -479,13 +464,6 @@
   font-size: 12px;
   font-style: normal;
   font-weight: 600;
-  line-height: 16px;
-}
-
-.works-section-head span {
-  color: var(--studio-ui-muted, #6e6e73);
-  font-size: 12px;
-  font-weight: 400;
   line-height: 16px;
 }
 

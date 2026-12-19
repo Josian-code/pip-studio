@@ -2,14 +2,13 @@
 import "./InspirationWorkspaceView.css";
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { ArrowUp, Check, FolderInput, Trash2 } from "lucide-vue-next";
+import { ArrowUp, FolderInput, Trash2 } from "lucide-vue-next";
 
 import { AppButton, AppConfirmModal, AppModal, AppSelect, AppTooltip } from "@/shared/ui";
 import { appMessage as message } from "@/shared/lib/notification";
 import IdeasRouteView from "../hotspot/ui/IdeasRouteView.vue";
-import { inspirationMenuPath, normalizeInspirationRoute } from "../model/route-state";
+import { savedViews, inspirationMenuPath, normalizeInspirationRoute } from "../model/route-state";
 import { useInspirationFollowStore } from "../model/inspiration.follow.store";
-import { useInspirationSubscriptionStore } from "../model/inspiration.subscription.store";
 import type { InspirationContentType, InspirationRouteType } from "../api";
 import SubscriptionDiscoverView from "./SubscriptionDiscoverView.vue";
 import SubscriptionWorkspace from "./SubscriptionWorkspace.vue";
@@ -19,7 +18,6 @@ import type { InspirationSubscriptionSettings } from "../api";
 const route = useRoute();
 const router = useRouter();
 const followStore = useInspirationFollowStore();
-const subscriptionStore = useInspirationSubscriptionStore();
 const moveModalOpen = ref(false);
 const moveType = ref<InspirationContentType>("article");
 const moveSettings = ref<InspirationSubscriptionSettings>({});
@@ -27,7 +25,6 @@ const subscriptionCategories = computed(() => [
   ...new Set(followStore.follows.map((item) => item.category || "").filter(Boolean)),
 ]);
 const moveLoading = ref(false);
-const readAllLoading = ref(false);
 const cancelConfirmOpen = ref(false);
 const cancelLoading = ref(false);
 const showBackToTop = ref(false);
@@ -67,11 +64,11 @@ const selectedSubscriptionPlatform = computed(() => {
   );
   if (!channels.length) return null;
   return {
-    channelCount: channels.length,
     name: channels[0]?.platformName || channels[0]?.name || "订阅平台",
   };
 });
 const pageTitle = computed(() => {
+  if (routeState.value.savedView) return savedViews[routeState.value.savedView];
   if (isDiscoveryView.value) return "新增订阅";
   if (selectedChannel.value) return selectedChannel.value.name;
   if (selectedSubscriptionPlatform.value) return selectedSubscriptionPlatform.value.name;
@@ -85,24 +82,6 @@ const pageTitle = computed(() => {
   };
   return labels[routeState.value.type];
 });
-const pageDescription = computed(() => {
-  if (isDiscoveryView.value) return "按订阅类型进入平台，再选择平台下的 RSS 频道或添加公开 RSS。";
-  if (selectedChannel.value) {
-    return selectedChannel.value.description || selectedChannel.value.platformName || "订阅时间流";
-  }
-  if (selectedSubscriptionPlatform.value) {
-    return `聚合展示该平台下已订阅的 ${selectedSubscriptionPlatform.value.channelCount} 个 RSS 频道。`;
-  }
-  return "按发布时间混合展示已关注频道的新内容，不生成虚假排名和热度。";
-});
-const activeFollowCount = computed(
-  () => followStore.follows.filter((item) => item.followScene === "subscription").length
-);
-const hasUnreadSubscriptions = computed(() => {
-  if (selectedChannel.value) return Number(selectedChannel.value.unreadCount || 0) > 0;
-  return followStore.follows.some((item) => item.followScene === "subscription" && Number(item.unreadCount || 0) > 0);
-});
-
 function contentType(value: unknown): InspirationContentType {
   const type = String(value || "");
   return ["article", "social", "image", "audio", "video"].includes(type) ? (type as InspirationContentType) : "article";
@@ -142,20 +121,6 @@ async function confirmMoveSubscription() {
     message.error(error instanceof Error ? error.message : "订阅分类更新失败");
   } finally {
     moveLoading.value = false;
-  }
-}
-
-async function markPageReadAll() {
-  if (readAllLoading.value) return;
-  const channelId = selectedChannel.value?.channelId || selectedChannel.value?.targetId;
-  readAllLoading.value = true;
-  try {
-    await subscriptionStore.markAllRead(channelId);
-    message.success(channelId ? "当前频道已全部标记为已读" : "全部订阅已标记为已读");
-  } catch (error) {
-    message.error(error instanceof Error ? error.message : "标记全部已读失败");
-  } finally {
-    readAllLoading.value = false;
   }
 }
 
@@ -205,23 +170,13 @@ onBeforeUnmount(() => {
           <h1>{{ pageTitle }}</h1>
           <span v-if="selectedChannel?.customSource">自定义 RSS</span>
         </div>
-        <p>{{ pageDescription }}</p>
       </div>
 
-      <div class="inspiration-workspace-actions">
-        <AppButton v-if="isSubscriptionView && selectedChannel" :icon="FolderInput" @click="openMoveModal">
+      <div v-if="isSubscriptionView && selectedChannel" class="inspiration-workspace-actions">
+        <AppButton :icon="FolderInput" @click="openMoveModal">
           订阅设置
         </AppButton>
-        <AppButton
-          v-if="isSubscriptionView && activeFollowCount"
-          :disabled="!hasUnreadSubscriptions"
-          :loading="readAllLoading"
-          @click="markPageReadAll"
-        >
-          <Check aria-hidden="true" />
-          全部已读
-        </AppButton>
-        <AppButton v-if="isSubscriptionView && selectedChannel" danger :icon="Trash2" @click="cancelConfirmOpen = true">
+        <AppButton danger :icon="Trash2" @click="cancelConfirmOpen = true">
           取消订阅
         </AppButton>
       </div>

@@ -199,7 +199,6 @@ watch(
     <header class="model-workspace-header">
       <div>
         <h2>{{ activeModelTypeMeta.label }}</h2>
-        <p>{{ activeModelTypeMeta.description }}</p>
       </div>
     </header>
 

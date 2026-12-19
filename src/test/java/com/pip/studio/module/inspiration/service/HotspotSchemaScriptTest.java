@@ -30,11 +30,12 @@ class HotspotSchemaScriptTest {
             "tb_inspiration_industry",
             "tb_inspiration_industry_relation",
             "tb_inspiration_config_profile",
-            "tb_inspiration_user_follow"
+            "tb_inspiration_user_follow",
+            "tb_inspiration_user_item_state"
     );
 
     /**
-     * 20 号方案允许增加、但不计入十张业务表的最小技术状态表。
+     * 20 号方案允许增加、但不计入十一张业务表的最小技术状态表。
      */
     private static final Set<String> TECHNICAL_TABLES = Set.of(
             "tb_inspiration_websub_subscription"
@@ -132,7 +133,7 @@ class HotspotSchemaScriptTest {
     }
 
     @Test
-    void schemaCreatesExactlyTenBusinessTablesAndDeclaredTechnicalTables() throws Exception {
+    void schemaCreatesExactlyElevenBusinessTablesAndDeclaredTechnicalTables() throws Exception {
         String schemaSql = schemaSql();
         Set<String> expectedTables = new HashSet<>(TARGET_TABLES);
         expectedTables.addAll(TECHNICAL_TABLES);
@@ -544,7 +545,7 @@ class HotspotSchemaScriptTest {
     }
 
     @Test
-    void systemSchemaCheckUsesTheFinalTenTableContract() throws Exception {
+    void systemSchemaCheckUsesTheInspirationTableContract() throws Exception {
         String systemCheckSql = Files.readString(Path.of("sql/system/01_schema.sql"));
         String codeTables = valuesClause(systemCheckSql, "code_tables");
         String tenantTables = valuesClause(systemCheckSql, "required_tenant_tables");

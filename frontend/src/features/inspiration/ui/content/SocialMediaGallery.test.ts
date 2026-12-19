@@ -293,7 +293,7 @@ describe("SocialMediaGallery", () => {
     host.querySelector<HTMLElement>(".inspiration-social-post")?.click();
     host.querySelector<HTMLElement>("article")?.click();
     expect(host.querySelector("article")?.getAttribute("role")).not.toBe("button");
-    expect(read).toHaveBeenCalledWith(expect.objectContaining({ itemId: 501 }));
+    expect(read).not.toHaveBeenCalled();
     expect(open).toHaveBeenCalledTimes(2);
     expect(open).toHaveBeenCalledWith(expect.objectContaining({ itemId: 501 }));
   });

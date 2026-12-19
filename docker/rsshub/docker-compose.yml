@@ -13,6 +13,8 @@ services:
       CACHE_TYPE: redis
       # RSSHub 使用独立 Redis DB，避免与 Pip Studio 业务缓存混用 key。
       REDIS_URL: redis://:pip_studio_redis_change_me@pip-studio-redis:6379/2
+      # 网页转 RSS 需要限制实例出站访问，默认仅启用应用内的公开 Feed 发现。
+      ALLOW_USER_SUPPLY_UNSAFE_DOMAIN: "${RSSHUB_ALLOW_USER_SUPPLY_UNSAFE_DOMAIN:-false}"
       # 默认直连。按需设置 RSSHUB_PROXY_URI，地址须能从容器访问。
       PROXY_URI: &rsshub_proxy "${RSSHUB_PROXY_URI:-}"
       HTTP_PROXY: *rsshub_proxy

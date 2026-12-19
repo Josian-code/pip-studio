@@ -115,13 +115,19 @@ function queryJson(sql) {
 }
 
 function snapshotCatalog() {
-  // Read both sets in one statement. Platform membership is independent of channel count.
-  // Only project seed fields, excluding user-created instances and collection state.
+  // Only export platforms used by system seeds. Retired platforms remain in the DB for history.
   const platformColumns = PLATFORM_COLUMNS.map(([column]) => `p.${column}`).join(", ");
   const channelColumns = CHANNEL_COLUMNS.map(([column]) => (
     column === "f_meta_json" ? "c.f_meta_json - 'collectionRuntime' AS f_meta_json" : `c.${column}`
   )).join(", ");
   const { platforms, channels } = queryJson(`
+    WITH seed_channels AS (
+      SELECT ${channelColumns}
+      FROM tb_inspiration_channel c
+      WHERE c.f_deleted = 0 AND c.f_source_scope = 'system'
+        AND c.f_workspace_id IS NULL AND c.f_creator_user_id IS NULL
+        AND COALESCE(c.f_meta_json ->> 'templateInstance', 'false') <> 'true'
+    )
     SELECT json_build_object(
       'platforms', (
         SELECT json_agg(to_jsonb(seed) ORDER BY seed.f_platform_key)
@@ -129,17 +135,12 @@ function snapshotCatalog() {
           SELECT ${platformColumns}, p.f_logo_source_url
           FROM tb_inspiration_platform p
           WHERE p.f_deleted = 0
+            AND EXISTS (SELECT 1 FROM seed_channels s WHERE s.f_platform_id = p.f_id)
         ) seed
       ),
       'channels', (
         SELECT json_agg(to_jsonb(seed) ORDER BY seed.f_channel_key)
-        FROM (
-          SELECT ${channelColumns}
-          FROM tb_inspiration_channel c
-          WHERE c.f_deleted = 0 AND c.f_source_scope = 'system'
-            AND c.f_workspace_id IS NULL AND c.f_creator_user_id IS NULL
-            AND COALESCE(c.f_meta_json ->> 'templateInstance', 'false') <> 'true'
-        ) seed
+        FROM seed_channels seed
       )
     )::text
   `);
@@ -183,6 +184,7 @@ function validateCatalog(catalog) {
     platformKeys.add(platform.f_platform_key);
   }
   const channelIds = new Set();
+  const usedPlatformIds = new Set();
   const routes = new Set();
   const channelKeys = new Set();
   const executableSubscriptionSourceHashes = new Map();
@@ -196,6 +198,7 @@ function validateCatalog(catalog) {
     const route = fx ? config.feedUrlTemplate : config?.route;
     const key = channel.f_entry_type + ":" + route;
     if (channel.f_collect_mode !== "rss" || channel.f_source_kind !== "rss"
+        || channel.f_channel_key.startsWith("direct-")
         || channel.f_adapter_code !== "generic_rss" || (!fx && config?.providerType !== "rsshub")
         || !["route_template", "account_template", "executable_channel"].includes(channel.f_entry_type)
         || typeof route !== "string" || (!fx && !/^\/[\w.-]+(?:[/?]|$)/.test(route))
@@ -221,6 +224,7 @@ function validateCatalog(catalog) {
     if (!platformIds.has(channel.f_platform_id)) {
       throw new Error(`Channel platform missing: ${channel.f_channel_key}`);
     }
+    usedPlatformIds.add(channel.f_platform_id);
     if (!channel.f_hotlist_enabled && !channel.f_subscription_enabled) {
       const catalogOnly = channel.f_meta_json?.catalogOnly === true;
       if (!catalogOnly
@@ -269,6 +273,9 @@ function validateCatalog(catalog) {
     }
     channelIds.add(channel.f_id);
     channelKeys.add(channel.f_channel_key);
+  }
+  if (usedPlatformIds.size !== platformIds.size) {
+    throw new Error("Catalog contains platforms without system channels");
   }
   for (const channel of catalog.channels) {
     if (channel.f_template_channel_id != null

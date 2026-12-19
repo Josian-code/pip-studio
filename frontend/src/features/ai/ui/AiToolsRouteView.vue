@@ -88,11 +88,6 @@ const detailCategory = computed(() =>
 );
 const isCategoryDetailView = computed(() => routeState.value.view === "tools" && routeState.value.category !== "all");
 const pageTitle = computed(() => detailCategory.value?.label || "AI工具");
-const pageDescription = computed(() => {
-  if (isFavoritesView.value) return "仅显示已收藏工具，按场景大类和具体场景分类展示。";
-  if (detailCategory.value) return "";
-  return "站外导航和站内工具按场景大类、具体场景分类组织。";
-});
 const activeAnchor = computed(() => {
   if (isCategoryDetailView.value) return "";
   const routeValue = routeState.value;
@@ -395,7 +390,6 @@ watch(activeAnchor, (anchor) => {
           </AppButton>
           <h1>{{ pageTitle }}</h1>
         </div>
-        <p v-if="pageDescription">{{ pageDescription }}</p>
       </div>
       <div class="ai-tools-toolbar">
         <label class="studio-workspace-search ai-tools-search">

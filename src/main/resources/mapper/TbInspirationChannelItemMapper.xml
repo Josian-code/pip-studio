@@ -440,6 +440,151 @@
              THEN i.f_content_body END AS x_summary_body,
     </sql>
 
+    <sql id="readableSubscription">
+        FROM tb_inspiration_user_follow f
+        JOIN tb_inspiration_channel c
+         ON c.f_id = f.f_target_id
+         AND c.f_deleted = 0
+         AND c.f_subscription_enabled = true
+         AND c.f_entry_type = 'executable_channel'
+         AND c.f_lifecycle_status IN ('active', 'paused', 'restricted')
+         AND c.f_compliance_status != 'blocked'
+         AND (
+             c.f_source_scope = 'system'
+             OR (
+                 c.f_source_scope = 'workspace'
+                 AND c.f_workspace_id = #{workspaceId}
+             )
+         )
+        JOIN tb_inspiration_channel_item i
+          ON i.f_channel_id = c.f_id
+         AND i.f_deleted = 0
+         AND i.f_presence_status = 'active'
+         AND (
+             (
+                 c.f_source_scope = 'system'
+                 AND c.f_workspace_id IS NULL
+                 AND i.f_workspace_id IS NULL
+             )
+             OR (
+                 c.f_source_scope = 'workspace'
+                 AND c.f_workspace_id = #{workspaceId}
+                 AND i.f_workspace_id = #{workspaceId}
+             )
+         )
+    </sql>
+
+    <sql id="activeFollow">
+        WHERE f.f_workspace_id = #{workspaceId}
+          AND f.f_user_id = #{userId}
+          AND f.f_follow_scene = 'subscription'
+          AND f.f_target_type = 'channel'
+          AND f.f_follow_status = 'active'
+          AND f.f_deleted = 0
+    </sql>
+
+    <sql id="itemState">
+        LEFT JOIN tb_inspiration_user_item_state st
+          ON st.f_workspace_id = f.f_workspace_id AND st.f_user_id = f.f_user_id
+         AND st.f_channel_id = c.f_id AND st.f_item_id = i.f_id
+    </sql>
+
+    <sql id="isUnread">
+        COALESCE(st.f_unread, f.f_last_read_feed_time IS NULL
+            OR (i.f_feed_time, i.f_id) &gt; (f.f_last_read_feed_time, f.f_last_read_channel_item_id))
+    </sql>
+
+    <sql id="stateFields">
+        <include refid="isUnread"/> AS unread,
+        st.f_starred AS starred, st.f_read_later AS read_later, st.f_note AS note
+    </sql>
+
+    <insert id="setReadState">
+        INSERT INTO tb_inspiration_user_item_state
+            (f_workspace_id, f_user_id, f_channel_id, f_item_id, f_unread)
+        SELECT f.f_workspace_id, f.f_user_id, c.f_id, i.f_id, #{unread}
+        <include refid="readableSubscription"/>
+        <include refid="activeFollow"/>
+        <choose>
+            <when test="channelId != null">AND c.f_id = #{channelId}</when>
+            <otherwise>AND f.f_hide_from_timeline = false</otherwise>
+        </choose>
+        AND i.f_id IN
+        <foreach collection="itemIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY i.f_id
+        ON CONFLICT (f_workspace_id, f_user_id, f_channel_id, f_item_id)
+        DO UPDATE SET f_unread = EXCLUDED.f_unread
+    </insert>
+
+    <update id="clearReadOverrides">
+        UPDATE tb_inspiration_user_item_state SET f_unread = NULL
+        WHERE f_workspace_id = #{workspaceId} AND f_user_id = #{userId}
+          AND f_channel_id = #{channelId} AND f_unread IS NOT NULL
+    </update>
+
+    <sql id="patchSavedFields">
+        f_starred = COALESCE(#{form.starred}, st.f_starred),
+        f_read_later = COALESCE(#{form.readLater}, st.f_read_later),
+        f_note = COALESCE(#{form.note}, st.f_note)
+    </sql>
+
+    <!-- 快照来自可读的服务端事实，客户端只能提交个人标记。 -->
+    <insert id="saveItem">
+        INSERT INTO tb_inspiration_user_item_state AS st
+            (f_workspace_id, f_user_id, f_channel_id, f_item_id, f_starred, f_read_later,
+             f_note, f_title, f_source_url, f_channel_name, f_feed_time, f_inspiration_type)
+        SELECT f.f_workspace_id, f.f_user_id, c.f_id, i.f_id, COALESCE(#{form.starred}, false),
+               COALESCE(#{form.readLater}, false), COALESCE(#{form.note}, ''), i.f_title,
+               COALESCE(NULLIF(i.f_source_url, ''), i.f_canonical_url),
+               COALESCE(NULLIF(f.f_custom_title, ''), c.f_channel_name), i.f_feed_time, f.f_inspiration_type
+        <include refid="readableSubscription"/>
+        <include refid="activeFollow"/>
+          AND c.f_id = #{form.channelId} AND i.f_id = #{form.itemId}
+        ON CONFLICT (f_workspace_id, f_user_id, f_channel_id, f_item_id)
+        DO UPDATE SET <include refid="patchSavedFields"/>,
+            f_title = EXCLUDED.f_title, f_source_url = EXCLUDED.f_source_url,
+            f_channel_name = EXCLUDED.f_channel_name, f_feed_time = EXCLUDED.f_feed_time,
+            f_inspiration_type = EXCLUDED.f_inspiration_type
+    </insert>
+
+    <update id="updateSavedItem">
+        UPDATE tb_inspiration_user_item_state st SET <include refid="patchSavedFields"/>
+        WHERE st.f_workspace_id = #{workspaceId} AND st.f_user_id = #{userId}
+          AND st.f_channel_id = #{form.channelId} AND st.f_item_id = #{form.itemId}
+          AND (st.f_starred OR st.f_read_later OR st.f_note &lt;&gt; '')
+    </update>
+
+    <select id="listSavedItems"
+            resultType="com.pip.studio.module.inspiration.model.dto.InspirationSubscriptionItemRow">
+        SELECT st.f_item_id AS item_id, st.f_channel_id AS channel_id, st.f_channel_name AS channel_name,
+               st.f_title AS title, st.f_source_url AS source_url, st.f_feed_time AS feed_time,
+               st.f_inspiration_type AS inspiration_type, st.f_starred AS starred,
+               st.f_read_later AS read_later, st.f_note AS note, live.item_id IS NULL AS archived,
+               COALESCE(live.unread, false) AS unread
+        FROM tb_inspiration_user_item_state st
+        LEFT JOIN LATERAL (
+            SELECT i.f_id AS item_id, <include refid="isUnread"/> AS unread
+            <include refid="readableSubscription"/>
+            <include refid="activeFollow"/>
+              AND i.f_id = st.f_item_id AND c.f_id = st.f_channel_id
+        ) live ON true
+        WHERE st.f_workspace_id = #{workspaceId} AND st.f_user_id = #{userId}
+        <choose>
+            <when test="savedView == 'starred'">AND st.f_starred</when>
+            <when test="savedView == 'later'">AND st.f_read_later</when>
+            <otherwise>AND st.f_note &lt;&gt; ''</otherwise>
+        </choose>
+        <if test="unreadOnly">AND live.unread</if>
+        <if test="keyword != null and keyword != ''">
+            AND CONCAT_WS(' ', st.f_title, st.f_channel_name, st.f_note) ILIKE CONCAT('%', #{keyword}, '%')
+        </if>
+        <if test="cursorFeedTime != null and cursorItemId != null">
+            AND (st.f_feed_time, st.f_item_id) &lt; (#{cursorFeedTime}, #{cursorItemId})
+        </if>
+        ORDER BY st.f_feed_time DESC, st.f_item_id DESC
+        LIMIT #{limit}
+    </select>
+
     <select id="listSubscriptionTimeline"
             resultType="com.pip.studio.module.inspiration.model.dto.InspirationSubscriptionItemRow">
         SELECT
@@ -494,51 +639,14 @@
             i.f_published_time_reliable AS published_time_reliable,
             i.f_feed_time AS feed_time,
             i.f_last_seen_time AS last_seen_time,
-            (
-                f.f_last_read_feed_time IS NULL
-                OR (i.f_feed_time, i.f_id) &gt;
-                   (f.f_last_read_feed_time, f.f_last_read_channel_item_id)
-            ) AS unread
-        FROM tb_inspiration_user_follow f
-        JOIN tb_inspiration_channel c
-         ON c.f_id = f.f_target_id
-         AND c.f_deleted = 0
-         AND c.f_subscription_enabled = true
-         AND c.f_entry_type = 'executable_channel'
-         AND c.f_lifecycle_status IN ('active', 'paused', 'restricted')
-         AND c.f_compliance_status != 'blocked'
-         AND (
-             c.f_source_scope = 'system'
-             OR (
-                 c.f_source_scope = 'workspace'
-                 AND c.f_workspace_id = #{workspaceId}
-             )
-         )
-        JOIN tb_inspiration_channel_item i
-          ON i.f_channel_id = c.f_id
-         AND i.f_deleted = 0
-         AND i.f_presence_status = 'active'
-         AND (
-             (
-                 c.f_source_scope = 'system'
-                 AND c.f_workspace_id IS NULL
-                 AND i.f_workspace_id IS NULL
-             )
-             OR (
-                 c.f_source_scope = 'workspace'
-                 AND c.f_workspace_id = #{workspaceId}
-                 AND i.f_workspace_id = #{workspaceId}
-             )
-         )
+            <include refid="stateFields"/>
+        <include refid="readableSubscription"/>
+        <include refid="itemState"/>
         LEFT JOIN tb_inspiration_platform p
           ON p.f_id = c.f_platform_id
          AND p.f_deleted = 0
-        WHERE f.f_workspace_id = #{workspaceId}
-          AND f.f_user_id = #{userId}
-          AND f.f_follow_scene = 'subscription'
-          AND f.f_target_type = 'channel'
-          AND f.f_follow_status = 'active'
-          AND f.f_deleted = 0
+        <include refid="activeFollow"/>
+        <if test="unreadOnly">AND <include refid="isUnread"/></if>
         <if test="channelId != null">
             AND c.f_id = #{channelId}
         </if>
@@ -644,45 +752,12 @@
             <include refid="readableDetailColumns" />,
             COALESCE(NULLIF(f.f_custom_title, ''), c.f_channel_name) AS channel_name,
             f.f_inspiration_type AS inspiration_type,
-            CASE
-                WHEN f.f_last_read_feed_time IS NULL THEN true
-                ELSE (i.f_feed_time, i.f_id) &gt;
-                     (f.f_last_read_feed_time, f.f_last_read_channel_item_id)
-            END AS unread
-        FROM tb_inspiration_channel_item i
-        JOIN tb_inspiration_channel c
-         ON c.f_id = i.f_channel_id
-         AND c.f_deleted = 0
-         AND c.f_subscription_enabled = true
-         AND c.f_entry_type = 'executable_channel'
-         AND c.f_lifecycle_status IN ('active', 'paused', 'restricted')
-         AND c.f_compliance_status != 'blocked'
-        LEFT JOIN tb_inspiration_platform p
-          ON p.f_id = c.f_platform_id
-         AND p.f_deleted = 0
-        JOIN tb_inspiration_user_follow f
-          ON f.f_workspace_id = #{workspaceId}
-         AND f.f_user_id = #{userId}
-         AND f.f_follow_scene = 'subscription'
-         AND f.f_target_type = 'channel'
-         AND f.f_target_id = c.f_id
-         AND f.f_follow_status = 'active'
-         AND f.f_deleted = 0
-        WHERE i.f_id = #{itemId}
-          AND i.f_deleted = 0
-          AND i.f_presence_status = 'active'
-          AND (
-              (
-                  c.f_source_scope = 'system'
-                  AND c.f_workspace_id IS NULL
-                  AND i.f_workspace_id IS NULL
-              )
-              OR (
-                  c.f_source_scope = 'workspace'
-                  AND c.f_workspace_id = #{workspaceId}
-                  AND i.f_workspace_id = #{workspaceId}
-              )
-          )
+            <include refid="stateFields"/>
+        <include refid="readableSubscription"/>
+        <include refid="itemState"/>
+        LEFT JOIN tb_inspiration_platform p ON p.f_id = c.f_platform_id AND p.f_deleted = 0
+        <include refid="activeFollow"/>
+          AND i.f_id = #{itemId}
         LIMIT 1
     </select>
 
@@ -806,6 +881,7 @@
 
     <select id="physicalDeleteExpiredRetentionItems" resultType="java.lang.Long"
             affectData="true" flushCache="true">
+        WITH removed AS (
         DELETE FROM tb_inspiration_channel_item i
         WHERE i.f_id IN
         <foreach collection="itemIds" item="itemId" open="(" separator="," close=")">
@@ -816,5 +892,10 @@
           AND COALESCE(BTRIM(i.f_content_storage_key), '') = ''
           <include refid="retentionWithoutManualClassification"/>
         RETURNING i.f_id
+        ), cleanup AS (
+            DELETE FROM tb_inspiration_user_item_state st USING removed
+            WHERE st.f_item_id = removed.f_id AND NOT st.f_starred AND NOT st.f_read_later AND st.f_note = ''
+        )
+        SELECT f_id FROM removed
     </select>
 </mapper>

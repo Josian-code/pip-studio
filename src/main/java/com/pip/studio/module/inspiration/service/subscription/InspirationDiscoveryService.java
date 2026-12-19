@@ -242,6 +242,7 @@ public class InspirationDiscoveryService {
                 .entryType(clean(row.getEntryType()))
                 .followable(Boolean.TRUE.equals(row.getFollowable()))
                 .subscriptionAvailable(availability.available())
+                .hasSnapshot(Boolean.TRUE.equals(row.getHasSnapshot()))
                 .subscriptionStatus(availability.status())
                 .templateSchemaJson(JsonPayloads.blankDefault(row.getTemplateSchemaJson(), "{}"))
                 .templateVersion(clean(row.getTemplateVersion()))

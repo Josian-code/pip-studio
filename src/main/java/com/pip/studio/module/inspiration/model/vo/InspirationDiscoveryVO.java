@@ -23,6 +23,7 @@ public class InspirationDiscoveryVO {
     Boolean followable;
     @Schema(description = "当前是否允许创建订阅")
     Boolean subscriptionAvailable;
+    Boolean hasSnapshot;
     @Schema(description = "订阅状态：available-可订阅，maintenance-维护中")
     String subscriptionStatus;
     String templateSchemaJson;

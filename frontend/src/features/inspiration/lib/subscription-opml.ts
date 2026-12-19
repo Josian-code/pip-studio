@@ -29,7 +29,11 @@ export function subscriptionOpml(follows: InspirationFollow[]) {
     item.setAttribute("type", "rss");
     item.setAttribute("text", follow.name);
     item.setAttribute("title", follow.name);
-    item.setAttribute("xmlUrl", follow.sourceUrl);
+    const prefix = "rsshub://rss/";
+    const source = follow.sourceUrl.startsWith(prefix)
+      ? decodeURIComponent(follow.sourceUrl.slice(prefix.length))
+      : follow.sourceUrl;
+    item.setAttribute("xmlUrl", source);
     item.setAttributeNS("urn:pip-studio:subscription", "pip:view", follow.inspirationType);
     item.setAttributeNS("urn:pip-studio:subscription", "pip:isPrivate", String(Boolean(follow.isPrivate)));
     item.setAttributeNS(

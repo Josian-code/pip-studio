@@ -23,14 +23,6 @@
   line-height: 30px;
 }
 
-.account-profile-title p {
-  margin: 0;
-  color: rgb(15 23 42 / 56%);
-  font-size: 14px;
-  font-weight: 400;
-  line-height: 20px;
-}
-
 .account-profile-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

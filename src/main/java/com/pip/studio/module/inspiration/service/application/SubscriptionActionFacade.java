@@ -1,5 +1,6 @@
 package com.pip.studio.module.inspiration.service.application;
 
+import com.pip.studio.module.inspiration.model.form.InspirationSavedItemForm;
 import com.pip.studio.module.inspiration.model.form.InspirationActivationBatchForm;
 import com.pip.studio.module.inspiration.model.form.InspirationActivationCancelForm;
 import com.pip.studio.module.inspiration.model.form.InspirationCustomSubscriptionForm;
@@ -63,6 +64,10 @@ public class SubscriptionActionFacade {
 
     public InspirationFollowVO cancelFollow(WorkspaceRequestContext context, InspirationFollowCancelForm form) {
         return followService.cancel(context, form);
+    }
+
+    public void saveItem(WorkspaceRequestContext context, InspirationSavedItemForm form) {
+        followService.saveItem(context, form);
     }
 
     public InspirationFollowVO readFollow(WorkspaceRequestContext context, InspirationFollowReadForm form) {

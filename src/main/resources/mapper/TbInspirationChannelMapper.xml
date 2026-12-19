@@ -897,6 +897,7 @@
             c.f_icon_storage_key AS icon_storage_key,
             c.f_entry_type AS entry_type,
             c.f_subscription_enabled AS subscription_enabled,
+            c.f_last_snapshot_collect_record_id IS NOT NULL AS has_snapshot,
             c.f_followable AS followable,
             c.f_lifecycle_status AS lifecycle_status,
             c.f_config_status AS config_status,
@@ -983,10 +984,18 @@
                     AND (
                         c.f_channel_name ILIKE CONCAT('%', #{keyword}, '%')
                         OR c.f_channel_description ILIKE CONCAT('%', #{keyword}, '%')
+                        OR c.f_home_url ILIKE CONCAT('%', #{keyword}, '%')
+                        OR p.f_platform_name ILIKE CONCAT('%', #{keyword}, '%')
+                        OR p.f_platform_key ILIKE CONCAT('%', #{keyword}, '%')
                     )
                 </if>
                 GROUP BY c.f_id, p.f_id
                 ORDER BY
+                    <if test="keyword != null and keyword != ''">
+                        CASE WHEN LOWER(c.f_channel_name) = LOWER(#{keyword}) THEN 0
+                             WHEN c.f_channel_name ILIKE CONCAT('%', #{keyword}, '%') THEN 1
+                             WHEN c.f_home_url ILIKE CONCAT('%', #{keyword}, '%') THEN 2 ELSE 3 END,
+                    </if>
                     CASE
                         WHEN c.f_entry_type = 'executable_channel'
                              AND c.f_followable = true
@@ -1048,6 +1057,9 @@
                     AND (
                         c.f_channel_name ILIKE CONCAT('%', #{keyword}, '%')
                         OR c.f_channel_description ILIKE CONCAT('%', #{keyword}, '%')
+                        OR c.f_home_url ILIKE CONCAT('%', #{keyword}, '%')
+                        OR p.f_platform_name ILIKE CONCAT('%', #{keyword}, '%')
+                        OR p.f_platform_key ILIKE CONCAT('%', #{keyword}, '%')
                     )
                 </if>
             </otherwise>

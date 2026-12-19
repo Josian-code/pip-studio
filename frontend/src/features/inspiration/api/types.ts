@@ -129,6 +129,10 @@ export interface InspirationSubscriptionItem {
   summary?: string | undefined;
   title: string;
   unread?: boolean | undefined;
+  starred?: boolean | undefined;
+  readLater?: boolean | undefined;
+  note?: string | undefined;
+  archived?: boolean | undefined;
 }
 
 export interface InspirationSubscriptionPage {
@@ -169,6 +173,10 @@ export interface InspirationImageMediaItem {
   summary?: string | undefined;
   title: string;
   unread?: boolean | undefined;
+  starred?: boolean | undefined;
+  readLater?: boolean | undefined;
+  note?: string | undefined;
+  archived?: boolean | undefined;
 }
 
 export interface InspirationImageMediaPage {
@@ -237,6 +245,7 @@ export interface InspirationDiscoveryChannel {
   recommendationReason?: string | undefined;
   subscriberCount: number;
   subscriptionAvailable: boolean;
+  hasSnapshot?: boolean;
   subscriptionStatus: "available" | "maintenance";
   templateDescription?: string | undefined;
   templateExample?: string | undefined;
@@ -290,7 +299,8 @@ export interface InspirationSourceRecognition {
   normalizedUrl: string;
   sampleCount: number;
   samples: InspirationSourceSample[];
-  status: "feed_ready" | "feed_pending" | "unsupported";
+  feedChoices?: string[];
+  status: "choose_feed" | "feed_ready" | "feed_pending" | "unsupported";
   suggestedName: string;
 }
 
@@ -326,6 +336,8 @@ export interface InspirationOpmlImportResult {
 }
 
 export interface InspirationSubscriptionQuery {
+  unreadOnly?: boolean | undefined;
+  savedView?: "starred" | "later" | "notes" | undefined;
   channelId?: InspirationTargetId | undefined;
   cursorFeedTime?: string | undefined;
   cursorItemId?: InspirationTargetId | undefined;
@@ -379,6 +391,7 @@ export interface InspirationOpmlImportInput {
 /** 新增来源流程只消费与用户操作相关的公开系统配置。 */
 export interface InspirationSubscriptionOptions {
   sourceCreationEnabled: boolean;
+  webTransformEnabled?: boolean;
   opmlImportEnabled: boolean;
   opmlMaxFeeds: number;
 }

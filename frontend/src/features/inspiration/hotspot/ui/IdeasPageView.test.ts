@@ -78,26 +78,28 @@ describe("IdeasPageView hotspot detail actions", () => {
     expect(industryValue?.textContent?.trim()).toBe("未分类");
   });
 
-  it("emits refresh-hotspots from the news result header list reload action", () => {
-    let refreshed = false;
-    const idea: InspirationIdea = {
-      id: 101,
-      title: "OpenAI releases agent workflow",
-      summary: "Agent workflow coverage across platforms.",
-      source: "Hacker News",
-      tags: ["AI"],
-    };
-    const { host } = mountView(idea, () => {}, {}, () => {}, () => {
-      refreshed = true;
-    });
-
-    const refreshButton = Array.from(host.querySelectorAll("button")).find((button) =>
-      button.textContent?.includes("刷新列表")
+  it("keeps platform favorites and list refresh independent in the results toolbar", () => {
+    const events: string[] = [];
+    const { host } = mountView(
+      { id: 101, title: "热点标题" },
+      () => {},
+      {},
+      undefined,
+      () => events.push("refresh"),
+      undefined,
+      {
+        activePlatform: "platform:1",
+        platformFollowAvailable: true,
+        platformFollowLabel: "微博",
+        "onToggle-platform-follow": () => events.push("follow"),
+      }
     );
-    refreshButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-
-    expect(refreshButton).toBeTruthy();
-    expect(refreshed).toBe(true);
+    const buttons = host.querySelectorAll<HTMLButtonElement>(".ideas-result-head button");
+    expect(Array.from(buttons, (button) => button.textContent?.trim())).toEqual(["收藏微博", "刷新列表"]);
+    buttons[0]!.click();
+    expect(events).toEqual(["follow"]);
+    buttons[1]!.click();
+    expect(events).toEqual(["follow", "refresh"]);
   });
 
   it("does not render hotspot cache notices or the topic ranking block on the ordinary page", () => {

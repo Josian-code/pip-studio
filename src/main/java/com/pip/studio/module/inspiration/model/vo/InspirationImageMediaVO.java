@@ -27,6 +27,9 @@ public class InspirationImageMediaVO {
     LocalDateTime publishedTime;
     LocalDateTime feedTime;
     Boolean unread;
+    Boolean starred;
+    Boolean readLater;
+    String note;
     Integer sameItemMediaCount;
     Integer mediaPosition;
     InspirationMediaVO media;
