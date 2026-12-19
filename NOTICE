@@ -1,0 +1,39 @@
+Pip Studio — Third-party RSS directories
+
+Sources for the built-in RSS subscription catalog in sql/inspiration/
+(retrieved 2026-12-19)
+
+xluotong/chinese-rss-feeds  https://raw.githubusercontent.com/xluotong/chinese-rss-feeds/main/opml/all-feeds.opml
+JackyST0/awesome-rsshub-routes  https://raw.githubusercontent.com/JackyST0/awesome-rsshub-routes/main/feeds.opml
+tuan3w/awesome-tech-rss  https://raw.githubusercontent.com/tuan3w/awesome-tech-rss/HEAD/feeds.opml
+plenaryapp/awesome-rss-feeds  https://codeload.github.com/plenaryapp/awesome-rss-feeds/zip/HEAD
+simevidas/web-dev-feeds  https://raw.githubusercontent.com/simevidas/web-dev-feeds/HEAD/feeds.opml
+timqian/chinese-independent-blogs  https://raw.githubusercontent.com/timqian/chinese-independent-blogs/HEAD/feed.opml
+chainfeeds/RSSAggregatorforWeb3  https://raw.githubusercontent.com/chainfeeds/RSSAggregatorforWeb3/HEAD/RAW.opml
+xiangyugongzuoliu/awesome-rss-feeds-list  https://raw.githubusercontent.com/xiangyugongzuoliu/awesome-rss-feeds-list/main/feeds.opml
+
+CC0 1.0: plenaryapp, xiangyugongzuoliu, JackyST0, tuan3w
+MIT: xluotong, timqian, simevidas, chainfeeds
+
+Copyright (c) 2026 Lex
+Copyright (c) 2019 Tim Qian
+Copyright (c) 2022 Šime Vidas
+Copyright (c) 2022 chainfeeds
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

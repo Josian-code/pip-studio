@@ -1,6 +1,6 @@
 -- Pip Studio canonical inspiration platform projection.
 -- Generated from the unified channel catalog; do not maintain platform membership separately.
--- Catalog SHA-256: 7eb21b82717f87e571bdbd4be7149a01a849f492d5afa942deb5cba653c17e9a
+-- Catalog SHA-256: 2a5a9de19a5e814584f03786676caeab9a674474a945d3d163a3b813de7cabce
 BEGIN;
 
 CREATE TEMP TABLE tmp_canonical_platform_seed (

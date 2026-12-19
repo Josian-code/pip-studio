@@ -5,15 +5,10 @@ import process from "node:process";
 
 import ts from "../frontend/node_modules/typescript/lib/typescript.js";
 
-const projectRoot = path.resolve(import.meta.dirname, "..");
-const defaultSnapshotPath = path.join(
-  projectRoot,
-  "docs/product-planning/data/hotspot-reference-coverage/rsshub-routes.snapshot.json",
-);
-const defaultCatalogPath = path.join(
-  projectRoot,
-  "docs/product-planning/data/hotspot-reference-coverage/canonical-channel-catalog.json",
-);
+import { loadCatalog } from "./hotspot-catalog.mjs";
+import { referenceDir } from "./hotspot-reference-dir.mjs";
+
+const defaultSnapshotPath = path.join(referenceDir, "rsshub-routes.snapshot.json");
 
 function text(value) {
   return String(value ?? "").trim();
@@ -34,7 +29,7 @@ function parseArgs(argv) {
   const options = {
     sourceDir: "",
     snapshotPath: defaultSnapshotPath,
-    catalogPath: defaultCatalogPath,
+    catalogPath: "",
     outputPath: "",
   };
   const values = [...argv];
@@ -241,7 +236,7 @@ function readSnapshotRoutes(snapshotPath) {
 }
 
 function catalogRsshubRoutes(catalogPath) {
-  const catalog = JSON.parse(fs.readFileSync(catalogPath, "utf8"));
+  const catalog = catalogPath ? JSON.parse(fs.readFileSync(catalogPath, "utf8")) : loadCatalog();
   const routes = new Set();
   for (const channel of catalog.channels || []) {
     if (text(channel?.f_config_json?.providerType).toLowerCase() !== "rsshub") continue;
@@ -285,7 +280,7 @@ const report = {
   sourceDir: options.sourceDir,
   sourceRevision: sourceRevision(options.sourceDir),
   snapshotPath: options.snapshotPath,
-  catalogPath: options.catalogPath,
+  catalogPath: options.catalogPath || "sql/inspiration",
   source: {
     namespacesWithMetadata: source.namespaceCount,
     routeDefinitions: source.identities.size,

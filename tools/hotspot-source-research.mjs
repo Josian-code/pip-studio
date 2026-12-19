@@ -1,13 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { referenceDir } from "./hotspot-reference-dir.mjs";
 
-const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const defaultInputPath = "/tmp/pip-studio-inspiration-channels.json";
-const defaultOutputPath = path.join(
-  rootDir,
-  "docs/product-planning/data/hotspot-reference-coverage/source-classification.json",
-);
+const defaultOutputPath = path.join(referenceDir, "source-classification.json");
 const userAgent = "PipStudio-Hotspot-Source-Research/2.0 (+https://pip-studio.local)";
 
 const SOURCE_CATEGORIES = Object.freeze([

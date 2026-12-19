@@ -1,17 +1,7 @@
-import fs from "node:fs";
-import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { loadCatalog } from "./hotspot-catalog.mjs";
+import { classifyRecommendedInspirationType } from "./hotspot-inspiration-type-classifier.mjs";
 
-import {
-  classifyRecommendedInspirationType,
-} from "./hotspot-inspiration-type-classifier.mjs";
-
-const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const catalogPath = path.join(
-  rootDir,
-  "docs/product-planning/data/hotspot-reference-coverage/canonical-channel-catalog.json",
-);
 const detailLimit = Number.parseInt(process.env.HOTSPOT_TYPE_AUDIT_DETAIL_LIMIT || "80", 10);
 const compareDatabase = process.argv.includes("--database");
 
@@ -51,7 +41,7 @@ function databaseTypes() {
   ]));
 }
 
-const catalog = JSON.parse(fs.readFileSync(catalogPath, "utf8"));
+const catalog = loadCatalog();
 const platformsById = new Map(
   catalog.platforms.map((platform) => [String(platform.f_id), platform]),
 );

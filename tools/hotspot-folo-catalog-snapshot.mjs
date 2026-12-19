@@ -1,15 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { referenceDir } from "./hotspot-reference-dir.mjs";
 
-const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const defaultFoloRoot = "/Users/burningice/Desktop/热点/Folo-desktop-v1.10.0";
 const foloRoot = process.env.FOLO_REFERENCE_ROOT || defaultFoloRoot;
 const trendingPath = process.env.FOLO_TRENDING_SNAPSHOT || "/tmp/folo-trending.json";
-const outputPath = path.join(
-  rootDir,
-  "docs/product-planning/data/hotspot-reference-coverage/folo-channel-catalog.snapshot.json",
-);
+const outputPath = path.join(referenceDir, "folo-channel-catalog.snapshot.json");
 
 const sourceFiles = [
   {
@@ -113,6 +109,7 @@ const snapshot = {
   entries,
 };
 
+fs.mkdirSync(referenceDir, { recursive: true });
 fs.writeFileSync(outputPath, `${JSON.stringify(snapshot, null, 2)}\n`);
 console.log(JSON.stringify({
   outputPath,

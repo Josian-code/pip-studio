@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { referenceDir } from "./hotspot-reference-dir.mjs";
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const frontendRequire = createRequire(path.join(rootDir, "frontend/package.json"));
@@ -10,14 +11,8 @@ const { JSDOM, VirtualConsole } = frontendRequire("jsdom");
 const { imageSize } = frontendRequire("image-size");
 const publicLogoRoot = path.join(rootDir, "frontend/public/platform-logos");
 const outputDir = path.join(publicLogoRoot, "catalog");
-const inventoryPath = path.join(
-  rootDir,
-  "docs/product-planning/data/hotspot-reference-coverage/platform-logo-final-inventory.json",
-);
-const catalogPath = path.join(
-  rootDir,
-  "docs/product-planning/data/hotspot-reference-coverage/platform-logo-catalog.json",
-);
+const inventoryPath = path.join(referenceDir, "platform-logo-final-inventory.json");
+const catalogPath = path.join(referenceDir, "platform-logo-catalog.json");
 const defaultAssetUrl = "assets/images/platform-logos/platform-default.svg";
 const checkOnly = process.argv.includes("--check");
 const forceDownload = process.argv.includes("--force");
@@ -928,7 +923,6 @@ function verifyCatalog(inventory) {
   return catalog;
 }
 
-fs.mkdirSync(outputDir, { recursive: true });
 const inventory = loadInventory();
 
 if (checkOnly) {
@@ -942,6 +936,7 @@ if (checkOnly) {
   process.exit(0);
 }
 
+fs.mkdirSync(outputDir, { recursive: true });
 const existingCatalog = loadExistingCatalog();
 const unknownRequestedPlatformKeys = [...requestedPlatformKeys].filter(
   (platformKey) => !inventory.platforms.some((platform) => platform.platformKey === platformKey),

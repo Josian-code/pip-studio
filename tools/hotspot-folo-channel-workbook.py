@@ -16,9 +16,11 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.table import Table, TableStyleInfo
 
 
-ROOT = Path(__file__).resolve().parents[1]
-DATA_DIR = ROOT / "docs/product-planning/data/hotspot-reference-coverage"
-FOLO_ROOT = Path("/Users/burningice/Desktop/热点/Folo-desktop-v1.10.0")
+DATA_DIR = Path(
+    os.getenv("HOTSPOT_REFERENCE_DATA_DIR")
+    or Path(__file__).resolve().parent / ".cache/hotspot-reference-coverage"
+)
+FOLO_ROOT = Path(os.getenv("FOLO_REFERENCE_ROOT", "/Users/burningice/Desktop/热点/Folo-desktop-v1.10.0"))
 FOLO_CATALOG = DATA_DIR / "folo-channel-catalog.snapshot.json"
 RSSHUB_CATALOG = DATA_DIR / "rsshub-routes.snapshot.json"
 FOLO_COVERAGE = DATA_DIR / "folo-channel-coverage.generated.json"

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
@@ -14,19 +15,13 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 
-ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_INPUT = (
-    ROOT
-    / "docs/product-planning/data/hotspot-reference-coverage/source-classification.json"
+DATA_DIR = Path(
+    os.getenv("HOTSPOT_REFERENCE_DATA_DIR")
+    or Path(__file__).resolve().parent / ".cache/hotspot-reference-coverage"
 )
-DEFAULT_OUTPUT = (
-    ROOT
-    / "docs/product-planning/data/hotspot-reference-coverage/V1.2.1平台主题分类审计.xlsx"
-)
-DEFAULT_PLATFORM_OUTPUT = (
-    ROOT
-    / "docs/product-planning/data/hotspot-reference-coverage/platform-topic-classification.json"
-)
+DEFAULT_INPUT = DATA_DIR / "source-classification.json"
+DEFAULT_OUTPUT = DATA_DIR / "V1.2.1平台主题分类审计.xlsx"
+DEFAULT_PLATFORM_OUTPUT = DATA_DIR / "platform-topic-classification.json"
 
 HEADER_FILL = PatternFill("solid", fgColor="1F4E78")
 SUBHEADER_FILL = PatternFill("solid", fgColor="D9EAF7")

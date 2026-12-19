@@ -1,16 +1,7 @@
 import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { loadCatalog, sqlPaths } from "./hotspot-catalog.mjs";
 
-const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const catalogPath = path.join(
-  rootDir,
-  "docs/product-planning/data/hotspot-reference-coverage/canonical-channel-catalog.json",
-);
-const platformLogoSqlPath = path.join(
-  rootDir,
-  "sql/inspiration/03_platform_logo.sql",
-);
+const platformLogoSqlPath = sqlPaths.logo;
 const beginMarker = "-- BEGIN GENERATED PLATFORM LOGO CATALOG";
 const endMarker = "-- END GENERATED PLATFORM LOGO CATALOG";
 const defaultAssetUrl = "assets/images/platform-logos/platform-default.svg";
@@ -24,14 +15,7 @@ function sqlText(value) {
   return `'${String(value ?? "").replaceAll("'", "''")}'`;
 }
 
-function loadCatalog() {
-  if (!fs.existsSync(catalogPath)) {
-    throw new Error(`Platform logo catalog not found: ${catalogPath}`);
-  }
-  const catalog = JSON.parse(fs.readFileSync(catalogPath, "utf8"));
-  if (catalog.schemaVersion !== "canonical-inspiration-channel-catalog-v1") {
-    throw new Error(`Unsupported platform logo catalog: ${catalog.schemaVersion}`);
-  }
+function logoCatalog(catalog) {
   // 保留数据库中的空 Logo，由展示层使用默认图标。
   const platforms = catalog.platforms.filter((row) => row.f_logo_source_url != null).map((row) => ({
     platformKey: row.f_platform_key,
@@ -130,7 +114,8 @@ COMMIT;
 ${endMarker}`;
 }
 
-const catalog = loadCatalog();
+const snapshotFromDevDatabase = !checkOnly || process.argv.includes("--snapshot-from-dev-db");
+const catalog = logoCatalog(loadCatalog(snapshotFromDevDatabase));
 const nextSql = `${buildSql(catalog)}\n`;
 if (checkOnly) {
   if (!fs.existsSync(platformLogoSqlPath)
@@ -147,6 +132,7 @@ if (checkOnly) {
 
 console.log(JSON.stringify({
   checkOnly,
+  snapshotFromDevDatabase,
   platformCount: catalog.platformCount,
   mappedPlatformCount: catalog.mappedPlatformCount,
   localAssetCount: catalog.localAssetCount,
