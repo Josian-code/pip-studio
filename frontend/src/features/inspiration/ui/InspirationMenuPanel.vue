@@ -298,7 +298,7 @@ function subscriptionContextItems(item: InspirationFollow): AppContextMenuOption
   return [
     {
       key: "read-all",
-      label: "本频道 " + Number(item.unreadCount || 0) + " 条标已读",
+      label: "全部已读",
       icon: CheckCheck,
       disabled: Number(item.unreadCount || 0) <= 0,
     },
