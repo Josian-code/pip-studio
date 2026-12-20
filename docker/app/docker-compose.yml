@@ -1,14 +1,14 @@
 name: app
 
 # 应用独立部署入口。使用前需先启动 PostgreSQL、Redis、MinIO、RSSHub，
-# 并确保它们都加入名为 pip-studio-bridge 的 Docker 网络。
+# 并确保它们都加入名为 app-bridge 的 Docker 网络。
 services:
-  pip-studio:
+  app:
     build:
       context: ../..
       dockerfile: docker/app/Dockerfile
-    image: pip/studio:1.0.0
-    container_name: pip-studio
+    image: app:1.0.0
+    container_name: app
     restart: unless-stopped
     ports:
       # 前端静态资源和后端 API 共用 Spring Boot Web 端口。
@@ -19,43 +19,43 @@ services:
       # 统一设置产品页面和 API 的访问前缀。
       SERVER_SERVLET_CONTEXT_PATH: /pip
       # PostgreSQL 容器地址和端口。
-      DB_HOST: pip-studio-postgres:5432
+      DB_HOST: postgres:5432
       # PostgreSQL 业务数据库名称。
-      DB_NAME: pip_studio
+      DB_NAME: ${POSTGRES_DB:-app}
       # PostgreSQL 业务用户。
-      DB_USERNAME: pip_studio
+      DB_USERNAME: ${POSTGRES_USER:-app}
       # PostgreSQL 密码，必须与 PostgreSQL Compose 保持一致。
-      DB_PASSWORD: pip_studio_postgres_change_me
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres_change_me}
       # 启用 Redisson 分布式缓存、锁和并发控制。
       REDISSON_ENABLED: "true"
       # 单机 Redis 使用非集群模式。
       REDIS_ENABLE_CLUSTER: "false"
       # Redisson 连接地址。
-      REDIS_MASTER: redis://pip-studio-redis:6379
+      REDIS_MASTER: redis://redis:6379
       # Redisson 密码，必须与 Redis Compose 保持一致。
-      REDIS_PASSWORD: pip_studio_redis_change_me
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-redis_change_me}
       # Redisson 使用的业务数据库编号。
       REDIS_DATABASE: "0"
       # Spring Data Redis 容器主机名。
-      SPRING_DATA_REDIS_HOST: pip-studio-redis
+      SPRING_DATA_REDIS_HOST: redis
       # Spring Data Redis 容器端口。
       SPRING_DATA_REDIS_PORT: "6379"
       # Spring Data Redis 密码，必须与 Redis Compose 保持一致。
-      SPRING_DATA_REDIS_PASSWORD: pip_studio_redis_change_me
+      SPRING_DATA_REDIS_PASSWORD: ${REDIS_PASSWORD:-redis_change_me}
       # Spring Data Redis 使用的业务数据库编号。
       SPRING_DATA_REDIS_DATABASE: "0"
       # MinIO Docker 内网地址，应用通过该地址上传和读取对象。
-      MINIO_ENDPOINT: http://pip-studio-minio:9000
+      MINIO_ENDPOINT: http://minio:9000
       # 浏览器可访问的 MinIO 公共地址，部署到服务器后改为实际域名或 IP。
       MINIO_PUBLIC_ENDPOINT: http://localhost:19000
       # MinIO 访问账号，必须与 MinIO Compose 保持一致。
-      MINIO_ACCESS_KEY: pip_studio_minio
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-app_minio}
       # MinIO 访问密码，必须与 MinIO Compose 保持一致。
-      MINIO_SECRET_KEY: pip_studio_minio_change_me
-      # Pip Studio 使用的 MinIO Bucket。
-      MINIO_BUCKET: pip-studio
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minio_change_me}
+      # 应用 使用的 MinIO Bucket。
+      MINIO_BUCKET: ${MINIO_BUCKET:-app}
       # RSSHub Docker 内网基址。
-      HOTSPOT_RSSHUB_BASE_URL: http://pip-studio-rsshub:1200
+      HOTSPOT_RSSHUB_BASE_URL: http://rsshub:1200
       # 可选出口代理。仅在可信代理使用 fake-IP 时开启对应选项。
       HOTSPOT_FETCH_PROXY_HOST: "${HOTSPOT_FETCH_PROXY_HOST:-}"
       HOTSPOT_FETCH_PROXY_PORT: "${HOTSPOT_FETCH_PROXY_PORT:-0}"
@@ -67,9 +67,9 @@ services:
       # WebSub 回调签名主密钥；启用 WebSub 后必须填写强随机值。
       HOTSPOT_WEBSUB_SECRET_MASTER_KEY: ""
       # 分布式 ID Worker 编号；多应用实例部署时每个实例必须唯一。
-      PIP_STUDIO_ID_WORKER_ID: "1"
+      APP_ID_WORKER_ID: "${APP_ID_WORKER_ID:-1}"
     volumes:
-      - app_logs:/opt/pip-studio/logs
+      - app_logs:/opt/app/logs
     healthcheck:
       test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8080/pip/actuator/health"]
       interval: 15s
@@ -79,13 +79,13 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     networks:
-      - pip-studio-bridge
+      - app-bridge
 
 volumes:
   app_logs:
-    name: pip-studio-app-logs
+    name: ${APP_LOGS_VOLUME:-app-logs}
 
 networks:
-  pip-studio-bridge:
-    name: pip-studio-bridge
+  app-bridge:
+    name: app-bridge
     external: true

@@ -224,7 +224,7 @@ Successful initializer containers exit with code 0. That is expected. Inspect in
 
 ```bash
 docker compose -f docker/docker-compose.yml logs --tail=200 database-init minio-init
-docker compose -f docker/docker-compose.yml --profile app logs --tail=200 pip-studio
+docker compose -f docker/docker-compose.yml --profile app logs --tail=200 app
 ```
 
 Health endpoint:

@@ -23,7 +23,7 @@ function databaseTypes() {
   `;
   const output = execFileSync("docker", [
     "exec",
-    "pip-studio-postgres",
+    "postgres",
     "psql",
     "-U",
     "pip_studio",

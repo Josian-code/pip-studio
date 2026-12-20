@@ -515,7 +515,7 @@ order by f_id
             [
                 "docker",
                 "exec",
-                "pip-studio-postgres",
+                "postgres",
                 "psql",
                 "-U",
                 "pip_studio",
@@ -1161,7 +1161,7 @@ def add_readme_sheet(workbook, data):
         ("服务端配置", "部署侧配置，例如 TWITTER_AUTH_TOKEN。它不是让普通用户填写的订阅参数。"),
         ("热门实例", "Folo/RSSHub 为路由附带的 topFeeds，可直接订阅，但快照可能记录失败或缺配置，不能一律视为可用。"),
         ("动态搜索", "Folo 普通搜索访问 api.folo.is 的全局 Feed 索引，数据随用户添加与服务端发现持续变化，无法静态列出“全部”。"),
-        ("当前覆盖", "对照当前正在运行的 pip-studio-postgres；数据库不可访问时该列会全部按未覆盖处理。"),
+        ("当前覆盖", "对照当前正在运行的 postgres；数据库不可访问时该列会全部按未覆盖处理。"),
     ]
     for key, value in notes:
         sheet.cell(row_index, 1, key)

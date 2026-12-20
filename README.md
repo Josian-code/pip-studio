@@ -168,9 +168,9 @@ openssl rand -hex 32
 
 | 凭据 | 必须同步的服务 |
 | --- | --- |
-| PostgreSQL | `postgres.POSTGRES_PASSWORD`、`database-init.PGPASSWORD`、`pip-studio.DB_PASSWORD` |
-| Redis | `redis.command`、`rsshub.REDIS_URL`、`pip-studio.REDIS_PASSWORD`、`pip-studio.SPRING_DATA_REDIS_PASSWORD` |
-| MinIO | `minio.MINIO_ROOT_PASSWORD`、`minio-init.MINIO_ROOT_PASSWORD`、`pip-studio.MINIO_SECRET_KEY` |
+| PostgreSQL | `postgres.POSTGRES_PASSWORD`、`database-init.PGPASSWORD`、`app.DB_PASSWORD` |
+| Redis | `redis.command`、`rsshub.REDIS_URL`、`app.REDIS_PASSWORD`、`app.SPRING_DATA_REDIS_PASSWORD` |
+| MinIO | `minio.MINIO_ROOT_PASSWORD`、`minio-init.MINIO_ROOT_PASSWORD`、`app.MINIO_SECRET_KEY` |
 
 再核对外部地址和网络环境：
 
@@ -186,7 +186,7 @@ openssl rand -hex 32
 
 ### 3. 保护服务器上的服务端口
 
-完整 Compose 中，`pip-studio` 的宿主机端口 `19091` 和 MinIO API 的 `19000` 默认映射到所有宿主机网卡。PostgreSQL、Redis、MinIO Console、RSSHub 端口只绑定本机回环地址。
+完整 Compose 中，`app` 的宿主机端口 `19091` 和 MinIO API 的 `19000` 默认映射到所有宿主机网卡。PostgreSQL、Redis、MinIO Console、RSSHub 端口只绑定本机回环地址。
 
 - 在个人电脑上本机测试时，打开 `http://localhost:19091/pip/`。
 - 在有公网 IP 的服务器上，不要未经审查就开放 `19091` 或 `19000` 到公网。
@@ -224,7 +224,7 @@ Pip Studio 应用启动
 
 ```bash
 docker compose -f docker/docker-compose.yml logs --tail=200 database-init minio-init
-docker compose -f docker/docker-compose.yml --profile app logs --tail=200 pip-studio
+docker compose -f docker/docker-compose.yml --profile app logs --tail=200 app
 ```
 
 应用健康检查地址：
@@ -233,7 +233,7 @@ docker compose -f docker/docker-compose.yml --profile app logs --tail=200 pip-st
 curl http://localhost:19091/pip/actuator/health
 ```
 
-当 `pip-studio` 显示为 `healthy` 后，访问 [http://localhost:19091/pip/](http://localhost:19091/pip/)。
+当 `app` 显示为 `healthy` 后，访问 [http://localhost:19091/pip/](http://localhost:19091/pip/)。
 
 > **重要**　数据库初始化只适用于全新数据卷。`sql/inspiration/01_schema.sql` 等 Schema 文件含建表和重建逻辑。不要在已有生产数据上手工重新执行 Schema SQL，也不要为更新版本删除数据库 Volume。
 

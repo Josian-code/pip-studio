@@ -3,7 +3,7 @@ name: app
 services:
   minio:
     image: minio/minio:latest
-    container_name: pip-studio-minio
+    container_name: minio
     restart: unless-stopped
     command: server /data --console-address ":9001"
     ports:
@@ -13,9 +13,9 @@ services:
       - "127.0.0.1:19001:9001"
     environment:
       # MinIO 管理账号；同时用于应用访问对象存储。
-      MINIO_ROOT_USER: pip_studio_minio
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-app_minio}
       # MinIO 管理密码；必须与应用 Compose 中的 MINIO_SECRET_KEY 一致。
-      MINIO_ROOT_PASSWORD: pip_studio_minio_change_me
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minio_change_me}
       # 对象时间和日志使用北京时间。
       TZ: Asia/Shanghai
     volumes:
@@ -26,35 +26,35 @@ services:
       timeout: 5s
       retries: 5
     networks:
-      - pip-studio-bridge
+      - app-bridge
 
   minio-init:
     image: minio/mc:latest
-    container_name: pip-studio-minio-init
+    container_name: minio-init
     depends_on:
       minio:
         condition: service_healthy
     environment:
       # 初始化容器复用 MinIO 管理账号。
-      MINIO_ROOT_USER: pip_studio_minio
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-app_minio}
       # 初始化容器复用 MinIO 管理密码。
-      MINIO_ROOT_PASSWORD: pip_studio_minio_change_me
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minio_change_me}
       # 首次启动时自动创建的业务 Bucket。
-      MINIO_BUCKET: pip-studio
+      MINIO_BUCKET: ${MINIO_BUCKET:-app}
     entrypoint: >
       /bin/sh -c "
-      mc alias set pip-studio http://minio:9000 \"$${MINIO_ROOT_USER}\" \"$${MINIO_ROOT_PASSWORD}\" &&
-      mc mb --ignore-existing pip-studio/\"$${MINIO_BUCKET}\" &&
-      mc anonymous set download pip-studio/\"$${MINIO_BUCKET}\"
+      mc alias set local http://minio:9000 \"$${MINIO_ROOT_USER}\" \"$${MINIO_ROOT_PASSWORD}\" &&
+      mc mb --ignore-existing local/\"$${MINIO_BUCKET}\" &&
+      mc anonymous set download local/\"$${MINIO_BUCKET}\"
       "
     networks:
-      - pip-studio-bridge
+      - app-bridge
 
 volumes:
   minio_data:
-    name: pip-studio-minio-data
+    name: ${MINIO_DATA_VOLUME:-app-minio-data}
 
 networks:
-  pip-studio-bridge:
-    name: pip-studio-bridge
+  app-bridge:
+    name: app-bridge
     driver: bridge

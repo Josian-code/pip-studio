@@ -7,18 +7,18 @@ name: app
 services:
   postgres:
     image: pgvector/pgvector:pg16
-    container_name: pip-studio-postgres
+    container_name: postgres
     restart: unless-stopped
     ports:
       # PostgreSQL 宿主机调试端口；应用容器通过 postgres:5432 访问。
       - "127.0.0.1:15432:5432"
     environment:
       # 首次启动创建的业务数据库。
-      POSTGRES_DB: pip_studio
+      POSTGRES_DB: ${POSTGRES_DB:-app}
       # PostgreSQL 管理用户；生产部署前直接在本文件中修改。
-      POSTGRES_USER: pip_studio
-      # PostgreSQL 密码；必须与 database-init 和 pip-studio 服务保持一致。
-      POSTGRES_PASSWORD: pip_studio_postgres_change_me
+      POSTGRES_USER: ${POSTGRES_USER:-app}
+      # PostgreSQL 密码；必须与 database-init 和 app 服务保持一致。
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres_change_me}
       # 数据写入挂载目录下的独立子目录。
       PGDATA: /var/lib/postgresql/data/pgdata
       # 数据库日志和时间函数使用北京时间。
@@ -27,107 +27,110 @@ services:
       - postgres_data:/var/lib/postgresql/data
       - ./postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U pip_studio -d pip_studio"]
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 10s
       timeout: 5s
       retries: 10
       start_period: 10s
     networks:
-      - pip-studio-bridge
+      - app-bridge
 
   database-init:
     image: pgvector/pgvector:pg16
-    container_name: pip-studio-database-init
+    container_name: database-init
     restart: "no"
     depends_on:
       postgres:
         condition: service_healthy
     environment:
       # psql 连接密码；必须与 postgres 服务的 POSTGRES_PASSWORD 一致。
-      PGPASSWORD: pip_studio_postgres_change_me
+      PGUSER: ${POSTGRES_USER:-app}
+      PGDATABASE: ${POSTGRES_DB:-app}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-postgres_change_me}
     volumes:
       # 挂载完整 SQL 目录，由本容器按固定顺序初始化数据库。
-      - ../sql:/opt/pip-studio/sql:ro
+      - ../sql:/opt/app/sql:ro
       # 初始化完成标记；避免每次 docker compose up 重建热点表。
-      - database_init_state:/opt/pip-studio/state
+      - database_init_state:/opt/app/state
     entrypoint: ["/bin/bash", "-ec"]
     command:
       - |
-        if [ -f /opt/pip-studio/state/initialized ]; then
-          echo "Pip Studio database has already been initialized."
+        if [ -f /opt/app/state/initialized ]; then
+          echo "Application database has already been initialized."
           exit 0
         fi
 
         schema_modules="system user workspace account ai agent tool content material execution publish operation billing audit"
         for module in $${schema_modules}; do
           echo "Applying schema: $${module}"
-          psql -v ON_ERROR_STOP=1 -h postgres -U pip_studio -d pip_studio \
-            -f "/opt/pip-studio/sql/$${module}/01_schema.sql"
+          psql -v ON_ERROR_STOP=1 -h postgres \
+            -f "/opt/app/sql/$${module}/01_schema.sql"
         done
 
         echo "Applying schema: inspiration"
-        psql -v ON_ERROR_STOP=1 -h postgres -U pip_studio -d pip_studio \
-          -f /opt/pip-studio/sql/inspiration/01_schema.sql
+        psql -v ON_ERROR_STOP=1 -h postgres \
+          -f /opt/app/sql/inspiration/01_schema.sql
 
         data_modules="user workspace system account ai agent tool content material execution publish operation billing audit"
         for module in $${data_modules}; do
           echo "Applying init data: $${module}"
-          psql -v ON_ERROR_STOP=1 -h postgres -U pip_studio -d pip_studio \
-            -f "/opt/pip-studio/sql/$${module}/02_init_data.sql"
+          psql -v ON_ERROR_STOP=1 -h postgres \
+            -f "/opt/app/sql/$${module}/02_init_data.sql"
         done
 
         inspiration_files="02_platform.sql 03_platform_logo.sql 04_channel_hotlist.sql 05_channel_subscription.sql 06_channel_template.sql 07_init_data.sql"
         for file in $${inspiration_files}; do
           echo "Applying inspiration data: $${file}"
-          psql -v ON_ERROR_STOP=1 -h postgres -U pip_studio -d pip_studio \
-            -f "/opt/pip-studio/sql/inspiration/$${file}"
+          psql -v ON_ERROR_STOP=1 -h postgres \
+            -f "/opt/app/sql/inspiration/$${file}"
         done
 
-        touch /opt/pip-studio/state/initialized
-        echo "Pip Studio database initialization completed."
+        touch /opt/app/state/initialized
+        echo "Application database initialization completed."
     networks:
-      - pip-studio-bridge
+      - app-bridge
 
   redis:
     image: redis:7-alpine
-    container_name: pip-studio-redis
+    container_name: redis
     restart: unless-stopped
     command:
       - redis-server
       - --appendonly
       - "yes"
       - --requirepass
-      # Redis 密码；必须与 RSSHub 和 pip-studio 服务保持一致。
-      - pip_studio_redis_change_me
+      # Redis 密码；必须与 RSSHub 和 app 服务保持一致。
+      - ${REDIS_PASSWORD:-redis_change_me}
     ports:
       - "127.0.0.1:16379:6379"
     environment:
+      REDISCLI_AUTH: "${REDIS_PASSWORD:-redis_change_me}"
       # Redis 日志和容器时间使用北京时间。
       TZ: Asia/Shanghai
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD-SHELL", "redis-cli -a pip_studio_redis_change_me ping | grep PONG"]
+      test: ["CMD-SHELL", "redis-cli ping | grep PONG"]
       interval: 10s
       timeout: 5s
       retries: 10
       start_period: 5s
     networks:
-      - pip-studio-bridge
+      - app-bridge
 
   minio:
     image: minio/minio:latest
-    container_name: pip-studio-minio
+    container_name: minio
     restart: unless-stopped
     command: server /data --console-address ":9001"
     ports:
       - "19000:9000"
       - "127.0.0.1:19001:9001"
     environment:
-      # MinIO 管理账号；必须与 minio-init 和 pip-studio 服务保持一致。
-      MINIO_ROOT_USER: pip_studio_minio
+      # MinIO 管理账号；必须与 minio-init 和 app 服务保持一致。
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-app_minio}
       # MinIO 管理密码；生产部署前直接在本文件中修改。
-      MINIO_ROOT_PASSWORD: pip_studio_minio_change_me
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minio_change_me}
       # MinIO 日志和对象时间使用北京时间。
       TZ: Asia/Shanghai
     volumes:
@@ -139,34 +142,34 @@ services:
       retries: 10
       start_period: 10s
     networks:
-      - pip-studio-bridge
+      - app-bridge
 
   minio-init:
     image: minio/mc:latest
-    container_name: pip-studio-minio-init
+    container_name: minio-init
     restart: "no"
     depends_on:
       minio:
         condition: service_healthy
     environment:
       # 初始化容器复用 MinIO 管理账号。
-      MINIO_ROOT_USER: pip_studio_minio
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-app_minio}
       # 初始化容器复用 MinIO 管理密码。
-      MINIO_ROOT_PASSWORD: pip_studio_minio_change_me
-      # Pip Studio 使用的 Bucket。
-      MINIO_BUCKET: pip-studio
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minio_change_me}
+      # 应用 使用的 Bucket。
+      MINIO_BUCKET: ${MINIO_BUCKET:-app}
     entrypoint: ["/bin/sh", "-ec"]
     command:
       - |
-        mc alias set pip-studio http://minio:9000 "$${MINIO_ROOT_USER}" "$${MINIO_ROOT_PASSWORD}"
-        mc mb --ignore-existing "pip-studio/$${MINIO_BUCKET}"
-        mc anonymous set download "pip-studio/$${MINIO_BUCKET}"
+        mc alias set local http://minio:9000 "$${MINIO_ROOT_USER}" "$${MINIO_ROOT_PASSWORD}"
+        mc mb --ignore-existing "local/$${MINIO_BUCKET}"
+        mc anonymous set download "local/$${MINIO_BUCKET}"
     networks:
-      - pip-studio-bridge
+      - app-bridge
 
   rsshub:
     image: diygod/rsshub@sha256:460ae7b8ec66aa06c90ab29fd4840b22efc92690cc7571dc68d30d01ca9c88b4
-    container_name: pip-studio-rsshub
+    container_name: rsshub
     restart: unless-stopped
     depends_on:
       redis:
@@ -177,14 +180,14 @@ services:
       # RSSHub 缓存后端使用 Redis。
       CACHE_TYPE: redis
       # RSSHub 使用 Redis DB 2，与主应用缓存隔离；密码必须与 redis 服务一致。
-      REDIS_URL: redis://:pip_studio_redis_change_me@redis:6379/2
+      REDIS_URL: redis://:${REDIS_PASSWORD:-redis_change_me}@redis:6379/2
       # 网页转 RSS 需要限制实例出站访问，默认仅启用应用内的公开 Feed 发现。
       ALLOW_USER_SUPPLY_UNSAFE_DOMAIN: "${RSSHUB_ALLOW_USER_SUPPLY_UNSAFE_DOMAIN:-false}"
       # 默认直连。按需设置 RSSHUB_PROXY_URI，地址须能从容器访问。
       PROXY_URI: &rsshub_proxy "${RSSHUB_PROXY_URI:-}"
       HTTP_PROXY: *rsshub_proxy
       HTTPS_PROXY: *rsshub_proxy
-      NO_PROXY: localhost,127.0.0.1,redis,pip-studio
+      NO_PROXY: localhost,127.0.0.1,redis,app
       # 单次 RSSHub 上游请求超时，单位毫秒。
       REQUEST_TIMEOUT: "10000"
       # RSSHub 内部重试次数；设为 0 避免与主应用重试叠加。
@@ -198,15 +201,15 @@ services:
     extra_hosts: &host_gateway
       - "host.docker.internal:host-gateway"
     networks:
-      - pip-studio-bridge
+      - app-bridge
 
-  pip-studio:
+  app:
     profiles: ["app"]
     build:
       context: ..
       dockerfile: docker/app/Dockerfile
-    image: pip/studio:1.0.0
-    container_name: pip-studio
+    image: app:1.0.0
+    container_name: app
     restart: unless-stopped
     depends_on:
       database-init:
@@ -226,11 +229,11 @@ services:
       # PostgreSQL Docker 内网地址和端口。
       DB_HOST: postgres:5432
       # PostgreSQL 业务数据库名称。
-      DB_NAME: pip_studio
+      DB_NAME: ${POSTGRES_DB:-app}
       # PostgreSQL 业务用户。
-      DB_USERNAME: pip_studio
+      DB_USERNAME: ${POSTGRES_USER:-app}
       # PostgreSQL 密码，必须与 postgres 和 database-init 服务一致。
-      DB_PASSWORD: pip_studio_postgres_change_me
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres_change_me}
       # 启用 Redisson 分布式缓存、锁和并发控制。
       REDISSON_ENABLED: "true"
       # 单机 Redis 使用非集群模式。
@@ -238,7 +241,7 @@ services:
       # Redisson 连接地址。
       REDIS_MASTER: redis://redis:6379
       # Redisson 密码，必须与 redis 和 RSSHub 服务一致。
-      REDIS_PASSWORD: pip_studio_redis_change_me
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-redis_change_me}
       # Redisson 使用的业务数据库编号。
       REDIS_DATABASE: "0"
       # Spring Data Redis 容器主机名。
@@ -246,7 +249,7 @@ services:
       # Spring Data Redis 容器端口。
       SPRING_DATA_REDIS_PORT: "6379"
       # Spring Data Redis 密码，必须与 redis 服务一致。
-      SPRING_DATA_REDIS_PASSWORD: pip_studio_redis_change_me
+      SPRING_DATA_REDIS_PASSWORD: ${REDIS_PASSWORD:-redis_change_me}
       # Spring Data Redis 使用的业务数据库编号。
       SPRING_DATA_REDIS_DATABASE: "0"
       # MinIO Docker 内网地址，应用通过该地址上传和读取对象。
@@ -254,11 +257,11 @@ services:
       # 浏览器可访问的 MinIO 公共地址，部署到服务器后改为实际域名或 IP。
       MINIO_PUBLIC_ENDPOINT: http://localhost:19000
       # MinIO 访问账号，必须与 minio 服务保持一致。
-      MINIO_ACCESS_KEY: pip_studio_minio
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-app_minio}
       # MinIO 访问密码，必须与 minio 服务保持一致。
-      MINIO_SECRET_KEY: pip_studio_minio_change_me
-      # Pip Studio 使用的 MinIO Bucket。
-      MINIO_BUCKET: pip-studio
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minio_change_me}
+      # 应用 使用的 MinIO Bucket。
+      MINIO_BUCKET: ${MINIO_BUCKET:-app}
       # RSSHub Docker 内网基址。
       HOTSPOT_RSSHUB_BASE_URL: http://rsshub:1200
       RSSHUB_ALLOW_USER_SUPPLY_UNSAFE_DOMAIN: "${RSSHUB_ALLOW_USER_SUPPLY_UNSAFE_DOMAIN:-false}"
@@ -273,9 +276,9 @@ services:
       # WebSub 回调签名主密钥；启用 WebSub 后必须填写强随机值。
       HOTSPOT_WEBSUB_SECRET_MASTER_KEY: ""
       # 分布式 ID Worker 编号；多应用实例部署时每个实例必须唯一。
-      PIP_STUDIO_ID_WORKER_ID: "1"
+      APP_ID_WORKER_ID: "${APP_ID_WORKER_ID:-1}"
     volumes:
-      - app_logs:/opt/pip-studio/logs
+      - app_logs:/opt/app/logs
     healthcheck:
       test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8080/pip/actuator/health"]
       interval: 15s
@@ -284,21 +287,21 @@ services:
       start_period: 60s
     extra_hosts: *host_gateway
     networks:
-      - pip-studio-bridge
+      - app-bridge
 
 volumes:
   postgres_data:
-    name: pip-studio-postgres-data
+    name: ${POSTGRES_DATA_VOLUME:-app-postgres-data}
   database_init_state:
-    name: pip-studio-database-init-state
+    name: ${DATABASE_INIT_STATE_VOLUME:-app-database-init-state}
   redis_data:
-    name: pip-studio-redis-data
+    name: ${REDIS_DATA_VOLUME:-app-redis-data}
   minio_data:
-    name: pip-studio-minio-data
+    name: ${MINIO_DATA_VOLUME:-app-minio-data}
   app_logs:
-    name: pip-studio-app-logs
+    name: ${APP_LOGS_VOLUME:-app-logs}
 
 networks:
-  pip-studio-bridge:
-    name: pip-studio-bridge
+  app-bridge:
+    name: app-bridge
     driver: bridge

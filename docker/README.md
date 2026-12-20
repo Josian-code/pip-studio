@@ -4,13 +4,15 @@
 
 本文面向首次部署、更新和本地开发。完整部署只使用仓库根目录的 `docker/docker-compose.yml`。`docker/` 下的其他 Compose 文件用于单独启动某个依赖或调试服务。
 
-各 Compose 入口共用项目名 `app`。单独启动服务时请保留同组的其他容器，避免使用 `--remove-orphans`。
+各 Compose 入口共用项目名 `app` 和网络 `app-bridge`。单独启动服务时请保留同组的其他容器，避免使用 `--remove-orphans`。
+
+新部署默认使用数据库和用户 `app`、桶 `app`。升级前通过 `--env-file` 指定原配置，并保留已有目录挂载。数据库卷和初始化标记卷必须一起复用。可覆盖的变量包括 `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`, `MINIO_BUCKET`, `POSTGRES_DATA_VOLUME`, `DATABASE_INIT_STATE_VOLUME`, `REDIS_DATA_VOLUME`, `MINIO_DATA_VOLUME`, `APP_LOGS_VOLUME`.
 
 ## 部署拓扑
 
 ```text
 浏览器
-  -> pip-studio（Spring Boot：前端 static + API）
+  -> app（Spring Boot：前端 static + API）
       -> PostgreSQL / Redis / MinIO
       -> RSSHub
       -> 模型服务与微信公众号接口
@@ -18,7 +20,7 @@
 
 常驻服务只有 Pip Studio、RSSHub、PostgreSQL、Redis 和 MinIO。数据库和存储桶初始化容器执行完即退出。应用直接读取 RSSHub 返回的订阅内容，X 沿用 FxTwitter 专用处理。
 
-`pip-studio` 是模块化单体应用。前端构建产物会在 Docker 多阶段构建时复制到 `src/main/resources/static`，Spring Boot 在 `/pip/` 下提供页面和 API。PostgreSQL 保存业务事实，Redis 保存会话、缓存、锁和队列状态，MinIO 保存图片、附件、发布包附件和执行产物。
+`app` 是模块化单体应用。前端构建产物会在 Docker 多阶段构建时复制到 `src/main/resources/static`，Spring Boot 在 `/pip/` 下提供页面和 API。PostgreSQL 保存业务事实，Redis 保存会话、缓存、锁和队列状态，MinIO 保存图片、附件、发布包附件和执行产物。
 
 ## 运行要求
 
@@ -52,9 +54,9 @@ rg -n "change[_-]me|MINIO_PUBLIC_ENDPOINT" docker/docker-compose.yml
 
 | 凭据 | 需要保持一致的服务 |
 | --- | --- |
-| PostgreSQL 密码 | `postgres`、`database-init`、`pip-studio` |
-| Redis 密码 | `redis`、`rsshub`、`pip-studio` |
-| MinIO 密码 | `minio`、`minio-init`、`pip-studio` |
+| PostgreSQL 密码 | `postgres`、`database-init`、`app` |
+| Redis 密码 | `redis`、`rsshub`、`app` |
+| MinIO 密码 | `minio`、`minio-init`、`app` |
 
 再按部署环境确认以下值：
 
@@ -62,7 +64,7 @@ rg -n "change[_-]me|MINIO_PUBLIC_ENDPOINT" docker/docker-compose.yml
 - RSSHub 默认直连。需要代理时，将 `RSSHUB_PROXY_URI` 设为容器能访问的代理地址。
 - 应用访问 X 等外部资源时默认直连。需要代理时设置 `HOTSPOT_FETCH_PROXY_HOST` 和 `HOTSPOT_FETCH_PROXY_PORT`。仅在可信代理使用 fake-IP 时启用 `HOTSPOT_FETCH_ALLOW_FAKE_IP_NETWORK`。
 - 没有公网 HTTPS 回调地址时保持 `HOTSPOT_WEBSUB_ENABLED=false`。
-- 多实例部署时，为每个应用实例设置唯一的 `PIP_STUDIO_ID_WORKER_ID`，并注入稳定的 `PIP_STUDIO_PUBLISH_INSTANCE_ID` 和 `PIP_STUDIO_PUBLISH_ADAPTER_DEPLOY_VERSION`。
+- 多实例部署时，为每个应用实例设置唯一的 `APP_ID_WORKER_ID`，并注入稳定的 `PIP_STUDIO_PUBLISH_INSTANCE_ID` 和 `PIP_STUDIO_PUBLISH_ADAPTER_DEPLOY_VERSION`。
 
 生产环境使用外置密钥管理系统或受控的部署机密注入凭据。不要把真实模型密钥、平台密钥、Cookie、MinIO 密钥 提交到仓库。
 
@@ -153,7 +155,7 @@ build:backend 会生成两个前端、同步到 src/main/resources/static 并核
 
 ### IDEA 运行后端
 
-先只启动依赖服务，不启动 `pip-studio` 应用容器：
+先只启动依赖服务，不启动 `app` 应用容器：
 
 ```bash
 docker compose -f docker/docker-compose.yml up -d
@@ -211,14 +213,14 @@ openssl rand -base64 32
 
 ```bash
 mkdir -p backups
-docker exec pip-studio-postgres pg_dump -U pip_studio -d pip_studio -Fc > backups/pip_studio.dump
+docker exec postgres pg_dump -U app -d app -Fc > backups/app.dump
 ```
 
 使用 MinIO Client 将 Bucket 镜像到已加密并受控的备份目录：
 
 ```bash
-mc alias set local http://localhost:19000 pip_studio_minio '<MINIO_PASSWORD>'
-mc mirror --preserve local/pip-studio ./backups/pip-studio-objects
+mc alias set local http://localhost:19000 app_minio '<MINIO_PASSWORD>'
+mc mirror --preserve local/app ./backups/app-objects
 ```
 
 MinIO Client 会将访问密钥保存在本机客户端配置中。请使用受限的部署账号和备份目录，不要在共享终端展示生产密钥。
@@ -226,8 +228,8 @@ MinIO Client 会将访问密钥保存在本机客户端配置中。请使用受�
 恢复到空数据库与正确的空 Bucket 后，先恢复对象，再恢复 SQL 数据：
 
 ```bash
-mc mirror --preserve ./backups/pip-studio-objects local/pip-studio
-cat backups/pip_studio.dump | docker exec -i pip-studio-postgres pg_restore -U pip_studio -d pip_studio --no-owner --clean --if-exists
+mc mirror --preserve ./backups/app-objects local/app
+cat backups/app.dump | docker exec -i postgres pg_restore -U app -d app --no-owner --clean --if-exists
 ```
 
 以上命令使用当前单机 Compose 的容器名称和默认数据库名。生产恢复前请在隔离环境验证 PostgreSQL 版本、扩展、Bucket 策略、对象访问地址以及账号凭据解密密钥。正式恢复前停止应用和 RSSHub，避免恢复期间继续产生写入。
@@ -235,7 +237,7 @@ cat backups/pip_studio.dump | docker exec -i pip-studio-postgres pg_restore -U p
 查看日志：
 
 ```bash
-docker compose -f docker/docker-compose.yml --profile app logs -f pip-studio
+docker compose -f docker/docker-compose.yml --profile app logs -f app
 docker compose -f docker/docker-compose.yml logs -f database-init minio-init
 docker compose -f docker/docker-compose.yml logs -f rsshub
 ```
@@ -289,13 +291,13 @@ npm run build:backend
 
 ## 故障排查
 
-### `pip-studio` 一直没有启动
+### `app` 一直没有启动
 
 先看依赖和初始化日志：
 
 ```bash
 docker compose -f docker/docker-compose.yml --profile app ps -a
-docker compose -f docker/docker-compose.yml logs --tail=200 database-init minio-init pip-studio
+docker compose -f docker/docker-compose.yml logs --tail=200 database-init minio-init app
 ```
 
 常见原因是密码没有在服务之间同步、MinIO 公网地址仍是占位值，或 RSSHub 镜像无法拉取。

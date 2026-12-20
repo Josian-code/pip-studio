@@ -91,7 +91,7 @@ function queryJson(sql) {
       "exec",
       "-e",
       "PGOPTIONS=-c default_transaction_read_only=on",
-      "pip-studio-postgres",
+      "postgres",
       "psql",
       "-U",
       "pip_studio",

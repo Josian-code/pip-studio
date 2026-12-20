@@ -4,13 +4,15 @@
 
 This guide covers first-time deployment, updates, operations, and local development. Use `docker/docker-compose.yml` for a complete deployment. The other Compose files under `docker/` are intended for isolated dependency debugging.
 
-All Compose files share the project name `app`. Avoid `--remove-orphans` when starting individual services so the other containers in the group stay available.
+All Compose files share the project name `app` and network `app-bridge`. Avoid `--remove-orphans` when starting individual services so the other containers in the group stay available.
+
+New installations use database, user and bucket `app`. Before upgrading, pass existing settings via `--env-file` and preserve any bind mounts. Reuse the database and initialization marker volumes together. Supported overrides include `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`, `MINIO_BUCKET`, `POSTGRES_DATA_VOLUME`, `DATABASE_INIT_STATE_VOLUME`, `REDIS_DATA_VOLUME`, `MINIO_DATA_VOLUME`, `APP_LOGS_VOLUME`.
 
 ## Topology
 
 ```text
 Browser
-  -> pip-studio (Spring Boot: frontend static assets + API)
+  -> app (Spring Boot: frontend static assets + API)
       -> PostgreSQL / Redis / MinIO
       -> RSSHub
       -> Model providers and WeChat Official Account API
@@ -18,7 +20,7 @@ Browser
 
 The five long-running services are Pip Studio, RSSHub, PostgreSQL, Redis and MinIO. The database and bucket initialization containers exit after setup. Pip Studio reads RSSHub feeds directly. X uses its existing FxTwitter integration.
 
-`pip-studio` is a modular monolith. During the Docker multi-stage build, the Vue creator app is copied into `src/main/resources/static`. Spring Boot serves the app and API under `/pip/`. PostgreSQL stores business facts, Redis stores sessions, caches, locks, and queue state, and MinIO stores images, attachments, publishing-package files, and execution artifacts.
+`app` is a modular monolith. During the Docker multi-stage build, the Vue creator app is copied into `src/main/resources/static`. Spring Boot serves the app and API under `/pip/`. PostgreSQL stores business facts, Redis stores sessions, caches, locks, and queue state, and MinIO stores images, attachments, publishing-package files, and execution artifacts.
 
 ## Requirements
 
@@ -52,9 +54,9 @@ Replace every sample credential containing `change_me` or `change-me` and keep t
 
 | Secret | Services that must match |
 | --- | --- |
-| PostgreSQL password | `postgres`, `database-init`, `pip-studio` |
-| Redis password | `redis`, `rsshub`, `pip-studio` |
-| MinIO password | `minio`, `minio-init`, `pip-studio` |
+| PostgreSQL password | `postgres`, `database-init`, `app` |
+| Redis password | `redis`, `rsshub`, `app` |
+| MinIO password | `minio`, `minio-init`, `app` |
 
 Review these environment-specific values as well:
 
@@ -62,7 +64,7 @@ Review these environment-specific values as well:
 - RSSHub uses a direct connection by default. Set `RSSHUB_PROXY_URI` only if your network needs a proxy reachable from the container.
 - For application requests such as X, set `HOTSPOT_FETCH_PROXY_HOST` and `HOTSPOT_FETCH_PROXY_PORT` if needed. Enable `HOTSPOT_FETCH_ALLOW_FAKE_IP_NETWORK` only with a trusted fake-IP proxy.
 - Keep `HOTSPOT_WEBSUB_ENABLED=false` unless you have a public HTTPS callback endpoint.
-- For multiple application instances, set a unique `PIP_STUDIO_ID_WORKER_ID` per instance and inject stable `PIP_STUDIO_PUBLISH_INSTANCE_ID` and `PIP_STUDIO_PUBLISH_ADAPTER_DEPLOY_VERSION` values.
+- For multiple application instances, set a unique `APP_ID_WORKER_ID` per instance and inject stable `PIP_STUDIO_PUBLISH_INSTANCE_ID` and `PIP_STUDIO_PUBLISH_ADAPTER_DEPLOY_VERSION` values.
 
 Use an external secret manager or controlled deployment secrets in production. Never commit model keys, platform credentials, cookies, MinIO secrets,.
 
@@ -164,7 +166,7 @@ mvn -DskipTests package
 
 ### Run the backend from IDEA
 
-Start dependencies without the `pip-studio` application container:
+Start dependencies without the `app` application container:
 
 ```bash
 docker compose -f docker/docker-compose.yml up -d
@@ -222,14 +224,14 @@ Pause services that write data, then create a PostgreSQL custom-format dump:
 
 ```bash
 mkdir -p backups
-docker exec pip-studio-postgres pg_dump -U pip_studio -d pip_studio -Fc > backups/pip_studio.dump
+docker exec postgres pg_dump -U app -d app -Fc > backups/app.dump
 ```
 
 Use MinIO Client to mirror the bucket to an encrypted, access-controlled backup directory:
 
 ```bash
-mc alias set local http://localhost:19000 pip_studio_minio '<MINIO_PASSWORD>'
-mc mirror --preserve local/pip-studio ./backups/pip-studio-objects
+mc alias set local http://localhost:19000 app_minio '<MINIO_PASSWORD>'
+mc mirror --preserve local/app ./backups/app-objects
 ```
 
 MinIO Client stores access keys in its local client configuration. Use a restricted deployment account and backup directory. Do not expose production secrets in shared terminals.
@@ -237,8 +239,8 @@ MinIO Client stores access keys in its local client configuration. Use a restric
 To restore into an empty database and bucket, restore the objects first, then the SQL data:
 
 ```bash
-mc mirror --preserve ./backups/pip-studio-objects local/pip-studio
-cat backups/pip_studio.dump | docker exec -i pip-studio-postgres pg_restore -U pip_studio -d pip_studio --no-owner --clean --if-exists
+mc mirror --preserve ./backups/app-objects local/app
+cat backups/app.dump | docker exec -i postgres pg_restore -U app -d app --no-owner --clean --if-exists
 ```
 
 These commands use the current single-host Compose container names and default database name. Test production recovery in isolation first, including PostgreSQL versions, extensions, bucket policies, object URLs, and the credential-encryption key. Stop the application before restoring so they cannot write during recovery.
@@ -246,7 +248,7 @@ These commands use the current single-host Compose container names and default d
 View logs:
 
 ```bash
-docker compose -f docker/docker-compose.yml --profile app logs -f pip-studio
+docker compose -f docker/docker-compose.yml --profile app logs -f app
 docker compose -f docker/docker-compose.yml logs -f database-init minio-init
 docker compose -f docker/docker-compose.yml logs -f rsshub
 ```
@@ -300,13 +302,13 @@ npm run build:backend
 
 ## Troubleshooting
 
-### `pip-studio` never starts
+### `app` never starts
 
 Inspect dependencies and initialization logs:
 
 ```bash
 docker compose -f docker/docker-compose.yml --profile app ps -a
-docker compose -f docker/docker-compose.yml logs --tail=200 database-init minio-init pip-studio
+docker compose -f docker/docker-compose.yml logs --tail=200 database-init minio-init app
 ```
 
 Common causes are mismatched passwords, a placeholder `MINIO_PUBLIC_ENDPOINT`, or an RSSHub image that cannot be pulled.

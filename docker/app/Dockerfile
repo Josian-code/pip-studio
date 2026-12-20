@@ -30,15 +30,15 @@ FROM eclipse-temurin:21-jre-jammy
 
 ENV TZ=Asia/Shanghai
 
-WORKDIR /opt/pip-studio
+WORKDIR /opt/app
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 pipstudio \
     && useradd --uid 10001 --gid pipstudio --create-home pipstudio \
-    && mkdir -p /opt/pip-studio/logs \
-    && chown -R pipstudio:pipstudio /opt/pip-studio
+    && mkdir -p /opt/app/logs \
+    && chown -R pipstudio:pipstudio /opt/app
 
 COPY --from=backend-build --chown=pipstudio:pipstudio /workspace/target/pip-studio-1.0.0.jar ./app.jar
 
@@ -46,4 +46,4 @@ USER pipstudio
 
 EXPOSE 8080
 
-ENTRYPOINT ["java", "-jar", "/opt/pip-studio/app.jar"]
+ENTRYPOINT ["java", "-jar", "/opt/app/app.jar"]
