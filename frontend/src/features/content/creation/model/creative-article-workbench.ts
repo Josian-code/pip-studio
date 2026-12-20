@@ -15,6 +15,7 @@ export interface CreativeArticleWorkbenchActions {
   checkQuality: (options: WriterWorkbenchQualityOptions) => Promise<unknown> | void;
   humanize: (options: WriterWorkbenchHumanizeOptions) => Promise<unknown> | void;
   cancelReview: () => Promise<unknown> | void;
+  handoffSelection: (selection: NeutralTextSelection, instruction: string) => boolean;
   editSelection: (selection: NeutralTextSelection, instruction: string, operation?: "replace" | "insertAfter") => Promise<unknown>;
   editImage: (target: ImageEditTarget, prompt: string) => Promise<unknown>;
 }

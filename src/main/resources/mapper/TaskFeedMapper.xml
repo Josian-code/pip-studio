@@ -1,0 +1,214 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.execution.mapper.TaskFeedMapper">
+    <select id="lockPreferences" resultType="java.lang.Integer" useCache="false" flushCache="true">
+        SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext(#{key}))) locked
+    </select>
+
+    <!-- 先限定操作者和允许的业务类型。只读 Command 的定位信息，旧记录缺字段时保留 Job。 -->
+    <sql id="visibleJobs">
+        SELECT j.f_id, j.f_workspace_id, j.f_type, j.f_article_id, j.f_account_id, j.f_status,
+               j.f_type = 'hotspot_global_refresh' AND j.f_status = 'failed'
+                 AND coalesce(CASE WHEN j.f_input_json IS JSON OBJECT THEN j.f_input_json::json ->> 'action' END,'')
+                        NOT IN ('recoverHotspotChannel','validateAndEnableHotspotChannel')
+                 AND j.f_id NOT IN (
+                    SELECT retry.f_parent_job_id FROM tb_job retry WHERE retry.f_workspace_id = #{q.workspaceId}
+                      AND retry.f_user_id = #{q.operatorId} AND retry.f_parent_job_id IS NOT NULL
+                      AND retry.f_type = 'hotspot_global_refresh' AND retry.f_job_key LIKE 'task.retry:%'
+                      AND retry.f_deleted = 0 AND retry.f_status IN ('queued','running','completed')
+                 ) AS retry_allowed,
+               j.f_job_key, j.f_cancel_requested, j.f_version, j.f_create_time,
+               CASE WHEN j.f_status IN ('queued','running') THEN j.f_create_time ELSE j.f_update_time END AS business_time,
+               cmd.f_id AS command_id, cmd.f_quota_reservation_id AS reservation_id,
+               CASE WHEN cmd.f_command_type LIKE 'content.%' AND cmd.f_request_json IS JSON OBJECT
+                    THEN cmd.f_request_json::json END AS request,
+               CASE WHEN j.f_type = 'publish.plan.target.deliver'
+                      AND j.f_job_key ~ '^publish-plan-target:[0-9]+:[0-9]+:[0-9]+$'
+                      AND pg_input_is_valid(split_part(j.f_job_key, ':', 3), 'bigint')
+                    THEN split_part(j.f_job_key, ':', 3)::bigint END AS target_id,
+               CASE WHEN j.f_type IN ('content.article.generate','content.image.generate')
+                      AND j.f_status = 'completed' AND j.f_output_json IS JSON OBJECT
+                    THEN j.f_output_json::json ->> 'candidateBodyId' END AS candidate_id
+        FROM tb_job j
+        LEFT JOIN tb_command_request cmd ON cmd.f_workspace_id = j.f_workspace_id
+          AND cmd.f_id = j.f_command_id AND cmd.f_operator_user_id = j.f_user_id AND cmd.f_deleted = 0
+        WHERE j.f_workspace_id = #{q.workspaceId} AND j.f_user_id = #{q.operatorId} AND j.f_deleted = 0
+          AND (j.f_parent_job_id IS NULL OR j.f_job_key LIKE 'task.retry:%')
+          AND j.f_type IN
+          <foreach collection="q.types" item="type" open="(" separator="," close=")">#{type}</foreach>
+          <if test="q.jobId != null">
+              AND (j.f_id = #{q.jobId} OR (j.f_type = 'publish.plan.target.deliver' AND j.f_command_id = (
+                  SELECT own.f_command_id FROM tb_job own WHERE own.f_workspace_id = #{q.workspaceId}
+                    AND own.f_user_id = #{q.operatorId} AND own.f_id = #{q.jobId}
+                    AND own.f_type = 'publish.plan.target.deliver' AND own.f_deleted = 0
+              )))
+          </if>
+    </sql>
+
+    <sql id="taskFacts">
+        SELECT j.f_id AS job_id, j.command_id, j.f_type AS type, j.f_status AS status,
+               j.retry_allowed, j.f_cancel_requested AS cancel_requested, j.f_create_time AS created_at,
+               greatest(j.business_time, d.changed_at, i.changed_at, usage.changed_at, ev.f_create_time) AS changed_at,
+               CASE WHEN d.plan_id IS NOT NULL THEN concat('plan:',d.plan_id)
+                    WHEN j.f_type LIKE 'content.%' AND j.command_id IS NOT NULL THEN concat('command:',j.command_id)
+                    ELSE concat('job:',j.f_id) END AS group_key,
+               j.f_account_id AS account_id, coalesce(nullif(pa.f_display_name,''),pa.f_account_name) AS account_name,
+               coalesce(nullif(sp.f_name,''),d.f_platform_key,pa.f_platform_key) AS platform_name,
+               d.f_platform_key AS platform_key, ci.f_id::text AS item_id, body.f_id::text AS candidate_body_id,
+               j.request ->> 'retryOfCommandId' AS retry_of_command_id,
+               left(coalesce(nullif(trim(d.f_title),''),nullif(trim(body.f_title),''),
+                    nullif(trim(ci.f_title),''),nullif(trim(art.f_title),'')),256) AS title,
+               d.plan_id, d.target_id, d.f_delivery_action AS delivery_action, d.released,
+               CASE WHEN j.f_type = 'publish.plan.target.deliver' THEN
+                        CASE WHEN d.delivery_status IN ('pending','running') AND j.f_status IN ('failed','unknown')
+                                  THEN 'needsAttention'
+                             WHEN d.delivery_status = 'pending' AND j.f_status = 'canceled' THEN 'canceled'
+                             ELSE coalesce(d.delivery_status,'needsAttention') END
+                    WHEN budget.f_status = 'reconciliationRequired' OR usage.unresolved THEN 'billing'
+                    WHEN i.total > 0 AND j.f_status = 'completed' AND
+                      (coalesce(array_length(string_to_array(i.positions,','),1),0) &lt; i.total
+                       OR (j.request ->> 'retryOfCommandId' IS NOT NULL AND i.positions IS NOT NULL
+                           AND json_array_length(CASE WHEN body.f_media_manifest_json IS JSON ARRAY
+                               THEN body.f_media_manifest_json::json END) &lt; i.original_total)) THEN 'partial'
+                    ELSE j.f_status END AS result_status,
+               i.total AS image_total, i.positions AS image_positions,
+               concat(j.f_id,':',j.f_version) AS failure_key, d.evidence_version
+        FROM visible j
+        LEFT JOIN deliveries d ON d.f_id = j.f_id
+        LEFT JOIN images i ON i.f_id = j.f_id
+        LEFT JOIN tb_platform_account pa ON pa.f_workspace_id = j.f_workspace_id
+          AND pa.f_id = j.f_account_id AND pa.f_deleted = 0 AND (d.f_platform_key IS NULL OR pa.f_platform_key = d.f_platform_key)
+        LEFT JOIN tb_social_platform sp ON sp.f_platform_key = coalesce(d.f_platform_key,pa.f_platform_key) AND sp.f_deleted = 0
+        LEFT JOIN tb_content_item ci ON ci.f_workspace_id = j.f_workspace_id AND ci.f_deleted = 0
+          AND ci.f_id = coalesce(d.f_content_item_id,
+              CASE WHEN pg_input_is_valid(j.item_ref,'bigint') THEN j.item_ref::bigint END)
+        LEFT JOIN tb_content_body body ON body.f_workspace_id = j.f_workspace_id AND body.f_content_item_id = ci.f_id
+          AND body.f_generation_job_id = j.f_id AND body.f_deleted = 0
+          AND body.f_id = CASE WHEN pg_input_is_valid(j.candidate_id,'bigint') THEN j.candidate_id::bigint END
+        LEFT JOIN tb_article art ON art.f_workspace_id = j.f_workspace_id AND art.f_id = j.f_article_id
+          AND art.f_user_id = #{q.operatorId} AND art.f_deleted = 0
+        LEFT JOIN tb_quota_reservation budget ON budget.f_workspace_id = j.f_workspace_id
+          AND budget.f_id = j.reservation_id AND budget.f_command_id = j.command_id AND budget.f_deleted = 0
+        LEFT JOIN billing usage ON usage.job_id = j.f_id
+        LEFT JOIN activity ev ON ev.job_id = j.f_id
+    </sql>
+
+    <!-- 相同业务组的优先级为待处理、进行中、已结束。先按组搜索/排名，最后才展开所选目标。 -->
+    <select id="selectFeed" resultType="com.pip.studio.module.execution.model.dto.TaskFeedRowDTO" useCache="false">
+        WITH visible AS MATERIALIZED (
+            SELECT src.*, coalesce(request ->> 'contentItemId',request #>> '{form,contentItemId}') AS item_ref
+            FROM (<include refid="visibleJobs"/>) src
+        ), deliveries AS (<include refid="com.pip.studio.module.publish.mapper.TbPublishPlanTargetMapper.workspaceTaskResults"/>),
+        images AS (<include refid="com.pip.studio.module.content.mapper.TbCreativeBriefVersionMapper.workspaceTaskImages"/>),
+        billing AS (
+            <include refid="com.pip.studio.module.billing.mapper.TbUsageRecordMapper.workspaceTaskBilling"/>
+        ), activity AS (
+            SELECT j.f_id AS job_id, event.f_create_time FROM visible j
+            CROSS JOIN LATERAL (
+                SELECT e.f_create_time FROM tb_job_event e
+                WHERE e.f_workspace_id = j.f_workspace_id AND e.f_job_id = j.f_id
+                  AND e.f_deleted = 0 AND e.f_visibility = 'user' AND e.f_type != 'job.heartbeat'
+                ORDER BY e.f_event_seq DESC LIMIT 1
+            ) event
+            WHERE j.f_status IN ('queued','running')
+        ), facts AS MATERIALIZED (<include refid="taskFacts"/>),
+        scored AS (
+            SELECT f.*,
+                CASE WHEN result_status IN ('unknown','needsAttention','handoffReady','billing') THEN 1
+                     WHEN result_status = 'partial' AND command_id NOT IN (
+                         SELECT chain.f_parent_command_id FROM tb_content_image_retry_claim chain
+                         JOIN tb_job successor ON successor.f_workspace_id = chain.f_workspace_id
+                             AND successor.f_command_id = chain.f_child_command_id AND successor.f_deleted = 0
+                             AND successor.f_type = 'content.image.generate' AND successor.f_status = 'completed'
+                             AND successor.f_user_id = #{q.operatorId}
+                         WHERE chain.f_workspace_id = #{q.workspaceId} AND chain.f_parent_command_id IS NOT NULL
+                           AND chain.f_deleted = 0 AND chain.f_status = 'active'
+                     ) THEN 1
+                     WHEN result_status = 'failed'
+                       AND (type != 'publish.plan.target.deliver' OR released)
+                       AND job_id NOT IN (
+                           SELECT retry.f_parent_job_id FROM tb_job retry WHERE retry.f_workspace_id = #{q.workspaceId}
+                             AND retry.f_user_id = #{q.operatorId} AND retry.f_parent_job_id IS NOT NULL
+                             AND retry.f_type = 'hotspot_global_refresh' AND retry.f_job_key LIKE 'task.retry:%'
+                             AND retry.f_deleted = 0 AND retry.f_status = 'completed'
+                       )
+                       <if test="!q.dismissed.isEmpty()">
+                           AND failure_key NOT IN
+                           <foreach collection="q.dismissed" item="failure" open="(" separator="," close=")">#{failure}</foreach>
+                       </if>
+                       THEN 1
+                     WHEN result_status IN ('queued','running','pending','accepted','underReview') THEN 2
+                     ELSE 3 END AS priority,
+                result_status IN ('queued','running','pending','accepted','underReview')
+                    OR status IN ('queued','running') AS moving
+            FROM facts f
+        ), grouped AS (
+            SELECT group_key, max(job_id) AS sort_id, max(changed_at) AS changed_at,
+                min(created_at) AS created_at, bool_or(moving) AS in_flight, bool_and(status = 'queued') AS queued,
+                CASE min(priority) WHEN 1 THEN 'attention' WHEN 2 THEN 'active' ELSE 'ended' END AS bucket,
+                bool_or(item_id IS NOT NULL OR (type LIKE 'content.%' AND command_id IS NOT NULL)) AS has_reference,
+                sum(hashtextextended(concat_ws(':',title,account_name,platform_name,cancel_requested,
+                    image_total,image_positions,candidate_body_id,released,retry_allowed,status), 0)) AS presentation,
+                bool_and(result_status IN ('completed','draftSaved','public','handedOff','exported','effectConfirmed','succeeded'))
+                    AS completed,
+                md5(string_agg(concat_ws(':',job_id,result_status,evidence_version,
+                   CASE WHEN result_status = 'failed' THEN failure_key END),',' ORDER BY job_id)) AS result_version
+            FROM scored
+            GROUP BY group_key
+            <if test="q.keyword != null">
+                HAVING bool_or(strpos(lower(concat_ws(' ',title,account_name,platform_name,account_id)),lower(#{q.keyword})) > 0)
+            </if>
+        ), totals AS (
+            SELECT count(*) AS all_count, count(*) FILTER (WHERE bucket = 'active') AS active_count,
+                count(*) FILTER (WHERE bucket = 'attention') AS attention_count,
+                count(*) FILTER (WHERE bucket = 'ended' AND completed) AS recent_count,
+                coalesce(bool_or(in_flight),false) AS any_in_flight,
+                coalesce(sum(hashtextextended(concat_ws(':',result_version,bucket,changed_at,presentation),0)),0)::text AS revision,
+                localtimestamp AS as_of
+            FROM grouped
+        ), selected AS (
+            <choose>
+                <when test="q.overview">
+                    SELECT ranked.*, pos &lt;= CASE bucket WHEN 'attention' THEN 2 WHEN 'active' THEN 3 ELSE 1 END
+                              AND (bucket != 'ended' OR completed) AS preview,
+                        change_pos &lt;= 20 AND changed AS notify_change, false AS has_next
+                    FROM (
+                        SELECT updates.*,
+                            row_number() OVER (PARTITION BY bucket,completed ORDER BY queued,
+                                CASE WHEN queued THEN created_at END,changed_at DESC,sort_id DESC) AS pos,
+                            row_number() OVER (PARTITION BY changed ORDER BY changed_at DESC,sort_id DESC) AS change_pos,
+                            row_number() OVER (PARTITION BY has_reference, bucket ORDER BY changed_at DESC, sort_id DESC) AS ref_pos
+                        FROM (
+                            SELECT g.*, <choose>
+                                <when test="q.since != null">g.changed_at > #{q.since} AND (bucket = 'attention' OR completed)</when>
+                                <otherwise>false</otherwise>
+                            </choose> AS changed
+                            FROM grouped g
+                        ) updates
+                    ) ranked
+                    WHERE (pos &lt;= CASE bucket WHEN 'attention' THEN 2 WHEN 'active' THEN 3 ELSE 1 END
+                             AND (bucket != 'ended' OR completed)) OR (change_pos &lt;= 20 AND changed)
+                       OR (has_reference AND bucket != 'ended' AND ref_pos &lt;= 30)
+                </when>
+                <otherwise>
+                    SELECT g.*, true AS preview, false AS notify_change,
+                           count(*) OVER () > #{q.limit} AS has_next,
+                           row_number() OVER (ORDER BY sort_id DESC) AS pos
+                    FROM grouped g
+                    WHERE true
+                    <if test="q.bucket != null">AND bucket = #{q.bucket}</if>
+                    <if test="q.beforeId != null">AND sort_id &lt; #{q.beforeId}</if>
+                    ORDER BY sort_id DESC LIMIT #{q.limit}
+                </otherwise>
+            </choose>
+        )
+        SELECT totals.*, s.sort_id, s.group_key, s.bucket, s.in_flight, s.completed, s.preview, s.notify_change,
+               s.has_next, s.created_at, s.result_version,
+               f.job_id, f.type, f.command_id, f.account_id, f.account_name, f.platform_name, f.platform_key, f.title,
+               f.item_id, f.candidate_body_id, f.retry_of_command_id, f.status, f.retry_allowed, f.cancel_requested,
+               f.plan_id, f.target_id, f.delivery_action, f.released, f.result_status,
+               f.image_total, f.image_positions, f.changed_at, f.failure_key
+        FROM totals LEFT JOIN selected s ON TRUE LEFT JOIN scored f ON f.group_key = s.group_key
+        ORDER BY s.pos, s.sort_id DESC, f.priority, f.changed_at DESC, f.job_id DESC
+    </select>
+</mapper>

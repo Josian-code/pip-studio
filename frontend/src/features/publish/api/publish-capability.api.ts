@@ -118,6 +118,8 @@ export interface PublishCapabilityDetail {
 }
 
 export interface PublishCapabilityQuery {
+  /** 仅配合指定账号和精确场景的受控联调资格。 */
+  testGrantId?: string;
   /** 明确空间，不隐式读取激活账号或默认空间。 */
   workspaceId: string;
   accountId: string;

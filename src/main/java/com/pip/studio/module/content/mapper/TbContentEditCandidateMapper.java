@@ -17,6 +17,10 @@ public interface TbContentEditCandidateMapper {
     TbContentEditCandidate find(@Param("workspaceId") Long workspaceId,
             @Param("candidateId") Long candidateId, @Param("lock") boolean lock);
 
+    /** 按当前成员批量核实历史卡片已采用的候选，仅返回标识。 */
+    java.util.List<Long> adoptedIds(@Param("workspaceId") Long workspaceId, @Param("userId") Long userId,
+                                    @Param("ids") java.util.List<Long> ids);
+
     /** 在同一采用事务中保存不可更换的采用结果。 */
     int markAdopted(@Param("workspaceId") Long workspaceId, @Param("candidateId") Long candidateId,
             @Param("bodyId") Long bodyId);

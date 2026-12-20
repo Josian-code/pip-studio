@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.operation.mapper.OperationEntryMapper">
+    <select id="lockGroup" resultType="int">
+        SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(#{key}, 0))
+    </select>
+    <!-- 作品由发送证据生成。运营表仅保存本次发送的同稿调整，沿用发送编号作为共享主键。
+         旧手填的作品和链接永不作为来源。 -->
+    <sql id="published">
+        scope(accountId, identityVersion, platformKey) AS (
+            VALUES <foreach collection="accounts" item="a" separator=",">
+                (CAST(#{a.accountId} AS bigint), CAST(#{a.identityVersion} AS integer), CAST(#{a.platformKey} AS text))
+            </foreach>
+        ), deliveries AS (
+            <include refid="com.pip.studio.module.publish.mapper.PublishReceiptSummaryMapper.operationDeliveries"/>
+        ), published AS (
+            SELECT d.postId, d.accountId, d.identityVersion, d.externalId,
+                   CASE WHEN d.platformKey = 'telegram' THEN 'read'
+                        WHEN d.contentType IN ('video', 'audio') THEN 'play'
+                        WHEN d.contentType = 'image' THEN 'watch' ELSE 'read' END AS viewKind,
+                   COALESCE(p.f_group_id, d.contentItemId) AS groupId,
+                   CASE WHEN p.f_id IS NOT NULL THEN p.f_content_item_id ELSE d.contentItemId END AS contentItemId,
+                   COALESCE(p.f_version, 0) AS version, d.publishedOn, d.title, d.contentType
+            FROM deliveries d
+            LEFT JOIN tb_operation_post p ON p.f_workspace_id = #{workspaceId} AND p.f_id = d.postId
+                AND p.f_account_id = d.accountId AND p.f_identity_version = d.identityVersion
+                AND p.f_platform_key = d.platformKey AND p.f_original_url IS NULL AND p.f_external_id IS NULL
+        )
+    </sql>
+    <select id="match" resultType="com.pip.studio.module.operation.model.dto.AnalyticsWriteDTO$Post">
+        WITH <include refid="published"/>
+        SELECT * FROM published
+        <where>
+            <if test="postId != null">AND postId = #{postId}</if>
+            <if test="externalId != null">AND externalId = #{externalId}</if>
+            <if test="through != null">AND publishedOn &lt;= #{through}</if>
+        </where>
+        LIMIT 2
+    </select>
+    <!-- 一份报表只扫描一次本账号的发布证据，最早一条用于校验粉丝观测日期。 -->
+    <select id="reportPosts" resultType="com.pip.studio.module.operation.model.dto.AnalyticsWriteDTO$Post">
+        WITH <include refid="published"/>
+        SELECT * FROM published
+        WHERE postId = (SELECT postId FROM published ORDER BY publishedOn, postId LIMIT 1)
+        <if test="ids.size() > 0">
+            OR postId IN <foreach collection="ids" item="id" open="(" close=")" separator=",">#{id}</foreach>
+        </if>
+        <if test="externalIds.size() > 0">
+            OR externalId IN <foreach collection="externalIds" item="id" open="(" close=")" separator=",">#{id}</foreach>
+        </if>
+    </select>
+    <select id="members" resultType="com.pip.studio.module.operation.model.dto.AnalyticsWriteDTO$Post">
+        WITH <include refid="published"/>
+        SELECT * FROM published
+        <choose><when test="groupId != null">WHERE groupId = #{groupId}</when>
+            <otherwise>WHERE contentItemId = #{contentId}</otherwise></choose>
+        ORDER BY postId LIMIT 101
+    </select>
+    <select id="previous" resultType="com.pip.studio.module.operation.model.dto.AnalyticsWriteDTO$Previous">
+        SELECT f_metric_source_id AS sourceId, f_published_on AS publishedOn, f_title AS title, f_views AS views,
+               f_likes AS likes, f_comments AS comments, f_shares AS shares, f_favorites AS favorites, f_followers AS followers,
+               f_content_type AS contentType, f_category AS category
+        FROM tb_operation_snapshot WHERE f_workspace_id = #{row.workspaceId}
+          AND f_account_id = #{row.accountId} AND f_identity_version = #{row.identityVersion}
+          <choose><when test="postId != null">AND f_post_id = #{postId}</when><otherwise>AND f_post_id IS NULL</otherwise></choose>
+          AND f_observed_on = #{row.observedOn} AND NOT f_revoked
+        ORDER BY f_id DESC LIMIT 1
+    </select>
+    <insert id="write">
+        INSERT INTO tb_operation_snapshot (f_id, f_workspace_id, f_account_id, f_identity_version, f_post_id,
+            f_metric_source_id, f_observed_on, f_published_on, f_title, f_views, f_likes, f_comments,
+            f_shares, f_favorites, f_followers, f_content_type, f_category, f_create_user_id, f_update_user_id)
+        VALUES <foreach collection="rows" item="s" separator=",">
+            (#{s.id}, #{s.entry.workspaceId}, #{s.entry.accountId}, #{s.entry.identityVersion}, #{s.postId},
+             #{source}, #{s.entry.observedOn},
+             <choose>
+                <when test="s.postId != null">
+                    #{s.entry.publishedOn}, #{s.entry.title}, #{s.entry.views}, #{s.entry.likes},
+                    #{s.entry.comments}, #{s.entry.shares}, #{s.entry.favorites}, NULL, #{s.entry.contentType}, #{s.entry.category},
+                </when>
+                <otherwise>NULL, NULL, NULL, NULL, NULL, NULL, NULL, #{s.entry.followers}, NULL, NULL,</otherwise>
+             </choose>
+             #{operator}, #{operator})
+        </foreach>
+    </insert>
+    <insert id="relink">
+        INSERT INTO tb_operation_post AS p (f_id, f_workspace_id, f_account_id, f_identity_version,
+            f_platform_key, f_group_id, f_content_item_id, f_view_kind, f_create_user_id, f_update_user_id, f_version)
+        VALUES (#{post.postId}, #{workspaceId}, #{post.accountId}, #{post.identityVersion}, #{platform},
+            #{groupId}, #{contentId}, #{post.viewKind}, #{operator}, #{operator}, 1)
+        ON CONFLICT (f_id) DO UPDATE SET f_group_id = EXCLUDED.f_group_id, f_content_item_id = EXCLUDED.f_content_item_id,
+            f_update_user_id = EXCLUDED.f_update_user_id, f_update_time = CURRENT_TIMESTAMP, f_version = p.f_version + 1
+        WHERE p.f_workspace_id = EXCLUDED.f_workspace_id AND p.f_account_id = EXCLUDED.f_account_id
+          AND p.f_identity_version = EXCLUDED.f_identity_version AND p.f_platform_key = EXCLUDED.f_platform_key
+          AND p.f_original_url IS NULL AND p.f_external_id IS NULL AND p.f_version = #{post.version}
+    </insert>
+    <update id="revoke">
+        UPDATE tb_operation_snapshot SET f_revoked = TRUE, f_update_user_id = #{operator},
+            f_update_time = CURRENT_TIMESTAMP, f_version = f_version + 1
+        WHERE f_workspace_id = #{workspaceId} AND f_metric_source_id = #{source}
+          AND f_account_id = #{account.accountId} AND f_identity_version = #{account.identityVersion} AND NOT f_revoked
+    </update>
+</mapper>

@@ -24,6 +24,8 @@ import com.pip.studio.module.user.model.vo.UserShellAccountVO;
 import com.pip.studio.module.user.model.vo.UserShellUserVO;
 import com.pip.studio.module.user.model.vo.UserShellWorkspaceVO;
 import com.pip.studio.module.workspace.service.WorkspaceService;
+import com.pip.studio.common.enums.WorkspacePermissionEnum;
+import com.pip.studio.common.enums.WorkspaceRoleEnum;
 import com.pip.studio.module.workspace.model.dto.WorkspaceShellDTO;
 import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
@@ -246,7 +248,11 @@ public class UserService {
         result.set("activeWorkspace", serializeWorkspaceShell(activeWorkspace));
         result.set("workspaces", workspaces);
         result.put("memberRole", memberRole);
-        result.set("permissions", toJsonNode(permissionsForRole(memberRole)));
+        var permissions = new ArrayList<>(permissionsForRole(memberRole));
+        WorkspaceRoleEnum.fromValue(memberRole).ifPresent(role -> role.getPermissions().stream()
+                .filter(p -> p == WorkspacePermissionEnum.OPERATION_READ || p == WorkspacePermissionEnum.OPERATION_WRITE)
+                .map(WorkspacePermissionEnum::getValue).forEach(permissions::add));
+        result.set("permissions", toJsonNode(permissions));
         return result;
     }
 

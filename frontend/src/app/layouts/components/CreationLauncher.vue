@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { TaskReferenceLink } from "@/features/execution/task";
 import { FileText, Images, Search, X } from "lucide-vue-next";
 
 import { creationMenus, defaultCreationMenu } from "@/app/config/creation-launcher";
@@ -157,6 +158,8 @@ function manageAccounts() {
                   record.hasFrozenBody ? "已保存定稿" : record.hasWorkingBody ? "继续编辑" : "继续补充条件"
                 }}</span>
               </button>
+              <TaskReferenceLink :item-id="record.contentItemId" :command-id="record.commandId"
+                class="ml-2" @open="emit('update:open', false)" />
               <AppButton
                 class="studio-creation-launcher-recent-remove"
                 type="text"

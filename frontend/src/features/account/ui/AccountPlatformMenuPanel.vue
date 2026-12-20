@@ -4,7 +4,7 @@ import { Folder, Layers3, RefreshCw, Search } from "lucide-vue-next";
 import { PlatformLogo } from "@/entities/platform";
 import { AppButton, AppInput, AppMenuItem } from "@/shared/ui";
 import { appendQuery } from "@/shared/lib/query";
-import { accountPlatformKey, platformDirectoryEntry } from "../lib/platformDirectory";
+import { accountPlatformKey, platformDeliveryNotice, platformDirectoryEntry } from "../lib/platformDirectory";
 import { ACCOUNT_PLATFORM_PAGE_SIZE, useAccountPlatformPicker } from "../model/runtime/useAccountPlatformPicker";
 import { useAccountDirectoryStore } from "../model/state/account-directory.store";
 
@@ -45,11 +45,11 @@ function navigate(platformKey: string) {
       <p v-else-if="loading" class="studio-social-menu-empty" role="status">正在读取平台</p>
       <template v-else>
         <AppMenuItem v-for="platform in records" :key="platform.platformKey" class="studio-social-menu-item"
-          :class="{ active: activeView !== 'matrix' && activePlatformKey === platform.platformKey }"
-          :title="!platform.catalogAvailable ? '目录暂不可用，已有账号仍可维护' : platform.status === 'disabled' ? '平台已停用，已有账号仍可维护' : platform.name"
+          :class="{ active: activeView !== 'matrix' && activePlatformKey === platform.platformKey, 'record-only': platformDeliveryNotice(platform) }"
+          :title="platformDeliveryNotice(platform) ? platform.name + ' · ' + platformDeliveryNotice(platform) + '，已有账号仍可维护' : platform.name"
           @click="navigate(platform.platformKey)">
           <PlatformLogo :entry="platformDirectoryEntry(platform)" size="small" :show-badge="false" />
-          <span>{{ platform.name }}</span><small>{{ platform.accountCount }}</small>
+          <span>{{ platform.name }}<span v-if="platformDeliveryNotice(platform)" class="sr-only">，{{ platformDeliveryNotice(platform) }}</span></span><small>{{ platform.accountCount }}</small>
         </AppMenuItem>
         <p v-if="!records.length" class="studio-social-menu-empty">{{ query.trim() ? "没有匹配的平台" : "暂无已配置平台" }}</p>
       </template>
@@ -71,6 +71,7 @@ function navigate(platformKey: string) {
 </template>
 
 <style scoped>
+.record-only :deep(.platform-logo-vue) { filter: grayscale(1); opacity: .68; }
 .account-platform-menu-head { display: flex; align-items: center; justify-content: space-between; color: #75808a; font-size: 12px; line-height: 16px; }
 .account-platform-menu-pager { display: flex; align-items: center; justify-content: center; gap: 4px; color: #75808a; font-size: 12px; line-height: 16px; }
 </style>

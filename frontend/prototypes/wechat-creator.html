@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>下班去哪儿 · 微信创作台 · Pip Studio</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#182521;--muted:#65726d;--line:#e0e6e2;--green:#087958;--soft:#e7f6ee;--paper:#fff;--bg:#f3f6f4;--orange:#c45728}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 "PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+h1,h2,h3,p,figure{margin:0}button,input,select,textarea{font:inherit;color:inherit}button,select,summary{cursor:pointer}
+button{display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;border:1px solid var(--line);border-radius:9px;padding:8px 13px;font-weight:500;background:white;transition:background-color .15s,border-color .15s}
+button:disabled{cursor:default;opacity:.42}button:hover:enabled{background:#f0f5f2;border-color:#cbd6d0}
+button.primary{border-color:var(--green);background:var(--green);color:white}button.primary:hover:enabled{background:#065f48}
+button.light{background:transparent;border-color:transparent;padding:5px 7px;color:var(--muted)}button.light:hover:enabled{background:#eaf0ed;color:var(--ink)}
+button.small{font-size:13px;padding:5px 10px}
+button.active{color:var(--green);background:var(--soft);border-color:#a7d9c4;font-weight:600}
+input:not([type=checkbox]),select,textarea{display:block;width:100%;border:1px solid #dbe3de;border-radius:9px;background:#fff;padding:9px 11px;min-width:0;line-height:1.65}
+textarea{resize:vertical;min-height:60px}input[type=checkbox]{width:16px;height:16px;accent-color:var(--green)}
+:focus-visible{outline:3px solid #98d6bc;outline-offset:2px}
+svg.icon{flex:none;width:17px;height:17px;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;fill:none}
+svg.art{display:block;width:100%;height:auto}
+.row{display:flex;align-items:center;gap:10px;min-width:0}.between{justify-content:space-between}.wrap{flex-wrap:wrap}.muted,small{color:var(--muted)}small,.small{font-size:12px}
+header{background:white;border-bottom:1px solid var(--line)}
+.top{max-width:1580px;padding:0 30px;margin:auto;height:65px}
+.brand{font-size:19px;letter-spacing:-.6px;font-weight:730;gap:9px}
+.brand svg{width:32px;height:32px}
+.crumb{margin-left:15px;border-left:1px solid var(--line);padding-left:23px;color:#68756d;font-size:14px;letter-spacing:0;font-weight:400}
+.account{padding:4px 7px 4px 4px;border:0;gap:9px}
+.avatar{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:#e2ede7;color:#234e44;flex:none;overflow:hidden}
+.tag{font-size:12px;color:#6d6755;background:#f6f3e8;padding:4px 9px;border-radius:6px}
+main{max-width:1500px;padding:0 32px 32px;margin:auto}
+.head{padding:22px 0;gap:20px;flex-wrap:wrap}
+h1{font-size:24px;letter-spacing:-.6px;line-height:1.35;font-weight:680}
+.tabs{display:flex;gap:4px;padding:4px;background:#e4ebe7;border-radius:11px}
+.tabs button{font-weight:500;border:0;background:transparent;color:#53635c;padding:7px 17px}
+.tabs button.active,.tabs button.active:hover{background:#fff;color:#12694d;box-shadow:0 1px 4px #23382c14;font-weight:650}
+.stage{display:grid;align-items:start;grid-template-columns:minmax(275px, .83fr) minmax(410px,1.62fr) minmax(248px,.84fr);gap:18px}
+.panel{background:#fff;border:1px solid var(--line);border-radius:16px;min-width:0;box-shadow:0 2px 5px #25362b03}
+.side{padding:20px}
+h2{font-size:16px;font-weight:650;line-height:1.5}h3{font-size:14px;font-weight:600} label.field{display:grid;gap:7px;color:#39463f;font-size:13px;font-weight:550;min-width:0}
+label.field input,label.field textarea,label.field select{font-weight:400;color:var(--ink);font-size:14px}
+.group{display:grid;gap:16px}.gap{display:grid;gap:10px}
+hr{border:0;border-top:1px solid var(--line);margin:2px 0}
+.source{padding:14px;background:#f2f7f4;border-radius:11px;display:grid;gap:7px}
+.source p,.detail{font-size:13px;line-height:1.8;color:#53635c;white-space:pre-line;overflow-wrap:anywhere}
+.source .row{color:var(--green);font-weight:550;font-size:12px;gap:6px}
+.chips{display:flex;flex-wrap:wrap;gap:7px}
+.chips button{font-size:13px;padding:6px 11px;border-radius:8px}
+.subtle{color:var(--green);font-size:12px}
+.bar{padding:13px 19px;border-bottom:1px solid #e8edea;min-height:58px}
+.dot{width:7px;height:7px;border-radius:100%;background:#279865;display:inline-block}
+.doc{padding:27px clamp(22px,2.4vw,44px) 32px}
+.doc h2,.reader h2{font-size:clamp(21px,1.65vw,28px);letter-spacing:-.5px;line-height:1.5;font-weight:680}
+[contenteditable]{overflow-wrap:anywhere;white-space:pre-wrap;border-radius:4px}
+[contenteditable]:focus{background:#f9fcfa;outline:2px solid #b6ddcd;outline-offset:5px}
+[contenteditable]:empty:before{content:attr(data-placeholder);color:#9baba4}
+.by{gap:11px;color:#537b72;font-size:13px;margin-top:11px;flex-wrap:wrap}.by span{color:#88928d}
+.cover{border-radius:10px;overflow:hidden;margin:23px 0 21px;background:#183c40}
+.bodycopy{font-size:16px;line-height:1.95;color:#27352e;letter-spacing:.015em}
+.bodycopy strong{font-weight:650;color:#147456}
+.foot{padding:13px 20px;border-top:1px solid var(--line);color:var(--muted);font-size:12px}
+.note{background:#f6f8f7;border-radius:9px;padding:11px 13px;color:#5d6a64;font-size:13px;line-height:1.7}
+.fact{padding:0;line-height:1.65;font-size:13px}.tick{color:#10815e;display:inline-flex;align-self:flex-start;margin-top:3px}.warn{color:var(--orange)}.fact small{display:block;margin-top:2px}.fact .row{align-items:start;gap:9px}
+.writer{color:var(--green);font-size:13px;display:flex;align-items:center;gap:6px}
+.editor{overflow:hidden}
+.status{font-size:12px;color:#687a71}
+aside small{line-height:1.7}
+.wide{width:100%}.pad{padding:20px 22px}
+.poster{width:min(100%,326px);aspect-ratio:3/4;margin:0 auto;overflow:hidden;position:relative;border-radius:12px;box-shadow:0 10px 26px #18342c12;container-type:inline-size;background:var(--poster);color:var(--text);isolation:isolate}
+.poster .art{position:absolute;inset:auto 0 0;z-index:-1}
+.poster .kicker{font-size:4.2cqw;padding:8cqw 7cqw 0;letter-spacing:.05em}
+.poster .big{padding:6cqw 7cqw 0;font-weight:770;line-height:1.27;letter-spacing:-.055em;font-size:11.2cqw;white-space:pre-wrap;overflow-wrap:anywhere}
+.poster .little{font-size:4.4cqw;line-height:1.6;padding:4.8cqw 7cqw 0;overflow-wrap:anywhere;white-space:pre-line}
+.poster .number{font-size:4cqw;letter-spacing:.04em;font-weight:600;float:right}
+.posters{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.thumb{padding:3px;border-radius:8px;width:76px;border:2px solid transparent}
+.thumb .poster{border-radius:4px;box-shadow:none}
+.thumb.active{background:white;border-color:var(--green)}
+.strip{display:flex;align-items:center;justify-content:center;gap:18px;background:#f5f7f6;padding:18px 14px;border-radius:10px}
+.strip .poster{margin:0}
+.arrows{padding:7px;border-radius:50%;flex:none}
+.listpage{display:grid;grid-template-columns:25px minmax(0,1fr);gap:5px;text-align:left;justify-content:stretch;padding:9px 10px;white-space:normal;align-items:start;font-size:13px}
+.listpage span:first-child{color:#788b82;font-size:12px}.listpage span:last-child{overflow-wrap:anywhere}
+dialog{border:0;padding:0;border-radius:18px;box-shadow:0 18px 80px #132b2140;max-height:90dvh;width:min(92vw,560px);color:var(--ink);scrollbar-width:thin}dialog::backdrop{background:#15291f61;backdrop-filter:blur(3px)}
+.dialoghead,.dialogfoot{display:flex;align-items:center;justify-content:space-between;padding:15px 22px;position:sticky;background:white;z-index:2;gap:10px;flex-wrap:wrap}
+.dialoghead{top:0;border-bottom:1px solid var(--line)}.dialogfoot{bottom:0;border-top:1px solid var(--line)}
+.dialoghead h2{font-size:18px}
+dialog.preview{width:min(94vw,860px)}.previewmain{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;background:#f1f4f2;padding:22px;align-items:start}
+.reader{background:white;padding:23px;border-radius:13px;min-width:0;overflow-wrap:anywhere}
+.reader h2{font-size:21px}.reader p,.articletext{white-space:pre-line;overflow-wrap:anywhere;font-size:16px;line-height:1.95}
+.reader .poster{width:min(100%,293px);margin:18px auto 12px}
+.reader .cover{border-radius:4px}
+.success{text-align:center;margin:15px auto;max-width:320px;display:grid;gap:13px;justify-items:center}
+.success i{display:grid;place-items:center;background:var(--soft);color:var(--green);width:54px;height:54px;border-radius:50%}.success i svg{width:28px;height:28px}
+#toast{background:#183b30;color:white;padding:11px 19px;border-radius:10px;position:fixed;bottom:26px;left:50%;transform:translateX(-50%);z-index:4;max-width:90vw;box-shadow:0 4px 22px #162e231a}
+[hidden]{display:none!important}
+@media(min-width:1450px){.side{padding:24px}.group{gap:20px}.head{padding:27px 0}.doc{padding:34px 46px}.stage{gap:22px}}
+@media(max-width:1190px){.stage{grid-template-columns:minmax(260px, .78fr) minmax(395px,1.45fr) minmax(228px,.72fr);gap:12px}.side{padding:16px}main{padding:0 18px 22px}.top{padding:0 18px}.doc{padding:21px}.bar{padding:12px 15px}.row{gap:7px}.chips button{padding:6px 9px}}
+@media(max-width:990px){.stage{grid-template-columns:270px minmax(0,1fr)}.editor{grid-column:2;grid-row:1/span 2}.right{grid-column:1}.crumb{display:none}.head{gap:10px}.head h1{font-size:21px}.head .row{flex-wrap:wrap}.tabs button{padding:7px 12px}.right .group{gap:13px}}
+@media(max-width:730px){.stage,.previewmain{display:flex;flex-direction:column}.panel,.previewmain>div{width:100%}.editor{order:-1}.top{height:55px;padding:0 13px}.brand{font-size:16px}.brand svg{width:27px;height:27px}.tag{font-size:10px;padding:3px 6px}.top .account{font-size:13px;gap:5px}.avatar{width:25px;height:25px}.head{padding:13px 0;gap:11px}.head h1{display:none}.head .row{gap:5px}.tabs button{padding:6px 10px}.head button{font-size:13px}.head .primary{padding:8px 10px}.doc{padding:20px}.bar{padding:10px 14px;min-height:50px}main{padding:0 11px 20px}.strip{gap:8px;padding:12px 9px}.arrows{padding:4px}.thumb{width:min(19vw,69px)}.posters{gap:7px}.previewmain{padding:12px;gap:12px}.pad{padding:17px}.doc h2{font-size:22px}.cover{margin:17px 0}.bodycopy{font-size:16px}.dialoghead,.dialogfoot{padding:13px 16px}.group{gap:14px}.head .history{display:none}.mobileOnly{display:flex!important}.status{font-size:11px}.side{padding:18px}.head .icon{display:none}.source p{font-size:14px}.previewmain .reader{padding:16px}.previewmain aside{width:100%}.head{position:sticky;top:0;z-index:3;background:var(--bg)}}
+.mobileOnly{display:none}
+@media(max-width:375px){.brand{font-size:0;gap:0}.head .primary{padding:7px}.tabs button{padding:6px 8px}.top .tag{font-size:11px}.status .statusText{display:none}.bar button{padding:5px 6px}.strip .arrows{display:none}.posters{gap:4px}.thumb{width:17vw}.head{gap:4px}.head button{font-size:12px}}
+</style>
+</head>
+<body>
+<header><div class="top row between">
+<div class="brand row"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#10795b"/><path d="M11 26V11h9a6 6 0 0 1 0 12h-4" fill="none" stroke="white" stroke-width="4.2" stroke-linecap="round"/><circle cx="26" cy="9" r="3.4" fill="#c0f09b"/></svg>Pip Studio <span class="crumb">AI 创作　 /　 社交媒体创作</span></div>
+<div class="row"><span class="tag">本地演示 · 虚构素材</span><button class="account" data-act="account" aria-label="账号画像与创作默认"><span class="avatar"><svg width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32" fill="#d8ede0"/><circle cx="20" cy="11" r="7" fill="#f9ba5d"/><path d="M-3 29L7 12L17 21L23 17L36 33H0" fill="#196454"/><path d="M-3 22Q13 14 23 33H0" fill="#429d75"/></svg></span><span id="accountName">下班去哪儿</span><span data-icon="settings"></span></button></div>
+</div></header>
+<main>
+<div class="head row between"><div class="row" style="gap:18px"><h1>微信创作台</h1><nav class="tabs" aria-label="选择成品"><button data-act="article" id="articleTab"><span data-icon="file"></span>公众号文章</button><button data-act="gallery" id="galleryTab"><span data-icon="image"></span>贴图号</button></nav></div>
+<div class="row"><button class="light history" data-act="history"><span data-icon="history"></span>版本记录</button><button class="primary" data-act="preview"><span data-icon="phone"></span>定稿预览</button></div></div>
+<div class="stage"><aside class="panel side group" id="setup"></aside><section class="panel editor" id="editor" aria-label="编辑工作稿"></section><aside class="panel side group right" id="right"></aside></div>
+</main>
+<dialog id="modal" aria-labelledby="modalTitle"></dialog>
+<div role="status" id="toast" hidden></div>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const paths = {
+ file:'<path d="M14 3H5v18h14V8zM14 3v6h5M9 13h6m-6 4h5"/>',
+ image:'<rect x="3" y="3" width="18" height="18" rx="3"/><path d="m3 16 5-5 6 6 3-3 4 4"/><circle cx="15" cy="8" r="2"/>',
+ phone:'<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/>',
+ history:'<path d="M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l4 2"/>',
+ settings:'<path d="M4 7h7m4 0h5M4 17h3m4 0h9"/><circle cx="13" cy="7" r="2.5"/><circle cx="9" cy="17" r="2.5"/>',
+ arrow:'<path d="M4 12h16m-6-6 6 6-6 6"/>',left:'<path d="m15 5-7 7 7 7"/>',right:'<path d="m9 5 7 7-7 7"/>',
+ check:'<path d="m5 12 4 4L19 6"/>',circle:'<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
+ pen:'<path d="m4 16 12-12 4 4-12 12-5 1zM13 7l4 4"/>', close:'<path d="M6 6l12 12M18 6 6 18"/>',
+ bulb:'<path d="M9 18h6m-5 3h4M8 15c0-2-3-3-3-7a7 7 0 0 1 14 0c0 4-3 5-3 7"/>',
+ redo:'<path d="M3 12a9 9 0 1 0 2-6l-2 2m0-5v6h6"/>',
+ spark:'<path d="M10 3c.8 6 2 8 8 9-6 1-7.2 3-8 9-1-6-2-8-8-9 6-1 7-3 8-9M19 2v6m-3-3h6"/>',
+ book:'<path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/>',
+ copy:'<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 5V3H4v13h1"/>',
+ save:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>'
+};
+function icon(name){return '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">'+paths[name]+'</svg>'}
+document.querySelectorAll('[data-icon]').forEach(el=>el.replaceWith(document.createRange().createContextualFragment(icon(el.dataset.icon))));
+function esc(v){return String(v??'').replace(/[&<>"']/g,s=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]))}
+function button(action,label,ico='',css='',disabled=false){return '<button data-act="'+action+'" class="'+css+'" '+(disabled?'disabled':'')+'>'+(ico?icon(ico):'')+esc(label)+'</button>'}
+const styles=['实用指南','观点解读','案例讲解','故事叙述','对比评测'];
+const notice='9 月每周五，东城图书馆总馆闭馆时间由 18:00 延至 21:00，20:30 停止入馆。各分馆开放时间不变。';
+const articles=[
+ ['周五下班去东城图书馆，几点前能进门？','如果你预计周五晚上 8 点 40 分才能到东城图书馆总馆，这趟就赶不上了。','9 月每周五，总馆从原来的 18:00 闭馆改为 21:00 闭馆。不过，20:30 停止入馆。最后半小时留给已经在馆里的人。','比如你 19:30 到，离闭馆还有一个半小时。要是 20:15 才进门，还能坐 45 分钟。','出发前再看一眼导航里的馆名。这次延时只在总馆，各分馆开放时间不变。'],
+ ['晚关门三小时，能多读多久？','看见“延长开放三小时”，最容易忽略的是最后那半小时。','东城图书馆总馆 9 月每周五的闭馆时间从 18:00 改到 21:00。对下班才出发的人来说，更有用的是另一个时间，20:30 停止入馆。','如果你 20:20 能到，进门后还有 40 分钟。再迟一刻钟，哪怕馆里还亮着灯，也已经过了入馆时间。','这次调整只涉及总馆。各分馆开放时间不变。'],
+ ['20:40 到馆，还能进去吗？','假设你周五下班，导航显示 20:40 到东城图书馆总馆。看闭馆时间，还有 20 分钟。看入馆时间，已经晚了 10 分钟。','这两个数字都来自同一份通知。9 月每周五，总馆闭馆时间由 18:00 延至 21:00，20:30 停止入馆。','所以，出门前要拿预计到达时间跟 20:30 比。至于进门后能看多久，才是拿 21:00 来算。','各分馆开放时间不变。'],
+ ['周五傍晚六点，图书馆还没到打烊的时候','过去到了 18:00，东城图书馆总馆就该闭馆了。9 月的每个周五，这个时间离闭馆还有整整三小时。','19:30，离闭馆还剩一个半小时。再过一小时，到了 20:30，门口和馆内就有了两份不同的时间表。','总馆 20:30 停止入馆。已经在馆里的人，可以继续读到 21:00。','各分馆开放时间不变。'],
+ ['同一个周五，去总馆还是去分馆？','如果打算下班再去，先确认自己常去的是哪一座馆。','东城图书馆总馆在 9 月每周五延长开放，闭馆时间从 18:00 推迟到 21:00，20:30 停止入馆。','各分馆开放时间不变。通知没有给出各分馆具体几点闭馆，不能拿总馆的时间去估算。','如果目的地是总馆，先看能不能在 20:30 前到。去分馆，就按那家馆原来的时间安排。']
+];
+const defaults={author:'阿禾',audience:'下班后想找个地方读书的人',tone:'平实、像朋友聊天',style:0,follow:false,theme:0};
+const first={mode:'article',account:defaults,style:null,follow:null,theme:null,method:0,revision:1,article:{title:articles[0][0],body:articles[0].slice(1).join('\n\n')},gallery:{title:'周五晚去图书馆，别算错时间',caption:'9 月的周五，想去东城图书馆总馆坐一会儿？先看预计几点能到。20:30 停止入馆，21:00 闭馆。各分馆开放时间不变。',cards:[
+{title:'周五下班，\n还赶得上吗？',sub:'东城图书馆总馆 · 9 月每周五',art:0},
+{title:'20:30 前\n记得进门',sub:'总馆 20:30 停止入馆',art:1},
+{title:'21:00 闭馆',sub:'总馆原来 18:00 闭馆\n周五晚多了三小时',art:2},
+{title:'分馆时间\n照旧',sub:'这次延时只在总馆',art:3}]},index:0,history:[],drafts:[],pro:false};
+let state=structuredClone(first),timer,serial=0,proposal=null,frozen=null,previewIndex=0,storeOk=true;
+const storageKey='pip-studio-wechat-playground-v2';
+try{const saved=JSON.parse(localStorage.getItem(storageKey));if(saved?.gallery?.cards?.length&&saved.article&&saved.account)state=saved}catch{}
+function save(){try{localStorage.setItem(storageKey,JSON.stringify(state));storeOk=true}catch{storeOk=false}}
+function toast(text){clearTimeout(timer);$('toast').textContent=text;$('toast').hidden=false;timer=setTimeout(()=>$('toast').hidden=true,2250)}
+function current(){return state[state.mode]}
+function gallery(){return state.mode==='gallery'}
+function setting(key){return state[key]??state.account[key]}
+function remember(label){state.history.unshift({mode:state.mode,label,doc:structuredClone(current())});state.history.length=Math.min(14,state.history.length)}
+function setChoice(key,value){state[key]=value;save();render()}
+
+// 原创夜读插画。画面分别对应总馆、入口、阅览桌和分馆。
+function illustration(which=0,variant=0,wide=false,theme=0){
+ const uid='sky'+(++serial),night=(variant+theme)%3;
+ const [sky,horizon,far,wall,roof,shadow,bright]=[
+  ['#1a454d','#6eada3','#427d78','#f1bc77','#de7646','#153b3e','#ffe5a1'],
+  ['#5d404f','#f09a6e','#ac6352','#ffdfa1','#b6593c','#492f41','#fff0bd'],
+  ['#223157','#868dc0','#585f97','#e7b085','#d36750','#21264a','#ffeaa3']][night];
+ const stars=Array.from({length:49},(_,n)=>'<circle cx="'+(n*127%800)+'" cy="'+(n*31%149)+'" r="'+(n%6===0?1.6:.8)+'" fill="#ffefbf" opacity="'+(n%2?.45:.8)+'"/>').join('');
+ const city=Array.from({length:19},(_,n)=>'<rect x="'+(n*48-29)+'" y="'+(130+n%3*20+n*37%36)+'" width="'+(40+n*5%29)+'" height="130" fill="'+far+'"/>').join('');
+ function tree(x,y,scale){return '<g transform="translate('+x+' '+y+') scale('+scale+')" fill="'+shadow+'"><path d="M-4 0L-2-130L6-124L4 0"/><path d="M0-44L-31-84M2-65L25-93" stroke="'+shadow+'" stroke-width="5"/><ellipse cy="-112" rx="29" ry="69"/><ellipse cx="-24" cy="-92" rx="21" ry="29"/><ellipse cx="22" cy="-110" rx="21" ry="38"/></g>'}
+ const windows=Array.from({length:7},(_,n)=>{
+   let x=221+n*54;
+   const books=Array.from({length:5},(_,j)=>'<rect x="'+(j*6+3)+'" y="'+(52-j*7%9)+'" width="4" height="'+(14+j*7%9)+'" fill="'+(j%2?'#915548':far)+'"/>').join('');
+   return '<g transform="translate('+x+' 139)"><path d="M0 81V23A18 18 0 0 1 36 23V81Z" fill="'+shadow+'"/><path d="M3 78V23A15 15 0 0 1 33 23V78Z" fill="'+bright+'"/><path d="M18 8V78M1 33H35M1 67H35" stroke="'+wall+'" stroke-width="3"/>'+ (n===3?'<rect x="4" y="50" width="28" height="31" fill="'+shadow+'"/>':books)+'</g>'
+ }).join('');
+ const library='<path fill="'+shadow+'" d="M167 237H644V247H167z"/><path fill="'+wall+'" d="M186 120H611V221H186z"/><path fill="'+roof+'" d="M186 120H611L562 88H235Z"/><path fill="'+bright+'" d="M179 122L398 52L618 122Z"/><path fill="'+roof+'" d="M208 118L398 60L589 118Z"/><circle cx="398" cy="94" r="14" fill="'+bright+'"/><path d="M398 84V94L405 98" fill="none" stroke="'+shadow+'" stroke-width="2.5"/><path d="M174 124H623V135H174zM180 221H619V226H180zM172 229H627V234H172z" fill="'+bright+'"/>'+windows;
+ const person='<g fill="'+shadow+'"><circle cx="0" cy="-52" r="6"/><path d="M-6-44Q-1-50 6-44L10-24L5-21L13-1L9 0L-2-17L-10 0L-14 0L-6-22L-10-23Z"/><path fill="'+roof+'" d="M-9-40L-2-43L4-24L-13-24Z"/><rect x="-16" y="-40" width="8" height="15" rx="3" fill="'+bright+'"/></g>';
+ const lamps='<path d="M80 238V161Q80 151 92 151H108M720 238V161Q720 151 708 151H692" fill="none" stroke="'+shadow+'" stroke-width="4"/><path d="M97 159Q108 140 119 159M681 159Q692 140 703 159" fill="'+bright+'"/><path d="M96 159L57 239H159L119 159M681 159L641 239H743L704 159" fill="'+bright+'" opacity=".18"/>';
+ const desk='<g transform="translate(20 -8)"><path fill="'+roof+'" d="M116 227H638V247H116z"/><path d="M348 164Q419 145 536 177L505 226H346L203 222L174 170Q254 139 348 164" fill="'+bright+'"/><path d="M347 170V222M208 182L316 186M391 183L490 188M211 198L310 201M391 200L480 204" fill="none" stroke="'+wall+'" stroke-width="6"/><path d="M551 225L620 119L531 68" fill="none" stroke="'+shadow+'" stroke-width="12"/><path d="M445 118Q436 59 528 48L553 76L525 141Z" fill="'+roof+'"/><path d="M445 118L334 215H540L525 141Z" fill="'+bright+'" opacity=".25"/><path d="M544 221H602V230H544Z" fill="'+shadow+'"/></g>';
+ const scene=which===2?desk:which===1?'<g transform="translate(-239,-123) scale(1.6)">'+library+'</g>':which===3?'<g transform="translate(30 86) scale(.65)">'+library+'</g><g transform="translate(366 127) scale(.48)">'+library+'</g>':library;
+ return '<svg class="art" role="img" aria-label="夜色下的图书馆插画" viewBox="'+(wide?'0 0 800 276':'75 0 650 340')+'" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="'+uid+'" x2="0" y2="1"><stop stop-color="'+sky+'"/><stop offset=".77" stop-color="'+horizon+'"/><stop offset="1" stop-color="'+wall+'"/></linearGradient></defs><rect width="800" height="340" fill="url(#'+uid+')"/>'+stars+'<circle cx="'+(variant%2?159:648)+'" cy="57" r="29" fill="'+bright+'"/><g fill="none" stroke="'+bright+'" stroke-width="1.5" opacity=".6"><path d="M47 100H212M618 107H746M562 74H614M113 86H196"/></g>'+city+'<path d="M0 236H800V340H0" fill="'+shadow+'"/><path d="M360 236H440L645 340H154Z" fill="'+far+'"/>'+scene+tree(136,240,1.06)+tree(665,240,.97)+tree(725,244,.74)+tree(39,255,1.4)+tree(758,257,1.5)+lamps+'<g transform="translate(325 256) scale(.84)">'+person+'</g><g transform="translate(468 249) scale(-.66 .66)">'+person+'</g><path d="M0 264H200M620 262H800M318 278H433M417 305H584M270 315H355" opacity=".52" stroke="'+horizon+'" stroke-width="3"/></svg>';
+}
+function poster(card,index,total,theme=setting('theme')){
+ const color=[['#1a454d','#fff4cf'],['#5d404f','#fff1d5'],['#223157','#ffefcd']][(theme+(card.variant||0))%3];
+ const l=Math.max(...card.title.split('\n').map(t=>[...t].length)),size=Math.min(11.3,92/Math.max(1,l));
+ return '<div class="poster" style="--poster:'+color[0]+';--text:'+color[1]+'"><div class="kicker"><span class="number">0'+(index+1)+' / 0'+total+'</span>下班去哪儿　·　夜读</div><div class="big" style="font-size:'+size+'cqw">'+esc(card.title)+'</div><div class="little">'+esc(card.sub)+'</div>'+illustration(card.art,card.variant||0,false,theme)+'</div>';
+}
+function field(label,id,value,max,rows=0){
+ const common=' id="'+id+'" maxlength="'+max+'"';
+ return '<label class="field">'+esc(label)+(rows?'<textarea'+common+' rows="'+rows+'">'+esc(value)+'</textarea>':'<input'+common+' value="'+esc(value)+'">')+'</label>';
+}
+function options(values,active){return values.map((v,i)=>'<option value="'+i+'" '+(active===i?'selected':'')+'>'+esc(v)+'</option>').join('')}
+function choices(values,action,selected){return '<div class="chips">'+values.map((v,i)=>button(action+i,v,'',selected===i?'active':'')).join('')+'</div>'}
+const themes=['松石绿','砖红色','靛青蓝'];
+const hints=['让读者先判断自己赶不赶得上，再说去哪个馆。','把多开的三小时换算成读者真正可用的时间。','用预计到达时间举例，假设与通知原文分开。','沿时间线往前走，保留有依据的细节。','把总馆和分馆放在相同口径下比较。'];
+function setup(){
+ const mode=gallery();
+ $('setup').innerHTML='<div class="row between"><h2>创作设置</h2>'+button('account','账号默认','settings','light small')+'</div><div class="source"><div class="row">'+icon('bulb')+'已采纳的灵感</div><h3>东城图书馆周五延时开放</h3><p>'+notice+'</p></div>'+
+ '<div class="gap"><h3>创作方式</h3>'+choices(['灵感创作','复刻结构','上传资料','独立手写'],'method',state.method)+'</div>'+
+ (state.method===1?'<p class="note">样例结构　用具体时间提问 → 对照通知 → 提醒例外</p>':state.method===2?'<label class="field">导入本地纯文本作为工作稿<input type="file" id="material" accept=".txt,.md,text/plain"></label>':state.method===3?'<div class="gap"><p class="note">直接修改已有内容，或从空白稿开始。</p>'+button('blank','新建空白稿','pen')+'</div>':'')+
+ '<hr><div class="row between"><h3>'+(mode?'画面风格':'文章写法')+'</h3><span class="subtle">'+(state[mode?'theme':'style']==null?'沿用账号':'仅本次')+'</span></div>'+
+ (mode?choices(themes,'theme',setting('theme'))+'<p class="detail">竖版 3:4　·　'+current().cards.length+' 张图</p>':choices(styles,'style',setting('style'))+'<p class="detail">'+hints[setting('style')]+'</p>')+
+ (state.method!==3&&state.method!==2?button('generate',mode?'查看另一套配文':'生成一版候选稿','spark','primary wide'):'')+
+ '<div class="row between">'+button('defaults','恢复继承','redo','small light')+button('pro',state.pro?'收起更多设置':'更多设置','settings','small light')+'</div>'+
+ (state.pro?'<div class="gap"><label class="field">本次读者<input id="audience" maxlength="80" value="'+esc(state.audience??state.account.audience)+'"></label><label class="field">表达语气<input id="tone" maxlength="50" value="'+esc(state.tone??state.account.tone)+'"></label>'+(mode?'':'<label class="row"><input id="follow" type="checkbox" '+(setting('follow')?'checked':'')+'>文末附关注提醒</label>')+'<small>演示稿使用内置写作样例，读者和语气供改稿参考。</small></div>':'')+
+ '<div class="mobileOnly">'+button('history','版本记录','history','light wide')+'</div>';
+}
+function navButtons(idx,len,prefix=''){
+ return '<button class="arrows" aria-label="上一张" data-act="'+prefix+'prev" '+(!idx?'disabled':'')+'>'+icon('left')+'</button>|<button class="arrows" aria-label="下一张" data-act="'+prefix+'next" '+(idx===len-1?'disabled':'')+'>'+icon('right')+'</button>';
+}
+function thumbnails(doc,idx,prefix='',theme=setting('theme')){return '<div class="posters">'+doc.cards.map((c,i)=>'<button class="thumb '+(i===idx?'active':'')+'" aria-label="第 '+(i+1)+' 张" data-act="'+prefix+'card'+i+'">'+poster(c,i,doc.cards.length,theme)+'</button>').join('')+'</div>'}
+function renderEditor(){
+ const doc=current(),idx=state.index;
+ let inside='';
+ if(gallery()){
+  const [prev,next]=navButtons(idx,doc.cards.length).split('|');
+  inside='<div class="pad group"><div class="strip">'+prev+poster(doc.cards[idx],idx,doc.cards.length)+next+'</div>'+thumbnails(doc,idx)+field('组图标题','gt',doc.title,80)+field('配文','caption',doc.caption,600,3)+'</div>';
+ }else{
+  inside='<article class="doc"><h2 id="title" contenteditable="plaintext-only" role="textbox" aria-label="文章标题" data-placeholder="写个标题">'+esc(doc.title)+'</h2><div class="by row">下班去哪儿 <span>'+esc(state.author??state.account.author)+'</span><span>·</span><span id="count"></span></div><figure class="cover">'+illustration(0,0,true)+'</figure><div class="bodycopy" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="正文" data-placeholder="从这里写下第一句…" id="body">'+esc(doc.body)+'</div>'+(setting('follow')?'<p class="note" style="margin-top:20px">关注「下班去哪儿」，一起找找下班后的好去处。</p>':'')+'</article>';
+ }
+ $('editor').innerHTML='<div class="bar row between"><div class="row"><h2>'+(gallery()?'组图编辑':'文章工作稿')+'</h2><span class="status"><i class="dot"></i> <span id="saved">'+(storeOk?'本地已保存':'仅当前页面')+'</span></span></div>'+button('export',gallery()?'导出当前图':'导出文章','save','small light')+'</div>'+inside+'<div class="foot row between"><span>'+(gallery()?'点缩略图切换，文字逐张编辑':'点击标题或正文即可直接修改')+'</span>'+button('history','版本记录','history','small light')+'</div>';
+ if(!gallery())$('count').textContent=doc.body.replace(/\s/g,'').length+' 字';
+}
+function checks(doc,mode){
+ const content=mode==='article'?doc.title+' '+doc.body:[doc.title,doc.caption,...doc.cards.map(c=>c.title+' '+c.sub)].join(' ');
+ const t=content.replace(/[\s：]/g,c=>c==='：'?':':'');
+ let result=[['适用范围','9 月每周五，东城图书馆总馆',/9月/.test(t)&&/周五/.test(t)&&/总馆/.test(t)&&!/(全市|每天|所有分馆)/.test(t)],['入馆时间','20:30 停止入馆',/20:30停止入馆/.test(t)&&!/21:00停止入馆/.test(t)],['闭馆时间','总馆 21:00 闭馆',/21:00/.test(t)&&!/20:30闭馆/.test(t)],['例外情况','各分馆开放时间不变',/分馆.{0,8}(不变|照旧)/.test(t)]];
+ return result;
+}
+function review(doc,mode){
+ const data=checks(doc,mode),warnings=data.filter(r=>!r[2]);
+ return '<div class="row between"><h2>对照原文</h2><span class="'+(warnings.length?'warn':'subtle')+'">'+(warnings.length?warnings.length+' 处待看':'4 项已提及')+'</span></div>'+
+ data.map(([key,hint,ok])=>'<div class="fact"><div class="row"><span class="tick '+(ok?'':'warn')+'">'+(ok?icon('circle'):'●')+'</span><div><b>'+key+'</b>'+(ok?'':' <span class="warn">请核对</span>')+'<small>'+hint+'</small></div></div></div>').join('')+'<small>按原文关键词提示遗漏，仍需人工核对。</small>';
+}
+function rightSide(){
+ const doc=current(),idx=state.index;
+ if(gallery()){
+  const card=doc.cards[idx];
+  $('right').innerHTML='<div class="row between"><h2>逐图文案</h2><span class="subtle">第 '+(idx+1)+' 张</span></div>'+field('图上标题','cardTitle',card.title,20,2)+field('补充说明','cardSub',card.sub,30,2)+
+  '<div class="row wrap">'+button('moveLeft','前移','left','small',!idx)+button('moveRight','后移','right','small',idx===doc.cards.length-1)+button('redo','重做这张','redo','small')+'</div><hr><div class="gap"><h3>阅读顺序</h3><div class="gap" id="sequence">'+sequence()+'</div></div><small>重做只切换这张插画的配色，文字和其他图片保持原样。</small>';
+ }else{
+  $('right').innerHTML='<div class="group" id="checks">'+review(doc,'article')+'</div><hr><div class="writer">'+icon('pen')+'编辑建议</div><div class="gap"><p class="detail">首句可以先写读者预计到馆的时间，或直接给出入馆截止时间。</p>'+button('rewrite','只换一个开头','spark','wide')+'</div><div class="note">写给'+esc((state.pro&&state.audience)||state.account.audience)+'<br>语气 · '+esc((state.pro&&state.tone)||state.account.tone)+'</div>';
+ }
+}
+function sequence(){return current().cards.map((c,i)=>'<button class="listpage '+(state.index===i?'active':'')+'" data-act="card'+i+'"><span>0'+(i+1)+'</span><span>'+esc(c.title.replace(/\n/g,' '))+'</span></button>').join('')}
+function render(){
+ $('articleTab').classList.toggle('active',!gallery());$('galleryTab').classList.toggle('active',gallery());
+ $('articleTab').setAttribute('aria-pressed',String(!gallery()));$('galleryTab').setAttribute('aria-pressed',String(gallery()));
+ setup();renderEditor();rightSide();
+}
+function dialog(title,html,foot,wide=false){
+ const el=$('modal');el.className=wide?'preview':'';
+ el.innerHTML='<div class="dialoghead"><h2 id="modalTitle">'+esc(title)+'</h2><button class="light" aria-label="关闭" data-act="close">'+icon('close')+'</button></div>'+html+'<div class="dialogfoot">'+foot+'</div>';
+ if(!el.open)el.showModal();
+ el.scrollTop=0;
+}
+function closeModal(){$('modal').close()}
+function account(){
+ const o=state.account;
+ dialog('下班去哪儿 · 账号管理','<div class="pad group"><div><h2>账号画像</h2><small>这两个字段供同一账号的文章和贴图沿用。</small></div>'+field('目标读者','aa',o.audience,80)+field('表达语气','at',o.tone,50)+'<hr><h2>公众号文章默认</h2>'+field('署名','an',o.author,32)+'<label class="field">文章写法<select id="as">'+options(styles,o.style)+'</select></label><label class="row"><input id="af" type="checkbox" '+(o.follow?'checked':'')+'>文末提醒关注</label><hr><h2>贴图号默认</h2><label class="field">画面风格<select id="ag">'+options(themes,o.theme)+'</select></label></div>',button('close','取消')+button('saveAccount','保存账号默认','check','primary'));
+}
+function alternate(opening=false){
+ const doc=current(),kind=setting('style');
+ let title,body;
+ if(gallery()){
+  title='想在总馆夜读，先看这两个时间';
+  body='东城图书馆总馆 9 月每周五 20:30 停止入馆，21:00 闭馆。想留足一小时读书，最迟 20:00 左右就该进门了。各分馆开放时间不变。';
+  if(doc.caption===body){title=first.gallery.title;body=first.gallery.caption}
+  proposal={...structuredClone(doc),title,caption:body};
+ }else if(opening){
+  title=doc.title;
+  const [firstLine,...rest]=doc.body.split(/\n\n/);
+  const lead=firstLine.startsWith('20:30')?articles[0][1]:'20:30 是你周五要记住的时间。再晚一步，东城图书馆总馆还没闭馆，你却已经不能进门了。';
+  proposal={title,body:[lead,...rest].join('\n\n')};
+  body=lead;
+ }else{
+  title=articles[kind][0];body=articles[kind].slice(1).join('\n\n');
+  if(state.method===1){title='周五晚上八点四十到总馆，还能进吗？';body=articles[2].slice(1).join('\n\n')}
+  if(body===doc.body){body='周五想去东城图书馆总馆读书，先看看地图上的预计到达时间。过了 20:30，馆里还亮着灯，门口已经停止入馆。\n\n'+articles[kind].slice(2).join('\n\n')}
+  proposal={title,body};
+ }
+ dialog(opening?'只改开头':gallery()?'备选标题和配文':'候选稿 · '+(state.method===1?'复刻结构':styles[kind]),
+  '<div class="pad group"><div class="note">内置样例 · 采用后可从版本记录恢复手改稿。</div>'+
+  (opening?'<h3>当前开头</h3><p class="detail">'+esc(doc.body.split(/\n\n/)[0])+'</p><hr><h3>备选开头</h3>':'<h2>'+esc(title)+'</h2>')+
+  '<p class="articletext">'+esc(body)+'</p></div>',button('close','保留原稿')+button('adopt',opening?'只替换开头':'采用这版','check','primary'));
+}
+function preview(){
+ const doc=frozen.doc,mode=frozen.mode,g=mode==='gallery';
+ let reading='';
+ if(g){
+  const [back,forward]=navButtons(previewIndex,doc.cards.length,'r').split('|');
+  reading=poster(doc.cards[previewIndex],previewIndex,doc.cards.length,frozen.theme)+'<div class="row" style="justify-content:center">'+back+'<small>'+(previewIndex+1)+' / '+doc.cards.length+'</small>'+forward+'</div><p style="margin-top:20px">'+esc(doc.caption)+'</p>';
+ }else reading='<figure class="cover">'+illustration(0,0,true)+'</figure><p>'+esc(doc.body)+'</p>'+(frozen.follow?'<p style="margin-top:12px">关注「下班去哪儿」，一起找找下班后的好去处。</p>':'');
+ const author=g||frozen.readOnly?'':field('本次署名','previewAuthor',frozen.author,32);
+ dialog((frozen.readOnly?'本地草稿记录 · ':'定稿预览 · ')+(g?'贴图号':'公众号文章'),'<div class="previewmain"><div class="reader"><h2>'+esc(doc.title)+'</h2><div class="by row">下班去哪儿 <span id="byline">'+esc(g?'':frozen.author)+'</span></div>'+reading+'</div><aside class="panel side group"><h2>微信草稿箱</h2><p class="detail">下班去哪儿 · '+(g?'图片消息':'图文消息')+'</p>'+author+'<hr>'+review(doc,mode)+(frozen.readOnly?'':'<label class="row"><input type="checkbox" id="checked" '+(frozen.checked?'checked':'')+'>已核对账号和成品</label>')+'</aside></div>',
+  frozen.readOnly?button('history','返回版本记录','left'):button('close','返回改稿','left')+'<small>仅模拟保存，不会发送到微信</small>'+button('send','模拟存草稿','check','primary',!frozen.checked),true);
+}
+function history(){
+ const groups=[['本地模拟草稿',state.drafts],['工作稿记录',state.history]];
+ const list=groups.map(([name,items],n)=>'<h3>'+name+'</h3>'+(items.length?items.map((x,i)=>'<div class="row between"><div style="overflow-wrap:anywhere;min-width:0"><small>'+(x.mode==='gallery'?'贴图号':'公众号')+' · '+esc(x.label)+'</small><p>'+esc(x.doc.title||'未命名')+'</p></div>'+button((n?'restore':'reopen')+i,n?'恢复':'查看','','small')+'</div>').join(''):'<span class="muted">暂无记录</span>')).join('<hr>');
+ dialog('版本记录','<div class="pad group">'+list+'</div>',button('reset','重置样例','redo','light')+button('close','完成','','primary'));
+}
+function download(blob,name){
+ const link=document.createElement('a');link.href=URL.createObjectURL(blob);link.download=name;
+ link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1500)
+}
+async function exportCurrent(){
+ const doc=current();
+ if(!gallery()){
+  const words='# '+doc.title+'\n\n'+doc.body+(setting('follow')?'\n\n关注「下班去哪儿」，一起找找下班后的好去处。':'');
+  download(new Blob([words],{type:'text/markdown;charset=utf-8'}),'公众号文章.md');return;
+ }
+ const idx=state.index,c=doc.cards[idx],theme=setting('theme'),variant=c.variant||0;
+ const palette=[['#1a454d','#fff4cf'],['#5d404f','#fff1d5'],['#223157','#ffefcd']][(theme+variant)%3];
+ const cvs=document.createElement('canvas');cvs.width=1080;cvs.height=1440;const ctx=cvs.getContext('2d');
+ ctx.fillStyle=palette[0];ctx.fillRect(0,0,1080,1440);
+ const pic=new Image();pic.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(illustration(c.art,variant,false,theme).replace('<svg ','<svg width="1080" height="565" '));
+ await pic.decode();ctx.drawImage(pic,0,875,1080,565);
+ ctx.fillStyle=palette[1];ctx.font='500 43px "PingFang SC",sans-serif';ctx.fillText('下班去哪儿　·　夜读',76,125);ctx.fillText('0'+(idx+1)+' / 0'+doc.cards.length,848,125);
+ let y=280;
+ for(const row of c.title.split('\n')){ctx.font='750 115px "PingFang SC",sans-serif';ctx.fillText(row,75,y,925);y+=145}
+ ctx.font='500 45px "PingFang SC",sans-serif';
+ for(const row of c.sub.split('\n')){ctx.fillText(row,75,y,925);y+=66}
+ cvs.toBlob(blob=>{if(blob)download(blob,'夜读-'+(idx+1)+'.png')},'image/png');
+}
+function validate(){
+ const doc=current();
+ if(!doc.title.trim())return '先写下对外标题';
+ if(!gallery()&&!doc.body.trim())return '请补充正文';
+ if(gallery()&&doc.cards.some(c=>!c.title.trim()))return '有图片还没填标题';
+ return '';
+}
+function changeMode(mode){state.mode=mode;save();render()}
+function applyDoc(doc,label){remember(label);state[state.mode]=doc;state.revision++;save();closeModal();render()}
+document.addEventListener('click',async e=>{
+ const btn=e.target.closest('button[data-act]');if(!btn||btn.disabled)return;
+ const a=btn.dataset.act;
+ if(a==='article'||a==='gallery'){changeMode(a);return}
+ if(a==='account')account();
+ if(a==='saveAccount'){
+  state.account={author:$('an').value.trim(),audience:$('aa').value.trim(),tone:$('at').value.trim(),style:+$('as').value,theme:+$('ag').value,follow:$('af').checked};
+  save();closeModal();render();toast('已保存，沿用默认的项目已更新');
+ }
+ if(a==='close')closeModal();
+ if(a==='pro')setChoice('pro',!state.pro);
+ if(a==='defaults'){state[gallery()?'theme':'style']=null;state.follow=null;state.audience=null;state.tone=null;save();render();toast('已恢复账号默认，工作稿保留')}
+ if(a==='history')history();
+ if(a==='generate'||a==='rewrite')alternate(a==='rewrite');
+ if(a==='adopt'&&proposal){applyDoc(proposal,'采用候选前');proposal=null;toast('已采用，原稿可从版本记录恢复')}
+ if(a==='blank'){state.index=0;applyDoc(gallery()?{...structuredClone(current()),title:'',caption:'',cards:[{title:'',sub:'',art:0}]}:{title:'',body:''},'新建空白稿前')}
+ if(a==='export'){try{await exportCurrent()}catch{toast('导出失败，请重试')}}
+ if(a==='preview'){
+  const error=validate();if(error){toast(error);return}
+  previewIndex=0;frozen={mode:state.mode,doc:structuredClone(current()),author:state.account.author,theme:setting('theme'),follow:setting('follow'),checked:false};preview()
+ }
+ if(a==='send'&&frozen?.checked){
+  btn.disabled=true;state.drafts.unshift({...structuredClone(frozen),label:'草稿 '+(state.revision++)});state.drafts.length=Math.min(8,state.drafts.length);save();frozen=null;
+  dialog('草稿回执','<div class="pad"><div class="success"><i>'+icon('check')+'</i><h2>模拟草稿已保存</h2><p>下班去哪儿 · '+(gallery()?'贴图号':'公众号文章')+'</p><p class="detail">'+esc(current().title)+'</p><small>记录只保存在本地。微信后台没有新增草稿。</small></div></div>',button('history','查看记录','history')+button('close','回到工作稿','','primary'));
+ }
+ if(a==='prev'||a==='next'||a.startsWith('card')&&/^card\d+$/.test(a)){
+  const n=a==='prev'?state.index-1:a==='next'?state.index+1:Number(a.slice(4));
+  if(current().cards[n]){state.index=n;save();renderEditor();rightSide()}
+ }
+ if(a==='rnext'||a==='rprev'){
+  const y=$('modal').scrollTop;previewIndex+=a==='rnext'?1:-1;preview();$('modal').scrollTop=y
+ }
+ if(a==='moveLeft'||a==='moveRight'){
+  const n=state.index+(a==='moveLeft'?-1:1);if(!current().cards[n])return;remember('调整顺序前');
+  current().cards.splice(n,0,...current().cards.splice(state.index,1));state.index=n;save();render()
+ }
+ if(a==='redo'){remember('单图重做前');const c=current().cards[state.index];c.variant=((c.variant||0)+1)%3;save();renderEditor();toast('已换一版配色，仅修改当前图')}
+ if(a==='reset'){dialog('恢复初始样例','<div class="pad">本机的演示稿和版本记录将清空。</div>',button('close','取消')+button('confirmReset','恢复初始样例','','primary'))}
+ if(a==='confirmReset'){state=structuredClone(first);save();closeModal();render()}
+ const command=a.match(/^(theme|style|method|restore|reopen)(\d+)$/);
+ if(command){
+  const [,key,index]=command,n=+index;
+  if(key==='restore'){const entry=structuredClone(state.history[n]);state.mode=entry.mode;state.index=0;applyDoc(entry.doc,'恢复前');toast('已恢复工作稿')}
+  else if(key==='reopen'){frozen=structuredClone(state.drafts[n]);frozen.checked=false;frozen.readOnly=true;previewIndex=0;preview()}
+  else setChoice(key,n)
+ }
+});
+document.addEventListener('focusin',e=>{
+ if(['title','body','gt','caption','cardSub','cardTitle'].includes(e.target.id))e.target.dataset.pristine='yes';
+});
+document.addEventListener('input',e=>{
+ const el=e.target,id=el.id,doc=current();
+ if(el.dataset.pristine==='yes'){remember('手动修改前');el.dataset.pristine='no'}
+ if(id==='title'||id==='body'){doc[id]=el.innerText.replace(/\r/g,'');$('checks').innerHTML=review(doc,'article');$('count').textContent=doc.body.replace(/\s/g,'').length+' 字'}
+ else if(id==='gt')doc.title=el.value;
+ else if(id==='caption')doc.caption=el.value;
+ else if(id==='cardTitle'||id==='cardSub'){
+  const n=id==='cardTitle'?2:3;
+  const text=el.value.split('\n').slice(0,n).join('\n');if(el.value!==text)el.value=text;
+  doc.cards[state.index][id==='cardTitle'?'title':'sub']=text;renderEditor();$('sequence').innerHTML=sequence()
+ }
+ else if(id==='audience'||id==='tone')state[id]=el.value;
+ else if(id==='follow'){state.follow=el.checked;renderEditor()}
+ else if(id==='previewAuthor'){frozen.author=el.value;$('byline').textContent=frozen.author;frozen.checked=false;$('checked').checked=false;$('modal').querySelector('[data-act="send"]').disabled=true;return}
+ else if(id==='checked'){frozen.checked=el.checked;$('modal').querySelector('[data-act="send"]').disabled=!el.checked;return}
+ else return;
+ save();$('saved').textContent=storeOk?'本地已保存':'仅当前页面';
+});
+document.addEventListener('change',async e=>{
+ if(e.target.id!=='material')return;
+ const file=e.target.files?.[0];if(!file)return;
+ if(file.size>60000||!(/\.(md|txt)$/i.test(file.name))){toast('请选择 60 KB 内的 TXT 或 Markdown 纯文本');return}
+ const at=state.mode;
+ const content=(await file.text()).trim();
+ if(!content||at!==state.mode||state.method!==2)return;
+ const [title,...lines]=content.split(/\r?\n/);
+ proposal=gallery()?{...structuredClone(current()),title:title.slice(0,80),caption:lines.join('\n').trim().slice(0,600)}:{title:title.replace(/^#+\s*/,''),body:lines.join('\n').trim()||title};
+ dialog('导入本地文字','<div class="pad group"><p class="note">首行作标题，余下文字用作'+(gallery()?'配文，最多 600 字，保留当前图片。':'正文。')+'</p><h2>'+esc(proposal.title)+'</h2><p class="articletext">'+esc(gallery()?proposal.caption:proposal.body)+'</p></div>',button('close','取消')+button('adopt','导入工作稿','check','primary'));
+ e.target.value='';
+});
+render();
+</script>
+</body>
+</html>

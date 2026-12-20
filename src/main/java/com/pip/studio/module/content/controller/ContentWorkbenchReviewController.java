@@ -19,6 +19,11 @@ public class ContentWorkbenchReviewController {
     private final ContentWorkbenchReviewService reviews;
     private final WorkspaceContextService contexts;
 
+    @PostMapping("/quote")
+    public BaseResult<ContentWorkbenchReviewService.Quote> quote(@Valid @RequestBody ContentWorkbenchReviewForm form) {
+        return BaseResultFactory.creatSuccessResult(reviews.quote(contexts.resolveCurrent(form.workspaceId(), "web"), form));
+    }
+
     @PostMapping("/start")
     public BaseResult<ContentWorkbenchReviewVO> start(@Valid @RequestBody ContentWorkbenchReviewForm form,
             HttpServletResponse response) {

@@ -16,6 +16,19 @@ final class ArticleWritingFactors {
     private static final Set<String> OFF = Set.of("关", "关闭", "否", "隐藏", "去掉", "0", "false", "off", "no");
     private ArticleWritingFactors() { }
 
+    /** 仅输出受控的取材建议。自定义原文仍只在任务数据中出现一次。 */
+    static String approach(String style) {
+        return switch (style) {
+            case "观点解读" -> "回应一个值得讨论的问题，给出有依据的判断。说清依据、反例或不适用的范围，区分事实与推断。";
+            case "案例讲解" -> "选资料里一个具体案例，沿处境、选择、可见结果解释关键一步。缺少结果时说明未知，不补造成功故事。";
+            case "实用指南" -> "先回答读者现在能不能做，再按行动顺序交代条件、步骤与例外。把容易混淆的门槛放到对应动作旁。";
+            case "故事叙述" -> "从有记录的动作或变化切入，按有据可查的时间线推进。没有真实人物时以事件为主，不编对白、心理和亲历。";
+            case "对比评测" -> "按同一时间、对象和口径逐项比较，再按使用情境给选择建议。缺测项留空，只有一方资料时不排名、不声称实测。";
+            case "" -> "从读者最需要知道的一件事出发，按证据密度决定结构。短通知直接说清变化和边界，不套多节模板。";
+            default -> "尊重用户提供的写法、大纲顺序和取舍。缺少证据的段落缩小范围或留待核实，不为补齐结构编造材料。";
+        };
+    }
+
     static void project(ObjectNode task) {
         ObjectNode effective = (ObjectNode) task.path("effectiveRequirements");
         ObjectNode background = task.putObject("accountBackground");
@@ -30,6 +43,8 @@ final class ArticleWritingFactors {
         }
         effective.remove("writingStyle");
         if (!writing.isEmpty()) effective.put("writingStyle", String.join("；", writing));
+        // 写法决定怎样取材。历史结构仍留在用户数据里，不能把预设误判为自由大纲。
+        task.put("writingApproach", approach(writing.isEmpty() ? "" : writing.getFirst()));
         String rhythm = text.path("lengthPreference").asText("").trim();
         if (!rhythm.isEmpty() && !(effective.hasNonNull("targetWords") && LENGTH_PRESETS.contains(rhythm))) {
             effective.put("organizationNotes", rhythm);

@@ -52,4 +52,19 @@
             WHERE f_ingest_request_id IS NOT NULL
         DO NOTHING
     </insert>
+    <!-- 任务进度仅认同一空间可用的不可变生成图片，尺寸、摘要、输入与原计量回执一致。 -->
+    <sql id="taskImageReceipt">
+        LEFT JOIN tb_media_asset asset ON asset.f_workspace_id = j.f_workspace_id AND asset.f_deleted = 0
+          AND asset.f_status = 'active' AND asset.f_immutable AND asset.f_version = 0
+          AND asset.f_asset_type = 'image' AND asset.f_source_type = 'generatedCreationImage'
+          AND asset.f_storage_kind = 'object_storage' AND nullif(asset.f_storage_key, '') IS NOT NULL
+          AND asset.f_content_type = 'image/png'
+          AND concat(asset.f_width,'x',asset.f_height) = step.data #>> '{invocation,size}'
+          AND asset.f_checksum = CASE WHEN u.f_meta_json IS JSON OBJECT
+            THEN u.f_meta_json::json #>> '{receipt,assetChecksum}' END
+          AND asset.f_id = CASE WHEN u.f_status = 'settled' AND u.f_meta_json IS JSON OBJECT THEN
+              CASE WHEN u.f_meta_json::json #>> '{receipt,inputHash}' = u.f_input_hash
+                  AND pg_input_is_valid(u.f_meta_json::json #>> '{receipt,assetId}', 'bigint')
+                  THEN (u.f_meta_json::json #>> '{receipt,assetId}')::bigint END END
+    </sql>
 </mapper>

@@ -19,6 +19,7 @@ import {
   getPlatformRuleReview,
   getPlatformRuleReviewDossier,
   listPlatformControlledDraftReceipts,
+  listPlatformControlledHandoffReceipts,
   listPlatformControlledSubmissionReceipts,
   listPlatformRuleReviews,
   listSocialPlatformEvidence,
@@ -144,7 +145,7 @@ export function usePlatformRuleReviewRuntime(
           item.id === controlledReceiptRunId.value &&
           item.testGrantId &&
           item.evidence.deliveryAction === receiptAction.value &&
-          item.evidence.receiptType === (receiptAction.value === 'submit' ? 'accepted' : 'draftSaved'),
+          item.evidence.receiptType === (receiptAction.value === 'handoff' ? 'handedOff' : receiptAction.value === 'submit' ? 'accepted' : 'draftSaved'),
       ) &&
       !!assessment.value.applicationScope?.trim() &&
       !!assessment.value.mediaBoundary?.trim() &&
@@ -287,7 +288,7 @@ export function usePlatformRuleReviewRuntime(
       !scene.value ||
       !rule.value ||
       !ID.test(workspaceId.value.trim()) ||
-      !['saveDraft', 'submit'].includes(scene.value.deliveryAction) ||
+      !['saveDraft', 'submit', 'handoff'].includes(scene.value.deliveryAction) ||
       loading.value
     )
       return;
@@ -307,7 +308,9 @@ export function usePlatformRuleReviewRuntime(
         page,
         pageSize: PAGE_SIZE,
       };
-      const result = currentScene.deliveryAction === 'submit'
+      const result = currentScene.deliveryAction === 'handoff'
+        ? await listPlatformControlledHandoffReceipts(query)
+        : currentScene.deliveryAction === 'submit'
         ? await listPlatformControlledSubmissionReceipts(query)
         : await listPlatformControlledDraftReceipts(query);
       if (current !== candidateEpoch || scope !== epoch) return;
@@ -318,7 +321,7 @@ export function usePlatformRuleReviewRuntime(
           item.ruleVersion === currentRule.version &&
           item.sceneVersion === currentScene.version &&
           item.evidence.deliveryAction === currentScene.deliveryAction &&
-          item.evidence.receiptType === (currentScene.deliveryAction === 'submit' ? 'accepted' : 'draftSaved'),
+          item.evidence.receiptType === (currentScene.deliveryAction === 'handoff' ? 'handedOff' : currentScene.deliveryAction === 'submit' ? 'accepted' : 'draftSaved'),
       );
       receiptPage.value = page;
       receiptTotal.value = result.totalCount;

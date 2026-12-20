@@ -121,14 +121,22 @@
                COALESCE(accounts.accountCount, 0) AS accountCount,
                COALESCE(p.f_allow_add_account, false) AS allowAddAccount,
                COALESCE(p.f_allow_prepare, false) AS allowPrepare,
-               COALESCE(p.f_allow_submit, false) AS allowSubmit
+               COALESCE(p.f_allow_submit, false) AS allowSubmit,
+               COALESCE(p.f_content_types_json, '[]') AS contentTypesJson,
+               COALESCE(accounts.canaryCandidate, false) AS canaryCandidate
         FROM (
             SELECT f_id, f_platform_key, f_name, f_logo_url, f_status, f_sort_order,
-                   f_allow_add_account, f_allow_prepare, f_allow_submit
+                   f_allow_add_account, f_allow_prepare, f_allow_submit, f_content_types_json
             FROM tb_social_platform WHERE f_deleted = 0
         ) p
         FULL JOIN (
-            SELECT a.f_platform_key AS platformKey, COUNT(*) AS accountCount
+            SELECT a.f_platform_key AS platformKey, COUNT(*) AS accountCount,
+                   BOOL_OR(EXISTS (
+                       SELECT 1 FROM tb_platform_rule_canary canary
+                       WHERE canary.f_workspace_id = a.f_workspace_id AND canary.f_platform_account_id = a.f_id
+                         AND canary.f_deleted = 0 AND canary.f_status = 'active'
+                         AND canary.f_valid_until_utc &gt; (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')
+                   )) AS canaryCandidate
             FROM tb_platform_account a
             WHERE a.f_workspace_id = #{workspaceId} AND a.f_deleted = 0 AND a.f_status = #{accountStatus}
               AND a.f_platform_key IS NOT NULL

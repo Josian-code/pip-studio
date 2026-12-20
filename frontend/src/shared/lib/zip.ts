@@ -1,4 +1,4 @@
-/** 创作模块共用的本地 ZIP 打包工具。 */
+/** 原样打包工作台导出文件与浏览器扩展，不依赖服务端压缩服务。 */
 export type ZipFileEntry = {
   path: string;
   data: Blob | ArrayBuffer | ArrayBufferView | string;

@@ -25,12 +25,21 @@ public class AssistantActionVO {
     String url;
 
     @Schema(description = "文章 ID")
+    @com.fasterxml.jackson.annotation.JsonFormat(shape = com.fasterxml.jackson.annotation.JsonFormat.Shape.STRING)
     Long articleId;
+
+    @Schema(description = "中立作品 ID，直接打开原工作稿")
+    String contentItemId;
+
+    @Schema(description = "起稿时沿用的热点条目标识")
+    @com.fasterxml.jackson.annotation.JsonFormat(shape = com.fasterxml.jackson.annotation.JsonFormat.Shape.STRING)
+    Long hotspotItemId;
 
     @Schema(description = "标题")
     String title;
 
     @Schema(description = "Command ID")
+    @com.fasterxml.jackson.annotation.JsonFormat(shape = com.fasterxml.jackson.annotation.JsonFormat.Shape.STRING)
     Long commandId;
 
     @Schema(description = "继续发送给助手的命令")

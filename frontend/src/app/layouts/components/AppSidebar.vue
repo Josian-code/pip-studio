@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { TaskShortcut } from "@/features/execution/task";
 import type { NavGroup } from "@/app/config/navigation";
-import { SidebarCollapseIcon, SidebarExpandIcon, StudioNavFallbackIcon, StudioTrashIcon } from "@/app/config/icons";
+import { StudioNavFallbackIcon, StudioTrashFilledIcon, StudioTrashIcon } from "@/app/config/icons";
 import { AppButton, AppLayoutSider, AppMenu, AppMenuItem, AppTooltip } from "@/shared/ui";
 import WorkspaceSwitch from "./WorkspaceSwitch.vue";
 import AccountMenu from "./AccountMenu.vue";
@@ -15,7 +16,6 @@ interface AppSidebarProps {
   activeNavKey?: string | undefined;
   alertCount?: number | undefined;
   alerts?: ShellLayoutAlert[] | undefined;
-  menuOpen?: boolean | undefined;
   navGroups?: NavGroup[] | undefined;
   session?: ShellLayoutSession | undefined;
 }
@@ -24,7 +24,6 @@ withDefaults(defineProps<AppSidebarProps>(), {
   activeNavKey: "",
   alertCount: 0,
   alerts: () => [],
-  menuOpen: false,
   navGroups: () => [],
   session: () => ({ user: null }),
 });
@@ -36,7 +35,6 @@ const emit = defineEmits<{
   "nav-click": [path: string];
   "dismiss-alert": [item: ShellLayoutAlert];
   "open-alert": [item: ShellLayoutAlert];
-  "toggle-menu": [];
   "utility-menu": [action: string];
 }>();
 </script>
@@ -48,18 +46,6 @@ const emit = defineEmits<{
         <span class="studio-brand-badge" aria-hidden="true">
           <img class="studio-brand-icon" :src="brandIconSrc" alt="" draggable="false" />
         </span>
-      </AppButton>
-
-      <AppButton
-        class="studio-menu-toggle"
-        :class="{ open: menuOpen }"
-        type="text"
-        size="icon"
-        :aria-label="menuOpen ? '收起菜单' : '展开菜单'"
-        :aria-expanded="menuOpen ? 'true' : 'false'"
-        @click="emit('toggle-menu')"
-      >
-        <component :is="menuOpen ? SidebarCollapseIcon : SidebarExpandIcon" />
       </AppButton>
 
       <AppMenu class="studio-nav" aria-label="主导航">
@@ -74,14 +60,10 @@ const emit = defineEmits<{
             :aria-current="activeNavKey === item.key ? 'page' : undefined"
             @click="!item.disabled && emit('nav-click', item.path)"
           >
-            <component
-              :is="
-                activeNavKey === item.key
-                  ? item.activeIcon || item.icon || StudioNavFallbackIcon
-                  : item.icon || StudioNavFallbackIcon
-              "
-              class="studio-nav-icon"
-            />
+            <span class="studio-nav-icon">
+              <component :is="item.icon || StudioNavFallbackIcon" :class="{ 'studio-rail-outline': item.activeIcon }" />
+              <component :is="item.activeIcon" v-if="item.activeIcon" class="studio-rail-solid" />
+            </span>
             <span>{{ item.label }}</span>
             <span class="studio-nav-note">{{ item.note }}</span>
           </AppMenuItem>
@@ -103,11 +85,13 @@ const emit = defineEmits<{
             @click="emit('utility-menu', 'trash')"
           >
             <span class="studio-side-icon-slot">
-              <StudioTrashIcon />
+              <StudioTrashIcon class="studio-rail-outline" />
+              <StudioTrashFilledIcon class="studio-rail-solid" />
             </span>
             <span>回收站</span>
           </AppButton>
         </AppTooltip>
+        <TaskShortcut />
         <AlertCenter
           :alerts="alerts"
           :alert-count="alertCount"

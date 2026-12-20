@@ -17,6 +17,11 @@ public class AssistantHistoryVO {
     @Schema(description = "是否请求成功")
     Boolean ok;
 
+    @Schema(description = "当前会话")
+    AssistantSessionVO session;
+    @Schema(description = "可继续向前读取")
+    Boolean hasMore;
+
     @Schema(description = "历史轮次")
     List<AssistantHistoryItemVO> items;
 }

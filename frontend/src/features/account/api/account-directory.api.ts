@@ -51,6 +51,9 @@ export interface WorkspacePlatformSummary {
   status: "active" | "disabled" | null;
   accountCount: number;
   allowAddAccount: boolean;
+  /** 平台登记形式，不能替代账号的实际场景检查。 */
+  declaredContentTypes?: string[];
+  canaryCandidate?: boolean;
   /** 目录开关，不等于 canPrepare。 */
   allowPrepare: boolean;
   /** 目录开关，不等于 canSubmit。 */

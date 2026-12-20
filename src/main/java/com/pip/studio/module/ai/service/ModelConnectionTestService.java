@@ -12,10 +12,7 @@ import com.pip.studio.module.audit.service.AuditLogService;
 import com.pip.studio.module.external.ai.model.dto.TextModelConnectionProbeRequestDTO;
 import com.pip.studio.module.external.ai.model.dto.TextModelConnectionProbeResultDTO;
 import com.pip.studio.module.external.ai.client.TextModelConnectionProbeClient;
-import com.pip.studio.module.user.model.dto.UserRefDTO;
-import com.pip.studio.module.user.service.UserService;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
-import com.pip.studio.module.workspace.service.WorkspaceService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -29,8 +26,6 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ModelConnectionTestService {
 
-    private final UserService userService;
-    private final WorkspaceService workspaceService;
     private final ModelProfileService modelProfileService;
     private final AuditLogService auditLogService;
     private final TextModelConnectionProbeClient textModelConnectionProbeClient;
@@ -68,43 +63,21 @@ public class ModelConnectionTestService {
     /**
      * 测试当前用户文本模型连通性，返回规范化 VO。
      *
-     * @param userId 当前用户 ID
+     * @param context 当前用户 ID
      * @param form   测试请求
      * @return 连通测试响应
      */
-    public ModelConnectionTestVO testTextModelConnection(Long userId, ModelConnectionTestForm form) {
-        if (userId == null) {
-            throw new BusinessException(Code.PARAM_VERIFY_FAILED);
-        }
-        UserRefDTO user = userService.requireUserRef(userId);
-        return testTextModelConnection(user, form);
+    public ModelConnectionTestVO testTextModelConnection(WorkspaceRequestContext context, ModelConnectionTestForm form) {
+        return toVO(testTextModelConnection(context, formToPayload(form)));
     }
 
-    /**
-     * 测试文本模型连通性，返回规范化 VO。
-     *
-     * @param user 当前用户引用
-     * @param form 测试请求
-     * @return 连通测试响应
-     */
-    ModelConnectionTestVO testTextModelConnection(UserRefDTO user, ModelConnectionTestForm form) {
-        return toVO(testTextModelConnection(user, formToPayload(form)));
-    }
-
-    /**
-     * 测试文本模型连通性，返回设置能力需要的业务结果。
-     *
-     * @param user    当前用户引用
-     * @param payload 测试请求内容
-     * @return 连通测试结果
-     */
-    private ObjectNode testTextModelConnection(UserRefDTO user, ObjectNode payload) {
+    private ObjectNode testTextModelConnection(WorkspaceRequestContext context, ObjectNode payload) {
         ObjectNode safePayload = payload == null ? ModelProfilePayloads.objectNode() : payload;
-        ObjectNode profile = modelProfileService.resolveTestTextProfilePayload(safeWorkspaceIdForUser(user), safePayload);
+        ObjectNode profile = modelProfileService.resolveTestTextProfilePayload(context.getWorkspaceId(), safePayload);
         List<String> missingFields = missingRequiredFields(profile);
         if (!missingFields.isEmpty()) {
             ObjectNode result = failedResult("测试失败：" + String.join("、", missingFields) + " 未填写。", profile);
-            recordModelTestAudit(user, profile, result, "notStarted");
+            recordModelTestAudit(context, profile, result, "notStarted");
             return result;
         }
 
@@ -122,33 +95,19 @@ public class ModelConnectionTestService {
             result.put("retry_count", probeResult.retryCount());
             result.put("reply", safeUserMessage(probeResult.responsePreview()));
             result.set("profile", profileSummary(profile));
-            recordModelTestAudit(user, profile, result, "completed");
+            recordModelTestAudit(context, profile, result, "completed");
             return result;
         }
         String providerResponse = safeUserMessage(probeResult.message());
         ObjectNode result = failedResult("测试失败：" + providerResponse, profile, providerResponse);
         result.put("latency_ms", latencyMs);
         result.put("retry_count", probeResult.retryCount());
-        recordModelTestAudit(user, profile, result, "failed");
+        recordModelTestAudit(context, profile, result, "failed");
         return result;
     }
 
-    private void recordModelTestAudit(UserRefDTO user, ObjectNode profile, ObjectNode result, String beforeStatus) {
-        if (workspaceService == null || auditLogService == null || user == null || user.userId() == null) {
-            return;
-        }
+    private void recordModelTestAudit(WorkspaceRequestContext context, ObjectNode profile, ObjectNode result, String beforeStatus) {
         try {
-            Long workspaceId = workspaceService.ensureDefaultWorkspaceId(user.userId(), user.name());
-            if (workspaceId == null) {
-                return;
-            }
-            WorkspaceRequestContext context = WorkspaceRequestContext.builder()
-                    .workspaceId(workspaceId)
-                    .operatorUserId(user.userId())
-                    .memberRole(WorkspaceService.ROLE_OWNER)
-                    .requestSource("web")
-                    .traceId("")
-                    .build();
             auditLogService.recordWorkspaceAction(
                     context,
                     "modelProfile",
@@ -309,20 +268,6 @@ public class ModelConnectionTestService {
         summary.put("name", ModelProfilePayloads.text(profile.get("name")));
         summary.put("model", ModelProfilePayloads.text(profile.get("model")));
         return summary;
-    }
-
-    private Long safeWorkspaceIdForUser(UserRefDTO user) {
-        if (user == null || user.userId() == null) {
-            return null;
-        }
-        if (workspaceService == null) {
-            return null;
-        }
-        try {
-            return workspaceService.ensureDefaultWorkspaceId(user.userId(), user.name());
-        } catch (Exception ignored) {
-            return null;
-        }
     }
 
     /**

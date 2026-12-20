@@ -24,7 +24,7 @@ public class TbWorkspaceModelProfile extends BaseEntity {
     @TableField("f_profile_id")
     private String profileId;
 
-    @Schema(description = "模型配置类型：llm/image")
+    @Schema(description = "模型配置类型：llm/image/preference")
     @TableField("f_profile_type")
     private String profileType;
 

@@ -11,13 +11,12 @@ import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.SystemMessage;
 import io.agentscope.core.message.TextBlock;
 import io.agentscope.core.message.UserMessage;
-import io.agentscope.core.model.AnthropicChatModel;
 import io.agentscope.core.model.ChatModelBase;
 import io.agentscope.core.model.ChatResponse;
 import io.agentscope.core.model.ExecutionConfig;
 import io.agentscope.core.model.GenerateOptions;
-import io.agentscope.core.model.OpenAIChatModel;
-import io.agentscope.core.model.transport.HttpTransportFactory;
+import io.agentscope.extensions.model.anthropic.AnthropicChatModel;
+import io.agentscope.extensions.model.openai.OpenAIChatModel;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -164,21 +163,12 @@ public class TextModelClient {
     }
 
     private void appendStreamResponse(StringBuilder reply, ChatResponse response, Consumer<String> chunkConsumer) {
+        // AgentScope 2.0.5 的 OpenAI 与 Anthropic 适配器均输出增量块。
+        // 相邻同字、独立的空格和换行都是创作正文，不能当作累计快照或空响应去重。
         String text = extractReply(List.of(response));
-        if (text.isBlank()) {
-            return;
-        }
-        String current = reply.toString();
-        String delta = streamDelta(current, text);
-        if (text.startsWith(current)) {
-            reply.setLength(0);
-            reply.append(text);
-        } else {
-            reply.append(delta);
-        }
-        if (chunkConsumer != null) {
-            chunkConsumer.accept(delta);
-        }
+        if (text.isEmpty()) return;
+        reply.append(text);
+        if (chunkConsumer != null) chunkConsumer.accept(text);
     }
 
     private GenerateOptions buildGenerateOptions(TextModelCallRequestDTO request, String protocol, int timeoutSeconds) {
@@ -208,12 +198,15 @@ public class TextModelClient {
         String baseUrl = trimTrailingSlash(request.baseUrl());
         String modelName = JsonPayloads.text(request.model());
         if ("anthropic".equals(protocol)) {
+            // Anthropic SDK 会自行追加 /v1/messages，项目的默认地址已包含 /v1。
+            String sdkBaseUrl = baseUrl.endsWith("/v1") ? baseUrl.substring(0, baseUrl.length() - 3) : baseUrl;
             return AnthropicChatModel.builder()
                     .apiKey(apiKey)
-                    .baseUrl(baseUrl)
+                    .baseUrl(sdkBaseUrl)
                     .modelName(modelName)
                     .stream(request.stream())
                     .defaultOptions(options)
+                    .proxy(ModelNetworkScope.proxy())
                     .build();
         }
         return OpenAIChatModel.builder()
@@ -222,7 +215,7 @@ public class TextModelClient {
                 .modelName(modelName)
                 .stream(request.stream())
                 .generateOptions(options)
-                .httpTransport(new TextModelEvidenceTransport(HttpTransportFactory.getDefault(), collector))
+                .httpTransport(new TextModelEvidenceTransport(ModelNetworkScope.transport(), collector))
                 .build();
     }
 
@@ -254,22 +247,6 @@ public class TextModelClient {
             }
         }
         return builder.toString();
-    }
-
-    /**
-     * 将流响应统一折算为本次新增文本片段。
-     *
-     * @param currentReply 当前累计回复
-     * @param nextText     本次模型返回文本
-     * @return 本次新增片段
-     */
-    String streamDelta(String currentReply, String nextText) {
-        String current = currentReply == null ? "" : currentReply;
-        String next = nextText == null ? "" : nextText;
-        if (next.startsWith(current)) {
-            return next.substring(current.length());
-        }
-        return next;
     }
 
     private int safeTimeoutSeconds(int timeoutSeconds) {

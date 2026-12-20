@@ -5,6 +5,7 @@
         SELECT f_id AS "id", f_workspace_id AS "workspaceId", f_command_id AS "commandId",
                f_job_id AS "jobId", f_quota_reservation_id AS "quotaReservationId",
                f_step_key AS "stepKey", f_input_hash AS "inputHash", f_usage_category AS "usageCategory",
+               f_usage_type AS "usageType",
                f_model_policy_id AS "modelPolicyId", f_model_configuration_hash AS "modelConfigurationHash",
                f_provider AS "provider", f_model_name AS "modelName", f_unit AS "unit",
                f_quantity AS "quantity", f_estimated_cost_units AS "estimatedCostUnits",
@@ -27,4 +28,15 @@
         WHERE f_workspace_id = #{row.workspaceId} AND f_id = #{row.id}
           AND f_quota_reservation_id = #{row.quotaReservationId} AND f_version = #{expectedVersion} AND f_deleted = 0
     </update>
+    <!-- 已授权任务的未决计量与更新时间，只返回业务状态，不返回用量明细。 -->
+    <sql id="workspaceTaskBilling">
+            SELECT j.f_id AS job_id, bool_or(u.f_status IN ('unknown','reconciliationRequired')
+                OR (u.f_status = 'dispatched' AND j.f_status IN ('failed','completed','canceled'))) AS unresolved,
+                max(u.f_update_time) AS changed_at
+            FROM visible j JOIN tb_usage_record u ON u.f_workspace_id = j.f_workspace_id AND u.f_job_id = j.f_id
+              AND u.f_step_key IS NOT NULL AND u.f_command_id = j.command_id
+              AND u.f_quota_reservation_id = j.reservation_id AND u.f_deleted = 0
+            WHERE j.reservation_id IS NOT NULL AND u.f_workspace_id = #{q.workspaceId}
+            GROUP BY j.f_id
+    </sql>
 </mapper>

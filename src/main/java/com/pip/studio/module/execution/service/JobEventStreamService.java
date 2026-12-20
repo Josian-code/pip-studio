@@ -55,15 +55,19 @@ public class JobEventStreamService {
      * @return 已登录且任务存在时返回 SSE 连接；任务不存在时返回 null
      */
     public SseEmitter jobDetail(Long userId, String userRole, Long taskId, Long lastEventSeq) {
-        JobTaskDetailVO firstPayload = jobCenterService.jobDetailEvent(userId, userRole, taskId, null);
-        if (firstPayload == null) {
+        return jobDetail(userId, userRole, taskId, lastEventSeq, null);
+    }
+
+    /** 按操作者、空间和最末事件序号订阅指定 Job；每次推送仍复查原业务读取权限。 */
+    public SseEmitter jobDetail(Long userId, String userRole, Long taskId, Long lastEventSeq, Long workspaceId) {
+        if (!jobCenterService.canSubscribe(userId, userRole, taskId, workspaceId)) {
             return null;
         }
         AtomicLong cursor = new AtomicLong(normalizeLastEventSeq(lastEventSeq));
         return createEmitter(
                 "task",
                 () -> {
-                    JobTaskDetailVO response = jobCenterService.jobDetailEvent(userId, userRole, taskId, cursor.get());
+                    JobTaskDetailVO response = jobCenterService.jobDetailEvent(userId, userRole, taskId, cursor.get(), workspaceId);
                     if (response == null) {
                         return null;
                     }
@@ -73,7 +77,7 @@ public class JobEventStreamService {
                     }
                     return response;
                 },
-                false
+                workspaceId != null
         );
     }
 
@@ -115,6 +119,7 @@ public class JobEventStreamService {
             boolean completeWhenNoPayload
     ) {
         String lastPayload = "";
+        long lastSent = System.nanoTime();
         while (active.get() && !Thread.currentThread().isInterrupted()) {
             Object payload = payloadSupplier.get();
             if (payload == null) {
@@ -124,13 +129,25 @@ public class JobEventStreamService {
                     break;
                 }
             } else {
+                // 个人任务按实际状态收敛，空闲时用 SSE 注释检测已经离开的页面。
                 String currentPayload = payloadSnapshot(payload);
                 if (!currentPayload.equals(lastPayload)) {
                     lastPayload = currentPayload;
-                    if (!sendEvent(emitter, eventName, payload)) {
-                        active.set(false);
+                    if (!sendEvent(emitter, eventName, payload)) break;
+                    lastSent = System.nanoTime();
+                    if (completeWhenNoPayload && payload instanceof JobTaskDetailVO detail && detail.getTask() != null
+                            && !"running".equals(detail.getTask().getStatus()) && !"queued".equals(detail.getTask().getStatus())) {
+                        emitter.complete();
                         break;
                     }
+                }
+            }
+            if (System.nanoTime() - lastSent >= TimeUnit.SECONDS.toNanos(15)) {
+                try {
+                    emitter.send(SseEmitter.event().comment("keepalive"));
+                    lastSent = System.nanoTime();
+                } catch (IOException | IllegalStateException disconnected) {
+                    break;
                 }
             }
             sleepQuietly();

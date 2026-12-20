@@ -46,6 +46,13 @@ public class CreationModelSelectionService {
     private final ManagedImageStepQuoteService imageQuoteService;
     private final ManagedModelEndpointClient endpointCatalog;
     private final ObjectMapper objectMapper;
+    private final MemberModelService members;
+
+    /** 新任务按成员显式选择预检，缺配置或协议错误均不跨来源重试。 */
+    public ModelSelectionPreviewDTO selected(WorkspaceRequestContext context, CreationModelRoleEnum role) {
+        requireSelectionContext(context,role);
+        return members.personal(context,role) ? workspaceDefault(context,role) : managed(role);
+    }
 
     /**
      * 预检明确空间、角色与模型来源；没有来源选择时使用系统托管默认。

@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "Pip 发布助手",
+  "description": "从当前 Pip Studio 发布结果页选取已确认的作品，在对应平台的编辑器中辅助填写。提交由你完成。",
+  "version": "1.0.0",
+  "minimum_chrome_version": "106",
+  "icons": {
+    "128": "icon.png"
+  },
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Pip 发布助手"
+  }
+}

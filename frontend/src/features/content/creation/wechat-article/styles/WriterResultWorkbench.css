@@ -80,8 +80,8 @@
 }
 
 .writer-preview-workspace :deep(.writer-preview-result-panel .app-phone-preview) {
-  width: 430px;
-  max-width: none;
+  width: min(430px, 100%);
+  max-width: 100%;
   margin-inline: auto;
   height: auto;
   max-height: none;
@@ -116,6 +116,17 @@
 .writer-preview-workspace :deep(.writer-preview-result-panel) {
   height: auto;
   min-height: var(--workbench-preview-height);
+}
+
+@container (width < 494px) {
+  .writer-preview-workspace :deep(.writer-preview-result-panel .desktop-template-preview-pane),
+  .writer-preview-workspace :deep(.writer-preview-result-panel .composed-template-preview-pane) {
+    padding-inline: 4px;
+  }
+
+  .writer-preview-workspace :deep(.writer-preview-result-panel .app-phone-preview::before) {
+    inset: -3px;
+  }
 }
 
 @container (width >= 1010px) {

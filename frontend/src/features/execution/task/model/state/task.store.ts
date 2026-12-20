@@ -1,7 +1,7 @@
 import { reactive } from "vue";
 import { defineStore } from "pinia";
 
-import { cancelTask as cancelTaskApi, getTask, getTasks, retryTask as retryTaskApi } from "../../api";
+import { cancelTask as cancelTaskApi, getTask, retryTask as retryTaskApi } from "../../api";
 import { createSseConnection, type SseConnection } from "@/shared/api/stream";
 import type {
   TaskArticle,
@@ -11,19 +11,10 @@ import type {
   TaskJobArtifact,
   TaskJobEvent,
   TaskJobFacts,
-  TaskListPayload,
-  TaskSummary,
 } from "../../api";
 
 export interface TaskRecord {
   [key: string]: unknown;
-}
-
-export interface TaskListState {
-  loading: boolean;
-  error: string;
-  payload: TaskListPayload | null;
-  cancelingId: TaskId | null;
 }
 
 export interface TaskDetailState {
@@ -38,13 +29,6 @@ function isRecord(value: unknown): value is TaskRecord {
 }
 
 export const useTaskStore = defineStore("task", () => {
-  const listState = reactive<TaskListState>({
-    loading: true,
-    error: "",
-    payload: null,
-    cancelingId: null,
-  });
-
   const detailState = reactive<TaskDetailState>({
     loading: true,
     error: "",
@@ -52,15 +36,7 @@ export const useTaskStore = defineStore("task", () => {
     pendingAction: "",
   });
 
-  let listEventSource: SseConnection | null = null;
   let detailEventSource: SseConnection | null = null;
-
-  function resetListState() {
-    listState.loading = true;
-    listState.error = "";
-    listState.payload = null;
-    listState.cancelingId = null;
-  }
 
   function resetDetailState() {
     detailState.loading = true;
@@ -69,24 +45,12 @@ export const useTaskStore = defineStore("task", () => {
     detailState.pendingAction = "";
   }
 
-  function setListError(message: string) {
-    listState.error = message;
-  }
-
   function setDetailError(message: string) {
     detailState.error = message;
   }
 
-  function setListLoading(value: boolean) {
-    listState.loading = value;
-  }
-
   function setDetailLoading(value: boolean) {
     detailState.loading = value;
-  }
-
-  function setListCancelingId(taskId: TaskId | null) {
-    listState.cancelingId = taskId;
   }
 
   function setDetailPendingAction(action: string) {
@@ -146,11 +110,6 @@ export const useTaskStore = defineStore("task", () => {
     } as TaskJobFacts;
   }
 
-  function syncTasks(tasks: unknown) {
-    if (!listState.payload) return;
-    listState.payload.tasks = (tasks || []) as TaskSummary[];
-  }
-
   function syncTask(nextTask: unknown) {
     if (!detailState.payload || !nextTask) return;
     detailState.payload.task = nextTask as TaskDetail;
@@ -166,13 +125,6 @@ export const useTaskStore = defineStore("task", () => {
     detailState.payload.article = nextArticle as TaskArticle;
   }
 
-  function closeListStream() {
-    if (listEventSource) {
-      listEventSource.close();
-      listEventSource = null;
-    }
-  }
-
   function closeDetailStream() {
     if (detailEventSource) {
       detailEventSource.close();
@@ -180,33 +132,28 @@ export const useTaskStore = defineStore("task", () => {
     }
   }
 
-  function connectListStream() {
-    closeListStream();
-    listEventSource = createSseConnection("/execution/job/listEvents", {
-      handlers: [
-        {
-          event: "tasks",
-          onMessage: (payload) => {
-            syncTasks(isRecord(payload) ? payload["tasks"] || [] : []);
-          },
-        },
-      ],
-    });
-  }
-
-  function connectDetailStream(taskId: TaskId | undefined) {
+  function connectDetailStream(taskId: TaskId | undefined, workspaceId: string) {
     closeDetailStream();
     if (!taskId) return;
 
     const lastEventSeq = jobEventSeq(detailState.payload?.job || null);
     detailEventSource = createSseConnection("/execution/job/events", {
       lastEventSeq,
-      query: { jobId: String(taskId) },
+      getLastEventSeq: () => jobEventSeq(detailState.payload?.job),
+      query: { jobId: String(taskId), workspaceId },
       handlers: [
         {
           event: "task",
           onMessage: (payload) => {
-            if (!isRecord(payload)) return;
+            if (!isRecord(payload) || !isRecord(payload["task"])) return;
+            const task = payload["task"];
+            if (
+              String(task["id"]) !== String(taskId) ||
+              String(task["workspaceId"]) !== workspaceId ||
+              String(detailState.payload?.task?.id) !== String(taskId) ||
+              String(detailState.payload?.task?.workspaceId) !== workspaceId
+            )
+              return;
             syncTask(payload["task"] || null);
             syncJob(payload["job"] || null);
             if (payload["article"]) {
@@ -218,52 +165,41 @@ export const useTaskStore = defineStore("task", () => {
     });
   }
 
-  async function loadTasks() {
-    listState.loading = true;
-    listState.error = "";
-    listState.payload = await getTasks();
-  }
-
-  async function loadTaskDetail(taskId: TaskId) {
+  async function loadTaskDetail(taskId: TaskId, workspaceId: string, signal: AbortSignal) {
     detailState.loading = true;
     detailState.error = "";
-    detailState.payload = await getTask(taskId);
+    const data = await getTask(taskId, workspaceId, signal);
+    if (signal.aborted) return;
+    if (String(data.task?.workspaceId) !== workspaceId || String(data.task?.id) !== String(taskId))
+      throw new Error("任务不存在或已无权查看");
+    detailState.payload = data;
   }
 
-  async function cancelTask(taskId: TaskId) {
-    const result = await cancelTaskApi(taskId);
-    if (isRecord(result) && result.task) {
+  async function cancelTask(taskId: TaskId, workspaceId: string) {
+    const result = await cancelTaskApi(taskId, workspaceId);
+    if (isRecord(result) && result.task && String(detailState.payload?.task?.id) === String(taskId)) {
       syncTask(result.task);
     }
     return result;
   }
 
-  function retryTask(taskId: TaskId) {
-    return retryTaskApi(taskId);
+  function retryTask(taskId: TaskId, workspaceId: string) {
+    return retryTaskApi(taskId, workspaceId);
   }
 
   return {
     cancelTask,
     closeDetailStream,
-    closeListStream,
     connectDetailStream,
-    connectListStream,
     detailState,
-    listState,
     loadTaskDetail,
-    loadTasks,
     resetDetailState,
-    resetListState,
     retryTask,
     setDetailError,
     setDetailLoading,
     setDetailPendingAction,
-    setListCancelingId,
-    setListError,
-    setListLoading,
     syncArticle,
     syncJob,
     syncTask,
-    syncTasks,
   };
 });

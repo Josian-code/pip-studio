@@ -26,6 +26,11 @@ public interface PublishPackageProjector {
         return Set.of();
     }
 
+    /** 适配器可补充跨字段校验，未通过时允许先保存为待补充版本。 */
+    default boolean acceptsFields(JsonNode fields) {
+        return true;
+    }
+
     /** 只有确实将 title/content 投影为可审阅 HTML 的实现才可开放通用图文预览。 */
     default boolean supportsArticleHtmlPreview() {
         return false;

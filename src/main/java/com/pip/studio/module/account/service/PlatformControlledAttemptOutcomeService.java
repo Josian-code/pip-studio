@@ -25,7 +25,6 @@ import jakarta.validation.Validator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.core.env.Environment;
-import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,10 +40,6 @@ import static com.pip.studio.common.enums.AdminPermissionEnum.SOCIAL_PLATFORM_RE
 public class PlatformControlledAttemptOutcomeService {
     /** 受控异常观察类型，与成功草稿和离线检查隔离。 */
     private static final String RUN_TYPE = "controlledAttemptOutcome";
-    /** 受控投稿异常只允许测试协议。 */
-    private static final String REVIEW_PLATFORM = "test_review";
-    /** 受控投稿执行器。 */
-    private static final String REVIEW_ADAPTER = "test_review_adapter";
     /** 只读恢复保留标准 UUID 和历史少一段原键；新写入由Form严格校验标准UUID。 */
     private static final Pattern REQUEST_ID = Pattern.compile(
             "[a-f0-9]{8}(?:-[a-f0-9]{4}){2,3}-[a-f0-9]{12}");
@@ -104,9 +99,9 @@ public class PlatformControlledAttemptOutcomeService {
                 || outcome.observationReceiptId() == null || outcome.testGrantId() == null
                 || !Objects.equals(outcome.deliveryAction(), scene.getDeliveryAction())
                 || "submit".equals(outcome.deliveryAction())
-                    && (!environment.acceptsProfiles(Profiles.of("test & !prod"))
-                        || !REVIEW_PLATFORM.equals(scene.getPlatformKey())
-                        || !REVIEW_ADAPTER.equals(rule.spec().adapterKey()))) {
+                    && !ControlledDelivery.supportsSubmission(scene.getPlatformKey(), rule.spec().adapterKey(), environment)
+                || "handoff".equals(outcome.deliveryAction())
+                    && !ControlledDelivery.localHandoff(scene.getPlatformKey(), rule.spec().adapterKey())) {
             throw new BusinessException(Code.PUBLISH_DELIVERY_EVIDENCE_INVALID);
         }
         var row = new TbPlatformValidationRun();
@@ -226,7 +221,7 @@ public class PlatformControlledAttemptOutcomeService {
                     || !Objects.equals(outcome.adapterVersion(), row.getAdapterVersion())
                     || !("failed".equals(outcome.attemptStatus()) || "unknown".equals(outcome.attemptStatus()))
                     || !("saveDraft".equals(outcome.deliveryAction())
-                        || "submit".equals(outcome.deliveryAction()))) {
+                        || "submit".equals(outcome.deliveryAction()) || "handoff".equals(outcome.deliveryAction()))) {
                 throw new BusinessException(Code.PLATFORM_VALIDATION_RUN_INVALID);
             }
             return new PlatformControlledAttemptOutcomeRecordDTO(row.getId(), row.getRequestId(), workspaceId,

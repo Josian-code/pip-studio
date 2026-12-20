@@ -18,6 +18,8 @@ public enum WorkspacePermissionEnum {
     MATERIAL_WRITE("material.write", "管理素材"),
     PUBLISH_READ("publish.read", "读取发送记录"),
     PUBLISH_WRITE("publish.write", "确认并发送作品"),
+    OPERATION_READ("operation.read", "查看运营复盘"),
+    OPERATION_WRITE("operation.write", "登记运营数据和保存复盘"),
     EXECUTION_READ("execution.read", "读取任务");
 
     /** 稳定权限码。 */

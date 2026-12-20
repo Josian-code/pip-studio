@@ -16,6 +16,10 @@ import lombok.EqualsAndHashCode;
 @Schema(name = "TbReviewInsight", description = "复盘洞察表")
 public class TbReviewInsight extends BaseEntity {
 
+    /** 工作台复盘所属的运营作品组。 */
+    @TableField("f_operation_group_id")
+    private Long operationGroupId;
+
     @Schema(description = "工作空间 ID")
     @TableField("f_workspace_id")
     private Long workspaceId;

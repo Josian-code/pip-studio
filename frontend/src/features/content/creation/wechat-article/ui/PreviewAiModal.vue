@@ -2,12 +2,13 @@
 import { computed } from "vue";
 import { RouterLink } from "vue-router";
 
-import { AppModal } from "@/shared/ui";
+import { AppButton, AppModal } from "@/shared/ui";
 import { useWriterWorkbenchHost } from "../engine/runtime/writerWorkbenchHost";
 
 const host = useWriterWorkbenchHost();
 
 interface PreviewAiModalProps {
+  canHandoff?: boolean;
   open?: boolean | undefined;
   title?: string | undefined;
   loading?: boolean | undefined;
@@ -17,6 +18,7 @@ interface PreviewAiModalProps {
 
 const props = withDefaults(defineProps<PreviewAiModalProps>(), {
   open: false,
+  canHandoff: false,
   title: "AI 工具",
   loading: false,
   instruction: "",
@@ -24,7 +26,7 @@ const props = withDefaults(defineProps<PreviewAiModalProps>(), {
 });
 
 const emit = defineEmits<{
-  run: [];
+  run: [destination?: "assistant"];
   "update:instruction": [value: string];
   "update:open": [value: boolean];
 }>();
@@ -62,7 +64,11 @@ const selectionPreview = computed(() => {
       <div v-if="selectedText" class="preview-ai-selection">
         {{ selectionPreview }}
       </div>
-      <p v-if="host">使用你配置的文本模型，生成后可审阅并采用。
+      <div v-if="canHandoff" class="flex flex-wrap items-center gap-2">
+        <AppButton :disabled="loading" @click="emit('run', 'assistant')">交给智能助手</AppButton>
+        <span class="text-xs text-studio-secondary">带入选区和要求，可切换助手后再发送。</span>
+      </div>
+      <p v-if="host">点击「生成修改稿」使用你配置的文本模型，生成后可审阅并采用。
         <RouterLink to="/settings?section=models&modelType=llm">配置文本模型</RouterLink>
       </p>
     </div>

@@ -50,15 +50,11 @@ import static com.pip.studio.common.enums.AdminPermissionEnum.SOCIAL_PLATFORM_EV
 @Service
 @RequiredArgsConstructor
 public class PlatformRuleTestGrantService {
-    /** 生产受控资格只允许服务端草稿动作，不能借资格提交真实公开投稿。 */
+    /** 草稿沿用原验证链，其他动作必须显式匹配固定平台和执行器。 */
     private static final String TEST_ACTION = PlatformDeliveryActionEnum.SAVE_DRAFT.getValue();
-    /** 异构投稿模拟只在 test profile 下对精确平台和适配器开放。 */
-    private static final String REVIEW_PLATFORM = "test_review";
-    private static final String REVIEW_ADAPTER = "test_review_adapter";
     /** 无远端授权的接力资格仅用于精确隔离材料协议，不能开放真实平台。 */
     private static final String HANDOFF_PLATFORM = "test_handoff";
     private static final String HANDOFF_ADAPTER = "test_handoff_adapter";
-    private static final String HANDOFF_STRATEGY = "test_handoff_manual";
     /** 一个测试资格最短提前量，单位分钟。 */
     private static final int MIN_VALID_MINUTES = 5;
     /** 一个测试资格最长有效期，单位小时。 */
@@ -151,7 +147,8 @@ public class PlatformRuleTestGrantService {
             throw new BusinessException(Code.PLATFORM_PROTOCOL_BINDING_CHANGED);
         }
         if (handoff && (!Objects.equals(account.platformKey(), scene.getPlatformKey())
-                || !HANDOFF_STRATEGY.equals(rule.spec().connectionStrategyKey())
+                || !ControlledDelivery.supportsHandoff(scene.getPlatformKey(), rule.spec().adapterKey(),
+                        rule.spec().connectionStrategyKey())
                 || !rule.spec().requiredScopes().isEmpty() || rule.spec().protocolBinding() != null)) {
             throw new BusinessException(Code.PLATFORM_TEST_GRANT_INVALID);
         }
@@ -185,7 +182,7 @@ public class PlatformRuleTestGrantService {
         row.setIdentityVersion(account.identityVersion());
         row.setAuthVersion(account.authVersion());
         row.setCredentialVersion(handoff ? null : connection.credential().credentialVersion());
-        row.setConnectionStrategyKey(handoff ? HANDOFF_STRATEGY : account.connectionStrategyKey());
+        row.setConnectionStrategyKey(handoff ? rule.spec().connectionStrategyKey() : account.connectionStrategyKey());
         row.setProtocolBindingSnapshotJson(binding == null ? null : JsonPayloads.toJsonString(binding));
         row.setAuthorizedScopesJson(handoff ? "[]" : scopesJson(account.scopes()));
         row.setExternalIdentityHash(handoff ? null : DigestUtil.sha256Hex(account.verifiedExternalIdentity()));
@@ -325,7 +322,7 @@ public class PlatformRuleTestGrantService {
      * @param sceneKey 冻结场景
      * @param ruleBundleId 冻结规则 ID
      * @param ruleHash 冻结规则摘要
-     * @param action 冻结动作，当前只允许保存草稿
+     * @param action 已准入且与资格绑定的草稿、频道投稿或客户端交接动作
      * @return 同一空间内未撤销、未过期且与当前账号/规则一致的资格快照
      */
     @Transactional(readOnly = true)
@@ -391,8 +388,8 @@ public class PlatformRuleTestGrantService {
                     || !Objects.equals(rule.version(), grant.ruleVersion())
                     || !Objects.equals(rule.ruleHash(), grant.ruleHash())
                     || !PlatformRuleStatusEnum.DRAFT.getValue().equals(rule.status())
-                    || !HANDOFF_ADAPTER.equals(rule.spec().adapterKey())
-                    || !HANDOFF_STRATEGY.equals(rule.spec().connectionStrategyKey())
+                    || !Objects.equals(row.getAdapterKey(), rule.spec().adapterKey())
+                    || !Objects.equals(row.getConnectionStrategyKey(), rule.spec().connectionStrategyKey())
                     || rule.spec().protocolBinding() != null || !rule.spec().requiredScopes().isEmpty()
                     || !Objects.equals(account.platformKey(), grant.platformKey())
                     || account.identityVersion() != grant.identityVersion()
@@ -452,12 +449,11 @@ public class PlatformRuleTestGrantService {
     private boolean allowedTestAction(String platformKey, String action, String adapterKey) {
         return TEST_ACTION.equals(action)
                 || PlatformDeliveryActionEnum.SUBMIT.getValue().equals(action)
-                    && REVIEW_PLATFORM.equals(platformKey) && REVIEW_ADAPTER.equals(adapterKey)
-                    && environment.acceptsProfiles(Profiles.of("test"))
-                    && !environment.acceptsProfiles(Profiles.of("prod"))
+                    && ControlledDelivery.supportsSubmission(platformKey, adapterKey, environment)
                 || PlatformDeliveryActionEnum.HANDOFF.getValue().equals(action)
-                    && HANDOFF_PLATFORM.equals(platformKey) && HANDOFF_ADAPTER.equals(adapterKey)
-                    && environment.acceptsProfiles(Profiles.of("test & !prod"));
+                    && (ControlledDelivery.localHandoff(platformKey, adapterKey)
+                        || HANDOFF_PLATFORM.equals(platformKey) && HANDOFF_ADAPTER.equals(adapterKey)
+                        && environment.acceptsProfiles(Profiles.of("test & !prod")));
     }
 
     private boolean allowedMode(String mode, String action) {
@@ -467,9 +463,8 @@ public class PlatformRuleTestGrantService {
     }
 
     private boolean isHandoffGrant(TbPlatformRuleTestGrant row) {
-        return row != null && HANDOFF_PLATFORM.equals(row.getPlatformKey())
-                && HANDOFF_ADAPTER.equals(row.getAdapterKey())
-                && HANDOFF_STRATEGY.equals(row.getConnectionStrategyKey())
+        return row != null && ControlledDelivery.supportsHandoff(row.getPlatformKey(), row.getAdapterKey(),
+                row.getConnectionStrategyKey())
                 && PlatformDeliveryActionEnum.HANDOFF.getValue().equals(row.getDeliveryAction());
     }
 

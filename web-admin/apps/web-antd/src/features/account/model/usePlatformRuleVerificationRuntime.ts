@@ -48,6 +48,8 @@ export function usePlatformRuleVerificationRuntime(
   const workspaceId = ref('');
   const officialEvidenceId = ref('');
   const providerStatusReceiptId = ref('');
+  const needsProviderStatus = computed(() => scene.value?.deliveryAction === 'submit'
+    && scene.value.platformKey !== 'telegram');
   const assessmentIds = ref<Record<string, string>>({});
   const validUntilUtc = ref('');
   const scopeNote = ref('');
@@ -80,6 +82,7 @@ export function usePlatformRuleVerificationRuntime(
       result.value = null;
       error.value = '';
       loading.value = false;
+      providerStatusReceiptId.value = '';
       submitting.value = false;
       recovering.value = false;
     },
@@ -126,8 +129,8 @@ export function usePlatformRuleVerificationRuntime(
       && !!current && current.sourceReviewLinked && current.currentSnapshotMatches
       && current.transition.workspaceId === workspaceId.value.trim()
       && ID.test(officialEvidenceId.value.trim())
-      && (scene.value?.deliveryAction === 'saveDraft' && !providerStatusReceiptId.value.trim()
-        || scene.value?.deliveryAction === 'submit' && ID.test(providerStatusReceiptId.value.trim()))
+      && ['saveDraft', 'submit', 'handoff'].includes(scene.value?.deliveryAction ?? '')
+      && (needsProviderStatus.value ? ID.test(providerStatusReceiptId.value.trim()) : !providerStatusReceiptId.value.trim())
       && values.every((id) => !!id && ID.test(id))
       && new Set(values).size === VERIFICATION_SCOPES.length
       && Number.isFinite(timestamp) && timestamp > now
@@ -170,7 +173,7 @@ export function usePlatformRuleVerificationRuntime(
         transitionId: current.transition.id,
         officialEvidenceId: officialEvidenceId.value.trim(),
         assessmentIds: assessmentMap,
-        providerStatusReceiptId: currentScene.deliveryAction === 'submit'
+        providerStatusReceiptId: needsProviderStatus.value
           ? providerStatusReceiptId.value.trim() : null,
         validUntilUtc: validUntilUtc.value,
         scopeNote: scopeNote.value.trim(),
@@ -231,7 +234,7 @@ export function usePlatformRuleVerificationRuntime(
   }
 
   return {
-    workspaceId, officialEvidenceId, providerStatusReceiptId, assessmentIds, validUntilUtc,
+    workspaceId, officialEvidenceId, providerStatusReceiptId, needsProviderStatus, assessmentIds, validUntilUtc,
     scopeNote, reason, acknowledged, dossier, result,
     loading, submitting, recovering, error, requestId, requestWorkspace,
     canSubmit, loadDossier, submit, recover, clearResolved,

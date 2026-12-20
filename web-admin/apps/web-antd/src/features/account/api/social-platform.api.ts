@@ -647,16 +647,50 @@ export type PlatformControlledSubmissionReceipt = Omit<
   };
 };
 
-/** 评审页只消费两种回执的公共字段，不推断受理后的审核结果。 */
+/** 评审页只消费受控回执的公共字段，不推断受理后的审核结果。 */
 export type PlatformControlledReviewReceipt = Omit<
   PlatformControlledDraftReceipt,
   'evidence'
 > & {
   evidence: Omit<PublishDeliveryEvidence, 'deliveryAction' | 'receiptType'> & {
-    deliveryAction: 'saveDraft' | 'submit';
-    receiptType: 'draftSaved' | 'accepted';
+    deliveryAction: 'saveDraft' | 'submit' | 'handoff';
+    receiptType: 'draftSaved' | 'accepted' | 'handedOff';
+    handoffCheckedAtUtc?: null | string;
   };
 };
+
+export type ControlledAction = 'saveDraft' | 'submit' | 'handoff';
+
+export interface ControlledReceiptInput {
+  workspaceId: string;
+  sceneKey: string;
+  ruleBundleId: string;
+  requestId: string;
+  attemptId: string;
+  testGrantId: string;
+  expectedSceneVersion: string;
+  expectedRuleVersion: string;
+  expectedRuleHash: string;
+  reason: string;
+}
+
+const controlledRoutes = {
+  saveDraft: ['recordControlledDraftReceipt', 'controlledDraftReceiptByRequest'],
+  submit: ['recordControlledSubmissionReceipt', 'controlledSubmissionReceiptByRequest'],
+  handoff: ['recordControlledHandoffReceipt', 'controlledHandoffReceiptByRequest'],
+} as const;
+
+export function registerControlledReceipt(action: ControlledAction, input: ControlledReceiptInput) {
+  return requestClient.post<PlatformControlledReviewReceipt>(
+    `/account/admin/socialPlatform/${controlledRoutes[action][0]}`, input,
+  );
+}
+
+export function readControlledReceipt(action: ControlledAction, workspaceId: string, requestId: string) {
+  return requestClient.get<PlatformControlledReviewReceipt>(
+    `/account/admin/socialPlatform/${controlledRoutes[action][1]}`, { params: { workspaceId, requestId } },
+  );
+}
 
 /** 已保存的受控失败/未知内部观察；不证明供应商拒绝或规则可激活。 */
 export interface PlatformControlledAttemptOutcomeRecord {
@@ -705,14 +739,14 @@ export interface PlatformIntegrationSubmission {
   ruleVersion: string;
   sceneVersion: string;
   observationRunId: string;
-  observationType: 'controlledAttemptOutcome' | 'controlledDraftReceipt' | 'controlledSubmissionReceipt';
+  observationType: 'controlledAttemptOutcome' | 'controlledDraftReceipt' | 'controlledSubmissionReceipt' | 'controlledHandoffReceipt';
   attemptId: string;
   platformAccountId: string;
   testGrantId: string;
   adapterKey: string;
   adapterVersion: null | number;
   sourceKind: 'accountInspection' | 'providerConsole' | 'providerSupport';
-  reportedOutcome: 'draftVisible' | 'submissionVisible' | 'rejected' | 'unresolved';
+  reportedOutcome: 'draftVisible' | 'submissionVisible' | 'handoffReported' | 'rejected' | 'unresolved';
   artifactSha256: string;
   artifactReference: string;
   applicationHash: string;
@@ -838,6 +872,7 @@ export interface PlatformRuleGateSnapshot {
   offlineRunLinked: boolean;
   controlledDraftReceiptLinked: boolean;
   controlledSubmissionReceiptLinked: boolean;
+  controlledHandoffReceiptLinked: boolean;
   localAdapterDeclared: boolean;
   localAdapterVersion: null | number;
   localMissingCapabilities: string[];
@@ -1742,6 +1777,20 @@ export function listPlatformControlledSubmissionReceipts(
 ) {
   return requestClient.get<SocialPlatformPage<PlatformControlledSubmissionReceipt>>(
     '/account/admin/socialPlatform/controlledSubmissionReceiptPage',
+    { params: query },
+  );
+}
+
+/** 只返回对应账号已报告交接的记录。 */
+export function listPlatformControlledHandoffReceipts(
+  query: SocialPlatformPageQuery & {
+    workspaceId: string;
+    sceneKey: string;
+    ruleBundleId: string;
+  },
+) {
+  return requestClient.get<SocialPlatformPage<PlatformControlledReviewReceipt>>(
+    '/account/admin/socialPlatform/controlledHandoffReceiptPage',
     { params: query },
   );
 }

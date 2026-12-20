@@ -128,6 +128,7 @@ export function useShellRuntime({
   );
   const settingsNavKey = computed(() => getSettingsNavKey(route));
   const activeNavKey = computed(() => {
+    if (route.path.startsWith("/operation/")) return "/operation/overview";
     if (route.path.startsWith("/admin")) {
       return "/admin";
     }
@@ -271,10 +272,6 @@ export function useShellRuntime({
     notify.info(`${labels[action] || "这个功能"}稍后接入`);
   }
 
-  function toggleMenuPanel() {
-    menuPanelOpen.value = !menuPanelOpen.value;
-  }
-
   watch(
     () => route.fullPath,
     () => {
@@ -314,6 +311,5 @@ export function useShellRuntime({
     showHeaderBack,
     startNewChatFromRail,
     switchHeaderAccount,
-    toggleMenuPanel,
   };
 }

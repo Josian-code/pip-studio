@@ -101,11 +101,25 @@ public final class ArticleContentPlanService {
 
     /** 原始来源和已确认画像留在根对象，第二阶段只追加已校验的第一阶段结果。 */
     public static String composeUserPrompt(ObjectMapper mapper, String frozenUserPrompt, JsonNode plan) {
+        return composeUserPrompt(mapper, frozenUserPrompt, plan, false);
+    }
+
+    public static String composeUserPrompt(ObjectMapper mapper, String frozenUserPrompt, JsonNode plan, boolean compact) {
         validate(plan);
         try {
             JsonNode data = mapper.readTree(frozenUserPrompt);
             require(data.isObject() && !data.has("contentPlan"));
-            ((ObjectNode) data).set("contentPlan", plan.deepCopy());
+            ObjectNode projected = plan.deepCopy();
+            if (compact) {
+                var brief = projected.path("article_brief");
+                for (String key : java.util.List.of("ending_move", "writer_decision_space")) {
+                    if (brief.hasNonNull(key)) projected.set(key, brief.get(key));
+                }
+                // sections 保留绑定后的段落标识。原始规划和图片槽位仍在任务产物中。
+                projected.remove(java.util.List.of("editor_brief", "article_brief", "visual_contract",
+                        "component_plan", "visual_plan", "component_principle", "summary_points"));
+            }
+            ((ObjectNode) data).set("contentPlan", projected);
             return mapper.writeValueAsString(data);
         } catch (JsonProcessingException exception) {
             throw new BusinessException(Code.CREATIVE_GENERATION_OUTPUT_INVALID);

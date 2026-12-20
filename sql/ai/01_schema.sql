@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS tb_workspace_model_profile (
     f_id bigint NOT NULL, -- 主键 ID
     f_workspace_id bigint NOT NULL, -- 工作空间 ID
     f_profile_id varchar(128) NOT NULL, -- 模型配置业务 ID
-    f_profile_type varchar(32) NOT NULL, -- 模型配置类型：llm/image
+    f_profile_type varchar(32) NOT NULL, -- 模型配置类型：llm/image/preference
     f_profile_name varchar(255), -- 模型配置名称
     f_provider varchar(64), -- 供应商或协议
     f_base_url text, -- 模型 Base URL
@@ -31,11 +31,11 @@ CREATE TABLE IF NOT EXISTS tb_workspace_model_profile (
     PRIMARY KEY (f_id)
 );
 
-COMMENT ON TABLE tb_workspace_model_profile IS 'Workspace 文本模型和图片模型配置表';
+COMMENT ON TABLE tb_workspace_model_profile IS 'Workspace 模型与成员服务偏好配置表';
 COMMENT ON COLUMN tb_workspace_model_profile.f_id IS '主键 ID';
 COMMENT ON COLUMN tb_workspace_model_profile.f_workspace_id IS '工作空间 ID';
 COMMENT ON COLUMN tb_workspace_model_profile.f_profile_id IS '模型配置业务 ID';
-COMMENT ON COLUMN tb_workspace_model_profile.f_profile_type IS '模型配置类型：llm/image';
+COMMENT ON COLUMN tb_workspace_model_profile.f_profile_type IS '模型配置类型：llm/image/preference';
 COMMENT ON COLUMN tb_workspace_model_profile.f_profile_name IS '模型配置名称';
 COMMENT ON COLUMN tb_workspace_model_profile.f_provider IS '供应商或协议';
 COMMENT ON COLUMN tb_workspace_model_profile.f_base_url IS '模型 Base URL';

@@ -1,8 +1,12 @@
 <script setup lang="ts">
+import { Sparkles } from "lucide-vue-next";
+import { useWriterWorkbenchHost } from "../engine/runtime/writerWorkbenchHost";
 import { AppButton } from "@/shared/ui";
 import WriterPreviewPane from "./WriterPreviewPane.vue";
 import WriterResultPanel from "./WriterResultPanel.vue";
 import type { PreviewFrameSetter, WriterPreviewPaneProps } from "../types/articleWriterViewTypes";
+
+const host = useWriterWorkbenchHost();
 
 interface WriterPreviewResultPanelProps extends Partial<WriterPreviewPaneProps> {
   title?: string | undefined;
@@ -93,16 +97,14 @@ const emit = defineEmits<{
         >
           继续生成
         </AppButton>
-        <AppButton
-          v-else-if="editorReady"
-          class="writer-save-draft-button"
-          size="small"
-          :loading="saveLoading"
-          :disabled="saveDisabled"
-          @click="emit('save-draft')"
-        >
-          {{ saveLabel }}
-        </AppButton>
+        <div v-else-if="editorReady" class="flex shrink-0 items-center gap-2">
+          <AppButton v-if="host && !host.readOnly.value" class="writer-assistant-handoff"
+            size="small" :icon="Sparkles" :disabled="!inlineEditEnabled || saveLoading"
+            title="将选中文字交给智能助手" @pointerdown.prevent="emit('hold-focus')" @mousedown.prevent
+            @click="emit('run-command', 'ai-assistant')">选区改稿</AppButton>
+          <AppButton class="writer-save-draft-button" size="small" :loading="saveLoading" :disabled="saveDisabled"
+            @click="emit('save-draft')">{{ saveLabel }}</AppButton>
+        </div>
       </div>
     </template>
 

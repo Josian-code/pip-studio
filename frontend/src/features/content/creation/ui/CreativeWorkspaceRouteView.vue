@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from "vue";
+import { TaskReferenceLink, useTaskFeedStore } from "@/features/execution/task";
+import { useRoute } from "vue-router";
+import { useAssistantStore } from "@/features/agent/assistant/model";
+import { computed, inject, nextTick, ref, watch } from "vue";
 import { appMessage } from "@/shared/lib/notification";
 import type { CreativeArticleWorkbenchActions } from "../model/creative-article-workbench";
 import {
@@ -30,6 +33,7 @@ import CreativeInputPanel from "./CreativeInputPanel.vue";
 import CreativeDocumentWorkspace from "./CreativeDocumentWorkspace.vue";
 import CreativeInputSummary from "./CreativeInputSummary.vue";
 import CreativeDocumentComparison from "./CreativeDocumentComparison.vue";
+import ArticleRevisionCheck from "./ArticleRevisionCheck.vue";
 
 const documentWorkspace = ref<InstanceType<typeof CreativeDocumentWorkspace> | null>(null);
 const runtime = useCreativeWorkspaceRuntime({ flushDocument: flushEditor });
@@ -129,6 +133,7 @@ const writerActions: CreativeArticleWorkbenchActions = {
   checkQuality: (options) => runtime.runWorkbenchReview("quality", options),
   humanize: (options) => runtime.runWorkbenchReview("humanize", options),
   cancelReview: () => runtime.cancelWorkbenchReview(),
+  handoffSelection,
   editSelection: async (selection, instruction, operation) => {
     await runtime.prepareEdit(selection, instruction, currentEditBase.value, operation);
   },
@@ -137,9 +142,31 @@ const writerActions: CreativeArticleWorkbenchActions = {
   },
 };
 const toolsOpen = ref(false);
+const taskFeed = useTaskFeedStore();
+const taskRoute = useRoute();
+const candidateSection = ref<HTMLElement>();
+watch(candidateSection, (element) => {
+  if (element && taskRoute.query["candidateBodyId"] === store.selectedRevision?.contentBodyId)
+    element.scrollIntoView({ block: "start" });
+}, { flush: "post" });
 const historyOpen = ref(false);
 const articleWorkbench = computed(() => store.panel === "document" && store.head?.contentType === "article" && Boolean(store.head.working));
-const controlsLocked = computed(() => locked.value || inputBusy.value);
+const assistant = useAssistantStore();
+const openAssistant = inject("openAssistant", () => {});
+const applyingAssistant = ref(false);
+const controlsLocked = computed(() => locked.value || inputBusy.value || applyingAssistant.value);
+watch(() => [store.head?.contentItemId, assistant.workspaceId, workspaceId.value] as const,
+  ([item, space, current], _previous, cleanup) => {
+    if (!item || !space || current !== space) return;
+    cleanup(assistant.connectEditor({
+      contentItemId: item,
+      ready: (id, hash) => store.head?.working?.contentBodyId === id && store.head.working.bodyHash === hash
+        && !controlsLocked.value && !documentInteracting.value && !documentReadOnly.value
+        && documentWorkspace.value?.flush() !== false && !store.documentDirty && !store.conflict && !documentSavePending.value,
+      apply: (head) => { store.acceptHead(head); void runtime.refresh(); },
+      lock: (value) => { applyingAssistant.value = value; },
+    }));
+  }, { immediate: true });
 const mainActionDisabled = computed(() => navigationBusy.value || inputBusy.value || documentInteracting.value
   || Boolean(flow.value.disabledReason && flow.value.mainAction !== "repair"));
 const mainActionIcon = computed(() => ({
@@ -376,6 +403,25 @@ function requestEditSelection(selection: NeutralTextSelection, instruction = "")
   editInstruction.value = instruction;
   editPromptOpen.value = true;
 }
+function handoffSelection(selection: NeutralTextSelection, instruction: string) {
+  const head = store.head;
+  if (!head?.working || editAvailable.value !== true || !assistant.canWrite || assistant.workspaceId !== workspaceId.value
+      || store.documentDirty || store.conflict || controlsLocked.value || documentSavePending.value || editUnresolved.value
+      || documentReadOnly.value) {
+    appMessage.warning("请先确认已保存工作稿，并处理未完成的编辑。");
+    return false;
+  }
+  const attached = assistant.edit({ ...selection, contentItemId: head.contentItemId, contentBodyId: head.working.contentBodyId,
+    expectedItemVersion: head.version, expectedBodyVersion: head.working.bodyVersion, expectedBodyHash: head.working.bodyHash },
+    instruction.trim());
+  if (attached) openAssistant();
+  return attached;
+}
+function sendToAssistant() {
+  if (editSelection.value && editBase.value === currentEditBase.value && handoffSelection(editSelection.value, editInstruction.value)) {
+    editPromptOpen.value = false;
+  }
+}
 async function submitEdit() {
   if (!editSelection.value || !editInstruction.value.trim() || editBase.value !== currentEditBase.value) return;
   await runtime.prepareEdit(editSelection.value, editInstruction.value, editBase.value);
@@ -410,6 +456,22 @@ const analyzedMethodAdopted = computed(() => Boolean(
 ));
 const candidateAvailable = computed(() => store.generation?.outcome?.candidateBodyId);
 const currentJob = computed(() => store.generation?.job);
+const generationProgress = computed(() => {
+  const job = currentJob.value;
+  if (!job || !["queued", "running"].includes(job.status)) return "";
+  if (job.cancelRequested) return "已请求取消";
+  if (job.status === "queued") return "已排队";
+  const reference = taskFeed.related(null, store.generation?.commandId);
+  if (reference?.jobId === job.jobId) return reference.stageLabel;
+  const steps = store.generation?.imageSteps;
+  if (!steps?.length) return "查看进度";
+  const done = steps.filter((step) => step.status === "settled" && step.assetId).length;
+  return `已生成 ${done}/${steps.length} 张`;
+});
+watch(() => store.generation?.commandId, (commandId) => {
+  if (commandId && taskRoute.query["commandId"] === commandId && taskRoute.query["taskView"] === "usage")
+    toolsOpen.value = true;
+});
 const showRecreate = computed(() => articleWorkbench.value && !manualCreation.value
   && store.generation?.request.contentItemId === store.head?.contentItemId
   && ["failed", "completed", "canceled"].includes(currentJob.value?.status ?? ""));
@@ -783,7 +845,7 @@ function applyFactNote(conflictKey: string, value: string | null) {
             :quality="workbenchQuality"
             :quality-checking="workbenchReviewRunning && workbenchReview?.operation === 'quality'"
             :humanizing="workbenchReviewRunning && workbenchReview?.operation === 'humanize'"
-            :read-only="documentReadOnly"
+            :read-only="documentReadOnly || applyingAssistant"
             :saving="Boolean(busy) || documentPersistence.saving.value"
             :save-disabled="!canSaveDocument"
             :can-convert="!store.documentDirty && !controlsLocked && !store.conflict"
@@ -799,6 +861,8 @@ function applyFactNote(conflictKey: string, value: string | null) {
             @interaction-change="documentInteracting = $event"
           >
             <template #actions>
+              <AppButton v-if="generationProgress && currentJob" type="text" class="text-studio-ai"
+                @click="taskFeed.showPanel(currentJob.jobId)">{{ generationProgress }}</AppButton>
               <AppButton :icon="History" @click="openHistory">创作记录</AppButton>
               <AppButton v-if="sourceFailed && !pendingSourceCreation" :icon="RefreshCw"
                 :disabled="controlsLocked" @click="enterEditor">重试创作</AppButton>
@@ -1033,7 +1097,7 @@ function applyFactNote(conflictKey: string, value: string | null) {
         </aside>
         </AppDrawer>
       </div>
-      <section v-if="selected" class="creative-revision-view">
+      <section v-if="selected" ref="candidateSection" class="creative-revision-view">
         <div class="creative-row">
           <h2>{{ revisionLabels[selected.status] }} · {{ selected.versionNo }}</h2>
           <AppButton @click="store.selectedRevision = null">关闭</AppButton>
@@ -1046,10 +1110,14 @@ function applyFactNote(conflictKey: string, value: string | null) {
           read-only
           :saving="false"
         />
-        <p v-for="(note, index) in selected.generation?.verificationNotes ?? []" :key="index">{{ note }}</p>
+        <section v-if="selected.generation?.verificationNotes?.length" class="grid gap-2" aria-label="待核对事项">
+          <h3 class="text-base font-semibold">待核对 · {{ selected.generation.verificationNotes.length }} 项</h3>
+          <AppAlert v-for="(note, index) in selected.generation.verificationNotes" :key="index" type="warning" show-icon :message="note" />
+        </section>
         <details v-if="selected.generation?.factReferences?.length">
-          <summary>正文事实引用</summary>
-          <p>原来源快照：{{ selected.generation.factSourceSnapshotId }}；引文定位不代表事实已核验。</p>
+          <summary>对照原文 · {{ selected.generation.factReferences.length }} 条引文</summary>
+          <p>下方列出能定位到的原文。请确认时间、对象和适用范围与正文一致。</p>
+          <small class="text-studio-secondary">来源快照 {{ selected.generation.factSourceSnapshotId }}</small>
           <div v-for="(reference, index) in selected.generation.factReferences" :key="index" class="creative-field">
             <p>正文：{{ reference.claim }}</p>
             <p>来源 {{ reference.sourceOrdinal + 1 }} · 文本位置 {{ reference.start }}–{{ reference.end }}</p>
@@ -1061,7 +1129,7 @@ function applyFactNote(conflictKey: string, value: string | null) {
           <p v-for="source in selected.generation.sourceThinking" :key="source.sourceOrdinal">{{ source.structure }}</p>
         </details>
         <p v-if="selected.status === 'candidate' && store.documentDirty">
-          当前有未保存正文，请先保存或下载保留，再处理候选稿。
+          工作稿还有未保存的修改。请先保存或下载，再采用候选稿。
         </p>
         <div class="creative-row">
           <AppButton
@@ -1224,6 +1292,7 @@ function applyFactNote(conflictKey: string, value: string | null) {
         aria-label="本次修改要求" placeholder="写下希望怎样修改这段文字" />
       <template #footer>
         <AppButton :disabled="Boolean(busy)" @click="editPromptOpen = false">取消</AppButton>
+        <AppButton :disabled="controlsLocked || !assistant.canWrite || editBase !== currentEditBase" @click="sendToAssistant">交给智能助手</AppButton>
         <AppButton :disabled="controlsLocked || !editInstruction.trim() || editBase !== currentEditBase"
           @click="submitEdit">查看费用</AppButton>
       </template>
@@ -1244,6 +1313,8 @@ function applyFactNote(conflictKey: string, value: string | null) {
       <template v-if="store.edit?.candidate">
         <p v-if="store.edit.candidate.adoptedBodyId">这份修改已采用，当前作品仍以最新工作稿为准。</p>
         <p v-else-if="!editCurrent">原工作稿已经变化，不能覆盖人工编辑；可查看或下载这份候选。</p>
+        <ArticleRevisionCheck v-else-if="store.head?.working && !store.documentDirty && !store.conflict"
+          :original="store.head.working.document" :candidate="store.edit.candidate.document" />
         <CreativeDocumentWorkspace
           :document="store.edit.candidate.document" :workspace-id="workspaceId" read-only :saving="false" />
       </template>
@@ -1265,6 +1336,8 @@ function applyFactNote(conflictKey: string, value: string | null) {
       @cancel="runtime.answerConfirmation(false)"
     />
     <AppModal v-model:open="reviewCandidateOpen" title="检查全文修改稿" size="fullscreen" width="min(1520px, calc(100vw - 32px))">
+      <ArticleRevisionCheck v-if="workbenchReviewCurrent && workbenchReview?.document && store.head?.working"
+        :original="store.head.working.document" :candidate="workbenchReview.document" />
       <CreativeDocumentWorkspace v-if="workbenchReview?.document" :document="workbenchReview.document"
         :workspace-id="workspaceId" :quality="workbenchReview.quality" read-only :saving="false" />
       <template #footer>
@@ -1299,6 +1372,7 @@ function applyFactNote(conflictKey: string, value: string | null) {
       <p v-else-if="!records.records.length">暂无已保存记录</p>
       <ul v-else class="creative-record-list">
         <li v-for="record in records.records" :key="`${records.kind}:${record.recordId}`">
+          <TaskReferenceLink :item-id="record.contentItemId" :command-id="record.commandId" @open="recordsOpen = false" />
           <button type="button" :disabled="navigationBusy" @click="runtime.openRecord(record)">
             <strong>{{ record.label || (records.kind === "work" ? "未命名作品" : "未命名创作") }}</strong>
             <span>

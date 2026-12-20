@@ -24,4 +24,8 @@ public class WorkspacePlatformSummaryDTO {
     private boolean allowPrepare;
     @Schema(description = "目录提交开关，不等于账号授权或有效提交能力")
     private boolean allowSubmit;
+    @Schema(description = "平台已登记的作品形式，供目录筛选使用")
+    private String contentTypesJson;
+    @Schema(description = "当前空间有仍在灰度期的有效账号，具体能力按账号核对")
+    private boolean canaryCandidate;
 }

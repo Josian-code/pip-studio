@@ -13,6 +13,7 @@ import lombok.Value;
 public class UserShellUserVO {
 
     @Schema(description = "用户 ID")
+    @com.fasterxml.jackson.annotation.JsonFormat(shape = com.fasterxml.jackson.annotation.JsonFormat.Shape.STRING)
     Long id;
 
     @Schema(description = "用户名")

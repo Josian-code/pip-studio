@@ -146,6 +146,21 @@ async function open(type: ModelType, priceOnly = false) {
   maxPrice.value = state.textPrice?.maximumQuotaUnits ?? '';
   imagePrice.value = state.imagePrice?.quotaUnitsPerImage ?? '';
 }
+const testing = ref(false);
+async function testConnection() {
+  const type = active.value;
+  if (!type || !current.value || testing.value) return;
+  testing.value = true;
+  try {
+    const result = await requestClient.post<{ message: string }>(
+      `/ai/admin/modelDefault/${type}/test`,
+      { ...draft.value, revision: current.value.revision },
+    );
+    if (type === active.value) message.success(result.message);
+  } finally {
+    testing.value = false;
+  }
+}
 async function fetchModels() {
   const snapshot = { ...draft.value };
   const { baseUrl, apiKey, apiFormat } = snapshot;
@@ -435,6 +450,14 @@ onMounted(() =>
               "
               >{{ labels[field] }}<Input v-model:value="draft[field]" /></label
           ></template>
+          <div v-if="provider">
+            <Button :loading="testing" :disabled="saving" @click="testConnection">
+              {{ active === 'llm' ? '测试连接' : '测试模型目录' }}
+            </Button>
+            <p class="mt-2 text-sm text-muted-foreground">
+              {{ active === 'llm' ? '策略、执笔和降 AI 共用此模型。测试会发送一次简短请求。' : '仅查询厂商目录和模型名称，不会生成媒体。' }}
+            </p>
+          </div>
         </section>
       </div>
     </Modal>

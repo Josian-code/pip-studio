@@ -5,8 +5,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.pip.studio.common.code.Code;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.util.JsonPayloads;
-import io.agentscope.core.model.OpenAIClient;
-import io.agentscope.core.model.exception.OpenAIException;
+import io.agentscope.extensions.model.openai.OpenAIClient;
+import io.agentscope.extensions.model.openai.exception.OpenAIException;
 import org.springframework.stereotype.Component;
 
 import java.net.URI;
@@ -39,7 +39,8 @@ public class ImageModelAgentScopeClient {
      */
     public ObjectNode callImageJson(String apiKey, String baseUrl, String endpoint, JsonNode payload, String providerName, String model) {
         try {
-            String body = agentScopeOpenAIClient.callApi(
+            var client = ModelNetworkScope.proxy() == null ? agentScopeOpenAIClient : new OpenAIClient(ModelNetworkScope.transport());
+            String body = client.callApi(
                     JsonPayloads.text(apiKey),
                     trimTrailingSlash(baseUrl),
                     endpoint,

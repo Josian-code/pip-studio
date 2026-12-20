@@ -12,7 +12,7 @@
             useCache="false" flushCache="true">
         SELECT <include refid="creationMetadataColumns"/>
         FROM tb_workspace_model_profile
-        WHERE f_workspace_id = #{workspaceId} AND f_id = #{profileId}
+        WHERE f_workspace_id = #{workspaceId} AND f_id = #{profileId} AND f_profile_type IN ('llm','image')
           AND f_deleted = 0 AND f_status = 'active'
     </select>
     <select id="selectCreationPage" resultType="com.pip.studio.module.ai.model.dto.WorkspaceModelSelectionRefDTO"

@@ -178,6 +178,9 @@ const materialDecisionLabels: Record<string, string> = {
           <Tag v-if="scene?.deliveryAction === 'saveDraft'" :color="state.gate.value.controlledDraftReceiptLinked ? 'green' : 'default'">
             草稿回执：{{ state.gate.value.controlledDraftReceiptLinked ? '内部关联匹配' : '待核对' }}
           </Tag>
+          <Tag v-if="scene?.deliveryAction === 'handoff'" :color="state.gate.value.controlledHandoffReceiptLinked ? 'green' : 'default'">
+            用户交接报告 {{ state.gate.value.controlledHandoffReceiptLinked ? '内部关联匹配' : '待核对' }}
+          </Tag>
           <Tag v-if="scene?.deliveryAction === 'submit'" :color="state.gate.value.controlledSubmissionReceiptLinked ? 'green' : 'default'">
             投稿受理：{{ state.gate.value.controlledSubmissionReceiptLinked ? '内部关联匹配' : '待核对' }}
           </Tag>
@@ -327,7 +330,7 @@ const materialDecisionLabels: Record<string, string> = {
       </section>
       <section class="min-w-0 space-y-2">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h3 class="text-sm font-semibold">{{ scene?.deliveryAction === 'submit' ? '受控投稿受理回执' : '受控草稿回执' }}</h3>
+          <h3 class="text-sm font-semibold">{{ scene?.deliveryAction === 'handoff' ? '用户交接报告' : scene?.deliveryAction === 'submit' ? '受控投稿受理回执' : '受控草稿回执' }}</h3>
           <Button
             :disabled="!rule || !state.workspaceId.value"
             :loading="state.loading.value"
@@ -345,7 +348,7 @@ const materialDecisionLabels: Record<string, string> = {
           placeholder="选择同空间/同版本回执"
           :options="state.receipts.value.map((item) => ({
             value: item.id,
-            label: `${item.id} · Attempt ${item.evidence.attemptId} · ${scene?.deliveryAction === 'submit' ? '投稿受理' : '草稿关联'}`,
+            label: `${item.id} · Attempt ${item.evidence.attemptId} · ${scene?.deliveryAction === 'handoff' ? '用户交接' : scene?.deliveryAction === 'submit' ? '投稿受理' : '草稿关联'}`,
           }))"
         />
         <Pagination

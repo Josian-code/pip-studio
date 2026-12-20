@@ -26,6 +26,7 @@ export interface PublishPlanTarget {
   sceneVersion: string;
   deliveryMode: string;
   deliveryAction: string;
+  testGrantId?: string | null;
   publishPackageId: string | null;
   observedClaim: {
     status: string; ownerTargetId: string | null; accountId: string; claimVersion: string;
@@ -39,6 +40,7 @@ export interface PublishPackageVersion {
   publishPackageId: string;
   planTargetId: string;
   versionNo: number;
+  testGrantId?: string | null;
   packageRequestId?: string | null;
   requestHash?: string | null;
   requestType?: "prepare" | "reprepare" | "legacy" | string | null;
@@ -317,8 +319,8 @@ export function recoverPublishPlan(query: { workspaceId: string; requestId: stri
  * @param query 计划定位。
  * @returns 只读计划摘要。
  */
-export function getPublishPlan(query: { workspaceId: string; planId: string }) {
-  return apiGet<PublishPlan>("/publish/plan/detail", { query });
+export function getPublishPlan(query: { workspaceId: string; planId: string }, signal?: AbortSignal) {
+  return apiGet<PublishPlan>("/publish/plan/detail", { query, signal });
 }
 
 /**
@@ -465,8 +467,8 @@ export function confirmPublishPlan(payload: {
  * @param query 计划定位。
  * @returns 目标级任务与平台回执摘要。
  */
-export function getPublishPlanResult(query: { workspaceId: string; planId: string }) {
-  return apiGet<PublishPlanResult>("/publish/plan/result", { query });
+export function getPublishPlanResult(query: { workspaceId: string; planId: string }, signal?: AbortSignal) {
+  return apiGet<PublishPlanResult>("/publish/plan/result", { query, signal });
 }
 
 /**

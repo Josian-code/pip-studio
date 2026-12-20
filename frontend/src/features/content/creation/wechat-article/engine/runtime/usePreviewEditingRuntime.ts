@@ -134,6 +134,7 @@ export type PreviewHistoryActionsOptions = {
 const PREVIEW_AI_PRESET_MAP = PREVIEW_AI_PRESETS as Record<string, PreviewAiPreset>;
 
 function resolvePreviewAiPreset(mode: unknown): PreviewAiPreset {
+  if (mode === "assistant") return { label: "选区改稿", operation: "rewrite", prompt: "" };
   return (
     PREVIEW_AI_PRESET_MAP[String(mode)] ||
     PREVIEW_AI_PRESET_MAP["polish"] || {
@@ -223,6 +224,10 @@ export function usePreviewAiActions(options: PreviewAiActionsOptions = {}) {
     const preset = resolvePreviewAiPreset(mode);
     const selectedRange = getPreviewInlineRange(node);
     const selectedText = selectedRange && !selectedRange.collapsed ? String(selectedRange.toString() || "").trim() : "";
+    if (mode === "assistant" && (!host || !selectedText)) {
+      notify.warning?.("请先在一段正文中选中要改写的文字。");
+      return false;
+    }
     const fullText = previewNodeText(node);
     if (preset.operation === "rewrite" && !selectedText && !fullText) {
       notify.warning?.("先选中内容，或把光标放到要处理的段落里。");
@@ -236,11 +241,16 @@ export function usePreviewAiActions(options: PreviewAiActionsOptions = {}) {
     previewAiSelectedText.value = preset.operation === "rewrite" ? selectedText || fullText : selectedText;
     previewAiMode.value = mode;
     previewAiInstruction.value = preset.prompt;
+    if (mode === "assistant") {
+      void runPreviewAi("assistant");
+      return true;
+    }
     previewAiOpen.value = true;
     return true;
   }
 
-  async function runPreviewAi() {
+  async function runPreviewAi(destination?: "assistant") {
+    if (previewAiLoading.value || (destination === "assistant" && !host)) return;
     const node = previewElement(previewAiTargetNode);
     const preset = resolvePreviewAiPreset(previewAiMode.value);
     if (!node || !stream.articleId) {
@@ -255,28 +265,40 @@ export function usePreviewAiActions(options: PreviewAiActionsOptions = {}) {
       return;
     }
     previewAiLoading.value = true;
-    const context = previewAiContext(node, selectedText);
+    const context = destination === "assistant" ? { before: "", after: "" } : previewAiContext(node, selectedText);
     try {
       if (host) {
-        if (host.readOnly.value || host.saving.value) return;
+        if (host.readOnly.value || host.saving.value) {
+          notify.info?.("正在更新工作稿，请稍后再试。");
+          return;
+        }
+        const toAssistant = destination === "assistant";
+        const source = toAssistant ? node.closest("[data-preview-source-index]") : node;
+        if (!source || (toAssistant && (preset.operation !== "rewrite" || range.collapsed
+            || range.toString().trim() !== selectedText.trim()))) {
+          notify.warning?.("选区已变化，请在原文中重新选择。");
+          return;
+        }
         const prefix = node.ownerDocument.createRange();
-        prefix.selectNodeContents(node);
+        prefix.selectNodeContents(source);
         prefix.setEnd(range.startContainer, range.startOffset);
         const selectionStart = prefix.toString().length;
         const generated = await host.assist({
           mode: previewAiMode.value,
           operation: preset.operation,
+          ...(toAssistant ? { destination } : {}),
           instruction: previewAiInstruction.value || preset.prompt,
-          selectedText,
+          selectedText: toAssistant ? range.toString() : selectedText,
           contextBefore: context.before,
           contextAfter: context.after,
           html: stream.markdown,
-          blockIndex: Number(node.getAttribute("data-preview-source-index")),
+          blockIndex: Number(source.getAttribute("data-preview-source-index")),
           blockText: node.textContent || "",
           selectionStart,
           selectionEnd: selectionStart + range.toString().length,
         });
-        if (generated) {
+        if (generated === false) return;
+        if (generated && !toAssistant) {
           insertTextIntoPreviewRange(range, generated, node);
           focusPreviewEditableNode(node, { placeCaret: false });
           commitInlinePreviewEdit();

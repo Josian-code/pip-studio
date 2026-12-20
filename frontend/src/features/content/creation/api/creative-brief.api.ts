@@ -24,6 +24,12 @@ export interface CreativeMediaPreferences {
   image?: { style?: string | null; composition?: string | null } | null;
 }
 
+export interface CreativeGalleryPlan {
+  title?: string | null;
+  caption?: string | null;
+  pages?: string[] | null;
+}
+
 /** null/省略表示继承，空字符串或空列表明确清空软偏好；mustPreserve 始终合并。 */
 export interface CreativeRequirements {
   positioning?: string | null;
@@ -43,6 +49,7 @@ export interface CreativeRequirements {
   heightPx?: number | null;
   /** 输入上限 20，不代表平台允许张数。 */
   imageCount?: number | null;
+  galleryPlan?: CreativeGalleryPlan | null;
   /** 图文创作软要求，不表示精确字数、段落保证。 */
   targetWords?: number | null;
   paragraphCount?: number | null;
@@ -58,8 +65,8 @@ export type CreativeRequirementField = keyof CreativeRequirements
   | "mediaPreferences.image.style" | "mediaPreferences.image.composition";
 
 /** 历史规范输入可缺少新增媒介覆盖字段。 */
-export type NormalizedCreativeRequirements = Required<Omit<CreativeRequirements, "mediaPreferences" | "articleImageCount">>
-  & Pick<CreativeRequirements, "mediaPreferences" | "articleImageCount">;
+export type NormalizedCreativeRequirements = Required<Omit<CreativeRequirements, "mediaPreferences" | "articleImageCount" | "galleryPlan">>
+  & Pick<CreativeRequirements, "mediaPreferences" | "articleImageCount" | "galleryPlan">;
 
 /** 有序来源引用，服务端检查各 kind 允许的字段组合。 */
 export interface CreativeSourceInput {

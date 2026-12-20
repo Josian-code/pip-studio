@@ -127,7 +127,8 @@ public class PlatformRuleReviewSubmissionService {
                 || !gate.reviewCurrent() || !gate.officialReferenceLinked()
                 || !gate.offlineRunLinked()
                 || !("saveDraft".equals(scene.getDeliveryAction()) && gate.controlledDraftReceiptLinked()
-                    || "submit".equals(scene.getDeliveryAction()) && gate.controlledSubmissionReceiptLinked())
+                    || "submit".equals(scene.getDeliveryAction()) && gate.controlledSubmissionReceiptLinked()
+                    || "handoff".equals(scene.getDeliveryAction()) && gate.controlledHandoffReceiptLinked())
                 || !gate.localAdapterDeclared() || !hasUncontestedMaterialOpinions(gate)) {
             throw new BusinessException(Code.PLATFORM_REVIEW_INVALID, "审核提交需要当前独立建议与无矛盾的逐范围材料意见");
         }

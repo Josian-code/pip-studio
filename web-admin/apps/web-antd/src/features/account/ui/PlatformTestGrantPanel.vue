@@ -26,7 +26,7 @@ const columns = [
   { title: '账号', dataIndex: 'platformAccountId', key: 'platformAccountId', width: 120 },
   { title: '状态', key: 'status', width: 100 },
   { title: '截止时间（UTC）', dataIndex: 'validUntil', key: 'validUntil', width: 220 },
-  { title: '操作', key: 'action', width: 110 },
+  { title: '操作', key: 'action', width: 185 },
 ];
 
 function revokeGrant(record: unknown) {
@@ -50,6 +50,10 @@ function revokeGrant(record: unknown) {
         刷新
       </Button>
     </div>
+    <Alert v-if="scene?.platformKey === 'telegram' && scene.deliveryAction === 'submit'"
+      type="warning" show-icon message="联调确认后会真实发送到所选频道，请使用专用测试频道。" />
+    <Alert v-if="scene?.deliveryAction === 'handoff'" type="info" show-icon
+      message="联调将生成交接材料，需在客户端核对账号、完成操作并报告交接。" />
     <Alert
       v-if="rule?.status !== 'draft'"
       type="info"
@@ -58,7 +62,7 @@ function revokeGrant(record: unknown) {
     />
     <div v-else-if="canReview" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       <label class="grid gap-1 text-sm">
-        测试 Workspace ID
+        测试空间编号
         <Input v-model:value="state.workspaceId.value" inputmode="numeric" />
       </label>
       <label class="grid gap-1 text-sm">
@@ -100,8 +104,13 @@ function revokeGrant(record: unknown) {
       v-if="state.result.value"
       type="success"
       show-icon
-      :message="`资格 ${state.result.value.id} 已记录，发布入口需把该 ID 作为目标的 testGrantId。`"
+      :message="`资格 ${state.result.value.id} 已记录，请核对有效期与状态。`"
     />
+    <label v-if="state.grants.value.length" class="grid gap-1 text-sm">
+      工作台定稿的正文编号
+      <Input v-model:value="state.bodyId.value" inputmode="numeric" placeholder="从同一测试空间的作品定稿详情复制" />
+      <span class="text-muted-foreground">打开工作台后仍需手动准备和确认。请以签发资格指定的成员身份操作。</span>
+    </label>
     <Table
       :columns="columns"
       :data-source="state.grants.value"
@@ -114,16 +123,21 @@ function revokeGrant(record: unknown) {
         <Tag v-if="column.key === 'status'" :color="record.status === 'issued' ? 'green' : 'default'">
           {{ record.status }}
         </Tag>
-        <Button
-          v-else-if="column.key === 'action' && canReview && record.status === 'issued'"
+        <div v-else-if="column.key === 'action' && record.status === 'issued'" class="flex items-center">
+          <Button type="link" :href="state.testEntry(record as PlatformRuleTestGrant) || undefined"
+            :disabled="!state.testEntry(record as PlatformRuleTestGrant)" target="_blank" rel="noopener noreferrer">
+            打开联调
+          </Button>
+          <Button v-if="canReview"
           danger
           type="link"
           :loading="state.revoking.value"
           :disabled="!state.reason.value.trim()"
           @click="revokeGrant(record)"
         >
-          撤销
-        </Button>
+            撤销
+          </Button>
+        </div>
       </template>
     </Table>
     <Pagination

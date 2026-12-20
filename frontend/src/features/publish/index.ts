@@ -1,3 +1,4 @@
+export { usePublishEntryStore } from "./model/state/publish-entry.store";
 export {
   clearPublishCover,
   createPublishPackage,

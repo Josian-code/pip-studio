@@ -3,7 +3,7 @@ import { computed, ref, watch } from "vue";
 import { refDebounced, useInfiniteScroll } from "@vueuse/core";
 import { Layers3, Search } from "lucide-vue-next";
 import { PlatformLogo } from "@/entities/platform";
-import { AccountSummaryCard, platformDirectoryEntry, type PlatformAccountSummary } from "@/features/account";
+import { AccountSummaryCard, platformDeliveryNotice, platformDirectoryEntry, type PlatformAccountSummary } from "@/features/account";
 import { AppButton, AppInput, AppMenuItem } from "@/shared/ui";
 import type { useCreationLauncherRuntime } from "../model/useCreationLauncherRuntime";
 
@@ -22,6 +22,7 @@ const debouncedPlatformSearch = refDebounced(platformSearch, 300);
 const debouncedSearch = refDebounced(searchText, 300);
 const platformViewport = ref<HTMLElement | null>(null);
 const directoryViewport = ref<HTMLElement | null>(null);
+const selectedPlatformNotice = computed(() => runtime.selectedPlatform.value ? platformDeliveryNotice(runtime.selectedPlatform.value) : "");
 const platformTitle = computed(() => runtime.selectedPlatform.value?.name || "全部平台");
 useInfiniteScroll(platformViewport, () => runtime.loadMorePlatforms(), {
   distance: 120,
@@ -69,7 +70,8 @@ function choosePlatform(key: string) {
                 <span class="studio-social-menu-icon all" aria-hidden="true"><Layers3 /></span><span>全部平台</span>
               </AppMenuItem>
               <AppMenuItem v-for="platform in runtime.platforms.value" :key="platform.platformKey"
-                class="studio-social-menu-item" :class="{ active: runtime.platformKey.value === platform.platformKey }"
+                class="studio-social-menu-item" :class="{ active: runtime.platformKey.value === platform.platformKey, 'record-only': platformDeliveryNotice(platform) }"
+                :title="platformDeliveryNotice(platform) || platform.name"
                 :aria-label="platform.name" :aria-pressed="runtime.platformKey.value === platform.platformKey"
                 @click="choosePlatform(platform.platformKey)">
                 <PlatformLogo :entry="platformDirectoryEntry(platform)" size="small" :show-badge="false" />
@@ -98,6 +100,7 @@ function choosePlatform(key: string) {
               </form>
             </header>
             <div ref="directoryViewport" class="studio-creation-launcher-account-results">
+              <p v-if="selectedPlatformNotice" role="status">{{ selectedPlatformNotice }}，仍可按账号画像创作和保存作品。</p>
               <p v-if="selectionError" role="alert">{{ selectionError }}</p>
               <div class="studio-creation-launcher-accounts studio-creation-launcher-account-cards">
                 <AccountSummaryCard v-for="account in runtime.accounts.value" :key="account.id"
@@ -129,6 +132,8 @@ function choosePlatform(key: string) {
 </template>
 
 <style scoped>
+.record-only :deep(.platform-logo-vue) { filter: grayscale(1); opacity: .68; }
+
 .studio-creation-launcher-social {
   display: grid;
   grid-template-columns: 220px minmax(0, 1fr);

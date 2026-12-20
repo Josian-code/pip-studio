@@ -48,7 +48,7 @@ export const platformEntries: PlatformEntry[] = [
     label: "小红书",
     mark: "红",
     tone: "xiaohongshu",
-    description: "图文笔记账号，待接入",
+    description: "图集和文案交接，需在客户端完成发布",
     logoSrc: "小红书.png",
   },
   {
@@ -56,7 +56,7 @@ export const platformEntries: PlatformEntry[] = [
     label: "抖音",
     mark: "抖",
     tone: "douyin",
-    description: "短视频账号，待接入",
+    description: "图集和文案交接，视频发布暂未接入",
     logoSrc: "抖音.png",
   },
   {
@@ -302,6 +302,22 @@ export const platformEntries: PlatformEntry[] = [
     tone: "yiche",
     description: "汽车账号，待接入",
     logoSrc: "易车号.png",
+  },
+  {
+    key: "penguin",
+    label: "企鹅号",
+    mark: "企",
+    tone: "other",
+    description: "资讯创作账号",
+    logoSrc: "企鹅号.png",
+  },
+  {
+    key: "telegram",
+    label: "Telegram 频道",
+    mark: "T",
+    tone: "other",
+    description: "通过授权机器人向频道发送文字和图片",
+    logoSrc: "telegram.svg",
   },
   {
     key: "tiktok",

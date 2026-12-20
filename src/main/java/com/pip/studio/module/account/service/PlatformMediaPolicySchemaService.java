@@ -110,12 +110,17 @@ public class PlatformMediaPolicySchemaService {
      */
     public boolean supportedByCurrentRuntime(String acquisitionMode, String processingPolicyJson,
             String rightsPolicyJson) {
+        return supportedByCurrentRuntime(acquisitionMode, processingPolicyJson, rightsPolicyJson, false);
+    }
+
+    public boolean supportedByCurrentRuntime(String acquisitionMode, String processingPolicyJson,
+            String rightsPolicyJson, boolean localGallery) {
         try {
             String mode = normalizeAcquisitionMode(acquisitionMode);
             JsonNode processing = parseObjectOrEmpty(processingPolicyJson, "处理策略");
             JsonNode rights = parseObjectOrEmpty(rightsPolicyJson, "权利策略");
             validateOperations(processing);
-            if (!"platformUpload".equals(mode)) {
+            if (!(localGallery ? "clientFetch" : "platformUpload").equals(mode)) {
                 return false;
             }
             JsonNode operations = processing.get("allowedOperations");

@@ -296,6 +296,7 @@ public class PlatformRuleReviewService {
         boolean offline = false;
         boolean draftReceipt = false;
         boolean submissionReceipt = false;
+        boolean handoffReceipt = false;
         if (current) {
             var review = ref(last, workspaceId);
             var assessment = review.assessment();
@@ -339,6 +340,7 @@ public class PlatformRuleReviewService {
                     boolean linked = !Objects.equals(receiptRow.getCreateUserId(), last.getCreateUserId());
                     draftReceipt = linked && SAVE_DRAFT.equals(scene.deliveryAction());
                     submissionReceipt = linked && SUBMIT.equals(scene.deliveryAction());
+                    handoffReceipt = linked && "handoff".equals(scene.deliveryAction());
                 }
             } catch (BusinessException exception) {
                 // 内部回执关联不是正式验证；无效引用不能被展示为通过。
@@ -348,7 +350,7 @@ public class PlatformRuleReviewService {
                 rule.version(), rule.ruleHash(), rule.status(), scene.currentRuleBundleId(),
                 scene.disabled(), scene.emergencyDisabled(), last == null ? null : last.getId(),
                 last == null ? null : last.getDecision(), current, official, offline, draftReceipt,
-                submissionReceipt,
+                submissionReceipt, handoffReceipt,
                 declared, local.adapterVersion(), local.missingCapabilities().stream()
                         .map(reason -> reason.getValue()).toList(), UNVERIFIED_SCOPES,
                 integrationAssessments.countCurrentOpinions(workspaceId, sceneKey, ruleBundleId,
@@ -417,7 +419,7 @@ public class PlatformRuleReviewService {
                     || !Objects.equals(result.adapterVersion(), row.getAdapterVersion())
                     || row.getAdapterVersion() == null || row.getAdapterVersion() <= 0
                     || row.getAdapterVersion() < minVersion || row.getAdapterVersion() > maxVersion
-                    || result.testGrantEffectCheckedAtUtc() == null || result.receivedTime() == null
+                    || result.grantCheckedAtUtc() == null || result.receivedTime() == null
                     || !deliveryAction.equals(result.deliveryAction())
                     || !receiptType(deliveryAction).equals(result.receiptType())) {
                 throw new BusinessException(Code.PLATFORM_REVIEW_INVALID);
@@ -431,6 +433,7 @@ public class PlatformRuleReviewService {
         return switch (deliveryAction) {
             case SAVE_DRAFT -> CONTROLLED_DRAFT;
             case SUBMIT -> CONTROLLED_SUBMISSION;
+            case "handoff" -> ControlledDelivery.HANDOFF_RUN;
             default -> throw new BusinessException(Code.PLATFORM_REVIEW_INVALID,
                     "该场景尚无受控回执评审链");
         };
@@ -440,6 +443,7 @@ public class PlatformRuleReviewService {
         return switch (deliveryAction) {
             case SAVE_DRAFT -> DRAFT_SAVED;
             case SUBMIT -> ACCEPTED;
+            case "handoff" -> "handedOff";
             default -> throw new BusinessException(Code.PLATFORM_REVIEW_INVALID);
         };
     }

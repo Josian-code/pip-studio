@@ -28,6 +28,8 @@ import com.pip.studio.module.publish.entity.TbPublishReceipt;
 import com.pip.studio.module.publish.entity.TbPublishPlanTarget;
 import com.pip.studio.module.publish.entity.TbPublishPackageVersion;
 import com.pip.studio.module.publish.entity.TbPublishPlan;
+import com.pip.studio.module.publish.service.adapter.ArticleHandoffAdapter;
+import com.pip.studio.module.publish.service.adapter.LocalHandoff;
 import com.pip.studio.module.publish.service.adapter.PublishAdapterRegistry;
 import com.pip.studio.module.publish.model.dto.PublishRecoveryDecisionDTO;
 import com.pip.studio.module.publish.model.vo.PublishUnknownAttemptVO;
@@ -276,7 +278,10 @@ public class PublishRecoveryService {
                 expected.add(entry);
             }
         });
-        if (expected.isEmpty() || !expected.equals(manifest.path("media"))) {
+        boolean textArticle = ArticleHandoffAdapter.matches(version.getPlatformKey(), version.getAdapterKey(), version.getSceneKey())
+                && sameText(payload, "contentType", "article") && sameText(payload, "presentationSubtype", "richArticle")
+                && payload.at("/fields/title").isTextual() && payload.at("/fields/content").isTextual() && media.size() == 1;
+        if (expected.isEmpty() && !textArticle || !expected.equals(manifest.path("media"))) {
             throw new BusinessException(Code.PUBLISH_PLAN_DATA_INVALID);
         }
     }
@@ -303,12 +308,16 @@ public class PublishRecoveryService {
 
     private boolean localHandoffWithoutRemoteEffect(TbPublishPlanTarget target,
             TbPublishPackageVersion version, TbPublishAttempt attempt) {
-        if (!environment.acceptsProfiles(Profiles.of("test & !prod"))
-                || !"test_handoff".equals(target.getPlatformKey())
-                || !"test_handoff_adapter".equals(attempt.getAdapterKey())
+        boolean local = LocalHandoff.supports(target.getPlatformKey(), attempt.getAdapterKey());
+        boolean fixture = environment.acceptsProfiles(Profiles.of("test & !prod"))
+                && "test_handoff".equals(target.getPlatformKey())
+                && "test_handoff_adapter".equals(attempt.getAdapterKey()) && attempt.getTestGrantId() != null;
+        if ((!local && !fixture)
+                || !Objects.equals(target.getPlatformKey(), version.getPlatformKey())
+                || !Objects.equals(attempt.getAdapterKey(), version.getAdapterKey())
                 || !PlatformDeliveryModeEnum.CLIENT_HANDOFF.getValue().equals(target.getDeliveryMode())
                 || !PlatformDeliveryActionEnum.HANDOFF.getValue().equals(attempt.getActionType())
-                || attempt.getTestGrantId() == null || attempt.getTestGrantEffectCheckedAtUtc() != null
+                || attempt.getTestGrantEffectCheckedAtUtc() != null
                 || attempt.getExternalRefId() != null && !attempt.getExternalRefId().isBlank()
                 || version.getProtocolBindingSnapshotJson() != null || version.getExecutionContractHash() != null) return false;
         var rule = rules.rule(version.getRuleBundleId());
@@ -317,7 +326,9 @@ public class PublishRecoveryService {
         return Objects.equals(rule.ruleHash(), version.getRuleHash())
                 && Objects.equals(rule.sceneKey(), target.getSceneKey())
                 && spec.schemaVersion() == 1 && spec.protocolBinding() == null
-                && spec.requiredScopes().isEmpty() && "test_handoff_manual".equals(spec.connectionStrategyKey())
+                && Objects.equals(spec.adapterKey(), attempt.getAdapterKey()) && spec.requiredScopes().isEmpty()
+                && (local ? LocalHandoff.supports(target.getPlatformKey(), attempt.getAdapterKey(), spec.connectionStrategyKey())
+                        : "test_handoff_manual".equals(spec.connectionStrategyKey()))
                 && descriptor != null && descriptor.version() == 1
                 && (attempt.getAdapterVersion() == null || attempt.getAdapterVersion() == 1);
     }

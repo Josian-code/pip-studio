@@ -42,6 +42,8 @@ public class MetricService {
 
     public static final String SOURCE_TYPE_PLATFORM_API = "platformApi";
     public static final String SOURCE_TYPE_MANUAL = "manual";
+    /** 已通过工作台报表预览和账号核对的文件批次，通用登记接口不接收该来源。 */
+    static final String SOURCE_TYPE_REPORT = "report";
     public static final String SOURCE_TYPE_OCR = "ocr";
     public static final String SOURCE_TYPE_SHORT_LINK = "shortLink";
     public static final String SOURCE_TYPE_QR_CODE = "qrCode";
@@ -127,7 +129,9 @@ public class MetricService {
         metricSource.setSourceType(sourceType);
         metricSource.setTrustLevel(blankDefault(request.getTrustLevel(), defaultTrustLevel(sourceType)));
         metricSource.setVerificationStatus(blankDefault(request.getVerificationStatus(), defaultVerificationStatus(sourceType)));
-        metricSource.setMetricScope(blankDefault(request.getMetricScope(), "publish"));
+        String scope = blankDefault(request.getMetricScope(), "publish");
+        if ("analyticsBatch".equals(scope.trim())) throw new BusinessException(Code.ANALYTICS_INVALID);
+        metricSource.setMetricScope(scope);
         metricSource.setMetricJson(normalizeJson(request.getMetricJson(), "metricJson"));
         metricSource.setEvidenceJson(normalizeJson(request.getEvidenceJson(), "evidenceJson"));
         metricSource.setStatus("recorded");
@@ -308,6 +312,7 @@ public class MetricService {
                 .eq(TbMetricSource::getWorkspaceId, workspaceId)
                 .eq(accountId != null, TbMetricSource::getPlatformAccountId, accountId)
                 .eq(TbMetricSource::getStatus, "recorded")
+                .and(w -> w.isNull(TbMetricSource::getMetricScope).or().ne(TbMetricSource::getMetricScope, "analyticsBatch"))
                 .orderByDesc(TbMetricSource::getUpdateTime)
                 .orderByDesc(TbMetricSource::getId)
                 .last("limit " + sampleLimit));

@@ -112,7 +112,7 @@ public class ContentImageEditInputService {
     }
 
     /**
-     * 在事务外读取精确基线并冻结用户空间图片配置，不写平台报价或收费事实。
+     * 在事务外读取精确基线并按成员所选来源冻结图片配置，托管步骤保留原报价确认。
      * @param context 原空间和操作者
      * @param intent 已规范校验的单图意图
      * @return 待短事务再次核验的冻结输入
@@ -134,9 +134,20 @@ public class ContentImageEditInputService {
         if (Boolean.TRUE.equals(intent.useSourceAsReference())) {
             throw new BusinessException(Code.MODEL_SELECTION_INVALID, "当前自带图片模型仅支持文字生图，不能忽略原图进行参考创作。");
         }
-        var model = selections.workspaceDefault(context, CreationModelRoleEnum.IMAGE);
+        var model = selections.selected(context, CreationModelRoleEnum.IMAGE);
         if (model == null || model.reason() != ModelSelectionReasonEnum.CONFIGURED)
             throw new BusinessException(Code.IMAGE_MODEL_CONFIG_INVALID, "请先在当前工作空间的设置中配置默认图片模型。");
+        if (model.source() == com.pip.studio.common.enums.CreationModelSourceEnum.MANAGED) {
+            var managed = new com.pip.studio.module.ai.model.dto.ManagedImageStepInputDTO(1,
+                    model.configurationId(),model.configurationHash(),intent.prompt(),intent.widthPx()+"x"+intent.heightPx());
+            var quote = quotes.quote(context,managed);
+            var frozen = new ContentImageEditFrozenInputDTO(INPUT_SCHEMA,context.getWorkspaceId(),selection.contentItemId(),
+                    selection.contentBodyId(),selection.expectedItemVersion(),selection.expectedBodyVersion(),
+                    selection.expectedBodyHash(),base.document(),selection.target(),intent.prompt(),intent.widthPx(),
+                    intent.heightPx(),false,managed,quote.inputHash(),quote.maximumQuotaUnits());
+            validateFrozen(frozen);
+            return frozen;
+        }
         var step = new WorkspaceImageStepInputDTO(1, model, intent.prompt(), intent.widthPx() + "x" + intent.heightPx());
         var frozen = new ContentImageEditFrozenInputDTO(WORKSPACE_INPUT_SCHEMA, context.getWorkspaceId(), selection.contentItemId(),
                 selection.contentBodyId(), selection.expectedItemVersion(), selection.expectedBodyVersion(),

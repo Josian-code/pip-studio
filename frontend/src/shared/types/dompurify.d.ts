@@ -11,7 +11,10 @@ declare module "dompurify" {
   };
 
   type DOMPurifyModule = {
-    sanitize: ((source: string, config?: SanitizeConfig) => string) | undefined;
+    sanitize: {
+      (source: string, config: SanitizeConfig & { RETURN_DOM_FRAGMENT: true }): DocumentFragment;
+      (source: string, config?: SanitizeConfig): string;
+    } | undefined;
   };
 
   const DOMPurify: DOMPurifyModule;

@@ -44,7 +44,7 @@ public class ImageProductionRetryService {
     private static final int MAX_RETRY_DEPTH = 64;
     /** 原确认/结果定位载荷字符上限。 */
     private static final int MAX_REQUEST_CHARS = 8192;
-    /** 中立图片无意图标题时沿原显示名，不伪造平台标题。 */
+    /** 只接受明确填写的对外标题，避免把内部指令当成标题。 */
     private static final String IMAGE_FALLBACK_TITLE = "图片作品";
     /** 只有真实终态父任务可形成新补生成意图。 */
     private static final Set<String> TERMINAL_JOB_STATUSES = Set.of("completed", "failed", "canceled");
@@ -200,7 +200,7 @@ public class ImageProductionRetryService {
                 new ContentDocumentDTO.ImageEvidence(ref.schemaVersion(), ref.contentType(), ref.sizeBytes(),
                         ref.width(), ref.height(), ref.checksum()))).toList();
         return new ContentDocumentDTO(ContentDocumentService.IMAGE_SCHEMA_VERSION, CreationContentTypeEnum.IMAGE,
-                input.input().presentationSubtype(), imageTitle(input), "", "", media);
+                input.input().presentationSubtype(), imageTitle(input), imageCaption(input), "", media);
     }
 
     public CreativeFrozenInputDTO.ImageStep retryStep(CreativeGenerationRequestDTO request, CreativeFrozenInputDTO input) {
@@ -229,11 +229,13 @@ public class ImageProductionRetryService {
     }
 
     public String imageTitle(CreativeFrozenInputDTO input) {
-        String intent = input.input().intent() == null ? "" : input.input().intent().strip();
-        int end = Math.min(1000, intent.length());
-        if (end < intent.length() && end > 0 && Character.isHighSurrogate(intent.charAt(end - 1))) end--;
-        String title = intent.substring(0, end).strip();
-        return title.isEmpty() ? IMAGE_FALLBACK_TITLE : title;
+        var plan = input.input().requirements().galleryPlan();
+        return plan == null || plan.title() == null || plan.title().isBlank() ? IMAGE_FALLBACK_TITLE : plan.title().strip();
+    }
+
+    public String imageCaption(CreativeFrozenInputDTO input) {
+        var plan = input.input().requirements().galleryPlan();
+        return plan == null || plan.caption() == null ? "" : plan.caption().strip();
     }
 
     private CommandRefDTO requireCommand(WorkspaceRequestContext context, Long id) {

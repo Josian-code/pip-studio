@@ -21,6 +21,8 @@ export function serializePreviewEditedNode(node: unknown) {
   normalizePreviewTableHeaderTextStyles(clone);
   normalizePreviewQuoteLineStyles(clone);
   stripPreviewEditingAttrs(clone);
+  // 点击预览或右键选区会留下空 style，不能将纯选区操作记成正文修改。
+  if (!clone.getAttribute("style")?.trim()) clone.removeAttribute("style");
   return clone.outerHTML.trim();
 }
 

@@ -45,6 +45,10 @@ WITH definitions AS (
             'https://open.kuaishou.com/', '中国大陆', 'oauth'),
         (1101000000002504::bigint, 'bilibili', '哔哩哔哩', 'https://www.bilibili.com/',
             'https://openhome.bilibili.com/', '中国大陆', 'oauth'),
+        (1101000000002505::bigint, 'wechat_channels', '微信视频号', 'https://channels.weixin.qq.com/',
+            'https://channels.weixin.qq.com/', '中国大陆', 'local'),
+        (1101000000002514::bigint, 'telegram', 'Telegram 频道', 'https://telegram.org/',
+            'https://core.telegram.org/bots/api', '国际', 'telegram'),
         (1101000000002506::bigint, 'tiktok', 'TikTok', 'https://www.tiktok.com/',
             'https://developers.tiktok.com/', '国际', 'oauth'),
         (1101000000002507::bigint, 'youtube', 'YouTube', 'https://www.youtube.com/',
@@ -75,6 +79,8 @@ SELECT directory.id, directory.platform_key, directory.name, directory.official_
            WHEN 'xiaohongshu' THEN '小红书以图文笔记和视频内容为主。目录采用浏览器登录方式，用户登录自己的创作者账号并按指引完成连接。'
            WHEN 'kuaishou' THEN '快手以短视频内容为主。目录采用平台授权方式，由用户登录并确认授权。'
            WHEN 'bilibili' THEN '哔哩哔哩以视频创作和投稿为主。目录采用开放平台授权方式，用户登录并确认授权；应用凭据由后台维护。'
+           WHEN 'wechat_channels' THEN '微信视频号支持视频创作，发布需要已接入的客户端。'
+           WHEN 'telegram' THEN '通过频道管理员授权的机器人发送文字、单图或相册，使用固定数字频道 ID。'
            WHEN 'tiktok' THEN 'TikTok 以短视频和图片内容为主。目录采用平台授权方式，用户登录并确认授权。'
            WHEN 'youtube' THEN 'YouTube 用于发布和管理视频。目录采用平台授权方式，用户登录 Google 账号并选择对应频道。'
            WHEN 'facebook' THEN 'Facebook 用于发布社交内容。目录采用平台授权方式，用户登录后选择自己有权管理的 Facebook 公共主页（Page）。'
@@ -88,6 +94,18 @@ SELECT directory.id, directory.platform_key, directory.name, directory.official_
        jsonb_build_object('schemaVersion', 1, 'methods',
            CASE directory.method_kind
                WHEN 'wechat' THEN '[]'::jsonb
+               WHEN 'telegram' THEN jsonb_build_array(jsonb_build_object(
+                   'key', 'telegram_bot', 'type', 'token', 'displayName', '频道机器人',
+                   'description', '将机器人设为有发布消息权限的频道管理员。', 'strategyKey', 'telegram_bot',
+                   'guide', jsonb_build_object('steps', jsonb_build_array(
+                       '将机器人添加为频道管理员，并授予发布消息权限。',
+                       '填写固定的数字频道 ID 和 Bot Token，然后检查连接。'),
+                       'helpUrl', 'https://core.telegram.org/bots/api'),
+                   'fields', jsonb_build_array(
+                       jsonb_build_object('key', 'externalAccountId', 'label', '频道 ID', 'inputType', 'text',
+                           'required', true, 'secret', false, 'maxLength', 24, 'options', '[]'::jsonb),
+                       jsonb_build_object('key', 'secret', 'label', 'Bot Token', 'inputType', 'password',
+                           'required', true, 'secret', true, 'maxLength', 256, 'options', '[]'::jsonb))))
                WHEN 'douyin' THEN jsonb_build_array(definitions.oauth_method, definitions.qrcode_method)
                WHEN 'local' THEN jsonb_build_array(definitions.local_method)
                ELSE jsonb_build_array(definitions.oauth_method)
@@ -98,6 +116,8 @@ SELECT directory.id, directory.platform_key, directory.name, directory.official_
            WHEN 'xiaohongshu' THEN '["image","video"]'
            WHEN 'kuaishou' THEN '["video"]'
            WHEN 'bilibili' THEN '["video"]'
+           WHEN 'wechat_channels' THEN '["video"]'
+           WHEN 'telegram' THEN '["article","image"]'
            WHEN 'tiktok' THEN '["image","video"]'
            WHEN 'youtube' THEN '["video"]'
            WHEN 'facebook' THEN '["article","image","video"]'
@@ -114,6 +134,8 @@ SELECT directory.id, directory.platform_key, directory.name, directory.official_
            WHEN 'xiaohongshu' THEN 'assets/images/platform-logos/小红书.png'
            WHEN 'kuaishou' THEN 'assets/images/platform-logos/快手.png'
            WHEN 'bilibili' THEN 'assets/images/platform-logos/哔哩哔哩.png'
+           WHEN 'wechat_channels' THEN 'assets/images/platform-logos/视频号.png'
+           WHEN 'telegram' THEN 'assets/images/platform-logos/telegram.svg'
            WHEN 'tiktok' THEN 'assets/images/platform-logos/TikTok.png'
            WHEN 'youtube' THEN 'assets/images/platform-logos/YouTube.png'
            WHEN 'facebook' THEN 'assets/images/platform-logos/Facebook.png'
@@ -137,13 +159,16 @@ WHERE tb_social_platform.f_deleted = 0
       'Facebook 用于发布社交内容。目录采用平台授权方式，用户登录后选择自己有权管理的发布目标。',
       'LinkedIn 面向职业与行业交流。目录采用平台授权方式，用户登录后选择有权发布的个人或组织目标。'));
 
--- 统一前后台 41 个平台入口；仅补充建档目录，不开启连接、发布准备或提交。
+-- 统一前后台平台入口；仅补充建档目录，不开启连接、发布准备或提交。
 -- BEGIN UNIFIED SOCIAL PLATFORM DIRECTORY
 WITH directory(id, platform_key, name, logo_url, description, sort_order) AS (
     VALUES
         (1101000000002601::bigint, 'wechat_mp', '公众号', 'assets/images/platform-logos/微信公众号.png', 'MVP 可配置，可用于文章和贴图发布包', 10),
-        (1101000000002602::bigint, 'xiaohongshu', '小红书', 'assets/images/platform-logos/小红书.png', '图文笔记账号，待接入', 20),
-        (1101000000002603::bigint, 'douyin', '抖音', 'assets/images/platform-logos/抖音.png', '短视频账号，待接入', 30),
+        (1101000000002602::bigint, 'xiaohongshu', '小红书', 'assets/images/platform-logos/小红书.png', '图文笔记账号，支持图集交接', 20),
+        (1101000000002603::bigint, 'douyin', '抖音', 'assets/images/platform-logos/抖音.png', '支持图文交接，视频发布待接入', 30),
+        (1101000000002642::bigint, 'wechat_channels', '微信视频号', 'assets/images/platform-logos/视频号.png', '视频创作账号', 35),
+        (1101000000002643::bigint, 'telegram', 'Telegram 频道', 'assets/images/platform-logos/telegram.svg', '频道发布账号', 405),
+        (1101000000002644::bigint, 'penguin', '企鹅号', 'assets/images/platform-logos/企鹅号.png', '资讯创作账号', 95),
         (1101000000002604::bigint, 'kuaishou', '快手', 'assets/images/platform-logos/快手.png', '短视频账号，待接入', 40),
         (1101000000002605::bigint, 'bilibili', '哔哩哔哩', 'assets/images/platform-logos/哔哩哔哩.png', '视频账号，待接入', 50),
         (1101000000002606::bigint, 'baijia', '百家号', 'assets/images/platform-logos/百家号.png', '资讯账号，待接入', 60),
@@ -181,7 +206,29 @@ WITH directory(id, platform_key, name, logo_url, description, sort_order) AS (
         (1101000000002638::bigint, 'x', 'X', 'assets/images/platform-logos/catalog/x.com-7f7ed12dfe7a.png', '社交媒体账号', 380),
         (1101000000002639::bigint, 'pinterest', 'Pinterest', 'assets/images/platform-logos/catalog/pinterest.com-ff5effacb4d4.png', '图片社交账号', 390),
         (1101000000002640::bigint, 'linkedin', 'LinkedIn', 'assets/images/platform-logos/catalog/linkedin.com-68c1e55b7e75.png', '职业社交账号', 400),
-        (1101000000002641::bigint, 'other', '其他账号', 'assets/images/platform-logos/其他账号.png', '自定义平台，待接入', 410)
+        (1101000000002645::bigint, 'juejin', '稀土掘金', 'assets/images/platform-logos/juejin.png', '图文创作账号，可使用网页发布助手', 410),
+        (1101000000002646::bigint, 'cnblogs', '博客园', 'assets/images/platform-logos/catalog/cnblogs-https-assets.cnblogs.com-favicon_v3_3.svg-b09b33e7b4be.svg', '图文创作账号，可使用网页发布助手', 415),
+        (1101000000002647::bigint, 'oschina', '开源中国', 'assets/images/platform-logos/catalog/oschina.net-b0f690e6b54d.ico', '图文创作账号，可使用网页发布助手', 420),
+        (1101000000002648::bigint, 'cto51', '51CTO', 'assets/images/platform-logos/51cto.ico', '图文创作账号，可使用网页发布助手', 425),
+        (1101000000002649::bigint, 'segmentfault', '思否', 'assets/images/platform-logos/catalog/segmentfault.com-5f34bebc1687.png', '图文创作账号，可使用网页发布助手', 430),
+        (1101000000002650::bigint, 'sspai', '少数派', 'assets/images/platform-logos/sspai.ico', '图文创作账号，可使用网页发布助手', 435),
+        (1101000000002651::bigint, 'yuque', '语雀', 'assets/images/platform-logos/catalog/yuque.com-59cf4d87fd53.png', '图文创作账号，可使用网页发布助手', 440),
+        (1101000000002652::bigint, 'aliyun', '阿里云开发者社区', 'assets/images/platform-logos/catalog/developer.aliyun.com-ed3306820867.ico', '图文创作账号，可使用网页发布助手', 445),
+        (1101000000002653::bigint, 'tencent_cloud', '腾讯云开发者社区', 'assets/images/platform-logos/catalog/tencent.com-401b457be713.ico', '图文创作账号，可使用网页发布助手', 450),
+        (1101000000002654::bigint, 'woshipm', '人人都是产品经理', 'assets/images/platform-logos/catalog/woshipm.com-54eecf275178.png', '图文创作账号，可使用网页发布助手', 455),
+        (1101000000002655::bigint, 'imooc', '慕课手记', 'assets/images/platform-logos/platform-default.svg', '图文创作账号，可使用网页发布助手', 460),
+        (1101000000002656::bigint, 'eastmoney', '东方财富', 'assets/images/platform-logos/catalog/data.eastmoney.com-fe68f3eacc37.ico', '图文创作账号，可使用网页发布助手', 465),
+        (1101000000002657::bigint, 'medium', 'Medium', 'assets/images/platform-logos/platform-default.svg', '图文创作账号，可使用网页发布助手', 470),
+        (1101000000002658::bigint, 'substack', 'Substack', 'assets/images/platform-logos/catalog/substack-https-substackcdn.com-icons-substack-favicon.ico-96a258fdc9dd.ico', '图文创作账号，可使用网页发布助手', 475),
+        (1101000000002659::bigint, 'wordpress', 'WordPress.com', 'assets/images/platform-logos/catalog/wordpress-https-s.w.org-favicon.ico-2-9a546bb43963.ico', '图文创作账号，可使用网页发布助手', 480),
+        (1101000000002660::bigint, 'devto', 'DEV Community', 'assets/images/platform-logos/catalog/dev.to-https-media2.dev.to-dynamic-image-width-192-height-fit-scale-down-gravity-02b46303164c.webp', '图文创作账号，可使用网页发布助手', 485),
+        (1101000000002661::bigint, 'hashnode', 'Hashnode', 'assets/images/platform-logos/catalog/hashnode.dev-012361b5f66d.ico', '图文创作账号，可使用网页发布助手', 490),
+        (1101000000002662::bigint, 'blogger', 'Blogger', 'assets/images/platform-logos/catalog/blogger-https-splintercod3.blogspot.com-favicon.ico-22ad0a334126.ico', '图文创作账号，可使用网页发布助手', 495),
+        (1101000000002663::bigint, 'tumblr', 'Tumblr', 'assets/images/platform-logos/catalog/tumblr.com-aea54e9bd44c.ico', '图文创作账号，可使用网页发布助手', 500),
+        (1101000000002664::bigint, 'reddit', 'Reddit', 'assets/images/platform-logos/catalog/old.reddit.com-dfb22db8d8e8.png', '图文创作账号，可使用网页发布助手', 505),
+        (1101000000002665::bigint, 'bluesky', 'Bluesky', 'assets/images/platform-logos/catalog/bsky.app-f72c2d6d2339.png', '图片创作账号，可使用网页发布助手', 510),
+        (1101000000002666::bigint, 'mastodon', 'Mastodon.social', 'assets/images/platform-logos/catalog/mastodon.social-26aefa47bc6b.png', '图片创作账号，可使用网页发布助手', 515),
+        (1101000000002641::bigint, 'other', '其他账号', 'assets/images/platform-logos/其他账号.png', '自定义平台，待接入', 999)
 )
 INSERT INTO tb_social_platform (
     f_id, f_platform_key, f_name, f_logo_url, f_description, f_sort_order,
@@ -199,14 +246,71 @@ WHERE tb_social_platform.f_deleted = 0
   AND (tb_social_platform.f_sort_order = 0
        OR NULLIF(BTRIM(tb_social_platform.f_logo_url), '') IS NULL);
 
--- 视频号不再单列入口；只收起未被使用或管理员改动的历史系统种子，保留原行与配置。
+-- 恢复旧版自动收起的未使用系统视频号。保留管理员停用、删除、编辑及历史账号引用。
 UPDATE tb_social_platform p
-SET f_deleted = 1, f_version = f_version + 1, f_update_time = CURRENT_TIMESTAMP
+SET f_deleted = 0, f_sort_order = CASE WHEN p.f_sort_order = 0 THEN 35 ELSE p.f_sort_order END,
+    f_logo_url = COALESCE(NULLIF(BTRIM(p.f_logo_url), ''), 'assets/images/platform-logos/视频号.png'), f_version = f_version + 1, f_update_time = CURRENT_TIMESTAMP
 WHERE p.f_id = 1101000000002505 AND p.f_platform_key = 'wechat_channels'
-  AND p.f_deleted = 0 AND p.f_create_user_id = 0 AND p.f_update_user_id = 0
+  AND p.f_deleted = 1 AND p.f_create_user_id = 0 AND p.f_update_user_id = 0
+  AND p.f_status = 'active' AND NOT p.f_allow_prepare AND NOT p.f_allow_submit
   AND p.f_publish_config_json::jsonb = '{"schemaVersion":1,"applications":[],"scenes":[]}'::jsonb
   AND NOT EXISTS (SELECT 1 FROM tb_platform_account a WHERE a.f_platform_key = p.f_platform_key);
 -- END UNIFIED SOCIAL PLATFORM DIRECTORY
+
+-- 仅补系统目录的空形式及原视频种子，管理员维护的白名单、状态和开放开关保持不变。
+WITH handoff_types(platform_key, types, site) AS (
+    VALUES
+        ('kuaishou', '["image"]', 'https://cp.kuaishou.com/'),
+        ('wechat_channels', '["image"]', 'https://weixin.qq.com/'),
+        ('bilibili', '["article","image"]', 'https://member.bilibili.com/platform/upload/text/edit'),
+        ('baijia', '["article","image"]', 'https://baijiahao.baidu.com/'),
+        ('toutiao', '["article","image"]', 'https://mp.toutiao.com/profile_v4/graphic/publish'),
+        ('weibo', '["article","image"]', 'https://card.weibo.com/article/v3/editor'),
+        ('zhihu', '["article"]', 'https://zhuanlan.zhihu.com/write'),
+        ('penguin', '["article"]', 'https://om.qq.com/'),
+        ('sohu', '["article"]', 'https://mp.sohu.com/'),
+        ('dayu', '["article"]', 'https://mp.dayu.com/'),
+        ('netease', '["article"]', 'https://mp.163.com/'),
+        ('xueqiu', '["article"]', 'https://xueqiu.com/'),
+        ('dewu', '["image"]', 'https://www.dewu.com/'),
+        ('douban', '["article"]', 'https://www.douban.com/note/create'),
+        ('csdn', '["article"]', 'https://editor.csdn.net/md/'),
+        ('jianshu', '["article"]', 'https://www.jianshu.com/writer'),
+        ('juejin', '["article"]', 'https://juejin.cn/editor/drafts/new'),
+        ('cnblogs', '["article"]', 'https://i.cnblogs.com/posts/edit'),
+        ('oschina', '["article"]', 'https://my.oschina.net/'),
+        ('cto51', '["article"]', 'https://blog.51cto.com/'),
+        ('segmentfault', '["article"]', 'https://segmentfault.com/write'),
+        ('sspai', '["article"]', 'https://sspai.com/write'),
+        ('yuque', '["article"]', 'https://www.yuque.com/dashboard'),
+        ('aliyun', '["article"]', 'https://developer.aliyun.com/'),
+        ('tencent_cloud', '["article"]', 'https://cloud.tencent.com/developer/article/write'),
+        ('woshipm', '["article"]', 'https://www.woshipm.com/'),
+        ('imooc', '["article"]', 'https://www.imooc.com/article'),
+        ('eastmoney', '["article"]', 'https://caifuhao.eastmoney.com/'),
+        ('medium', '["article"]', 'https://medium.com/new-story'),
+        ('substack', '["article"]', 'https://substack.com/home'),
+        ('wordpress', '["article"]', 'https://wordpress.com/post'),
+        ('devto', '["article"]', 'https://dev.to/new'),
+        ('hashnode', '["article"]', 'https://hashnode.com/'),
+        ('blogger', '["article"]', 'https://www.blogger.com/'),
+        ('tumblr', '["article","image"]', 'https://www.tumblr.com/new/text'),
+        ('reddit', '["article","image"]', 'https://www.reddit.com/submit'),
+        ('bluesky', '["image"]', 'https://bsky.app/'),
+        ('mastodon', '["image"]', 'https://mastodon.social/')
+)
+UPDATE tb_social_platform p
+SET f_content_types_json = (h.types::jsonb || p.f_content_types_json::jsonb)::text,
+    f_official_site = COALESCE(NULLIF(BTRIM(p.f_official_site), ''), h.site),
+    f_description = CASE WHEN p.f_description LIKE '%，待接入' THEN replace(p.f_description, '，待接入', '') ELSE p.f_description END,
+    f_version = p.f_version + 1, f_update_time = CURRENT_TIMESTAMP
+FROM handoff_types h
+WHERE p.f_platform_key = h.platform_key AND p.f_deleted = 0
+  AND p.f_create_user_id = 0 AND p.f_update_user_id = 0
+  AND p.f_id BETWEEN 1101000000002501 AND 1101000000002699
+  AND (p.f_content_types_json::jsonb = '[]'::jsonb
+       OR p.f_platform_key IN ('bilibili','wechat_channels','kuaishou') AND p.f_content_types_json::jsonb = '["video"]'::jsonb);
+
 
 -- 兼容早期公众号目录：只补齐空的展示资料，不覆盖管理员维护值或对接配置。
 UPDATE tb_social_platform
@@ -397,6 +501,250 @@ WHERE NOT EXISTS (
       AND existing.f_template_key = 'professional-clean'
       AND existing.f_template_version = 1
 );
+
+-- 新图集场景只为未建过场景的平台写入原始草稿。规则正文按后端编译器的键顺序和空值策略规范化。
+-- 数量和字数是本站首版交付策略，客户端场景只控制材料准备，不承诺平台接收或公开。
+WITH gallery_seed(scene_id, rule_id, media_id, template_id, platform_key, scene_key, scene_name,
+                  delivery_mode, delivery_action, acquisition, canonical_spec) AS (
+    VALUES
+        (1101000000002701::bigint, 1101000000002711::bigint, 1101000000002721::bigint, 1101000000002731::bigint,
+         'xiaohongshu', 'xiaohongshu.image.handoff', '小红书笔记交接', 'clientHandoff', 'handoff', 'clientFetch',
+         '{"adapterKey":"gallery_handoff_adapter","connectionStrategyKey":"gallery_manual","fields":[{"key":"title","label":"标题","source":"user","userConfirmationRequired":false},{"key":"content","label":"配文","source":"user","userConfirmationRequired":false}],"fieldsSchema":{"additionalProperties":false,"properties":{"content":{"maxLength":1000,"type":"string"},"title":{"maxLength":20,"minLength":1,"type":"string"}},"required":["title","content"],"type":"object"},"maxAdapterVersion":1,"mediaRules":[{"maxBytes":null,"maxCount":18,"maxHeightPx":null,"maxWidthPx":null,"mimeTypes":["image/jpeg","image/png"],"minCount":1,"minHeightPx":null,"minWidthPx":null,"role":"images"}],"minAdapterVersion":1,"requiredScopes":[],"schemaVersion":1,"stylePolicyKey":"professional-clean","stylePolicyVersion":1}'),
+        (1101000000002702::bigint, 1101000000002712::bigint, 1101000000002722::bigint, 1101000000002732::bigint,
+         'douyin', 'douyin.image.handoff', '抖音图文交接', 'clientHandoff', 'handoff', 'clientFetch',
+         '{"adapterKey":"gallery_handoff_adapter","connectionStrategyKey":"gallery_manual","fields":[{"key":"title","label":"标题","source":"user","userConfirmationRequired":false},{"key":"content","label":"配文","source":"user","userConfirmationRequired":false}],"fieldsSchema":{"additionalProperties":false,"properties":{"content":{"maxLength":1000,"type":"string"},"title":{"maxLength":30,"minLength":1,"type":"string"}},"required":["title","content"],"type":"object"},"maxAdapterVersion":1,"mediaRules":[{"maxBytes":null,"maxCount":20,"maxHeightPx":null,"maxWidthPx":null,"mimeTypes":["image/jpeg","image/png"],"minCount":1,"minHeightPx":null,"minWidthPx":null,"role":"images"}],"minAdapterVersion":1,"requiredScopes":[],"schemaVersion":1,"stylePolicyKey":"professional-clean","stylePolicyVersion":1}'),
+        (1101000000002703::bigint, 1101000000002713::bigint, 1101000000002723::bigint, 1101000000002733::bigint,
+         'telegram', 'telegram.image.submit', 'Telegram 频道图片', 'serverApi', 'submit', 'platformUpload',
+         '{"adapterKey":"telegram_gallery_adapter","connectionStrategyKey":"telegram_bot","fields":[{"key":"title","label":"标题","source":"user","userConfirmationRequired":false},{"key":"content","label":"配文","source":"user","userConfirmationRequired":false}],"fieldsSchema":{"additionalProperties":false,"properties":{"content":{"maxLength":1024,"type":"string"},"title":{"maxLength":1024,"minLength":1,"type":"string"}},"required":["title","content"],"type":"object"},"maxAdapterVersion":1,"mediaRules":[{"maxBytes":10485760,"maxCount":10,"maxHeightPx":null,"maxWidthPx":null,"mimeTypes":["image/jpeg","image/png"],"minCount":1,"minHeightPx":null,"minWidthPx":null,"role":"images"}],"minAdapterVersion":1,"requiredScopes":["can_post_messages"],"schemaVersion":1,"stylePolicyKey":"professional-clean","stylePolicyVersion":1}')
+), missing AS (
+    SELECT s.*, s.canonical_spec::jsonb AS spec
+    FROM gallery_seed s
+    JOIN tb_social_platform p ON p.f_platform_key = s.platform_key AND p.f_deleted = 0
+    WHERE p.f_publish_config_json::jsonb ->> 'schemaVersion' = '1'
+      AND jsonb_typeof(p.f_publish_config_json::jsonb -> 'scenes') = 'array'
+      AND NOT EXISTS (
+          SELECT 1 FROM tb_social_platform owner
+          CROSS JOIN LATERAL jsonb_array_elements(owner.f_publish_config_json::jsonb -> 'scenes') member
+          WHERE member ->> 'sceneKey' = s.scene_key OR member ->> 'id' = s.scene_id::text
+      )
+      AND NOT EXISTS (SELECT 1 FROM tb_platform_rule_bundle WHERE f_scene_key = s.scene_key OR f_id = s.rule_id)
+      AND NOT EXISTS (SELECT 1 FROM tb_platform_media_policy WHERE f_scene_key = s.scene_key OR f_id = s.media_id)
+      AND NOT EXISTS (SELECT 1 FROM tb_platform_style_template WHERE f_scene_key = s.scene_key OR f_id = s.template_id)
+), created AS (
+    UPDATE tb_social_platform p
+    SET f_publish_config_json = jsonb_set(p.f_publish_config_json::jsonb, '{scenes}',
+        (p.f_publish_config_json::jsonb -> 'scenes') || jsonb_build_object(
+            'id', s.scene_id, 'platformKey', s.platform_key, 'sceneKey', s.scene_key, 'name', s.scene_name,
+            'contentType', 'image', 'presentationSubtype', 'imageGallery', 'deliveryMode', s.delivery_mode,
+            'deliveryAction', s.delivery_action, 'currentRuleBundleId', NULL, 'canaryRuleBundleId', NULL,
+            'nextVersionNo', 2, 'disabled', true, 'emergencyDisabled', false, 'version', 0, 'deleted', 0,
+            'refreshTime', 0, 'createUserId', 0, 'updateUserId', 0,
+            'createTime', CURRENT_TIMESTAMP::timestamp, 'updateTime', CURRENT_TIMESTAMP::timestamp))::text,
+        f_version = p.f_version + 1, f_update_time = CURRENT_TIMESTAMP
+    FROM missing s WHERE p.f_platform_key = s.platform_key AND p.f_deleted = 0
+    RETURNING s.*
+), media AS (
+    INSERT INTO tb_platform_media_policy (
+        f_id, f_scene_key, f_role, f_mime_types_json, f_min_count, f_max_count, f_max_bytes,
+        f_acquisition_mode, f_processing_policy_json, f_rights_policy_json, f_status
+    )
+    SELECT media_id, scene_key, 'images', spec #> '{mediaRules,0,mimeTypes}', 1,
+        (spec #>> '{mediaRules,0,maxCount}')::integer, (spec #>> '{mediaRules,0,maxBytes}')::bigint,
+        acquisition, '{}'::jsonb, '{}'::jsonb, 'active'
+    FROM created
+), templates AS (
+    INSERT INTO tb_platform_style_template (
+        f_id, f_platform_key, f_scene_key, f_content_type, f_template_key, f_template_version,
+        f_schema_json, f_preview_json, f_adapter_key, f_min_adapter_version, f_max_adapter_version, f_status
+    )
+    SELECT template_id, platform_key, scene_key, 'image', 'professional-clean', 1,
+        '{"allowedBlocks":["title","caption","image"],"externalScripts":false}'::jsonb,
+        jsonb_build_object('notes', jsonb_build_array(scene_name || '预览，实际效果以接收端为准')),
+        spec ->> 'adapterKey', 1, 1, 'active'
+    FROM created
+)
+INSERT INTO tb_platform_rule_bundle (
+    f_id, f_scene_key, f_version_no, f_schema_version, f_adapter_key, f_status, f_rule_json, f_rule_hash
+)
+SELECT rule_id, scene_key, 1, 1, spec ->> 'adapterKey', 'draft', spec,
+       encode(sha256(convert_to(canonical_spec, 'UTF8')), 'hex')
+FROM created;
+
+-- 单条纯文字频道消息与图片消息独立治理，创建第二个场景时不覆盖现有图集配置。
+WITH article_seed AS (
+    SELECT 1101000000002704::bigint AS scene_id, 1101000000002714::bigint AS rule_id,
+           1101000000002734::bigint AS template_id, 'telegram.article.submit'::text AS scene_key,
+           '{"adapterKey":"telegram_article_adapter","connectionStrategyKey":"telegram_bot","fields":[{"key":"title","label":"标题","source":"user","userConfirmationRequired":false},{"key":"content","label":"正文","source":"user","userConfirmationRequired":false}],"fieldsSchema":{"additionalProperties":false,"properties":{"content":{"maxLength":4096,"minLength":1,"type":"string"},"title":{"maxLength":1024,"minLength":1,"type":"string"}},"required":["title","content"],"type":"object"},"maxAdapterVersion":1,"mediaRules":[],"minAdapterVersion":1,"requiredScopes":["can_post_messages"],"schemaVersion":1,"stylePolicyKey":"plain-text","stylePolicyVersion":1}'::text AS canonical_spec
+), created AS (
+    UPDATE tb_social_platform p
+    SET f_publish_config_json = jsonb_set(p.f_publish_config_json::jsonb, '{scenes}',
+        (p.f_publish_config_json::jsonb -> 'scenes') || jsonb_build_object(
+            'id', s.scene_id, 'platformKey', 'telegram', 'sceneKey', s.scene_key, 'name', 'Telegram 频道文字',
+            'contentType', 'article', 'presentationSubtype', 'richArticle', 'deliveryMode', 'serverApi',
+            'deliveryAction', 'submit', 'currentRuleBundleId', NULL, 'canaryRuleBundleId', NULL,
+            'nextVersionNo', 2, 'disabled', true, 'emergencyDisabled', false, 'version', 0, 'deleted', 0,
+            'refreshTime', 0, 'createUserId', 0, 'updateUserId', 0,
+            'createTime', CURRENT_TIMESTAMP::timestamp, 'updateTime', CURRENT_TIMESTAMP::timestamp))::text,
+        f_version = p.f_version + 1, f_update_time = CURRENT_TIMESTAMP
+    FROM article_seed s
+    WHERE p.f_platform_key = 'telegram' AND p.f_deleted = 0
+      AND p.f_content_types_json::jsonb @> '["article"]'::jsonb
+      AND p.f_publish_config_json::jsonb ->> 'schemaVersion' = '1'
+      AND jsonb_typeof(p.f_publish_config_json::jsonb -> 'scenes') = 'array'
+      AND NOT EXISTS (
+          SELECT 1 FROM tb_social_platform owner
+          CROSS JOIN LATERAL jsonb_array_elements(owner.f_publish_config_json::jsonb -> 'scenes') member
+          WHERE member ->> 'sceneKey' = s.scene_key OR member ->> 'id' = s.scene_id::text
+      )
+      AND NOT EXISTS (SELECT 1 FROM tb_platform_rule_bundle WHERE f_scene_key = s.scene_key OR f_id = s.rule_id)
+      AND NOT EXISTS (SELECT 1 FROM tb_platform_media_policy WHERE f_scene_key = s.scene_key)
+      AND NOT EXISTS (SELECT 1 FROM tb_platform_style_template WHERE f_scene_key = s.scene_key OR f_id = s.template_id)
+    RETURNING s.*
+), templates AS (
+    INSERT INTO tb_platform_style_template (
+        f_id, f_platform_key, f_scene_key, f_content_type, f_template_key, f_template_version,
+        f_schema_json, f_preview_json, f_adapter_key, f_min_adapter_version, f_max_adapter_version, f_status
+    )
+    SELECT template_id, 'telegram', scene_key, 'article', 'plain-text', 1,
+        '{"allowedBlocks":["paragraph"],"externalScripts":false}'::jsonb,
+        '{"notes":["按纯文字发送，保留段落和换行，不解析 Markdown"]}'::jsonb,
+        'telegram_article_adapter', 1, 1, 'active'
+    FROM created
+)
+INSERT INTO tb_platform_rule_bundle (
+    f_id, f_scene_key, f_version_no, f_schema_version, f_adapter_key, f_status, f_rule_json, f_rule_hash
+)
+SELECT rule_id, scene_key, 1, 1, 'telegram_article_adapter', 'draft', canonical_spec::jsonb,
+       encode(sha256(convert_to(canonical_spec, 'UTF8')), 'hex')
+FROM created;
+
+-- 网页与客户端交接共用冻结包。编号固定，不依赖查询次序。下列上限是本站交接策略。
+-- 仅补缺失的整套资源，规则须走受控联调、审查及启用流程。
+WITH handoff_seed(n, platform_key, kind, title_limit, content_limit, image_limit) AS (
+    VALUES
+        (1, 'kuaishou', 'image', 40, 800, 9),
+        (2, 'wechat_channels', 'image', 30, 900, 9),
+        (3, 'bilibili', 'article', 80, 100000, 20),
+        (4, 'bilibili', 'image', 50, 1000, 9),
+        (5, 'baijia', 'article', 30, 100000, 20),
+        (6, 'baijia', 'image', 30, 900, 9),
+        (7, 'toutiao', 'article', 30, 100000, 20),
+        (8, 'toutiao', 'image', 30, 900, 9),
+        (9, 'weibo', 'article', 100, 100000, 20),
+        (10, 'weibo', 'image', 50, 1900, 9),
+        (11, 'zhihu', 'article', 100, 100000, 20),
+        (12, 'penguin', 'article', 30, 100000, 20),
+        (13, 'sohu', 'article', 40, 100000, 20),
+        (14, 'dayu', 'article', 30, 100000, 20),
+        (15, 'netease', 'article', 30, 100000, 20),
+        (16, 'xueqiu', 'article', 100, 100000, 20),
+        (17, 'dewu', 'image', 20, 900, 9),
+        (18, 'douban', 'article', 100, 100000, 20),
+        (19, 'csdn', 'article', 100, 100000, 20),
+        (20, 'jianshu', 'article', 100, 100000, 20),
+        (21, 'tiktok', 'image', 50, 2000, 20),
+        (22, 'facebook', 'image', 100, 4000, 10),
+        (23, 'instagram', 'image', 80, 2100, 10),
+        (24, 'threads', 'image', 50, 448, 10),
+        (25, 'x', 'image', 40, 98, 4),
+        (26, 'pinterest', 'image', 100, 500, 1),
+        (27, 'linkedin', 'article', 100, 100000, 20),
+        (28, 'linkedin', 'image', 100, 2800, 9),
+        (29, 'juejin', 'article', 100, 100000, 20),
+        (30, 'cnblogs', 'article', 100, 100000, 20),
+        (31, 'oschina', 'article', 100, 100000, 20),
+        (32, 'cto51', 'article', 100, 100000, 20),
+        (33, 'segmentfault', 'article', 100, 100000, 20),
+        (34, 'sspai', 'article', 100, 100000, 20),
+        (35, 'yuque', 'article', 100, 100000, 20),
+        (36, 'aliyun', 'article', 100, 100000, 20),
+        (37, 'tencent_cloud', 'article', 100, 100000, 20),
+        (38, 'woshipm', 'article', 100, 100000, 20),
+        (39, 'imooc', 'article', 100, 100000, 20),
+        (40, 'eastmoney', 'article', 100, 100000, 20),
+        (41, 'medium', 'article', 100, 100000, 20),
+        (42, 'substack', 'article', 100, 100000, 20),
+        (43, 'wordpress', 'article', 100, 100000, 20),
+        (44, 'devto', 'article', 128, 100000, 20),
+        (45, 'hashnode', 'article', 100, 100000, 20),
+        (46, 'blogger', 'article', 100, 100000, 20),
+        (47, 'tumblr', 'article', 100, 100000, 20),
+        (48, 'tumblr', 'image', 100, 4000, 10),
+        (49, 'reddit', 'article', 200, 100000, 20),
+        (50, 'reddit', 'image', 200, 4000, 10),
+        (51, 'bluesky', 'image', 50, 248, 4),
+        (52, 'mastodon', 'image', 50, 448, 4)
+), specs AS (
+    SELECT h.*, p.f_name || CASE h.kind WHEN 'article' THEN '文章交接' ELSE '图片交接' END AS scene_name,
+           h.platform_key || '.' || h.kind || '.handoff' AS scene_key,
+           1101000000003000::bigint + h.n AS scene_id, 1101000000003100::bigint + h.n AS rule_id,
+           1101000000003200::bigint + h.n AS template_id, 1101000000003300::bigint + 2 * h.n AS media_id,
+           format(CASE h.kind WHEN 'article' THEN
+             '{"adapterKey":"article_handoff_adapter","connectionStrategyKey":"article_manual","fields":[{"key":"title","label":"标题","source":"user","userConfirmationRequired":false},{"key":"content","label":"正文","source":"content","userConfirmationRequired":false}],"fieldsSchema":{"additionalProperties":false,"properties":{"content":{"maxLength":%2$s,"minLength":1,"type":"string"},"title":{"maxLength":%1$s,"minLength":1,"type":"string"}},"required":["title","content"],"type":"object"},"maxAdapterVersion":1,"mediaRules":[{"maxBytes":null,"maxCount":1,"maxHeightPx":null,"maxWidthPx":null,"mimeTypes":["image/jpeg","image/png"],"minCount":0,"minHeightPx":null,"minWidthPx":null,"role":"cover"},{"maxBytes":null,"maxCount":%3$s,"maxHeightPx":null,"maxWidthPx":null,"mimeTypes":["image/jpeg","image/png"],"minCount":0,"minHeightPx":null,"minWidthPx":null,"role":"inlineImages"}],"minAdapterVersion":1,"requiredScopes":[],"schemaVersion":1,"stylePolicyKey":"professional-clean","stylePolicyVersion":1}'
+           ELSE
+             '{"adapterKey":"gallery_handoff_adapter","connectionStrategyKey":"gallery_manual","fields":[{"key":"title","label":"标题","source":"user","userConfirmationRequired":false},{"key":"content","label":"配文","source":"user","userConfirmationRequired":false}],"fieldsSchema":{"additionalProperties":false,"properties":{"content":{"maxLength":%2$s,"type":"string"},"title":{"maxLength":%1$s,"minLength":1,"type":"string"}},"required":["title","content"],"type":"object"},"maxAdapterVersion":1,"mediaRules":[{"maxBytes":null,"maxCount":%3$s,"maxHeightPx":null,"maxWidthPx":null,"mimeTypes":["image/jpeg","image/png"],"minCount":1,"minHeightPx":null,"minWidthPx":null,"role":"images"}],"minAdapterVersion":1,"requiredScopes":[],"schemaVersion":1,"stylePolicyKey":"professional-clean","stylePolicyVersion":1}'
+           END, title_limit, content_limit, image_limit) AS canonical_spec
+    FROM handoff_seed h JOIN tb_social_platform p ON h.platform_key = p.f_platform_key
+    WHERE p.f_deleted = 0 AND p.f_content_types_json::jsonb ? h.kind
+      AND p.f_publish_config_json::jsonb ->> 'schemaVersion' = '1'
+      AND jsonb_typeof(p.f_publish_config_json::jsonb -> 'scenes') = 'array'
+), missing AS (
+    SELECT s.*, s.canonical_spec::jsonb AS spec
+    FROM specs s
+    WHERE NOT EXISTS (
+        SELECT 1 FROM tb_social_platform owner
+        CROSS JOIN LATERAL jsonb_array_elements(owner.f_publish_config_json::jsonb -> 'scenes') member
+        WHERE member ->> 'sceneKey' = s.scene_key OR member ->> 'id' = s.scene_id::text
+    )
+      AND NOT EXISTS (SELECT 1 FROM tb_platform_rule_bundle WHERE f_scene_key = s.scene_key OR f_id = s.rule_id)
+      AND NOT EXISTS (SELECT 1 FROM tb_platform_media_policy WHERE f_scene_key = s.scene_key OR f_id IN (s.media_id, s.media_id + 1))
+      AND NOT EXISTS (SELECT 1 FROM tb_platform_style_template WHERE f_scene_key = s.scene_key OR f_id = s.template_id)
+), additions AS (
+    SELECT platform_key, jsonb_agg(jsonb_build_object(
+        'id', scene_id, 'platformKey', platform_key, 'sceneKey', scene_key, 'name', scene_name,
+        'contentType', kind, 'presentationSubtype', CASE kind WHEN 'article' THEN 'richArticle' ELSE 'imageGallery' END,
+        'deliveryMode', 'clientHandoff', 'deliveryAction', 'handoff', 'currentRuleBundleId', NULL, 'canaryRuleBundleId', NULL,
+        'nextVersionNo', 2, 'disabled', true, 'emergencyDisabled', false, 'version', 0, 'deleted', 0,
+        'refreshTime', 0, 'createUserId', 0, 'updateUserId', 0,
+        'createTime', CURRENT_TIMESTAMP::timestamp, 'updateTime', CURRENT_TIMESTAMP::timestamp) ORDER BY scene_id) AS scenes
+    FROM missing GROUP BY platform_key
+), updated AS (
+    UPDATE tb_social_platform p
+    SET f_publish_config_json = jsonb_set(p.f_publish_config_json::jsonb, '{scenes}',
+        (p.f_publish_config_json::jsonb -> 'scenes') || a.scenes)::text,
+        f_version = p.f_version + 1, f_update_time = CURRENT_TIMESTAMP
+    FROM additions a WHERE p.f_platform_key = a.platform_key AND p.f_deleted = 0
+    RETURNING p.f_platform_key
+), created AS (
+    SELECT m.* FROM missing m JOIN updated u ON u.f_platform_key = m.platform_key
+), media AS (
+    INSERT INTO tb_platform_media_policy (
+        f_id, f_scene_key, f_role, f_mime_types_json, f_min_count, f_max_count,
+        f_acquisition_mode, f_processing_policy_json, f_rights_policy_json, f_status
+    )
+    SELECT media_id + r.ordinality - 1, scene_key, r.value ->> 'role', r.value -> 'mimeTypes',
+        (r.value ->> 'minCount')::integer, (r.value ->> 'maxCount')::integer,
+        'clientFetch', '{}'::jsonb, '{}'::jsonb, 'active'
+    FROM created CROSS JOIN LATERAL jsonb_array_elements(spec -> 'mediaRules') WITH ORDINALITY r
+), templates AS (
+    INSERT INTO tb_platform_style_template (
+        f_id, f_platform_key, f_scene_key, f_content_type, f_template_key, f_template_version,
+        f_schema_json, f_preview_json, f_adapter_key, f_min_adapter_version, f_max_adapter_version, f_status
+    )
+    SELECT template_id, platform_key, scene_key, kind, 'professional-clean', 1,
+        CASE kind WHEN 'article' THEN
+            '{"allowedBlocks":["heading","paragraph","quote","list","image","link"],"externalScripts":false}'::jsonb
+        ELSE '{"allowedBlocks":["title","caption","image"],"externalScripts":false}'::jsonb END,
+        jsonb_build_object('notes', jsonb_build_array(scene_name || '预览，排版和媒体需在接收端核对')),
+        spec ->> 'adapterKey', 1, 1, 'active'
+    FROM created
+)
+INSERT INTO tb_platform_rule_bundle (
+    f_id, f_scene_key, f_version_no, f_schema_version, f_adapter_key, f_status, f_rule_json, f_rule_hash
+)
+SELECT rule_id, scene_key, 1, 1, spec ->> 'adapterKey', 'draft', spec,
+       encode(sha256(convert_to(canonical_spec, 'UTF8')), 'hex')
+FROM created;
 
 INSERT INTO tb_platform_account (
     f_id, f_workspace_id, f_platform_key, f_account_name, f_display_name,

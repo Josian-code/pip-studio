@@ -2,6 +2,7 @@
 import { computed, inject, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ModelSettingsSection, normalizeModelSettingType } from "@/features/ai";
+import { AssistantProviders, useAssistantStore } from "@/features/agent/assistant";
 import { clearAuthToken } from "@/shared/api/auth-token";
 import { appMessage as message } from "@/shared/lib/notification";
 import { AppButton, AppInput, AppModal } from "@/shared/ui";
@@ -18,6 +19,8 @@ type ProfileDialogAction = "avatar" | "email" | "intro" | "nickname" | "password
 type ConfirmAction = "deactivate" | "devices";
 type LooseRecord = Record<string, unknown>;
 
+const assistant = useAssistantStore();
+const devicesOpen = ref(false);
 const profileDialogOpen = ref(false);
 const profileDialogAction = ref<ProfileDialogAction>("nickname");
 const profileDialogValue = ref("");
@@ -312,12 +315,19 @@ function handleProfileAction(action: string) {
     @update-account-form-field="updateAccountFormField"
   >
     <template #model-settings>
+      <div v-if="assistant.workspaceId" class="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <span class="text-sm text-muted-foreground">平台助手使用这里的文本模型。本机助手沿用电脑上的配置。</span>
+        <AppButton @click="devicesOpen = true">已连接的电脑</AppButton>
+        <AssistantProviders v-if="devicesOpen" :key="assistant.identityVersion" devices-only @close="devicesOpen = false" />
+      </div>
       <ModelSettingsSection
+        :key="String(workspaceId)"
         :model-type="modelType"
         :notify="message"
         :refresh-shell-session="refreshShellSession"
         :workspace-id="workspaceId"
         @change-model-type="changeModelType"
+        @text-model-changed="assistant.detect()"
       />
     </template>
   </SettingsPageView>

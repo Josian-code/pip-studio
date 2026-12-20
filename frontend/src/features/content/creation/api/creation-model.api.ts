@@ -113,7 +113,7 @@ export function listCreationWorkspaceModels(query: CreationWorkspaceModelQuery, 
   });
 }
 
-/** 读取用户在当前空间设置的角色默认模型，不回退托管模型，也不返回密钥。 */
+/** 按当前成员的来源选择读取角色默认模型，不返回密钥或在失败时切换服务。 */
 export function getDefaultCreationModel(query: { workspaceId: string; role: CreationModelRole }, signal?: AbortSignal) {
   return apiGet<CreationModelPreview>("/ai/creationModel/workspaceDefault", { query, signal });
 }

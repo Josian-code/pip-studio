@@ -97,7 +97,8 @@ export function usePlatformRuleReviewSubmissionRuntime(
       && !!snapshot.latestReviewId && snapshot.reviewCurrent
       && snapshot.officialReferenceLinked && snapshot.offlineRunLinked
       && (currentScene.deliveryAction === 'saveDraft' && snapshot.controlledDraftReceiptLinked
-        || currentScene.deliveryAction === 'submit' && snapshot.controlledSubmissionReceiptLinked)
+        || currentScene.deliveryAction === 'submit' && snapshot.controlledSubmissionReceiptLinked
+        || currentScene.deliveryAction === 'handoff' && snapshot.controlledHandoffReceiptLinked)
       && snapshot.localAdapterDeclared
       && !snapshot.emergencyDisabled && materialScopesPresent.value
       && !!reason.value.trim() && reason.value.trim().length <= 500

@@ -12,8 +12,7 @@ import {
   X,
 } from "lucide-vue-next";
 
-import type { NavGroup } from "@/app/config/navigation";
-import { StudioNavFallbackIcon } from "@/app/config/icons";
+import { resolveSidePanel } from "@/app/config/navigation";
 import type { ShellLayoutSession } from "../types";
 import { AccountPlatformMenuPanel } from "@/features/account";
 import {
@@ -34,14 +33,12 @@ import { appendQuery } from "@/shared/lib/query";
 
 interface AppMenuPanelProps {
   activeNavKey?: string | undefined;
-  navGroups?: NavGroup[] | undefined;
   routeQuery?: Record<string, unknown> | undefined;
   session?: ShellLayoutSession | undefined;
 }
 
 const props = withDefaults(defineProps<AppMenuPanelProps>(), {
   activeNavKey: "",
-  navGroups: () => [],
   routeQuery: () => ({}),
   session: () => ({ authenticated: false, user: null }),
 });
@@ -54,12 +51,9 @@ const emit = defineEmits<{
 const aiToolsCatalogStore = useAiToolsCatalogStore();
 const contentLibraryStore = useContentLibraryStore();
 const { draftsState } = storeToRefs(contentLibraryStore);
-const isSocialMediaMenu = computed(() => props.activeNavKey === appendQuery("/settings", { section: "accounts" }));
-const isProfileSettingsMenu = computed(() => props.activeNavKey === appendQuery("/settings", { section: "profile" }));
-const isDashboardMenu = computed(() => props.activeNavKey === "/dashboard");
-const isWorksMenu = computed(() => props.activeNavKey === "/drafts");
-const isAiToolsMenu = computed(() => props.activeNavKey === "/ai-tools");
-const isIdeasMenu = computed(() => props.activeNavKey === "/ideas");
+const panel = computed(() => resolveSidePanel(props.activeNavKey));
+const isRecentMenu = computed(() => panel.value.kind === "recent");
+const isAiToolsMenu = computed(() => panel.value.kind === "tools");
 const activeAiToolRoute = computed(() => normalizeAiToolRoute(props.routeQuery));
 const aiToolsSubmitPath = computed(() => buildAiToolSubmitDialogPath(activeAiToolRoute.value));
 const aiToolMenuSections = computed(() => aiToolsCatalogStore.menuSections);
@@ -175,9 +169,8 @@ const favoriteWorks = computed(() => {
 const favoriteWorksLoading = computed(() => draftsState.value.loading);
 const favoriteWorksError = computed(() => draftsState.value.error);
 
-async function loadRecentWorks(force = false) {
-  if (!isDashboardMenu.value || recentWorksLoading.value) return;
-  if (!force && recentWorks.value.length) return;
+async function loadRecentWorks() {
+  if (!isRecentMenu.value || recentWorksLoading.value) return;
   const requestId = ++recentWorksRequestId;
   recentWorksLoading.value = true;
   recentWorksError.value = "";
@@ -196,11 +189,13 @@ async function loadRecentWorks(force = false) {
 }
 
 watch(
-  isDashboardMenu,
-  (active) => {
-    if (active) {
-      loadRecentWorks();
-    }
+  [isRecentMenu, () => props.session.activeWorkspaceId],
+  ([active]) => {
+    recentWorksRequestId++;
+    recentWorks.value = [];
+    recentWorksError.value = "";
+    recentWorksLoading.value = false;
+    if (active) void loadRecentWorks();
   },
   { immediate: true }
 );
@@ -218,14 +213,25 @@ watch(
 </script>
 
 <template>
-  <aside class="studio-menu-area" aria-label="展开菜单">
+  <aside id="studio-side-panel" class="studio-menu-area" :aria-label="panel.title">
     <div class="studio-menu-area-head">
-      <strong class="studio-menu-area-brand">Pip Studio</strong>
+      <strong class="studio-menu-area-brand">{{ panel.title }}</strong>
+      <AppButton
+        v-if="isRecentMenu"
+        class="studio-dashboard-menu-refresh"
+        type="text"
+        size="icon"
+        aria-label="刷新最近创作"
+        :disabled="recentWorksLoading"
+        @click="loadRecentWorks()"
+      >
+        <RefreshCw />
+      </AppButton>
       <AppButton class="studio-menu-area-close" type="text" size="icon" aria-label="收起菜单" @click="emit('close')">
         <X />
       </AppButton>
     </div>
-    <AppMenu v-if="isProfileSettingsMenu" class="studio-model-menu-panel" aria-label="设置分类">
+    <AppMenu v-if="panel.kind === 'settings'" class="studio-model-menu-panel" aria-label="设置分类">
       <AppMenuItem
         v-for="item in settingsMenuItems"
         :key="item.key"
@@ -240,26 +246,12 @@ watch(
       </AppMenuItem>
     </AppMenu>
     <InspirationMenuPanel
-      v-else-if="isIdeasMenu"
+      v-else-if="panel.kind === 'ideas'"
       :workspace-id="session.activeWorkspaceId"
       @nav-click="emit('nav-click', $event)"
     />
-    <div v-else-if="isDashboardMenu" class="studio-dashboard-menu-panel">
+    <div v-else-if="isRecentMenu" class="studio-dashboard-menu-panel">
       <section class="studio-dashboard-menu-section" aria-label="最近创作记录">
-        <div class="studio-dashboard-menu-section-head">
-          <strong>最近创作</strong>
-          <AppButton
-            class="studio-dashboard-menu-refresh"
-            type="text"
-            size="icon"
-            aria-label="刷新最近创作"
-            :disabled="recentWorksLoading"
-            @click="loadRecentWorks(true)"
-          >
-            <RefreshCw />
-          </AppButton>
-        </div>
-
         <AppMenu v-if="recentWorks.length" class="studio-dashboard-menu-list" aria-label="最近创作记录">
           <AppMenuItem
             v-for="item in recentWorks"
@@ -279,14 +271,12 @@ watch(
         </AppMenu>
 
         <div v-else class="studio-dashboard-menu-empty" :class="{ loading: recentWorksLoading }">
-          <strong>{{ recentWorksLoading ? "正在加载" : "最近创作记录" }}</strong>
-          <p v-if="recentWorksLoading || recentWorksError">
-            {{
-              recentWorksLoading
-                ? "正在读取你的最近作品。"
-                : recentWorksError || "你最近创建或打开的作品会显示在这里。"
-            }}
-          </p>
+          <strong>{{ recentWorksLoading ? "正在加载" : recentWorksError ? "加载失败" : "暂无最近创作" }}</strong>
+          <p v-if="recentWorksError">{{ recentWorksError }}</p>
+          <AppButton v-else-if="!recentWorksLoading" type="text" @click="emit('nav-click', '/creation')">
+            <CirclePlus aria-hidden="true" />
+            开始创作
+          </AppButton>
         </div>
       </section>
 
@@ -294,12 +284,8 @@ watch(
         查看全部作品
       </AppButton>
     </div>
-    <div v-else-if="isWorksMenu" class="studio-dashboard-menu-panel studio-works-menu-panel">
+    <div v-else-if="panel.kind === 'favorites'" class="studio-dashboard-menu-panel studio-works-menu-panel">
       <section class="studio-dashboard-menu-section" aria-label="收藏作品">
-        <div class="studio-dashboard-menu-section-head">
-          <strong>收藏作品</strong>
-        </div>
-
         <AppMenu v-if="favoriteWorks.length" class="studio-dashboard-menu-list" aria-label="收藏作品列表">
           <AppMenuItem
             v-for="item in favoriteWorks"
@@ -330,7 +316,7 @@ watch(
         查看全部作品
       </AppButton>
     </div>
-    <AccountPlatformMenuPanel v-else-if="isSocialMediaMenu"
+    <AccountPlatformMenuPanel v-else-if="panel.kind === 'accounts'"
       :workspace-id="session.activeWorkspaceId" :route-query="routeQuery" @nav-click="emit('nav-click', $event)" />
     <div v-else-if="isAiToolsMenu" class="studio-ai-tools-menu-panel" aria-label="AI 工具菜单">
       <AppButton class="studio-ai-tools-submit" type="primary" @click="emit('nav-click', aiToolsSubmitPath)">
@@ -356,32 +342,5 @@ watch(
         </section>
       </AppMenu>
     </div>
-    <AppMenu v-else class="studio-menu-area-nav">
-      <template v-for="group in navGroups" :key="group.label || 'main'">
-        <div v-if="group.label" class="studio-menu-area-label">{{ group.label }}</div>
-        <AppMenuItem
-          v-for="item in group.items"
-          :key="item.key"
-          class="studio-menu-area-item"
-          :class="{ active: activeNavKey === item.key }"
-          :aria-current="activeNavKey === item.key ? 'page' : undefined"
-          @click="emit('nav-click', item.path)"
-        >
-          <span class="studio-menu-area-icon" aria-hidden="true">
-            <component
-              :is="
-                activeNavKey === item.key
-                  ? item.activeIcon || item.icon || StudioNavFallbackIcon
-                  : item.icon || StudioNavFallbackIcon
-              "
-            />
-          </span>
-          <span class="studio-menu-area-copy">
-            <strong>{{ item.label }}</strong>
-            <span>{{ item.note }}</span>
-          </span>
-        </AppMenuItem>
-      </template>
-    </AppMenu>
   </aside>
 </template>

@@ -28,7 +28,6 @@ import jakarta.validation.Validator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.core.env.Environment;
-import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -49,10 +48,6 @@ public class PlatformControlledDraftReceiptService {
     private static final String RUN_TYPE = "controlledDraftReceipt";
     /** 投稿受理的独立关联类型，不与草稿证据或平台审核结论混用。 */
     private static final String SUBMISSION_RUN_TYPE = "controlledSubmissionReceipt";
-    /** 本版受控投稿只在测试协议下采集。 */
-    private static final String REVIEW_PLATFORM = "test_review";
-    /** 本版受控投稿执行器标识。 */
-    private static final String REVIEW_ADAPTER = "test_review_adapter";
     /** 管理端单页最大记录数。 */
     private static final int MAX_PAGE_SIZE = 50;
     /** 无外部网络动作的短事务超时，单位秒。 */
@@ -91,14 +86,17 @@ public class PlatformControlledDraftReceiptService {
         return submissionRef(recordRow(actor, form, SUBMISSION_RUN_TYPE), form.workspaceId());
     }
 
+    @Transactional(rollbackFor = Exception.class, timeout = TRANSACTION_TIMEOUT_SECONDS)
+    public PlatformControlledSubmissionReceiptDTO recordHandoff(CurrentUserIdentity actor,
+            PlatformControlledSubmissionReceiptForm form) {
+        return handoffRef(recordRow(actor, form, ControlledDelivery.HANDOFF_RUN), form.workspaceId());
+    }
+
     private TbPlatformValidationRun recordRow(CurrentUserIdentity actor, PlatformControlledReceiptRequest form,
             String runType) {
         permissions.require(actor, SOCIAL_PLATFORM_READ, SOCIAL_PLATFORM_EVIDENCE_EDIT);
         if (form == null || !validator.validate(form).isEmpty()) {
             throw new BusinessException(Code.PARAM_VERIFY_FAILED);
-        }
-        if (SUBMISSION_RUN_TYPE.equals(runType) && !environment.acceptsProfiles(Profiles.of("test & !prod"))) {
-            throw new BusinessException(Code.PLATFORM_VALIDATION_RUN_INVALID);
         }
         workspaces.requirePermission(form.workspaceId(), actor.userId(), WorkspacePermissionEnum.PUBLISH_READ);
         String inputHash = DigestUtil.sha256Hex(JsonPayloads.toJsonString(form));
@@ -116,19 +114,24 @@ public class PlatformControlledDraftReceiptService {
                 || !Objects.equals(scene.getSceneKey(), rule.sceneKey())
                 || !Objects.equals(rule.version(), form.expectedRuleVersion())
                 || !Objects.equals(rule.ruleHash(), form.expectedRuleHash())
+                || !ControlledDelivery.runType(scene.getDeliveryAction()).equals(runType)
                 || SUBMISSION_RUN_TYPE.equals(runType)
-                    && (!REVIEW_PLATFORM.equals(scene.getPlatformKey())
-                        || !REVIEW_ADAPTER.equals(rule.spec().adapterKey()))) {
+                    && !ControlledDelivery.supportsSubmission(scene.getPlatformKey(), rule.spec().adapterKey(), environment)
+                || ControlledDelivery.HANDOFF_RUN.equals(runType)
+                    && !ControlledDelivery.localHandoff(scene.getPlatformKey(), rule.spec().adapterKey())) {
             throw new BusinessException(Code.PLATFORM_VERSION_CONFLICT);
         }
-        var evidence = SUBMISSION_RUN_TYPE.equals(runType)
+        var evidence = ControlledDelivery.HANDOFF_RUN.equals(runType)
+                ? publishEvidence.inspectHandoff(actor, form.workspaceId(), form.attemptId(),
+                        form.ruleBundleId(), form.expectedRuleHash())
+                : SUBMISSION_RUN_TYPE.equals(runType)
                 ? publishEvidence.inspectSubmission(actor, form.workspaceId(), form.attemptId(),
                         form.ruleBundleId(), form.expectedRuleHash())
                 : publishEvidence.inspect(actor, form.workspaceId(), form.attemptId(),
                         form.ruleBundleId(), form.expectedRuleHash());
         var grant = grants.evidenceReference(actor, form.workspaceId(), form.testGrantId());
         if (!Objects.equals(evidence.testGrantId(), form.testGrantId())
-                || evidence.testGrantEffectCheckedAtUtc() == null
+                || evidence.grantCheckedAtUtc() == null
                 || evidence.adapterVersion() == null || evidence.adapterVersion() <= 0
                 || !Objects.equals(evidence.workspaceId(), form.workspaceId())
                 || !Objects.equals(evidence.platformKey(), scene.getPlatformKey())
@@ -142,7 +145,7 @@ public class PlatformControlledDraftReceiptService {
                 || !Objects.equals(grant.ruleVersion(), rule.version())
                 || !Objects.equals(grant.adapterKey(), evidence.adapterKey())
                 || !Objects.equals(grant.deliveryAction(), evidence.deliveryAction())
-                || !grant.validUntil().isAfter(evidence.testGrantEffectCheckedAtUtc())) {
+                || !grant.validUntil().isAfter(evidence.grantCheckedAtUtc())) {
             throw new BusinessException(Code.PUBLISH_DELIVERY_EVIDENCE_INVALID);
         }
         var row = new TbPlatformValidationRun();
@@ -178,7 +181,8 @@ public class PlatformControlledDraftReceiptService {
                     "原请求键或正式回执已有受控登记，请按原请求键回查");
         }
         audit.recordSystemAction(actor.userId(), "platform_validation_run", row.getId(),
-                SUBMISSION_RUN_TYPE.equals(runType) ? "socialPlatform.rule.recordControlledSubmissionReceipt"
+                ControlledDelivery.HANDOFF_RUN.equals(runType) ? "socialPlatform.rule.recordControlledHandoffReceipt"
+                        : SUBMISSION_RUN_TYPE.equals(runType) ? "socialPlatform.rule.recordControlledSubmissionReceipt"
                         : "socialPlatform.rule.recordControlledDraftReceipt",
                 "missing", runType, "succeeded",
                 String.valueOf(Code.SUCCESS.getCode()), JsonPayloads.objectNode()
@@ -206,6 +210,11 @@ public class PlatformControlledDraftReceiptService {
     public PlatformControlledSubmissionReceiptDTO submissionByRequest(CurrentUserIdentity actor,
             Long workspaceId, String requestId) {
         return submissionRef(byRequestRow(actor, workspaceId, requestId), workspaceId);
+    }
+
+    public PlatformControlledSubmissionReceiptDTO handoffByRequest(CurrentUserIdentity actor,
+            Long workspaceId, String requestId) {
+        return handoffRef(byRequestRow(actor, workspaceId, requestId), workspaceId);
     }
 
     private TbPlatformValidationRun byRequestRow(CurrentUserIdentity actor, Long workspaceId, String requestId) {
@@ -243,6 +252,13 @@ public class PlatformControlledDraftReceiptService {
                 .map(row -> submissionRef(row, workspaceId)).toList(), result.getTotalCount());
     }
 
+    public PageResponseVO<PlatformControlledSubmissionReceiptDTO> handoffPage(CurrentUserIdentity actor,
+            Long workspaceId, String sceneKey, Long ruleBundleId, int page, int size) {
+        var rows = pageRows(actor, workspaceId, sceneKey, ruleBundleId, page, size, ControlledDelivery.HANDOFF_RUN);
+        return new PageResponseVO<>(rows.getRecords().stream()
+                .map(row -> handoffRef(row, workspaceId)).toList(), rows.getTotalCount());
+    }
+
     private PageResponseVO<TbPlatformValidationRun> pageRows(CurrentUserIdentity actor, Long workspaceId,
             String sceneKey, Long ruleBundleId, int page, int size, String runType) {
         permissions.require(actor, SOCIAL_PLATFORM_READ);
@@ -274,7 +290,15 @@ public class PlatformControlledDraftReceiptService {
     }
 
     private PlatformControlledSubmissionReceiptDTO submissionRef(TbPlatformValidationRun row, Long workspaceId) {
-        var evidence = evidence(row, workspaceId, SUBMISSION_RUN_TYPE, "submit", "accepted");
+        return deliveryRef(row, evidence(row, workspaceId, SUBMISSION_RUN_TYPE, "submit", "accepted"));
+    }
+
+    private PlatformControlledSubmissionReceiptDTO handoffRef(TbPlatformValidationRun row, Long workspaceId) {
+        return deliveryRef(row, evidence(row, workspaceId, ControlledDelivery.HANDOFF_RUN, "handoff", "handedOff"));
+    }
+
+    private PlatformControlledSubmissionReceiptDTO deliveryRef(TbPlatformValidationRun row,
+            PublishDeliveryEvidenceDTO evidence) {
         return new PlatformControlledSubmissionReceiptDTO(row.getId(), row.getRequestId(), row.getWorkspaceId(),
                 row.getSceneKey(), row.getRuleBundleId(), row.getRuleHash(), row.getRuleVersion(),
                 row.getSceneVersion(), row.getTestGrantId(), evidence, row.getCreateTime());
@@ -301,7 +325,7 @@ public class PlatformControlledDraftReceiptService {
                     || !Objects.equals(evidence.testGrantId(), row.getTestGrantId())
                     || !Objects.equals(evidence.adapterKey(), row.getAdapterKey())
                     || !Objects.equals(evidence.adapterVersion(), row.getAdapterVersion())
-                    || evidence.testGrantEffectCheckedAtUtc() == null || evidence.receivedTime() == null
+                    || evidence.grantCheckedAtUtc() == null || evidence.receivedTime() == null
                     || !action.equals(evidence.deliveryAction())
                     || !receiptType.equals(evidence.receiptType())) {
                 throw new BusinessException(Code.PLATFORM_VALIDATION_RUN_INVALID);

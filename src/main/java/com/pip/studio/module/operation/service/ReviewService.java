@@ -73,6 +73,11 @@ public class ReviewService {
 
     @Transactional(rollbackFor = Exception.class)
     public TbReviewInsight createReviewInsight(WorkspaceRequestContext context, ReviewInsightCreateForm request) {
+        return recordInsight(context, request, null);
+    }
+
+    // 仅由运营工作区完成作品组授权后传入，通用登记接口不能自行指定分组。
+    TbReviewInsight recordInsight(WorkspaceRequestContext context, ReviewInsightCreateForm request, Long groupId) {
         requireWorkspaceMember(context);
         PublishPackageRefDTO publishPackage = requirePublishPackage(context.getWorkspaceId(), request.getPublishPackageId());
         PublishAttemptRefDTO publishAttempt = requirePublishAttempt(context.getWorkspaceId(), request.getPublishAttemptId());
@@ -99,6 +104,7 @@ public class ReviewService {
         }
 
         TbReviewInsight insight = new TbReviewInsight();
+        insight.setOperationGroupId(groupId);
         insight.setWorkspaceId(context.getWorkspaceId());
         insight.setContentItemId(contentItemId);
         insight.setTopicIdeaId(topicIdeaId);

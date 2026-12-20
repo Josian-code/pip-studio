@@ -34,6 +34,9 @@ public class DashboardPageVO {
     @Schema(description = "作品列表")
     JsonNode works;
 
+    @Schema(description = "可继续打开或引用的近期中立作品摘要，独立于文章分页")
+    JsonNode recentWorks;
+
     @Schema(description = "草稿列表")
     JsonNode drafts;
 

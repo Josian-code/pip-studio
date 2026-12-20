@@ -66,6 +66,7 @@ public class TextModelRuntimeService {
     private final ModelProfileService modelProfileService;
     private final AuditLogService auditLogService;
     private final TextModelClient textModelClient;
+    private final LocalModelNetwork network;
 
     /**
      * 策略模型角色标识。
@@ -233,12 +234,18 @@ public class TextModelRuntimeService {
 
     /** 执行已经确认的空间模型版本，不读取后来变更的角色默认，不回退托管服务。 */
     public TextModelInvocationDTO invokeFrozenText(WorkspaceRequestContext context, WorkspaceTextStepInputDTO input) {
+        return invokeFrozenText(context, input, null);
+    }
+
+    /** 助手可在固定配置版本上增量输出，复用相同的调用观测与审计。 */
+    public TextModelInvocationDTO invokeFrozenText(WorkspaceRequestContext context, WorkspaceTextStepInputDTO input,
+                                                   Consumer<String> chunks) {
         WorkspaceRequestContext checked = requireContext(context, true);
         var model = input.model();
         var profile = modelProfileService.resolveFrozenTextProfilePayload(checked.getWorkspaceId(),
                 model.configurationId(), model.configurationVersion());
         return executeProfile(checked, model.role().getValue(), profile, input.systemPrompt(), input.userPrompt(),
-                input.temperature(), input.maxOutputTokens(), input.timeoutSeconds(), false, null, Boolean.TRUE.equals(input.webSearch()));
+                input.temperature(), input.maxOutputTokens(), input.timeoutSeconds(), chunks != null, chunks, Boolean.TRUE.equals(input.webSearch()));
     }
 
     private TextModelInvocationDTO executeProfile(WorkspaceRequestContext checked, String role, ObjectNode profile,
@@ -263,9 +270,9 @@ public class TextModelRuntimeService {
         String failureReason = "";
         String status = STATUS_FAILED;
         try {
-            TextModelCallResultDTO result = stream
+            TextModelCallResultDTO result = network.call(checked, () -> stream
                     ? textModelClient.streamText(request, chunkConsumer, evidence::set)
-                    : textModelClient.invokeText(request, evidence::set);
+                    : textModelClient.invokeText(request, evidence::set));
             evidence.set(result.evidence());
             String reply = stream ? result.reply() : ModelProfilePayloads.text(result.reply()).strip();
             if (reply == null || reply.isBlank()) {

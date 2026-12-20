@@ -155,7 +155,7 @@ public final class WechatDraftDeliveryExecutor implements PublishDeliveryExecuto
                         credential.getWechatAppId(), credential.getWechatSecret(),
                         text(fields, "title"), text(fields, "content"),
                         text(fields, "digest"), cover,
-                        text(fields, "author", credential.getWechatAuthor()),
+                        text(fields, "author"),
                         inlineImages, credentialContext(credential)), callGuard, effectGuard);
             } finally {
                 delete(inlineImages.stream().map(WechatInlineImage::imagePath).toList());
@@ -240,24 +240,7 @@ public final class WechatDraftDeliveryExecutor implements PublishDeliveryExecuto
     }
 
     private ImmutableImageDeliveryDTO verifiedImage(PublishDeliveryRequestDTO request, JsonNode item) {
-        if (!item.isObject() || item.size() != 6 || !item.path("assetId").isIntegralNumber()
-                || !item.path("assetId").canConvertToLong() || item.path("assetId").longValue() <= 0
-                || !item.path("checksum").isTextual()) {
-            throw new BusinessException(Code.PUBLISH_PLAN_DATA_INVALID);
-        }
-        var context = WorkspaceRequestContext.builder().workspaceId(request.workspaceId())
-                .operatorUserId(request.operatorUserId()).build();
-        var result = immutableImageService.materializeForDelivery(context,
-                item.path("assetId").longValue(), item.path("checksum").textValue());
-        var image = result.image();
-        if (!image.contentType().equals(item.path("contentType").asText())
-                || image.sizeBytes() != item.path("sizeBytes").asLong(-1)
-                || image.width() != item.path("width").asInt(-1)
-                || image.height() != item.path("height").asInt(-1)) {
-            immutableImageService.releaseDeliveryFile(result.path());
-            throw new BusinessException(Code.PUBLISH_PLAN_DATA_INVALID, "发布图片原字节或规格已改变");
-        }
-        return result;
+        return FrozenDeliveryImage.read(immutableImageService, request, item);
     }
 
     private String imageSource(Long assetId) {
@@ -271,11 +254,6 @@ public final class WechatDraftDeliveryExecutor implements PublishDeliveryExecuto
     private String firstText(JsonNode node, String first, String second) {
         String value = text(node, first);
         return value.isBlank() ? text(node, second) : value;
-    }
-
-    private String text(JsonNode node, String field, String fallback) {
-        String value = text(node, field);
-        return value.isBlank() ? (fallback == null ? "" : fallback) : value;
     }
 
     private String response(WechatDraftCreationResult result) {

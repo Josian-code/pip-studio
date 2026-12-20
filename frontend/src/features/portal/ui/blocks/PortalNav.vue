@@ -33,7 +33,7 @@ const userMenuItems: PortalUserMenuItem[] = [
   { label: "设置", path: "/settings?section=profile" },
   { label: "账户", path: "/settings?section=accounts" },
   { label: "社交媒体", path: "/settings?section=accounts" },
-  { label: "运营", path: "/tasks" },
+  { label: "运营", path: "/operation/overview" },
   { label: "订阅", path: "/settings?section=models" },
   { label: "登出", action: "logout", danger: true },
 ];

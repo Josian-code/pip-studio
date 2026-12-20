@@ -53,7 +53,7 @@ public class PlatformIntegrationSubmissionService {
     /** 测试设备分类；不存设备指纹或设备令牌。 */
     private static final Set<String> DEVICES = Set.of("serverWorker", "webClient", "mobileClient");
     /** 观察声明，不作为平台回执状态。 */
-    private static final Set<String> CLAIMS = Set.of("draftVisible", "submissionVisible", "rejected", "unresolved");
+    private static final Set<String> CLAIMS = Set.of("draftVisible", "submissionVisible", "handoffReported", "rejected", "unresolved");
     /** 受控证据库的不透明引用格式，不允许直接外部 URL、路径或查询参数。 */
     private static final Pattern REFERENCE = Pattern.compile("[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}");
     /** 只读恢复接受标准 UUID 及历史少一段的原键；不改写持久化身份或摘要。 */
@@ -111,8 +111,8 @@ public class PlatformIntegrationSubmissionService {
         }
         var observed = observations.selectById(form.observationRunId());
         String action = scene.getDeliveryAction();
-        String successType = "submit".equals(action) ? SUBMISSION : DRAFT;
-        if (!Set.of("saveDraft", "submit").contains(action)
+        String successType = ControlledDelivery.runType(action);
+        if (!Set.of("saveDraft", "submit", "handoff").contains(action)
                 || observed == null || !Set.of(successType, OUTCOME).contains(observed.getRunType())
                 || !Boolean.FALSE.equals(observed.getPassed())
                 || !Objects.equals(observed.getWorkspaceId(), form.workspaceId())
@@ -124,6 +124,8 @@ public class PlatformIntegrationSubmissionService {
                 || !Objects.equals(observed.getAdapterKey(), rule.spec().adapterKey())
                 || observed.getAttemptId() == null || observed.getPlatformAccountId() == null
                 || observed.getTestGrantId() == null || observed.getReceiptId() == null
+                || "handoffReported".equals(form.reportedOutcome())
+                    && !ControlledDelivery.HANDOFF_RUN.equals(observed.getRunType())
                 || "draftVisible".equals(form.reportedOutcome()) && !DRAFT.equals(observed.getRunType())
                 || "submissionVisible".equals(form.reportedOutcome())
                     && !SUBMISSION.equals(observed.getRunType())) {
@@ -225,7 +227,7 @@ public class PlatformIntegrationSubmissionService {
             int minAdapterVersion, int maxAdapterVersion,
             PlatformIntegrationSubmissionForm form) {
         try {
-            if (DRAFT.equals(row.getRunType()) || SUBMISSION.equals(row.getRunType())) {
+            if (Set.of(DRAFT, SUBMISSION, ControlledDelivery.HANDOFF_RUN).contains(row.getRunType())) {
                 var evidence = mapper.readValue(row.getResultJson(), PublishDeliveryEvidenceDTO.class);
                 if (!Objects.equals(evidence.platformKey(), platformKey)
                         || !Objects.equals(evidence.workspaceId(), row.getWorkspaceId())
@@ -242,9 +244,9 @@ public class PlatformIntegrationSubmissionService {
                         || row.getAdapterVersion() == null
                         || row.getAdapterVersion() < minAdapterVersion
                         || row.getAdapterVersion() > maxAdapterVersion
-                        || evidence.receivedTime() == null || evidence.testGrantEffectCheckedAtUtc() == null
+                        || evidence.receivedTime() == null || evidence.grantCheckedAtUtc() == null
                         || !action.equals(evidence.deliveryAction())
-                        || !("submit".equals(action) ? "accepted" : "draftSaved").equals(evidence.receiptType())) {
+                        || !ControlledDelivery.receiptType(action).equals(evidence.receiptType())) {
                     throw new BusinessException(Code.PLATFORM_VALIDATION_RUN_INVALID);
                 }
             } else {
@@ -283,7 +285,7 @@ public class PlatformIntegrationSubmissionService {
 
     private PlatformIntegrationSubmissionDTO ref(TbPlatformIntegrationSubmission row, Long workspaceId) {
         if (row == null || !Objects.equals(row.getWorkspaceId(), workspaceId)
-                || !Set.of(DRAFT, SUBMISSION, OUTCOME).contains(row.getObservationType())
+                || !Set.of(DRAFT, SUBMISSION, ControlledDelivery.HANDOFF_RUN, OUTCOME).contains(row.getObservationType())
                 || row.getCreateTime() == null) {
             throw new BusinessException(Code.PLATFORM_VALIDATION_RUN_INVALID);
         }

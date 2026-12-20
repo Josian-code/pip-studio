@@ -405,4 +405,115 @@ CREATE INDEX IF NOT EXISTS idx_tb_metric_source_workspace_account ON tb_metric_s
 
 CREATE INDEX IF NOT EXISTS idx_tb_review_insight_workspace_status ON tb_review_insight (f_workspace_id, f_status, f_update_time DESC);
 
+
+CREATE TABLE IF NOT EXISTS tb_operation_post (
+    f_id bigint NOT NULL PRIMARY KEY,
+    f_workspace_id bigint NOT NULL,
+    f_account_id bigint NOT NULL,
+    f_identity_version integer NOT NULL,
+    f_platform_key varchar(64) NOT NULL,
+    f_external_id varchar(200),
+    f_original_url varchar(1500),
+    f_url_hash varchar(64),
+    f_group_id bigint NOT NULL,
+    f_content_item_id bigint,
+    f_view_kind varchar(16) NOT NULL,
+    f_create_user_id bigint NOT NULL,
+    f_update_user_id bigint NOT NULL,
+    f_version bigint NOT NULL DEFAULT 0,
+    f_create_time timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    f_update_time timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+COMMENT ON TABLE tb_operation_post IS '账号运营中的平台作品，仅用于复盘，不代表平台官方公开回执';
+COMMENT ON COLUMN tb_operation_post.f_id IS '主键 ID';
+COMMENT ON COLUMN tb_operation_post.f_workspace_id IS '所属空间';
+COMMENT ON COLUMN tb_operation_post.f_account_id IS '运营账号 ID';
+COMMENT ON COLUMN tb_operation_post.f_identity_version IS '账号身份版本，换目标后隔离历史';
+COMMENT ON COLUMN tb_operation_post.f_platform_key IS '实际分发平台标识';
+COMMENT ON COLUMN tb_operation_post.f_external_id IS '平台作品稳定标识，含子作品编号';
+COMMENT ON COLUMN tb_operation_post.f_original_url IS '用户确认的原文链接，保留业务参数';
+COMMENT ON COLUMN tb_operation_post.f_url_hash IS '规范化原文链接摘要';
+COMMENT ON COLUMN tb_operation_post.f_group_id IS '复盘作品组，默认独立，用户明确建立同稿关联';
+COMMENT ON COLUMN tb_operation_post.f_content_item_id IS '可选的站内作品 ID';
+COMMENT ON COLUMN tb_operation_post.f_view_kind IS '累计消费指标口径 read 阅读、watch 观看、play 播放';
+COMMENT ON COLUMN tb_operation_post.f_create_user_id IS '登记人 ID';
+COMMENT ON COLUMN tb_operation_post.f_update_user_id IS '最后修改人 ID';
+COMMENT ON COLUMN tb_operation_post.f_version IS '并发版本';
+COMMENT ON COLUMN tb_operation_post.f_create_time IS '创建时间';
+COMMENT ON COLUMN tb_operation_post.f_update_time IS '修改时间';
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_operation_post_external
+    ON tb_operation_post (f_workspace_id, f_account_id, f_identity_version, f_external_id) WHERE f_external_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uk_operation_post_link
+    ON tb_operation_post (f_workspace_id, f_account_id, f_identity_version, f_url_hash) WHERE f_url_hash IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_operation_post_group ON tb_operation_post (f_workspace_id, f_group_id);
+CREATE INDEX IF NOT EXISTS idx_operation_post_content ON tb_operation_post (f_workspace_id, f_content_item_id) WHERE f_content_item_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS tb_operation_snapshot (
+    f_id bigint NOT NULL PRIMARY KEY,
+    f_workspace_id bigint NOT NULL,
+    f_account_id bigint NOT NULL,
+    f_identity_version integer NOT NULL,
+    f_post_id bigint,
+    f_metric_source_id bigint NOT NULL,
+    f_observed_on date NOT NULL,
+    f_published_on date,
+    f_title varchar(300),
+    f_views bigint,
+    f_likes bigint,
+    f_comments bigint,
+    f_shares bigint,
+    f_favorites bigint,
+    f_followers bigint,
+    f_revoked boolean NOT NULL DEFAULT false,
+    f_create_user_id bigint NOT NULL,
+    f_update_user_id bigint NOT NULL,
+    f_version bigint NOT NULL DEFAULT 0,
+    f_create_time timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    f_update_time timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+COMMENT ON TABLE tb_operation_snapshot IS '平台作品或粉丝的日末累计观测，同日修订保留旧值，撤销整批后按有效版本回退';
+COMMENT ON COLUMN tb_operation_snapshot.f_id IS '主键 ID';
+COMMENT ON COLUMN tb_operation_snapshot.f_workspace_id IS '所属空间';
+COMMENT ON COLUMN tb_operation_snapshot.f_account_id IS '运营账号 ID';
+COMMENT ON COLUMN tb_operation_snapshot.f_identity_version IS '账号身份版本，换目标后隔离历史';
+COMMENT ON COLUMN tb_operation_snapshot.f_post_id IS '平台作品 ID，空表示账号粉丝观测';
+COMMENT ON COLUMN tb_operation_snapshot.f_metric_source_id IS '指标来源及录入批次 ID';
+COMMENT ON COLUMN tb_operation_snapshot.f_observed_on IS '累计数据截至日，按北京时间统计';
+COMMENT ON COLUMN tb_operation_snapshot.f_published_on IS '平台作品公开日，按北京时间统计';
+COMMENT ON COLUMN tb_operation_snapshot.f_title IS '当次报表所载作品标题';
+COMMENT ON COLUMN tb_operation_snapshot.f_views IS '累计阅读、观看或播放次数，口径见作品，空表示未知';
+COMMENT ON COLUMN tb_operation_snapshot.f_likes IS '累计点赞数，空表示未知';
+COMMENT ON COLUMN tb_operation_snapshot.f_comments IS '累计评论数，空表示未知';
+COMMENT ON COLUMN tb_operation_snapshot.f_shares IS '累计分享数，空表示未知';
+COMMENT ON COLUMN tb_operation_snapshot.f_favorites IS '累计收藏数，空表示未知';
+COMMENT ON COLUMN tb_operation_snapshot.f_followers IS '累计粉丝数，空表示未知';
+COMMENT ON COLUMN tb_operation_snapshot.f_revoked IS '来源批次已撤销';
+COMMENT ON COLUMN tb_operation_snapshot.f_create_user_id IS '登记人 ID';
+COMMENT ON COLUMN tb_operation_snapshot.f_update_user_id IS '最后修改人 ID';
+COMMENT ON COLUMN tb_operation_snapshot.f_version IS '并发版本';
+COMMENT ON COLUMN tb_operation_snapshot.f_create_time IS '创建时间';
+COMMENT ON COLUMN tb_operation_snapshot.f_update_time IS '修改时间';
+
+ALTER TABLE tb_operation_snapshot
+    ADD COLUMN IF NOT EXISTS f_content_type varchar(16),
+    ADD COLUMN IF NOT EXISTS f_category varchar(40);
+COMMENT ON COLUMN tb_operation_snapshot.f_content_type IS '本次标注的作品形式 article、image、video、audio 或 unknown，空值沿用最近标注';
+COMMENT ON COLUMN tb_operation_snapshot.f_category IS '本次标注的作品主题，空值沿用最近标注，未分类表示清除标注';
+
+CREATE INDEX IF NOT EXISTS idx_operation_snapshot_effective
+    ON tb_operation_snapshot (f_workspace_id, f_post_id, f_observed_on DESC, f_id DESC)
+    WHERE NOT f_revoked AND f_post_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_operation_snapshot_followers
+    ON tb_operation_snapshot (f_workspace_id, f_account_id, f_identity_version, f_observed_on DESC, f_id DESC)
+    WHERE NOT f_revoked AND f_post_id IS NULL;
+CREATE INDEX IF NOT EXISTS idx_operation_snapshot_batch ON tb_operation_snapshot (f_workspace_id, f_metric_source_id);
+
+ALTER TABLE tb_review_insight ADD COLUMN IF NOT EXISTS f_operation_group_id bigint;
+COMMENT ON COLUMN tb_review_insight.f_operation_group_id IS '运营作品组 ID，复盘由服务端校验可见性后绑定';
+CREATE INDEX IF NOT EXISTS idx_review_operation_group
+    ON tb_review_insight (f_workspace_id, f_operation_group_id, f_id DESC) WHERE f_operation_group_id IS NOT NULL AND f_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_metric_operation_batch
+    ON tb_metric_source (f_workspace_id, f_id DESC) WHERE f_metric_scope = 'analyticsBatch' AND f_deleted = 0;
+
 COMMIT;

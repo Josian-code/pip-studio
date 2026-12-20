@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { AppSelect, AppTextarea } from "@/shared/ui";
-import { ARTICLE_WRITING_OPTIONS } from "../lib/articleWriting";
+import { ARTICLE_WRITING_OPTIONS, articleWritingHint } from "../lib/articleWriting";
 
 const props = defineProps<{ value: string | null; inherited?: string; disabled?: boolean }>();
 const emit = defineEmits<{ "update:value": [value: string | null] }>();
@@ -25,6 +25,7 @@ function choose(value: unknown) {
 <template>
   <div class="grid gap-3">
     <AppSelect :value="selected" :options="options" :disabled="disabled" aria-label="文章写法" @update:value="choose" />
+    <p class="text-[13px] leading-5 text-studio-secondary">{{ articleWritingHint(selected === 'inherit' ? inherited : selected) }}</p>
     <AppTextarea v-if="selected === 'custom'" :value="value ?? inherited ?? ''" :rows="4" :maxlength="8000"
       :disabled="disabled" aria-label="自定义写法或大纲" placeholder="写下组织方式或已有大纲，例如：先给结论，再用两个真实案例解释，最后给出操作清单。"
       @update:value="emit('update:value', $event)" />

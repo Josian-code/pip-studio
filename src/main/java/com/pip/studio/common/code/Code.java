@@ -284,12 +284,24 @@ public enum Code implements BaseCode {
     METRIC_SOURCE_NOT_FOUND(18021, "指标来源不存在"),
     ATTRIBUTION_LINK_NOT_FOUND(18022, "归因链路不存在"),
     REVIEW_INSIGHT_NOT_FOUND(18031, "复盘洞察不存在"),
+    ANALYTICS_INVALID(18041, "请核对账号、作品和统计日期"),
+    ANALYTICS_PREVIEW_EXPIRED(18042, "报表预览已过期，请重新选择文件"),
+    ANALYTICS_CONFLICT(18043, "作品或数据已变化，请刷新后重新核对"),
+    ANALYTICS_IMPORT_FAILED(18044, "报表导入失败，未写入本批数据，请重新预览后导入"),
 
     /**
      * 19:agent 助手、会话和对话入口。
      */
     ASSISTANT_PARAM_INVALID(19001, "助手请求参数不完整"),
     ASSISTANT_STREAM_FAILED(19002, "助手输出失败"),
+    // 智能助手会话、授权及本地设备。
+    ASSISTANT_SESSION_INVALID(19003, "对话已清除或不在当前空间，请重新选择"),
+    ASSISTANT_REQUEST_CONFLICT(19004, "同一请求已提交，请查看原对话"),
+    ASSISTANT_TURN_ACTIVE(19005, "请等待上一条回复完成或先停止"),
+    ASSISTANT_DEVICE_UNAVAILABLE(19006, "这台电脑或所选助手暂不可用，请检查连接和授权"),
+    ASSISTANT_PAIR_INVALID(19007, "配对已失效，请重新生成配对码"),
+    ASSISTANT_AGENT_FAILED(19008, "本机助手未能完成请求，请在电脑上检查登录和配置"),
+    ASSISTANT_SCOPE_CHANGED(19009, "引用或发送目标已变化，请重新检查后发送"),
 
     /**
      * 20:ai 模型配置、模型调用和图片生成。

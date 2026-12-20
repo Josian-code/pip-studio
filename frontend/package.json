@@ -24,6 +24,7 @@
     "audit:final": "node scripts/audit-final-normalization.mjs",
     "generate:portal-assets": "node scripts/generate-portal-assets.mjs",
     "generate:work-cover-presets": "node scripts/generate-work-cover-presets.mjs",
+    "test:connector": "node --test scripts/connector.test.mjs",
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {

@@ -39,7 +39,26 @@ public record CreativeRequirementsDTO(
         @Valid @JsonInclude(JsonInclude.Include.NON_NULL)
         @Schema(description = "本次文字或图片表达偏好，逐字段继承账号；空字符串明确清空，不写回账号")
         MediaPreferences mediaPreferences,
-        @JsonInclude(JsonInclude.Include.NON_NULL) @PositiveOrZero @Max(20) Integer articleImageCount) {
+        @JsonInclude(JsonInclude.Include.NON_NULL) @PositiveOrZero @Max(20) Integer articleImageCount,
+        @Valid @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(description = "图片工作稿标题、配文与逐页短句") GalleryPlan galleryPlan) {
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record GalleryPlan(@Size(max = 1000) String title, @Size(max = 8000) String caption,
+                              @Size(max = 20) List<@jakarta.validation.constraints.NotNull @Size(max = 160) String> pages) {
+        public GalleryPlan {
+            pages = pages == null ? List.of() : List.copyOf(pages);
+        }
+    }
+
+    public CreativeRequirementsDTO(String positioning, String audience, String domain, String languageTag, String writingPersona,
+            String writingStyle, String visualStyle, String tone, String notes, List<String> topics, List<String> avoidTerms,
+            List<String> mustPreserve, Integer widthPx, Integer heightPx, Integer imageCount, Boolean requestTranscript,
+            Integer targetWords, Integer paragraphCount, MediaPreferences mediaPreferences, Integer articleImageCount) {
+        this(positioning, audience, domain, languageTag, writingPersona, writingStyle, visualStyle, tone, notes, topics,
+                avoidTerms, mustPreserve, widthPx, heightPx, imageCount, requestTranscript, targetWords, paragraphCount,
+                mediaPreferences, articleImageCount, null);
+    }
+
     public CreativeRequirementsDTO(String positioning, String audience, String domain, String languageTag, String writingPersona,
             String writingStyle, String visualStyle, String tone, String notes, List<String> topics, List<String> avoidTerms,
             List<String> mustPreserve, Integer widthPx, Integer heightPx, Integer imageCount, Boolean requestTranscript,

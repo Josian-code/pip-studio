@@ -9,6 +9,7 @@ import lombok.Data;
 @Data
 @Schema(name = "ModelConnectionTestForm", description = "文本模型连通性测试请求")
 public class ModelConnectionTestForm {
+    private Long workspaceId;
 
     @Schema(description = "模型类型")
     private String type;

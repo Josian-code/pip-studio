@@ -1,0 +1,376 @@
+.pip-chat,
+.pip-options,
+.pip-device,
+.pip-result,
+.pip-entry {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 12px;
+  color: var(--studio-ui-text);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.pip-chat {
+  width: 100%;
+  min-height: 0;
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.pip-chat-home {
+  max-width: 940px;
+  padding: 18px 22px;
+  border: 1px solid rgb(29 29 31 / 10%);
+  border-radius: 24px;
+  background: var(--studio-ui-surface);
+  box-shadow: 0 18px 54px rgb(45 38 82 / 9%);
+}
+
+.pip-chat-panel {
+  flex: 1;
+  padding: 0 14px 16px;
+  overflow-y: auto;
+}
+
+.pip-chat-panel .pip-chat-tools,
+.pip-chat-panel .pip-write {
+  flex-shrink: 0;
+}
+
+.pip-chat-panel .pip-citations {
+  max-height: min(125px, 18dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.pip-chat-tools,
+.pip-compose,
+.pip-author,
+.pip-actions,
+.pip-device-head,
+.pip-citations,
+.pip-scopes {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.pip-chat-tools {
+  justify-content: space-between;
+}
+
+.pip-chat-tools button,
+.pip-compose button,
+.pip-citations button,
+.pip-link,
+.pip-scopes button {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--studio-ui-text-secondary);
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.pip-chat-tools button:first-child {
+  max-width: 62%;
+}
+
+.pip-chat-tools button:hover,
+.pip-compose button:hover,
+.pip-scopes,
+.pip-picker,
+.pip-guide {
+  background: var(--studio-ui-surface-muted);
+}
+
+.pip-chat-tools span,
+.pip-picker span:nth-child(2),
+.pip-citations button:first-child {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pip-chat-log {
+  min-height: 0;
+  flex: 1 1 auto;
+  padding: 6px 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.pip-chat-home .pip-chat-log {
+  max-height: min(43dvh, 480px);
+  border-block: 1px solid rgb(0 0 0 / 8%);
+}
+
+.pip-chat-empty {
+  display: grid;
+  height: 100%;
+  align-content: center;
+  justify-items: center;
+  gap: 8px;
+  padding: 12px;
+  color: var(--studio-ui-text-muted);
+  text-align: center;
+}
+
+.pip-chat-empty strong {
+  color: var(--studio-ui-text);
+  font-size: 18px;
+}
+
+.pip-turn {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0 20px;
+}
+
+.pip-question {
+  max-width: 88%;
+  align-self: flex-end;
+  padding: 9px 14px;
+  border-radius: 16px 16px 4px;
+  background: #eeecff;
+  white-space: pre-wrap;
+}
+
+.pip-reply {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pip-author,
+.pip-options small,
+.pip-result small,
+.pip-source,
+.pip-dim {
+  color: var(--studio-ui-text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.pip-warning {
+  color: #a9391b;
+  font-size: 13px;
+}
+
+.pip-link {
+  align-self: flex-start;
+  padding: 2px 0;
+  color: #5544c7;
+}
+
+.pip-link:hover {
+  text-decoration: underline;
+}
+
+.pip-write {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+
+.pip-chat-panel .pip-write {
+  padding: 12px;
+  border: 1px solid rgb(29 29 31 / 13%);
+  border-radius: 18px;
+  background: var(--studio-ui-surface);
+}
+
+.pip-chat-home:focus-within,
+.pip-chat-panel .pip-write:focus-within {
+  border-color: #a8a0ee;
+  box-shadow: 0 0 0 3px rgb(102 87 255 / 8%);
+}
+
+.pip-write textarea {
+  width: 100%;
+  min-height: 60px;
+  resize: none;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  outline: none;
+}
+
+.pip-chat-home .pip-write textarea {
+  min-height: 86px;
+  font-size: 17px;
+}
+
+.pip-compose .pip-picker {
+  max-width: calc(100% - 95px);
+  border: 1px solid rgb(0 0 0 / 9%);
+  border-radius: 24px;
+  background: var(--studio-ui-surface);
+}
+
+.pip-indicator {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: #cb883b;
+}
+
+.pip-indicator.connected {
+  background: #218459;
+}
+
+.pip-compose .pip-send,
+.pip-compose .pip-send:hover {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--studio-ui-primary-gradient);
+  box-shadow: var(--studio-ui-primary-gradient-shadow);
+  color: white;
+}
+
+.pip-options button:disabled,
+.pip-chat button:disabled {
+  opacity: 0.56;
+  cursor: not-allowed;
+}
+
+.pip-citations,
+.pip-actions {
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.pip-citations > div {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+  border-radius: 9px;
+  background: #f1efff;
+}
+
+.pip-device,
+.pip-result {
+  width: 100%;
+  padding: 14px;
+  border: 1px solid rgb(29 29 31 / 10%);
+  border-radius: 16px;
+  background: var(--studio-ui-surface);
+}
+
+.pip-entry {
+  gap: 4px;
+  padding-top: 10px;
+  border-top: 1px solid rgb(29 29 31 / 9%);
+}
+
+.pip-compare {
+  display: grid;
+  gap: 8px;
+}
+
+.pip-compare > div {
+  padding: 10px;
+  border-radius: 8px;
+  background: #fbf2ed;
+}
+
+.pip-compare > div + div {
+  background: #edf8f1;
+}
+
+.pip-device-head > :last-child {
+  margin-left: auto;
+}
+
+.pip-scopes {
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+}
+
+.pip-scopes button {
+  flex: 1;
+}
+
+.pip-scopes button[aria-pressed="true"] {
+  background: var(--studio-ui-surface);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 8%);
+  font-weight: 600;
+}
+
+.pip-options > button:not(.pip-link, [data-slot]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid rgb(0 0 0 / 11%);
+  border-radius: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pip-options > button.chosen,
+.pip-options > button:not(:disabled):hover {
+  border-color: #a298ec;
+  background: #f5f4ff;
+  color: #372682;
+}
+
+.pip-code {
+  font-size: 24px;
+  letter-spacing: 0.2em;
+}
+
+.pip-guide {
+  padding: 14px;
+  border-radius: 12px;
+}
+
+.pip-guide summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.pip-guide .pip-options {
+  margin-top: 12px;
+}
+
+.pip-options code {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: all;
+}
+
+@media (width <= 620px) {
+  .pip-chat-home {
+    padding: 12px;
+    border-radius: 18px;
+  }
+
+  .pip-write textarea,
+  .pip-chat-home .pip-write textarea {
+    font-size: 16px;
+  }
+}

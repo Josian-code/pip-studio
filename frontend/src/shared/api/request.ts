@@ -72,6 +72,7 @@ function isBaseResultSuccess(payload: BaseResult) {
 }
 
 function mergeSignals(signal: AbortSignal | null | undefined, timeoutMs: number) {
+  if (timeoutMs === 0 && signal) return { signal, cleanup: () => {} };
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(new Error("请求超时")), timeoutMs);
 
@@ -179,6 +180,13 @@ async function requestRaw(path: string, options: InternalRequestOptions = {}) {
   }
   const response = await fetch(buildApiUrl(path, options.query), init).finally(cleanup);
 
+  return response;
+}
+
+/** SSE 与普通请求使用相同的登录请求头，读取正文期间保留调用方的取消信号。 */
+export async function apiGetEventStream(path: string, options: RequestOptions, signal: AbortSignal) {
+  const response = await requestRaw(path, { ...options, accept: "text/event-stream", signal, timeoutMs: 0 });
+  if (!response.ok) await parseJson(response, options);
   return response;
 }
 

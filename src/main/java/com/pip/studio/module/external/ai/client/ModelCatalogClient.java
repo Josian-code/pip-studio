@@ -58,7 +58,7 @@ public class ModelCatalogClient {
 
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(MODEL_CATALOG_TIMEOUT_SECONDS))
-            .followRedirects(HttpClient.Redirect.NORMAL)
+            .followRedirects(HttpClient.Redirect.NEVER)
             .build();
 
     /**
@@ -94,7 +94,7 @@ public class ModelCatalogClient {
                     .header("Accept", "application/json")
                     .header("User-Agent", JsonPayloads.text(userAgent).isBlank() ? DEFAULT_USER_AGENT : userAgent)
                     .header("Authorization", "Bearer " + apiKey);
-            HttpResponse<String> response = httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> response = ModelNetworkScope.http(httpClient).send(builder.build(), HttpResponse.BodyHandlers.ofString());
             int statusCode = response.statusCode();
             if (statusCode == HTTP_NOT_FOUND || statusCode == HTTP_METHOD_NOT_ALLOWED) {
                 return ModelCatalogFetchResult.unavailable(httpErrorMessage(statusCode, response.body()));

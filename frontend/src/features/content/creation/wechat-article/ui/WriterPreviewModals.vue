@@ -9,6 +9,7 @@ import type { WriterPreviewModalsProps } from "../types/articleWriterViewTypes";
 
 withDefaults(defineProps<Partial<WriterPreviewModalsProps>>(), {
   previewAiOpen: false,
+  previewAiCanHandoff: false,
   previewAiInstruction: "",
   previewAiTitle: "AI 工具",
   previewAiLoading: false,
@@ -55,7 +56,7 @@ const emit = defineEmits<{
   "generate-preview-ai-image": [];
   "insert-generated-preview-image": [];
   "insert-preview-table": [];
-  "run-preview-ai": [];
+  "run-preview-ai": [destination?: "assistant"];
   "submit-preview-link": [];
   "submit-plan-image-edit": [];
   "switch-plan-image-edit-mode": [mode: string];
@@ -85,12 +86,13 @@ const emit = defineEmits<{
   <PreviewAiModal
     :open="previewAiOpen"
     :instruction="previewAiInstruction"
+    :can-handoff="previewAiCanHandoff"
     :title="previewAiTitle"
     :loading="previewAiLoading"
     :selected-text="previewAiSelectedText"
     @update:open="emit('update:previewAiOpen', $event)"
     @update:instruction="emit('update:previewAiInstruction', $event)"
-    @run="emit('run-preview-ai')"
+    @run="emit('run-preview-ai', $event)"
   />
 
   <PreviewLargeImageModal

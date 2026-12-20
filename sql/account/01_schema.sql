@@ -373,7 +373,7 @@ COMMENT ON COLUMN tb_platform_rule_test_grant.f_rule_bundle_id IS '草稿规则�
 COMMENT ON COLUMN tb_platform_rule_test_grant.f_rule_version IS '签发时规则 CAS';
 COMMENT ON COLUMN tb_platform_rule_test_grant.f_rule_hash IS '签发时规则规范摘要';
 COMMENT ON COLUMN tb_platform_rule_test_grant.f_adapter_key IS '规则所需适配器键，不代表 Worker 部署版本';
-COMMENT ON COLUMN tb_platform_rule_test_grant.f_delivery_action IS '允许测试的实际动作，当前仅草稿保存';
+COMMENT ON COLUMN tb_platform_rule_test_grant.f_delivery_action IS '受控账号实际动作，按固定执行器区分草稿、频道投稿和用户交接';
 COMMENT ON COLUMN tb_platform_rule_test_grant.f_identity_version IS '签发时账号身份版本';
 COMMENT ON COLUMN tb_platform_rule_test_grant.f_auth_version IS '签发时账号授权版本';
 COMMENT ON COLUMN tb_platform_rule_test_grant.f_credential_version IS '服务端真实凭据 CAS；隔离本地接力为空，不代表授权通过';
@@ -428,7 +428,7 @@ COMMENT ON COLUMN tb_platform_validation_run.f_rule_bundle_id IS '被检查的�
 COMMENT ON COLUMN tb_platform_validation_run.f_rule_hash IS '被检查时的规范规则 SHA-256';
 COMMENT ON COLUMN tb_platform_validation_run.f_rule_version IS '检查时规则 CAS';
 COMMENT ON COLUMN tb_platform_validation_run.f_scene_version IS '检查时场景 CAS';
-COMMENT ON COLUMN tb_platform_validation_run.f_run_type IS 'offline 离线检查，deliveryObservation 普通观察，controlledDraftReceipt 受控草稿，controlledSubmissionReceipt 受控投稿受理，controlledAttemptOutcome 受控失败/未知；关联本身不能授权上线';
+COMMENT ON COLUMN tb_platform_validation_run.f_run_type IS 'offline 离线检查，deliveryObservation 普通观察，controlledDraftReceipt 受控草稿，controlledSubmissionReceipt 受控投稿受理，controlledHandoffReceipt 用户交接报告，controlledAttemptOutcome 受控失败/未知；关联本身不能授权上线';
 COMMENT ON COLUMN tb_platform_validation_run.f_workspace_id IS '投递观察时的租户空间；离线记录为空';
 COMMENT ON COLUMN tb_platform_validation_run.f_platform_account_id IS '投递观察时的账号 ID；离线记录为空';
 COMMENT ON COLUMN tb_platform_validation_run.f_package_version_id IS '投递观察时的冻结包版本 ID；离线记录为空';
@@ -482,7 +482,7 @@ CREATE TABLE IF NOT EXISTS tb_platform_integration_submission (
 );
 COMMENT ON TABLE tb_platform_integration_submission IS '受控 Attempt 的联调材料索引和人工声明；待独立核验，不是供应商结果或规则通过事实';
 COMMENT ON COLUMN tb_platform_integration_submission.f_observation_run_id IS '同空间同规则的受控内部观察 ID，可追加不同原件补充材料';
-COMMENT ON COLUMN tb_platform_integration_submission.f_observation_type IS 'controlledDraftReceipt、controlledSubmissionReceipt 或 controlledAttemptOutcome';
+COMMENT ON COLUMN tb_platform_integration_submission.f_observation_type IS 'controlledDraftReceipt、controlledSubmissionReceipt、controlledHandoffReceipt 或 controlledAttemptOutcome';
 COMMENT ON COLUMN tb_platform_integration_submission.f_reported_outcome IS '人工观察，不是供应商最终状态';
 COMMENT ON COLUMN tb_platform_integration_submission.f_artifact_sha256 IS '外部原件的提交者声明 SHA-256，尚需独立读取原件核验';
 COMMENT ON COLUMN tb_platform_integration_submission.f_artifact_reference IS '提交者声明的待核验不透明索引，不保存公开 URL 或令牌';
@@ -717,6 +717,12 @@ CREATE INDEX IF NOT EXISTS idx_tb_platform_style_template_scene_key_version
 CREATE UNIQUE INDEX IF NOT EXISTS ux_tb_platform_style_template_scene_key_version
     ON tb_platform_style_template (f_scene_key, f_template_key, f_template_version)
     WHERE f_deleted = 0;
+CREATE UNIQUE INDEX IF NOT EXISTS ux_platform_validation_handoff_receipt
+    ON tb_platform_validation_run (f_receipt_id)
+    WHERE f_run_type = 'controlledHandoffReceipt' AND f_receipt_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_platform_validation_handoff_page
+    ON tb_platform_validation_run (f_workspace_id, f_scene_key, f_rule_bundle_id, f_id DESC)
+    WHERE f_run_type = 'controlledHandoffReceipt' AND f_deleted = 0;
 CREATE UNIQUE INDEX IF NOT EXISTS ux_tb_platform_rule_scene_version ON tb_platform_rule_bundle (f_scene_key, f_version_no);
 CREATE INDEX IF NOT EXISTS idx_tb_platform_rule_scene_status ON tb_platform_rule_bundle (f_scene_key, f_status, f_version_no DESC) WHERE f_deleted = 0;
 CREATE UNIQUE INDEX IF NOT EXISTS ux_tb_platform_rule_test_grant_request

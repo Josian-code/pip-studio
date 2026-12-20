@@ -38,7 +38,6 @@ import jakarta.validation.Validator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.core.env.Environment;
-import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -77,10 +76,6 @@ public class PlatformRuleVerificationService {
     private static final String CONTROLLED_DRAFT_RECEIPT = "controlledDraftReceipt";
     /** 投稿受理必须与草稿证据隔离。 */
     private static final String CONTROLLED_SUBMISSION_RECEIPT = "controlledSubmissionReceipt";
-    /** 本轮投稿验证仅开放测试协议，不代表真实平台资格。 */
-    private static final String REVIEW_PLATFORM = "test_review";
-    /** 本轮投稿适配器标识。 */
-    private static final String REVIEW_ADAPTER = "test_review_adapter";
     /** 原评审的无副作用样例记录类型。 */
     private static final String OFFLINE = "offline";
     /** 验证时本版材料及官方资料的最大查阅年龄，单位天。 */
@@ -245,16 +240,17 @@ public class PlatformRuleVerificationService {
             throw new BusinessException(Code.PLATFORM_REVIEW_INVALID);
         }
         String action = scene.getDeliveryAction();
-        if (!"saveDraft".equals(action)
-                && (!"submit".equals(action)
-                    || !environment.acceptsProfiles(Profiles.of("test & !prod"))
-                    || !REVIEW_PLATFORM.equals(scene.getPlatformKey())
-                    || !REVIEW_ADAPTER.equals(rule.spec().adapterKey()))) {
+        boolean submitAction = "submit".equals(action) && ControlledDelivery.supportsSubmission(
+                scene.getPlatformKey(), rule.spec().adapterKey(), environment);
+        boolean handoff = "handoff".equals(action) && ControlledDelivery.localHandoff(
+                scene.getPlatformKey(), rule.spec().adapterKey());
+        if (!"saveDraft".equals(action) && !submitAction && !handoff) {
             throw new BusinessException(Code.PLATFORM_REVIEW_INVALID, "该场景尚无正式验证链");
         }
-        if ("saveDraft".equals(action) && form.providerStatusReceiptId() != null
-                || "submit".equals(action)
-                    && (form.providerStatusReceiptId() == null || form.providerStatusReceiptId() <= 0)) {
+        boolean needsProviderStatus = submitAction && !ControlledDelivery.telegram(
+                scene.getPlatformKey(), rule.spec().adapterKey());
+        if (needsProviderStatus ? form.providerStatusReceiptId() == null || form.providerStatusReceiptId() <= 0
+                : form.providerStatusReceiptId() != null) {
             throw new BusinessException(Code.PARAM_VERIFY_FAILED);
         }
         LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
@@ -308,7 +304,7 @@ public class PlatformRuleVerificationService {
                 || !Objects.equals(originalReceipt.getAdapterVersion(), adapterVersion)) {
             throw new BusinessException(Code.PLATFORM_REVIEW_INVALID, "原评审受控回执不属于本次验证账号或执行器");
         }
-        if ("submit".equals(action)) {
+        if (needsProviderStatus) {
             var status = publishEvidence.inspectSubmissionStatus(actor, form.workspaceId(),
                     originalReceipt.getAttemptId(), form.ruleBundleId(), form.expectedRuleHash());
             if (!Objects.equals(status.acceptedReceiptId(), originalReceipt.getReceiptId())
@@ -394,7 +390,7 @@ public class PlatformRuleVerificationService {
                 || offline.getAdapterVersion() == null
                 || offline.getAdapterVersion() < minVersion || offline.getAdapterVersion() > maxVersion
                 || !originalRun(receipt, source, adapterKey,
-                        "submit".equals(action) ? CONTROLLED_SUBMISSION_RECEIPT : CONTROLLED_DRAFT_RECEIPT,
+                        ControlledDelivery.runType(action),
                         source.getWorkspaceId())
                 || !Boolean.FALSE.equals(receipt.getPassed())
                 || receipt.getTestGrantId() == null || receipt.getAttemptId() == null
@@ -416,10 +412,10 @@ public class PlatformRuleVerificationService {
                     || !Objects.equals(evidence.testGrantId(), receipt.getTestGrantId())
                     || !Objects.equals(evidence.adapterKey(), receipt.getAdapterKey())
                     || !Objects.equals(evidence.adapterVersion(), receipt.getAdapterVersion())
-                    || !"submit".equals(action) && !"saveDraft".equals(action)
+                    || !Set.of("submit", "saveDraft", "handoff").contains(action)
                     || !action.equals(evidence.deliveryAction())
-                    || !("submit".equals(action) ? "accepted" : "draftSaved").equals(evidence.receiptType())
-                    || evidence.receivedTime() == null || evidence.testGrantEffectCheckedAtUtc() == null) {
+                    || !ControlledDelivery.receiptType(action).equals(evidence.receiptType())
+                    || evidence.receivedTime() == null || evidence.grantCheckedAtUtc() == null) {
                 throw new BusinessException(Code.PLATFORM_REVIEW_INVALID);
             }
         } catch (JsonProcessingException | NullPointerException exception) {
@@ -475,7 +471,7 @@ public class PlatformRuleVerificationService {
                 || !fresh(submission.getObservedAtUtc(), now)
                 || "failureOrUnknown".equals(scope) && !OUTCOME.equals(submission.getObservationType())
                 || !"failureOrUnknown".equals(scope)
-                        && !("submit".equals(action) ? CONTROLLED_SUBMISSION_RECEIPT : CONTROLLED_DRAFT_RECEIPT)
+                        && !ControlledDelivery.runType(action)
                             .equals(submission.getObservationType())
                 || "workerDeployment".equals(scope) && !"serverWorker".equals(submission.getDeviceScope())) {
             throw new BusinessException(Code.PLATFORM_REVIEW_INVALID, "材料范围与原受控账号/原件不一致");

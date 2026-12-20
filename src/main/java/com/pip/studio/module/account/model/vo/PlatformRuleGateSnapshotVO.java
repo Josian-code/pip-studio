@@ -24,6 +24,7 @@ public record PlatformRuleGateSnapshotVO(
         @Schema(description = "最近推荐所引受控草稿回执是否内部一致；不是联调通过") boolean controlledDraftReceiptLinked,
         @Schema(description = "最近推荐所引受控投稿受理回执是否内部一致；不是审核通过或激活资格")
         boolean controlledSubmissionReceiptLinked,
+        @Schema(description = "当前受控交接报告内部匹配，仅代表用户报告") boolean controlledHandoffReceiptLinked,
         @Schema(description = "本 API 实例是否声明兼容能力；不是全 Worker 部署健康") boolean localAdapterDeclared,
         @Schema(description = "本 API 实例连接器版本，可为空") Integer localAdapterVersion,
         @Schema(description = "本实例代码能力缺口") List<String> localMissingCapabilities,
@@ -41,7 +42,7 @@ public record PlatformRuleGateSnapshotVO(
                 value.latestReviewId() == null ? null : String.valueOf(value.latestReviewId()),
                 value.latestDecision(), value.reviewCurrent(), value.officialReferenceLinked(),
                 value.offlineRunLinked(), value.controlledDraftReceiptLinked(),
-                value.controlledSubmissionReceiptLinked(), value.localAdapterDeclared(),
+                value.controlledSubmissionReceiptLinked(), value.controlledHandoffReceiptLinked(), value.localAdapterDeclared(),
                 value.localAdapterVersion(), value.localMissingCapabilities(), value.unverifiedScopes(),
                 value.materialOpinionCounts().stream().map(PlatformIntegrationOpinionCountVO::from).toList());
     }

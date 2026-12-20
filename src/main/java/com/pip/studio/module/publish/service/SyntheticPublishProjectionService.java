@@ -67,7 +67,7 @@ public class SyntheticPublishProjectionService {
             var styleTemplate = sceneResources.activeStyleTemplate(scene, rule);
             var projection = projector.project(document, requestedFields, verified, styleTemplate);
             if (projection == null || projection.fields() == null || projection.mediaManifest() == null
-                    || !ruleValidationService.acceptsFields(rule, projection.fields())) {
+                    || !ruleValidationService.acceptsFields(rule, projection.fields()) || !projector.acceptsFields(projection.fields())) {
                 return false;
             }
             if (projection.mediaManifest().has("schemaVersion")) {

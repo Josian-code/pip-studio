@@ -2,7 +2,7 @@
 import { computed, inject, nextTick, ref, unref, type MaybeRef } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from "vue-router";
 import { useEventListener } from "@vueuse/core";
-import { AppAlert, AppAutoComplete, AppButton, AppForm, AppFormItem, AppModal, AppSelect, AppTextarea } from "@/shared/ui";
+import { AppAlert, AppAutoComplete, AppButton, AppForm, AppFormItem, AppInput, AppModal, AppSelect, AppTextarea } from "@/shared/ui";
 import { creationLaunchPath } from "@/features/content/creation";
 import { appMessage } from "@/shared/lib/notification";
 import { ACCOUNT_PROFILE_OPTIONS, ACCOUNT_PROFILE_LANGUAGE_OPTIONS } from "../config/account-profile-options";
@@ -228,14 +228,14 @@ useEventListener(window, "beforeunload", (event: BeforeUnloadEvent) => {
               <AppAutoComplete v-model:value="profile.audience" :options="profileOptions['audience']" :maxlength="4000" :disabled="controlsDisabled" aria-label="目标读者" placeholder="例如：零基础学习者、职场新人" />
             </AppFormItem>
             <AppFormItem label="表达语气"><AppAutoComplete v-model:value="profile.constraints.tone" :options="profileOptions['tone']" :maxlength="1000" :disabled="controlsDisabled" aria-label="表达语气" placeholder="选择或自定义" /></AppFormItem>
-            <AppFormItem v-if="snapshot?.profile.positioning" label="账号定位">
+            <AppFormItem label="账号定位">
               <AppTextarea v-model:value="profile.positioning" :rows="2" :maxlength="4000" :disabled="controlsDisabled" aria-label="账号定位" placeholder="例如：为职场新人分享实用办公技巧" />
             </AppFormItem>
-            <AppFormItem v-if="snapshot?.profile.languageTag" label="输出语言"><AppSelect v-model:value="profile.languageTag" :options="languageOptions" :disabled="controlsDisabled" aria-label="输出语言" /></AppFormItem>
-            <AppFormItem v-if="snapshot?.profile.writingPersona" label="叙述视角"><AppAutoComplete v-model:value="profile.writingPersona" :options="profileOptions['writingPersona']" :maxlength="128" :disabled="controlsDisabled" aria-label="叙述视角" /></AppFormItem>
+            <AppFormItem label="输出语言"><AppSelect v-model:value="profile.languageTag" :options="languageOptions" :disabled="controlsDisabled" aria-label="输出语言" /></AppFormItem>
+            <AppFormItem label="叙述视角"><AppAutoComplete v-model:value="profile.writingPersona" :options="profileOptions['writingPersona']" :maxlength="128" :disabled="controlsDisabled" aria-label="叙述视角" placeholder="例如：同行分享、编辑观察" /></AppFormItem>
             <AppFormItem label="固定称呼和用词（选填）" class="md:col-span-2"><AppTextarea v-model:value="bodyNotes" :disabled="controlsDisabled" :rows="2" :maxlength="8000" aria-label="固定称呼和用词" placeholder="例如：称读者为“同学”，把“客户”写成“用户”。没有固定用法可留空。" /></AppFormItem>
-            <AppFormItem v-if="snapshot?.profile.constraints.mustPreserve.length" label="必须包含"><AppTextarea v-model:value="mustPreserveText" :disabled="controlsDisabled" :rows="2" :maxlength="8000" aria-label="必须包含" /></AppFormItem>
-            <AppFormItem v-if="snapshot?.profile.constraints.avoidTerms.length" label="不要出现"><AppTextarea v-model:value="avoidTermsText" :disabled="controlsDisabled" :rows="2" :maxlength="8000" aria-label="不要出现" /></AppFormItem>
+            <AppFormItem label="必须包含"><AppTextarea v-model:value="mustPreserveText" :disabled="controlsDisabled" :rows="2" :maxlength="8000" aria-label="必须包含" placeholder="每行一条，只填每篇都要保留的信息。单篇事实在创作时填写。" /></AppFormItem>
+            <AppFormItem label="不要出现"><AppTextarea v-model:value="avoidTermsText" :disabled="controlsDisabled" :rows="2" :maxlength="8000" aria-label="不要出现" placeholder="每行一条，例如：全网第一" /></AppFormItem>
           </div>
         </template>
         <p v-else class="rounded-lg border border-dashed border-studio-line p-5 text-[14px] leading-5 text-studio-secondary">{{ loading ? "正在读取内容画像" : "先保存账号资料，即可配置长期画像。平台未连接也可以保存画像。" }}</p>
@@ -258,6 +258,13 @@ useEventListener(window, "beforeunload", (event: BeforeUnloadEvent) => {
           <template #default="{ contentType }">
             <AccountExpressionDefaultsEditor :profile="profile" @update:profile="Object.assign(profile, $event)" v-model:media="mediaPreferences"
               :platform-key="platformKey" :content-type="contentType" :disabled="controlsDisabled" />
+            <section v-if="platformKey === 'wechat_mp' && contentType === 'article'" class="space-y-4" aria-label="公众号发布资料">
+              <h4 class="text-[16px] font-semibold leading-6">发布资料</h4>
+              <AppFormItem class="max-w-sm" label="默认署名">
+                <AppInput v-model:value="form.authorName" :disabled="controlsDisabled" :maxlength="128"
+                  aria-label="默认署名" placeholder="选填，准备微信草稿时可按平台规则修改" />
+              </AppFormItem>
+            </section>
           </template>
         </AccountContentDefaultsEditor>
         <p v-else class="text-[14px] leading-5 text-studio-secondary">{{ creation.loading.value ? '正在读取平台默认值' : '平台配置读取后显示默认值' }}</p>

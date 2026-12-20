@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.execution.mapper.TbAssistantDeviceMapper">
+    <select id="installed" resultType="boolean">
+        SELECT to_regclass('tb_assistant_device') IS NOT NULL
+    </select>
+</mapper>

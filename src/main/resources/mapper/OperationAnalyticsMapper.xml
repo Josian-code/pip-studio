@@ -1,0 +1,275 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.operation.mapper.OperationAnalyticsMapper">
+    <sql id="scope">
+        <bind name="workspaceId" value="q.workspaceId"/>
+        <bind name="accounts" value="q.accounts"/>
+        <include refid="com.pip.studio.module.operation.mapper.OperationEntryMapper.published"/>
+    </sql>
+
+    <!-- 未提供的指标始终为 NULL。累计取最后已知值，净增只在区间两端齐全时计算。
+         首周为含公开日的七个自然日，新作从公开时刻起算。 -->
+    <sql id="currentPosts">
+        WITH <include refid="scope"/>,
+        currentPosts AS (
+            SELECT p.postId, p.groupId, p.contentItemId, p.accountId, p.viewKind, p.externalId,
+                   NULL::text AS originalUrl, p.version, p.title, p.contentType, p.publishedOn, lastRow.f_observed_on AS observedOn,
+                   lastRow.f_metric_source_id AS sourceId, src.f_source_type AS sourceType,
+                   lastRow.f_views AS latestViews, lastRow.f_likes AS latestLikes, lastRow.f_shares AS latestShares,
+                   lastRow.f_comments AS latestComments, lastRow.f_favorites AS latestFavorites,
+                   CASE WHEN #{q.days} = -1 THEN p.publishedOn + 6
+                        WHEN #{q.days} = 0 THEN COALESCE(lastRow.f_observed_on, CAST(#{q.endDate} AS date))
+                        ELSE CAST(#{q.endDate} AS date) END AS endOn,
+                   CASE WHEN #{q.days} > 0 AND p.publishedOn &lt;= CAST(#{q.endDate} AS date) - #{q.days}
+                        THEN CAST(#{q.endDate} AS date) - #{q.days} END AS baseOn
+            FROM published p
+            LEFT JOIN LATERAL (
+                SELECT s.f_metric_source_id, s.f_observed_on, s.f_views, s.f_likes, s.f_comments, s.f_shares, s.f_favorites
+                FROM tb_operation_snapshot s
+                WHERE s.f_workspace_id = #{q.workspaceId} AND s.f_post_id = p.postId AND NOT s.f_revoked
+                  AND s.f_account_id = p.accountId AND s.f_identity_version = p.identityVersion
+                  AND s.f_observed_on BETWEEN p.publishedOn AND #{q.endDate}
+                  AND COALESCE(s.f_views, s.f_likes, s.f_comments, s.f_shares, s.f_favorites) IS NOT NULL
+                ORDER BY s.f_observed_on DESC, s.f_id DESC LIMIT 1
+            ) lastRow ON TRUE
+            LEFT JOIN tb_metric_source src ON src.f_workspace_id = #{q.workspaceId} AND src.f_id = lastRow.f_metric_source_id
+            WHERE p.publishedOn &lt;= #{q.endDate}
+            <if test="_parameter.containsKey('publishedFrom') and publishedFrom != null">
+                AND p.publishedOn >= #{publishedFrom}
+            </if>
+            <if test="_parameter.containsKey('publishedTo') and publishedTo != null">
+                AND p.publishedOn &lt;= #{publishedTo}
+            </if>
+            <if test="q.groupId != null">AND p.groupId = #{q.groupId}</if>
+            <if test="q.contentItemId != null">AND p.contentItemId = #{q.contentItemId}</if>
+            <if test="q.newOnly">AND p.publishedOn > CAST(#{q.endDate} AS date) - #{q.days}</if>
+            <if test="q.keyword != null">
+                AND (POSITION(LOWER(#{q.keyword}) IN LOWER(p.title)) > 0
+                  OR POSITION(#{q.keyword} IN p.postId::text) > 0 OR POSITION(#{q.keyword} IN p.externalId) > 0)
+            </if>
+            <if test="_parameter.containsKey('groups')">
+                AND p.groupId IN <foreach collection="groups" item="g" open="(" close=")" separator=",">#{g}</foreach>
+            </if>
+        )
+    </sql>
+
+    <!-- 形式来自实际发送版本，主题按截止日沿用最近一次显式标注。 -->
+    <sql id="classification">
+        LEFT JOIN LATERAL (
+            SELECT f_category FROM tb_operation_snapshot
+            WHERE f_workspace_id = #{q.workspaceId} AND f_post_id = s.postId AND NOT f_revoked
+                AND f_account_id = s.accountId AND f_observed_on >= s.publishedOn
+                AND f_observed_on &lt;= #{q.endDate} AND f_category IS NOT NULL
+            ORDER BY f_observed_on DESC, f_id DESC LIMIT 1
+        ) topic ON TRUE
+    </sql>
+    <sql id="classified">
+        <include refid="currentPosts"/>, classified AS (
+            SELECT s.postId, s.groupId, s.accountId, s.title, s.publishedOn, s.observedOn, s.viewKind,
+                   s.latestViews AS views, s.latestLikes AS likes, s.latestComments AS comments,
+                   s.latestShares AS shares, s.latestFavorites AS favorites,
+                   s.contentType, COALESCE(topic.f_category, '未分类') AS category
+            FROM currentPosts s <include refid="classification"/>
+        )
+    </sql>
+    <select id="board" resultType="com.pip.studio.module.operation.model.dto.AnalyticsRowDTO">
+        <include refid="classified"/>
+        SELECT publishedOn, contentType, category, COUNT(*) AS postCount, COUNT(DISTINCT groupId) AS groupCount
+        FROM classified
+        GROUP BY GROUPING SETS ((), (publishedOn), (contentType), (category))
+        ORDER BY publishedOn, postCount DESC, contentType, category
+    </select>
+    <select id="publications" resultType="com.pip.studio.module.operation.model.dto.AnalyticsRowDTO">
+        <include refid="classified"/>
+        SELECT postId, groupId, accountId, title, publishedOn, observedOn, viewKind, contentType, category,
+               views, likes, comments, shares, favorites, COUNT(*) OVER() AS totalCount
+        FROM classified
+        WHERE TRUE
+        <if test="contentType != null">AND contentType = #{contentType}</if>
+        <if test="category != null">AND category = #{category}</if>
+        ORDER BY publishedOn DESC, postId DESC LIMIT #{q.limit} OFFSET #{q.offset}
+    </select>
+    <sql id="observations">
+        <include refid="currentPosts"/>, scored AS (
+        <choose>
+          <when test="q.days == 0">
+            SELECT p.*, p.sourceId AS endSourceId, NULL::bigint AS baseSourceId, p.latestViews AS views,
+                   p.latestLikes AS likes, p.latestComments AS comments, p.latestShares AS shares, p.latestFavorites AS favorites
+            FROM currentPosts p
+          </when>
+          <otherwise>
+            SELECT p.postId, p.groupId, p.contentItemId, p.accountId, p.viewKind, p.externalId, p.originalUrl,
+                   p.version, p.title, p.contentType, p.publishedOn, p.observedOn, p.sourceId, p.sourceType, p.endOn, p.baseOn,
+                   p.latestViews, p.latestLikes, p.latestComments, p.latestShares, p.latestFavorites,
+                   baseline.f_metric_source_id AS baseSourceId, ending.f_metric_source_id AS endSourceId,
+                   ending.f_views - CASE WHEN p.baseOn IS NULL THEN 0 ELSE baseline.f_views END AS views,
+                   ending.f_likes - CASE WHEN p.baseOn IS NULL THEN 0 ELSE baseline.f_likes END AS likes,
+                   ending.f_comments - CASE WHEN p.baseOn IS NULL THEN 0 ELSE baseline.f_comments END AS comments,
+                   ending.f_shares - CASE WHEN p.baseOn IS NULL THEN 0 ELSE baseline.f_shares END AS shares,
+                   ending.f_favorites - CASE WHEN p.baseOn IS NULL THEN 0 ELSE baseline.f_favorites END AS favorites
+            FROM currentPosts p
+            <foreach collection="{'ending','baseline'}" item="edge">
+                LEFT JOIN LATERAL (
+                    SELECT s.f_metric_source_id, s.f_views, s.f_likes, s.f_comments, s.f_shares, s.f_favorites
+                    FROM tb_operation_snapshot s
+                    WHERE s.f_workspace_id = #{q.workspaceId} AND s.f_post_id = p.postId AND NOT s.f_revoked
+                      AND s.f_account_id = p.accountId AND s.f_observed_on >= p.publishedOn
+                      AND s.f_observed_on = <choose><when test="edge == 'ending'">p.endOn</when><otherwise>p.baseOn</otherwise></choose>
+                      AND s.f_observed_on &lt;= #{q.endDate}
+                    ORDER BY s.f_id DESC LIMIT 1
+                ) <choose><when test="edge == 'ending'">ending</when><otherwise>baseline</otherwise></choose> ON TRUE
+            </foreach>
+          </otherwise>
+        </choose>
+        )
+    </sql>
+
+    <sql id="totals">
+        COUNT(*) AS postCount, MIN(viewKind) FILTER (WHERE viewKind IS NOT NULL) AS viewKind,
+        CASE WHEN COUNT(DISTINCT viewKind) = 1 THEN SUM(views) END AS views, COUNT(views) AS viewCount,
+        SUM(likes) AS likes, COUNT(likes) AS likeCount,
+        SUM(comments) AS comments, COUNT(comments) AS commentCount,
+        SUM(shares) AS shares, COUNT(shares) AS shareCount,
+        SUM(favorites) AS favorites, COUNT(favorites) AS favoriteCount
+    </sql>
+
+    <select id="groups" resultType="com.pip.studio.module.operation.model.dto.AnalyticsRowDTO">
+        <include refid="observations"/>
+        SELECT s.groupId, MIN(s.contentItemId) AS contentItemId, MIN(s.publishedOn) AS publishedOn,
+               (ARRAY_AGG(s.title ORDER BY s.publishedOn, s.postId))[1] AS title,
+               <include refid="totals"/>, COUNT(*) OVER() AS totalCount,
+               latest.f_id AS noteId, latest.f_insight_text AS note
+        FROM scored s
+        LEFT JOIN LATERAL (
+            SELECT i.f_id, i.f_insight_text FROM tb_review_insight i
+            WHERE i.f_workspace_id = #{q.workspaceId} AND i.f_operation_group_id = s.groupId AND i.f_deleted = 0
+            ORDER BY i.f_id DESC LIMIT 1
+        ) latest ON TRUE
+        WHERE TRUE
+        <if test="q.accountId != null">AND s.accountId = #{q.accountId}</if>
+        GROUP BY s.groupId, latest.f_id, latest.f_insight_text
+        ORDER BY
+        <choose>
+            <when test="q.sort == 'published'">MIN(s.publishedOn) DESC,</when>
+            <when test="q.sort == 'views'">CASE WHEN COUNT(s.views) = COUNT(*) AND COUNT(DISTINCT s.viewKind) = 1 THEN SUM(s.views) END DESC NULLS LAST,</when>
+            <when test="q.sort == 'likes'">CASE WHEN COUNT(s.likes) = COUNT(*) THEN SUM(s.likes) END DESC NULLS LAST,</when>
+            <when test="q.sort == 'comments'">CASE WHEN COUNT(s.comments) = COUNT(*) THEN SUM(s.comments) END DESC NULLS LAST,</when>
+            <when test="q.sort == 'shares'">CASE WHEN COUNT(s.shares) = COUNT(*) THEN SUM(s.shares) END DESC NULLS LAST,</when>
+            <when test="q.sort == 'favorites'">CASE WHEN COUNT(s.favorites) = COUNT(*) THEN SUM(s.favorites) END DESC NULLS LAST,</when>
+        </choose>
+        s.groupId DESC LIMIT #{q.limit} OFFSET #{q.offset}
+    </select>
+
+    <select id="versions" resultType="com.pip.studio.module.operation.model.dto.AnalyticsRowDTO">
+        <include refid="observations"/>
+        SELECT s.postId, s.groupId, s.contentItemId, s.accountId, s.viewKind, s.externalId, s.originalUrl,
+               s.version, s.title, s.publishedOn, s.observedOn, s.sourceId, s.sourceType, s.endOn, s.baseOn,
+               s.baseSourceId, s.endSourceId,
+               s.latestViews, s.latestLikes, s.latestComments, s.latestShares, s.latestFavorites,
+               s.views, s.likes, s.comments, s.shares, s.favorites,
+               s.contentType, topic.f_category AS category
+        FROM scored s <include refid="classification"/>
+        <if test="q.accountId != null">WHERE s.accountId = #{q.accountId}</if>
+        ORDER BY s.groupId, s.publishedOn, s.postId
+    </select>
+
+    <select id="accounts" resultType="com.pip.studio.module.operation.model.dto.AnalyticsRowDTO">
+        <include refid="observations"/>,
+        summary AS (
+            SELECT accountId, <include refid="totals"/>, MAX(observedOn) AS observedOn,
+                   COUNT(*) FILTER (WHERE #{q.days} > 0 AND baseOn IS NULL) AS newCount, COUNT(DISTINCT viewKind) AS kinds,
+                   COUNT(*) FILTER (WHERE viewKind = 'read') AS readPosts,
+                   COUNT(*) FILTER (WHERE viewKind = 'watch') AS watchPosts,
+                   COUNT(*) FILTER (WHERE viewKind = 'play') AS playPosts,
+                   COUNT(views) FILTER (WHERE viewKind = 'read') AS readCount,
+                   COUNT(views) FILTER (WHERE viewKind = 'watch') AS watchCount,
+                   COUNT(views) FILTER (WHERE viewKind = 'play') AS playCount,
+                   SUM(views) FILTER (WHERE viewKind = 'read') AS reads,
+                   SUM(views) FILTER (WHERE viewKind = 'watch') AS watches,
+                   SUM(views) FILTER (WHERE viewKind = 'play') AS plays
+            FROM scored GROUP BY accountId
+        )
+        SELECT a.accountId, CASE WHEN s.kinds = 1 THEN s.viewKind END AS viewKind, s.postCount, s.newCount,
+               s.views, s.viewCount, s.likes, s.likeCount, s.comments, s.commentCount, s.shares, s.shareCount,
+               s.favorites, s.favoriteCount, s.observedOn,
+               s.readPosts, s.watchPosts, s.playPosts, s.readCount, s.watchCount, s.playCount,
+               s.reads, s.watches, s.plays, fans.f_observed_on AS fansDate,
+               CASE WHEN #{q.days} = 0 THEN fans.f_followers
+                    WHEN #{q.days} > 0 AND fans.f_observed_on = #{q.endDate} THEN fans.f_followers - previous.f_followers
+               END AS followers
+        FROM scope a LEFT JOIN summary s ON s.accountId = a.accountId
+        LEFT JOIN LATERAL (
+            SELECT f_observed_on, f_followers FROM tb_operation_snapshot
+            WHERE f_workspace_id = #{q.workspaceId} AND f_account_id = a.accountId
+              AND f_identity_version = a.identityVersion AND f_post_id IS NULL AND NOT f_revoked
+              AND f_observed_on &lt;= #{q.endDate}
+            ORDER BY f_observed_on DESC, f_id DESC LIMIT 1
+        ) fans ON s.postCount > 0
+        LEFT JOIN LATERAL (
+            SELECT f_followers FROM tb_operation_snapshot
+            WHERE f_workspace_id = #{q.workspaceId} AND f_account_id = a.accountId
+              AND f_identity_version = a.identityVersion AND f_post_id IS NULL AND NOT f_revoked
+              AND f_observed_on = CAST(#{q.endDate} AS date) - #{q.days}
+            ORDER BY f_id DESC LIMIT 1
+        ) previous ON s.postCount > 0
+        ORDER BY a.accountId
+    </select>
+
+    <select id="history" resultType="com.pip.studio.module.operation.model.dto.AnalyticsRowDTO">
+        WITH <include refid="scope"/>
+        SELECT DISTINCT ON (s.f_observed_on) s.f_observed_on AS observedOn, s.f_views AS views,
+               s.f_likes AS likes, s.f_comments AS comments, s.f_shares AS shares, s.f_favorites AS favorites,
+               s.f_title AS title, s.f_published_on AS publishedOn,
+               s.f_content_type AS contentType, s.f_category AS category,
+               s.f_metric_source_id AS sourceId, b.f_source_type AS sourceType
+        FROM tb_operation_snapshot s JOIN published a ON a.accountId = s.f_account_id AND a.identityVersion = s.f_identity_version
+            AND a.postId = s.f_post_id AND s.f_observed_on >= a.publishedOn
+        JOIN tb_metric_source b ON b.f_workspace_id = s.f_workspace_id AND b.f_id = s.f_metric_source_id
+        WHERE s.f_workspace_id = #{q.workspaceId} AND s.f_post_id = #{postId} AND NOT s.f_revoked
+          AND s.f_observed_on &lt;= #{q.endDate}
+        ORDER BY s.f_observed_on DESC, s.f_id DESC LIMIT #{q.limit} OFFSET #{q.offset}
+    </select>
+
+    <!-- 以保存时的作品 ID 查复盘，换组后仍可查。只投影当前可见平台版本的冻结指标。 -->
+    <select id="reviews" resultType="com.pip.studio.module.operation.model.dto.AnalyticsRowDTO">
+        WITH <include refid="scope"/>
+        SELECT i.f_id AS noteId, i.f_create_time AS createdAt, i.f_insight_text AS note,
+               i.f_evidence_json::jsonb ->> 'period' AS period,
+               CAST(i.f_evidence_json::jsonb ->> 'endDate' AS date) AS endOn,
+               CAST(e.item -> 'values' ->> 'views' AS bigint) AS views,
+               CAST(e.item -> 'values' ->> 'likes' AS bigint) AS likes,
+               CAST(e.item -> 'values' ->> 'comments' AS bigint) AS comments,
+               CAST(e.item -> 'values' ->> 'shares' AS bigint) AS shares,
+               CAST(e.item -> 'values' ->> 'favorites' AS bigint) AS favorites
+        FROM published p
+        JOIN tb_review_insight i ON i.f_workspace_id = #{q.workspaceId} AND i.f_operation_group_id IS NOT NULL
+             AND i.f_review_type = 'operationReview' AND i.f_deleted = 0
+        CROSS JOIN LATERAL jsonb_array_elements(i.f_evidence_json::jsonb -> 'posts') AS e(item)
+        WHERE p.postId = #{postId} AND e.item ->> 'postId' = CAST(p.postId AS text)
+        ORDER BY i.f_id DESC LIMIT #{q.limit} OFFSET #{q.offset}
+    </select>
+
+    <select id="followers" resultType="com.pip.studio.module.operation.model.dto.AnalyticsRowDTO">
+        WITH <include refid="scope"/>
+        SELECT s.f_followers AS followers, s.f_metric_source_id AS sourceId
+        FROM tb_operation_snapshot s JOIN scope a ON a.accountId = s.f_account_id AND a.identityVersion = s.f_identity_version
+        WHERE s.f_workspace_id = #{q.workspaceId} AND s.f_account_id = #{q.accountId} AND s.f_post_id IS NULL
+          AND s.f_observed_on = #{q.endDate} AND NOT s.f_revoked
+          AND EXISTS (SELECT 1 FROM published d WHERE d.accountId = a.accountId AND d.publishedOn &lt;= s.f_observed_on)
+        ORDER BY s.f_id DESC LIMIT 1
+    </select>
+
+    <select id="batches" resultType="com.pip.studio.module.operation.model.dto.AnalyticsRowDTO">
+        WITH <include refid="scope"/>
+        SELECT b.f_id AS sourceId, b.f_platform_account_id AS accountId, b.f_source_type AS sourceType,
+               b.f_status AS status, b.f_create_time AS createdAt, COUNT(s.f_id) AS postCount, COUNT(*) OVER() AS totalCount
+        FROM tb_metric_source b JOIN tb_operation_snapshot s
+          ON s.f_workspace_id = b.f_workspace_id AND s.f_metric_source_id = b.f_id
+        JOIN scope a ON a.accountId = s.f_account_id AND a.identityVersion = s.f_identity_version
+        WHERE b.f_workspace_id = #{q.workspaceId} AND b.f_metric_scope = 'analyticsBatch' AND b.f_deleted = 0
+          AND EXISTS (SELECT 1 FROM published d WHERE d.accountId = a.accountId AND d.publishedOn &lt;= s.f_observed_on
+                      AND (s.f_post_id IS NULL OR s.f_post_id = d.postId))
+        <if test="q.accountId != null">AND b.f_platform_account_id = #{q.accountId}</if>
+        GROUP BY b.f_id ORDER BY b.f_id DESC LIMIT #{q.limit} OFFSET #{q.offset}
+    </select>
+</mapper>

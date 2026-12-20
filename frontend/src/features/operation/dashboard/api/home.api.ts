@@ -37,6 +37,7 @@ export interface DashboardPayload extends HomeApiRecord {
   styles?: HomeApiRecord[] | undefined;
   themes?: HomeApiRecord[] | undefined;
   works?: DraftWorkItem[] | undefined;
+  recentWorks?: DraftWorkItem[] | undefined;
 }
 
 export interface DashboardAlertsPayload extends HomeApiRecord {

@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, onMounted, ref, unref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, unref, watch } from "vue";
 import { storeToRefs } from "pinia";
 import type { RouteLocationRaw } from "vue-router";
 
@@ -8,6 +8,8 @@ import { getJobDetail } from "@/features/execution";
 import { appendQuery } from "@/shared/lib/query";
 import { normalizeTaskOutput, parseTaskJsonRecord } from "../../lib/taskOutput";
 import { useTaskStore } from "../state";
+import { useTaskFeedStore } from "../state/taskFeed.store";
+import { useTaskGroup } from "./useTaskGroup";
 import type { TaskId, TaskJobFacts, TaskRecord } from "../state";
 import type { CommandDetailResponse } from "@/features/execution/command";
 import type { JobDetailResponse, JobResponse } from "@/features/execution";
@@ -102,6 +104,9 @@ export function useTaskDetailRuntime({
   notify = fallbackNotify,
 }: TaskDetailRuntimeOptions = {}) {
   const taskStore = useTaskStore();
+  const feed = useTaskFeedStore();
+  const jobId = computed(() => String(routeTaskId(route) ?? ""));
+  const { group, error: groupError, unavailable, reload } = useTaskGroup(jobId);
   taskStore.resetDetailState();
   const { detailState } = storeToRefs(taskStore);
   const state = detailState.value;
@@ -187,7 +192,7 @@ export function useTaskDetailRuntime({
     return String(value).replace("T", " ").replace("Z", " UTC");
   }
 
-  async function loadPlatformExecutionDetail() {
+  async function loadPlatformExecutionDetail(signal: AbortSignal) {
     commandDetail.value = null;
     jobDetail.value = null;
     jobDetailError.value = "";
@@ -196,13 +201,16 @@ export function useTaskDetailRuntime({
     const jobId = currentTask?.jobId || currentTask?.id;
     if (!workspaceId || !jobId) return;
     try {
-      jobDetail.value = await getJobDetail({ workspaceId, jobId });
+      const result = await getJobDetail({ workspaceId, jobId }, signal);
+      if (signal.aborted) return;
+      jobDetail.value = result;
       const commandId = currentTask?.commandId || jobDetail.value?.job?.commandId;
       if (commandId) {
-        commandDetail.value = await getCommandDetail({ workspaceId, commandId });
+        const command = await getCommandDetail({ workspaceId, commandId }, signal);
+        if (!signal.aborted) commandDetail.value = command;
       }
     } catch (error) {
-      if (!hasTaskJobFacts(taskJob.value)) {
+      if (!signal.aborted && !hasTaskJobFacts(taskJob.value)) {
         jobDetailError.value = getMessage(error, "平台执行链路加载失败");
       }
     }
@@ -212,19 +220,16 @@ export function useTaskDetailRuntime({
     taskStore.closeDetailStream();
   }
 
-  function connectStream() {
-    taskStore.connectDetailStream(routeTaskId(route));
-  }
-
-  async function load() {
+  async function load(taskId: string, workspaceId: string, signal: AbortSignal) {
     try {
-      const taskId = routeTaskId(route);
-      if (!taskId) return;
-      await taskStore.loadTaskDetail(taskId);
-      await loadPlatformExecutionDetail();
-      await refreshShellSession();
-      connectStream();
+      await taskStore.loadTaskDetail(taskId, workspaceId, signal);
+      if (signal.aborted) return;
+      taskStore.setDetailLoading(false);
+      if (feed.visible && task.value && ["queued", "running"].includes(task.value.status))
+        taskStore.connectDetailStream(taskId, workspaceId);
+      await loadPlatformExecutionDetail(signal);
     } catch (error) {
+      if (signal.aborted) return;
       const redirect = getRedirectTo(error);
       if (redirect) {
         router?.replace?.(redirect);
@@ -232,15 +237,18 @@ export function useTaskDetailRuntime({
       }
       taskStore.setDetailError(getMessage(error, "任务详情加载失败"));
     } finally {
-      taskStore.setDetailLoading(false);
+      if (!signal.aborted) taskStore.setDetailLoading(false);
     }
   }
 
   async function cancelTask() {
-    if (!task.value) return;
+    if (!task.value || !group.value?.actions.includes("cancel") || group.value.jobId !== jobId.value) return;
+    const current = group.value;
     taskStore.setDetailPendingAction("cancel");
     try {
-      const result = await taskStore.cancelTask(task.value.id as TaskId);
+      const result = await taskStore.cancelTask(task.value.id as TaskId, current.workspaceId);
+      feed.changed(current.workspaceId);
+      if (current.jobId !== jobId.value || current.workspaceId !== feed.workspaceId) return;
       notify.success(getMessage(result, "已请求取消任务"));
     } catch (error) {
       const redirect = getRedirectTo(error);
@@ -255,10 +263,13 @@ export function useTaskDetailRuntime({
   }
 
   async function retryTask() {
-    if (!task.value) return;
+    if (!task.value || !group.value?.actions.includes("retry") || group.value.jobId !== jobId.value) return;
+    const current = group.value;
     taskStore.setDetailPendingAction("retry");
     try {
-      const result = await taskStore.retryTask(task.value.id as TaskId);
+      const result = await taskStore.retryTask(task.value.id as TaskId, current.workspaceId);
+      feed.changed(current.workspaceId);
+      if (current.jobId !== jobId.value || current.workspaceId !== feed.workspaceId) return;
       notify.success(getMessage(result, "重试任务已提交"));
       await router?.replace?.("/tasks");
     } catch (error) {
@@ -284,23 +295,62 @@ export function useTaskDetailRuntime({
         notify.error(getMessage(error, "切换到关联公众号失败"));
         return;
       }
+      await refreshShellSession();
       await router?.push?.(articleEditPath(article.value.id));
       return;
     }
     router?.push?.(articleEditPath(article.value.id));
   }
 
+  const requested = ref(0);
   watch(
-    () => routeTaskId(route),
-    () => {
-      load();
+    [jobId, () => feed.memberKey, () => feed.denied || unavailable.value, requested],
+    ([id, scope, denied], _, onCleanup) => {
+      closeStream();
+      taskStore.resetDetailState();
+      jobDetail.value = null;
+      commandDetail.value = null;
+      jobDetailError.value = "";
+      if (!id || !scope || denied) {
+        taskStore.setDetailLoading(false);
+        taskStore.setDetailError("任务不存在或已无权查看");
+        return;
+      }
+      const controller = new AbortController();
+      onCleanup(() => controller.abort());
+      void load(id, feed.workspaceId, controller.signal);
+    },
+    { immediate: true }
+  );
+  watch(
+    () => feed.visible,
+    (visible) => {
+      if (!visible) closeStream();
+      else if (task.value && !feed.denied && ["queued", "running"].includes(task.value.status))
+        taskStore.connectDetailStream(jobId.value, feed.workspaceId);
     }
   );
+  watch(() => task.value?.status, (status, previous) => {
+    if (!status || !previous || !["queued", "running"].includes(previous) || ["queued", "running"].includes(status)) return;
+    closeStream();
+    feed.changed(feed.workspaceId);
+  });
+  onBeforeUnmount(() => {
+    closeStream();
+    taskStore.resetDetailState();
+  });
 
-  onMounted(load);
-  onBeforeUnmount(closeStream);
+  function refreshDetail() {
+    requested.value++;
+    reload();
+    void feed.refresh();
+  }
 
   return {
+    jobId,
+    group,
+    groupError,
+    refreshDetail,
     agentEventColor,
     agentEventLabel,
     agentRuntime,

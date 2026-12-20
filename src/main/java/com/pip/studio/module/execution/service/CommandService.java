@@ -60,6 +60,13 @@ import java.util.Objects;
 @Service
 @RequiredArgsConstructor
 public class CommandService {
+    /** 仅供助手确认后使用的本机文本调用。 */
+    public static final String ASSISTANT_LOCAL = "agent.local_text";
+    /** 明确列举不调用模型的助手操作。不得用来源字段或前缀替代白名单。 */
+    private static final java.util.Set<String> ASSISTANT_ACTIONS = java.util.Set.of(
+            "agent.clear_history", "agent.creation_preview", "agent.publish_preview",
+            "agent.list_hotspots", "agent.list_recent", "agent.account_status");
+
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
     /** 历史贴图规划的独立结果协议，不将同步执行误认为无 Job 即可重试。 */
@@ -183,7 +190,12 @@ public class CommandService {
      */
     @Transactional(rollbackFor = Exception.class)
     public CommandVO createCommandResponse(WorkspaceRequestContext context, CommandCreateForm request) {
-        if (request != null && (AccountCommandTypeEnum.isOwnerAction(blankDefault(request.getCommandType(), ""))
+        if (request != null && (ASSISTANT_ACTIONS.contains(blankDefault(request.getCommandType(), "").trim())
+                || ASSISTANT_LOCAL.equals(blankDefault(request.getCommandType(), "").trim())
+                || OperationImportJobService.COMMAND.equals(blankDefault(request.getCommandType(), "").trim())
+                || blankDefault(request.getIdempotencyKey(), "").trim().startsWith(OperationImportJobService.PREFIX)
+                || blankDefault(request.getIdempotencyKey(), "").startsWith("pip-assistant:")
+                || AccountCommandTypeEnum.isOwnerAction(blankDefault(request.getCommandType(), ""))
                 || BudgetedGenerationTypeEnum.isCommand(blankDefault(request.getCommandType(), ""))
                 || PublishCommandTypeEnum.isOwnerAction(blankDefault(request.getCommandType(), "")))) {
             throw new BusinessException(Code.COMMAND_STATUS_INVALID);
@@ -635,6 +647,11 @@ public class CommandService {
                 BudgetedGenerationTypeEnum.ARTICLE_EDIT.getCommandType());
     }
 
+    @Transactional(rollbackFor = Exception.class)
+    public CommandRefDTO createConfirmedReviewRef(WorkspaceRequestContext context, ConfirmedCreationIntentDTO intent) {
+        return createBudgetedGenerationRef(context, intent, BudgetedGenerationTypeEnum.WORKBENCH_REVIEW.getCommandType());
+    }
+
     /** 单图Owner准备的独立确认，普通HTTP创建不能直接构造该收费意图。 */
     @Transactional(rollbackFor = Exception.class)
     public CommandRefDTO createConfirmedImageEditRef(WorkspaceRequestContext context,
@@ -658,6 +675,12 @@ public class CommandService {
             throw new BusinessException(Code.COMMAND_STATUS_INVALID);
         }
         return createBudgetedGenerationRef(context, intent, type.getCommandType());
+    }
+
+    /** 助手只允许在确认原报价后创建一个预算意图，模型步骤不再走旧的固定预占。 */
+    @Transactional(propagation = Propagation.MANDATORY, rollbackFor = Exception.class)
+    public CommandRefDTO createConfirmedAssistantRef(WorkspaceRequestContext context, ConfirmedCreationIntentDTO intent) {
+        return createBudgetedGenerationRef(context, intent, BudgetedGenerationTypeEnum.ASSISTANT_CHAT.getCommandType());
     }
 
     private CommandRefDTO createBudgetedGenerationRef(WorkspaceRequestContext context,
@@ -755,7 +778,8 @@ public class CommandService {
         return ContentCommandTypeEnum.CREATE_FROM_BRIEF.getValue().equals(value)
                 || BudgetedGenerationTypeEnum.ARTICLE_EDIT.getCommandType().equals(value)
                 || BudgetedGenerationTypeEnum.IMAGE_EDIT.getCommandType().equals(value)
-                || BudgetedGenerationTypeEnum.WORKBENCH_REVIEW.getCommandType().equals(value);
+                || BudgetedGenerationTypeEnum.WORKBENCH_REVIEW.getCommandType().equals(value)
+                || BudgetedGenerationTypeEnum.ASSISTANT_CHAT.getCommandType().equals(value);
     }
 
     /**
@@ -1034,8 +1058,47 @@ public class CommandService {
                 reason == Code.JOB_CANCELED ? STATUS_CANCELED : STATUS_FAILED, "command.fail");
     }
 
+    /** 设备任务根据 Job 终态一次收口。只记任务定位信息，不记录正文或凭据。 */
+    @Transactional(propagation = Propagation.MANDATORY, rollbackFor = Exception.class)
+    void settleAssistantJob(TbJob job, String status) {
+        settleInternalJob(job, status, JobService.ASSISTANT_JOB, ASSISTANT_LOCAL, "assistant");
+    }
+
+    /** 已预览的运营报表与命令同事务收口。 */
+    @Transactional(propagation = Propagation.MANDATORY, rollbackFor = Exception.class)
+    void settleReportJob(TbJob job, String status) {
+        settleInternalJob(job, status, OperationImportJobService.TYPE, OperationImportJobService.COMMAND, "operation");
+    }
+
+    private void settleInternalJob(TbJob job, String status, String jobType, String commandType, String source) {
+        var command = requireApprovedCommand(job.getWorkspaceId(), job.getCommandId());
+        if (!jobType.equals(job.getType()) || !commandType.equals(command.getCommandType())
+                || !Objects.equals(command.getOperatorUserId(), job.getUserId())
+                || !Objects.equals(command.getIdempotencyKey(), job.getJobKey())) {
+            throw new BusinessException(Code.COMMAND_STATUS_INVALID);
+        }
+        var next = switch (status) {
+            case "completed" -> STATUS_SUCCEEDED;
+            case "canceled" -> STATUS_CANCELED;
+            default -> STATUS_FAILED;
+        };
+        var output = JsonPayloads.objectNode().put("jobId", job.getId().toString()).put("status", status);
+        if (commandRequestMapper.update(null, new LambdaUpdateWrapper<TbCommandRequest>()
+                .eq(TbCommandRequest::getWorkspaceId, job.getWorkspaceId()).eq(TbCommandRequest::getId, job.getCommandId())
+                .eq(TbCommandRequest::getStatus, STATUS_APPROVED).set(TbCommandRequest::getStatus, next)
+                .set(TbCommandRequest::getResultJson, output.toString())
+                .set(TbCommandRequest::getUpdateTime, LocalDateTime.now())) != 1) {
+            throw new BusinessException(Code.COMMAND_STATUS_INVALID);
+        }
+        var ctx = WorkspaceRequestContext.builder().workspaceId(job.getWorkspaceId()).operatorUserId(job.getUserId())
+                .traceId(job.getTraceId()).requestSource(source).build();
+        recordAudit(ctx, command, STATUS_APPROVED, next, "command.complete");
+    }
+
     private void ensureQuotaReservation(WorkspaceRequestContext context, TbCommandRequest command) {
-        if (BudgetedGenerationTypeEnum.isCommand(command.getCommandType())) {
+        if (ASSISTANT_ACTIONS.contains(command.getCommandType()) || ASSISTANT_LOCAL.equals(command.getCommandType())
+                || OperationImportJobService.COMMAND.equals(command.getCommandType())
+                || BudgetedGenerationTypeEnum.isCommand(command.getCommandType())) {
             return;
         }
         if (command.getQuotaReservationId() != null && command.getQuotaReservationId() > 0) {
@@ -1335,7 +1398,8 @@ public class CommandService {
 
     private Long resolveOperatingBriefSnapshotId(WorkspaceRequestContext context, CommandCreateForm request) {
         // 统一创作输入由 content Owner 冻结，不再生成隐含账号的旧运营 Brief。
-        if (BudgetedGenerationTypeEnum.isCommand(request.getCommandType())) {
+        if (ASSISTANT_ACTIONS.contains(request.getCommandType()) || ASSISTANT_LOCAL.equals(request.getCommandType())
+                || BudgetedGenerationTypeEnum.isCommand(request.getCommandType())) {
             return null;
         }
         if (request.getOperatingBriefSnapshotId() != null) {
@@ -1396,12 +1460,14 @@ public class CommandService {
     private void requireActionPermission(WorkspaceRequestContext context, String commandType) {
         String type = blankDefault(commandType, "");
         WorkspacePermissionEnum permission = null;
-        if (type.startsWith("content.") || BudgetedGenerationTypeEnum.isCommand(type)) {
+        if (ASSISTANT_LOCAL.equals(type) || type.startsWith("content.") || BudgetedGenerationTypeEnum.isCommand(type)) {
             permission = WorkspacePermissionEnum.CONTENT_WRITE;
         } else if (type.startsWith("publish.")) {
             permission = WorkspacePermissionEnum.PUBLISH_WRITE;
         } else if (type.startsWith("account.")) {
             permission = WorkspacePermissionEnum.ACCOUNT_MANAGE;
+        } else if (OperationImportJobService.COMMAND.equals(type)) {
+            permission = WorkspacePermissionEnum.OPERATION_WRITE;
         } else if (type.startsWith("material.")) {
             permission = WorkspacePermissionEnum.MATERIAL_WRITE;
         }

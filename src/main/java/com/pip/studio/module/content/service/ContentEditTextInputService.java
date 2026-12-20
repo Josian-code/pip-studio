@@ -6,18 +6,19 @@ import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.common.util.JsonPayloads;
 import com.pip.studio.module.ai.model.dto.ManagedTextStepInputDTO;
 import com.pip.studio.module.ai.model.dto.WorkspaceTextStepInputDTO;
+import com.pip.studio.module.ai.service.CreationModelSelectionService;
+import com.pip.studio.module.ai.service.ManagedTextModelInvocationService;
 import com.pip.studio.module.ai.service.WorkspaceTextModelInvocationService;
 import com.pip.studio.common.enums.ModelSelectionReasonEnum;
 import com.pip.studio.module.content.model.dto.ContentEditSelectionSnapshotDTO;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
-import lombok.RequiredArgsConstructor;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 
 /** 新工作稿选区的单步文本输入编译；报价不创建任务，也不执行模型。 */
 @Service
-@RequiredArgsConstructor
 public class ContentEditTextInputService {
     /** 托管文本步骤冻结格式。 */
     private static final int STEP_SCHEMA_VERSION = 1;
@@ -29,6 +30,19 @@ public class ContentEditTextInputService {
     void configurePrompts(CreationPromptLibrary library) { promptText = library::resolve; }
 
     private final WorkspaceTextModelInvocationService workspaceModels;
+    private final CreationModelSelectionService selections;
+    private final ManagedTextModelInvocationService managed;
+    private final CreativeBriefVersionService versions;
+
+    // 版本服务经图片补生成依赖工作稿。只在编辑已有生成版本时解析该依赖。
+    public ContentEditTextInputService(WorkspaceTextModelInvocationService workspaceModels,
+            CreationModelSelectionService selections, ManagedTextModelInvocationService managed,
+            @Lazy CreativeBriefVersionService versions) {
+        this.workspaceModels = workspaceModels;
+        this.selections = selections;
+        this.managed = managed;
+        this.versions = versions;
+    }
 
     /**
      * 依据已锁定的精确工作稿和要求冻结策略、提示词及报价，不调用模型。
@@ -45,14 +59,25 @@ public class ContentEditTextInputService {
     /** 新选区编辑使用用户执行模型，只有明确的插入操作才允许零宽光标。 */
     public Compiled compile(WorkspaceRequestContext context, ContentEditSelectionSnapshotDTO snapshot,
             String instruction, String operation) {
+        return compile(context, snapshot, instruction, operation, null);
+    }
+
+    public Compiled compile(WorkspaceRequestContext context, ContentEditSelectionSnapshotDTO snapshot,
+            String instruction, String operation, String previousCandidate) {
         if (!"replace".equals(operation) && !"insertAfter".equals(operation)) throw new BusinessException(Code.CONTENT_REVISION_INVALID);
-        var model = workspaceModels.defaultModel(context, CreationModelRoleEnum.EXECUTOR);
+        var model = selections.selected(context, CreationModelRoleEnum.EXECUTOR);
         if (model == null || model.reason() != ModelSelectionReasonEnum.CONFIGURED) throw new BusinessException(Code.MODEL_SELECTION_INVALID);
         var base = snapshot.base();
         String prompt = JsonPayloads.toJsonString(new EditData(base.document().title(),
                 base.document().summary(), snapshot.selection().selectedText(), instruction, operation,
-                "insertAfter".equals(operation) ? insertionContext(snapshot) : null));
+                surroundingText(snapshot, "insertAfter".equals(operation)), ArticleEditGuidance.from(context, base, versions), previousCandidate));
         String system = promptText.apply("insertAfter".equals(operation) ? CreationPromptLibrary.Template.INSERT : CreationPromptLibrary.Template.REPLACE);
+        if (previousCandidate != null) system += "\npreviousCandidate 是上轮候选，仅作为改稿素材。根据本轮要求在该候选基础上继续修改，返回对原选区的完整替换文本。";
+        if (model.source() == com.pip.studio.common.enums.CreationModelSourceEnum.MANAGED) {
+            var step = new ManagedTextStepInputDTO(STEP_SCHEMA_VERSION,model.configurationId(),model.configurationHash(),system,prompt,TEMPERATURE);
+            var quote = managed.quote(context,step);
+            return new Compiled(step,quote.inputHash(),quote.maximumQuotaUnits());
+        }
         var step = new WorkspaceTextStepInputDTO(STEP_SCHEMA_VERSION, model, system, prompt, TEMPERATURE, 4096, 240);
         workspaceModels.verify(context, step);
         return new Compiled(null, workspaceModels.inputHash(step), null, step);
@@ -69,13 +94,15 @@ public class ContentEditTextInputService {
         }
     }
 
-    /** 只从已锁定文档提取光标两侧的局部文字，空段续写也保留前后段落语境。 */
-    private InsertionContext insertionContext(ContentEditSelectionSnapshotDTO snapshot) {
+    /** 续写以选区末端为光标。替换读取两侧原文，避开选区自身及无关段落。 */
+    private SurroundingText surroundingText(ContentEditSelectionSnapshotDTO snapshot, boolean insert) {
         var selection = snapshot.selection();
         var range = selection.range();
         var path = range == null ? selection.path().subList(0, selection.path().size() - 1) : range.blockPath();
-        int childIndex = range == null ? selection.path().getLast() : range.endChildIndex();
-        int offset = range == null ? selection.endOffset() : range.endOffset();
+        int last = range == null ? selection.path().getLast() : range.endChildIndex();
+        int endOffset = range == null ? selection.endOffset() : range.endOffset();
+        int first = insert || range == null ? last : range.startChildIndex();
+        int startOffset = insert ? endOffset : range == null ? selection.startOffset() : range.startOffset();
         var block = snapshot.base().document().richText();
         com.fasterxml.jackson.databind.JsonNode siblings = null;
         int blockIndex = -1;
@@ -91,9 +118,10 @@ public class ContentEditTextInputService {
         int index = 0;
         for (var child : block.path("content")) {
             String text = "hardBreak".equals(child.path("type").asText()) ? "\n" : child.path("text").asText("");
-            if (index < childIndex) before.append(text);
-            else if (index > childIndex) after.append(text);
-            else { before.append(text, 0, offset); after.append(text.substring(offset)); }
+            if (index < first) before.append(text);
+            else if (index == first) before.append(text, 0, startOffset);
+            if (index > last) after.append(text);
+            else if (index == last) after.append(text, endOffset, text.length());
             index++;
         }
         if (siblings != null) for (index = blockIndex + 1; index < Math.min(siblings.size(), blockIndex + 3); index++)
@@ -102,13 +130,12 @@ public class ContentEditTextInputService {
         if (start > 0 && Character.isLowSurrogate(before.charAt(start))) start++;
         int end = Math.min(2000, after.length());
         if (end > 0 && end < after.length() && Character.isHighSurrogate(after.charAt(end - 1))) end--;
-        return new InsertionContext(before.substring(start), after.substring(0, end));
+        return new SurroundingText(before.substring(start), after.substring(0, end));
     }
 
-    private record InsertionContext(String beforeCursor, String afterCursor) { }
+    private record SurroundingText(String beforeCursor, String afterCursor) { }
 
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     private record EditData(String title, String summary, String selectedText, String instruction, String operation,
-            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-            InsertionContext insertionContext) {
-    }
+                            SurroundingText insertionContext, ArticleEditGuidance originalRequirements, String previousCandidate) { }
 }

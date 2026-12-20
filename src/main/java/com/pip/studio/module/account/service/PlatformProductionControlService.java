@@ -49,10 +49,14 @@ public class PlatformProductionControlService {
     public SocialPlatformRefDTO controlPlatform(CurrentUserIdentity actor, PlatformProductionControlForm form) {
         requireActor(actor, form);
         var platform = platforms.lockByPlatformKey(form.platformKey());
+        boolean active = platform != null && SocialPlatformStatusEnum.ACTIVE.getValue().equals(platform.getStatus());
+        // 已能建档的平台可在原目录版本上开放投递，无需先停用全部账号入口。
+        boolean openDelivery = active && form.enabled()
+                && (!Boolean.TRUE.equals(platform.getAllowPrepare()) || !Boolean.TRUE.equals(platform.getAllowSubmit()));
         if (platform == null || form.platformKey().startsWith("test_")
                 || !Objects.equals(platform.getVersion(), form.expectedVersion())
-                || !(form.enabled() ? SocialPlatformStatusEnum.DISABLED.getValue()
-                    : SocialPlatformStatusEnum.ACTIVE.getValue()).equals(platform.getStatus())) {
+                || (form.enabled() ? !openDelivery && !SocialPlatformStatusEnum.DISABLED.getValue().equals(platform.getStatus())
+                    : !active)) {
             throw new BusinessException(Code.PLATFORM_VERSION_CONFLICT);
         }
         if (form.enabled()) {
@@ -77,7 +81,7 @@ public class PlatformProductionControlService {
         PlatformDisableImpactDTO impact = form.enabled() ? null : disableImpactQuery.query(form.platformKey());
         platform.setStatus(form.enabled() ? SocialPlatformStatusEnum.ACTIVE.getValue()
                 : SocialPlatformStatusEnum.DISABLED.getValue());
-        platform.setAllowAddAccount(form.enabled());
+        if (!openDelivery) platform.setAllowAddAccount(form.enabled());
         platform.setAllowPrepare(form.enabled());
         platform.setAllowSubmit(form.enabled());
         if (impact != null) {
@@ -88,9 +92,11 @@ public class PlatformProductionControlService {
         platform.setUpdateUserId(actor.userId());
         if (platforms.updateById(platform) != 1) throw new BusinessException(Code.PLATFORM_VERSION_CONFLICT);
         audit.recordSystemAction(actor.userId(), "social_platform", platform.getId(),
-                "socialPlatform.production.control", before, platform.getStatus(), "succeeded",
+                openDelivery ? "socialPlatform.production.openDelivery" : "socialPlatform.production.control",
+                before, platform.getStatus(), "succeeded",
                 String.valueOf(Code.SUCCESS.getCode()), JsonPayloads.objectNode()
                         .put("platformKey", platform.getPlatformKey()).put("expectedVersion", form.expectedVersion())
+                        .put("allowPrepare", platform.getAllowPrepare()).put("allowSubmit", platform.getAllowSubmit())
                         .put("sceneKey", form.sceneKey()).put("productionApprovalId", form.productionApprovalId())
                         .put("enabled", form.enabled()).put("reason", form.reason().strip()));
         return catalog.platform(form.platformKey());

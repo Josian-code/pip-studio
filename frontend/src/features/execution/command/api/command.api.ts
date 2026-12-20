@@ -21,8 +21,8 @@ export function createCommand(payload: CommandCreateRequest) {
  * @param query Workspace 标识和 Command 标识。
  * @returns Command 当前状态、确认信息和关联 Job，不改变后端业务状态。
  */
-export function getCommandDetail(query: CommandDetailQuery) {
-  return apiGet<CommandDetailResponse>("/execution/command/detail", { query });
+export function getCommandDetail(query: CommandDetailQuery, signal?: AbortSignal) {
+  return apiGet<CommandDetailResponse>("/execution/command/detail", { query, signal });
 }
 
 /**

@@ -1,6 +1,8 @@
 package com.pip.studio.module.content.service;
 
 import com.pip.studio.module.content.model.dto.ContentDetail;
+import com.pip.studio.module.content.model.dto.WorkspaceWorkSummaryDTO;
+import com.pip.studio.common.enums.CreationContentTypeEnum;
 import com.pip.studio.module.content.model.dto.ArticleMediaContextDTO;
 import com.pip.studio.module.content.model.dto.ArticlePublishConfirmationSnapshotDTO;
 import com.pip.studio.module.content.model.dto.ArticlePublishSnapshotDTO;
@@ -113,6 +115,22 @@ public class ContentService {
     private final ObjectStorageService objectStorageService;
     private final WorkspaceService workspaceApplicationService;
     private final AuditLogService auditLogApplicationService;
+
+    /** 只读获取中立作品头的标题和摘要。冻结不代表已经发布或仍可修改。 */
+    public List<WorkspaceWorkSummaryDTO> recentWorks(Long workspaceId, Long userId, boolean workingOnly,
+            LocalDateTime start, LocalDateTime end, int limit) {
+        requireContentRead(workspaceId, userId);
+        if (limit < 1 || limit > 50) throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        return contentItemMapper.recentWorkHeads(workspaceId, ContentDocumentService.SCHEMA_VERSION, workingOnly,
+                start, end, limit).stream().map(item -> {
+            String kind = java.util.Arrays.stream(CreationContentTypeEnum.values())
+                    .filter(type -> type.getValue().equals(item.getContentType()))
+                    .map(CreationContentTypeEnum::getDesc).findFirst().orElse("作品");
+            return new WorkspaceWorkSummaryDTO(item.getId().toString(), blankDefault(item.getTitle(), "未命名" + kind),
+                    blank(item.getSummary()), item.getContentType(), kind, item.getWorkingBodyId() == null ? "已定稿" : "编辑中",
+                    formatDateTime(item.getUpdateTime()));
+        }).toList();
+    }
 
     /**
      * 查询内容资产列表。
@@ -633,11 +651,16 @@ public class ContentService {
     /**
      * 查询任务中心展示用的文章快照。
      *
+     * @param workspaceId Job 所属空间
+     * @param userId 当前操作者
      * @param articleId 文章 ID
-     * @return 任务中心文章快照；文章不存在时返回 null
+     * @return 任务中心文章快照，文章不存在或不属于当前空间和操作者时返回 null
      */
-    public JobTaskArticleSnapshotDTO findJobTaskArticleSnapshot(Long articleId) {
-        TbArticle article = articleId == null ? null : articleMapper.selectById(articleId);
+    public JobTaskArticleSnapshotDTO findJobTaskArticleSnapshot(Long workspaceId, Long userId, Long articleId) {
+        if (workspaceId == null || userId == null || articleId == null) return null;
+        TbArticle article = articleMapper.selectOne(new LambdaQueryWrapper<TbArticle>()
+                .eq(TbArticle::getWorkspaceId, workspaceId).eq(TbArticle::getUserId, userId)
+                .eq(TbArticle::getId, articleId));
         if (article == null) {
             return null;
         }

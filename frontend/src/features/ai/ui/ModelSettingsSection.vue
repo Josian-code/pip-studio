@@ -33,6 +33,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   "change-model-type": [modelType: ModelSettingType];
+  "text-model-changed": [];
 }>();
 
 const {
@@ -72,6 +73,7 @@ const {
 } = useModelSettingsRuntime({
   notify: props.notify,
   refreshShellSession: props.refreshShellSession,
+  onProfilesSaved: () => emit("text-model-changed"),
   workspaceId: props.workspaceId,
 });
 
@@ -88,6 +90,7 @@ onMounted(loadModelProfiles);
   <section class="settings-section settings-section-ai" :aria-busy="loading">
     <AppAlert v-if="error" type="error" show-icon :message="error" />
     <ModelSettingsPanel
+        :workspace-id="workspaceId"
         :catalog="providerCatalog"
         v-model:strategy-llm-profile-id="modelState.strategyLlmProfileId"
         v-model:executor-llm-profile-id="modelState.executorLlmProfileId"
@@ -109,6 +112,7 @@ onMounted(loadModelProfiles);
         @reorder-profiles="reorderModelProfiles"
         @set-active-profile="setActiveModelProfile"
         @change-model-type="emit('change-model-type', $event)"
+        @text-model-changed="emit('text-model-changed')"
     />
 
     <ModelProfileModal

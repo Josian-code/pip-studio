@@ -11,6 +11,7 @@ import java.util.List;
 @Data
 @Schema(name = "ModelProfileSaveForm", description = "模型配置保存请求")
 public class ModelProfileSaveForm {
+    private Long workspaceId;
 
     @Schema(description = "文本模型配置列表")
     private List<TextModelProfileForm> llmProfiles;

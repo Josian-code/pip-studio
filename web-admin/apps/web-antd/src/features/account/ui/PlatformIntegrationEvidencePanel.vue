@@ -28,6 +28,7 @@ const sourceOptions = [
 ];
 const outcomeOptions = [
   { value: 'draftVisible', label: '人工观察草稿可见' },
+  { value: 'handoffReported', label: '用户已报告交接' },
   { value: 'submissionVisible', label: '人工观察投稿受理可见' },
   { value: 'rejected', label: '人工观察拒绝' },
   { value: 'unresolved', label: '尚不能判断' },
@@ -39,7 +40,7 @@ const deviceOptions = [
 ];
 const scopeOptions = [
   { value: 'accountIdentity', label: '账号身份' },
-  { value: 'applicationAuthorization', label: '应用授权' },
+  { value: 'applicationAuthorization', label: '应用授权或客户端交接权限' },
   { value: 'fieldsAndMedia', label: '字段与媒体' },
   { value: 'failureOrUnknown', label: '失败或结果未知' },
   { value: 'workerDeployment', label: 'Worker 部署范围' },
@@ -74,6 +75,10 @@ function chooseFile(event: Event) {
 <template>
   <section class="min-w-0 space-y-5">
     <Alert type="info" show-icon message="联调材料和独立意见只供人工核对，不等于平台验收、规则批准或开放发送。原件仅授权人员可读回。" />
+    <Alert v-if="scene?.deliveryAction === 'handoff'" type="info" show-icon
+      message="请填写实际接收客户端应用标识的摘要，核验用户选择账号及交接权限。此场景不要求平台 API 授权，用户报告只证明交接。" />
+    <Alert v-else-if="scene?.platformKey === 'telegram'" type="info" show-icon
+      message="请填写实际机器人数字 ID 的摘要，核对受控频道和发消息权限。不要上传或填写 Bot Token。" />
     <p v-if="!rule" class="text-sm text-muted-foreground">
       请先在规则版本页签选择要核对的版本。
     </p>
@@ -128,7 +133,7 @@ function chooseFile(event: Event) {
         <label class="grid gap-1 text-sm">已有受控内部观察 ID
           <Input v-model:value="state.observationRunId.value" inputmode="numeric" placeholder="受控成功或异常观察 ID" />
         </label>
-        <label class="grid gap-1 text-sm">测试应用身份 SHA-256
+        <label class="grid gap-1 text-sm">{{ scene?.deliveryAction === 'handoff' ? '接收客户端应用标识' : scene?.platformKey === 'telegram' ? '机器人数字 ID' : '测试应用身份' }} SHA-256
           <Input v-model:value="state.applicationHash.value" :maxlength="64" placeholder="64 位小写十六进制摘要" />
         </label>
         <label class="grid gap-1 text-sm">证据来源
@@ -136,7 +141,9 @@ function chooseFile(event: Event) {
         </label>
         <label class="grid gap-1 text-sm">人工观察
           <Select v-model:value="state.reportedOutcome.value" :options="outcomeOptions.filter((item) =>
-            item.value !== (scene?.deliveryAction === 'submit' ? 'draftVisible' : 'submissionVisible'))" />
+            ['rejected', 'unresolved'].includes(item.value)
+              || item.value === (scene?.deliveryAction === 'handoff' ? 'handoffReported'
+                : scene?.deliveryAction === 'submit' ? 'submissionVisible' : 'draftVisible'))" />
         </label>
         <label class="grid gap-1 text-sm">设备范围
           <Select v-model:value="state.deviceScope.value" :options="deviceOptions" />

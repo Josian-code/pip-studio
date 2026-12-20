@@ -67,11 +67,17 @@ export function getShellHeader(route: ShellRoute, settingsNavKey: string): Shell
   if (path.startsWith("/drafts")) {
     return { title: "我的作品", desc: "管理公众号文章和公众号贴图草稿。" };
   }
+  if (path === "/operation/overview") {
+    return { title: "运营总览", desc: "查看各平台的发布节奏、作品分类和账号表现。" };
+  }
+  if (path === "/operation/analytics") {
+    return { title: "数据复盘", desc: "按作品和账号对照各平台表现。" };
+  }
   if (path.startsWith("/tasks/")) {
     return { title: "任务详情", desc: "查看任务状态、运行日志和可执行操作。", backTo: "/tasks" };
   }
   if (path.startsWith("/tasks")) {
-    return { title: "生成任务", desc: "查看文章、公众号贴图、检测、配图和发布任务的运行状态。" };
+    return { title: "我的任务", desc: "查看当前空间的创作、发布和其他任务。" };
   }
   if (path.startsWith("/materials")) {
     return { title: "素材模板", desc: "管理模板、组件包、封面风格和素材资产。" };

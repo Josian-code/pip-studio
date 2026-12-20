@@ -22,6 +22,7 @@ import { useAccountDirectoryStore } from "../model/state/account-directory.store
 import { useAccountDirectoryActions } from "../model/runtime/useAccountDirectoryActions";
 import { accountPlatformKey, platformAccountAddBlocker, platformDirectoryEntry } from "../lib/platformDirectory";
 import AccountPlatformPicker from "./AccountPlatformPicker.vue";
+import PublisherGuide from "@/shared/ui/PublisherGuide.vue";
 
 type AccountForm = AccountRecord & {
   accountId?: string | number | null | undefined;
@@ -394,6 +395,7 @@ watch(() => props.workspaceId, () => {
                 <strong>{{ activePlatformLabel }}</strong>
               </div>
               <div class="flex flex-wrap items-center justify-end gap-3">
+                <PublisherGuide :platform-key="selectedPlatformKey" />
                 <AppSegmented v-model:value="listLayout" :options="listLayoutOptions" aria-label="账号列表视图" />
                 <AppButton v-if="canManage" type="primary" class="settings-account-add-button"
                   :disabled="isPlatformFiltered && (activePlatformContext.loading.value || !activePlatformContext.platform.value || Boolean(platformAccountAddBlocker(activePlatformContext.platform.value)))"
@@ -460,6 +462,7 @@ watch(() => props.workspaceId, () => {
             <AppButton v-else-if="canManage" @click="openAccountPicker">{{ addAccountLabel }}</AppButton>
           </div>
           <div v-else-if="workspaceHasAccounts === false" class="settings-account-hub" aria-label="添加账号">
+            <PublisherGuide v-if="!showAccountToolbar" />
             <h2 v-if="!canManage">当前工作空间暂无账号</h2>
             <p v-if="!canManage">请联系工作空间管理员添加账号。</p>
             <AccountPlatformPicker class="account-platform-workspace" :title="canManage ? '选择平台，添加账号' : undefined" :workspace-id="workspaceId" :visible="!accountPickerOpen" :readonly="!canManage" @select="selectPlatformAccount" />

@@ -1,5 +1,5 @@
 export { useTaskStore } from "./task.store";
-export type { TaskDetailState, TaskListState, TaskRecord } from "./task.store";
+export type { TaskDetailState, TaskRecord } from "./task.store";
 export type {
   TaskAccount,
   TaskAgentRuntime,

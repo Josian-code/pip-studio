@@ -16,7 +16,7 @@ public record PlatformControlledSubmissionReceiptVO(
         @Schema(description = "规则 CAS") String ruleVersion,
         @Schema(description = "场景 CAS") String sceneVersion,
         @Schema(description = "原资格 ID") String testGrantId,
-        @Schema(description = "平台受理证据，不含审核结论") PublishDeliveryEvidenceVO evidence,
+        @Schema(description = "按 deliveryAction 区分平台受理与用户交接记录，不含公开结论") PublishDeliveryEvidenceVO evidence,
         @Schema(description = "登记时间") LocalDateTime createTime
 ) {
     public static PlatformControlledSubmissionReceiptVO from(PlatformControlledSubmissionReceiptDTO value) {

@@ -509,7 +509,7 @@ public class SocialPlatformAdminController {
                 result.getTotalCount()));
     }
 
-    @Operation(summary = "登记测试协议已有投稿受理回执，不判断审核通过")
+    @Operation(summary = "登记已有投稿受理回执，不判断审核通过")
     @PostMapping("/recordControlledSubmissionReceipt")
     public BaseResult<PlatformControlledSubmissionReceiptVO> recordControlledSubmissionReceipt(
             HttpSession session, @RequestBody @Valid PlatformControlledSubmissionReceiptForm form) {
@@ -517,7 +517,7 @@ public class SocialPlatformAdminController {
                 controlledDraftReceipts.recordSubmission(userService.currentUserIdentity(session), form)));
     }
 
-    @Operation(summary = "按原请求键读取测试投稿受理登记")
+    @Operation(summary = "按原请求键读取受控投稿受理登记")
     @GetMapping("/controlledSubmissionReceiptByRequest")
     public BaseResult<PlatformControlledSubmissionReceiptVO> controlledSubmissionReceiptByRequest(
             HttpSession session, @RequestParam Long workspaceId, @RequestParam String requestId) {
@@ -526,13 +526,43 @@ public class SocialPlatformAdminController {
                         userService.currentUserIdentity(session), workspaceId, requestId)));
     }
 
-    @Operation(summary = "物理分页读取测试投稿受理登记")
+    @Operation(summary = "物理分页读取受控投稿受理登记")
     @GetMapping("/controlledSubmissionReceiptPage")
     public BaseResult<PageResponseVO<PlatformControlledSubmissionReceiptVO>> controlledSubmissionReceiptPage(
             HttpSession session, @RequestParam Long workspaceId, @RequestParam String sceneKey,
             @RequestParam Long ruleBundleId, @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize) {
         var result = controlledDraftReceipts.submissionPage(userService.currentUserIdentity(session),
+                workspaceId, sceneKey, ruleBundleId, page, pageSize);
+        return BaseResultFactory.creatSuccessResult(new PageResponseVO<>(
+                result.getRecords().stream().map(PlatformControlledSubmissionReceiptVO::from).toList(),
+                result.getTotalCount()));
+    }
+
+    @Operation(summary = "登记已有的用户交接报告，仅证明材料交接")
+    @PostMapping("/recordControlledHandoffReceipt")
+    public BaseResult<PlatformControlledSubmissionReceiptVO> recordControlledHandoffReceipt(
+            HttpSession session, @RequestBody @Valid PlatformControlledSubmissionReceiptForm form) {
+        return BaseResultFactory.creatSuccessResult(PlatformControlledSubmissionReceiptVO.from(
+                controlledDraftReceipts.recordHandoff(userService.currentUserIdentity(session), form)));
+    }
+
+    @Operation(summary = "按原请求键读取用户交接报告登记")
+    @GetMapping("/controlledHandoffReceiptByRequest")
+    public BaseResult<PlatformControlledSubmissionReceiptVO> controlledHandoffReceiptByRequest(
+            HttpSession session, @RequestParam Long workspaceId, @RequestParam String requestId) {
+        return BaseResultFactory.creatSuccessResult(PlatformControlledSubmissionReceiptVO.from(
+                controlledDraftReceipts.handoffByRequest(
+                        userService.currentUserIdentity(session), workspaceId, requestId)));
+    }
+
+    @Operation(summary = "物理分页读取用户交接报告登记")
+    @GetMapping("/controlledHandoffReceiptPage")
+    public BaseResult<PageResponseVO<PlatformControlledSubmissionReceiptVO>> controlledHandoffReceiptPage(
+            HttpSession session, @RequestParam Long workspaceId, @RequestParam String sceneKey,
+            @RequestParam Long ruleBundleId, @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int pageSize) {
+        var result = controlledDraftReceipts.handoffPage(userService.currentUserIdentity(session),
                 workspaceId, sceneKey, ruleBundleId, page, pageSize);
         return BaseResultFactory.creatSuccessResult(new PageResponseVO<>(
                 result.getRecords().stream().map(PlatformControlledSubmissionReceiptVO::from).toList(),

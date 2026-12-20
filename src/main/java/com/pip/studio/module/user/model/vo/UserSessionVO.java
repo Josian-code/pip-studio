@@ -30,6 +30,7 @@ public class UserSessionVO {
     List<UserShellAccountVO> platformAccounts;
 
     @Schema(description = "当前激活工作空间 ID")
+    @com.fasterxml.jackson.annotation.JsonFormat(shape = com.fasterxml.jackson.annotation.JsonFormat.Shape.STRING)
     Long activeWorkspaceId;
 
     @Schema(description = "当前激活工作空间")

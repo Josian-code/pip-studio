@@ -1,11 +1,4 @@
-export { clearAssistantHistory, getAssistantHistory, streamAssistant } from "./api";
-export { useAssistantChatRuntime } from "./model";
-export type {
-  AssistantCard,
-  AssistantClearResult,
-  AssistantHistoryEntry,
-  AssistantHistoryItem,
-  AssistantHistoryPayload,
-  AssistantStreamPayload,
-} from "./api";
-export type { AssistantChatTurn } from "./model";
+export { useAssistantStore } from "./model";
+export { default as AssistantChat } from "./ui/AssistantChat.vue";
+export { default as AssistantProviders } from "./ui/AssistantProviders.vue";
+export type { Selection, Reference, AssistantCard } from "./api";

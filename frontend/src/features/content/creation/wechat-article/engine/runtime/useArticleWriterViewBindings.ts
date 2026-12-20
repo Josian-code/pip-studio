@@ -1,7 +1,7 @@
 import { useWriterWorkbenchHost } from "./writerWorkbenchHost";
 import { computed, unref, type Ref } from "vue";
 
-import { STREAM_GENERATION_STAGE } from "../../config";
+import { PREVIEW_AI_PRESETS, STREAM_GENERATION_STAGE } from "../../config";
 import type {
   ArticleComposerPanelProps,
   ArticleWriterRuntimeAction,
@@ -227,8 +227,10 @@ export function useArticleWriterViewBindings(options: ArticleWriterViewBindingOp
 
   const writerPreviewModalsProps = computed(() => {
     const planImageTarget = refValue(state.planImageRegenerateTarget);
+    const preset = PREVIEW_AI_PRESETS[refValue(state.previewAiMode) as keyof typeof PREVIEW_AI_PRESETS];
     return {
       previewAiOpen: refValue(state.previewAiOpen) as boolean,
+      previewAiCanHandoff: Boolean(host && !host.readOnly.value && preset?.operation === "rewrite"),
       previewAiInstruction: refValue(state.previewAiInstruction) as string,
       previewAiTitle: unref(derived.previewAiTitle) as string,
       previewAiLoading: refValue(state.previewAiLoading) as boolean,

@@ -4,7 +4,6 @@ import com.pip.studio.common.code.Code;
 import com.pip.studio.common.enums.WorkspacePermissionEnum;
 import com.pip.studio.common.enums.PublishJobTypeEnum;
 import com.pip.studio.common.enums.PlatformDeliveryActionEnum;
-import com.pip.studio.common.enums.PublishProviderStatusEnum;
 import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.module.execution.model.dto.PublishTargetJobSummaryDTO;
 import com.pip.studio.module.execution.service.JobService;
@@ -61,24 +60,7 @@ public class PublishPlanResultService {
             Map<String, PublishTargetJobSummaryDTO> jobs, Long planId) {
         String jobKey = row.getPackageVersionId() == null ? null
                 : PublishJobTypeEnum.targetJobKey(planId, row.getTargetId(), row.getPackageVersionId());
-        String status = switch (row.getClaimStatus() == null ? "" : row.getClaimStatus()) {
-            case "effectRecorded" -> deliveryStatus(row);
-            case "released" -> "failed";
-            case "unknown" -> "unknown";
-            default -> {
-                if (PlatformDeliveryActionEnum.HANDOFF.getValue().equals(row.getDeliveryAction())
-                        && "reserved".equals(row.getClaimStatus())
-                        && "handoffReady".equals(row.getReceiptType())
-                        && "succeeded".equals(row.getReceiptStatus())) {
-                    yield "handoffReady";
-                }
-                if ("manualReconciliation".equals(row.getReceiptType())) {
-                    yield "effectConfirmed".equals(row.getReceiptStatus()) ? "succeeded"
-                            : "noEffectConfirmed".equals(row.getReceiptStatus()) ? "failed" : "unknown";
-                }
-                yield row.getAttemptStatus() == null ? "pending" : row.getAttemptStatus();
-            }
-        };
+        String status = row.getResultStatus();
         var job = jobKey == null ? null : jobs.get(jobKey);
         String successMeaning = java.util.Arrays.stream(PlatformDeliveryActionEnum.values())
                 .filter(action -> action.getValue().equals(row.getDeliveryAction()))
@@ -95,29 +77,6 @@ public class PublishPlanResultService {
                 id(row.getReceiptId()), row.getReceiptType(), id(row.getProviderReceiptId()),
                 row.getExternalRefId(),
                 row.getStartedTime(), row.getFinishedTime());
-    }
-
-    private String deliveryStatus(PublishTargetResultRowDTO row) {
-        if ("manualReconciliation".equals(row.getReceiptType())) {
-            return "effectConfirmed";
-        }
-        for (var action : PlatformDeliveryActionEnum.values()) {
-            if (action.getValue().equals(row.getDeliveryAction())
-                    && action.getSuccessMeaning().equals(row.getReceiptType())
-                    && "succeeded".equals(row.getReceiptStatus())) {
-                if (action == PlatformDeliveryActionEnum.SUBMIT && row.getProviderReceiptId() != null) {
-                    for (var status : PublishProviderStatusEnum.values()) {
-                        if (status.getValue().equals(row.getProviderStatus())) {
-                            return status.getValue();
-                        }
-                    }
-                    return "needsAttention";
-                }
-                return action.getSuccessMeaning();
-            }
-        }
-        // 占用已记效果但回执不一致时需人工排查，不能走 unknown Claim 的核对入口。
-        return "needsAttention";
     }
 
     private void requireRead(WorkspaceRequestContext context) {

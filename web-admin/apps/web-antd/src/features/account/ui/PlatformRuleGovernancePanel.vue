@@ -31,16 +31,19 @@ function confirmSwitch() {
   });
 }
 
-function confirmControlPlatform() {
-  const enabling = state.platform.value?.status !== 'active';
+function confirmControlPlatform(deliveryOnly = false) {
+  const platform = state.platform.value;
+  const scene = props.scene;
+  if (!platform || !scene) return;
+  const enabling = deliveryOnly || platform.status !== 'active';
   Modal.confirm({
-    title: enabling ? '开放平台目录' : '关闭平台目录',
+    title: deliveryOnly ? '开放平台发布' : enabling ? '开放平台目录' : '关闭平台目录',
     content: enabling
-      ? '正式平台须具有当前规则的独立上线批准。目录开放后仍需场景开放；任何账号仍需其自身授权和最终发送确认。'
+      ? '将开启平台的准备和提交开关。正式平台需要当前规则的独立上线批准。只有已开放的场景可供普通用户选择，发送前仍需确认。'
       : '关闭目录会阻止后续准备与提交；不会删除已有账号、发布包或回执。',
     okText: '确认',
     cancelText: '取消',
-    onOk: async () => { await state.controlPlatform(); },
+    onOk: async () => { await state.controlPlatform(enabling, platform.version, platform.platformKey, scene.sceneKey); },
   });
 }
 
@@ -67,6 +70,7 @@ function confirmOpenScene() {
       <div class="space-y-3 border-b border-border pb-4">
         <p class="text-sm">
           平台目录 {{ state.platform.value?.status || '读取中' }} ·
+          <template v-if="state.deliveryClosed.value">普通发布未开放 · </template>
           场景 {{ scene?.disabled ? '未开放' : '已开放' }} ·
           当前规则 {{ scene?.currentRuleBundleId || '无' }}
         </p>
@@ -83,9 +87,17 @@ function confirmOpenScene() {
             v-if="canApprove"
             :disabled="!state.canControlPlatform.value"
             :loading="state.controlLoading.value"
-            @click="confirmControlPlatform"
+            @click="confirmControlPlatform()"
           >
             {{ state.platform.value?.status === 'active' ? '关闭平台目录' : '开放平台目录' }}
+          </Button>
+          <Button
+            v-if="canApprove && state.deliveryClosed.value"
+            :disabled="!state.canOpenDelivery.value"
+            :loading="state.controlLoading.value"
+            @click="confirmControlPlatform(true)"
+          >
+            开放平台发布
           </Button>
           <Button
             v-if="canApprove && scene?.disabled"

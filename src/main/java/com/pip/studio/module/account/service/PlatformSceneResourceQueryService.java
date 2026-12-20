@@ -151,6 +151,8 @@ public class PlatformSceneResourceQueryService {
     private void inspectMedia(PlatformSceneRefDTO scene, Long ruleBundleId, PlatformRuleSpecDTO rule,
             PlatformConfigManifestDTO.ResourcesDTO incomingResources,
             List<PublishCapabilityReasonEnum> blockers) {
+        boolean localHandoff = "clientHandoff".equals(scene.deliveryMode()) && "handoff".equals(scene.deliveryAction())
+                && ControlledDelivery.localHandoff(scene.platformKey(), rule.adapterKey());
         if (incomingResources != null && incomingResources.mediaPolicies().stream()
                 .anyMatch(value -> scene.sceneKey().equals(value.sceneKey()))) {
             var all = incomingResources.mediaPolicies().stream()
@@ -169,7 +171,7 @@ public class PlatformSceneResourceQueryService {
             rule.mediaRules().forEach(value -> rules.put(value.role(), value));
             scoped.forEach(row -> {
                 var media = rules.get(row.role());
-                if (media == null || !ACTIVE.equals(row.status()) || !validMediaPolicy(row, media)) {
+                if (media == null || !ACTIVE.equals(row.status()) || !validMediaPolicy(row, media, localHandoff)) {
                     blockers.add(PublishCapabilityReasonEnum.PLATFORM_RESOURCE_UNAVAILABLE);
                 }
             });
@@ -185,7 +187,7 @@ public class PlatformSceneResourceQueryService {
         rule.mediaRules().forEach(value -> rules.put(value.role(), value));
         for (TbPlatformMediaPolicy row : rows) {
             PlatformRuleSpecDTO.MediaRuleDTO media = rules.get(row.getRole());
-            if (media == null || !validMediaPolicy(row, media)) {
+            if (media == null || !validMediaPolicy(row, media, localHandoff)) {
                 blockers.add(PublishCapabilityReasonEnum.PLATFORM_RESOURCE_UNAVAILABLE);
             }
         }
@@ -333,7 +335,7 @@ public class PlatformSceneResourceQueryService {
         return new ArrayList<>(latestByRole.values());
     }
 
-    private boolean validMediaPolicy(TbPlatformMediaPolicy row, PlatformRuleSpecDTO.MediaRuleDTO rule) {
+    private boolean validMediaPolicy(TbPlatformMediaPolicy row, PlatformRuleSpecDTO.MediaRuleDTO rule, boolean localHandoff) {
         if (row.getMinCount() == null || row.getMaxCount() == null
                 || row.getMinCount() > row.getMaxCount()
                 || row.getMinCount() < rule.minCount() || row.getMaxCount() > rule.maxCount()
@@ -354,7 +356,7 @@ public class PlatformSceneResourceQueryService {
             return false;
         }
         if (!mediaPolicySchemas.supportedByCurrentRuntime(row.getAcquisitionMode(),
-                row.getProcessingPolicyJson(), row.getRightsPolicyJson())) {
+                row.getProcessingPolicyJson(), row.getRightsPolicyJson(), localHandoff)) {
             return false;
         }
         JsonNode mimeTypes = parse(row.getMimeTypesJson());
@@ -367,7 +369,7 @@ public class PlatformSceneResourceQueryService {
     }
 
     private boolean validMediaPolicy(PlatformConfigManifestDTO.MediaPolicyDTO row,
-            PlatformRuleSpecDTO.MediaRuleDTO rule) {
+            PlatformRuleSpecDTO.MediaRuleDTO rule, boolean localHandoff) {
         if (row.minCount() < 0 || row.maxCount() < row.minCount()
                 || row.minCount() < rule.minCount() || row.maxCount() > rule.maxCount()
                 || row.minWidthPx() != null && rule.minWidthPx() != null && row.minWidthPx() < rule.minWidthPx()
@@ -381,7 +383,7 @@ public class PlatformSceneResourceQueryService {
             return false;
         }
         if (!mediaPolicySchemas.supportedByCurrentRuntime(row.acquisitionMode(),
-                row.processingPolicyJson(), row.rightsPolicyJson())) {
+                row.processingPolicyJson(), row.rightsPolicyJson(), localHandoff)) {
             return false;
         }
         JsonNode mimeTypes = parse(row.mimeTypesJson());

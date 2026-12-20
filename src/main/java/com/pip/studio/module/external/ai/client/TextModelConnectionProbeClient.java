@@ -75,9 +75,9 @@ public class TextModelConnectionProbeClient {
     public TextModelConnectionProbeClient() {
         HttpClient httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(DEFAULT_TIMEOUT_SECONDS))
-                .followRedirects(HttpClient.Redirect.NORMAL)
+                .followRedirects(HttpClient.Redirect.NEVER)
                 .build();
-        this.httpSender = request -> httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        this.httpSender = request -> ModelNetworkScope.http(httpClient).send(request, HttpResponse.BodyHandlers.ofString());
     }
 
     TextModelConnectionProbeClient(ProbeHttpSender httpSender) {

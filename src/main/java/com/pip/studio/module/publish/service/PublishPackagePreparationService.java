@@ -117,6 +117,13 @@ public class PublishPackagePreparationService {
     private final PublishProtocolExecutionService protocolExecution;
     private final PublishAdapterRuntimeStatusService adapterRuntimeStatus;
 
+    /** 显式空值代表本次不署名，请求本身仍用于幂等校验，不能就地改写。 */
+    static JsonNode withDefaultAuthor(JsonNode fields, String name) {
+        if (fields.has("author") || name == null || name.isBlank()) return fields;
+        ObjectNode copy = fields.deepCopy();
+        return copy.put("author", name.strip());
+    }
+
     /**
      * 为计划目标追加一个不可变平台包版本，并以目标 CAS 绑定包头。
      *
@@ -380,6 +387,15 @@ public class PublishPackagePreparationService {
                 throw new BusinessException(Code.PUBLISH_PLAN_INVALID, "当前规则不允许补充该平台字段");
             }
         });
+        if ("wechat_mp".equals(scene.platformKey()) && "article".equals(scene.contentType())
+                && editableFields.contains("author") && !fields.has("author")) {
+            var account = identityService.snapshot(context, target.getPlatformAccountId());
+            if (!Objects.equals(account.platformKey(), target.getPlatformKey())
+                    || !Objects.equals(account.identityVersion(), target.getIdentityVersion())) {
+                throw new BusinessException(Code.PUBLISH_PLAN_TARGET_CHANGED);
+            }
+            fields = withDefaultAuthor(fields, account.authorName());
+        }
         var styleTemplate = sceneResources.activeStyleTemplate(scene, rule.spec());
         var projection = projector.project(document, fields, verified, styleTemplate);
         if (projection == null || projection.fields() == null || projection.mediaManifest() == null) {
@@ -398,7 +414,7 @@ public class PublishPackagePreparationService {
             throw new BusinessException(Code.PUBLISH_PLAN_INVALID, "冻结作品媒体必须生成资产证据清单");
         }
         requireCompleteGallery(document, mediaManifest);
-        boolean fieldsAccepted = ruleValidationService.acceptsFields(rule.spec(), fields);
+        boolean fieldsAccepted = ruleValidationService.acceptsFields(rule.spec(), fields) && projector.acceptsFields(fields);
         if (mediaManifest.has("schemaVersion")) {
             mediaManifestValidationService.validateFrozenImages(mediaManifest, rule.spec(), verified);
         } else {

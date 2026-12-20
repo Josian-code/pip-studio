@@ -24,7 +24,7 @@ public class ZhuqueTextDetector {
         var req = HttpRequest.newBuilder(ENDPOINT).timeout(Duration.ofSeconds(60)).header("Content-Type", "application/json")
                 .header("Authorization", "Bearer " + credential).POST(HttpRequest.BodyPublishers.ofString(payload.toString())).build();
         try {
-            var res = http.send(req, HttpResponse.BodyHandlers.ofString());
+            var res = ModelNetworkScope.http(http).send(req, HttpResponse.BodyHandlers.ofString());
             if (res.statusCode() != 200) throw new BusinessException(Code.AIGC_DETECTION_FAILED);
             return report(mapper.readTree(res.body()));
         } catch (java.io.IOException e) { throw new BusinessException(Code.AIGC_DETECTION_FAILED); }

@@ -203,7 +203,6 @@ watch(() => props.modelCatalogOpenToken, async (nextToken, previousToken) => {
     <template #footer>
       <div class="model-profile-modal-actions">
         <AppButton
-          v-if="modal.type === 'llm'"
           html-type="button"
           class="model-profile-modal-action model-test-action"
           :class="{ 'is-testing': testingModelKey === 'modal-llm' }"
@@ -225,7 +224,7 @@ watch(() => props.modelCatalogOpenToken, async (nextToken, previousToken) => {
             <span class="model-test-running-label">测试中</span>
             <span class="model-test-cancel-label">取消测试</span>
           </template>
-          <template v-else>测试模型连通</template>
+          <template v-else>{{ modal.type === "image" ? "测试模型目录" : "测试模型连通" }}</template>
         </AppButton>
         <AppButton html-type="button" class="model-profile-modal-action" @click="emit('cancel')"> 取消 </AppButton>
         <AppButton

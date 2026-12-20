@@ -87,7 +87,7 @@ export function usePlatformRuleGovernanceRuntime(
     loading.value = false;
   }, { flush: 'sync' });
 
-  watch(() => [scene.value?.platformKey, canRead.value], () => {
+  watch(() => [scene.value?.platformKey, scene.value?.sceneKey, canRead.value], () => {
     platformRequest++;
     platform.value = null;
     controlUncertain.value = false;
@@ -137,6 +137,12 @@ export function usePlatformRuleGovernanceRuntime(
       || validApproval.value && rule.value?.status === 'active')
     && !controlLoading.value && !controlUncertain.value && !requestId.value
     && !!controlReason.value.trim() && controlReason.value.trim().length <= 500);
+  const deliveryClosed = computed(() => !testPlatform.value && platform.value?.status === 'active'
+    && (!platform.value.allowPrepare || !platform.value.allowSubmit));
+  const canOpenDelivery = computed(() => deliveryClosed.value && canControlPlatform.value
+    && validApproval.value && rule.value?.status === 'active' && !!scene.value?.currentRuleBundleId
+    && scene.value.currentRuleBundleId === rule.value.ruleBundleId
+    && !scene.value.emergencyDisabled && !scene.value.canaryRuleBundleId);
   const canOpenScene = computed(() => canControlPlatform.value
     && (testPlatform.value || validApproval.value)
     && platform.value?.status === 'active' && !!platform.value.allowPrepare && !!platform.value.allowSubmit
@@ -145,15 +151,15 @@ export function usePlatformRuleGovernanceRuntime(
     && rule.value?.status === 'active');
 
   /** 开关结果不明时以目录版本为准，不重复提交原 CAS。 */
-  async function controlPlatform() {
+  async function controlPlatform(enabled: boolean, version: string, key: string, sceneKey: string) {
     const current = platform.value;
     const currentScene = scene.value;
     const approval = productionApproval.value;
     const test = testPlatform.value;
-    if (!canControlPlatform.value || !current || !currentScene
-      || !test && current.status !== 'active' && !approval) return;
-    const key = current.platformKey;
-    const enabled = current.status !== 'active';
+    if (!canControlPlatform.value || !current || !currentScene || key !== current.platformKey
+      || version !== current.version || sceneKey !== currentScene.sceneKey
+      || enabled && current.status === 'active' && !canOpenDelivery.value
+      || !enabled && current.status !== 'active' || enabled && !test && !approval) return;
     const scope = epoch;
     const request = ++platformRequest;
     controlLoading.value = true;
@@ -166,7 +172,8 @@ export function usePlatformRuleGovernanceRuntime(
         : await controlProductionSocialPlatform({ ...payload, sceneKey: currentScene.sceneKey,
           productionApprovalId: enabled ? approval?.id : undefined });
       if (scope !== epoch || request !== platformRequest || scene.value?.platformKey !== key) return;
-      if (value.platformKey !== key || value.status !== (enabled ? 'active' : 'disabled'))
+      if (value.platformKey !== key || value.status !== (enabled ? 'active' : 'disabled')
+        || enabled && (!value.allowPrepare || !value.allowSubmit))
         throw new Error('目录回执不匹配，请刷新核对。');
       platform.value = value;
       controlReason.value = '';
@@ -378,5 +385,5 @@ export function usePlatformRuleGovernanceRuntime(
     action, testPlatform, canSubmit, loadVerification, submit, recover, clearResolved,
     productionApprovalId, productionApproval, loadProductionApproval, adoptProductionApproval,
     platform, controlReason, controlLoading, controlUncertain, controlError,
-    canControlPlatform, canOpenScene, loadPlatform, controlPlatform, openScene };
+    deliveryClosed, canOpenDelivery, canControlPlatform, canOpenScene, loadPlatform, controlPlatform, openScene };
 }

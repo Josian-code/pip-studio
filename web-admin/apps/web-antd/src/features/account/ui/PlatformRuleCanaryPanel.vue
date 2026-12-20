@@ -81,7 +81,9 @@ function confirmRevoke() {
         撤销灰度
       </Button>
     </div>
-    <template v-if="rule?.status === 'validated' && !scene?.canaryRuleBundleId">
+    <Alert v-if="scene?.deliveryAction === 'handoff' || scene?.platformKey === 'telegram'" type="info" show-icon
+      message="该场景不支持按应用身份灰度。请用受控联调资格验证指定账号，普通发布需要独立上线批准。" />
+    <template v-else-if="rule?.status === 'validated' && !scene?.canaryRuleBundleId">
       <div class="flex flex-wrap items-end gap-3 border-t border-border pt-4">
         <label class="grid min-w-0 gap-1 text-sm">
           原受控 Workspace ID

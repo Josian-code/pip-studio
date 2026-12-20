@@ -16,7 +16,9 @@ public record ContentWorkbenchReviewForm(
         @NotNull @Pattern(regexp = "[A-Za-z0-9][A-Za-z0-9_.:-]{7,127}") String requestId,
         @NotNull @Pattern(regexp = "quality|humanize") String operation,
         @Pattern(regexp = "fast|deep") String aiTasteMode,
-        @Pattern(regexp = "light|standard|deep") String reduceAiTier) {
+        @Pattern(regexp = "light|standard|deep") String reduceAiTier,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        @Pattern(regexp = "[a-f0-9]{64}") String confirmedQuote) {
     public ContentWorkbenchReviewForm {
         aiTasteMode = aiTasteMode == null ? "deep" : aiTasteMode;
         reduceAiTier = reduceAiTier == null ? "standard" : reduceAiTier;

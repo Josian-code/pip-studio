@@ -1,4 +1,4 @@
-import { computed, nextTick, onBeforeUnmount, onMounted, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted } from "vue";
 import { storeToRefs } from "pinia";
 import type { ComponentPublicInstance } from "vue";
 import type { RouteLocationRaw } from "vue-router";
@@ -7,7 +7,6 @@ import { listStickerDrafts } from "@/features/content/creation";
 import { getDashboard, getDashboardIdeas } from "../../api";
 import { useHomeStore } from "../state";
 import type { DraftWorkItem, HomeIdea, HomeRecord } from "../state";
-import { useDashboardAssistant } from "./useDashboardAssistant";
 import { useDashboardContentFeed } from "./useDashboardContentFeed";
 import {
   CONTENT_MODES as contentModes,
@@ -16,7 +15,6 @@ import {
   WORKS_PAGE_SIZE,
 } from "../../config";
 import {
-  hasRowActions,
   ideaCardClass,
   ideaCreatePath,
   ideaImage,
@@ -26,10 +24,8 @@ import {
   ideaTags,
   ideaTime,
   ideaTypeLabel,
-  latestStatus,
   mergeDashboardIdeas,
   normalizePagination,
-  tagClass,
   workCardClass,
   workPath,
 } from "../../lib/dashboardDisplay";
@@ -53,6 +49,7 @@ interface NotifyLike {
 }
 
 interface DashboardPageRuntimeOptions {
+  owner?: string;
   route?: RouteLike | undefined;
   router?: RouterLike | undefined;
   refreshShellSession?: (() => Promise<unknown> | unknown) | undefined;
@@ -93,6 +90,7 @@ function getErrorMessage(error: unknown, fallback: string) {
 }
 
 export function useDashboardPageRuntime({
+  owner = "",
   route,
   router,
   refreshShellSession = async () => {},
@@ -101,6 +99,11 @@ export function useDashboardPageRuntime({
 }: DashboardPageRuntimeOptions = {}) {
   let ideasFillPollTimer = 0;
   const homeStore = useHomeStore();
+  let disposed = false;
+  let ideasOffset = 0;
+  const resume = owner && homeStore.visit?.owner === owner && !route?.query?.["focus"] &&
+    !route?.query?.["newChat"] ? homeStore.visit : null;
+  homeStore.visit = null;
   homeStore.resetDashboardState();
   const { dashboardState } = storeToRefs(homeStore);
   const state = dashboardState.value;
@@ -118,14 +121,11 @@ export function useDashboardPageRuntime({
     router?.push?.(targetPath);
   }
 
-  const dashboardAssistant = useDashboardAssistant({
-    route,
-    router,
-    notify,
-    openPath,
-  });
-  const stickerWorks = computed(() =>
-    state.stickerDrafts.map((draft) => {
+  const additionalWorks = computed(() => [
+    ...arrayOfRecords(state.payload?.["recentWorks"]).filter(row => row["contentItemId"]).map(row => ({
+      ...row, id: row["contentItemId"], key: `work:${row["contentItemId"]}`, isCurrentWork: true,
+    })),
+    ...state.stickerDrafts.map((draft) => {
       const plan = asRecord(draft.plan) as StickerPlan;
       const images = arrayOfRecords(plan.images);
       const generatedCount = images.filter((item) => item?.["url"]).length;
@@ -139,8 +139,8 @@ export function useDashboardPageRuntime({
         statusLabel: generatedCount >= images.length && images.length ? "待发布" : "编辑中",
         updatedAt: draft.updatedAt || draft.createdAt || "",
       };
-    })
-  );
+    }),
+  ]);
 
   function applyDashboardPayload(payload: HomeRecord) {
     const pagination = asRecord(payload["pagination"]);
@@ -183,11 +183,14 @@ export function useDashboardPageRuntime({
 
   function scheduleIdeasFillPoll(append = false, offset = 0) {
     clearIdeasFillPoll();
+    if (disposed) return;
+    if (!append) ideasOffset = offset;
     if (!state.fillingIdeas) return;
     ideasFillPollTimer = window.setTimeout(async () => {
       ideasFillPollTimer = 0;
       try {
         const result = await getDashboardIdeas({ limit: IDEAS_PAGE_SIZE, offset });
+        if (disposed) return;
         applyIdeasPayload(result, append);
         if (state.fillingIdeas) {
           scheduleIdeasFillPoll(append, offset);
@@ -202,7 +205,7 @@ export function useDashboardPageRuntime({
     state,
     route,
     router,
-    stickerWorks,
+    additionalWorks,
     notify,
     applyIdeasPayload,
     scheduleIdeasFillPoll,
@@ -217,13 +220,14 @@ export function useDashboardPageRuntime({
     state.error = "";
     try {
       const payload = await getDashboard();
+      if (disposed) return;
       applyDashboardPayload(payload);
       scheduleIdeasFillPoll(false, 0);
       refreshStickerDrafts();
-      await dashboardAssistant.loadAssistantHistory();
       await refreshShellSession();
-      await refreshDashboardAlerts();
+      if (!disposed) await refreshDashboardAlerts();
     } catch (error) {
+      if (disposed) return;
       const redirect = getRedirectTo(error);
       if (redirect) {
         router?.replace?.(redirect);
@@ -235,41 +239,45 @@ export function useDashboardPageRuntime({
     }
   }
 
-  watch(
-    () => route?.query?.["newChat"],
-    (value, oldValue) => {
-      if (value && value !== oldValue) {
-        dashboardAssistant.consumeNewChatRoute();
-      }
-    }
-  );
-
-  watch(contentFeed.contentMode, () => contentFeed.observeContentLoader());
-
-  watch(dashboardAssistant.chatStarted, () => nextTick(() => dashboardAssistant.resizeComposer()));
-
+  function scrollHost() {
+    return contentFeed.contentSectionRef.value?.closest<HTMLElement>(".studio-content");
+  }
+  if (resume) contentFeed.contentMode.value = resume.mode;
   onMounted(async () => {
     await load();
-    if (route?.query?.["newChat"]) {
-      await dashboardAssistant.consumeNewChatRoute();
+    if (disposed) return;
+    if (resume && !state.error && !route?.query?.["focus"] && resume.mode === contentFeed.contentMode.value) {
+      if (resume.mode === "ideas" && resume.offset) await contentFeed.shuffleIdeas(resume.offset);
+      await nextTick();
+      const host = scrollHost();
+      if (host) {
+        // 按需补齐已经浏览过的页，用户主动移动时停止恢复。
+        const initial = host.scrollTop;
+        while (!disposed && host.scrollTop === initial && host.scrollHeight - host.clientHeight < resume.top &&
+            contentFeed.activeItems.value.length < resume.count && contentFeed.activePagination.value.hasMore &&
+            contentFeed.contentMode.value === resume.mode) {
+          const before = contentFeed.activeItems.value.length;
+          await contentFeed.loadMoreActiveContent();
+          await nextTick();
+          if (before >= contentFeed.activeItems.value.length) break;
+        }
+        if (!disposed && host.scrollTop === initial && contentFeed.contentMode.value === resume.mode) host.scrollTop = resume.top;
+      }
     }
+    if (disposed) return;
     contentFeed.setupContentObserver();
     contentFeed.scrollToFocus();
   });
 
   onBeforeUnmount(() => {
-    dashboardAssistant.dispose();
+    disposed = true;
+    const host = scrollHost();
+    if (owner && host) homeStore.visit = { owner, mode: contentFeed.contentMode.value, top: host.scrollTop,
+      count: contentFeed.activeItems.value.length, offset: ideasOffset };
+    if (homeStore.dashboardState === state) homeStore.resetDashboardState();
     clearIdeasFillPoll();
     contentFeed.dispose();
   });
-
-  function setAssistantBodyRef(element: Element | ComponentPublicInstance | null) {
-    dashboardAssistant.assistantBodyRef.value = element instanceof HTMLElement ? element : null;
-  }
-
-  function setComposerInputRef(element: Element | ComponentPublicInstance | null) {
-    dashboardAssistant.composerInputRef.value = element instanceof HTMLTextAreaElement ? element : null;
-  }
 
   function setContentLoaderRef(element: Element | ComponentPublicInstance | null) {
     contentFeed.contentLoaderRef.value = element instanceof HTMLElement ? element : null;
@@ -285,18 +293,10 @@ export function useDashboardPageRuntime({
     activeItems: contentFeed.activeItems,
     activeLoading: contentFeed.activeLoading,
     activePagination: contentFeed.activePagination,
-    assistantBodyRef: dashboardAssistant.assistantBodyRef,
-    assistantStreaming: dashboardAssistant.assistantStreaming,
-    chatStarted: dashboardAssistant.chatStarted,
-    commandText: dashboardAssistant.commandText,
-    composerInputRef: dashboardAssistant.composerInputRef,
     contentLoaderRef: contentFeed.contentLoaderRef,
     contentMode: contentFeed.contentMode,
     contentModes,
     contentSectionRef: contentFeed.contentSectionRef,
-    conversation: dashboardAssistant.conversation,
-    fillCommand: dashboardAssistant.fillCommand,
-    hasRowActions,
     ideaCardClass,
     ideaCreatePath,
     ideaImage,
@@ -306,20 +306,13 @@ export function useDashboardPageRuntime({
     ideaTags,
     ideaTime,
     ideaTypeLabel,
-    latestStatus,
     loadMoreActiveContent: contentFeed.loadMoreActiveContent,
     openPath,
     promptSuggestions,
-    resizeComposer: dashboardAssistant.resizeComposer,
-    runIntentAction: dashboardAssistant.runIntentAction,
-    sendCommand: dashboardAssistant.sendCommand,
-    setAssistantBodyRef,
-    setComposerInputRef,
     setContentLoaderRef,
     setContentSectionRef,
     shuffleIdeas: contentFeed.shuffleIdeas,
     state,
-    tagClass,
     workCardClass,
     workPath,
   };

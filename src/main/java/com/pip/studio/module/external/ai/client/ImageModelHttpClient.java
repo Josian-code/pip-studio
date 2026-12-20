@@ -65,7 +65,7 @@ public class ImageModelHttpClient {
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofByteArray(body));
             appendHeaders(builder, headers);
-            HttpResponse<String> response = httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> response = ModelNetworkScope.http(httpClient).send(builder.build(), HttpResponse.BodyHandlers.ofString());
             ObjectNode data = parseJsonBody(response.body(), providerName, response.statusCode());
             if (!okStatuses.contains(response.statusCode())) {
                 throw new BusinessException(Code.IMAGE_MODEL_REQUEST_FAILED);
@@ -92,7 +92,7 @@ public class ImageModelHttpClient {
                     .timeout(Duration.ofSeconds(DEFAULT_TIMEOUT_SECONDS))
                     .GET();
             appendHeaders(builder, headers);
-            HttpResponse<String> response = httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> response = ModelNetworkScope.http(httpClient).send(builder.build(), HttpResponse.BodyHandlers.ofString());
             ObjectNode data = parseJsonBody(response.body(), providerName, response.statusCode());
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 throw new BusinessException(Code.IMAGE_MODEL_REQUEST_FAILED);
@@ -117,7 +117,7 @@ public class ImageModelHttpClient {
                     .timeout(Duration.ofSeconds(DEFAULT_TIMEOUT_SECONDS))
                     .GET()
                     .build();
-            HttpResponse<byte[]> response = httpClient.send(request, HttpResponse.BodyHandlers.ofByteArray());
+            HttpResponse<byte[]> response = ModelNetworkScope.http(httpClient).send(request, HttpResponse.BodyHandlers.ofByteArray());
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 throw new BusinessException(Code.IMAGE_DOWNLOAD_FAILED);
             }

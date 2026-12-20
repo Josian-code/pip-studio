@@ -36,7 +36,7 @@ interface DashboardContentFeedOptions {
   state: DashboardState;
   route?: RouteLike | undefined;
   router?: RouterLike | undefined;
-  stickerWorks?: Ref<HomeRecord[]> | undefined;
+  additionalWorks?: Ref<HomeRecord[]> | undefined;
   notify?: NotifyLike | undefined;
   applyIdeasPayload?: ((payload: DashboardContentPayload, append: boolean) => void) | undefined;
   scheduleIdeasFillPoll?: ((append: boolean, offset: number) => void) | undefined;
@@ -57,7 +57,7 @@ export function useDashboardContentFeed(options: DashboardContentFeedOptions) {
   const state = options.state;
   const route = options.route;
   const router = options.router;
-  const stickerWorks = options.stickerWorks || ref([]);
+  const additionalWorks = options.additionalWorks || ref([]);
   const notify = options.notify || {};
   const applyIdeasPayload = options.applyIdeasPayload || (() => {});
   const scheduleIdeasFillPoll = options.scheduleIdeasFillPoll || (() => {});
@@ -65,10 +65,11 @@ export function useDashboardContentFeed(options: DashboardContentFeedOptions) {
   const contentSectionRef: Ref<HTMLElement | null> = ref(null);
   const contentLoaderRef: Ref<HTMLElement | null> = ref(null);
   const contentMode = ref<"ideas" | "works">("ideas");
+  let disposed = false;
   let contentObserver: IntersectionObserver | null = null;
 
   const displayWorks = computed(() =>
-    [...stickerWorks.value, ...state.works].sort((left, right) =>
+    [...additionalWorks.value, ...state.works].sort((left, right) =>
       String(right["updatedAt"] || "").localeCompare(String(left["updatedAt"] || ""))
     )
   );
@@ -77,7 +78,7 @@ export function useDashboardContentFeed(options: DashboardContentFeedOptions) {
     if (contentMode.value === "works") {
       return {
         ...state.pagination.works,
-        total: Number(state.pagination.works.total || 0) + stickerWorks.value.length,
+        total: Number(state.pagination.works.total || 0) + additionalWorks.value.length,
       };
     }
     return state.pagination.ideas || defaultPagination();
@@ -105,10 +106,12 @@ export function useDashboardContentFeed(options: DashboardContentFeedOptions) {
     try {
       const offset = state.pagination.works.nextOffset ?? state.works.length;
       const result = await getDashboardWorks({ limit: WORKS_PAGE_SIZE, offset });
+      if (disposed) return;
       const items = Array.isArray(result.items) ? (result.items as HomeRecord[]) : [];
       state.works = [...state.works, ...items];
       state.pagination.works = normalizePagination(result.pagination, state.works.length, WORKS_PAGE_SIZE);
     } catch (error) {
+      if (disposed) return;
       const redirect = redirectTo(error);
       if (redirect) {
         router?.replace?.(redirect);
@@ -127,9 +130,11 @@ export function useDashboardContentFeed(options: DashboardContentFeedOptions) {
     try {
       const offset = state.pagination.ideas.nextOffset ?? state.ideas.length;
       const result = await getDashboardIdeas({ limit: IDEAS_PAGE_SIZE, offset });
+      if (disposed) return;
       applyIdeasPayload(result, true);
       scheduleIdeasFillPoll(true, offset);
     } catch (error) {
+      if (disposed) return;
       const redirect = redirectTo(error);
       if (redirect) {
         router?.replace?.(redirect);
@@ -142,15 +147,18 @@ export function useDashboardContentFeed(options: DashboardContentFeedOptions) {
     }
   }
 
-  async function shuffleIdeas() {
+  async function shuffleIdeas(initialOffset?: number) {
     if (state.loadingIdeas) return;
     state.loadingIdeas = true;
     try {
-      const offset = state.pagination.ideas.hasMore ? (state.pagination.ideas.nextOffset ?? state.ideas.length) : 0;
+      const offset = typeof initialOffset === "number" ? initialOffset :
+        state.pagination.ideas.hasMore ? (state.pagination.ideas.nextOffset ?? state.ideas.length) : 0;
       const result = await getDashboardIdeas({ limit: IDEAS_PAGE_SIZE, offset });
+      if (disposed) return;
       applyIdeasPayload(result, false);
       scheduleIdeasFillPoll(false, offset);
     } catch (error) {
+      if (disposed) return;
       const redirect = redirectTo(error);
       if (redirect) {
         router?.replace?.(redirect);
@@ -164,6 +172,7 @@ export function useDashboardContentFeed(options: DashboardContentFeedOptions) {
   }
 
   async function loadMoreActiveContent() {
+    if (disposed) return;
     if (contentMode.value === "works") {
       await loadMoreWorks();
       return;
@@ -172,7 +181,7 @@ export function useDashboardContentFeed(options: DashboardContentFeedOptions) {
   }
 
   function setupContentObserver() {
-    if (typeof IntersectionObserver === "undefined") return;
+    if (disposed || typeof IntersectionObserver === "undefined") return;
     contentObserver = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
@@ -201,6 +210,7 @@ export function useDashboardContentFeed(options: DashboardContentFeedOptions) {
   }
 
   function dispose() {
+    disposed = true;
     contentObserver?.disconnect();
     contentObserver = null;
   }
@@ -213,7 +223,7 @@ export function useDashboardContentFeed(options: DashboardContentFeedOptions) {
   watch(contentMode, () => observeContentLoader());
 
   watch(
-    () => [state.pagination.ideas.hasMore, state.pagination.works.hasMore, stickerWorks.value.length],
+    () => [state.pagination.ideas.hasMore, state.pagination.works.hasMore, additionalWorks.value.length],
     () => observeContentLoader()
   );
 

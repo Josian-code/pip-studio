@@ -1,4 +1,4 @@
-import { reactive } from "vue";
+import { ref } from "vue";
 import { defineStore } from "pinia";
 
 import type {
@@ -82,14 +82,17 @@ function createDashboardState(): DashboardState {
 }
 
 export const useHomeStore = defineStore("home", () => {
-  const dashboardState = reactive<DashboardState>(createDashboardState());
+  const dashboardState = ref<DashboardState>(createDashboardState());
+  // 仅在页面间保留本次登录的浏览位置。作品、选区、标题和对话均不写入浏览器存储。
+  const visit = ref<{ owner: string; mode: "works" | "ideas"; top: number; count: number; offset: number } | null>(null);
 
   function resetDashboardState() {
-    Object.assign(dashboardState, createDashboardState());
+    dashboardState.value = createDashboardState();
   }
 
   return {
     dashboardState,
+    visit,
     resetDashboardState,
   };
 });

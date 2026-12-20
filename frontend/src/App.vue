@@ -5,6 +5,7 @@ import { useRoute, useRouter } from "vue-router";
 import { getSettingsNavKey, getShellHeader } from "@/app/config/header";
 import { navGroups, resolveShellNavGroups } from "@/app/config/navigation";
 import { PortalAuthModal, usePortalAuthRuntime } from "@/features/portal";
+import { useAssistantStore } from "@/features/agent/assistant/model";
 import { useShellRuntime } from "@/features/shell";
 import { appMessage } from "@/shared/lib/notification";
 import { getStudioSessionStorageItem, setStudioSessionStorageItem } from "@/shared/lib/storage";
@@ -46,7 +47,6 @@ const {
   refreshSession,
   session,
   startNewChatFromRail,
-  toggleMenuPanel,
 } = useShellRuntime({
   route,
   router,
@@ -56,6 +56,31 @@ const {
   notify: appMessage,
   openAccountAdd: () => accountAddAuth.openAuthModal("register"),
 });
+
+const assistant = useAssistantStore();
+watch(session, (next) => {
+  void assistant.bind(next.authenticated ? String(next.user?.["id"] ?? "") : "",
+    String(next.activeWorkspaceId ?? ""), next.permissions);
+}, { immediate: true });
+watch(() => [route.path, route.query["newChat"], assistant.workspaceId] as const, ([path, intent, workspaceId]) => {
+  if (path !== "/dashboard" || !intent || !workspaceId) return;
+  assistant.blank();
+  const query = { ...route.query };
+  delete query["newChat"];
+  void router.replace({ path, query, hash: route.hash });
+}, { immediate: true });
+watch(() => route.path, (path, previous) => {
+  // 窄屏下助手覆盖整个页面。导航时先露出目标页面，对话仍由同一个 store 保留。
+  if (window.matchMedia?.("(max-width: 900px)").matches) {
+    assistantPanelOpen.value = false;
+    return;
+  }
+  if (previous === "/dashboard" && !path.startsWith("/admin")
+      && (assistant.active.turns.length || assistant.active.draft || assistant.active.refs.length)) {
+    assistantPanelOpen.value = true;
+  }
+});
+provide("openAssistant", () => { assistantPanelOpen.value = true; });
 
 refreshShellSessionForAuth = refreshSession;
 const isAdminSession = computed(() => String(session.value?.user?.["role"] || "").toLowerCase() === "admin");
@@ -129,7 +154,6 @@ provide("openCreationLauncher", () => {
       @nav-click="handleNavClick"
       @dismiss-alert="dismissAlert"
       @open-alert="openAlert"
-      @toggle-menu-panel="toggleMenuPanel"
       @utility-menu="handleUtilityMenu"
       @switch-workspace-mode="switchWorkspaceMode"
     />

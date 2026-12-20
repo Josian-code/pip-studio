@@ -19,6 +19,7 @@ public class AssistantClearVO {
     Integer deleted;
 
     @Schema(description = "Command ID")
+    @com.fasterxml.jackson.annotation.JsonFormat(shape = com.fasterxml.jackson.annotation.JsonFormat.Shape.STRING)
     Long commandId;
 
     @Schema(description = "Command 状态")

@@ -1,79 +1,192 @@
-import { apiGet, apiPostJson, apiStreamJson } from "@/shared/api/request";
-import type { StreamRequestOptions } from "@/shared/api/request";
+import { apiGet, apiPostJson, apiStreamJson, type StreamRequestOptions } from "@/shared/api/request";
+import type { NeutralTextSelection } from "@/features/content/rich-editor";
 
-interface AssistantApiRecord {
-  [key: string]: unknown;
+export type Provider = "agentscope" | "codex" | "claude" | "deepseek";
+export interface Target {
+  provider: Provider;
+  deviceId: string | null;
 }
-type AssistantId = string | number;
-
-export interface AssistantCard extends AssistantApiRecord {
-  actions?: unknown[] | undefined;
-  columns?: unknown[] | undefined;
-  desc?: string | undefined;
-  items?: AssistantApiRecord[] | undefined;
-  kind?: string | undefined;
-  rows?: Array<AssistantApiRecord & { actions?: unknown[] }> | undefined;
-  title?: string | undefined;
-  tone?: string | undefined;
+export interface AssistantAction {
+  label: string;
+  primary?: boolean;
+  command?: string;
+  actionKey?: string;
+  title?: string;
+  articleId?: string;
+  contentItemId?: string;
+  hotspotItemId?: string;
+  url?: string;
 }
-
-export interface AssistantHistoryItem extends AssistantApiRecord {
-  id: AssistantId;
-  userId?: AssistantId | undefined;
-  userMessage?: string | undefined;
-  assistantText?: string | undefined;
-  status?: string | undefined;
-  createdAt?: string | undefined;
-  updatedAt?: string | undefined;
-  cards?: AssistantCard[] | undefined;
+export interface CardEntry {
+  id?: string;
+  title?: string;
+  desc?: string;
+  summary?: string;
+  tags?: string[];
+  status?: string;
+  time?: string;
+  account?: string;
+  actions?: AssistantAction[];
 }
-
-export interface AssistantHistoryPayload extends AssistantApiRecord {
-  ok?: boolean | undefined;
-  items?: AssistantHistoryItem[] | undefined;
+export interface AssistantCard extends CardEntry {
+  kind: string;
+  tone?: string;
+  body?: string;
+  items?: CardEntry[];
+  rows?: CardEntry[];
+  candidateId?: string;
+  documentHash?: string;
+  contentItemId?: string;
+  baseItemVersion?: string;
+  baseBodyId?: string;
+  baseBodyHash?: string;
+  original?: string;
+  replacement?: string;
+  adopted?: boolean;
+  selection?: Selection;
 }
-
-export interface AssistantClearResult extends AssistantApiRecord {
-  ok?: boolean | undefined;
-  deleted?: number | undefined;
-  commandId?: AssistantId | null | undefined;
-  commandStatus?: string | undefined;
-  traceId?: string | undefined;
+export interface Agent {
+  provider: Exclude<Provider, "agentscope">;
+  version: string;
+  status: "ready" | "missing" | "unauthorized" | "unverified" | "incompatible" | "error" | "disabled";
+  model?: string;
 }
-
-export interface AssistantHistoryEntry {
-  role: "user" | "assistant";
-  content: string;
+export interface Device {
+  deviceId: string;
+  name: string;
+  status: "pending" | "proposed" | "paired" | "expired" | "revoked";
+  online: boolean;
+  verification?: string;
+  expiresAt: number;
+  checkedAt?: number;
+  lastSeenAt?: number;
+  refreshing: boolean;
+  agents: Agent[];
 }
-
-export interface AssistantStreamPayload {
+export interface Providers {
+  installed: boolean;
+  platformModel: string;
+  platformSource: "managed" | "workspace" | "";
+  devices: Device[];
+}
+export interface ChatQuote {
+  hash: string;
+  configuration: string;
+  source: "managed" | "workspace";
+  model: string;
+  planner: string;
+  maximumUnits: string;
+  maximumCalls: number;
+  notice: string;
+  context: string;
+}
+export interface Session {
+  sessionId: string | null;
+  target: Target;
+  title: string;
+  version: number;
+  updatedAt: string;
+  status: string;
+}
+export interface Turn {
+  id: string;
+  sessionId?: string;
+  session?: Session;
+  requestId: string;
+  turnSeq?: number;
+  target: Target;
+  deviceName?: string;
+  usage?: string;
+  modelLabel?: string;
+  shortcut?: string | undefined;
+  userMessage: string;
+  assistantText: string;
+  references: string[];
+  status: string;
+  cards: AssistantCard[];
+  jobId?: string;
+  progress?: string;
+}
+export interface Reference {
+  kind: "idea" | "work" | "material" | "answer" | "excerpt" | "candidate";
+  label: string;
+  id: string;
+  text: string;
+}
+export type Selection = NeutralTextSelection & {
+  contentItemId: string;
+  contentBodyId: string;
+  expectedItemVersion: string;
+  expectedBodyVersion: string;
+  expectedBodyHash: string;
+}
+export interface SendPayload {
+  workspaceId: string;
+  sessionId: string | null;
   message: string;
-  history?: AssistantHistoryEntry[] | undefined;
+  requestId: string;
+  target: Target;
+  contextRefs: Reference[];
+  confirmed: boolean;
+  rememberTarget: boolean;
+  initialTarget?: Target;
+  shortcut?: string | undefined;
+  selection?: Selection | undefined;
+  confirmedQuote?: string;
+  sessionVersion?: number;
+  editCommandId?: string;
+  editScopeHash?: string;
 }
-
-/**
- * 查询智能助手最近对话历史。
- * @param limit 返回条数上限。
- * @returns 助手历史消息和卡片数据，不改变后端业务状态。
- */
-export function getAssistantHistory(limit: string | number = 20) {
-  return apiGet<AssistantHistoryPayload>("/agent/assistant/history", { query: { limit } });
+export interface Pair {
+  deviceId: string;
+  code: string;
+  expiresAt: number;
 }
+export type StreamFrame =
+  | { type: "status" | "delta"; text: string }
+  | { type: "accepted"; session: Session }
+  | { type: "turn"; item: Turn; session?: Session }
+  | { type: "error"; message: string; code?: number }
+  | { type: "card"; card: AssistantCard }
+  | { type: "done" };
 
-/**
- * 清空当前 Workspace 下的助手历史。
- * @returns 清理结果，会改变后端助手会话记录。
- */
-export function clearAssistantHistory() {
-  return apiPostJson<AssistantClearResult>("/agent/assistant/clear", {});
+const base = "/agent/assistant";
+const connector = "/execution/device";
+
+export function listConversations(workspaceId: string, offset = 0) {
+  return apiGet<{ items: Session[]; preference: Session; hasMore: boolean }>(base + "/sessions", { query: { workspaceId, offset } });
 }
-
-/**
- * 发起助手流式对话请求。
- * @param payload 用户消息和前端上下文历史。
- * @param options 流式请求选项和事件回调。
- * @returns 流式读取控制结果，会在后端产生助手执行记录。
- */
-export function streamAssistant(payload: AssistantStreamPayload, options: StreamRequestOptions = {}) {
-  return apiStreamJson("/agent/assistant/stream", payload, options);
+export function savePreference(workspaceId: string, session: Session, target: Target) {
+  return apiPostJson<Session>(base + "/preference/save", {
+    workspaceId, sessionId: session.sessionId, version: session.version, target,
+  });
+}
+export function getAssistantHistory(workspaceId: string, sessionId: string, beforeSeq?: number) {
+  return apiGet<{ items: Turn[]; session: Session; hasMore: boolean }>(base + "/history", {
+    query: { workspaceId, sessionId, limit: 20, ...(beforeSeq ? { beforeSeq } : {}) },
+  });
+}
+export function clearAssistantHistory(workspaceId: string, sessionId: string) {
+  return apiPostJson<{ deleted: number }>(base + "/clear", { workspaceId, sessionId });
+}
+export function getProviders(workspaceId: string) {
+  return apiGet<Providers>(base + "/providers", { query: { workspaceId } });
+}
+export function pairDevice(workspaceId: string) {
+  return apiPostJson<Pair>(connector + "/pair", { workspaceId });
+}
+export function updateDevice(workspaceId: string, deviceId: string, action: "refresh" | "confirm" | "revoke", verification?: string) {
+  return apiPostJson<Device>(connector + "/" + action, { workspaceId, deviceId, verification });
+}
+export function getTurn(workspaceId: string, requestId: string) {
+  return apiGet<Turn>(base + "/turn/detail", { query: { workspaceId, requestId } });
+}
+export function stopTurn(workspaceId: string, requestId: string) {
+  return apiPostJson<Turn>(base + "/stop", { workspaceId, requestId });
+}
+export function quoteChat(payload: SendPayload) {
+  return apiPostJson<ChatQuote>(base + "/quote", payload);
+}
+export function streamAssistant(payload: SendPayload, options: StreamRequestOptions) {
+  return apiStreamJson(base + "/stream", payload, { timeoutMs: 180000, ...options });
 }

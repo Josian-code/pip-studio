@@ -4,7 +4,7 @@ import { getImmutableImage, readImmutableImage } from "@/features/material";
 import type { ContentRevision } from "../api/content-revision.api";
 import { creativeArticlePreview } from "./creative-article-preview";
 import { contentWorkspaceRegistry } from "../model/content-workspace-registry";
-import { createZipBlob, type ZipFileEntry } from "./zip";
+import { createZipBlob, type ZipFileEntry } from "@/shared/lib/zip";
 
 const MAX_EXPORT_BYTES = 100_000_000;
 

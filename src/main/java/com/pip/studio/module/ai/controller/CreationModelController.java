@@ -52,9 +52,7 @@ public class CreationModelController {
             @RequestParam CreationModelRoleEnum role, HttpServletResponse response) {
         response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
         var context = contextService.resolveCurrent(workspaceId, "web");
-        var personal = selectionService.workspaceDefault(context, role);
-        if (personal.configurationId() == null) return BaseResultFactory.creatSuccessResult(ModelSelectionPreviewVO.from(selectionService.preview(context, role, null, null)));
-        return BaseResultFactory.creatSuccessResult(ModelSelectionPreviewVO.from(personal));
+        return BaseResultFactory.creatSuccessResult(ModelSelectionPreviewVO.from(selectionService.selected(context, role)));
     }
 
     /** 查询时显式空间，普通用户不获得托管秘密或端点内容。 */

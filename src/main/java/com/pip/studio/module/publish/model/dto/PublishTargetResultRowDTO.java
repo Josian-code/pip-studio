@@ -32,4 +32,6 @@ public class PublishTargetResultRowDTO {
     private LocalDateTime receivedTime;
     private Long providerReceiptId;
     private String providerStatus;
+    /** 发布结果和工作台共用的回执结论，不由任务执行状态推断。 */
+    private String resultStatus;
 }

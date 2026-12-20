@@ -7,7 +7,7 @@ import { PlatformLogo } from "@/entities/platform";
 import { AppButton, AppInput } from "@/shared/ui";
 import type { AccountConfigTab } from "../types";
 import type { WorkspacePlatformSummary } from "../api/account-directory.api";
-import { platformAccountAddBlocker, platformDirectoryEntry } from "../lib/platformDirectory";
+import { platformAccountAddBlocker, platformDeliveryNotice, platformDirectoryEntry } from "../lib/platformDirectory";
 import { useAccountPlatformPicker } from "../model/runtime/useAccountPlatformPicker";
 import { useWorkspacePlatformContext } from "../model/runtime/useWorkspacePlatformContext";
 import { useAccountDirectoryStore } from "../model/state/account-directory.store";
@@ -21,7 +21,10 @@ const catalog = useAccountPlatformPicker(() => ({
   workspaceId: props.workspaceId, visible: props.visible, onlyMine: false, revision: directory.revision,
 }), 100);
 const { query } = catalog;
-const records = computed(() => catalog.records.value.map(platformDirectoryEntry));
+const records = computed(() => catalog.records.value.map((item) => ({
+  ...platformDirectoryEntry(item), blocker: platformAccountAddBlocker(item),
+  recordingOnly: Boolean(platformDeliveryNotice(item)),
+})));
 const selectedEntry = computed(() => records.value.find((entry) => entry.key === selectedKey.value));
 const { platform, loading, error, load } = useWorkspacePlatformContext(() => ({
   workspaceId: props.workspaceId, platformKey: selectedKey.value,
@@ -68,6 +71,7 @@ onBeforeUnmount(() => gsap.killTweensOf(grid.value?.querySelectorAll(".platform-
 
 function choose(key: string) {
   if (props.readonly || !props.visible || !props.workspaceId || loading.value) return;
+  if (records.value.find((entry) => entry.key === key)?.blocker) return;
   if (selectedKey.value === key) void load();
   else selectedKey.value = key;
 }
@@ -86,11 +90,14 @@ function choose(key: string) {
     <div class="account-platform-stage">
       <div v-if="records.length" ref="grid" class="account-platform-picker-grid">
         <AppButton v-for="platform in records" :key="platform.key" type="text"
-          class="account-platform-choice" :disabled="readonly || loading || !workspaceId"
-          :title="platform.label" @click="choose(platform.key)"
+          class="account-platform-choice" :class="{ 'record-only': platform.recordingOnly }" :disabled="readonly || loading || !workspaceId || Boolean(platform.blocker)"
+          :title="platform.blocker || (platform.recordingOnly ? `${platform.label}可添加账号，暂未开放发布` : platform.label)"
+          @click="choose(platform.key)"
           @pointerenter="hoverLogo($event, true)" @pointerleave="hoverLogo($event, false)">
           <PlatformLogo :entry="platform" />
           <strong>{{ platform.label }}</strong>
+          <span v-if="platform.blocker" class="platform-status">{{ platform.blocker }}</span>
+          <span v-else-if="platform.recordingOnly" class="platform-status">暂未开放发布</span>
         </AppButton>
       </div>
       <p v-if="catalog.loading.value" class="account-platform-empty" role="status">正在读取平台…</p>
@@ -159,12 +166,15 @@ function choose(key: string) {
 @container (width >= 844px) {
   .account-platform-picker-grid { grid-template-columns: repeat(9, minmax(0, 1fr)); }
 }
-.account-platform-choice.app-button { display: flex; width: 100%; height: auto; min-width: 0; flex-direction: column; gap: 6px; padding: 4px 0; border: 0; background: transparent; box-shadow: none; }
+.account-platform-choice.app-button { display: flex; justify-content: flex-start; width: 100%; height: auto; min-width: 0; flex-direction: column; gap: 6px; padding: 4px 0; border: 0; background: transparent; box-shadow: none; }
 .account-platform-choice.app-button:hover { background: transparent; box-shadow: none; }
 .account-platform-choice:focus-visible { outline: 2px solid var(--studio-ui-primary, #6755e8); outline-offset: 4px; }
 .account-platform-choice :deep(.platform-logo-vue),
 .account-platform-choice :deep(.platform-logo-vue.has-image[data-tone]) { width: var(--platform-logo-size); height: var(--platform-logo-size); border-radius: 0; background: transparent; box-shadow: none; transition: none; }
 .account-platform-choice :deep(.platform-logo-vue.has-image img) { border-radius: 0; background: transparent; clip-path: none; object-fit: contain; }
+.account-platform-choice:disabled :deep(.platform-logo-vue),
+.account-platform-choice.record-only :deep(.platform-logo-vue) { filter: grayscale(1); opacity: .68; }
+.account-platform-choice .platform-status { color: var(--studio-ui-text-secondary); white-space: normal; font-size: 12px; line-height: 16px; }
 .account-platform-choice strong { max-width: 100%; overflow: hidden; font-size: 14px; font-weight: 500; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
 .account-platform-empty { margin: 0; padding: 24px 0; color: #68737d; font-size: 14px; line-height: 20px; text-align: center; }
 @media (width <= 640px) {

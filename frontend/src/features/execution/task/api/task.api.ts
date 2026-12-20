@@ -169,8 +169,8 @@ export function getTasks() {
  * @param taskId 任务 Job 标识。
  * @returns 任务、业务事实、事件和执行数据，不改变后端业务状态。
  */
-export function getTask(taskId: TaskId) {
-  return apiGet<TaskDetailPayload>("/execution/job/detail", { query: { jobId: taskId } });
+export function getTask(taskId: TaskId, workspaceId?: string, signal?: AbortSignal) {
+  return apiGet<TaskDetailPayload>("/execution/job/detail", { query: { jobId: taskId, workspaceId }, signal });
 }
 
 /**
@@ -178,8 +178,8 @@ export function getTask(taskId: TaskId) {
  * @param taskId 任务 Job 标识。
  * @returns 取消结果，会改变后端 Job 状态。
  */
-export function cancelTask(taskId: TaskId) {
-  return apiPostJson<TaskActionResult>("/execution/job/cancel", {}, { query: { jobId: taskId } });
+export function cancelTask(taskId: TaskId, workspaceId?: string) {
+  return apiPostJson<TaskActionResult>("/execution/job/cancel", {}, { query: { jobId: taskId, workspaceId } });
 }
 
 /**
@@ -187,6 +187,6 @@ export function cancelTask(taskId: TaskId) {
  * @param taskId 任务 Job 标识。
  * @returns 重试结果，会重新推进后端 Job 执行状态。
  */
-export function retryTask(taskId: TaskId) {
-  return apiPostJson<TaskActionResult>("/execution/job/retry", {}, { query: { jobId: taskId } });
+export function retryTask(taskId: TaskId, workspaceId?: string) {
+  return apiPostJson<TaskActionResult>("/execution/job/retry", {}, { query: { jobId: taskId, workspaceId } });
 }

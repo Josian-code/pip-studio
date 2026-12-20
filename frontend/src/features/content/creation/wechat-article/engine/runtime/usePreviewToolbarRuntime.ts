@@ -181,7 +181,7 @@ export function usePreviewToolbarCommandActions(options: PreviewToolbarCommandAc
 
     const node = getInlineEditNode();
     if (!isDomElement(node)) {
-      notify?.info?.("先点击生成结果预览里要编辑的段落");
+      notify?.info?.(command === "ai-assistant" ? "请先在一段正文中选中要改写的文字。" : "先点击生成结果预览里要编辑的段落");
       return false;
     }
 
@@ -270,6 +270,8 @@ export function usePreviewToolbarCommandActions(options: PreviewToolbarCommandAc
         return actions.toggleInlineCode();
       case "code-block":
         return actions.toggleBlockTag("pre");
+      case "ai-assistant":
+        return actions.openAi("assistant");
       case "ai-polish":
         return actions.openAi("polish");
       case "ai-expand":

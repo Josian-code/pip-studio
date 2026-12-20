@@ -9,6 +9,7 @@ import lombok.Data;
 @Data
 @Schema(name = "ModelCatalogFetchForm", description = "模型列表获取请求")
 public class ModelCatalogFetchForm {
+    private Long workspaceId;
 
     @Schema(description = "模型 Base URL 或完整模型列表 URL")
     private String baseUrl;

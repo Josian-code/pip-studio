@@ -1,23 +1,20 @@
 <script setup lang="ts">
-import { inject } from "vue";
-import { appMessage as message } from "@/shared/lib/notification";
-
 import TaskListPageView from "./TaskListPageView.vue";
 import { useTasksPageRuntime } from "../model/runtime/useTasksPageRuntime";
 
-const refreshShellSession = inject("refreshShellSession", async () => {});
-
-const { cancelTask, openTask, state, taskStatusColor } = useTasksPageRuntime({
-  refreshShellSession,
-  notify: message,
-});
+const { feed, page, filters, search, loading, error, change, setSearch, paginate, refresh } = useTasksPageRuntime();
 </script>
 
 <template>
   <TaskListPageView
-    :state="state"
-    :task-status-color="taskStatusColor"
-    @cancel-task="cancelTask"
-    @open-task="openTask"
+    :page="page"
+    :filters="filters"
+    :search="search"
+    :loading="loading"
+    :error="error || feed.error || (!feed.memberKey ? '当前空间的任务已不可访问' : '')"
+    @change="change"
+    @search="setSearch"
+    @paginate="paginate"
+    @refresh="refresh"
   />
 </template>

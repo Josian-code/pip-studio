@@ -53,6 +53,7 @@ export function prepareContentEdit(payload: ContentEditSelection & {
   expectedBodyHash: string;
   instruction: string;
   operation?: "replace" | "insertAfter";
+  previousCandidateId?: string;
   requestId: string;
 }) {
   return apiPostJson<ContentEdit>("/content/edit/prepare", payload);

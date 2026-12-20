@@ -1,6 +1,8 @@
 package com.pip.studio.config.redis;
 
 public class RedisConstant {
+    /** 运营预览仅保存归一化后的有效行，键按空间、操作者、账号和预览摘要隔离。 */
+    public static final String OPERATION_REPORT = "pip-studio:operation:report:";
 
     /** 灵感单媒体播放凭证；后缀为随机 UUID，TTL 30 分钟，只保存授权定位信息，不存媒体字节。 */
     public static final String INSPIRATION_MEDIA_TICKET = "pip-studio:inspiration:media-ticket:v1:";

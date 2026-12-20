@@ -50,9 +50,8 @@ adoptedDirection 仅是用户采用的 AI 方向建议；outline、audienceHint�
 
 四种创作方式：
 inspiration：基于可读来源与所选方向进行原创表达；来源形式不限制目标形式。
-replica：优先使用用户已确认的 replicaMethod 组织原创表达。user 表示用户自拟方法，
-skip 表示没有进行生成前的 AI 方法分析；这两种情况下 sourceThinking 返回空数组，
-不能将生成时临时推断的原文方法冒充已供用户审阅的分析。
+replica：只沿用用户已确认的组织方法。ai 和 user 按已采用的方法写，skip 表示跳过分析。
+三种情况下 sourceThinking 均返回空数组。
 只依据实际读到的片段和本次意图写作，不逐句改写或复制原文和原媒体。
 material：综合已读取上传文字，保留必要来源顺序与事实，不补写未提供的资料。
 independent：从用户意图创作，辅助来源仍遵循上述范围；没有外部来源也是合法任务。

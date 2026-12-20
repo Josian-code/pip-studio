@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.publish.mapper.PublishReceiptSummaryMapper">
+    <!-- 计划投稿和保存草稿的回执接收时间以 UTC 存储。先确定每个目标的当前结果，再筛选收件日。 -->
+    <select id="daily" resultType="com.pip.studio.module.publish.model.dto.PublishReceiptDayDTO" useCache="false">
+        WITH results AS (
+            SELECT ((COALESCE(sr.f_received_time, r.f_received_time) AT TIME ZONE 'UTC')
+                     AT TIME ZONE 'Asia/Shanghai')::date AS receivedOn,
+                   <include refid="com.pip.studio.module.publish.mapper.TbPublishPlanTargetMapper.resultStatus"/> AS status
+            FROM tb_publish_plan_target t
+            JOIN tb_publish_plan plan ON plan.f_workspace_id = t.f_workspace_id AND plan.f_id = t.f_plan_id
+                AND plan.f_deleted = 0
+            <include refid="com.pip.studio.module.publish.mapper.TbPublishPlanTargetMapper.resultEvidence"/>
+            WHERE t.f_workspace_id = #{workspaceId} AND t.f_deleted = 0 AND t.f_test_grant_id IS NULL
+              AND (t.f_platform_account_id, t.f_identity_version, t.f_platform_key) IN
+              <foreach collection="accounts" item="account" open="(" close=")" separator=",">
+                  (#{account.accountId}, #{account.identityVersion}, #{account.platformKey})
+              </foreach>
+              AND c.f_status = 'effectRecorded' AND a.f_status = 'succeeded'
+              AND ((t.f_delivery_action = 'submit' AND r.f_receipt_type = 'accepted')
+                OR (t.f_delivery_action = 'saveDraft' AND r.f_receipt_type = 'draftSaved' AND sr.f_id IS NULL))
+              AND r.f_status = 'succeeded'
+        )
+        SELECT receivedOn, status, COUNT(*)::integer AS targets FROM results
+        WHERE status IN ('public', 'underReview', 'accepted', 'draftSaved', 'rejected', 'withdrawn')
+          AND receivedOn &lt;= #{end}
+          <if test="start != null">AND receivedOn >= #{start}</if>
+        GROUP BY receivedOn, status ORDER BY receivedOn DESC, status
+    </select>
+    <!-- 运营只读投影。调用方提供 workspaceId 和当前授权账号 scope，禁止将普通受理号当成平台作品号。
+         a.f_id 为站内发布编号。频道相册用首条消息定位，整份目标只计一次。 -->
+    <sql id="operationDeliveries">
+        SELECT a.f_id AS postId, t.f_platform_account_id AS accountId, t.f_identity_version AS identityVersion,
+               t.f_platform_key AS platformKey, plan.f_content_item_id AS contentItemId,
+               CASE WHEN t.f_platform_key = 'telegram' THEN a.f_external_ref_id END AS externalId,
+               LEFT(COALESCE(NULLIF(btrim(package.f_payload_json::jsonb #>> '{fields,title}'), ''), '未命名作品'), 300) AS title,
+               COALESCE(package.f_payload_json::jsonb ->> 'contentType', 'unknown') AS contentType,
+               ((COALESCE(event.f_provider_occurred_at_utc, ack.f_received_time)
+                  AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Shanghai')::date AS publishedOn
+        FROM tb_publish_plan_target t
+        JOIN scope authorized ON authorized.accountId = t.f_platform_account_id
+          AND authorized.identityVersion = t.f_identity_version AND authorized.platformKey = t.f_platform_key
+        JOIN tb_publish_plan plan ON plan.f_workspace_id = t.f_workspace_id AND plan.f_id = t.f_plan_id
+          AND plan.f_deleted = 0
+        <include refid="com.pip.studio.module.publish.mapper.TbPublishPlanTargetMapper.resultEvidence"/>
+        JOIN tb_publish_package_version package ON package.f_id = a.f_package_version_id
+          AND package.f_workspace_id = t.f_workspace_id AND package.f_scene_key = t.f_scene_key
+          AND package.f_content_body_id = plan.f_content_body_id AND package.f_scene_version = t.f_scene_version
+        JOIN tb_publish_attempt sent ON sent.f_id = a.f_id AND sent.f_workspace_id = t.f_workspace_id
+          AND sent.f_action_type = 'submit' AND sent.f_claim_version = c.f_claim_version
+          AND sent.f_adapter_key = package.f_adapter_key
+          AND sent.f_test_grant_id IS NULL AND package.f_test_grant_id IS NULL AND t.f_test_grant_id IS NULL
+        JOIN tb_publish_receipt ack ON ack.f_id = r.f_id AND ack.f_workspace_id = t.f_workspace_id
+          AND ack.f_external_ref_id = a.f_external_ref_id AND ack.f_id = c.f_evidence_receipt_id
+        LEFT JOIN tb_publish_receipt event ON event.f_id = sr.f_id AND event.f_workspace_id = t.f_workspace_id
+        WHERE t.f_workspace_id = #{workspaceId} AND t.f_deleted = 0 AND t.f_delivery_action = 'submit'
+          AND c.f_status = 'effectRecorded' AND c.f_distribution_identity = plan.f_distribution_identity
+          AND a.f_status = 'succeeded' AND NULLIF(btrim(a.f_external_ref_id), '') IS NOT NULL
+          AND r.f_receipt_type = 'accepted' AND r.f_status = 'succeeded'
+          AND (
+            (sr.f_status = 'public' AND event.f_external_ref_id = a.f_external_ref_id
+             AND event.f_provider_sequence > 0 AND event.f_provider_event_id IS NOT NULL
+             AND event.f_provider_occurred_at_utc IS NOT NULL)
+            OR (sr.f_id IS NULL AND t.f_platform_key = 'telegram' AND t.f_delivery_mode = 'serverApi'
+              AND (t.f_scene_key, package.f_adapter_key) IN (
+                ('telegram.article.submit', 'telegram_article_adapter'),
+                ('telegram.image.submit', 'telegram_gallery_adapter'))
+              AND a.f_external_ref_id ~ '^[1-9][0-9]*$' AND ack.f_received_time IS NOT NULL
+              AND ack.f_receipt_json::jsonb ->> 'accepted' = 'true'
+              AND ack.f_receipt_json::jsonb #>> '{messageIds,0}' = a.f_external_ref_id)
+          )
+    </sql>
+</mapper>

@@ -523,6 +523,12 @@ public class ContentRevisionService {
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public Long freezeEditInput(WorkspaceRequestContext context, ContentEditSelectionDTO selection,
             String instruction, String requestId, String operation) {
+        return freezeEditInput(context, selection, instruction, requestId, operation, null);
+    }
+
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
+    public Long freezeEditInput(WorkspaceRequestContext context, ContentEditSelectionDTO selection,
+            String instruction, String requestId, String operation, Long previousCandidateId) {
         requirePermission(context, WorkspacePermissionEnum.CONTENT_READ);
         requirePermission(context, WorkspacePermissionEnum.CONTENT_WRITE);
         if (requestId == null || !requestId.matches(CreativeRecoveryService.REQUEST_KEY_PATTERN)
@@ -530,7 +536,10 @@ public class ContentRevisionService {
                 || selection == null || operation != null && !List.of("replace", "insertAfter").contains(operation)) {
             throw new BusinessException(Code.CONTENT_REVISION_INVALID);
         }
-        String requestHash = documentService.hash(documentService.encode(new EditRequestIdentity(selection, instruction, operation)));
+        var identity = new EditRequestIdentity(selection, instruction, operation);
+        if (previousCandidateId != null && "insertAfter".equals(operation)) throw new BusinessException(Code.CONTENT_REVISION_INVALID);
+        String requestHash = documentService.hash(documentService.encode(previousCandidateId == null ? identity
+                : List.of(identity, previousCandidateId)));
         var previous = editInputs.findRequest(context.getWorkspaceId(), context.getOperatorUserId(), requestId);
         if (previous != null) return replayEditInput(previous, requestHash).getId();
         var snapshot = "insertAfter".equals(operation) ? lockEditSelection(context, selection, operation) : lockEditSelection(context, selection);
@@ -540,7 +549,9 @@ public class ContentRevisionService {
                     .contains(base.document().schemaVersion())) {
             throw new BusinessException(Code.CONTENT_REVISION_INVALID, "当前选区不属于可编辑的中立图文正文");
         }
-        var compiled = operation == null ? editTextInputs.compile(context, snapshot, instruction)
+        String prior = previousCandidateId == null ? null : previousEditText(context, selection, previousCandidateId);
+        var compiled = prior != null ? editTextInputs.compile(context, snapshot, instruction, "replace", prior)
+                : operation == null ? editTextInputs.compile(context, snapshot, instruction)
                 : editTextInputs.compile(context, snapshot, instruction, operation);
         var frozen = new ContentEditFrozenInputDTO(compiled.workspaceStep() != null ? 4 : selection.selectionVersion() == null
                 ? EDIT_INPUT_SCHEMA_VERSION : RANGE_EDIT_INPUT_SCHEMA_VERSION, context.getWorkspaceId(),
@@ -549,7 +560,44 @@ public class ContentRevisionService {
                 selection.startOffset(), selection.endOffset(), selection.selectedText(),
                 instruction, base.document(), compiled.step(), compiled.inputHash(), compiled.maximumQuotaUnits(),
                 selection.selectionVersion(), selection.range(), compiled.workspaceStep(),
-                compiled.workspaceStep() == null ? null : operation == null ? "replace" : operation);
+                compiled.workspaceStep() == null ? ("insertAfter".equals(operation) ? operation : null) : operation == null ? "replace" : operation);
+        return insertEditInput(context, requestId, requestHash, selection, frozen);
+    }
+
+    /** 仅由已确认的本人设备任务冻结选区，沿用内容服务原工作稿锁、版本与候选。 */
+    @Transactional(propagation = Propagation.MANDATORY, rollbackFor = Exception.class)
+    public Long freezeDeviceEdit(WorkspaceRequestContext context, ContentEditSelectionDTO selection,
+                                 String instruction, String requestId, Long commandId) {
+        if (requestId == null || !requestId.matches(CreativeRecoveryService.REQUEST_KEY_PATTERN)
+                || instruction == null || instruction.isBlank() || instruction.length() > MAX_EDIT_INSTRUCTION_CHARS
+                || selection == null || selection.selectedText() == null || selection.selectedText().isBlank()) {
+            throw new BusinessException(Code.CONTENT_REVISION_INVALID);
+        }
+        var command = commandService.requireApprovedCommandRef(context.getWorkspaceId(), commandId);
+        if (!CommandService.ASSISTANT_LOCAL.equals(command.commandType())
+                || !Objects.equals(command.operatorUserId(), context.getOperatorUserId())
+                || !Objects.equals(command.idempotencyKey(), requestId)) {
+            throw new BusinessException(Code.COMMAND_STATUS_INVALID);
+        }
+        var snapshot = lockEditSelection(context, selection);
+        var base = snapshot.base();
+        if (base.document().contentType() != CreationContentTypeEnum.ARTICLE
+                || !List.of(ContentDocumentService.RICH_SCHEMA_VERSION, ContentDocumentService.MEDIA_SCHEMA_VERSION)
+                      .contains(base.document().schemaVersion())) throw new BusinessException(Code.CONTENT_REVISION_INVALID);
+        var frozen = new ContentEditFrozenInputDTO(5, context.getWorkspaceId(), selection.contentItemId(),
+                selection.contentBodyId(), snapshot.itemVersion(), selection.expectedBodyVersion(), selection.expectedBodyHash(),
+                selection.path(), selection.startOffset(), selection.endOffset(), selection.selectedText(), instruction,
+                base.document(), null, null, null, selection.selectionVersion(), selection.range());
+        String hash = documentService.hash(documentService.encode(new EditRequestIdentity(selection, instruction, "device")));
+        Long id = insertEditInput(context, requestId, hash, selection, frozen);
+        if (editInputs.bindCommand(context.getWorkspaceId(), id, commandId) != 1) {
+            throw new BusinessException(Code.CONTENT_REVISION_CONFLICT);
+        }
+        return id;
+    }
+
+    private Long insertEditInput(WorkspaceRequestContext context, String requestId, String requestHash,
+                                 ContentEditSelectionDTO selection, ContentEditFrozenInputDTO frozen) {
         String json = documentService.encode(frozen);
         var row = new TbContentEditInput();
         row.setId(identifierGenerator.nextId(row).longValue());
@@ -559,7 +607,7 @@ public class ContentRevisionService {
         row.setRequestHash(requestHash);
         row.setContentItemId(selection.contentItemId());
         row.setBaseBodyId(selection.contentBodyId());
-        row.setBaseItemVersion(snapshot.itemVersion());
+        row.setBaseItemVersion(frozen.baseItemVersion());
         row.setBaseBodyVersion(selection.expectedBodyVersion());
         row.setBaseBodyHash(selection.expectedBodyHash());
         row.setInputJson(json);
@@ -622,19 +670,20 @@ public class ContentRevisionService {
      * @param lease 当前持久租约，Command 必须绑定原冻结输入
      * @param inputId 原输入 ID
      * @param replacement 模型返回的待审阅替换文字
-     * @return 原或新候选，不将其伪装成生成候选正文
+     * @return 原或新候选。设备回复无法通过文档校验时在写入前返回 null，由原任务收口失败。
      */
     @Transactional(propagation = Propagation.MANDATORY, rollbackFor = Exception.class)
     public ContentEditCandidateDTO appendEditCandidate(WorkspaceRequestContext context, JobExecutionLeaseDTO lease,
             Long inputId, String replacement) {
         requirePermission(context, WorkspacePermissionEnum.CONTENT_WRITE);
-        if (lease == null || !BudgetedGenerationTypeEnum.ARTICLE_EDIT.getValue().equals(lease.jobType())
+        boolean device = lease != null && JobService.ASSISTANT_JOB.equals(lease.jobType());
+        if (lease == null || !device && !BudgetedGenerationTypeEnum.ARTICLE_EDIT.getValue().equals(lease.jobType())
                 || !Objects.equals(lease.workspaceId(), context.getWorkspaceId())) {
             throw new BusinessException(Code.CONTENT_REVISION_INVALID);
         }
         jobService.requireExecutionLease(lease, false);
         var input = requireEditInput(context, inputId);
-        if (!readEditInput(input).executable()) {
+        if (device ? !readEditInput(input).deviceEdit() : !readEditInput(input).executable()) {
             throw new BusinessException(Code.CONTENT_REVISION_INVALID);
         }
         if (!Objects.equals(context.getOperatorUserId(), input.getCreateUserId())
@@ -643,11 +692,18 @@ public class ContentRevisionService {
             throw new BusinessException(Code.CONTENT_REVISION_INVALID);
         }
         var frozen = readEditInput(input);
-        var document = "insertAfter".equals(frozen.operation())
-                ? selectionPatches.apply(frozen.document(), frozen.selection(), replacement, frozen.operation())
-                : selectionPatches.replace(frozen.document(), frozen.selection(), replacement);
-        documentService.validate(document, false);
-        String json = documentService.encode(document);
+        String json;
+        try {
+            var document = "insertAfter".equals(frozen.operation())
+                    ? selectionPatches.apply(frozen.document(), frozen.selection(), replacement, frozen.operation())
+                    : selectionPatches.replace(frozen.document(), frozen.selection(), replacement);
+            documentService.validate(document, false);
+            json = documentService.encode(document);
+        } catch (BusinessException ex) {
+            // 只把当前替换文本导致的纯校验错误作为无效回复，权限、租约、数据库异常继续回滚。
+            if (device && ex.getCodeInt() == Code.CONTENT_REVISION_INVALID.getCode()) return null;
+            throw ex;
+        }
         var previous = editCandidates.findInput(context.getWorkspaceId(), inputId);
         if (previous != null) return replayEditCandidate(previous, lease.jobId(), json);
         var row = new TbContentEditCandidate();
@@ -663,6 +719,13 @@ public class ContentRevisionService {
                     lease.jobId(), json);
         }
         return replayEditCandidate(row, lease.jobId(), json);
+    }
+
+    /** 每页对话只核对一次本人候选的采用状态，不把完整作品带入助手历史。 */
+    public java.util.Set<Long> adoptedEditIds(WorkspaceRequestContext context, List<Long> ids) {
+        if (ids == null || ids.isEmpty()) return java.util.Set.of();
+        requirePermission(context, WorkspacePermissionEnum.CONTENT_READ);
+        return java.util.Set.copyOf(editCandidates.adoptedIds(context.getWorkspaceId(), context.getOperatorUserId(), ids));
     }
 
     /**
@@ -752,6 +815,50 @@ public class ContentRevisionService {
         return workspaceSnapshot(context, item);
     }
 
+    /** 只可沿用本人已完成且尚未采用的替换内容，不能把另一作品、段落或成员的资料带入本轮。 */
+    @Transactional(readOnly = true)
+    public String previousEditText(WorkspaceRequestContext context, ContentEditSelectionDTO selection, Long candidateId) {
+        requirePermission(context, WorkspacePermissionEnum.CONTENT_READ);
+        requirePermission(context, WorkspacePermissionEnum.CONTENT_WRITE);
+        var row = requireEditCandidate(context, candidateId, false);
+        if (!Objects.equals(row.getCreateUserId(), context.getOperatorUserId())) {
+            throw new BusinessException(Code.CONTENT_REVISION_NOT_FOUND);
+        }
+        var frozen = readEditInput(requireEditInput(context, row.getEditInputId()));
+        if (row.getAdoptedBodyId() != null || "insertAfter".equals(frozen.operation())
+                || !Objects.equals(frozen.selection(), selection)) throw new BusinessException(Code.CONTENT_REVISION_CONFLICT);
+        return editReplacement(frozen, editCandidate(context, row).document());
+    }
+
+    /** 从相同选区所在段落核对替换内容，保留原来相同的前后缀，避免按关键字错配。 */
+    public String editReplacement(ContentEditFrozenInputDTO input, ContentDocumentDTO candidate) {
+        var range = input.range();
+        var path = range == null ? input.path().subList(0, input.path().size() - 1) : range.blockPath();
+        var before = input.document().richText();
+        var after = candidate.richText();
+        for (int index : path) {
+            before = before.path("content").path(index);
+            after = after.path("content").path(index);
+        }
+        int child = range == null ? input.path().getLast() : range.startChildIndex();
+        int start = range == null ? input.startOffset() : range.startOffset();
+        var original = new StringBuilder();
+        var result = new StringBuilder();
+        int i = 0;
+        for (var node : before.path("content")) {
+            String part = "hardBreak".equals(node.path("type").asText()) ? "\n" : node.path("text").asText("");
+            if (i++ < child) start += part.length();
+            original.append(part);
+        }
+        for (var node : after.path("content"))
+            result.append("hardBreak".equals(node.path("type").asText()) ? "\n" : node.path("text").asText(""));
+        String prefix = original.substring(0, start);
+        String suffix = original.substring(start + input.selectedText().length());
+        if (!result.toString().startsWith(prefix) || !result.toString().endsWith(suffix)
+                || result.length() < start + suffix.length()) throw new BusinessException(Code.CONTENT_REVISION_DATA_INVALID);
+        return result.substring(start, result.length() - suffix.length());
+    }
+
     private TbContentEditInput replayEditInput(TbContentEditInput row, String requestHash) {
         if (row == null || !Objects.equals(row.getRequestHash(), requestHash)) {
             throw new BusinessException(Code.CONTENT_REVISION_REQUEST_CONFLICT);
@@ -781,7 +888,7 @@ public class ContentRevisionService {
                     .without(DeserializationFeature.ACCEPT_FLOAT_AS_INT)
                     .readValue(row.getInputJson());
             if (value == null || value.document() == null
-                    || value.schemaVersion() != 1 && !value.executable()
+                    || value.schemaVersion() != 1 && !value.executable() && !value.deviceEdit()
                     || !Objects.equals(value.workspaceId(), row.getWorkspaceId())
                     || !Objects.equals(value.contentItemId(), row.getContentItemId())
                     || !Objects.equals(value.baseBodyId(), row.getBaseBodyId())
@@ -792,7 +899,7 @@ public class ContentRevisionService {
                 throw new BusinessException(Code.CONTENT_REVISION_DATA_INVALID);
             }
             JsonNode encoded = objectMapper.readTree(row.getInputJson());
-            if ((value.schemaVersion() == RANGE_EDIT_INPUT_SCHEMA_VERSION || value.schemaVersion() == 4 && value.selectionVersion() != null)
+            if ((value.schemaVersion() == RANGE_EDIT_INPUT_SCHEMA_VERSION || (value.schemaVersion() == 4 || value.deviceEdit()) && value.selectionVersion() != null)
                     ? !Objects.equals(value.selectionVersion(), 2) || value.range() == null
                         || encoded.has("path") || encoded.has("startOffset") || encoded.has("endOffset")
                     : encoded.has("selectionVersion") || encoded.has("range")) {
@@ -803,7 +910,8 @@ public class ContentRevisionService {
                         || !("replace".equals(value.operation()) || "insertAfter".equals(value.operation()))
                         || !Objects.equals(value.textInputHash(), editTextInputs.workspaceHash(value.workspaceInput())))
                     throw new BusinessException(Code.CONTENT_REVISION_DATA_INVALID);
-            } else if (value.workspaceInput() != null || value.operation() != null || (value.executable()
+            } else if (value.workspaceInput() != null || value.operation() != null
+                    && (!value.executable() || !"insertAfter".equals(value.operation())) || (value.executable()
                     ? value.textInput() == null || value.maximumQuotaUnits() == null
                         || value.maximumQuotaUnits().signum() <= 0
                         || !Objects.equals(value.textInputHash(), textModels.frozenInputHash(value.textInput()))
@@ -851,7 +959,9 @@ public class ContentRevisionService {
         if (job == null || !Objects.equals(job.workspaceId(), context.getWorkspaceId())
                 || !Objects.equals(job.userId(), input.getCreateUserId())
                 || !Objects.equals(job.commandId(), input.getCommandId())
-                || !BudgetedGenerationTypeEnum.ARTICLE_EDIT.getValue().equals(job.type())
+                || (readEditInput(input).deviceEdit() ? !JobService.ASSISTANT_JOB.equals(job.type())
+                    || !Objects.equals(context.getOperatorUserId(), input.getCreateUserId())
+                    : !BudgetedGenerationTypeEnum.ARTICLE_EDIT.getValue().equals(job.type()))
                 || !JobCompletionStatusEnum.COMPLETED.getValue().equals(job.status())) {
             throw new BusinessException(Code.CONTENT_REVISION_INVALID, "原编辑任务尚未成功完成");
         }

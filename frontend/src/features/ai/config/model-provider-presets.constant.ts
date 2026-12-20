@@ -1,4 +1,4 @@
-export type ModelProviderPresetType = "image" | "llm";
+export type ModelProviderPresetType = "image" | "llm" | "audio" | "video";
 
 export type ModelProviderPreset = {
   type: ModelProviderPresetType;

@@ -55,11 +55,12 @@ public class JobEventController {
     public SseEmitter jobDetail(
             @RequestParam("jobId") Long jobId,
             @RequestParam(required = false) Long lastEventSeq,
+            @RequestParam(required = false) Long workspaceId,
             HttpSession session,
             HttpServletResponse response
     ) {
         CurrentUserIdentity user = userService.currentUserIdentity(session);
-        SseEmitter emitter = jobEventStreamService.jobDetail(user.userId(), user.role(), jobId, lastEventSeq);
+        SseEmitter emitter = jobEventStreamService.jobDetail(user.userId(), user.role(), jobId, lastEventSeq, workspaceId);
         if (emitter == null) {
             throw new BusinessException(Code.TASK_NOT_FOUND);
         }

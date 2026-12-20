@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { TaskShortcut } from "@/features/execution/task";
 import { Menu } from "lucide-vue-next";
 
 import { AppButton, AppLayoutHeader } from "@/shared/ui";
@@ -20,6 +21,7 @@ const emit = defineEmits<{
       >
         <Menu />
       </AppButton>
+      <TaskShortcut mobile />
     </div>
   </AppLayoutHeader>
 </template>

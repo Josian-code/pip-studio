@@ -108,9 +108,18 @@ public class ContentEditService {
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public ContentEditPreparationDTO prepare(WorkspaceRequestContext context, ContentEditSelectionDTO selection,
             String instruction, String requestId, String operation) {
+        return prepare(context, selection, instruction, requestId, operation, null);
+    }
+
+    /** 在同一原稿和选区基础上继续修改本人上一版，重新冻结本轮输入与报价。 */
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
+    public ContentEditPreparationDTO prepare(WorkspaceRequestContext context, ContentEditSelectionDTO selection,
+            String instruction, String requestId, String operation, Long previousCandidateId) {
         requireEditAvailable(context);
         var previous = commands.lockCreationRequest(context, requestId);
-        var id = operation == null ? revisions.freezeEditInput(context, selection, instruction, requestId)
+        var id = previousCandidateId != null
+                ? revisions.freezeEditInput(context, selection, instruction, requestId, operation, previousCandidateId)
+                : operation == null ? revisions.freezeEditInput(context, selection, instruction, requestId)
                 : revisions.freezeEditInput(context, selection, instruction, requestId, operation);
         var frozen = revisions.editInputByRequest(context, requestId);
         if (frozen == null || !Objects.equals(id, frozen.inputId()) || !frozen.input().executable()) {

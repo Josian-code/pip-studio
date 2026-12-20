@@ -1,2 +1,1 @@
-export { useAssistantChatRuntime } from "./useAssistantChatRuntime";
-export type { AssistantChatTurn } from "./useAssistantChatRuntime";
+export { useAssistantStore } from "./assistant.store";

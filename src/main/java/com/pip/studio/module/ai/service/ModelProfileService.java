@@ -59,19 +59,19 @@ public class ModelProfileService {
     /**
      * 保存模型配置。
      *
-     * @param userId 操作者用户 ID
      * @param form   保存请求
      * @return 保存结果
      */
     @Transactional(rollbackFor = Exception.class)
-    public ModelProfileSaveVO saveProfiles(Long userId, ModelProfileSaveForm form) {
-        WorkspaceRequestContext context = requireWorkspaceContext();
+    public ModelProfileSaveVO saveProfiles(ModelProfileSaveForm form) {
+        if (form == null) throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        WorkspaceRequestContext context = managementContext(form.getWorkspaceId());
         ObjectNode payload = formToPayload(form);
         ObjectNode current = profilesPayload(context.getWorkspaceId());
         preserveSubmittedMaskedSecrets(payload, current);
 
         ObjectNode normalized = normalizePayload(payload, current);
-        replaceWorkspaceProfiles(context, normalized, userId);
+        replaceWorkspaceProfiles(context, normalized, context.getOperatorUserId());
 
         return ModelProfileSaveVO.builder()
                 .ok(true)
@@ -85,11 +85,11 @@ public class ModelProfileService {
     /**
      * 查询模型配置列表。
      *
-     * @param userId 操作者用户 ID
+     * @param workspaceId 工作空间 ID
      * @return 模型配置列表响应
      */
-    public ModelProfileListVO listProfiles(Long userId) {
-        WorkspaceRequestContext context = requireWorkspaceContext();
+    public ModelProfileListVO listProfiles(Long workspaceId) {
+        WorkspaceRequestContext context = workspaceContextService.resolveCurrent(workspaceId, "ai");
         ObjectNode normalized = profilesPayload(context.getWorkspaceId());
         return ModelProfileListVO.builder()
                 .ok(true)
@@ -105,16 +105,13 @@ public class ModelProfileService {
     /**
      * 查询单个模型配置编辑详情。
      *
-     * @param userId      操作者用户 ID
+     * @param workspaceId 工作空间 ID
      * @param profileType 模型配置类型：llm 或 image
      * @param profileId   模型配置 ID
      * @return 带完整密钥的模型配置详情
      */
-    public ModelProfileItemVO getProfileForEdit(Long userId, String profileType, String profileId) {
-        if (userId == null) {
-            throw new BusinessException(Code.PARAM_VERIFY_FAILED);
-        }
-        WorkspaceRequestContext context = requireWorkspaceContext();
+    public ModelProfileItemVO getProfileForEdit(Long workspaceId, String profileType, String profileId) {
+        WorkspaceRequestContext context = managementContext(workspaceId);
         String type = ModelProfilePayloads.text(profileType).toLowerCase();
         if (!PROFILE_TYPE_LLM.equals(type) && !PROFILE_TYPE_IMAGE.equals(type)) {
             throw new BusinessException(Code.PARAM_VERIFY_FAILED);
@@ -209,10 +206,12 @@ public class ModelProfileService {
         ObjectNode savedProfile = findProfile(savedProfiles, profileId);
         if (!rawProfile.isEmpty()) {
             ObjectNode profile = normalizeTextProfile(rawProfile, 0);
-            if (savedProfile != null && ModelProfilePayloads.text(profile.get("api_key")).isBlank()) {
-                profile.put("api_key", ModelProfilePayloads.text(savedProfile.get("api_key")));
-            }
-            if (savedProfile != null && SecretMaskUtils.matchesMaskedSecret(ModelProfilePayloads.text(profile.get("api_key")), ModelProfilePayloads.text(savedProfile.get("api_key")))) {
+            String key = ModelProfilePayloads.text(profile.get("api_key"));
+            if (savedProfile != null && (key.isBlank() || SecretMaskUtils.matchesMaskedSecret(key,
+                    ModelProfilePayloads.text(savedProfile.get("api_key"))))) {
+                if (!profile.path("base_url").equals(savedProfile.path("base_url"))
+                        || !profile.path("provider").equals(savedProfile.path("provider")))
+                    throw new BusinessException(Code.PARAM_VERIFY_FAILED, "更换服务地址或协议后请重新填写密钥");
                 profile.put("api_key", ModelProfilePayloads.text(savedProfile.get("api_key")));
             }
             return profile;
@@ -234,10 +233,10 @@ public class ModelProfileService {
         return copyTextOrFallback(savedProfiles, ModelProfilePayloads.text(normalized.get("executor_llm_profile_id")));
     }
 
-    private WorkspaceRequestContext requireWorkspaceContext() {
-        WorkspaceRequestContext context = workspaceContextService.resolveCurrent("ai");
-        if (context == null || context.getWorkspaceId() == null || context.getOperatorUserId() == null) {
-            throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+    public WorkspaceRequestContext managementContext(Long workspaceId) {
+        WorkspaceRequestContext context = workspaceContextService.resolveCurrent(workspaceId, "ai");
+        if (!context.hasPermission(com.pip.studio.common.enums.WorkspacePermissionEnum.WORKSPACE_MANAGE.getValue())) {
+            throw new BusinessException(Code.WORKSPACE_FORBIDDEN);
         }
         return context;
     }
@@ -337,6 +336,7 @@ public class ModelProfileService {
         return modelProfileMapper.selectList(new LambdaQueryWrapper<TbWorkspaceModelProfile>()
                 .eq(TbWorkspaceModelProfile::getWorkspaceId, workspaceId)
                 .eq(TbWorkspaceModelProfile::getStatus, STATUS_ACTIVE)
+                .in(TbWorkspaceModelProfile::getProfileType, PROFILE_TYPE_LLM, PROFILE_TYPE_IMAGE)
                 .orderByAsc(TbWorkspaceModelProfile::getProfileType)
                 .orderByDesc(TbWorkspaceModelProfile::getActive)
                 .orderByAsc(TbWorkspaceModelProfile::getCreateTime)
@@ -560,6 +560,8 @@ public class ModelProfileService {
         Long workspaceId = context.getWorkspaceId();
         modelProfileMapper.update(null, new LambdaUpdateWrapper<TbWorkspaceModelProfile>()
                 .eq(TbWorkspaceModelProfile::getWorkspaceId, workspaceId)
+                .in(TbWorkspaceModelProfile::getProfileType, PROFILE_TYPE_LLM, PROFILE_TYPE_IMAGE)
+                .eq(TbWorkspaceModelProfile::getStatus, STATUS_ACTIVE)
                 .set(TbWorkspaceModelProfile::getStatus, "replaced")
                 .set(TbWorkspaceModelProfile::getUpdateUserId, userId == null ? 0L : userId));
         ArrayNode llmProfiles = ModelProfilePayloads.arrayValue(normalized.get("llm_profiles"));
@@ -688,10 +690,18 @@ public class ModelProfileService {
             if (current == null) {
                 continue;
             }
-            if (SecretMaskUtils.matchesMaskedSecret(ModelProfilePayloads.text(submitted.get("api_key")), ModelProfilePayloads.text(current.get("api_key")))) {
+            boolean keepKey = SecretMaskUtils.matchesMaskedSecret(ModelProfilePayloads.text(submitted.get("api_key")),
+                    ModelProfilePayloads.text(current.get("api_key")));
+            boolean keepSecret = includeSecret && SecretMaskUtils.matchesMaskedSecret(ModelProfilePayloads.text(submitted.get("api_secret")),
+                    ModelProfilePayloads.text(current.get("api_secret")));
+            if ((keepKey || keepSecret) && (!submitted.path("base_url").equals(current.path("base_url"))
+                    || !submitted.path("provider").equals(current.path("provider")))) {
+                throw new BusinessException(Code.PARAM_VERIFY_FAILED, "更换服务地址或协议后请重新填写密钥");
+            }
+            if (keepKey) {
                 submitted.put("api_key", ModelProfilePayloads.text(current.get("api_key")));
             }
-            if (includeSecret && SecretMaskUtils.matchesMaskedSecret(ModelProfilePayloads.text(submitted.get("api_secret")), ModelProfilePayloads.text(current.get("api_secret")))) {
+            if (keepSecret) {
                 submitted.put("api_secret", ModelProfilePayloads.text(current.get("api_secret")));
             }
         }

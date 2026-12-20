@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.agent.mapper.TbAgentTurnMapper">
+    <select id="visibleTurns" resultType="com.pip.studio.module.agent.entity.TbAgentTurn">
+        SELECT a.f_id AS id, a.f_user_id AS user_id, a.f_agent_session_id AS agent_session_id,
+               a.f_turn_seq AS turn_seq, a.f_user_message AS user_message,
+               a.f_assistant_text AS assistant_text, a.f_status AS status, a.f_cards_json AS cards_json,
+               a.f_create_time AS create_time, a.f_update_time AS update_time, a.f_meta_json AS meta_json,
+               a.f_trace_id AS trace_id, jsonb_build_object('phase', a.f_plan_json::jsonb ->> 'phase',
+                   'cancelRequested', a.f_plan_json::jsonb -> 'cancelRequested')::text AS plan_json
+        FROM tb_agent_turn a
+        WHERE a.f_deleted = 0 AND a.f_workspace_id = #{workspaceId} AND a.f_user_id = #{userId}
+          AND a.f_agent_session_id = #{sessionId} AND a.f_turn_seq IS NOT NULL
+          <if test="beforeSeq != null">AND a.f_turn_seq &lt; #{beforeSeq}</if>
+          AND (a.f_source_turn_id = 0 OR EXISTS (
+            SELECT 1 FROM tb_assistant_turn old
+            WHERE old.f_id = a.f_source_turn_id AND old.f_user_id = a.f_user_id
+              AND old.f_workspace_id = a.f_workspace_id AND old.f_deleted = 0
+              AND old.f_user_message = a.f_user_message AND old.f_status != 'running'
+          ))
+        ORDER BY a.f_turn_seq DESC, a.f_id DESC LIMIT #{limit}
+    </select>
+    <select id="clearedRequest" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM tb_agent_turn
+            WHERE f_workspace_id = #{workspaceId} AND f_user_id = #{userId} AND f_deleted != 0
+              AND f_source_turn_id = 0 AND f_trace_id = #{requestId})
+    </select>
+    <select id="clearedReceipt" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM tb_agent_turn
+            WHERE f_workspace_id = #{workspaceId} AND f_user_id = #{userId} AND f_deleted != 0
+              AND f_source_turn_id = 0 AND f_trace_id = #{requestId} AND f_status != 'running'
+              AND f_meta_json::jsonb #>> '{target,deviceId}' = #{deviceId}
+              AND f_meta_json::jsonb ->> 'receiptHash' = #{receiptHash})
+    </select>
+    <sql id="waiting">
+        WHERE f_workspace_id = #{workspaceId} AND f_user_id = #{userId}
+          AND f_status = 'running' AND f_deleted = 0 AND f_source_turn_id = 0
+          AND f_meta_json::jsonb #>> '{target,deviceId}' = #{deviceId}
+          AND f_plan_json::jsonb ->> 'phase' = 'waiting'
+    </sql>
+    <select id="hasWaitingTurn" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM tb_agent_turn <include refid="waiting"/>)
+    </select>
+    <select id="nextDeviceTurn" resultType="long">
+        SELECT f_id FROM tb_agent_turn <include refid="waiting"/>
+        ORDER BY f_create_time, f_id LIMIT 1 FOR UPDATE SKIP LOCKED
+    </select>
+    <select id="deviceTurns" resultType="long">
+        SELECT f_id FROM tb_agent_turn
+        WHERE f_workspace_id = #{workspaceId} AND f_user_id = #{userId}
+          AND f_status = 'running' AND f_deleted = 0 AND f_source_turn_id = 0
+          AND f_meta_json::jsonb #>> '{target,deviceId}' = #{deviceId}
+          AND f_plan_json::jsonb ->> 'phase' IN ('waiting', 'claimed', 'stopping')
+        ORDER BY f_id
+    </select>
+    <select id="expiredTurns" resultType="long">
+        SELECT f_id FROM tb_agent_turn
+        WHERE f_status = 'running' AND f_deleted = 0 AND f_source_turn_id = 0
+          AND ((f_plan_json::jsonb ->> 'deadline')::bigint &lt; #{now}
+               OR (f_plan_json::jsonb ->> 'deadline' IS NULL AND f_update_time &lt; CURRENT_TIMESTAMP - INTERVAL '6 minutes'))
+        ORDER BY f_update_time, f_id LIMIT 50
+    </select>
+</mapper>

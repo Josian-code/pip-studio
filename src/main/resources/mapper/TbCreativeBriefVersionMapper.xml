@@ -13,4 +13,31 @@
         )
         ON CONFLICT (f_workspace_id, f_create_user_id, f_request_id) DO NOTHING
     </insert>
+    <!-- 按原冻结步骤和本次计量范围统计进度。补图只统计重新确认的一张。 -->
+    <sql id="workspaceTaskImages">
+        SELECT j.f_id, count(*)::int AS total, max(step.original_total) AS original_total,
+               string_agg(CASE WHEN j.request ->> 'retryOfCommandId' IS NULL THEN step.ord::text ELSE '1' END,
+                          ',' ORDER BY step.ord) FILTER (WHERE asset.f_id IS NOT NULL) AS positions,
+               max(u.f_update_time) AS changed_at
+        FROM visible j
+        JOIN tb_creative_brief_version bv ON bv.f_workspace_id = j.f_workspace_id AND bv.f_deleted = 0
+          AND bv.f_id = CASE WHEN pg_input_is_valid(j.request ->> 'briefVersionId', 'bigint')
+                             THEN (j.request ->> 'briefVersionId')::bigint END
+          AND bv.f_input_hash = j.request ->> 'inputHash'
+        CROSS JOIN LATERAL (
+            SELECT data, ord, count(*) OVER () AS original_total
+            FROM json_array_elements(CASE WHEN bv.f_input_json IS JSON OBJECT
+                AND json_typeof(bv.f_input_json::json -> 'imageSteps') = 'array'
+                THEN bv.f_input_json::json -> 'imageSteps' END) WITH ORDINALITY AS frozen(data,ord)
+        ) step
+        LEFT JOIN tb_usage_record u ON u.f_workspace_id = j.f_workspace_id AND u.f_job_id = j.f_id
+          AND u.f_command_id = j.command_id AND u.f_quota_reservation_id = j.reservation_id AND u.f_deleted = 0
+          AND u.f_usage_type = 'imageCall' AND u.f_input_hash = step.data #>> '{quote,inputHash}'
+          AND u.f_step_key = CASE WHEN j.request ->> 'retryOfCommandId' IS NULL THEN step.data ->> 'stepKey'
+                                  ELSE concat('image.retry.',j.command_id) END
+        <include refid="com.pip.studio.module.material.mapper.TbMediaAssetMapper.taskImageReceipt"/>
+        WHERE j.f_type = 'content.image.generate'
+          AND (j.request ->> 'retryOfCommandId' IS NULL OR step.data ->> 'stepKey' = j.request ->> 'retryStepKey')
+        GROUP BY j.f_id
+    </sql>
 </mapper>

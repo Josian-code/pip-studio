@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 @Getter
 @RequiredArgsConstructor
 public enum BudgetedGenerationTypeEnum {
+    ASSISTANT_CHAT("agent.assistant.chat", "平台助手", "agent.assistant.chat.generate"),
     ARTICLE("content.article.generate", "生成图文候选", "content.creation.generate"),
     IMAGE("content.image.generate", "生成图片候选", "content.creation.generate"),
     REPLICA_ANALYSIS("content.replica.analysis", "分析复刻创作方法", "content.replica.analysis.generate"),

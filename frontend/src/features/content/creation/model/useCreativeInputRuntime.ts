@@ -92,7 +92,7 @@ export function useCreativeInputRuntime(options: {
   const imageCanvasLoading = ref(false);
   const imageCanvasError = ref("");
   const imageCanvasRefresh = ref(0);
-  let imageRequirements: Pick<CreativeRequirements, "widthPx" | "heightPx" | "imageCount"> = {};
+  let imageRequirements: Pick<CreativeRequirements, "widthPx" | "heightPx" | "imageCount" | "galleryPlan"> = {};
   let articleRequirements: Pick<CreativeRequirements, 'targetWords' | 'paragraphCount' | 'writingStyle' | 'articleImageCount'> = {};
   const inspirationQuery = ref("");
   const inspirationNavigation = ref<InspirationRouteState>({ type: "hotlist", view: "hotlist" });
@@ -574,7 +574,7 @@ export function useCreativeInputRuntime(options: {
     });
   }
   function withoutImageRequirements(): CreativeRequirements {
-    const { widthPx: _widthPx, heightPx: _heightPx, imageCount: _imageCount, ...shared } =
+    const { widthPx: _widthPx, heightPx: _heightPx, imageCount: _imageCount, galleryPlan: _galleryPlan, ...shared } =
       store.input.requirements ?? {};
     return shared;
   }
@@ -585,7 +585,7 @@ export function useCreativeInputRuntime(options: {
     if (store.input.contentType === "image" && value === "article") {
       const current = store.input.requirements;
       imageRequirements = { widthPx: current?.widthPx ?? null, heightPx: current?.heightPx ?? null,
-        imageCount: current?.imageCount ?? null };
+        imageCount: current?.imageCount ?? null, galleryPlan: current?.galleryPlan ?? null };
     }
     if (store.input.contentType === 'article' && value === 'image') {
       const current = store.input.requirements;

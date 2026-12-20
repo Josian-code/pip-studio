@@ -149,6 +149,41 @@ public class PublishDeliveryEvidenceQueryService {
                 latest.getProviderSequence(), latest.getStatus(), latest.getReceivedTime());
     }
 
+    /** 只验证本地材料和原账号的交接报告，不作为平台发布凭证。 */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public PublishDeliveryEvidenceDTO inspectHandoff(CurrentUserIdentity actor, Long workspaceId, Long attemptId,
+            Long ruleBundleId, String expectedRuleHash) {
+        return inspectSuccess(actor, workspaceId, attemptId, ruleBundleId, expectedRuleHash, "handoff", "handedOff");
+    }
+
+    private java.time.LocalDateTime handoffCheckedAt(TbPublishReceipt receipt, Long workspaceId, Long attemptId,
+            Long operatorId) {
+        var metadata = JsonPayloads.parseJson(receipt.getMetaJson());
+        if (metadata == null || !"userReported".equals(metadata.path("source").textValue())
+                || !metadata.path("providerVerified").isBoolean() || metadata.path("providerVerified").booleanValue()
+                || !Objects.equals(receipt.getCreateUserId(), operatorId) || receipt.getExternalRefId() != null
+                || !metadata.path("readyReceiptId").asText("").matches("[1-9][0-9]{0,18}")) throw invalid();
+        try {
+            var ready = receipts.selectById(Long.valueOf(metadata.path("readyReceiptId").asText()));
+            if (ready == null || !Objects.equals(ready.getDeleted(), 0)
+                    || !Objects.equals(workspaceId, ready.getWorkspaceId())
+                    || !Objects.equals(attemptId, ready.getPublishAttemptId())
+                    || !Objects.equals(ready.getPlatformKey(), receipt.getPlatformKey())
+                    || !Objects.equals(ready.getPlatformAccountId(), receipt.getPlatformAccountId())
+                    || !Objects.equals(ready.getPublishPackageId(), receipt.getPublishPackageId())
+                    || !"handoffReady".equals(ready.getReceiptType()) || !SUCCEEDED.equals(ready.getStatus())
+                    || ready.getExternalRefId() != null) throw invalid();
+            var artifact = JsonPayloads.parseJson(ready.getReceiptJson());
+            if (artifact == null || !artifact.path("providerVerified").isBoolean()
+                    || artifact.path("providerVerified").booleanValue()
+                    || !artifact.path("artifactId").asText("").matches("[1-9][0-9]{0,18}")
+                    || !artifact.path("artifactHash").asText("").matches("[a-f0-9]{64}")) throw invalid();
+            return java.time.LocalDateTime.parse(metadata.path("handoffCheckedAtUtc").asText(""));
+        } catch (NumberFormatException | java.time.format.DateTimeParseException ex) {
+            throw invalid();
+        }
+    }
+
     private PublishDeliveryEvidenceDTO inspectSuccess(CurrentUserIdentity actor, Long workspaceId, Long attemptId,
             Long ruleBundleId, String expectedRuleHash, String action, String meaning) {
         adminPermissions.require(actor, SOCIAL_PLATFORM_READ);
@@ -190,7 +225,7 @@ public class PublishDeliveryEvidenceQueryService {
                 || !Objects.equals(target.getClaimId(), claim.getId())
                 || !Objects.equals(target.getPublishPackageId(), version.getPublishPackageId())
                 || !Objects.equals(target.getDeliveryAction(), action)
-                || SUBMIT.equals(action) && target.getTestGrantId() == null
+                || !SAVE_DRAFT.equals(action) && target.getTestGrantId() == null
                 || !Objects.equals(attempt.getPublishPackageId(), version.getPublishPackageId())
                 || !Objects.equals(attempt.getPlatformAccountId(), version.getPlatformAccountId())
                 || !Objects.equals(attempt.getPlatformAccountId(), target.getPlatformAccountId())
@@ -204,7 +239,8 @@ public class PublishDeliveryEvidenceQueryService {
                 || !Objects.equals(version.getSceneKey(), target.getSceneKey())
                 || !Objects.equals(version.getTestGrantId(), target.getTestGrantId())
                 || !Objects.equals(attempt.getTestGrantId(), target.getTestGrantId())
-                || (target.getTestGrantId() == null) != (attempt.getTestGrantEffectCheckedAtUtc() == null)
+                || ("handoff".equals(action) || target.getTestGrantId() == null)
+                    != (attempt.getTestGrantEffectCheckedAtUtc() == null)
                 || !Objects.equals(version.getRuleBundleId(), ruleBundleId)
                 || !Objects.equals(version.getRuleHash(), expectedRuleHash)
                 || !Objects.equals(rule.sceneKey(), target.getSceneKey())
@@ -223,7 +259,7 @@ public class PublishDeliveryEvidenceQueryService {
                 || !Objects.equals(receipt.getPlatformAccountId(), attempt.getPlatformAccountId())
                 || !Objects.equals(receipt.getPlatformKey(), target.getPlatformKey())
                 || !Objects.equals(receipt.getExternalRefId(), attempt.getExternalRefId())
-                || receipt.getExternalRefId() == null || receipt.getExternalRefId().isBlank()
+                || !"handoff".equals(action) && (receipt.getExternalRefId() == null || receipt.getExternalRefId().isBlank())
                 || !meaning.equals(receipt.getReceiptType())
                 || !SUCCEEDED.equals(receipt.getStatus()) || receipt.getReceivedTime() == null) {
             throw invalid();
@@ -275,7 +311,8 @@ public class PublishDeliveryEvidenceQueryService {
                 command.commandId(), job.jobId(), attemptId, claim.getId(), claim.getClaimVersion(),
                 receipt.getId(), attempt.getAdapterKey(), attempt.getAdapterVersion(), attempt.getActionType(),
                 receipt.getReceiptType(), target.getTestGrantId(),
-                attempt.getTestGrantEffectCheckedAtUtc(), receipt.getReceivedTime());
+                attempt.getTestGrantEffectCheckedAtUtc(), receipt.getReceivedTime(),
+                "handoff".equals(action) ? handoffCheckedAt(receipt, workspaceId, attemptId, command.operatorUserId()) : null);
     }
 
     /**
@@ -303,7 +340,8 @@ public class PublishDeliveryEvidenceQueryService {
         if (attempt == null || !Objects.equals(attempt.getWorkspaceId(), workspaceId)
                 || !Objects.equals(attempt.getDeleted(), 0)
                 || !(FAILED.equals(attempt.getStatus()) || UNKNOWN.equals(attempt.getStatus()))
-                || !(SAVE_DRAFT.equals(attempt.getActionType()) || SUBMIT.equals(attempt.getActionType()))
+                || !(SAVE_DRAFT.equals(attempt.getActionType()) || SUBMIT.equals(attempt.getActionType())
+                    || "handoff".equals(attempt.getActionType()))
                 || attempt.getTestGrantId() == null || attempt.getPackageVersionId() == null
                 || attempt.getClaimId() == null || attempt.getClaimVersion() == null
                 || attempt.getCommandId() == null || attempt.getJobId() == null
@@ -384,7 +422,8 @@ public class PublishDeliveryEvidenceQueryService {
                 || !Objects.equals(grant.sceneKey(), target.getSceneKey())
                 || !Objects.equals(grant.sceneVersion(), version.getSceneVersion())
                 || !Objects.equals(grant.ruleBundleId(), ruleBundleId)
-                || !Objects.equals(grant.ruleVersion(), version.getRuleVersionNo())
+                // 资格绑定规则的 CAS，冻结包的业务版本号已在上方单独核对。
+                || !Objects.equals(grant.ruleVersion(), rule.version())
                 || !Objects.equals(grant.ruleHash(), expectedRuleHash)
                 || !Objects.equals(grant.adapterKey(), attempt.getAdapterKey())
                 || !Objects.equals(grant.deliveryAction(), attempt.getActionType())

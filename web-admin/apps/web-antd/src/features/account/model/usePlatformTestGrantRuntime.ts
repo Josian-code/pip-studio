@@ -5,8 +5,10 @@ import type {
 } from '../api/social-platform.api';
 import type { Ref } from 'vue';
 
+import { useUserStore } from '@vben/stores';
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { getPipFrontendBase } from '#/lib/pip-entry';
 
 import {
   getPlatformRuleTestGrantByRequest,
@@ -35,10 +37,26 @@ export function usePlatformTestGrantRuntime(
   canRead: Ref<boolean>,
   canReview: Ref<boolean>,
 ) {
+  const user = useUserStore();
   const route = useRoute();
   const router = useRouter();
   const workspaceId = ref('');
   const accountId = ref('');
+  const bodyId = ref('');
+  function testEntry(record: PlatformRuleTestGrant) {
+    const current = scene.value;
+    const draft = rule.value;
+    if (!current || !draft || draft.status !== 'draft' || !canReview.value || !ID.test(bodyId.value.trim())
+      || record.status !== 'issued' || !(Date.parse(`${record.validUntil}Z`) > Date.now())
+      || record.operatorUserId !== user.userInfo?.userId || record.workspaceId !== workspaceId.value.trim()
+      || record.platformKey !== current.platformKey || record.sceneKey !== current.sceneKey
+      || record.deliveryAction !== current.deliveryAction || record.sceneVersion !== current.version
+      || record.ruleBundleId !== draft.ruleBundleId || record.ruleVersion !== draft.version
+      || record.ruleHash !== draft.ruleHash || record.adapterKey !== draft.spec.adapterKey) return '';
+    const params = new URLSearchParams({ workspaceId: record.workspaceId, bodyId: bodyId.value.trim(),
+      testGrantId: record.id, grantAccountId: record.platformAccountId, grantSceneKey: record.sceneKey });
+    return `${getPipFrontendBase(import.meta.env.BASE_URL)}#/publish/plan?${params}`;
+  }
   const validUntil = ref(defaultValidUntil());
   const reason = ref('');
   const grants = ref<PlatformRuleTestGrant[]>([]);
@@ -67,6 +85,10 @@ export function usePlatformTestGrantRuntime(
     () => {
       epoch++;
       result.value = null;
+      grants.value = [];
+      total.value = 0;
+      bodyId.value = '';
+      loading.value = false;
       error.value = '';
       if (canRead.value) void load();
     },
@@ -93,7 +115,7 @@ export function usePlatformTestGrantRuntime(
     const workspace = workspaceId.value.trim();
     if (!canRead.value || !currentScene || !currentRule
       || !ID.test(workspace) || loading.value) return;
-    const scope = ++epoch;
+    const scope = epoch;
     loading.value = true;
     error.value = '';
     try {
@@ -214,7 +236,7 @@ export function usePlatformTestGrantRuntime(
   }
 
   return {
-    workspaceId, accountId, validUntil, reason, grants, total,
+    workspaceId, accountId, validUntil, reason, grants, total, bodyId, testEntry,
     loading, submitting, recovering, revoking, error, result,
     requestId, requestWorkspaceId, canIssue,
     load, issue, recover, revoke, clearResolved,

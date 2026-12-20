@@ -57,6 +57,13 @@ public record ContentEditFrozenInputDTO(
         return schemaVersion == 2 || schemaVersion == 3 || schemaVersion == 4;
     }
 
+    /** 指定设备文本候选只包含原稿与选区，不能送入平台模型或作为平台报价。 */
+    @JsonIgnore
+    public boolean deviceEdit() {
+        return schemaVersion == 5 && textInput == null && workspaceInput == null && operation == null
+                && textInputHash == null && maximumQuotaUnits == null;
+    }
+
     /** 从原冻结输入还原精确选区，不能在当前稿上重新推断路径。 */
     @JsonIgnore
     public ContentEditSelectionDTO selection() {

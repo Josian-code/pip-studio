@@ -96,6 +96,13 @@ const effectiveFactors = computed(() => {
       <dd>{{ CREATIVE_METHOD_OPTIONS.find((item) => item.value === value.input.creationMethod)?.label }}</dd>
       <template v-if="preparation?.platform"><dt>规格参考</dt><dd>{{ preparation?.platform.sceneName }}</dd></template>
       <template v-if="value.input.intent || value.input.sources.length"><dt>创作方向</dt><dd>{{ value.input.intent || "根据已选来源创作" }}</dd></template>
+      <template v-if="value.input.contentType === 'image' && value.input.requirements?.galleryPlan">
+        <dt>组图标题</dt><dd>{{ value.input.requirements.galleryPlan.title || "待补写" }}</dd>
+        <dt>配文</dt><dd>{{ value.input.requirements.galleryPlan.caption || "未填写" }}</dd>
+        <template v-for="(text, i) in value.input.requirements.galleryPlan.pages" :key="i">
+          <dt v-if="text">第 {{ i + 1 }} 张</dt><dd v-if="text">{{ text }}</dd>
+        </template>
+      </template>
       <template v-if="value.input.replicaMethod">
         <dt>复刻方式</dt><dd>{{ value.input.replicaMethod.mode === 'skip' ? '仅参考原文事实，不借鉴表达方法' : value.input.replicaMethod.method }}</dd>
       </template>

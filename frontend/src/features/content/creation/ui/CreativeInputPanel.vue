@@ -30,7 +30,8 @@ import { InspirationPicker, InspirationSourceCard, SubscriptionExpansionPanel } 
 import type { CreationHotspotItem } from "@/features/inspiration";
 import { AppAlert, AppAutoComplete, AppButton, AppInput, AppInputNumber, AppModal, AppSegmented, AppSelect, AppSwitch, AppTextarea, AppTooltip } from "@/shared/ui";
 import { appMessage } from "@/shared/lib/notification";
-import type { CreativeRequirements } from "../api/creative-brief.api";
+import type { CreativeGalleryPlan, CreativeRequirements } from "../api/creative-brief.api";
+import GalleryPlanEditor from "./GalleryPlanEditor.vue";
 import { TAIL_RISK_MODE_OPTIONS } from "../wechat-article/config";
 import { normalizeTailRiskMode, parseTailConfigFromNotes, splitTailConfigNotes, writeTailConfigNotes, type TailConfig } from "../wechat-article/lib/tailConfig";
 import CreationAccountPicker from "./CreationAccountPicker.vue";
@@ -139,7 +140,7 @@ const isWechat = computed(() => (store.profile?.platformKey || runtime.selectedA
 const wechatArticle = computed(() => socialReady.value && isWechat.value && store.input.contentType === "article");
 const inputIssue = computed(() => {
   for (const value of [0, 1, 2, 3] as CreativeInputStep[]) {
-    const issue = creativeInputStepIssue(store.input, value);
+    const issue = creativeInputStepIssue(store.input, value, imageControlDefaults.value.imageCount);
     if (issue) return issue;
   }
   return "";
@@ -155,9 +156,9 @@ const methodInputTitle = computed(() => ({
 const methodIntentPlaceholder = computed(() => store.input.contentType === "image"
   ? "描述想画的内容，也可以补充需要保留或避开的元素"
   : ({
-    inspiration: "想从什么角度来写？不填也可以根据所选灵感创作",
-    replica: "例如：借鉴原文结构，改写成面向新手的实用版本",
-    material: "例如：提炼资料中的关键观点，重点讲实际怎么做",
+    inspiration: "你怎么看这条灵感？可以写一句判断和理由，留空则沿用所选方向",
+    replica: "想借鉴哪种讲法？可以补充自己的判断或案例，原文经历不会当作你的经历",
+    material: "资料里哪一点最值得读者留意？可以补充你的判断或希望读者做的决定",
   } as Record<string, string>)[store.input.creationMethod ?? ""] || "写下这次想表达的内容");
 function methodDescription(value: string) {
   return ({
@@ -171,7 +172,7 @@ const methodIcons = { inspiration: Lightbulb, replica: Copy, material: FolderOpe
 function advanceGuidedInput(): CreativeInputNavigationResult {
   if (disabled.value) return { kind: "blocked" };
   for (const value of [0, 1, 2, 3] as CreativeInputStep[]) {
-    const reason = creativeInputStepIssue(store.input, value);
+    const reason = creativeInputStepIssue(store.input, value, imageControlDefaults.value.imageCount);
     if (reason) return { kind: "invalid", step: value, reason };
   }
   return { kind: "ready" };
@@ -245,16 +246,25 @@ function changeMedia(field: MediaField, value: string | null) {
 }
 const switchDialog = ref(false);
 const professionalDraft = ref<CreativeRequirements | null>(null);
-const defaultsOverridden = computed(() => !!professionalDraft.value || Object.entries(store.input.requirements ?? {}).some(([key, value]) => key !== 'requestTranscript' && value != null));
+const defaultsOverridden = computed(() => !!professionalDraft.value || Object.entries(store.input.requirements ?? {}).some(([key, value]) => key !== 'requestTranscript' && key !== 'galleryPlan' && key !== 'mustPreserve' && value != null));
 function mergeFollowSettings(notes: string, { followEnabled, followText }: TailConfig) {
   const previous = parseTailConfigFromNotes(notes);
   return previous.followEnabled === followEnabled && previous.followText === followText ? notes
     : writeTailConfigNotes(notes, { ...previous, followEnabled, followText });
 }
+function setGalleryPlan(galleryPlan: CreativeGalleryPlan | null) {
+  store.changeInput({ requirements: { ...store.input.requirements, galleryPlan } });
+}
+function changePreservedFacts(value: string) {
+  if (contentDisabled.value) return;
+  store.changeInput({ requirements: { ...store.input.requirements, mustPreserve: value ? value.split("\n") : null } });
+}
 function simpleFactors(current: CreativeRequirements): CreativeRequirements {
   const factors: CreativeRequirements = {};
   const keys = store.input.contentType === 'image' ? ['widthPx', 'heightPx', 'imageCount'] as const : ['targetWords', 'articleImageCount'] as const;
   for (const key of keys) if (current[key] != null) factors[key] = current[key];
+  if (store.input.contentType === "image" && current.galleryPlan) factors.galleryPlan = current.galleryPlan;
+  if (current.mustPreserve != null) factors.mustPreserve = current.mustPreserve;
   if (current.requestTranscript != null) factors.requestTranscript = current.requestTranscript;
   if (wechatArticle.value && current.notes != null) {
     const notes = mergeFollowSettings(inheritedNotes.value, parseTailConfigFromNotes(current.notes));
@@ -269,8 +279,9 @@ function switchMode(advanced: boolean) {
     const simple = simpleFactors(current);
     if (Object.entries(current).some(([key, value]) => value != null && value !== simple[key as keyof CreativeRequirements])) { switchDialog.value = true; return; }
   } else if (professionalDraft.value) {
-    const restored = { ...professionalDraft.value };
+    const restored = { ...professionalDraft.value, mustPreserve: current.mustPreserve ?? null };
     for (const key of ['targetWords', 'articleImageCount', 'widthPx', 'heightPx', 'imageCount'] as const) restored[key] = current[key] ?? null;
+    if (store.input.contentType === "image") restored.galleryPlan = current.galleryPlan ?? null;
     if (wechatArticle.value) {
       const notes = restored.notes ?? inheritedNotes.value;
       const merged = mergeFollowSettings(notes, tailConfig.value);
@@ -295,6 +306,10 @@ function restoreDefaults() {
   if (contentDisabled.value) return;
   professionalDraft.value = null;
   const requirements: CreativeRequirements = {};
+  if (store.input.requirements?.mustPreserve != null) requirements.mustPreserve = store.input.requirements.mustPreserve;
+  if (store.input.contentType === "image" && store.input.requirements?.galleryPlan) {
+    requirements.galleryPlan = store.input.requirements.galleryPlan;
+  }
   if (store.input.requirements?.requestTranscript != null) requirements.requestTranscript = store.input.requirements.requestTranscript;
   customLength.value = false;
   store.changeInput({ requirements });
@@ -398,7 +413,7 @@ const invalidLegacyParagraphs = computed(() => {
   return store.input.contentType === "article" && value != null
     && (!Number.isInteger(value) || value < 0 || value > 500);
 });
-const specificationIssue = computed(() => creativeSpecificationIssue(store.input));
+const specificationIssue = computed(() => creativeSpecificationIssue(store.input, imageControlDefaults.value.imageCount));
 const platformLogoEntries = computed(() => platforms.value.map(platformDirectoryEntry));
 const currentPlatformKey = computed(() => runtime.selectedAccount.value?.platformKey || runtime.platformKey.value);
 const selectedPlatformEntry = computed(() => platformLogoEntries.value.find((entry) => entry.key === currentPlatformKey.value)
@@ -613,7 +628,7 @@ function finishInput() {
     <div v-if="!manualCreation" class="creative-mode-choice">
       <AppSegmented :value="professionalMode" :options="[{ label: '简易模式', value: false }, { label: '专业模式', value: true }]"
         role="group" aria-label="配置模式" @update:value="switchMode(Boolean($event))" />
-      <AppModal v-model:open="switchDialog" title="切换到简易模式" description="本次专业设置将暂停使用，切回专业模式可继续编辑。" size="md">
+      <AppModal v-model:open="switchDialog" title="切换到简易模式" description="本次专业设置将暂停使用，切回后可继续编辑。必须保留的事实和组图文案继续生效。" size="md">
         <template #footer><AppButton @click="switchDialog = false">保留专业模式</AppButton><AppButton type="primary" @click="pauseProfessional">切换到简易模式</AppButton></template>
       </AppModal>
     </div>
@@ -800,7 +815,7 @@ function finishInput() {
           </template>
         </ul>
         <label class="creative-field">
-          <AccountFieldLabel label="创作想法" help="选填。补充本次主题或切入点，已有方向可以直接沿用。" />
+          <AccountFieldLabel label="创作想法" :help="store.input.contentType === 'image' ? '写下画面想法，标题和配文可在下方单独填写。' : '补充一个读者会问的问题，或你对这件事的判断。已有方向可以直接沿用。'" />
           <AppTextarea
             :value="store.input.intent"
             :disabled="contentDisabled"
@@ -821,18 +836,25 @@ function finishInput() {
       <section class="creative-factor-card" aria-label="本次创作规格">
         <div class="creative-section-heading">
           <h2>创作设置</h2>
-          <AppButton type="text" size="icon" :icon="RotateCcw" aria-label="还原创作设置" title="还原创作设置"
+          <AppButton type="text" size="icon" :icon="RotateCcw" aria-label="还原创作设置" title="还原设置，保留本次事实和组图文案"
             :disabled="contentDisabled || !defaultsOverridden" @click="restoreDefaults" />
         </div>
         <AppAlert v-if="specificationIssue" type="warning" :message="specificationIssue" />
         <AppButton v-if="invalidLegacyParagraphs" type="link" :disabled="contentDisabled"
           @click="store.changeInput({ requirements: { ...store.input.requirements, paragraphCount: 0 } })">取消无效段落限制</AppButton>
-        <div v-if="showAdvanced" class="space-y-3" role="group" aria-label="本次画像">
-          <h3 class="text-base font-semibold">本次画像</h3>
+        <div v-if="showAdvanced || store.input.requirements?.mustPreserve?.length" class="space-y-3" role="group" aria-label="本次画像">
+          <h3 v-if="showAdvanced" class="text-base font-semibold">本次画像</h3>
           <div class="grid items-start gap-4 md:grid-cols-2">
-            <label class="creative-field"><AccountFieldLabel label="目标读者" /><AppAutoComplete :value="store.input.requirements?.audience ?? store.profile?.profile.audience ?? ''" :options="ACCOUNT_PROFILE_OPTIONS.audience.map(value => ({label: value, value}))" :disabled="contentDisabled" :maxlength="4000" aria-label="本次目标受众" @update:value="runtime.changeRequirement('audience', $event)" /></label>
-            <label class="creative-field"><AccountFieldLabel label="表达语气" /><AppAutoComplete :value="toneValue" :options="toneOptions" :disabled="contentDisabled" :maxlength="1000" placeholder="沿用账号默认" aria-label="本次表达语气" @update:value="runtime.changeRequirement('tone', $event)" /></label>
-            <label class="creative-field md:col-span-2"><AccountFieldLabel label="固定称呼和用词" /><AppTextarea :value="splitTailConfigNotes(effectiveNotes).body" :disabled="contentDisabled" :rows="2" :maxlength="8000" aria-label="本次固定称呼和用词" @update:value="saveNotes([$event, splitTailConfigNotes(effectiveNotes).tail].filter(Boolean).join('\n'))" /></label>
+            <label v-if="showAdvanced" class="creative-field"><AccountFieldLabel label="目标读者" /><AppAutoComplete :value="store.input.requirements?.audience ?? store.profile?.profile.audience ?? ''" :options="ACCOUNT_PROFILE_OPTIONS.audience.map(value => ({label: value, value}))" :disabled="contentDisabled" :maxlength="4000" aria-label="本次目标受众" @update:value="runtime.changeRequirement('audience', $event)" /></label>
+            <label v-if="showAdvanced" class="creative-field"><AccountFieldLabel label="表达语气" /><AppAutoComplete :value="toneValue" :options="toneOptions" :disabled="contentDisabled" :maxlength="1000" placeholder="沿用账号默认" aria-label="本次表达语气" @update:value="runtime.changeRequirement('tone', $event)" /></label>
+            <label v-if="showAdvanced" class="creative-field md:col-span-2"><AccountFieldLabel label="固定称呼和用词" /><AppTextarea :value="splitTailConfigNotes(effectiveNotes).body" :disabled="contentDisabled" :rows="2" :maxlength="8000" aria-label="本次固定称呼和用词" @update:value="saveNotes([$event, splitTailConfigNotes(effectiveNotes).tail].filter(Boolean).join('\n'))" /></label>
+            <label class="creative-field md:col-span-2">
+              <AccountFieldLabel label="本次必须保留的事实" help="每行一条，最多 500 字。与账号要求一起保留，切换模式或还原设置也会沿用。" />
+              <AppTextarea :value="store.input.requirements?.mustPreserve?.join('\n') ?? ''"
+                :disabled="contentDisabled" :rows="2" :maxlength="8000" aria-label="本次必须保留的事实"
+                placeholder="例如，20:30 停止入馆" @update:value="changePreservedFacts" />
+              <span v-if="store.profile?.profile.constraints.mustPreserve.length" class="text-xs leading-5 text-studio-secondary">账号另有 {{ store.profile.profile.constraints.mustPreserve.length }} 条长期要求，生成前可在创作条件中核对。</span>
+            </label>
           </div>
         </div>
         <h3 v-if="showAdvanced" class="mt-5 text-base font-semibold">{{ store.input.contentType === 'article' ? '文章设置' : '图片设置' }}</h3>
@@ -885,6 +907,9 @@ function finishInput() {
             </label>
           </template>
         </div>
+        <GalleryPlanEditor v-if="store.input.contentType === 'image'"
+          :count="imageControlDefaults.imageCount" :value="store.input.requirements?.galleryPlan ?? null"
+          :disabled="contentDisabled" @update:value="setGalleryPlan" />
         <div v-if="store.input.contentType === 'image' && (imageCanvasLoading || imageCanvasError)" class="creative-canvas-status" role="status">
           {{ imageCanvasLoading ? '正在读取可用尺寸…' : imageCanvasError }}
           <AppButton v-if="imageCanvasError" type="link" :disabled="contentDisabled" @click="runtime.refreshImageCanvases()">重新读取尺寸</AppButton>

@@ -42,6 +42,7 @@ type ModelSettingsNotify = {
 type ModelSettingsRuntimeOptions = {
   notify?: ModelSettingsNotify | undefined;
   refreshShellSession?: (() => Promise<unknown> | unknown) | undefined;
+  onProfilesSaved?: () => void;
   workspaceId?: string | number | null | undefined;
 };
 
@@ -269,6 +270,7 @@ export function useModelSettingsRuntime(options: ModelSettingsRuntimeOptions = {
 
   async function saveModelProfileSettings(payload: ModelProfileSavePayload) {
     await saveModelProfiles({
+      workspaceId: workspaceIdValue(options.workspaceId),
       activeImageProfileId: payload.activeImageProfileId,
       activeLlmProfileId: payload.activeLlmProfileId,
       executorLlmProfileId: payload.executorLlmProfileId,
@@ -276,6 +278,8 @@ export function useModelSettingsRuntime(options: ModelSettingsRuntimeOptions = {
       llmProfiles: (payload.llmProfiles || []).map(modelProfilePayload),
       strategyLlmProfileId: payload.strategyLlmProfileId,
     });
+    // 模型列表整体保存。已有助手只需重新读取可用模型名称和费用来源。
+    options.onProfilesSaved?.();
     const models = await listModelProfiles(workspaceIdValue(options.workspaceId));
     applyModelProfiles(models);
     return models;
@@ -397,6 +401,7 @@ export function useModelSettingsRuntime(options: ModelSettingsRuntimeOptions = {
     fetchingModelCatalog.value = true;
     try {
       const models = await fetchModelCatalog({
+        workspaceId: workspaceIdValue(options.workspaceId),
         apiFormat: profile.apiFormat || profile.provider,
         apiKey: profile.apiKey,
         baseUrl: profile.baseUrl,
@@ -569,7 +574,8 @@ export function useModelSettingsRuntime(options: ModelSettingsRuntimeOptions = {
   }
 
   async function testTextModelProfile(profile: ModelProfilePayload, source = "card") {
-    const normalized = normalizeLlmProfile(profile || {});
+    const image = source === "modal" && modelModal.type === "image";
+    const normalized = image ? normalizeImageProfile(profile || {}) : normalizeLlmProfile(profile || {});
     if (!normalized.baseUrl.trim() || !normalized.model.trim() || !normalized.apiKey.trim()) {
       notify.warning("测试前需要填写 Base URL、模型名称和 API Key");
       return;
@@ -584,8 +590,24 @@ export function useModelSettingsRuntime(options: ModelSettingsRuntimeOptions = {
     modelTestController = controller;
     testingModelKey.value = key;
     try {
+      if (image) {
+        const models = await fetchModelCatalog({
+          workspaceId: workspaceIdValue(options.workspaceId),
+          apiFormat: normalized.apiFormat || "openai",
+          baseUrl: normalized.baseUrl,
+          apiKey: normalized.apiKey,
+          modelsUrl: selectedProviderPreset.value?.baseUrl === normalized.baseUrl ? selectedProviderPreset.value.modelsUrl || "" : "",
+        }, { signal: controller.signal });
+        if (models.some((item) => item.id === normalized.model.trim())) {
+          notify.success("目录可访问，已找到该图片模型，未生成图片");
+        } else {
+          notify.warning("已连接，但厂商目录中未找到该图片模型");
+        }
+        return;
+      }
       const result = await testModelConnection(
         {
+          workspaceId: workspaceIdValue(options.workspaceId),
           type: "llm",
           profileId: normalized.id,
           profile: {

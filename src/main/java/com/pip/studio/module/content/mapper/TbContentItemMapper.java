@@ -33,6 +33,11 @@ public interface TbContentItemMapper extends BaseMapper<TbContentItem> {
             @Param("operatorId") Long operatorId, @Param("accountId") Long accountId,
             @Param("commandId") Long commandId);
 
+    /** 首页和助手共用已保存作品的轻量目录，不回显已删除的创作条件。 */
+    List<TbContentItem> recentWorkHeads(@Param("workspaceId") Long workspaceId,
+            @Param("schemaVersion") int schemaVersion, @Param("workingOnly") boolean workingOnly,
+            @Param("start") LocalDateTime start, @Param("end") LocalDateTime end, @Param("limit") int limit);
+
     /** 只列中立作品，每个复制作品单独保留，不读取正文或推断生成/发布状态。 */
     List<CreativeRecordSummaryDTO> listCreativeRecords(@Param("workspaceId") Long workspaceId,
             @Param("schemaVersion") int schemaVersion, @Param("beforeUpdatedAt") LocalDateTime beforeUpdatedAt,

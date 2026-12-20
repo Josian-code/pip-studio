@@ -771,6 +771,8 @@
   --composer-height: 350px;
   --creator-shift-y: 30px;
 
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
   min-height: min(780px, calc(100dvh - 24px));
   padding: 38px 0 34px;
   display: grid;
@@ -781,7 +783,9 @@
 }
 
 :deep(.creator-hero.is-chatting) {
-  min-height: min(780px, calc(100dvh - 24px));
+  --creator-shift-y: 0;
+
+  min-height: 0;
   padding-top: 38px;
   gap: 18px;
   align-content: center;
@@ -794,7 +798,9 @@
 
 :deep(.creator-chat-area) {
   width: min(var(--composer-width), 100%);
+  min-width: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto;
   justify-items: center;
   align-content: start;
@@ -833,9 +839,9 @@
 }
 
 :deep(.creator-hero.is-chatting h1) {
-  margin: 16px 0 8px;
-  font-size: clamp(46px, 5.8vw, 76px);
-  line-height: 0.98;
+  margin: 6px 0 8px;
+  font-size: clamp(24px, 3vw, 38px);
+  line-height: 1.14;
 }
 
 :deep(.creator-hero .composer) {
@@ -1273,7 +1279,7 @@
   flex: 0 0 auto;
   place-self: end end;
   justify-content: flex-end;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
 }
 
 :deep(.idea-tile-footer .idea-time) {
@@ -1455,6 +1461,34 @@
 }
 
 @media (width <= 620px) {
+  :deep(.creator-hero),
+  :deep(.creator-hero.is-chatting) {
+    --creator-shift-y: 0;
+
+    min-height: 0;
+    padding: 22px 0;
+  }
+
+  :deep(.creator-hero h1) {
+    font-size: clamp(24px, 8vw, 38px);
+    line-height: 1.2;
+  }
+
+  :deep(.creator-hero.is-chatting .kicker) {
+    display: none;
+  }
+
+  :deep(.prompt-suggestions) {
+    gap: 8px;
+  }
+
+  :deep(.suggestion-pill) {
+    min-height: 38px;
+    padding: 0 12px;
+    font-size: 13px;
+    font-weight: 550;
+  }
+
   :deep(.masonry-grid) {
     column-count: 1;
   }

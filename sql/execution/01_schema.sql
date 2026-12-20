@@ -312,6 +312,11 @@ COMMENT ON INDEX ux_tb_confirmation_admin_permission_command IS '每个全局授
 
 CREATE INDEX IF NOT EXISTS idx_tb_job_workspace_status ON tb_job (f_workspace_id, f_status, f_update_time DESC);
 
+CREATE INDEX IF NOT EXISTS idx_tb_job_workspace_operator
+    ON tb_job (f_workspace_id, f_user_id, f_id DESC)
+    WHERE f_deleted = 0;
+COMMENT ON INDEX idx_tb_job_workspace_operator IS '按空间和操作者读取个人任务与分页记录';
+
 CREATE INDEX IF NOT EXISTS idx_tb_job_command_settlement
     ON tb_job (f_workspace_id, f_command_id, f_type, f_status)
     WHERE f_deleted = 0;
@@ -341,5 +346,50 @@ CREATE INDEX IF NOT EXISTS idx_tb_job_artifact_workspace_job ON tb_job_artifact 
 CREATE INDEX IF NOT EXISTS idx_tb_job_artifact_workspace_job_type
     ON tb_job_artifact (f_workspace_id, f_job_id, f_artifact_type, f_id)
     WHERE f_deleted = 0;
+
+CREATE TABLE IF NOT EXISTS tb_assistant_device (
+    f_id bigint PRIMARY KEY,
+    f_workspace_id bigint NOT NULL,
+    f_user_id bigint NOT NULL,
+    f_alias varchar(80),
+    f_status varchar(20) NOT NULL,
+    f_challenge_hash varchar(64),
+    f_credential_hash varchar(64),
+    f_verification varchar(16),
+    f_expires_at bigint NOT NULL,
+    f_last_seen_at bigint,
+    f_checked_at bigint,
+    f_refresh_at bigint,
+    f_capabilities text,
+    f_refresh_time bigint NOT NULL DEFAULT 0,
+    f_version bigint NOT NULL DEFAULT 0,
+    f_deleted smallint NOT NULL DEFAULT 0,
+    f_create_time timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    f_update_time timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+COMMENT ON TABLE tb_assistant_device IS '本人在当前空间配对的助手设备，只保存凭据摘要';
+COMMENT ON COLUMN tb_assistant_device.f_id IS '主键 ID';
+COMMENT ON COLUMN tb_assistant_device.f_workspace_id IS '所属工作空间';
+COMMENT ON COLUMN tb_assistant_device.f_user_id IS '设备所有人';
+COMMENT ON COLUMN tb_assistant_device.f_alias IS '用户确认的设备别名';
+COMMENT ON COLUMN tb_assistant_device.f_status IS 'pending / proposed / paired / revoked';
+COMMENT ON COLUMN tb_assistant_device.f_challenge_hash IS '一次性配对挑战摘要';
+COMMENT ON COLUMN tb_assistant_device.f_credential_hash IS '设备生成的随机密钥摘要';
+COMMENT ON COLUMN tb_assistant_device.f_verification IS '两端显示的短核对码';
+COMMENT ON COLUMN tb_assistant_device.f_expires_at IS '配对挑战或授权到期时间，毫秒';
+COMMENT ON COLUMN tb_assistant_device.f_last_seen_at IS '最近上报时间，毫秒';
+COMMENT ON COLUMN tb_assistant_device.f_checked_at IS '最近检测时间，毫秒';
+COMMENT ON COLUMN tb_assistant_device.f_refresh_at IS '最近请求检测时间，毫秒';
+COMMENT ON COLUMN tb_assistant_device.f_capabilities IS '已同意共享的内核状态摘要';
+COMMENT ON COLUMN tb_assistant_device.f_refresh_time IS '刷新时间戳';
+COMMENT ON COLUMN tb_assistant_device.f_version IS '乐观锁版本';
+COMMENT ON COLUMN tb_assistant_device.f_deleted IS '逻辑删除标记';
+COMMENT ON COLUMN tb_assistant_device.f_create_time IS '创建时间';
+COMMENT ON COLUMN tb_assistant_device.f_update_time IS '更新时间';
+CREATE INDEX IF NOT EXISTS idx_assistant_device_owner ON tb_assistant_device(f_workspace_id, f_user_id, f_status) WHERE f_deleted = 0;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_assistant_device_challenge ON tb_assistant_device(f_challenge_hash)
+    WHERE f_deleted = 0 AND f_status = 'pending';
+CREATE UNIQUE INDEX IF NOT EXISTS idx_assistant_device_token ON tb_assistant_device(f_credential_hash)
+    WHERE f_deleted = 0 AND f_credential_hash IS NOT NULL;
 
 COMMIT;

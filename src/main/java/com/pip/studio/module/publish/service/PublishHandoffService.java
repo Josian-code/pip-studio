@@ -18,6 +18,7 @@ import com.pip.studio.module.execution.model.dto.JobRefDTO;
 import com.pip.studio.module.execution.service.JobHandoffArtifactQueryService;
 import com.pip.studio.module.material.service.ImmutableImageService;
 import com.pip.studio.module.publish.model.dto.PublishHandoffArtifactDTO;
+import com.pip.studio.module.publish.service.adapter.ArticleHandoffAdapter;
 import com.pip.studio.module.publish.model.vo.PublishHandoffArtifactVO;
 import com.pip.studio.module.publish.model.vo.PublishPackageReviewVO;
 import com.pip.studio.module.audit.service.AuditLogService;
@@ -249,7 +250,13 @@ public class PublishHandoffService {
                         original.checksum(), original.contentType(), original.sizeBytes(), original.width(), original.height()));
             }
         });
-        if (media.isEmpty()) throw invalid();
+        if (ArticleHandoffAdapter.matches(version.getPlatformKey(), version.getAdapterKey(), version.getSceneKey())) {
+            if (!"article".equals(payload.path("contentType").textValue())
+                    || !"richArticle".equals(payload.path("presentationSubtype").textValue())
+                    || !payload.at("/fields/title").isTextual() || !payload.at("/fields/content").isTextual()
+                    || media.stream().anyMatch(image -> !"cover".equals(image.role()) && !"inlineImages".equals(image.role()))
+                    || media.isEmpty() && manifest.size() != 1) throw invalid();
+        } else if (media.isEmpty()) throw invalid();
         return new PublishHandoffArtifactDTO(MANIFEST_VERSION, context.getWorkspaceId(), planId, targetId,
                 version.getPublishPackageId(), version.getId(), attempt.getId(), attempt.getJobId(), version.getPlatformKey(),
                 version.getPlatformAccountId(), identityVersion, version.getSceneKey(), version.getSceneVersion(),
@@ -378,8 +385,12 @@ public class PublishHandoffService {
         receipt.setStatus("succeeded");
         receipt.setReceiptJson("{}");
         receipt.setReceivedTime(LocalDateTime.now());
-        receipt.setMetaJson(JsonPayloads.objectNode().put("source", USER_REPORTED)
-                .put("providerVerified", false).put("readyReceiptId", ready.getId().toString()).toString());
+        var metadata = JsonPayloads.objectNode().put("source", USER_REPORTED)
+                .put("providerVerified", false).put("readyReceiptId", ready.getId().toString());
+        if (version.getTestGrantId() != null) {
+            metadata.put("handoffCheckedAtUtc", LocalDateTime.now(java.time.ZoneOffset.UTC).toString());
+        }
+        receipt.setMetaJson(metadata.toString());
         receipt.setCreateUserId(context.getOperatorUserId());
         receipt.setUpdateUserId(context.getOperatorUserId());
         if (receipts.insert(receipt) != 1

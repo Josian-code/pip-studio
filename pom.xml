@@ -14,7 +14,7 @@
 
     <properties>
         <java.version>21</java.version>
-        <agentscope.version>2.0.0-RC1</agentscope.version>
+        <agentscope.version>2.0.5</agentscope.version>
         <mybatis-plus.version>3.5.16</mybatis-plus.version>
         <sa-token.version>1.37.0</sa-token.version>
         <rome.version>2.1.0</rome.version>
@@ -172,6 +172,16 @@
                     <artifactId>mcp</artifactId>
                 </exclusion>
             </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>io.agentscope</groupId>
+            <artifactId>agentscope-extensions-model-openai</artifactId>
+            <version>${agentscope.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.agentscope</groupId>
+            <artifactId>agentscope-extensions-model-anthropic</artifactId>
+            <version>${agentscope.version}</version>
         </dependency>
 
         <dependency>

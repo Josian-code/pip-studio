@@ -181,4 +181,15 @@ CREATE INDEX IF NOT EXISTS idx_tb_agent_turn_workspace_session ON tb_agent_turn 
 
 CREATE INDEX IF NOT EXISTS idx_tb_tool_execution_workspace_turn ON tb_tool_execution (f_workspace_id, f_agent_turn_id, f_status);
 
+-- 助手请求按工作空间和操作者定位，清除对话后仍需识别重放及原设备回执。
+CREATE INDEX IF NOT EXISTS idx_agent_turn_owner_trace
+    ON tb_agent_turn (f_workspace_id, f_user_id, f_trace_id) WHERE f_source_turn_id = 0;
+CREATE INDEX IF NOT EXISTS idx_agent_session_active_recent
+    ON tb_agent_session (f_workspace_id, f_user_id, f_agent_key, f_update_time DESC, f_id DESC)
+    WHERE f_deleted = 0 AND f_status = 'active';
+
+CREATE INDEX IF NOT EXISTS idx_agent_turn_active_owner
+    ON tb_agent_turn (f_workspace_id, f_user_id, f_create_time)
+    WHERE f_status = 'running' AND f_deleted = 0 AND f_source_turn_id = 0;
+
 COMMIT;

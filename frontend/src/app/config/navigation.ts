@@ -97,10 +97,10 @@ export const navGroups: NavGroup[] = [
         activeIcon: rawIcon(FolderOpenSolidIcon),
       },
       {
-        key: "/tasks",
-        path: "/tasks",
+        key: "/operation/overview",
+        path: "/operation/overview",
         label: "运营",
-        note: "任务",
+        note: "总览",
         icon: rawIcon(ChartBarIcon),
         activeIcon: rawIcon(ChartBarSolidIcon),
       },
@@ -148,4 +148,22 @@ type ShellNavSession =
 export function resolveShellNavGroups(_session: ShellNavSession, _currentPath = ""): NavGroup[] {
   // 管理台使用独立的 route-scoped Vben 风格外壳，不再把后台菜单混入 C 端工作台导航。
   return navGroups;
+}
+
+export function resolveSidePanel(navKey = "") {
+  switch (navKey) {
+    case "/ideas":
+      return { kind: "ideas", title: "灵感来源" } as const;
+    case "/drafts":
+      return { kind: "favorites", title: "收藏作品" } as const;
+    case "/settings?section=accounts":
+      return { kind: "accounts", title: "社交平台" } as const;
+    case "/settings?section=profile":
+    case "/settings?section=models":
+      return { kind: "settings", title: "设置" } as const;
+    case "/ai-tools":
+      return { kind: "tools", title: "工具分类" } as const;
+    default:
+      return { kind: "recent", title: "最近创作" } as const;
+  }
 }

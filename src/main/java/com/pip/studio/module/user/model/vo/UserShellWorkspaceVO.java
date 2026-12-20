@@ -13,6 +13,7 @@ import lombok.Value;
 public class UserShellWorkspaceVO {
 
     @Schema(description = "工作空间 ID")
+    @com.fasterxml.jackson.annotation.JsonFormat(shape = com.fasterxml.jackson.annotation.JsonFormat.Shape.STRING)
     Long id;
 
     @Schema(description = "工作空间名称")

@@ -50,7 +50,9 @@ final class TextModelWebSearchTransport implements AutoCloseable {
                     .post(RequestBody.create(mapper.writeValueAsBytes(body), MediaType.get("application/json"))).build();
             var exchanged = new AtomicBoolean();
             Duration timeout = Duration.ofSeconds(Math.max(1, input.timeoutSeconds()));
-            var scoped = client.newBuilder().callTimeout(timeout).connectTimeout(timeout).readTimeout(timeout).writeTimeout(timeout)
+            var builder = client.newBuilder();
+            if (ModelNetworkScope.proxy() != null) builder.proxy(ModelNetworkScope.proxy().toJavaProxy());
+            var scoped = builder.callTimeout(timeout).connectTimeout(timeout).readTimeout(timeout).writeTimeout(timeout)
                     .addNetworkInterceptor(chain -> {
                         if (!exchanged.compareAndSet(false, true)) throw new IOException("Repeated model exchange");
                         return chain.proceed(chain.request());

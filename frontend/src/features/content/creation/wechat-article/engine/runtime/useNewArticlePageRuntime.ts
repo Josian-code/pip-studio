@@ -903,8 +903,11 @@ export function useNewArticlePageRuntime() {
         const range = getPreviewInlineRange(node);
         const editable = node.matches(previewInlineEditableSelector) ? node :
           (event.target as Element | null)?.closest?.(previewInlineEditableSelector);
+        const choices = Object.entries(PREVIEW_AI_PRESETS).map(([mode, preset]) => ({ mode, label: preset.label }));
+        if (host && !host.readOnly.value && range?.toString().trim())
+          choices.unshift({ mode: "assistant", label: "交给智能助手" });
         const actions = editable && node.contains(editable) && editable.textContent?.trim() && !editable.closest('[data-template-block="image"]') ?
-          Object.entries(PREVIEW_AI_PRESETS).map(([mode, preset]) => ({ label: preset.label, run: () => {
+          choices.map(({ mode, label }) => ({ label, run: () => {
             if (!previewInlineEditEnabled.value) return;
             startInlinePreviewEditing(editable, { preserveSelection: true, placeCaret: false });
             if (range && editable.contains(range.commonAncestorContainer)) {

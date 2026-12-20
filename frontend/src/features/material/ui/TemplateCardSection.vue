@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { inject } from "vue";
+import { useAssistantStore } from "@/features/agent/assistant/model";
 import { AppButton, AppEmpty, AppTag } from "@/shared/ui";
 import type {
   TemplateCanRebuildResolver,
@@ -7,6 +9,16 @@ import type {
   TemplateEngineResolver,
   TemplateItemPreviewUrlResolver,
 } from "../types";
+
+const assistant = useAssistantStore();
+const openAssistant = inject("openAssistant", () => {});
+function citeDescription(item: TemplateCardItem) {
+  const label = item.name || item.label || "模板";
+  const text = [label, item.category, item.description, item.notes].filter(Boolean).join("\n");
+  assistant.cite({ kind: "material", id: String(item.id || item.previewKey || label).slice(0, 128),
+    label: label.slice(0, 180), text });
+  openAssistant();
+}
 
 interface TemplateCardSectionProps {
   canRebuildTemplateAssets: TemplateCanRebuildResolver;
@@ -86,6 +98,8 @@ const emit = defineEmits<{
           >
             查看组件
           </AppButton>
+          <AppButton v-if="assistant.canWrite && (item.description || item.notes)" class="card-action-btn card-action-btn-wide"
+            size="small" @click="citeDescription(item)">引用模板说明到助手</AppButton>
           <AppButton
             v-if="canRebuildTemplateAssets(item)"
             class="card-action-btn card-action-btn-wide"

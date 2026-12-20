@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { TaskMessageLink } from "@/features/execution/task";
 import { BellFilledIcon, BellIcon } from "@/app/config/icons";
 import { AppBadge, AppButton, AppPopover } from "@/shared/ui";
 import type { ShellLayoutAlert } from "../types";
@@ -37,7 +38,8 @@ const emit = defineEmits<{
             :offset="[-1, 3]"
             :number-style="{ backgroundColor: '#e5484d' }"
           >
-            <component :is="open ? BellFilledIcon : BellIcon" class="studio-alert-icon" />
+            <BellIcon class="studio-rail-outline" />
+            <BellFilledIcon class="studio-rail-solid" />
           </AppBadge>
         </span>
         <span>消息</span>
@@ -49,6 +51,7 @@ const emit = defineEmits<{
           <strong>消息</strong>
           <span>{{ alertCount || 0 }} 件</span>
         </div>
+        <TaskMessageLink />
         <div v-if="alerts.length" class="studio-alert-list">
           <article v-for="item in alerts" :key="item.id" class="studio-alert-item" :class="item.tone">
             <AppButton
@@ -72,7 +75,7 @@ const emit = defineEmits<{
             </AppButton>
           </article>
         </div>
-        <div v-else class="studio-alert-empty">暂无消息</div>
+        <div v-else class="studio-alert-empty">暂无新消息</div>
       </div>
     </template>
   </AppPopover>

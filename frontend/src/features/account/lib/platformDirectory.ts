@@ -28,3 +28,11 @@ export function platformAccountAddBlocker(platform: WorkspacePlatformSummary | n
   if (!platform.allowAddAccount) return "当前平台暂不允许新增账号";
   return "";
 }
+
+/** 目录层提示只影响发布展示。已有账号仍可维护资料和按画像创作。 */
+export function platformDeliveryNotice(platform: WorkspacePlatformSummary): string {
+  if (!platform.catalogAvailable) return "平台目录暂不可用";
+  if (platform.status !== "active") return "平台已停用";
+  if ((!platform.allowPrepare || !platform.allowSubmit) && !platform.canaryCandidate) return "暂未开放发布";
+  return "";
+}

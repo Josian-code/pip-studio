@@ -1,4 +1,4 @@
-import { readdir, stat } from "node:fs/promises";
+import { readFile, readdir, stat } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
@@ -24,6 +24,8 @@ const forbiddenRootEntries = new Set([
 ]);
 const forbiddenNestedEntries = ["assets/images/portal"];
 const requiredRootEntries = ["index.html", "assets"];
+const connectorDownloads = ["pip-publisher.zip", "pip-connector.mjs"];
+const connectorSource = await readFile(path.join(projectRoot, "public/connector/pip-connector.mjs"));
 const requiredAssetDirs = ["css", "fonts", "images", "js"];
 const requiredImageDirs = [
   "account-assets",
@@ -128,6 +130,15 @@ async function verifyStaticRoot({ label, dir }) {
   for (const entry of requiredRootEntries) {
     if (!entries.has(entry)) {
       errors.push(`${label} 缺少 ${entry}`);
+    }
+  }
+
+  for (const name of connectorDownloads) {
+    const target = path.join(dir, "assets", "connector", name);
+    if (!(await pathExists(target)) || !(await stat(target)).isFile()) {
+      errors.push(`${label} 缺少 assets/connector/${name}`);
+    } else if (name === "pip-connector.mjs" && !connectorSource.equals(await readFile(target))) {
+      errors.push(`${label} 连接器与源文件不一致`);
     }
   }
 

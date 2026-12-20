@@ -22,6 +22,7 @@ import com.pip.studio.common.enums.PublishJobTypeEnum;
 import com.pip.studio.common.enums.PublishPlanStatusEnum;
 import com.pip.studio.common.enums.PlatformDeliveryActionEnum;
 import com.pip.studio.module.publish.mapper.TbPublishTargetClaimMapper;
+import com.pip.studio.module.publish.service.adapter.LocalHandoff;
 import com.pip.studio.module.publish.model.dto.PublishDeliveryRequestDTO;
 import com.pip.studio.module.execution.model.dto.JobRefDTO;
 import lombok.RequiredArgsConstructor;
@@ -242,10 +243,12 @@ public class PublishAttemptOwnerService {
     /** 原恢复 Owner 已证明隔离接力没有远端效果；仅收敛原代次，不新建 Attempt。 */
     @Transactional(propagation = Propagation.MANDATORY, rollbackFor = Exception.class)
     public boolean recordExpiredLocalHandoff(TbPublishAttempt row, String platformKey) {
-        if (row == null || !RUNNING.equals(row.getStatus()) || !"test_handoff".equals(platformKey)
-                || !"test_handoff_adapter".equals(row.getAdapterKey())
+        if (row == null || !RUNNING.equals(row.getStatus())
+                || !(LocalHandoff.supports(platformKey, row.getAdapterKey())
+                    || "test_handoff".equals(platformKey) && "test_handoff_adapter".equals(row.getAdapterKey())
+                    && row.getTestGrantId() != null)
                 || !PlatformDeliveryActionEnum.HANDOFF.getValue().equals(row.getActionType())
-                || row.getTestGrantId() == null || row.getTestGrantEffectCheckedAtUtc() != null
+                || row.getTestGrantEffectCheckedAtUtc() != null
                 || row.getExternalRefId() != null && !row.getExternalRefId().isBlank()) {
             throw new BusinessException(com.pip.studio.common.code.Code.PUBLISH_PLAN_DATA_INVALID);
         }

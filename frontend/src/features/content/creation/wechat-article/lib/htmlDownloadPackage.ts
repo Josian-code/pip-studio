@@ -1,6 +1,6 @@
 import { stripPreviewEditingAttrs } from "@/features/content/rich-editor";
 
-import { createZipBlob, type ZipFileEntry } from "../../lib/zip";
+import { createZipBlob, type ZipFileEntry } from "@/shared/lib/zip";
 
 export type HtmlDownloadPackageOptions = {
   baseUrl?: unknown | undefined;

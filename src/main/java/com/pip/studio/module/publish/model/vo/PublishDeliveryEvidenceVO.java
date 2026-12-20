@@ -16,7 +16,8 @@ public record PublishDeliveryEvidenceVO(
         @Schema(description = "已核对的受限联调资格 ID；普通发布为空，不表示验证通过") String testGrantId,
         @Schema(description = "最近一次外部副作用前资格复核的 UTC 时间；不代表平台真实验收")
         LocalDateTime testGrantEffectCheckedAtUtc,
-        LocalDateTime receivedTime
+        LocalDateTime receivedTime,
+        @Schema(description = "用户交接报告的资格核对时间，UTC，不表示外部投递") LocalDateTime handoffCheckedAtUtc
 ) {
     public static PublishDeliveryEvidenceVO from(PublishDeliveryEvidenceDTO value) {
         return new PublishDeliveryEvidenceVO(String.valueOf(value.workspaceId()),
@@ -28,6 +29,6 @@ public record PublishDeliveryEvidenceVO(
                 String.valueOf(value.claimVersion()), String.valueOf(value.receiptId()),
                 value.adapterKey(), value.adapterVersion(), value.deliveryAction(), value.receiptType(),
                 value.testGrantId() == null ? null : value.testGrantId().toString(),
-                value.testGrantEffectCheckedAtUtc(), value.receivedTime());
+                value.testGrantEffectCheckedAtUtc(), value.receivedTime(), value.handoffCheckedAtUtc());
     }
 }

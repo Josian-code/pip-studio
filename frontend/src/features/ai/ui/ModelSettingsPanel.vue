@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { CircleX, Copy, FlaskConical, HelpCircle, LoaderCircle, Mic2, Pencil, Plus, Trash2, Video } from "lucide-vue-next";
+import { CircleX, Copy, FlaskConical, HelpCircle, LoaderCircle, Pencil, Plus, Trash2 } from "lucide-vue-next";
 
 import { AppButton, AppSelect, AppTag, AppTooltip } from "@/shared/ui";
+import MemberServiceSettings from "./MemberServiceSettings.vue";
 import ModelProfileCard from "./ModelProfileCard.vue";
 import { MODEL_SETTING_TYPES, modelSettingTypeMeta, normalizeModelSettingType, providerForProfile, type ModelProviderPreset } from "../config";
 import { profileBaseUrlLabel } from "../lib/modelProfiles";
@@ -29,6 +30,7 @@ const executorLlmProfileId = defineModel("executorLlmProfileId", {
 });
 
 interface ModelSettingsPanelProps {
+  workspaceId?: string | number | null | undefined;
   catalog?: ModelProviderPreset[];
   activeLlmProfileId?: string | undefined;
   activeImageProfileId?: string | undefined;
@@ -64,6 +66,7 @@ const emit = defineEmits<{
   "reorder-profiles": [type: ModelProfileType, profileIds: string[]];
   "set-active-profile": [type: "image", profileId: string];
   "change-model-type": [modelType: ModelSettingType];
+  "text-model-changed": [];
 }>();
 
 const activeModelType = ref<ModelSettingType>(normalizeModelSettingType(props.initialModelType));
@@ -203,6 +206,14 @@ watch(
     </header>
 
     <section class="model-config-content">
+      <MemberServiceSettings
+        :key="activeModelType"
+        :type="activeModelType"
+        :workspace-id="workspaceId"
+        :catalog="catalog"
+        :saving="saving"
+        @text-model-changed="emit('text-model-changed')"
+      >
       <template v-if="activeModelType === 'llm'">
         <section class="settings-model-panel settings-model-library-panel">
           <div class="model-role-grid">
@@ -211,7 +222,7 @@ watch(
                 <div class="model-role-title">
                   <span class="model-role-label">策略模型</span>
                   <AppTooltip
-                    title="用于写作规划、标题策略、AI 味检测、修改指导书、P 级验收和全文复检。"
+                    title="用于写作规划、标题策略、降 AI 深度分析、修改指导书、P 级验收和全文复检。"
                     placement="top-start"
                   >
                     <button type="button" class="model-role-help" aria-label="策略模型说明">
@@ -469,25 +480,7 @@ watch(
         </section>
       </template>
 
-      <template v-else-if="activeModelType === 'video'">
-        <section class="settings-model-panel settings-model-library-panel">
-          <div class="model-empty-config">
-            <Video />
-            <strong>暂无视频模型配置</strong>
-            <span>当前版本还没有视频生成链路，先保留入口和布局。</span>
-          </div>
-        </section>
-      </template>
-
-      <template v-else>
-        <section class="settings-model-panel settings-model-library-panel">
-          <div class="model-empty-config">
-            <Mic2 />
-            <strong>暂无音频模型配置</strong>
-            <span>当前版本还没有音频生成链路，先保留入口和布局。</span>
-          </div>
-        </section>
-      </template>
+      </MemberServiceSettings>
     </section>
   </div>
 </template>

@@ -4,6 +4,7 @@ import {
   getStudioSessionStorageItem, setStudioSessionStorageItem, removeStudioSessionStorageItem, scopedStudioStorageKey,
 } from "@/shared/lib/storage";
 import { getJobDetail } from "@/features/execution";
+import { useTaskFeedStore } from "@/features/execution/task";
 import type { JobResponse } from "@/features/execution";
 import { buildCommandIdempotencyKey, cancelCommand, confirmCommand, getCommandDetail } from "@/features/execution/command";
 import {
@@ -77,6 +78,7 @@ function recoveryKey(query: AccountSnapshotQuery) {
  * 所有异步步骤绑定账号和空间，离开后不继续发起确认后的下一阶段。
  */
 export function useAccountConnectionRuntime(options: ConnectionRuntimeOptions) {
+  const taskFeed = useTaskFeedStore();
   const state = shallowRef<AccountConnectionState | null>(null);
   const pending = shallowRef<PendingAction | null>(null);
   const confirmationOpen = ref(false);
@@ -234,6 +236,7 @@ export function useAccountConnectionRuntime(options: ConnectionRuntimeOptions) {
         || String(result.job.workspaceId) !== query.workspaceId
         || String(result.job.commandId) !== String(currentJob.commandId)
         || String(result.job.jobId) !== currentJob.jobId) throw new Error("任务目标不匹配");
+      if (result.job.status !== currentJob.status) taskFeed.changed(String(query.workspaceId));
       job.value = result.job;
       if (!jobRunning.value) {
         pause();
@@ -274,6 +277,7 @@ export function useAccountConnectionRuntime(options: ConnectionRuntimeOptions) {
 
   function trackJob(query: AccountSnapshotQuery, commandId: string, jobId: string, status?: string) {
     if (recovery.value) remember({ ...recovery.value, commandId, jobId });
+    taskFeed.changed(String(query.workspaceId));
     job.value = { jobId, commandId, workspaceId: query.workspaceId, accountId: query.accountId, status: status || "queued" };
     pending.value = null;
     confirmationOpen.value = false;

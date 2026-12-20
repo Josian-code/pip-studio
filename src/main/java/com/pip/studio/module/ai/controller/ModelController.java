@@ -14,7 +14,8 @@ import com.pip.studio.module.ai.model.vo.ModelProfileSaveVO;
 import com.pip.studio.module.ai.service.ModelCatalogFetchService;
 import com.pip.studio.module.ai.service.ModelConnectionTestService;
 import com.pip.studio.module.ai.service.ModelProfileService;
-import com.pip.studio.module.user.service.CurrentUserContext;
+import com.pip.studio.module.ai.service.LocalModelNetwork;
+import com.pip.studio.module.workspace.service.WorkspaceContextService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -37,7 +38,8 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ModelController {
 
-    private final CurrentUserContext currentUserContext;
+    private final LocalModelNetwork network;
+    private final WorkspaceContextService contexts;
     private final ModelCatalogFetchService modelCatalogFetchService;
     private final ModelConnectionTestService modelConnectionTestService;
     private final ModelProfileService modelProfileService;
@@ -51,7 +53,7 @@ public class ModelController {
     @Operation(summary = "查询模型配置列表")
     @GetMapping("/modelProfile/list")
     public BaseResult<ModelProfileListVO> listModelProfiles(@RequestParam(name = "workspaceId", required = false) Long workspaceId) {
-        return BaseResultFactory.creatSuccessResult(modelProfileService.listProfiles(requireCurrentUserId()));
+        return BaseResultFactory.creatSuccessResult(modelProfileService.listProfiles(workspaceId));
     }
 
     /**
@@ -69,7 +71,7 @@ public class ModelController {
             @RequestParam(name = "profileId") String profileId,
             @RequestParam(name = "workspaceId", required = false) Long workspaceId
     ) {
-        return BaseResultFactory.creatSuccessResult(modelProfileService.getProfileForEdit(requireCurrentUserId(), type, profileId));
+        return BaseResultFactory.creatSuccessResult(modelProfileService.getProfileForEdit(workspaceId, type, profileId));
     }
 
     /**
@@ -81,8 +83,8 @@ public class ModelController {
     @Operation(summary = "测试文本模型连通性")
     @PostMapping("/modelProfile/test")
     public BaseResult<ModelConnectionTestVO> testModelConnection(@RequestBody(required = false) @Valid ModelConnectionTestForm request) {
-        Long userId = requireCurrentUserId();
-        ModelConnectionTestVO result = modelConnectionTestService.testTextModelConnection(userId, request);
+        var context = modelProfileService.managementContext(request == null ? null : request.getWorkspaceId());
+        ModelConnectionTestVO result = network.call(context, () -> modelConnectionTestService.testTextModelConnection(context, request));
         if (!Boolean.TRUE.equals(result.getOk())) {
             return BaseResultFactory.produceResult(
                     Code.TEXT_MODEL_REQUEST_FAILED.getCode(),
@@ -102,8 +104,10 @@ public class ModelController {
     @Operation(summary = "查询第三方模型列表")
     @PostMapping("/modelProfile/models")
     public BaseResult<List<ModelCatalogItemVO>> fetchModelCatalog(@RequestBody(required = false) @Valid ModelCatalogFetchForm request) {
-        requireCurrentUserId();
-        return BaseResultFactory.creatSuccessResult(modelCatalogFetchService.fetchModels(request));
+        var context = contexts.resolveCurrent(request == null ? null : request.getWorkspaceId(),"ai");
+        return BaseResultFactory.creatSuccessResult(request == null || request.getWorkspaceId() == null
+                ? modelCatalogFetchService.fetchModels(request)
+                : network.call(context, () -> modelCatalogFetchService.fetchModels(request)));
     }
 
     /**
@@ -115,12 +119,7 @@ public class ModelController {
     @Operation(summary = "保存当前用户模型配置")
     @PostMapping("/modelProfile/save")
     public BaseResult<ModelProfileSaveVO> saveModelProfiles(@RequestBody(required = false) @Valid ModelProfileSaveForm request) {
-        return BaseResultFactory.creatSuccessResult(modelProfileService.saveProfiles(requireCurrentUserId(), request));
-    }
-
-    private Long requireCurrentUserId() {
-        Long userId = currentUserContext.currentUserId();
-        return userId;
+        return BaseResultFactory.creatSuccessResult(modelProfileService.saveProfiles(request));
     }
 
     private String modelConnectionFailureMessage(ModelConnectionTestVO result) {

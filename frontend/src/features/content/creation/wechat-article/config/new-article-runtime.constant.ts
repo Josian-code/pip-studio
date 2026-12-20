@@ -39,6 +39,7 @@ export const PREVIEW_OUTSIDE_SELECTION_KEEP_SELECTORS = [
   ".preview-editor-modal-footer",
   ".template-asset-sidebar",
   ".rte-toolbar-stack",
+  ".writer-assistant-handoff",
   "[role='dialog']",
   "[data-floating-layer='true']",
 ];

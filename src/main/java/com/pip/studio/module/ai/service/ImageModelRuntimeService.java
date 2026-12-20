@@ -37,6 +37,7 @@ public class ImageModelRuntimeService {
      */
     private static final String DEFAULT_STICKER_IMAGE_SIZE = "1280x1707";
     private final WorkspaceService workspaceService;
+    private final LocalModelNetwork network;
     private final ModelProfileService modelProfileService;
     private final AuditLogService auditLogService;
     private final ImageModelGenerationClient imageModelGenerationClient;
@@ -170,7 +171,7 @@ public class ImageModelRuntimeService {
                     prompt,
                     resolvedSize
             );
-            byte[] image = generateProviderImage(provider, request);
+            byte[] image = network.call(context, () -> generateProviderImage(provider, request));
             recordImageModelRuntimeAudit(context, profile, resolvedSize, "succeeded", elapsedMillis(startedAt), image == null ? 0 : image.length, "");
             return image;
         } catch (BusinessException ex) {

@@ -1,12 +1,10 @@
 package com.pip.studio.module.agent.service;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.NullNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.pip.studio.module.agent.model.dto.AssistantExecutionHistoryItem;
 import com.pip.studio.module.agent.model.dto.AssistantExecutionPayload;
 import com.pip.studio.module.agent.model.vo.AssistantActionVO;
 import com.pip.studio.module.agent.model.vo.AssistantCardVO;
@@ -21,39 +19,40 @@ import com.pip.studio.common.exception.BusinessException;
 import com.pip.studio.module.account.model.dto.PlatformAccountCredentialReadinessDTO;
 import com.pip.studio.module.account.model.dto.PlatformAccountShellDTO;
 import com.pip.studio.module.account.service.PlatformAccountService;
-import com.pip.studio.module.ai.service.TextModelRuntimeService;
+import com.pip.studio.module.agent.model.vo.AssistantQuoteVO;
 import com.pip.studio.module.content.model.dto.ArticleWorkspaceRowDTO;
-import com.pip.studio.module.content.model.vo.ArticleDraftQuotaVO;
 import com.pip.studio.module.content.service.ContentService;
-import com.pip.studio.module.agent.entity.TbAssistantTurn;
+import com.pip.studio.module.content.service.ContentRevisionService;
 import com.pip.studio.module.execution.model.dto.CommandRefDTO;
-import com.pip.studio.module.execution.model.dto.JobTaskRowDTO;
-import com.pip.studio.module.user.model.dto.UserRefDTO;
-import com.pip.studio.module.user.service.UserReferenceService;
-import com.pip.studio.module.agent.mapper.TbAssistantTurnMapper;
-import com.pip.studio.module.agent.service.AgentService;
+import com.pip.studio.module.content.model.dto.WorkspaceWorkSummaryDTO;
 import com.pip.studio.module.agent.service.AgentService.AgentTurnRecord;
 import com.pip.studio.module.execution.model.form.CommandCreateForm;
 import com.pip.studio.module.execution.service.CommandService;
-import com.pip.studio.module.execution.service.JobService;
+import com.pip.studio.module.execution.service.TaskFeedService;
 import com.pip.studio.module.workspace.service.WorkspaceService;
 import com.pip.studio.module.workspace.model.dto.WorkspaceRequestContext;
-import com.pip.studio.module.workspace.model.dto.WorkspaceShellDTO;
-import com.pip.studio.module.operation.service.ArticleWorkspaceService;
+import com.pip.studio.common.enums.WorkspacePermissionEnum;
+import com.pip.studio.module.agent.entity.TbAgentTurn;
+import com.pip.studio.module.agent.model.form.AssistantHistoryForm;
+import com.pip.studio.module.agent.model.form.AssistantSessionForm;
+import com.pip.studio.module.agent.model.vo.AssistantProvidersVO;
+import com.pip.studio.module.agent.model.vo.AssistantSessionVO;
+import com.pip.studio.module.inspiration.model.form.HotspotListForm;
+import com.pip.studio.module.inspiration.service.hotspot.HotspotLiveQueryService;
+import com.pip.studio.module.execution.service.AssistantDeviceService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
 import java.io.OutputStream;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -67,6 +66,7 @@ import java.util.regex.Pattern;
 /**
  * 助手服务，负责首页智能问答、工具卡片和历史轮次。
  */
+@lombok.extern.slf4j.Slf4j
 @Service
 @RequiredArgsConstructor
 public class AssistantService {
@@ -122,333 +122,302 @@ public class AssistantService {
             "作品",
             "草稿"
     );
-    private final TbAssistantTurnMapper assistantTurnMapper;
-    private final UserReferenceService userReferenceService;
     private final PlatformAccountService platformAccountService;
     private final ContentService contentApplicationService;
-    private final ArticleWorkspaceService articleWorkspaceService;
-    private final JobService jobApplicationService;
-    private final TextModelRuntimeService textModelRuntimeService;
+    private final TaskFeedService taskFeed;
+    private final AssistantPlatformService platform;
     private final WorkspaceService workspaceApplicationService;
     private final CommandService commandApplicationService;
     private final AgentService agentApplicationService;
 
-    /**
-     * 查询当前用户最近的助手历史。
-     *
-     * @param user  当前用户引用快照
-     * @param limit 返回数量
-     * @return 历史响应
-     */
-    public AssistantHistoryVO historyPayload(UserRefDTO user, Integer limit) {
-        return AssistantHistoryVO.builder()
-                .ok(true)
-                .items(toHistoryItems(listRecentTurns(user.userId(), limit)))
-                .build();
+    private final AssistantDeviceService devices;
+    private final AssistantDispatchService dispatch;
+    private final HotspotLiveQueryService hotspots;
+    private final ContentRevisionService revisions;
+    private final ObjectMapper mapper;
+
+    /** 仅返回可公开的模型名称。平台配置不影响本机能力判定。 */
+    public AssistantProvidersVO providers(WorkspaceRequestContext ctx) {
+        boolean installed = devices.installed();
+        String model = "";
+        String source = "";
+        if (ctx.hasPermission(WorkspacePermissionEnum.CONTENT_WRITE.getValue())) {
+            try {
+                var selected = platform.model(ctx);
+                model = selected.model();
+                source = selected.source().getValue();
+            } catch (BusinessException ex) {
+                log.info("助手无法读取空间文本模型，业务码 {}", ex.getCodeInt());
+            }
+        }
+        return new AssistantProvidersVO(installed, model, source, installed ? devices.list(ctx) : List.of());
     }
 
-    /**
-     * 查询当前用户最近的助手历史。
-     *
-     * @param userId 当前用户 ID
-     * @param limit  返回数量
-     * @return 历史响应
-     */
-    public AssistantHistoryVO historyPayload(Long userId, Integer limit) {
-        return historyPayload(requireUser(userId), limit);
+    /** 两次均从服务端组装同一份输入，确认期间修改模型、资料或会话会使摘要失效。 */
+    public AssistantQuoteVO quote(WorkspaceRequestContext ctx, AssistantExecutionPayload payload) {
+        if (payload.target().local() || payload.selection() != null || payload.shortcut() != null)
+            throw new BusinessException(Code.ASSISTANT_SCOPE_CHANGED);
+        workspaceApplicationService.requirePermission(ctx.getWorkspaceId(), ctx.getOperatorUserId(), WorkspacePermissionEnum.CONTENT_WRITE);
+        return preparePlatform(ctx, payload).quote();
     }
 
-    /**
-     * 清空当前用户助手历史。
-     *
-     * @param user 当前用户引用快照
-     * @return 清空响应
-     */
+    private AssistantPlatformService.Plan preparePlatform(WorkspaceRequestContext ctx, AssistantExecutionPayload payload) {
+        if (payload.sessionId() != null) agentApplicationService.session(ctx, payload.sessionId());
+        boolean plain = payload.contextRefs().isEmpty();
+        List<ObjectNode> history = plain ? platformHistory(ctx, payload.sessionId()) : List.of();
+        var context = plain ? workspaceContext(ctx) : objectNode();
+        var route = plain ? routingPrompt(context, payload.message(), history) : null;
+        String conversation = historyPrompt(history);
+        String prompt = joinNonBlank(conversation, AssistantPrompts.question(payload));
+        String scope = joinNonBlank(plain ? contextPrompt(context) : "", conversation);
+        return platform.prepare(ctx, payload, route, new AssistantPlatformService.Prompt(chatSystemPrompt(context), prompt), scope);
+    }
+
+    /** 只保存当前操作者可选的目标。 */
+    public AssistantSessionVO prefer(WorkspaceRequestContext ctx, AssistantSessionForm form) {
+        if (form.target() != null && form.target().local()) {
+            devices.require(ctx, form.target().deviceId(), form.target().provider(), false);
+        }
+        return agentApplicationService.prefer(ctx, form.sessionId(), form.target(), form.version());
+    }
+
+    /** 只返回指定会话的历史，按时间正序显示。 */
+    public AssistantHistoryVO historyPayload(WorkspaceRequestContext ctx, AssistantHistoryForm form) {
+        var session = agentApplicationService.session(ctx, form.getSessionId());
+        int limit = clamp(form.getLimit() == null ? 20 : form.getLimit(), 1, 50);
+        var rows = agentApplicationService.history(ctx, session.sessionId() == null ? null : Long.valueOf(session.sessionId()),
+                form.getBeforeSeq(), limit + 1);
+        return AssistantHistoryVO.builder().ok(true).session(session).hasMore(rows.size() > limit)
+                .items(items(ctx, rows.subList(0, Math.min(rows.size(), limit)).reversed())).build();
+    }
+
+    /** 按用户和请求键读取已受理的原始轮次。 */
+    public AssistantHistoryItemVO detail(WorkspaceRequestContext ctx, String requestId) {
+        var row = agentApplicationService.detail(ctx, requestId);
+        if (row == null) throw new BusinessException(Code.ASSISTANT_SESSION_INVALID);
+        return items(ctx, List.of(row)).getFirst().toBuilder()
+                .session(agentApplicationService.session(ctx, row.getAgentSessionId())).build();
+    }
+
+    /** 停止请求后回读数据库事实，完成与取消并发时只接受已提交结果。 */
+    public AssistantHistoryItemVO stop(WorkspaceRequestContext ctx, String requestId) {
+        dispatch.stop(ctx, requestId);
+        return detail(ctx, requestId);
+    }
+
     @Transactional(rollbackFor = Exception.class)
-    public AssistantClearVO clearPayload(UserRefDTO user) {
-        CommandRefDTO command = createAssistantClearCommand(user);
-        int deleted = assistantTurnMapper.delete(new LambdaQueryWrapper<TbAssistantTurn>()
-                .eq(TbAssistantTurn::getUserId, user.userId()));
-        return AssistantClearVO.builder()
-                .ok(true)
-                .deleted(deleted)
-                .commandId(command == null ? null : command.commandId())
-                .commandStatus(command == null ? "" : AgentPayloads.valueOrEmpty(command.status()))
-                .traceId(command == null ? "" : AgentPayloads.valueOrEmpty(command.traceId()))
-                .build();
+    public AssistantClearVO clearPayload(WorkspaceRequestContext ctx, Long sessionId) {
+        if (sessionId == null) throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        var command = command(ctx, "agent.clear_history", objectNode().put("action", "clearHistory")
+                .put("sessionId", sessionId.toString()), "assistant-clear:" + UUID.randomUUID());
+        int deleted = agentApplicationService.clear(ctx, sessionId);
+        return AssistantClearVO.builder().ok(true).deleted(deleted).commandId(command.commandId())
+                .commandStatus(command.status()).traceId(command.traceId()).build();
     }
 
-    /**
-     * 清空当前用户助手历史。
-     *
-     * @param userId 当前用户 ID
-     * @return 清空响应
-     */
-    @Transactional(rollbackFor = Exception.class)
-    public AssistantClearVO clearPayload(Long userId) {
-        return clearPayload(requireUser(userId));
-    }
-
-    /**
-     * 输出助手事件流。
-     *
-     * @param user         当前用户引用快照
-     * @param payload      执行负载
-     * @param outputStream 响应输出流
-     * @throws IOException 输出失败时抛出
-     */
-    public void writeAssistantEvents(UserRefDTO user, AssistantExecutionPayload payload, OutputStream outputStream) throws IOException {
-        try {
-            executeAssistantEvents(user, payload == null ? AssistantExecutionPayload.empty() : payload, event -> {
+    /** 输出 NDJSON。浏览器离开页面时继续收口本轮，重连只查原请求。 */
+    public void writeAssistantEvents(WorkspaceRequestContext ctx, AssistantExecutionPayload payload, OutputStream stream) {
+        EventSink sink = new EventSink() {
+            private boolean closed;
+            public void emit(ObjectNode event) {
+                if (closed) return;
                 try {
-                    outputStream.write((toJsonString(event) + "\n").getBytes(StandardCharsets.UTF_8));
-                    outputStream.flush();
+                    stream.write((toJsonString(event) + "\n").getBytes(StandardCharsets.UTF_8));
+                    stream.flush();
                 } catch (IOException ex) {
-                    throw new UncheckedIOException(ex);
+                    closed = true;
                 }
-            });
-        } catch (UncheckedIOException ex) {
-            throw ex.getCause();
-        }
-    }
-
-    /**
-     * 输出助手事件流。
-     *
-     * @param userId       当前用户 ID
-     * @param payload      执行负载
-     * @param outputStream 响应输出流
-     * @throws IOException 输出失败时抛出
-     */
-    public void writeAssistantEvents(Long userId, AssistantExecutionPayload payload, OutputStream outputStream) throws IOException {
-        writeAssistantEvents(requireUser(userId), payload, outputStream);
-    }
-
-    private UserRefDTO requireUser(Long userId) {
-        UserRefDTO user = userReferenceService.userRef(userId);
-        if (user != null) {
-            return user;
-        }
-        throw new BusinessException(Code.USER_NOT_FOUND);
-    }
-
-    /**
-     * 执行助手问答并生成事件列表。
-     *
-     * @param user    当前用户引用快照
-     * @param payload 执行负载
-     * @return 事件列表
-     */
-    List<ObjectNode> runAssistantEvents(UserRefDTO user, AssistantExecutionPayload payload) {
-        List<ObjectNode> events = new ArrayList<>();
-        executeAssistantEvents(user, payload == null ? AssistantExecutionPayload.empty() : payload, events::add);
-        return events;
-    }
-
-    /**
-     * 执行助手问答并通过事件接收器实时输出。
-     *
-     * @param user    当前用户引用快照
-     * @param payload 执行负载
-     * @param sink    事件接收器
-     */
-    private void executeAssistantEvents(UserRefDTO user, AssistantExecutionPayload payload, EventSink sink) {
-        String message = cleanText(payload.message());
-        List<ObjectNode> history = normalizeHistory(payload.history());
-        if (message.isBlank()) {
-            sink.emit(errorEvent("请输入你要做的事情。"));
-            sink.emit(doneEvent());
-            return;
-        }
-
-        Long turnId = createTurn(user.userId(), message);
-        AgentTurnRecord agentTurn = startAgentTurn(user, turnId, message);
-        UserRefDTO userRef = user;
-        StringBuilder assistantText = new StringBuilder();
-        ArrayNode cards = arrayNode();
-        AssistantRunClock clock = new AssistantRunClock();
+            }
+        };
         try {
-            if (!plannerModelReady(userRef)) {
-                ObjectNode card = modelMissingCard();
-                cards.add(card);
-                clock.waitForMinimum();
-                appendTextEvents(sink, assistantText, "需要先配置模型。现在所有对话都会先由模型理解意图，再决定是否调用工具。");
-                sink.emit(cardEvent(card));
-                completeTurn(turnId, user.userId(), assistantText.toString(), cards, "completed", agentTurn);
-                sink.emit(doneEvent());
-                return;
-            }
-
-            sink.emit(statusEvent("正在让模型理解你的问题"));
-            clock.pause(220);
-            sink.emit(statusEvent("正在读取你的账号和内容"));
-            ObjectNode context = buildUserContext(user);
-            ObjectNode plan = chooseFunctionWithModel(user, context, message, history);
-            recordAgentPlan(agentTurn, plan);
-            String intent = nodeText(plan, "function");
-            ObjectNode arguments = objectField(plan, "arguments");
-            sink.emit(statusEvent(toolStatus(intent)));
-            AssistantCommand assistantCommand = createAssistantCommand(turnId, user, context, message, intent, arguments, agentTurn);
-
-            if (isToolIntent(intent)) {
-                clock.pause(250);
-                Long toolCallId = startAgentToolCall(agentTurn, intent, arguments, assistantCommand);
-                try {
-                    ToolResult toolResult = toolTextAndCard(intent, user, context, arguments, assistantCommand);
-                    cards.add(toolCard(toolResult));
-                    completeAgentToolCall(toolCallId, toolResult, assistantCommand);
-                    clock.waitForMinimum();
-                    appendTextEvents(sink, assistantText, toolResult.text());
-                    sink.emit(cardEvent(toolCard(toolResult)));
-                } catch (Exception ex) {
-                    completeAgentToolCallError(toolCallId, ex);
-                    throw ex;
-                }
-            } else {
-                clock.waitForMinimum();
-                String userPrompt = joinNonBlank(historyPrompt(history), "用户当前问题：" + message);
-                textModelRuntimeService.streamText(
-                        userRef,
-                        chatModelRole(userRef),
-                        chatSystemPrompt(context),
-                        userPrompt,
-                        0.7,
-                        1200,
-                        90,
-                        chunk -> appendTextEvents(sink, assistantText, chunk, 10)
-                );
-            }
-
-            completeTurn(turnId, user.userId(), assistantText.toString(), cards, "completed", agentTurn);
-        } catch (UncheckedIOException ex) {
-            throw ex;
+            executeAssistantEvents(ctx, payload, sink);
+        } catch (BusinessException ex) {
+            sink.emit(errorEvent(ex.getMessage()).put("code", ex.getCodeInt()));
         } catch (Exception ex) {
-            clock.waitForMinimum();
-            if (isModelConnectionError(ex)) {
-                String text = "模型连接失败，我没有绕过模型继续处理。先检查模型配置后再试。";
-                ObjectNode card = modelErrorCard();
-                cards.add(card);
-                appendTextEvents(sink, assistantText, text);
-                sink.emit(cardEvent(card));
-                completeTurn(turnId, user.userId(), assistantText.toString(), cards, "failed", agentTurn);
+            log.error("助手请求未收口，类型 {}", ex.getClass().getSimpleName());
+            sink.emit(errorEvent("请求状态暂时无法确认，请查看原对话。"));
+        } finally {
+            sink.emit(doneEvent());
+        }
+    }
+
+    private void executeAssistantEvents(WorkspaceRequestContext ctx, AssistantExecutionPayload payload, EventSink sink) {
+        workspaceApplicationService.requirePermission(ctx.getWorkspaceId(), ctx.getOperatorUserId(), WorkspacePermissionEnum.CONTENT_WRITE);
+        var plan = !payload.target().local() && payload.shortcut() == null && payload.selection() == null
+                && agentApplicationService.detail(ctx, payload.requestId()) == null ? preparePlatform(ctx, payload) : null;
+        var accepted = dispatch.accept(ctx, payload, plan);
+        var turn = accepted.record();
+        var event = objectNode().put("type", "accepted").put("requestId", turn.traceId());
+        event.set("session", mapper.valueToTree(accepted.session()));
+        sink.emit(event);
+        if (accepted.replay() == null && payload.shortcut() == null && payload.target().local()) {
+            sink.emit(statusEvent("等待已配对的电脑返回结果"));
+        } else if (accepted.replay() == null && payload.selection() == null) {
+            runPlatformOrShortcut(ctx, turn, payload, accepted.run(), sink);
+        }
+        var result = detail(ctx, turn.traceId());
+        var terminal = objectNode().put("type", "turn");
+        terminal.set("item", mapper.valueToTree(result));
+        terminal.set("session", mapper.valueToTree(result.getSession()));
+        sink.emit(terminal);
+    }
+
+    private void runPlatformOrShortcut(WorkspaceRequestContext ctx, AgentTurnRecord turn, AssistantExecutionPayload payload,
+                                       AssistantPlatformService.Run run, EventSink sink) {
+        StringBuilder answer = new StringBuilder();
+        ArrayNode cards = arrayNode();
+        String status = "completed";
+        try {
+            String message = payload.message();
+            if (payload.shortcut() != null) {
+                String intent = switch (payload.shortcut()) {
+                    case "drafts" -> "recent_drafts";
+                    case "morning" -> "today_articles";
+                    case "pending" -> "pending_publish";
+                    default -> "inspirations";
+                };
+                var args = objectNode();
+                if ("morning".equals(payload.shortcut())) args.put("time_range", "morning");
+                if ("trending".equals(payload.shortcut())) args.put("startArticle", true);
+                runTool(ctx, turn, intent, args, sink, answer, cards);
+                if ("pending".equals(payload.shortcut())) runTool(ctx, turn, "account_status", objectNode(), sink, answer, cards);
             } else {
-                completeTurn(turnId, user.userId(), assistantText.toString(), cards, "failed", agentTurn);
-                sink.emit(errorEvent("智能问答处理失败：" + ex.getMessage()));
+                String intent = "chat";
+                var arguments = objectNode();
+                if (run.plan().planner() != null) {
+                    sink.emit(statusEvent("正在理解你的问题"));
+                    var plan = parsePlan(platform.invoke(ctx, run, true, null));
+                    intent = nodeText(plan, "function");
+                    arguments = objectField(plan, "arguments");
+                }
+                if (isToolIntent(intent)) {
+                    runTool(ctx, turn, intent, arguments, sink, answer, cards);
+                } else {
+                    if (run.plan().planner() != null)
+                        agentApplicationService.annotate(turn, "modelLabel", AssistantPlatformService.modelLabel(run.plan(), false));
+                    sink.emit(statusEvent("正在回复"));
+                    long[] lastCheck = {0L};
+                    String reply = platform.invoke(ctx, run, false, chunk -> {
+                        if (System.nanoTime() - lastCheck[0] > 500_000_000L || lastCheck[0] == 0L) {
+                            agentApplicationService.assertRunning(turn);
+                            lastCheck[0] = System.nanoTime();
+                        }
+                        appendTextEvents(sink, answer, chunk);
+                    });
+                    if (answer.isEmpty()) appendTextEvents(sink, answer, reply);
+                }
+            }
+        } catch (Exception ex) {
+            log.warn("助手轮次 {} 处理失败，类型 {}", turn.agentTurnId(), ex.getClass().getSimpleName());
+            status = "failed";
+            String reason = "助手处理失败，请检查权限或稍后重试。";
+            if (isModelConnectionError(ex)) {
+                reason = "平台模型连接失败，请检查当前空间的模型配置。";
+                var card = modelErrorCard();
+                cards.add(card);
+                sink.emit(cardEvent(card));
+            }
+            if (!answer.isEmpty()) answer.append("\n");
+            answer.append(reason);
+            sink.emit(errorEvent(reason));
+        }
+        if (run == null) agentApplicationService.completeAssistantTurn(turn, answer.toString(), cards, status);
+        else platform.finish(ctx, turn, run, answer.toString(), cards, "completed".equals(status));
+    }
+
+    private void runTool(WorkspaceRequestContext ctx, AgentTurnRecord turn, String intent, ObjectNode arguments,
+                         EventSink sink, StringBuilder answer, ArrayNode cards) {
+        agentApplicationService.assertRunning(turn);
+        workspaceApplicationService.requirePermission(ctx.getWorkspaceId(), ctx.getOperatorUserId(), WorkspacePermissionEnum.CONTENT_READ);
+        if ("pending_publish".equals(intent)) {
+            workspaceApplicationService.requirePermission(ctx.getWorkspaceId(), ctx.getOperatorUserId(), WorkspacePermissionEnum.PUBLISH_READ);
+        }
+        sink.emit(statusEvent(toolStatus(intent)));
+        var command = createAssistantCommand(ctx, intent, turn);
+        var call = startAgentToolCall(turn, intent, arguments, command);
+        try {
+            ObjectNode context = "account_status".equals(intent) ? buildUserContext(ctx) : objectNode();
+            ToolResult result = toolTextAndCard(intent, ctx, context, arguments, command);
+            cards.add(toolCard(result));
+            completeAgentToolCall(call, result, command);
+            appendTextEvents(sink, answer, (answer.isEmpty() ? "" : "\n") + result.text());
+            sink.emit(cardEvent(toolCard(result)));
+        } catch (RuntimeException ex) {
+            completeAgentToolCallError(call, ex);
+            throw ex;
+        }
+    }
+
+    /** 不透传客户端历史，不跨内核或选区自动拼接旧内容。 */
+    private List<ObjectNode> platformHistory(WorkspaceRequestContext ctx, Long sessionId) {
+        List<ObjectNode> history = new ArrayList<>();
+        var rows = agentApplicationService.history(ctx, sessionId, null, 4);
+        for (var row : rows) {
+            var meta = AgentPayloads.parseObject(row.getMetaJson());
+            if (agentApplicationService.target(meta).local() || meta.path("references").size() != 0
+                    || meta.path("selection").asBoolean()) break;
+            if (!"completed".equals(row.getStatus())) continue;
+            history.addFirst(objectNode().put("role", "assistant").put("content", truncate(row.getAssistantText(), 1200)));
+            history.addFirst(objectNode().put("role", "user").put("content", truncate(row.getUserMessage(), 1200)));
+        }
+        return history;
+    }
+
+    private List<AssistantHistoryItemVO> items(WorkspaceRequestContext ctx, List<TbAgentTurn> rows) {
+        var cards = new LinkedHashMap<Long, ArrayNode>();
+        List<Long> candidates = new ArrayList<>();
+        for (var row : rows) {
+            var values = AgentPayloads.parseArray(row.getCardsJson());
+            cards.put(row.getId(), values);
+            for (var card : values) {
+                Long id = nodeLong(card.get("candidateId"));
+                if ("edit".equals(nodeText(card, "kind")) && id != null) candidates.add(id);
             }
         }
-        sink.emit(doneEvent());
+        var adopted = revisions.adoptedEditIds(ctx, candidates);
+        return rows.stream().map(row -> item(row, cards.get(row.getId()), adopted)).toList();
     }
 
-    /**
-     * 创建运行中的助手轮次。
-     *
-     * @param userId      用户 ID
-     * @param userMessage 用户消息
-     * @return 轮次 ID
-     */
-    private Long createTurn(Long userId, String userMessage) {
-        TbAssistantTurn turn = new TbAssistantTurn();
-        turn.setUserId(userId);
-        turn.setUserMessage(userMessage);
-        turn.setAssistantText("");
-        turn.setCardsJson("[]");
-        turn.setStatus("running");
-        turn.setCreateTime(LocalDateTime.now());
-        turn.setUpdateTime(LocalDateTime.now());
-        assistantTurnMapper.insert(turn);
-        return turn.getId();
+    private AssistantHistoryItemVO item(TbAgentTurn row, ArrayNode cards, Set<Long> adopted) {
+        var meta = AgentPayloads.parseObject(row.getMetaJson());
+        var plan = AgentPayloads.parseObject(row.getPlanJson());
+        String status = "running".equals(row.getStatus()) && ("stopping".equals(plan.path("phase").asText()) || plan.path("cancelRequested").asBoolean())
+                ? "stopping" : row.getStatus();
+        return AssistantHistoryItemVO.builder().id(row.getId()).sessionId(row.getAgentSessionId().toString())
+                .userId(row.getUserId()).turnSeq(row.getTurnSeq())
+                .requestId(row.getTraceId()).shortcut(meta.path("shortcut").asText(null)).deviceName(meta.path("deviceName").asText(""))
+                .usage(meta.path("usage").asText("")).modelLabel(meta.path("modelLabel").asText(""))
+                .target(agentApplicationService.target(meta)).jobId(meta.path("jobId").asText(null))
+                .references(nodeStringList(arrayField(meta, "references"))).status(status)
+                .userMessage(Objects.toString(row.getUserMessage(), "")).assistantText(Objects.toString(row.getAssistantText(), ""))
+                .createdAt(formatDateTime(row.getCreateTime())).updatedAt(formatDateTime(row.getUpdateTime()))
+                .cards(toCards(cards, adopted)).build();
     }
 
-    /**
-     * 完成助手轮次。
-     *
-     * @param turnId        轮次 ID
-     * @param userId        用户 ID
-     * @param assistantText 助手文本
-     * @param cards         助手卡片
-     * @param status        状态
-     */
-    private void completeTurn(Long turnId, Long userId, String assistantText, ArrayNode cards, String status) {
-        TbAssistantTurn turn = assistantTurnMapper.selectOne(new LambdaQueryWrapper<TbAssistantTurn>()
-                .eq(TbAssistantTurn::getId, turnId)
-                .eq(TbAssistantTurn::getUserId, userId)
-                .last("limit 1"));
-        if (turn == null) {
-            return;
-        }
-        turn.setAssistantText(AgentPayloads.valueOrEmpty(assistantText));
-        turn.setCardsJson(toJsonString(cards == null ? arrayNode() : cards));
-        turn.setStatus(AgentPayloads.blankDefault(status, "completed"));
-        turn.setUpdateTime(LocalDateTime.now());
-        assistantTurnMapper.updateById(turn);
-    }
-
-    private void completeTurn(Long turnId, Long userId, String assistantText, ArrayNode cards, String status, AgentTurnRecord agentTurn) {
-        completeTurn(turnId, userId, assistantText, cards, status);
-        completeAgentTurn(agentTurn, assistantText, cards, status);
-    }
-
-    /**
-     * 查询最近已结束的助手轮次。
-     *
-     * @param userId 用户 ID
-     * @param limit  返回数量
-     * @return 历史轮次数组
-     */
-    private List<TbAssistantTurn> listRecentTurns(Long userId, Integer limit) {
-        int safeLimit = clamp(limit == null ? 20 : limit, 1, 50);
-        List<TbAssistantTurn> rows = assistantTurnMapper.selectList(new LambdaQueryWrapper<TbAssistantTurn>()
-                .eq(TbAssistantTurn::getUserId, userId)
-                .ne(TbAssistantTurn::getStatus, "running")
-                .orderByDesc(TbAssistantTurn::getCreateTime)
-                .orderByDesc(TbAssistantTurn::getId)
-                .last("limit " + safeLimit));
-        List<TbAssistantTurn> result = new ArrayList<>();
-        for (int i = rows.size() - 1; i >= 0; i--) {
-            result.add(rows.get(i));
-        }
-        return result;
-    }
-
-    /**
-     * 转换助手历史轮次。
-     *
-     * @param turns 轮次实体
-     * @return 历史轮次 VO 列表
-     */
-    private List<AssistantHistoryItemVO> toHistoryItems(List<TbAssistantTurn> turns) {
-        List<AssistantHistoryItemVO> result = new ArrayList<>();
-        for (TbAssistantTurn turn : turns) {
-            if (turn == null) {
-                continue;
-            }
-            result.add(AssistantHistoryItemVO.builder()
-                    .id(turn.getId())
-                    .userId(turn.getUserId())
-                    .userMessage(AgentPayloads.valueOrEmpty(turn.getUserMessage()))
-                    .assistantText(AgentPayloads.valueOrEmpty(turn.getAssistantText()))
-                    .status(AgentPayloads.blankDefault(turn.getStatus(), "completed"))
-                    .createdAt(formatDateTime(turn.getCreateTime()))
-                    .updatedAt(formatDateTime(turn.getUpdateTime()))
-                    .cards(toCards(AgentPayloads.parseArray(turn.getCardsJson())))
-                    .build());
-        }
-        return result;
-    }
-
-    private List<AssistantCardVO> toCards(JsonNode items) {
+    private List<AssistantCardVO> toCards(JsonNode items, Set<Long> adopted) {
         List<AssistantCardVO> result = new ArrayList<>();
         for (JsonNode value : nodeArray(items)) {
             if (value != null && value.isObject()) {
-                result.add(toCard(value));
+                Long id = nodeLong(value.get("candidateId"));
+                result.add(toCard(value, id != null && adopted.contains(id)));
             }
         }
         return result;
     }
 
-    private AssistantCardVO toCard(JsonNode card) {
+    private AssistantCardVO toCard(JsonNode card, boolean adopted) {
         return AssistantCardVO.builder()
                 .kind(nodeText(card, "kind"))
+                .contentItemId(nodeText(card, "contentItemId"))
+                .baseBodyId(nodeText(card, "baseBodyId"))
+                .baseItemVersion(nodeText(card, "baseItemVersion"))
+                .baseBodyHash(nodeText(card, "baseBodyHash"))
+                .candidateId(nodeText(card, "candidateId")).adopted(adopted)
+                .documentHash(nodeText(card, "documentHash"))
+                .original(nodeText(card, "original"))
+                .replacement(nodeText(card, "replacement"))
+                .selection(card.hasNonNull("selection") ? mapper.convertValue(card.get("selection"),
+                        com.pip.studio.module.agent.model.vo.AssistantSelectionVO.class) : null)
                 .tone(nodeText(card, "tone"))
                 .title(nodeText(card, "title"))
                 .desc(nodeText(card, "desc"))
@@ -524,6 +493,8 @@ public class AssistantService {
                         .actionKey(nodeText(item, "actionKey"))
                         .url(nodeText(item, "url"))
                         .articleId(nodeLong(item.get("articleId")))
+                        .contentItemId(nodeText(item, "contentItemId"))
+                        .hotspotItemId(nodeLong(item.get("hotspotItemId")))
                         .title(nodeText(item, "title"))
                         .commandId(nodeLong(item.get("commandId")))
                         .command(nodeText(item, "command"))
@@ -632,58 +603,37 @@ public class AssistantService {
      * @param user 当前用户引用快照
      * @return 上下文对象
      */
-    private ObjectNode buildUserContext(UserRefDTO user) {
-        Long userId = user.userId();
-        WorkspaceShellDTO workspace = workspaceApplicationService.ensureDefaultWorkspaceShell(user.userId(), user.name());
-        Long workspaceId = workspace == null ? null : workspace.id();
-        PlatformAccountShellDTO activeAccount = platformAccountService.activeShell(userId);
-        List<PlatformAccountShellDTO> accounts = platformAccountService.shellList(userId);
-        ArrayNode recentArticles = articleWorkspaceRowsPayload(contentApplicationService.listWorkspaceResultRows(workspaceId, null, 8, 0));
-        ArrayNode recentDrafts = articleWorkspaceRowsPayload(articleWorkspaceService.listDrafts(userId, null, 6));
-        ArrayNode tasks = taskRowsPayload(jobApplicationService.listWorkspaceTaskRows(workspaceId, null, 8));
-
-        ObjectNode userPayload = objectNode();
-        userPayload.put("id", userId);
-        userPayload.put("name", AgentPayloads.valueOrEmpty(user.name()));
-        userPayload.put("llm_ready", textModelRuntimeService.ready(user, TextModelRuntimeService.ROLE_EXECUTOR));
-        ObjectNode workspacePayload = objectNode();
-        if (workspace != null) {
-            workspacePayload.put("id", workspace.id());
-            workspacePayload.put("name", workspace.name());
-            workspacePayload.put("status", workspace.status());
-            workspacePayload.put("defaultTimezone", workspace.defaultTimezone());
+    private ObjectNode workspaceContext(WorkspaceRequestContext user) {
+        var accounts = accounts(user);
+        var context = objectNode();
+        context.set("accounts", accountShellArray(accounts));
+        if (user.hasPermission(WorkspacePermissionEnum.CONTENT_READ.getValue())) {
+            var rows = arrayNode();
+            for (var work : recentRows(user, false, null, null, "", 8, Map.of())) {
+                rows.add(objectNode().put("title", nodeText(work, "title")).put("status", nodeText(work, "status"))
+                        .put("updated_at", nodeText(work, "time")));
+            }
+            context.set("recent_articles", rows);
         }
-
-        ObjectNode result = objectNode();
-        result.set("user", userPayload);
-        result.set("workspace", workspacePayload);
-        result.set("accounts", accountShellArray(accounts));
-        result.set("active_account", accountShellObject(activeAccount));
-        result.set("recent_articles", recentArticles);
-        result.set("recent_drafts", recentDrafts);
-        result.set("tasks", tasks);
-        result.set("readiness", accountReadiness(activeAccount, user));
-        result.set("draft_quota", draftQuotaPayload(articleWorkspaceService.draftQuotaStatus(userId)));
-        return result;
+        return context;
     }
 
-    private ArrayNode taskRowsPayload(List<JobTaskRowDTO> rows) {
-        if (rows == null || rows.isEmpty()) {
-            return arrayNode();
+    private ObjectNode buildUserContext(WorkspaceRequestContext user) {
+        var context = objectNode();
+        var accounts = accounts(user);
+        context.set("accounts", accountShellArray(accounts));
+        var active = accounts.stream().filter(account -> Boolean.TRUE.equals(account.getActive())).findFirst().orElse(null);
+        if (user.hasPermission(WorkspacePermissionEnum.EXECUTION_READ.getValue())) {
+            var counts = taskFeed.overview(user.getWorkspaceId(), user.getOperatorUserId(), null).counts();
+            context.put("attention", counts.attention()).put("active", counts.active());
         }
-        return arrayValue(OBJECT_MAPPER.valueToTree(rows));
+        context.set("readiness", accountReadiness(active, user));
+        return context;
     }
 
-    private ObjectNode draftQuotaPayload(ArticleDraftQuotaVO quota) {
-        ArticleDraftQuotaVO source = quota == null ? ArticleDraftQuotaVO.builder().unlimited(true).build() : quota;
-        ObjectNode result = objectNode();
-        putNullable(result, "limit", source.getLimit());
-        result.put("unlimited", Boolean.TRUE.equals(source.getUnlimited()));
-        result.put("open_drafts", source.getOpenDrafts() == null ? 0L : source.getOpenDrafts());
-        result.put("pending_generations", source.getPendingGenerations() == null ? 0L : source.getPendingGenerations());
-        result.put("used", source.getUsed() == null ? 0L : source.getUsed());
-        putNullable(result, "remaining", source.getRemaining());
-        return result;
+    private List<PlatformAccountShellDTO> accounts(WorkspaceRequestContext ctx) {
+        return ctx.hasPermission(WorkspacePermissionEnum.ACCOUNT_READ.getValue())
+                ? platformAccountService.assistantShells(ctx) : List.of();
     }
 
     private ArrayNode accountShellArray(List<PlatformAccountShellDTO> accounts) {
@@ -704,20 +654,20 @@ public class AssistantService {
         if (account == null) {
             return objectNode();
         }
-        return objectValue(OBJECT_MAPPER.valueToTree(account));
+        var result = objectNode().put("name", account.getName()).put("active", Boolean.TRUE.equals(account.getActive()));
+        result.set("topics", arrayNodeFromStrings(account.getTopics()));
+        return result;
     }
 
     /**
      * 选择工具并归一化参数。
      *
-     * @param user    当前用户引用快照
      * @param context 用户上下文
      * @param message 用户消息
      * @param history 最近对话
      * @return 工具计划
      */
-    private ObjectNode chooseFunctionWithModel(UserRefDTO user, ObjectNode context, String message, List<ObjectNode> history) {
-        UserRefDTO userRef = user;
+    private AssistantPlatformService.Prompt routingPrompt(ObjectNode context, String message, List<ObjectNode> history) {
         String systemPrompt = """
                 你是 Pip Studio 写作智能体的 function-call 路由器。
                 你必须先理解用户意图，再只从允许的 function 中选择一个，并给出这个 function 需要的参数。
@@ -756,17 +706,10 @@ public class AssistantService {
                 请只返回这个 JSON 结构：
                 {"function":"chat","arguments":{"query":"用户原始目标"},"reason":"一句话说明为什么这样选","confidence":0.0}
                 """.formatted(contextPrompt(context), historyPrompt(history).isBlank() ? "无" : historyPrompt(history), message);
-        String role = plannerModelRole(userRef);
-        String raw;
-        try {
-            raw = textModelRuntimeService.invokeText(userRef, role, systemPrompt, userPrompt, 0.05, 300, 60);
-        } catch (Exception ex) {
-            if (!TextModelRuntimeService.ROLE_EXECUTOR.equals(role) && textModelRuntimeService.ready(userRef, TextModelRuntimeService.ROLE_EXECUTOR)) {
-                raw = textModelRuntimeService.invokeText(userRef, TextModelRuntimeService.ROLE_EXECUTOR, systemPrompt, userPrompt, 0.05, 300, 60);
-            } else {
-                throw ex;
-            }
-        }
+        return new AssistantPlatformService.Prompt(systemPrompt, userPrompt);
+    }
+
+    private ObjectNode parsePlan(String raw) {
         ObjectNode data = parseJsonObject(raw);
         String functionName = cleanText(data.get("function")).toLowerCase(Locale.ROOT);
         if (!ASSISTANT_FUNCTIONS.contains(functionName)) {
@@ -777,7 +720,6 @@ public class AssistantService {
         result.set("arguments", normalizeArguments(functionName, data.get("arguments")));
         result.put("reason", truncate(cleanText(data.get("reason")), 200));
         result.put("confidence", clampDouble(doubleValue(data.get("confidence"), 0.0), 0.0, 1.0));
-        result.put("raw", raw);
         return result;
     }
 
@@ -791,18 +733,18 @@ public class AssistantService {
      * @param command   助手工具对应 Command
      * @return 工具响应
      */
-    private ToolResult toolTextAndCard(String intent, UserRefDTO user, ObjectNode context, ObjectNode arguments, AssistantCommand command) {
+    private ToolResult toolTextAndCard(String intent, WorkspaceRequestContext user, ObjectNode context, ObjectNode arguments, AssistantCommand command) {
         return switch (intent) {
             case "today_articles" -> {
                 ObjectNode card = listTodayArticlesCard(user, arguments);
                 attachCommandMeta(card, command);
                 int count = arrayField(card, "rows").size();
-                yield toolResult(count == 0 ? "今天还没有找到已更新的内容。" : "找到了 " + count + " 篇相关内容。", card);
+                yield toolResult(count == 0 ? nodeText(card, "desc") : "找到了 " + count + " 条相关内容。", card);
             }
             case "inspirations" -> {
                 ObjectNode card = inspirationsCard(user, arguments);
                 attachCommandMeta(card, command);
-                yield toolResult("我先挑了一组更贴近你账号方向的题材。", card);
+                yield toolResult(nodeText(card, "desc"), card);
             }
             case "pending_publish" -> {
                 ObjectNode card = pendingPublishCard(user, arguments);
@@ -835,203 +777,68 @@ public class AssistantService {
         return result == null ? objectNode() : objectValue(result.card());
     }
 
-    private AssistantCommand createAssistantCommand(
-            Long turnId,
-            UserRefDTO user,
-            ObjectNode context,
-            String message,
-            String intent,
-            ObjectNode arguments,
-            AgentTurnRecord agentTurn
-    ) {
-        String commandType = commandTypeForIntent(intent, arguments, message);
-        if (commandType.isBlank()) {
-            return null;
-        }
-        try {
-            WorkspaceShellDTO workspace = workspaceApplicationService.ensureDefaultWorkspaceShell(user.userId(), user.name());
-            if (workspace == null || workspace.id() == null) {
-                return null;
-            }
-            PlatformAccountShellDTO activeAccount = platformAccountService.activeShell(user.userId());
-            Long activePlatformAccountId = activeAccount == null ? null : activeAccount.getId();
-            ObjectNode requestJson = objectNode();
-            requestJson.put("assistantTurnId", turnId);
-            requestJson.put("assistantIntent", intent);
-            requestJson.put("message", message);
-            requestJson.set("arguments", arguments == null ? objectNode() : arguments);
-            requestJson.put("contentType", commandContentType(commandType));
-            ObjectNode metaJson = objectNode();
-            metaJson.put("agentToolIntent", intent);
-            metaJson.put("agentToolDefinition", toolDefinitionForCommand(commandType));
-            metaJson.put("commandEntry", "/agent/assistant/stream");
-            CommandCreateForm request = new CommandCreateForm();
-            request.setWorkspaceId(workspace.id());
-            request.setActivePlatformAccountId(activePlatformAccountId);
-            request.setCommandType(commandType);
-            request.setCommandSource("assistant");
-            request.setIdempotencyKey("assistant:" + intent + ":" + UUID.randomUUID());
-            request.setRiskLevel(commandRiskLevel(commandType));
-            request.setRequiresConfirmation(commandRequiresConfirmation(commandType));
-            request.setRequestJson(toJsonString(requestJson));
-            request.setPolicySnapshotJson("{}");
-            request.setMetaJson(toJsonString(metaJson));
-            CommandRefDTO command = commandApplicationService.createCommandRef(
-                    WorkspaceRequestContext.builder()
-                            .workspaceId(workspace.id())
-                            .operatorUserId(user.userId())
-                            .memberRole(memberRole(workspace.id(), user.userId()))
-                            .requestSource("assistant")
-                            .activePlatformAccountId(activePlatformAccountId)
-                            .traceId(agentTurn == null ? UUID.randomUUID().toString() : agentTurn.traceId())
-                            .build(),
-                    request
-            );
-            return new AssistantCommand(
-                    command.commandId(),
-                    command.commandType(),
-                    command.status(),
-                    command.riskLevel(),
-                    command.traceId()
-            );
-        } catch (Exception ignored) {
-            return null;
-        }
+    private CommandRefDTO command(WorkspaceRequestContext ctx, String type, ObjectNode body, String key) {
+        var form = new CommandCreateForm();
+        form.setWorkspaceId(ctx.getWorkspaceId());
+        form.setCommandSource("assistant");
+        form.setCommandType(type);
+        form.setIdempotencyKey(key);
+        form.setRiskLevel("normal");
+        form.setRequiresConfirmation(false);
+        form.setRequestJson(body.toString());
+        form.setPolicySnapshotJson("{}");
+        form.setMetaJson("{}");
+        return commandApplicationService.createCommandRef(ctx, form);
     }
 
-    private CommandRefDTO createAssistantClearCommand(UserRefDTO user) {
-        WorkspaceShellDTO workspace = workspaceApplicationService.ensureDefaultWorkspaceShell(user.userId(), user.name());
-        if (workspace == null || workspace.id() == null) {
-            return null;
-        }
-        PlatformAccountShellDTO activeAccount = platformAccountService.activeShell(user.userId());
-        Long activePlatformAccountId = activeAccount == null ? null : activeAccount.getId();
-        String traceId = UUID.randomUUID().toString();
-        ObjectNode requestJson = objectNode();
-        requestJson.put("action", "clearHistory");
-        requestJson.put("target", "assistantHistory");
-
-        ObjectNode metaJson = objectNode();
-        metaJson.put("commandEntry", "/agent/assistant/clear");
-        metaJson.put("agentUseCase", "assistant.clearHistory");
-
-        CommandCreateForm request = new CommandCreateForm();
-        request.setWorkspaceId(workspace.id());
-        request.setActivePlatformAccountId(activePlatformAccountId);
-        request.setCommandType("agent.clear_history");
-        request.setCommandSource("web");
-        request.setIdempotencyKey("assistant-clear:" + user.userId() + ":" + traceId);
-        request.setRiskLevel("normal");
-        request.setRequiresConfirmation(false);
-        request.setRequestJson(toJsonString(requestJson));
-        request.setPolicySnapshotJson("{}");
-        request.setMetaJson(toJsonString(metaJson));
-        return commandApplicationService.createCommandRef(
-                WorkspaceRequestContext.builder()
-                        .workspaceId(workspace.id())
-                        .operatorUserId(user.userId())
-                        .memberRole(memberRole(workspace.id(), user.userId()))
-                        .requestSource("web")
-                        .activePlatformAccountId(activePlatformAccountId)
-                        .traceId(traceId)
-                        .build(),
-                request
-        );
+    private AssistantCommand createAssistantCommand(WorkspaceRequestContext ctx, String intent, AgentTurnRecord turn) {
+        // 这里只生成只读卡片，实际起稿和发布由业务页面重新准备和确认。
+        String type = switch (intent) {
+            case "creation" -> "agent.creation_preview";
+            case "pending_publish" -> "agent.publish_preview";
+            case "inspirations" -> "agent.list_hotspots";
+            case "today_articles", "recent_drafts" -> "agent.list_recent";
+            case "account_status" -> "agent.account_status";
+            default -> throw new BusinessException(Code.PARAM_VERIFY_FAILED);
+        };
+        var body = objectNode().put("assistantTurnId", turn.agentTurnId().toString()).put("assistantIntent", intent);
+        var command = command(ctx, type, body, "assistant:" + intent + ":" + turn.agentTurnId());
+        return new AssistantCommand(command.commandId(), command.commandType(), command.status(),
+                command.riskLevel(), command.traceId());
     }
 
-    private AgentTurnRecord startAgentTurn(UserRefDTO user, Long turnId, String message) {
-        try {
-            return agentApplicationService.startAssistantTurn(user.userId(), user.name(), turnId, message);
-        } catch (Exception ignored) {
-            return null;
-        }
+    private Long startAgentToolCall(AgentTurnRecord turn, String intent, ObjectNode arguments, AssistantCommand command) {
+        return agentApplicationService.startToolCall(turn, intent, command.commandType(), arguments,
+                command.commandId(), command.traceId());
     }
 
-    private void recordAgentPlan(AgentTurnRecord agentTurn, ObjectNode plan) {
-        try {
-            agentApplicationService.recordAssistantPlan(agentTurn, plan == null ? objectNode() : plan);
-        } catch (Exception ignored) {
-            // Agent fact persistence is a platform side effect and must not break the assistant stream.
-        }
+    private void completeAgentToolCall(Long id, ToolResult result, AssistantCommand command) {
+        var observation = objectNode().put("commandId", command.commandId().toString()).put("commandStatus", command.status());
+        var output = objectNode().put("text", result.text());
+        output.set("card", toolCard(result));
+        agentApplicationService.completeToolCall(id, output, observation, "completed", "");
     }
 
-    private void completeAgentTurn(AgentTurnRecord agentTurn, String assistantText, ArrayNode cards, String status) {
-        try {
-            agentApplicationService.completeAssistantTurn(agentTurn, assistantText, cards == null ? arrayNode() : cards, status);
-        } catch (Exception ignored) {
-            // Agent fact persistence is a platform side effect and must not break the assistant stream.
-        }
+    private void completeAgentToolCallError(Long id, Exception ex) {
+        agentApplicationService.completeToolCall(id, objectNode(), objectNode().put("errorType", ex.getClass().getSimpleName()),
+                "failed", "业务查询失败");
     }
 
-    private Long startAgentToolCall(AgentTurnRecord agentTurn, String intent, ObjectNode arguments, AssistantCommand command) {
-        try {
-            String commandType = command == null ? commandTypeForIntent(intent, arguments, "") : command.commandType();
-            return agentApplicationService.startToolCall(
-                    agentTurn,
-                    intent,
-                    toolDefinitionForCommand(commandType),
-                    arguments == null ? objectNode() : arguments,
-                    command == null ? null : command.commandId(),
-                    command == null ? null : command.traceId()
-            );
-        } catch (Exception ignored) {
-            return null;
-        }
-    }
-
-    private void completeAgentToolCall(Long toolCallId, ToolResult result, AssistantCommand command) {
-        try {
-            ObjectNode output = objectNode();
-            output.put("text", result == null ? "" : result.text());
-            output.set("card", toolCard(result));
-            ObjectNode observation = objectNode();
-            putNullable(observation, "commandId", command == null ? null : command.commandId());
-            observation.put("commandStatus", command == null ? "missing" : command.status());
-            observation.put("riskLevel", command == null ? "" : command.riskLevel());
-            observation.put("traceId", command == null ? "" : command.traceId());
-            String status = command == null ? "commandMissing" : "completed";
-            agentApplicationService.completeToolCall(toolCallId, output, observation, status, "");
-        } catch (Exception ignored) {
-            // Agent fact persistence is a platform side effect and must not break the assistant stream.
-        }
-    }
-
-    private void completeAgentToolCallError(Long toolCallId, Exception ex) {
-        try {
-            ObjectNode observation = objectNode();
-            observation.put("errorType", ex == null ? "" : ex.getClass().getSimpleName());
-            agentApplicationService.completeToolCall(toolCallId, objectNode(), observation, "failed", ex == null ? "" : ex.getMessage());
-        } catch (Exception ignored) {
-            // Agent fact persistence is a platform side effect and must not break the assistant stream.
-        }
-    }
-
-    /**
-     * 构造今天文章卡片。
-     *
-     * @param user      当前用户引用快照
-     * @param arguments 工具参数
-     * @return 卡片对象
-     */
-    private ObjectNode listTodayArticlesCard(UserRefDTO user, ObjectNode arguments) {
+    private ObjectNode listTodayArticlesCard(WorkspaceRequestContext user, ObjectNode arguments) {
         int limit = limit(arguments, 6, 12);
         String timeRange = normalizeTimeRange(arguments.get("time_range"));
         LocalDateTime start = todayWindowStart(timeRange);
         LocalDateTime end = todayWindowEnd(timeRange);
-        Long workspaceId = workspaceId(user);
-        List<ArticleWorkspaceRowDTO> articles = contentApplicationService.listWorkspaceResultRowsUpdatedBetween(workspaceId, start, end, 50);
-        articles = filterArticleRowsByQuery(articles, nodeText(arguments, "query"));
         ArrayNode rows = arrayNode();
-        Map<Long, String> accountNames = accountNameMap(user.userId());
-        for (ArticleWorkspaceRowDTO article : articles.stream().limit(limit).toList()) {
-            rows.add(articleRow(article, accountNames));
-        }
+        recentRows(user, false, start, end, nodeText(arguments, "query"), limit, accountNameMap(user))
+                .forEach(rows::add);
         int accountCount = uniqueAccountCount(rows);
         ObjectNode card = objectNode();
         card.put("kind", "table");
         card.put("tone", "blue");
-        card.put("title", timeLabel(timeRange) + "写过的内容");
-        card.put("desc", rows.isEmpty() ? "今天还没有找到已更新的内容。" : "找到 " + articlesLabel(rows.size(), limit) + "，覆盖 " + accountCount + " 个账号。");
+        card.put("title", timeLabel(timeRange) + "写过的内容 · " + start.toLocalDate() + " " + start.toLocalTime() + "–" + end.toLocalTime().withNano(0));
+        card.put("desc", rows.isEmpty() ? "在此时段内没有找到符合条件的作品。" : "找到 " + articlesLabel(rows.size(), limit)
+                + (accountCount > 0 ? "，涉及 " + accountCount + " 个账号。" : "。"));
         card.set("columns", columns("title", "标题", "account", "账号", "status", "状态", "time", "时间"));
         card.set("rows", rows);
         ArrayNode actions = arrayNode();
@@ -1048,13 +855,27 @@ public class AssistantService {
      * @param arguments 工具参数
      * @return 卡片对象
      */
-    private ObjectNode inspirationsCard(UserRefDTO user, ObjectNode arguments) {
+    private ObjectNode inspirationsCard(WorkspaceRequestContext user, ObjectNode arguments) {
         ArrayNode items = arrayNode();
         ObjectNode card = objectNode();
         card.put("kind", "list");
         card.put("tone", "green");
-        card.put("title", "适合你的灵感");
-        card.put("desc", items.isEmpty() ? "暂时没有匹配思路，可以先刷新热点。" : "按你的账号方向先挑这些。");
+        var form = new HotspotListForm();
+        form.setKeyword(nodeText(arguments, "query"));
+        form.setLimit(limit(arguments, 6, 12));
+        var results = hotspots.listHotspots(form, user);
+        if (results.getItems() != null) for (var hit : results.getItems()) {
+            String title = firstNonBlank(hit.getDisplayTitle(), hit.getTitle());
+            var action = creationAction("用这个起稿", true, "createArticleFromHotspot", title, null);
+            if (hit.getId() != null) action.put("hotspotItemId", hit.getId().toString());
+            String source = firstNonBlank(hit.getChannelName(), hit.getSource(), "热点");
+            String time = firstNonBlank(hit.getPublishedAt(), hit.getTimeLabel());
+            items.add(statusItem(Objects.toString(hit.getId(), ""), "green",
+                    time.isBlank() ? List.of(source) : List.of(source, time),
+                    title, truncate(hit.getSummary(), 160), action));
+        }
+        card.put("title", arguments.path("startArticle").asBoolean() ? "选一个热点开始起稿" : "热门灵感");
+        card.put("desc", items.isEmpty() ? "暂时没有匹配思路，可以先刷新热点。" : "按当前热度排序，选择一个开始创作。");
         card.set("items", items);
         ArrayNode actions = arrayNode();
         actions.add(action("打开灵感", false, "openIdeas", ""));
@@ -1070,30 +891,35 @@ public class AssistantService {
      * @param arguments 工具参数
      * @return 卡片对象
      */
-    private ObjectNode pendingPublishCard(UserRefDTO user, ObjectNode arguments) {
+    private ObjectNode pendingPublishCard(WorkspaceRequestContext user, ObjectNode arguments) {
         int limit = limit(arguments, 6, 12);
-        Long workspaceId = workspaceId(user);
-        List<ArticleWorkspaceRowDTO> ready = contentApplicationService.listWorkspaceResultRows(workspaceId, null, 20, 0).stream()
+        Long workspaceId = user.getWorkspaceId();
+        Map<Long, String> accountNames = accountNameMap(user);
+        String keyword = cleanText(nodeText(arguments, "query")).toLowerCase(Locale.ROOT);
+        var ready = contentApplicationService.listWorkspaceResultRows(workspaceId, null, 50, 0).stream()
                 .filter(item -> "ready_to_publish".equals(AgentPayloads.text(item.getStatus())))
-                .toList();
-        ready = filterArticleRowsByQuery(ready, nodeText(arguments, "query"));
-        List<ArticleWorkspaceRowDTO> source = ready.isEmpty() ? contentApplicationService.listWorkspaceResultRows(workspaceId, null, limit, 0) : ready;
+                .filter(item -> keyword.isBlank() || containsAny(keyword, item.getTitle(), item.getSummary(),
+                        item.getQualityHumanizerSummary(), accountNames.get(item.getAccountId())))
+                .limit(limit).toList();
         ArrayNode items = arrayNode();
-        Map<Long, String> accountNames = accountNameMap(user.userId());
-        for (ArticleWorkspaceRowDTO article : source.stream().limit(limit).toList()) {
-            items.add(listItemFromArticleRow(article, ready.contains(article) ? "green" : "amber", accountNames));
+        if (ready.isEmpty()) {
+            for (var row : recentRows(user, false, null, null, keyword, limit, accountNames)) {
+                items.add(listItemFromRow(row, "amber"));
+            }
+        } else {
+            for (var article : ready) items.add(listItemFromArticleRow(article, "green", accountNames));
         }
         ObjectNode card = objectNode();
         card.put("kind", "list");
         card.put("tone", "blue");
         card.put("title", ready.isEmpty() ? "最近可以继续处理的作品" : "等待确认的内容");
         card.put("desc", ready.isEmpty()
-                ? (limit == 1 && !source.isEmpty() ? "这是最新一条可继续处理的作品。" : "暂时没有明确待发布内容。")
+                ? (items.isEmpty() ? "最近没有找到符合条件的待发布内容。" : "暂时没有明确的待发布内容，以下是近期作品。")
                 : Math.min(ready.size(), limit) + " 篇可以进入发布确认。");
         card.set("items", items);
         ArrayNode actions = arrayNode();
         actions.add(action("发布记录", false, "openRecords", ""));
-        actions.add(action("检查授权", false, "openSettings", ""));
+        actions.add(action("检查授权", false, "openAccounts", ""));
         card.set("actions", actions);
         return card;
     }
@@ -1105,25 +931,22 @@ public class AssistantService {
      * @param arguments 工具参数
      * @return 卡片对象
      */
-    private ObjectNode recentDraftsCard(UserRefDTO user, ObjectNode arguments) {
+    private ObjectNode recentDraftsCard(WorkspaceRequestContext user, ObjectNode arguments) {
         int limit = limit(arguments, 6, 12);
-        List<ArticleWorkspaceRowDTO> drafts = filterArticleRowsByQuery(
-                articleWorkspaceService.listDrafts(user.userId(), null, Math.max(limit, 6)),
-                nodeText(arguments, "query")
-        );
+        var drafts = recentRows(user, true, null, null, nodeText(arguments, "query"), limit, accountNameMap(user));
         ArrayNode items = arrayNode();
-        Map<Long, String> accountNames = accountNameMap(user.userId());
-        for (ArticleWorkspaceRowDTO draft : drafts.stream().limit(limit).toList()) {
-            items.add(listItemFromArticleRow(draft, "purple", accountNames));
+        for (var draft : drafts) {
+            items.add(listItemFromRow(draft, "purple"));
         }
         ObjectNode card = objectNode();
         card.put("kind", "list");
         card.put("tone", "purple");
         card.put("title", "最近草稿");
-        card.put("desc", drafts.isEmpty() ? "当前没有可继续的草稿。" : (limit == 1 ? "这是最新一条草稿。" : "可以继续编辑，也可以进入降低 AI 味修订。"));
+        card.put("desc", drafts.isEmpty() ? "最近没有找到符合条件的草稿。" : (limit == 1 ? "这是最新一条草稿。" : "打开草稿就能继续编辑。"));
         card.set("items", items);
         ArrayNode actions = arrayNode();
-        actions.add(action("打开修订", true, "openAiReducer", ""));
+        if (drafts.stream().anyMatch(row -> !nodeText(row, "id").startsWith("work:")))
+            actions.add(action("打开修订", true, "openAiReducer", ""));
         actions.add(action("看草稿", false, "openDrafts", ""));
         card.set("actions", actions);
         return card;
@@ -1138,31 +961,22 @@ public class AssistantService {
     private ObjectNode accountStatusCard(ObjectNode context) {
         ArrayNode accounts = arrayField(context, "accounts");
         ObjectNode missing = objectField(objectField(context, "readiness"), "missing");
-        ArrayNode tasks = arrayField(context, "tasks");
+        long attention = context.path("attention").asLong();
+        long active = context.path("active").asLong();
         ArrayNode items = arrayNode();
         if (nodeBoolean(missing.get("llm"))) {
-            items.add(statusItem("missing-llm", "amber", List.of("模型"), "正文模型未配置", "普通对话、创作和改写会受影响。", action("去配置", true, "openSettings", "")));
+            items.add(statusItem("missing-llm", "amber", List.of("模型"), "平台文本模型不可用", "平台对话和创作会受影响。仍可选择已连接的电脑进行文字对话。", action("去配置", true, "openSettings", "")));
         }
         if (nodeBoolean(missing.get("wechat"))) {
-            items.add(statusItem("missing-wechat", "amber", List.of("发布账号"), "微信发布授权未完成", "可以生成内容，但暂时不能发送到微信草稿箱。", action("去配置", false, "openSettings", "")));
+            items.add(statusItem("missing-wechat", "amber", List.of("发布账号"), "微信发布授权未完成", "可以生成内容，但暂时不能发送到微信草稿箱。", action("去配置", false, "openAccounts", "")));
         }
         int unconfiguredAccounts = countUnconfiguredAccounts(accounts);
         if (unconfiguredAccounts > 0) {
-            items.add(statusItem("account-profile-missing", "amber", List.of("账号配置"), unconfiguredAccounts + " 个账号资料不完整", "补齐账号名称和内容方向后，灵感推荐和起稿会更准。", action("去配置", false, "openSettings", "")));
+            items.add(statusItem("account-profile-missing", "amber", List.of("账号配置"), unconfiguredAccounts + " 个账号资料不完整", "补齐账号名称和内容方向后，灵感推荐和起稿会更准。", action("去配置", false, "openAccounts", "")));
         }
-        long failed = 0L;
-        long active = 0L;
-        for (JsonNode task : tasks) {
-            String status = nodeText(task, "status");
-            if (Set.of("failed", "error").contains(status)) {
-                failed++;
-            }
-            if (Set.of("queued", "running").contains(status)) {
-                active++;
-            }
-        }
-        if (failed > 0) {
-            items.add(statusItem("failed-tasks", "rose", List.of("异常任务"), failed + " 个任务异常", "可以到任务中心查看日志或重试。", action("查看任务", true, "openTasks", "")));
+        if (attention > 0) {
+            items.add(statusItem("attention-tasks", "amber", List.of("待处理"), attention + " 个任务需要核对",
+                    "请在任务中心核对结果和费用，避免重复提交。", action("查看任务", true, "openTasks", "")));
         }
         if (active > 0) {
             items.add(statusItem("active-tasks", "blue", List.of("处理中"), active + " 个任务正在执行", "生成、排版或发布任务正在队列中。", action("看进度", false, "openTasks", "")));
@@ -1172,7 +986,7 @@ public class AssistantService {
         }
         ObjectNode card = objectNode();
         card.put("kind", "list");
-        card.put("tone", hasTone(items, "rose") ? "rose" : "green");
+        card.put("tone", hasTone(items, "amber") ? "amber" : active > 0 ? "blue" : "green");
         card.put("title", "需要处理的事项");
         card.set("items", items);
         return card;
@@ -1208,50 +1022,6 @@ public class AssistantService {
         return card;
     }
 
-    private String commandTypeForIntent(String intent, ObjectNode arguments, String message) {
-        return switch (AgentPayloads.text(intent)) {
-            case "today_articles", "recent_drafts" -> "content.list_recent";
-            case "inspirations" -> "inspiration.collect_hotspots";
-            case "pending_publish" -> "publish.prepare_package";
-            case "account_status" -> "task.get_status";
-            case "creation" -> isStickerCreation(arguments, message) ? "content.generate_sticker_post" : "content.generate_article";
-            case "chat" -> "agent.chat";
-            default -> "";
-        };
-    }
-
-    private String toolDefinitionForCommand(String commandType) {
-        return switch (AgentPayloads.text(commandType)) {
-            case "content.list_recent" -> "content.list_recent";
-            case "inspiration.collect_hotspots" -> "inspiration.collect_hotspots";
-            case "publish.prepare_package" -> "publish.prepare_package";
-            case "task.get_status" -> "task.get_status";
-            case "content.generate_sticker_post" -> "content.generate_sticker_post";
-            case "content.generate_article" -> "content.generate_article";
-            case "agent.chat" -> "agent.chat";
-            default -> "assistant.tool";
-        };
-    }
-
-    private String commandContentType(String commandType) {
-        return switch (AgentPayloads.text(commandType)) {
-            case "content.generate_sticker_post" -> "stickerPost";
-            case "content.generate_article" -> "article";
-            default -> "";
-        };
-    }
-
-    private String commandRiskLevel(String commandType) {
-        return commandRequiresConfirmation(commandType) ? "high" : "normal";
-    }
-
-    private boolean commandRequiresConfirmation(String commandType) {
-        return switch (AgentPayloads.text(commandType)) {
-            case "publish.create_wechat_draft", "publish.create_draft", "publish.execute", "publish.auto_execute" -> true;
-            default -> false;
-        };
-    }
-
     private boolean isStickerCreation(ObjectNode arguments, String text) {
         String query = cleanText(arguments == null ? "" : arguments.get("query")) + " " + cleanText(text);
         return List.of("贴图", "海报", "图片", "图文卡", "长图", "信息图").stream().anyMatch(query::contains);
@@ -1261,16 +1031,12 @@ public class AssistantService {
         if (card == null || command == null || command.commandId() == null) {
             return;
         }
-        card.put("commandId", command.commandId());
+        card.put("commandId", command.commandId().toString());
         card.put("commandType", command.commandType());
         card.put("commandStatus", command.status());
         card.put("commandRiskLevel", command.riskLevel());
         card.put("traceId", command.traceId());
         card.put("jobStatus", "");
-    }
-
-    private String memberRole(Long workspaceId, Long userId) {
-        return AgentPayloads.valueOrEmpty(workspaceApplicationService.activeMemberRole(workspaceId, userId, ""));
     }
 
     /**
@@ -1282,9 +1048,9 @@ public class AssistantService {
      */
     private ObjectNode articleRow(ArticleWorkspaceRowDTO article, Map<Long, String> accountNames) {
         ObjectNode serialized = objectValue(OBJECT_MAPPER.valueToTree(article));
-        String accountName = accountNames.getOrDefault(article.getAccountId(), "未命名账号");
+        String accountName = article.getAccountId() == null ? "" : accountNames.getOrDefault(article.getAccountId(), "");
         ObjectNode row = objectNode();
-        setNode(row, "id", serialized.get("id"));
+        row.put("id", nodeText(serialized, "id"));
         setNode(row, "title", serialized.get("title"));
         row.put("account", accountName);
         row.put("status", firstNonBlank(nodeText(serialized, "statusLabel"), nodeText(serialized, "status"), "未知"));
@@ -1317,7 +1083,8 @@ public class AssistantService {
 
     private ObjectNode listItemFromRow(ObjectNode row, String tone) {
         ArrayNode tags = arrayNode();
-        tags.add(firstNonBlank(nodeText(row, "account"), nodeText(row, "statusLabel"), nodeText(row, "status")));
+        String label = firstNonBlank(nodeText(row, "account"), nodeText(row, "kindLabel"));
+        if (!label.isBlank()) tags.add(label);
         tags.add(firstNonBlank(nodeText(row, "statusLabel"), nodeText(row, "status")));
         ObjectNode item = objectNode();
         setNode(item, "id", row.get("id"));
@@ -1329,23 +1096,9 @@ public class AssistantService {
         return item;
     }
 
-    private ArrayNode articleWorkspaceRowsPayload(List<ArticleWorkspaceRowDTO> articles) {
-        return articleRowDtosPayload(articles);
-    }
-
-    private ArrayNode articleRowDtosPayload(List<ArticleWorkspaceRowDTO> articles) {
-        return arrayValue(OBJECT_MAPPER.valueToTree(articleWorkspaceService.articleRows(articles == null ? List.of() : articles)));
-    }
-
-    /**
-     * 查询账号名称映射。
-     *
-     * @param userId 用户 ID
-     * @return 账号 ID 到名称的映射
-     */
-    private Map<Long, String> accountNameMap(Long userId) {
+    private Map<Long, String> accountNameMap(WorkspaceRequestContext ctx) {
         Map<Long, String> result = new LinkedHashMap<>();
-        for (PlatformAccountShellDTO account : platformAccountService.shellList(userId)) {
+        for (PlatformAccountShellDTO account : accounts(ctx)) {
             result.put(account.getId(), firstNonBlank(account.getName(), "未命名账号"));
         }
         return result;
@@ -1364,15 +1117,33 @@ public class AssistantService {
         return "editArticle";
     }
 
-    private List<ArticleWorkspaceRowDTO> filterArticleRowsByQuery(List<ArticleWorkspaceRowDTO> articles, String query) {
-        String cleanQuery = cleanText(query).toLowerCase(Locale.ROOT);
-        if (cleanQuery.isBlank()) {
-            return articles;
+    /** 先按各自权限和时间读取两类目录，再统一筛选、排序和截断。作品 ID 与文章 ID 属于不同命名空间。 */
+    private List<ObjectNode> recentRows(WorkspaceRequestContext user, boolean workingOnly, LocalDateTime start,
+            LocalDateTime end, String query, int limit, Map<Long, String> accountNames) {
+        String keyword = cleanText(query).toLowerCase(Locale.ROOT);
+        int sample = keyword.isBlank() ? limit : 50;
+        Long space = user.getWorkspaceId();
+        var items = new ArrayList<ObjectNode>();
+        for (var work : contentApplicationService.recentWorks(space, user.getOperatorUserId(), workingOnly, start, end, sample)) {
+            items.add(workRow(work));
         }
-        List<ArticleWorkspaceRowDTO> matches = articles.stream()
-                .filter(article -> containsAny(cleanQuery, article.getTitle(), article.getSummary(), article.getQualityHumanizerSummary()))
-                .toList();
-        return matches.isEmpty() ? articles : matches;
+        var articles = workingOnly ? contentApplicationService.listWorkspaceDraftRows(space, null, sample)
+                : start == null ? contentApplicationService.listWorkspaceResultRows(space, null, sample, 0)
+                : contentApplicationService.listWorkspaceResultRowsUpdatedBetween(space, start, end, sample);
+        for (var article : articles) items.add(articleRow(article, accountNames));
+        return items.stream().filter(row -> keyword.isBlank() || containsAny(keyword,
+                        row.get("title"), row.get("summary"), row.get("account")))
+                .sorted(Comparator.comparing((ObjectNode row) -> nodeText(row, "time")).reversed())
+                .limit(limit).toList();
+    }
+
+    private ObjectNode workRow(WorkspaceWorkSummaryDTO work) {
+        var row = objectNode().put("id", "work:" + work.contentItemId()).put("title", work.title())
+                .put("summary", work.summary()).put("kindLabel", work.sourceTypeLabel())
+                .put("status", work.statusLabel()).put("time", work.updatedAt());
+        row.set("actions", arrayNode().add(action("打开作品", true, "editWork", "")
+                .put("contentItemId", work.contentItemId())));
+        return row;
     }
 
     /**
@@ -1398,14 +1169,20 @@ public class AssistantService {
      * @param user    当前用户
      * @return 就绪状态
      */
-    private ObjectNode accountReadiness(PlatformAccountShellDTO account, UserRefDTO user) {
-        PlatformAccountCredentialReadinessDTO credential = platformAccountService
-                .wechatCredentialReadiness(user.userId(), account);
+    private ObjectNode accountReadiness(PlatformAccountShellDTO account, WorkspaceRequestContext user) {
+        boolean accountVisible = user.hasPermission(WorkspacePermissionEnum.ACCOUNT_READ.getValue());
+        PlatformAccountCredentialReadinessDTO credential = accountVisible && account != null
+                ? platformAccountService.wechatCredentialReadiness(user.getOperatorUserId(), account) : null;
         ObjectNode missing = objectNode();
-        missing.put("llm", !textModelRuntimeService.ready(user, TextModelRuntimeService.ROLE_EXECUTOR));
-        missing.put("wechat", credential == null
+        try {
+            platform.model(user);
+            missing.put("llm", false);
+        } catch (BusinessException ex) {
+            missing.put("llm", true);
+        }
+        missing.put("wechat", accountVisible && (credential == null
                 || AgentPayloads.text(credential.wechatAppId()).isBlank()
-                || !credential.secretAvailable());
+                || !credential.secretAvailable()));
         ObjectNode result = objectNode();
         result.set("missing", missing);
         result.put("ready", !nodeBoolean(missing.get("llm")) && !nodeBoolean(missing.get("wechat")));
@@ -1435,9 +1212,7 @@ public class AssistantService {
                 articleLines.add("- " + firstNonBlank(nodeText(article, "title"), "未命名文章") + "；状态：" + AgentPayloads.valueOrEmpty(article.get("status")) + "；更新：" + AgentPayloads.valueOrEmpty(article.get("updated_at")));
             }
         }
-        ObjectNode user = objectField(context, "user");
         return String.join("\n",
-                "用户：" + firstNonBlank(nodeText(user, "name"), "未命名用户"),
                 "账号：",
                 accountLines.isEmpty() ? "- 暂无账号" : String.join("\n", accountLines.subList(0, Math.min(accountLines.size(), 8))),
                 "最近作品：",
@@ -1482,41 +1257,6 @@ public class AssistantService {
             lines.add(label + "：" + truncate(content, 500));
         }
         return String.join("\n", lines);
-    }
-
-    /**
-     * 判断规划模型是否可用。
-     *
-     * @param user 当前用户
-     * @return 可用时返回 true
-     */
-    private boolean plannerModelReady(UserRefDTO user) {
-        return textModelRuntimeService.ready(user, TextModelRuntimeService.ROLE_STRATEGY)
-                || textModelRuntimeService.ready(user, TextModelRuntimeService.ROLE_EXECUTOR);
-    }
-
-    /**
-     * 返回规划模型角色。
-     *
-     * @param user 当前用户
-     * @return 模型角色
-     */
-    private String plannerModelRole(UserRefDTO user) {
-        return textModelRuntimeService.ready(user, TextModelRuntimeService.ROLE_STRATEGY)
-                ? TextModelRuntimeService.ROLE_STRATEGY
-                : TextModelRuntimeService.ROLE_EXECUTOR;
-    }
-
-    /**
-     * 返回聊天模型角色。
-     *
-     * @param user 当前用户
-     * @return 模型角色
-     */
-    private String chatModelRole(UserRefDTO user) {
-        return textModelRuntimeService.ready(user, TextModelRuntimeService.ROLE_EXECUTOR)
-                ? TextModelRuntimeService.ROLE_EXECUTOR
-                : plannerModelRole(user);
     }
 
     /**
@@ -1615,29 +1355,6 @@ public class AssistantService {
     }
 
     /**
-     * 归一化历史消息。
-     *
-     * @param rawHistory 原始历史
-     * @return 历史列表
-     */
-    private List<ObjectNode> normalizeHistory(List<AssistantExecutionHistoryItem> rawHistory) {
-        if (rawHistory == null || rawHistory.isEmpty()) {
-            return List.of();
-        }
-        List<ObjectNode> result = new ArrayList<>();
-        for (AssistantExecutionHistoryItem item : rawHistory) {
-            if (item == null) {
-                continue;
-            }
-            ObjectNode object = objectNode();
-            object.put("role", item.role());
-            object.put("content", item.content());
-            result.add(object);
-        }
-        return result;
-    }
-
-    /**
      * 判断是否为工具意图。
      *
      * @param intent 意图
@@ -1663,23 +1380,6 @@ public class AssistantService {
             case "creation" -> "正在准备创作入口";
             default -> "正在思考";
         };
-    }
-
-    /**
-     * 构造模型未配置卡片。
-     *
-     * @return 卡片对象
-     */
-    private ObjectNode modelMissingCard() {
-        ObjectNode card = objectNode();
-        card.put("kind", "text");
-        card.put("tone", "amber");
-        card.put("title", "模型未配置");
-        card.put("body", "补全模型名称、Base URL 和 API Key 后，我才能判断你的意图并调用对应能力。");
-        ArrayNode actions = arrayNode();
-        actions.add(action("去配置", true, "openSettings", ""));
-        card.set("actions", actions);
-        return card;
     }
 
     /**
@@ -1720,27 +1420,9 @@ public class AssistantService {
      * @param text          回复文本
      */
     private void appendTextEvents(EventSink sink, StringBuilder assistantText, String text) {
-        appendTextEvents(sink, assistantText, text, 18);
-    }
-
-    /**
-     * 追加文本流事件。
-     *
-     * @param sink          事件接收器
-     * @param assistantText 助手文本缓冲
-     * @param text          回复文本
-     * @param delayMillis   非空字符间隔毫秒
-     */
-    private void appendTextEvents(EventSink sink, StringBuilder assistantText, String text, long delayMillis) {
-        for (int offset = 0; offset < AgentPayloads.valueOrEmpty(text).length(); offset++) {
-            String value = String.valueOf(text.charAt(offset));
-            ObjectNode event = textEvent(value);
-            sink.emit(event);
-            assistantText.append(value);
-            if (!value.isBlank() && delayMillis > 0) {
-                sleepSilently(delayMillis);
-            }
-        }
+        if (text == null || text.isEmpty()) return;
+        assistantText.append(text);
+        sink.emit(textEvent(text));
     }
 
     /**
@@ -1837,7 +1519,7 @@ public class AssistantService {
     private ObjectNode articleAction(String label, boolean primary, ArticleWorkspaceRowDTO article) {
         ObjectNode action = action(label, primary, articleActionKey(article), "");
         if (article != null && article.getId() != null) {
-            action.put("articleId", article.getId());
+            action.put("articleId", article.getId().toString());
         }
         return action;
     }
@@ -1848,7 +1530,7 @@ public class AssistantService {
             action.put("title", title);
         }
         if (command != null && command.commandId() != null) {
-            action.put("commandId", command.commandId());
+            action.put("commandId", command.commandId().toString());
         }
         return action;
     }
@@ -1998,10 +1680,12 @@ public class AssistantService {
      */
     private LocalDateTime todayWindowEnd(String timeRange) {
         LocalDate today = LocalDate.now();
+        // PostgreSQL 时间戳精确到微秒，使用最后一微秒可避免舍入到下一个时段。
+        if ("afternoon".equals(timeRange)) return LocalDateTime.of(today, LocalTime.of(18, 0).minusNanos(1_000));
         if ("morning".equals(timeRange)) {
-            return LocalDateTime.of(today, LocalTime.of(11, 59, 59));
+            return LocalDateTime.of(today, LocalTime.NOON.minusNanos(1_000));
         }
-        return LocalDateTime.of(today, LocalTime.of(23, 59, 59));
+        return LocalDateTime.of(today, LocalTime.MAX.withNano(999_999_000));
     }
 
     /**
@@ -2101,20 +1785,6 @@ public class AssistantService {
     }
 
     /**
-     * 查询当前用户默认工作空间 ID。
-     *
-     * @param user 当前用户引用快照
-     * @return 默认工作空间 ID
-     */
-    private Long workspaceId(UserRefDTO user) {
-        if (user == null || user.userId() == null) {
-            return null;
-        }
-        WorkspaceShellDTO workspace = workspaceApplicationService.ensureDefaultWorkspaceShell(user.userId(), user.name());
-        return workspace == null ? null : workspace.id();
-    }
-
-    /**
      * 转换整数。
      *
      * @param value        原始值
@@ -2181,19 +1851,6 @@ public class AssistantService {
     }
 
     /**
-     * 安静休眠。
-     *
-     * @param millis 毫秒数
-     */
-    private void sleepSilently(long millis) {
-        try {
-            Thread.sleep(Math.max(0L, millis));
-        } catch (InterruptedException ex) {
-            Thread.currentThread().interrupt();
-        }
-    }
-
-    /**
      * 工具响应对象。
      *
      * @param text 回复文本
@@ -2225,31 +1882,4 @@ public class AssistantService {
         void emit(ObjectNode event);
     }
 
-    /**
-     * 助手可见思考时钟。
-     */
-    private class AssistantRunClock {
-
-        private final long startedAt = System.nanoTime();
-
-        /**
-         * 暂停指定毫秒。
-         *
-         * @param millis 毫秒数
-         */
-        private void pause(long millis) {
-            sleepSilently(millis);
-        }
-
-        /**
-         * 等待达到最小可见思考时间。
-         */
-        private void waitForMinimum() {
-            long elapsedMillis = Duration.ofNanos(System.nanoTime() - startedAt).toMillis();
-            long remaining = 2400L - elapsedMillis;
-            if (remaining > 0) {
-                sleepSilently(remaining);
-            }
-        }
-    }
 }

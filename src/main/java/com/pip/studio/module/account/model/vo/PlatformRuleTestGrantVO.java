@@ -17,7 +17,7 @@ public record PlatformRuleTestGrantVO(
         @Schema(description = "规则 CAS") String ruleVersion,
         @Schema(description = "规则摘要") String ruleHash,
         @Schema(description = "协议适配器键") String adapterKey,
-        @Schema(description = "仅可用于已核实动作；生产限 saveDraft，test_review 模拟投稿仅在测试环境开放") String deliveryAction,
+        @Schema(description = "仅可用于签发时的动作和账号，频道投稿会真实发送，客户端交接只记录材料与用户报告") String deliveryAction,
         @Schema(description = "账号身份版本") Integer identityVersion,
         @Schema(description = "账号授权版本") Integer authVersion,
         @Schema(description = "加密凭据存储 CAS 版本，不含凭据本身") String credentialVersion,

@@ -1,5 +1,6 @@
 import { fileURLToPath, URL } from "node:url";
-import { cp } from "node:fs/promises";
+import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { createZipBlob } from "./src/shared/lib/zip";
 import path from "node:path";
 import { defineConfig, loadEnv, type Plugin, type ProxyOptions, type ViteDevServer } from "vite";
 import type { PreRenderedAsset } from "rollup";
@@ -102,12 +103,28 @@ function createDevProxy(
   };
 }
 
+const publisherAsset = "assets/connector/pip-publisher.zip";
+
+// 开发下载和部署产物使用同一白名单，避免打包测试、配置或本地文件。
+async function publisherArchive() {
+  const files = ["manifest.json", "popup.html", "popup.css", "popup.js", "editor.js", "destinations.json", "icon.png"];
+  const archive = await createZipBlob(await Promise.all(files.map(async (name) => {
+    const source = name === "destinations.json" ? "src/shared/config/publish-destinations.json"
+      : "publish-helper/" + name;
+    return { path: name, data: await readFile(path.join(frontendRoot, source)), lastModified: new Date(2026, 0, 1) };
+  })));
+  return Buffer.from(await archive.arrayBuffer());
+}
+
 function studioPublicAssetsPlugin() {
   return {
     name: "studio-public-assets",
     apply: "build" as const,
     async writeBundle() {
       const distRoot = path.resolve(frontendRoot, "dist");
+      await mkdir(path.dirname(path.join(distRoot, publisherAsset)), { recursive: true });
+      await writeFile(path.join(distRoot, publisherAsset), await publisherArchive());
+      await cp(path.join(publicRoot, "connector/pip-connector.mjs"), path.join(distRoot, "assets/connector/pip-connector.mjs"));
       await cp(path.join(publicRoot, "brand-assets/pip-brand-icon.png"), path.join(distRoot, "assets/images/brand-assets/pip-brand-icon.png"), {
         force: true,
       });
@@ -142,6 +159,7 @@ function studioPublicAssetsPlugin() {
 function studioDevPublicAssetsPlugin(base: string): Plugin {
   const basePath = base === "/" || /^https?:\/\//i.test(base) ? "" : base.replace(/\/+$/, "");
   const imageAliases = [
+    ["/assets/connector/", "/connector/"],
     ["/assets/images/brand-assets/", "/brand-assets/"],
     ["/assets/images/portal-assets/", "/portal-assets/"],
     ["/assets/images/platform-logos/", "/platform-logos/"],
@@ -160,6 +178,15 @@ function studioDevPublicAssetsPlugin(base: string): Plugin {
     name: "studio-dev-public-assets",
     apply: "serve",
     configureServer(server: ViteDevServer) {
+      server.middlewares.use((request, response, next) => {
+        const pathname = request.url?.split("?")[0];
+        if (pathname !== "/" + publisherAsset && pathname !== basePath + "/" + publisherAsset) return next();
+        publisherArchive().then((bytes) => {
+          response.setHeader("Content-Type", "application/zip");
+          response.setHeader("Content-Disposition", 'attachment; filename="pip-publisher.zip"');
+          response.end(bytes);
+        }).catch(next);
+      });
       server.middlewares.use((request, _response, next) => {
         const url = request.url || "";
         const alias = aliases.find(([prefix]) => url.startsWith(prefix));

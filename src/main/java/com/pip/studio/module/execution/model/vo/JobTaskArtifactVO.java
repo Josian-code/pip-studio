@@ -1,5 +1,7 @@
 package com.pip.studio.module.execution.model.vo;
 
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
+import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Builder;
 import lombok.Value;
@@ -13,12 +15,15 @@ import lombok.Value;
 public class JobTaskArtifactVO {
 
     @Schema(description = "产物 ID")
+    @JsonSerialize(using = ToStringSerializer.class)
     Long artifactId;
 
     @Schema(description = "Job ID")
+    @JsonSerialize(using = ToStringSerializer.class)
     Long jobId;
 
     @Schema(description = "Command ID")
+    @JsonSerialize(using = ToStringSerializer.class)
     Long commandId;
 
     @Schema(description = "产物类型")

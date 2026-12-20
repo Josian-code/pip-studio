@@ -9,7 +9,7 @@ public record PlatformRuleGateSnapshotDTO(
         boolean sceneDisabled, boolean emergencyDisabled, Long latestReviewId,
         String latestDecision, boolean reviewCurrent, boolean officialReferenceLinked,
         boolean offlineRunLinked, boolean controlledDraftReceiptLinked,
-        boolean controlledSubmissionReceiptLinked,
+        boolean controlledSubmissionReceiptLinked, boolean controlledHandoffReceiptLinked,
         boolean localAdapterDeclared, Integer localAdapterVersion,
         List<String> localMissingCapabilities, List<String> unverifiedScopes,
         List<PlatformIntegrationOpinionCountDTO> materialOpinionCounts

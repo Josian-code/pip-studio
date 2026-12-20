@@ -15,6 +15,7 @@ defineOptions({ name: "AppDrawer" });
 
 const props = withDefaults(
   defineProps<{
+    accessibleTitle?: string | undefined;
     closable?: boolean | undefined;
     description?: string | undefined;
     open?: boolean | undefined;
@@ -51,7 +52,7 @@ function handleOpenChange(value: boolean) {
 <template>
   <Sheet :open="open" @update:open="handleOpenChange">
     <SheetContent :side="placement" :class="drawerClass" :style="drawerStyle" :show-close="false">
-      <SheetTitle v-if="!title" class="sr-only">抽屉</SheetTitle>
+      <SheetTitle v-if="!title" class="sr-only">{{ accessibleTitle || "抽屉" }}</SheetTitle>
       <SheetDescription class="sr-only">
         {{ description || title || "抽屉内容" }}
       </SheetDescription>

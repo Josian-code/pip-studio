@@ -315,7 +315,26 @@ public class PlatformRuleActivationService {
                 || !Objects.equals(dependency.adapterVersion(), row.getAdapterVersion())) {
             throw new BusinessException(Code.PLATFORM_REVIEW_INVALID, "规则适配器与原验证版本不兼容");
         }
-        if ("submit".equals(scene.getDeliveryAction())) {
+        if ("submit".equals(scene.getDeliveryAction()) && ControlledDelivery.telegram(scene.getPlatformKey(), row.getAdapterKey())
+                || "handoff".equals(scene.getDeliveryAction()) && ControlledDelivery.localHandoff(scene.getPlatformKey(), row.getAdapterKey())) {
+            if (row.getProviderStatusReceiptId() != null) throw new BusinessException(Code.PLATFORM_REVIEW_INVALID);
+            var receipt = validationRows.selectById(review.getControlledReceiptRunId());
+            if (receipt == null || receipt.getAttemptId() == null || receipt.getReceiptId() == null
+                    || !Objects.equals(row.getWorkspaceId(), receipt.getWorkspaceId())
+                    || !ControlledDelivery.runType(scene.getDeliveryAction()).equals(receipt.getRunType())) {
+                throw new BusinessException(Code.PLATFORM_REVIEW_INVALID);
+            }
+            var original = "handoff".equals(scene.getDeliveryAction())
+                    ? publishEvidence.inspectHandoff(actor, row.getWorkspaceId(), receipt.getAttemptId(),
+                        row.getRuleBundleId(), row.getRuleHash())
+                    : publishEvidence.inspectSubmission(actor, row.getWorkspaceId(), receipt.getAttemptId(),
+                        row.getRuleBundleId(), row.getRuleHash());
+            if (!Objects.equals(original.receiptId(), receipt.getReceiptId())
+                    || !Objects.equals(original.platformAccountId(), row.getPlatformAccountId())
+                    || !Objects.equals(original.adapterVersion(), row.getAdapterVersion())) {
+                throw new BusinessException(Code.PLATFORM_REVIEW_INVALID);
+            }
+        } else if ("submit".equals(scene.getDeliveryAction())) {
             // 投稿审核的最新 provider 事实必须由 publish Owner 再次核对。
             requireCurrentSubmissionStatus(actor, row);
         } else if (!"saveDraft".equals(scene.getDeliveryAction()) || row.getProviderStatusReceiptId() != null) {

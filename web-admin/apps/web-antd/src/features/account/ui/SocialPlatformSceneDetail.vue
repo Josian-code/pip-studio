@@ -28,6 +28,7 @@ import {
   getPublishSceneDependency,
   type PublishSceneDependency,
 } from '#/features/publish';
+import PlatformControlledReceiptPanel from './PlatformControlledReceiptPanel.vue';
 import PlatformDeliveryObservationPanel from './PlatformDeliveryObservationPanel.vue';
 import PlatformIntegrationEvidencePanel from './PlatformIntegrationEvidencePanel.vue';
 import PlatformRuleReviewPanel from './PlatformRuleReviewPanel.vue';
@@ -1272,7 +1273,9 @@ watch(
           </p>
         </TabPane>
         <TabPane key="delivery-observation" tab="投递观察">
+          <PlatformControlledReceiptPanel :scene="scene" :rule="selectedRule" :can-read="canRead" :can-evidence="canEvidence" />
           <PlatformDeliveryObservationPanel
+            v-if="scene?.deliveryAction === 'saveDraft'"
             :scene="scene"
             :rule="selectedRule"
             :can-read="canRead"

@@ -58,6 +58,7 @@ const documentError = ref("");
 const projectedHtml = ref("");
 const revision = ref(0);
 const localDraft = shallowRef<WriterWorkbenchDraft | null>(null);
+let projectedSource: ContentDocument | null = null;
 let latestProjection = 0;
 let disposed = false;
 
@@ -86,7 +87,11 @@ watch(() => [props.document, props.workspaceId] as const, async ([value], _, onC
         [...availableMedia.values()])) === creativeDocumentKey(value); }
       catch { /* 外部版本可替换已拒绝的本地格式，不用旧稿阻止读取新版本。 */ }
     }
-    if (!echoed) { projectedHtml.value = html; revision.value++; }
+    if (!echoed) {
+      projectedSource = value;
+      projectedHtml.value = html;
+      revision.value++;
+    }
     documentError.value = "";
     ready.value = true;
   } catch (error) {
@@ -96,6 +101,12 @@ watch(() => [props.document, props.workspaceId] as const, async ([value], _, onC
 
 function changed(draft: WriterWorkbenchDraft) {
   if (props.readOnly || props.document.schemaVersion === 1) return false;
+  // 原图文直接读回时保留服务器原始节点，HTML 往返会补空属性，不能因此触发保存。
+  if (props.document === projectedSource && draft.html === projectedHtml.value && draft.title === props.document.title) {
+    documentError.value = "";
+    localDraft.value = draft;
+    return true;
+  }
   localDraft.value = draft;
   try {
     const value = readWorkbenchDocument(draft.html, props.document, imageUrls, [...availableMedia.values()]);
@@ -210,6 +221,18 @@ const host: WriterWorkbenchHost = {
   humanize: async (options) => (await prepareAction()).humanize(options),
   cancelReview: () => requireActions().cancelReview(),
   assist: async (request) => {
+    if (request.destination === "assistant") {
+      const base = props.conversionKey;
+      if (request.operation !== "rewrite" || !flush()) throw new Error("请先保存原稿，再选中要改写的文字。");
+      await nextTick();
+      if (disposed || base !== props.conversionKey || props.saving || props.readOnly || workbench.value?.readDraft().html !== request.html)
+        throw new Error("原稿已变化，请在最新工作稿中重新选择。");
+      const selection = workbenchTextSelection(props.document, request.html, request.blockIndex,
+        request.selectionStart, request.selectionEnd);
+      if (!selection || selection.selectedText !== request.selectedText)
+        throw new Error("请在已保存的同一段正文内重新选择文字。");
+      return requireActions().handoffSelection(selection, request.instruction) ? null : false;
+    }
     const actions = await prepareAction();
     const selection = workbenchTextSelection(props.document, request.html, request.blockIndex,
       request.operation === "insert" ? request.selectionEnd : request.selectionStart,

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.pip.studio.common.result.*;
 import com.pip.studio.module.admin.service.AdminAccessService;
 import com.pip.studio.module.ai.service.CreationSystemSettings;
+import com.pip.studio.module.ai.service.ModelProbeService;
 import com.pip.studio.module.ai.service.SystemDefaultModelService;
 import com.pip.studio.module.content.service.CreationPromptLibrary;
 import com.pip.studio.module.content.service.CreationPromptLibrary.Template;
@@ -19,6 +20,13 @@ import java.util.*;
 @RestController @RequestMapping("/ai") @RequiredArgsConstructor
 public class CreationSettingsController {
     private final CreationSystemSettings config;
+    private final ModelProbeService probes;
+
+    @PostMapping("/admin/modelDefault/{type}/test")
+    public BaseResult<?> test(@PathVariable String type, @RequestBody @Valid SystemDefaultModelService.Form form, HttpSession session) {
+        admin(session);
+        return BaseResultFactory.creatSuccessResult(probes.platform(type,form));
+    }
     private final SystemDefaultModelService defaults;
     private final CreationPromptLibrary prompts;
     private final UserService users;

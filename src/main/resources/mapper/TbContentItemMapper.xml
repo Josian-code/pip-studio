@@ -41,6 +41,21 @@
                    THEN original_command_id::numeric END = CAST(#{commandId} AS numeric)
         ORDER BY f_id LIMIT 2
     </select>
+    <select id="recentWorkHeads" resultType="com.pip.studio.module.content.entity.TbContentItem" useCache="false">
+        SELECT item.f_id AS id, item.f_content_type AS contentType,
+               LEFT(item.f_title, 180) AS title, LEFT(item.f_summary, 500) AS summary,
+               item.f_working_body_id AS workingBodyId, item.f_update_time AS updateTime
+        FROM tb_content_item item
+        INNER JOIN tb_creative_brief brief ON brief.f_id = item.f_brief_id
+            AND brief.f_workspace_id = item.f_workspace_id AND brief.f_deleted = 0 AND brief.f_schema_version = #{schemaVersion}
+        WHERE item.f_workspace_id = #{workspaceId} AND item.f_deleted = 0 AND item.f_revision_schema_version = #{schemaVersion}
+          AND (item.f_working_body_id IS NOT NULL
+            <if test="!workingOnly">OR item.f_frozen_body_id IS NOT NULL</if>)
+          <if test="start != null">AND item.f_update_time &gt;= #{start}</if>
+          <if test="end != null">AND item.f_update_time &lt;= #{end}</if>
+        ORDER BY item.f_update_time DESC, item.f_id DESC
+        LIMIT #{limit}
+    </select>
     <sql id="creativeRecordColumns">
         SELECT item.f_id AS recordId, item.f_brief_id AS briefId, item.f_id AS contentItemId,
                LEFT(COALESCE(NULLIF(item.f_title, ''), brief.f_input_json -&gt;&gt; 'intent', ''), #{labelLimit}) AS label, item.f_content_type AS contentType,

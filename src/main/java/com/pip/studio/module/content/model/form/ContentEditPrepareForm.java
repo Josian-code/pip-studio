@@ -31,12 +31,13 @@ public record ContentEditPrepareForm(
         @NotNull @Pattern(regexp = "[A-Za-z0-9][A-Za-z0-9_.:-]{7,127}") String requestId,
         @Min(1) @Max(2) Integer selectionVersion,
         @Valid ContentEditTextRangeDTO range,
-        @Pattern(regexp = "replace|insertAfter") String operation) {
+        @Pattern(regexp = "replace|insertAfter") String operation,
+        @Positive Long previousCandidateId) {
     public ContentEditPrepareForm(Long workspaceId, Long contentItemId, Long contentBodyId, Long expectedItemVersion,
             Long expectedBodyVersion, String expectedBodyHash, List<Integer> path, Integer startOffset, Integer endOffset,
             String selectedText, String instruction, String requestId, Integer selectionVersion, ContentEditTextRangeDTO range) {
         this(workspaceId, contentItemId, contentBodyId, expectedItemVersion, expectedBodyVersion, expectedBodyHash,
-                path, startOffset, endOffset, selectedText, instruction, requestId, selectionVersion, range, null);
+                path, startOffset, endOffset, selectedText, instruction, requestId, selectionVersion, range, null, null);
     }
 
     @AssertTrue(message = "替换必须选择原文，光标插入必须明确选择插入操作")

@@ -68,6 +68,9 @@ public class AuthFilter implements Filter {
                 requestURI.startsWith("/fix/") ||
                 isStaticResource(requestURI) ||
                 isAnonymousUserApi(requestURI) ||
+                // 仅连接程序的单一 POST 入口使用独立的设备证明，不能用于登录或其他接口。
+                ("/execution/device/client".equals(requestURI) && "POST".equals(req.getMethod())
+                        && req.getHeader("X-Pip-Device") != null) ||
                 // 原生 video 不能携带登录请求头；仅此资源接口由 Service 校验单媒体短期凭证。
                 ("/inspiration/subscription/item/media/stream".equals(requestURI)
                         && ("GET".equals(req.getMethod()) || "HEAD".equals(req.getMethod()))) ||

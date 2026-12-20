@@ -43,7 +43,7 @@ export default [
     },
   },
   {
-    files: ["scripts/**/*.{js,mjs}"],
+    files: ["scripts/**/*.{js,mjs}", "public/connector/**/*.mjs"],
     languageOptions: {
       globals: {
         ...globals.node,

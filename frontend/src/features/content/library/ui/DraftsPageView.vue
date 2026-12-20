@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { TaskReferenceLink } from "@/features/execution/task";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import {
   ArrowDownUp,
@@ -950,6 +951,7 @@ onBeforeUnmount(() => {
                 <Star v-if="isFavoriteWork(entry.item)" class="works-library-favorite-mark" aria-hidden="true" />
               </div>
               <div class="works-library-card-meta">
+                <TaskReferenceLink v-if="entry.item" :item-id="entry.item['contentItemId']" />
                 <time v-if="entry.updatedAt" :datetime="entry.updatedAt">{{ formatWorkTime(entry.updatedAt) }}</time>
               </div>
             </div>

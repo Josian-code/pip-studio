@@ -423,6 +423,12 @@ public class PlatformAccountService {
         return toShells(workspaceId, listPlatformAccounts(workspaceId));
     }
 
+    /** 读取当前空间的账号摘要供助手展示，异步执行以原操作者重新校验权限。 */
+    public List<PlatformAccountShellDTO> assistantShells(WorkspaceRequestContext context) {
+        requirePermission(context, WorkspacePermissionEnum.ACCOUNT_READ);
+        return toShells(context.getWorkspaceId(), listPlatformAccounts(context.getWorkspaceId()));
+    }
+
     /**
      * 查询微信草稿发布所需的后端内部凭据快照。
      *

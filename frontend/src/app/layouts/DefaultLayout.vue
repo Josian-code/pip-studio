@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 
+import { TaskPanel, useWorkspaceTasks } from "@/features/execution/task";
 import type { NavGroup } from "@/app/config/navigation";
 import { AppLayout, AppLayoutContent } from "@/shared/ui";
 import AppAssistantPanel from "./components/AppAssistantPanel.vue";
@@ -56,10 +57,11 @@ const emit = defineEmits<{
   "nav-click": [path: string, source?: NavClickSource];
   "dismiss-alert": [item: ShellLayoutAlert];
   "open-alert": [item: ShellLayoutAlert];
-  "toggle-menu-panel": [];
   "utility-menu": [action: string];
   "switch-workspace-mode": [];
 }>();
+
+const tasks = useWorkspaceTasks();
 
 const drawerOpen = computed({
   get: () => props.mobileNavOpen,
@@ -95,7 +97,7 @@ function switchWorkspaceMode() {
     class="studio-shell"
     :class="{
       'studio-shell-menu-open': menuPanelOpen,
-      'studio-shell-assistant-open': assistantPanelOpen,
+      'studio-shell-assistant-open': assistantPanelOpen && !isHome,
     }"
   >
     <AppSidebar
@@ -107,20 +109,20 @@ function switchWorkspaceMode() {
       :session="session"
       :alerts="alerts"
       :alert-count="alertCount"
-      :menu-open="menuPanelOpen"
       @go="emit('go', $event)"
       @start-new-chat="emit('start-new-chat')"
       @nav-click="emit('nav-click', $event, 'sidebar')"
       @dismiss-alert="emit('dismiss-alert', $event)"
       @open-alert="emit('open-alert', $event)"
-      @toggle-menu="emit('toggle-menu-panel')"
       @utility-menu="emit('utility-menu', $event)"
     />
+
+    <TaskPanel :assistant-open="assistantPanelOpen && !isHome" />
 
     <Transition name="studio-side-menu">
       <AppMenuPanel
         v-if="menuPanelOpen"
-        :nav-groups="navGroups"
+        v-show="!tasks.open"
         :active-nav-key="activeNavKey"
         :route-query="routeQuery"
         :session="session"
@@ -144,7 +146,7 @@ function switchWorkspaceMode() {
       </AppLayout>
     </div>
 
-    <AppAssistantPanel v-model:open="assistantPanelOpen" />
+    <AppAssistantPanel v-if="!isHome" v-model:open="assistantPanelOpen" />
     <CreationLauncher v-model:open="creationLauncherOpen" :session="session" @nav-click="openCreationPath" />
   </AppLayout>
 

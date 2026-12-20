@@ -37,7 +37,16 @@ function sourceIssue(input: CreativeBriefInput): string {
 }
 
 /** 数字控件保留用户输入，错误直接阻止继续，避免画面与实际要求不一致。 */
-export function creativeSpecificationIssue(input: CreativeBriefInput): string {
+export function creativeSpecificationIssue(input: CreativeBriefInput, inheritedImageCount?: number): string {
+  const facts = input.requirements?.mustPreserve;
+  if (facts && (facts.length > 100 || facts.some((fact) => !fact.trim() || fact.length > 500))) {
+    return "必须保留的事实每行一条，最多 100 条，每条 1 至 500 字。请删除空行。";
+  }
+  const count = input.requirements?.imageCount ?? inheritedImageCount;
+  if (input.contentType === "image" && count != null
+    && input.requirements?.galleryPlan?.pages?.slice(count).some((page) => page.trim())) {
+    return "还有逐页文案超出图片数量。请恢复张数，或清空多出的文案。";
+  }
   const fields = input.contentType === "image"
     ? [{ value: input.requirements?.imageCount, max: 20, label: "图片数量" }]
     : input.contentType === "article" ? [
@@ -51,7 +60,7 @@ export function creativeSpecificationIssue(input: CreativeBriefInput): string {
 }
 
 /** 进入下一步前的最小用户输入，不能替代 Brief 校验或平台资格。 */
-export function creativeInputStepIssue(input: CreativeBriefInput, step: CreativeInputStep): string {
+export function creativeInputStepIssue(input: CreativeBriefInput, step: CreativeInputStep, inheritedImageCount?: number): string {
   if (step === 0) {
     if (input.creationMode === "social" && !input.accountId) return "请选择账号，或切换到通用创作";
     if (input.creationMode === "general"
@@ -67,7 +76,7 @@ export function creativeInputStepIssue(input: CreativeBriefInput, step: Creative
   if (step === 2) return sourceIssue(input);
   if (step === 3) {
     if (input.contentType !== "article" && input.contentType !== "image") return "请选择当前可创作的内容形式";
-    return input.creationMethod === "independent" ? "" : creativeSpecificationIssue(input);
+    return input.creationMethod === "independent" ? "" : creativeSpecificationIssue(input, inheritedImageCount);
   }
   if (step === 4) return "";
   return "";

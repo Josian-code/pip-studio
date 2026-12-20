@@ -158,7 +158,8 @@ public class CreativeGenerationOutputService {
                             || ArticleProductionStrategy.RESEARCH_ARTICLE_PROMPT_VERSION.equals(composeStep(input).promptVersion())
                             || ArticleProductionStrategy.FOCUSED_ARTICLE_PROMPT_VERSION.equals(composeStep(input).promptVersion())
                             || ArticleProductionStrategy.WRITING_ARTICLE_PROMPT_VERSION.equals(composeStep(input).promptVersion())
-                            || ArticleProductionStrategy.EDITORIAL_ARTICLE_PROMPT_VERSION.equals(composeStep(input).promptVersion()));
+                            || ArticleProductionStrategy.EDITORIAL_ARTICLE_PROMPT_VERSION.equals(composeStep(input).promptVersion())
+                            || ArticleProductionStrategy.APPROACH_ARTICLE_PROMPT_VERSION.equals(composeStep(input).promptVersion()));
                 if (confirmedMethod ? !ordinals.isEmpty()
                         : ordinals.stream().noneMatch(ordinal ->
                             input.input().sources().get(ordinal).kind() == CreationSourceKindEnum.LINK)) {
@@ -167,6 +168,10 @@ public class CreativeGenerationOutputService {
             }
             check = "markdown";
             validateMarkdown(output.markdown());
+            if (step != null && ArticleProductionStrategy.APPROACH_ARTICLE_PROMPT_VERSION.equals(step.promptVersion())) {
+                var rules = input.requirements().effective();
+                return ArticleEvidenceReview.review(output, rules.mustPreserve(), rules.avoidTerms());
+            }
             return output;
         } catch (JsonProcessingException | IllegalArgumentException | BusinessException exception) {
             // 异常消息可能包含供应商返回的原文，只记录内部定位和固定检查项。

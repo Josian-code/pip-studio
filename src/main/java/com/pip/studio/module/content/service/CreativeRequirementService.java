@@ -51,7 +51,18 @@ public class CreativeRequirementService {
                 language, trim(input.writingPersona()), trim(input.writingStyle()), trim(input.visualStyle()),
                 trim(input.tone()), trim(input.notes()), normalizeList(input.topics()), normalizeList(input.avoidTerms()),
                 normalizeList(input.mustPreserve()), input.widthPx(), input.heightPx(), input.imageCount(),
-                input.requestTranscript(), input.targetWords(), input.paragraphCount(), normalizeMedia(input.mediaPreferences()), input.articleImageCount());
+                input.requestTranscript(), input.targetWords(), input.paragraphCount(), normalizeMedia(input.mediaPreferences()),
+                input.articleImageCount(), normalizeGallery(input.galleryPlan()));
+    }
+
+    private CreativeRequirementsDTO.GalleryPlan normalizeGallery(CreativeRequirementsDTO.GalleryPlan plan) {
+        if (plan == null) return null;
+        String title = plan.title() == null ? "" : plan.title().strip();
+        String caption = plan.caption() == null ? "" : plan.caption().strip();
+        // 空页占位，避免去重或压缩后把文案画到别页。
+        var pages = plan.pages().stream().map(String::strip).toList();
+        if (title.isEmpty() && caption.isEmpty() && pages.stream().allMatch(String::isEmpty)) return null;
+        return new CreativeRequirementsDTO.GalleryPlan(title, caption, pages);
     }
 
     /**
@@ -325,6 +336,13 @@ public class CreativeRequirementService {
 
     private static final java.util.regex.Pattern TAIL_LINE = java.util.regex.Pattern.compile(
             "^\\s*(?:自动追加|文末)?(关注|风险)(?:提示(?:文案)?|文案)\\s*[:：=].*$");
+
+    /** 局部和整稿修订均不重新执行平台文末配置或原篇幅要求。 */
+    static String bodyWording(String notes) {
+        if (notes == null) return "";
+        return notes.lines().filter(line -> !TAIL_LINE.matcher(line).matches() && !line.startsWith("创作设置："))
+                .collect(java.util.stream.Collectors.joining("\n")).strip();
+    }
 
     private String sceneNotes(String notes, CreationContentTypeEnum type, AccountProfileSnapshotDTO snapshot) {
         boolean article = type == CreationContentTypeEnum.ARTICLE;

@@ -14,6 +14,7 @@ import com.pip.studio.module.operation.model.vo.DashboardIdeasPageVO;
 import com.pip.studio.module.operation.model.vo.DashboardPageVO;
 import com.pip.studio.module.execution.model.dto.JobTaskRowDTO;
 import com.pip.studio.module.execution.service.JobService;
+import com.pip.studio.module.execution.service.TaskFeedService;
 import com.pip.studio.module.user.model.dto.UserRefDTO;
 import com.pip.studio.module.workspace.service.WorkspaceService;
 import com.pip.studio.module.ai.model.dto.ModelProfileSnapshot;
@@ -65,6 +66,7 @@ public class DashboardService {
     private final UserService userService;
     private final ContentService contentApplicationService;
     private final JobService jobApplicationService;
+    private final TaskFeedService taskFeedService;
     private final PlatformAccountService platformAccountService;
     private final TemplateOptionService templateOptionService;
     private final StyleLibraryService styleLibraryService;
@@ -129,9 +131,11 @@ public class DashboardService {
         result.set("hotspots", ideas);
         result.set("ideas", ideas.deepCopy());
         result.set("works", articleRowsPayload(works));
+        result.set("recent_works", jsonArray(contentApplicationService.recentWorks(
+                workspaceId, userId, false, null, null, DEFAULT_WORKS_LIMIT)));
         result.set("drafts", articleRowsPayload(contentApplicationService.listWorkspaceDraftRows(workspaceId, null, 5)));
         result.set("records", articleRowsPayload(contentApplicationService.listWorkspacePublishedRows(workspaceId, null, 5)));
-        result.set("recent_tasks", taskRowsPayload(jobApplicationService.listWorkspaceTaskRows(workspaceId, null, 8)));
+        result.set("recent_tasks", taskRowsPayload(taskFeedService.recentRows(workspaceId, userId, 8)));
         result.set("themes", templateOptionArray(templateOptionService.themeOptions()));
         result.set("styles", styleArray(styleLibraryService.listStyles(workspaceId, null)));
         result.set("personas", templateOptionArray(templateOptionService.personaOptions()));
@@ -248,7 +252,6 @@ public class DashboardService {
         List<PlatformAccountShellDTO> accounts = platformAccountService.shellList(userId);
         ObjectNode readiness = accountReadiness(account, context.user());
         JsonNode missing = field(readiness, "missing");
-        List<JobTaskRowDTO> tasks = jobApplicationService.listWorkspaceTaskRows(workspaceId, null, 8);
         ArrayNode alerts = OBJECT_MAPPER.createArrayNode();
 
         if (accounts.isEmpty()) {
@@ -260,7 +263,7 @@ public class DashboardService {
         if (booleanValue(missing.get("wechat"))) {
             alerts.add(alert("missing-publish-auth", "amber", List.of("配置授权"), "发布授权未完成", "内容可以生成，暂不能发送到对应平台。", "去配置", "openSettings"));
         }
-        appendTaskAlerts(alerts, tasks);
+        // 任务结果入口使用工作台常驻的授权摘要，消息未读数不再叠加执行数量。
         appendReadyWorkAlert(alerts, workspaceId);
         appendFailedChannelAlert(alerts, accounts);
         appendDraftQuotaAlert(alerts, workspaceId);
@@ -340,6 +343,7 @@ public class DashboardService {
                 .hotspots(arrayField(root, "hotspots"))
                 .ideas(arrayField(root, "ideas"))
                 .works(arrayField(root, "works"))
+                .recentWorks(arrayField(root, "recentWorks"))
                 .drafts(arrayField(root, "drafts"))
                 .records(arrayField(root, "records"))
                 .recentTasks(arrayField(root, "recentTasks"))
@@ -500,23 +504,6 @@ public class DashboardService {
         result.put("image_ready", imageReady);
         result.set("missing", missing);
         return result;
-    }
-
-    /**
-     * 追加任务相关提醒。
-     *
-     * @param alerts 提醒列表
-     * @param tasks  任务列表
-     */
-    private void appendTaskAlerts(ArrayNode alerts, List<JobTaskRowDTO> tasks) {
-        long failedCount = tasks.stream().filter(item -> Set.of("failed", "error").contains(OperationPayloads.text(item.getStatus()))).count();
-        long activeCount = tasks.stream().filter(item -> Set.of("queued", "running").contains(OperationPayloads.text(item.getStatus()))).count();
-        if (failedCount > 0) {
-            alerts.add(alert("failed-tasks", "rose", List.of("异常任务"), failedCount + " 个任务异常", "可以重试，也可以回到任务页查看日志。", "查看任务", "openTasks"));
-        }
-        if (activeCount > 0) {
-            alerts.add(alert("active-tasks", "blue", List.of("处理中"), activeCount + " 个任务正在执行", "生成、排版或发布任务正在队列里处理。", "看进度", "openTasks"));
-        }
     }
 
     /**

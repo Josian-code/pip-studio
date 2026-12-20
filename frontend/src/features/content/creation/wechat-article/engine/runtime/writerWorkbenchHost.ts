@@ -52,6 +52,7 @@ export interface WriterWorkbenchHost {
   humanize: (options: WriterWorkbenchHumanizeOptions) => Promise<unknown> | void;
   cancelReview?: () => Promise<unknown> | void;
   assist: (request: {
+    destination?: "assistant";
     mode: string;
     operation: "rewrite" | "insert";
     instruction: string;
@@ -63,7 +64,7 @@ export interface WriterWorkbenchHost {
     blockText: string;
     selectionStart: number;
     selectionEnd: number;
-  }) => Promise<string | null>;
+  }) => Promise<string | null | false>;
   generateImage: (request: { prompt: string; alt?: string; purpose?: string; sourceUrl?: string; blockIndex?: number }) => Promise<WriterWorkbenchImage | null>;
   uploadImage: (file: File) => Promise<WriterWorkbenchImage | null>;
 }

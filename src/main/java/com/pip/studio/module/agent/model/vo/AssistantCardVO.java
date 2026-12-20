@@ -42,6 +42,7 @@ public class AssistantCardVO {
     List<AssistantActionVO> actions;
 
     @Schema(description = "关联 Command ID")
+    @com.fasterxml.jackson.annotation.JsonFormat(shape = com.fasterxml.jackson.annotation.JsonFormat.Shape.STRING)
     Long commandId;
 
     @Schema(description = "关联 Command 类型")
@@ -58,4 +59,16 @@ public class AssistantCardVO {
 
     @Schema(description = "关联 Job 状态")
     String jobStatus;
+
+    /** 精确候选的对比及采用基线，仅 edit 卡片返回。 */
+    String contentItemId;
+    String baseBodyId;
+    String baseItemVersion;
+    String baseBodyHash;
+    String candidateId;
+    Boolean adopted;
+    String documentHash;
+    String original;
+    String replacement;
+    AssistantSelectionVO selection;
 }

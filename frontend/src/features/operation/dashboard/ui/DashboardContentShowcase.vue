@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useAssistantStore } from "@/features/agent/assistant";
 import type { VNodeRef } from "vue";
 import type { HomeRecord } from "../model/state";
 
@@ -9,6 +10,7 @@ type ContentModeOption = {
 
 interface DashboardContentItem extends HomeRecord {
   id?: string | number | undefined;
+  key?: string | undefined;
   title?: string | undefined;
   displayTitle?: string | undefined;
   translatedTitle?: string | undefined;
@@ -61,12 +63,19 @@ withDefaults(defineProps<DashboardContentShowcaseProps>(), {
 });
 
 const emit = defineEmits<{
-  "fill-command": [text: string];
   "load-more": [];
   "open-path": [path: string];
   shuffle: [];
   "update:contentMode": [mode: string];
 }>();
+const assistant = useAssistantStore();
+function cite(item: DashboardContentItem, kind: "idea" | "work") {
+  const label = item.displayTitle || item.translatedTitle || item.title || "未命名";
+  const accepted = assistant.cite({ kind, label: label.slice(0, 180), id: String((kind === "work" && item.key) || item.id || label.slice(0, 100)),
+    text: [label, item.summary || item.qualityHumanizerSummary].filter(Boolean).join("\n") });
+  if (accepted && kind === "work" && !assistant.active.draft)
+    assistant.fill("请根据这份资料，帮我继续优化这篇作品");
+}
 </script>
 
 <template>
@@ -100,7 +109,7 @@ const emit = defineEmits<{
     </div>
 
     <div v-if="activeItems.length" class="masonry-grid" :aria-label="contentMode === 'works' ? '我的作品' : '灵感'">
-      <template v-for="(item, index) in activeItems" :key="`${contentMode}-${item.id || item.title || index}`">
+      <template v-for="(item, index) in activeItems" :key="`${contentMode}-${item.key || item.id || item.title || index}`">
         <article
           v-if="contentMode === 'ideas'"
           class="idea-tile"
@@ -108,8 +117,8 @@ const emit = defineEmits<{
           role="button"
           tabindex="0"
           @click="emit('open-path', ideaPath(item))"
-          @keydown.enter.prevent="emit('open-path', ideaPath(item))"
-          @keydown.space.prevent="emit('open-path', ideaPath(item))"
+          @keydown.enter.self.prevent="emit('open-path', ideaPath(item))"
+          @keydown.space.self.prevent="emit('open-path', ideaPath(item))"
         >
           <div class="idea-visual" aria-hidden="true">
             <img v-if="ideaImage(item)" :src="ideaImage(item)" alt="" loading="lazy" />
@@ -128,6 +137,7 @@ const emit = defineEmits<{
                 去创作
               </button>
               <button class="home-btn" type="button" @click.stop="emit('open-path', ideaPath(item))">查看热点</button>
+              <button class="home-btn" type="button" @click.stop="cite(item, 'idea')">引用</button>
             </div>
           </div>
         </article>
@@ -139,8 +149,8 @@ const emit = defineEmits<{
           role="button"
           tabindex="0"
           @click="emit('open-path', workPath(item))"
-          @keydown.enter.prevent="emit('open-path', workPath(item))"
-          @keydown.space.prevent="emit('open-path', workPath(item))"
+          @keydown.enter.self.prevent="emit('open-path', workPath(item))"
+          @keydown.space.self.prevent="emit('open-path', workPath(item))"
         >
           <div class="idea-tile-top">
             <span class="tag amber">{{ item.sourceTypeLabel || "内容" }}</span>
@@ -150,10 +160,10 @@ const emit = defineEmits<{
             <span>{{ (item.sourceTypeLabel || "作").slice(0, 1) }}</span>
           </div>
           <strong>{{ item.title }}</strong>
-          <p>{{ item.summary || item.qualityHumanizerSummary || "已生成，可继续编辑、排版或发布。" }}</p>
+          <p>{{ item.summary || item.qualityHumanizerSummary || (item['isCurrentWork'] ? "打开作品查看内容。" : "已生成，可继续编辑、排版或发布。") }}</p>
           <div class="inline">
             <button class="home-btn primary" type="button" @click.stop="emit('open-path', workPath(item))">打开</button>
-            <button class="home-btn" type="button" @click.stop="emit('fill-command', `继续优化 ${item.title}`)">
+            <button class="home-btn" type="button" @click.stop="cite(item, 'work')">
               继续
             </button>
           </div>

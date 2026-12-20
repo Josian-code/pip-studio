@@ -196,8 +196,8 @@ public class PlatformIntegrationAssessmentService {
         }
         var observed = observations.selectById(submission.getObservationRunId());
         String action = scene.getDeliveryAction();
-        String successType = "submit".equals(action) ? SUBMISSION : DRAFT;
-        if (!Set.of("saveDraft", "submit").contains(action)
+        String successType = ControlledDelivery.runType(action);
+        if (!Set.of("saveDraft", "submit", "handoff").contains(action)
                 || observed == null || !Set.of(successType, OUTCOME).contains(observed.getRunType())
                 || !Boolean.FALSE.equals(observed.getPassed())
                 || !Objects.equals(observed.getRunType(), submission.getObservationType())
@@ -258,7 +258,7 @@ public class PlatformIntegrationAssessmentService {
 
     private Long operatorId(TbPlatformValidationRun observed, String action) {
         try {
-            if (DRAFT.equals(observed.getRunType()) || SUBMISSION.equals(observed.getRunType())) {
+            if (Set.of(DRAFT, SUBMISSION, ControlledDelivery.HANDOFF_RUN).contains(observed.getRunType())) {
                 var evidence = mapper.readValue(observed.getResultJson(), PublishDeliveryEvidenceDTO.class);
                 if (!Objects.equals(evidence.workspaceId(), observed.getWorkspaceId())
                         || !Objects.equals(evidence.ruleHash(), observed.getRuleHash())
@@ -270,7 +270,7 @@ public class PlatformIntegrationAssessmentService {
                         || !Objects.equals(evidence.adapterKey(), observed.getAdapterKey())
                         || !Objects.equals(evidence.adapterVersion(), observed.getAdapterVersion())
                         || !action.equals(evidence.deliveryAction())
-                        || !("submit".equals(action) ? "accepted" : "draftSaved").equals(evidence.receiptType())) {
+                        || !ControlledDelivery.receiptType(action).equals(evidence.receiptType())) {
                     throw new BusinessException(Code.PLATFORM_REVIEW_INVALID);
                 }
                 return evidence.operatorUserId();

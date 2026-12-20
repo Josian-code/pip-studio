@@ -18,11 +18,11 @@ public enum WorkspaceRoleEnum {
     OWNER("owner", "所有者", List.of(WorkspacePermissionEnum.values())),
     ADMIN("admin", "空间管理员", List.of(WorkspacePermissionEnum.values())),
     EDITOR("editor", "内容编辑", List.of(ACCOUNT_READ, CONTENT_READ, CONTENT_WRITE,
-            MATERIAL_READ, MATERIAL_WRITE, PUBLISH_READ, EXECUTION_READ)),
+            MATERIAL_READ, MATERIAL_WRITE, PUBLISH_READ, EXECUTION_READ, OPERATION_READ)),
     OPERATOR("operator", "运营成员", List.of(ACCOUNT_READ, CONTENT_READ, MATERIAL_READ,
-            PUBLISH_READ, PUBLISH_WRITE, EXECUTION_READ)),
+            PUBLISH_READ, PUBLISH_WRITE, EXECUTION_READ, OPERATION_READ, OPERATION_WRITE)),
     VIEWER("viewer", "只读成员", List.of(ACCOUNT_READ, CONTENT_READ, MATERIAL_READ,
-            PUBLISH_READ, EXECUTION_READ));
+            PUBLISH_READ, EXECUTION_READ, OPERATION_READ));
 
     /** 持久化角色码。 */
     private final String value;

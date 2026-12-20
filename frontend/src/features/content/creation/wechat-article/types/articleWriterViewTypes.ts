@@ -311,6 +311,7 @@ export type WriterPreviewModalsProps = {
   planImageUploadLoading: boolean;
   planImageWidthPercent: number;
   previewAiInstruction: string;
+  previewAiCanHandoff: boolean;
   previewAiLoading: boolean;
   previewAiOpen: boolean;
   previewAiSelectedText: string;
@@ -459,6 +460,7 @@ export type ArticleWriterViewStateKey =
   | "planImageUploadLoading"
   | "postReduceQualityRefreshing"
   | "previewAiInstruction"
+  | "previewAiMode"
   | "previewAiLoading"
   | "previewAiOpen"
   | "previewAiSelectedText"

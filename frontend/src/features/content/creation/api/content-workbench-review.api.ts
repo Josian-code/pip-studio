@@ -9,6 +9,7 @@ export interface WorkbenchReviewRequest {
   expectedBodyVersion: string;
   expectedBodyHash: string;
   requestId: string;
+  confirmedQuote?: string;
   operation: "quality" | "humanize";
   aiTasteMode: "fast" | "deep";
   reduceAiTier?: "light" | "standard" | "deep";
@@ -32,6 +33,12 @@ export interface WorkbenchReview {
   candidateBodyId: string | null;
   candidateBodyHash: string | null;
   errorMessage: string | null;
+}
+
+export function quoteWorkbenchReview(payload: WorkbenchReviewRequest, signal?: AbortSignal) {
+  return apiPostJson<{ hash: string | null; model: string; maximumUnits: string; maximumCalls: number }>(
+    "/content/workbench/review/quote", payload, { signal }
+  );
 }
 
 export function startWorkbenchReview(payload: WorkbenchReviewRequest) {

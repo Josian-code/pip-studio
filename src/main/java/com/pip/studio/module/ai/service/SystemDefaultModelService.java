@@ -67,24 +67,11 @@ public class SystemDefaultModelService {
             select(actor, type, null);
             next = new View(UUID.randomUUID().toString(),"","","","","","","empty",null,null);
         } else {
-            JsonNode provider = null;
-            for (var row : catalog.providers()) if (row.path("type").asText().equals(type) && row.path("bindingKey").asText(row.path("key").asText()).equals(form.providerKey())) {provider=row; break;}
-            if (provider == null) throw invalid("请选择对应类型的模型厂商");
-            var fields = new HashSet<String>(); provider.path("fields").forEach(f -> fields.add(f.asText()));
-            String base = field(provider,fields,"baseUrl",form.baseUrl());
-            String model = field(provider,fields,"model",form.model());
-            String name = fields.contains("name") ? clean(form.name()) : "";
-            if (name.isEmpty()) name=provider.path("label").asText();
-            String format = field(provider,fields,"apiFormat",form.apiFormat());
-            String site = field(provider,fields,"websiteUrl",form.websiteUrl());
-            if (!Set.of("openai","anthropic").contains(format) || !model.matches("[A-Za-z0-9][A-Za-z0-9._:/-]{0,254}") || name.length()>128 || site.length()>2048) throw invalid("请检查模型名称、配置名称和 API 格式");
-            validateUrl(base);
-            String protocol = switch(type) {case "llm" -> "text."+format; case "image" -> "image."+provider.path("protocol").asText(); default -> type+"."+provider.path("protocol").asText();};
             var previous = SystemModelBindings.owns(old.revision()) ? bindings.read(old.revision()) : null;
-            boolean sameTarget = previous!=null && previous.type().equals(type) && previous.providerKey().equals(form.providerKey()) && previous.baseUrl().equals(base) && previous.protocol().equals(protocol);
-            String key = secret(form.apiKey(),sameTarget?previous.apiKey():null);
-            String secret = fields.contains("apiSecret") ? secret(form.apiSecret(),sameTarget?previous.apiSecret():null) : "";
-            String ref = bindings.save(new Binding(type,form.providerKey(),protocol,base,key,secret));
+            var resolved = resolve(type, form, previous);
+            String name = resolved.name(), format = resolved.format(), site = resolved.site(), model = resolved.model();
+            String base = resolved.binding().baseUrl(), protocol = resolved.binding().protocol();
+            String ref = bindings.save(resolved.binding());
             boolean supported = protocol.equals("text.openai") || (protocol.equals("image.openai") && model.equals("gpt-image-1"));
             boolean priced = supported && (type.equals("llm") ? form.textPrice()!=null : form.imagePrice()!=null);
             ManagedModelPolicySnapshotDTO target = null;
@@ -102,6 +89,35 @@ public class SystemDefaultModelService {
         store.saveValueJson(slot,json.valueToTree(next).toString());
         return next;
     }
+    /** 管理台与个人音视频共用厂商字段和凭据目标校验。 */
+    record Resolved(String name, String format, String site, String model, Binding binding) {}
+
+    Resolved resolve(String type, Form form, Binding previous) {
+        JsonNode provider = null;
+        for (var row : catalog.providers()) if (row.path("type").asText().equals(type) && row.path("bindingKey").asText(row.path("key").asText()).equals(form.providerKey())) {provider=row; break;}
+        if (provider == null) throw invalid("请选择对应类型的模型厂商");
+        var fields = new HashSet<String>(); provider.path("fields").forEach(f -> fields.add(f.asText()));
+        String base = field(provider,fields,"baseUrl",form.baseUrl());
+        String model = field(provider,fields,"model",form.model());
+        String name = fields.contains("name") ? clean(form.name()) : "";
+        if (name.isEmpty()) name=provider.path("label").asText();
+        String format = field(provider,fields,"apiFormat",form.apiFormat());
+        String site = field(provider,fields,"websiteUrl",form.websiteUrl());
+        if (!Set.of("openai","anthropic").contains(format) || !model.matches("[A-Za-z0-9][A-Za-z0-9._:/-]{0,254}") || name.length()>128 || site.length()>2048) throw invalid("请检查模型名称、配置名称和 API 格式");
+        validateUrl(base);
+        String protocol = switch(type) {case "llm" -> "text."+format; case "image" -> "image."+provider.path("protocol").asText(); default -> type+"."+provider.path("protocol").asText();};
+        boolean sameTarget = previous!=null && previous.type().equals(type) && previous.providerKey().equals(form.providerKey()) && previous.baseUrl().equals(base) && previous.protocol().equals(protocol);
+        String key = secret(form.apiKey(),sameTarget?previous.apiKey():null);
+        String secret = fields.contains("apiSecret") ? secret(form.apiSecret(),sameTarget?previous.apiSecret():null) : "";
+        return new Resolved(name, format, site, model, new Binding(type, form.providerKey(), protocol, base, key, secret));
+    }
+
+    Resolved forTest(String type, Form form) {
+        var current = get(type);
+        if (!Objects.equals(form.revision(), current.revision())) throw new BusinessException(Code.MODEL_POLICY_CONFLICT);
+        return resolve(type, form, SystemModelBindings.owns(current.revision()) ? bindings.read(current.revision()) : null);
+    }
+
     private void select(CurrentUserIdentity actor, String type, ManagedModelPolicySnapshotDTO next) {
         var role = role(type); if(role==null) return;
         var old=policies.selectedDefault(role);

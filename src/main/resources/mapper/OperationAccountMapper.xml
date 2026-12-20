@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pip.studio.module.account.mapper.OperationAccountMapper">
+    <select id="identities" resultType="com.pip.studio.module.account.model.dto.OperationAccountDTO">
+        SELECT a.f_id AS accountId, a.f_identity_version AS identityVersion, a.f_platform_key AS platformKey,
+               COALESCE(p.f_name, a.f_platform_key) AS platformName,
+               COALESCE(NULLIF(a.f_display_name, ''), a.f_account_name) AS accountName
+        FROM tb_platform_account a
+        LEFT JOIN tb_social_platform p ON p.f_platform_key = a.f_platform_key AND p.f_deleted = 0
+        WHERE a.f_workspace_id = #{workspaceId} AND a.f_status = 'active' AND a.f_deleted = 0
+        <if test="accountId != null">AND a.f_id = #{accountId}</if>
+        ORDER BY a.f_id
+        <if test="lock">FOR UPDATE OF a</if>
+    </select>
+</mapper>
