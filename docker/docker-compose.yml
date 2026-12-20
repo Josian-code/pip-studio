@@ -1,4 +1,4 @@
-name: pip-studio
+name: app
 
 # 全部依赖服务：docker compose -f docker/docker-compose.yml up -d
 # 完整容器部署（依赖服务 + Spring Boot）：docker compose -f docker/docker-compose.yml --profile app up -d

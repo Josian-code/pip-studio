@@ -4,6 +4,8 @@
 
 本文面向首次部署、更新和本地开发。完整部署只使用仓库根目录的 `docker/docker-compose.yml`。`docker/` 下的其他 Compose 文件用于单独启动某个依赖或调试服务。
 
+各 Compose 入口共用项目名 `app`。单独启动服务时请保留同组的其他容器，避免使用 `--remove-orphans`。
+
 ## 部署拓扑
 
 ```text

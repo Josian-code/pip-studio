@@ -1,4 +1,4 @@
-name: pip-studio-app
+name: app
 
 # 应用独立部署入口。使用前需先启动 PostgreSQL、Redis、MinIO、RSSHub，
 # 并确保它们都加入名为 pip-studio-bridge 的 Docker 网络。

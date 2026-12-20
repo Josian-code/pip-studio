@@ -4,6 +4,8 @@
 
 This guide covers first-time deployment, updates, operations, and local development. Use `docker/docker-compose.yml` for a complete deployment. The other Compose files under `docker/` are intended for isolated dependency debugging.
 
+All Compose files share the project name `app`. Avoid `--remove-orphans` when starting individual services so the other containers in the group stay available.
+
 ## Topology
 
 ```text
